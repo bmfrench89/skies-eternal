@@ -137,7 +137,36 @@ static const char *fake_text(void *context, unsigned int address) {
     return NULL;
 }
 
-static const SkiesTablesSource source = {fake_records, fake_text, NULL};
+/* The description lists: each word points at a made-up text, 0x80600000 + 4 x its offset
+ * from 0x802F6000; the second weapon's text is awkward. */
+static const unsigned char *fake_bytes(void *context, unsigned int address, unsigned int size) {
+    static unsigned char word[4];
+    (void)context;
+    if (size != 4 || address < 0x802F6000u || address >= 0x802F8000u) {
+        return NULL;
+    }
+    put_be32(word, 0x80600000u + 4u * (address - 0x802F6000u));
+    return word;
+}
+
+static const char *fake_description(unsigned int address) {
+    static char text[64];
+    if (address < 0x80600000u || address >= 0x80608000u) {
+        return NULL;
+    }
+    if (address == 0x80600000u + 4u * (skies_tables_find("weapons")->texts[0].address + 4u - 0x802F6000u)) {
+        return "Line\none \"Q\"\x83";
+    }
+    snprintf(text, sizeof(text), "Text %X", address);
+    return text;
+}
+
+static const char *fake_text_or_description(void *context, unsigned int address) {
+    const char *text = fake_description(address);
+    return text != NULL ? text : fake_text(context, address);
+}
+
+static const SkiesTablesSource source = {fake_records, fake_text_or_description, NULL, fake_bytes};
 
 static char root[1024];
 
@@ -205,6 +234,8 @@ static void test_round_trip(void) {
         CHECK(strstr(text, "name = \"Q\\\"\\\\\\x83{\",") != NULL, "escaped name");
         CHECK(strstr(text, "name = \"Item 002\\x00\\x124\",") != NULL, "bytes past the end");
         CHECK(strstr(text, "member = member.") != NULL || strstr(text, "member = ") != NULL, "member field");
+        CHECK(strstr(text, "    description = \"Line\\x0Aone \\\"Q\\\"\\x83\",\n") != NULL, "an awkward description");
+        CHECK(strstr(text, "    description = \"Text 80602840\",\n") != NULL, "a description");
         free(text);
     }
     text = read_file("tables/characters.lua");
@@ -239,6 +270,8 @@ static void test_patches(void) {
         "  crew = { [crew.twin_5] = { power = 7 } },\n"
         "  characters = { [member.aika] = { rates = { [2] = 1.5 } } },\n"
         "  levels = { [member.gilder] = { levels = { [99] = { 3, -4 } } } },\n"
+        "  key_items = { [items.item_320] = { description = \"A key\\nitem\" } },\n"
+        "  spells = { [spells.spe_2] = { ship_description = \"At sea\" } },\n"
         "}\n");
     CHECK(tables != NULL, "patch: %s", last_error);
     if (tables != NULL) {
@@ -288,6 +321,18 @@ static void test_patches(void) {
             const unsigned char *l = skies_tables_records(tables, index_of("levels"), NULL);
             CHECK(l[5 * 198 + 196] == 3 && l[5 * 198 + 197] == 0xFC, "Gilder's level 99 pair");
         }
+        {
+            int changed = 1;
+            const char *text = skies_tables_description(tables, index_of("key_items"), 0, 0);
+            CHECK(text != NULL && strcmp(text, "A key\nitem") == 0, "key item 0's description: %s", text ? text : "none");
+            CHECK(skies_tables_description(tables, index_of("key_items"), 0, 1) == NULL, "key item 1's kept");
+            CHECK(skies_tables_description(tables, index_of("items"), 0, 0) == NULL, "item 0's kept");
+            text = skies_tables_description(tables, index_of("spells"), 1, 2);
+            CHECK(text != NULL && strcmp(text, "At sea") == 0 && skies_tables_description(tables, index_of("spells"), 0, 2) == NULL,
+                  "spell 2's ship description alone");
+            skies_tables_records(tables, index_of("key_items"), &changed);
+            CHECK(!changed, "a description leaves the records as they were");
+        }
         skies_tables_free(tables);
     }
 }
@@ -311,6 +356,8 @@ static void test_errors(void) {
         {"return { armor = { [80] = { bonuses = { {}, {}, {}, {}, {} } } } }", "5 entries, but it holds 4"},
         {"return { experience = { [member.vyse] = { levels = { [100] = 1 } } } }", "entries [1] to [99]"},
         {"return 7", "returns { <table> ="},
+        {"return { weapons = { [0] = { description = 5 } } }", "description is a string, not a number"},
+        {"return { characters = { [0] = { description = \"x\" } } }", "no field 'description'"},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         SkiesTables *tables = load_patch(cases[i].lua);
@@ -356,6 +403,154 @@ static void test_records(void) {
     skies_tables_names_free(built);
 }
 
+/* Mods' tables/ folders: over the disc's records alone (no extracted folder), with the
+ * constants from the disc's names, in order, a later folder over an earlier one, a
+ * missing folder skipped. */
+static void test_mods(void) {
+    char first[1200], second[1200], missing[1200], path[1300];
+    const char *folders[3], *labels[3] = {"mods/first/tables", "mods/missing/tables", "mods/second/tables"};
+    SkiesTables *tables;
+    FILE *file;
+
+    snprintf(first, sizeof(first), "%s/mods/first/tables", root);
+    snprintf(second, sizeof(second), "%s/mods/second/tables", root);
+    snprintf(missing, sizeof(missing), "%s/mods/missing/tables", root);
+    CHECK(skies_script_make_folders(first) && skies_script_make_folders(second), "cannot make the mods' folders");
+    snprintf(path, sizeof(path), "%s/hard.lua", first);
+    file = fopen(path, "wb");
+    fputs("return { weapons = { [items.item_003] = { attack = 1234, hit = 7 } } }\n", file);
+    fclose(file);
+    snprintf(path, sizeof(path), "%s/later.lua", second);
+    file = fopen(path, "wb");
+    fputs("return { weapons = { [items.item_003] = { attack = 99 } } }\n", file);
+    fclose(file);
+    folders[0] = first;
+    folders[1] = missing;
+    folders[2] = second;
+    last_error[0] = 0;
+    tables = skies_tables_load_with_mods(&source, NULL, folders, labels, 3);
+    CHECK(tables != NULL, "the mods' tables: %s", last_error);
+    if (tables != NULL) {
+        int changed = 0;
+        const unsigned char *w = skies_tables_records(tables, index_of("weapons"), &changed);
+        CHECK(changed && w[3 * 32 + 24] == 0x00 && w[3 * 32 + 25] == 99, "the later mod's attack");
+        CHECK(skies_tables_records(tables, index_of("armor"), &changed) != NULL && !changed, "armor unchanged");
+        skies_tables_free(tables);
+    }
+    /* A misspelt name in a mod's file is refused, naming the mod's file. */
+    snprintf(path, sizeof(path), "%s/later.lua", second);
+    file = fopen(path, "wb");
+    fputs("return { weapons = { [items.item_0003] = { attack = 99 } } }\n", file);
+    fclose(file);
+    last_error[0] = 0;
+    tables = skies_tables_load_with_mods(&source, NULL, folders, labels, 3);
+    CHECK(tables == NULL && strstr(last_error, "mods/second/tables/later.lua") != NULL, "a mod's error: %s",
+          last_error);
+    skies_tables_free(tables);
+    remove(path);
+}
+
+/*
+ * A mod reaches the last record of every table (2026-12-13: a list whose count stopped
+ * short of the game's, epevent's event battles, dropped a mod's edits of the rest). One
+ * mod file gives the last record of each table record 0's fields, keyed by number as a
+ * mod may; loaded as the game loads mods, each table must change in its last record and
+ * nowhere else, and the key one past the last must be refused. tools/tables/tables.py
+ * check proves that each count covers the game's whole table (its symbol, or its file).
+ */
+static void test_mods_reach_last_records(void) {
+    char folder[1200], path[1300];
+    const char *folders[1] = {folder}, *labels[1] = {"mods/last/tables"};
+    SkiesTableNames *names = skies_tables_names_from_source(&source);
+    size_t capacity = 1 << 20, length = 0;
+    char *text = malloc(capacity);
+    SkiesTables *tables;
+    FILE *file;
+    lua_State *L = skies_script_open(NULL);
+
+    snprintf(folder, sizeof(folder), "%s/mods/last/tables", root);
+    CHECK(skies_script_make_folders(folder) && names != NULL && text != NULL, "the mod's folder and names");
+    length += (size_t)snprintf(text + length, capacity - length, "-- Made up: every table's last record.\nreturn {\n");
+    for (int t = 0; t < skies_tables_count(); t++) {
+        const SkiesTableDef *def = skies_tables_def(t);
+        char *lua;
+        if (def->count == 0) {
+            continue; /* a layout for records found elsewhere */
+        }
+        lua = skies_tables_record_to_lua(def, records[t], names, 6);
+        CHECK(lua != NULL, "%s: record 0 as Lua", def->name);
+        length += (size_t)snprintf(text + length, capacity - length, "  %s = {\n    [%lld] = {\n%s    },\n  },\n",
+                                   def->name, def->first_id + def->count - 1, lua != NULL ? lua : "");
+        free(lua);
+    }
+    snprintf(text + length, capacity - length, "}\n");
+    snprintf(path, sizeof(path), "%s/last.lua", folder);
+    file = fopen(path, "wb");
+    fputs(text, file);
+    fclose(file);
+    if (verbose) {
+        printf("%.2000s\n", text);
+    }
+
+    last_error[0] = 0;
+    tables = skies_tables_load_with_mods(&source, NULL, folders, labels, 1);
+    CHECK(tables != NULL, "the last records' mod: %s", last_error);
+    skies_tables_install_constants(L, root);
+    for (int t = 0; tables != NULL && t < skies_tables_count(); t++) {
+        const SkiesTableDef *def = skies_tables_def(t);
+        size_t last = (size_t)(def->count - 1) * def->record_size, size = (size_t)def->count * def->record_size;
+        unsigned char *want;
+        const unsigned char *got;
+        char *lua, chunk[16384], error[512] = "";
+        int changed = 0;
+        if (def->count == 0) {
+            continue;
+        }
+        /* What the codec writes for record 0's fields over the disc's last record. */
+        want = malloc(size);
+        memcpy(want, records[t], size);
+        lua = skies_tables_record_to_lua(def, records[t], names, 2);
+        snprintf(chunk, sizeof(chunk), "return {\n%s}\n", lua != NULL ? lua : "");
+        CHECK(skies_script_compile(L, chunk, strlen(chunk), def->name) && skies_script_call(L, 0, 1) &&
+                  skies_tables_record_apply(L, -1, def, want + last, error, sizeof(error)),
+              "%s: record 0's Lua over the last record: %s", def->name, error);
+        lua_settop(L, 0);
+        free(lua);
+        CHECK(memcmp(want + last, records[t] + last, def->record_size) != 0, "%s: the edit changes nothing",
+              def->name);
+        got = skies_tables_records(tables, t, &changed);
+        CHECK(changed && memcmp(got, want, size) == 0, "%s: the mod's edit of record %lld (the last) %s", def->name,
+              def->first_id + def->count - 1,
+              !changed ? "did not reach the game's table" : "changed other bytes too");
+        free(want);
+    }
+    skies_tables_free(tables);
+    remove(path);
+
+    /* The key one past the last is refused, naming the range. */
+    for (int t = 0; t < skies_tables_count(); t++) {
+        const SkiesTableDef *def = skies_tables_def(t);
+        char expect[96];
+        if (def->count == 0) {
+            continue;
+        }
+        snprintf(text, capacity, "return { %s = { [%lld] = {} } }\n", def->name, def->first_id + def->count);
+        file = fopen(path, "wb");
+        fputs(text, file);
+        fclose(file);
+        last_error[0] = 0;
+        tables = skies_tables_load_with_mods(&source, NULL, folders, labels, 1);
+        snprintf(expect, sizeof(expect), "they are %lld to %lld", def->first_id, def->first_id + def->count - 1);
+        CHECK(tables == NULL && strstr(last_error, expect) != NULL, "%s: one past the last: %s", def->name,
+              last_error);
+        skies_tables_free(tables);
+        remove(path);
+    }
+    skies_script_close(L);
+    skies_tables_names_free(names);
+    free(text);
+}
+
 int main(int argc, char **argv) {
     verbose = argc > 1 && strcmp(argv[1], "-v") == 0;
     skies_script_set_reporter(capture);
@@ -365,6 +560,8 @@ int main(int argc, char **argv) {
     test_patches();
     test_errors();
     test_records();
+    test_mods();
+    test_mods_reach_last_records();
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);
         return 1;

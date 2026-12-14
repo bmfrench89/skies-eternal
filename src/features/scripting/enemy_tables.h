@@ -14,8 +14,14 @@
  *   encounter_rates  an .ect body (a whole .ect, or one block of the world map's
  *                    container): eight 0x84-byte routes, numbered 1 to 8; a body that
  *                    starts with "DM" has none
- *   event_battles    epevent.evp's table and its 72 rows of 0x25 bytes, numbered by the
- *                    battle's stage, from 0
+ *   event_battles    epevent.evp's {id, offset} table and its rows of 0x25 bytes, up to the
+ *                    first enemy record (256 on the disc), numbered by the battle's stage,
+ *                    from 0
+ *
+ * Each list reaches every byte between its table and the next thing in the block (the
+ * formations and event rows the first record, the routes the body's end), so no entry
+ * the game reads is out of a mod's reach: tests/scripting checks it on made-up blocks and
+ * tests/modding/mod_coverage_check on the player's disc (docs/modding/coverage.md).
  *
  * A list names entries by number ([0] = { ... }); an entry or field it leaves out keeps
  * the disc's. Extraction leaves out the trailing entries that are all 0xFF (unused
@@ -69,13 +75,15 @@ int skies_enemy_block_round_trip(lua_State *L, int index, const SkiesEnemyBlock 
 /*
  * What the game does as it loads a record or a block (enemy_hook.c): writes the stats
  * registered for the record (its fingerprint taken from `record` as given), then each
- * patch, over `record`; or the block's list and its patches over `block` (table from
+ * patch for its scope (the fingerprint and `in`, an SKIES_ENEMY_IN_*), then each patch for
+ * that scope at `place` (a field map's block, patch.enemy's `here`; 0 for none), over
+ * `record`; or the block's list and its patches over `block` (table from
  * skies_enemy_block_find). Returns 1 when something was registered and written, 0 when
  * nothing was, and -1 with the reason when a table could not be written (the bytes may
  * be partly written: write to a copy). *where names the file for messages.
  */
-int skies_enemy_stats_write(lua_State *L, const SkiesTableDef *layout, unsigned char *record, const char **where,
-                            char *error, size_t size);
+int skies_enemy_stats_write(lua_State *L, const SkiesTableDef *layout, unsigned char *record, int in, uint64_t place,
+                            const char **where, char *error, size_t size);
 int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned char *block, const char **where,
                             char *error, size_t size);
 

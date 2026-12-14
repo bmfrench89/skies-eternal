@@ -54,6 +54,9 @@ void *skies_field_script_compiled(const char *path, unsigned int *length);
  * The bytes are the hook's until its next call. Game thread only.
  */
 void *skies_field_script_patched(const char *path, const void *data, unsigned int *length);
+/* With Japanese (decision 0048, field_hook.c): the script about to load with the Japanese
+ * disc's text in place of its messages, or NULL to load it as it is. */
+void *skies_field_script_language(const char *path, const void *data, unsigned int *length);
 
 /*
  * --quick-doors: what the numbered entry "M%05d" of `number` in the last converted file

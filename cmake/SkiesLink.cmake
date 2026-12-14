@@ -40,10 +40,14 @@ add_library(skies_runtime OBJECT
   src/features/launcher/launcher.cpp
   src/features/launcher/launcher_model.cpp
   src/features/launcher/launcher_ui.cpp
+  src/features/launcher/release_notes.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_md.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/skies_version.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fredoka_medium_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fredoka_semibold_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fell_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/free_font_bin.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/bundled_mods.c
   src/features/graphics/bloom.cpp
   src/features/graphics/psx.cpp
   src/features/graphics/painterly.cpp
@@ -78,13 +82,18 @@ add_library(skies_runtime OBJECT
   src/host/handheld.c
   src/host/glibc_compat.c
   src/formats/retail_data.c
+  src/formats/region_dol.c
+  src/formats/region_text.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/region_maps.c
   src/features/saves/save_anywhere.c
   src/features/saves/load_where_saved.c
   src/features/saves/save_files.c
   src/features/quickmove/quick_move.c
   src/features/fastforward/fast_forward.cpp
+  src/features/fastforward/spell_skip.cpp
   src/features/camera/camera_control.c
   src/features/dialogue/lip_sync.c
+  src/features/dialogue/dialogue_log.cpp
   src/features/scripting/enemy_hook.c
   src/features/scripting/ship_hook.c
   src/features/scripting/extract_scripts.c
@@ -93,6 +102,10 @@ add_library(skies_runtime OBJECT
   src/features/mapobjects/map_extract.c
   src/features/mapobjects/map_hook.c
   src/features/modfiles/mod_files.c
+  src/features/modfiles/bundled_mods.c
+  src/features/language/disc_source.c
+  src/features/language/language.c
+  src/features/language/voices.c
   src/features/effects/effect_extract.c
   src/features/worldmap/day_night.c
   src/features/worldmap/stars.cpp
@@ -128,6 +141,22 @@ foreach(art pieces flight silhouettes edges outline mask)
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/title/intro/${art}.png ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
     VERBATIM)
 endforeach()
+# The maps that let another region's disc play (config/regions, decision 0047).
+file(GLOB skies_region_maps CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/config/regions/*.json)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/region_maps.c
+  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/region/dolmap.py emit-c
+          ${CMAKE_CURRENT_BINARY_DIR}/generated/region_maps.c ${skies_region_maps}
+  DEPENDS ${skies_region_maps} ${CMAKE_CURRENT_SOURCE_DIR}/tools/region/dolmap.py
+  VERBATIM)
+# The release notes the launcher's What's new shows (CHANGELOG.md).
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_md.c
+  COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md
+          -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_md.c -DSYMBOL=skies_changelog_md
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+  VERBATIM)
 # The free stand-in for the console's font, used when the player chooses none (assets/font).
 add_custom_command(
   OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/free_font_bin.c
@@ -135,6 +164,16 @@ add_custom_command(
           -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/free_font_bin.c -DSYMBOL=skies_free_font_bin
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/font/font_western_free.bin ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+  VERBATIM)
+# The mods the game ships (assets/mods, docs/modding/disc-mods.md "Bundled mods"), written
+# into the scripts folder by bundled_mods.c.
+file(GLOB_RECURSE skies_bundled_mod_files CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/mods/*)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/bundled_mods.c
+  COMMAND ${CMAKE_COMMAND} -DINPUT_DIR=${CMAKE_CURRENT_SOURCE_DIR}/assets/mods
+          -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/bundled_mods.c -DSYMBOL=skies_bundled_mod_files
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFolder.cmake
+  DEPENDS ${skies_bundled_mod_files} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFolder.cmake
   VERBATIM)
 # The launcher's typefaces (assets/launcher, docs/launcher.md).
 foreach(font "fredoka_medium:Fredoka-Medium" "fredoka_semibold:Fredoka-SemiBold" "fell:IMFellEnglishSC-Regular")
@@ -197,7 +236,9 @@ set(_skies_link_libraries "${_skies_link_dir}/libraries.txt")
 set(_skies_link_source "${_skies_link_dir}/skies_link.c")
 set(SKIES_BOOT_REPORT "${_skies_link_dir}/BOOT.md")
 set(_skies_link_library_files "")
-foreach (_lib IN LISTS SKIES_GAME_AURORA_LIBRARIES)
+# The port's own libraries that game code calls (the mod rules, decision 0045) define
+# symbols too: without them linkgen would stub those calls and the link would see both.
+foreach (_lib IN LISTS SKIES_GAME_AURORA_LIBRARIES ITEMS skies_scripting skies_tables)
   list(APPEND _skies_link_library_files "$<TARGET_FILE:${_lib}>")
 endforeach ()
 file(GENERATE OUTPUT "${_skies_link_objects}"

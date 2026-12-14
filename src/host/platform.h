@@ -62,10 +62,18 @@ void skies_crash_heartbeat(void);
 /* Shows `message` in a dialog as well as the log, for a player without a console. */
 void skies_show_error(const char *message);
 
-/* The port's own folder, ending in a separator, or NULL (user_folder.c): SDL's pref path
+/* The port's own folder, ending in a separator, or NULL (user_folder.c): a game launcher's
+ * RECOMPLAUNCHER_DATA when it gives one, else SDL's pref path
  * for "Skies Eternal" (in the Flatpak, the same folder outside the sandbox), or on Android the app's folder on shared storage, where the player
  * puts the disc, the font and saves. Holds launcher.ini, scripts/ and the memory card. */
 const char *skies_user_folder(void);
+/* The folder a game launcher keeps the game's data in (RECOMPLAUNCHER_DATA, ending in a
+ * separator), or NULL when no launcher named one (user_folder.c, docs/launchers.md). When
+ * it is set, skies_user_folder is this folder. */
+const char *skies_launcher_data_folder(void);
+/* Where aurora keeps its caches: the launcher's folder's cache/ (which its backups leave
+ * out), or NULL for aurora's own choice, the port's own folder. */
+const char *skies_cache_folder(void);
 /* Names the app to the desktop before SDL starts (user_folder.c): in the Flatpak, its app id. */
 void skies_app_identity(void);
 
@@ -191,6 +199,11 @@ int skies_retail_data_load(void);
  * start in the DOL file, or -1. */
 const unsigned char *skies_retail_disc_bytes(unsigned int address, unsigned int size);
 long skies_retail_dol_offset(unsigned int address, unsigned int size);
+/* The disc's game id when it is not the US disc and its executable was rebuilt in the US
+ * layout (decision 0047, "GEAP8P" for the European disc), else NULL; set by
+ * skies_retail_data_load. skies_retail_disc_bytes and skies_retail_dol_offset then
+ * describe that rebuilt copy. */
+extern const char *skies_retail_region;
 
 /* Decodes the console's ROM font from a dump (font_western.bin). Returns 0, having
  * logged why, when the file is missing or not a font. */
@@ -354,6 +367,17 @@ extern int skies_retail_card_pacing;
  * window reports each step (skies_lip_sync_note) and the model texture bind asks for the art
  * (skies_lip_sync_bind); both are declared where they are called. */
 void skies_lip_sync_enable(const char *dir);
+/* The dialogue log (--dialogue-log, src/features/dialogue/dialogue_log.cpp,
+ * docs/dialogue-log.md): Back (Select, View) or Backspace opens a history of the dialog
+ * box's lines over the game. Off by default. The dialog box reports each message
+ * (skies_dialogue_log_begin and the rest, declared where they are called); PADRead calls
+ * _pad (1 while the log has controller 1, which the game then sees released) and vi.c
+ * calls _draw before each frame ends. */
+void skies_dialogue_log_enable(void);
+/* The log belongs to the save: save_build_image_from_game calls _stamp, save_restore_game_from_image
+ * _restore, and a New Game (title_front_state14_clear_for_new_game) _clear. */
+int skies_dialogue_log_pad(const struct PADStatus *pad);
+void skies_dialogue_log_draw(void);
 
 /* --check-converters <report> (src/devtools/convcheck.c): every disc converter over
  * every file of its format; returns 0 when the report cannot be written. */
@@ -361,6 +385,12 @@ int skies_check_converters(const char *path);
 /* A whole disc file by its entry number, AKLZ-decoded as the loader would (convcheck.c);
  * the caller frees it. NULL when it cannot be read. */
 unsigned char *skies_disc_read_whole(int entry, size_t *length);
+/* An AKLZ file's unpacked bytes (convcheck.c, as loader_load_sync unpacks it); the caller
+ * frees them. NULL when `data` is not AKLZ. */
+/* --check-language-scripts <report> (field_hook.c, decision 0048): every field script through
+ * the Japanese text splice, one line each; 0 when the report cannot be written. */
+int skies_check_language_scripts(const char *path);
+unsigned char *skies_aklz_unpack(const unsigned char *data, size_t length, size_t *out_length);
 
 /* Enemy scripts in Lua (src/features/scripting, docs/enemy-scripts.md, decision 0023).
  * --scripts <dir> plays on-foot enemies through the Lua in <dir>/retail; --check-scripts
@@ -377,14 +407,18 @@ void skies_scripts_configure_default(void);
 void skies_scripts_check_enable(void);
 int skies_scripts_load(void);
 /* The enemy scripts' stats for an enemy record about to be put into host order (disc byte
- * order, 0x20C bytes): written over it with --scripts, compared with it under
- * --check-scripts (enemy_hook.c). Nothing without --scripts. */
-void skies_enemy_record_loaded(unsigned char *record);
+ * order, 0x20C bytes), sitting `where` (SKIES_ENEMY_IN_*, enemy_program.h): written over it
+ * with --scripts, compared with it under --check-scripts (enemy_hook.c). Nothing without
+ * --scripts. */
+void skies_enemy_record_loaded(unsigned char *record, int where);
 /* The same for a block's formations (an .enp block), encounter routes (an .ect body) and
  * event battles (epevent.evp), before the block is put into host order. */
 void skies_enemy_formations_loaded(unsigned char *block, unsigned int length);
 void skies_enemy_rates_loaded(unsigned char *block, unsigned int length);
 void skies_enemy_events_loaded(unsigned char *block, unsigned int length);
+/* The battle file (a path the game opens, "../battle/ecinit078.dat") whose record loads
+ * next, for patches on that file alone (patch.enemy's `here`). */
+void skies_enemy_config_file(const char *path);
 /* --extract-scripts <dir> converts every enemy program on the disc into <dir>/retail,
  * checking each against its program on every path; --verify-scripts <dir> checks the
  * files already there. Both return 1 when every record passed. */
@@ -439,6 +473,11 @@ int skies_map_objects_load(void);
 void skies_mod_files_configure(const char *dir);
 int skies_mod_files_load(void);
 const char *skies_scripts_folder(void);
+/* Writes the mods the game ships (assets/mods) into <scripts_folder>/mods where that folder
+ * has none of them or another version, each turned off (src/features/modfiles/bundled_mods.c).
+ * Only the port's own scripts folder gets them (not a --scripts folder): as the game
+ * configures it, and in the launcher before it lists the mods. */
+void skies_bundled_mods_install(const char *scripts_folder);
 
 /* --trace-rng <file> (src/devtools/trace.c): the RNG state at each presented frame. */
 int skies_trace_rng_open(const char *path);
@@ -550,6 +589,22 @@ int skies_fast_forward_set(unsigned int speed);
 int skies_battle_speed_set(unsigned int speed);
 void skies_fast_forward_frame(void);
 void skies_fast_forward_draw(void);
+/* The spell skip (src/features/fastforward/spell_skip.cpp, docs/fast-forward.md):
+ * --skip-spells lets Start skip a party member's spell by running its ticks fast behind a
+ * black screen, so the battle is left as watching it would. Off by default. PADRead calls
+ * _pad (which takes Start off the pad while a spell plays), skies_fast_forward_frame calls
+ * _frame (1 while the skip has the game's speed), and vi.c calls _draw before each frame
+ * ends. */
+void skies_spell_skip_enable(void);
+void skies_spell_skip_pad(struct PADStatus *pad);
+int skies_spell_skip_frame(void);
+void skies_spell_skip_draw(void);
+/* Without --fast, the AI's buffers per buffer of real time (audio.c; the spell skip). */
+void skies_ai_host_speed(unsigned int speed);
+/* The whole output's gain, 0 to 1 (audio_output.c; the spell skip). */
+void skies_audio_output_gain(float gain);
+/* Drops the output's unplayed queue (audio_output.c; the spell skip). */
+void skies_audio_output_flush(void);
 /* The game's speed: fields per field of real time, 1 the console's (vi.c). */
 void skies_game_speed(unsigned int speed);
 unsigned int skies_game_speed_now(void);
@@ -614,7 +669,10 @@ int skies_cel_shade_outlines(void); /* --cel-shade's outlines (or --valkyria's p
  * before aurora starts; returns 0, having logged why, for an unknown mode. */
 int skies_painterly_configure(const char *mode);
 int skies_painterly_enabled(void);
-void skies_painterly_scene(const float *projection); /* the perspective projection, 4x4 rows */
+/* The painterly pass's stages: the whole sketch, or, split round the world map's mist
+ * strips, the scene's half (paint, hatching, pencil) and then the paper's (grain, border). */
+enum { SKIES_PAINT_WHOLE = 0, SKIES_PAINT_SCENE = 1, SKIES_PAINT_FINISH = 2 };
+void skies_painterly_scene(const float *projection, int stage); /* the perspective projection, 4x4 rows */
 
 /* God rays (--god-rays, src/features/graphics/god_rays.cpp, docs/god-rays.md): light shafts
  * from a sun over the 3D scene, drawn at the cel-shading pass's point. Off by default; a

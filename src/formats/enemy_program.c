@@ -29,6 +29,52 @@ uint64_t skies_enemy_record_fingerprint(const unsigned char record[SKIES_ENEMY_R
     return hash;
 }
 
+int skies_enemy_record_where(const char *path) {
+    if (strncmp(path, "battle/epevent", 14) == 0) {
+        return SKIES_ENEMY_IN_EVENTS;
+    }
+    return strncmp(path, "battle/", 7) == 0 ? SKIES_ENEMY_IN_CONFIG : SKIES_ENEMY_IN_FIELD;
+}
+
+uint64_t skies_enemy_record_scope(uint64_t record, int where) {
+    uint64_t hash = record;
+    hash = (hash ^ 0x53u) * 0x100000001B3ull; /* 'S' */
+    hash = (hash ^ (unsigned)(where + 1)) * 0x100000001B3ull;
+    return hash;
+}
+
+uint64_t skies_enemy_record_scope_at(uint64_t record, int where, uint64_t place) {
+    uint64_t hash = skies_enemy_record_scope(record, where);
+    if (place == 0) {
+        return hash;
+    }
+    hash = (hash ^ 0x48u) * 0x100000001B3ull; /* 'H' */
+    for (int i = 0; i < 8; i++) {
+        hash = (hash ^ ((place >> (i * 8)) & 0xFF)) * 0x100000001B3ull;
+    }
+    return hash;
+}
+
+uint64_t skies_enemy_file_place(const char *path) {
+    uint64_t hash = 0xCBF29CE484222325ull;
+    const char *end;
+    while (strncmp(path, "../", 3) == 0) {
+        path += 3;
+    }
+    while (*path == '/') {
+        path++;
+    }
+    end = strrchr(path, '.');
+    if (end == NULL || strchr(end, '/') != NULL) {
+        end = path + strlen(path);
+    }
+    for (; path < end; path++) {
+        unsigned char c = (unsigned char)*path;
+        hash = (hash ^ (c >= 'A' && c <= 'Z' ? c + 32u : c)) * 0x100000001B3ull;
+    }
+    return hash;
+}
+
 /* --------------------------------------------------------------------------- */
 /* The program as a graph */
 

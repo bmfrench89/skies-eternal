@@ -11,7 +11,8 @@ Dolphin names them: `8P-GEAE-SA_LEGENDS.000.gci` for the menu's file #1, up to `
 for #7 (`.097` for #98 with `--save-files`, below).
 
 - By default the user folder is the per-user one SDL picks for "Skies Eternal"
-  (`~/Library/Application Support/Skies Eternal` on macOS). The log names the folder:
+  (`~/Library/Application Support/Skies Eternal` on macOS), or the folder a game launcher
+  names in `RECOMPLAUNCHER_DATA` ([launchers.md](launchers.md)). The log names the folder:
   `[INFO: skies::card] memory card in slot A: ...`.
 - `--card-dir <dir>` makes `<dir>` the user folder, so the card is `<dir>/USA/Card A`
   (made if missing). Aurora also keeps its controller-port map and imgui.ini in that
@@ -21,6 +22,10 @@ for #7 (`.097` for #98 with `--save-files`, below).
 
 Saves come from the user's game and stay out of git: keep checkpoint folders under
 `build/` or a scratch directory.
+
+With `--dialogue-log` ([dialogue-log.md](dialogue-log.md)) a save also carries, at image
++0x2360, `DLG1` and the id of its dialogue log, a file in `<user folder>/Dialogue log`;
+the game never reads those bytes either.
 
 ## Save files
 

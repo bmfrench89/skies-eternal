@@ -6,8 +6,9 @@
  * it (skies_retail_disc_bytes, before any table is applied), and the growth tables from
  * battle/first.lmt. Nothing read here is written anywhere but the player's own folder.
  *
- * --tables <dir> loads <dir>/retail/tables before the retail data loader fills the game's
- * data: the executable's changed tables go into the loader's copy of the DOL (so the swap
+ * --tables <dir> loads <dir>/retail/tables, and then the tables/ folder of each mod in the
+ * scripts folder (in load order, with or without --tables), before the retail data loader
+ * fills the game's data: the executable's changed tables go into the loader's copy of the DOL (so the swap
  * program and the host layouts see them as if the disc had them), and the file's into
  * growth_tables_load's copy of first.lmt before it converts it to host order.
  */
@@ -18,6 +19,7 @@
 
 #include <dolphin/dvd.h>
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,7 +95,7 @@ static const unsigned char *disc_records(void *context, const SkiesTableDef *tab
 }
 
 static const char *disc_text(void *context, unsigned int address) {
-    static char text[128];
+    static char text[512];
     (void)context;
     for (unsigned int n = 0; n + 1 < sizeof(text); n++) {
         const unsigned char *p = skies_retail_disc_bytes(address + n, 1);
@@ -109,7 +111,12 @@ static const char *disc_text(void *context, unsigned int address) {
     return text;
 }
 
-static const SkiesTablesSource source = {disc_records, disc_text, NULL};
+static const unsigned char *disc_bytes(void *context, unsigned int address, unsigned int size) {
+    (void)context;
+    return skies_retail_disc_bytes(address, size);
+}
+
+static const SkiesTablesSource source = {disc_records, disc_text, NULL, disc_bytes};
 
 const SkiesTablesSource *skies_tables_game_source(void) { return &source; }
 
@@ -134,16 +141,133 @@ void skies_tables_configure(const char *dir) {
     enabled = 1;
 }
 
-int skies_tables_apply_dol(unsigned char *dol, unsigned int dol_size) {
-    char root[1100];
-    int changed = 0;
+/* The scripts folder's mods that carry tables (mods/<mod>/tables), in load order. */
+static char mod_folders[SKIES_SCRIPT_MODS_MAX][1200];
+static char mod_labels[SKIES_SCRIPT_MODS_MAX][128];
 
-    if (!enabled) {
+static int mods_with_tables(void) {
+    char names[SKIES_SCRIPT_MODS_MAX][64];
+    const char *scripts = skies_scripts_folder();
+    int count, found = 0;
+    if (scripts == NULL) {
+        return 0;
+    }
+    count = skies_script_mods(scripts, names, SKIES_SCRIPT_MODS_MAX);
+    for (int m = 0; m < count; m++) {
+        snprintf(mod_folders[found], sizeof(mod_folders[found]), "%s/mods/%s/tables", scripts, names[m]);
+        if (!skies_script_is_folder(mod_folders[found])) {
+            continue;
+        }
+        snprintf(mod_labels[found], sizeof(mod_labels[found]), "mods/%s/tables", names[m]);
+        found++;
+    }
+    return found;
+}
+
+static uint32_t disc_word(unsigned int address) {
+    const unsigned char *p = skies_retail_disc_bytes(address, 4);
+    return p != NULL ? (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3] : 0;
+}
+
+/*
+ * The bytes a description at `address` may fill on the disc: its own text, its NUL and the
+ * zeros after it, up to the next text (or the next a description list points at, in case
+ * that one is empty), at most 1024. Mods for the console rewrite descriptions in place, so
+ * the texts and the lists that point at them stay where they were.
+ */
+static unsigned int description_room(unsigned int address) {
+    unsigned int next = UINT32_MAX, n = 0;
+    for (int i = 0; i < skies_tables_count(); i++) {
+        const SkiesTableDef *table = skies_tables_def(i);
+        for (int t = 0; t < table->text_count; t++) {
+            for (unsigned r = 0; r < table->count; r++) {
+                uint32_t other = disc_word(table->texts[t].address + 4u * r);
+                if (other > address && other < next) {
+                    next = other;
+                }
+            }
+        }
+    }
+    while (n < 1024 && address + n < next) {
+        const unsigned char *p = skies_retail_disc_bytes(address + n, 1);
+        if (p == NULL || (n > 0 && p[0] != 0 && p[-1] == 0)) {
+            break;
+        }
+        n++;
+    }
+    return n;
+}
+
+/* Writes the files' descriptions over the disc's texts in `dol`; returns how many. */
+static int apply_descriptions(unsigned char *dol, unsigned int dol_size) {
+    int written = 0;
+    for (int i = 0; i < skies_tables_count(); i++) {
+        const SkiesTableDef *table = skies_tables_def(i);
+        for (int t = 0; t < table->text_count; t++) {
+            for (unsigned r = 0; r < table->count; r++) {
+                const char *text = skies_tables_description(loaded, i, t, r);
+                uint32_t address;
+                unsigned int room;
+                size_t length;
+                long offset;
+                if (text == NULL) {
+                    continue;
+                }
+                address = disc_word(table->texts[t].address + 4u * r);
+                room = description_room(address);
+                length = strlen(text);
+                offset = skies_retail_dol_offset(address, room);
+                if (room == 0 || offset < 0 || (unsigned long)offset + room > dol_size) {
+                    skies_log(SKIES_LOG_ERROR, MODULE, "%s record %u: its %s is not in the executable; kept",
+                              table->name, r, table->texts[t].field);
+                    continue;
+                }
+                if (length + 1 > room) {
+                    skies_log(SKIES_LOG_ERROR, MODULE,
+                              "%s record %u: its %s is %u bytes, and the disc's has room for %u; kept the disc's",
+                              table->name, r, table->texts[t].field, (unsigned)length, room - 1);
+                    continue;
+                }
+                /* Records that share the text (two items described alike) change with it. */
+                for (int j = 0; j < skies_tables_count(); j++) {
+                    const SkiesTableDef *other = skies_tables_def(j);
+                    for (int u = 0; u < other->text_count; u++) {
+                        for (unsigned k = 0; k < other->count; k++) {
+                            const char *theirs = skies_tables_description(loaded, j, u, k);
+                            if ((j != i || u != t || k != r) && disc_word(other->texts[u].address + 4u * k) == address &&
+                                (theirs == NULL || strcmp(theirs, text) != 0)) {
+                                skies_log(SKIES_LOG_WARNING, MODULE,
+                                          "%s record %u shares its %s with %s record %u's %s, which shows it too",
+                                          table->name, r, table->texts[t].field, other->name, k, other->texts[u].field);
+                            }
+                        }
+                    }
+                }
+                memset(dol + offset, 0, room);
+                memcpy(dol + offset, text, length);
+                written++;
+            }
+        }
+    }
+    return written;
+}
+
+int skies_tables_apply_dol(unsigned char *dol, unsigned int dol_size) {
+    const char *folders[SKIES_SCRIPT_MODS_MAX], *labels[SKIES_SCRIPT_MODS_MAX];
+    char root[1100];
+    int changed = 0, texts, mods;
+
+    skies_script_set_reporter(report);
+    mods = mods_with_tables();
+    if (!enabled && mods == 0) {
         return 1;
     }
-    skies_script_set_reporter(report);
+    for (int m = 0; m < mods; m++) {
+        folders[m] = mod_folders[m];
+        labels[m] = mod_labels[m];
+    }
     root_of(folder, root, sizeof(root));
-    loaded = skies_tables_load(&source, root);
+    loaded = skies_tables_load_with_mods(&source, enabled ? root : NULL, folders, labels, mods);
     if (loaded == NULL) {
         return 0;
     }
@@ -165,7 +289,10 @@ int skies_tables_apply_dol(unsigned char *dol, unsigned int dol_size) {
         memcpy(dol + offset, records, size);
         changed++;
     }
-    skies_log(SKIES_LOG_INFO, MODULE, "--tables %s: %d of the executable's tables changed", folder, changed);
+    texts = apply_descriptions(dol, dol_size);
+    skies_log(SKIES_LOG_INFO, MODULE, "%s%s%s: %d of the executable's tables changed, and %d descriptions",
+              enabled ? "--tables " : "", enabled ? folder : "",
+              mods > 0 ? (enabled ? " and the mods" : "the mods' tables") : "", changed, texts);
     return 1;
 }
 

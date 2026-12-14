@@ -1,0 +1,94 @@
+#ifndef SKIES_REGION_DOL_H
+#define SKIES_REGION_DOL_H
+
+/*
+ * Playing from another region's disc (decision 0047): the maps tools/region/dolmap.py
+ * generates from config/regions/<id>.json, and the loader that builds a US-layout DOL
+ * from that disc's DOL with one (region_dol.c).
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* A string from the disc's string table (english.sot), written at a US address. */
+typedef struct SkiesRegionString {
+    uint32_t address;
+    uint16_t table;  /* index into SkiesRegionMap.tables */
+    uint16_t index;  /* the string's index in that table */
+} SkiesRegionString;
+
+typedef struct SkiesRegionMap {
+    const char *id;           /* the disc's game id, e.g. GEAP8P */
+    const char *dol_sha1;     /* the disc's DOL */
+    const char *result_sha1;  /* the US-layout initialized data the recipe builds from it */
+    const char *sot;          /* the string table's path on that disc */
+    const uint32_t (*sections)[2];  /* US initialized sections: address, size */
+    uint32_t section_count;
+    const uint32_t (*runs)[3];      /* US address, other address, length */
+    uint32_t run_count;
+    const uint32_t (*segments)[3];  /* other address, US address, length; sorted */
+    uint32_t segment_count;
+    const uint32_t *keep;           /* US addresses of words not translated; sorted */
+    uint32_t keep_count;
+    const char *const *tables;
+    uint32_t table_count;
+    const SkiesRegionString *strings;
+    uint32_t string_count;
+    const uint32_t (*pointers)[2];  /* US address, US pointer value */
+    uint32_t pointer_count;
+} SkiesRegionMap;
+
+extern const SkiesRegionMap skies_region_maps[];
+extern const uint32_t skies_region_map_count;
+
+/* The map for a DOL with this SHA-1 (40 lowercase hex digits), or NULL. */
+const SkiesRegionMap *skies_region_map_for(const char *dol_sha1);
+
+/* A DOL laid out as the US one, its initialized data built from `dol` (the disc's)
+ * with `map`, or NULL after logging why. The caller frees it. `sha1_hex` computes the
+ * SHA-1 of a buffer as retail_data.c does. */
+uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, uint32_t dol_size,
+                                uint32_t *out_size, void (*sha1_hex)(const uint8_t *, size_t, char[41]));
+
+/*
+ * The Japanese executable's text over the US one (decision 0048): a map
+ * tools/region/textmap.py generates from config/regions/GEAJ8P-text.json, which
+ * region_text.c applies to the US DOL's data before it loads.
+ */
+typedef struct SkiesTextMap {
+    const char *id;            /* the text's disc, GEAJ8P */
+    const char *dol_sha1;      /* its DOL */
+    const char *us_dol_sha1;   /* the US DOL it applies to */
+    const char *result_sha1;   /* the patched US data sections, then the extension block */
+    uint32_t extension_base;   /* guest address of the extension block */
+    uint32_t extension_size;
+    const uint32_t (*runs)[4]; /* US address, its address, length, bytes to clear after */
+    uint32_t run_count;
+    const uint32_t (*extension)[3]; /* extension address, its address, length */
+    uint32_t extension_count;
+    const uint32_t (*pointers)[2];  /* US address of a pointer word, its new value */
+    uint32_t pointer_count;
+    const uint32_t (*code)[2];      /* US address the code reads, extension address; sorted */
+    uint32_t code_count;
+} SkiesTextMap;
+
+extern const SkiesTextMap skies_text_maps[];
+extern const uint32_t skies_text_map_count;
+
+/* Applies the text map for `id` (the disc's game id) to `us_dol` in place, reading the text
+ * from `dol`, that disc's DOL, and fills the extension block. 0 after logging why (the DOLs
+ * are not the map's, or the result is not the one the map was checked with); `us_dol` is
+ * then unchanged. */
+int skies_region_text_apply(const char *id, uint8_t *us_dol, uint32_t us_size, const uint8_t *dol, uint32_t dol_size,
+                            void (*sha1_hex)(const uint8_t *, size_t, char[41]));
+
+/* The extension block once applied: its guest base and size, and its bytes (NULL before). */
+extern uint32_t skies_text_extension_base;
+extern uint32_t skies_text_extension_size;
+extern uint8_t *skies_text_extension;
+
+/* The extension address of the text at US address `address` that the code reads directly
+ * and the map moved, or 0. */
+uint32_t skies_text_moved(uint32_t address);
+
+#endif

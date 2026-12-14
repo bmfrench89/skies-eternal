@@ -37,8 +37,9 @@ extern "C" {
  * 3 (2026-11-18): each enemy's stats (stats = { ... }, keyed by source.record).
  * 4 (2026-11-18): the drop rows' count and item (items.x, names/items.lua).
  * 5 (2026-11-18): routes without encounters and trailing weight-0 choices left out.
- * 6 (2026-11-18): the questions about the actor's +0x10 word named (self.hurt_this_round(), ...). */
-#define SKIES_ENEMY_CONVERTER_VERSION 6
+ * 6 (2026-11-18): the questions about the actor's +0x10 word named (self.hurt_this_round(), ...).
+ * 7 (2026-12-13): epevent's event_battles hold all 256 rows, not the first 72. */
+#define SKIES_ENEMY_CONVERTER_VERSION 7
 
 /* An enemy record: 0x20C bytes, the first 0x8A its stats (config/game_tables.json's
  * "enemy" layout), the rest its program (src/formats/battle_data.c). */
@@ -48,6 +49,30 @@ extern "C" {
 /* FNV-1a 64 of the record's 0x20C bytes as the disc holds them (big-endian). An enemy's
  * stats = { ... } is looked up by it (source.record). */
 uint64_t skies_enemy_record_fingerprint(const unsigned char record[SKIES_ENEMY_RECORD_SIZE]);
+
+/* Where an enemy record sits, which a patch.enemy's reach is scoped by: an ecinit or
+ * ebinit config (one record a file), epevent.evp's table, or a field map's .enp (or a
+ * block of the world map's archive of them). Records the disc holds byte for byte the same
+ * in two of these (a story battle's enemy and its field-map copy) are patched apart. */
+enum { SKIES_ENEMY_IN_CONFIG, SKIES_ENEMY_IN_EVENTS, SKIES_ENEMY_IN_FIELD };
+
+/* Which of those a converted file's path names ("battle/ecinit001", "battle/epevent",
+ * "field/a000a_ep"). */
+int skies_enemy_record_where(const char *path);
+
+/* The key a record's patches (patch.enemy's stats and own_ai) are kept under: its
+ * fingerprint mixed with where it sits. */
+uint64_t skies_enemy_record_scope(uint64_t record, int where);
+
+/* The key of the patches for a record in one place only (patch.enemy's `here`): a field
+ * map's encounter block, named by its formations' fingerprint (enemy_tables.h). Place 0
+ * is skies_enemy_record_scope. */
+uint64_t skies_enemy_record_scope_at(uint64_t record, int where, uint64_t place);
+
+/* The place of a battle file's record (patch.enemy's `here` in battle/): FNV-1a 64 of
+ * the file's path without a leading "../" or "/" and without its extension, lower case
+ * ("battle/ecinit078"), so the game's path and a script's name agree. */
+uint64_t skies_enemy_file_place(const char *path);
 
 /* FNV-1a 64 of the program's values as big-endian halfwords (the disc's bytes from
  * +0x8A to the record's end), whatever the host's byte order. The Lua is looked up by

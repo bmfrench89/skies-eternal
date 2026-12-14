@@ -7,7 +7,8 @@ download: you need your own copy of the disc.
 You need
 --------
 - A Mac with Apple silicon (M1 or later) and macOS 13 Ventura or later.
-- Your disc image of Skies of Arcadia Legends (USA): .iso, .gcm, .rvz or .ciso.
+- Your disc image of Skies of Arcadia Legends, US or European: .iso, .gcm, .rvz or .ciso.
+  The European disc is new; tell us how it plays.
 - Optional: font_western.bin, the GameCube's Western system font. It lives in the
   console's IPL ROM, not on the disc; Dolphin keeps the copy you dump in its GC folder,
   and the game finds it there by itself. Without it, the game uses a free look-alike

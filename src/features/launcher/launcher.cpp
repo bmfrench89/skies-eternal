@@ -46,6 +46,8 @@
 
 #define MODULE "skies::launcher"
 
+#include "../language/disc_source.h"
+
 extern "C" {
 #include "platform.h"
 extern const unsigned char skies_eternal_logo_png[];
@@ -56,6 +58,9 @@ extern const unsigned char skies_launcher_fredoka_semibold_ttf[];
 extern const unsigned long skies_launcher_fredoka_semibold_ttf_size;
 extern const unsigned char skies_launcher_fell_ttf[];
 extern const unsigned long skies_launcher_fell_ttf_size;
+extern const unsigned char skies_changelog_md[];
+extern const unsigned long skies_changelog_md_size;
+extern const char skies_version[];
 }
 
 namespace fs = std::filesystem;
@@ -371,7 +376,7 @@ public:
      * first. Android's settings page for it opens; the picker follows when the player is back
      * with it on (take_picks). */
     const std::string id = option.id;
-    if (id != "disc" && id != "font") {
+    if (id != "disc" && id != "font" && id != "eu_disc" && id != "jp_disc") {
       if (!all_files_access()) {
         access_for = id;
         notes[id] = "Turn on All files access for Skies Eternal, then come back: the picker opens.";
@@ -391,7 +396,8 @@ public:
     SDL_Window *window = aurora_get_window();
     if (option.kind == Kind::Folder) {
       SDL_ShowOpenFolderDialog(picked, request, window, nullptr, false);
-    } else if (std::string(option.id) == "disc") {
+    } else if (std::string(option.id) == "disc" || std::string(option.id) == "eu_disc" ||
+               std::string(option.id) == "jp_disc") {
       static const SDL_DialogFileFilter filters[] = {
           {"GameCube disc images", "iso;gcm;rvz;ciso;gcz;wbfs;nfs"},
           {"All files", "*"},
@@ -426,9 +432,25 @@ public:
     }
   }
 
+  /* Whether the image at `path` is the disc with game id `id`, checked once a path. It is read
+   * through SDL as the disc is, so a content:// address does. */
+  bool is_disc(const char *id, const std::string &path) {
+    const std::string key = std::string(id) + ":" + path;
+    auto it = disc_checked.find(key);
+    if (it == disc_checked.end()) {
+      it = disc_checked.emplace(key, readable(path) && skies_disc_check(id, path.c_str())).first;
+    }
+    return it->second;
+  }
+
   std::string status(const Option &option, const Settings &settings, bool *good) override {
     std::string id = option.id;
     std::string path = settings.get(option);
+    if (id == "disc") {
+      /* The European disc holds French, German and Spanish itself (decision 0047), so the Text
+       * language row offers them without a second disc. */
+      set_disc_european(!path.empty() && is_disc(SKIES_DISC_EU, path));
+    }
     if (auto note = notes.find(id); note != notes.end()) {
       *good = false;
       return note->second;
@@ -467,8 +489,16 @@ public:
       *good = it->second;
       return it->second ? "Aboard: the disc opens." : "This doesn't open as a GameCube disc image.";
     }
+    if (id == "eu_disc") {
+      *good = is_disc(SKIES_DISC_EU, path);
+      return *good ? "Aboard: the European disc opens." : "This isn't Skies of Arcadia Legends from Europe (GEAP8P).";
+    }
+    if (id == "jp_disc") {
+      *good = is_disc(SKIES_DISC_JP, path);
+      return *good ? "Aboard: the Japanese disc opens." : "This isn't Eternal Arcadia Legends for the GameCube (GEAJ8P).";
+    }
     if (option.kind == Kind::File) {
-      /* Only the disc and the font are read through SDL; the rest want a path, which a
+      /* Only the discs and the font are read through SDL; the rest want a path, which a
        * file in a cloud app doesn't have. */
       if (is_document(path) && id != "font") {
         *good = false;
@@ -642,7 +672,7 @@ public:
       }
     }
     for (Pick &pick : taken) {
-      if (pick.id == "disc" || pick.id == "font") {
+      if (pick.id == "disc" || pick.id == "font" || pick.id == "eu_disc" || pick.id == "jp_disc") {
         continue;
       }
       auto to_path_of = [](std::string &file) {
@@ -1006,10 +1036,16 @@ bool select_held() {
 
 } // namespace
 
+/* The launcher's typefaces for the overlays drawn over the game (the dialogue log): Fredoka
+ * for text, IM Fell for a heading. nullptr when the launcher never loaded them (a run started
+ * with --disc), and the overlay keeps ImGui's default font. */
+ImFont *skies_launcher_overlay_font(bool heading) { return heading ? g_fonts.heading : g_fonts.body; }
+
 extern "C" int skies_launcher_wanted(int argc, char *argv[]) {
   bool disc = false;
   for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--launcher") == 0) {
+    /* --play: the launcher's saved settings, without its window (docs/launchers.md). */
+    if (std::strcmp(argv[i], "--launcher") == 0 || std::strcmp(argv[i], "--play") == 0) {
       return 1;
     }
     if (std::strcmp(argv[i], "--no-launcher") == 0 || std::strcmp(argv[i], "--background") == 0 ||
@@ -1064,8 +1100,13 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   State state;
   AuroraHost host;
   std::string record_path;
+  bool asked = false;
+  bool play = false;
   for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--launcher") == 0 || std::strcmp(argv[i], "--no-launcher") == 0) {
+    if (std::strcmp(argv[i], "--launcher") == 0 || std::strcmp(argv[i], "--no-launcher") == 0 ||
+        std::strcmp(argv[i], "--play") == 0) {
+      asked = asked || std::strcmp(argv[i], "--launcher") == 0;
+      play = play || std::strcmp(argv[i], "--play") == 0;
       continue;
     }
     if (std::strcmp(argv[i], "--launcher-record") == 0 && i + 1 < argc) {
@@ -1080,6 +1121,15 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   bool first_run = !state.settings.load(settings_path);
   skies_log(SKIES_LOG_INFO, MODULE, "%s %s", first_run ? "no settings yet at" : "settings from",
             settings_path.c_str());
+
+  /* What's new (docs/launcher.md): this build's version and notes. The first time a player
+   * who has sailed before opens a new release, the launcher opens on its notes. */
+  state.version = skies_version;
+  state.whats_new.assign(reinterpret_cast<const char *>(skies_changelog_md), skies_changelog_md_size);
+  skies_log(SKIES_LOG_INFO, MODULE, "Skies Eternal %s", state.version.c_str());
+  if (!first_run && is_release(state.version) && state.settings.get(kSeenVersion) != state.version) {
+    state.deck = kNews;
+  }
 
   /* The font, found for the player where it can be. */
   const Option *font = find("font");
@@ -1130,22 +1180,34 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   }
 
   state.scripts_folder = scripts_folder_for(state, pref);
+  if (state.scripts_folder == pref + "scripts") { /* the port's own folder, as the game's */
+    skies_bundled_mods_install(state.scripts_folder.c_str());
+  }
   bool has_order = false;
   state.mods = read_mods(state.scripts_folder, &has_order);
   state.lookout = (int)(SDL_GetTicks() % lookout_lines().size());
   state.logo = load_logo(&state.logo_width, &state.logo_height);
 
-  /* Straight to the skies: the player turned the launcher off, didn't ask for it with
-   * --launcher or by holding Shift or a controller's Select, and the disc still opens. */
-  bool asked = false;
-  for (int i = 1; i < argc; ++i) {
-    asked = asked || std::strcmp(argv[i], "--launcher") == 0;
+#ifndef __ANDROID__
+  /* A game launcher's controller view (RecompLauncher's Big Picture mode) plays full
+   * screen, unless the command line chose (docs/launchers.md). */
+  const char *mode = SDL_getenv("RECOMPLAUNCHER_MODE");
+  const Option *display = find("display");
+  if (mode != nullptr && std::strcmp(mode, "bigpicture") == 0 && display != nullptr && !locked(*display, state.base)) {
+    state.base.args.push_back("--fullscreen");
+    skies_log(SKIES_LOG_INFO, MODULE, "full screen: RECOMPLAUNCHER_MODE is bigpicture");
   }
+#endif
+
+  /* Straight to the skies: the player turned the launcher off, didn't ask for it with
+   * --launcher or by holding Shift or a controller's Select, and the disc still opens.
+   * --play (a game launcher's Play: docs/launchers.md) sails straight on whatever the
+   * settings say about showing the launcher, and on the first run too, with the console's
+   * own settings; Shift or Select still bring the window. */
   aurora_update();
   std::string why;
-  const bool straight = !asked && !first_run && !state.settings.on(kShowEveryTime) && !shift_held() &&
-                        !select_held() &&
-                        can_sail(state, host, &why);
+  const bool wanted_straight = play || (!asked && !first_run && !state.settings.on(kShowEveryTime));
+  const bool straight = wanted_straight && !shift_held() && !select_held() && can_sail(state, host, &why);
 
   if (!straight) {
     ImGuiStyle saved_style = ImGui::GetStyle();
@@ -1173,6 +1235,9 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
       std::string folder = scripts_folder_for(state, pref);
       if (folder != shown_folder) {
         state.scripts_folder = shown_folder = folder;
+        if (folder == pref + "scripts") {
+          skies_bundled_mods_install(folder.c_str());
+        }
         state.mods = read_mods(folder, &has_order);
         state.mods_changed = false;
       }
@@ -1200,6 +1265,9 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
     }
   }
 
+  if (is_release(state.version)) {
+    state.settings.set(kSeenVersion, state.version);
+  }
   if (state.mods_changed && !write_mods(state.scripts_folder, state.mods)) {
     skies_log(SKIES_LOG_WARNING, MODULE, "could not write %s/mods/load_order.txt", state.scripts_folder.c_str());
   }
@@ -1207,6 +1275,11 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
     skies_log(SKIES_LOG_WARNING, MODULE, "could not save %s", settings_path.c_str());
   }
 
+  /* Which languages count depends on whether the disc is the European one: set it here too,
+   * for a run that sails straight on without drawing Disc & Setup. */
+  const std::string disc_path =
+      disc != nullptr && locked(*disc, state.base) ? state.base.value("--disc") : state.settings.get("disc");
+  set_disc_european(!disc_path.empty() && host.is_disc(SKIES_DISC_EU, disc_path));
   std::vector<std::string> added = settings_args(state.settings, state.base);
   skies_log(SKIES_LOG_INFO, MODULE, "setting sail with: %s", join(added).c_str());
   if (!record_path.empty()) {

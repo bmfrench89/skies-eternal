@@ -119,6 +119,8 @@ _Static_assert(sizeof(OptionRowDrawEntry) == 0x14, "an option entry is 0x14 reta
 extern OptionRowDrawEntry settings_options[];
 extern char lbl_802EBB34[];
 extern char lbl_802EBB48[];
+/* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
+extern const char *skies_language_string(const char *us);
 extern char lbl_802EBB54[];
 extern char lbl_802EBB68[];
 extern char lbl_802EBB7C[];
@@ -268,7 +270,7 @@ void command_list_node_callback(SkiesTask *arg0) {
                     break;
                 case 0:
                     slot = 0x33;
-                    text = lbl_802EBB48;
+                    text = (char *)skies_language_string(lbl_802EBB48); /* skies: language */
                     break;
                 case 3:
                     slot = 0x41;

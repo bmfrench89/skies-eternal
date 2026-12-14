@@ -21,8 +21,8 @@
  * binds the art instead. A face without art stays as the game draws it.
  *
  * Speakers: the dialog box names the speaker in text, between Shift-JIS brackets
- * (0x8173 "Vyse" 0x8174), with no link to an actor, so a name is matched to the first
- * characters of its face textures' names. A character can have more than one face set:
+ * (0x8173 "Vyse" 0x8174; in a European language, 0xAB and 0xBB), with no link to an
+ * actor, so a name is matched to the first characters of its face textures' names. A character can have more than one face set:
  * the party's field faces are tkCCCVVV, but event models (the deck scenes of the opening)
  * carry an htCCCVVV set. The party is built in; <dir>/speakers.txt adds or overrides
  * names, one per line: the name as shown, then whitespace, then the prefixes, separated
@@ -38,6 +38,7 @@
  */
 
 #include "platform.h"
+#include "../language/language.h"
 #include "../../game/include/guest.h"
 #include "../../game/include/render_texture.h"
 
@@ -243,15 +244,22 @@ void skies_lip_sync_note(const char *speaker, int typing, unsigned int character
     int was_current = current;
 
     if (speaker != NULL) {
-        /* Past the opening bracket, a double-byte Shift-JIS character. */
-        while ((unsigned char)speaker[0] >= 0x80 && speaker[1] != '\0') {
-            speaker += 2;
+        /* Past the opening bracket: a double-byte Shift-JIS character, or the European
+         * text's single byte (decision 0046). */
+        if (skies_language_text_encoding() == SKIES_TEXT_WINDOWS_1252) {
+            speaker += (unsigned char)speaker[0] == 0xAB;
+        } else {
+            while ((unsigned char)speaker[0] >= 0x80 && speaker[1] != '\0') {
+                speaker += 2;
+            }
         }
         for (int s = 0; s < speaker_count && speaker[0] != '\0'; s++) {
             size_t length = strlen(speakers[s].name);
             /* The name, then the end or the closing bracket. */
             if (strncmp(speaker, speakers[s].name, length) == 0 &&
-                (speaker[length] == '\0' || (unsigned char)speaker[length] >= 0x80)) {
+                (speaker[length] == '\0' || (unsigned char)speaker[length] == 0xBB ||
+                 (skies_language_text_encoding() != SKIES_TEXT_WINDOWS_1252 &&
+                  (unsigned char)speaker[length] >= 0x80))) {
                 who = s;
                 break;
             }
@@ -262,7 +270,9 @@ void skies_lip_sync_note(const char *speaker, int typing, unsigned int character
     if (learn_file != NULL && typing && !was_typing && speaker != NULL && speaker[0] != '\0') {
         /* A line starts: the name as shown, up to its closing bracket. */
         size_t length = 0;
-        while (speaker[length] != '\0' && (unsigned char)speaker[length] < 0x80 && length < 64) {
+        while (speaker[length] != '\0' && (unsigned char)speaker[length] != 0xBB &&
+               (skies_language_text_encoding() == SKIES_TEXT_WINDOWS_1252 || (unsigned char)speaker[length] < 0x80) &&
+               length < 64) {
             length++;
         }
         fprintf(learn_file, "line\t%u\t%.*s\n", note_frame, (int)length, speaker);

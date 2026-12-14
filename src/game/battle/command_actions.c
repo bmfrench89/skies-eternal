@@ -941,6 +941,8 @@ extern BattleSetup battle_setup;
 extern s16 battle_slot_characters[];
 extern SkiesBattleMember *battle_members[];
 extern int skies_easy_battles_holds(int slot);
+extern int skies_rule_blue_rogues_power(void); /* src/features/scripting/mod_rules.c */
+extern int skies_rule_prophecy_power(void);
 extern void *battle_character_tasks[];
 extern BattleGlobals battle_state;
 extern BattleCutRecord *battle_cut_record;
@@ -7061,7 +7063,8 @@ void battle_action_resolve_power(int source_wide, int target_wide, s32 kind, int
         break;
     case 3:
         roll = flags_count_set_of_22();
-        value = party_spirit->limit * ((roll >> 8) & 0xFF) * 10;
+        /* skies: mod rules: 10 on the console (mod_rules.h, blue_rogues_power). */
+        value = party_spirit->limit * ((roll >> 8) & 0xFF) * skies_rule_blue_rogues_power();
         break;
     case 4: {
         s32 index = battle_command_records[source].value - 0xF0;
@@ -7194,11 +7197,13 @@ void battle_action_damage(int source_wide, int target_wide, s32 kind, int value_
     case 3:
         element = magic_records[60].element;
         flags = flags_count_set_of_22();
-        power = (s16)(party_spirit->limit * (u8)flags * 10);
+        /* skies: mod rules: 10 on the console (mod_rules.h, blue_rogues_power). */
+        power = (s16)(party_spirit->limit * (u8)flags * skies_rule_blue_rogues_power());
         break;
     case 2:
         element = magic_records[61].element;
-        power = party_spirit->limit * 100;
+        /* skies: mod rules: 100 on the console (mod_rules.h, prophecy_power). */
+        power = party_spirit->limit * skies_rule_prophecy_power();
         break;
     case 4:
         item = &item_records[battle_command_records[source].value - 0xF0];

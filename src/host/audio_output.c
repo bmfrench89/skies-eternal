@@ -176,6 +176,42 @@ void skies_audio_output_speed(unsigned int speed) {
     output_speed = speed != 0 ? (float)speed : 1.0f;
 }
 
+/*
+ * skies_audio_output_gain (port; the spell skip).
+ * Game: none. Turns the whole output down, the Dreamcast music's stream with it, while a
+ *   skipped spell runs fast behind a black screen (src/features/fastforward/spell_skip.cpp).
+ * In: gain, 0 (silent) to 1 (as made).
+ * Out: none.
+ * Side effects: sets the logical device's gain (SDL_SetAudioDeviceGain), when one is open.
+ *   The samples made, and the WAV dump, are unchanged.
+ * Confirmed: Mac runs of the spell skip (docs/fast-forward.md, "Skipping a spell").
+ */
+void skies_audio_output_gain(float gain) {
+    if (output_device != 0) {
+        SDL_SetAudioDeviceGain(output_device, gain < 0.0f ? 0.0f : gain > 1.0f ? 1.0f : gain);
+    }
+}
+
+/*
+ * skies_audio_output_flush (port; the spell skip).
+ * Game: none. Drops what the output has queued and not yet played, when it was made while
+ *   the game ran fast and silenced, so the sound resumes with the game's.
+ * In: none.
+ * Out: none.
+ * Side effects: clears the output stream's queue (SDL_ClearAudioStream); it pauses until
+ *   QUEUE_START_MS of new sound has queued, as at the start.
+ * Confirmed: Mac runs of the spell skip (docs/fast-forward.md, "Skipping a spell").
+ */
+void skies_audio_output_flush(void) {
+    if (output_stream != NULL) {
+        SDL_ClearAudioStream(output_stream);
+        if (!output_paused) {
+            SDL_PauseAudioDevice(output_device);
+            output_paused = 1;
+        }
+    }
+}
+
 unsigned int skies_audio_output_device(void) {
     return (unsigned int)output_device;
 }

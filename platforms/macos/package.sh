@@ -11,9 +11,12 @@
 # "Skies Eternal.app" (make-app.sh: the game, dcaudio beside it, the icon, signed ad hoc),
 # a link to Applications to drag it onto, the player's README, the licences of what is
 # built in (also inside the app, so they travel with it) and dcaudio's source archive (it
-# is a GPLv3 program of its own). The game's debug information stays beside the image,
-# as skies-eternal-<version>-macos-arm64.dSYM.zip, for crash reports. Nothing from a disc
-# goes in: the player brings the disc (and, if they have it, the console's font).
+# is a GPLv3 program of its own). Beside it, skies-eternal-<version>-macos-arm64.zip holds
+# the same with no Applications link and recomplauncher.json beside the app, for the game
+# launchers that install it (docs/launchers.md). The game's debug information stays beside
+# them, as skies-eternal-<version>-macos-arm64-debug.dSYM.zip, for crash reports ("debug" in
+# the name keeps game launchers from taking it for the game). Nothing from a disc goes in:
+# the player brings the disc (and, if they have it, the console's font).
 #
 # Stops when the game needs a library a Mac doesn't have (anything outside /usr/lib and
 # /System: a Homebrew SDL or abseil, which the macos-app preset builds in instead), when
@@ -25,7 +28,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 build="${1:?usage: package.sh <build dir> <out dir> [version]}"
 out="${2:?usage: package.sh <build dir> <out dir> [version]}"
-version="${3:-$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo dev)}"
+version="${3:-$(git -C "$root" describe --tags --match "v[0-9]*" --always --dirty 2>/dev/null || echo dev)}"
 
 binary="$build/skies-eternal"
 [ -x "$binary" ] || { echo "package.sh: no game at $binary; build the macos-app preset first" >&2; exit 1; }
@@ -71,11 +74,11 @@ app="$folder/Skies Eternal.app"
 # The debug information, beside the image for crash reports (a crash log's UUIDs match
 # it), then the shipped copies without it: strip -S drops the debug map, which also
 # holds the build folder's paths.
-rm -rf "$out/$name.dSYM" "$out/$name.dSYM.zip"
+rm -rf "$out/$name.dSYM" "$out/$name-debug.dSYM.zip" "$out/$name-dcaudio.dSYM" "$out/$name-dcaudio-debug.dSYM.zip"
 dsymutil "$binary" -o "$out/$name.dSYM"
 dsymutil "$importer" -o "$out/$name-dcaudio.dSYM"
-(cd "$out" && ditto -c -k --keepParent "$name.dSYM" "$name.dSYM.zip" &&
-  ditto -c -k --keepParent "$name-dcaudio.dSYM" "$name-dcaudio.dSYM.zip" &&
+(cd "$out" && ditto -c -k --keepParent "$name.dSYM" "$name-debug.dSYM.zip" &&
+  ditto -c -k --keepParent "$name-dcaudio.dSYM" "$name-dcaudio-debug.dSYM.zip" &&
   rm -rf "$name.dSYM" "$name-dcaudio.dSYM")
 strip -S "$app/Contents/MacOS/skies-eternal" "$app/Contents/MacOS/dcaudio"
 
@@ -145,4 +148,12 @@ ln -s /Applications "$folder/Applications"
 rm -f "$out/$name.dmg"
 hdiutil create -quiet -volname "Skies Eternal" -srcfolder "$folder" -fs HFS+ -format UDZO \
   -imagekey zlib-level=9 "$out/$name.dmg"
-echo "Wrote $out/$name.dmg ($(du -h "$out/$name.dmg" | awk '{print $1}')) and $out/$name.dSYM.zip"
+
+# The zip game launchers install (docs/launchers.md): the app at the top with
+# recomplauncher.json beside it, and the rest of the image but its Applications link.
+rm "$folder/Applications"
+cp "$root/recomplauncher.json" "$folder/"
+rm -f "$out/$name.zip"
+ditto -c -k --norsrc "$folder" "$out/$name.zip"
+echo "Wrote $out/$name.dmg ($(du -h "$out/$name.dmg" | awk '{print $1}')), $out/$name.zip" \
+  "($(du -h "$out/$name.zip" | awk '{print $1}')) and $out/$name-debug.dSYM.zip"

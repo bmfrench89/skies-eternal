@@ -14,9 +14,11 @@ cmake --build --preset macos-app --target app    # build/macos-app/Skies Eternal
 platforms/macos/package.sh build/macos-app dist [version]
 ```
 
-`package.sh` writes `dist/skies-eternal-<version>-macos-arm64.dmg` and, beside it, the
-game's and dcaudio's debug information (`.dSYM.zip`), which match a crash report's
-UUIDs. The version defaults to `git describe`.
+`package.sh` writes `dist/skies-eternal-<version>-macos-arm64.dmg`, the same app zipped
+with `recomplauncher.json` beside it for game launchers
+(`skies-eternal-<version>-macos-arm64.zip`, [launchers.md](launchers.md)) and the game's
+and dcaudio's debug information (`-debug.dSYM.zip`), which match a crash report's UUIDs.
+The version defaults to `git describe`.
 
 ## The preset
 

@@ -12,6 +12,10 @@
  * ~/.var/app/<app id>/data/Skies Eternal; the port keeps the folder the tarball uses,
  * ~/.local/share/Skies Eternal, which the Flatpak's permissions expose. Both downloads then
  * share the disc, font, settings and saves, and the player's README holds for both.
+ *
+ * Started by a game launcher that keeps the game's data with it (RecompLauncher, Quiver
+ * Launcher: docs/launchers.md), the folder it names in RECOMPLAUNCHER_DATA wins over all
+ * of these, so the launcher can back up, move and uninstall everything the port writes.
  */
 
 #include "platform.h"
@@ -49,13 +53,60 @@ static void flatpak_folder(char *folder, size_t size) {
 }
 #endif
 
+/* RECOMPLAUNCHER_DATA ending in a separator, made if it isn't there, or "" without it. */
+static const char *launcher_data(void) {
+    static char folder[1024];
+    static int decided;
+    if (!decided) {
+        const char *data = SDL_getenv("RECOMPLAUNCHER_DATA");
+        decided = 1;
+        if (data != NULL && data[0] != '\0') {
+            size_t length = SDL_strlen(data);
+            const int separated = data[length - 1] == '/' || data[length - 1] == '\\';
+            snprintf(folder, sizeof(folder), "%s%s", data, separated ? "" : "/");
+            if (!SDL_CreateDirectory(folder)) {
+                skies_log(SKIES_LOG_WARNING, MODULE, "can't use the game launcher's folder %s (%s)", folder,
+                          SDL_GetError());
+                folder[0] = '\0';
+            }
+        }
+    }
+    return folder;
+}
+
+const char *skies_launcher_data_folder(void) {
+    const char *data = launcher_data();
+    return data[0] != '\0' ? data : NULL;
+}
+
+const char *skies_cache_folder(void) {
+    static char folder[1024];
+    static int decided;
+    if (!decided) {
+        const char *data = launcher_data();
+        decided = 1;
+        if (data[0] != '\0') {
+            snprintf(folder, sizeof(folder), "%scache/", data);
+            if (!SDL_CreateDirectory(folder)) {
+                skies_log(SKIES_LOG_WARNING, MODULE, "can't make %s (%s): the shader cache goes in the port's own folder",
+                          folder, SDL_GetError());
+                folder[0] = '\0';
+            }
+        }
+    }
+    return folder[0] != '\0' ? folder : NULL;
+}
+
 const char *skies_user_folder(void) {
     static char folder[1024];
     static int decided;
     if (!decided) {
         decided = 1;
+        if (launcher_data()[0] != '\0') {
+            snprintf(folder, sizeof(folder), "%s", launcher_data());
+        }
 #ifdef __ANDROID__
-        {
+        if (folder[0] == '\0') {
             /* getExternalFilesDir, which Android creates when it answers. */
             const char *external = SDL_GetAndroidExternalStoragePath();
             if (external != NULL && (SDL_GetAndroidExternalStorageState() & SDL_ANDROID_EXTERNAL_STORAGE_WRITE) != 0) {
@@ -68,7 +119,7 @@ const char *skies_user_folder(void) {
         }
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
-        if (SDL_getenv("FLATPAK_ID") != NULL) {
+        if (folder[0] == '\0' && SDL_getenv("FLATPAK_ID") != NULL) {
             flatpak_folder(folder, sizeof(folder));
         }
 #endif

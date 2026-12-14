@@ -30,10 +30,13 @@
 #include "../../game/include/script_data.h"
 #include "field_api_generated.h"
 #include "field_files.h"
+#include "../language/language.h"
 #include "moonfish.h"
 #include "scripting.h"
 
 #include "lua.h"
+
+#include <SDL3/SDL_timer.h>
 
 #include <dolphin/dvd.h>
 
@@ -412,8 +415,19 @@ int skies_field_scripts_open(const char *root) {
 
 void *skies_field_script_compiled(const char *path, unsigned int *length) {
     static FsBuffer out;
+    static int said;
     char name[64], error[700];
     if (!hook.open || path == NULL || !script_name(path, name, sizeof(name))) {
+        return NULL;
+    }
+    /* The European disc's scripts play (decision 0046); the Lua here was converted from the
+     * US disc's, which hold English alone. */
+    if (skies_language_european()) {
+        if (!said) {
+            said = 1;
+            skies_log(SKIES_LOG_WARNING, MODULE, "--scripts: the field scripts are the European disc's (%s), not "
+                      "the Lua in %s/events", skies_language_code(), hook.root);
+        }
         return NULL;
     }
     fs_buffer_free(&out);
@@ -487,4 +501,204 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
               out.length);
     *length = (unsigned int)out.length;
     return out.data; /* ours until the next call */
+}
+
+/*
+ * skies: language (decision 0048). With Japanese, each field script plays the US logic with
+ * the Japanese disc's text. The two discs' scripts name their messages alike (entry names
+ * such as M01100009: 258 scripts, all but three US-only and six JP-only names shared), and
+ * nine scripts differ in logic, five of them by US fixes (me002c, me532a, me547a, me562a,
+ * me579a). So the US script is decompiled, each named message takes the text of the JP
+ * message of the same name, the inline text (print_text) takes the JP script's when both
+ * have as many, and the script is compiled again. A message the JP script lacks stays
+ * English; a script that cannot be converted plays in English, which the log says.
+ */
+static int japanese_text(FsMessages *us, const FsMessages *jp, unsigned *named, unsigned *kept, unsigned *inlined) {
+    size_t us_inline = 0, jp_inline = 0, i, j;
+    for (i = 0; i < us->count; i++) {
+        us_inline += us->items[i].inline_text != 0;
+    }
+    for (i = 0; i < jp->count; i++) {
+        jp_inline += jp->items[i].inline_text != 0;
+    }
+    for (i = 0; i < us->count; i++) {
+        FsMessage *m = &us->items[i];
+        const FsMessage *from = NULL;
+        if (m->inline_text) {
+            if (us_inline == jp_inline) {
+                from = fs_messages_find(jp, m->key);
+            }
+        } else if (m->name != NULL) {
+            for (j = 0; j < jp->count && from == NULL; j++) {
+                if (jp->items[j].name != NULL && strcmp(jp->items[j].name, m->name) == 0) {
+                    from = &jp->items[j];
+                }
+            }
+        }
+        if (from == NULL) {
+            *kept += 1;
+            continue;
+        }
+        uint8_t *text = malloc(from->length != 0 ? from->length : 1);
+        if (text == NULL) {
+            return 0;
+        }
+        memcpy(text, from->text, from->length);
+        free(m->text);
+        m->text = text;
+        m->length = from->length;
+        if (m->inline_text) {
+            *inlined += 1;
+        } else {
+            *named += 1;
+        }
+    }
+    return 1;
+}
+
+/* What the last call did, for --check-language-scripts. */
+static unsigned last_named, last_kept, last_inlined;
+static char last_error[700];
+
+/*
+ * Japanese text over a US field script (decision 0048).
+ * Game: every field scene's dialogue, in Japanese, with the US script's logic and fixes.
+ * In: the script's disc path, the US script as field_script_load has it (after --scripts),
+ *     and its length; the Japanese disc (skies_disc_read) for the same path.
+ * Out: a new script, ours until the next call, with *length set; NULL to keep the US one
+ *     (not Japanese, no Japanese script, or a splice that does not decode back).
+ * Side effects: logs "Japanese: ..." once a script; sets last_named/kept/inlined/error.
+ * Confirmed: --check-language-scripts, 258 of 258 scripts (25,344 messages, 57 inline
+ *     texts); ja runs of the opening route through the first battles and Antonio, no fault.
+ */
+void *skies_field_script_language(const char *path, const void *data, unsigned int *length) {
+    static FsBuffer out;
+    static FsTable table;
+    static int table_built;
+    char name[64], error[700];
+    const char *file;
+    if (path == NULL || data == NULL || !skies_language_japanese() || !script_name(path, name, sizeof(name))) {
+        return NULL;
+    }
+    if (!table_built) {
+        build_table(&table);
+        table_built = 1;
+    }
+    uint64_t start = SDL_GetTicksNS();
+    size_t packed_length = 0, jp_length = 0;
+    file = strstr(path, "field/") != NULL ? strstr(path, "field/") : path;
+    unsigned char *packed = skies_disc_read(skies_disc_get(SKIES_DISC_JP), file, &packed_length);
+    unsigned char *jp_data = packed != NULL ? skies_aklz_unpack(packed, packed_length, &jp_length) : NULL;
+    if (packed != NULL && jp_data == NULL) {
+        jp_data = packed; /* stored plain */
+        jp_length = packed_length;
+        packed = NULL;
+    }
+    free(packed);
+    if (jp_data == NULL) {
+        snprintf(last_error, sizeof(last_error), "not on the Japanese disc");
+        skies_log(SKIES_LOG_WARNING, MODULE, "Japanese: %s is not on the Japanese disc; it plays in English", path);
+        return NULL;
+    }
+    FsScript script, jp_script;
+    FsStrings strings = {0}, jp_strings = {0};
+    FsDecompiled lua = {0}, jp_lua = {0};
+    unsigned named = 0, kept = 0, inlined = 0;
+    int ok = 0;
+    error[0] = 0;
+    fs_buffer_free(&out);
+    memset(&jp_script, 0, sizeof(jp_script));
+    if (!fs_decode(&script, &table, data, *length)) {
+        snprintf(error, sizeof(error), "the US script does not decode: %s", script.problem);
+    } else if (!fs_decode(&jp_script, &table, jp_data, (uint32_t)jp_length)) {
+        snprintf(error, sizeof(error), "the Japanese script does not decode: %s", jp_script.problem);
+    } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error)) &&
+               fs_decompile(&jp_script, name, &jp_strings, &jp_lua, error, sizeof(error))) {
+        if (!japanese_text(&lua.messages, &jp_lua.messages, &named, &kept, &inlined)) {
+            snprintf(error, sizeof(error), "out of memory");
+        } else if (fs_compile(&table, &strings, &lua.messages, lua.lua.data, lua.lua.length, name, &out, error,
+                              sizeof(error))) {
+            FsScript check;
+            ok = fs_decode(&check, &table, (const uint8_t *)out.data, (uint32_t)out.length);
+            if (!ok) {
+                snprintf(error, sizeof(error), "the spliced script does not decode: %s", check.problem);
+            }
+            fs_free(&check);
+        }
+    }
+    fs_decompiled_free(&jp_lua);
+    fs_decompiled_free(&lua);
+    fs_strings_free(&jp_strings);
+    fs_strings_free(&strings);
+    fs_free(&jp_script);
+    fs_free(&script);
+    free(jp_data);
+    last_named = named;
+    last_kept = kept;
+    last_inlined = inlined;
+    snprintf(last_error, sizeof(last_error), "%s", ok ? "" : error);
+    if (!ok) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "Japanese: %s plays in English: %s", path, error);
+        fs_buffer_free(&out);
+        return NULL;
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "Japanese: %s: %u messages and %u inline texts in Japanese, %u kept (%zu bytes, %.1f ms)",
+              path, named, inlined, kept, out.length, (double)(SDL_GetTicksNS() - start) / 1e6);
+    *length = (unsigned int)out.length;
+    return out.data; /* ours until the next call */
+}
+
+/*
+ * --check-language-scripts <report> (decision 0048): every field script of the disc the game
+ * runs from through skies_field_script_language, one line each (script, result, messages in
+ * Japanese, inline texts in Japanese, messages kept in English, the reason when it plays in
+ * English). Returns 0 when the report cannot be written or Japanese is not chosen.
+ */
+int skies_check_language_scripts(const char *report_path) {
+    FILE *report;
+    DVDDir dir;
+    DVDDirEntry entry;
+    unsigned scripts = 0, spliced = 0, named = 0, kept = 0, inlined = 0;
+    if (!skies_language_japanese()) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "--check-language-scripts needs --language ja");
+        return 0;
+    }
+    report = fopen(report_path, "w");
+    if (report == NULL || !DVDOpenDir("/field", &dir)) {
+        if (report != NULL) {
+            fclose(report);
+        }
+        return 0;
+    }
+    while (DVDReadDir(&dir, &entry)) {
+        char path[300], name[64];
+        size_t size;
+        if (entry.isDir || !script_name(entry.name, name, sizeof(name))) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "/field/%s", entry.name);
+        unsigned char *data = skies_disc_read_whole(DVDConvertPathToEntrynum(path), &size);
+        if (data == NULL) {
+            fprintf(report, "%s\tunreadable\n", path);
+            continue;
+        }
+        unsigned int length = (unsigned int)size;
+        scripts++;
+        if (skies_field_script_language(path, data, &length) != NULL) {
+            spliced++;
+            fprintf(report, "%s\tjapanese\t%u\t%u\t%u\n", path, last_named, last_inlined, last_kept);
+        } else {
+            fprintf(report, "%s\tenglish\t%u\t%u\t%u\t%s\n", path, last_named, last_inlined, last_kept, last_error);
+        }
+        named += last_named;
+        kept += last_kept;
+        inlined += last_inlined;
+        free(data);
+    }
+    DVDCloseDir(&dir);
+    fclose(report);
+    skies_log(SKIES_LOG_INFO, MODULE,
+              "--check-language-scripts: %u of %u scripts in Japanese; %u messages and %u inline texts spliced, %u kept",
+              spliced, scripts, named, inlined, kept);
+    return 1;
 }

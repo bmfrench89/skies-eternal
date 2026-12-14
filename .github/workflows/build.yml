@@ -422,14 +422,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: skies-eternal-windows-x64-pdb
-          path: dist/*-pdb.zip
+          path: dist/*-debug-pdb.zip
       # The crash and stall reports (src/host/crash_report.c): the packed .exe, started
       # as a double-click starts it, logs each with a stack (docs/windows.md). After the
       # uploads, so a failed check still leaves the download to try.
       - name: Check the crash reports
         shell: pwsh
         run: |
-          $zip = Get-ChildItem dist\*-windows-x64.zip | Where-Object { $_.Name -notlike '*-pdb.zip' } | Select-Object -First 1
+          $zip = Get-ChildItem dist\*-windows-x64.zip | Where-Object { $_.Name -notlike '*-debug-pdb.zip' } | Select-Object -First 1
           Expand-Archive $zip.FullName -DestinationPath smoke
           $exe = Resolve-Path smoke\SkiesEternal\skies-eternal.exe
           $log = Join-Path $env:APPDATA 'Skies Eternal\skies-eternal.log'

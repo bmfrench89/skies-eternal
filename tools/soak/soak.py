@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PLAY = Path(os.environ.get("SKIES_PLAY", Path.home() / "projects/skies-play"))
-DISC = Path.home() / "projects/skiesrebuilt-direct/Skies of Arcadia Legends (USA).rvz"
+DISC = Path(os.environ.get("SKIES_DISC", Path.home() / "projects/skiesrebuilt-direct/Skies of Arcadia Legends (USA).rvz"))
 FONT = Path.home() / "projects/skies-eternal/font_western.bin"
 WATCHES = """
 0+ 32 0x803475CC ?    # main mode: 6 in the field, 7 in battle

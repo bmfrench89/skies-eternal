@@ -82,7 +82,7 @@ const Tunable tunables[] = {
     {"frame", &Tunables::frame}, {"anchor", &Tunables::anchor},
 };
 
-constexpr uint32_t UniformSize = 80;
+constexpr uint32_t UniformSize = 96;
 
 struct Paint {
     uint32_t slot;
@@ -119,6 +119,7 @@ struct Params {
     a: vec4f,      // paint, depth, desat, wash
     b: vec4f,      // lift, grain, hatch, shade
     c: vec4f,      // lines, frame, the paper's anchor (pixels: where the camera's turn has moved it)
+    d: vec4f,      // stage: 0 the whole sketch, 1 the scene's half, 2 the paper's half
 };
 @group(0) @binding(0) var color_tex: texture_2d<f32>;
 @group(0) @binding(1) var depth_tex: texture_2d<f32>;
@@ -254,28 +255,38 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let dist = select(1e9, 1.0 / max(ic, 1e-9), ic > 0.0);
     let near = (1.0 - smoothstep(p.size.z, p.size.w, dist)) * fog_clear;
 
+    // Split round the world map's mist strips (skies_scene_overlay): the scene's half
+    // (paint, wash, hatching, pencil) goes under the mist, so it veils the pencil with
+    // the ship; the paper's half (grain, border, the pencil running on into it) over it.
+    let scene_half = p.d.x < 1.5;
+    let paper_half = p.d.x < 0.5 || p.d.x > 1.5;
+
     // Paint: the brush widens into the distance. A little of the unpainted picture is
     // kept, so small things (faces at mid distance, a far ship) keep their marks.
     let original = color_at(c);
     var col = original;
-    if (p.a.x > 0.0) {
+    if (scene_half && p.a.x > 0.0) {
         let far = 1.0 - near;
         let spacing = max(0.75, p.a.x * scale * 0.6 * (1.0 + p.a.y * far));
         col = mix(original, kuwahara(pos.xy, spacing), 0.8);
     }
 
     // Wash.
-    let l0 = luma(col);
-    col = mix(col, vec3f(l0), p.a.z);
     let grain = fbm(q * vec2f(0.9, 0.35)) * 0.6 + fbm(q * 2.7) * 0.4;   // fibres run across
     let paper = vec3f(0.965, 0.95, 0.90) * (1.0 - p.b.y * 0.5 * grain);
-    col = mix(col, paper, p.b.x * (1.0 - l0));
-    col = mix(col, paper, p.a.w * smoothstep(0.72, 1.0, l0));
-    col *= 1.0 - p.b.y * (grain - 0.5);
+    if (scene_half) {
+        let l0 = luma(col);
+        col = mix(col, vec3f(l0), p.a.z);
+        col = mix(col, paper, p.b.x * (1.0 - l0));
+        col = mix(col, paper, p.a.w * smoothstep(0.72, 1.0, l0));
+    }
+    if (paper_half) {
+        col *= 1.0 - p.b.y * (grain - 0.5);
+    }
 
     // Hatching in the shadows of solid things, fading with distance and fog.
     let l = luma(col);
-    if (solid && p.b.z > 0.0) {
+    if (scene_half && solid && p.b.z > 0.0) {
         // Full strokes in the shadows, faint ones over the mid tones (as on Alicia's scarf).
         let dark = max(1.0 - smoothstep(p.b.w * 0.45, p.b.w, l), 0.3 * (1.0 - smoothstep(p.b.w, p.b.w * 1.6, l)));
         let darker = 1.0 - smoothstep(p.b.w * 0.15, p.b.w * 0.5, l);
@@ -329,18 +340,22 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
     // Frame: an uneven border of bare paper, wide and soft at the sides, narrow at the top
     // and bottom; the pencil goes on over it at full strength.
-    if (p.c.y > 0.0) {
+    var m = 0.0;
+    if (paper_half && p.c.y > 0.0) {
         let h = p.size.y;
         let e = min(min(pos.x, p.size.x - pos.x) * 0.45, min(pos.y, h - pos.y)) / h;
         let along = (pos.x + pos.y) / h;
         let rough = fbm(vec2f(along * 9.0, e * 3.0)) - 0.5;
         let crack = fbm(pos.xy / (h * 0.012)) - 0.5;
         let border = p.c.y * (1.0 + 0.9 * rough) + 0.012 * crack;
-        let m = 1.0 - smoothstep(border * 0.5, border * 1.8, e);
+        m = 1.0 - smoothstep(border * 0.5, border * 1.8, e);
         let bare = paper * (1.02 - 0.06 * grain);
         col = mix(col, bare, m);
     }
-    col = mix(col, vec3f(0.20, 0.19, 0.22), clamp(ink, 0.0, 1.0));
+    // The paper's half alone puts the pencil only where it covered the picture with paper
+    // (the scene's half drew it inside, under the mist).
+    let pencil = select(ink, ink * m, !scene_half);
+    col = mix(col, vec3f(0.20, 0.19, 0.22), clamp(pencil, 0.0, 1.0));
 
     return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
 }
@@ -590,14 +605,17 @@ extern "C" int skies_painterly_enabled(void) {
 /*
  * skies_painterly_scene (port; called by the cel-shading pass's hooks, cel_shade.cpp).
  * Game: none; the painterly pass of --valkyria.
- * In: the perspective projection as loaded (4x4, row-major).
+ * In: the perspective projection as loaded (4x4, row-major); the stage: the whole sketch
+ *   (SKIES_PAINT_WHOLE), or, split round the world map's mist strips (cel_shade.cpp), the
+ *   scene's half (paint, wash, hatching, pencil) and later the paper's (grain, border, the
+ *   pencil where the border covers the picture).
  * Out: none.
  * Side effects: snapshots aurora's colour, depth and normal targets and queues a
  *   full-screen draw that repaints the scene colour as a sketch on paper. The pencil and
  *   the hatching fade over 15% to 50% of the far plane and with each pixel's fog.
  * Confirmed: Mac runs (docs/valkyria.md).
  */
-extern "C" void skies_painterly_scene(const float *projection) {
+extern "C" void skies_painterly_scene(const float *projection, int stage) {
     const float m22 = projection[10], m23 = projection[11];
     aurora::gfx::ResolvedTargets snapshot;
     if (!aurora::gfx::resolve_pass({.color = true, .depth = true, .normal = true}, snapshot) || !snapshot.color ||
@@ -617,6 +635,7 @@ extern "C" void skies_painterly_scene(const float *projection) {
         t.paint, t.depth, t.desat, t.wash,
         t.lift, t.grain, t.hatch, t.shade,
         t.lines, t.frame, anchor[0], anchor[1],
+        float(stage), 0.0f, 0.0f, 0.0f,
     };
     Paint paint{
         .uniforms = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(params), sizeof(params)),

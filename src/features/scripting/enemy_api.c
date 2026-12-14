@@ -3,6 +3,7 @@
  */
 
 #include "enemy_api.h"
+#include "../../formats/enemy_program.h"
 
 #include "script_api_generated.h"
 #include "scripting.h"
@@ -15,6 +16,8 @@
 
 #define REGISTRY_ENEMIES "skies.enemies"
 #define REGISTRY_STATS "skies.enemy_stats"
+#define REGISTRY_STAT_PATCHES "skies.enemy_stat_patches" /* record scope -> {patches = {...}} */
+#define REGISTRY_OWN_AI "skies.enemy_own_ai"          /* record scope -> {ai, name} (patch.enemy own_ai) */
 #define REGISTRY_BLOCKS "skies.enemy_blocks"
 #define REGISTRY_FILE "skies.current_file"
 #define REGISTRY_PATH "skies.current_path"   /* the running file's disc path, "battle/ecinit013" */
@@ -490,7 +493,33 @@ int skies_enemy_block_push(lua_State *L, uint64_t block, int kind, const char **
 /* patch.enemy(file, id, { stats = ..., ai = ... }), patch.formations(file, { ... }), ... */
 
 /* Records a patch, resolved when every file has loaded (resolve_patches). */
-static void add_patch(lua_State *L, int kind, int path, lua_Integer id, int value) {
+/* A patch's options (its last argument, or 0 for none): `here` (patch.enemy: only this
+ * file's copies) and `block` (the file's nth encounter block, from 1; a world-map file has
+ * several). */
+static void read_options(lua_State *L, int options, const char *call, int enemy, int *here, lua_Integer *block) {
+    *here = 0;
+    *block = 0;
+    if (options == 0 || lua_isnoneornil(L, options)) {
+        return;
+    }
+    luaL_checktype(L, options, LUA_TTABLE);
+    lua_pushnil(L);
+    while (lua_next(L, options) != 0) {
+        const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?";
+        if (enemy && strcmp(key, "here") == 0 && lua_isboolean(L, -1)) {
+            *here = lua_toboolean(L, -1);
+        } else if (strcmp(key, "block") == 0 && lua_isinteger(L, -1) && lua_tointeger(L, -1) >= 1) {
+            *block = lua_tointeger(L, -1);
+            *here = 1;
+        } else {
+            luaL_error(L, "patch.%s: its options are %s, not '%s'", call,
+                       enemy ? "{ here = true } and { block = n } (n from 1)" : "{ block = n } (n from 1)", key);
+        }
+        lua_pop(L, 1);
+    }
+}
+
+static void add_patch(lua_State *L, int kind, int path, lua_Integer id, int value, int here, lua_Integer block) {
     lua_Debug where;
     char name[600];
     const char *file;
@@ -515,6 +544,10 @@ static void add_patch(lua_State *L, int kind, int path, lua_Integer id, int valu
     lua_setfield(L, -2, "value");
     lua_pushstring(L, name);
     lua_setfield(L, -2, "name");
+    lua_pushboolean(L, here);
+    lua_setfield(L, -2, "here");
+    lua_pushinteger(L, block);
+    lua_setfield(L, -2, "block");
     lua_rawseti(L, -2, (lua_Integer)lua_rawlen(L, -2) + 1);
     lua_pop(L, 1);
 }
@@ -522,30 +555,45 @@ static void add_patch(lua_State *L, int kind, int path, lua_Integer id, int valu
 #define PATCH_ENEMY (-1)
 
 static int patch_enemy(lua_State *L) {
+    int here, options = lua_gettop(L) >= 4 ? 4 : 0;
+    lua_Integer block;
+    read_options(L, options, "enemy", 1, &here, &block);
     luaL_checktype(L, 1, LUA_TSTRING);
     luaL_checkinteger(L, 2);
     luaL_checktype(L, 3, LUA_TTABLE);
     lua_pushnil(L);
     while (lua_next(L, 3) != 0) {
         const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : NULL;
-        if (key == NULL || (strcmp(key, "stats") != 0 && strcmp(key, "ai") != 0)) {
-            return luaL_error(L, "patch.enemy: takes { stats = { ... }, ai = function ... end }, not '%s'",
+        if (key == NULL || (strcmp(key, "stats") != 0 && strcmp(key, "ai") != 0 && strcmp(key, "own_ai") != 0)) {
+            return luaL_error(L,
+                              "patch.enemy: takes { stats = { ... }, ai = function ... end } (or own_ai instead of ai), "
+                              "not '%s'",
                               key != NULL ? key : "?");
         }
-        if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1)) || (strcmp(key, "ai") == 0 && !lua_isfunction(L, -1))) {
-            return luaL_error(L, "patch.enemy: stats is a table and ai a function");
+        if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1)) || (strcmp(key, "stats") != 0 && !lua_isfunction(L, -1))) {
+            return luaL_error(L, "patch.enemy: stats is a table, and ai and own_ai are functions");
         }
         lua_pop(L, 1);
     }
-    add_patch(L, PATCH_ENEMY, 1, lua_tointeger(L, 2), 3);
+    if (lua_getfield(L, 3, "ai") != LUA_TNIL && lua_getfield(L, 3, "own_ai") != LUA_TNIL) {
+        return luaL_error(L, "patch.enemy: ai (for every enemy with this program) or own_ai (for this enemy alone), "
+                             "not both");
+    }
+    if (here && lua_getfield(L, 3, "ai") != LUA_TNIL) {
+        return luaL_error(L, "patch.enemy: ai reaches every enemy with the program; with here or block, give own_ai");
+    }
+    lua_settop(L, 3);
+    add_patch(L, PATCH_ENEMY, 1, lua_tointeger(L, 2), 3, here, block);
     return 0;
 }
 
 static int patch_block(lua_State *L) {
-    int kind = (int)lua_tointeger(L, lua_upvalueindex(1));
+    int kind = (int)lua_tointeger(L, lua_upvalueindex(1)), here;
+    lua_Integer block;
     luaL_checktype(L, 1, LUA_TSTRING);
     luaL_checktype(L, 2, LUA_TTABLE);
-    add_patch(L, kind, 1, 0, 2);
+    read_options(L, lua_gettop(L) >= 3 ? 3 : 0, skies_enemy_block_call(kind), 0, &here, &block);
+    add_patch(L, kind, 1, 0, 2, 0, block);
     return 0;
 }
 
@@ -580,6 +628,8 @@ static void append_patch(lua_State *L, const char *registry, lua_Integer key, co
 
 /* Applies the recorded patches to the registries, in the order they were made. Returns
  * the number applied; a patch naming nothing is reported. */
+#define PLACES_MAX 64
+
 static int resolve_patches(lua_State *L) {
     int applied = 0;
     lua_Integer count;
@@ -587,8 +637,9 @@ static int resolve_patches(lua_State *L) {
     lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_PATCHES);
     count = (lua_Integer)lua_rawlen(L, -1);
     for (lua_Integer i = 1; i <= count; i++) {
-        int kind, top;
-        lua_Integer id;
+        int kind, top, here, places;
+        lua_Integer id, block;
+        uint64_t place[PLACES_MAX];
         const char *path, *name;
         char key[600];
 
@@ -603,6 +654,45 @@ static int resolve_patches(lua_State *L) {
         path = lua_tostring(L, top + 2);
         id = lua_tointeger(L, top + 3);
         name = lua_tostring(L, top + 4);
+        lua_getfield(L, top, "here");
+        here = lua_toboolean(L, -1);
+        lua_getfield(L, top, "block");
+        block = lua_tointeger(L, -1);
+        lua_pop(L, 2);
+        /* The places a patch with options reaches: the file's encounter blocks (each
+         * named by its formations' fingerprint), or the one `block` names. */
+        places = 0;
+        if (here && block == 0 && skies_enemy_record_where(path) == SKIES_ENEMY_IN_CONFIG) {
+            /* A battle file holds one record: its place is the file. */
+            place[places++] = skies_enemy_file_place(path);
+        } else if (here || block > 0) {
+            char blocks_key[600];
+            snprintf(blocks_key, sizeof(blocks_key), "%s@%d", path, SKIES_ENEMY_FORMATIONS);
+            lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_INDEX);
+            if (lua_getfield(L, -1, blocks_key) == LUA_TTABLE && lua_getfield(L, -1, "blocks") == LUA_TTABLE) {
+                lua_Integer n = (lua_Integer)lua_rawlen(L, -1);
+                for (lua_Integer k = 1; k <= n && places < PLACES_MAX; k++) {
+                    if (block == 0 || block == k) {
+                        lua_rawgeti(L, -1, k);
+                        place[places++] = (uint64_t)lua_tointeger(L, -1);
+                        lua_pop(L, 1);
+                    }
+                }
+            }
+            lua_settop(L, top + 5);
+            if (places == 0) {
+                if (block > 0) {
+                    skies_script_report(SKIES_SCRIPT_ERROR, "%s: %s has no encounter block %lld; the patch is skipped",
+                                        name, path, (long long)block);
+                } else {
+                    skies_script_report(SKIES_SCRIPT_ERROR,
+                                        "%s: here is for a field map's or a battle file's enemies, and %s is neither; the patch is skipped",
+                                        name, path);
+                }
+                lua_settop(L, top - 1);
+                continue;
+            }
+        }
         if (kind == PATCH_ENEMY) {
             snprintf(key, sizeof(key), "%s#%lld", path, (long long)id);
         } else {
@@ -621,11 +711,40 @@ static int resolve_patches(lua_State *L) {
             continue;
         }
         if (kind == PATCH_ENEMY) {
+            /* Stats and own_ai reach the records by fingerprint and where they sit, so a
+             * story battle's enemy and its field-map copy, the same bytes on the disc, are
+             * patched apart (skies_enemy_record_scope). */
+            int where = skies_enemy_record_where(path);
             if (lua_getfield(L, top + 5, "stats") == LUA_TTABLE && lua_getfield(L, -2, "records") == LUA_TTABLE) {
                 for (lua_Integer k = 1; k <= (lua_Integer)lua_rawlen(L, -1); k++) {
                     lua_rawgeti(L, -1, k);
-                    append_patch(L, REGISTRY_STATS, lua_tointeger(L, -1), "stats", 0, -3, name);
+                    for (int p = 0; p < (places > 0 ? places : 1); p++) {
+                        uint64_t record = (uint64_t)lua_tointeger(L, -1);
+                        uint64_t scope = places > 0 ? skies_enemy_record_scope_at(record, where, place[p])
+                                                    : skies_enemy_record_scope(record, where);
+                        append_patch(L, REGISTRY_STAT_PATCHES, (lua_Integer)scope, "stats", 0, -3, name);
+                    }
                     lua_pop(L, 1);
+                }
+            }
+            lua_settop(L, top + 7);
+            if (lua_getfield(L, top + 5, "own_ai") == LUA_TFUNCTION && lua_getfield(L, top + 7, "records") == LUA_TTABLE) {
+                lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_OWN_AI);
+                for (lua_Integer k = 1; k <= (lua_Integer)lua_rawlen(L, -2); k++) {
+                    for (int p = 0; p < (places > 0 ? places : 1); p++) {
+                        uint64_t record;
+                        lua_rawgeti(L, -2, k);
+                        record = (uint64_t)lua_tointeger(L, -1);
+                        lua_pop(L, 1);
+                        lua_pushinteger(L, (lua_Integer)(places > 0 ? skies_enemy_record_scope_at(record, where, place[p])
+                                                                    : skies_enemy_record_scope(record, where)));
+                        lua_createtable(L, 0, 2);
+                        lua_pushvalue(L, top + 8);
+                        lua_setfield(L, -2, "ai");
+                        lua_pushfstring(L, "%s, own ai of %s enemy %d", name, path, (int)id);
+                        lua_setfield(L, -2, "name");
+                        lua_rawset(L, -3);
+                    }
                 }
             }
             lua_settop(L, top + 7);
@@ -642,10 +761,19 @@ static int resolve_patches(lua_State *L) {
                 }
             }
         } else if (lua_getfield(L, -1, "blocks") == LUA_TTABLE) {
-            for (lua_Integer k = 1; k <= (lua_Integer)lua_rawlen(L, -1); k++) {
-                lua_rawgeti(L, -1, k);
-                append_patch(L, REGISTRY_BLOCKS, lua_tointeger(L, -1), "list", kind, top + 5, name);
-                lua_pop(L, 1);
+            lua_Integer n = (lua_Integer)lua_rawlen(L, -1);
+            if (block > n) {
+                skies_script_report(SKIES_SCRIPT_ERROR, "%s: %s has no block %lld (it has %lld); the patch is skipped",
+                                    name, path, (long long)block, (long long)n);
+                lua_settop(L, top - 1);
+                continue;
+            }
+            for (lua_Integer k = 1; k <= n; k++) {
+                if (block == 0 || block == k) {
+                    lua_rawgeti(L, -1, k);
+                    append_patch(L, REGISTRY_BLOCKS, lua_tointeger(L, -1), "list", kind, top + 5, name);
+                    lua_pop(L, 1);
+                }
             }
         }
         applied++;
@@ -655,8 +783,8 @@ static int resolve_patches(lua_State *L) {
     return applied;
 }
 
-int skies_enemy_stats_patches_push(lua_State *L, uint64_t record) {
-    return push_patches(L, REGISTRY_STATS, record);
+int skies_enemy_stats_patches_push(lua_State *L, uint64_t scope) {
+    return push_patches(L, REGISTRY_STAT_PATCHES, scope);
 }
 
 int skies_enemy_block_patches_push(lua_State *L, uint64_t block) {
@@ -686,6 +814,10 @@ void skies_enemy_api_install(lua_State *L) {
     lua_setfield(L, LUA_REGISTRYINDEX, REGISTRY_ENEMIES);
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, REGISTRY_STATS);
+    lua_newtable(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, REGISTRY_STAT_PATCHES);
+    lua_newtable(L);
+    lua_setfield(L, LUA_REGISTRYINDEX, REGISTRY_OWN_AI);
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, REGISTRY_BLOCKS);
     lua_newtable(L);
@@ -778,12 +910,13 @@ typedef struct LoadContext {
 /* Whether a scripts file is for this loader. */
 static int is_enemy_script(const char *relative) {
     /* The constant tables, the ship battles' scripts (ship_api.c), the data tables, the
-     * map object lists (map_files.c), the field scripts with their text (field_hook.c)
-     * and the battle effect files (effect_extract.c) have loaders of their own. */
+     * map object lists (map_files.c), the field scripts with their text (field_hook.c),
+     * the battle effect files (effect_extract.c) and a mod's rules.lua (mod_rules.c) have
+     * loaders of their own. */
     return strncmp(relative, "names/", 6) != 0 && strncmp(relative, "ships/", 6) != 0 &&
            strncmp(relative, "tables/", 7) != 0 && strncmp(relative, "maps/", 5) != 0 &&
            strncmp(relative, "events/", 7) != 0 && strncmp(relative, "text/", 5) != 0 &&
-           strncmp(relative, "effects/", 8) != 0;
+           strncmp(relative, "effects/", 8) != 0 && strcmp(relative, "rules.lua") != 0;
 }
 
 static void load_one(void *context, const char *path, const char *relative) {
@@ -948,12 +1081,27 @@ int skies_enemy_scripts_load_with_mods(lua_State *L, const char *dir) {
 /* --------------------------------------------------------------------------- */
 /* Deciding */
 
+/* Pushes the {ai, name} entry for a program's fingerprint, or else for a record's scope
+ * (own_ai); returns 0 with nothing pushed when there is neither. */
+static int ai_entry_push(lua_State *L, uint64_t key) {
+    static const char *const registries[] = {REGISTRY_ENEMIES, REGISTRY_OWN_AI};
+    for (int i = 0; i < 2; i++) {
+        lua_getfield(L, LUA_REGISTRYINDEX, registries[i]);
+        if (lua_rawgeti(L, -1, (lua_Integer)key) != LUA_TNIL) {
+            lua_remove(L, -2);
+            return 1;
+        }
+        lua_pop(L, 2);
+    }
+    return 0;
+}
+
 int skies_enemy_ai_has(lua_State *L, uint64_t fingerprint) {
-    int found;
-    lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_ENEMIES);
-    found = lua_rawgeti(L, -1, (lua_Integer)fingerprint) != LUA_TNIL;
-    lua_pop(L, 2);
-    return found;
+    if (!ai_entry_push(L, fingerprint)) {
+        return 0;
+    }
+    lua_pop(L, 1);
+    return 1;
 }
 
 int skies_enemy_stats_push(lua_State *L, uint64_t record, const char **where) {
@@ -974,14 +1122,11 @@ int skies_enemy_stats_push(lua_State *L, uint64_t record, const char **where) {
 }
 
 int skies_enemy_ai_push(lua_State *L, uint64_t fingerprint) {
-    lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_ENEMIES);
-    if (lua_rawgeti(L, -1, (lua_Integer)fingerprint) == LUA_TNIL) {
-        lua_pop(L, 2);
+    if (!ai_entry_push(L, fingerprint)) {
         return 0;
     }
     lua_getfield(L, -1, "ai");
-    lua_replace(L, -3);
-    lua_pop(L, 1);
+    lua_remove(L, -2);
     return 1;
 }
 
@@ -992,8 +1137,7 @@ int skies_enemy_ai_decide(lua_State *L, uint64_t fingerprint, const SkiesEnemyAi
     int result;
 
     if (fingerprint != 0) {
-        lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_ENEMIES);
-        if (lua_rawgeti(L, -1, (lua_Integer)fingerprint) == LUA_TNIL) {
+        if (!ai_entry_push(L, fingerprint)) {
             lua_settop(L, top);
             return SKIES_AI_NONE;
         }
@@ -1001,7 +1145,6 @@ int skies_enemy_ai_decide(lua_State *L, uint64_t fingerprint, const SkiesEnemyAi
         name = lua_tostring(L, -1); /* kept alive by the registry */
         lua_pop(L, 1);
         lua_getfield(L, -1, "ai");
-        lua_remove(L, -2);
         lua_remove(L, -2);
     } else {
         top--;

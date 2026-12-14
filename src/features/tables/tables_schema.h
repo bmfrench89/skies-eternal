@@ -63,6 +63,15 @@ typedef struct SkiesTableStruct {
                                    entry (an encounter choice's formation), or -1 */
 } SkiesTableStruct;
 
+/* A text each record has outside its bytes (a description): a list of big-endian words, one
+ * a record from record 0's at `address`, each pointing at the record's text. */
+typedef struct SkiesTableText {
+    const char *field; /* how the files name it: "description", "ship_description" */
+    unsigned int address;
+} SkiesTableText;
+
+#define SKIES_TABLE_TEXTS_MAX 2
+
 typedef struct SkiesTableDef {
     const char *name;
     const char *title;
@@ -78,6 +87,8 @@ typedef struct SkiesTableDef {
     const char *name_field;
     const SkiesTableField *fields;
     int field_count;
+    const SkiesTableText *texts; /* its texts outside the records, or NULL */
+    int text_count;
 } SkiesTableDef;
 
 #endif

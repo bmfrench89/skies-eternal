@@ -730,6 +730,24 @@ void game_shut_down(void) {
 
 #define DISPLAY_LIST_SCALE 4
 
+/*
+ * skies: language (decision 0046). The European executable's game_boot (0x801DE2B8) gives
+ * the arena heap 0x640000 bytes where the US one gives 0x600000: its field scripts carry four
+ * languages (field/me250a.sct unpacks to 1,413,546 bytes against the US 840,318) and load
+ * from that heap (field_script_load, arena_allocate_counted_list0). With the European scripts
+ * the arena takes the European size; with the US disc alone it stays the US one.
+ */
+extern int skies_language_european(void);
+#define ARENA_HEAP_SIZE (skies_language_european() ? 0x640000 : 0x600000)
+
+/*
+ * skies: language (decision 0048). The Japanese executable's game_boot gives the text heap
+ * 0x120000 bytes where the US one gives 0x70000: FontData.JP (0xE3860 bytes,
+ * text_setup_console_font) is read whole into it.
+ */
+extern int skies_language_japanese(void);
+#define TEXT_HEAP_SIZE (skies_language_japanese() ? 0x120000 : 0x70000)
+
 #define ALIGN32(pointer) ((char *)(((__UINTPTR_TYPE__)(pointer) + 0x1F) & ~(__UINTPTR_TYPE__)0x1F))
 
 /*
@@ -841,9 +859,9 @@ int game_boot(void)
 
     boot_arena_cursor = heap_init_descriptors(boot_arena_cursor, boot_arena_end, 5);
     (*(s32 *)&deferred_heap) = carve_heap(0x180000 * DISPLAY_LIST_SCALE);
-    (*(s32 *)&arena_heap) = carve_heap(0x600000 * HOST_SCALE);
+    (*(s32 *)&arena_heap) = carve_heap(ARENA_HEAP_SIZE * HOST_SCALE);
     (*(s32 *)&sound_heap) = carve_heap(0x64000 * HOST_SCALE);
-    (*(s32 *)&text_heap) = carve_heap(0x70000 * HOST_SCALE);
+    (*(s32 *)&text_heap) = carve_heap(TEXT_HEAP_SIZE * HOST_SCALE);
     OSSetArenaLo(boot_arena_cursor);
     (*(s32 *)&main_heap) = heap_create(boot_arena_cursor, boot_arena_end);
     heap_set_current((*(s32 *)&main_heap));
@@ -874,7 +892,7 @@ int game_boot(void)
     video_install_watchdog();
     video_reset_fifo_pointers(0x3C000, 0x10000);
     /* The second argument is the heap handle, which render_setup_for_screen_size declares as a pointer. */
-    render_setup_for_screen_size(video_render_mode, (void *)(__INTPTR_TYPE__)(*(s32 *)&arena_heap), 0x600000 * HOST_SCALE);
+    render_setup_for_screen_size(video_render_mode, (void *)(__INTPTR_TYPE__)(*(s32 *)&arena_heap), ARENA_HEAP_SIZE * HOST_SCALE);
     render_matrix_stack_setup(render_matrix_stack_buffer, 0x40);
     effect_system_reset(effect_system_buffer);
     shape_set_output_buffer(vertex_stream_buffer);

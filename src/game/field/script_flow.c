@@ -1561,7 +1561,8 @@ s16 script_slot_reserve(s32 identifier)
  * file is still read, then skies_field_script_compiled's bytes, in the disc's format, take
  * the staging block's place, in a block of their own rounded size.
  * With --quick-moonfish, skies_field_script_patched's bytes then take their place the same
- * way for Doc's feeding scene (docs/quick-move.md).
+ * way for Doc's feeding scene (docs/quick-move.md). With Japanese, skies_field_script_language's
+ * bytes (the US script with the Japanese disc's text, decision 0048) come between the two.
  *
  * Releases the previous body, then reads the package named `path` into a staging block
  * of its rounded size (a size of 0 is reported). The count at +8 goes to +0x824; when
@@ -1615,6 +1616,16 @@ s32 field_script_load(const char *path)
         /* --scripts: the script's Lua, compiled, in place of the disc's bytes (decision
          * 0024, field_hook.c); the disc's file was still read, so the load takes as long. */
         compiled = skies_field_script_compiled(path, &length);
+        if (compiled != 0) {
+            arena_free_list0(cursor);
+            aligned_size = (length + 0x1F) & ~0x1F;
+            cursor = arena_allocate_counted_list0(1, aligned_size);
+            memset(cursor, 0, aligned_size);
+            memcpy(cursor, compiled, length);
+        }
+        /* skies: language. With Japanese (decision 0048), the Japanese disc's text in place
+         * of the script's messages, placed the same way (field_hook.c). */
+        compiled = skies_field_script_language(path, cursor, &length);
         if (compiled != 0) {
             arena_free_list0(cursor);
             aligned_size = (length + 0x1F) & ~0x1F;

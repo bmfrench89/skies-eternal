@@ -640,6 +640,8 @@ _Static_assert(sizeof(FieldPuzzleProximitySoundsState) <= 0x270, "the actor payl
 
 extern FieldPuzzleControllerTaskRect lbl_802C47A0;
 extern const char lbl_802C4824[];
+/* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
+extern const char *skies_language_string(const char *us);
 extern f32 cube_path_point[3];
 extern FieldPuzzleLeadMotionMachineVec3u lead_motion_rotation;
 extern f32 puzzle_lead_approach_step[3];
@@ -1756,7 +1758,7 @@ void route_object_message_transition(RouteObjectMessageTransitionObject *object)
             sound_effect_play(4, 1, 11);
             field_puzzle_message_block = arena_allocate_counted_list0(1, 12);
             field_puzzle_message_block->field_00 = 0;
-            field_puzzle_message_block->field_08 = GUEST(lbl_802C4824);
+            field_puzzle_message_block->field_08 = GUEST(skies_language_string(lbl_802C4824)); /* skies: language */
             field_script_state.paused = 1;
             field_message_post(5, 0, 0, GUEST(field_puzzle_message_block));
         }

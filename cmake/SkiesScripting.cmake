@@ -28,6 +28,7 @@ add_library(skies_scripting STATIC
   src/features/scripting/scripting.c
   src/features/scripting/script_files.cpp
   src/features/scripting/enemy_api.c
+  src/features/scripting/mod_rules.c
   src/features/scripting/program_check.c
   src/features/scripting/ship_api.c
   src/features/scripting/field_files.c
@@ -65,6 +66,17 @@ add_executable(tables_tests tests/tables/tables_tests.c)
 target_link_libraries(tables_tests PRIVATE skies_tables)
 target_compile_definitions(tables_tests PRIVATE
   SKIES_TABLES_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/tables_tests_out")
+
+# On the player's own disc: every byte of the enemy files is in a list a mod can reach, a
+# record, or unused space (run by hand, never by checks.sh: it needs the disc; see the
+# comment at the top of the source and docs/modding/coverage.md).
+add_executable(mod_coverage_check tests/modding/mod_coverage_check.c)
+target_link_libraries(mod_coverage_check PRIVATE skies_tables)
+
+# tools/mods/disc_mod.py's helper: enemy programs from a mod's files to proven Lua
+# (docs/modding/disc-mods.md). Reads only what it is given.
+add_executable(enemy_ai_lua tools/mods/enemy_ai_lua.c)
+target_link_libraries(enemy_ai_lua PRIVATE skies_scripting skies_tables)
 
 # The map object lists (decision 0026, docs/map-objects.md): made-up lists only.
 add_executable(map_objects_tests tests/mapobjects/map_objects_tests.c)

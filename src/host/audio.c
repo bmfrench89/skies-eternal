@@ -57,6 +57,10 @@ static SDL_AtomicInt ai_due;
 static SDL_AtomicInt ai_posted;
 /* The host time the current buffer ends: the timer thread's, once DMA starts. */
 static Uint64 ai_next_ns;
+/* The spell skip (src/features/fastforward/spell_skip.cpp): buffers per buffer of real
+ * time on the host's clock, so the sound frames keep pace with ticks run faster than the
+ * console's (skies_ai_host_speed). */
+static SDL_AtomicInt ai_host_speed = {1};
 /* --fast: whether DMA runs, and the virtual time the current buffer ends. */
 static BOOL ai_fast_running;
 static unsigned long long ai_fast_next;
@@ -76,9 +80,10 @@ static unsigned long long ai_fast_next;
 static void deliver_ai(void *context) {
     int due = SDL_GetAtomicInt(&ai_due);
     (void)context;
-    if (due > AI_MAX_CATCH_UP && !skies_fast()) {
-        SDL_AddAtomicInt(&ai_due, AI_MAX_CATCH_UP - due);
-        due = AI_MAX_CATCH_UP;
+    const int catch_up = AI_MAX_CATCH_UP * SDL_GetAtomicInt(&ai_host_speed);
+    if (due > catch_up && !skies_fast()) {
+        SDL_AddAtomicInt(&ai_due, catch_up - due);
+        due = catch_up;
     }
     if (due > 0) {
         SDL_AddAtomicInt(&ai_due, -1);
@@ -105,13 +110,14 @@ static void queue_ai(int count) {
  * the buffers slow by that much. */
 static Uint64 SDLCALL ai_tick(void *userdata, SDL_TimerID id, Uint64 interval) {
     Uint64 now = SDL_GetTicksNS();
+    const Uint64 period = AI_PERIOD_NS / (Uint64)SDL_GetAtomicInt(&ai_host_speed);
     int due = 0;
     (void)userdata;
     (void)id;
     (void)interval;
     while (ai_next_ns <= now) {
         due++;
-        ai_next_ns += AI_PERIOD_NS;
+        ai_next_ns += period;
     }
     if (due > 0) {
         queue_ai(due);
@@ -150,6 +156,23 @@ void skies_ai_speed(unsigned int speed) {
     ai_anchor_virtual = skies_fast_time();
     ai_anchor_audio = audio;
     ai_speed = speed;
+}
+
+/*
+ * skies_ai_host_speed (port; the spell skip).
+ * Game: none. Without --fast, makes the AI's buffers end `speed` times as often as real
+ *   time, so a game whose ticks run that much faster (skies_game_speed) still makes the
+ *   console's sound frames per tick: a wait on the sound ends on the tick it would at the
+ *   console's speed. The output must then play `speed` times as fast, or be silenced.
+ * In: speed, buffers per buffer of real time (1 is the console's).
+ * Out: none.
+ * Side effects: from the next buffer on, the timer thread's period is 1/speed of 5 ms, and
+ *   the interrupts delivered at once after a stall may be that many times as many. Under
+ *   --fast the buffers keep the virtual clock (skies_ai_advance) and this changes nothing.
+ * Confirmed: Mac runs of the spell skip (docs/fast-forward.md, "Skipping a spell").
+ */
+void skies_ai_host_speed(unsigned int speed) {
+    SDL_SetAtomicInt(&ai_host_speed, speed != 0 ? (int)speed : 1);
 }
 
 /* A field (1001/60000 s) holds 1001/300 buffers; counting both in timer ticks

@@ -1677,6 +1677,8 @@ extern const Position lbl_802B8F20[];
 extern const f32 lbl_802B8F40[];
 extern const f32 lbl_802B8F58[];
 extern char lbl_802B8F70[];
+/* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
+extern const char *skies_language_string(const char *us);
 extern char lbl_802B8F80[];
 extern char lbl_802B8F94[];
 extern const Item0 weapon_records[];
@@ -6748,7 +6750,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
                 data,
                 table_string((u16)task->payload28->field_56));
         } else {
-            fn_8025F120(data, lbl_802B8F70);
+            fn_8025F120(data, (char *)skies_language_string(lbl_802B8F70)); /* skies: language */
         }
 
         text_queue_at_position(
@@ -6873,7 +6875,7 @@ void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 arg2, s32 arg3, in
         if (index != 5) {
             fn_8025F120(data, lbl_802EBF7C[index]);
         } else {
-            fn_8025F120(data, lbl_802B8F70);
+            fn_8025F120(data, (char *)skies_language_string(lbl_802B8F70)); /* skies: language */
         }
         break;
     }
@@ -6925,7 +6927,7 @@ void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu)
             if ((event_flag_bits.flags_30 & 0x10000) || (*(MenuDrawEightEntryColumnOptions *)&script_byte_variables).level_69 > 0) {
                 enabled = 1;
                 if ((*(MenuDrawEightEntryColumnOptions *)&script_byte_variables).level_69 > 1) {
-                    fn_8025F120(name, lbl_802B8F70);
+                    fn_8025F120(name, (char *)skies_language_string(lbl_802B8F70)); /* skies: language */
                 } else {
                     fn_8025F120(name, lbl_802EBF7C[i]);
                 }

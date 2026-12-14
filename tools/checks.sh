@@ -20,6 +20,8 @@ python3 -m unittest discover -s tools/coverage -p "test_*.py"
 python3 -m unittest discover -s tools/models -p "test_*.py"
 python3 -m unittest discover -s tools/scripting -p "test_*.py"
 python3 -m unittest discover -s tools/textures -p "test_*.py"
+python3 -m unittest discover -s tools/region -p "test_*.py"
+python3 -m unittest discover -s tools/language -p "test_*.py"
 step "The generated SDK bridge is current"
 python3 tools/port/bridge.py check
 step "The retail data layouts are current"
@@ -54,11 +56,15 @@ build/units-only/effects_tests
 step "Lua scripting: sandbox, converter, and the converted Lua matches its program on every path"
 cmake --build --preset units-only --target scripting_tests >/dev/null
 build/units-only/scripting_tests
+step "Disc mods to Lua patches, on a made-up disc and mod (docs/modding/disc-mods.md)"
+cmake --build --preset units-only --target enemy_ai_lua >/dev/null
+python3 -m unittest discover -s tools/mods -p "test_*.py"
 step "Field scripts: decompile, compile back and compare, on made-up scripts (decision 0024)"
 cmake --build --preset units-only --target field_script_tests >/dev/null
 build/units-only/field_script_tests
-step "The game tables' schema names every byte, and what is generated from it is current (decision 0025)"
+step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
+python3 -m unittest discover -s tools/tables -p "test_*.py"
 step "Game tables: extract, verify byte for byte, patch and errors, on made-up records"
 cmake --build --preset units-only --target tables_tests >/dev/null
 build/units-only/tables_tests

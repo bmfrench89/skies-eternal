@@ -437,6 +437,8 @@ void *save_buffer_prepare_write(void *data, int channel, const char *path);
 void save_restore_game_from_image(u8 *state);
 extern void skies_load_where_saved_arm(const u8 *image);
 extern void skies_load_where_saved_stamp(u8 *image);
+extern void skies_dialogue_log_stamp(u8 *image);         /* --dialogue-log (docs/dialogue-log.md) */
+extern void skies_dialogue_log_restore(const u8 *image);
 SaveBuildImageFromGameResource *save_build_image_from_game(void);
 u32 save_checksum_words(const u32* data, u32 size);
 void memory_card_clear_transfer_counters(int index);
@@ -2027,6 +2029,7 @@ void save_restore_game_from_image(u8 *state) {
     field_stage_requested = 1;
     script_set_variable15(20000);
     skies_load_where_saved_arm(state); /* skies: --load-where-saved (decision 0033) */
+    skies_dialogue_log_restore(state); /* skies: --dialogue-log, the save's own log */
 }
 
 /* --- 0x801A456C: build the save image from the game's state --- */
@@ -2045,7 +2048,8 @@ void save_restore_game_from_image(u8 *state) {
  * Out: the allocated image.
  * Side effects: one 0x3200-byte allocation. With --load-where-saved (decision 0033), writes
  *   the ground under the player at +0x1700 and the camera and the scene's colour at +0x1720
- *   (src/features/saves/load_where_saved.c).
+ *   (src/features/saves/load_where_saved.c). With --dialogue-log, writes "DLG1" and the id of
+ *   the save's dialogue log at +0x2360 (src/features/dialogue/dialogue_log.cpp).
  * Confirmed: a port save on Alfonso's ship (frame 25771) compared byte for byte with Dolphin's
  *   memory at the same state (PR #46, the development notes): the image is
  *   written in host order and src/formats/save_data.c's width map converts it to retail order
@@ -2075,6 +2079,7 @@ SaveBuildImageFromGameResource *save_build_image_from_game(void) {
     words_copy_block(resource->field_2370, event_flag_bits, 0xD58);
     words_copy_block(resource->field_30C8, ((s8 *)&script_byte_variables), 0x120);
     skies_load_where_saved_stamp((u8 *)resource); /* skies: --load-where-saved (decision 0033) */
+    skies_dialogue_log_stamp((u8 *)resource); /* skies: --dialogue-log, the log's tag at +0x2360 */
 
     return resource;
 }

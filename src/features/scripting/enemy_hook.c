@@ -47,6 +47,7 @@
 #include "enemy_api.h"
 #include "script_api_generated.h"
 #include "enemy_tables.h"
+#include "mod_rules.h"
 #include "scripting.h"
 #include "tables.h"
 
@@ -109,6 +110,7 @@ void skies_scripts_configure_default(void) {
     snprintf(folder, sizeof(folder), "%sscripts", own);
     enabled = 1;
     by_default = 1;
+    skies_bundled_mods_install(folder);
 }
 
 /* Whether <dir>/retail was written by this converter (its extraction.txt says so). */
@@ -206,6 +208,8 @@ int skies_scripts_load(void) {
                   retail, folder);
         return 0;
     }
+    /* The mods' rules (mod_rules.h): numbers of the game's code a mod may change. */
+    skies_mod_rules_load(folder);
     /* The ship battles' scripts, in a state of their own (ship_hook.c). */
     if (!skies_ship_scripts_open(folder, checking)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "Lua could not start for the ship battles");
@@ -282,6 +286,88 @@ static struct {
 } shadow;
 
 /* --------------------------------------------------------------------------- */
+/* Records with an ai of their own (patch.enemy's own_ai)
+ *
+ * The decision hook has the member's record in host order, its stats already written, and
+ * not where it was loaded from. So when such a record is loaded, its address and the
+ * fingerprint of its bytes as loaded (disc order, stats written) are kept with its scope
+ * (skies_enemy_record_scope), which names the ai. A decision finds its record by
+ * address (the ecinit/ebinit and epevent buffers stay put through a battle) and, where
+ * the game has copied the block (a field map's enemies, enemy-scripts.md), by those bytes;
+ * records that load the same bytes for two scopes are reported and play their program's
+ * ai. A record converted at a kept address replaces what was kept there. */
+
+#define OWN_SLOTS 256
+static struct {
+    const unsigned char *at;
+    uint64_t loaded;
+    uint64_t scope;
+} own[OWN_SLOTS];
+static int own_used;
+static int own_next;
+static int own_ambiguous_reported;
+
+static void own_forget(const unsigned char *record) {
+    for (int i = 0; i < own_used; i++) {
+        if (own[i].at == record) {
+            own[i].at = NULL;
+            own[i].loaded = 0;
+            own[i].scope = 0;
+        }
+    }
+}
+
+static void own_remember(const unsigned char *record, uint64_t scope) {
+    int slot = -1;
+    for (int i = 0; i < own_used && slot < 0; i++) {
+        if (own[i].at == NULL) {
+            slot = i;
+        }
+    }
+    if (slot < 0) {
+        slot = own_used < OWN_SLOTS ? own_used++ : own_next++ % OWN_SLOTS;
+    }
+    own[slot].at = record;
+    own[slot].loaded = skies_enemy_record_fingerprint(record);
+    own[slot].scope = scope;
+}
+
+/* The scope whose own_ai the member's record plays, or 0. */
+static uint64_t own_scope(const SkiesEnemyConfig *config) {
+    unsigned char disc[SKIES_ENEMY_RECORD_SIZE];
+    uint64_t loaded, found = 0;
+    int i;
+
+    if (own_used == 0) {
+        return 0;
+    }
+    memcpy(disc, config, sizeof(disc));
+    skies_enemy_config_swap(disc);
+    loaded = skies_enemy_record_fingerprint(disc);
+    for (i = 0; i < own_used; i++) {
+        if (own[i].at == (const unsigned char *)config && own[i].loaded == loaded) {
+            return own[i].scope;
+        }
+    }
+    for (i = 0; i < own_used; i++) {
+        if (own[i].at == NULL || own[i].loaded != loaded) {
+            continue;
+        }
+        if (found != 0 && found != own[i].scope) {
+            if (!own_ambiguous_reported) {
+                own_ambiguous_reported = 1;
+                skies_log(SKIES_LOG_WARNING, MODULE,
+                          "an enemy record copied from where it was loaded matches records with different own_ai; "
+                          "it plays its program's ai");
+            }
+            return 0;
+        }
+        found = own[i].scope;
+    }
+    return found;
+}
+
+/* --------------------------------------------------------------------------- */
 /* The hooks */
 
 /*
@@ -305,7 +391,10 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
         return 0;
     }
     config = HOST(record->config);
-    fingerprint = skies_enemy_program_fingerprint(&config->steps_8A[0][0]);
+    fingerprint = own_scope(config);
+    if (fingerprint == 0) {
+        fingerprint = skies_enemy_program_fingerprint(&config->steps_8A[0][0]);
+    }
     if (has_failed(fingerprint) || !skies_enemy_ai_has(state, fingerprint)) {
         return 0;
     }
@@ -354,28 +443,64 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
     return 0;
 }
 
+/* Keeps the record's own_ai, if it has one, once its stats are written (above): the one
+ * for its place (patch.enemy's `here`) before the one for every copy. */
+static void own_loaded(unsigned char *record, uint64_t fingerprint, int in, uint64_t place) {
+    uint64_t scope;
+    if (checking) {
+        return;
+    }
+    own_forget(record);
+    scope = skies_enemy_record_scope_at(fingerprint, in, place);
+    if (place != 0 && skies_enemy_ai_has(state, scope)) {
+        own_remember(record, scope);
+        return;
+    }
+    scope = skies_enemy_record_scope(fingerprint, in);
+    if (skies_enemy_ai_has(state, scope)) {
+        own_remember(record, scope);
+    }
+}
+
+/* The field map block whose enemies are loading: its formations' fingerprint
+ * (skies_enemy_formations_loaded runs just before a block's records are converted). */
+static uint64_t field_place;
+
+/* The battle file whose record loads next (skies_enemy_config_file), used once. */
+static uint64_t config_place;
+
+void skies_enemy_config_file(const char *path) { config_place = path != NULL ? skies_enemy_file_place(path) : 0; }
+
 /*
  * Called by config_to_host (src/formats/battle_data.c) with each enemy record it is about
- * to put into host order, in the disc's byte order. Writes the record's scripted stats
- * over its first 0x8A bytes (--scripts) or compares them with the disc's (--check-scripts).
+ * to put into host order, in the disc's byte order, and where it sits (SKIES_ENEMY_IN_*).
+ * Writes the record's scripted stats over its first 0x8A bytes (--scripts) or compares
+ * them with the disc's (--check-scripts), and keeps its own_ai's scope if it has one.
  */
-void skies_enemy_record_loaded(unsigned char *record) {
+void skies_enemy_record_loaded(unsigned char *record, int in) {
     unsigned char copy[SKIES_ENEMY_RECORD_SIZE];
     const char *where = "?";
     char error[512];
     uint64_t fingerprint;
     int at, written;
+    uint64_t place = in == SKIES_ENEMY_IN_FIELD ? field_place : in == SKIES_ENEMY_IN_CONFIG ? config_place : 0;
+
+    if (in == SKIES_ENEMY_IN_CONFIG) {
+        config_place = 0;
+    }
 
     if (state == NULL || stats_layout == NULL) {
         return;
     }
     fingerprint = skies_enemy_record_fingerprint(record);
     if (has_failed(fingerprint)) {
+        own_loaded(record, fingerprint, in, place);
         return;
     }
     memcpy(copy, record, sizeof(copy));
-    written = skies_enemy_stats_write(state, stats_layout, copy, &where, error, sizeof(error));
+    written = skies_enemy_stats_write(state, stats_layout, copy, in, place, &where, error, sizeof(error));
     if (written == 0) {
+        own_loaded(record, fingerprint, in, place);
         return;
     }
     if (written < 0) {
@@ -383,6 +508,7 @@ void skies_enemy_record_loaded(unsigned char *record) {
             failed[failed_count++] = fingerprint;
         }
         skies_log(SKIES_LOG_ERROR, MODULE, "%s: its stats: %s; the disc's stats stand", where, error);
+        own_loaded(record, fingerprint, in, place);
         return;
     }
     for (at = 0; at < SKIES_ENEMY_STATS_SIZE && copy[at] == record[at]; at++) {
@@ -405,6 +531,7 @@ void skies_enemy_record_loaded(unsigned char *record) {
         memcpy(record, copy, SKIES_ENEMY_STATS_SIZE);
         skies_log(SKIES_LOG_INFO, MODULE, "%s: stats from its script", where);
     }
+    own_loaded(record, fingerprint, in, place);
 }
 
 /* A formations, rates or events block about to be put into host order (enemy_tables.h). */
@@ -463,6 +590,10 @@ static void block_loaded(int kind, unsigned char *block, unsigned int length) {
 }
 
 void skies_enemy_formations_loaded(unsigned char *block, unsigned int length) {
+    SkiesEnemyBlock table;
+    field_place = state != NULL && skies_enemy_block_find(SKIES_ENEMY_FORMATIONS, block, length, &table)
+                      ? table.fingerprint
+                      : 0;
     block_loaded(SKIES_ENEMY_FORMATIONS, block, length);
 }
 

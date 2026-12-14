@@ -96,7 +96,12 @@ _Static_assert(sizeof(FontGlyph) == 0x8, "font glyph record is 8 bytes");
 typedef void (*FontLoaderStep)(void);
 
 /* font_loader_open's read length, the size of the block text_setup_console_font allocates. */
-#define FONT_DATA_SIZE 0x13020
+#define FONT_DATA_US_SIZE 0x13020
+/* skies: language. The Japanese executable's font_loader_open (0x801E3574) reads 0xE3860
+ * bytes of FontData.JP, and its text_setup_console_font (0x801E35EC) allocates that much
+ * (decision 0048). */
+#define FONT_DATA_JP_SIZE 0xE3860
+#define FONT_DATA_SIZE (skies_language_japanese() ? FONT_DATA_JP_SIZE : FONT_DATA_US_SIZE)
 
 /* The current style, and the stack of up to eight colours text_colour_stack_push pushes it on. */
 extern TextStyle text_style;
@@ -173,6 +178,20 @@ extern void render_set_blend_side(s32 arg0, s32 arg1);
 extern void render_forget_loaded_state(void);
 extern void view_load_screen_projection(void);
 extern void *memcpy(void *destination, const void *source, u32 count);
+
+/*
+ * skies: language (decision 0046, src/features/language). The European disc's text is
+ * Windows-1252, one byte a character (accents, the name brackets 0xAB and 0xBB, 0x85 for an
+ * ellipsis), where the US text is ASCII with two-byte Shift-JIS codes whose lead bytes
+ * 0x81..0x98 overlap it. With a European language each decoder below reads every byte as
+ * one character; with English, the US decoding is unchanged.
+ */
+extern int skies_language_text_encoding(void);
+static inline int single_byte_text(void) { return skies_language_text_encoding() != 0; }
+/* skies: language. Japanese (decision 0048) keeps the US two-byte decoding and draws its
+ * kanji from FontData.jp: see text_draw_queued_record, text_find_glyph, font_loader_open and
+ * text_setup_console_font. */
+extern int skies_language_japanese(void);
 extern void *memset(void *destination, int value, u32 count);
 extern u32 strlen(const char *string);
 
@@ -349,7 +368,7 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *
         s32 width;
         f32 glyph_width;
 
-        if (((u32)code & 0xFFFF) < 0x80) {
+        if (((u32)code & 0xFFFF) < 0x80 || single_byte_text()) { /* skies: language, EU 0x801E3D18 */
             code_buffer[0] = (u8)code;
             code_buffer[1] = 0;
         } else {
@@ -425,6 +444,16 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *
  * (mode 0) or continues from the last record (otherwise), then draws each character
  * code with text_draw_queued_character: 0x000A starts a new line, 0x0020 advances by a space, 0xFFFF
  * and codes from 0x8890 up are skipped. Leaves the pen where the text ended.
+ *
+ * text_draw_queued_record: draws one queued text record.
+ *
+ * Game: puts a line of text (dialogue, menus, names) on screen, one character at a time.
+ * In: node, the queued record (colour, pen, mode, codes).
+ * Out: nothing.
+ * Side effects: the pen text_pen_x/y and the line start; draws through
+ *   text_draw_queued_character.
+ * Confirmed: read from code; with Japanese, the kanji in the opening's dialogue draw (decision
+ *   0048, the ja opening run).
  */
 
 void text_draw_queued_record(TextRecord* node) {
@@ -463,7 +492,9 @@ void text_draw_queued_record(TextRecord* node) {
             ((f32*)&values)[0] = text_pen_line_start_x;
         } else if (code == 0x0020) {
             ((f32*)&values)[0] += 12.0f * ((f32*)&values)[3];
-        } else if (code != 0xFFFF && code < 0x8890) {
+        } else if (code != 0xFFFF && (code < 0x8890 || skies_language_japanese())) {
+            /* skies: language. The Japanese executable's text_draw_queued_record (0x801E2248)
+             * has no 0x8890 cutoff: FontData.JP holds the kanji from 0x889F (decision 0048). */
             text_draw_queued_character(code, (const TextPen *)&values.x, &values.x, &result);
         }
 
@@ -484,7 +515,9 @@ void text_place_character_quad(s32 mode, s32 glyph, const TextPen* input,
     f32* tail;
     f32 first_z;
 
-    if (mode == 0 && ((u32)glyph & 0xFFFF) < 0x80) {
+    /* skies: language. The European executable's copy (0x801E4214) has no test of the code:
+     * every single-byte character is a half of a pair glyph. */
+    if (mode == 0 && (((u32)glyph & 0xFFFF) < 0x80 || single_byte_text())) {
         quad->first.x = input->x;
         quad->first.y = input->y;
         if ((((s32)glyph & 0xFFFF) % 2) == 0) {
@@ -566,6 +599,36 @@ void text_expand_glyph(u8 *dst, const u8 *src) {
 /* --- 0x801E26E0: look up a character's glyph in FontData.US --- */
 
 /*
+ * skies: language. Japanese (decision 0048): the glyph of a JIS level 1 kanji in FontData.jp.
+ *
+ * The Japanese executable's text_find_glyph (0x801E25B4) searches 25 ranges where the US one
+ * searches four: the US four, then 21 that lay the kanji 0x8890..0x9872 out in tables 2 to 7,
+ * 192 glyphs a lead byte (trail bytes 0x40..0xFF; the first lead byte starts at 0x90), each
+ * table filled before the next. This computes the same glyph from that rule and the font's own
+ * table counts, rather than carrying the executable's table (checked equal for every code from
+ * 0x8890 to 0x9872, decision 0048). Returns 0 for a code outside the kanji.
+ */
+static FontGlyph *japanese_kanji_glyph(FontTable *tables, int code_in) {
+    u32 code = (u16)code_in;
+    u32 lead = code >> 8;
+    u32 trail = code & 0xFF;
+    u32 slot;
+    u32 table;
+
+    if (code < 0x8890 || code > 0x9872 || trail < 0x40) {
+        return 0;
+    }
+    slot = lead == 0x88 ? trail - 0x90 : 112 + (lead - 0x89) * 192 + (trail - 0x40);
+    for (table = 2; table < font_file->table_count_0C; table++) {
+        if (slot < tables[table].count_04) {
+            return (FontGlyph *)HOST(tables[table].glyphs_00) + slot;
+        }
+        slot -= tables[table].count_04;
+    }
+    return 0;
+}
+
+/*
  * Override for src/matching/fn_801E26E0.c (look up a character's glyph in
  * FontData.US): the font's table, glyph-table and bitmap slots are 4-byte guest
  * addresses (guest.h), as the relocation font_relocate leaves them; the decomp's
@@ -578,7 +641,16 @@ void text_expand_glyph(u8 *dst, const u8 *src) {
  * from table 1 at the index the fifteen-entry special list font_special_glyphs gives. Sets
  * *packed when the glyph's bitmap is run-length coded and returns the bitmap. A code
  * in no table returns 0 (porting rules: "Retail bugs the port must handle",
- * text_find_glyph: retail returns an unassigned glyph).
+ * text_find_glyph: retail returns an unassigned glyph). With Japanese, a kanji comes from
+ * FontData.jp's tables 2 to 7 (japanese_kanji_glyph) before the special list is searched.
+ *
+ * text_find_glyph: finds a character's glyph bitmap in the loaded font.
+ *
+ * Game: every character the game draws comes through here.
+ * In: code_wide, the character code (ASCII, or a two-byte Shift-JIS code); packed, the flag out.
+ * Out: the glyph's bitmap, or 0; *packed set when the bitmap is run-length coded.
+ * Side effects: none.
+ * Confirmed: read from code; with Japanese, the opening's kanji draw (decision 0048).
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -596,7 +668,16 @@ void *text_find_glyph(int code_wide, s32 *packed)
 
     tables = HOST(font_file->tables_08);
 
-    if (code >= 0x20 && code < 0x80) {
+    /* skies: language. The European executable has no text_find_glyph: its
+     * text_draw_queued_character (0x801E3D18, at 0x801E3D90) takes every byte from
+     * FontData.EU's one table, two characters a glyph from 0x20 (0x20..0xFF, 112 glyphs). A
+     * control byte below 0x20 gets no glyph, as in the US path below. */
+    if (single_byte_text()) {
+        if (code >= 0x20 && code < 0x100) {
+            glyph = HOST(tables[0].glyphs_00);
+            glyph += (s32)(code - 0x20) / 2;
+        }
+    } else if (code >= 0x20 && code < 0x80) {
         glyph = HOST(tables[0].glyphs_00);
         glyph += (s32)(code - 0x20) / 2;
     } else {
@@ -613,6 +694,10 @@ void *text_find_glyph(int code_wide, s32 *packed)
                 range++;
             }
         } while (i < 4 && found == 0);
+        if (found == 0 && skies_language_japanese()) {
+            glyph = japanese_kanji_glyph(tables, code);
+            found = glyph != 0;
+        }
         if (found == 0) {
             i = 0;
             special = font_special_glyphs;
@@ -674,7 +759,7 @@ static inline u32 fn_801E2800_next(u8 **cursor)
 
     lead = **cursor;
     result = lead;
-    if (lead < 0x80) {
+    if (lead < 0x80 || single_byte_text()) { /* skies: language */
         (*cursor)++;
     } else if (lead >= 0x81 && lead <= 0x98) {
         (*cursor)++;
@@ -754,7 +839,7 @@ static inline u32 fn_801E2944_next(u8 **cursor)
 
     lead = **cursor;
     result = lead;
-    if (lead < 0x80) {
+    if (lead < 0x80 || single_byte_text()) { /* skies: language */
         (*cursor)++;
     } else if (lead >= 0x81 && lead <= 0x98) {
         (*cursor)++;
@@ -776,7 +861,7 @@ static inline s32 fn_801E2944_count(u8 *text, s32 length)
     count = 0;
     cursor = text;
     for (i = 0; i < length; i++) {
-        if (*cursor >= 0x80) {
+        if (*cursor >= 0x80 && !single_byte_text()) { /* skies: language */
             i++;
             cursor++;
         }
@@ -1159,7 +1244,7 @@ u8 *text_copy_shift_jis(u8 *destination, u8 *source, int count_wide)
     do {
         first = *source;
         code = first;
-        if (first < 0x80) {
+        if (first < 0x80 || single_byte_text()) { /* skies: language */
             source++;
         } else if (first >= 0x81 && first <= 0x98) {
             code = (u16)(first << 8) | source[1];
@@ -1198,7 +1283,7 @@ u32 text_read_character_code(u8 **cursor) {
 
     lead = **cursor;
     result = lead;
-    if (lead < 0x80) {
+    if (lead < 0x80 || single_byte_text()) { /* skies: language */
         (*cursor)++;
     } else if (lead >= 0x81 && lead <= 0x98) {
         (*cursor)++;
@@ -1473,11 +1558,37 @@ void font_loader_step_wait(void) {
  * Font loader state 0: opens "FontData.US" from the root directory and
  * starts an async read of 0x13020 bytes into font_file (retried if open fails).
  */
+/*
+ * skies: language. The European executable's font_loader_open (0x801E51DC) opens
+ * "FontData.EU" and reads 0x6780 bytes, the file's size; text_setup_console_font's buffer
+ * stays the US size, which holds it.
+ */
+extern const char *skies_language_font_file(void);
+#define FONT_DATA_EU_SIZE 0x6780
+
+/*
+ * skies: language. The Japanese executable's font_loader_open (0x801E3574) opens
+ * "FontData.JP" and reads 0xE3860 bytes (FONT_DATA_SIZE with Japanese; decision 0048); the
+ * port opens the name the language gives, FontData.jp as the Japanese disc spells it.
+ *
+ * font_loader_open: font loader state 0.
+ *
+ * Game: starts reading the game's font at boot.
+ * In: none (font_file, the buffer text_setup_console_font allocated).
+ * Out: nothing.
+ * Side effects: opens the font into font_file_info and starts its read; font_loader_state 1
+ *   once the open succeeds (retried each frame until then).
+ * Confirmed: read from code; the English, European and Japanese fonts load (decisions 0046,
+ *   0048).
+ */
 void font_loader_open(void) {
+    const char *path = single_byte_text() || skies_language_japanese() ? skies_language_font_file() : lbl_802C4790;
+
     disc_change_to_saved_directory();
-    if (fn_8023A818(lbl_802C4790, font_file_info) != 0) {
+    if (fn_8023A818((char *)path, font_file_info) != 0) {
         /* DVDReadAsyncPrio(file, buffer, length, offset 0, callback, prio 2). */
-        fn_8023AB88(font_file_info, font_file, FONT_DATA_SIZE, 0, font_read_callback, 2);
+        fn_8023AB88(font_file_info, font_file, single_byte_text() ? FONT_DATA_EU_SIZE : FONT_DATA_SIZE, 0,
+                    font_read_callback, 2);
         font_loader_state = 1;
     }
 }
@@ -1514,7 +1625,8 @@ void font_read_callback(void) {
  *   --font file, or the built-in stand-in) for the text shown before FontData.US is read.
  * In: none (the heaps in text_heap and main_heap).
  * Out: nothing.
- * Side effects: allocates the FontData.US buffer (0x13020 bytes) and the glyph buffer; loads
+ * Side effects: allocates the FontData.US buffer (0x13020 bytes; with Japanese 0xE3860, as the
+ *   Japanese executable's 0x801E35EC does, decision 0048) and the glyph buffer; loads
  *   the IPL font (OSLoadFont) through a scratch buffer sized by the font encoding, then frees
  *   the scratch buffer; resets the text display state (the list head and tail text_queue_tail).
  * Confirmed: read from code (the development notes, "The console font is not on the disc");

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "launcher_model.h"
+#include "release_notes.h"
 
 #include <imgui.h>
 
@@ -93,12 +94,18 @@ public:
  * (Endymion, 2026-12-10). */
 inline constexpr const char *kDiscordUrl = "https://discord.gg/zcEmHNqPjn";
 
+/* The port's website, where new versions are announced (What's new; the launcher itself
+ * never goes online). */
+inline constexpr const char *kWebsiteUrl = "https://www.skieseternal.com";
+
 enum class Result { Stay, Sail, Quit };
 
 struct State {
   Settings settings;
   BaseArgs base;
   int deck = kSetup;
+  std::string version;        /* this build's (skies_version: "v1.2.0", or git describe's) */
+  std::string whats_new;      /* CHANGELOG.md, the What's new deck's notes */
   std::string scripts_folder; /* the folder whose mods/ the Mods section lists */
   std::vector<Mod> mods;
   bool mods_changed = false;

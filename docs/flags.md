@@ -15,6 +15,7 @@ newest build and passes the play-session flags; add any flag below after it, or
 | --- | --- | --- |
 | (none) | Started without `--disc`, the game opens the launcher, which picks the disc, font and options and saves them. | [launcher.md](launcher.md) |
 | `--launcher` | Opens the launcher even with `--disc`: the flags given show locked and the launcher adds the rest. | [launcher.md](launcher.md) |
+| `--play` | Takes the launcher's saved settings without showing it, unless the disc won't open or Shift or a controller's Select is held: what a game launcher's Play passes. | [launchers.md](launchers.md) |
 | `--launcher-record <file>` | Adds the flags the launcher chose to the end of the file's first line (play.sh's `argsN.txt`). | [launcher.md](launcher.md) |
 | `--no-launcher` | Without `--disc`, prints the usage instead of opening the launcher. | [launcher.md](launcher.md) |
 
@@ -29,6 +30,19 @@ Without the launcher:
 | --- | --- |
 | `--disc <path>` | Your disc image: `.iso`, `.gcm`, `.rvz` or `.ciso`. |
 | `--font <font_western.bin>` | The GameCube's Western system font (from the console's IPL ROM, as Dolphin dumps it). Without it, the game looks for `font_western.bin` in the folder it starts from, then uses the free stand-in built in (Dolphin's, from Droid Sans: `assets/font`). A file that won't load as a font is logged and the stand-in used. |
+
+## Language
+
+Other languages come from the European disc, and other voices from the Japanese one, layered over the US one
+([decision 0046](decisions/0046-language-from-a-second-disc.md)).
+
+| Flag | What it does | Page |
+| --- | --- | --- |
+| `--language <code>` | `fr`, `es` or `de`: field dialogue in French, Spanish or German, from the European disc; `ja`: Japanese dialogue, menus and item text from the Japanese disc (`--jp-disc`, decision 0048). `en`, the default, is the US disc alone. Menus stay English for now. Without the European disc the game says so in the log and plays in English. | [language.md](language.md) |
+| `--eu-disc <path>` | The European disc (Skies of Arcadia Legends, GEAP8P), any image `--disc` takes. Only read for a European `--language`; the game still runs from the US disc. | [language.md](language.md) |
+| `--voices <en\|ja>` | `ja`: the Japanese cast's voices, from the Japanese disc (`--jp-disc`), whatever the text's language. `en`, the default, is the US disc's. Without the Japanese disc the game says so in the log and the English voices play. | [language.md](language.md#voices) |
+| `--jp-disc <path>` | The Japanese disc (Eternal Arcadia Legends, GEAJ8P), any image `--disc` takes, for the Japanese voices and text. The game still runs from the US disc. | [language.md](language.md) |
+| `--check-language-scripts <file>` | With `--language ja`: puts every field script through the Japanese text splice, writes one line per script (whether it plays in Japanese, messages and inline texts spliced, messages kept) and exits. | [language.md](language.md#japanese) |
 
 ## Graphics
 
@@ -50,7 +64,7 @@ All of these are off by default; with none of them, the game draws as the consol
 | `--hud-aspect <w:h>` | With `--widescreen`: the HUD and panels stop at the sides of a centred area of that shape (a number such as `2.33` works too) when the window is wider; default `21:9`, so 16:9 and 21:9 pin to the window's edges and 32:9 to its middle 21:9. `full` lets them reach any window's edges; `4:3` keeps them centred. | [widescreen.md](widescreen.md) |
 | `--fullscreen` | Starts full screen: SDL's borderless kind, at the display's own resolution. F11 swaps between a window and full screen during play. | |
 | `--windowed` | Starts in a window, on a handheld too (a Steam Deck otherwise starts full screen). | |
-| `--window-size <w>x<h>` | Opens the window at that size (for checking an aspect such as 21:9 unattended). | [widescreen.md](widescreen.md) |
+| `--window-size <w>x<h>` | Opens the window at that size (for checking an aspect such as 21:9 unattended). Without `--widescreen`, a size that isn't 4:3 stretches the picture, in captures too: use 4:3 (`960x720`) for footage. | [widescreen.md](widescreen.md) |
 | `--lip-sync <dir>` | Mouths open and close while a line types out (the console never moves a mouth), from open-mouth face paintings in `<dir>` made by `tools/textures/mouths.py`. A face without one stays still. | [lip-sync.md](lip-sync.md) |
 | `--legacy-title-logo` | The original *Skies of Arcadia Legends* logo on the title screen instead of the *Eternal* one. | [title-logo.md](title-logo.md) |
 | `--title-logo-scale <f>` | The *Eternal* title logo's size against the Legends logo's frame, about its centre (0.25 to 1.5; default 0.75). | [title-logo.md](title-logo.md) |
@@ -83,6 +97,7 @@ All of these are off by default; with none of them, the game draws as the consol
 | `--quick-moonfish` | At Doc's, one feeding gives Maria's bird every Moonfish you carry, up to its next change of form or story scene, in place of one fish a round. Every fish still counts and still brings its gift. Off by default. | [quick-move.md](quick-move.md) |
 | `--fast-forward <2\|3\|4>` | While L1 (LB) on a controller or Tab on the keyboard is held, the game runs that many times as fast, anywhere; it is back to the console's speed the moment it is let go. Every tick runs as at normal speed (only the time between them shrinks) and the sound keeps real time: the music's tempo and pitch are unchanged. Off by default. | [fast-forward.md](fast-forward.md) |
 | `--battle-speed <2\|3\|4>` | Battles and ship battles run that many times as fast, the same way; clicking the right stick or pressing the `` ` `` key turns it off and on during play. Off by default. | [fast-forward.md](fast-forward.md) |
+| `--dialogue-log` | Keeps the dialog box's lines: Back (Select, View) on a controller or Backspace on the keyboard opens them over the game, with who said each. Up and Down scroll, L and R turn a page, B closes it. While it is open the game sees the controller released. Off by default. | [dialogue-log.md](dialogue-log.md) |
 | `--camera-control[=inverted]` | On foot, the right stick's up and down tilts the follow camera and the D-pad's up and down zooms it (half to 1.6 times the area's distance), so the D-pad no longer walks Vyse there; L + R puts both back. `=inverted` tilts the other way. Fixed and rail cameras are unchanged. Off by default. | [camera-control.md](camera-control.md) |
 | `--retail-card-pacing` | Runs the save menu's card work one step a frame, as retail does, for frame-for-frame comparisons with Dolphin. | [saves.md](saves.md) |
 
@@ -109,7 +124,7 @@ on parallel runs, FATAL and ASan detection).
 | `--background` | No Dock icon, no focus, errors logged without a dialog (macOS). | |
 | `--frames <n>` | Stops after n presented frames. | |
 | `--press <frame:buttons[:hold],...>` | Presses buttons on controller 1 at given frames: `A`, `B`, `X`, `Y`, `Z`, `L`, `R`, `START`, `UP`/`DOWN`/`LEFT`/`RIGHT` (the D-pad), `SUP`/`SDOWN`/`SLEFT`/`SRIGHT` (the stick), joined with `+`; `hold` is in frames (4 by default). | |
-| `--capture <frame,...>` | Saves those frames as PNGs. | |
+| `--capture <frame,...>` | Saves those frames as PNGs, at the window's shape: a wide window without `--widescreen` gives stretched frames. | |
 | `--capture-dir <dir>` | Where `--capture` writes. | |
 | `--record-pad <file>` | Writes controller 1 as the game reads it, one line per change, and each change of fast-forward's speed as a `# fast-forward FRAME SPEED` line, which `--replay-pad` plays back. | |
 | `--replay-pad <file>` | Plays a recorded file back as controller 1; the controller takes over once it runs out. | |

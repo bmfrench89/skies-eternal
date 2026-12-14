@@ -12,7 +12,8 @@ You need
 --------
 - Windows 10 (version 1903 or later) or Windows 11, 64-bit, with a graphics card that
   runs Direct3D 12 or Vulkan.
-- Your disc image of Skies of Arcadia Legends (USA): .iso, .gcm, .rvz or .ciso.
+- Your disc image of Skies of Arcadia Legends, US or European: .iso, .gcm, .rvz or .ciso.
+  The European disc is new; tell us how it plays.
 - Optional: font_western.bin, the GameCube's Western system font. It lives in the
   console's IPL ROM, not on the disc; Dolphin keeps the copy you dump in its GC folder,
   and the game finds it there by itself. Without it, the game uses a free look-alike

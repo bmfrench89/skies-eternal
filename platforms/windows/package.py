@@ -10,10 +10,12 @@ Writes <out dir>/skies-eternal-<version>-windows-x64.zip, holding one folder,
 SkiesEternal/: the game (skies-eternal.exe, with the ship icon, its version and its
 manifest built in) and the DLLs it loads (SDL3, Dawn and the shader compiler Dawn's
 Direct3D 12 backend opens, nod, and the Visual C++ runtime, app-local, so no
-redistributable needs installing), the player's README, the licences of what is built in,
+redistributable needs installing), the player's README, recomplauncher.json (which game
+launchers read: docs/launchers.md), the licences of what is built in,
 and dcaudio, the Dreamcast music importer the launcher runs (a GPLv3 program of its own,
 with its source archive). The debug information stays beside the archive, as
-skies-eternal-<version>-windows-x64-pdb.zip, for crash reports. Nothing from a disc goes
+skies-eternal-<version>-windows-x64-debug-pdb.zip, for crash reports ("debug" in the name
+keeps game launchers from taking it for the game). Nothing from a disc goes
 in: the player brings the disc (and, if they have it, the console's font). Nothing is signed.
 
 Stops when the game or a DLL beside it needs a DLL that is neither in the folder nor part
@@ -312,6 +314,8 @@ def main():
             readme = f.read().replace("@VERSION@", version)
         with open(os.path.join(folder, "README.txt"), "w", encoding="utf-8", newline="\r\n") as f:
             f.write(readme)
+        # What RecompLauncher and Quiver Launcher read to set the game up (docs/launchers.md).
+        shutil.copy(os.path.join(ROOT, "recomplauncher.json"), folder)
 
         # Where and by whom it was built must not show in what ships.
         patterns = [p.encode("utf-8") for p in private_patterns()]
@@ -348,11 +352,11 @@ def main():
         # The debug information, beside the archive for crash reports.
         pdbs = [p for p in (os.path.join(build, "skies-eternal.pdb"), os.path.join(build, "dcaudio.pdb")) if os.path.isfile(p)]
         if pdbs:
-            with zipfile.ZipFile(os.path.join(out, f"{name}-pdb.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+            with zipfile.ZipFile(os.path.join(out, f"{name}-debug-pdb.zip"), "w", zipfile.ZIP_DEFLATED) as z:
                 for pdb in pdbs:
                     z.write(pdb, os.path.basename(pdb))
         size = os.path.getsize(archive_path) / (1 << 20)
-        print(f"Wrote {archive_path} ({size:.0f} MB)" + (f" and {name}-pdb.zip" if pdbs else ""))
+        print(f"Wrote {archive_path} ({size:.0f} MB)" + (f" and {name}-debug-pdb.zip" if pdbs else ""))
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 

@@ -17,6 +17,7 @@
 #include "program_check.h"
 #include "script_api_generated.h"
 #include "scripting.h"
+#include "mod_rules.h"
 #include "ship_api.h"
 #include "ship_rules.h"
 #include "tables.h"
@@ -858,7 +859,7 @@ static char *block_check(lua_State *L, const char *what, const SkiesEnemyBlock *
 }
 
 static void test_enemy_tables(void) {
-    static unsigned char enp[0x2A0 + 40 + 0x20C], ect[0x420], evp[0x640 + 72 * 0x25 + 0x20C];
+    static unsigned char enp[0x2A0 + 40 + 0x20C], ect[0x420], evp[0x640 + 256 * 0x25 + 0x20C];
     lua_State *L = open_state();
     SkiesEnemyBlock table;
     char error[512], *lua;
@@ -943,7 +944,7 @@ static void test_enemy_tables(void) {
     /* epevent: row 3 used, the others 0xFF. */
     memset(evp, 0xFF, sizeof(evp));
     put32(evp, 0);
-    put32(evp + 4, 0x640 + 72 * 0x25);
+    put32(evp + 4, 0x640 + 256 * 0x25);
     for (int i = 0; i < 0x25; i++) {
         evp[0x640 + 3 * 0x25 + i] = (unsigned char)(i == 0 ? 2 : i % 3 == 1 ? 0 : 0xFF);
     }
@@ -998,6 +999,10 @@ static void test_mods(void) {
     count = skies_script_mods(SKIES_SCRIPTING_TEST_DATA "/unordered", names, SKIES_SCRIPT_MODS_MAX);
     CHECK(count == 2 && strcmp(names[0], "alpha") == 0 && strcmp(names[1], "beta") == 0,
           "the folders: %d mods, first %s", count, count > 0 ? names[0] : "-");
+    /* gamma's mod.txt says starts: off, so only load_order.txt would load it. */
+    CHECK(skies_script_mod_starts_off(SKIES_SCRIPTING_TEST_DATA "/unordered/mods/gamma") &&
+              !skies_script_mod_starts_off(SKIES_SCRIPTING_TEST_DATA "/unordered/mods/alpha"),
+          "starts: off");
 
     L = open_state();
     skies_tables_install_constants(L, NULL);
@@ -1006,7 +1011,7 @@ static void test_mods(void) {
     /* Programs 0x6001 and 0x6002, records 0x6101 and 0x6102, block 0x6201. */
     CHECK(loaded == 5, "with the mods, %d things registered, not 5: %s", loaded, reports);
     CHECK(strstr(reports, "no enemy 7 in battle/ecinit001") != NULL, "an unknown patch target: %s", reports);
-    CHECK(strstr(reports, "2 mods, 3 patches") != NULL, "the summary: %s", reports);
+    CHECK(strstr(reports, "2 mods, 4 patches") != NULL, "the summary: %s", reports);
 
     /* first's ecinit002.lua replaced the retail one and second's: hp 70, and it runs. */
     CHECK(skies_enemy_stats_push(L, 0x6102, NULL) && integer_at(L, -1, "hp") == 70, "the replaced file's stats");
@@ -1015,12 +1020,12 @@ static void test_mods(void) {
     CHECK(skies_enemy_ai_decide(L, 0x6002, &backend, &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
               command == 552,
           "the replaced file's ai: command %d (%s)", command, error);
-    CHECK(skies_enemy_stats_patches_push(L, 0x6102) == 0 && lua_gettop(L) == 0, "patches on an unpatched record");
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope(0x6102, SKIES_ENEMY_IN_CONFIG)) == 0 && lua_gettop(L) == 0, "patches on an unpatched record");
 
     /* ecinit001 enemy 0: the retail stats, then second's patch, then first's. */
     CHECK(skies_enemy_stats_push(L, 0x6101, NULL) && integer_at(L, -1, "hp") == 50, "the retail stats stay");
     lua_settop(L, 0);
-    CHECK(skies_enemy_stats_patches_push(L, 0x6101) == 2 && lua_istable(L, -1), "two stats patches");
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope(0x6101, SKIES_ENEMY_IN_CONFIG)) == 2 && lua_istable(L, -1), "two stats patches");
     if (lua_istable(L, -1)) {
         lua_rawgeti(L, -1, 1);
         lua_rawgeti(L, -2, 2);
@@ -1032,6 +1037,30 @@ static void test_mods(void) {
     CHECK(skies_enemy_ai_decide(L, 0x6001, &backend, &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
               command == 550,
           "the patched ai: command %d (%s)", command, error);
+
+    /* Stats patches are kept by where the record sits: none for a field map's copy. */
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope(0x6101, SKIES_ENEMY_IN_FIELD)) == 0 &&
+              lua_gettop(L) == 0,
+          "a stats patch reached another kind of file");
+    /* first's own_ai: the record's scope runs, the program keeps second's ai. */
+    CHECK(skies_enemy_ai_has(L, skies_enemy_record_scope(0x6101, SKIES_ENEMY_IN_CONFIG)) &&
+              !skies_enemy_ai_has(L, skies_enemy_record_scope(0x6101, SKIES_ENEMY_IN_EVENTS)),
+          "the own_ai's scope");
+    memset(&fixed, 0, sizeof(fixed));
+    CHECK(skies_enemy_ai_decide(L, skies_enemy_record_scope(0x6101, SKIES_ENEMY_IN_CONFIG), &backend, &command,
+                                &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
+              command == 552,
+          "the own ai: command %d (%s)", command, error);
+    memset(&fixed, 0, sizeof(fixed));
+    CHECK(skies_enemy_ai_decide(L, 0x6001, &backend, &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
+              command == 550,
+          "the program's ai after an own_ai: command %d (%s)", command, error);
+    CHECK(!run(L, "patch.enemy(files.battle.ecinit001, 0, { ai = function() return guard() end, own_ai = function() "
+                  "return guard() end })",
+               "both.lua") &&
+              strstr(lua_tostring(L, -1), "not both") != NULL,
+          "ai and own_ai together: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
 
     CHECK(skies_enemy_block_patches_push(L, 0x6201) == 1 && lua_istable(L, -1), "the formations patch");
     if (lua_istable(L, -1)) {
@@ -1114,6 +1143,92 @@ static char *read_text(const char *path) {
     return text;
 }
 
+/* patch.enemy's and patch.formations' here and block: one field map's copy of an enemy
+ * the disc holds alike in several, and one block of a world-map file. */
+static void test_placed_patches(void) {
+    lua_State *L = open_state();
+    char error[512];
+    int command, picker;
+    Fixed fixed;
+    SkiesEnemyAiBackend backend = {fixed_test, &fixed};
+    skies_tables_install_constants(L, NULL);
+    skies_enemy_scripts_load_with_mods(L, SKIES_SCRIPTING_TEST_DATA "/placed");
+    /* The stats patch is kept for a001a's block alone, not for every field copy. */
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope(0x7101, SKIES_ENEMY_IN_FIELD)) == 0,
+          "a here patch reached every copy");
+    lua_settop(L, 0);
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope_at(0x7101, SKIES_ENEMY_IN_FIELD, 0x7203)) == 1,
+          "the here patch for a001a's block");
+    lua_settop(L, 0);
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope_at(0x7101, SKIES_ENEMY_IN_FIELD, 0x7201)) == 0,
+          "the here patch reached a099a");
+    lua_settop(L, 0);
+    /* The own_ai is a099a's second block's alone. */
+    CHECK(skies_enemy_ai_has(L, skies_enemy_record_scope_at(0x7101, SKIES_ENEMY_IN_FIELD, 0x7202)) &&
+              !skies_enemy_ai_has(L, skies_enemy_record_scope_at(0x7101, SKIES_ENEMY_IN_FIELD, 0x7201)) &&
+              !skies_enemy_ai_has(L, skies_enemy_record_scope(0x7101, SKIES_ENEMY_IN_FIELD)),
+          "the block's own_ai");
+    memset(&fixed, 0, sizeof(fixed));
+    CHECK(skies_enemy_ai_decide(L, skies_enemy_record_scope_at(0x7101, SKIES_ENEMY_IN_FIELD, 0x7202), &backend,
+                                &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
+              command == 552,
+          "the block's own ai: command %d (%s)", command, error);
+    /* A battle file's here patch is for that file alone (its place is the file). */
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope_at(0x7102, SKIES_ENEMY_IN_CONFIG,
+                                                                        skies_enemy_file_place("../battle/ecinit119.dat"))) == 1 &&
+              skies_enemy_stats_patches_push(L, skies_enemy_record_scope(0x7102, SKIES_ENEMY_IN_CONFIG)) == 0,
+          "the battle file's here patch");
+    lua_settop(L, 0);
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope_at(0x7102, SKIES_ENEMY_IN_CONFIG,
+                                                                        skies_enemy_file_place("battle/ecinit078"))) == 0,
+          "the here patch reached ecinit078");
+    lua_settop(L, 0);
+    /* The formations patch reaches block 2 only; block 3 does not exist. */
+    CHECK(skies_enemy_block_patches_push(L, 0x7202) == 1 && skies_enemy_block_patches_push(L, 0x7201) == 0,
+          "the block's formations patch");
+    lua_settop(L, 0);
+    CHECK(!run(L, "patch.enemy(files.field.a001a_ep, 0, { ai = function() return guard() end }, { here = true })",
+               "bad.lua") &&
+              strstr(lua_tostring(L, -1), "give own_ai") != NULL,
+          "ai with here: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    CHECK(!run(L, "patch.formations(files.field.a001a_ep, {}, { here = true })", "bad.lua"),
+          "here on a formations patch");
+    lua_settop(L, 0);
+    skies_script_close(L);
+}
+
+/* Mod rules (mod_rules.h): the console's values, then the mods' rules.lua in load order. */
+static int run_rules(const char *source, char *error, size_t size) {
+    return skies_mod_rules_run(source, (unsigned long)strlen(source), "test.lua", error, (unsigned long)size);
+}
+
+static void test_mod_rules(void) {
+    char error[512];
+    skies_mod_rules_reset();
+    CHECK(skies_rule_prophecy_power() == 100 && skies_rule_blue_rogues_power() == 10 &&
+              skies_rule_shop_hold_limit() == 99 && skies_rule_encounter_scale() == 0.5f,
+          "the rules start at the console's values");
+    CHECK(skies_mod_rules_load(SKIES_SCRIPTING_TEST_DATA "/modded") == 2, "both mods' rules files run");
+    /* load_order.txt has second, then first: first's 20 wins over second's 10. */
+    CHECK(skies_rule_prophecy_power() == 30 && skies_rule_shop_hold_limit() == 20 && skies_rule_blue_rogues_power() == 10,
+          "a later mod wins; a rule no mod sets keeps the console's value (got %d, %d, %d)",
+          skies_rule_prophecy_power(), skies_rule_shop_hold_limit(), skies_rule_blue_rogues_power());
+    CHECK(!run_rules("rules { shop_hold_limit = 5, no_such = 1 }", error, sizeof(error)) &&
+              strstr(error, "no rule no_such") != NULL && skies_rule_shop_hold_limit() == 20,
+          "an unknown rule fails the file and changes nothing (%s)", error);
+    CHECK(!run_rules("rules { shop_hold_limit = 150 }", error, sizeof(error)) &&
+              strstr(error, "from 1 to 99") != NULL,
+          "a value out of range fails (%s)", error);
+    CHECK(!run_rules("rules { prophecy_power = 2.5 }", error, sizeof(error)) &&
+              strstr(error, "whole numbers") != NULL,
+          "a whole-number rule refuses a fraction (%s)", error);
+    CHECK(run_rules("rules { encounter_scale = 0.025 }", error, sizeof(error)) &&
+              skies_rule_encounter_scale() == 0.025f,
+          "a fractional rule takes a fraction (%s)", error);
+    skies_mod_rules_reset();
+}
+
 static void test_example_mod(void) {
     const char *out = SKIES_SCRIPTING_TEST_OUT "/example";
     char path[1024], error[1024];
@@ -1154,7 +1269,7 @@ static void test_example_mod(void) {
     reports[0] = 0;
     CHECK(skies_enemy_scripts_load_with_mods(L, out) == 2 && strstr(reports, "1 mods, 1 patches") != NULL,
           "the example mod does not load cleanly: %s", reports);
-    CHECK(skies_enemy_stats_patches_push(L, 0x6502) == 1 && lua_istable(L, -1), "the example's stats patch");
+    CHECK(skies_enemy_stats_patches_push(L, skies_enemy_record_scope(0x6502, SKIES_ENEMY_IN_EVENTS)) == 1 && lua_istable(L, -1), "the example's stats patch");
     if (lua_istable(L, -1)) {
         lua_rawgeti(L, -1, 1);
         CHECK(integer_at(L, -1, "hp") == 300, "the example's HP");
@@ -1182,6 +1297,221 @@ static void test_example_mod(void) {
     skies_script_close(L);
 }
 
+/* Writes `text` (a call skies_enemy_block_to_lua made) as <dir>/retail/<relative>. */
+static int write_retail(const char *dir, const char *folder, const char *relative, const char *text) {
+    char path[1200];
+    snprintf(path, sizeof(path), "%s/retail/%s", dir, folder);
+    if (!skies_script_make_folders(path)) {
+        return 0;
+    }
+    snprintf(path, sizeof(path), "%s/retail/%s/%s", dir, folder, relative);
+    return text != NULL && write_text(path, text);
+}
+
+/* Applies what `L` registered for `block` to a copy, as the game does when the file loads
+ * (enemy_hook.c), and returns the copy (the caller frees it). */
+static unsigned char *as_the_game_loads(lua_State *L, const SkiesEnemyBlock *table, const unsigned char *block,
+                                        size_t length, int *written) {
+    unsigned char *copy = malloc(length);
+    char error[512] = "";
+    memcpy(copy, block, length);
+    *written = skies_enemy_block_write(L, table, copy, NULL, error, sizeof(error));
+    CHECK(*written >= 0, "block write: %s", error);
+    return copy;
+}
+
+/* Every byte that differs between two blocks lies in [from, to). */
+static int differs_only_in(const unsigned char *a, const unsigned char *b, size_t length, size_t from, size_t to) {
+    int changed = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (a[i] != b[i]) {
+            if (i < from || i >= to) {
+                return 0;
+            }
+            changed = 1;
+        }
+    }
+    return changed;
+}
+
+/*
+ * A mod reaches the last entry of each list (2026-12-13: epevent's event_battles stopped at
+ * row 72 of 256, and a mod's edits of rows 72 to 255 were dropped without a word). Blocks
+ * laid out as the disc's: an .enp whose formations run up to the first record (with the
+ * 0x60 bytes of 0xFF the disc leaves after each record), an .ect of eight routes, and an
+ * epevent whose 256 rows end at its first record. Each is written as retail Lua, a mod
+ * patches the last formation, route and row, and the bytes the game would load must change
+ * there and nowhere else; without the mod they must come back unchanged.
+ */
+static void test_mods_reach_last_entries(void) {
+    enum { FORMATIONS = 26, ROWS = 256, PADDING = 0x60 };
+    static unsigned char enp[0x2A0 + FORMATIONS * 10 + 2 * (0x20C + PADDING)], ect[0x420],
+        evp[0x640 + ROWS * 0x25 + 0x20C + PADDING], wide[0x640 + 300 * 0x25 + 0x20C];
+    const char *modded = SKIES_SCRIPTING_TEST_OUT "/coverage", *plain = SKIES_SCRIPTING_TEST_OUT "/coverage_plain";
+    const size_t first_enp = 0x2A0 + FORMATIONS * 10, first_evp = 0x640 + ROWS * 0x25;
+    SkiesEnemyBlock formations, routes, rows, more;
+    char path[1200], *lua[3];
+    int ok = 1, written;
+    unsigned char *loaded;
+    lua_State *L;
+
+    memset(enp, 0xFF, sizeof(enp));
+    put32(enp, 0);
+    put32(enp + 4, (uint32_t)first_enp);
+    put32(enp + 8, 1);
+    put32(enp + 12, (uint32_t)(first_enp + 0x20C + PADDING));
+    for (int i = 0; i < FORMATIONS; i++) {
+        unsigned char *f = enp + 0x2A0 + i * 10;
+        f[0] = (unsigned char)(i + 1), f[1] = 0, f[2] = 0, f[3] = (unsigned char)(i & 1);
+    }
+    memset(enp + first_enp, 0, 0x20C);
+    memset(enp + first_enp + 0x20C + PADDING, 0, 0x20C);
+
+    memset(ect, 0, sizeof(ect));
+    for (int route = 0; route < 8; route++) {
+        put16(ect + route * 0x84, (uint16_t)(route + 1));
+        put16(ect + route * 0x84 + 2, (uint16_t)(100 + route));
+        for (int n = 0; n < 32; n++) {
+            put16(ect + route * 0x84 + 4 + 4 * n, (uint16_t)(n % FORMATIONS));
+            put16(ect + route * 0x84 + 6 + 4 * n, n == 0 ? 100 : 0);
+        }
+    }
+
+    memset(evp, 0xFF, sizeof(evp));
+    put32(evp, 0);
+    put32(evp + 4, (uint32_t)first_evp);
+    for (int row = 0; row < ROWS; row++) {
+        unsigned char *r = evp + 0x640 + row * 0x25;
+        r[0] = (unsigned char)(row % 5), r[1] = 0, r[2] = 0, r[3] = 0, r[34] = (unsigned char)(row % 3);
+    }
+    memset(evp + first_evp, 0, 0x20C);
+
+    CHECK(skies_enemy_block_find(SKIES_ENEMY_FORMATIONS, enp, sizeof(enp), &formations) &&
+              formations.count == FORMATIONS && formations.written == FORMATIONS && formations.extent == first_enp,
+          "the formations reach the first record: count %d of %d, extent 0x%zX", formations.count, FORMATIONS,
+          formations.extent);
+    CHECK(skies_enemy_block_find(SKIES_ENEMY_RATES, ect, sizeof(ect), &routes) && routes.count == 8 &&
+              routes.written == 8 && routes.extent == sizeof(ect),
+          "the routes cover the .ect: count %d, extent 0x%zX of 0x%zX", routes.count, routes.extent, sizeof(ect));
+    CHECK(skies_enemy_block_find(SKIES_ENEMY_EVENTS, evp, sizeof(evp), &rows) && rows.count == ROWS &&
+              rows.written == ROWS && rows.extent == first_evp,
+          "the event rows reach the first record: count %d of %d, extent 0x%zX", rows.count, ROWS, rows.extent);
+    /* The count is the file's, not a number written down: 300 rows before the record, 300 rows. */
+    memset(wide, 0xFF, sizeof(wide));
+    put32(wide, 0);
+    put32(wide + 4, 0x640 + 300 * 0x25);
+    memset(wide + 0x640 + 300 * 0x25, 0, 0x20C);
+    CHECK(skies_enemy_block_find(SKIES_ENEMY_EVENTS, wide, sizeof(wide), &more) && more.count == 300,
+          "300 rows before the first record: count %d", more.count);
+
+    lua[0] = skies_enemy_block_to_lua(&formations, enp);
+    lua[1] = skies_enemy_block_to_lua(&routes, ect);
+    lua[2] = skies_enemy_block_to_lua(&rows, evp);
+    for (int pass = 0; pass < 2; pass++) {
+        const char *dir = pass == 0 ? modded : plain;
+        ok &= write_retail(dir, "field", "a000a_ep.lua", lua[0]);
+        ok &= write_retail(dir, "field", "a000a_rates.lua", lua[1]);
+        ok &= write_retail(dir, "battle", "epevent.lua", lua[2]);
+    }
+    snprintf(path, sizeof(path), "%s/mods/last", modded);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/mods/last/patches.lua", modded);
+    {
+        char patches[512];
+        snprintf(patches, sizeof(patches),
+                 "-- Made up: the last formation, route and row.\n"
+                 "patch.formations(files.field.a000a_ep, { [%d] = { id = 99 } })\n"
+                 "patch.encounter_rates(files.field.a000a_rates, { [8] = { rate = 777 } })\n"
+                 "patch.event_battles(files.battle.epevent, { [%d] = { formation = 9 } })\n",
+                 FORMATIONS - 1, ROWS - 1);
+        ok &= write_text(path, patches);
+    }
+    CHECK(ok, "cannot write the coverage folders under %s", SKIES_SCRIPTING_TEST_OUT);
+    for (int i = 0; i < 3; i++) {
+        free(lua[i]);
+    }
+
+    /* With the mod: each patch lands on its last entry, and only there. */
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    CHECK(skies_enemy_scripts_load_with_mods(L, modded) == 3 && strstr(reports, "1 mods, 3 patches") != NULL,
+          "the coverage mod does not load cleanly: %s", reports);
+    loaded = as_the_game_loads(L, &formations, enp, sizeof(enp), &written);
+    CHECK(written == 1 && loaded[0x2A0 + (FORMATIONS - 1) * 10] == 99 &&
+              differs_only_in(loaded, enp, sizeof(enp), 0x2A0 + (FORMATIONS - 1) * 10, first_enp),
+          "the last formation's patch: written %d, id %d", written, loaded[0x2A0 + (FORMATIONS - 1) * 10]);
+    free(loaded);
+    loaded = as_the_game_loads(L, &routes, ect, sizeof(ect), &written);
+    CHECK(written == 1 && loaded[7 * 0x84 + 2] == 777 >> 8 && loaded[7 * 0x84 + 3] == (777 & 0xFF) &&
+              differs_only_in(loaded, ect, sizeof(ect), 7 * 0x84, sizeof(ect)),
+          "route 8's patch: written %d", written);
+    free(loaded);
+    loaded = as_the_game_loads(L, &rows, evp, sizeof(evp), &written);
+    CHECK(written == 1 && loaded[0x640 + (ROWS - 1) * 0x25 + 34] == 9 &&
+              differs_only_in(loaded, evp, sizeof(evp), 0x640 + (ROWS - 1) * 0x25, first_evp),
+          "row %d's patch: written %d, formation %d", ROWS - 1, written, loaded[0x640 + (ROWS - 1) * 0x25 + 34]);
+    free(loaded);
+    skies_script_close(L);
+
+    /* Without it: the retail Lua gives back the disc's bytes, all of them. */
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    CHECK(skies_enemy_scripts_load_with_mods(L, plain) == 3, "the plain folder: %s", reports);
+    {
+        const SkiesEnemyBlock *tables[3] = {&formations, &routes, &rows};
+        const unsigned char *blocks[3] = {enp, ect, evp};
+        const size_t lengths[3] = {sizeof(enp), sizeof(ect), sizeof(evp)};
+        for (int i = 0; i < 3; i++) {
+            loaded = as_the_game_loads(L, tables[i], blocks[i], lengths[i], &written);
+            CHECK(written == 1 && memcmp(loaded, blocks[i], lengths[i]) == 0, "%s without a mod: written %d, %s",
+                  skies_enemy_block_call(tables[i]->kind), written,
+                  memcmp(loaded, blocks[i], lengths[i]) == 0 ? "same bytes" : "the bytes changed");
+            free(loaded);
+        }
+    }
+    skies_script_close(L);
+}
+
+/* Every mod folder loads or is reported: 65 mods (one past the most), and a folder name
+ * too long to keep, each get a warning naming the folder, never a silent skip. */
+static void test_mod_list_limits(void) {
+    const char *dir = SKIES_SCRIPTING_TEST_OUT "/many_mods";
+    char names[SKIES_SCRIPT_MODS_MAX][64], path[1200], expect[200];
+    int ok = 1, count;
+
+    skies_script_remove_tree(dir);
+    for (int i = 0; i <= SKIES_SCRIPT_MODS_MAX; i++) {
+        snprintf(path, sizeof(path), "%s/mods/mod_%03d", dir, i);
+        ok &= skies_script_make_folders(path);
+    }
+    snprintf(path, sizeof(path), "%s/mods/%s", dir,
+             "a_mod_whose_folder_name_runs_on_for_well_over_sixty_four_characters_long");
+    ok &= skies_script_make_folders(path);
+    CHECK(ok, "cannot make the mods under %s", dir);
+    reports[0] = 0;
+    count = skies_script_mods(dir, names, SKIES_SCRIPT_MODS_MAX);
+    /* The long name sorts first and is skipped, so mod_000 to mod_063 fit and mod_064 does not. */
+    CHECK(count == SKIES_SCRIPT_MODS_MAX && strcmp(names[count - 1], "mod_063") == 0,
+          "%d mods listed, the last %s", count, count > 0 ? names[count - 1] : "-");
+    snprintf(expect, sizeof(expect), "mods/mod_064: more than %d mods; skipped", SKIES_SCRIPT_MODS_MAX);
+    CHECK(strstr(reports, expect) != NULL && strstr(reports, "mods/mod_063: more than") == NULL,
+          "the mods past the most are not reported: %s", reports);
+    CHECK(strstr(reports, "a_mod_whose_folder_name_runs_on_for_well_over_sixty_four_characters_long: a mod's folder "
+                          "name must be under 64 characters; skipped") != NULL,
+          "a long name is not reported: %s", reports);
+    /* load_order.txt: the same. */
+    snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
+    CHECK(write_text(path, "mod_000\na_mod_whose_folder_name_runs_on_for_well_over_sixty_four_characters_long\n"),
+          "load_order.txt");
+    reports[0] = 0;
+    count = skies_script_mods(dir, names, SKIES_SCRIPT_MODS_MAX);
+    CHECK(count == 1 && strstr(reports, "must be under 64 characters") != NULL, "load_order.txt: %d mods: %s", count,
+          reports);
+    skies_script_remove_tree(dir);
+}
+
 int main(int argc, char **argv) {
     verbose = argc > 1 && strcmp(argv[1], "-v") == 0;
     skies_script_set_reporter(capture);
@@ -1197,7 +1527,11 @@ int main(int argc, char **argv) {
     test_enemy_stats();
     test_enemy_tables();
     test_mods();
+    test_placed_patches();
+    test_mod_rules();
     test_example_mod();
+    test_mods_reach_last_entries();
+    test_mod_list_limits();
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);
         return 1;

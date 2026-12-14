@@ -1,0 +1,220 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Skies of Arcadia Eternal",
+  "repo": "itsendymion/skies-eternal",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Skies of Arcadia Legends disc image, USA release (GEAE8P): .rvz, .iso, .gcm, .ciso, .gcz, .wbfs or .nfs",
+      "help": "Dumped from your own GameCube disc, as Dolphin plays it.",
+      "formats": [{ "type": "file", "extensions": ["rvz", "iso", "gcm", "ciso", "gcz", "wbfs", "nfs"] }],
+      "check": { "ids": ["GEAE8P"] }
+    },
+    {
+      "id": "font",
+      "label": "The GameCube's system font, font_western.bin (optional)",
+      "help": "It lives in the console, not on the disc: Dolphin keeps it in its GC folder. Without it the game uses a free look-alike built in.",
+      "role": "other",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["bin"] }]
+    }
+  ],
+  "start": {
+    "program": ["skies-eternal.exe", "Skies Eternal.app", "skies-eternal"],
+    "args": ["--launcher", "--play", "--disc={input:game}", "--font={input:font}"]
+  },
+  "saves": ["{data}/USA/Card A", "{data}/launcher.ini"],
+  "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{data}/launcher.ini" }] }],
+  "settings": [
+    {
+      "id": "widescreen", "label": "Widescreen", "group": "Graphics",
+      "help": "Fills a wide window: more sky at the sides, and the gauges and menu panels out at the edges.",
+      "choices": [
+        { "label": "Off", "set": { "widescreen": "off" } },
+        { "label": "On", "set": { "widescreen": "on" } }
+      ],
+      "defaults": { "widescreen": "off" }
+    },
+    {
+      "id": "display", "label": "Window or full screen", "group": "Graphics",
+      "help": "Full screen is borderless, at the display's own resolution. F11 swaps while you play.",
+      "choices": [
+        { "label": "Window", "set": { "display": "window" } },
+        { "label": "Full screen", "set": { "display": "fullscreen" } }
+      ],
+      "defaults": { "display": "window" }
+    },
+    {
+      "id": "fps", "label": "Smooth motion", "group": "Graphics",
+      "help": "Draws in-between pictures so the camera and models glide. Looks only: the game still thinks 30 times a second.",
+      "choices": [
+        { "label": "30 (as built)", "set": { "fps": "30" } },
+        { "label": "60", "set": { "fps": "60" } },
+        { "label": "90", "set": { "fps": "90" } },
+        { "label": "120", "set": { "fps": "120" } },
+        { "label": "144", "set": { "fps": "144" } }
+      ],
+      "defaults": { "fps": "30" }
+    },
+    {
+      "id": "bloom", "label": "Bloom", "group": "Graphics",
+      "help": "A glow round Moon Stones, spells, lamps and fire. Menus and text never glow.",
+      "choices": [
+        { "label": "Off", "set": { "bloom": "off" } },
+        { "label": "Subtle", "set": { "bloom": "subtle" } },
+        { "label": "Glowing", "set": { "bloom": "on" } },
+        { "label": "Dreamy", "set": { "bloom": "dreamy" } }
+      ],
+      "defaults": { "bloom": "off" }
+    },
+    {
+      "id": "cel_shade", "label": "Cel shading", "group": "Graphics", "advanced": true,
+      "help": "Ink outlines round models and light in flat bands, like a storybook.",
+      "choices": [
+        { "label": "Off", "set": { "cel_shade": "off" } },
+        { "label": "Storybook", "set": { "cel_shade": "on" } },
+        { "label": "Ink only", "set": { "cel_shade": "lines" } },
+        { "label": "Bands only", "set": { "cel_shade": "bands" } }
+      ],
+      "defaults": { "cel_shade": "off" }
+    },
+    {
+      "id": "bump_map", "label": "Relief", "group": "Graphics", "advanced": true,
+      "help": "Panels, rivets and grooves painted into the textures catch the light as if they stood out.",
+      "choices": [
+        { "label": "Off", "set": { "bump_map": "off" } },
+        { "label": "Subtle", "set": { "bump_map": "subtle" } },
+        { "label": "Carved", "set": { "bump_map": "on" } },
+        { "label": "Deep", "set": { "bump_map": "strong" } },
+        { "label": "Polished", "set": { "bump_map": "shiny" } }
+      ],
+      "defaults": { "bump_map": "off" }
+    },
+    {
+      "id": "title_logo", "label": "Title logo", "group": "Graphics", "advanced": true,
+      "choices": [
+        { "label": "Eternal", "set": { "title_logo": "eternal" } },
+        { "label": "Legends", "set": { "title_logo": "legends" } }
+      ],
+      "defaults": { "title_logo": "eternal" }
+    },
+    {
+      "id": "save_anywhere", "label": "Save anywhere", "group": "Gameplay",
+      "help": "L + R + Z (Q + W + D on the keyboard) opens the save menu wherever the field menu could open.",
+      "choices": [
+        { "label": "Off", "set": { "save_anywhere": "off" } },
+        { "label": "On", "set": { "save_anywhere": "on" } }
+      ],
+      "defaults": { "save_anywhere": "off" }
+    },
+    {
+      "id": "load_where_saved", "label": "Load where you saved", "group": "Gameplay",
+      "help": "Loading a save puts you back on the spot you saved on, instead of at the place's save point.",
+      "choices": [
+        { "label": "Off", "set": { "load_where_saved": "off" } },
+        { "label": "On", "set": { "load_where_saved": "on" } }
+      ],
+      "defaults": { "load_where_saved": "off" }
+    },
+    {
+      "id": "encounters", "label": "Random battles", "group": "Gameplay",
+      "help": "L + R + Start changes it during play, on foot and on the world map separately.",
+      "choices": [
+        { "label": "On", "set": { "encounters": "on" } },
+        { "label": "Off at the start", "set": { "encounters": "off" } }
+      ],
+      "defaults": { "encounters": "on" }
+    },
+    {
+      "id": "encounter_rate", "label": "How often battles find you", "group": "Gameplay",
+      "choices": [
+        { "label": "1/4x", "set": { "encounter_rate": "0.25" } },
+        { "label": "1/2x", "set": { "encounter_rate": "0.5" } },
+        { "label": "As written", "set": { "encounter_rate": "1" } },
+        { "label": "2x", "set": { "encounter_rate": "2" } },
+        { "label": "3x", "set": { "encounter_rate": "3" } },
+        { "label": "4x", "set": { "encounter_rate": "4" } }
+      ],
+      "defaults": { "encounter_rate": "1" }
+    },
+    {
+      "id": "battles", "label": "Battles", "group": "Gameplay",
+      "choices": [
+        { "label": "As written", "set": { "battles": "normal" } },
+        { "label": "Unsinkable", "set": { "battles": "invincible" } },
+        { "label": "Breezy", "set": { "battles": "easy" } }
+      ],
+      "defaults": { "battles": "normal" }
+    },
+    {
+      "id": "battle_speed", "label": "Battle speed", "group": "Gameplay",
+      "choices": [
+        { "label": "As written", "set": { "battle_speed": "1" } },
+        { "label": "2x", "set": { "battle_speed": "2" } },
+        { "label": "3x", "set": { "battle_speed": "3" } },
+        { "label": "4x", "set": { "battle_speed": "4" } }
+      ],
+      "defaults": { "battle_speed": "1" }
+    },
+    {
+      "id": "fast_forward", "label": "Fast-forward while held", "group": "Gameplay",
+      "help": "Hold L1 (LB) or Tab to speed the game up.",
+      "choices": [
+        { "label": "Off", "set": { "fast_forward": "off" } },
+        { "label": "2x", "set": { "fast_forward": "2" } },
+        { "label": "3x", "set": { "fast_forward": "3" } },
+        { "label": "4x", "set": { "fast_forward": "4" } }
+      ],
+      "defaults": { "fast_forward": "off" }
+    },
+    {
+      "id": "exp_rate", "label": "Experience", "group": "Gameplay", "advanced": true,
+      "choices": [
+        { "label": "None", "set": { "exp_rate": "off" } },
+        { "label": "1/2x", "set": { "exp_rate": "0.5" } },
+        { "label": "As written", "set": { "exp_rate": "1" } },
+        { "label": "2x", "set": { "exp_rate": "2" } },
+        { "label": "3x", "set": { "exp_rate": "3" } },
+        { "label": "4x", "set": { "exp_rate": "4" } }
+      ],
+      "defaults": { "exp_rate": "1" }
+    },
+    {
+      "id": "gold_rate", "label": "Gold", "group": "Gameplay", "advanced": true,
+      "choices": [
+        { "label": "None", "set": { "gold_rate": "off" } },
+        { "label": "1/2x", "set": { "gold_rate": "0.5" } },
+        { "label": "As written", "set": { "gold_rate": "1" } },
+        { "label": "2x", "set": { "gold_rate": "2" } },
+        { "label": "3x", "set": { "gold_rate": "3" } },
+        { "label": "4x", "set": { "gold_rate": "4" } }
+      ],
+      "defaults": { "gold_rate": "1" }
+    },
+    {
+      "id": "camera_control", "label": "Camera control", "group": "Gameplay", "advanced": true,
+      "choices": [
+        { "label": "Off", "set": { "camera_control": "off" } },
+        { "label": "On", "set": { "camera_control": "on" } },
+        { "label": "Inverted tilt", "set": { "camera_control": "inverted" } }
+      ],
+      "defaults": { "camera_control": "off" }
+    },
+    {
+      "id": "mute", "label": "Mute", "group": "Sound",
+      "choices": [
+        { "label": "Off", "set": { "mute": "off" } },
+        { "label": "On", "set": { "mute": "on" } }
+      ],
+      "defaults": { "mute": "off" }
+    }
+  ],
+  "folders": { "mods": [{ "path": "{data}/scripts/mods" }], "logs": [{ "path": "{data}" }] },
+  "actions": [{ "id": "mods", "label": "Open Mods Folder", "open": "mods" }],
+  "system": {
+    "windows": { "version": "10.0.18362" },
+    "linux": { "glibc": "2.35" },
+    "macos": { "version": "13" }
+  }
+}

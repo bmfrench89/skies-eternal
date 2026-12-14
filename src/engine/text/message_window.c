@@ -173,6 +173,47 @@ extern void *memcpy(void *destination, const void *source, u32 length);
 extern int skies_lip_sync_enabled;
 extern void skies_lip_sync_note(const char *speaker, int talking, unsigned int character);
 
+/* --dialogue-log (src/features/dialogue/dialogue_log.cpp, docs/dialogue-log.md): a port addition. */
+extern int skies_dialogue_log_enabled(void);
+
+/*
+ * skies: language (decision 0046). The European executable puts the dialogue box 24 pixels
+ * higher: y 0x160 where the US puts 0x178, in its message_window_free_nodes (0x8010BDF0),
+ * message_window_apply_control_node (0x8010C748) and message_window_reset_state (0x8010DABC).
+ * Its lines run longer and often take four lines, which at the US height sit on the box's
+ * bottom edge and the continue marker (a French run against Dolphin, 2026-12-14).
+ */
+extern int skies_language_text_encoding(void);
+#define MESSAGE_WINDOW_LOW_Y (skies_language_text_encoding() != 0 ? 0x160 : 0x178)
+/* Only the text moves: the European executable adds the 24 pixels back to the continue
+ * marker (60.0 + y becomes 84.0 + y, its draw_continue_marker 0x8010CFDC) and to the
+ * backdrop's height (128.0 becomes 152.0, its draw_backdrop 0x8010D1A0), so the marker and
+ * the dark band's bottom edge stay where the US ones are. */
+#define MESSAGE_WINDOW_MARKER_Y (skies_language_text_encoding() != 0 ? 84.0f : 60.0f)
+#define MESSAGE_WINDOW_BACKDROP_HEIGHT (skies_language_text_encoding() != 0 ? 152.0f : 128.0f)
+/*
+ * skies: language (decision 0048). The Japanese executable starts the lower dialogue box's
+ * text at x 0x44 where the US starts it at 0x20 (its message_window_free_nodes 0x8010B76C,
+ * message_window_apply_control_node 0x8010C0C4, message_window_reset_state 0x8010D438), types
+ * a character every 2 frames where the US types one a frame (the same three, its
+ * message_window_parse_message 0x8010BBB8 in its three default restores, and
+ * message_window_show_up_to 0x8010C28C), and draws the choice highlight 0x1F8 wide where the
+ * US draws it 0x240 (its message_window_draw_selection_bar 0x8010C3E4), to end where the
+ * box does with the text moved right. Two smaller differences stay US: the speaker-name copy
+ * (JP 0x14 bytes, US 0x30) and the block message_window_create_task allocates for the window
+ * (JP 0x80 bytes, US 0xB8, the window's state with its speaker-name buffer at +0x56): the US
+ * sizes hold the Japanese ones.
+ */
+extern int skies_language_japanese(void);
+#define MESSAGE_WINDOW_LOW_X (skies_language_japanese() ? 0x44 : 0x20)
+#define MESSAGE_WINDOW_DELAY (skies_language_japanese() ? 2 : 1)
+#define MESSAGE_WINDOW_SELECTION_WIDTH (skies_language_japanese() ? 0x1F8 : 0x240)
+extern void skies_dialogue_log_begin(int choice);
+extern void skies_dialogue_log_speaker(const char *name);
+extern void skies_dialogue_log_text(const char *text);
+extern void skies_dialogue_log_end(void);
+static void dialogue_log_note(MessageWindow *state, s32 choice);
+
 s32 message_window_take_posted(MessageWindow *state, MessageEvent *event);
 u32 message_window_read_character(MessageCursor *state);
 s16 message_window_drop_shown_nodes(void *state, s32 amount);
@@ -266,6 +307,9 @@ s32 message_window_take_posted(MessageWindow *state, MessageEvent *event) {
                 default:
                     break;
                 }
+                if (skies_dialogue_log_enabled()) {
+                    dialogue_log_note(state, 0); /* skies: --dialogue-log, a port addition */
+                }
                 result = 3;
             } else {
                 debug_print_compiled_out(lbl_802B3088, payload->field_08);
@@ -309,6 +353,9 @@ s32 message_window_take_posted(MessageWindow *state, MessageEvent *event) {
                 } while (state->total_36 - 1 > state->cursor_38);
                 state->flags_00 |= 0x10;
                 state->flags_00 &= (u16)~8;
+                if (skies_dialogue_log_enabled()) {
+                    dialogue_log_note(state, 1); /* skies: --dialogue-log, a port addition */
+                }
                 result = 6;
             } else {
                 debug_print_compiled_out(lbl_802B3088, payload->field_08);
@@ -340,6 +387,43 @@ s32 message_window_take_posted(MessageWindow *state, MessageEvent *event) {
     }
 
     return result;
+}
+
+/*
+ * dialogue_log_note (port; --dialogue-log, docs/dialogue-log.md).
+ * Game: none; the message the window has just taken, as the log's lines.
+ * In: state (the window, its node list just extended by message_window_take_posted), choice
+ *   (1 for a selection box). The message runs from the list's last message-start node
+ *   (flags 0x2000) to its end node (0x4000): text nodes (flags 0) hold their characters, a
+ *   speaker node (0x400) the name, a page node (0x200) ends a page.
+ * Out: none.
+ * Side effects: none in the game; hands the nodes' text to the log (dialogue_log.cpp).
+ * Confirmed: Mac runs, 2026-12-13 (docs/dialogue-log.md).
+ */
+static void dialogue_log_note(MessageWindow *state, s32 choice)
+{
+    MessageNode *node;
+    MessageNode *start = 0;
+
+    for (node = state->head_40; node != 0; node = node->next_00) {
+        if ((node->flags_14 & 0x2000) != 0) {
+            start = node;
+        }
+    }
+    if (start == 0) {
+        return;
+    }
+    skies_dialogue_log_begin(choice);
+    for (node = start->next_00; node != 0 && (node->flags_14 & 0x4000) == 0; node = node->next_00) {
+        if (node->flags_14 == 0) {
+            skies_dialogue_log_text((const char *)node->text_1A);
+        } else if ((node->flags_14 & 0x400) != 0) {
+            skies_dialogue_log_speaker(node->span_18 != 0 ? (const char *)node->text_1A : "");
+        } else if ((node->flags_14 & 0x200) != 0) {
+            skies_dialogue_log_text("\n");
+        }
+    }
+    skies_dialogue_log_end();
 }
 
 /* --- 0x8010B5AC: read one character or backslash code --- */
@@ -438,6 +522,17 @@ s16 message_window_drop_shown_nodes(void *state, s32 amount) {
 
 /* --- 0x8010B78C: free the nodes and reset the window --- */
 
+/*
+ * message_window_free_nodes: frees the window's text nodes and resets it.
+ *
+ * Game: clears the dialogue box between messages.
+ * In: state, the window.
+ * Out: nothing.
+ * Side effects: frees every node; resets the counters, the typing delay (MESSAGE_WINDOW_DELAY)
+ *   and the lower box's position (MESSAGE_WINDOW_LOW_X, MESSAGE_WINDOW_LOW_Y).
+ * Confirmed: read from code; the Japanese values from its 0x8010B76C (decision 0048).
+ */
+
 void message_window_free_nodes(MessageWindow *state) {
     MessageNode *node;
     MessageNode *current;
@@ -459,12 +554,12 @@ void message_window_free_nodes(MessageWindow *state) {
         state->head_40 = 0;
     }
     state->color_48 = 0xFFC0C0C0;
-    state->size_3C = 1;
+    state->size_3C = MESSAGE_WINDOW_DELAY;
     state->scale_x_4C = 1.0f;
     state->scale_y_50 = 1.0f;
     state->flags_00 = 0;
-    state->x_10 = 0x20;
-    state->y_12 = 0x178;
+    state->x_10 = MESSAGE_WINDOW_LOW_X;
+    state->y_12 = MESSAGE_WINDOW_LOW_Y;
     state->phase_02 = 0;
     state->fade_in_14 = 10;
     state->fade_out_16 = 10;
@@ -753,7 +848,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                         state->total_36++;
                     }
                     state->color_48 = 0xFFC0C0C0;
-                    state->size_3C = 1;
+                    state->size_3C = MESSAGE_WINDOW_DELAY;
                     state->scale_x_4C = 1.0f;
                     state->scale_y_50 = 1.0f;
                     break;
@@ -786,7 +881,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                     break;
                 case 7:
                     state->color_48 = 0xFFC0C0C0;
-                    state->size_3C = 1;
+                    state->size_3C = MESSAGE_WINDOW_DELAY;
                     state->scale_x_4C = 1.0f;
                     state->scale_y_50 = 1.0f;
                     break;
@@ -795,7 +890,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                     if (value >= 0) {
                         state->size_3C = value;
                     } else if (value == -1) {
-                        state->size_3C = 1;
+                        state->size_3C = MESSAGE_WINDOW_DELAY;
                     } else {
                         cursor.cursor_00 = start + count + 1;
                     }
@@ -901,8 +996,8 @@ void message_window_apply_control_node(MessageWindow *state, MessageNode *node) 
         if ((flags & 0x100) != 0) {
             state->flags_00 |= 0x100;
             state->flags_00 &= (u16)~0x8800;
-            state->x_10 = 0x20;
-            state->y_12 = 0x178;
+            state->x_10 = MESSAGE_WINDOW_LOW_X;
+            state->y_12 = MESSAGE_WINDOW_LOW_Y;
         } else {
             state->flags_00 |= 0x8800;
             state->flags_00 &= (u16)~0x100;
@@ -934,6 +1029,17 @@ void message_window_apply_control_node(MessageWindow *state, MessageNode *node) 
 
 /* --- 0x8010C2AC: show up to a position, applying the node there --- */
 
+/*
+ * message_window_show_up_to: reveals the message up to a character.
+ *
+ * Game: the typewriter effect: each step shows one more character.
+ * In: state, the window; count_wide, how many characters to show.
+ * Out: the control flags of the node reached, or 0; sets the delay to the next character.
+ * Side effects: applies a control node it reaches (message_window_apply_control_node); the
+ *   delay delay_3A, the default MESSAGE_WINDOW_DELAY when no node sets one.
+ * Confirmed: read from code; the Japanese default 2 from its 0x8010C28C (decision 0048).
+ */
+
 u16 message_window_show_up_to(MessageWindow *state, int count_wide) { s16 count = (s16)count_wide; /* skies: narrowed on entry, as on PowerPC */
     MessageNode *node;
     s16 result;
@@ -943,7 +1049,7 @@ u16 message_window_show_up_to(MessageWindow *state, int count_wide) { s16 count 
     }
 
     node = state->head_40;
-    result = 1;
+    result = MESSAGE_WINDOW_DELAY;
     while (node != 0 && count > 0) {
         result = node->size_16;
         if (count == 1) {
@@ -1056,7 +1162,7 @@ static inline void fn_8010C404_body(f32 alpha, MessageWindow *object)
     vertices[1].position.y = 24.0f + y;
     vertices[1].position.z = depth;
     vertices[1].color = color;
-    x1 = (f32)(object->x_10 + 0x240);
+    x1 = (f32)(object->x_10 + MESSAGE_WINDOW_SELECTION_WIDTH);
     vertices[2].position.x = x1;
     vertices[2].position.y = y;
     vertices[2].position.z = depth;
@@ -1276,7 +1382,7 @@ void message_window_draw_continue_marker(MessageWindow *marker, f32 fade)
     alpha = (s32)(255.0f * fade);
     top = (alpha << 24) | ((bright << 16) & 0xFF0000) | ((bright << 8) & 0xFF00) | (bright & 0xFF);
     x = 576.0f + (f32)marker->x_10;
-    y = 60.0f + (f32)marker->y_12;
+    y = MESSAGE_WINDOW_MARKER_Y + (f32)marker->y_12; /* skies: language */
     dim = (s32)(93.0f * pulse + 157.0f);
     bottom = (alpha << 24) | ((dim & 0xFF) << 16) | ((dim & 0xFF) << 8) | (dim & 0xFF);
     vertices[0].position.x = x;
@@ -1346,7 +1452,7 @@ void message_window_draw_backdrop(MessageWindow *state, f32 alpha) {
                     480.0f, -1.023f);
     } else {
         y = (f32)state->y_12 - 24.0f;
-        message_window_draw_filled_rect(color, 0.0f, y, 640.0f, 128.0f,
+        message_window_draw_filled_rect(color, 0.0f, y, 640.0f, MESSAGE_WINDOW_BACKDROP_HEIGHT, /* skies: language */
                     -1.023f);
         y -= 8.0f;
         message_window_draw_fading_rect(color, 0.0f, y, 640.0f, 8.0f,
@@ -1730,12 +1836,12 @@ int message_window_reset_state(MessageWindow *state) {
     state->tail_44 = 0;
     state->head_40 = 0;
     state->color_48 = 0xFFC0C0C0;
-    state->size_3C = 1;
+    state->size_3C = MESSAGE_WINDOW_DELAY;
     state->scale_x_4C = 1.0f;
     state->scale_y_50 = 1.0f;
     state->flags_00 = 0;
-    state->x_10 = 0x20;
-    state->y_12 = 0x178;
+    state->x_10 = MESSAGE_WINDOW_LOW_X;
+    state->y_12 = MESSAGE_WINDOW_LOW_Y;
     state->phase_02 = 0;
     state->fade_in_14 = 10;
     state->fade_out_16 = 10;

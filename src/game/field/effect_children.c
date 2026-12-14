@@ -2465,6 +2465,7 @@ s32 encounter_scheduler_step(void);
 void encounter_files_release(void);
 unsigned int skies_rates_encounter_steps(void); /* src/features/cheats/rates.c */
 float skies_rates_encounter_weight(void);
+float skies_rule_encounter_scale(void); /* src/features/scripting/mod_rules.c */
 void skies_intro_logo_afterimage(const void *node, const u32 *pose, f32 frame); /* src/features/logo/intro_logo.cpp */
 void encounter_files_load(void);
 
@@ -6972,7 +6973,8 @@ static inline void bind_loader_entries(void) {
  * Side effects: publishes the previous route and group into battle_setup[0..2], starts and
  *   releases loader entries, calls rand. On the host, the rate settings scale the counter's
  *   step and the threshold, and a held B (--hold-b-skips-battles) makes both 0
- *   (src/features/cheats/rates.c); at 1x they are the console's 1 and 1.0.
+ *   (src/features/cheats/rates.c); at 1x they are the console's 1 and 1.0. The mod rule
+ *   encounter_scale (docs/modding/rules.md) changes the factor.
  * Confirmed: the field mode's state machine (field_mode_machine) sees its result > 0 and captures
  *   the frame for the battle's shatter (PR #93; the development notes). It returns
  *   at once while bit 2 of event_flag_bits's word +0x80 is set, which the cheats menu and
@@ -7102,7 +7104,8 @@ s32 encounter_scheduler_step(void) {
         if (threshold < 0.0f) {
             threshold = 0.0f;
         }
-        threshold *= 0.5f;
+        /* skies: mod rules: 0.5 on the console (mod_rules.h, encounter_scale). */
+        threshold *= skies_rule_encounter_scale();
         /* skies: rates: and the threshold is multiplied by it (1.0 at 1x, 0 while B is held). */
         threshold *= skies_rates_encounter_weight();
 

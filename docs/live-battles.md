@@ -6,6 +6,11 @@ real-time battle mode in the development notes
 action and changes only when actions happen and who moves the leader. Without the flag
 nothing in it runs (every hook returns at once), so the classic battle plays as retail.
 
+No balance work has been done for it yet. Enemies keep the classic battle's numbers and
+scripts, which were tuned for turns, so some fights and enemies are far too easy or too
+hard in real time. Every place the mode is offered says so: the launcher's help line, the
+release README and the site's Prototypes section.
+
 The code is in `src/features/live_battle/` (`live_battle.c` runs it, `live_battle_hud.cpp`
 draws its debug panel), reaching the battle through the typed calls of
 `src/game/include/battle_access.h`.

@@ -21,7 +21,6 @@
 #define ROUTE_COUNT 8
 #define EVENT_ENTRIES 0xC8u
 #define EVENT_OFFSET 0x640u
-#define EVENT_ROWS 72
 
 static uint32_t be32(const unsigned char *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
@@ -35,13 +34,14 @@ static uint64_t fnv(const unsigned char *p, size_t length) {
     return hash;
 }
 
-/* The offset of an .enp block's first enemy record, or 0 when it has none. */
-static size_t first_record(const unsigned char *block, size_t length) {
+/* The offset of a block's first enemy record, from its table of `entries` {id, offset}
+ * pairs (the records follow the space at `after`), or 0 when it has none. */
+static size_t first_record(const unsigned char *block, size_t length, unsigned entries, size_t after) {
     size_t first = 0;
-    for (unsigned i = 0; i < ENCOUNTER_ENTRIES; i++) {
+    for (unsigned i = 0; i < entries; i++) {
         int32_t id = (int32_t)be32(block + i * 8);
         uint32_t offset = be32(block + i * 8 + 4);
-        if (id == -1 || offset < FORMATION_OFFSET || offset > length || length - offset < ENEMY_RECORD_SIZE) {
+        if (id == -1 || offset < after || offset > length || length - offset < ENEMY_RECORD_SIZE) {
             continue;
         }
         if (first == 0 || offset < first) {
@@ -93,7 +93,7 @@ int skies_enemy_block_find(int kind, const unsigned char *block, size_t length, 
         if (length < FORMATION_OFFSET) {
             return 0;
         }
-        first = first_record(block, length);
+        first = first_record(block, length, ENCOUNTER_ENTRIES, FORMATION_OFFSET);
         if (first < FORMATION_OFFSET + out->layout->record_size) {
             return 0;
         }
@@ -112,13 +112,21 @@ int skies_enemy_block_find(int kind, const unsigned char *block, size_t length, 
         out->first = 1;
         break;
     default:
-        out->extent = EVENT_OFFSET + (size_t)EVENT_ROWS * out->layout->record_size;
-        if (length < out->extent) {
+        /* The rows fill the space up to the first record, as the formations do: 256 on the
+         * disc (0x640 + 256 * 0x25 = 0x2B40). The field scripts' request_battle asks for rows
+         * 0 to 246; a count written here once stopped at 72, the rows the ship-stage remap in
+         * battle_setup_members_and_formation reaches, and mods could not touch the rest. */
+        if (length < EVENT_OFFSET) {
+            return 0;
+        }
+        first = first_record(block, length, EVENT_ENTRIES, EVENT_OFFSET);
+        if (first < EVENT_OFFSET + out->layout->record_size) {
             return 0;
         }
         out->offset = EVENT_OFFSET;
-        out->count = EVENT_ROWS;
+        out->count = (int)((first - EVENT_OFFSET) / out->layout->record_size);
         out->first = 0;
+        out->extent = first;
         break;
     }
     out->fingerprint = fnv(block, out->extent);
@@ -281,8 +289,8 @@ static int write_block(lua_State *L, int index, const void *table, unsigned char
     return skies_enemy_block_apply(L, index, table, bytes, error, size);
 }
 
-int skies_enemy_stats_write(lua_State *L, const SkiesTableDef *layout, unsigned char *record, const char **where,
-                            char *error, size_t size) {
+int skies_enemy_stats_write(lua_State *L, const SkiesTableDef *layout, unsigned char *record, int in, uint64_t place,
+                            const char **where, char *error, size_t size) {
     uint64_t fingerprint = skies_enemy_record_fingerprint(record);
     int ok, count;
     if (!skies_enemy_stats_push(L, fingerprint, where)) {
@@ -293,7 +301,12 @@ int skies_enemy_stats_write(lua_State *L, const SkiesTableDef *layout, unsigned 
     if (!ok) {
         return -1;
     }
-    count = skies_enemy_stats_patches_push(L, fingerprint);
+    count = skies_enemy_stats_patches_push(L, skies_enemy_record_scope(fingerprint, in));
+    if (count > 0 && !write_patches(L, count, "stats", write_record, layout, record, error, size)) {
+        return -1;
+    }
+    /* Then the patches for this place alone (patch.enemy's `here`), over those. */
+    count = place != 0 ? skies_enemy_stats_patches_push(L, skies_enemy_record_scope_at(fingerprint, in, place)) : 0;
     if (count > 0 && !write_patches(L, count, "stats", write_record, layout, record, error, size)) {
         return -1;
     }

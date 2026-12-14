@@ -1,0 +1,5 @@
+name: Maeson
+author: Maeson
+link: https://www.romhacking.net/hacks/2859/
+version: 2
+starts: off

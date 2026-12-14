@@ -1,0 +1,91 @@
+/*
+ * Languages from a second disc layered over the US one (decision 0046, docs/language.md).
+ *
+ * The port keeps a list of languages. English is the US disc alone. The European disc
+ * (GEAP8P, --eu-disc) adds French, Spanish and German: its field scripts carry all four
+ * languages, each line behind a test of script byte 87, its text is Windows-1252 single
+ * bytes, and its font is FontData.EU. With one of those chosen (--language), the European
+ * files are served in place of the US disc's through aurora's DVD overlay, beside the mods'
+ * files (mod_files.c), and the game's text path reads single bytes. The other discs are
+ * opened and lent by disc_source.c.
+ *
+ * Only the game thread calls these.
+ */
+
+#ifndef SKIES_LANGUAGE_H
+#define SKIES_LANGUAGE_H
+
+#include "disc_source.h"
+
+/* How a language's text is encoded. */
+enum {
+    SKIES_TEXT_SHIFT_JIS = 0,    /* the US disc: ASCII and two-byte Shift-JIS */
+    SKIES_TEXT_WINDOWS_1252 = 1, /* the European disc: one byte a character */
+};
+
+/* --language <code> and --eu-disc <path> (skies_disc_configure for SKIES_DISC_EU; NULL
+ * leaves it as it is), before skies_language_open. A code the list does not have is
+ * reported there and English plays. */
+void skies_language_configure(const char *code, const char *eu_disc);
+
+/* The disc the game runs from is the European one (decision 0047, src/formats/region_dol.c,
+ * which calls this when it finds the European main.dol): the text is single-byte, the font
+ * FontData.EU, the field scripts the European ones (English with byte 87 at 0), and a
+ * European language needs no second disc. Before skies_language_open. */
+void skies_language_use_eu_disc_as_primary(void);
+
+/* Opens what the chosen language needs (its disc, through skies_disc_get), once the
+ * disc the game runs from is open and its main.dol read (skies_retail_data_load). Returns 0 only when the game cannot go on; a language whose source is
+ * missing is reported and English plays. */
+int skies_language_open(void);
+
+/* The files the chosen language lends, for the DVD overlay (mod_files.c); nothing for
+ * English. */
+void skies_language_files(SkiesLanguageFileVisitor visit, void *context);
+
+/* Nonzero when a language other than English plays. */
+int skies_language_active(void);
+
+/* Nonzero when the field scripts are the European disc's (a European language, or the
+ * European disc as the only one): script byte 87 then picks their language, and the Lua
+ * converted from the US scripts does not apply. */
+int skies_language_european(void);
+
+/* Nonzero when Japanese plays (decision 0048): the Japanese disc's font, with its glyph
+ * ranges and a larger text heap, the Japanese message window's spacing and speed, the
+ * Japanese field scripts' text spliced into the US scripts, and the Japanese executable's
+ * strings. The text stays two-byte Shift-JIS, so everything gated on the encoding stays US. */
+int skies_language_japanese(void);
+
+/* Before skies_language_open, for the retail data loader: --language ja was asked for and
+ * --jp-disc given, so the executable's Japanese text is wanted (decision 0048). */
+int skies_language_wants_japanese(void);
+
+/* The retail data loader's answer: whether the Japanese executable text was applied. Without
+ * it, skies_language_open plays English. */
+void skies_language_executable_text(int applied);
+
+/* Text the code reads directly at US address `us` (the port's label for it), or the Japanese
+ * text the executable map moved elsewhere (decision 0048). Each read site of such text says
+ * so with a "skies: language" comment. */
+const char *skies_language_string(const char *us);
+
+/* The chosen language's code ("en", "fr", ...). */
+const char *skies_language_code(void);
+
+/* The value the European scripts test in script byte 87 (0 English, 1 French, 2 Spanish,
+ * 3 German). */
+int skies_language_script_value(void);
+
+/* SKIES_TEXT_SHIFT_JIS or SKIES_TEXT_WINDOWS_1252: how the game's text is read. */
+int skies_language_text_encoding(void);
+
+/* The game's font file in the disc's root: "FontData.US", or "FontData.EU" for a European
+ * language. */
+const char *skies_language_font_file(void);
+
+/* The code of the language list's entry `index` (0 is English), or NULL past the end; with
+ * its name as the language writes it, for the launcher and --help. */
+const char *skies_language_list(int index, const char **name);
+
+#endif

@@ -2,8 +2,8 @@
 
 Started without `--disc` (double-clicking the app, or on Android, which has no command
 line), the game opens a launcher in its own window: a sky with clouds rolling by, floating
-islands, a little ship crossing it, the Eternal logo, six sections of options and a **Set
-Sail!** button. Setting sail starts the game with the command line the choices stand for,
+islands, a little ship crossing it, the Eternal logo, six sections of options, What's new
+and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
 exactly as if it had been typed (decision [0030](decisions/0030-launcher.md)).
 
     skies-eternal                      # the launcher
@@ -20,6 +20,9 @@ flags; with every option at its first value, the game plays as the console did.
 | --- | --- | --- |
 | Disc & Setup (silver) | Disc image | `--disc` |
 | | System font (optional: without one, the built-in free stand-in) | `--font` (found by itself in the start folder, beside the game or in Dolphin's `GC` folder) |
+| | European disc (optional, for French, German and Spanish; not needed when the disc above is the European one) | `--eu-disc <path>` |
+| | Japanese disc (optional, for the Japanese voices and text) | `--jp-disc <path>` |
+| | Text language: English, French, German, Spanish (need the European disc, here or as the disc above), Japanese (needs the Japanese disc; written "Japanese": the launcher's fonts have no kanji). A language whose disc is missing is greyed, and a saved one plays as English | `--language fr\|de\|es\|ja` |
 | | Open this launcher every time | none: off sails straight on with the saved settings |
 | Graphics (blue) | Widescreen | `--widescreen` |
 | | Window or full screen: Window, Full screen (borderless); not on Android | `--windowed`, `--fullscreen` |
@@ -48,14 +51,17 @@ flags; with every option at its first value, the game plays as the console did.
 | | Feed several Moonfish at once | `--quick-moonfish` |
 | | Fast-forward while held (L1/LB or Tab): Off, 2x, 3x, 4x | `--fast-forward <n>` |
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
+| | Skip spells with Start | `--skip-spells` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
 | Sound (green) | Dreamcast soundtrack (and its import, below) | `--dreamcast-music <dir>` |
+| | Voices: English, Japanese (needs the Japanese disc) | `--voices ja` |
 | | Mute | `--mute` |
 | Prototypes (purple) | Live battles | `--live-battles` |
 | | Day and night: Off, 12, 24, 48-minute day | `--day-night[=<minutes>]` |
 | | Real clouds | `--real-clouds` |
 | | Sun shafts: Off, Sunlit, Stormy | `--god-rays[=storm]` |
 | | Lip sync | `--lip-sync <dir>` |
+| | Dialogue log | `--dialogue-log` |
 | Mods (yellow) | Enemy scripts in Lua: On, Off | `--no-scripts` |
 | | Installed mods: each mod on or off, and its place in the order | `mods/load_order.txt` in the scripts folder |
 | | Another scripts folder | `--scripts <dir>` |
@@ -77,10 +83,29 @@ Discord server (https://discord.gg/zcEmHNqPjn, a permanent invite, `kDiscordUrl`
 system's browser, or on Android the Discord app when it is installed. On a small screen
 the button says just **Discord**.
 
+A game launcher (RecompLauncher, Quiver Launcher) starts it with `--launcher --play
+--disc=<disc>`: `--play` takes the saved settings without showing the window, unless the
+disc won't open or Shift or Select is held ([launchers.md](launchers.md)).
+
+## What's new
+
+The last section, under a compass star, shows the release notes: this build's version
+(`skies_version`, cmake/SkiesVersion.cmake) and [CHANGELOG.md](../CHANGELOG.md), compiled
+in. Above them, buttons open the website and the Discord, where new versions are
+announced. The launcher never goes online itself: no update check, no network permission
+on Android or in the Flatpak (Endymion, 2026-12-13: players would be wary of it, and an
+updater is a security risk).
+
+The first time a player who has sailed before opens a new release (a version with no
+commits after its tag), the launcher opens on What's new; `launcher.seen_version` remembers
+it once the ship sets sail. A release's notes are its section of CHANGELOG.md: write it
+before tagging, and the Release workflow starts the draft release's notes from it.
+
 ## What it remembers
 
 The choices are saved when the ship sets sail, in `launcher.ini` in the port's own folder
-(`~/Library/Application Support/Skies Eternal/` on the Mac, beside `scripts/`), one
+(`~/Library/Application Support/Skies Eternal/` on the Mac, beside `scripts/`; a game
+launcher's `RECOMPLAUNCHER_DATA` folder when one sets it), one
 `id = value` line each; `id.use = off` turns a path off without forgetting it. Changing
 the mods writes the scripts folder's `mods/load_order.txt`, listing the mods that are on
 in order (docs/modding/enemy-scripts.md, "Load order"); a mod left off stays in the folder.
@@ -138,6 +163,7 @@ launcher's command line, so the launcher shows once a session.
 | `src/features/launcher/launcher_ui.cpp` | the screen: the sky, ship and islands drawn with ImGui's draw lists, the decks, the toggles and Set Sail; draws only |
 | `src/features/launcher/launcher.cpp` | aurora's frame loop, SDL's file and folder dialogs, finding the font, checking the disc opens, handing argv back to `main` |
 | `src/features/launcher/dc_import.cpp` | the Dreamcast music import: finding dcaudio and the discs, running it and reading its progress, putting its folder in place |
+| `src/features/launcher/release_notes.cpp` | What's new's notes: versions and the bit of Markdown the notes use |
 | `assets/launcher/` | Fredoka and IM FELL English SC (SIL Open Font License), compiled in |
 
 To add a flag to the launcher, add its row to `make_options()` in `launcher_model.cpp`
@@ -159,10 +185,11 @@ change to the screen:
     python3 tools/launcher/preview.py --imgui build/macos-debug/_deps/imgui-src \
         "papers:deck=0,settings=none" "mods:deck=5,mods=drill_sergeant/_pink_village"
 
-Each shot is a name and its keys: `deck` (0 to 5), `time` (seconds, which moves the ship
+Each shot is a name and its keys: `deck` (0 to 6, What's new last), `time` (seconds, which moves the ship
 and clouds), `base` (command-line flags, `+` for spaces), `settings` (a launcher.ini, or
-`none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail) and `import` (the
-Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`).
+`none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail), `import` (the
+Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`) and
+`version` (this build's, `v1.2.0` unless given).
 
 ## Not yet
 

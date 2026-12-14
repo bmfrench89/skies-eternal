@@ -116,7 +116,7 @@ They may change between releases.
 
 | Feature | What it does | Where it stands |
 | --- | --- | --- |
-| Live battles | Battles in real time: move the leader, strike in light, light, heavy chains, guard and counter, and open the command ring while battle time slows to a crawl. | Plays whole fights using the classic battle's own code for every action. Balance and HUD are first pass. |
+| Live battles | Battles in real time: move the leader, strike in light, light, heavy chains, guard and counter, and open the command ring while battle time slows to a crawl. | Plays whole fights using the classic battle's own code for every action. **No balance work has been done yet**, so expect some fights and enemies to be far too easy or too hard. The HUD is first pass. |
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |
 | Sun shafts | A low sun behind the clouds, its light falling through the gaps in shafts. Sunlit or stormy. | Where the sky shows. Not yet tied to day and night's clock. |

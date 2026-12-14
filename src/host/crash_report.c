@@ -430,7 +430,8 @@ void skies_crash_reports_install(void) {
     /* Room for the report when the exception is a stack overflow. */
     SetThreadStackGuarantee(&guarantee);
     signal(SIGABRT, abort_called);
-    folder = SDL_GetPrefPath(NULL, "Skies Eternal");
+    folder = skies_launcher_data_folder() != NULL ? SDL_strdup(skies_launcher_data_folder())
+                                                  : SDL_GetPrefPath(NULL, "Skies Eternal");
     if (folder != NULL) {
         snprintf(dump_path, sizeof(dump_path), "%sskies-eternal.dmp", folder);
         SDL_free(folder);

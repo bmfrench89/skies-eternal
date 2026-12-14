@@ -444,6 +444,16 @@ enum {
 
 static s32 dsp_buffers[DSP_BUFFERS][DSP_FRAME_SAMPLES];
 
+/* SKIES_DSP_TRACE, read once: the mixer asks for every voice of every list, and getenv
+ * there cost about 2% of a spell skip's time (2026-12-14). */
+static int dsp_traced(void) {
+    static int traced = -1;
+    if (traced < 0) {
+        traced = getenv("SKIES_DSP_TRACE") != NULL;
+    }
+    return traced;
+}
+
 /* SKIES_DSP_TRACE's peaks: the largest decoded sample, envelope and mix volume. */
 static int dsp_trace_sample;
 static int dsp_trace_envelope;
@@ -503,7 +513,7 @@ static void dsp_run_subframe(DspParameterBlock *block, int subframe) {
     if (block->state != 1) {
         return;
     }
-    if (getenv("SKIES_DSP_TRACE") != NULL) {
+    if (dsp_traced()) {
         static u32 seen[64];
         static int seen_count;
         u32 key = ((u32)block->source_select << 24) | ((u32)block->coefficient_select << 16) | block->format << 8 |
@@ -771,7 +781,7 @@ void skies_dsp_run(const void *command_list) {
     }
     /* SKIES_DSP_TRACE: every 1000 lists (5 s), how many blocks they linked. */
     if (++dsp_trace_lists == 1000) {
-        if (getenv("SKIES_DSP_TRACE") != NULL) {
+        if (dsp_traced()) {
             skies_log(SKIES_LOG_INFO, MODULE,
                       "frame %u: 1000 lists linked %u blocks, %u running at their end; largest sample %d, "
                       "envelope 0x%X, volume 0x%X",

@@ -1,0 +1,5 @@
+name: Hard Mode
+author: Marcel Renner (Taikocuya)
+link: https://github.com/Taikocuya/SOALHM
+version: 1
+starts: off

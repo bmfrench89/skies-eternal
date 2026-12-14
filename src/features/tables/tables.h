@@ -38,16 +38,19 @@ extern "C" {
 #endif
 
 /* The version written into extracted files; a change to what a file says raises it. */
-#define SKIES_TABLES_VERSION 1
+#define SKIES_TABLES_VERSION 2
 
 typedef struct SkiesTablesSource {
     /* The table's records as on the disc (big-endian), record_size * count bytes; NULL
      * when they cannot be read. */
     const unsigned char *(*records)(void *context, const SkiesTableDef *table);
     /* The NUL-terminated text at a retail address (what a pointer field points at), or
-     * NULL. Used only for names (the shops' titles, the discoveries' names). */
+     * NULL. Used for names (the shops' titles, the discoveries' names) and descriptions. */
     const char *(*text_at)(void *context, unsigned int address);
     void *context;
+    /* `size` bytes of the executable at a retail address, or NULL: the description lists
+     * (a table's `descriptions`). NULL here leaves descriptions out. */
+    const unsigned char *(*bytes_at)(void *context, unsigned int address, unsigned int size);
 } SkiesTablesSource;
 
 /* The schema (tables_generated.h). */
@@ -67,9 +70,19 @@ int skies_tables_verify(const SkiesTablesSource *source, const char *root);
  * file cannot be read or says something the tables cannot hold. */
 typedef struct SkiesTables SkiesTables;
 SkiesTables *skies_tables_load(const SkiesTablesSource *source, const char *root);
+/* The same, then each of `folders` (a mod's tables/ folder; one that is missing is
+ * skipped) in order, a later one over an earlier one; `labels` name them in messages
+ * ("mods/hard_mode/tables"). `root` may be NULL: the disc's records alone, and the
+ * generated constants (items.x, enemy_ships.x) made from the disc's names. */
+SkiesTables *skies_tables_load_with_mods(const SkiesTablesSource *source, const char *root,
+                                         const char *const *folders, const char *const *labels, int count);
 /* A table's records after loading (big-endian, as on the disc), and whether any byte
  * differs from the disc's. */
 const unsigned char *skies_tables_records(const SkiesTables *tables, int index, int *changed);
+/* A record's text `text` (the table's texts[text], its description) as the files set it, or
+ * NULL where they keep the disc's (or the table has none). Written into the executable by
+ * skies_tables_apply_dol. */
+const char *skies_tables_description(const SkiesTables *tables, int index, int text, unsigned record);
 void skies_tables_free(SkiesTables *tables);
 
 /*

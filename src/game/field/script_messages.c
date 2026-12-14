@@ -617,6 +617,8 @@ extern UnlockChoice lbl_802D5940[];
 extern char lbl_802D6320[];
 extern char lbl_802D6364[];
 extern char lbl_802D64B8[];
+/* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
+extern const char *skies_language_string(const char *us);
 extern char lbl_802D64D8[];
 extern char lbl_802D64F4[];
 extern char lbl_802D6514[];
@@ -2270,7 +2272,7 @@ s32 script_cmd_award_fixed_item(u32 flags, ParserState *state)
         award_item_script_template.field_88 = *(u32 *)&converted;
         converted = 0.005493164f * (f32)object->field_4C;
         award_item_script_template.field_94 = *(u32 *)&converted;
-        fn_8025CB24(script_award_message_text, lbl_802D64B8, item_data_row(object_id));
+        fn_8025CB24(script_award_message_text, (char *)skies_language_string(lbl_802D64B8), item_data_row(object_id)); /* skies: language */
         script_message_show_text(script_award_message_text);
         inventory_add_item(object_id);
         (*(RuntimeGlobal *)&field_script_state).return_cursors[++(*(RuntimeGlobal *)&field_script_state).depth_187A] = state->cursor_1C;

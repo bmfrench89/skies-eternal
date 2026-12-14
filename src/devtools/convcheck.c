@@ -84,7 +84,7 @@ static int ends_with(const char *name, const char *suffix) {
  * and from +0x10 (loader_open_sync's first offset) an LZSS stream: a flag byte for each eight items, a set bit a literal byte, a
  * clear bit a 12-bit window position and a 4-bit length (+3) into a 0x1000-byte ring
  * that starts zeroed with its write position at 0xFEE (loader_load_sync, aklz_decode_file_sync). */
-static uint8_t *aklz(const uint8_t *data, size_t length, size_t *out_length) {
+uint8_t *skies_aklz_unpack(const uint8_t *data, size_t length, size_t *out_length) {
     if (length < 0x10 || memcmp(data, "AKLZ", 4) != 0 || be32(data + 4) != 0x7E3F5164u) {
         return NULL;
     }
@@ -143,7 +143,7 @@ unsigned char *skies_disc_read_whole(int entry, size_t *length) {
     }
     DVDClose(&info);
     size_t plain_length;
-    uint8_t *plain = aklz(data, size, &plain_length);
+    uint8_t *plain = skies_aklz_unpack(data, size, &plain_length);
     if (plain != NULL) {
         free(data);
         *length = plain_length;

@@ -6,7 +6,8 @@ download: you need your own copy of the disc.
 
 You need
 --------
-- Your disc image of Skies of Arcadia Legends (USA): .iso, .gcm, .rvz or .ciso.
+- Your disc image of Skies of Arcadia Legends, US or European: .iso, .gcm, .rvz or .ciso.
+  The European disc is new; tell us how it plays.
 - Optional: font_western.bin, the GameCube's Western system font. It lives in the
   console's IPL ROM, not on the disc; Dolphin keeps the copy you dump in its GC folder.
   Without it, the game uses a free look-alike built in.

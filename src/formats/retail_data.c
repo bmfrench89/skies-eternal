@@ -3,7 +3,9 @@
  * user's disc, using the tables tools/port/linkgen.py generates (retail_data.h).
  *
  * 1. The DOL must be the one the decomp matches (its SHA-1 is in the decomp's
- *    config.yml); any other build of the game has its data elsewhere.
+ *    config.yml); any other build of the game has its data elsewhere. Another region's
+ *    DOL that config/regions has a map for is first rebuilt in the US layout
+ *    (region_dol.c, decision 0047), and loads as the US one does.
  * 2. The retail image gets the DOL's data sections as they are, then the swap
  *    program puts every scalar the units read in host byte order.
  * 3. Symbols laid out on their own are filled op by op. A retail pointer becomes the
@@ -16,6 +18,8 @@
  */
 
 #include "platform.h"
+#include "../features/language/language.h"
+#include "region_dol.h"
 #include "retail_data.h"
 
 #include <dolphin/types.h>
@@ -42,6 +46,9 @@ static const uint8_t *disc_dol; /* the disc's DOL as it is */
 static uint32_t dol_size;
 static Section sections[DOL_SECTIONS];
 static uint32_t unresolved;
+
+/* The game id of the disc when it is not the US one (decision 0047), else NULL. */
+const char *skies_retail_region;
 
 static uint32_t be32(const uint8_t *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
@@ -282,6 +289,11 @@ static void *resolve(uint32_t address) {
     if (address >= skies_retail_image_start && address - skies_retail_image_start <= skies_retail_image_size) {
         return skies_retail_image + (address - skies_retail_image_start);
     }
+    /* skies: language. The Japanese text too long for its US object (decision 0048). */
+    if (skies_text_extension != NULL && address >= skies_text_extension_base &&
+        address - skies_text_extension_base < skies_text_extension_size) {
+        return skies_text_extension + (address - skies_text_extension_base);
+    }
     function = find_function(address);
     if (function != NULL) {
         return (void *)function;
@@ -365,6 +377,10 @@ uint32_t skies_guest_address_lookup(const void *host) {
     }
     if (p >= image && p - image <= skies_retail_image_size) {
         return skies_retail_image_start + (uint32_t)(p - image);
+    }
+    if (skies_text_extension != NULL && p >= (uintptr_t)skies_text_extension &&
+        p - (uintptr_t)skies_text_extension < skies_text_extension_size) {
+        return skies_text_extension_base + (uint32_t)(p - (uintptr_t)skies_text_extension);
     }
     if (symbols_by_host == NULL) {
         symbols_by_host = host_order(skies_retail_symbol_count, compare_symbol_hosts);
@@ -686,9 +702,46 @@ int skies_retail_data_load(void) {
     dol_size = (uint32_t)size;
     sha1_hex(dol, dol_size, sha1);
     if (strcmp(sha1, skies_retail_dol_sha1) != 0) {
-        skies_log(SKIES_LOG_ERROR, MODULE, "the disc's main program has SHA-1 %s; Skies of Arcadia Legends (USA) has %s",
-                  sha1, skies_retail_dol_sha1);
-        return 0;
+        /* skies: another region's disc (decision 0047) plays through a US-layout copy of
+         * its executable's data. */
+        const SkiesRegionMap *region = skies_region_map_for(sha1);
+        uint32_t rebuilt_size = 0;
+        uint8_t *rebuilt = region != NULL ? skies_region_build_dol(region, dol, dol_size, &rebuilt_size, sha1_hex) : NULL;
+        if (region == NULL) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "the disc's main program has SHA-1 %s; Skies of Arcadia Legends (USA) "
+                      "has %s, and no other version the port knows has that one", sha1, skies_retail_dol_sha1);
+            return 0;
+        }
+        if (rebuilt == NULL) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "the disc's main program (%s, SHA-1 %s) could not be laid out as the "
+                      "US one", region->id, sha1);
+            return 0;
+        }
+        skies_retail_region = region->id;
+        /* The EU disc has FontData.EU, not FontData.US, and single-byte text: English
+         * from it takes decision 0046's European font and text path. */
+        skies_language_use_eu_disc_as_primary();
+        dol = rebuilt;
+        dol_size = rebuilt_size;
+    } else if (skies_language_wants_japanese()) {
+        /* skies: language. Japanese (decision 0048): the Japanese disc's executable text over
+         * the US data, by the map config/regions/GEAJ8P-text.json (region_text.c). If it
+         * cannot be applied, the language says so and English plays. */
+        size_t japanese_size = 0;
+        unsigned char *japanese = skies_disc_read_dol(skies_disc_get(SKIES_DISC_JP), &japanese_size);
+        uint8_t *copy = malloc(dol_size);
+        int applied = 0;
+        if (japanese != NULL && copy != NULL) {
+            memcpy(copy, dol, dol_size);
+            applied = skies_region_text_apply(SKIES_DISC_JP, copy, dol_size, japanese, (uint32_t)japanese_size, sha1_hex);
+        }
+        free(japanese);
+        if (applied) {
+            dol = copy;
+        } else {
+            free(copy);
+        }
+        skies_language_executable_text(applied);
     }
     if (!parse_dol()) {
         skies_log(SKIES_LOG_ERROR, MODULE, "the disc's main program has a malformed header");

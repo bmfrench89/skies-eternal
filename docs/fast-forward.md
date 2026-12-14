@@ -1,12 +1,14 @@
-# Fast-forward and battle speed
+# Fast-forward, battle speed and the spell skip
 
 Two options that play the game faster than the console does without speeding up its
-sound. Both are off by default; with neither, nothing changes.
+sound, and a third that skips a spell, or a ship battle's turn, by playing it fast unseen ([Skipping a
+spell](#skipping-a-spell)). All are off by default; with none, nothing changes.
 
 | Flag | Launcher (Gameplay) | What it does |
 | --- | --- | --- |
 | `--fast-forward <2\|3\|4>` | Fast-forward while held | While L1 (LB) on a controller or Tab on the keyboard is held, the game runs that many times as fast, anywhere: battles, cutscenes, walking, sailing, ship battles. Let go and it is back to the console's speed at once. |
 | `--battle-speed <2\|3\|4>` | Battle speed | Battles and ship battles run that many times as fast. Clicking the right stick, or the `` ` `` key, turns it off and on during play. |
+| `--skip-spells` | Skip spells with Start | Start during a spell, an item or an enemy's special (or a ship battle's turn) fades to black, plays the rest of it up to 32x unseen and unheard, and fades back in: the battle goes on exactly as if it had been watched. |
 
 Holding the button during a battle with a battle speed set runs at the faster of the two.
 A small `>> 3x` shows in the top-right corner while the game runs fast, and
@@ -86,6 +88,113 @@ remapped one is never read twice; a GameCube controller (through an adapter, or 
 Online one) has no free button and gets no hold. Tab and `` ` `` are read unless the
 player's own keyboard bindings use them. None of these collides with L + R + Z (save
 anywhere) or L + R + Start (the cheats menu).
+
+## Skipping a spell
+
+`--skip-spells` (launcher: Gameplay, "Skip spells with Start"; off by default) lets Start
+skip a spell, an item or an enemy's special move, as the console lets it skip an S-move,
+and the rest of a ship battle's turn. The screen and the sound
+fade out, the spell plays out fast behind the black, and both fade back in when its action
+ends. `src/features/fastforward/spell_skip.cpp` holds it.
+
+**Why not the S-move skip.** The console's S-move skip (`battle_field_transition_start`
+and `battle_field_transition_task`, src/game/battle/command_entries.c) is armed only for
+action 0x18 with a sub of 0x24 to 0x3B, the 24 S-moves. On Start it fades out, sets flag
+0x40 of `battle_state.command_flags`, which stops every effect command whose `control` has
+bit 0x2000 (`battle_command_task_abort_check`), jumps the caster's motion to its last frame
+and puts the characters back where they stood; the hit commands (also 0x2000) wait out the
+fade and fire after it, and once one has fired (flag 0x10) the skip is refused. The damage
+is kept, but not the random chain: the stopped effects draw from `game_rand` every frame
+they run, so the rolls after a skipped S-move are not those after a watched one. Spells
+are never skipped on the console, and their scenes (`common.std`, `damage.std`) were not
+written for it. So the port leaves the S-move skip as it is and skips a spell another way.
+
+**How it skips.** It cuts nothing. What it skips is the acting slot's command
+(`battle_access.h`) while the battle waits on its action (phase 4): a party member's Magic
+or Item, or an enemy's Magic or move (command kind 12) other than its script's weapon
+attack, guard and run (550 to 552). Party weapon attacks, Guard, Focus and Run play as
+ever, and S-moves keep the console's skip. While one plays, PADRead takes Start off controller 1 before the game
+sees it (`skies_spell_skip_pad`), so the game reads what it would if the spell were watched
+(L + R + Start, the cheats menu, is left alone). A press starts the skip: the ticks run 8
+times as fast as the console's, with the console's sound frames per tick, until the first
+of these:
+
+- **a hit lands**: any slot's HP changes. The picture comes back as the damage shows, the
+  way the console's S-move skip shows its hits; Start again skips the rest of the action
+  the same way (to its next hit, or its end). In the spell tests every spell's one hit
+  landed 79 to 144 frames before the action ended;
+- **the action ends**: the phase leaves 4 or another slot acts;
+- **a message window opens**, which may wait for A that nobody could see;
+- 60 s of real time, a safety net.
+
+A press while the last skip is still fading back in starts the next one from there.
+
+**Ship battles.** In a ship battle Start resolves the rest of the turn: everyone's commands
+for the turn play out as one stretch on the battle clock, and the skip runs while the clock
+does (a ship battle's route, 500 and up, with its table made and `ship_battle_clock_rate`
+not 0). `ship_battle_clock_step` stops the clock (rate 0) at the turn's end for the command
+menu, and the picture comes back there, or at a message window (the story lines some ship
+battles stop for, Drachma's advice in the first) or the end of the battle. No HP rule here:
+the whole turn is skipped, cannons, magic, specials and the enemy's fire alike.
+
+- **Without `--fast`** (the launcher's way): the game's speed (`skies_game_speed`), the
+  AI's buffers on the host's clock (`skies_ai_host_speed`) and the output's playback
+  (`skies_audio_output_speed`) all go to 32x. No host reaches that yet (Endymion's Mac
+  manages about 10x on a ship battle's turn), so the skip runs as fast as the host can.
+- **Under `--fast --pace`**: the virtual clock is held to 32 times real time
+  (`skies_pace_speed`, as `--quick-doors` does), which changes nothing the game reads, so a
+  recording replays the same with the option on or off. A faster pace presents only the
+  frames the display shows (`present_due` in `vi.c`, as for a faster game speed), so the
+  skip isn't held to one present a tick.
+- **Under `--fast` without `--pace`**: the game already runs as fast as the host can; only
+  the picture is covered.
+
+Unlike fast-forward, the sound's frames keep pace with the ticks, so a spell that waits on
+a sound waits the same number of ticks as when watched. The black is an ImGui rectangle
+over the whole window (150 ms to fade out, 300 ms back), with "Skipping" and dots that
+count in its bottom right corner so a long skip never looks frozen, and the output's gain follows it
+(`skies_audio_output_gain`, the Dreamcast music's stream included), so the sped-up sound is
+never heard. At the end the output drops what it still holds (`skies_audio_output_flush`),
+made while the skip ran, so the sound comes back with the battle's rather than a quarter
+of a second behind it. While the skip runs, fast-forward leaves the game's speed alone and sets it
+again afterwards. A battle speed or held fast-forward goes on as before around it.
+
+For tests, `SKIES_SPELL_SKIP_AUTO=<n>` presses Start `n` presented frames into every spell,
+`SKIES_SPELL_SKIP_SPEED=<n>` sets the skip's speed (32 if unset), and `SKIES_SPELL_SKIP_TRACE=1` logs the phase, acting slot, command and every slot's HP each
+frame a spell plays.
+
+### What the spell skip was tested on (Mac, 2026-12-13)
+
+- **Skipped is watched.** Session 35's deck battle (frame 12114, every spell unlocked,
+  `--sparring-from`), under `--fast`, watched and then with Start pressed 5 frames into
+  every skippable action (`SKIES_SPELL_SKIP_AUTO=5`): the RNG trace, the HP drops and the
+  card files byte-identical. 18 skips, each ending at its hit: party spells 23, 26, 20 and
+  32 (124 to 176 frames each), and the enemy's special (slot 4, kind 12, value 22) six
+  times (98 to 106 frames; its hit lands 7 frames before the action ends). Watched, every
+  spell's one hit landed 79 to 144 frames before phase 4 ended.
+- **Plain attacks.** An enemy's weapon attack is command kind 3 (value 0 or 1), never kind
+  12, so it is never skipped.
+- **Paced** (`--fast --pace-from 12000`): RNG identical; black for 0.59 to 1.15 s a skip,
+  against 8.4 to 9.9 s to watch the spell; the skip ran at 145 to 169 ticks a second, about
+  5x, the Mac's limit. 435 sound frames dropped, all while the output was faded or silent;
+  it never ran dry.
+- **Host clock** (no `--fast`): 11 automatic skips, black 0.74 to 1.23 s, no crash or
+  stall; real Start presses (`--press`) started three, 0.22 to 0.54 s, and one between
+  actions started nothing.
+- **Ship battle**, route 524 under `--fast`: watched and skipped identical in RNG and card
+  files; paced, Start at frame 31839 resolved the rest of turn 2, 970 frames in 8.1 s
+  against about 32 s watched, ending with the turn (frame 32810).
+
+### Faster, 2026-12-14 (Mac)
+
+At 8x the ship turn's 8 s of black looked like a hang. A profile of the paced skip found it
+at about 120 ticks a second: game code about 48% of the time, sound about 30% (a `getenv`
+per voice in the mixer, now read once, was 2%), GPU and GX waits about 18%. The paced skip
+still presented every tick, because `present_due` looked only at the game's speed. With
+that fixed and the speed raised to 32x, the same ship turn took 3.0 s (323 ticks a second)
+and the deck battle's spells 0.07 to 0.36 s. At 32x, watched and skipped were again
+byte-identical in RNG trace and card files under `--fast`, for the deck battle and ship
+battle 524.
 
 ## What it was tested on (Mac, 2026-11-26)
 

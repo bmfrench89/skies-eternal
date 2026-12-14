@@ -39,6 +39,15 @@
  * switch they would draw before the scene (skies_cel_shade_draw). Like the ink, they run
  * before the field's display-list pass copies the frame.
  *
+ * The Valkyria sketch (--valkyria, src/features/graphics/painterly.cpp) splits at a 2D load
+ * made for a screen-space part of the scene (skies_scene_overlay, look_hooks.h): the mist
+ * strips fld_sfilter_task draws near the world map's cloud layers, after the 3D and before
+ * the HUD. Run whole at their load, it left the mist unpainted over the picture and its
+ * paper border; run whole after them, its pencil lay dark over the misted ship. So the
+ * scene's half (paint, hatching, pencil) runs at the mist's load and the paper's half
+ * (grain, border) at the next 2D load (docs/valkyria.md, "When it runs"). The PlayStation
+ * look, which comes after it, waits for the second half.
+ *
  * With --fps, each pass marks its place in the tick's GX stream (aurora_replay_mark), and
  * every picture replayed between ticks draws it again there over its own scene
  * (the development notes, "Bloom and outlines").
@@ -68,6 +77,7 @@ extern "C" {
 #include "platform.h"
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
 extern int deferred_field_list_count; /* the field's recorded display lists; 0 once deferred_replay_field_lists has drawn them */
+extern unsigned int skies_scene_overlay; /* a screen-space strip of the scene is drawing (look_hooks.h) */
 }
 
 #define MODULE "skies::cel"
@@ -86,7 +96,8 @@ bool drew_3d;         /* the frame drew something under a perspective projection
 bool clouded;         /* the real clouds ran this frame */
 bool rayed;           /* the god rays ran this frame */
 bool psxed;           /* the PlayStation look's post pass (--psx) ran this frame */
-bool painted;         /* the painterly pass (--valkyria, painterly.cpp) ran this frame */
+bool painted;         /* the painterly pass (--valkyria, painterly.cpp) ran this frame, or finished */
+bool painted_under;   /* its scene half ran, under the world map's mist (skies_scene_overlay) */
 float persp_loaded[16]; /* the last perspective projection as aurora got it (for the stars) */
 unsigned big_copies;  /* colour copies of the whole frame made before the bloom ran */
 float persp_m22 = 0.0f, persp_m23 = 0.0f; /* the last perspective projection's depth row */
@@ -497,23 +508,37 @@ void ink_again(const void *data, size_t) {
     }
 }
 
+/* The projection, then the stage (SKIES_PAINT_WHOLE, _SCENE or _FINISH). */
 void paint_again(const void *data, size_t) {
-    float projection[16];
+    float projection[17];
     memcpy(projection, data, sizeof(projection));
     if (!aurora::gfx::is_offscreen()) {
-        skies_painterly_scene(projection);
+        skies_painterly_scene(projection, int(projection[16]));
     }
 }
 
-/* Repaints the 3D scene drawn so far as a sketch (--valkyria). Game thread. */
-void paint_scene(void) {
-    painted = true;
+/* Repaints the 3D scene drawn so far as a sketch (--valkyria). Game thread. Under the
+ * world map's mist strips (`under`, skies_scene_overlay) it draws the scene's half (paint,
+ * hatching, pencil), so the mist veils the pencil with the ship; at the next 2D load the
+ * paper's half (grain, border, the pencil running on into it) goes over the mist. */
+void paint_scene(bool under) {
+    int stage = SKIES_PAINT_WHOLE;
+    if (under) {
+        stage = SKIES_PAINT_SCENE;
+        painted_under = true;
+    } else {
+        stage = painted_under ? SKIES_PAINT_FINISH : SKIES_PAINT_WHOLE;
+        painted = true;
+    }
     if (persp_m23 == 0.0f || aurora::gfx::is_offscreen()) {
         return;
     }
     skies_gx_end();
-    aurora_replay_mark(paint_again, persp_loaded, sizeof(persp_loaded));
-    skies_painterly_scene(persp_loaded);
+    float mark[17];
+    memcpy(mark, persp_loaded, sizeof(persp_loaded));
+    mark[16] = float(stage);
+    aurora_replay_mark(paint_again, mark, sizeof(mark));
+    skies_painterly_scene(persp_loaded, stage);
 }
 
 /* Whether the ink is drawn: --valkyria's pencil replaces it. */
@@ -652,7 +677,11 @@ extern "C" int skies_cel_shade_configure(const char *mode) {
  * Side effects: loads the projection into aurora (with --widescreen, the 2D one keeps
  *   its 4:3 shape in the wide frame: src/features/graphics/widescreen.c). With
  *   --cel-shade, remembers the perspective depth row and inks the scene at the frame's
- *   first switch from perspective to orthographic.
+ *   first switch from perspective to orthographic; with --valkyria, a switch made for the
+ *   world map's mist strips (skies_scene_overlay) draws the sketch's scene half, and the
+ *   next 2D load its paper half.
+ * Confirmed (the mist): Mac trace 2026-12-13 of the Delphinus by Yafutoma at tick 2800,
+ *   the frame's first 2D load from fld_sfilter_task (docs/valkyria.md).
  * Confirmed: read from the decomp's preset functions; the
  *   switch point is checked in a run with --cel-shade (docs/cel-shading.md).
  */
@@ -701,13 +730,17 @@ extern "C" void fn_80251F8C(const void *mtx, GXProjectionType type) {
             if (skies_bloom_enabled() && scene_3d && !bloomed && !in_list_pass()) {
                 bloom_scene();
             }
-            if (skies_painterly_enabled() && drew_3d && !painted) {
-                paint_scene();
+            /* Under a screen-space strip of the scene, the world map's mist
+             * (skies_scene_overlay), the sketch draws only its scene half and finishes
+             * at the next 2D load; the PlayStation look after it waits too. */
+            const bool overlay = skies_scene_overlay != 0 && skies_painterly_enabled();
+            if (skies_painterly_enabled() && drew_3d && !painted && !(overlay && painted_under)) {
+                paint_scene(overlay);
             }
             if (inking() && drew_3d && !inked) {
                 ink_scene();
             }
-            if (skies_psx_enabled() && drew_3d && !psxed && !in_list_pass()) {
+            if (skies_psx_enabled() && drew_3d && !psxed && !in_list_pass() && !overlay) {
                 psx_scene();
             }
         }
@@ -781,7 +814,7 @@ extern "C" void skies_cel_shade_before_copy(void) {
         ray_scene();
     }
     if (skies_painterly_enabled() && drew_3d && !painted) {
-        paint_scene();
+        paint_scene(false);
     }
     if (inking() && drew_3d && !inked) {
         ink_scene();
@@ -825,7 +858,7 @@ extern "C" void fn_8024F194(void *dest, int clear) {
             bloom_scene();
         }
         if (skies_painterly_enabled() && drew_3d && !painted) {
-            paint_scene();
+            paint_scene(false);
         }
         if (inking() && drew_3d && !inked) {
             ink_scene();
@@ -851,6 +884,7 @@ extern "C" void fn_8024F194(void *dest, int clear) {
         rayed = false;
         psxed = false;
         painted = false;
+        painted_under = false;
         big_copies = 0;
     }
     if (skies_real_clouds_enabled()) {

@@ -15,6 +15,8 @@ namespace skies::launcher {
 
 namespace {
 
+bool g_disc_european = false;
+
 #ifdef __ANDROID__
 bool g_handheld = true;
 #else
@@ -25,13 +27,38 @@ std::vector<Option> make_options() {
   std::vector<Option> o;
   /* Disc & Setup: what the game needs. */
   o.push_back({"disc", kSetup, Kind::File, "Disc image",
-               "Your own copy of Skies of Arcadia Legends (USA): .iso, .gcm, .rvz or .ciso. No disc, no voyage.",
+               "Your own copy of Skies of Arcadia Legends, from the US or the European disc (the European one is new: "
+               "tell us how it plays): .iso, .gcm, .rvz or .ciso. No disc, no voyage.",
                "--disc", {}, "", {"--disc"}, false, nullptr});
   o.push_back({"font", kSetup, Kind::File, "System font",
                "The GameCube's own Western font, font_western.bin, which Dolphin keeps in its GC folder. "
                "It lives in the console, not on the disc. Optional: without it the game uses a free "
                "look-alike built in, and the game's own font draws almost everything anyway.",
                "--font", {}, "", {"--font"}, false, nullptr});
+  o.push_back({"eu_disc", kSetup, Kind::File, "European disc",
+               "Optional: Skies of Arcadia Legends from Europe, for its French, German and Spanish "
+               "(Text language, below). The game still runs from the disc above; if that one is the "
+               "European disc, it has them already.",
+               "--eu-disc", {}, "", {"--eu-disc"}, false, nullptr});
+  o.push_back({"jp_disc", kSetup, Kind::File, "Japanese disc",
+               "Optional: Eternal Arcadia Legends, the Japanese GameCube disc, for its Japanese voices "
+               "(Sound, Voices) and text (Text language, below). The game still runs from the disc above.",
+               "--jp-disc", {}, "", {"--jp-disc"}, false, nullptr});
+  /* Another language's text over the US disc (decisions 0046 and 0048, docs/language.md), each
+   * from the disc that holds it. The launcher's fonts have no kanji, so Japanese is written in
+   * English. */
+  o.push_back({"language", kSetup, Kind::Choice, "Text language",
+               "The words on screen. French, German and Spanish come from the European disc (the field "
+               "dialogue; menus stay English); Japanese from the Japanese disc (the dialogue, menus, items "
+               "and battle messages). Pictures with words in them stay English. Greyed languages need "
+               "their disc, above. The voices are their own setting (Sound).",
+               nullptr,
+               {{"en", "English", ""},
+                {"fr", "French", "--language fr", "eu_disc"},
+                {"de", "German", "--language de", "eu_disc"},
+                {"es", "Spanish", "--language es", "eu_disc"},
+                {"ja", "Japanese", "--language ja", "jp_disc"}},
+               "en", {"--language"}, false, nullptr});
   o.push_back({kShowEveryTime, kSetup, Kind::Toggle, "Open this launcher every time",
                "Off: the game sails straight to the title with these settings. Hold Shift, or a "
                "controller's Select (View, Back) button, as it starts (or start it with --launcher) to "
@@ -210,6 +237,12 @@ std::vector<Option> make_options() {
                {{"1", "As written", ""}, {"2", "2x", "--battle-speed 2"}, {"3", "3x", "--battle-speed 3"},
                 {"4", "4x", "--battle-speed 4"}},
                "1", {"--battle-speed"}, false, nullptr});
+  /* The spell skip (src/features/fastforward/spell_skip.cpp, docs/fast-forward.md). */
+  o.push_back({"skip_spells", kGameplay, Kind::Toggle, "Skip spells with Start",
+               "Press Start during a spell, an item or an enemy's special and it's over in a blink, the way "
+               "Start skips an S-move; in a ship battle, the whole turn. It plays out fast behind a dark "
+               "screen, so every hit and roll is the same.",
+               "--skip-spells", {}, "off", {"--skip-spells"}, false, nullptr});
   o.push_back({"camera_control", kGameplay, Kind::Choice, "Camera control",
                "On foot, the right stick's up and down tilts the camera and the D-pad's up and down "
                "zooms (Vyse walks with the stick). L + R puts it back behind him. Fixed cameras stay fixed.",
@@ -223,13 +256,19 @@ std::vector<Option> make_options() {
                "The Dreamcast's music in place of the GameCube's: richer instruments and the original mix. "
                "Import it from your own Dreamcast discs below, or choose a folder dcaudio made.",
                "--dreamcast-music", {}, "", {"--dreamcast-music"}, false, nullptr});
+  o.push_back({"voices", kSound, Kind::Choice, "Voices",
+               "Who shouts the battle cries and speaks in the scenes: the English cast, or the original Japanese "
+               "cast from the Japanese disc (Setup). The text stays in its own language.",
+               nullptr, {{"en", "English", ""}, {"ja", "Japanese", "--voices ja"}},
+               "en", {"--voices"}, false, "jp_disc"});
   o.push_back({"mute", kSound, Kind::Toggle, "Mute",
                "Silence on deck. Nothing plays at all.", "--mute", {}, "off", {"--mute"}, false, nullptr});
 
   /* Prototypes. */
   o.push_back({"live_battles", kPrototypes, Kind::Toggle, "Live battles",
                "Battles in real time: the leader moves with the stick, strikes with A and guards with R, "
-               "and X opens the command ring while time crawls.",
+               "and X opens the command ring while time crawls. No balance work has been done yet, so expect "
+               "some fights to be far too easy or too hard.",
                "--live-battles", {}, "off", {"--live-battles"}, true, nullptr});
   o.push_back({"day_night", kPrototypes, Kind::Choice, "Day and night",
                "The world map's sky, fog, clouds and light turn through dawn, day, dusk and night. "
@@ -247,6 +286,11 @@ std::vector<Option> make_options() {
                nullptr,
                {{"off", "Off", ""}, {"sun", "Sunlit", "--god-rays"}, {"storm", "Stormy", "--god-rays=storm"}},
                "off", {"--god-rays"}, true, nullptr});
+  /* The dialogue log (src/features/dialogue/dialogue_log.cpp, docs/dialogue-log.md). */
+  o.push_back({"dialogue_log", kPrototypes, Kind::Toggle, "Dialogue log",
+               "Missed a line, or back after a while? Press Back (Select, View) or Backspace for what was said "
+               "before, with who said it. Each save keeps its own. Up and Down scroll, B closes it.",
+               "--dialogue-log", {}, "off", {"--dialogue-log"}, true, nullptr});
   o.push_back({"lip_sync", kPrototypes, Kind::Folder, "Lip sync",
                "Mouths open and close while a line types out, from a folder of painted open-mouth faces "
                "(tools/textures/mouths.py).",
@@ -321,6 +365,8 @@ bool counts(const Settings &settings, const Option &option) {
 } // namespace
 
 void set_handheld(bool on) { g_handheld = on; }
+
+void set_disc_european(bool on) { g_disc_european = on; }
 
 bool handheld() { return g_handheld; }
 
@@ -426,13 +472,39 @@ bool needs_met(const Option &option, const Settings &settings, const BaseArgs &b
   return need != nullptr && !locked(*need, base) && counts(settings, *need);
 }
 
+bool choice_met(const Choice &choice, const Settings &settings, const BaseArgs &base) {
+  if (choice.needs == nullptr) {
+    return true;
+  }
+  if (g_disc_european && std::string(choice.needs) == "eu_disc") {
+    return true;
+  }
+  const Option *need = find(choice.needs);
+  if (need == nullptr) {
+    return false;
+  }
+  return locked(*need, base) ? true : counts(settings, *need);
+}
+
+std::string effective(const Option &option, const Settings &settings, const BaseArgs &base) {
+  std::string value = settings.get(option);
+  if (option.kind == Kind::Choice) {
+    for (const Choice &choice : option.choices) {
+      if (value == choice.value && !choice_met(choice, settings, base)) {
+        return option.initial;
+      }
+    }
+  }
+  return value;
+}
+
 std::vector<std::string> settings_args(const Settings &settings, const BaseArgs &base) {
   std::vector<std::string> out;
   for (const Option &option : options()) {
     if (locked(option, base) || !needs_met(option, settings, base)) {
       continue;
     }
-    std::string value = settings.get(option);
+    std::string value = effective(option, settings, base);
     std::vector<std::string> args;
     switch (option.kind) {
     case Kind::Toggle:
@@ -464,6 +536,29 @@ std::vector<std::string> settings_args(const Settings &settings, const BaseArgs 
   return out;
 }
 
+/* A mod folder's mod.txt: its `name:`, `author:` and `link:` (an http(s) page only), and
+ * whether it says `starts: off`. */
+static void read_mod_txt(const std::filesystem::path &folder, Mod *mod, bool *starts_off) {
+  std::ifstream file(folder / "mod.txt");
+  std::string line;
+  while (std::getline(file, line)) {
+    size_t colon = line.find(':');
+    if (colon == std::string::npos) {
+      continue;
+    }
+    std::string key = trim(line.substr(0, colon)), value = trim(line.substr(colon + 1));
+    if (key == "name") {
+      mod->title = value;
+    } else if (key == "author") {
+      mod->author = value;
+    } else if (key == "link" && (value.rfind("https://", 0) == 0 || value.rfind("http://", 0) == 0)) {
+      mod->link = value;
+    } else if (key == "starts") {
+      *starts_off = value == "off";
+    }
+  }
+}
+
 std::vector<Mod> read_mods(const std::string &scripts_folder, bool *has_order_file) {
   namespace fs = std::filesystem;
   std::vector<Mod> mods;
@@ -486,7 +581,10 @@ std::vector<Mod> read_mods(const std::string &scripts_folder, bool *has_order_fi
         continue;
       }
       listed.insert(line);
-      mods.push_back({line, true});
+      Mod mod{line, true, "", "", ""};
+      bool starts_off = false;
+      read_mod_txt(folder / line, &mod, &starts_off);
+      mods.push_back(mod);
     }
   }
   for (const std::string &name : folders) {
@@ -497,7 +595,11 @@ std::vector<Mod> read_mods(const std::string &scripts_folder, bool *has_order_fi
     if (name[0] == '.') {
       continue;
     }
-    mods.push_back({name, !*has_order_file && !hidden});
+    Mod mod{name, false, "", "", ""};
+    bool starts_off = false;
+    read_mod_txt(folder / name, &mod, &starts_off);
+    mod.enabled = !*has_order_file && !hidden && !starts_off;
+    mods.push_back(mod);
   }
   return mods;
 }

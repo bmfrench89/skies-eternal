@@ -129,8 +129,16 @@ _Static_assert(sizeof(SkiesBattleMember) == 0x114, "a battle member is 0x114 byt
 _Static_assert(__builtin_offsetof(SkiesBattleMember, width) == 0xAC, "width at +0xAC");
 _Static_assert(__builtin_offsetof(SkiesBattleMember, config) == 0x110, "config at +0x110");
 
+/* Puts a config record's multi-byte fields into the other byte order, in place: disc to
+ * host, or a host copy back to the disc's (the enemy scripts fingerprint it so). */
+void skies_enemy_config_swap(void *config);
+
 /* A loaded ecinit/ebinit file: one SkiesEnemyConfig. */
 int skies_enemy_config_to_host(void *file, unsigned int length);
+
+/* The battle file whose config loads next ("../battle/ecinit078.dat"), for the enemy
+ * scripts' patches on that file alone (enemy_hook.c, patch.enemy's `here`). */
+void skies_enemy_config_file(const char *path);
 
 /*
  * battle/epevent.evp: the 0xC8-entry {id, offset} table and every record it names;

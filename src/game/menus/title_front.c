@@ -637,6 +637,8 @@ void title_front_state15_storage_screen(void)
     task_run_scheduler_pass();
 }
 
+extern void skies_dialogue_log_clear(void); /* --dialogue-log (docs/dialogue-log.md) */
+
 /* --- 0x80228BE4: state 14: clear the game for a new game --- */
 
 /* Mode-3 state 14: clear the script flag tables and progress data, set the
@@ -645,6 +647,7 @@ void title_front_state15_storage_screen(void)
 void title_front_state14_clear_for_new_game(void) {
     u32 *event_flags;
 
+    skies_dialogue_log_clear(); /* skies: --dialogue-log, a New Game's log starts empty */
     flags_clear_all();
     growth_tables_load();
     words_clear_block(field_persistent_state, 0xCC0);

@@ -87,7 +87,7 @@
 #define BLOCK_TRACKS (BLOCK_LIGHTS + LIGHTS_SIZE)
 #define BLOCK_MAP (BLOCK_TRACKS + TRACKS_SIZE)
 #define BLOCK_END (BLOCK_MAP + 4)
-_Static_assert(BLOCK_END <= 0x2370u, "the block must end before the event flags at +0x2370");
+_Static_assert(BLOCK_END <= 0x2360u, "the block must end before the dialogue log's tag at +0x2360 (dialogue_log.cpp)");
 
 extern uint8_t *player_actor;  /* the player actor (host pointer to its retail-layout payload) */
 extern uint8_t party_route[]; /* +0x04 the route, +0x08 its letter */

@@ -392,6 +392,14 @@ u32 fn_8024084C(GamePADStatus *game) {
     if (skies_pilot_pad(&host[0])) { /* --route (src/devtools/pilot.c) */
         result |= PAD_CHAN0_BIT;
     }
+    if (skies_dialogue_log_pad(&host[0])) {
+        /* The dialogue log has controller 1 (src/features/dialogue/dialogue_log.cpp): the game
+         * sees it released, and so does --record-pad, so a recording replays the same
+         * without the log. */
+        host[0].button = 0;
+        host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
+        host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
+    }
     if (record_file != NULL && (!recorded_any || !same_pad(&recorded, &host[0]))) {
         recorded = host[0];
         recorded_any = 1;
@@ -400,6 +408,7 @@ u32 fn_8024084C(GamePADStatus *game) {
                 host[0].analogA, host[0].analogB);
         fflush(record_file);
     }
+    skies_spell_skip_pad(&host[0]); /* --skip-spells: the game never sees Start during a spell */
     if (skies_cheat_menu_pad(&host[0])) {
         /* The cheats menu has controller 1 (cheat_menu.cpp): the game sees it released. */
         host[0].button = 0;

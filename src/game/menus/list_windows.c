@@ -293,6 +293,7 @@ extern ShopConfig script_byte_variables;
 extern SkiesTask *shop_screen_task;
 extern u16 lbl_803473BC;
 extern char lbl_8034B7B8[];
+extern int skies_rule_shop_hold_limit(void); /* src/features/scripting/mod_rules.c */
 
 extern ShopWidget *shop_equipment_comparison_create(ShopTask *task, u8 mode, u16 selector);
 extern ShopWidget *shop_titled_mode_box_create(ShopTask *task, u16 index, u16 flag, f32 value);
@@ -1932,7 +1933,9 @@ void shop_build_buy_list(SkiesTask *self) {
                 available = 1;
             } else if ((*(s32 *)(((u8 *)&game_progress) + 0x34c) / (u16)item_base_price(key)) == 0) {
                 available = 1;
-            } else if ((s8)inventory_owned_count(key) == 0x63) {
+            } else if ((s8)inventory_owned_count(key) >= skies_rule_shop_hold_limit()) {
+                /* skies: mod rules: the console's test is == 99, the most anyone holds; a mod's
+                 * lower limit greys an item held past it too (mod_rules.h). */
                 available = 1;
             } else {
                 available = 0;
@@ -2019,11 +2022,12 @@ u8 shop_buy_count_step(s32 mode, int current_wide, int key_wide) { u8 current = 
         return 0;
     }
 
-    if (maximum > 0x63) {
-        maximum = 0x63;
+    /* skies: mod rules: 99 on the console (mod_rules.h, shop_hold_limit). */
+    if (maximum > (u32)skies_rule_shop_hold_limit()) {
+        maximum = (u32)skies_rule_shop_hold_limit();
     }
 
-    upper = 0x63 - (s8)inventory_owned_count(key);
+    upper = skies_rule_shop_hold_limit() - (s8)inventory_owned_count(key);
     if (maximum > (u32)upper) {
         maximum = (u32)upper;
     }

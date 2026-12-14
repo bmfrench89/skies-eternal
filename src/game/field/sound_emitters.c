@@ -1606,6 +1606,9 @@ static inline s32 fn_80169608_InArea(FldSfilterTaskRoute *route, s32 area)
 /* The lower strip's colour (look_hooks.h): retail's white unless --day-night sets it. */
 unsigned int skies_lower_mist_colour = 0xFFFFFF;
 
+/* Set while a screen-space quad of the scene draws (look_hooks.h). */
+unsigned int skies_scene_overlay;
+
 /*
  * fld_sfilter_task: the "fldSfilter" route object, a mist strip along the screen's edge.
  *
@@ -1628,7 +1631,10 @@ unsigned int skies_lower_mist_colour = 0xFFFFFF;
  * Confirmed: in Dolphin (2026-11-15) retiring the kind-101 task removed the white band at
  *   the -150 limit at night ("Step 0 results"); in the port (2026-11-15) scaling the list's
  *   alpha with --day-night thinned the band at dusk and night ("Step 1 results"), and
- *   setting skies_lower_mist_colour coloured it ("Step 2 results").
+ *   setting skies_lower_mist_colour coloured it ("Step 2 results"). The strip draws with
+ *   skies_scene_overlay set (look_hooks.h; it changes nothing drawn): a trace of the port
+ *   (2026-12-13, the Delphinus hovering at -141 by Yafutoma) put its 2D load first in the
+ *   frame, which ran --valkyria's sketch pass before it (docs/valkyria.md, "When it runs").
  */
 void fld_sfilter_task(FldSfilterTaskTask *task)
 {
@@ -1907,7 +1913,9 @@ void fld_sfilter_task(FldSfilterTaskTask *task)
             draw_context_push(&context);
             render_set_depth_test(0, 3, 0);
             render_texture_bind_by_key(route->texture_23C);
+            skies_scene_overlay = 1; /* port: the strip is the scene's (look_hooks.h) */
             primitive_textured_strip_2d(buffer, 0x1E2, 1);
+            skies_scene_overlay = 0;
             render_set_depth_test(1, 3, 1);
             draw_context_pop(0);
             route->angle_210 = (*(FldSfilterTaskCamera * *)&player_actor)->angle_48;

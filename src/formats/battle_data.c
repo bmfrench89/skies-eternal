@@ -109,6 +109,7 @@
 #include "platform.h"
 #include "../game/include/archive_data.h"
 #include "../game/include/battle_data.h"
+#include "enemy_program.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -165,21 +166,27 @@ SKIES_NORETURN static void malformed(const char *what, const void *file, uint32_
     skies_exit(1);
 }
 
-/* One config record, in place (the field table above). The enemy scripts may first write
- * the record's stats (skies_enemy_record_loaded, enemy_hook.c; docs/enemy-scripts.md). */
-static void config_to_host(uint8_t *record) {
-    skies_enemy_record_loaded(record);
+void skies_enemy_config_swap(void *config) {
+    uint8_t *record = config;
     swap16(record + 0x1A, (0x24 - 0x1A) / 2);
     swap32(record + 0x24, 2);
     swap16(record + 0x2C, (0x58 - 0x2C) / 2);
     swap16(record + 0x5C, (CONFIG_SIZE - 0x5C) / 2);
 }
 
+/* One config record, in place (the field table above), sitting `where` (an
+ * SKIES_ENEMY_IN_* of enemy_program.h). The enemy scripts may first write the record's
+ * stats (skies_enemy_record_loaded, enemy_hook.c; docs/enemy-scripts.md). */
+static void config_to_host(uint8_t *record, int where) {
+    skies_enemy_record_loaded(record, where);
+    skies_enemy_config_swap(record);
+}
+
 /*
  * An {s32 id; u32 offset} table of `count` entries at the start of `block` (`length`
  * bytes), then every record it names, once each. Records must lie inside the block.
  */
-static void table_to_host(uint8_t *block, uint32_t length, uint32_t count, const void *file) {
+static void table_to_host(uint8_t *block, uint32_t length, uint32_t count, int where, const void *file) {
     uint32_t done[EVENT_ENTRIES];
     uint32_t converted = 0;
     uint32_t i, j;
@@ -204,7 +211,7 @@ static void table_to_host(uint8_t *block, uint32_t length, uint32_t count, const
             continue;
         }
         done[converted++] = offset;
-        config_to_host(block + offset);
+        config_to_host(block + offset, where);
     }
 }
 
@@ -248,7 +255,7 @@ static void container_to_host(uint8_t *file, uint32_t length, const char *what,
 
 static void encounter_block_to_host(uint8_t *block, uint32_t length, const void *file) {
     skies_enemy_formations_loaded(block, length); /* the enemy scripts' formations (enemy_hook.c) */
-    table_to_host(block, length, ENCOUNTER_ENTRIES, file);
+    table_to_host(block, length, ENCOUNTER_ENTRIES, SKIES_ENEMY_IN_FIELD, file);
 }
 
 /* --------------------------------------------------------------------------- */
@@ -351,12 +358,12 @@ static int convert(void *file, unsigned int length, uint32_t minimum, const char
 
 static void config_file(uint8_t *file, uint32_t length) {
     (void)length;
-    config_to_host(file);
+    config_to_host(file, SKIES_ENEMY_IN_CONFIG);
 }
 
 static void events_file(uint8_t *file, uint32_t length) {
     skies_enemy_events_loaded(file, length); /* the enemy scripts' event battles (enemy_hook.c) */
-    table_to_host(file, length, EVENT_ENTRIES, file);
+    table_to_host(file, length, EVENT_ENTRIES, SKIES_ENEMY_IN_EVENTS, file);
 }
 
 static void encounter_file(uint8_t *file, uint32_t length) {

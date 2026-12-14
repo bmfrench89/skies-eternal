@@ -24,7 +24,7 @@ python platforms\windows\package.py build\windows-x64-release dist [version]
 ```
 
 `package.py` writes `dist\skies-eternal-<version>-windows-x64.zip` and, beside it,
-`skies-eternal-<version>-windows-x64-pdb.zip`. The version defaults to `git describe`.
+`skies-eternal-<version>-windows-x64-debug-pdb.zip`. The version defaults to `git describe`.
 
 ### Checking the sources from a cloud session
 
@@ -116,7 +116,7 @@ Frames in the game's .exe carry the function's name: the link writes a map
 (`/MAP`), and `package.py` turns it into `skies-eternal.sym` in the zip, one "RVA name"
 line per function, which the report reads. The offsets are from each module's image
 base. For file and line, with the build's
-`skies-eternal-<version>-windows-x64-pdb.zip` unpacked beside its `skies-eternal.exe`:
+`skies-eternal-<version>-windows-x64-debug-pdb.zip` unpacked beside its `skies-eternal.exe`:
 
 ```
 llvm-symbolizer --relative-address --obj=skies-eternal.exe 0x1234AB 0x56CD10

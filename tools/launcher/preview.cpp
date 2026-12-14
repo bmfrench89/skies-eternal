@@ -5,7 +5,7 @@
  *
  *     preview <out.rgba> <width> <height> <scale> <assets> <logo.rgba> <logo w> <logo h>
  *             [--deck N] [--time T] [--settings FILE] [--base "ARGS"] [--hover X,Y] [--mods a,b,_c] [--ui S]
- *             [--import STATE]
+ *             [--import STATE] [--version V] [--whats-new FILE]
  *
  * --import shows the Dreamcast music import as it stands: none (no discs found), found,
  * DONE/TOTAL (running), done, failed, or missing (no importer).
@@ -145,8 +145,15 @@ public:
                      bool *good) override {
     std::string id = option.id;
     if (id == "disc" && !settings.get(option).empty()) {
+      /* A path naming Europe stands for the European disc, whose languages need no second disc. */
+      bool europe = settings.get(option).find("(Europe)") != std::string::npos;
+      skies::launcher::set_disc_european(europe);
       *good = true;
-      return "Aboard: Skies of Arcadia Legends (USA), GEAE8P.";
+      return europe ? "Aboard: Skies of Arcadia Legends (Europe), GEAP8P." : "Aboard: Skies of Arcadia Legends (USA), GEAE8P.";
+    }
+    if ((id == "eu_disc" || id == "jp_disc") && !settings.get(option).empty()) {
+      *good = true;
+      return id == "eu_disc" ? "Aboard: the European disc opens." : "Aboard: the Japanese disc opens.";
     }
     if (id == "font") {
       *good = true;
@@ -248,6 +255,11 @@ int main(int argc, char **argv) {
       skies::launcher::set_ui_scale((float)std::atof(value.c_str()));
     } else if (flag == "--import") {
       set_import(&host.music, value);
+    } else if (flag == "--version") {
+      state.version = value;
+    } else if (flag == "--whats-new") {
+      std::vector<unsigned char> text = read_file(value);
+      state.whats_new.assign(text.begin(), text.end());
     }
   }
   state.scripts_folder = "~/Library/Application Support/Skies Eternal/scripts";

@@ -633,6 +633,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6A10",
+          "symbol": "lbl_802F6A10",
+          "first": 0,
+          "evidence": "item_description_text's category 0 (party_data.c): weapon id"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -724,6 +733,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6B50",
+          "symbol": "lbl_802F6B50",
+          "first": 0,
+          "evidence": "item_description_text's category 1: armor id - 0x50"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -797,6 +815,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6C90",
+          "symbol": "lbl_802F6C90",
+          "first": 0,
+          "evidence": "item_description_text's category 2: accessory id - 0xA0"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -870,6 +897,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6DD0",
+          "symbol": "lbl_802F6DD0",
+          "first": 0,
+          "evidence": "item_description_text's categories 3 and 4: item id - 0xF0, the usable items (0xF0 on) then the key items (0x140 on)"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -990,6 +1026,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6DD0",
+          "symbol": "lbl_802F6DD0",
+          "first": 80,
+          "evidence": "item_description_text's categories 3 and 4: item id - 0xF0, the usable items (0xF0 on) then the key items (0x140 on)"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -1039,6 +1084,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F7050",
+          "symbol": "lbl_802F7050",
+          "first": 0,
+          "evidence": "item_description_text's categories 5 and 6: id - 0x190, the ship cannons (0x190 on) then the ship accessories (0x1B8 on)"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -1152,6 +1206,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F7050",
+          "symbol": "lbl_802F7050",
+          "first": 40,
+          "evidence": "item_description_text's categories 5 and 6: id - 0x190, the ship cannons (0x190 on) then the ship accessories (0x1B8 on)"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -1222,6 +1285,15 @@
         "constants": "items",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F7190",
+          "symbol": "lbl_802F7190",
+          "first": 0,
+          "evidence": "item_description_text's category 7: ship item id - 0x1E0"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -1379,6 +1451,22 @@
       "count": 36,
       "key": "spells",
       "first_id": 0,
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6918",
+          "symbol": "lbl_802F6918",
+          "first": 0,
+          "evidence": "inventory_query_arts and battle_special_menu_fill (slot_state.c) read it by magic record: the spells, then the super moves from 36 (Blue Rogues 60, Prophecy 61)"
+        },
+        {
+          "field": "ship_description",
+          "address": "0x802F7208",
+          "symbol": "lbl_802F7208",
+          "first": 0,
+          "evidence": "the ship battle's magic menu (ship_turns.c, show_skill_name) and the item use screen's ship magic list (item_use_screen.c) read it by spell"
+        }
+      ],
       "layout": "magic"
     },
     {
@@ -1396,6 +1484,15 @@
         "constants": "super_moves",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F6918",
+          "symbol": "lbl_802F6918",
+          "first": 36,
+          "evidence": "inventory_query_arts and battle_special_menu_fill (slot_state.c) read it by magic record: the spells, then the super moves from 36 (Blue Rogues 60, Prophecy 61)"
+        }
+      ],
       "layout": "magic"
     },
     {
@@ -1418,12 +1515,13 @@
     {
       "name": "moves",
       "title": "Enemy moves",
-      "doc": "What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table.",
+      "doc": "What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail.",
       "source": "dol",
       "address": "0x802AD950",
       "symbol": "lbl_802AD440+0x510",
       "record_size": 36,
       "count": 309,
+      "tail": 4,
       "key": "moves",
       "first_id": 0,
       "names": {
@@ -1707,6 +1805,15 @@
         "constants": "crew",
         "field": "name"
       },
+      "texts": [
+        {
+          "field": "description",
+          "address": "0x802F7298",
+          "symbol": "lbl_802F7298",
+          "first": 0,
+          "evidence": "crew_member_description (field_menu.c): the crew screen's help line, and a crew command's in ship battles"
+        }
+      ],
       "fields": [
         {
           "name": "name",
@@ -1918,6 +2025,80 @@
           "offset": 36,
           "type": "s32",
           "evidence": "fn_801BD748 (order_24)"
+        }
+      ]
+    },
+    {
+      "name": "unlock_choices",
+      "title": "Story stages",
+      "doc": "Twenty event flags in story order, each with a result: script_unlock_choice_highest answers the result of the last entry whose flag is set, and a discovery found for the first time takes its rank flag from it (script_messages.c). The 8 bytes after the twentieth entry are not read by either (read from the code; not traced), declared as its tail.",
+      "source": "dol",
+      "address": "0x802D5940",
+      "symbol": "lbl_802D5940",
+      "record_size": 8,
+      "count": 20,
+      "tail": 8,
+      "fields": [
+        {
+          "name": "result",
+          "offset": 0,
+          "type": "s32",
+          "doc": "what the entry answers",
+          "evidence": "script_unlock_choice_highest returns it"
+        },
+        {
+          "name": "flag",
+          "offset": 4,
+          "type": "u32",
+          "doc": "the event flag (bit number in event_flag_bits) that reaches this entry",
+          "evidence": "script_unlock_choice_highest tests it with bit_is_set"
+        }
+      ]
+    },
+    {
+      "name": "treasure",
+      "title": "Treasure chests",
+      "doc": "What each treasure chest holds, by its slot: the field map's chest names its slot, and the flag event_flag_bits bit 0x800 + slot remembers it was opened.",
+      "source": "dol",
+      "address": "0x802D59E8",
+      "symbol": "lbl_802D5940+0xA8",
+      "record_size": 8,
+      "count": 119,
+      "fields": [
+        {
+          "name": "item",
+          "offset": 0,
+          "type": "u32",
+          "ref": "items",
+          "doc": "the item; 0x200 (512) or more is gold, `count` of it",
+          "evidence": "script_cmd_treasure (script_messages.c): below 0x200 it counts the inventory's item, otherwise the party's gold"
+        },
+        {
+          "name": "count",
+          "offset": 4,
+          "type": "u32",
+          "doc": "how many of the item, or how much gold",
+          "evidence": "script_cmd_treasure prints it with \"%d\" or \"%s gold\" and gives it"
+        }
+      ]
+    },
+    {
+      "name": "event_battle_music",
+      "title": "Story battle music",
+      "doc": "The sound bank (the battle's music) of each forced battle below 59, by the number the game keeps in forced_battle_event: 58 the usual battle music, 60 a boss's (m0460). Numbers 0x48 and on pick theirs in code. The byte after the last is a NUL (the decomp's symbols see the table as a string), declared as its tail.",
+      "source": "dol",
+      "address": "0x802E46E0",
+      "symbol": "lbl_802E46E0",
+      "record_size": 1,
+      "count": 59,
+      "tail": 1,
+      "fields": [
+        {
+          "name": "bank",
+          "offset": 0,
+          "type": "u8",
+          "doc": "the sound bank, 58 to 62",
+          "evidence": "field_pick_battle_bank (field_runtime.c) returns it while encounter_start_kind is 2 and forced_battle_event is below 0x3B"
         }
       ]
     },

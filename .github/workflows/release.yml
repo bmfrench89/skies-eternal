@@ -65,6 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.name }}
+      SKIES_VERSION: ${{ needs.version.outputs.name }} # the launcher's (cmake/SkiesVersion.cmake)
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/sources
@@ -153,6 +154,7 @@ jobs:
     runs-on: macos-latest
     env:
       VERSION: ${{ needs.version.outputs.name }}
+      SKIES_VERSION: ${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/sources
@@ -172,7 +174,7 @@ jobs:
           name: macos
           path: |
             dist/*.dmg
-            dist/*.dSYM.zip
+            dist/*.zip
 
   windows:
     name: Windows
@@ -180,6 +182,7 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.name }}
+      SKIES_VERSION: ${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/sources
@@ -218,6 +221,7 @@ jobs:
     container: ubuntu:22.04
     env:
       VERSION: ${{ needs.version.outputs.name }}
+      SKIES_VERSION: ${{ needs.version.outputs.name }}
     steps:
       - name: Git, for the checkout
         # Steps run as root in the container, on a workspace the runner's user owns; without
@@ -288,6 +292,10 @@ jobs:
       VERSION: ${{ needs.version.outputs.name }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -300,7 +308,13 @@ jobs:
           cat SHA256SUMS.txt
       - name: Make or update the draft
         run: |
-          notes="Downloads for $VERSION. Bring your own disc and the GameCube's system font: see the README. SHA256SUMS.txt lists each file's checksum; the .dSYM, .debug and -pdb files are debug information for crash reports."
+          notes="Downloads for $VERSION. Bring your own disc and the GameCube's system font: see the README. SHA256SUMS.txt lists each file's checksum; the files with debug in their names are debug information for crash reports."
+          # The version's section of CHANGELOG.md ("## 1.2.0 (date)" to the next "## ") goes
+          # first: the launcher's What's new shows these notes to players on older versions.
+          section=$(awk -v v="$VERSION" '/^## /{ if (on) exit; on = ($2 == v); next } on' CHANGELOG.md 2>/dev/null || true)
+          if [ -n "$(printf '%s' "$section" | tr -d '[:space:]')" ]; then
+            notes="$(printf '%s' "$section" | sed -e '/./,$!d')"$'\n\n'"$notes"
+          fi
           if ! ls dist/*.dmg >/dev/null 2>&1; then
             notes="$notes The macOS download is still to come."
           fi

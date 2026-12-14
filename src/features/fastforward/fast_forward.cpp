@@ -205,6 +205,13 @@ void skies_fast_forward_frame(void) {
   const unsigned int frame = skies_vi_frames();
   unsigned int speed = 1;
   unsigned int forced_now;
+  if (skies_spell_skip_frame() && !skies_fast()) {
+    /* A spell skip has the host's clock (spell_skip.cpp); once it ends, the speed asked for
+     * then is set again, without a line in --record-pad's file (nothing the game reads
+     * changed). Under --fast it holds the pace instead, and fast-forward goes on as ever. */
+    speed_now = 0;
+    return;
+  }
   const bool replaying = skies_pad_replay_fast_forward(&speed) != 0;
   if (!replaying) {
     speed = 1;
@@ -232,8 +239,12 @@ void skies_fast_forward_frame(void) {
   if (speed == speed_now) {
     return;
   }
+  const bool after_skip = speed_now == 0;
   speed_now = speed;
   skies_game_speed(speed);
+  if (after_skip) {
+    return;
+  }
   skies_pad_record_fast_forward(speed);
   if (speed > 1) {
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: fast-forward at %ux", frame, speed);

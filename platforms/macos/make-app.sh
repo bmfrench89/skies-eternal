@@ -18,7 +18,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 build="${1:?usage: make-app.sh <build dir> <out dir> [version]}"
 out="${2:?usage: make-app.sh <build dir> <out dir> [version]}"
-version="${3:-$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo dev)}"
+version="${3:-$(git -C "$root" describe --tags --match "v[0-9]*" --always --dirty 2>/dev/null || echo dev)}"
 
 binary="$build/skies-eternal"
 [ -x "$binary" ] || { echo "make-app.sh: no game at $binary" >&2; exit 1; }

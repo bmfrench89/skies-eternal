@@ -79,6 +79,15 @@ strings; a byte that is not plain ASCII is written `\xNN`, and the developers' J
 labels in the weapon effects come out that way. Pointers (a shop's title, a discovery's
 names) are kept as the addresses the disc has.
 
+The equipment, item, ship part, magic and crew tables also give each record its
+`description`, the text the menus show for it, and each spell its `ship_description`, the
+line the ship battle's magic menu shows (tables version 2). The text lives outside the record, in
+a list of pointers the table names in `config/game_tables.json`; a file's text is written
+over the disc's own, in place, so it may be as long as the disc's text and the spare zeros
+after it (a longer one is reported in the log and the disc's is kept). Two records that
+share one text on the disc (a few items are described alike) share the change, and the log
+says so.
+
 ## Editing
 
 A file is a patch over the disc: a record or field it leaves out keeps the disc's value.
@@ -103,6 +112,24 @@ return {
   what was there.
 - A number must fit its field (an `s16` holds -32768 to 32767) and a text its bytes; the
   file is refused, with the field named, when it does not.
+- `description = "..."` replaces a record's description (above):
+  `items = { [items.moonberry] = { description = "Restores 20% of one ally's HP." } }`.
+
+### In a mod
+
+A mod in the scripts folder ([modding/enemy-scripts.md](modding/enemy-scripts.md)) can carry
+table files in a `tables/` folder of its own, written the same way:
+
+    <scripts folder>/mods/hard_mode/tables/enemy_ships.lua
+
+They need neither `--tables` nor an extracted `tables/` folder: the game applies each mod's
+`tables/` over the disc's tables, in the mods' load order (a later mod over an earlier one),
+whenever the scripts are on (the default; `--no-scripts` turns them off with the rest of the
+mod). With `--tables <dir>`, `<dir>/retail/tables` comes first and the mods after it. The
+generated names (`items.x`, `enemy_ships.x`) come from the disc, as extraction makes them,
+so a mod works on the first run too. A file that does not load stops the game at start, with
+the mod's file and line, as with `--tables`. The log says `mods/hard_mode/tables: 1 table
+files` for each mod and how many of the executable's tables changed.
 
 What a change does in the game depends on the field. Fields called `value_XX` (the offset
 in hex) or described as not worked out still round-trip exactly, but nobody has traced
@@ -111,8 +138,9 @@ what they do yet.
 ## How it is checked
 
 - `tools/tables/tables.py check` (in `tools/checks.sh`): every byte of every record of
-  every table belongs to exactly one field, and each table lies inside its symbol in the
-  decomp's `symbols.txt`.
+  every table belongs to exactly one field, and the tables at each symbol in the decomp's
+  `symbols.txt` fill it, as those of `first.lmt` fill the file, so a mod reaches every
+  record the game has ([modding/coverage.md](modding/coverage.md)).
 - `tests/tables` (in `tools/checks.sh`): every table filled with random made-up bytes
   (texts with quotes and bytes past their end, NaN and subnormal floats), extracted,
   verified, loaded unchanged, then patched and checked byte by byte, plus the errors.
@@ -121,9 +149,9 @@ what they do yet.
 
 ## How it reaches the game
 
-`--tables` loads the files before the retail data loader runs (`src/formats/retail_data.c`).
-The executable's changed tables are written into the loader's copy of the DOL, so the
-loader converts them like the disc's own; the growth tables are written into
+`--tables` and the mods' tables load before the retail data loader runs (`src/formats/retail_data.c`).
+The executable's changed tables and descriptions are written into the loader's copy of the
+DOL, so the loader converts them like the disc's own; the growth tables are written into
 `growth_tables_load`'s copy of `first.lmt` before it converts it. Code: `src/features/tables/`
 (the codec in `tables.c` needs nothing from the game; `tables_game.c` reads the disc).
 

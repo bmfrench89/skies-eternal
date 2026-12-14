@@ -8,7 +8,14 @@ The schema names every byte of every record: each field's offset, type and meani
 and the evidence for it. The check proves that the fields of each record (and of each
 struct) cover it exactly once, that every enum, flag set, struct and constant table a
 field names exists, and, when the decomp submodule is checked out, that each table
-starts at its symbol and ends inside it (config/GEAE8P/symbols.txt). The codec
+starts at its symbol and ends inside it (config/GEAE8P/symbols.txt).
+
+It also proves that a mod can reach every record the game has: the tables at one symbol
+cover the whole symbol, and the tables of one file the whole file, with no bytes left
+between or after them. A count that stops short (as the event battles' 72 rows of 256
+did, 2026-12-13) leaves the last records on the disc, where a mod's edit of them is
+silently dropped. Bytes after the last record that are not part of any table are a
+"tail" on that table, with the reason in its doc. The codec
 (src/features/tables/tables.c) reads only the generated header, so the extractor, the
 loader and the reference cannot disagree about a field.
 
@@ -122,8 +129,39 @@ def load_symbols() -> dict:
     return symbols
 
 
-def load() -> dict:
-    data = json.loads(SCHEMA.read_text())
+def check_coverage(tables: list, symbols: dict) -> None:
+    """Every symbol a table sits in, and every file, is covered whole: from its start to
+    its end, the tables there follow each other with no gap, except a declared tail."""
+    groups = {}
+    for t in tables:
+        if t["source"] == "dol":
+            symbol = t["symbol"].partition("+")[0]
+            if symbol not in symbols:
+                continue  # without the decomp checked out (load() requires each symbol when it is)
+            start, size = symbols[symbol]
+            if size is None:
+                continue
+            groups.setdefault(symbol, (start, start + size, []))[2].append(t)
+        elif t["source"] == "file":
+            groups.setdefault(t["file"], (0, t["file_size"], []))[2].append(t)
+    for what, (start, end, group) in groups.items():
+        spans = sorted((int(t["address"], 16), t) for t in group)
+        at = start
+        for address, t in spans:
+            if address != at:
+                raise SchemaError(f"{what}: bytes {at - start:#x} to {address - start:#x} are in no table "
+                                  f"(before {t['name']}); a mod could not reach them")
+            at = address + t["record_size"] * t["count"] + t.get("tail", 0)
+        if at != end:
+            last = spans[-1][1]
+            raise SchemaError(f"{what}: {last['name']} stops {end - at:#x} bytes short of its end; give it the "
+                              f"count that fills it (a mod's edit of the records left out is dropped), or "
+                              f"declare those bytes a \"tail\" and say in its doc what they are")
+
+
+def load(data: dict | None = None, symbols: dict | None = None) -> dict:
+    if data is None:
+        data = json.loads(SCHEMA.read_text())
     enums, flags, structs, layouts = data["enums"], data["flags"], data["structs"], data.get("layouts", {})
     names_made = {t["names"]["constants"] for t in data["tables"] if "names" in t}
     for set_name, entries in list(enums.items()) + list(flags.items()):
@@ -151,7 +189,8 @@ def load() -> dict:
             raise SchemaError(f"struct {name}: empty_index names none of its fields, or it has no empty value")
         if any(f["type"] in ("text", "struct") or "count" in f for f in s["fields"]):
             raise SchemaError(f"struct {name}: holds scalars only")
-    symbols = load_symbols()
+    if symbols is None:
+        symbols = load_symbols()
     seen = set()
     for t in data["tables"]:
         where = t["name"]
@@ -175,6 +214,8 @@ def load() -> dict:
                 raise SchemaError(f"{where}: names come from a text or pointer field")
             if t["names"]["constants"] != t.get("key"):
                 raise SchemaError(f"{where}: a table that names its records is keyed by those names")
+        if "tail" in t and (t["source"] != "dol" or not isinstance(t["tail"], int) or t["tail"] <= 0):
+            raise SchemaError(f"{where}: a tail is a positive number of bytes after an executable table")
         if t["source"] == "records":
             # A layout for records the port finds elsewhere (an enemy file's records): no
             # address, and extraction, verification and --tables leave it out.
@@ -198,6 +239,23 @@ def load() -> dict:
                     raise SchemaError(f"{where}: ends {address + extent - start - size:#x} bytes past {symbol}")
         else:
             raise SchemaError(f"{where}: source is dol, file or records")
+        # Texts outside the records: a list of pointers to each record's text (its
+        # description), from the list's entry `first`.
+        if len(t.get("texts", [])) > 2:
+            raise SchemaError(f"{where}: at most 2 texts (SKIES_TABLE_TEXTS_MAX)")
+        for d in t.get("texts", []):
+            if t["source"] != "dol" or set(d) != {"field", "address", "symbol", "first", "evidence"}:
+                raise SchemaError(f"{where}: texts are an executable table's: field, address, symbol, first, evidence")
+            identifier(d["field"], f"{where}.{d['field']}")
+            if d["field"] in [f["name"] for f in t["fields"]]:
+                raise SchemaError(f"{where}: text {d['field']} has a field's name")
+            at = int(d["address"], 16) + 4 * d["first"]
+            if symbols:
+                if d["symbol"] not in symbols or symbols[d["symbol"]][0] != int(d["address"], 16):
+                    raise SchemaError(f"{where}: {d['field']}: {d['symbol']} is not at {d['address']}")
+                start, size = symbols[d["symbol"]]
+                if size is not None and at + 4 * t["count"] > start + size:
+                    raise SchemaError(f"{where}: its {d['field']} list runs past {d['symbol']}")
     by_file = {}
     for t in data["tables"]:
         if t["source"] == "file":
@@ -212,6 +270,7 @@ def load() -> dict:
         if len(sizes) != 1:
             raise SchemaError(f"{file}: its tables disagree about its size")
     data["files"] = sorted(by_file)
+    check_coverage(data["tables"], symbols)
     # Layouts for records found elsewhere come after the fixed tables.
     data["tables"] = [t for t in data["tables"] if t["source"] != "records"] + \
         [t for t in data["tables"] if t["source"] == "records"]
@@ -310,19 +369,24 @@ def header(data) -> str:
         out.append(f"static const SkiesTableField {fields_name}[] = {{")
         out += field_rows(t["fields"], structs)
         out.append("};")
+    for t in data["tables"]:
+        if t.get("texts"):
+            out.append(f"static const SkiesTableText skies_table_{t['name']}_texts[] = {{" + ", ".join(
+                f"{{{c_string(d['field'])}, 0x{int(d['address'], 16) + 4 * d['first']:X}}}" for d in t["texts"]) + "};")
     out += ["", "static const SkiesTableDef skies_tables[] = {"]
     for t in data["tables"]:
         fields_name = f"skies_table_{t.get('layout', t['name'])}_fields"
         names = t.get("names", {})
         out.append(
-            "    {%s, %s, %s, %s, 0x%X, %d, %d, %d, %s, %d, %s, %s, %s, %d}," % (
+            "    {%s, %s, %s, %s, 0x%X, %d, %d, %d, %s, %d, %s, %s, %s, %d, %s, %d}," % (
                 c_string(t["name"]), c_string(t["title"]),
                 {"file": "SKIES_TABLE_FROM_FILE", "dol": "SKIES_TABLE_FROM_DOL",
                  "records": "SKIES_TABLE_FROM_RECORDS"}[t["source"]],
                 c_string(t.get("file")), int(t.get("address", "0"), 16), t.get("file_size", 0),
                 t["record_size"], t.get("count", 0), c_string(t.get("key")), t.get("first_id", 0),
                 c_string(names.get("constants")), c_string(names.get("field")),
-                fields_name, len(t["fields"])))
+                fields_name, len(t["fields"]),
+                f"skies_table_{t['name']}_texts" if t.get("texts") else "NULL", len(t.get("texts", []))))
     out += ["};", f"#define SKIES_TABLE_COUNT {len(data['tables'])}",
             "/* The tables at a fixed place (the executable, a disc file); the rest are layouts of",
             " * records found elsewhere (skies_tables_layout). */",
@@ -441,6 +505,12 @@ def reference(data) -> str:
             out.append(f"{t['count']} records of {t['record_size']} bytes in {where}, {key}.")
         out.append("")
         out += field_table(t["fields"], data)
+        for d in t.get("texts", []):
+            first = f", from its entry {d['first']}" if d["first"] else ""
+            out += ["", f"Each record also has a `{d['field']}`: a text the game shows for it, a string. It "
+                        f"lives outside the record, where the list at 0x{int(d['address'], 16):08X} "
+                        f"({d['symbol']}{first}) points ({d['evidence']}). A mod's text replaces the disc's "
+                        "in place, so it can be as long as the disc's text and the spare bytes after it."]
         out.append("")
     return "\n".join(out)
 
@@ -470,7 +540,7 @@ def main(argv) -> int:
         return 1
     fields = sum(len(t["fields"]) for t in data["tables"])
     symbols = "checked against symbols.txt" if SYMBOLS.exists() else "symbols.txt not checked out"
-    print(f"tables: {len(data['tables'])} tables, {fields} fields, every byte named; {symbols}" +
+    print(f"tables: {len(data['tables'])} tables, {fields} fields, every byte named, every symbol and file covered whole; {symbols}" +
           (" (written)" if argv[1] == "generate" else ""))
     return 0
 

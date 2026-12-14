@@ -79,6 +79,7 @@ set(SKIES_GAME_AURORA_LIBRARIES
   aurora_core aurora_os aurora_gx aurora_gd aurora_pad aurora_si
   aurora_main aurora_mtx aurora_vi aurora_card aurora_dvd)
 
+include(cmake/SkiesVersion.cmake)
 include(cmake/SkiesLink.cmake)
 
 # dcaudio, the Dreamcast music importer the launcher runs (tools/dcaudio, decision 0018):
@@ -112,18 +113,12 @@ endif ()
 # folder (src/host/log.c). The DLLs it needs are copied beside it, so the build directory
 # runs as it is and platforms/windows/package.py packs them from there.
 if (WIN32)
-  # The version: git describe's (a tag v1.2.3, else the commit), and for the numeric one
-  # Windows wants, the tag's numbers (0.0.0 untagged) and the commit count, which only
-  # grows, as the Mac app's CFBundleVersion (platforms/macos/make-app.sh).
-  execute_process(COMMAND git describe --tags --match "v[0-9]*" --always --dirty
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE SKIES_VERSION
-    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  # The version (cmake/SkiesVersion.cmake), and for the numeric one Windows wants, the
+  # tag's numbers (0.0.0 untagged) and the commit count, which only grows, as the Mac
+  # app's CFBundleVersion (platforms/macos/make-app.sh).
   execute_process(COMMAND git rev-list --count HEAD
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE _skies_build_number
     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-  if (NOT SKIES_VERSION)
-    set(SKIES_VERSION dev)
-  endif ()
   if (NOT _skies_build_number MATCHES "^[0-9]+$" OR _skies_build_number GREATER 65535)
     set(_skies_build_number 0)
   endif ()

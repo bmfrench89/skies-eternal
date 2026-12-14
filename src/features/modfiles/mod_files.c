@@ -13,11 +13,19 @@
  *
  * Registered after the scripts are converted from the disc (skies_scripts_load), so every
  * converter reads the disc's own files. Game thread, once; aurora's DVD worker then calls
- * the callbacks below, each open on a FILE of its own.
+ * the callbacks below, each open on a handle of its own.
+ *
+ * A language other than English (decision 0046, src/features/language) lends files from the
+ * European disc the same way, and the Japanese voices theirs from the Japanese disc. They go
+ * in first, so a mod's file of the same path, and then
+ * --files, still win. Aurora takes one set of callbacks, so each file carries its own
+ * (SkiesOverlaySource): a host file's open a FILE, a lent file's open the other disc's file.
  */
 
 #include "platform.h"
 #include "scripting.h"
+#include "../language/language.h"
+#include "../language/voices.h"
 
 #include <stddef.h>
 #include <stdint.h> /* before aurora/dvd.h, whose callbacks use int64_t */
@@ -35,11 +43,17 @@ static const char files_label[] = "--files";
 
 void skies_mod_files_configure(const char *dir) { snprintf(files_dir, sizeof(files_dir), "%s", dir); }
 
+/* What aurora's userData points to: the file's callbacks and what they open. */
+typedef struct Source {
+    const SkiesOverlaySource *ops;
+    void *source;
+} Source;
+
 typedef struct Replacement {
     char disc_path[512]; /* "/field/a002a.mld" */
-    char *host_path;
+    Source *source;
     size_t size;
-    const char *mod; /* the mod's name, or "--files" */
+    const char *mod; /* the mod's name, "--files" or the language */
 } Replacement;
 
 typedef struct Gathering {
@@ -73,13 +87,86 @@ static int hidden(const char *relative) {
     return 0;
 }
 
+/* A host file's callbacks: a handle is a FILE. */
+static void *host_open(void *path) { return fopen((const char *)path, "rb"); }
+
+static void host_close(void *handle) { fclose((FILE *)handle); }
+
+static int64_t host_read(void *handle, uint8_t *buffer, size_t length) {
+    size_t read = fread(buffer, 1, length, (FILE *)handle);
+    return read == 0 && ferror((FILE *)handle) ? -1 : (int64_t)read;
+}
+
+static int64_t host_seek(void *handle, int64_t offset, int32_t whence) {
+    FILE *file = handle;
+    if (fseek(file, (long)offset, whence) != 0) {
+        return -1;
+    }
+    return (int64_t)ftell(file);
+}
+
+static const SkiesOverlaySource host_file = {host_open, host_close, host_read, host_seek};
+
+static void free_source(Source *source) {
+    if (source != NULL && source->ops == &host_file) {
+        free(source->source);
+    }
+    free(source);
+}
+
+/* Puts `disc_path` in the set: in place of an earlier entry of the same path, or new. */
+static void add(Gathering *gathering, const char *disc_path, size_t size, const SkiesOverlaySource *ops,
+                void *what) {
+    Replacement *item = NULL;
+    Source *source = malloc(sizeof(*source));
+    int i;
+
+    if (source == NULL) {
+        gathering->errors++;
+        return;
+    }
+    source->ops = ops;
+    source->source = what;
+    for (i = 0; i < gathering->count; i++) {
+        if (same_path(gathering->items[i].disc_path, disc_path)) {
+            item = &gathering->items[i];
+            skies_log(SKIES_LOG_INFO, MODULE, "%s: %s replaces %s's", gathering->mod, disc_path + 1, item->mod);
+            free_source(item->source);
+            break;
+        }
+    }
+    if (item == NULL) {
+        if (gathering->count == gathering->capacity) {
+            int capacity = gathering->capacity != 0 ? gathering->capacity * 2 : 64;
+            Replacement *grown = realloc(gathering->items, (size_t)capacity * sizeof(*grown));
+            if (grown == NULL) {
+                free_source(source);
+                gathering->errors++;
+                return;
+            }
+            gathering->items = grown;
+            gathering->capacity = capacity;
+        }
+        item = &gathering->items[gathering->count++];
+    }
+    snprintf(item->disc_path, sizeof(item->disc_path), "%s", disc_path);
+    item->source = source;
+    item->size = size;
+    item->mod = gathering->mod;
+}
+
+/* A file the chosen language lends (skies_language_files). */
+static void gather_lent(void *context, const char *disc_path, size_t size, const SkiesOverlaySource *ops,
+                        void *source) {
+    add(context, disc_path, size, ops, source);
+}
+
 static void gather(void *context, const char *path, const char *relative) {
     Gathering *gathering = context;
-    Replacement *item = NULL;
     char disc_path[512];
+    char *host_path;
     FILE *file;
     long size;
-    int i;
 
     if (hidden(relative)) {
         return;
@@ -105,52 +192,50 @@ static void gather(void *context, const char *path, const char *relative) {
         gathering->errors++;
         return;
     }
-    for (i = 0; i < gathering->count; i++) {
-        if (same_path(gathering->items[i].disc_path, disc_path)) {
-            item = &gathering->items[i];
-            skies_log(SKIES_LOG_INFO, MODULE, "%s: %s replaces %s's", gathering->mod, relative, item->mod);
-            free(item->host_path);
-            break;
-        }
+    host_path = malloc(strlen(path) + 1);
+    if (host_path == NULL) {
+        gathering->errors++;
+        return;
     }
-    if (item == NULL) {
-        if (gathering->count == gathering->capacity) {
-            int capacity = gathering->capacity != 0 ? gathering->capacity * 2 : 64;
-            Replacement *grown = realloc(gathering->items, (size_t)capacity * sizeof(*grown));
-            if (grown == NULL) {
-                gathering->errors++;
-                return;
-            }
-            gathering->items = grown;
-            gathering->capacity = capacity;
-        }
-        item = &gathering->items[gathering->count++];
-    }
-    snprintf(item->disc_path, sizeof(item->disc_path), "%s", disc_path);
-    item->host_path = malloc(strlen(path) + 1);
-    if (item->host_path != NULL) {
-        memcpy(item->host_path, path, strlen(path) + 1);
-    }
-    item->size = (size_t)size;
-    item->mod = gathering->mod;
+    memcpy(host_path, path, strlen(path) + 1);
+    add(gathering, disc_path, (size_t)size, &host_file, host_path);
 }
 
-/* Aurora's callbacks: a handle is a FILE. */
-static void *overlay_open(void *userdata) { return fopen((const char *)userdata, "rb"); }
+/* Aurora's callbacks: each file's own, behind a handle that remembers them. */
+typedef struct Handle {
+    const SkiesOverlaySource *ops;
+    void *inner;
+} Handle;
 
-static void overlay_close(void *handle) { fclose((FILE *)handle); }
-
-static int64_t overlay_read(void *handle, uint8_t *buffer, size_t length) {
-    size_t read = fread(buffer, 1, length, (FILE *)handle);
-    return read == 0 && ferror((FILE *)handle) ? -1 : (int64_t)read;
+static void *overlay_open(void *userdata) {
+    const Source *source = userdata;
+    Handle *handle = malloc(sizeof(*handle));
+    if (handle == NULL) {
+        return NULL;
+    }
+    handle->ops = source->ops;
+    handle->inner = source->ops->open(source->source);
+    if (handle->inner == NULL) {
+        free(handle);
+        return NULL;
+    }
+    return handle;
 }
 
-static int64_t overlay_seek(void *handle, int64_t offset, int32_t whence) {
-    FILE *file = handle;
-    if (fseek(file, (long)offset, whence) != 0) {
-        return -1;
-    }
-    return (int64_t)ftell(file);
+static void overlay_close(void *opened) {
+    Handle *handle = opened;
+    handle->ops->close(handle->inner);
+    free(handle);
+}
+
+static int64_t overlay_read(void *opened, uint8_t *buffer, size_t length) {
+    Handle *handle = opened;
+    return handle->ops->read(handle->inner, buffer, length);
+}
+
+static int64_t overlay_seek(void *opened, int64_t offset, int32_t whence) {
+    Handle *handle = opened;
+    return handle->ops->seek(handle->inner, offset, whence);
 }
 
 int skies_mod_files_load(void) {
@@ -162,8 +247,18 @@ int skies_mod_files_load(void) {
     s32 *entries;
     const char *scripts = skies_scripts_folder();
     char path[1300];
-    int count = 0, replaced = 0, added = 0, mod_errors, i;
+    static char language_label[48];
+    static char voices_label[48];
+    int count = 0, replaced = 0, added = 0, lent = 0, mod_errors, i;
     s32 base = aurora_dvd_base_entry_count();
+
+    /* The chosen language's files first, then the voices', so mods and --files win over them. */
+    snprintf(language_label, sizeof(language_label), "language %s", skies_language_code());
+    gathering.mod = language_label;
+    skies_language_files(gather_lent, &gathering);
+    snprintf(voices_label, sizeof(voices_label), "voices %s", skies_voices_code());
+    gathering.mod = voices_label;
+    skies_voices_files(gather_lent, &gathering);
 
     if (scripts != NULL) {
         count = skies_script_mods(scripts, mods, SKIES_SCRIPT_MODS_MAX);
@@ -199,7 +294,7 @@ int skies_mod_files_load(void) {
     }
     for (i = 0; i < gathering.count; i++) {
         files[i].fileName = gathering.items[i].disc_path;
-        files[i].userData = gathering.items[i].host_path;
+        files[i].userData = gathering.items[i].source;
         files[i].size = gathering.items[i].size;
     }
     aurora_dvd_overlay_callbacks(&callbacks);
@@ -210,6 +305,8 @@ int skies_mod_files_load(void) {
             skies_log(SKIES_LOG_ERROR, MODULE, "%s: %s could not be put on the disc", item->mod, item->disc_path + 1);
             gathering.errors++;
             mod_errors += item->mod != files_label;
+        } else if (item->mod == language_label || item->mod == voices_label) {
+            lent++; /* skies_language_files and skies_voices_files say how many */
         } else if (entries[i] < base) {
             skies_log(SKIES_LOG_INFO, MODULE, "%s: %s in place of the disc's", item->mod, item->disc_path + 1);
             replaced++;
@@ -219,8 +316,9 @@ int skies_mod_files_load(void) {
             added++;
         }
     }
-    skies_log(SKIES_LOG_INFO, MODULE, "%d disc files replaced and %d added by mods", replaced, added);
-    /* Aurora copies the paths; the host paths stay with it (userData) for the rest of the run. */
+    skies_log(SKIES_LOG_INFO, MODULE, "%d disc files replaced and %d added by mods; %d from the language and voices", replaced,
+              added, lent);
+    /* Aurora copies the paths; the sources stay with it (userData) for the rest of the run. */
     free(files);
     free(entries);
     free(gathering.items);

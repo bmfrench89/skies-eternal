@@ -22,6 +22,8 @@ every stats field is in [tables.md](tables.md) under `enemy`.
           patches.lua
         harder_bosses/
           battle/ebinit013.lua
+          tables/enemy_ships.lua  data tables too (../game-tables.md, "In a mod")
+          rules.lua               numbers of the game's code (rules.md)
         pink_village/
           files/field/a002a.mld   a whole disc file in its place (files.md)
 
@@ -40,7 +42,9 @@ The log names each mod as it loads (`mod 1 of 2: drill_sergeant`) and ends with 
 `mods/load_order.txt` lists mod folders, one a line; blank lines and lines starting with
 `#` are skipped, and a name with no folder is reported and skipped. Without the file,
 every folder in `mods/` loads in name order, except names starting with `.` or `_` (so
-renaming a mod `_drill_sergeant` turns it off).
+renaming a mod `_drill_sergeant` turns it off). Up to 64 mods load, each with a folder
+name under 64 characters; one past either limit is reported by name in the log and
+skipped.
 
 **A later mod wins.** When two mods change the same thing, the one further down the list
 is what you get.
@@ -102,12 +106,28 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
     field named.
   - `ai` replaces the ai of the enemy's **program**. Records share programs (every copy
     of a soldier usually has the same one), so every enemy with that program plays the
-    new ai, in every file. `stats` reach only the enemy's own records.
+    new ai, in every file.
+  - `own_ai` (in place of `ai`) is the ai of this enemy alone: the other enemies with its
+    program keep theirs. Use it when one boss of a family should fight differently from
+    the rest.
+  - `stats` and `own_ai` reach the enemy's own records, and any record the disc holds byte
+    for byte the same in another file **of the same kind**: the battle files
+    (`battle/ecinit*`, `battle/ebinit*`), the story battles' `battle/epevent`, and the
+    field maps' `.enp` files are three kinds. So a story battle's enemy in `epevent` and
+    its copy on a field map, the same bytes on the disc, are patched apart.
+  - A fourth argument narrows a patch to its own file: `{ here = true }` patches `stats`
+    and `own_ai` for the enemy where this file loads it (a field map's random battles, or
+    a battle file), and not its byte-for-byte copies in other files of its kind. The world map (`files.field.a099a_ep`) holds
+    one block of battles per region: `{ block = n }` patches the enemy in the file's nth
+    block alone (counted from 1). `ai` cannot be narrowed, since it belongs to the program
+    every copy shares: give `own_ai`.
 - **`patch.formations`, `patch.encounter_rates`, `patch.event_battles`**: the file and a
   list by number, as the retail file writes it (`[0]` onwards for formations and event
   rows, routes `[1]` to `[8]`). An entry's fields left out keep their values; the lists
   whose unused end is left out on the disc (a formation's `enemies`, a route's
   `choices`) are written whole, so give every entry you want.
+  `patch.formations` takes `{ block = n }` as its third argument, to change one block of
+  the world map's battles and leave the others.
 - Patches apply after every file has loaded, in load order (a later mod's patch is
   written after an earlier one's), so a patch also applies over a file a mod replaced.
 - A patch whose file or enemy does not exist is reported with its line and skipped; the
@@ -148,6 +168,10 @@ so it stays in step with the API.
 
 ## For developers
 
+What each list reaches (every formation up to an .enp's first record, the eight routes, epevent's
+256 event rows) and how that is checked, on made-up blocks and on the disc, is in
+[coverage.md](coverage.md).
+
 Loading is `skies_enemy_scripts_load_with_mods` (`src/features/scripting/enemy_api.c`)
 and `skies_ship_scripts_load_with_mods` (`ship_api.c`); the load order is
 `skies_script_mods` and the file constants `skies_script_add_file_constant`
@@ -155,6 +179,14 @@ and `skies_ship_scripts_load_with_mods` (`ship_api.c`); the load order is
 through an index of `"<path>#<id>"` and `"<path>@<kind>"` built as the files define
 things. The stats and table patches are kept with the entry they reach and written, after
 the base table, by `skies_enemy_stats_write` and `skies_enemy_block_write`
-(`enemy_tables.c`), which the load hooks (`enemy_hook.c`) call. Tests:
+(`enemy_tables.c`), which the load hooks (`enemy_hook.c`) call. Stats patches and `own_ai`
+are kept by the record's scope (`skies_enemy_record_scope`, `enemy_program.c`: its
+fingerprint and the kind of file, which `battle_data.c` passes to the load hook). A patch
+for one map or block is kept under `skies_enemy_record_scope_at`, which adds the
+fingerprint of that block's formations; the hook remembers the formations last loaded and
+writes a field record's general patches, then that place's (`test_placed_patches`). The hook
+remembers each loaded record that has an `own_ai` by its address and its loaded bytes, and
+the decision hook finds the member's record that way (by its bytes where the game copied
+the block). Tests:
 `test_mods` and `test_example_mod` in `tests/scripting/scripting_tests.c`, over the
 made-up folders in `tests/scripting/data/modded` and `unordered`.

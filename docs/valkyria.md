@@ -125,6 +125,20 @@ start their frames with a 2D quad before any 3D, and waiting on the load painted
 empty frame, which the scene then covered (a trace of Nasrad's frame 5200 showed it).
 `--cel-shade`'s ink waits on the load, and misses the same frames.
 
+It also skips a 2D load made for a screen-space part of the scene: near the world map's
+cloud layers (a ship height within about 50 of +150 or -150), `fld_sfilter_task` draws a
+mist strip across the screen after the 3D and before the HUD, and that was the frame's
+first 2D load. The pass ran under the mist, which then lay unpainted over the picture and
+covered the paper border, more of it the nearer the ship came to the layer, as players
+saw while flying (reported as clouds z-fighting; a trace of the Delphinus hovering at
+-141 by Yafutoma, tick 2800, 2026-12-13, found the strip). The strip draws with
+`skies_scene_overlay` set (`src/game/include/look_hooks.h`), and the pass splits round
+it: at the mist's load it draws the scene's half (paint, wash, hatching, pencil), so the
+mist veils the pencil along with the ship, and at the next 2D load, the HUD's, the
+paper's half (grain, the border, and the pencil where the border covers the picture, so
+lines still run on into it). Run whole after the mist, the pencil lay at full darkness
+over a ship half lost in it, an outlined ghost.
+
 ## Status
 
 Prototype, 2026-12-10. WGSL validated with naga. Mac runs (replays of sessions 30, 35 and

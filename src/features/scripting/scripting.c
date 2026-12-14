@@ -742,21 +742,59 @@ void skies_script_add_file_constant(lua_State *L, const char *path) {
 typedef struct ModList {
     char (*names)[64];
     int count, max;
+    const char *mods; /* <dir>/mods */
 } ModList;
+
+int skies_script_mod_starts_off(const char *folder) {
+    char path[1200], line[256];
+    FILE *file;
+    int off = 0;
+    snprintf(path, sizeof(path), "%s/mod.txt", folder);
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    while (!off && fgets(line, sizeof(line), file) != NULL) {
+        char value[64];
+        off = sscanf(line, " starts : %63s", value) == 1 && strcmp(value, "off") == 0;
+    }
+    fclose(file);
+    return off;
+}
+
+/* Adds a mod to the list, or says why it cannot: a mod left out without a word is a mod
+ * whose changes the player thinks are in the game. */
+static void add_mod(ModList *list, const char *name) {
+    if (strlen(name) >= 64) {
+        skies_script_report(SKIES_SCRIPT_WARNING, "mods/%s: a mod's folder name must be under 64 characters; "
+                                                  "skipped", name);
+    } else if (list->count >= list->max) {
+        skies_script_report(SKIES_SCRIPT_WARNING, "mods/%s: more than %d mods; skipped", name, list->max);
+    } else {
+        snprintf(list->names[list->count++], 64, "%s", name);
+    }
+}
 
 static void add_mod_folder(void *context, const char *name) {
     ModList *list = context;
-    if (name[0] == '.' || name[0] == '_' || list->count >= list->max || strlen(name) >= 64) {
+    char folder[1200];
+    if (name[0] == '.' || name[0] == '_') {
         return;
     }
-    snprintf(list->names[list->count++], 64, "%s", name);
+    snprintf(folder, sizeof(folder), "%s/%s", list->mods, name);
+    if (skies_script_mod_starts_off(folder)) {
+        return;
+    }
+    add_mod(list, name);
 }
 
 int skies_script_mods(const char *dir, char (*names)[64], int max) {
-    ModList list = {names, 0, max};
+    char mods[1200];
+    ModList list = {names, 0, max, mods};
     char path[1200], line[256];
     FILE *order;
 
+    snprintf(mods, sizeof(mods), "%s/mods", dir);
     snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
     order = fopen(path, "rb");
     if (order == NULL) {
@@ -783,9 +821,7 @@ int skies_script_mods(const char *dir, char (*names)[64], int max) {
                                                       "skipped", start);
             continue;
         }
-        if (list.count < list.max && strlen(start) < 64) {
-            snprintf(list.names[list.count++], 64, "%s", start);
-        }
+        add_mod(&list, start);
     }
     fclose(order);
     return list.count;

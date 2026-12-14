@@ -651,8 +651,20 @@ static void emit_key(Text *out, const Names *names, const SkiesTableDef *table, 
     }
 }
 
-static int write_table(const char *root, const Names *names, const SkiesTableDef *table,
-                       const unsigned char *records) {
+/* The disc's text `t` of a record (NULL when the source cannot read it). The text is the
+ * source's, valid until its next text_at. */
+static const char *disc_description(const SkiesTablesSource *source, const SkiesTableDef *table, int t,
+                                    unsigned record) {
+    const unsigned char *word;
+    if (t >= table->text_count || source->bytes_at == NULL) {
+        return NULL;
+    }
+    word = source->bytes_at(source->context, table->texts[t].address + 4u * record, 4);
+    return word != NULL ? source->text_at(source->context, get32(word)) : NULL;
+}
+
+static int write_table(const char *root, const Names *names, const SkiesTablesSource *source,
+                       const SkiesTableDef *table, const unsigned char *records) {
     Text out = {0};
     char path[1200];
     int ok;
@@ -669,6 +681,14 @@ static int write_table(const char *root, const Names *names, const SkiesTableDef
         add(&out, " = {\n");
         for (int f = 0; f < table->field_count; f++) {
             emit_field(&out, names, &table->fields[f], record, 4);
+        }
+        for (int t = 0; t < table->text_count; t++) {
+            const char *text = disc_description(source, table, t, r);
+            if (text != NULL) {
+                add(&out, "    %s = ", table->texts[t].field);
+                emit_text(&out, (const unsigned char *)text, (int)strlen(text), 0);
+                add(&out, ",\n");
+            }
         }
         add(&out, "  },\n");
     }
@@ -705,6 +725,7 @@ static int write_names(const char *root, const NameSet *set) {
 
 typedef struct Apply {
     unsigned char *buffers[SKIES_TABLE_FIXED_COUNT];
+    char **descriptions[SKIES_TABLE_FIXED_COUNT][SKIES_TABLE_TEXTS_MAX]; /* a record's text from the files */
     const char *file;
     char where[256];
 } Apply;
@@ -949,6 +970,36 @@ static void apply_field(lua_State *L, Apply *apply, const SkiesTableField *f, un
     }
 }
 
+/* A record's description (the value at the top): kept as the files give it, and written
+ * where the disc's text is when the executable loads (skies_tables_description). */
+static void apply_description(lua_State *L, Apply *apply, const SkiesTableDef *table, int which,
+                              const unsigned char *record) {
+    int t = table_index(table);
+    size_t length;
+    const char *text;
+    char **list;
+    unsigned r;
+    if (t < 0 || t >= SKIES_TABLE_FIXED_COUNT || apply->buffers[t] == NULL) {
+        fail(L, apply, "a description is set in a tables file");
+    }
+    if (lua_type(L, -1) != LUA_TSTRING) {
+        fail(L, apply, "%s is a string, not a %s", table->texts[which].field, luaL_typename(L, -1));
+    }
+    text = lua_tolstring(L, -1, &length);
+    if (memchr(text, 0, length) != NULL) {
+        fail(L, apply, "a description cannot hold a NUL (\\0)");
+    }
+    if (apply->descriptions[t][which] == NULL) {
+        apply->descriptions[t][which] = calloc(table->count, sizeof(char *));
+    }
+    list = apply->descriptions[t][which];
+    r = (unsigned)((size_t)(record - apply->buffers[t]) / table->record_size);
+    if (list == NULL || (list[r] = realloc(list[r], length + 1)) == NULL) {
+        fail(L, apply, "out of memory");
+    }
+    memcpy(list[r], text, length + 1);
+}
+
 static void apply_record(lua_State *L, Apply *apply, const SkiesTableDef *table, unsigned char *record, int index) {
     index = lua_absindex(L, index);
     if (!lua_istable(L, index)) {
@@ -963,6 +1014,17 @@ static void apply_record(lua_State *L, Apply *apply, const SkiesTableDef *table,
             fail(L, apply, "a record's fields are named (field = value)");
         }
         name = lua_tostring(L, -2);
+        {
+            int which = 0;
+            while (which < table->text_count && strcmp(name, table->texts[which].field) != 0) {
+                which++;
+            }
+            if (which < table->text_count) {
+                apply_description(L, apply, table, which, record);
+                lua_pop(L, 1);
+                continue;
+            }
+        }
         f = find_field(table->fields, table->field_count, name);
         if (f == NULL) {
             const char *best = closest_field(table->fields, table->field_count, name);
@@ -1062,6 +1124,7 @@ static void install_constants(lua_State *L, const char *root) {
 typedef struct Folder {
     lua_State *L;
     Apply *apply;
+    const char *prefix; /* how messages name the folder: "tables", "mods/<mod>/tables" */
     int files, failed;
 } Folder;
 
@@ -1069,7 +1132,7 @@ static void load_one(void *context, const char *path, const char *relative) {
     Folder *folder = context;
     lua_State *L = folder->L;
     char name[600];
-    snprintf(name, sizeof(name), "tables/%s", relative);
+    snprintf(name, sizeof(name), "%s/%s", folder->prefix, relative);
     folder->files++;
     if (!skies_script_compile_file(L, path, name)) {
         folder->failed++;
@@ -1097,7 +1160,7 @@ static void load_one(void *context, const char *path, const char *relative) {
 static int load_folder(const char *root, Apply *apply) {
     char tables[1200];
     lua_State *L = skies_script_open(root);
-    Folder folder = {L, apply, 0, 0};
+    Folder folder = {L, apply, "tables", 0, 0};
     if (L == NULL) {
         skies_script_report(SKIES_SCRIPT_ERROR, "Lua could not start");
         return 0;
@@ -1114,10 +1177,23 @@ static int load_folder(const char *root, Apply *apply) {
     return folder.failed == 0;
 }
 
+static void free_descriptions(char **list, unsigned count) {
+    if (list != NULL) {
+        for (unsigned r = 0; r < count; r++) {
+            free(list[r]);
+        }
+        free(list);
+    }
+}
+
 static void free_buffers(Apply *apply) {
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         free(apply->buffers[i]);
         apply->buffers[i] = NULL;
+        for (int t = 0; t < SKIES_TABLE_TEXTS_MAX; t++) {
+            free_descriptions(apply->descriptions[i][t], skies_tables[i].count);
+            apply->descriptions[i][t] = NULL;
+        }
     }
 }
 
@@ -1209,6 +1285,18 @@ int skies_tables_verify(const SkiesTablesSource *source, const char *root) {
                 break;
             }
         }
+        for (int t = 0; t < table->text_count; t++) {
+            for (unsigned r = 0; r < table->count; r++) {
+                const char *disc_text = disc_description(source, table, t, r);
+                const char *file_text = apply.descriptions[i][t] != NULL ? apply.descriptions[i][t][r] : NULL;
+                if (disc_text != NULL && (file_text == NULL || strcmp(disc_text, file_text) != 0)) {
+                    skies_script_report(SKIES_SCRIPT_ERROR, "%s: record %u: the files %s the disc's %s", table->name, r,
+                                        file_text == NULL ? "do not give" : "do not give back", table->texts[t].field);
+                    failed++;
+                    break;
+                }
+            }
+        }
     }
     free_buffers(&apply);
     if (failed == 0) {
@@ -1249,7 +1337,7 @@ int skies_tables_extract(const SkiesTablesSource *source, const char *root) {
             ok = 0;
             continue;
         }
-        ok = write_table(root, &names, &skies_tables[i], records) && ok;
+        ok = write_table(root, &names, source, &skies_tables[i], records) && ok;
     }
     names_free(&names);
     if (!ok) {
@@ -1265,9 +1353,69 @@ int skies_tables_extract(const SkiesTablesSource *source, const char *root) {
 struct SkiesTables {
     unsigned char *buffers[SKIES_TABLE_FIXED_COUNT];
     int changed[SKIES_TABLE_FIXED_COUNT];
+    char **descriptions[SKIES_TABLE_FIXED_COUNT][SKIES_TABLE_TEXTS_MAX]; /* only the texts that differ */
 };
 
+/* The constant tables made from the disc's names, as extraction would write them, for
+ * files that load without an extracted names/ (the mods' tables). */
+static int install_source_names(lua_State *L, const SkiesTablesSource *source) {
+    Names names;
+    if (!names_build(&names, source)) {
+        return 0;
+    }
+    for (int i = 0; i < names.count; i++) {
+        const NameSet *set = &names.sets[i];
+        SkiesScriptConstant *constants = calloc((size_t)(set->count > 0 ? set->count : 1), sizeof(*constants));
+        if (constants == NULL) {
+            names_free(&names);
+            return 0;
+        }
+        for (int k = 0; k < set->count; k++) {
+            constants[k].name = set->entries[k].name;
+            constants[k].value = set->entries[k].value;
+        }
+        skies_script_set_constants(L, set->name, constants, set->count);
+        free(constants);
+    }
+    names_free(&names);
+    return 1;
+}
+
+/* Applies each mod's tables/ folder, in order, after whatever is in the buffers. */
+static int load_mod_folders(const SkiesTablesSource *source, const char *root, const char *const *folders,
+                            const char *const *labels, int count, Apply *apply) {
+    lua_State *L = skies_script_open(NULL);
+    int failed = 0;
+    if (L == NULL) {
+        skies_script_report(SKIES_SCRIPT_ERROR, "Lua could not start");
+        return 0;
+    }
+    install_constants(L, root);
+    if (root == NULL && !install_source_names(L, source)) {
+        skies_script_report(SKIES_SCRIPT_ERROR, "the disc's names could not be read for the mods' tables");
+        skies_script_close(L);
+        return 0;
+    }
+    for (int m = 0; m < count; m++) {
+        char prefix[300];
+        Folder folder = {L, apply, prefix, 0, 0};
+        snprintf(prefix, sizeof(prefix), "%s", labels[m]);
+        if (!skies_script_list_files(folders[m], ".lua", load_one, &folder)) {
+            continue;
+        }
+        skies_script_report(SKIES_SCRIPT_INFO, "%s: %d table files", labels[m], folder.files);
+        failed += folder.failed;
+    }
+    skies_script_close(L);
+    return failed == 0;
+}
+
 SkiesTables *skies_tables_load(const SkiesTablesSource *source, const char *root) {
+    return skies_tables_load_with_mods(source, root, NULL, NULL, 0);
+}
+
+SkiesTables *skies_tables_load_with_mods(const SkiesTablesSource *source, const char *root,
+                                         const char *const *folders, const char *const *labels, int count) {
     Apply apply;
     SkiesTables *tables;
     int changed = 0;
@@ -1275,7 +1423,11 @@ SkiesTables *skies_tables_load(const SkiesTablesSource *source, const char *root
     if (!copy_records(source, &apply)) {
         return NULL;
     }
-    if (!load_folder(root, &apply)) {
+    if (root != NULL && !load_folder(root, &apply)) {
+        free_buffers(&apply);
+        return NULL;
+    }
+    if (count > 0 && !load_mod_folders(source, root, folders, labels, count, &apply)) {
         free_buffers(&apply);
         return NULL;
     }
@@ -1286,16 +1438,33 @@ SkiesTables *skies_tables_load(const SkiesTablesSource *source, const char *root
     }
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         const SkiesTableDef *table = &skies_tables[i];
+        int texts = 0;
         tables->buffers[i] = apply.buffers[i];
         tables->changed[i] =
             memcmp(apply.buffers[i], source->records(source->context, table), (size_t)table->record_size * table->count) != 0;
-        if (tables->changed[i]) {
-            skies_script_report(SKIES_SCRIPT_INFO, "%s: the files change it", table->name);
+        for (int t = 0; t < SKIES_TABLE_TEXTS_MAX; t++) {
+            char **list = tables->descriptions[i][t] = apply.descriptions[i][t];
+            for (unsigned r = 0; list != NULL && r < table->count; r++) {
+                const char *disc_text = disc_description(source, table, t, r);
+                if (list[r] != NULL && disc_text != NULL && strcmp(disc_text, list[r]) == 0) {
+                    free(list[r]);
+                    list[r] = NULL;
+                }
+                texts += list[r] != NULL;
+            }
+        }
+        if (tables->changed[i] || texts > 0) {
+            if (texts > 0) {
+                skies_script_report(SKIES_SCRIPT_INFO, "%s: the files change it (%d descriptions)", table->name, texts);
+            } else {
+                skies_script_report(SKIES_SCRIPT_INFO, "%s: the files change it", table->name);
+            }
             changed++;
         }
     }
-    skies_script_report(SKIES_SCRIPT_INFO, "%s/tables: %d of %d tables changed from the disc's", root, changed,
-                        SKIES_TABLE_FIXED_COUNT);
+    skies_script_report(SKIES_SCRIPT_INFO, "%s%s%s: %d of %d tables changed from the disc's",
+                        root != NULL ? root : "", root != NULL ? "/tables" : "the mods' tables",
+                        root != NULL && count > 0 ? " and the mods'" : "", changed, SKIES_TABLE_FIXED_COUNT);
     return tables;
 }
 
@@ -1315,8 +1484,19 @@ void skies_tables_free(SkiesTables *tables) {
     }
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         free(tables->buffers[i]);
+        for (int t = 0; t < SKIES_TABLE_TEXTS_MAX; t++) {
+            free_descriptions(tables->descriptions[i][t], skies_tables[i].count);
+        }
     }
     free(tables);
+}
+
+const char *skies_tables_description(const SkiesTables *tables, int index, int text, unsigned record) {
+    if (tables == NULL || index < 0 || index >= SKIES_TABLE_FIXED_COUNT || text < 0 || text >= SKIES_TABLE_TEXTS_MAX ||
+        tables->descriptions[index][text] == NULL || record >= skies_tables[index].count) {
+        return NULL;
+    }
+    return tables->descriptions[index][text][record];
 }
 
 /* --------------------------------------------------------------------------- */

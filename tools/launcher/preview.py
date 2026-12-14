@@ -7,9 +7,9 @@
 A shot is NAME[:key=value,...] with keys deck (0-5), time (seconds), base (command-line
 flags, with + for spaces), settings (a settings file), hover (x/y), mods (a/b/_c, _ for
 off), shaders (a count), sail (seconds since Set Sail), ui (the launcher's size),
-handheld (1: as a Steam Deck or Android lays it out) and import (the Dreamcast music
-import: none, found, DONE/TOTAL with + for /, done, failed or missing). With no shots it draws one of
-each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
+handheld (1: as a Steam Deck or Android lays it out), import (the Dreamcast music
+import: none, found, DONE/TOTAL with + for /, done, failed or missing) and version (this
+build's, v1.2.0 unless given). With no shots it draws one of each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
 or any imgui 1.91 checkout. Needs a C++20 compiler and Pillow.
 """
 
@@ -26,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 LAUNCHER = os.path.join(ROOT, "src", "features", "launcher")
 ASSETS = os.path.join(ROOT, "assets", "launcher")
 LOGO = os.path.join(ROOT, "assets", "title", "eternal-logo.png")
+CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 
 DEFAULT_SHOTS = [
     "papers:deck=0",
@@ -34,6 +35,7 @@ DEFAULT_SHOTS = [
     "shanties:deck=3",
     "uncharted:deck=4",
     "stowaways:deck=5,mods=drill_sergeant/harder_bosses/_pink_village",
+    "news:deck=6",
 ]
 
 SAMPLE_SETTINGS = """\
@@ -62,7 +64,8 @@ def build(imgui, work):
     binary = os.path.join(work, "launcher-preview")
     sources = [os.path.join(ROOT, "tools", "launcher", "preview.cpp"),
                os.path.join(LAUNCHER, "launcher_ui.cpp"),
-               os.path.join(LAUNCHER, "launcher_model.cpp")]
+               os.path.join(LAUNCHER, "launcher_model.cpp"),
+               os.path.join(LAUNCHER, "release_notes.cpp")]
     sources += [os.path.join(imgui, name) for name in
                 ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
     # Some imgui copies (imgui_bundle's) carry a stack-layout extension imgui.cpp calls into.
@@ -99,6 +102,9 @@ def main():
                        logo_raw, str(logo.width), str(logo.height)]
             if "settings=" not in spec:
                 command += ["--settings", sample]
+            if "version=" not in spec:
+                command += ["--version", "v1.2.0"]
+            command += ["--whats-new", CHANGELOG]
             for item in filter(None, spec.split(",")):
                 key, _, value = item.partition("=")
                 if key == "base":

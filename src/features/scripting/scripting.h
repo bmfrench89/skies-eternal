@@ -130,12 +130,17 @@ int skies_script_rename(const char *from, const char *to);
  * The mods to load from <dir>/mods, in load order (docs/modding/enemy-scripts.md): the
  * names listed in <dir>/mods/load_order.txt, one a line (blank lines and lines starting
  * with # are skipped; a name with no folder is reported and skipped), or, without that
- * file, every folder under <dir>/mods whose name does not start with '.' or '_', in
- * sorted order. A later mod wins over an earlier one. Writes at most `max` names (each
- * under 64 bytes) and returns the count.
+ * file, every folder under <dir>/mods whose name does not start with '.' or '_' and whose
+ * mod.txt does not say `starts: off` (the bundled mods, bundled_mods.c), in sorted order.
+ * A later mod wins over an earlier one. Writes at most `max` names (each under 64 bytes)
+ * and returns the count; a mod past `max`, or whose name is 64 bytes or longer, is
+ * reported and skipped.
  */
 #define SKIES_SCRIPT_MODS_MAX 64
 int skies_script_mods(const char *dir, char (*names)[64], int max);
+/* Whether a mod folder's mod.txt has the line `starts: off`: it loads only when
+ * load_order.txt names it. */
+int skies_script_mod_starts_off(const char *folder);
 
 /*
  * Adds a scripts file's path ("battle/ecinit013", a folder and a name without ".lua")

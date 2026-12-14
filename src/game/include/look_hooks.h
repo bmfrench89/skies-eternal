@@ -21,4 +21,11 @@ extern unsigned int skies_lower_mist_colour;
  * of the scene's tint. Retail: white, 1.0. */
 extern unsigned int skies_aster_wall_ambient;
 
+/* Not a colour: nonzero while fld_sfilter_task (game/field/sound_emitters.c, the mist strips
+ * at the world map's cloud layers) draws its screen-space strip, which is 2D but part of
+ * the scene, under the HUD. The --valkyria sketch pass waits until it is drawn
+ * (fn_80251F8C, src/features/graphics/cel_shade.cpp). Retail has no such flag; it changes
+ * nothing the game draws. */
+extern unsigned int skies_scene_overlay;
+
 #endif

@@ -28,7 +28,7 @@ ImU32 with_alpha(ImU32 colour, float a) {
   return ImGui::ColorConvertFloat4ToU32(c);
 }
 
-/* The six decks, each under a Moon's colour. */
+/* The six decks, each under a Moon's colour, then What's new under a compass star. */
 struct DeckLook {
   const char *name;
   const char *intro;
@@ -47,6 +47,7 @@ const DeckLook kDecks[kDeckCount] = {
     {"Mods",
      "Mods live in the scripts folder's mods folder. Tick the ones to load; lower in the list wins.",
      rgba(255, 214, 72)},
+    {"What's new", "What changed in this version, and where to hear of the next one.", rgba(255, 178, 112)},
 };
 
 const ImU32 kCream = rgba(255, 246, 224);
@@ -172,6 +173,34 @@ void moon_stone(ImDrawList *dl, ImVec2 c, float r, ImU32 colour, float glow) {
   ImVec2 facet[] = {ImVec2(c.x, c.y - r), ImVec2(c.x + r * 0.78f, c.y - r * 0.1f), ImVec2(c.x, c.y + r * 0.05f)};
   dl->AddConvexPolyFilled(facet, 3, rgba(255, 255, 255, 0.35f));
   dl->AddPolyline(gem, 4, rgba(255, 255, 255, 0.55f), ImDrawFlags_Closed, U(1.2f));
+}
+
+/* What's new's mark: a compass star, four long points and four short. */
+void compass_star(ImDrawList *dl, ImVec2 c, float r, ImU32 colour, float glow) {
+  if (glow > 0.0f) {
+    for (int i = 3; i >= 1; --i) {
+      dl->AddCircleFilled(c, r * (1.0f + 0.55f * i), with_alpha(colour, glow * 0.10f), 32);
+    }
+  }
+  ImVec2 points[16];
+  for (int k = 0; k < 16; ++k) {
+    float angle = -kPi * 0.5f + (float)k * kPi / 8.0f;
+    float radius = k % 4 == 0 ? r * 1.08f : (k % 2 == 0 ? r * 0.55f : r * 0.30f);
+    points[k] = ImVec2(c.x + std::cos(angle) * radius, c.y + std::sin(angle) * radius);
+  }
+  dl->AddConcavePolyFilled(points, 16, colour);
+  ImVec2 facet[] = {points[0], points[1], c, points[15]};
+  dl->AddConcavePolyFilled(facet, 4, rgba(255, 255, 255, 0.35f));
+  dl->AddPolyline(points, 16, rgba(255, 255, 255, 0.55f), ImDrawFlags_Closed, U(1.2f));
+  dl->AddCircleFilled(c, r * 0.16f, rgba(255, 255, 255, 0.85f), 12);
+}
+
+void deck_mark(ImDrawList *dl, int deck, ImVec2 c, float r, float glow) {
+  if (deck == kNews) {
+    compass_star(dl, c, r, kDecks[deck].moon, glow);
+  } else {
+    moon_stone(dl, c, r, kDecks[deck].moon, glow);
+  }
 }
 
 void draw_sky(ImDrawList *dl, ImVec2 size, double t, float hurry) {
@@ -303,8 +332,10 @@ bool toggle(const char *id, bool *value) {
   return pressed;
 }
 
-/* A row of buttons, one lit. Returns true when the choice changed. */
-bool choices(const char *id, const std::vector<Choice> &list, std::string *value, ImU32 moon) {
+/* A row of buttons, one lit; a choice that can't be made (`met` false) is greyed. Returns
+ * true when the choice changed. */
+bool choices(const char *id, const std::vector<Choice> &list, const std::vector<bool> &met, std::string *value,
+             ImU32 moon) {
   bool changed = false;
   ImGui::PushID(id);
   for (size_t i = 0; i < list.size(); ++i) {
@@ -312,6 +343,7 @@ bool choices(const char *id, const std::vector<Choice> &list, std::string *value
     if (i > 0) {
       ImGui::SameLine(0.0f, U(6.0f));
     }
+    ImGui::BeginDisabled(!met[i]);
     ImGui::PushStyleColor(ImGuiCol_Button, lit ? with_alpha(moon, 0.85f) : rgba(40, 62, 100));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, lit ? moon : rgba(58, 86, 132));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, moon);
@@ -321,6 +353,7 @@ bool choices(const char *id, const std::vector<Choice> &list, std::string *value
       changed = true;
     }
     ImGui::PopStyleColor(4);
+    ImGui::EndDisabled();
   }
   ImGui::PopID();
   return changed;
@@ -369,7 +402,7 @@ std::string value_label(const Option &option, const BaseArgs &base) {
 /* The value a locked option shows: what the command line's flags say, not the saved one. */
 std::string shown_value(const Option &option, const State &state) {
   if (!locked(option, state.base)) {
-    return state.settings.get(option);
+    return effective(option, state.settings, state.base);
   }
   if (option.kind == Kind::Toggle) {
     return option.flag != nullptr && state.base.has(option.flag) ? "on" : "off";
@@ -586,8 +619,12 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
     row_text(option, state, fonts, width, true);
     ImGui::Dummy(U(0.0f, 2.0f));
     std::string value = shown_value(option, state);
+    std::vector<bool> met;
+    for (const Choice &choice : option.choices) {
+      met.push_back(choice_met(choice, state.settings, state.base));
+    }
     ImGui::PushFont(fonts.body);
-    if (choices("##choices", option.choices, &value, moon)) {
+    if (choices("##choices", option.choices, met, &value, moon)) {
       state.settings.set(option.id, value);
     }
     ImGui::PopFont();
@@ -683,10 +720,12 @@ void mods_section(State &state, Host &host, const Fonts &fonts, float width) {
         state.mods_changed = true;
       }
       ImGui::SameLine(0.0f, U(12.0f));
+      const float text_x = ImGui::GetCursorPosX();
       ImGui::AlignTextToFramePadding();
       ImGui::PushStyleColor(ImGuiCol_Text, mod.enabled ? kCream : kDim);
-      ImGui::TextUnformatted(mod.name.c_str());
+      ImGui::TextUnformatted(mod.title.empty() ? mod.name.c_str() : mod.title.c_str());
       ImGui::PopStyleColor();
+      const float row_end_y = ImGui::GetCursorPosY();
       ImGui::SameLine(width - U(74.0f));
       ImGui::BeginDisabled(i == 0);
       if (ImGui::ArrowButton("##up", ImGuiDir_Up)) {
@@ -701,6 +740,26 @@ void mods_section(State &state, Host &host, const Fonts &fonts, float width) {
         state.mods_changed = true;
       }
       ImGui::EndDisabled();
+      /* Who made it, and a button to the original's page (mod.txt's author: and link:,
+       * which the bundled mods carry as their credit). */
+      if (!mod.author.empty() || !mod.link.empty()) {
+        ImGui::SetCursorPos(ImVec2(text_x, row_end_y));
+        if (!mod.author.empty()) {
+          ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+          ImGui::AlignTextToFramePadding();
+          ImGui::TextUnformatted(("by " + mod.author).c_str());
+          ImGui::PopStyleColor();
+          if (!mod.link.empty()) {
+            ImGui::SameLine(0.0f, U(8.0f));
+          }
+        }
+        if (!mod.link.empty() && ImGui::SmallButton("Original page")) {
+          host.open_url(mod.link);
+        }
+        if (ImGui::IsItemHovered() && !mod.link.empty()) {
+          ImGui::SetTooltip("%s", mod.link.c_str());
+        }
+      }
       ImGui::PopID();
     }
   }
@@ -722,10 +781,164 @@ void mods_section(State &state, Host &host, const Fonts &fonts, float width) {
   ImGui::Dummy(U(0.0f, 14.0f));
 }
 
+/* ---- What's new ------------------------------------------------------------------ */
+
+/* Release notes, drawn from their Markdown (release_notes.h). `from_heading` skips what
+ * comes before the first version heading (CHANGELOG.md's own introduction). */
+void notes(const std::string &markdown, const Fonts &fonts, float width, bool from_heading) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  bool started = !from_heading;
+  NoteBlock::Kind last = NoteBlock::Kind::Gap;
+  for (const NoteBlock &block : parse_notes(markdown)) {
+    if (!started && block.kind != NoteBlock::Kind::Heading) {
+      continue;
+    }
+    started = true;
+    /* A heading keeps its lines close: no blank line's gap under it. */
+    const bool under_heading = last == NoteBlock::Kind::Heading || last == NoteBlock::Kind::Subheading;
+    last = block.kind;
+    if (block.kind == NoteBlock::Kind::Gap && under_heading) {
+      continue;
+    }
+    const float x0 = ImGui::GetCursorPosX();
+    switch (block.kind) {
+    case NoteBlock::Kind::Heading:
+      ImGui::Dummy(U(0.0f, 4.0f));
+      ImGui::PushFont(fonts.bold);
+      ImGui::PushStyleColor(ImGuiCol_Text, kGold);
+      ImGui::PushTextWrapPos(x0 + width);
+      ImGui::TextUnformatted(block.text.c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::PopStyleColor();
+      ImGui::PopFont();
+      ImGui::Dummy(U(0.0f, 2.0f));
+      break;
+    case NoteBlock::Kind::Subheading:
+      ImGui::PushFont(fonts.bold);
+      ImGui::PushTextWrapPos(x0 + width);
+      ImGui::TextUnformatted(block.text.c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::PopFont();
+      break;
+    case NoteBlock::Kind::Bullet: {
+      ImGui::PushFont(fonts.body);
+      const float indent = U(20.0f + 18.0f * (float)block.indent);
+      ImVec2 p = ImGui::GetCursorScreenPos();
+      ImVec2 c(p.x + indent - U(11.0f), p.y + ImGui::GetFontSize() * 0.55f);
+      ImVec2 diamond[] = {ImVec2(c.x, c.y - U(3.5f)), ImVec2(c.x + U(3.5f), c.y), ImVec2(c.x, c.y + U(3.5f)),
+                          ImVec2(c.x - U(3.5f), c.y)};
+      dl->AddConvexPolyFilled(diamond, 4, block.indent > 0 ? with_alpha(kGold, 0.6f) : kGold);
+      ImGui::SetCursorPosX(x0 + indent);
+      ImGui::PushTextWrapPos(x0 + width);
+      ImGui::TextUnformatted(block.text.c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::PopFont();
+      ImGui::Dummy(U(0.0f, 1.0f));
+      break;
+    }
+    case NoteBlock::Kind::Paragraph:
+      ImGui::PushFont(fonts.body);
+      ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+      ImGui::PushTextWrapPos(x0 + width);
+      ImGui::TextUnformatted(block.text.c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::PopStyleColor();
+      ImGui::PopFont();
+      break;
+    case NoteBlock::Kind::Gap:
+      ImGui::Dummy(U(0.0f, 6.0f));
+      break;
+    }
+  }
+}
+
+/* A dim line of the look's news. */
+void news_line(const Fonts &fonts, float width, ImU32 colour, const std::string &text) {
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Text, colour);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  ImGui::TextUnformatted(text.c_str());
+  ImGui::PopTextWrapPos();
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+}
+
+/* The top of What's new: where new versions are announced. The launcher never goes online
+ * itself (Endymion, 2026-12-13), so these open the website and the Discord in the browser. */
+void news_links(Host &host, const Fonts &fonts, float width) {
+  news_line(fonts, width, kDim,
+            "New versions are announced on the website and the Discord, with their downloads. The launcher "
+            "never goes online by itself.");
+  ImGui::Dummy(U(0.0f, 2.0f));
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Button, rgba(226, 152, 42));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(255, 190, 80));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgba(255, 214, 120));
+  ImGui::PushStyleColor(ImGuiCol_Border, rgba(255, 244, 200));
+  ImGui::PushStyleColor(ImGuiCol_Text, rgba(60, 30, 4));
+  if (ImGui::Button("skieseternal.com", U(0.0f, 34.0f))) {
+    host.open_url(kWebsiteUrl);
+  }
+  ImGui::PopStyleColor(5);
+  ImGui::PopFont();
+  if (ImGui::IsItemHovered() && ImGui::BeginTooltip()) {
+    ImGui::PushFont(fonts.small);
+    ImGui::Text("Opens %s in your browser.", kWebsiteUrl);
+    ImGui::PopFont();
+    ImGui::EndTooltip();
+  }
+  ImGui::SameLine(0.0f, U(12.0f));
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Button, rgba(88, 101, 242, 0.85f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(118, 130, 255, 0.95f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, rgba(64, 78, 220));
+  ImGui::PushStyleColor(ImGuiCol_Border, rgba(214, 220, 255, 0.7f));
+  ImGui::PushStyleColor(ImGuiCol_Text, rgba(255, 255, 255));
+  if (ImGui::Button("Discord", U(0.0f, 34.0f))) {
+    host.open_url(kDiscordUrl);
+  }
+  ImGui::PopStyleColor(5);
+  ImGui::PopFont();
+  if (ImGui::IsItemHovered() && ImGui::BeginTooltip()) {
+    ImGui::PushFont(fonts.small);
+    ImGui::Text("Opens %s in your browser.", kDiscordUrl);
+    ImGui::PopFont();
+    ImGui::EndTooltip();
+  }
+  ImGui::Dummy(U(0.0f, 10.0f));
+  ImVec2 p = ImGui::GetCursorScreenPos();
+  ImGui::GetWindowDrawList()->AddLine(p, ImVec2(p.x + width, p.y), rgba(255, 255, 255, 0.10f), U(1.0f));
+  ImGui::Dummy(U(0.0f, 10.0f));
+}
+
+/* The bottom of What's new: this version's notes and the ones before (CHANGELOG.md). */
+void news_changelog(const State &state, const Fonts &fonts, float width) {
+  ImGui::PushFont(fonts.heading);
+  ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+  ImGui::TextUnformatted("In this version");
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::PushFont(fonts.small);
+  ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+  std::string line = "This build: " + (state.version.empty() ? std::string("unknown") : state.version);
+  if (!state.version.empty() && !is_release(state.version)) {
+    line += parse_version(state.version).valid ? " (a build after that release: its notes may run ahead)"
+                                               : " (a build between releases)";
+  }
+  ImGui::TextUnformatted(line.c_str());
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  if (state.whats_new.empty()) {
+    news_line(fonts, width, kDim, "No notes came with this build.");
+  } else {
+    notes(state.whats_new, fonts, width, true);
+  }
+}
+
 void deck_header(int deck, const Fonts &fonts, float width, double t) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
-  moon_stone(dl, ImVec2(p.x + U(13.0f), p.y + U(17.0f)), U(12.0f), kDecks[deck].moon, 0.7f + 0.3f * (float)std::sin(t * 2.0));
+  deck_mark(dl, deck, ImVec2(p.x + U(13.0f), p.y + U(17.0f)), U(12.0f), 0.7f + 0.3f * (float)std::sin(t * 2.0));
   ImGui::SetCursorScreenPos(ImVec2(p.x + U(36.0f), p.y));
   ImGui::PushFont(fonts.heading);
   ImGui::PushStyleColor(ImGuiCol_Text, kCream);
@@ -774,10 +987,11 @@ void course_plotted(State &state, Host &host, const Fonts &fonts, float width) {
 /* The list of decks down the panel's left side. */
 void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
+  /* Seven rows in the panel's height: shorter rows where it is short (a handheld's). */
+  const float h = std::clamp((ImGui::GetContentRegionAvail().y - U(4.0f)) / (float)kDeckCount, U(34.0f), U(46.0f));
   for (int deck = 0; deck < kDeckCount; ++deck) {
     ImGui::PushID(deck);
     ImVec2 p = ImGui::GetCursorScreenPos();
-    const float h = U(46.0f);
     if (ImGui::InvisibleButton("##deck", ImVec2(size.x, h))) {
       state.deck = deck;
     }
@@ -794,7 +1008,7 @@ void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
       dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + h), rgba(255, 255, 255, 0.06f), U(10.0f));
     }
     float glow = current ? 0.75f + 0.25f * (float)std::sin(t * 2.4) : (hovered ? 0.4f : 0.0f);
-    moon_stone(dl, ImVec2(p.x + U(26.0f), p.y + h * 0.5f), U(current ? 11.0f : 9.0f), kDecks[deck].moon, glow);
+    deck_mark(dl, deck, ImVec2(p.x + U(26.0f), p.y + h * 0.5f), U(current ? 11.0f : 9.0f), glow);
     ImGui::PushFont(fonts.heading);
     dl->AddText(ImVec2(p.x + U(48.0f), p.y + (h - ImGui::GetFontSize()) * 0.5f),
                 current ? kCream : with_alpha(kCream, 0.8f), kDecks[deck].name);
@@ -1042,6 +1256,9 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   ImGui::BeginChild("##options", csize, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
   float width = csize.x - U(26.0f);
   deck_header(state.deck, fonts, width, t);
+  if (state.deck == kNews) {
+    news_links(host, fonts, width);
+  }
   for (const Option &option : options()) {
     if (option.deck != state.deck) {
       continue;
@@ -1065,6 +1282,9 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   }
   if (state.deck == kSetup) {
     course_plotted(state, host, fonts, width);
+  }
+  if (state.deck == kNews) {
+    news_changelog(state, fonts, width);
   }
   ImGui::Dummy(U(0.0f, 10.0f));
   ImGui::EndChild();

@@ -11,7 +11,8 @@
 # SkiesEternal/: the game (its debug information split off beside the archive, as
 # skies-eternal-<version>-linux-x86_64.debug), the desktop entry and its icons, the script
 # that adds it to the applications menu (where Steam's "Add a Non-Steam Game" lists it),
-# the player's README, the licences of what is built in, and dcaudio, the Dreamcast music
+# the player's README, recomplauncher.json (which game launchers read: docs/launchers.md),
+# the licences of what is built in, and dcaudio, the Dreamcast music
 # importer the launcher runs (a GPLv3 program of its own, with its source archive). Nothing
 # from a disc goes in:
 # the player brings the disc (and, if they have it, the console's font).
@@ -25,7 +26,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 build="${1:?usage: package.sh <build dir> <out dir> [version]}"
 out="${2:?usage: package.sh <build dir> <out dir> [version]}"
-version="${3:-$(git -C "$root" describe --tags --always --dirty 2>/dev/null || echo dev)}"
+version="${3:-$(git -C "$root" describe --tags --match "v[0-9]*" --always --dirty 2>/dev/null || echo dev)}"
 
 binary="$build/skies-eternal"
 [ -x "$binary" ] || { echo "package.sh: no game at $binary; build the linux-x64-steamdeck preset first" >&2; exit 1; }
@@ -84,6 +85,8 @@ cp "$here/skies-eternal.desktop" "$here/install-desktop-entry.sh" "$folder/"
 chmod +x "$folder/install-desktop-entry.sh"
 cp "$here"/icons/skies-eternal-*.png "$folder/icons/"
 sed "s/@VERSION@/$version/" "$here/README.txt" > "$folder/README.txt"
+# What RecompLauncher and Quiver Launcher read to set the game up (docs/launchers.md).
+cp "$root/recomplauncher.json" "$folder/"
 
 # The licences of what is built in: the launcher's typefaces, aurora, Lua, whatever the
 # build fetched (SDL, Dear ImGui and their own dependencies), and Dawn and nod.

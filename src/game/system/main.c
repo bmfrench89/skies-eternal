@@ -20,6 +20,10 @@ extern int reset_in_progress;             /* frame loop: skip the game update wh
 extern int card_write_in_progress;
 extern int session_loop_running;             /* session loop keeps running while set */
 extern int frame_loop_running;             /* frame loop keeps running while set */
+/* skies: language (decision 0046, src/features/language). */
+extern int skies_language_european(void);
+extern int skies_language_script_value(void);
+extern unsigned char script_byte_variables[];
 extern int main_mode;             /* game mode */
 extern int devkit_report_enabled;             /* report the reset */
 extern u32 frame_start_retrace_count;
@@ -98,6 +102,14 @@ void skies_game_main(void)
             pad_rows_update();
             system_poll_reset_and_disc(1);
             if (reset_in_progress == 0) {
+                /* skies: language. The European executable's main (0x801DE7E8, at 0x801DE980)
+                 * writes the chosen language into script byte 87 every frame, so a new game,
+                 * a load or a reset never leaves it at another value; its scripts test it on
+                 * every line (0 English, 1 French, 2 Spanish, 3 German). With the US disc
+                 * alone, nothing is written. */
+                if (skies_language_european()) {
+                    script_byte_variables[0x57] = (unsigned char)skies_language_script_value();
+                }
                 deferred_frame_reset(1);
                 main_mode_dispatch();
                 deferred_replay_sorted(1);

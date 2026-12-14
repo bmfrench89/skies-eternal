@@ -413,6 +413,8 @@ void skies_pace_speed(unsigned int speed) {
     }
     pace_reanchor();
     pace_speed = speed;
+    last_shown_ns = 0;
+    skies_frame_rate_fast_forward(speed > 1 || game_speed > 1); /* --fps: no replays while it runs fast */
     skies_audio_output_speed(speed);
 }
 
@@ -452,13 +454,14 @@ void skies_game_speed(unsigned int speed) {
     game_speed = speed;
     field_ns = FIELD_NS / speed;
     last_shown_ns = 0;
-    skies_frame_rate_fast_forward(speed > 1);
+    skies_frame_rate_fast_forward(speed > 1 || pace_speed > 1);
 }
 
 unsigned int skies_game_speed_now(void) { return game_speed; }
 
 /* Fast-forward: whether this tick's frame is shown. While the game runs faster than real
- * time, a tick is shown once a picture is due at the rate pictures are shown without it
+ * time (fast-forward, or --pace held faster by a door or a spell skip: skies_pace_speed),
+ * a tick is shown once a picture is due at the rate pictures are shown without it
  * (30 a second, or --fps's rate), less a tenth for the host's jitter; the others are drawn
  * and submitted (their copies and captures happen) but not shown, so the presents never wait
  * on the display. Under --fast without --pace every tick is shown, as at speed 1. */
@@ -466,7 +469,7 @@ static BOOL present_due(void) {
     Uint64 now;
     Uint64 interval;
     int pictures;
-    if (game_speed <= 1 || (skies_fast() && !skies_paced())) {
+    if ((game_speed <= 1 && pace_speed <= 1) || (skies_fast() && !skies_paced())) {
         return TRUE;
     }
     pictures = skies_frame_rate_pictures();
@@ -649,10 +652,12 @@ static void end_tick_frame(void) {
         settle_pipelines();
     }
     skies_capture_frame(frames_presented + 1);
+    skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();
     skies_shader_notice_draw();
     skies_fast_forward_draw();
+    skies_spell_skip_draw();
     if (tick_hidden) {
         aurora_end_frame_hidden();
     } else if (!present_due()) {
@@ -686,10 +691,12 @@ static void show_picture(float motion, float looks) {
     if (shown) {
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
     }
+    skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();
     skies_shader_notice_draw();
     skies_fast_forward_draw(); /* the battle toggle's notice: at speed 1 every picture shown is one of these */
+    skies_spell_skip_draw();
     made = SDL_GetTicksNS();
     aurora_end_frame_present(shown);
     skies_frame_rate_picture(shown, made - start);

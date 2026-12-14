@@ -77,16 +77,21 @@ int skies_enemy_scripts_load_with_mods(lua_State *L, const char *dir);
  *
  * An enemy is named by its file and its source.id there, and the patch reaches every
  * record that file defines with that id (each block of the world map's); its ai replaces
- * the ai of the record's program, so every enemy with that program plays it. A table
- * patch reaches each of the file's blocks of that kind. Stats and tables patches are
- * written after the base table, in order: a field they leave out keeps what was there.
- * Pushes an entry's patches (a list of tables) and returns how many; nothing and 0 when
- * there are none.
+ * the ai of the record's program, so every enemy with that program plays it, and its
+ * own_ai is that record's alone. Stats and own_ai are kept under the record's scope
+ * (skies_enemy_record_scope: its fingerprint and the kind of file it sits in), so they
+ * also reach a record the disc holds byte for byte the same in another file of that
+ * kind, and no other. A table patch reaches each of the file's blocks of that kind.
+ * Stats and tables patches are written after the base table, in order: a field they
+ * leave out keeps what was there. Pushes an entry's patches (a list of tables; stats by
+ * the record's scope, tables by the block's fingerprint) and returns how many; nothing
+ * and 0 when there are none.
  */
 int skies_enemy_stats_patches_push(lua_State *L, uint64_t record);
 int skies_enemy_block_patches_push(lua_State *L, uint64_t block);
 
-/* Whether a script is registered for the program with this fingerprint. */
+/* Whether a script is registered for the program with this fingerprint, or (own_ai) for the
+ * record with this scope. */
 int skies_enemy_ai_has(lua_State *L, uint64_t fingerprint);
 
 enum {

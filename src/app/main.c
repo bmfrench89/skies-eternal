@@ -4,6 +4,8 @@
 #include <aurora/main.h>
 
 #include "platform.h"
+#include "../features/language/language.h"
+#include "../features/language/voices.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,12 +23,12 @@ extern void skies_launcher_imgui_init(const AuroraWindowSize *size);
 extern int skies_launcher_run(int argc, char *argv[], int *out_argc, char ***out_argv);
 
 static const char usage[] =
-    "Skies Eternal needs your own copy of Skies of Arcadia Legends (USA) to run.\n\n"
+    "Skies Eternal needs your own copy of Skies of Arcadia Legends (USA or Europe) to run.\n\n"
     "Start it with no arguments (or --launcher) to choose the disc and options in the\n"
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors] [--quick-diving] [--quick-moonfish] [--fast-forward <n>] [--battle-speed <n>] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors] [--quick-diving] [--quick-moonfish] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir>]\n"
@@ -44,11 +46,15 @@ static const char usage[] =
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
     "                  [--map-objects <dir>] [--extract-maps <dir>] [--verify-maps <dir>] [--files <dir>]\n"
-    "                  [--launcher [--launcher-record <file>] | --no-launcher]\n\n"
+    "                  [--language <en|fr|es|de> [--eu-disc <path>]] [--voices <en|ja> --jp-disc <path>]\n"
+    "                  [--launcher [--launcher-record <file>] [--play] | --no-launcher]\n\n"
     "--launcher opens the launcher even with --disc given: the flags given stay as they are\n"
     "(shown locked) and the launcher adds the rest from its saved settings; --launcher-record\n"
     "<file> adds the flags it chose to the end of the file's first line (play.sh's argsN.txt).\n"
-    "Without --disc the launcher opens unless --no-launcher is given (docs/launcher.md).\n\n"
+    "Without --disc the launcher opens unless --no-launcher is given (docs/launcher.md).\n"
+    "--play takes the launcher's saved settings without showing it (unless the disc won't\n"
+    "open, or Shift or a controller's Select is held): a game launcher's Play\n"
+    "(docs/launchers.md).\n\n"
     "--fast runs the game on a virtual clock rather than the host's: video fields, audio\n"
     "interrupts and OS time advance as fast as the host can run them, and nothing waits\n"
     "for vsync, so scripted runs (--press, --capture, --frames) finish sooner and repeat\n"
@@ -90,6 +96,12 @@ static const char usage[] =
     "held; --battle-speed <2|3|4> runs battles and ship battles that fast, the right stick's\n"
     "click or the ` key turning it off and on. The music keeps its tempo and pitch and no\n"
     "sound is sped up. Both off by default; docs/fast-forward.md has the details.\n\n"
+    "--skip-spells lets Start skip a party member's spell, as it skips an S-move: the screen\n"
+    "fades to black while the spell plays out fast, so the battle goes on exactly as if it\n"
+    "had been watched. Off by default; docs/fast-forward.md has the details.\n\n"
+    "--dialogue-log keeps the dialog box's lines: Back (Select, View) on a controller or\n"
+    "Backspace on the keyboard opens them over the game, with who said each; Up and Down\n"
+    "scroll, L and R turn a page, B closes it. Off by default; docs/dialogue-log.md.\n\n"
     "--camera-control lets the right stick's up and down tilt the camera on foot, and the\n"
     "D-pad's up and down zoom it (the D-pad then no longer walks him), from the area's own\n"
     "view; L + R puts both back as it swings the camera behind him. =inverted tilts the\n"
@@ -219,7 +231,9 @@ static const char usage[] =
     "--trace-2d-stretched <file> writes the same, with --widescreen, for each textured 2D\n"
     "primitive the widescreen stretch widens, for finding pictures it stretches.\n\n"
     "--check-converters <file> runs every disc format converter over every file of its format\n"
-    "and writes one line per conversion (path, converter, result, hash), then exits.\n\n"
+    "and writes one line per conversion (path, converter, result, hash), then exits.\n"
+    "--check-language-scripts <file>, with --language ja, puts every field script through the\n"
+    "Japanese text splice and writes one line per script (docs/language.md), then exits.\n\n"
     "--extract-scripts <dir> converts the enemy programs, ship-battle rules and field scripts on\n"
     "your disc into Lua scripts in <dir>/retail, checking each against the disc, then exits; it\n"
     "fails when any script differs. --verify-scripts <dir> checks the scripts already there the\n"
@@ -241,7 +255,14 @@ static const char usage[] =
     "--files <dir> plays with the files in <dir>, laid out as the disc is (<dir>/field/a002a.mld),\n"
     "in place of the disc's files of the same paths: models written by tools/models, or any\n"
     "other file. Each mod's files/ folder in the scripts folder's mods/ does the same, and\n"
-    "--files comes last, so it wins (docs/modding/files.md).";
+    "--files comes last, so it wins (docs/modding/files.md).\n\n"
+    "--language <code> plays in another language: fr, es or de take their dialogue from the\n"
+    "European disc, which --eu-disc <path> names (Skies of Arcadia Legends, GEAP8P); the US\n"
+    "disc stays the one the game runs from. en, the default, is the US disc alone. Field\n"
+    "dialogue only for now; menus stay English (docs/language.md, decision 0046).\n\n"
+    "--voices ja plays the Japanese voice actors' lines, whatever the text's language, from the\n"
+    "Japanese disc, which --jp-disc <path> names (Eternal Arcadia Legends, GEAJ8P); en, the\n"
+    "default, keeps the English cast (docs/language.md).";
 
 static const char font_missing[] =
     "Skies Eternal could not load the GameCube system font, not even the one built into "
@@ -366,8 +387,9 @@ int main(int argc, char *argv[]) {
         .mem1Size = SKIES_MEM1_SIZE,
         .mem2Size = ARAM_DEFAULT_SIZE,
         /* --dump-textures <dir> writes each texture the game uses, decoded, to
-         * <dir>/texture_dumps, named as Dolphin names its dumps, for comparison. */
-        .cachePath = dump,
+         * <dir>/texture_dumps, named as Dolphin names its dumps, for comparison. Without
+         * it, a game launcher's cache folder (docs/launchers.md), else aurora's choice. */
+        .cachePath = dump != NULL ? dump : skies_cache_folder(),
         /* Without it, the port's own folder (the one aurora would pick, or on Android the
          * folder on shared storage where the disc and font go: user_folder.c). */
         .userPath = card != NULL ? card : skies_user_folder(),
@@ -565,6 +587,14 @@ int main(int argc, char *argv[]) {
         !skies_battle_speed_set((unsigned int)strtoul(argument(argc, argv, "--battle-speed"), NULL, 10))) {
         return fail(usage);
     }
+    /* The spell skip (src/features/fastforward/spell_skip.cpp), off by default. */
+    if (flag(argc, argv, "--skip-spells")) {
+        skies_spell_skip_enable();
+    }
+    /* The dialogue log (src/features/dialogue/dialogue_log.cpp), off by default. */
+    if (flag(argc, argv, "--dialogue-log")) {
+        skies_dialogue_log_enable();
+    }
     /* Camera control (src/features/camera/camera_control.c, docs/camera-control.md), off
      * by default so the camera is the console's. */
     if (flag(argc, argv, "--camera-control")) {
@@ -593,6 +623,18 @@ int main(int argc, char *argv[]) {
     }
     if (argument(argc, argv, "--files") != NULL) {
         skies_mod_files_configure(argument(argc, argv, "--files"));
+    }
+    if (argument(argc, argv, "--eu-disc") != NULL) {
+        skies_disc_configure(SKIES_DISC_EU, argument(argc, argv, "--eu-disc"));
+    }
+    if (argument(argc, argv, "--jp-disc") != NULL) {
+        skies_disc_configure(SKIES_DISC_JP, argument(argc, argv, "--jp-disc"));
+    }
+    if (argument(argc, argv, "--language") != NULL) {
+        skies_language_configure(argument(argc, argv, "--language"), NULL);
+    }
+    if (argument(argc, argv, "--voices") != NULL) {
+        skies_voices_configure(argument(argc, argv, "--voices"));
     }
     if (argument(argc, argv, "--lip-sync") != NULL) {
         skies_lip_sync_enable(argument(argc, argv, "--lip-sync"));
@@ -771,12 +813,28 @@ int main(int argc, char *argv[]) {
         aurora_shutdown();
         return fail(argument(argc, argv, "--tables") != NULL
                         ? "The disc could not be loaded with the tables --tables names. The log has details."
-                        : "This disc is not Skies of Arcadia Legends (USA), the version the port is built for. "
+                        : "This disc is not Skies of Arcadia Legends (USA or Europe), a version the port can play. "
                           "The log has details.");
     }
+    /* Another language's disc beside the one the game runs from (decision 0046), once the
+     * retail data loader knows which disc that is; its files go on the disc with the mods'
+     * (skies_mod_files_load). */
+    if (!skies_language_open()) {
+        aurora_dvd_close();
+        aurora_shutdown();
+        return fail("The language could not be set up. The log has details.");
+    }
+    skies_voices_open();
     if (argument(argc, argv, "--check-converters") != NULL) {
         /* Decision 0014's harness: no game, just the converters over the disc. */
         int written = skies_check_converters(argument(argc, argv, "--check-converters"));
+        aurora_dvd_close();
+        aurora_shutdown();
+        return written ? 0 : 1;
+    }
+    if (argument(argc, argv, "--check-language-scripts") != NULL) {
+        /* Decision 0048: no game, every field script through the Japanese text splice. */
+        int written = skies_check_language_scripts(argument(argc, argv, "--check-language-scripts"));
         aurora_dvd_close();
         aurora_shutdown();
         return written ? 0 : 1;

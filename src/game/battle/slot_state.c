@@ -384,7 +384,9 @@ typedef struct BattleSetupMembersAndFormationEvent {
 
 typedef struct BattleSetupMembersAndFormationEventFile {
     u8 pad_000[0x640];
-    BattleSetupMembersAndFormationEvent events_640[0x48];
+    /* 256 rows, up to the first record at +0x2B40; the field scripts' request_battle asks for
+     * rows up to 246 (the decomp's type gives 0x48, the rows the ship-stage remap reaches). */
+    BattleSetupMembersAndFormationEvent events_640[0x100];
 } BattleSetupMembersAndFormationEventFile;
 
 typedef struct BattleSetupMembersAndFormationEnemyData {
@@ -2164,12 +2166,14 @@ static inline BattleSetupMembersAndFormationEnemyData *fn_80077428_load_enemy(s3
         if (file_exists_on_disc(path) == 0) {
             fn_8025CB24(path, "../battle/ecinit000.dat", file);
         }
+        skies_enemy_config_file(path); /* skies: the file, for its patches alone (enemy_hook.c) */
         return fn_80077428_load(path, skies_enemy_config_to_host);
     }
     fn_8025CB24(path, "../battle/ecinit%03d.dat", enemy);
     if (file_exists_on_disc(path) == 0) {
         fn_8025CB24(path, "../battle/ecinit000.dat", enemy);
     }
+    skies_enemy_config_file(path); /* skies: the file, for its patches alone (enemy_hook.c) */
     return fn_80077428_load(path, skies_enemy_config_to_host);
 }
 
@@ -2453,6 +2457,7 @@ static void *load_config(char *path)
         length = loader->aligned;
     }
     loader_release(loader);
+    skies_enemy_config_file(path); /* skies: the file, for its patches alone (enemy_hook.c) */
     skies_enemy_config_to_host(buffer, length);
     return buffer;
 }

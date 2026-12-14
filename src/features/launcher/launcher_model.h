@@ -12,8 +12,8 @@
 
 namespace skies::launcher {
 
-/* The launcher's sections (decks), each under a Moon's colour. */
-enum Deck { kSetup, kGraphics, kGameplay, kSound, kPrototypes, kMods, kDeckCount };
+/* The launcher's sections (decks): six under a Moon's colour, then What's new. */
+enum Deck { kSetup, kGraphics, kGameplay, kSound, kPrototypes, kMods, kNews, kDeckCount };
 
 enum class Kind {
   Toggle, /* "on" or "off" */
@@ -26,6 +26,7 @@ struct Choice {
   const char *value; /* what the settings file keeps */
   const char *label; /* what the button says */
   const char *args;  /* the flags it stands for, space-separated (none for the default) */
+  const char *needs = nullptr; /* an option that must be set for this choice to count, or null */
 };
 
 struct Option {
@@ -50,6 +51,11 @@ struct Option {
 void set_handheld(bool on);
 bool handheld();
 
+/* Whether the chosen disc is the European one (GEAP8P), which holds French, German and
+ * Spanish itself (decision 0047), so they need no European disc beside it. The host sets
+ * it once it has read the disc's id. */
+void set_disc_european(bool on);
+
 /* Every option, in the order the decks list them. Adding a flag to the launcher is a row
  * here (and its line in docs/launcher.md). */
 const std::vector<Option> &options();
@@ -58,6 +64,7 @@ const Option *find(const std::string &id);
 
 /* The launcher's own settings, which make no flag. */
 inline constexpr const char *kShowEveryTime = "launcher.every_time";
+inline constexpr const char *kSeenVersion = "launcher.seen_version"; /* the last version whose notes opened */
 
 struct Settings {
   std::map<std::string, std::string> values;
@@ -86,6 +93,14 @@ bool locked(const Option &option, const BaseArgs &base);
 /* Whether the option this one `needs` is on (always, for one that needs nothing). */
 bool needs_met(const Option &option, const Settings &settings, const BaseArgs &base);
 
+/* Whether a choice can be made: what it `needs` is set (a choice that needs the European
+ * disc also can when the disc itself is European). One that can't is shown greyed, and the
+ * option makes no flag while it is the saved one. */
+bool choice_met(const Choice &choice, const Settings &settings, const BaseArgs &base);
+
+/* The option's value as it counts: a saved choice that can't be made counts as the initial. */
+std::string effective(const Option &option, const Settings &settings, const BaseArgs &base);
+
 /* The flags the settings add to the command line (none for an option the command line
  * decides, nor for one whose `needs` is off). */
 std::vector<std::string> settings_args(const Settings &settings, const BaseArgs &base);
@@ -94,10 +109,14 @@ std::vector<std::string> settings_args(const Settings &settings, const BaseArgs 
 struct Mod {
   std::string name;
   bool enabled;
+  std::string title;  /* mod.txt's `name:` line, or empty */
+  std::string author; /* its `author:` line (who made it), or empty */
+  std::string link;   /* its `link:` line (the original's page), or empty */
 };
 
 /* The mods in <scripts>/mods, in load order: load_order.txt's list first (enabled), then
- * the other folders (off when the file exists; otherwise on unless named . or _ first). */
+ * the other folders (off when the file exists; otherwise on unless named . or _ first, or
+ * its mod.txt says `starts: off`, as the bundled mods' do). */
 std::vector<Mod> read_mods(const std::string &scripts_folder, bool *has_order_file);
 
 /* Writes <scripts>/mods/load_order.txt listing the enabled mods in order. */

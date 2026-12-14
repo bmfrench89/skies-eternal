@@ -588,6 +588,8 @@ extern const char lbl_803467F8[];
 extern const char lbl_80346800[];
 extern const char lbl_80346808[];
 extern const char lbl_8034680C[];
+/* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
+extern const char *skies_language_string(const char *us);
 extern int reset_in_progress;
 
 extern int worldmap_region_code_at_player(void *resource);
@@ -1410,14 +1412,14 @@ SaveDisplayCreateTitledBoxTaskObject *save_display_create_titled_box_task(void *
         object->payload_28->field_0c = -240.0f;
         object->payload_28->field_08 = 228.0f;
         object->payload_28->field_10 = 228.0f;
-        object->payload_28->field_4c = lbl_80346808;
+        object->payload_28->field_4c = (void *)skies_language_string(lbl_80346808); /* skies: language */
     } else {
         object->payload_28->field_00 = -4300.0f;
         object->payload_28->field_04 = -240.0f;
         object->payload_28->field_0c = -240.0f;
         object->payload_28->field_08 = 292.0f;
         object->payload_28->field_10 = 292.0f;
-        object->payload_28->field_4c = lbl_8034680C;
+        object->payload_28->field_4c = (void *)skies_language_string(lbl_8034680C); /* skies: language */
     }
 
     object->payload_28->field_34 = 1.0f;

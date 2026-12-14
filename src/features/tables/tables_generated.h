@@ -416,6 +416,17 @@ static const SkiesTableField skies_table_discoveries_fields[] = {
     {"value_20", 0x20, SKIES_TABLE_S32, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
     {"order", 0x24, SKIES_TABLE_S32, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
 };
+static const SkiesTableField skies_table_unlock_choices_fields[] = {
+    {"result", 0x0, SKIES_TABLE_S32, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
+    {"flag", 0x4, SKIES_TABLE_U32, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
+};
+static const SkiesTableField skies_table_treasure_fields[] = {
+    {"item", 0x0, SKIES_TABLE_U32, 0, 0, 0, 0, "items", 0, -1, 0, 0},
+    {"count", 0x4, SKIES_TABLE_U32, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
+};
+static const SkiesTableField skies_table_event_battle_music_fields[] = {
+    {"bank", 0x0, SKIES_TABLE_U8, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
+};
 static const SkiesTableField skies_table_ships_fields[] = {
     {"name", 0x0, SKIES_TABLE_TEXT, 20, 0, 0, 0, NULL, 0, -1, 0, 0},
     {"hp", 0x14, SKIES_TABLE_S32, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
@@ -499,41 +510,55 @@ static const SkiesTableField skies_table_event_battle_fields[] = {
     {"event_04", 0x23, SKIES_TABLE_S8, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
     {"event_05", 0x24, SKIES_TABLE_S8, 0, 0, 0, 0, NULL, 0, -1, 0, 0},
 };
+static const SkiesTableText skies_table_weapons_texts[] = {{"description", 0x802F6A10}};
+static const SkiesTableText skies_table_armor_texts[] = {{"description", 0x802F6B50}};
+static const SkiesTableText skies_table_accessories_texts[] = {{"description", 0x802F6C90}};
+static const SkiesTableText skies_table_items_texts[] = {{"description", 0x802F6DD0}};
+static const SkiesTableText skies_table_key_items_texts[] = {{"description", 0x802F6F10}};
+static const SkiesTableText skies_table_ship_cannons_texts[] = {{"description", 0x802F7050}};
+static const SkiesTableText skies_table_ship_accessories_texts[] = {{"description", 0x802F70F0}};
+static const SkiesTableText skies_table_ship_items_texts[] = {{"description", 0x802F7190}};
+static const SkiesTableText skies_table_spells_texts[] = {{"description", 0x802F6918}, {"ship_description", 0x802F7208}};
+static const SkiesTableText skies_table_super_moves_texts[] = {{"description", 0x802F69A8}};
+static const SkiesTableText skies_table_crew_texts[] = {{"description", 0x802F7298}};
 
 static const SkiesTableDef skies_tables[] = {
-    {"weapons", "Weapons", SKIES_TABLE_FROM_DOL, NULL, 0x802C5790, 0, 32, 80, "items", 0, "items", "name", skies_table_weapons_fields, 10},
-    {"armor", "Armor", SKIES_TABLE_FROM_DOL, NULL, 0x802C6190, 0, 40, 80, "items", 80, "items", "name", skies_table_armor_fields, 8},
-    {"accessories", "Accessories", SKIES_TABLE_FROM_DOL, NULL, 0x802C6E10, 0, 40, 80, "items", 160, "items", "name", skies_table_accessories_fields, 8},
-    {"items", "Items", SKIES_TABLE_FROM_DOL, NULL, 0x802C7C34, 0, 36, 80, "items", 240, "items", "name", skies_table_items_fields, 15},
-    {"key_items", "Key items", SKIES_TABLE_FROM_DOL, NULL, 0x802C8774, 0, 22, 80, "items", 320, "items", "name", skies_table_key_items_fields, 5},
-    {"ship_cannons", "Ship cannons", SKIES_TABLE_FROM_DOL, NULL, 0x802D7E4C, 0, 36, 40, "items", 400, "items", "name", skies_table_ship_cannons_fields, 14},
-    {"ship_accessories", "Ship accessories", SKIES_TABLE_FROM_DOL, NULL, 0x802D83EC, 0, 40, 40, "items", 440, "items", "name", skies_table_ship_accessories_fields, 8},
-    {"ship_items", "Ship items", SKIES_TABLE_FROM_DOL, NULL, 0x802D8A2C, 0, 36, 30, "items", 480, "items", "name", skies_table_ship_items_fields, 16},
-    {"weapon_effects", "Weapon effects", SKIES_TABLE_FROM_DOL, NULL, 0x802C7A90, 0, 20, 21, NULL, 0, NULL, NULL, skies_table_weapon_effects_fields, 4},
-    {"spells", "Spells", SKIES_TABLE_FROM_DOL, NULL, 0x802C4BF0, 0, 48, 36, "spells", 0, NULL, NULL, skies_table_magic_fields, 24},
-    {"super_moves", "S-moves", SKIES_TABLE_FROM_DOL, NULL, 0x802C52B0, 0, 48, 26, "super_moves", 0, "super_moves", "name", skies_table_magic_fields, 24},
-    {"spell_actions", "Spells in battle", SKIES_TABLE_FROM_DOL, NULL, 0x802AD440, 0, 36, 36, "spells", 0, "spells", "name", skies_table_actions_fields, 14},
-    {"moves", "Enemy moves", SKIES_TABLE_FROM_DOL, NULL, 0x802AD950, 0, 36, 309, "moves", 0, "moves", "name", skies_table_actions_fields, 14},
-    {"characters", "Characters", SKIES_TABLE_FROM_DOL, NULL, 0x802C4860, 0, 152, 6, "member", 0, NULL, NULL, skies_table_characters_fields, 28},
-    {"titles", "Vyse's titles", SKIES_TABLE_FROM_DOL, NULL, 0x802C8E54, 0, 34, 24, NULL, 0, NULL, NULL, skies_table_titles_fields, 6},
-    {"levels", "Per-level pairs", SKIES_TABLE_FROM_DOL, NULL, 0x802C9184, 0, 198, 6, "member", 0, NULL, NULL, skies_table_levels_fields, 1},
-    {"crew", "Crew", SKIES_TABLE_FROM_DOL, NULL, 0x802D8E64, 0, 36, 22, "crew", 0, "crew", "name", skies_table_crew_fields, 12},
-    {"shops", "Shops", SKIES_TABLE_FROM_DOL, NULL, 0x802EC0A0, 0, 104, 43, "shops", 0, "shops", "title", skies_table_shops_fields, 4},
-    {"discoveries", "Discoveries", SKIES_TABLE_FROM_DOL, NULL, 0x802ED258, 0, 40, 89, "discoveries", 0, "discoveries", "name", skies_table_discoveries_fields, 12},
-    {"ships", "The party's ships", SKIES_TABLE_FROM_DOL, NULL, 0x802D6740, 0, 100, 5, NULL, 0, NULL, NULL, skies_table_ships_fields, 11},
-    {"enemy_ships", "Enemy ships", SKIES_TABLE_FROM_DOL, NULL, 0x802D6934, 0, 120, 45, "enemy_ships", 0, "enemy_ships", "name", skies_table_enemy_ships_fields, 9},
-    {"experience", "Experience curve", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0x0, 2932, 396, 6, "member", 0, NULL, NULL, skies_table_experience_fields, 1},
-    {"magic_grades", "Magic experience grades", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0x948, 2932, 72, 6, "member", 0, NULL, NULL, skies_table_magic_grades_fields, 6},
-    {"magic_learning", "When magic is learned", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0xAF8, 2932, 2, 36, "spells", 0, NULL, NULL, skies_table_magic_learning_fields, 2},
-    {"super_move_learning", "S-moves bought with Moonberries", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0xB40, 2932, 2, 26, "super_moves", 0, NULL, NULL, skies_table_super_move_learning_fields, 2},
-    {"enemy", "Enemy stats", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 138, 0, NULL, 0, NULL, NULL, skies_table_enemy_fields, 21},
-    {"formation", "Encounter formations", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 10, 0, NULL, 0, NULL, NULL, skies_table_formation_fields, 3},
-    {"encounter_route", "Encounter rates", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 132, 0, NULL, 0, NULL, NULL, skies_table_encounter_route_fields, 3},
-    {"event_battle", "Event battles", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 37, 0, NULL, 0, NULL, NULL, skies_table_event_battle_fields, 5},
+    {"weapons", "Weapons", SKIES_TABLE_FROM_DOL, NULL, 0x802C5790, 0, 32, 80, "items", 0, "items", "name", skies_table_weapons_fields, 10, skies_table_weapons_texts, 1},
+    {"armor", "Armor", SKIES_TABLE_FROM_DOL, NULL, 0x802C6190, 0, 40, 80, "items", 80, "items", "name", skies_table_armor_fields, 8, skies_table_armor_texts, 1},
+    {"accessories", "Accessories", SKIES_TABLE_FROM_DOL, NULL, 0x802C6E10, 0, 40, 80, "items", 160, "items", "name", skies_table_accessories_fields, 8, skies_table_accessories_texts, 1},
+    {"items", "Items", SKIES_TABLE_FROM_DOL, NULL, 0x802C7C34, 0, 36, 80, "items", 240, "items", "name", skies_table_items_fields, 15, skies_table_items_texts, 1},
+    {"key_items", "Key items", SKIES_TABLE_FROM_DOL, NULL, 0x802C8774, 0, 22, 80, "items", 320, "items", "name", skies_table_key_items_fields, 5, skies_table_key_items_texts, 1},
+    {"ship_cannons", "Ship cannons", SKIES_TABLE_FROM_DOL, NULL, 0x802D7E4C, 0, 36, 40, "items", 400, "items", "name", skies_table_ship_cannons_fields, 14, skies_table_ship_cannons_texts, 1},
+    {"ship_accessories", "Ship accessories", SKIES_TABLE_FROM_DOL, NULL, 0x802D83EC, 0, 40, 40, "items", 440, "items", "name", skies_table_ship_accessories_fields, 8, skies_table_ship_accessories_texts, 1},
+    {"ship_items", "Ship items", SKIES_TABLE_FROM_DOL, NULL, 0x802D8A2C, 0, 36, 30, "items", 480, "items", "name", skies_table_ship_items_fields, 16, skies_table_ship_items_texts, 1},
+    {"weapon_effects", "Weapon effects", SKIES_TABLE_FROM_DOL, NULL, 0x802C7A90, 0, 20, 21, NULL, 0, NULL, NULL, skies_table_weapon_effects_fields, 4, NULL, 0},
+    {"spells", "Spells", SKIES_TABLE_FROM_DOL, NULL, 0x802C4BF0, 0, 48, 36, "spells", 0, NULL, NULL, skies_table_magic_fields, 24, skies_table_spells_texts, 2},
+    {"super_moves", "S-moves", SKIES_TABLE_FROM_DOL, NULL, 0x802C52B0, 0, 48, 26, "super_moves", 0, "super_moves", "name", skies_table_magic_fields, 24, skies_table_super_moves_texts, 1},
+    {"spell_actions", "Spells in battle", SKIES_TABLE_FROM_DOL, NULL, 0x802AD440, 0, 36, 36, "spells", 0, "spells", "name", skies_table_actions_fields, 14, NULL, 0},
+    {"moves", "Enemy moves", SKIES_TABLE_FROM_DOL, NULL, 0x802AD950, 0, 36, 309, "moves", 0, "moves", "name", skies_table_actions_fields, 14, NULL, 0},
+    {"characters", "Characters", SKIES_TABLE_FROM_DOL, NULL, 0x802C4860, 0, 152, 6, "member", 0, NULL, NULL, skies_table_characters_fields, 28, NULL, 0},
+    {"titles", "Vyse's titles", SKIES_TABLE_FROM_DOL, NULL, 0x802C8E54, 0, 34, 24, NULL, 0, NULL, NULL, skies_table_titles_fields, 6, NULL, 0},
+    {"levels", "Per-level pairs", SKIES_TABLE_FROM_DOL, NULL, 0x802C9184, 0, 198, 6, "member", 0, NULL, NULL, skies_table_levels_fields, 1, NULL, 0},
+    {"crew", "Crew", SKIES_TABLE_FROM_DOL, NULL, 0x802D8E64, 0, 36, 22, "crew", 0, "crew", "name", skies_table_crew_fields, 12, skies_table_crew_texts, 1},
+    {"shops", "Shops", SKIES_TABLE_FROM_DOL, NULL, 0x802EC0A0, 0, 104, 43, "shops", 0, "shops", "title", skies_table_shops_fields, 4, NULL, 0},
+    {"discoveries", "Discoveries", SKIES_TABLE_FROM_DOL, NULL, 0x802ED258, 0, 40, 89, "discoveries", 0, "discoveries", "name", skies_table_discoveries_fields, 12, NULL, 0},
+    {"unlock_choices", "Story stages", SKIES_TABLE_FROM_DOL, NULL, 0x802D5940, 0, 8, 20, NULL, 0, NULL, NULL, skies_table_unlock_choices_fields, 2, NULL, 0},
+    {"treasure", "Treasure chests", SKIES_TABLE_FROM_DOL, NULL, 0x802D59E8, 0, 8, 119, NULL, 0, NULL, NULL, skies_table_treasure_fields, 2, NULL, 0},
+    {"event_battle_music", "Story battle music", SKIES_TABLE_FROM_DOL, NULL, 0x802E46E0, 0, 1, 59, NULL, 0, NULL, NULL, skies_table_event_battle_music_fields, 1, NULL, 0},
+    {"ships", "The party's ships", SKIES_TABLE_FROM_DOL, NULL, 0x802D6740, 0, 100, 5, NULL, 0, NULL, NULL, skies_table_ships_fields, 11, NULL, 0},
+    {"enemy_ships", "Enemy ships", SKIES_TABLE_FROM_DOL, NULL, 0x802D6934, 0, 120, 45, "enemy_ships", 0, "enemy_ships", "name", skies_table_enemy_ships_fields, 9, NULL, 0},
+    {"experience", "Experience curve", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0x0, 2932, 396, 6, "member", 0, NULL, NULL, skies_table_experience_fields, 1, NULL, 0},
+    {"magic_grades", "Magic experience grades", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0x948, 2932, 72, 6, "member", 0, NULL, NULL, skies_table_magic_grades_fields, 6, NULL, 0},
+    {"magic_learning", "When magic is learned", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0xAF8, 2932, 2, 36, "spells", 0, NULL, NULL, skies_table_magic_learning_fields, 2, NULL, 0},
+    {"super_move_learning", "S-moves bought with Moonberries", SKIES_TABLE_FROM_FILE, "battle/first.lmt", 0xB40, 2932, 2, 26, "super_moves", 0, NULL, NULL, skies_table_super_move_learning_fields, 2, NULL, 0},
+    {"enemy", "Enemy stats", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 138, 0, NULL, 0, NULL, NULL, skies_table_enemy_fields, 21, NULL, 0},
+    {"formation", "Encounter formations", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 10, 0, NULL, 0, NULL, NULL, skies_table_formation_fields, 3, NULL, 0},
+    {"encounter_route", "Encounter rates", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 132, 0, NULL, 0, NULL, NULL, skies_table_encounter_route_fields, 3, NULL, 0},
+    {"event_battle", "Event battles", SKIES_TABLE_FROM_RECORDS, NULL, 0x0, 0, 37, 0, NULL, 0, NULL, NULL, skies_table_event_battle_fields, 5, NULL, 0},
 };
-#define SKIES_TABLE_COUNT 29
+#define SKIES_TABLE_COUNT 32
 /* The tables at a fixed place (the executable, a disc file); the rest are layouts of
  * records found elsewhere (skies_tables_layout). */
-#define SKIES_TABLE_FIXED_COUNT 25
+#define SKIES_TABLE_FIXED_COUNT 28
 
 #endif
