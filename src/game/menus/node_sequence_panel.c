@@ -6,6 +6,8 @@
 #include "guest.h"
 #include "menu_page.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef signed short s16;
 
 typedef signed int s32;
@@ -612,7 +614,7 @@ void sequence_panel_draw_item_page(MenuPayload *self) {
             if (i >= count) break;
             if (i == count - 1) {
                 row = y + 12 + (i - start) * 24;
-                text_queue_at_position(x + 2, row, lbl_802B48C0);
+                text_queue_at_position(x + 2, row, skies_language_string(lbl_802B48C0)); /* skies: language */
                 text_add_debug_line(x + 0xB4, row, lbl_8034B57C, field_menu_gold_found());
                 draw_icon(self, x + 0xFE, row);
             } else {
@@ -624,8 +626,8 @@ void sequence_panel_draw_item_page(MenuPayload *self) {
             }
         }
     } else {
-        text_queue_at_position(x + 2, y + 12, lbl_802B48CC);
-        text_queue_at_position(x + 2, y + 36, lbl_802B48C0);
+        text_queue_at_position(x + 2, y + 12, skies_language_string(lbl_802B48CC)); /* skies: language */
+        text_queue_at_position(x + 2, y + 36, skies_language_string(lbl_802B48C0)); /* skies: language */
         text_add_debug_line(x + 0xB4, y + 36, lbl_8034B57C, field_menu_gold_found());
         draw_icon(self, x + 0xFE, y + 36);
     }

@@ -576,6 +576,7 @@ extern s32 party_remove_member(s32 index);
 extern void party_add_member(s32 index);
 extern void party_add_member_with_defaults(s32 index);
 extern void field_script_load(void *path);
+extern void actor_pose_cache_clear(void);
 extern void field_script_scene_teardown(void);
 extern void field_script_runtime_init(void);
 extern void script_set_variable15(s32 route_slot);
@@ -2348,9 +2349,10 @@ s32 field_pick_battle_bank(void) {
  * Side effects: shuts the field subsystems down in a fixed order (among them the texture-scroll
  *   manager, texture_slot_manager_destroy(uv_manager)), tears down the player model and the stage map
  *   (field_data_teardown), the other field data files (field_data_registry_drain) and frees the two work blocks from
- *   field_mode_init.
+ *   field_mode_init; drops the attached actors' pose cache (port only).
  * Confirmed: ASan stopped in this teardown at ~30954 on a texture-scroll slot into a freed file
- *   (PR #46; the development notes).
+ *   (PR #46; the development notes). The pose cache: an ASan replay of the
+ *   Blackbeard battle stopped in attached_actor_pose on the next map's first pass (2026-12-15).
  */
 void field_mode_teardown(void) {
     sfx_tasks_stop_all();
@@ -2397,6 +2399,11 @@ void field_mode_teardown(void) {
         arena_free_list0_clone(field_queued_sprite_groups);
         field_queued_sprite_groups = 0;
     }
+
+    /* Departure: every actor is gone now, so the attached actors' pose cache lets go of its anchor.
+     * Retail clears it only as the next map's script starts (field_script_runtime_reset), and that
+     * map's first scheduler pass, before it, read the freed anchor's flags (attached_actor_pose). */
+    actor_pose_cache_clear();
 }
 
 /* --- 0x80101264: field mode set-up (reseed) --- */

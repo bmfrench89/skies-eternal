@@ -25,6 +25,7 @@
 
 #include <aurora/gfx.h>
 #include <aurora/gfx.hpp>
+#include <xxhash.h>
 #include <dolphin/gx/GXAurora.h>
 #include <dolphin/gx/GXFrameBuffer.h>
 
@@ -237,10 +238,8 @@ wgpu::TextureView backdrop_view(const void *dest) {
         return nullptr;
     }
     const uint8_t *bytes = static_cast<const uint8_t *>(dest);
-    uint64_t hash = 0xCBF29CE484222325ull;
-    for (uint32_t i = 8; i < size; i++) {
-        hash = (hash ^ bytes[i]) * 0x100000001B3ull;
-    }
+    /* Only compared with the last copy's, to see whether the texels changed. */
+    const uint64_t hash = XXH3_64bits(bytes + 8, size - 8);
     if (!backdrop.handle || backdrop.dest != dest || backdrop.width != state.dst_width ||
         backdrop.height != state.dst_height || backdrop.format != uint32_t(state.format) || backdrop.hash != hash) {
         backdrop.dest = dest;

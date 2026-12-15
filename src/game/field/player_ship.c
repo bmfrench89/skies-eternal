@@ -795,7 +795,9 @@ static f32 lbl_802E1130_800CE2B4[9] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f
  */
 void field_ship_bridge_script_start(void)
 {
-    u8 local[0x14];
+    /* skies: 0x16, not retail's 0x14: ship_stats_active_selectors always fills 22 bytes, and retail
+     * wrote the last two into its frame's padding (porting rules has it for field_menu_ship_max_hp). */
+    u8 local[0x16];
     FieldShipBridgeScriptStartEntry *entry = &bridge_ship_records[(s8)((u8 *)&script_byte_variables)[6]];
     int kind = 0;
     int result;

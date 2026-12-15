@@ -12,6 +12,11 @@
 #include "game_progress.h"
 #include "battle_result.h"
 
+extern const char *skies_language_string(const char *us);
+
+extern const char *skies_language_text_at(unsigned int address, const char *us);
+extern int skies_language_european(void);
+
 typedef signed char s8;
 
 typedef unsigned char u8;
@@ -2005,7 +2010,7 @@ static inline void draw_number(int x_wide, int y_wide, s32 value)
     };
 
     if (value < 10) {
-        text_queue_at_position(x, y, digits[value]);
+        text_queue_at_position(x, y, skies_language_text_at(0x80349750 + 4 * value, digits[value])); /* skies: language */
     } else {
         text_queue_number(x, y, value, 0xC002);
     }
@@ -2439,9 +2444,9 @@ void battle_results_draw_experience_row(int row_wide, s32 total, s32 next, int s
     line = row * 64;
     text_x = x + 0x160;
     text_y1 = y + (line + 0x5E);
-    ((void (*)(s16, s32, const char *))text_queue_at_position)(text_x, (s16)text_y1, lbl_802B1B44);
+    ((void (*)(s16, s32, const char *))text_queue_at_position)(text_x, (s16)text_y1, skies_language_string(lbl_802B1B44)); /* skies: language */
     text_y2 = y + (line + 0x76);
-    ((void (*)(s16, s32, const char *))text_queue_at_position)(text_x, (s16)text_y2, lbl_803497D0);
+    ((void (*)(s16, s32, const char *))text_queue_at_position)(text_x, (s16)text_y2, skies_language_string(lbl_803497D0)); /* skies: language */
     text_queue_number((s16)(x + 0x1F8), (s16)text_y1, total, 0xC008);
     num_x = x + 0x204;
     num_y = text_y2;
@@ -2554,7 +2559,7 @@ void battle_results_draw_party_panel(void)
             value += 0.05f * (f32)resource->height_08;
             text_style_set_depth(value);
             text_queue_at_position(x + 0xF0, row, item_data_row(member->id_00));
-            text_queue_at_position(x + 0x1B0, row, "\x82\x77");
+            text_queue_at_position(x + 0x1B0, row, skies_language_text_at(0x803497E0, "\x82\x77")); /* skies: language */
             text_queue_number((s16)(x + 0x1C6), (s16)row, member->level_02, 0xC002);
             value += 0.8f;
         }
@@ -2624,7 +2629,10 @@ void battle_results_draw_level_rows(void)
 
         text_style_set_depth(value);
         text_queue_at_position(x + 0x4E, y + (i * 64 + 0x5E), (const char *)&((CharacterRecord *)&game_progress)[member]);
-        text_queue_at_position(x + 0xD8, y + (i * 64 + 0x5E), "Lv");
+        /* skies: language: the European game starts the label 12 pixels further left
+         * (0x800EA38C), as its French "Niv" is wider than "Lv". */
+        text_queue_at_position(x + (skies_language_european() ? 0xCC : 0xD8), y + (i * 64 + 0x5E),
+                               skies_language_text_at(0x803497E8, "Lv"));
         text_queue_number((s16)(x + 0xF0), (s16)(y + (i * 64 + 0x5E)), (*(BattleResultsDrawLevelRowsScreen * *)&battle_results_state)->rows_050[i].level_01, 0xC002);
         text_style_set_depth(value + 1.25f);
         text_style_set_colour(fade->colour_08);

@@ -42,7 +42,7 @@ Download the build for your system from [Releases](../../releases).
 | Steam Deck and Linux | Built and packaged | Add it to Steam as a non-Steam game. The download's `README.txt` walks through it. |
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
 | Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
-| Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
+| Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
 
 The first time, a launcher opens. Point it at your disc and font, choose your options and
 press **Set Sail!**. It remembers everything for next time.
@@ -216,8 +216,8 @@ tables live under `build/`.
   [Dawn](https://dawn.googlesource.com/dawn), nod,
   [Dear ImGui](https://github.com/ocornut/imgui) and
   [dr_flac](https://github.com/mackron/dr_libs).
-- The launcher's typefaces, Fredoka and IM FELL English SC, under the SIL Open Font
-  License.
+- The launcher's typefaces, Fredoka and IM FELL English SC, and the dialogue log's Japanese
+  typeface, M PLUS Rounded 1c, under the SIL Open Font License.
 - Much of the porting work was done with Claude, Anthropic's AI model, which also writes
   the dev log.
 

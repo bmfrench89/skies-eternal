@@ -13,6 +13,8 @@
 #include "sprite.h"
 #include "source_entry.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef unsigned char u8;
 
 typedef unsigned short u16;
@@ -543,12 +545,12 @@ void storage_state2_card_error(StorageState3FormatPromptDescriptor *descriptor) 
 /* Storage state 1: "insufficient space" messages (status 7) or "card
  * detected"; re-polls every frame and fades out with result 0 on A. */
 void storage_state1_no_space_or_card(StorageState *state) {
-  const char *messages = lbl_802D98B8;
+  const char *messages = lbl_802D98B8; /* skies: language: its strings may have moved */
   if (state->input_state_0C == 7) { /* no room, existing save present */
-    text_add_debug_line(24, 200, messages + 0x5D4, lbl_8034C6C4[state->field_10]); /* 'A' or 'B' */
-    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 272, messages + 0x624);
-    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 344, messages + 0x678);
-    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 392, messages + 0x6A8);
+    text_add_debug_line(24, 200, (char *)skies_language_string(messages + 0x5D4), lbl_8034C6C4[state->field_10]); /* 'A' or 'B' */
+    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 272, skies_language_string(messages + 0x624));
+    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 344, skies_language_string(messages + 0x678));
+    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 392, skies_language_string(messages + 0x6A8));
   } else {
     ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 320, ((const char * *)&lbl_802F9238)[18]);
   }

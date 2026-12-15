@@ -62,6 +62,11 @@ const char *skies_disc_name(const char *id);
 /* Hands every file of `disc` that `wanted` accepts to `visit`. Returns how many. */
 int skies_disc_files(SkiesDisc *disc, SkiesDiscWanted wanted, SkiesLanguageFileVisitor visit, void *context);
 
+/* Hands `disc`'s file at `path` (from the root, in any case) to `visit` as the disc file `as`
+ * ("/battle/commandf.mld" as "/battle/command.mld"). Returns 0 when the disc has no such file. */
+int skies_disc_lend(SkiesDisc *disc, const char *path, const char *as, SkiesLanguageFileVisitor visit,
+                    void *context);
+
 /* A whole file of `disc` (a path from the root, "field/me002a.sct", in any case), as the disc
  * holds it (not unpacked); the caller frees it. NULL when the disc has no such file. */
 unsigned char *skies_disc_read(SkiesDisc *disc, const char *path, size_t *length);

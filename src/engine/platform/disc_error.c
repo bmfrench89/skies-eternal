@@ -22,6 +22,9 @@ typedef struct {
 
 extern int disc_error_latch;
 
+/* skies: --disc-error, for seeing this screen (src/devtools/disc_status.c). */
+int skies_drive_status(int status);
+
 void disc_error_clear_latch(void);
 int disc_error_read_latch(void);
 s32 disc_error_show_until_recovered(void);
@@ -77,6 +80,13 @@ s32 disc_error_show_until_recovered(void) {
             /* five messages: fatal, no disc, cover open, wrong disc, read retry */
             entry = ((DiscMessage*)disc_error_messages)[status].entries;
             for (i = 0; i < 3; i++, entry++) {
+                if (entry->x == 0 && entry->y == 0) {
+                    /* skies: from the European disc alone the table has the text but not the
+                     * places: that executable (0x801D2B8C) draws each message as one string at
+                     * (0x44, 0xCC), its lines 24 apart, which are the US lines' places. */
+                    text_queue_at_position(0x44, (s16)(0xCC + 24 * i), entry->data);
+                    continue;
+                }
                 text_queue_at_position(entry->x, entry->y, entry->data);
             }
             text_draw_queued_records();
@@ -119,7 +129,7 @@ s32 disc_error_show_until_recovered(void) {
  * also set the disc-error latch.
  */
 s32 disc_error_message_for_status(void) {
-    s32 status = DVDGetDriveStatus() + 1;
+    s32 status = skies_drive_status(DVDGetDriveStatus()) + 1; /* skies: --disc-error */
 
     switch (status) {
     /* DVD_STATE_FATAL_ERROR (-1) */

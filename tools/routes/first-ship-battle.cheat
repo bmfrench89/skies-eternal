@@ -1,0 +1,21 @@
+# The first ship battle (the Blackbeard, me500a.sct) from a loaded save, with load-save.txt's
+# presses: "ME500A.sct" in warp_name and the field mode at 15, which leaves the map and reads the
+# name, as warp_request_stage (0x80100178, field_runtime.c) does. Leave party_route alone: the
+# map's clean-up (ship_route_segment_end) takes a route of 500 and up for a ship battle that is
+# ending, and crashes. Another battle is another number (docs/game/ship-battles.md). Values are
+# hexadecimal.
+2400 8 0x80305CF0 4D
+2400 8 0x80305CF1 45
+2400 8 0x80305CF2 35
+2400 8 0x80305CF3 30
+2400 8 0x80305CF4 30
+2400 8 0x80305CF5 41
+2400 8 0x80305CF6 2E
+2400 8 0x80305CF7 73
+2400 8 0x80305CF8 63
+2400 8 0x80305CF9 74
+2400 8 0x80305CFA 00
+2400 32 0x80347488 7F7FFFFF
+2400 32 0x803475D4 1
+2400 32 0x80311AEC F
+2450+ 8 0x8030673B 3

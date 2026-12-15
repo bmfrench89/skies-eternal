@@ -154,9 +154,15 @@ static void emit(const char *format, ...) {
     fflush(events_file);
 }
 
+/* Whether there is a player actor: only the field and a battle over it have one. The ending and the
+ * title leave player_actor on the block the field freed. */
+static int player_there(void) {
+    return (main_mode == 6 || main_mode == 7) && player_actor != NULL;
+}
+
 /* Whether the player actor is there with a real position (a map load writes FLT_MAX). */
 static int player_where(float position[3], int *heading) {
-    if (player_actor == NULL) {
+    if (!player_there()) {
         return 0;
     }
     memcpy(position, player_actor + 0x38, 3 * sizeof(float));
@@ -292,7 +298,7 @@ unsigned int skies_events_answers(int *answer) {
 
 static int action_class(void) {
     unsigned short state;
-    if (player_actor == NULL) {
+    if (!player_there()) {
         return -1;
     }
     memcpy(&state, player_actor + 0x170, sizeof(state));

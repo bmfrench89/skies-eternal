@@ -119,13 +119,24 @@ void menu_sprite_model_release(void) {
  * Confirmed: in a port run the field menu crashed on a null model: the path was declared as
  *   five words, so the data loader swapped it ("eif/S/dl...") and the load failed (by PR #44,
  *   where the history starts; the development notes "The converse: a string the decomp
- *   declares as words is swapped as words").
+ *   declares as words is swapped as words"). From the European disc alone the path read
+ *   empty and the menu crashed the same way, in every language (2026-12-15, a run of the
+ *   field menu from GEAP8P); the US path fills it now.
  */
 void menu_sprite_model_load(void) {
+    /* skies: language. The US path, for the European disc alone (decision 0047): the European
+     * executable keeps "/field/Sprite00" and adds the language's letter and ".mld" as it
+     * loads (its menu_sprite_model_load, 0x801D7DC0), so the region map has nothing to put
+     * at this label and it reads empty, and the field menu crashed on the missing model.
+     * A European language's own sheet is served under this name (language.c). */
+    static const SpriteModelPath us_path = {"/field/Sprite00.mld"};
     SpriteModelPath init;
     SpriteModelPath *init_ptr = &init;
 
     *init_ptr = lbl_802C4478;
+    if (init.path_00[0] == 0) {
+        *init_ptr = us_path;
+    }
     menu_sprite_model = model_load_with_textures(init_ptr);
     texture_cache_register_list(HOST(((SpriteModelRecord *)HOST(menu_sprite_model->records_04))->textures_20));
 }

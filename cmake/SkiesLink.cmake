@@ -46,6 +46,7 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fredoka_medium_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fredoka_semibold_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fell_ttf.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_japanese_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/free_font_bin.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/bundled_mods.c
   src/features/graphics/bloom.cpp
@@ -65,6 +66,7 @@ add_library(skies_runtime OBJECT
   src/features/live_battle/live_battle.c
   src/features/live_battle/live_battle_hud.cpp
   src/devtools/convcheck.c
+  src/devtools/disc_status.c
   src/features/music/dc_music.c
   src/host/disc_layout.c
   src/formats/musyx_data.c
@@ -76,6 +78,7 @@ add_library(skies_runtime OBJECT
   src/host/log.c
   src/host/crash_report.c
   src/host/divide.c
+  src/host/write_barrier.c
   src/formats/model_data.c
   src/host/os.c
   src/host/user_folder.c
@@ -105,6 +108,8 @@ add_library(skies_runtime OBJECT
   src/features/modfiles/bundled_mods.c
   src/features/language/disc_source.c
   src/features/language/language.c
+  src/features/language/word_pictures.c
+  src/features/language/shift_jis.c
   src/features/language/voices.c
   src/features/effects/effect_extract.c
   src/features/worldmap/day_night.c
@@ -148,6 +153,7 @@ add_custom_command(
   COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/region/dolmap.py emit-c
           ${CMAKE_CURRENT_BINARY_DIR}/generated/region_maps.c ${skies_region_maps}
   DEPENDS ${skies_region_maps} ${CMAKE_CURRENT_SOURCE_DIR}/tools/region/dolmap.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/tools/region/textmap.py ${CMAKE_CURRENT_SOURCE_DIR}/tools/region/langmap.py
   VERBATIM)
 # The release notes the launcher's What's new shows (CHANGELOG.md).
 add_custom_command(
@@ -176,7 +182,8 @@ add_custom_command(
   DEPENDS ${skies_bundled_mod_files} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFolder.cmake
   VERBATIM)
 # The launcher's typefaces (assets/launcher, docs/launcher.md).
-foreach(font "fredoka_medium:Fredoka-Medium" "fredoka_semibold:Fredoka-SemiBold" "fell:IMFellEnglishSC-Regular")
+foreach(font "fredoka_medium:Fredoka-Medium" "fredoka_semibold:Fredoka-SemiBold" "fell:IMFellEnglishSC-Regular"
+             "japanese:MPLUSRounded1c-Medium-log")
   string(REPLACE ":" ";" font_parts "${font}")
   list(GET font_parts 0 font_symbol)
   list(GET font_parts 1 font_file)

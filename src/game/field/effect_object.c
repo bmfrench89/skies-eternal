@@ -3046,7 +3046,8 @@ void *actor_node_pose_sample_at(ActorNodePoseSampleAtObject *object, s32 mode, f
  * (the count at actor_pose_cache_users drops to 0), and retail tests that resource's flags on
  * the next call even when the resource has been freed (the field's tasks, during
  * Antonio's battle; Dolphin read 0 there, from reused memory). The test is skipped
- * while the count is 0, which re-resolves the cache anyway.
+ * while the count is 0, which re-resolves the cache anyway. Actors freed with their map leave the
+ * count above 0, so field_mode_teardown clears the cache as well.
  * Port rule: preserve retail ABI and data assumptions;
  * "Retail bugs the port must handle"; Decision 0008 and Decision 0009 (task header
  * and actor layout).
@@ -3180,7 +3181,8 @@ static inline s32 GetStatus(FieldActor *root, AttachedActorPoseChild *child)
  * Confirmed: Dolphin vs port: Fina faced the pod's wall because motion_sample_first_node handed this
  *   function an empty root-node sample; after Antonio's battle ASan reported its cache
  *   reading a freed resource's flags, which the port skips while the cache has no users
- *   (PR #45; the development notes). Its once-a-frame call per actor is the hook used
+ *   (PR #45; the development notes); after a ship battle it did so again with users left
+ *   over, so field_mode_teardown clears the cache (2026-12-15). Its once-a-frame call per actor is the hook used
  *   to dump every actor in both emulators.
  */
 void attached_actor_pose(FieldActor *root)

@@ -363,6 +363,7 @@ void skies_aram_write(u32 aram, const void *source, u32 length) {
 void skies_aram_read(void *destination, u32 aram, u32 length) {
     if (aram_range(aram, length, "read")) {
         memcpy(destination, (const u8 *)ARGetStorageAddress() + aram, length);
+        skies_gx_memory_written(destination, length);
     }
 }
 

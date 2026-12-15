@@ -49,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dolmap  # noqa: E402
+import langmap  # noqa: E402
 
 REPO_ROOT = dolmap.REPO_ROOT
 TEXT_SECTIONS = (".rodata", ".data", ".sdata")
@@ -77,6 +78,49 @@ RECORD_TABLES = [
     ("ship_templates", 0x78, None, ()),
     ("ship_presets", 0x64, None, ()),
 ]
+
+# Strings the code reads directly that the alignment does not place, because the Japanese
+# compiler put them in another section (a short one in .sdata2) or the US one added others
+# beside them: US address -> Japanese address. Read in both executables' code
+# (battle_log_message_step 0x800786C0, the battle results, the retry prompt, the map screen,
+# the ship battle, the chests 0x8020C390).
+PLACED = {
+    0x802ACC64: 0x802AC724,  # the retry prompt
+    0x802ACC84: 0x80347B10,  #   its yes
+    0x80348090: 0x80347B18,  #   its no
+    0x802B0C10: 0x802B06B8,  # the battle's banners: do nothing
+    0x802B0C1C: 0x80348500,  #   attack
+    0x802B0C2C: 0x802B06C4,  #   critical hit
+    0x80348A78: 0x80348508,  #   focus
+    0x802B0C3C: 0x80348510,  #   run
+    0x802B0C4C: 0x80348518,  #   counter attack
+    0x802B0C5C: 0x802B06D8,  #   magic failure
+    0x802B0C6C: 0x80348520,  #   S-move failure
+    0x802B1B44: 0x802B159C,  # the battle results: total experience
+    0x803497D0: 0x802B15A8,  #   next level
+    0x802B1F50: 0x802B19A8,  # the map screen's Maw of Tartas
+    0x80349528: 0x802B1018,  # the ship's menu: map
+    0x8034952C: 0x802B1030,  #   save
+    0x802B3458: 0x802B2EA0,  # the ship battle: no rounds left
+    0x802E8F60: 0x802E8A80,  # a crew member's stand-by
+    0x802E8F69: 0x802E8A85,  #   and active
+    0x8034B2AC: 0x802E8A85,  # the crew list's headings, which the Japanese list lacks: the same
+    0x802B44C0: 0x802E8A80,  #   two words
+    0x802E9640: 0x80346230,  # the moonberry screen: moonberries
+    0x802E964C: 0x802E9158,  #   left
+    0x802E9660: 0x802E9168,  #   and needed
+    0x8034C278: 0x8034BC90,  # a chest's count of an item
+    0x8034C27C: 0x802D5FC8,  #   and of gold
+    0x802D6388: 0x802D5FD4,  # a chest that held items
+    0x802D63C0: 0x802D6000,  #   gold
+    0x802D63F0: 0x802D6028,  # items received
+    0x802D6410: 0x802D604C,  #   gold
+    0x802D642C: 0x802D606C,  # no room for the items
+    0x802D6468: 0x802D60A8,  #   the gold
+    0x802D6630: 0x802D6274,  # a discovery
+    0x802D9CF0: 0x802D9884,  # the title's card messages: go on without saving
+    0x802D9E5C: 0x802D9AA0,  #   formatting failed
+}
 
 
 def is_text(b: bytes) -> bool:
@@ -151,6 +195,14 @@ class Layouts:
         counts as its whole span: text never sits between a table's elements)."""
         i = bisect.bisect_right(self.starts, address + size - 1)
         return i > 0 and self.reach[i - 1] > address
+
+
+# Text that names something rather than saying it, kept US whatever the Japanese executable
+# holds: the memory card file's name (the Japanese game saves as EA_LEGEND, so with it the
+# port looked for other files and Continue found none of the player's saves, 2026-12-15).
+KEEP_US = {
+    "lbl_802B4978": "the memory card file's name (SA_LEGENDS), not text",
+}
 
 
 def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
@@ -246,6 +298,7 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
 
     # The text objects.
     cursor = EXTENSION_BASE
+    moved_strings = {}  # US string address -> its extension address
     counts = collections.Counter()
     for s in data:
         if s.section not in TEXT_SECTIONS or s.address in record_addresses or s.size == 0:
@@ -254,6 +307,9 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
         if u is None or not is_text(u) or layouts.touches(s.address, s.size):
             continue
         name = sname(s)
+        if s.name in KEEP_US or name in KEEP_US:
+            excluded.append([s.address, name, KEEP_US.get(s.name, KEEP_US.get(name))])
+            continue
         if not s.other:
             excluded.append([s.address, name, "not in the Japanese executable"])
             counts["unplaced"] += 1
@@ -290,6 +346,27 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
         room = us_room(s)
         if layouts.own.__contains__(s.address):
             room = s.size  # the host copies only the symbol's own bytes
+        # Several strings, some that no pointer names: the code reads those at their offsets from
+        # the object's label (the ship battle's messages, ship_menu_strings + 0x48), which the
+        # reference scan does not see. Each Japanese string then goes where its US one starts.
+        pointed = {off for off, _ in prefs}
+        if jp_strings[:len(us_strings)] != us_strings and any(off and off not in pointed for off in us_offsets):
+            ends = [off for off, _ in us_strings[1:]] + [room]
+            for (off, _), (start, stop), end in zip(us_strings, jp_strings, ends):
+                size = stop + 1 - start
+                if u[off:off + size] == j[start:stop + 1]:
+                    continue
+                if size <= end - off:
+                    runs.append([s.address + off, s.other + start, size, max(0, min(end, s.size) - off - size)])
+                    continue
+                extension.append([cursor, s.other + start, size])
+                moved_strings[s.address + off] = cursor
+                pointers += [[where, cursor] for at, where in prefs if at == off]
+                if off not in pointed:
+                    code.append([s.address + off, cursor])
+                cursor += (size + 3) & ~3
+            counts["string by string"] += 1
+            continue
         if need <= room and all(jp_strings[us_offsets[off]][0] == off for off, _ in crefs):
             runs.append([s.address, s.other, need, max(0, s.size - need)])
             for off, where in prefs:
@@ -303,6 +380,8 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
             counts["code-inside"] += 1
             continue
         extension.append([cursor, s.other, need])
+        for off, i in us_offsets.items():
+            moved_strings[s.address + off] = cursor + jp_strings[i][0]
         for off, where in prefs:
             pointers.append([where, cursor + jp_strings[us_offsets[off]][0]])
         if crefs:
@@ -310,6 +389,73 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
             counts["code"] += 1
         counts["extension"] += 1
         cursor += (need + 3) & ~3
+
+    # What the alignment left: each pointer word's Japanese counterpart names the Japanese
+    # string, when the table the word is in was placed; then PLACED, the strings code reads.
+    def us_string(address):
+        b = us.bytes_at(address, 1024) or us.bytes_at(address, 16) or b""
+        return b[:b.find(b"\0")]
+
+    def jp_string(address):
+        b = jp.bytes_at(address, 1024) or jp.bytes_at(address, 16) or b""
+        return b[:b.find(b"\0")]
+
+    def extend(text_at, text):
+        nonlocal cursor
+        for at, where, length in extension:
+            if where <= text_at and text_at + len(text) < where + length:
+                return at + text_at - where
+        at = cursor
+        extension.append([at, text_at, len(text) + 1])
+        cursor += (len(text) + 4) & ~3
+        return at
+
+    def counterpart(where):
+        """The address the Japanese word standing for the US pointer word `where` holds."""
+        table = data[bisect.bisect_right(us_starts, where) - 1]
+        if not table.other or where >= table.address + table.size:
+            return 0
+        return struct.unpack(">I", jp.bytes_at(table.other + where - table.address, 4))[0]
+
+    by_pointer = set()
+    for address, name, reason in list(excluded):
+        if not address or name in KEEP_US:
+            continue
+        s = data[bisect.bisect_right(us_starts, address) - 1]
+        for off, where in refs_into(s.address, us_room(s), pointer_words, pkeys):
+            target = counterpart(where)
+            if not target or s.address + off in PLACED or us.bytes_at(s.address + off - 1, 1) != b"\0":
+                continue
+            text = jp_string(target) if jp.bytes_at(target, 16) else b""
+            ours = us_string(s.address + off)
+            if text == ours or not is_text(text) or FORMAT_RE.findall(text) != FORMAT_RE.findall(ours):
+                continue
+            pointers.append([where, extend(target, text)])
+            by_pointer.add(address)
+            counts["by pointer"] += 1
+    # Short names the US compiler put in .sdata2, which the port asks for by address (Maramba).
+    asked = langmap.source_addresses()
+    in_place = {a for a, _, size, _ in runs for a in range(a, a + size)}
+    for address in sorted(asked - set(PLACED) - set(moved_strings) - in_place):
+        for where in pointer_words.get(address, []):
+            text = jp_string(counterpart(where)) if counterpart(where) else b""
+            if text != us_string(address) and is_text(text):
+                moved_strings[address] = extend(counterpart(where), text)
+                pointers.append([where, moved_strings[address]])
+                counts["by pointer"] += 1
+    for address, target in PLACED.items():
+        ours, text = us_string(address), jp_string(target)
+        if address in moved_strings or not is_text(text) or FORMAT_RE.findall(text) != FORMAT_RE.findall(ours):
+            raise SystemExit(f"PLACED 0x{address:08X}: not one string of the same kind in both")
+        moved_strings[address] = extend(target, text)
+        pointers += [[where, moved_strings[address]] for where in pointer_words.get(address, [])]
+        counts["placed"] += 1
+    excluded = [e for e in excluded if e[0] not in by_pointer and not any(
+        e[0] <= a < e[0] + us_room(data[bisect.bisect_right(us_starts, e[0]) - 1]) for a in PLACED)]
+    # The moved strings the port asks for by address.
+    known = {a for a, _ in code}
+    asked |= set(PLACED)
+    code += [[a, moved_strings[a]] for a in sorted(asked - known) if a in moved_strings]
     log("text objects: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) +
         f"; {len(pointers)} pointer words; extension 0x{cursor - EXTENSION_BASE:X} bytes")
     pointers.sort()

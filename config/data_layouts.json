@@ -1783,6 +1783,186 @@
     "lbl_8034A34C": {
       "ops": [[0, 0, "b", 2, 1, 1]],
       "evidence": "The .sdata2 image of a brace-initialised local u8 array (porting rules \"Five-row configuration records: ship_selector_config_init_five_rows\"; ship_selector_config_init_two_rows's comment): ship_selector_init_first copies it through a 2-byte temporary and stores its bytes one at a time into the selector's state rows, which every reader takes as bytes (ship_animation_transition_handoff, ship_selector_pick_row_by_range). The data:2byte annotation and the u16 declaration had it swapped; left in disc order, the temporary's bytes are retail's."
+    },
+    "lbl_802EB168": {
+      "ops": [[0, 0, "w", 110, 4, 4]],
+      "evidence": "The texture records of the crew list's 22 portrait sprite groups (each group's +0x00 word): {s32 key; f32 u0, v0, u1, v1} (SpriteTexture, src/game/include/sprite.h), read by the sprite emitters (src/engine/graphics/sprite_group.c). No source names the label, so it stayed big-endian."
+    },
+    "lbl_802EB320": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB354 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB354": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB370": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB3A4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB3A4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB3C0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB3F4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB3F4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB410": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB444 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB444": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB460": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB494 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB494": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB4B0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB4E4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB4E4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB500": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB534 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB534": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB550": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB584 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB584": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB5A0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB5D4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB5D4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB5F0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB624 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB624": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB640": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB674 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB674": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB690": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB6C4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB6C4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB6E0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB714 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB714": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB730": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB764 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB764": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB780": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB7B4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB7B4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB7D0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB804 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB804": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB820": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB854 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB854": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB870": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB8A4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB8A4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB8C0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB8F4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB8F4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB910": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB944 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB944": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB960": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB994 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB994": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
+    },
+    "lbl_802EB9B0": {
+      "ops": [[0, 0, "w", 13, 4, 4]],
+      "evidence": "The one 0x34-byte entry of the crew list's portrait sprite group lbl_802EB9E4 (its +0x04 word): {s32 texture; f32 x0, y0, x1, y1; u32 colour; ...} (SpriteEntry, src/game/include/sprite.h)."
+    },
+    "lbl_802EB9E4": {
+      "ops": [[0, 0, "w", 7, 4, 4]],
+      "evidence": "A crew list portrait's sprite group (SpriteGroup, src/game/include/sprite.h: texture records and entries as guest addresses, u32 count, two words, f32 origin x and y): label_node_draw_selection_row and the crew list reach it through the pointer table lbl_802E8F74, and no source names it. Left big-endian, its count of 1 read as 0x01000000 and the crew list stopped the game."
     }
   }
 }

@@ -54,6 +54,7 @@
 #include <aurora/event.h>
 #include <aurora/gfx.h>
 #include <dolphin/gx.h>
+#include <dolphin/gx/GXAurora.h>
 #include <dolphin/os.h>
 
 #include <SDL3/SDL_events.h>
@@ -61,6 +62,7 @@
 #include <SDL3/SDL_video.h>
 
 #include <stdlib.h>
+#include <string.h>
 
 void skies_gx_end(void);   /* src/sdk/gx_draw.c */
 void skies_gx_drain(void); /* src/sdk/gx_sync.cpp */
@@ -336,12 +338,19 @@ void skies_fast_idle(long long until) {
  *   400 frames took 93.6 s against 21.8 s with this wait, frames identical
  *   (the development notes, "Under --fast, wait only for the pipelines a frame
  *   draws with"). */
+static void wait_pipelines(void);
+
 static void settle_pipelines(void) {
+    skies_gx_drain();
+    wait_pipelines();
+}
+
+/* settle_pipelines' wait, once aurora has read the frame. */
+static void wait_pipelines(void) {
     Uint64 start;
     Uint64 waited;
     uint32_t requested;
 
-    skies_gx_drain();
     requested = aurora_get_stats()->requestedPipelines;
     if (requested == 0) {
         return;
@@ -625,6 +634,73 @@ static void trace_frame_time(unsigned int frame) {
 }
 
 /*
+ * Decoder overlap (docs/perf.md, "Decoder overlap"). Aurora reads a frame's arrays and
+ * textures in place after the frame's end (SKIES_ARRAY_READ=drain, src/sdk/gx_draw.c). When the
+ * game runs faster than real time (--fast, fast-forward) nothing waits for the retrace, so the
+ * frame's end hands aurora the frame without waiting (aurora_end_frame_deferred) and the game
+ * runs the next frame while aurora reads it. The write barrier (src/host/write_barrier.c)
+ * protects the pages the frame handed aurora until it has read them: the next frame's first
+ * write there waits for aurora. Aurora finishes the frame at the next frame's end or the first
+ * drain before it, and the frame hook (frame_read) then lifts the barrier, waits for
+ * --fast's pipelines and writes the frame's --trace-gx line. SKIES_DECODE_OVERLAP=0 ends
+ * every frame serially, as before; so does any SKIES_ARRAY_READ but drain. It is on by default
+ * on macOS and Linux only; elsewhere SKIES_DECODE_OVERLAP=1 turns it on.
+ */
+static int overlap = -1;      /* -1 until chosen */
+static unsigned int read_frame; /* the frame aurora is reading during this one, 0 for none */
+static BOOL frame_deferred;   /* the frame just ended was deferred: its trace line comes later */
+
+static void overlap_wait(void) { GXAuroraWaitPublishedPolling(); }
+
+static int overlap_read(void) { return GXAuroraPublishedRead() != GX_FALSE; }
+
+static int overlap_reader(void) { return GXAuroraOnFifoThread() != GX_FALSE; }
+
+/* Aurora's frame hook, as it finishes a deferred frame (game thread). */
+static void frame_read(int phase) {
+    if (phase == AURORA_FRAME_DECODED) {
+        skies_barrier_lift();
+        if (skies_fast()) {
+            wait_pipelines();
+        }
+        return;
+    }
+    if (read_frame != 0) {
+        skies_trace_gx_frame(read_frame);
+        read_frame = 0;
+    }
+}
+
+/* Whether the frame ending now is handed to aurora without waiting for it. */
+static BOOL defer_frame(void) {
+    if (overlap < 0) {
+        const char *setting = getenv("SKIES_DECODE_OVERLAP");
+        const char *array_read = getenv("SKIES_ARRAY_READ");
+        /* On by default where it has been proven (macOS, and Linux on the Steam Deck); Windows'
+         * exception handler and Android are untested, so there it takes SKIES_DECODE_OVERLAP=1. */
+#if (defined(__APPLE__) || defined(__linux__)) && !defined(__ANDROID__)
+        const int by_default = 1;
+#else
+        const int by_default = 0;
+#endif
+        overlap = (setting == NULL || *setting == '\0' ? by_default : strcmp(setting, "0") != 0) &&
+                  (array_read == NULL || *array_read == '\0' || strcmp(array_read, "drain") == 0) &&
+                  skies_barrier_enable(overlap_wait, overlap_read, overlap_reader);
+        if (overlap) {
+            aurora_set_frame_hook(frame_read);
+        }
+        skies_log(SKIES_LOG_INFO, "skies::vi", "decoder overlap %s", overlap ? "on" : "off");
+    }
+    if (!overlap || tick_hidden || skies_frame_rate_pictures() != 0) {
+        return FALSE;
+    }
+    if (!((skies_fast() && !skies_paced()) || game_speed > 1 || pace_speed > 1)) {
+        return FALSE; /* the game waits for the retrace anyway */
+    }
+    return skies_barrier_can_defer();
+}
+
+/*
  * end_tick_frame (port; the end of each game tick's frame).
  * Game: none.
  * In: --fps (skies_frame_rate_pictures), --fast, --pace, SKIES_FPS=fixed=1.
@@ -637,6 +713,15 @@ static void trace_frame_time(unsigned int frame) {
  *   the opening and s35 replayed every tick).
  */
 static void end_tick_frame(void) {
+    static int probe = -1;
+    BOOL defer;
+    if (probe < 0) {
+        const char *path = getenv("SKIES_OVERLAP_PROBE");
+        probe = path != NULL && *path != '\0' && skies_barrier_probe_open(path);
+    }
+    if (probe) {
+        skies_barrier_probe_end_begin();
+    }
     skies_gx_end(); /* the frame's last primitive (src/sdk/gx_draw.c) */
     tick_hidden = FALSE;
     if (skies_frame_rate_pictures() != 0) {
@@ -648,7 +733,8 @@ static void end_tick_frame(void) {
                       (!skies_fast() || skies_paced() || skies_frame_rate_fixed());
         tick_frame = frames_presented + 1;
     }
-    if (skies_fast()) {
+    defer = defer_frame();
+    if (skies_fast() && !defer) {
         settle_pipelines();
     }
     skies_capture_frame(frames_presented + 1);
@@ -658,13 +744,31 @@ static void end_tick_frame(void) {
     skies_shader_notice_draw();
     skies_fast_forward_draw();
     skies_spell_skip_draw();
+    frame_deferred = defer;
     if (tick_hidden) {
-        aurora_end_frame_hidden();
+        Uint64 start = SDL_GetTicksNS();
+        aurora_end_frame_hidden(); /* pairs the tick's draws with the tick before's */
+        skies_frame_rate_hidden_frame(SDL_GetTicksNS() - start);
+        skies_barrier_frame_end(0);
+    } else if (defer) {
+        /* Shown, if due, once aurora has read it (at the next frame's end). */
+        aurora_end_frame_deferred(present_due());
+        read_frame = frames_presented + 1;
+        /* What the frame handed aurora is guarded until aurora has read it. Then the next
+         * frame's commands are held from its start; holding hands aurora again what is bound
+         * now, so the next frame's guard covers what its draws read without binding it. */
+        skies_barrier_frame_end(1);
+        skies_gx_hold_frame();
     } else if (!present_due()) {
         aurora_end_frame_present(false); /* fast-forward: drawn, not shown */
+        skies_barrier_frame_end(0);
     } else {
         aurora_end_frame();
         latency_shown(0.0f);
+        skies_barrier_frame_end(0);
+    }
+    if (probe) {
+        skies_barrier_probe_end_done(frames_presented + 1);
     }
     tick_replays = tick_hidden;
     frame_open = FALSE;
@@ -913,6 +1017,9 @@ void fn_8023E460(void) {
                       (double)SDL_GetTicksNS() / 1e9);
         }
         skies_trace_rng_frame(frames_presented);
+        if (!frame_deferred) {
+            skies_trace_gx_frame(frames_presented); /* a deferred frame's is written as aurora finishes it */
+        }
         skies_coverage_frame(frames_presented);
         skies_trace_pos_frame(frames_presented);
         skies_trace_action_frame(frames_presented);

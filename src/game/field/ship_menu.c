@@ -6,6 +6,8 @@
 #include "task.h"
 #include "pad_record.h"
 
+extern const char *skies_language_text_at(unsigned int address, const char *us);
+
 typedef unsigned char u8;
 
 typedef signed short s16;
@@ -208,6 +210,8 @@ static SpriteGroup *const s_buttons[3][2] = {
 };
 static TextOffset s_text_offsets[3] = { { 259, 133 }, { 259, 204 }, { 259, 275 } };
 static const char *s_texts[3] = { "Map", "To Bridge", "Save" };
+/* skies: language. Where the US executable holds them. */
+static const u32 s_text_addresses[3] = { 0x80349528, 0x802B15B0, 0x8034952C };
 
 static inline void draw_list(SpriteGroup *list, u32 state_flags, f32 depth, const Pair *delta, f32 rgb, f32 alpha)
 {
@@ -256,7 +260,8 @@ void worldmap_ship_menu_draw(State *state)
     for (i = 0; i < 3; i++) {
         if (state->enabled_0C[i]) {
             text_queue_at_position((s16)((s32)state->position_14[i].x + s_text_offsets[i].x),
-                        (s16)((s32)state->position_14[i].y + s_text_offsets[i].y), s_texts[i]);
+                        (s16)((s32)state->position_14[i].y + s_text_offsets[i].y),
+                        skies_language_text_at(s_text_addresses[i], s_texts[i])); /* skies: language */
         }
     }
     text_style_set_colour(saved.color);

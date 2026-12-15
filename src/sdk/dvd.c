@@ -70,6 +70,7 @@ typedef struct FileSlot {
     SDL_AtomicInt posted;     /* aurora's worker has queued its completion */
     u32 trace_offset;         /* --trace-dvd: the read in flight */
     u32 trace_length;
+    void *read_address;       /* where the read in flight writes, for texture identity */
 } FileSlot;
 
 static FileSlot slots[MAX_FILES];
@@ -376,6 +377,8 @@ static void deliver_read(void *context) {
     reads_in_flight--;
     slot->booked = FALSE;
     skies_trace_dvd("done", slot->trace_offset, slot->trace_length);
+    skies_barrier_write_done(slot->read_address);
+    skies_gx_memory_written(slot->read_address, slot->trace_length);
     if (slot->game == NULL) {
         return; /* closed before the read finished */
     }
@@ -529,11 +532,15 @@ BOOL fn_8023AB88(void *game, void *address, s32 length, s32 offset, GameCallback
     slot->due = book_read(slot->disc_start + (u32)offset, (u32)length);
     slot->trace_offset = slot->disc_start + (u32)offset;
     slot->trace_length = (u32)length;
+    slot->read_address = address;
+    skies_barrier_before_write(address, (u32)length); /* the host's read does not fault: it fails */
+    skies_gx_memory_written(address, (u32)length);
     skies_trace_dvd("req", slot->trace_offset, slot->trace_length);
     reads_in_flight++;
     slot->booked = TRUE;
     SDL_SetAtomicInt(&slot->posted, 0);
     if (!DVDReadAsyncPrio(&slot->info, address, length, offset, read_done, priority)) {
+        skies_barrier_write_done(address);
         reads_in_flight--;
         slot->booked = FALSE;
         set_state(slot, DVD_STATE_FATAL_ERROR);

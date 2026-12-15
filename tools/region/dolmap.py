@@ -546,10 +546,13 @@ class Aligner:
             if section not in INITIALIZED:
                 continue
             for i, s in enumerate(items):
-                if s.other is not None or s.size < 8:
+                if s.other is not None:
                     continue
                 a = self.us.bytes_at(s.address, s.size)
                 if a is None or not any(a):
+                    continue
+                if s.size < 8:
+                    new += self.place_short_string(s, a, items, i, blobs)
                     continue
                 # The longest run without pointer-like words, as the search key.
                 key_start, key = longest_plain_run(a, s.address, self.is_us_pointer)
@@ -578,6 +581,32 @@ class Aligner:
                     s.other, s.how = choice, "found by content"
                     new += 1
         return new
+
+    def place_short_string(self, s: Symbol, a: bytes, items: list[Symbol], i: int, blobs) -> int:
+        """A string too short for the content search ("%2d", a .sdata2 format the party panel
+        reads), placed at any copy of the same bytes and NUL: a copy of a string is the
+        string, so the nearest one between its placed neighbours, else the first. Without
+        this the European map left lbl_8034AD10 and lbl_8034AD1C empty and the field menu's
+        level, HP and MP numbers blank (2026-12-15). A few floats whose bytes read as text
+        are placed the same way; their bytes are the US ones either way."""
+        text = a.rstrip(b"\0")
+        if not text or not all(0x20 <= c < 0x7F for c in text) or len(text) == len(a):
+            return 0
+        key = text + b"\0"
+        hits = []
+        for base, blob in blobs:
+            k = blob.find(key)
+            while k >= 0:
+                if (base + k) & 3 == s.address & 3 and (k == 0 or blob[k - 1] == 0):
+                    hits.append(base + k)
+                k = blob.find(key, k + 1)
+        if not hits:
+            return 0
+        low = next((items[n].other for n in range(i - 1, -1, -1) if items[n].other is not None), 0)
+        high = next((items[n].other for n in range(i + 1, len(items)) if items[n].other is not None), 1 << 32)
+        inside = [h for h in hits if low <= h < high]
+        s.other, s.how = (inside or hits)[0], "found by content (a short string)"
+        return 1
 
     def other_address_of(self, address: int) -> int | None:
         """Where the other DOL holds the thing a US address points at: a placed data
@@ -1020,8 +1049,9 @@ def synthesize(the_map: dict, other: Dol, sot: list[tuple[str, list[bytes]]] | N
         put(us, bytes(data))
     if sot is not None:
         tables = {name: strings for name, strings in sot}
-        for us, table, index in the_map["strings"]:
-            put(us, tables[table][index] + b"\0")
+        for us, table, index, *newlines in the_map["strings"]:
+            text = tables[table][index]
+            put(us, (text.replace(b"\\n", b"\n") if newlines else text) + b"\0")
     for us, value in the_map["pointers"]:
         put(us, struct.pack(">I", value))
     return out
@@ -1070,12 +1100,25 @@ def unfilled_pointers(the_map: dict, aligner: Aligner, us: Dol, other: Dol, tran
     for address, size in the_map["us_sections"]:
         for a in range(address + ((-address) & 3), address + size - 3, 4):
             w = us.word(a)
-            if w in targets and aligner.is_us_pointer(w) and not covered(a):
-                found.append([a, w])
+            if not aligner.is_us_pointer(w) or covered(a):
+                continue
+            if w not in targets:
+                # A pointer in an object nothing placed, to data that is placed: the other
+                # code addresses the data itself (the save list's icons, lbl_802EBE08).
+                holder, target = aligner.data_symbol(a), aligner.data_symbol(w)
+                if holder is None or holder.other is not None or holder.how or target is None or \
+                        target.other is None or target.address != w:
+                    continue
+            found.append([a, w])
     return found
 
 
 CONVERSION = re.compile(rb"%[-+ #0-9.]*[a-zA-Z]")
+
+
+def escaped(text: bytes) -> bytes | None:
+    """A string with newlines as the string table writes it; None when it has none."""
+    return text.replace(b"\n", b"\\n") if b"\n" in text else None
 
 
 def similar_string(piece: bytes, sot, room: int) -> tuple[str, int] | None:
@@ -1205,6 +1248,170 @@ def object_pieces(the_map: dict, aligner: Aligner, us: Dol, other: Dol) -> list[
     return runs
 
 
+# Text the other executable words its own way and loads from code too changed for the
+# alignment to pair: US symbol -> where the other DOL keeps it, read in its code.
+REWORDED = {
+    "GEAP8P": {
+        # The crew list's empty roles: 0x80187648 loads "??????" in the two places
+        # item_panel_draw_crew_roles (US 0x80186BE4) loads its three wide question marks.
+        "lbl_803467B0": 0x80349E98,
+    },
+}
+DISC_ERROR_MESSAGES = "lbl_802F60E8"   # disc_error_messages (config/names.json)
+DISC_ERROR_LINE = 0x44                 # s16 x, s16 y, char text[0x40]
+
+
+def plain_text(b: bytes) -> bool:
+    """Printable ASCII, newlines or Shift-JIS pairs: a string's bytes without its NUL."""
+    return len(b) >= 2 and re.fullmatch(rb"(?:[\x20-\x7e\n]|[\x81-\x98][\x40-\xfc])+", b) is not None
+
+
+def object_strings(blob: bytes) -> list[tuple[int, bytes]]:
+    """(offset, bytes) of each NUL-separated string of an object."""
+    out, pos = [], 0
+    for piece in blob.split(b"\0"):
+        if piece:
+            out.append((pos, piece))
+        pos += len(piece) + 1
+    return out
+
+
+def without_pointers(blob: bytes, address: int, is_pointer) -> bytes:
+    """The object with its pointer words zeroed, so that its strings can be read."""
+    out = bytearray(blob)
+    for k in range((-address) & 3, len(blob) - 3, 4):
+        if is_pointer(struct.unpack_from(">I", blob, k)[0]):
+            out[k:k + 4] = bytes(4)
+    return bytes(out)
+
+
+def spell(text: bytes, blobs, most: int) -> list[tuple[int, int, int]] | None:
+    """`text` from at most `most` pieces of the other DOL's data, the longest first match
+    each time: (offset in text, address, length) each."""
+    pieces, k = [], 0
+    while k < len(text):
+        best = None
+        for base, blob in blobs:
+            n = best[1] + 1 if best else 1
+            while k + n <= len(text):
+                at = blob.find(text[k:k + n])
+                if at < 0:
+                    break
+                best = (base + at, n)
+                n += 1
+        if best is None or len(pieces) == most:
+            return None
+        pieces.append((k, best[0], best[1]))
+        k += best[1]
+    return pieces
+
+
+def leftover_runs(the_map: dict, aligner: Aligner, us: Dol, other: Dol, sot, region: str) -> list[list[int]]:
+    """Runs for the text and constants of US objects that nothing above placed.
+
+    The European compiler pooled many strings in other objects than the US one, so an
+    object of several strings (the ship weapons' messages, the title's paths, the save
+    list's lines) has no counterpart to place, though the other DOL holds every string in
+    it. Only what still reads wrong is filled, and never a string the other disc words its
+    own way in a placed object:
+    - a text object the other DOL's code loads with the same instruction (`weak`), or that
+      REWORDED names, takes that wording when it fits: the Wanted List's "? ? ? ?";
+    - a string takes any whole copy of itself in the other DOL;
+    - a string the other DOL only has in parts ("/title/ts900000" and ".mld", put together
+      by its code) is spelled from at most three pieces, in an object nothing placed, or
+      where the placed string lost a printf conversion ("Slot %c" became "Slot A", since
+      the European code has a whole message for each slot);
+    - a .sdata2 constant nothing placed takes the same constant from the other .sdata2."""
+    out = synthesize(the_map, other, sot)
+    starts = sorted(out)
+    blobs = [(sec.address, other.data[sec.offset:sec.offset + sec.size]) for sec in other.initialized()]
+    # Constants come from the section the placed .sdata2 constants are in, not from chance bytes.
+    homes = [s.other for s in aligner.data if s.section == ".sdata2" and s.other is not None]
+    sdata2 = [(base, blob) for base, blob in blobs if homes and base <= homes[0] < base + len(blob)]
+    records = {r["symbol"].address for r in getattr(aligner, "records", [])}
+    filled = {at for at, *_ in the_map["strings"]}
+    runs: list[list[int]] = []
+    for s in aligner.data:
+        if s.section not in INITIALIZED or s.address in records:
+            continue
+        i = bisect.bisect_right(starts, s.address) - 1
+        if i < 0:
+            continue
+        base = starts[i]
+        want = us.bytes_at(s.address, s.size)
+        have = bytes(out[base][s.address - base:s.address - base + s.size])
+        if want is None or have == want:
+            continue
+        if s.section == ".sdata2" and s.size in (4, 8) and not any(have):
+            for at, blob in sdata2:
+                k = blob.find(want[:4])
+                while k >= 0 and (at + k) & 3:
+                    k = blob.find(want[:4], k + 1)
+                if k >= 0 and not any(want[4:]):
+                    runs.append([s.address, at + k, 4])
+            continue
+        reworded = REWORDED.get(region, {}).get(s.name, getattr(aligner, "weak", {}).get(s.address))
+        strings = object_strings(without_pointers(want, s.address, aligner.is_us_pointer))
+        if reworded is not None and not any(have) and len(strings) == 1 and plain_text(strings[0][1]):
+            text = (other.bytes_at(reworded, s.size) or b"").split(b"\0", 1)[0]
+            if plain_text(text) and len(text) < s.size:
+                runs.append([s.address, reworded, len(text) + 1])
+                continue
+        for pos, piece in strings:
+            if not plain_text(piece) or not piece.isascii() or have[pos:pos + len(piece) + 1].rstrip(b"\0") == piece or \
+                    s.address + pos in filled:
+                continue
+            got = have[pos:].split(b"\0", 1)[0]
+            whole = next((a + k for a, k in ((a, b.find(piece + b"\0")) for a, b in blobs) if k >= 0), None)
+            lost = CONVERSION.findall(piece) != CONVERSION.findall(got)
+            if whole is not None and (not got or lost):
+                runs.append([s.address + pos, whole, len(piece)])
+            elif s.other is None and not got or s.other is not None and lost and len(piece) >= 12:
+                for k, at, n in spell(piece, blobs, 3) or []:
+                    runs.append([s.address + pos + k, at, n])
+            else:
+                continue
+            # The NUL, where a placed neighbour's bytes are in its place.
+            end = pos + len(piece)
+            if end < s.size and have[end] and [r for r in runs if r[0] == s.address + pos]:
+                nul = next(a + b.find(b"\0") for a, b in blobs if b.find(b"\0") >= 0)
+                runs.append([s.address + end, nul, 1])
+    return runs
+
+
+def disc_error_runs(aligner: Aligner, us: Dol, other: Dol) -> list[list[int]]:
+    """The disc-error screen's text. The US table holds three lines a message, each with its
+    place; the European executable holds one string a message with newlines (0x801D2B8C, its
+    table at 0x802F4E20 has the five messages of each language) and draws it at (0x44, 0xCC).
+    The English ones follow each other in the US table's order, from the one that starts as
+    the US one does. Each line goes to the US line's text; the places, which no European data
+    holds, are disc_error.c's to give."""
+    s = next((s for s in aligner.data if s.name == DISC_ERROR_MESSAGES), None)
+    if s is None or s.other is not None:
+        return []
+    first = us.bytes_at(s.address + 4, DISC_ERROR_LINE - 4).split(b"\0", 1)[0].rstrip()
+    for section in other.initialized():
+        blob = other.bytes_at(section.address, section.size) or b""
+        at = blob.find(first + b"\n")
+        if at < 0:
+            continue
+        runs = []
+        for message in range(s.size // (3 * DISC_ERROR_LINE)):
+            while blob[at] == 0:
+                at += 1
+            text = blob[at:blob.index(b"\0", at)]
+            lines = text.split(b"\n")
+            if len(lines) != 3 or max(map(len, lines)) >= DISC_ERROR_LINE - 4:
+                return []
+            place = at
+            for n, line in enumerate(lines):
+                runs.append([s.address + (3 * message + n) * DISC_ERROR_LINE + 4, section.address + place, len(line)])
+                place += len(line) + 1
+            at += len(text) + 1
+        return runs
+    return []
+
+
 def refine(the_map: dict, aligner: Aligner, us: Dol, other: Dol, sot) -> None:
     """Work out `keep`, `pointers` and `strings` against the US bytes."""
     translate = Translator([(o, u, n) for u, o, n in the_map["segments"]])
@@ -1287,6 +1494,12 @@ def refine(the_map: dict, aligner: Aligner, us: Dol, other: Dol, sot) -> None:
                 if piece and have[k0 + pos:k0 + end] != piece and piece in lookup and s.address + pos not in covered:
                     name, index = lookup[piece]
                     strings.append([s.address + pos, name, index])
+                elif piece and have[k0 + pos:k0 + end] != piece and escaped(piece) in lookup and \
+                        s.address + pos not in covered:
+                    # The table writes a newline as a backslash and an n, as scripts do; the
+                    # US code reads this string itself, so it gets the newline (1 at the end).
+                    name, index = lookup[escaped(piece)]
+                    strings.append([s.address + pos, name, index, 1])
                 elif piece and have[k0 + pos:k0 + end] != piece and s.address + pos not in covered:
                     # The other DOL's wording of a format the US keeps whole: the closest
                     # string-table string with the same conversions that fits before the
@@ -1302,6 +1515,8 @@ def refine(the_map: dict, aligner: Aligner, us: Dol, other: Dol, sot) -> None:
                 pos = end + 1
     the_map["strings"] = sorted(strings)
     the_map["eu_wording"] = sorted(wording)
+    the_map["runs"] = sorted(the_map["runs"] + disc_error_runs(aligner, us, other))
+    the_map["runs"] = sorted(the_map["runs"] + leftover_runs(the_map, aligner, us, other, sot, the_map["id"]))
 
 
 def audit(the_map: dict, aligner: Aligner, us: Dol, other: Dol) -> dict:
@@ -1483,7 +1698,7 @@ def parse_map(text: str) -> dict:
             return [unhex(x) for x in v]
         return v
     raw = json.loads(text)
-    return {k: (unhex(v) if k not in ("id", "dol_sha1", "us_dol_sha1", "result_sha1", "sot", "kind", "_comment") else v)
+    return {k: (unhex(v) if k not in ("id", "dol_sha1", "us_dol_sha1", "result_sha1", "sot", "kind", "_comment", "results") else v)
             for k, v in raw.items()}
 
 
@@ -1535,7 +1750,7 @@ def emit_c(maps: list[dict]) -> str:
     entries = []
     for n, m in enumerate(maps):
         p = f"map{n}"
-        tables = sorted({t for _, t, _ in m["strings"]})
+        tables = sorted({row[1] for row in m["strings"]})
         table_index = {t: i for i, t in enumerate(tables)}
         segments = sorted((o, u, length) for u, o, length in m["segments"])
         out.append(f"static const uint32_t {p}_sections[][2] = {{")
@@ -1555,7 +1770,8 @@ def emit_c(maps: list[dict]) -> str:
         out += [f"    {c_string(t)}," for t in tables] or ["    0,"]
         out.append("};")
         out.append(f"static const SkiesRegionString {p}_strings[] = {{")
-        out += [f"    {{0x{a:08X}u, {table_index[t]}, {i}}}," for a, t, i in m["strings"]] or ["    {0, 0, 0},"]
+        out += [f"    {{0x{a:08X}u, {table_index[t]}, {i}, {newlines[0] if newlines else 0}}},"
+                for a, t, i, *newlines in m["strings"]] or ["    {0, 0, 0, 0},"]
         out.append("};")
         out.append(f"static const uint32_t {p}_pointers[][2] = {{")
         out += [f"    {{0x{a:08X}u, 0x{b:08X}u}}," for a, b in m["pointers"]] or ["    {0, 0},"]
@@ -1576,10 +1792,12 @@ def emit_c(maps: list[dict]) -> str:
 
 
 def cmd_emit_c(args) -> int:
+    import langmap  # the European languages' strings (*-strings.json, decision 0049)
     import textmap  # the text maps (config/regions/*-text.json, decision 0048)
     maps = [parse_map(Path(p).read_text(encoding="utf-8")) for p in sorted(args.maps)]
-    text = emit_c([m for m in maps if m.get("kind") != "text"]) + "\n" + \
-        textmap.emit_c([m for m in maps if m.get("kind") == "text"])
+    text = "\n".join([emit_c([m for m in maps if "kind" not in m]),
+                      textmap.emit_c([m for m in maps if m.get("kind") == "text"]),
+                      langmap.emit_c([m for m in maps if m.get("kind") == "strings"])])
     out = Path(args.output)
     if not out.exists() or out.read_text(encoding="utf-8") != text:
         out.parent.mkdir(parents=True, exist_ok=True)

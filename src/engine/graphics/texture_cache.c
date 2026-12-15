@@ -132,6 +132,7 @@ s32 texture_cache_release_archive(ArchiveHeader *list, s32 force);
 s32 texture_cache_release_list(TextureList *table, s32 force);
 s32 texture_cache_register_list(TextureList *table);
 s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive);
+extern void skies_language_word_pictures(void *archive);
 s32 texture_cache_register_gvr(TextureName *arg0, s32 arg1, ImageChunk *arg2);
 s32 texture_cache_next_serial(void);
 void *texture_cache_find_record(u32 id);
@@ -680,6 +681,7 @@ s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive)
     /* Every model loader starts at entry 0 on a freshly loaded file. */
     if (index == 0) {
         skies_texture_archive_to_host(archive, archive_length(archive));
+        skies_language_word_pictures(archive); /* skies: language: the pictures with words (docs/language.md) */
     }
 
     header = (s32 *)((u8 *)archive + archive->offset_10);

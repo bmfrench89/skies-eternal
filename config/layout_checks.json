@@ -5,6 +5,8 @@
     "lbl_802B0EDC": "A zero vector (decompiled source, ninja_tree_find_nth) that render_matrix_transform_point transforms; zero reads the same in either byte order."
   },
   "views": {
+    "ship_command_pool_tail": "ship_side_classify_card reads map_1EA_00 as s8 and sends every index from 0x11, its length, to the default kind first.",
+    "lbl_80338688": "fn_80278904 links the 128 list nodes that start the symbol and stops there; the words after them are the rest of the pool.",
     "screen_transition_wave": "screen_transition_reset only clears the strip: a memset of the whole record, then zero stores at +0 and +4.",
     "z_compare_before_texture_no_alpha": "A GX value that the u32 and int views read and mask with 0xFF; material_set_pointer's void * view only stores it. The low half agrees on little-endian hosts.",
     "free_look_delta_mode": "An s32 sentinel that camera_free_look_step compares with -1; camera_free_look_publish stores it through void *. The low half agrees on little-endian hosts.",

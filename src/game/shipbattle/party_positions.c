@@ -387,9 +387,9 @@ extern void ship_cells_find_change_boundaries(void *self);
 extern void ship_camera_blocks_free(void);
 extern void ship_camera_blocks_allocate(void);
 extern void ship_route_reset_frame_state(void);
-extern void ship_camera_table_entry_configure(void* state, int value);
-extern void ship_camera_state_register(void* state, int value);
-extern void ship_camera_slot_dispatch_checked(void* state, int value);
+extern void ship_camera_table_entry_configure(void* state, void *block);
+extern void ship_camera_state_register(void* state, void *block);
+extern void ship_camera_slot_dispatch_checked(void* state, void *block);
 extern void ship_effect_slot_start_deferred(void *object);
 extern void ship_effect_slot_enable(void *object, s32 first, s32 second, s32 third, s32 fourth);
 extern void ship_model_loader_release_path(void);
@@ -456,9 +456,9 @@ void ship_association_reapply(s32 index);
 void ship_script_store_association(ShipScriptStoreAssociationInput *input);
 void ship_association_array_free(void);
 void ship_association_array_allocate(void);
-void ship_script_configure_camera_table(int value);
-void ship_script_register_auto_camera(int value);
-void ship_script_configure_basic_camera(int value);
+void ship_script_configure_camera_table(void *block);
+void ship_script_register_auto_camera(void *block);
+void ship_script_configure_basic_camera(void *block);
 void ship_script_float_command_dispatch(u8 *cursor);
 void ship_script_float_command_empty(void);
 void ship_record20_clear(void *dest);
@@ -1559,52 +1559,64 @@ void ship_association_array_allocate(void) {
 /* --- 0x80155944: script consumer: fill an entry of the camera table --- */
 
 /* Script consumer (script_op_ship_camera_table): forwards the decoded block to ship_camera_table_entry_configure.
- * `value` is really the block pointer. */
+ * */
 /*
  * ship_script_configure_camera_table: script consumer: fill an entry of the camera table.
  *
- * Game: calls ship_camera_table_entry_configure(ship_camera_table_entries, value) with the decoded 25-integer block.
+ * Departure from the decomp: the parameter is the pointer it is; the decomp's int loses the
+ * address's upper half on a 64-bit host (the Mac's compiler happened to keep it).
+ * Port rule: preserve retail ABI and data assumptions; decision 0008.
+ *
+ * Game: calls ship_camera_table_entry_configure(ship_camera_table_entries, block) with the decoded 25-integer block.
  * In: the block.
  * Out: none.
  * Side effects: writes the table.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_script_configure_camera_table(int value) {
-    ship_camera_table_entry_configure(ship_camera_table_entries, value);
+void ship_script_configure_camera_table(void *block) {
+    ship_camera_table_entry_configure(ship_camera_table_entries, block);
 }
 
 /* --- 0x8015596C: script consumer: register an auto-camera record --- */
 
 /* Script consumer (script_op_ship_auto_camera): registers an auto-camera record through
- * ship_camera_state_register. `value` is really the block pointer. */
+ * ship_camera_state_register. */
 /*
  * ship_script_register_auto_camera: script consumer: register an auto-camera record.
  *
- * Game: calls ship_camera_state_register(ship_auto_camera_table, value) with the decoded 14-integer block.
+ * Departure from the decomp: the parameter is the pointer it is; the decomp's int loses the
+ * address's upper half on a 64-bit host (the Mac's compiler happened to keep it).
+ * Port rule: preserve retail ABI and data assumptions; decision 0008.
+ *
+ * Game: calls ship_camera_state_register(ship_auto_camera_table, block) with the decoded 14-integer block.
  * In: the block.
  * Out: none.
  * Side effects: writes the camera state.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void ship_script_register_auto_camera(int value) {
-    ship_camera_state_register(ship_auto_camera_table, value);
+void ship_script_register_auto_camera(void *block) {
+    ship_camera_state_register(ship_auto_camera_table, block);
 }
 
 /* --- 0x80155994: script consumer: configure a basic-camera slot --- */
 
 /* Script consumer (script_op_ship_basic_camera): configures a basic-camera slot through
- * ship_camera_slot_dispatch_checked. `value` is really the block pointer. */
+ * ship_camera_slot_dispatch_checked. */
 /*
  * ship_script_configure_basic_camera: script consumer: configure a basic-camera slot.
  *
- * Game: calls ship_camera_slot_dispatch_checked(ship_camera_slots, value).
+ * Departure from the decomp: the parameter is the pointer it is; the decomp's int loses the
+ * address's upper half on a 64-bit host (the Mac's compiler happened to keep it).
+ * Port rule: preserve retail ABI and data assumptions; decision 0008.
+ *
+ * Game: calls ship_camera_slot_dispatch_checked(ship_camera_slots, block).
  * In: the block.
  * Out: none.
  * Side effects: writes the camera slot.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void ship_script_configure_basic_camera(int value) {
-    ship_camera_slot_dispatch_checked(ship_camera_slots, value);
+void ship_script_configure_basic_camera(void *block) {
+    ship_camera_slot_dispatch_checked(ship_camera_slots, block);
 }
 
 /* --- 0x801559BC: decode a float-argument command and dispatch it --- */

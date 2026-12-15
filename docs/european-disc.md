@@ -8,7 +8,8 @@ launcher, or pass it to `--disc`, as you would the US one. English is the defaul
 picks another of the disc's languages with no second disc.
 
 Status: looking for testers. The opening plays through on the Mac against the US disc
-frame for frame, apart from the European font; the replay suite stays on the US disc.
+frame for frame, apart from the European font. Two of the replay suite's
+sessions run from it (the development notes, "Other languages and discs").
 
 ## How it works
 
@@ -61,11 +62,24 @@ and bisecting the objects that still differ finds the one that matters.
   the European disc. Lua mods, `--tables` and cheats work.
 - Replays recorded on the US disc drift on the European one from frame 371: its files sit
   elsewhere, so the drive timing finishes the opening's loads two fields sooner and the
-  clock seed differs. The replay suite stays on the US disc.
+  clock seed differs. The replay suite's sessions on this disc use their own frames.
 - The map extractor does not know the `commonnametag` object kind 46 European ship-area
   maps use, so those maps cannot be exported as Lua yet.
-- In French, German or Spanish, screens whose files the European game picks by language
-  (the save screen) stay English for now.
 - The European disc's own data files differ in places (four-language field scripts, some
   enemy and battle files). The US code reads them as the European game does where the port
   knows of a difference; report anything that looks wrong, with the screen and language.
+- Every text label the US code reads is filled from the European disc (2026-12-15; twelve
+  were empty before). Two font tables stay empty because the European font never reads them,
+  and the disc-error screen's line positions come from the code, since that executable draws
+  each message as one string. Where the European game words a text its own way the port shows
+  that wording: three of the five disc-error messages, and the Wanted List's "? ? ? ?".
+  Seen on screen: the five disc-error messages, the ship equipment list's "Cannot Change
+  Equipment", the save list's "New file" and the crew list's question marks. Placed but not
+  yet seen: the ship battle's message for a turn with no rounds, the Wanted List's question
+  marks, some save screen messages, a card slot's letter, a text position in the shop, and
+  the paths the title uses when its music stops early.
+  `tools/region/test_maps.py` fails when a label empties (`KNOWN_GAPS` has the exceptions).
+- The European release also shortens two labels in its English: the status screen says
+  "Party Sp." and "MAXSp." where the US one says "PartySpirit" and "MAXSpirit". They are
+  drawn in its own sprite sheet, not a fault of the map: Dolphin running the European disc in
+  English shows the same two labels (2026-12-14).

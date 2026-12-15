@@ -1677,8 +1677,7 @@ extern const Position lbl_802B8F20[];
 extern const f32 lbl_802B8F40[];
 extern const f32 lbl_802B8F58[];
 extern char lbl_802B8F70[];
-/* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
-extern const char *skies_language_string(const char *us);
+#include "language_text.h"
 extern char lbl_802B8F80[];
 extern char lbl_802B8F94[];
 extern const Item0 weapon_records[];
@@ -3676,12 +3675,21 @@ ShopCreateMemberStatusPanelAlphaTask *shop_create_member_status_panel_alpha(void
 
 /* The window record: task slot 1 (retail +0x28, host +0x30; task.h). */
 
+/*
+ * Game: a party member's box in the shop: the name, level, HP and MP.
+ * In: the panel task (its window record in slot 1, the shop's state in slot 0).
+ * Out: nothing. Side effects: draws text in colour 0xFF201008.
+ * Confirmed: the hideout shop in us, fr, de and es runs; French's label place read from the
+ *   European executable (0x801B1F74).
+ */
 void shop_draw_member_level_hp_mp(SkiesTask *self) {
     text_style_set_colour(0xff201008);
     text_queue_at_position((s32)(86.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(6.0f + PAYLOAD28_801B0838(self)->y_28),
                 PAYLOAD28_801B0838(self)->name_4c);
-    text_queue_at_position((s32)(224.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(6.0f + PAYLOAD28_801B0838(self)->y_28),
-                lbl_8034B944);
+    /* skies: language: the European executable (0x801B1F74) makes room for French's
+     * three-letter "Niv" (decision 0049). */
+    text_queue_at_position((s32)((skies_language_script_value() == SKIES_SCRIPT_FRENCH ? 212.0f : 224.0f) + PAYLOAD28_801B0838(self)->x_24),
+                (s32)(6.0f + PAYLOAD28_801B0838(self)->y_28), lbl_8034B944);
     text_queue_at_position((s32)(86.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
                 lbl_8034B94C);
     text_queue_at_position((s32)(224.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
@@ -5027,7 +5035,9 @@ void shop_stat_comparison_page(MenuTask *task)
     text_style_set_depth(-27.5f + p->scale_00);
     text_queue_at_position(44.0f + p->x_24, 4.0f + p->y_28,
                 item_data_row_or_blank(p->id_56));
-    text_queue_at_position(86.0f + p->x_24, 31.0f + p->y_28,
+    /* skies: language: the European executable (0x801B4178) starts the "Owned" label further
+     * left in every language, so Spanish's "En posesión" clears the count (decision 0049). */
+    text_queue_at_position((skies_language_european() ? 66.0f : 86.0f) + p->x_24, 31.0f + p->y_28,
                 lbl_802EC04C[6]);
     text_queue_number(206.0f + p->x_24, 31.0f + p->y_28,
                 ((s8 (*)(s16))inventory_owned_count)(p->id_56), 0xC002);
@@ -6706,6 +6716,18 @@ static inline void *table_attachment(int index_wide)
  */
 void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
     char data[0x20];
+    f32 label_x = 16.0f;
+    f32 bounty_x = 24.0f;
+    f32 gold_x = 8.0f;
+
+    /* skies: language: the European executable (0x801B87D4) moves the bounty right and places
+     * its label by the language (decision 0049). */
+    if (skies_language_european()) {
+        static const f32 label_places[4] = {40.0f, 52.0f, 0.0f, 16.0f}; /* by skies_language_script_value */
+        label_x = label_places[skies_language_script_value()];
+        bounty_x = 60.0f;
+        gold_x = 44.0f;
+    }
 
     task->payload28->field_56 = lbl_80347198;
 
@@ -6729,18 +6751,18 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
             data);
 
         text_queue_at_position(
-            (s32)(320.0f + (16.0f + task->payload28->field_04)),
+            (s32)(320.0f + (label_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
-            lbl_8034BA24);
+            skies_language_string(lbl_8034BA24)); /* skies: language */
 
         text_queue_number(
-            (s32)(384.0f + (24.0f + task->payload28->field_04)),
+            (s32)(384.0f + (bounty_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
             (u32)(__UINTPTR_TYPE__)table_attachment((u16)task->payload28->field_56),
             0xC005);
 
         text_queue_at_position(
-            (s32)(lbl_8034BA30 + (8.0f + task->payload28->field_04)),
+            (s32)(lbl_8034BA30 + (gold_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
             lbl_8034B86C);
         break;
@@ -6764,18 +6786,18 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
             data);
 
         text_queue_at_position(
-            (s32)(320.0f + (16.0f + task->payload28->field_04)),
+            (s32)(320.0f + (label_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
-            lbl_8034BA24);
+            skies_language_string(lbl_8034BA24)); /* skies: language */
 
         text_queue_number(
-            (s32)(384.0f + (24.0f + task->payload28->field_04)),
+            (s32)(384.0f + (bounty_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
             (u32)(__UINTPTR_TYPE__)table_attachment((u16)task->payload28->field_56),
             0xC005);
 
         text_queue_at_position(
-            (s32)(lbl_8034BA30 + (8.0f + task->payload28->field_04)),
+            (s32)(lbl_8034BA30 + (gold_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
             lbl_8034B86C);
         break;

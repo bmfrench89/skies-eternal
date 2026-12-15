@@ -517,8 +517,8 @@ extern void render_matrix_push(void);
 extern s32 render_texture_select_list(void *resource);
 extern void view_set_near_far(float, float);
 extern void material_set_draw_parameters(int, int, int, int, int, int);
-extern void *memcpy(void *destination, const void *source, __SIZE_TYPE__ size);
-extern void *memset(void *destination, int value, __SIZE_TYPE__ size);
+extern void *memcpy(void *destination, const void *source, unsigned int size);
+extern void *memset(void *destination, int value, unsigned int size);
 
 s32 effect_transition_driver(s32 selection);
 void effect_command_stream_run(void);

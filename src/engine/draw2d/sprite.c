@@ -169,8 +169,8 @@ void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth)
             f32 x = corner_x[i];
             f32 y = corner_y[i];
 
-            corner_x[i] = fmaf(cosine, x, -(sine * y));
-            corner_y[i] = fmaf(sine, x, cosine * y);
+            corner_x[i] = __builtin_fmaf(cosine, x, -(sine * y));
+            corner_y[i] = __builtin_fmaf(sine, x, cosine * y);
         }
     }
 

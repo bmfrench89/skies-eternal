@@ -32,7 +32,7 @@ extern DspVoice *lbl_80347D8C;
 extern u8 lbl_80347DC4;
 extern u8 lbl_80347DC5;
 
-extern void *memset(void *destination, int value, __SIZE_TYPE__ length);
+extern void *memset(void *destination, int value, unsigned int length);
 extern void DCFlushRange(void *address, u32 length);
 extern void DCFlushRangeNoSync(void *address, u32 length);
 extern void DCInvalidateRange(void *address, u32 length);

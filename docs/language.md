@@ -26,8 +26,9 @@ A language whose disc is not set is greyed. When the disc image itself is the Eu
 `launcher.ini` that is `eu_disc = <path>` and `language = fr` (`de`, `es`, `ja`); a saved
 language whose disc has gone plays in English.
 
-**Looking for testers.** The regression suite and the recorded sessions are English on the US
-disc, and stay so. The other languages are tested where a run reaches them; reports of text
+**Looking for testers.** Most of the regression suite and all the recorded sessions are English
+on the US disc; ten short sessions cover the other languages (the development notes, "Other
+languages and discs"). Beyond those they are tested where a run reaches them; reports of text
 that looks wrong, overflows its box or stops a scene are welcome on the Discord.
 
 ## Voices
@@ -104,12 +105,140 @@ that waits are welcome.
 - **Script heap.** The arena heap takes the European size (0x640000 for 0x600000): the
   four-language scripts are larger (`me250a.sct` unpacks to 1.4 MB against 0.84 MB).
 - **The dialogue log and lip sync** read the single-byte text and its name brackets.
+- **Pictures with words** are the language's own (below, "Pictures with words").
 
-Menus, item and battle text, the translated artwork (the battle command window, the title
-screen and the rest) and the layout changes the translators made come in later steps; until
-then they stay English. Text the US executable writes with Shift-JIS punctuation (menus)
-can show the wrong character in a European language until its strings come from the
-European string tables (step 3).
+- **Menus, items, magic, battle and memory card messages** come from the European disc's string
+  tables (below, "Menus and battle text").
+
+## Menus and battle text
+
+The European disc keeps its executable's text in `french.sot`, `german.sot` and `spanish.sot`.
+At startup the port puts the chosen language's strings over the US executable's, by the map
+`config/regions/GEAP8P-strings.json`: 2,680 strings and 1,623 pointers, as addresses and table
+indices ([decision 0049](decisions/0049-european-menu-text.md)). The log says what it did:
+
+```
+GEAP8P: the executable's strings in fr: 2680, 625 of them in an extension block of 0xD350 bytes, and 1623 pointers
+```
+
+If the map does not apply to your discs (another build of either), the log says why and the
+menus stay English. It works the same from the European disc alone.
+
+- **Signs.** The multiplication sign in the shop, the ellipsis and the "? ? ?" of what is not
+  found yet are the European executable's, which its font can draw.
+- **Layout.** The labels the European executable moves by language are moved the same way: the
+  level label (French "Niv" is three letters), the field menu's page heading, the bounty's
+  labels and the width of the game-over screen's bar.
+- **Words left in English** are the disc's own choice. The German tables keep many item, spell
+  and place names ("Sacri Crystal", "Mid Ocean").
+
+To add or fix a string: `tools/region/langmap.py generate` writes the map and a report of what
+it matched (`build/regions/GEAP8P-strings.md`, which holds disc text and is not committed).
+`langmap.py check` replays it from the discs. A string that only code reads, and that moves
+because a translation is too long, must be read through `skies_language_string` or
+`skies_language_text_at`; `tools/region/test_maps.py` names one that is not.
+
+## Pictures with words
+
+Some of the game's words are pictures: "Press Start" and the title menu, the battle command
+ring ("Attack", "Guard"), the party window's level and HP labels, the field menu's stat names,
+the save and shop screens' headings, the ship battle gauges. Each language's disc has its own
+versions of those files, and the port serves the chosen language's in place of the US ones,
+under the names the US code opens (`src/features/language/language.c`, `european_swaps` and
+`japanese_swaps`). A file the language's disc lacks stays the US one, and the log says so.
+
+The European game picks them by language itself, which says which files they are. Its
+executable asks the console's language (2 German, 3 French, 4 Spanish, anything else English)
+and adds a letter to the file's name, `f`, `g` or `s`, or picks by script byte 87 (read from
+the European executable, 2026-12-15):
+
+| US file | European file | What it holds | Picked in |
+| --- | --- | --- | --- |
+| `/title/ts900000.mld` | `ts900000<f,g,s>.mld` | "Press Start", New Game and Continue | `title_screen_setup` |
+| `/title/warning.mld` | `warning<f,g,s>.mld` | the boot warning (the US code loads it but draws nothing) | `title_state2_load_boot_models` |
+| `/battle/command.mld` | `command<f,g,s>.mld` | the command ring | `aram_cache_fill_step` |
+| `/battle/pcwindow.mld` | `pcwindow<f,g,s>.mld` | the party window | `aram_cache_fill_step` |
+| `/battle/stsicon.mld` | `stsicon<f,g,s>.mld` | battle status icons | `battle_shared_model_load` |
+| `/field/stsicon.mld` | `stsicon<f,g,s>.mld` | ship battle status icons | `ship_shared_model_load` |
+| `/field/HrsBin_sbp.mll` | `HrsBin_sbp<f,g,s>.mll` | ship battle gauges | `ship_gauge_group_load_resources` |
+| `/field/Sprite00.mld` | `Sprite00<f,g,s>.mld` | the field menu's sprites | `menu_sprite_model_load` |
+| `/field/save_hrs.mll` | `save_hrs<e,f,g,s>.mll` | the save screen | `save_menu_load_shared_resources` |
+| `/field/shop_hrse.mll` | `shop_hrs<e,f,g,s>.mll` | the shop | `shop_screen_task_step` |
+| `/field/ts000110.gvr` | `ts000110<f,s,g>.gvr` | the texture `capture_reload_texture` loads, by byte 87 | `capture_reload_texture` |
+| `/ending/sr.mll`, `srok.mll` | `sr1` to `sr3`, `srok1` to `srok3` (French, Spanish, German, by byte 87) | the ending's pictures | `ending_task_step` |
+
+Every European language also takes the European sprite layouts these pictures were drawn
+for: the battle menus' `/battle/hrsbincw.bin` and the field menu's `/field/HrsBin_Status.mll`
+(with the US layout, French "Volonté" showed as "Vo"). Two maps' European scripts pick a
+model by language themselves, so their models come from the European disc too: the game-over
+screen's (`a090a0.mld` to `a090a3.mld`) and the title's attract scene (`a297ae.mld`,
+`a297af.mld`, `a297ag.mld`, `a297as.mld`). Without them the game-over screen crashed in every
+European language over the US disc (four French runs of four, 2026-12-15); it now reads
+"FIN DE JEU" and "SPIEL VORBEI".
+
+From the European disc alone the same files are served from that disc under the US names.
+English from it is served the European English `save_hrse.mll` as `save_hrs.mll`, the name
+the US code opens (the disc keeps the US file under that name, but the European game never
+draws it). The field menu from the European disc alone crashed before this, in every
+language: the European executable keeps `/field/Sprite00` without its letter and `.mld`, so
+the region map had nothing to put in the US path, and `menu_sprite_model_load` now falls back
+to the US name when the path is empty.
+
+Japanese takes the Japanese disc's versions of the same files at the same names, with the
+layouts that go with them (`hrsbincw.bin`, `hrsbinpcwin.bin`, `HrsBin_Status.mll`) and the
+battle cursor (`btlcursor.mld`). The Japanese shop already comes from the text map, which
+gives the US code the Japanese name `shop_hrs.mll` (the US disc's copy of it is the Japanese
+one, unused by the US game).
+
+The ending's last page is the one place the pictures' shape differs: the Japanese file cuts its
+first and third verses into three 128x128 images each, where the others have two of 256x256. The
+Japanese executable has its own drawing for them, which `ending_draw_japanese_verse` repeats
+(`src/game/menus/ending.c`); with the US drawing the verses came out cut off and twice the size.
+The credits' names are in `/ending/staff.mld`, which stays the US disc's in every language: each
+release credits its own staff, and the Japanese one lists the Japanese voice actors, where the port
+plays the English voices unless `--voices ja` asks for the others.
+
+"Time", on the field menu's first page, and the Japanese results' "ＮＥＸＴ" are those games' own:
+the European and Japanese releases show them so (Dolphin, 2026-12-14).
+
+### Pictures inside a model
+
+Some pictures with words sit among the other textures of a map or a battle model, where the whole
+file cannot be lent: a Japanese battle model's other textures are smaller than the US ones, and a
+map has the scene around it. The port takes the picture alone. As a model file's textures are
+registered, `skies_language_word_pictures` (`src/features/language/word_pictures.c`) reads the
+picture from the language's disc and puts it over the US one in the loaded file. English from the US
+disc keeps the US pictures. A mod's own version of such a picture is replaced too in those languages.
+
+- **Name tags.** The name beside an enemy's or a party member's health in battle is a 64x64 texture
+  named `ts10CNNN` in `/bchara/m<a,b,g>NNN.mld` (C is 1 for `ma`, 2 for `mb`, 3 for `mg`; some are
+  named `tse0CNNN`), with the portrait above and the name below. The status window cuts the name out
+  of it, with the same code in the US, European and Japanese executables
+  (`status_window_draw_layout` 0x8021C62C). Of the 177 tags on the US disc, the Japanese disc has a
+  Japanese one for all but one unused leftover, and the European disc has 36 of its own: the first
+  enemies are "Soldier" on the US disc, "Ferratus" on the European one in all four languages, and
+  "軍艦兵" on the Japanese one.
+- **Ships' names in a ship battle.** `ts104NNN` (the party's) and `ts105NNN` (the enemy's) in the
+  battle maps `/field/a5NNa.mld`: "Barbenoire", "Barbanegra", "ブラックベアード". The Raja's
+  (`ts105030`, battle 537) is stored in another texture format than the rest, so a first comparison of the discs
+  passed over it. All 37 that show in a battle were seen in Japanese (2026-12-15).
+- **The world map's region names.** `ts004011` and `ts004012` in `/field/sekai2NN.mld`: "Océan
+  Central", "オーシャン". The place names drawn on the chart itself are English on all three discs.
+- **Captions, in Japanese only.** `ob1001` to `ob1022`: the admirals, the Empress and Enrique as they
+  are introduced, the ships' name plates, and the title demonstration's opening text; and the sonar's
+  "rest" (残り). All were seen in runs, and the sonar's beside Dolphin's (2026-12-15). The European disc
+  keeps the US ones.
+- **The ending's last card.** `ts009012` in `/ending/staff.mld`: "Fin" and "Ende". The Japanese one
+  says "End", so the US "the End" stays.
+
+The European disc holds its own as four textures, `xxx_0tsNNNNNN` to `xxx_3tsNNNNNN` (English, French,
+Spanish, German, as byte 87 counts them). Its models name the first, and the European executable puts
+the chosen language's picture over that one as it registers the file (0x8022AD00 and 0x80229AD4); the
+port does the same when it runs from the European disc alone, where these stayed English before. Most
+of the German ones are the English pictures on the disc itself.
+
+The table in `word_pictures.c` came from comparing every texture of the three discs' files
+(2026-12-14). What else differs is not words: scenery, effects and the title's clouds.
 
 ## Japanese
 
@@ -131,6 +260,8 @@ What changes:
   text heap and font buffer take the Japanese executable's sizes.
 - **Dialogue.** Each field script keeps its US logic and takes the Japanese script's text,
   message by message, as it loads. `--check-language-scripts <file>` reports every script.
+- **Dialogue log.** The log reads the Japanese text and speakers' names, and draws them in a
+  Japanese typeface of its own ([dialogue-log.md](dialogue-log.md), "Japanese").
 - **Message window.** It uses the Japanese layout: text from x 0x44, a character every 2
   frames (English types one a frame), and a narrower choice bar.
 - **Menus, items, magic, battle messages and descriptions.** These come from the Japanese
@@ -142,15 +273,14 @@ What stays English (known gaps):
 
 | Where | What |
 | --- | --- |
-| Battle | The command ring's labels and the banner above it ("Attack", "Focus", "Critical Hit"): pictures. |
-| Battle | Enemy name tags ("Soldier"): pictures in each enemy's model. The Japanese game writes them as text from the enemy record, in code the US build does not have. |
-| Battle results | "Total Exp." |
-| Battle | "Stand-by", "Do nothing", "Blast Charge" |
-| Menus | The title art of each menu, and other pictures with words. |
-| Items | "Moonberries" (the moonberry count), three ship-item descriptions, one figurine description |
-| Shops, map | "Bazra's Weapons", "Maw of Tartas", "Dancing Lights", the Dumpling Rock sign |
-| Discoveries | Four descriptions the Japanese executable lays out differently |
-| Memory card | "Slot A", "Slot B", and a few error messages (corrupt file, formatting failed, continue without saving) |
+| Save screen | "Slot A", "Slot B"; "The file is corrupt and must be deleted." (the Japanese game has neither) |
+| Memory card | Three lines about a card without room for a new save (the Japanese title screen has one message where the US one has five) |
+| Field | Three signs the US release added: the Dumpling Rock, the Penguin and the Grieving Prince Statue |
+
+Until 2026-12-14 the battle banners ("Attack", "Critical Hit"), the results' "Total Exp.", four
+discovery descriptions and a few names stayed English as well. The map now places them by hand
+where only code reads them (`PLACED` in `tools/region/textmap.py`), and otherwise by the
+Japanese word that stands for the pointer to them.
 
 Lines in Japanese are laid out by the US menus. A long name can fill its box.
 

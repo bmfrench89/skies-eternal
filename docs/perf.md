@@ -1,0 +1,252 @@
+# CPU performance: the toolkit and what changed
+
+The port runs three busy threads of about equal cost: the game thread, aurora's FIFO
+processor (the decoder: it turns the GX command stream into draws) and aurora's render
+worker (it encodes the draws for the GPU through Dawn). The CPU plan of 2026-12-14 named
+fourteen changes; this page holds how they are measured and proved, and what each one
+did. Measured figures are in the commit messages and the table below; profile shares
+are only where a change was looked for.
+
+## Measuring
+
+`tools/perf/bench.py` (macOS) replays the suite's opening session flat out
+(`--fast --mute`, 35,000 fields) through `tools/run/run.py` and samples each thread's
+CPU time twice a second with `tools/perf/thr.c`, a small helper that reads
+`proc_pidinfo` thread times. Threads are told apart by name: `Main thread` is the game,
+`Aurora FIFO processor` the decoder, `Aurora render worker` the render worker.
+
+```
+tools/perf/bench.py run [--build PRESET|BINARY] [--label LABEL] [--runs 3] [--frames 35000]
+                        [--extra-args="ARGS"] [--env NAME=VALUE ...]
+tools/perf/bench.py compare LABEL_A LABEL_B
+```
+
+`run` writes `build/perf/<label>/result.json`: each run's CPU seconds per thread and wall
+time, and the medians per 1,000 fields. `compare` prints the two side by side with the
+change per thread. Run it with the Mac otherwise quiet (no other replay runs; the load
+average is in the result) and with three runs; differences under about 2% are noise.
+
+### On the Steam Deck
+
+`tools/perf/deck_bench.py` runs the same session on the Deck itself, with the builds
+alternating, and reports the same threads per 1,000 frames together with the wall time.
+
+1. Copy one source tree per build to the Deck, submodules included, without `.git` and
+   `build`: `rsync -a --exclude .git --exclude /build TREE/ deck@steamdeck.local:skies-overlap/NAME/`.
+   Copy `tools/perf/deck_bench.py` beside them.
+2. Build each in an Ubuntu 22.04 distrobox (`skies-build` on Endymion's Deck), about six
+   minutes a tree: `cmake --preset linux-x64-steamdeck`, then `cmake --build --preset
+   linux-x64-steamdeck`.
+3. Set the power limit in Steam's quick menu (10 W for the numbers below), stay in Game
+   Mode with no game running, and start the series so that it outlives the ssh session:
+
+```
+systemd-run --user --collect --working-directory=$HOME/skies-overlap \
+    -p StandardOutput=file:$HOME/skies-overlap/bench.log \
+    python3 deck_bench.py run . full main overlap main+merge overlap+merge
+python3 deck_bench.py table . full
+```
+
+`+merge` adds `--merge-draws`, `+serial` sets `SKIES_DECODE_OVERLAP=0`, and `+probe` writes
+`SKIES_OVERLAP_PROBE`'s file into the run's folder, for `tools/perf/overlap_probe.py`. A
+run takes about three minutes. The disc and font are the installed game's, only read; the
+runs have their own settings and cards. Every run also keeps its `--trace-rng` file, which
+must be the same for all of them.
+
+## Proving
+
+Two per-frame hashes, written by `--trace-gx FILE` (src/devtools/trace.c, aurora's
+`aurora_gx_trace_begin`/`aurora_gx_trace_take`), one line per frame:
+`frame stream draws`.
+
+- **stream**: every byte the game hands aurora's FIFO, with host pointers replaced by the
+  guest address they point to (a pointer outside game memory hashes as "unmapped"), and
+  aurora's object ids and data versions left out. A change to how the game side writes
+  the stream (items 1, 5, 12) must leave it identical.
+- **draws**: the draw list aurora hands the render worker: each pass's attachments and
+  load operations, viewports and scissors, and for each draw its pipeline, its textures by
+  content (a hash of the texture's source bytes and format, or a copy's source), its
+  samplers, the bytes of its vertex, index and uniform ranges and its counts. A change in
+  aurora that must not change what is drawn (items 2, 3, 6) must leave it identical.
+
+`tools/regress/regress.py record` passes `--trace-gx`, and `compare` requires both hashes
+to match. The hashes skip a replayed frame (`--fps`).
+
+The draw hash is only stable if aurora reads game memory at a fixed point, and the picture
+is only right if that point is where the console's GPU reads it: after the CPU has moved on
+(the hideout torches, the s37 Moon Stone Cannon, the development notes). By default
+(`SKIES_ARRAY_READ=drain`, src/sdk/gx_draw.c) the frame's first draw holds the commands
+back from aurora until the frame's end or GXDrawDone, and aurora reads arrays and textures in
+place then; a wait before a free waits only for the commands aurora already has
+(`wait_published`), unless its block was handed to the held ones. With free waits forced
+(`SKIES_FREE_DRAIN=always`) the draws were identical in all 198,741 frames of the five
+replay sessions. It costs no CPU but the decoder's overlap with the game's frame: runs flat
+out took 4 to 10% longer on the Mac, 1% on the Odin 3. `=learned` keeps the overlap by copying
+small arrays at the draw and only the arrays it has seen rewritten after a draw at the
+drain (it can still differ in the first frame an array is rewritten, s37 43866), and `=draw`
+copies every small array at its draw, which is wrong for the torches. A called display list
+made only of primitives, BP and XF loads (the disc models') is read for the highest index
+each attribute takes, and its arrays are set to that rather than to their bounds (up to
+65,536 entries); `SKIES_LIST_REACH=0` sets them to their bounds again.
+
+Changes that cannot be proved by a hash have a shadow mode, which runs the new rule beside
+the old and stops on the first difference. `SKIES_SHADOW` takes a comma-separated list:
+
+| `SKIES_SHADOW=` | Checks |
+| --- | --- |
+| `guest` | The retail-symbol table (item 5) finds the same symbol as the binary search. |
+| `textures` | A texture or TLUT that keeps an earlier identity (item 2) has the bytes it had then. |
+| `frees` | A free that would skip its wait (item 11) is not read by aurora during the wait. |
+| `rewrites` | Logs (does not stop on) every range handed to aurora (arrays, textures, TLUTs) that the game rewrites before the next drain, with the frame and the handing code's address: memory aurora reads at a moment that depends on thread timing. |
+
+`tools/perf/fmaf_check.c` compares `__builtin_fmaf` with the C library's `fmaf` bit for
+bit (item 4), and `tools/perf/dsp_diff.sh [BASE]` runs the DSP mixer of a base revision and
+of the working tree over random voices and compares everything they write (item 10).
+
+## The changes
+
+| Item | What | Where | Switch back |
+| --- | --- | --- | --- |
+| 1 | A primitive's vertices are written straight into its buffer and handed to aurora in one copy (`GXParamData`); a vertex format's layout is worked out once | src/sdk/gx_draw.c, src/prelude/skies_prelude.h | |
+| 2 | A texture object whose state matches an earlier one's, over memory not written since, keeps that one's identity, so aurora does not hash the texture again | src/sdk/gx_objects.c | `SKIES_TEXTURE_IDENTITY=0` |
+| 3 | The game thread hands the decoder draws in batches of 32 (or 16 KB), and wakes it only when it sleeps | aurora lib/gx/fifo.cpp | `AURORA_FIFO_DRAW_BATCH=1` |
+| 4 | The game's `fmaf` calls are `__builtin_fmaf`, one instruction on arm64 and x86-64-v3 | game sources | |
+| 5 | A guest address in MEM1 converts inline; a retail one finds its symbol through a table | src/prelude/skies_prelude.h, src/formats/retail_data.c | |
+| 6 | The decoder remembers the frame's last eight pipelines and hashes a configuration once | aurora lib/gx/command_processor.cpp, lib/gfx/pipeline_cache.cpp | |
+| 7 | The render worker skips a bind group set that repeats the pass's last | aurora lib/gfx/encoding.cpp, lib/gx/pipeline.cpp | `AURORA_BIND_GROUP_REBIND=1` |
+| 9 | The copy backdrop's change check hashes with XXH3 | src/sdk/gx_copy.cpp | |
+| 10 | The DSP mixer reads a voice's format once and keeps its ramps in locals | src/host/dsp.c | |
+| 11 | heap_free waits for the decoder only when the block holds memory handed to it since the last drain | src/sdk/gx_objects.c, src/sdk/gx_sync.cpp | `SKIES_FREE_DRAIN=always` |
+| 12 | The game's `memcpy` and `memset` are inline | src/prelude/skies_prelude.h | |
+
+### Texture identity (item 2)
+
+Aurora caches a texture under its object's id and data version. The game builds a texture
+object for every textured draw, and each init gave aurora a new id, so every bind hashed
+the whole texture again. The adapter keys an object by everything that sets its state (the
+init and LOD arguments, the data pointer) and gives a matching object the earlier one's
+identity while no byte of the texture was written since. Writes are stamped by 4 KB page
+from aurora's data cache callback (`OSSetCacheRangeCallback`: the game's `DCFlushRange`,
+`DCStoreRange` and `DCInvalidateRange`, which it calls after writing memory the GPU reads
+and before a DMA fills it), from heap_free, disc reads, ARAM reads and copy signatures
+(`skies_gx_memory_written`). A writer that does none of these leaves a stale texture;
+`SKIES_SHADOW=textures` finds it, and the fix is a `skies_gx_memory_written` call where it
+writes.
+
+### Waiting on frees (item 11)
+
+A free used to wait for the decoder to finish everything. Every pointer the decoder reads
+is handed over in three places (gx_draw.c's `set_array`, `GXLoadTexObj`, `GXLoadTlut`),
+which mark their pages with the number of drains so far; a drain counts one more and marks
+again what is still bound. A free waits only when its block has a page with the current
+count. A new way of handing aurora game memory must call `skies_gx_hand`.
+
+## Results (2026-12-15)
+
+Measured flat out (`--fast`) on the same replay stretch, before the plan (its toolkit alone,
+da63cf3) and with it as landed (5ecea08). "Fewer draws" is the launcher's
+merge-draws option (item 13, still off by default).
+
+| Machine | Measure | Before | After |
+| --- | --- | --- | --- |
+| Mac | CPU s per 1,000 fields, all threads | 3.76 (game 1.15, decoder 1.02, render 1.28) | 2.34 to 2.49 |
+| Odin 3 | billion CPU cycles per 1,000 frames | 18.93 | 10.93 (42% fewer) |
+| Odin 3 | s per 1,000 frames | 4.65 | 4.21 |
+| Odin 3, fewer draws | billion cycles; s per 1,000 frames | 14.63; 3.73 | 10.41; 3.58 |
+| Steam Deck, 10 W | CPU s per 1,000 frames | 11.03 | 7.64 (31% less) |
+| Steam Deck, 10 W | s per 1,000 frames | 5.07 | 5.52 (9% slower) |
+| Steam Deck, 10 W, fewer draws | CPU s; s per 1,000 frames | 9.26; 5.08 | 7.72; 6.11 |
+
+The Mac's "before" was measured on a quiet machine and "after" on a busy one (2.34 quiet,
+for the plan without read-at-drain, whose game thread costs the same: 0.89 against 0.91).
+At real speed every machine keeps the game's pace with less CPU. Flat out, the Deck is
+slower because read-at-drain serializes the game and decoder threads: with fewer draws on,
+they ran at the same time 49% of the time before and 1% after, and that option's extra
+decoder work (about 0.45 s per 1,000 frames) is no longer hidden. The GPU is not the limit
+there (busy 42% of the time). Letting the decoder finish a frame while the game starts the
+next is the follow-up ("Decoder overlap", below).
+
+## Decoder overlap
+
+Read-at-drain (`SKIES_ARRAY_READ=drain`, src/sdk/gx_draw.c) holds a frame's commands until
+its end and lets aurora read the game's arrays and textures in place, so the game thread
+waits at every frame's end while the decoder reads. When the game runs faster than real time
+(`--fast` not paced, fast-forward, a game or pace speed above 1) and no high frame rate
+pictures or hidden tick are involved, the frame's end now hands the frame to aurora without
+waiting (`aurora_end_frame_deferred`, src/host/vi.c `end_tick_frame`) and the game runs the
+next frame while aurora reads it.
+
+- **Aurora** (lib/aurora.cpp, lib/gx/fifo.cpp) publishes the frame's commands in their own
+  read buffer and gives the game a spare one to write the next frame into. The pending frame
+  is finished (decoded, encoded, shown if due) at the next frame's end or at the first drain
+  before it; game-thread calls that read or change the recorder's state
+  (`aurora::sync_game_thread`) finish it first.
+- **The write barrier** (src/host/write_barrier.c) protects the pages the frame handed aurora
+  (`skies_gx_hand`) read-only with `mprotect` (Windows: `VirtualProtect` and a vectored
+  exception handler). A write there faults; the handler waits for aurora to have read the
+  frame, lifts the protection and lets the write go again. Kernel writes (disc and memory card
+  reads) lift it before they start (`skies_barrier_before_write`), and a frame end with such a
+  read in flight on a handed page ends serially. A fault on another thread waits at most
+  50 ms; one on aurora's FIFO thread lifts without waiting.
+- **The frame hook** (`aurora_set_frame_hook`) lifts the barrier and waits for `--fast`'s
+  pipelines once aurora has decoded the frame, and writes the frame's `--trace-gx` line once
+  it has ended, so the hashes stay per frame.
+- After a deferred end the next frame is held from its start (`skies_gx_hold_frame`), which
+  hands aurora again whatever is bound, so heap-free waits and the next guard cover it.
+
+Switches: `SKIES_DECODE_OVERLAP=0` ends every frame serially, as before (so does any
+`SKIES_ARRAY_READ` but `drain`). The overlap is on by default on macOS and Linux;
+Windows and Android are untested and take `SKIES_DECODE_OVERLAP=1`.
+`SKIES_OVERLAP_PROBE=FILE` keeps the serial end and records, per frame, when the next frame
+first writes a page the frame handed aurora; `tools/perf/overlap_probe.py FILE` summarises
+it as the gain a barrier and an ideal overlap would give.
+
+Proof: the replay suite matched main in all 27 sessions, against 5ecea08 and again against
+767b15e (the opening and s35-sail's GPU-noise captures as on main). The barrier is hit in
+95% of the opening's frames (s35-sail 97%, the shops 69%, fr-menus 67%), and no thread but the game's ever lifted it without waiting.
+
+Results (2026-12-15), the opening flat out, medians per 1,000 frames:
+
+| Machine | Build | Wall s | Game CPU s | All threads CPU s |
+| --- | --- | ---: | ---: | ---: |
+| Steam Deck, 10 W | main 767b15e | 5.53 | 2.96 | 7.61 |
+| Steam Deck, 10 W | overlap | 4.51 (18% less) | 3.28 | 7.83 |
+| Steam Deck, 10 W | overlap, `SKIES_DECODE_OVERLAP=0` | 5.51 | | |
+| Steam Deck, 10 W, fewer draws | main; overlap | 6.02; 4.93 | | |
+| Mac, quiet | main; overlap | within noise | 0.890; 0.976 | 2.365; 2.483 |
+
+On the Deck the GPU went from busy 42% of the time to 54%, and the overlap beats the plan's
+"before" (5.07 s, 5.08 s with fewer draws). The extra CPU is the game thread's, mostly the
+`mprotect` calls (about 0.5 ms a frame); keeping pages protected across frames that hand
+them again would save most of it. The probe predicted 9% (barrier) and 42% (ideal): the
+next frame first writes a handed page about 31% of the way in, and 4% of frames never do.
+It is pessimistic because aurora usually finishes before that first write.
+
+Debugging under the barrier: a debugger stops at every barrier fault. In lldb, before `run`:
+
+```
+settings set platform.plugin.darwin.ignored-exceptions EXC_BAD_ACCESS
+process handle SIGBUS SIGSEGV -n false -p true -s false
+```
+
+Attaching to a game already running still stalls at the first fault; start that game with
+`SKIES_DECODE_OVERLAP=0`.
+
+## Dawn (item 8)
+
+The prebuilt Dawn package (encounter/dawn releases) is an optimized build without
+assertions (no `HandleAssertionFailure` call sites in the hot encoders). Its two hottest
+functions on the render worker, `RefCounted::GetRefCountPayload` and
+`ErrorMonad::IsError`, are three-instruction accessors defined in .cpp files, so every
+use outside their own file is a call: the package is built without link-time
+optimization. Building Dawn from source (aurora's `vendor` provider) with ThinLTO would let
+them inline; that costs a from-source Dawn build on every platform and has not been
+measured yet.
+
+## Left out on purpose
+
+Link-time optimization or -O3 across game code: game code calls functions through
+declarations that disagree with their definitions, by design, and relies on behaviour the
+port defines for retail's undefined reads; whole-program optimization may exploit both.
+Turning off `-ftrivial-auto-var-init=zero` or `-ffp-contract=off`: both define behaviour
+retail left to chance or to CodeWarrior.

@@ -242,7 +242,8 @@ static void *map_offset(const SkiesRetailSymbol *symbol, uint32_t offset) {
     return (uint8_t *)symbol->host + best_host + (offset - best_retail);
 }
 
-static const SkiesRetailSymbol *find_symbol(uint32_t address) {
+/* The number of symbols that start at or before `address` (by binary search). */
+static uint32_t symbols_up_to(uint32_t address) {
     uint32_t low = 0, high = skies_retail_symbol_count;
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -251,6 +252,70 @@ static const SkiesRetailSymbol *find_symbol(uint32_t address) {
         } else {
             high = middle;
         }
+    }
+    return low;
+}
+
+/* symbols_up_to by table, for the retail pointers the game converts all the time: for
+ * every 16 bytes of the span the symbols cover, the count at its first byte, then a step
+ * past any symbol that starts inside it. The symbols are fixed tables in the binary, so
+ * the table never changes once built. SKIES_SHADOW=guest checks it against the binary
+ * search on every lookup (docs/perf.md). */
+#define GRANULE_SHIFT 4
+static uint32_t *granule_counts;
+static uint32_t granule_base;
+static uint32_t granule_span;
+static int granules_built;
+static int shadow_guest;
+
+static void build_granules(void) {
+    const SkiesRetailSymbol *last;
+    uint32_t count;
+    uint32_t g;
+    uint32_t i = 0;
+
+    if (skies_retail_symbol_count == 0) {
+        return;
+    }
+    last = &skies_retail_symbols[skies_retail_symbol_count - 1];
+    granule_base = skies_retail_symbols[0].address & ~((1u << GRANULE_SHIFT) - 1);
+    granule_span = last->address + last->size + 1 - granule_base;
+    count = (granule_span + (1u << GRANULE_SHIFT) - 1) >> GRANULE_SHIFT;
+    granule_counts = malloc(sizeof(*granule_counts) * count);
+    if (granule_counts == NULL) {
+        granule_span = 0;
+        return;
+    }
+    for (g = 0; g < count; g++) {
+        uint32_t start = granule_base + (g << GRANULE_SHIFT);
+        while (i < skies_retail_symbol_count && skies_retail_symbols[i].address <= start) {
+            i++;
+        }
+        granule_counts[g] = i;
+    }
+}
+
+static const SkiesRetailSymbol *find_symbol(uint32_t address) {
+    uint32_t low;
+
+    if (!granules_built) {
+        const char *shadow = getenv("SKIES_SHADOW");
+        shadow_guest = shadow != NULL && strstr(shadow, "guest") != NULL;
+        build_granules();
+        granules_built = 1;
+    }
+    if (address - granule_base < granule_span) {
+        low = granule_counts[(address - granule_base) >> GRANULE_SHIFT];
+        while (low < skies_retail_symbol_count && skies_retail_symbols[low].address <= address) {
+            low++;
+        }
+        if (shadow_guest && low != symbols_up_to(address)) {
+            skies_log(SKIES_LOG_FATAL, MODULE, "SKIES_SHADOW=guest: the table finds %u symbols up to 0x%08X, the search %u",
+                      low, address, symbols_up_to(address));
+            abort();
+        }
+    } else {
+        low = symbols_up_to(address);
     }
     return low > 0 ? &skies_retail_symbols[low - 1] : NULL;
 }
@@ -289,7 +354,7 @@ static void *resolve(uint32_t address) {
     if (address >= skies_retail_image_start && address - skies_retail_image_start <= skies_retail_image_size) {
         return skies_retail_image + (address - skies_retail_image_start);
     }
-    /* skies: language. The Japanese text too long for its US object (decision 0048). */
+    /* skies: language. The text too long for its US object (decisions 0048 and 0049). */
     if (skies_text_extension != NULL && address >= skies_text_extension_base &&
         address - skies_text_extension_base < skies_text_extension_size) {
         return skies_text_extension + (address - skies_text_extension_base);
@@ -362,6 +427,10 @@ static uint32_t unmap_offset(const SkiesRetailSymbol *symbol, uint32_t offset) {
 
 static uint8_t *mem1_base(void) { return OSPhysicalToCached(0); }
 
+/* MEM1's host base for the game units' inline conversions (src/prelude/skies_prelude.h);
+ * NULL until the first conversion here sets it. */
+unsigned char *skies_mem1_host;
+
 /* The guest address of `host`, or 0 when it has none. */
 uint32_t skies_guest_address_lookup(const void *host) {
     uintptr_t p = (uintptr_t)host;
@@ -422,6 +491,9 @@ uint32_t skies_guest_address_lookup(const void *host) {
 uint32_t skies_guest_address(const void *host) {
     uint32_t guest;
 
+    if (skies_mem1_host == NULL) {
+        skies_mem1_host = mem1_base();
+    }
     if (host == NULL) {
         return 0;
     }
@@ -435,11 +507,18 @@ uint32_t skies_guest_address(const void *host) {
 }
 
 void *skies_host_address(uint32_t guest) {
+    if (skies_mem1_host == NULL) {
+        skies_mem1_host = mem1_base();
+    }
     if (guest >= SKIES_GUEST_MEM1 && guest - SKIES_GUEST_MEM1 < SKIES_MEM1_SIZE) {
         return mem1_base() + (guest - SKIES_GUEST_MEM1);
     }
     return resolve(guest);
 }
+
+/* The game units' out-of-line conversions (src/prelude/skies_prelude.h): the same. */
+void *skies_host_address_slow(uint32_t guest) { return skies_host_address(guest); }
+uint32_t skies_guest_address_slow(const void *host) { return skies_guest_address(host); }
 
 /* ------------------------------------------------------------------------- */
 /* Writes in the game's view (--cheat, src/features/cheats/cheats.c) */
@@ -689,6 +768,40 @@ static void load_symbol(const SkiesRetailSymbol *symbol) {
     }
 }
 
+/* skies: language. French, German or Spanish (decision 0049): the European disc's string tables
+ * over the executable's text, by the map config/regions/GEAP8P-strings.json (region_text.c), in
+ * a copy of the DOL. If they cannot be applied, the menus stay English. */
+static void apply_language_strings(int rebuilt) {
+    SkiesDisc *disc = NULL;
+    const char *code = skies_language_strings(&disc);
+    char file[32];
+    size_t eu_size = 0, sot_size = 0;
+    uint8_t *eu, *sot, *copy;
+
+    if (code == NULL) {
+        return;
+    }
+    snprintf(file, sizeof(file), "%s", skies_region_strings_file(SKIES_DISC_EU, code));
+    eu = skies_disc_read_dol(disc, &eu_size);
+    sot = skies_disc_read(disc, file, &sot_size);
+    copy = malloc(dol_size);
+    if (eu != NULL && sot != NULL && copy != NULL) {
+        SkiesStringTable table = {sot, sot_size};
+        memcpy(copy, dol, dol_size);
+        if (skies_region_strings_apply(SKIES_DISC_EU, code, copy, dol_size, rebuilt, eu, (uint32_t)eu_size, &table,
+                                       sha1_hex)) {
+            dol = copy;
+            copy = NULL;
+        }
+    } else {
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s cannot be read from %s: the menus stay English", file,
+                  skies_disc_name(SKIES_DISC_EU));
+    }
+    free(copy);
+    free(sot);
+    free(eu);
+}
+
 int skies_retail_data_load(void) {
     s32 size = 0;
     char sha1[41];
@@ -723,6 +836,7 @@ int skies_retail_data_load(void) {
         skies_language_use_eu_disc_as_primary();
         dol = rebuilt;
         dol_size = rebuilt_size;
+        apply_language_strings(1);
     } else if (skies_language_wants_japanese()) {
         /* skies: language. Japanese (decision 0048): the Japanese disc's executable text over
          * the US data, by the map config/regions/GEAJ8P-text.json (region_text.c). If it
@@ -742,6 +856,8 @@ int skies_retail_data_load(void) {
             free(copy);
         }
         skies_language_executable_text(applied);
+    } else {
+        apply_language_strings(0);
     }
     if (!parse_dol()) {
         skies_log(SKIES_LOG_ERROR, MODULE, "the disc's main program has a malformed header");

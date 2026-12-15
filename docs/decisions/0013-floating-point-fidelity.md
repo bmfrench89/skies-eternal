@@ -98,8 +98,10 @@ CodeWarrior fuses `a * b + c` into one rounding when a unit is built with
 `fp-contract` transform turns CodeWarrior's pragma into `#pragma STDC FP_CONTRACT`. Other
 units keep `-ffp-contract=off`, as retail did. On arm64 (macOS, Android) Clang fuses
 those expressions with FMA instructions, as the Gekko did. x86-64 builds fuse them only
-when the target has FMA (`-mfma`), which the presets do not yet require. Until a preset
-opts in, Windows and Linux round those expressions twice.
+when the target has FMA (`-mfma`). The Steam Deck preset opted in on 2026-11-24
+([0034](0034-steam-deck.md)) and both Windows presets on 2026-12-15
+([0050](0050-windows-x86-64-v3.md)), with `SKIES_CPU=x86-64-v3`. The other Linux presets
+are plain x86-64 and round those expressions twice.
 
 Overrides are not transformed, so the 75 that copied CodeWarrior's pragma from their
 unit had kept it, and clang ignored it. They were rewritten to the standard spelling

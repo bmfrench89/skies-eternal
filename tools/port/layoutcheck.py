@@ -77,8 +77,10 @@ are fine and go in the allowlist (by function, or by symbol for data). It does n
 see a host-built object outside the heap check's reach whose units disagree on a
 field's width, or shifts that assume the in-memory order of bytes read one at a time.
 
-A symbol curated in config/data_layouts.json is cleared by `tables` and `views`: its
-entry states the real layout with evidence (`endian` checks the views against it). A hit that is fine goes in config/layout_checks.json with a
+A symbol curated in config/data_layouts.json is cleared by `tables`: its entry states the
+real layout with evidence. `views` and `endian` check the sources against it, because a
+source can still read it another way (the journal's table, curated with 0x10-byte records
+and read with retail's 0xC until 2026-12-15). A hit that is fine goes in config/layout_checks.json with a
 one-line note (`tables`, `views`, `heap` by function, `endian` by function or data
 symbol); a real hit not fixed yet
 goes under `known_bugs`. An allowlisted symbol that no longer hits fails the check, so the
@@ -187,12 +189,12 @@ class _Eval:
 def _add(offset, delta):
     """Adds a (retail, host) delta to an offset (retail, host, stride hint); None
     stays unknown. The hint, kept when the host offset is unknown (a variable
-    index), is (host offset in the element, element host size)."""
+    index), is (host offset in the element, element host size, element count or None)."""
     retail, host, hint = offset
     retail = None if retail is None or delta[0] is None else retail + delta[0]
     host = None if host is None or delta[1] is None else host + delta[1]
     if hint is not None:
-        hint = None if delta[1] is None else (hint[0] + delta[1], hint[1])
+        hint = None if delta[1] is None else (hint[0] + delta[1], *hint[1:])
     return retail, host, hint
 
 
@@ -201,12 +203,13 @@ def _shift(refs, delta):
     return frozenset((source, _add(offset, delta)) for source, offset in refs)
 
 
-def _index(refs, element_host_size):
-    """An unknown index into an array of elements of `element_host_size` bytes."""
+def _index(refs, element_host_size, count=None):
+    """An unknown index into an array of elements of `element_host_size` bytes, `count` of
+    them where the array's declaration says so."""
     out = set()
     for source, (_, host, hint) in refs:
         if host is not None and element_host_size:
-            hint = (host, element_host_size)
+            hint = (host, element_host_size, count)
         out.add((source, (None, None, hint)))
     return frozenset(out)
 
@@ -294,6 +297,16 @@ class UnitScanner:
             return self.walker.retail_size_align(canonical)[0], canonical.get_size()
         except Unsupported:
             return UNKNOWN
+
+    def count(self, cursor):
+        """The element count of the array `cursor` decays from, or None when its declaration
+        gives none (an extern of unknown size, a pointer, a cast)."""
+        while cursor.type.get_canonical().kind != self.T.CONSTANTARRAY:
+            children = list(cursor.get_children())
+            if cursor.kind not in (self.K.UNEXPOSED_EXPR, self.K.PAREN_EXPR) or len(children) != 1:
+                return None
+            cursor = children[0]
+        return cursor.type.get_canonical().get_array_size()
 
     def field_offset(self, member) -> tuple:
         """(retail, host) offset of a member in its record."""
@@ -545,7 +558,7 @@ class UnitScanner:
                     retail, host = self.sizes(pointer.get_pointee())
                     index = self.eval.integer(children[1])
                     if index is None:
-                        value = ("obj", _index(base[1], host))
+                        value = ("obj", _index(base[1], host, self.count(base_cursor)))
                     else:
                         value = ("obj", _shift(base[1], (None if retail is None else retail * index,
                                                          None if host is None else host * index)))
@@ -573,7 +586,7 @@ class UnitScanner:
                         retail, host = self.sizes(children[side].type.get_canonical().get_pointee())
                         index = self.eval.integer(children[other])
                         if index is None:
-                            value = ("addr", _index(values[side][1], host))
+                            value = ("addr", _index(values[side][1], host, self.count(children[side])))
                             break
                         if op == "-":
                             index = -index
@@ -1343,7 +1356,7 @@ def _clash(layout: list, host: int, width: int, pointer: bool) -> str | None:
     return None
 
 
-def view_hits(symbols: dict, curated: set[str], retail: dict, accesses: list) -> dict:
+def view_hits(symbols: dict, retail: dict, accesses: list) -> dict:
     """Per symbol laid out on its own with pointers: the units whose reads and writes
     of it disagree with the host layout config/retail_data.json gives it, which
     follows one unit's declared type. A unit that reads a pointer slot as a 4-byte
@@ -1351,7 +1364,7 @@ def view_hits(symbols: dict, curated: set[str], retail: dict, accesses: list) ->
     bytes (decision 0008)."""
     layouts = {}
     for name, entry in retail["symbols"].items():
-        if name in curated or name not in symbols or not any(op[2] == "p" for op in entry["ops"]):
+        if name not in symbols or not any(op[2] == "p" for op in entry["ops"]):
             continue
         scalars = sorted((host, host + (8 if kind == "p" else SCALAR_SIZES[kind]), kind, retail_offset)
                          for retail_offset, host, kind in expand(entry["ops"]) if kind != "b")
@@ -1365,10 +1378,11 @@ def view_hits(symbols: dict, curated: set[str], retail: dict, accesses: list) ->
         if host is not None:
             places = [host]
         elif hint is not None:
-            # An unknown index: the field in the first two elements (the second
-            # catches a stride that differs from the layout's).
-            field, size = hint
-            places = [field + k * size for k in range(2)]
+            # An unknown index: the field in every element, since a stride that differs
+            # from the layout's can fall on like fields in the first few (a 12-byte view
+            # of 16-byte records meets a pointer only in the third).
+            field, size, count = hint
+            places = [field + k * size for k in range(entry["host_size"] // size if count is None else count)]
         else:
             continue
         clash = None
@@ -1776,7 +1790,7 @@ def run_tables(args, results, data, curated, allow) -> list[str]:
 
 def run_views(args, results, data, curated, allow) -> list[str]:
     retail = json.loads(datalayout.OUTPUT.read_text(encoding="utf-8"))
-    hits = view_hits(data, curated, retail, [_freeze(a) for result in results for a in result["accesses"]])
+    hits = view_hits(data, retail, [_freeze(a) for result in results for a in result["accesses"]])
     problems = []
     for name, found in sorted(hits.items()):
         views = found["views"]

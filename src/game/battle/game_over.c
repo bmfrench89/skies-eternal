@@ -10,6 +10,8 @@
 #include "portrait_model_file.h"
 #include "sprite.h"
 
+#include "language_text.h"
+
 typedef signed char s8;
 typedef signed short s16;
 typedef signed int s32;
@@ -347,9 +349,9 @@ void battle_game_over_prompt(void)
         text_style_set_colour(-1);
         saved = text_style_get_depth();
         text_style_set_depth(-1.02f);
-        text_add_debug_line(0x50, 0x140, "Would you like to try again?");
-        text_add_debug_line(0xA0, 0x168, "I never give up!");
-        text_add_debug_line(0xA0, 0x180, "I quit.");
+        text_add_debug_line(0x50, 0x140, (char *)skies_language_text_at(0x802ACC64, "Would you like to try again?")); /* skies: language */
+        text_add_debug_line(0xA0, 0x168, (char *)skies_language_text_at(0x802ACC84, "I never give up!")); /* skies: language */
+        text_add_debug_line(0xA0, 0x180, (char *)skies_language_text_at(0x80348090, "I quit.")); /* skies: language */
         text_style_set_depth(saved);
         if (lbl_8030A6D4[active_pad_index].pressed_0C & 4) {
             lbl_80346A80++;
@@ -484,6 +486,15 @@ static u32 u8sat(f32 value)
     return (u32)value;
 }
 
+/*
+ * Game: the additive bar behind the chosen answer of the game-over screen's "Would you like to
+ *   try again?".
+ * In: opacity 0 to 1 (the pulse), the screen depth; lbl_80346A80, which answer (0 or 1).
+ * Out: nothing.
+ * Side effects: draws a quad from x 160, 204 wide (216 in German, 276 in French), at y 360 or 384.
+ * Confirmed: fr-game-over's captures (the bar behind the first answer); the widths read from the
+ *   European executable's copy at 0x80009F84.
+ */
 void battle_draw_selection_bar(f32 opacity, f32 depth)
 {
     BattleDrawSelectionBarVertex vertices[4];
@@ -508,7 +519,11 @@ void battle_draw_selection_bar(f32 opacity, f32 depth)
 
     z = screen_depth_map_range(depth);
     left = 160.0f;
-    right = 204.0f + 160.0f;
+    /* skies: language: the European executable (0x80009F84) widens the bar to the answers'
+     * length in German and French (decision 0049). */
+    right = (skies_language_script_value() == SKIES_SCRIPT_GERMAN   ? 216.0f
+             : skies_language_script_value() == SKIES_SCRIPT_FRENCH ? 276.0f
+                                                                    : 204.0f) + 160.0f;
     top = __builtin_fmaf(24.0f, (f32)lbl_80346A80, 360.0f);
     bottom = 24.0f + top;
 

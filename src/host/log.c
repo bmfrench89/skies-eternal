@@ -292,6 +292,9 @@ void skies_background_apply(void) {
 }
 
 void skies_exit(int status) {
+    if (status == 0) {
+        aurora_complete_frame(); /* a frame aurora is still reading: its trace line and captures */
+    }
     skies_console_flush();
     skies_coverage_write();
     skies_capture_finish();

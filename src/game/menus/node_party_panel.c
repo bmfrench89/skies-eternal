@@ -7,6 +7,7 @@
 #include "menu_payload.h"
 #include "character_record.h"
 #include "game_progress.h"
+#include "language_text.h"
 
 typedef unsigned int u32;
 
@@ -278,6 +279,13 @@ __declspec(section ".sdata2") extern const char lbl_8034AD20[];
  * `lbz r4 / extsb r3, r4` at 0x8016EF38); text_style_get_depth never reads them.
  * Standing allowance. */
 
+/*
+ * Game: one member's box in the field menu: the name, level, HP and MP over their maxima.
+ * In: the node's payload (its place at +0x2C and +0x30, the member's numbers behind +0xBC).
+ * Out: nothing. Side effects: draws text at the payload's depth.
+ * Confirmed: the field menu in us, fr, de and es runs; French's label place read from the
+ *   European executable (0x8016FA60).
+ */
 void party_panel_draw_member(MenuPayload *arg0)
 {
     PartyPanelDrawMemberChild *child = (PartyPanelDrawMemberChild *)HOST(arg0->kind_data);
@@ -304,7 +312,13 @@ void party_panel_draw_member(MenuPayload *arg0)
     text_style_set_depth(10.0f + arg0->draw.depth);
 
     text_queue_at_position((s16)(x + 0x56), (s16)(y + 6), HOST(child->entry_08));
-    text_queue_at_position((s16)(x + 0xE0), (s16)(y + 6), lbl_8034AD0C);
+    if (skies_language_script_value() == SKIES_SCRIPT_FRENCH) {
+        /* skies: language: the European executable (0x8016FA60) makes room for French's
+         * three-letter "Niv" (decision 0049). */
+        text_queue_at_position((s16)(x + 0xD4), (s16)(y + 5), lbl_8034AD0C);
+    } else {
+        text_queue_at_position((s16)(x + 0xE0), (s16)(y + 6), lbl_8034AD0C);
+    }
     text_add_debug_line((s16)(x + 0xF8), (s16)(y + 6), lbl_8034AD10, child->value_0C);
     text_queue_at_position((s16)(x + 0x56), (s16)(y + 0x1E), lbl_8034AD14);
     text_add_debug_line((s16)(x + 0x6E), (s16)(y + 0x1E), lbl_8034AD1C, child->value_10);
@@ -527,6 +541,13 @@ void party_panel_setup_state_by_variant(MenuDraw* state, int variant_wide, float
  * restoring the depth after.
  */
 
+/*
+ * Game: the field menu's heading for the page that is open ("Change Equipment", "Learn S.Move").
+ * In: the node's payload, whose record's s8 at +1 is the page (an index of lbl_802E8FD0).
+ * Out: nothing. Side effects: draws the text, then restores the text depth.
+ * Confirmed: the menu pages in us, fr, de and es runs; the places by language read from the
+ *   European executable (0x801701CC).
+ */
 void party_panel_draw_mode_label(u8 *arg0)
 {
     s16 x = (s16)*(f32 *)(arg0 + 0x2C);
@@ -553,6 +574,18 @@ void party_panel_draw_mode_label(u8 *arg0)
     } else {
         x_offset = 0x74;
         y_offset = 0x11;
+    }
+
+    /* skies: language: the European executable (0x801701CC) centres its longer labels: in
+     * French the crew change and the two page entries, and "Learn S.Move" in English only
+     * (decision 0049). */
+    if (skies_language_script_value() == SKIES_SCRIPT_FRENCH) {
+        if (mode == 7 || mode == 0x0A || mode == 0x0B) {
+            x_offset = 0x6C;
+        }
+    }
+    if (mode == 0x12 && skies_language_script_value() != SKIES_SCRIPT_ENGLISH) {
+        x_offset = 0x74;
     }
 
     text_queue_at_position((s16)(x + x_offset), (s16)(y + y_offset), text);

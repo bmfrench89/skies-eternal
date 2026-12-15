@@ -619,6 +619,7 @@ extern char lbl_802D6364[];
 extern char lbl_802D64B8[];
 /* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
 extern const char *skies_language_string(const char *us);
+extern const char *skies_language_text_at(unsigned int address, const char *us);
 extern char lbl_802D64D8[];
 extern char lbl_802D64F4[];
 extern char lbl_802D6514[];
@@ -1796,7 +1797,7 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
 {
     char *message_base;
     char amount[24];
-    char text[24];
+    char text[64]; /* skies: language: 24 in retail; the European "%s gold" is longer */
     Vec3f position;
     u8 *cursor;
     s32 value;
@@ -1834,10 +1835,10 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
         if (first < 0x200) {
             count = inventory_owned_count((s16)first);
             fn_8025CB24(amount, lbl_8034C260, 1);
-            fn_8025CB24(text, lbl_8034C278, amount);
+            fn_8025CB24(text, (char *)skies_language_string(lbl_8034C278), amount); /* skies: language */
         } else {
             fn_8025CB24(amount, lbl_8034C260, 1);
-            fn_8025CB24(text, lbl_8034C27C, amount);
+            fn_8025CB24(text, (char *)skies_language_string(lbl_8034C27C), amount); /* skies: language */
             count = *(u32 *)(((u8 *)&game_progress) + 0x34C);
         }
 
@@ -1848,9 +1849,9 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
             script_object_queue_tag12(0xFFFF, 1, 0, 100);
             script_object_queue_tag20(0xFFFF, 1, 0x7FFFFFFF, 100, 1, 5.0f);
             if (first < 0x200) {
-                fn_8025CB24(script_award_message_text, message_base + 0xD40, item_data_row((s16)first), text);
+                fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xD40), item_data_row((s16)first), text);
             } else {
-                fn_8025CB24(script_award_message_text, message_base + 0xD78, text);
+                fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xD78), text);
             }
             script_message_show_text(script_award_message_text);
             (*(FieldScriptState *)&field_script_state).stack_187C[++(*(FieldScriptState *)&field_script_state).count_187A] = state->cursor_1C;
@@ -1879,9 +1880,9 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
                     }
                 }
                 if (first < 0x200) {
-                    fn_8025CB24(script_award_message_text, message_base + 0xDA8, item_data_row((s16)first), text);
+                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xDA8), item_data_row((s16)first), text);
                 } else {
-                    fn_8025CB24(script_award_message_text, message_base + 0xDC8, text);
+                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xDC8), text);
                 }
                 script_message_show_text(script_award_message_text);
                 event_flag_bits[word] |= 1 << (second & 0x1F);
@@ -1902,9 +1903,9 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
             } else {
                 script_object_queue_tag12(0xFFFF, 1, 0, 100);
                 if (first < 0x200) {
-                    fn_8025CB24(script_award_message_text, message_base + 0xDE4, item_data_row((s16)first), text);
+                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xDE4), item_data_row((s16)first), text);
                 } else {
-                    fn_8025CB24(script_award_message_text, message_base + 0xE20, text);
+                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xE20), text);
                 }
                 script_message_show_text(script_award_message_text);
             }
@@ -1932,17 +1933,17 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
 
 #define pool_script_C80 POOL(0xC80)
 
-#define pool_text_D40 POOL(0xD40)
+#define pool_text_D40 ((char *)skies_language_string(POOL(0xD40))) /* skies: language */
 
-#define pool_text_D78 POOL(0xD78)
+#define pool_text_D78 ((char *)skies_language_string(POOL(0xD78))) /* skies: language */
 
-#define pool_text_DA8 POOL(0xDA8)
+#define pool_text_DA8 ((char *)skies_language_string(POOL(0xDA8))) /* skies: language */
 
-#define pool_text_DC8 POOL(0xDC8)
+#define pool_text_DC8 ((char *)skies_language_string(POOL(0xDC8))) /* skies: language */
 
-#define pool_text_DE4 POOL(0xDE4)
+#define pool_text_DE4 ((char *)skies_language_string(POOL(0xDE4))) /* skies: language */
 
-#define pool_text_E20 POOL(0xE20)
+#define pool_text_E20 ((char *)skies_language_string(POOL(0xE20))) /* skies: language */
 
 #define pool_text_E5C POOL(0xE5C)
 
@@ -2007,7 +2008,7 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
     GuestPtr next_cursor;
     f32 height;
     char first[0x18];
-    char second[0x18];
+    char second[64]; /* skies: language: 0x18 in retail; the European "%s gold" is longer */
     Vec3f vector;
 
     if ((flags & 1) != 0) {
@@ -2046,10 +2047,10 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
         if (command_id < 0x200) {
             available = inventory_owned_count((s16)command_id);
             fn_8025CB24(first, "%d", requested_amount);
-            fn_8025CB24(second, "%s", first);
+            fn_8025CB24(second, (char *)skies_language_string(lbl_8034C278), first); /* skies: language */
         } else {
             fn_8025CB24(first, "%d", requested_amount);
-            fn_8025CB24(second, "%s gold", first);
+            fn_8025CB24(second, (char *)skies_language_text_at(0x8034C27C, "%s gold"), first); /* skies: language */
             available = game_progress.gold;
         }
 
@@ -3039,7 +3040,7 @@ void discovery_card_start_particles(u32 identifier)
 
 #define unlock_choices lbl_802D5940
 
-#define SCPTEVE_TEXT_FE8 (lbl_802D65F0 + 0x40)
+#define SCPTEVE_TEXT_FE8 ((char *)skies_language_string(lbl_802D65F0 + 0x40)) /* skies: language */
 
 #define ENTRIES(object) ((u32 *)HOST((object)->entries))
 
@@ -3582,7 +3583,7 @@ void quest_log_layout_lines(QuestLogLayoutLinesBlock *block)
 
     for (row = 0; row < 8; row++) {
         if (block->progress_16 >= block->threshold_12 && block->shown_14 == 0 && (event_flag_bits[3] & 0x04000000)) {
-            color = ((QuestLogLayoutLinesColor * (*)(s32, s16, const char *))text_queue_at_position)((s32)(182.0f + block->x_00), (s16)(row * 0x18 + 0x52), vyse_titles + party_work_out_vyse_title() * 0x22);
+            color = ((QuestLogLayoutLinesColor * (*)(s32, s16, const char *))text_queue_at_position)((s32)(182.0f + block->x_00), (s16)(row * 0x18 + 0x52), (char *)skies_language_string((char *)vyse_titles + party_work_out_vyse_title() * 0x22)); /* skies: language */
             color->r = 0xFF;
             color->g = 0x20;
             color->b = 0x10;

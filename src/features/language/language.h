@@ -34,6 +34,10 @@ void skies_language_configure(const char *code, const char *eu_disc);
  * European language needs no second disc. Before skies_language_open. */
 void skies_language_use_eu_disc_as_primary(void);
 
+/* The disc the game runs from (--disc), before skies_language_open: from the European disc
+ * alone, a European language's pictures with words are served from it under the US names. */
+void skies_language_primary_disc(const char *path);
+
 /* Opens what the chosen language needs (its disc, through skies_disc_get), once the
  * disc the game runs from is open and its main.dol read (skies_retail_data_load). Returns 0 only when the game cannot go on; a language whose source is
  * missing is reported and English plays. */
@@ -45,6 +49,14 @@ void skies_language_files(SkiesLanguageFileVisitor visit, void *context);
 
 /* Nonzero when a language other than English plays. */
 int skies_language_active(void);
+
+/* Nonzero when the game runs from the chosen language's own disc, whose files need no
+ * lending. */
+int skies_language_runs_from_its_disc(void);
+
+/* A model file whose texture table is in host byte order and whose images are not registered
+ * yet: its pictures with words become the language's (word_pictures.c). Game thread. */
+void skies_language_word_pictures(void *archive);
 
 /* Nonzero when the field scripts are the European disc's (a European language, or the
  * European disc as the only one): script byte 87 then picks their language, and the Lua
@@ -65,16 +77,23 @@ int skies_language_wants_japanese(void);
  * it, skies_language_open plays English. */
 void skies_language_executable_text(int applied);
 
-/* Text the code reads directly at US address `us` (the port's label for it), or the Japanese
- * text the executable map moved elsewhere (decision 0048). Each read site of such text says
+/* For the retail data loader: the European language asked for, whose strings replace the
+ * executable's (decision 0049), and the disc they come from; NULL when there is none. */
+const char *skies_language_strings(SkiesDisc **disc);
+
+/* Text the code reads directly at US address `us` (the port's label for it), or the language's
+ * text when the executable map moved it elsewhere (decisions 0048 and 0049). Each read site of such text says
  * so with a "skies: language" comment. */
 const char *skies_language_string(const char *us);
+
+/* The same for text the port's code holds as a literal: `us`, whose US address is `address`. */
+const char *skies_language_text_at(unsigned int address, const char *us);
 
 /* The chosen language's code ("en", "fr", ...). */
 const char *skies_language_code(void);
 
 /* The value the European scripts test in script byte 87 (0 English, 1 French, 2 Spanish,
- * 3 German). */
+ * 3 German; language_text.h names them for the game's code). */
 int skies_language_script_value(void);
 
 /* SKIES_TEXT_SHIFT_JIS or SKIES_TEXT_WINDOWS_1252: how the game's text is read. */
@@ -83,6 +102,14 @@ int skies_language_text_encoding(void);
 /* The game's font file in the disc's root: "FontData.US", or "FontData.EU" for a European
  * language. */
 const char *skies_language_font_file(void);
+
+/* The Unicode character a two-byte Shift-JIS code (lead byte high, 0x81 to 0x98, as the text
+ * decoder reads it) stands for in Microsoft's code page 932, or 0 where it stands for none
+ * (src/features/language/shift_jis.c; the table is tools/language/shift_jis.py's). */
+unsigned int skies_shift_jis_unicode(unsigned int code);
+
+/* Calls `visit` with every character skies_shift_jis_unicode can return, in code order. */
+void skies_shift_jis_characters(void (*visit)(unsigned int unicode, void *context), void *context);
 
 /* The code of the language list's entry `index` (0 is English), or NULL past the end; with
  * its name as the language writes it, for the launcher and --help. */

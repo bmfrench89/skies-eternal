@@ -53,7 +53,7 @@ static float read_advance(DelayLine *line)
 
 static float comb(DelayLine *line, float coefficient, float input)
 {
-    line->inputs[line->inPoint / 4] = fmaf(coefficient, line->lastOutput, input);
+    line->inputs[line->inPoint / 4] = __builtin_fmaf(coefficient, line->lastOutput, input);
     line->lastOutput = read_advance(line);
     return line->lastOutput;
 }
@@ -61,11 +61,11 @@ static float comb(DelayLine *line, float coefficient, float input)
 static float all_pass(DelayLine *line, float coefficient, float input)
 {
     float last = line->lastOutput;
-    float written = fmaf(coefficient, last, input);
+    float written = __builtin_fmaf(coefficient, last, input);
     float result;
 
     line->inputs[line->inPoint / 4] = written;
-    result = fmaf(-coefficient, written, last);
+    result = __builtin_fmaf(-coefficient, written, last);
     line->lastOutput = read_advance(line);
     return result;
 }
@@ -110,9 +110,9 @@ void fn_80285FD8(s32 *samples, ReverbHiWork *work, s32 channel)
 
         value = all_pass(&passes[0], work->allPassCoeff, sum);
         value = all_pass(&passes[1], work->allPassCoeff, value);
-        work->lpLastout[channel] = fmaf(work->damping, work->lpLastout[channel], 0.3f * value);
+        work->lpLastout[channel] = __builtin_fmaf(work->damping, work->lpLastout[channel], 0.3f * value);
         value = all_pass(&passes[2], work->allPassCoeff, work->lpLastout[channel]);
 
-        samples[i] = to_s32_toward_zero(fmaf(wet, value, dry * original));
+        samples[i] = to_s32_toward_zero(__builtin_fmaf(wet, value, dry * original));
     }
 }

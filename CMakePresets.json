@@ -70,8 +70,9 @@
     {
       "name": "windows-x64-debug",
       "inherits": "base",
-      "displayName": "Windows x64 Debug (clang-cl)",
+      "displayName": "Windows x64 Debug (clang-cl, x86-64-v3)",
       "cacheVariables": {
+        "SKIES_CPU": "x86-64-v3",
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_COMPILER": "clang-cl",
         "CMAKE_CXX_COMPILER": "clang-cl",
@@ -82,7 +83,7 @@
     {
       "name": "windows-x64-release",
       "inherits": "windows-x64-debug",
-      "displayName": "Windows x64 Release",
+      "displayName": "Windows x64 Release for the download (x86-64-v3)",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
       }

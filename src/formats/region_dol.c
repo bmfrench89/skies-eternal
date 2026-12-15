@@ -155,20 +155,15 @@ static int kept(const SkiesRegionMap *map, uint32_t address) {
     return low < map->keep_count && map->keep[low] == address;
 }
 
-/* The string table (`<language>.sot`, little-endian): a 16-byte header whose first u32 is
+/* A string table (`<language>.sot`, little-endian): a 16-byte header whose first u32 is
  * the table count, then 48-byte entries (32-byte name, u32 offset, u32 -1, u16 string count, u16 -1,
  * u32 byte size), each table's strings NUL-separated at its offset. */
-typedef struct StringTable {
-    const uint8_t *data;
-    size_t size;
-} StringTable;
-
 static uint32_t le32(const uint8_t *p) {
     return (uint32_t)p[3] << 24 | (uint32_t)p[2] << 16 | (uint32_t)p[1] << 8 | p[0];
 }
 
-/* String `index` of the table named `name`: its bytes (without the NUL) and length. */
-static const uint8_t *table_string(const StringTable *sot, const char *name, uint32_t index, uint32_t *length) {
+const uint8_t *skies_region_table_string(const SkiesStringTable *sot, const char *name, uint32_t index,
+                                         uint32_t *length) {
     uint32_t count, i;
     if (sot->size < 16) {
         return NULL;
@@ -203,11 +198,24 @@ static const uint8_t *table_string(const StringTable *sot, const char *name, uin
     return NULL;
 }
 
+uint32_t skies_region_unescape_newlines(uint8_t *text, uint32_t length) {
+    uint32_t in, out = 0;
+    for (in = 0; in < length; in++) {
+        if (text[in] == '\\' && in + 1 < length && text[in + 1] == 'n') {
+            text[out++] = '\n';
+            in++;
+        } else {
+            text[out++] = text[in];
+        }
+    }
+    return out;
+}
+
 uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, uint32_t dol_size,
                                 uint32_t *out_size, void (*sha1_hex)(const uint8_t *, size_t, char[41])) {
     Source source;
     Target target;
-    StringTable sot = {NULL, 0};
+    SkiesStringTable sot = {NULL, 0};
     uint8_t *sot_data = NULL;
     uint32_t *reach = NULL;
     uint32_t i, k, total = 0, furthest = 0, translated = 0, written = 0;
@@ -286,7 +294,7 @@ uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, u
             const SkiesRegionString *s = &map->strings[i];
             uint32_t span = 0;
             const uint8_t *bytes = s->table < map->table_count
-                                       ? table_string(&sot, map->tables[s->table], s->index, &span)
+                                       ? skies_region_table_string(&sot, map->tables[s->table], s->index, &span)
                                        : NULL;
             uint8_t *to = bytes != NULL ? target_bytes(&target, s->address, span + 1) : NULL;
             if (to == NULL) {
@@ -295,6 +303,9 @@ uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, u
                 goto fail;
             }
             memcpy(to, bytes, span);
+            if (s->newlines) {
+                span = skies_region_unescape_newlines(to, span);
+            }
             to[span] = 0; /* with its NUL: a string in other wording can be shorter than the US one */
             written++;
         }

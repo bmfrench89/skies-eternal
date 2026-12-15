@@ -566,7 +566,7 @@ void sprite_group_emit_to_ring(void *group, u32 state_flags, u32 state_mode, f32
         rgba[3] = rgb * ((f32)(color & 0xFF) / 255.0f);
         chunk_cpu_set_four_values(rgba);
 
-        sprite_draw_record(record, (s32)i, 0x23, screen_depth_map_range(fmaf(0.05f, (f32)(s32)i, depth)));
+        sprite_draw_record(record, (s32)i, 0x23, screen_depth_map_range(__builtin_fmaf(0.05f, (f32)(s32)i, depth)));
     }
 
     if ((u8 *)frames != static_frame_table) {
@@ -687,7 +687,7 @@ void sprite_group_emit_to_ring_state(void *group, u32 state_flags, u32 state_mod
         rgba[3] = rgb * ((f32)(color & 0xFF) / 255.0f);
         chunk_cpu_set_four_values(rgba);
 
-        sprite_draw_record(record, (s32)i, 0x23, screen_depth_map_range(fmaf(0.0001f, (f32)(s32)i, depth)));
+        sprite_draw_record(record, (s32)i, 0x23, screen_depth_map_range(__builtin_fmaf(0.0001f, (f32)(s32)i, depth)));
     }
 
     draw_context_pop(0);
@@ -810,7 +810,7 @@ void sprite_group_emit_to_ring_state2(void *group, u32 state_flags, u32 state_mo
         rgba[3] = rgb * ((f32)(color & 0xFF) / 255.0f);
         chunk_cpu_set_four_values(rgba);
 
-        sprite_draw_record(record, (s32)i, 0x23, screen_depth_map_range(fmaf(0.05f, (f32)(s32)i, depth)));
+        sprite_draw_record(record, (s32)i, 0x23, screen_depth_map_range(__builtin_fmaf(0.05f, (f32)(s32)i, depth)));
     }
 
     draw_context_pop(0);
@@ -945,7 +945,7 @@ void sprite_group_emit_to_ring_logo(void *group, u32 state_flags, u32 state_mode
             mode = 3;
         }
         skies_sprite_title_logo = (u8 *)group == title_sprite_data + 0x138 && i == 0;
-        sprite_draw_record(record, (s32)i, mode, screen_depth_map_range(fmaf(0.0001f, (f32)(s32)i, depth)));
+        sprite_draw_record(record, (s32)i, mode, screen_depth_map_range(__builtin_fmaf(0.0001f, (f32)(s32)i, depth)));
         skies_sprite_title_logo = 0;
     }
 

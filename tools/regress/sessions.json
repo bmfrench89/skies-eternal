@@ -8,7 +8,13 @@
       "press": "{repo}/tools/routes/opening-pirate-isle.txt",
       "cheat": ["{repo}/tools/routes/opening-antonio-battle.cheat"],
       "frames": 35000,
-      "captures": [1500, 3000, 8950, 9300, 17200, 21500, 22500, 28600, 28900, 30500, 33500, 34600]
+      "captures": [1500, 3000, 8950, 9300, 17200, 21500, 22500, 28600, 28900, 30500, 33500, 34600],
+      "fps": {
+        "about": "the text typing out (6195), the sky shot fading from white (6740) and the battle-start swirl's screen copy, whose first tick is shown as it is (8854)",
+        "from": 6185,
+        "frames": 8870,
+        "windows": [[6194, 6206, {"strays": 50}], [6740, 6752, {"strays": 50, "even": 0.45}], [8848, 8860]]
+      }
     },
     {
       "name": "shop",
@@ -17,7 +23,14 @@
       "press": "{repo}/tools/routes/load-save-2.txt",
       "autopilot": "{repo}/tools/routes/hideout-shop.ap",
       "frames": 4700,
-      "captures": [2220, 3000, 3900, 4300, 4500]
+      "captures": [2220, 3000, 3900, 4300, 4500],
+      "fps": {
+        "about": "the hideout walk past the torches (their flames share one rewritten array: the CPU plan's first fix gave each its own picture) with widescreen and cel shading's outlines redrawn on every picture",
+        "from": 2190,
+        "frames": 2260,
+        "args": ["--widescreen", "--cel-shade"],
+        "windows": [[2228, 2244, {"strays": 5400, "even": 0.4}]]
+      }
     },
     {
       "name": "s35",
@@ -38,7 +51,15 @@
       "autopilot_text": "at 13500\npress B 4\nwait 30\npress B 4\nwait 30\npress B 4\nwait 30\nsail 5000 guard\n",
       "args": ["--save-anywhere", "--no-encounters", "--encounters-from", "13500", "--invincible-from", "13500"],
       "frames": 18700,
-      "captures": [900, 1700, 12200, 13500, 15100, 15600, 16500, 18000]
+      "captures": [900, 1700, 12200, 13500, 15100, 15600, 16500, 18000],
+      "fps": {
+        "about": "sailing the world map (14000), a random battle's start sweep (15080) and Noxus's spell (15584), with the bloom redrawn on every picture",
+        "from": 13990,
+        "frames": 15700,
+        "args": ["--bloom"],
+        "windows": [[14000, 14012, {"strays": 700, "even": 0.4}], [15080, 15092, {"strays": 26000, "even": 0.4}], [15584, 15600, {"strays": 1500}]],
+        "limits": {"noise": 1.0}
+      }
     },
     {
       "name": "s37",
@@ -48,7 +69,270 @@
       "cheat": ["{play}/cheat37.txt"],
       "args": ["--save-anywhere", "--easy-battles", "--no-encounters"],
       "frames": 70200,
-      "captures": [1550, 21500, 33800, 39300, 42400, 42600, 43300, 44600, 51100, 52300, 52800, 60000, 69800]
+      "captures": [1550, 21500, 33800, 39300, 42400, 42600, 43300, 44600, 51100, 52300, 52800, 60000, 69800],
+      "fps": {
+        "about": "the Draco ship battle's cannon (43860) and the scenes after it, where the seams step compared 62 million vertex pairs a tick and froze the pictures for minutes (47,616 to 48,640 and 50,176 to 50,688, 2026-12-15), with widescreen and cel shading",
+        "from": 43850,
+        "frames": 50800,
+        "args": ["--widescreen", "--cel-shade"],
+        "windows": [[43860, 43876, {"strays": 37000}], [47870, 47882, {"strays": 61000, "even": 0.4}]]
+      }
+    },
+    {
+      "name": "fr-pictures",
+      "about": "French over the US disc: the title menu and the first battle's command ring in French artwork (docs/language.md, Pictures with words)",
+      "card": null,
+      "press": "{repo}/tools/routes/opening-second-battle.txt",
+      "args": ["--eu-disc", "{eu_disc}", "--language", "fr"],
+      "frames": 9480,
+      "captures": [900, 1340, 9440],
+      "log_has": ["Français: \\d+ files and 14 pictures with words from the European disc", "picture ts102000: the language's"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "fr-game-over",
+      "about": "French over the US disc: the first battle lost (cheat: 1 HP, the party guards), to the game-over screen, whose European script picks its model by language (crashed before 2026-12-15)",
+      "card": null,
+      "press": "{repo}/tools/routes/opening-second-battle.txt",
+      "cheat": ["{repo}/tools/routes/opening-game-over.cheat"],
+      "autopilot_text": "at 9300\nroam 3000 guard\n",
+      "args": ["--eu-disc", "{eu_disc}", "--language", "fr"],
+      "frames": 10070,
+      "captures": [10050],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "crew-change",
+      "about": "Change Crew from a card's save at Crescent Isle: the crew list, then the engineer's row with their portrait, which crashed until 2026-12-14 (the portraits' sprite groups stayed big-endian)",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/load-save.txt",
+      "autopilot_text": "at 2250\npress X\nwait 90\npress UP\nwait 50\npress A\nwait 90\npress DOWN\nwait 30\npress A\nwait 90\npress A\nwait 200\n",
+      "args": ["--no-encounters"],
+      "frames": 2760,
+      "captures": [2620, 2700],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "de-menus",
+      "about": "German over the US disc: Continue from a card's second save, the field menu's two stats pages in German artwork and layout, then the save screen's file list",
+      "card": "{play}/card-start4",
+      "press": "{repo}/tools/routes/load-save-2.txt",
+      "autopilot_text": "at 2250\npress X\nwait 90\npress RIGHT\nwait 60\npress B\nwait 90\npress L+R+Z\nwait 120\npress A\nwait 120\n",
+      "args": ["--eu-disc", "{eu_disc}", "--language", "de", "--save-anywhere", "--no-encounters"],
+      "frames": 2730,
+      "captures": [1760, 2300, 2380, 2700],
+      "log_has": ["Deutsch: \\d+ files and 14 pictures with words from the European disc"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "eu-alone-menus",
+      "about": "German from the European disc alone (decision 0047): the same menus; the field menu crashed, then drew no level, HP or MP numbers, before 2026-12-15",
+      "disc": "{eu_disc}",
+      "card": "{play}/card-start4",
+      "press": "{repo}/tools/routes/load-save-2.txt",
+      "autopilot_text": "at 2250\npress X\nwait 90\npress RIGHT\nwait 60\npress B\nwait 90\npress L+R+Z\nwait 120\npress A\nwait 120\n",
+      "args": ["--language", "de", "--save-anywhere", "--no-encounters"],
+      "frames": 2730,
+      "captures": [1760, 2300, 2380, 2700],
+      "log_has": ["GEAP8P: rebuilt the executable's data in the US layout", "Deutsch: 0 files and 14 pictures with words from the European disc"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "eu-alone-opening",
+      "about": "English from the European disc alone: the first battle, its results screen and the first treasure message, which the region map broke one after the other (the development notes, When another region's disc goes wrong)",
+      "disc": "{eu_disc}",
+      "card": null,
+      "press": "{repo}/tools/routes/opening-pirate-isle.txt",
+      "frames": 13030,
+      "captures": [9080, 10900, 11030, 12980],
+      "log_has": ["GEAP8P: rebuilt the executable's data in the US layout"],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "eu-alone-labels",
+      "about": "English from the European disc alone: text the region map left empty before 2026-12-15, the disc-error screen (cover open, through --disc-error) and the ship equipment list's refusal in the Little Jack",
+      "disc": "{eu_disc}",
+      "card": "{play}/card44",
+      "press": "{repo}/tools/routes/load-save.txt",
+      "autopilot_text": "at 2250\npress X\nwait 100\npress UP\nwait 45\npress UP\nwait 45\npress A\nwait 60\npress A\nwait 60\npress A\nwait 200\n",
+      "args": ["--no-encounters", "--disc-error", "2:300-400"],
+      "frames": 2760,
+      "captures": [360, 2740],
+      "log_has": ["GEAP8P: rebuilt the executable's data in the US layout"],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "fr-menus",
+      "about": "French over the US disc: items, weapons and equipment from a card's save, every word from the European disc's string tables (decision 0049); English or Shift-JIS left in a menu shows as a capture that differs",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/load-save.txt",
+      "autopilot_text": "at 2250\npress X\nwait 90\npress A\nwait 60\npress A\nwait 50\npress DOWN\nwait 40\npress B\nwait 50\npress DOWN\nwait 30\npress A\nwait 90\npress B\nwait 60\npress DOWN\nwait 30\npress A\nwait 90\npress B\nwait 60\npress DOWN\nwait 30\npress A\nwait 90\npress A\nwait 90\npress B\nwait 50\npress B\nwait 60\npress B\nwait 90\npress UP\nwait 50\npress A\nwait 90\npress A\nwait 90\npress B\nwait 90\npress DOWN\nwait 30\npress A\nwait 120\npress B\nwait 90\npress DOWN\nwait 30\npress A\nwait 120\npress A\nwait 90\npress B\nwait 60\npress B\nwait 90\npress DOWN\nwait 30\npress A\nwait 200\n",
+      "args": ["--eu-disc", "{eu_disc}", "--language", "fr", "--no-encounters"],
+      "frames": 4300,
+      "captures": [2420, 2700, 3100, 3500, 3900, 4260],
+      "log_has": ["GEAP8P: the executable's strings in fr: 2680, \\d+ of them in an extension block"],
+      "log_lacks": ["stay English", "FATAL"]
+    },
+    {
+      "name": "en-menus",
+      "about": "fr-menus' walk in English: items, weapons and equipment from a card's save. The item menu draws 615 characters a frame, more than the 512 glyph slots (the development notes, \"A ring the game reuses within a frame\"); it needs no other disc",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/load-save.txt",
+      "autopilot_text": "at 2250\npress X\nwait 90\npress A\nwait 60\npress A\nwait 50\npress DOWN\nwait 40\npress B\nwait 50\npress DOWN\nwait 30\npress A\nwait 90\npress B\nwait 60\npress DOWN\nwait 30\npress A\nwait 90\npress B\nwait 60\npress DOWN\nwait 30\npress A\nwait 90\npress A\nwait 90\npress B\nwait 50\npress B\nwait 60\npress B\nwait 90\npress UP\nwait 50\npress A\nwait 90\npress A\nwait 90\npress B\nwait 90\npress DOWN\nwait 30\npress A\nwait 120\npress B\nwait 90\npress DOWN\nwait 30\npress A\nwait 120\npress A\nwait 90\npress B\nwait 60\npress B\nwait 90\npress DOWN\nwait 30\npress A\nwait 200\n",
+      "args": ["--no-encounters"],
+      "frames": 4300,
+      "captures": [2420, 2700, 3100, 3500, 3900, 4260]
+    },
+    {
+      "name": "es-shop",
+      "about": "Spanish over the US disc: the shop in Pirate Isle's hideout, with its messages, the European x before a count and the prices",
+      "card": "{play}/card-start4",
+      "press": "{repo}/tools/routes/load-save-2.txt",
+      "autopilot_text": "at 2250\ngoto 16.8 -7.2 6\ngoto 21.2 -46.2 6\ngoto 25.6 -85.1 6\ngoto 30.0 -124.1 6\ngoto 34.3 -163.1 6\ngoto 38.7 -202.0 6\ngoto 43.1 -241.0 6\ngoto 64.5 -255.1 6\ngoto 85.3 -258.1 6\ngoto 106.1 -261.2 6\ngoto 120.9 -257.6 6\ngoto 125.9 -249.4 6\ngoto 128.3 -229.4 6\ngoto 123.4 -211.6 6\ngoto 112.4 -196.8 6\ngoto 93.8 -185.0 6\ngoto 98.1 -169.9 6\ngoto 111.7 -158.2 6\ngoto 121.7 -132.9 6\ngoto 131.6 -107.6 6\ngoto 141.6 -82.3 6\ngoto 143.3 -63.2 6\ngoto 151.5 -53.7 6\ngoto 162.8 -25.1 6\ngoto 174.0 3.6 6\ngoto 170.2 14.7 6\ngoto 176.1 37.3 6\ngoto 172.1 46.8 6\ngoto 175.4 68.4 6\ngoto 178.8 90.0 6\ngoto 210.8 104.8 6\ngoto 223.1 96.4 6\ngoto 234.2 79.5 6\ngoto 235.4 46.1 6\ngoto 213.3 13.4 6\ngoto 224.4 -14.6 6\ngoto 235.4 -42.6 6\ngoto 250.1 -58.8 6\ngoto 252 -63.8 3\nface 16384\npress A\nwait 90\ngoto 268 -63.8 2\nwait 150\nhold - 127 0 20\nhold - 0 -127 90\nwait 20\nhold - 0 127 12\npress A 4 walk\nwait 60\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress B\nwait 60\npress DOWN\nwait 40\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress A\nwait 80\npress B\nwait 60\npress B\nwait 60\npress B\nwait 80\npress A\nwait 200\n",
+      "args": ["--eu-disc", "{eu_disc}", "--language", "es"],
+      "frames": 4700,
+      "captures": [3500, 3700, 3900, 4100, 4300, 4660],
+      "log_has": ["GEAP8P: the executable's strings in es: 2680, \\d+ of them in an extension block"],
+      "log_lacks": ["stay English", "FATAL"]
+    },
+    {
+      "name": "eu-alone-de-battle",
+      "about": "German from the European disc alone: the first battle's command names and its results screen, over the executable rebuilt from that disc (decisions 0047 and 0049)",
+      "disc": "{eu_disc}",
+      "card": null,
+      "press": "{repo}/tools/routes/opening-pirate-isle.txt",
+      "args": ["--language", "de"],
+      "frames": 11100,
+      "captures": [9080, 10650, 10800, 11000, 11030, 11100],
+      "log_has": ["GEAP8P: rebuilt the executable's data in the US layout", "GEAP8P: the executable's strings in de: 2680, \\d+ of them in an extension block"],
+      "log_lacks": ["stay English", "FATAL"]
+    },
+    {
+      "name": "ja-battle",
+      "about": "Japanese over the US disc: the opening's first battle, with the enemies' name tags from the Japanese models, the banners (attack, critical hit) and the results screen's total and next in Japanese; all of it was English before 2026-12-14",
+      "press": "{repo}/tools/routes/opening-pirate-isle.txt",
+      "args": ["--jp-disc", "{jp_disc}", "--language", "ja"],
+      "frames": 10450,
+      "captures": [8680, 9000, 9320, 10360, 10440],
+      "log_has": ["picture ts102000: the language's"],
+      "log_lacks": ["stays the US one", "the US one stays", "FATAL"]
+    },
+    {
+      "name": "fr-ship-battle",
+      "about": "French over the US disc: the first ship battle, jumped to from a card's save: the enemy ship's name (a picture in the map), the commands and weapons, and the results screen, whose level label overlapped the number until 2026-12-14",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/first-ship-battle.txt",
+      "cheat": ["{repo}/tools/routes/first-ship-battle.cheat"],
+      "args": ["--eu-disc", "{eu_disc}", "--language", "fr", "--invincible"],
+      "frames": 4600,
+      "captures": [2700, 3360, 4560],
+      "log_has": ["ship battle set up \\(route 500\\)", "picture ts105023: the language's"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "eu-alone-ship-battle",
+      "about": "Spanish from the European disc alone: the same battle, whose map holds the enemy ship's name once a language",
+      "card": "{play}/card43",
+      "disc": "{eu_disc}",
+      "press": "{repo}/tools/routes/first-ship-battle.txt",
+      "cheat": ["{repo}/tools/routes/first-ship-battle.cheat"],
+      "args": ["--language", "es", "--invincible"],
+      "frames": 3400,
+      "captures": [2700, 3360],
+      "log_has": ["ship battle set up \\(route 500\\)"],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "ja-ending",
+      "about": "Japanese over the US disc: the ending, jumped to from a card's save: two crew pages and the three closing verses, which the Japanese pictures cut their own way (cut off and too large until 2026-12-14)",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/load-save.txt",
+      "cheat": ["{repo}/tools/routes/ending.cheat"],
+      "args": ["--jp-disc", "{jp_disc}", "--language", "ja"],
+      "frames": 11450,
+      "captures": [2800, 10000, 10600, 11000, 11400],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "ja-continue",
+      "about": "Japanese over the US disc: Continue lists a US card's saves and loads the second (it looked for the Japanese game's file name before 2026-12-15), then the field menu. Only the load sets the route word (the second log line) back to 2 after the title",
+      "card": "{play}/card-start4",
+      "press": "{repo}/tools/routes/load-save-2.txt",
+      "autopilot_text": "at 2250\npress X\nwait 120\n",
+      "args": ["--jp-disc", "{jp_disc}", "--language", "ja", "--no-encounters"],
+      "frames": 2340,
+      "captures": [1760, 2300],
+      "log_has": ["日本語: 1 files and 14 pictures with words from the Japanese disc", "frame [12]\\d{3}: watch 32-bit 0x80311AC4 = 0x00000002"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "blackbeard-story",
+      "about": "the first ship battle by its own scenes and the story after it: the scene before, the battle, its results, the two scenes after and the Little Jack on the world map by Pirate Isle. The close of every story ship battle read and wrote freed memory until 2026-12-15 (run it on an ASan build to see that)",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/blackbeard-story.txt",
+      "cheat": ["{repo}/tools/routes/blackbeard-story.cheat"],
+      "args": ["--easy-battles"],
+      "frames": 8600,
+      "captures": [3000, 5000, 5860, 6400, 7200, 7900, 8580],
+      "log_has": ["ship battle set up \\(route 500\\)"],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "fr-blackbeard-story",
+      "about": "the same story in French over the US disc: the dialogue, the ship battle, its results and the world map",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/blackbeard-story.txt",
+      "cheat": ["{repo}/tools/routes/blackbeard-story.cheat"],
+      "args": ["--eu-disc", "{eu_disc}", "--language", "fr", "--easy-battles"],
+      "frames": 8600,
+      "captures": [3000, 5000, 5920, 6400, 7200, 7900, 8580],
+      "log_has": ["ship battle set up \\(route 500\\)", "picture ts105023: the language's"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "ja-sonar-raja",
+      "about": "Japanese over the US disc: Deep Sky's sonar with its count of what is left, and the battle with the Raja, whose name stayed English until 2026-12-15",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/sonar-raja.txt",
+      "cheat": ["{repo}/tools/routes/sonar-raja.cheat"],
+      "args": ["--jp-disc", "{jp_disc}", "--language", "ja"],
+      "frames": 5000,
+      "captures": [2700, 3300, 4200, 4800],
+      "log_has": ["picture sonar001: the language's", "picture ts105030: the language's"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "ja-ship-plate",
+      "about": "Japanese over the US disc: the Monoceros's introduction over the world map, with its name plate",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/load-save.txt",
+      "cheat": ["{repo}/tools/routes/ship-plate.cheat"],
+      "args": ["--jp-disc", "{jp_disc}", "--language", "ja"],
+      "frames": 2900,
+      "captures": [2640, 2880],
+      "log_has": ["picture ob1012: the language's"],
+      "log_lacks": ["stays the US one", "FATAL"]
+    },
+    {
+      "name": "de-save-menu",
+      "about": "German over the US disc: the save menu's slot, file list and overwrite question, and a save written",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/save-menu.txt",
+      "cheat": ["{repo}/tools/routes/save-menu.cheat"],
+      "args": ["--eu-disc", "{eu_disc}", "--language", "de"],
+      "frames": 4000,
+      "captures": [2700, 3000, 3100, 3700, 3980],
+      "log_lacks": ["FATAL"]
+    },
+    {
+      "name": "journal",
+      "about": "the field menu's journal, its list and a page; entries already written showed as \"? ? ?\" at random until 2026-12-15",
+      "card": "{play}/card43",
+      "press": "{repo}/tools/routes/journal.txt",
+      "args": ["--no-encounters"],
+      "frames": 4840,
+      "captures": [4530, 4680, 4830],
+      "log_lacks": ["FATAL"]
     }
   ]
 }

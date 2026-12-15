@@ -17,6 +17,10 @@
 #include "field_script_state.h"
 #include "field_actor.h"
 
+extern const char *skies_language_string(const char *us);
+
+extern const char *skies_language_text_at(unsigned int address, const char *us);
+
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef int s32;
@@ -2807,7 +2811,9 @@ void ship_summary_refresh_records(void)
     s32 index;
     u8 *records;
     u8 *state;
-    u8 local[0x14];
+    /* skies: 0x16, not retail's 0x14: ship_stats_active_selectors always fills 22 bytes, and retail
+     * wrote the last two into its frame's padding (porting rules has it for field_menu_ship_max_hp). */
+    u8 local[0x16];
 
     state = ((u8 *)&shared_party_record);
     ship_summary_snapshot(state);
@@ -2839,7 +2845,9 @@ static inline void reset_and_set_records(int count, int *values)
     int *cursor;
     u8 *records;
     u8 *state;
-    u8 local[0x14];
+    /* skies: 0x16, not retail's 0x14: ship_stats_active_selectors always fills 22 bytes, and retail
+     * wrote the last two into its frame's padding (porting rules has it for field_menu_ship_max_hp). */
+    u8 local[0x16];
     void *config;
     s32 value;
     int slot;
@@ -7327,7 +7335,7 @@ s32 ship_command_menu_special_move(Menu *menu)
                 sound_effect_play(0xF, 1, 3);
             } else if (first_free_slot_8013AD9C(menu) < 0) {
                 ship_name_caption_set_side(menu->slot_04 >= 3);
-                ship_name_caption_set_text(ship_menu_strings);
+                ship_name_caption_set_text((char *)skies_language_string(ship_menu_strings)); /* skies: language */
                 set_help(menu, 1);
                 ship_name_caption_set_hidden(0);
                 sound_effect_play(0xF, 1, 3);
@@ -11013,7 +11021,8 @@ void ship_command_entry_menu(void)
         break;
     }
     case 10:
-        show_message(menu, "There are no rounds left to enter commands.\nPlease redo the other character's commands.");
+        show_message(menu, (char *)skies_language_text_at(0x802B3458,
+            "There are no rounds left to enter commands.\nPlease redo the other character's commands.")); /* skies: language */
         menu->state = 11;
     case 11:
         if (message_closed(menu)) {
@@ -11024,7 +11033,8 @@ void ship_command_entry_menu(void)
         }
         break;
     case 12:
-        show_message(menu, "There are no rounds during this turn in which\nthis weapon can be used.");
+        show_message(menu, (char *)skies_language_text_at(0x802B34B0,
+            "There are no rounds during this turn in which\nthis weapon can be used.")); /* skies: language */
         menu->state = 13;
     case 13:
         if (message_closed(menu)) {
@@ -11032,11 +11042,13 @@ void ship_command_entry_menu(void)
         }
         break;
     case 14: {
-        char *text = "15 Spirit Points are required to fire the\nHarpoon Cannon.";
+        char *text = (char *)skies_language_text_at(0x802B34F8, /* skies: language */
+            "15 Spirit Points are required to fire the\nHarpoon Cannon.");
 
         ((void (*)(int))ship_name_caption_set_side)(0);
         if (special_kind3() && multiple_members_80141610()) {
-            text = "20 Spirit Points are required to fire the\nMoon Stone Cannon.";
+            text = (char *)skies_language_text_at(0x802B3534, /* skies: language */
+                "20 Spirit Points are required to fire the\nMoon Stone Cannon.");
         }
         ship_name_caption_set_text(text);
         set_message(menu, 1);

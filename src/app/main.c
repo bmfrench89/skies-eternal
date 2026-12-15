@@ -32,7 +32,7 @@ static const char usage[] =
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir>]\n"
-    "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-dvd <file>]\n"
+    "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
     "                  [--check-converters <file>] [--pace] [--pace-after-replay] [--pace-from <frame>] [--record-pad <file>] [--replay-pad <file>]\n"
     "                  [--trace-pos <file>] [--trace-action <file>] [--trace-events <file>] [--autopilot <file>]\n"
     "                  [--route <file> [--route-log <file>]] [--trace-frame-time <file>]\n"
@@ -125,7 +125,9 @@ static const char usage[] =
     "--dreamcast-music <dir> plays the Dreamcast soundtrack, recorded from your own Dreamcast\n"
     "discs by tools/dcaudio, in place of the GameCube's music wherever <dir> has the song.\n\n"
     "--trace-rng <file> writes the game's random-number state after every presented frame,\n"
-    "for comparing two builds' runs of the same route under --fast; --trace-dvd <file>\n"
+    "for comparing two builds' runs of the same route under --fast; --trace-gx <file>\n"
+    "writes a hash of what the frame handed the renderer and of what the renderer handed\n"
+    "the GPU; --trace-dvd <file>\n"
     "writes each disc read's request and completion with its frame; --trace-pos <file> writes\n"
     "the player's position and heading whenever they change; --trace-action <file> writes\n"
     "the player's action state, motion, motion frame and position whenever one changes;\n"
@@ -230,6 +232,8 @@ static const char usage[] =
     "in, for finding which function draws a HUD or menu piece (docs/widescreen.md).\n"
     "--trace-2d-stretched <file> writes the same, with --widescreen, for each textured 2D\n"
     "primitive the widescreen stretch widens, for finding pictures it stretches.\n\n"
+    "--disc-error <message>:<first>-<last> shows the game's disc-error screen between two\n"
+    "frames: 0 fatal error, 1 no disc, 2 cover open, 3 wrong disc, 4 read retry.\n\n"
     "--check-converters <file> runs every disc format converter over every file of its format\n"
     "and writes one line per conversion (path, converter, result, hash), then exits.\n"
     "--check-language-scripts <file>, with --language ja, puts every field script through the\n"
@@ -336,6 +340,24 @@ static int flag(int argc, char *argv[], const char *name) {
     return 0;
 }
 
+/* Whether presenting waits for the display's refresh. The VI layer paces frames itself
+ * (src/host/vi.c), and --fast relies on presents that never wait. Without vsync aurora
+ * presents in Mailbox mode, which never tears, where the backend has it; Metal has no
+ * mailbox, so aurora takes Immediate there, which turns CAMetalLayer's displaySyncEnabled
+ * off, and in full screen a Mac showed each new frame from wherever the display had got
+ * to: a tear line across the picture in fast camera pans (the opening's cutscenes, a
+ * player's report on an M1 Pro; the development notes). On the Mac presenting waits
+ * (Fifo) except under --fast: 30 ticks a second, or --fps's rate when it matches the
+ * display, come no faster than it refreshes, so a present waits only for the next refresh. */
+static int vsync_wanted(int fast) {
+#ifdef __APPLE__
+    return !fast;
+#else
+    (void)fast;
+    return 0;
+#endif
+}
+
 /* The value of `--name value` or `--name=value`. */
 static const char *argument(int argc, char *argv[], const char *name) {
     size_t length = strlen(name);
@@ -394,10 +416,9 @@ int main(int argc, char *argv[]) {
          * folder on shared storage where the disc and font go: user_folder.c). */
         .userPath = card != NULL ? card : skies_user_folder(),
         .allowTextureDumps = dump != NULL,
-        /* Presentation does not wait for the display's refresh (the VI layer paces
-         * frames itself), which --fast relies on to run frames as fast as the host
-         * can draw them. */
-        .vsync = false,
+        /* On the Mac presenting waits for the display's refresh, except under --fast,
+         * which runs frames as fast as the host can draw them (vsync_wanted). */
+        .vsync = vsync_wanted(fast) != 0,
         /* A handheld starts full screen (handheld.c). On Android that hides the status and
          * navigation bars (SDL's immersive mode): a window leaves them showing and is
          * 1920x970 on the Odin 2 (docs/android.md). On a Steam Deck the window is the
@@ -432,6 +453,9 @@ int main(int argc, char *argv[]) {
         skies_restart_configure(argc, argv);
         fast = flag(argc, argv, "--fast");
         widescreen = flag(argc, argv, "--widescreen");
+        if ((vsync_wanted(fast) != 0) != config.vsync) {
+            aurora_enable_vsync(vsync_wanted(fast) != 0); /* a recorded command line with --fast */
+        }
     }
     const char *disc = argument(argc, argv, "--disc");
     const char *font = argument(argc, argv, "--font");
@@ -487,10 +511,17 @@ int main(int argc, char *argv[]) {
     if (cheat != NULL && !skies_cheats_load(cheat)) {
         return fail(usage);
     }
+    if (argument(argc, argv, "--disc-error") != NULL &&
+        !skies_disc_error_configure(argument(argc, argv, "--disc-error"))) {
+        return fail(usage);
+    }
     if (argument(argc, argv, "--trace-dvd") != NULL && !skies_trace_dvd_open(argument(argc, argv, "--trace-dvd"))) {
         return fail(usage);
     }
     if (argument(argc, argv, "--trace-rng") != NULL && !skies_trace_rng_open(argument(argc, argv, "--trace-rng"))) {
+        return fail(usage);
+    }
+    if (argument(argc, argv, "--trace-gx") != NULL && !skies_trace_gx_open(argument(argc, argv, "--trace-gx"))) {
         return fail(usage);
     }
     if (argument(argc, argv, "--title-logo-scale") != NULL &&
@@ -633,6 +664,7 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--language") != NULL) {
         skies_language_configure(argument(argc, argv, "--language"), NULL);
     }
+    skies_language_primary_disc(disc);
     if (argument(argc, argv, "--voices") != NULL) {
         skies_voices_configure(argument(argc, argv, "--voices"));
     }
@@ -825,6 +857,8 @@ int main(int argc, char *argv[]) {
         return fail("The language could not be set up. The log has details.");
     }
     skies_voices_open();
+    /* The dialogue log's Japanese font, while no frame holds ImGui's font atlas. */
+    skies_dialogue_log_prepare();
     if (argument(argc, argv, "--check-converters") != NULL) {
         /* Decision 0014's harness: no game, just the converters over the disc. */
         int written = skies_check_converters(argument(argc, argv, "--check-converters"));

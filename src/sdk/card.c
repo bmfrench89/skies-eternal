@@ -110,7 +110,11 @@ s32 fn_80248708(s32 chan, s32 *memSize, s32 *sectorSize) {
 
 /* CARDReadAsync */
 s32 fn_8024A324(const CARDFileInfo *fileInfo, void *addr, s32 length, s32 offset, CARDCallback callback) {
-    s32 result = CARDRead(fileInfo, addr, length, offset);
+    s32 result;
+
+    skies_barrier_before_write(addr, (size_t)length); /* the host's read does not fault: it fails */
+    result = CARDRead(fileInfo, addr, length, offset);
+    skies_barrier_write_done(addr);
 
     if (result == CARD_RESULT_READY && offset == 0) {
         skies_save_file_from_retail(addr, (unsigned int)length);

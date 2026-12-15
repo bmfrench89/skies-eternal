@@ -1,0 +1,4 @@
+# The save menu wherever a loaded save has control: save_at_world_map 0 and save_requested 1, what
+# a save point's script asks for (src/features/saves/save_anywhere.c). Values are hexadecimal.
+2490 32 0x803473B0 0
+2490 32 0x803473B4 1

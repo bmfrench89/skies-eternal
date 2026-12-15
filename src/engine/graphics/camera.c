@@ -213,7 +213,7 @@ extern f32 render_math_angle_function(s32 angle);
 extern void render_matrix_transform_point(Matrix4x4 matrix, const Vec3f *source, Vec3f *destination);
 extern void render_matrix_transform_direction(Matrix4x4 matrix, const Vec3f *source, Vec3f *destination);
 extern void render_matrix_rotate_zyx(Matrix4x4 matrix, s32 x, s32 y, s32 z);
-extern void render_matrix_rotate_yxz(int first, int second, int third, int fourth);
+extern void render_matrix_rotate_yxz(void *first, int second, int third, int fourth);
 extern f32 vector_length(const Vec3f *vector);
 extern void render_matrix_translate(Matrix4x4 matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_set_identity(Matrix4x4 matrix);
@@ -228,11 +228,11 @@ void camera_save_view(void);
 s32 camera_negated_turn_angle(const s32 rotation[3], const Vec3f *source);
 s32 camera_negated_angle_between(const Vec3f *direction, const Vec3f *source);
 s32 camera_rotation_from_basis(s32 *transform, const Vec3f *position, const Vec3f *basis, const Vec3f *output);
-void camera_rotate_matrix_with_angles(int first, int second, int third, int fourth);
-void camera_face_matrix_z(int first, int second, int third, int fourth);
-void camera_face_matrix_y(int first, int second, int third, int fourth);
-void camera_face_matrix_x(int first, int second, int third, int fourth);
-void camera_face_matrix_all(int first, int second, int third, int fourth);
+void camera_rotate_matrix_with_angles(void *first, int second, int third, int fourth);
+void camera_face_matrix_z(void *first, int second, int third, int fourth);
+void camera_face_matrix_y(void *first, int second, int third, int fourth);
+void camera_face_matrix_x(void *first, int second, int third, int fourth);
+void camera_face_matrix_all(void *first, int second, int third, int fourth);
 void camera_set_default_projection(void);
 int camera_yaw_between_points(Vec3f *first, Vec3f *second);
 int camera_pitch_between_points(Vec3f *first, Vec3f *second);
@@ -331,7 +331,10 @@ s32 camera_rotation_from_basis(s32 *transform, const Vec3f *position,
 
 /* --- 0x8022BB5C: rotate a matrix by angles plus the camera x and y angles --- */
 
-void camera_rotate_matrix_with_angles(int first, int second, int third, int fourth) {
+/* skies: the matrix is the pointer it is, through this and the rotations it calls; the decomp's s32 loses
+ * the address's upper half on a 64-bit host (porting rules, "ABI and data assumptions to preserve now";
+ * decision 0008). A ship battle's shot effects pass a real one (ship_owner_apply_transform_and_action). */
+void camera_rotate_matrix_with_angles(void *first, int second, int third, int fourth) {
     second = live_camera.angles_1C.x + second;
     third = live_camera.angles_1C.y + third;
     render_matrix_rotate_yxz(first, second, third, fourth);
@@ -341,32 +344,32 @@ void camera_rotate_matrix_with_angles(int first, int second, int third, int four
 
 /* Z-axis billboard: add the camera z angle (+0x34) to the z rotation, then
  * rotate the matrix with render_matrix_rotate_zyx(matrix, x, y, z). */
-void camera_face_matrix_z(int first, int second, int third, int fourth) {
+void camera_face_matrix_z(void *first, int second, int third, int fourth) {
     fourth = (int)live_camera.roll_34 + fourth;
-    ((void (*)(int, int, int, int))render_matrix_rotate_zyx)(first, second, third, fourth);
+    render_matrix_rotate_zyx(first, second, third, fourth);
 }
 
 /* --- 0x8022BBC4: rotate a matrix about y facing the camera --- */
 
 /* Y-axis billboard: add the camera y angle (+0x20) to the y rotation, then
  * rotate the matrix with render_matrix_rotate_zyx(matrix, x, y, z). */
-void camera_face_matrix_y(int first, int second, int third, int fourth) {
+void camera_face_matrix_y(void *first, int second, int third, int fourth) {
     third = live_camera.angles_1C.y + third;
-    ((void (*)(int, int, int, int))render_matrix_rotate_zyx)(first, second, third, fourth);
+    render_matrix_rotate_zyx(first, second, third, fourth);
 }
 
 /* --- 0x8022BBF4: rotate a matrix about x facing the camera --- */
 
 /* X-axis billboard: add the camera x angle (+0x1C) to the x rotation, then
  * rotate the matrix with render_matrix_rotate_zyx(matrix, x, y, z). */
-void camera_face_matrix_x(int first, int second, int third, int fourth) {
+void camera_face_matrix_x(void *first, int second, int third, int fourth) {
     second = live_camera.angles_1C.x + second;
-    ((void (*)(int, int, int, int))render_matrix_rotate_zyx)(first, second, third, fourth);
+    render_matrix_rotate_zyx(first, second, third, fourth);
 }
 
 /* --- 0x8022BC24: rotate a matrix facing the camera on every axis --- */
 
-void camera_face_matrix_all(int first, int second, int third, int fourth) {
+void camera_face_matrix_all(void *first, int second, int third, int fourth) {
     second = live_camera.angles_1C.x + second;
     third = live_camera.angles_1C.y + third;
     fourth = (int)live_camera.roll_34 + fourth;

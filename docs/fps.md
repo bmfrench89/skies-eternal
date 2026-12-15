@@ -73,6 +73,11 @@ of millions.
   pictures a tick (2 for 60, 3 for 90, 4 for 120, 5 for 144 or 150). On a display whose refresh
   isn't a multiple of 30, pictures can't line up evenly with the refresh, and motion
   judders a little.
+- **On the Mac each picture waits for the display's refresh** (Metal has no mode that
+  neither waits nor tears; `vsync_wanted` in `src/app/main.c`), so a rate above the
+  display's shows no more pictures and a late picture waits for the next refresh. On the
+  M5 Pro at 120 Hz in full screen, `--fps 120` showed 3.94 pictures a tick (3.95 without
+  the wait) on a clear screen, fewer with other windows over the game.
 - **It costs more.** Each tick is drawn once more than the pictures shown (5 times for
   4 pictures). On an M5 Pro a picture costs 1 to 3.5 ms on average of the 8.3 ms a
   120 Hz refresh allows, more in busy battles. Slower graphics or a laptop on battery may not keep up, and power use rises.
@@ -187,7 +192,9 @@ and worst.
 ## Tunables
 
 `SKIES_FPS="name=value,..."` adjusts the blending for testing; the defaults are meant
-for play. `blend=0` turns blending off (every picture is the tick itself, exactly as
+for play. `slow=<ms>` logs each tick whose work for its pictures took longer than that,
+and `from=<tick>` makes no pictures before that tick; the replay suite's high frame rate
+record uses both. `blend=0` turns blending off (every picture is the tick itself, exactly as
 without `--fps`), which is how a suspected `--fps` glitch can be checked. The full list
 is in the development notes and
 `src/features/graphics/frame_rate.c`.

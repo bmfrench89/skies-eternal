@@ -38,7 +38,7 @@ Other languages come from the European disc, and other voices from the Japanese 
 
 | Flag | What it does | Page |
 | --- | --- | --- |
-| `--language <code>` | `fr`, `es` or `de`: field dialogue in French, Spanish or German, from the European disc; `ja`: Japanese dialogue, menus and item text from the Japanese disc (`--jp-disc`, decision 0048). `en`, the default, is the US disc alone. Menus stay English for now. Without the European disc the game says so in the log and plays in English. | [language.md](language.md) |
+| `--language <code>` | `fr`, `es` or `de`: dialogue, menus and item text in French, Spanish or German, from the European disc; `ja`: Japanese dialogue, menus and item text from the Japanese disc (`--jp-disc`, decision 0048). `en`, the default, is the US disc alone. Menus stay English for now. Without the European disc the game says so in the log and plays in English. | [language.md](language.md) |
 | `--eu-disc <path>` | The European disc (Skies of Arcadia Legends, GEAP8P), any image `--disc` takes. Only read for a European `--language`; the game still runs from the US disc. | [language.md](language.md) |
 | `--voices <en\|ja>` | `ja`: the Japanese cast's voices, from the Japanese disc (`--jp-disc`), whatever the text's language. `en`, the default, is the US disc's. Without the Japanese disc the game says so in the log and the English voices play. | [language.md](language.md#voices) |
 | `--jp-disc <path>` | The Japanese disc (Eternal Arcadia Legends, GEAJ8P), any image `--disc` takes, for the Japanese voices and text. The game still runs from the US disc. | [language.md](language.md) |

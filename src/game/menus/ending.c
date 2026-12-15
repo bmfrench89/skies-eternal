@@ -167,6 +167,7 @@ extern void camera_reset_view_from_eye(void *object);
 extern void camera_reset_module(void);
 extern void render_camera_set_defaults(EndingViewState *state);
 extern void primitive_textured_strip_2d(EndingDrawTexturedQuadVertex *vertices, u32 count, u32 flags);
+extern int skies_language_japanese(void); /* skies: src/features/language/language.h */
 extern void sprite_rect_draw(f32 *values, f32 depth);
 extern void sprite_rect_bind_texture_and_colour(int value, u32 flags);
 extern void sprite_rect_empty_stub(void);
@@ -545,6 +546,45 @@ static inline void ending_draw_panel(EndingLayer *layer)
                 lbl_802C3F00[id].quad2[1], 1, 512.0f, 256.0f, 0.0005f + z);
 }
 
+/*
+ * ending_draw_japanese_verse: draw one of the closing verses from the Japanese pictures.
+ *
+ * Game: the last page's three verses are cut differently in the Japanese sr.mll: the first and
+ *   the third are three 128x128 images each (6 to 8 and 11 to 13 of the last entry), the second
+ *   two 256x256 ones (9 and 10), where the US and European files have two 256x256 images a verse,
+ *   6 to 11. The Japanese executable draws them so, 128 (or 256) apart, the third verse's last
+ *   image at 254, and without the 20 pixels the others add to y (its 0x801CA3C0 to 0x801CA750,
+ *   the counterpart of the US 0x801CA2D0 to 0x801CA5DC; decision 0048).
+ * In: layer: the verse (id 0 to 2), its place, depth and opacity.
+ * Out: none.
+ * Side effects: draws.
+ * Confirmed: read from the Japanese executable; seen in the port's ending in Japanese
+ *   (2026-12-14), not compared with Dolphin.
+ */
+static void ending_draw_japanese_verse(EndingLayer *layer)
+{
+    static const struct {
+        u16 size, first, count;
+        f32 x[3];
+    } verses[3] = {
+        {1, 6, 3, {0.0f, 128.0f, 256.0f}},
+        {0, 9, 2, {0.0f, 256.0f}},
+        {1, 11, 3, {0.0f, 128.0f, 254.0f}},
+    };
+    u16 id = layer->id;
+    u32 color = ending_color(layer->alpha);
+    int i;
+
+    if (id >= 3) {
+        return;
+    }
+    for (i = 0; i < verses[id].count; i++) {
+        ending_draw_textured_quad(((EndingCreditsEndingTexture *)&lbl_80308530)[0x21].table,
+                    &lbl_802C4120[verses[id].size], color, verses[id].first + i, 1, verses[id].x[i] + layer->x, layer->y,
+                    0.001f * (f32)i + layer->z);
+    }
+}
+
 void ending_credits(EndingObject *obj)
 {
     f32 x;
@@ -858,6 +898,11 @@ void ending_credits(EndingObject *obj)
                     160.0f, 32.0f, 0.002f + qz);
         ending_draw_textured_quad(((EndingCreditsEndingTexture *)&lbl_80308530)[0x22].table, &lbl_802C4120[2], qcolor, 3, 1,
                     224.0f, 32.0f, 0.003f + qz);
+        if (skies_language_japanese()) { /* skies: language, the Japanese pictures' own cut */
+            ending_draw_japanese_verse(&obj->work->layers[3]);
+            ending_draw_japanese_verse(&obj->work->layers[2]);
+            break;
+        }
         z1 = obj->work->layers[3].z;
         color = ending_color(obj->work->layers[3].alpha);
         id = obj->work->layers[3].id;

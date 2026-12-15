@@ -413,7 +413,7 @@ extern void render_matrix_copy_current_out(StreakQuadUpdateMatrix *matrix);
 extern void render_matrix_get_translation(StreakQuadUpdateMatrix *matrix, Vec3f *output);
 extern void render_matrix_project_to_screen(StreakQuadUpdateMatrix *matrix, const Vec3f *input, StreakQuadUpdateVec2 *output);
 extern void render_setup_empty_stub(void *slot);
-extern void memset(void *, s32, u32);
+extern void *memset(void *, s32, u32);
 
 void streak_quad_queue(void *source, void *owner);
 s32 lens_fx_record_refresh(LensFxRecordRefreshInner *inner, LensFxRecordRefreshData *data, s32 mode);

@@ -29,10 +29,10 @@ if (SKIES_SANITIZE)
   add_compile_definitions(NDEBUG_SANITIZER)
 endif ()
 
-# The CPU every target is built for (-march), for a build that ships to one kind of
-# machine: x86-64-v3 for the Steam Deck (decision 0034). Its FMA lets the sources retail
-# built with multiply-add fusing fuse as the Gekko did, which a plain x86-64 build can't
-# (decision 0013).
+# The CPU every target is built for (-march): x86-64-v3 for the Windows presets (decision
+# 0050) and the Steam Deck's (decision 0034). Its FMA lets the sources retail built with
+# multiply-add fusing fuse as the Gekko did, which a plain x86-64 build can't (decision
+# 0013).
 set(SKIES_CPU "" CACHE STRING "Target CPU for every target (-march), e.g. x86-64-v3")
 if (SKIES_CPU)
   add_compile_options(-march=${SKIES_CPU})
@@ -134,7 +134,10 @@ if (WIN32)
   message(STATUS "Windows version: ${SKIES_VERSION} (${SKIES_VERSION_NUMBERS})")
   target_sources(skies-eternal PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/windows/skies-eternal.rc"
-    platforms/windows/skies-eternal.manifest)
+    platforms/windows/skies-eternal.manifest
+    src/host/cpu_check.c)
+  # The check for a processor too old for SKIES_CPU has to run on that processor.
+  set_source_files_properties(src/host/cpu_check.c PROPERTIES COMPILE_OPTIONS "-march=x86-64")
   set_target_properties(skies-eternal PROPERTIES WIN32_EXECUTABLE ON)
   # A map of the link, which package.py turns into skies-eternal.sym: the function names
   # a crash report gives its stack's frames (src/host/crash_report.c).

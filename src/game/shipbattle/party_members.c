@@ -819,16 +819,22 @@ static inline void fn_8012A26C_release(void *payload)
 /*
  * ship_route_segment_end: end a route segment.
  *
- * Game: below route id 500 only clears field_after_ship_battle; otherwise runs the shutdown helpers, the
- *   refresh helpers and releases the payloads.
+ * Game: ends a ship battle as its field is left (field_mode_leave, after field_mode_teardown has freed
+ *   the actors). Below route id 500 only clears field_after_ship_battle; otherwise closes the gauges,
+ *   hands out the results and releases the battle's records, files and camera task.
  * In: none.
  * Out: none.
- * Side effects: frees.
- * Confirmed: read from the decompiled source; not traced in a run
+ * Side effects: frees; runs six scheduler passes (ship_gauge_windows_shutdown); sets
+ *   field_after_ship_battle (the results screen follows) unless the party's ship sank; unlocks the player and the field menu.
+ * Confirmed: ASan replays of two story sessions (battles 524 and 530) and of the Blackbeard battle
+ *   entered by its own scene (500) all stopped here, in ship_scripted_camera under the first of the
+ *   six passes; the last one then stopped on the outcome read from the freed table (2026-12-15;
+ *   the development notes).
  */
 void ship_route_segment_end(void)
 {
     s32 i;
+    s32 sunk;
     u32 ready;
 
     ready = *(s32 *)(((u8 *)&party_route) + 4) >= 500;
@@ -836,7 +842,16 @@ void ship_route_segment_end(void)
         field_after_ship_battle = 0;
         return;
     }
+    /* Departure: the battle camera lets go of its anchor and scene actor here. field_mode_leave has
+     * just freed every actor, and ship_gauge_windows_shutdown runs the tasks six more times: retail's
+     * ship_scripted_camera reads the freed actor on each pass (its bytes are still there). With no
+     * actor it waits, as it does before a battle's script binds one. */
+    ((s32 *)TASK_SLOT0(*(SkiesTask * *)&ship_scene_camera))[0] = 0;
+    ((s32 *)TASK_SLOT0(*(SkiesTask * *)&ship_scene_camera))[1] = 0;
     ship_gauge_windows_shutdown();
+    /* Departure: retail reads the row's outcome at the end, out of the table
+     * ship_battle_distribute_results has freed by then; nothing writes it in between. */
+    sunk = ship_battle_table->rows[ship_route_entry_index].status == 2;
     ship_battle_distribute_results();
     ship_route_segment_release();
     ship_party_menu_close();
@@ -859,7 +874,7 @@ void ship_route_segment_end(void)
     audio_manager_stream_shutdown();
     fade_restart();
     field_script_state.pending = 0;
-    if (ship_battle_table->rows[ship_route_entry_index].status != 2) {
+    if (!sunk) {
         field_after_ship_battle = 1;
     }
 }

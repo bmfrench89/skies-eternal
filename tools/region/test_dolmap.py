@@ -155,5 +155,32 @@ class DolMapTest(unittest.TestCase):
         self.assertIsNone(t(0x200))
 
 
+class LeftoverTextTest(unittest.TestCase):
+    """The helpers that fill text the European compiler pooled elsewhere."""
+
+    def test_strings_of_an_object(self):
+        self.assertEqual(dolmap.object_strings(b"ab\0\0cd\0"), [(0, b"ab"), (4, b"cd")])
+
+    def test_pointer_words_are_not_text(self):
+        # The save list's "New file" follows pointers in its object.
+        blob = b"\x80\x20\x41\x42New file\0\0\0\0"
+        out = dolmap.without_pointers(blob, 0x80001000, lambda w: w == 0x80204142)
+        self.assertEqual(dolmap.object_strings(out), [(4, b"New file")])
+
+    def test_spells_a_string_from_few_pieces(self):
+        blobs = [(0x9000, b"/title/ts900000\0"), (0xA000, b"x.mld\0")]
+        self.assertEqual(dolmap.spell(b"/title/ts900000.mld", blobs, 3), [(0, 0x9000, 15), (15, 0xA001, 4)])
+        self.assertIsNone(dolmap.spell(b"/title/ts900000.mld", blobs, 1))
+        self.assertIsNone(dolmap.spell(b"/title/Q", blobs, 3))
+
+    def test_plain_text(self):
+        self.assertTrue(dolmap.plain_text(b"Cannot Change\nEquipment"))
+        self.assertFalse(dolmap.plain_text(b"\x01\x02\x03"))
+
+    def test_newlines_as_the_string_table_writes_them(self):
+        self.assertEqual(dolmap.escaped(b"a\nb"), b"a\\nb")
+        self.assertIsNone(dolmap.escaped(b"ab"))
+
+
 if __name__ == "__main__":
     unittest.main()

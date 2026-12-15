@@ -11,6 +11,8 @@
 #include "sprite_line_record.h"
 #include "route_curve_key.h"
 
+extern const char *skies_language_text_at(unsigned int address, const char *us);
+
 typedef signed char s8;
 typedef signed int s32;
 typedef unsigned char u8;
@@ -1528,6 +1530,14 @@ void worldmap_grid_edges_build(void)
 
 /* --- 0x800EF734: Map screen location name label --- */
 
+/* skies: language. Where the US executable holds the 29 names. */
+static const u32 location_text_addresses[29] = {
+    0x802B1F04, 0x802B1F10, 0x802B1F20, 0x802B1F30, 0x802B1F40, 0x802B1F50, 0x802B1F50, 0x803498A8,
+    0x802B1F60, 0x803498B0, 0x802B1F74, 0x803498B8, 0x803498C0, 0x802B1F80, 0x802B1F90, 0x802B1FA0,
+    0x802B1FAC, 0x802B1FB8, 0x802B1FCC, 0x802B1FDC, 0x802B1FEC, 0x802B1FFC, 0x802B200C, 0x802B201C,
+    0x802B202C, 0x802B203C, 0x802B2050, 0x802B2060, 0x802B206C,
+};
+
 void map_screen_location_label(s32 index)
 {
     MapScreenLocationLabelLabel labels[29] = {
@@ -1618,7 +1628,7 @@ void map_screen_location_label(s32 index)
         text_colour_stack_push();
         text_style_set_depth(depth);
         text_style_set_colour(colour);
-        text_queue_at_position(text_x, text_y, labels[index].text);
+        text_queue_at_position(text_x, text_y, skies_language_text_at(location_text_addresses[index], labels[index].text)); /* skies: language */
         text_colour_stack_pop(1);
         text_style_set_depth(saved_depth);
     }

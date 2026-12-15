@@ -12,6 +12,9 @@ You need
 --------
 - Windows 10 (version 1903 or later) or Windows 11, 64-bit, with a graphics card that
   runs Direct3D 12 or Vulkan.
+- A processor with AVX2 and FMA, which most PCs from 2013 on have: Intel Core from the
+  4th generation on, or any AMD Ryzen. Some Pentium and Celeron PCs sold later lack them.
+  On an older one the game says so and closes.
 - Your disc image of Skies of Arcadia Legends, US or European: .iso, .gcm, .rvz or .ciso.
   The European disc is new; tell us how it plays.
 - Optional: font_western.bin, the GameCube's Western system font. It lives in the

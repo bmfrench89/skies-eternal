@@ -309,6 +309,38 @@ static inline void write_uv(f32 s, f32 t) {
     skies_fifo_f32(t);
 }
 
+/*
+ * glyph_ring_wait: waits for aurora when the next glyph slot may still be unread (port only).
+ *
+ * Game: none. The console's GPU draws a character moments after the CPU writes it, so retail
+ *   reuses the 512 slots freely. Aurora reads textures later, at the frame's end by default
+ *   (src/sdk/gx_draw.c), and a frame may draw more characters than there are slots: the item
+ *   menu draws 615, and its party names came out as letters of the text drawn after them.
+ * In: glyph_slots_filled, the slots written since the drain glyph_slots_drain.
+ * Out: nothing.
+ * Side effects: when all the slots were written since aurora's last drain, drains it
+ *   (skies_gx_drain_for_reuse). The text queue is drawn after everything else in the frame
+ *   (text_draw_queued_records), so the arrays the frame rewrites are in their last state.
+ * Confirmed: glyphs counted per frame in the replay session fr-menus and in the same menus in
+ *   English (2026-12-15); both match main's pictures with it, and not without it
+ *   (the development notes, "A ring the game reuses within a frame").
+ */
+#define GLYPH_SLOTS 512
+extern unsigned int skies_gx_drains(void);    /* src/sdk/gx_objects.c */
+extern void skies_gx_drain_for_reuse(void);   /* src/sdk/gx_sync.cpp */
+static u32 glyph_slots_filled;
+static u32 glyph_slots_drain;
+
+static void glyph_ring_wait(void) {
+    if (glyph_slots_drain != skies_gx_drains()) {
+        glyph_slots_filled = 0;
+    } else if (glyph_slots_filled >= GLYPH_SLOTS) {
+        skies_gx_drain_for_reuse();
+        glyph_slots_filled = 0;
+    }
+    glyph_slots_drain = skies_gx_drains();
+}
+
 /* A 0xRRGGBBAA word as the GXColor whose bytes the console stores it as. */
 static inline TextColor rgba(u32 value) {
     TextColor color;
@@ -331,7 +363,8 @@ static inline TextColor rgba(u32 value) {
  * Out: nothing.
  * Side effects: renders the 24x24 I4 glyph (text_find_glyph, expanded by text_expand_glyph when
  *   run-length coded) into the next of the 512 slots of glyph_ring; binds it as texture map 7;
- *   sets the two TEV colours and writes a textured quad to the FIFO.
+ *   sets the two TEV colours and writes a textured quad to the FIFO. Port only: waits for
+ *   aurora before it reuses a slot of the same frame (glyph_ring_wait).
  * Confirmed: read from code (the development notes, the font plan); the boot screens and
  *   title it draws for play as in Dolphin, compared frame by frame
  *   (the development notes). Control bytes such as 0x01 get no glyph
@@ -344,6 +377,7 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *
     s32 fallback;
 
     z = screen_depth_map_range(input->depth);
+    glyph_ring_wait(); /* skies */
     destination = glyph_ring + text_glyph_ring_slot;
 
     if (font_loader_state >= 3) {
@@ -422,6 +456,7 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *
         }
     }
 
+    glyph_slots_filled++; /* skies */
     text_glyph_ring_slot++;
     text_glyph_ring_slot &= 0x1FF;
 }

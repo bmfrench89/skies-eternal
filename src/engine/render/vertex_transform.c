@@ -30,8 +30,8 @@ extern void fn_80239108(const void *matrix, const void *input, void *output, u32
 /* One row of the matrix times (x, y, z, 1), as the paired singles evaluate it. */
 static inline f32 row_point(const f32 *row, f32 x, f32 y, f32 z)
 {
-    f32 even = fmaf(row[2], z, row[0] * x);
-    f32 odd = fmaf(row[3], 1.0f, row[1] * y);
+    f32 even = __builtin_fmaf(row[2], z, row[0] * x);
+    f32 odd = __builtin_fmaf(row[3], 1.0f, row[1] * y);
     return even + odd;
 }
 
@@ -39,7 +39,7 @@ static inline f32 row_point(const f32 *row, f32 x, f32 y, f32 z)
 static inline f32 row_normal(const f32 *row, f32 x, f32 y, f32 z)
 {
     f32 sum = row[0] * x + row[1] * y;
-    return fmaf(row[2], z, sum);
+    return __builtin_fmaf(row[2], z, sum);
 }
 
 /* --- 0x802A21C4: transform position/normal pairs by the current 3x4 matrix --- */
@@ -356,8 +356,8 @@ void vertex_transform_weighted(u32 count, f32 *dst, const f32 *src, u32 mode)
             }
         } else {
             for (i = 0; i < 3; i++) {
-                out[i] = fmaf(pos[i], w, out[i]);
-                out[3 + i] = fmaf(nrm[i], w, nrm[i]);
+                out[i] = __builtin_fmaf(pos[i], w, out[i]);
+                out[3 + i] = __builtin_fmaf(nrm[i], w, nrm[i]);
             }
         }
     }

@@ -9,6 +9,8 @@
 #include "game_progress.h"
 #include "field_menu_sprites2.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef signed char s8;
 
 typedef unsigned char u8;
@@ -387,11 +389,11 @@ void moonberry_screen_place_markers(void)
 
 #define TEXT_8017F9D8(id) ((MoonberryScreenInputText *)HOST(NODE_8017F9D8(menu_screen_table.nodes_10[id])->payload_24->text_BC))
 
-#define MOONBERRIES GUEST(lbl_802E9640)
+#define MOONBERRIES GUEST(skies_language_string(lbl_802E9640)) /* skies: language */
 
-#define MOONBERRIES_LEFT GUEST(lbl_802E9640 + 0xC)
+#define MOONBERRIES_LEFT GUEST(skies_language_string(lbl_802E9640 + 0xC)) /* skies: language */
 
-#define BERRIES_NEEDED GUEST(lbl_802E9640 + 0x20)
+#define BERRIES_NEEDED GUEST(skies_language_string(lbl_802E9640 + 0x20)) /* skies: language */
 
 /*
  * Departure from the decomp: the screen table menu_screen_table keeps its retail layout (menu_payload.h), so its node

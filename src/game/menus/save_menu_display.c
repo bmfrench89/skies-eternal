@@ -1241,12 +1241,12 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
             text_queue_at_position(
                 (s32)(8.0f + self->payload_28->field_04),
                 (s32)(27.0f + self->payload_28->field_08),
-                messages + 0x38);
+                skies_language_string(messages + 0x38)); /* skies: language */
         } else {
             text_queue_at_position(
                 (s32)(8.0f + self->payload_28->field_04),
                 (s32)(27.0f + self->payload_28->field_08),
-                messages + 0x8c);
+                skies_language_string(messages + 0x8c)); /* skies: language */
         }
         break;
     case 1:
@@ -1256,26 +1256,26 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
         text_queue_at_position(
             (s32)(8.0f + self->payload_28->field_04),
             (s32)(27.0f + self->payload_28->field_08),
-            messages + 0x44);
+            skies_language_string(messages + 0x44)); /* skies: language */
         break;
     case 3:
         if (((u8 *)((SaveDisplayFadeTaskParentPayload *)TASK_SLOT0(parent)))[1] == 0) {
             text_queue_at_position(
                 (s32)(8.0f + self->payload_28->field_04),
                 (s32)(27.0f + self->payload_28->field_08),
-                messages + 0x5c);
+                skies_language_string(messages + 0x5c)); /* skies: language */
         } else {
             text_queue_at_position(
                 (s32)(8.0f + self->payload_28->field_04),
                 (s32)(27.0f + self->payload_28->field_08),
-                messages + 0x8c);
+                skies_language_string(messages + 0x8c)); /* skies: language */
         }
         break;
     case 4:
         text_queue_at_position(
             (s32)(8.0f + self->payload_28->field_04),
             (s32)(27.0f + self->payload_28->field_08),
-            messages + 0x74);
+            skies_language_string(messages + 0x74)); /* skies: language */
         break;
     }
 }
@@ -1545,14 +1545,14 @@ SaveDisplayCreateChoiceBoxTaskObject *save_display_create_choice_box_task(void *
         object->payload_28->field_0c = -340.0f;
         object->payload_28->field_08 = 100.0f;
         object->payload_28->field_10 = 100.0f;
-        object->payload_28->field_4c = lbl_803467F8;
+        object->payload_28->field_4c = (void *)skies_language_string(lbl_803467F8); /* skies: language */
     } else {
         object->payload_28->field_00 = -4150.0f;
         object->payload_28->field_04 = -340.0f;
         object->payload_28->field_0c = -340.0f;
         object->payload_28->field_08 = 164.0f;
         object->payload_28->field_10 = 164.0f;
-        object->payload_28->field_4c = lbl_80346800;
+        object->payload_28->field_4c = (void *)skies_language_string(lbl_80346800); /* skies: language */
     }
 
     object->payload_28->field_34 = 1.0f;
@@ -1713,7 +1713,7 @@ SaveDisplayCreateThreeItemTaskObject *save_display_create_three_item_task(void *
     object->payload_28->field_54 = selector;
 
     if (selector == 0) {
-        object->payload_28->field_4c = lbl_803467E8;
+        object->payload_28->field_4c = (void *)skies_language_string(lbl_803467E8); /* skies: language */
     } else {
         object->payload_28->field_4c = lbl_803467F0;
     }

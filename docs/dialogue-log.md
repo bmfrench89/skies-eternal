@@ -66,15 +66,37 @@ the Shift-JIS brackets 《 》, a full-width space for a box with no name), the 
 the page breaks (`\e`). A speaker who takes over in the middle of a message starts a line
 of their own. A choice box (`message_window_take_posted`'s second kind) comes the same way.
 
-The text is ASCII with some Shift-JIS punctuation (full-width spaces, the ellipsis, quotes
-and the like); the overlay's fonts have Latin-1 only, so those are shown as their ASCII
-equivalents. A character the table lacks is left out and logged once
+The English text is ASCII with some Shift-JIS punctuation (full-width spaces, the ellipsis,
+quotes and the like); the launcher's fonts have Latin-1 only, so those are shown as their
+ASCII equivalents. A character the table lacks is left out and logged once
 (`skies::dialoguelog`, "a character the log cannot show"); add it to `shift_jis()` when one
-turns up. The box's own line breaks are kept.
+turns up. The European languages' text is Windows-1252, one byte a character. The box's own
+line breaks are kept.
 
 The log is drawn with ImGui before each frame ends (src/host/vi.c), in the launcher's
 Fredoka and IM Fell when the launcher loaded them and in ImGui's default font for a run
 started with `--disc`.
+
+### Japanese
+
+With Japanese text ([decision 0048](decisions/0048-japanese-text.md)) every two-byte code
+goes to Unicode through Microsoft's code page 932 (`skies_shift_jis_unicode`,
+src/features/language/shift_jis.c), so the kana, kanji, full-width letters and marks, and
+the speakers' names in kana, all come through. The table is generated from Python's cp932
+codec by `tools/language/shift_jis.py table`, and its test checks the committed copy.
+
+The launcher's fonts have no Japanese, so the log has a font of its own with Japanese:
+Fredoka Medium with M PLUS Rounded 1c Medium (a rounded Japanese typeface, like Fredoka)
+merged in for every character the table gives, about 3,600: kana, JIS level 1 kanji (all
+that `FontData.jp` draws), and the full-width marks. `tools/language/shift_jis.py font` cuts
+the typeface down to those (assets/launcher/README.md). `skies_dialogue_log_prepare` adds it
+to ImGui's atlas once the language is open and before the first frame, rasterized near the
+log's text size (a 30th of the window's height) but no larger than 40 pixels, which keeps
+the atlas under 2048x3300. English and the European languages keep the launcher's fonts, and
+their runs build no Japanese font.
+
+The log's own words (its heading, "Nothing has been said yet", the button help) stay
+English, as the launcher does.
 
 `skies_dialogue_log_stamp` (called by `save_build_image_from_game`) writes the tag and the
 file, `skies_dialogue_log_restore` (called by `save_restore_game_from_image`) reads them

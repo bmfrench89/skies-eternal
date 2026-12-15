@@ -374,6 +374,8 @@ void skies_lip_sync_enable(const char *dir);
  * _pad (1 while the log has controller 1, which the game then sees released) and vi.c
  * calls _draw before each frame ends. */
 void skies_dialogue_log_enable(void);
+/* Once the language is open and before the first frame: with Japanese, the log's font. */
+void skies_dialogue_log_prepare(void);
 /* The log belongs to the save: save_build_image_from_game calls _stamp, save_restore_game_from_image
  * _restore, and a New Game (title_front_state14_clear_for_new_game) _clear. */
 int skies_dialogue_log_pad(const struct PADStatus *pad);
@@ -485,6 +487,10 @@ int skies_trace_rng_open(const char *path);
 int skies_trace_dvd_open(const char *path);
 void skies_trace_dvd(const char *what, unsigned int offset, unsigned int length);
 void skies_trace_rng_frame(unsigned int frame);
+/* --trace-gx <file> (src/devtools/trace.c): per presented frame, a hash of what the port
+ * handed aurora and of what aurora handed the GPU. */
+int skies_trace_gx_open(const char *path);
+void skies_trace_gx_frame(unsigned int frame);
 /* --trace-pos <file> (src/devtools/trace.c): the player actor's position and heading. */
 int skies_trace_pos_open(const char *path);
 /* --trace-action <file> (src/devtools/trace.c): the player actor's action state, motion,
@@ -518,6 +524,11 @@ void skies_trace_area_hp(int slot, int before, int after);
  * to aurora as the user folder (src/app/main.c); this makes <dir>/USA/Card A. Call
  * before aurora starts; returns 0 having logged why when the folder cannot be made. */
 int skies_card_configure(const char *directory);
+
+/* --disc-error <message>:<first>-<last> (src/devtools/disc_status.c): the drive reports the
+ * game's disc-error message (0 to 4) between two presented frames. Returns 0 when the text is
+ * not that. */
+int skies_disc_error_configure(const char *text);
 
 /* Save anywhere (--save-anywhere, src/features/saves/save_anywhere.c, decision 0017): L + R +
  * Z on controller 1 opens the game's save menu wherever the player has free control.
@@ -806,11 +817,58 @@ void skies_window_fit_display(void);
 float skies_frame_rate_lead(void);
 int skies_frame_rate_fixed(void);
 void skies_frame_rate_note_free(const void *block, unsigned int size);
+/* Memory that changed other than by a data cache call (a free, a disc or ARAM read, a texture
+ * copy's signature): texture identities over it are made again (src/sdk/gx_objects.c). */
+void skies_gx_memory_written(const void *data, size_t size);
+/* Game memory handed to aurora, which its FIFO processor reads later; a drain; whether a
+ * range was handed since the last drain; and heap_free's wait (src/sdk/gx_objects.c,
+ * src/sdk/gx_sync.cpp). */
+void skies_gx_hand(const void *data, size_t size);
+
+/* The write barrier (src/host/write_barrier.c): page protection over the memory aurora was
+ * handed and has not read yet. */
+int skies_barrier_probe_open(const char *path);
+int skies_barrier_active(void);
+void skies_barrier_set_wait_hook(void (*hook)(void));
+void skies_barrier_note(const void *data, size_t size);
+void skies_barrier_before_write(const void *data, size_t size);
+void skies_barrier_probe_end_begin(void);
+void skies_barrier_probe_end_done(unsigned int frame);
+int skies_barrier_enable(void (*wait)(void), int (*read)(void), int (*reader)(void));
+int skies_barrier_can_defer(void);
+void skies_barrier_frame_end(int deferred);
+void skies_barrier_lift(void);
+void skies_barrier_write_done(const void *data);
+void skies_barrier_stats(unsigned long long *frames, unsigned long long *waits, unsigned int *elsewhere);
+void skies_gx_drained(void);
+/* How many drains there have been; and a drain before memory aurora may still read is used again
+ * (src/engine/text/text.c). */
+unsigned int skies_gx_drains(void);
+void skies_gx_drain_for_reuse(void);
+int skies_gx_handed(const void *data, size_t size);
+/* While gx_draw.c holds commands back from aurora (late array copies): whether a range was
+ * handed since the hold began; the hold's start; a wait for the commands before it; and the
+ * hold itself (src/sdk/gx_objects.c, src/sdk/gx_draw.c). */
+int skies_gx_handed_since_hold(const void *data, size_t size);
+void skies_gx_hold_began(void);
+void skies_gx_published_drained(void);
+int skies_gx_holding(void);
+void skies_gx_hold_frame(void);
+void skies_gx_free_drain(int active);
+void skies_gx_drain_before_free(const void *block, size_t size);
+/* heap_free is about to free a block: array copies taken from it are settled first
+ * (src/sdk/gx_draw.c). */
+void skies_gx_arrays_freeing(const void *block, size_t size);
+/* SKIES_SHADOW=rewrites: handed ranges the game rewrites before the next drain are logged
+ * (src/sdk/gx_objects.c). */
+void skies_gx_check_rewrites(void);
+void skies_gx_rewrites_freeing(const void *block, size_t size);
 int skies_frame_rate_frees_unchanged(void);
 void skies_frame_rate_note_copy_disp(void);
 int skies_frame_rate_copied(void);
 void skies_frame_rate_tick_begin(void);
 int skies_frame_rate_tick_close(void);
+void skies_frame_rate_hidden_frame(unsigned long long ns);
 void skies_frame_rate_picture(int shown, unsigned long long ns);
 void skies_frame_rate_tick_end(int replayed);
 /* Views and tasks (docs/fps.md, step 2): the game's camera, marked where it

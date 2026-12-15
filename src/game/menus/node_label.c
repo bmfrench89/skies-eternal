@@ -41,6 +41,7 @@ _Static_assert(__builtin_offsetof(LabelNodeDrawTwoLineEntryEntry, locked_14) == 
 _Static_assert(sizeof(LabelNodeDrawTwoLineEntryEntry) <= 0x1C, "the entry record is 0x1C bytes");
 
 extern u8 lbl_802E8F60[][9];
+extern const char *skies_language_string(const char *us);
 extern u8 *lbl_802E8F74[];
 extern void *field_menu_sprites0;
 extern void *field_menu_sprites2;
@@ -206,6 +207,19 @@ void label_node_draw_cupil_entry(MenuPayload *object)
  * crew_member_role/crew_role_name_record name at + (0x54, 6) and lbl_802E8F60[crew_member_is_on_duty] at
  * + (0xC0, 6). The depth is restored after.
  */
+/*
+ * label_node_draw_selection_row: draws a crew member's row on the Change Crew screen.
+ *
+ * Game: pressing A on a crew post shows its member: the portrait, the name, the post's name and
+ *   whether they are active or on stand-by.
+ * In: object (the node's panel: position at +0x2C/+0x30, brightness, depth at +0x74; its record's
+ *   +0x10 is the crew member, -1 for none).
+ * Out: nothing.
+ * Side effects: writes the portrait group's origin; queues the portrait and three texts.
+ * Confirmed: seen in the port in English and French (session crew-change). The 22 portrait groups
+ *   lbl_802E8F74 points at have no reader that names them, so they had stayed big-endian: their
+ *   count of 1 read as 0x01000000 and the screen crashed.
+ */
 
 void label_node_draw_selection_row(MenuPayload *object)
 {
@@ -229,7 +243,7 @@ void label_node_draw_selection_row(MenuPayload *object)
                     0.0f, value, 1.0f);
         text_queue_at_position((s16)(x + 0x60), (s16)(y + 0x1E), crew_member_record((signed char)selection->index));
         text_queue_at_position((s16)(x + 0x54), (s16)(y + 6), crew_role_name_record(crew_member_role((signed char)selection->index)));
-        text_queue_at_position((s16)(x + 0xC0), (s16)(y + 6), lbl_802E8F60[crew_member_is_on_duty(selection->index)]);
+        text_queue_at_position((s16)(x + 0xC0), (s16)(y + 6), (void *)skies_language_string((const char *)lbl_802E8F60[crew_member_is_on_duty(selection->index)])); /* skies: language */
     }
 
     text_colour_stack_pop(1);

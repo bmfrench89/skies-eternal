@@ -10,6 +10,8 @@
 #include "game_progress.h"
 #include "sprite.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef signed char s8;
 
 typedef signed int s32;
@@ -1338,13 +1340,13 @@ void status_panel_fill_member_record(StatusPanelFillMemberRecordPanel *panel, in
     if (panel->armor_44 == -1) {
         panel->armor_name_50 = 0;
     } else {
-        panel->armor_name_50 = GUEST(armor_records + (member->armor - 0x50) * 0x28);
+        panel->armor_name_50 = GUEST(skies_language_string((char *)armor_records + (member->armor - 0x50) * 0x28)); /* skies: language */
     }
     panel->accessory_48 = member->accessory;
     if (panel->accessory_48 == -1) {
         panel->accessory_name_54 = 0;
     } else {
-        panel->accessory_name_54 = GUEST(accessory_records + (member->accessory - 0xA0) * 0x28);
+        panel->accessory_name_54 = GUEST(skies_language_string((char *)accessory_records + (member->accessory - 0xA0) * 0x28)); /* skies: language */
     }
 
     panel->experience_58 = member->exp;

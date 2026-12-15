@@ -324,14 +324,14 @@ static uint32_t find_node(uint32_t index, NodNodeKind kind, const char *name, ui
     return index + 1;
 }
 
-unsigned char *skies_disc_read(SkiesDisc *disc, const char *path, size_t *length) {
+/* The FST index and size of `disc`'s file at `path` (from the root, in any case); 0 when it
+ * has none. */
+static int locate(SkiesDisc *disc, const char *path, uint32_t *index, uint32_t *size) {
     Find find;
     char wanted[1024];
-    void *file;
-    unsigned char *data;
 
     if (disc == NULL || disc->partition == NULL || path == NULL) {
-        return NULL;
+        return 0;
     }
     snprintf(wanted, sizeof(wanted), "%s%s", path[0] == '/' ? "" : "/", path);
     memset(&find, 0, sizeof(find));
@@ -339,21 +339,52 @@ unsigned char *skies_disc_read(SkiesDisc *disc, const char *path, size_t *length
     find.index = NOD_FST_STOP;
     nod_partition_iterate_fst(disc->partition, find_node, &find);
     if (find.index == NOD_FST_STOP) {
+        return 0;
+    }
+    *index = find.index;
+    *size = find.size;
+    return 1;
+}
+
+int skies_disc_lend(SkiesDisc *disc, const char *path, const char *as, SkiesLanguageFileVisitor visit,
+                    void *context) {
+    uint32_t index, size;
+    Lent *lent;
+    if (!locate(disc, path, &index, &size)) {
+        return 0;
+    }
+    /* Kept for the rest of the run: aurora holds it as the file's userData. */
+    lent = malloc(sizeof(*lent));
+    if (lent == NULL) {
+        return 0;
+    }
+    lent->disc = disc;
+    lent->index = index;
+    visit(context, as, size, &lent_ops, lent);
+    return 1;
+}
+
+unsigned char *skies_disc_read(SkiesDisc *disc, const char *path, size_t *length) {
+    uint32_t index, size;
+    void *file;
+    unsigned char *data;
+
+    if (!locate(disc, path, &index, &size)) {
         return NULL;
     }
-    Lent lent = {disc, find.index};
+    Lent lent = {disc, index};
     file = lent_open(&lent);
     if (file == NULL) {
         return NULL;
     }
-    data = malloc(find.size != 0 ? find.size : 1);
-    if (data != NULL && lent_read(file, data, find.size) != (int64_t)find.size) {
+    data = malloc(size != 0 ? size : 1);
+    if (data != NULL && lent_read(file, data, size) != (int64_t)size) {
         free(data);
         data = NULL;
     }
     lent_close(file);
     if (data != NULL) {
-        *length = find.size;
+        *length = size;
     }
     return data;
 }

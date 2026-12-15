@@ -1,7 +1,7 @@
 # The Windows download
 
 The port ships for Windows as a zip holding one folder, `SkiesEternal/`, for 64-bit
-Windows 10 (1903 and later) and 11. The player unzips it anywhere and double-clicks
+Windows 10 (1903 and later) and 11, on a processor with AVX2 and FMA (most from 2013 on). The player unzips it anywhere and double-clicks
 `skies-eternal.exe`; the launcher opens. There is no installer and nothing is signed.
 `platforms/windows/README.txt` is the player's guide; this page is the maintainer's.
 Decision [0039](decisions/0039-windows-zip.md).
@@ -79,6 +79,11 @@ from its v1.8.2505.1 release on 2026-12-08.
   starts the program again, appends to the same session's log (`SKIES_LOG_CONTINUES`).
   Redirected from a console (`skies-eternal.exe > log.txt 2>&1`), the output goes there
   instead.
+- **Built for x86-64-v3** (`SKIES_CPU` in both Windows presets, decision
+  [0050](decisions/0050-windows-x86-64-v3.md)), so it computes as the Mac and Steam Deck
+  builds do. On a processor without AVX2, FMA or BMI2, `src/host/cpu_check.c` shows a
+  message and ends the program before any C++ constructor runs; `SKIES_CPU_TEST=old`
+  shows it on any PC.
 - **Resources** (`platforms/windows/skies-eternal.rc.in`, filled in by CMake): the icon
   as resource 1, which Explorer shows and SDL takes for the window and the taskbar, and
   the version information. `FileVersion` and `ProductVersion` are `git describe`'s; the

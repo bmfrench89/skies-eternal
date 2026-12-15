@@ -24,6 +24,8 @@
 #include "battle_event_formation.h"
 #include "slot_state_input.h"
 
+extern const char *skies_language_text_at(unsigned int address, const char *us);
+
 typedef float f32;
 typedef unsigned int u32;
 typedef signed short s16;
@@ -3070,7 +3072,7 @@ BattleLogMessage *battle_log_message_step(void)
         battle_log_message->action = battle_slots[index].state;
         battle_log_message->target = battle_slots[index].value_06;
         battle_log_message->flag_0A = 0;
-        battle_message_banner_text("Do nothing");
+        battle_message_banner_text((char *)skies_language_text_at(0x802B0C10, "Do nothing")); /* skies: language */
         return battle_log_message;
     }
     switch (battle_log_message->state_00) {
@@ -3088,24 +3090,24 @@ BattleLogMessage *battle_log_message_step(void)
         switch (action) {
         case 5:
             battle_log_message->state_00 = 1;
-            battle_message_banner_text("    Attack    ");
+            battle_message_banner_text((char *)skies_language_text_at(0x802B0C1C, "    Attack    ")); /* skies: language */
             break;
         case 6:
             battle_log_message->state_00 = 1;
-            battle_message_banner_text("Critical Hit");
+            battle_message_banner_text((char *)skies_language_text_at(0x802B0C2C, "Critical Hit")); /* skies: language */
             break;
         case 7:
             battle_log_message->state_00 = 1;
-            battle_message_banner_text("    Attack    ");
+            battle_message_banner_text((char *)skies_language_text_at(0x802B0C1C, "    Attack    ")); /* skies: language */
             break;
         case 9:
             battle_log_message->state_00 = 2;
             battle_log_message->flag_0A = 1;
-            battle_message_banner_text("Focus");
+            battle_message_banner_text((char *)skies_language_text_at(0x80348A78, "Focus")); /* skies: language */
             break;
         case 10:
             battle_log_message->state_00 = 2;
-            battle_message_banner_text("      Run      ");
+            battle_message_banner_text((char *)skies_language_text_at(0x802B0C3C, "      Run      ")); /* skies: language */
             break;
         case 12:
             battle_log_message->state_00 = 2;
@@ -3132,10 +3134,10 @@ BattleLogMessage *battle_log_message_step(void)
     case 1:
         switch (battle_slot_payload_value_06(battle_slots[index].value_04)) {
         case 4:
-            battle_message_banner_text("Counter Attack");
+            battle_message_banner_text((char *)skies_language_text_at(0x802B0C4C, "Counter Attack")); /* skies: language */
             break;
         case 5:
-            battle_message_banner_text("Counter Attack");
+            battle_message_banner_text((char *)skies_language_text_at(0x802B0C4C, "Counter Attack")); /* skies: language */
             break;
         default:
             if (battle_log_message->action != battle_slots[index].state) {
@@ -3154,9 +3156,9 @@ BattleLogMessage *battle_log_message_step(void)
     case 3:
         if (battle_log_message->timer-- <= 0) {
             if (battle_log_message->target < 36) {
-                battle_message_banner_text("Magic failure");
+                battle_message_banner_text((char *)skies_language_text_at(0x802B0C5C, "Magic failure")); /* skies: language */
             } else {
-                battle_message_banner_text("S.Move failure");
+                battle_message_banner_text((char *)skies_language_text_at(0x802B0C6C, "S.Move failure")); /* skies: language */
             }
             battle_log_message->state_00 = 2;
         }

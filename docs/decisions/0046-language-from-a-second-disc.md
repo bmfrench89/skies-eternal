@@ -1,7 +1,9 @@
 # 0046: Other languages come from a second disc layered over the US one
 
 Status: accepted (2026-12-14); steps 1 and 2 below are done: field dialogue in French,
-Spanish and German from the European disc ([docs/language.md](../language.md)).
+Spanish and German from the European disc ([docs/language.md](../language.md)). Step 3's
+suffixed artwork is done too (2026-12-15): the files the European executable picks by
+language are served under the US names (docs/language.md, "Pictures with words").
 
 Players asked for French, German and Spanish, Endymion wants community translations and play
 from the European disc alone, and the censored Japanese

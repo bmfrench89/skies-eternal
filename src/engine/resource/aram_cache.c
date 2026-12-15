@@ -70,7 +70,7 @@ extern void *arena_allocate_tracked(u32 size);
 extern u32 fn_802421B8(void);
 extern char *fn_8025ED74(char *str, const char *substr);
 extern void* memcpy(void* dest, const void* src, skies_size_t n);
-extern void *memset(void *dest, s32 value, size_t size);
+extern void *memset(void *dest, s32 value, skies_size_t size);
 extern void skies_aram_read(void *destination, u32 aram, u32 length);
 extern void skies_aram_write(u32 aram, const void *source, u32 length);
 

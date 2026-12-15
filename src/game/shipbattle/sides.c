@@ -2843,13 +2843,15 @@ static void *load_rules(const char *path)
     SkiesLoader *loader;
     void *buffer;
     u32 length;
+    u32 aligned;
 
     loader = loader_open_sync(path);
     if (loader == 0) {
         return 0;
     }
     /* skies: room for what retail reads past the file (skies_ship_rules_retail_tail) */
-    buffer = arena_allocate_tracked(loader->aligned + skies_ship_rules_tail_size());
+    aligned = loader->aligned;
+    buffer = arena_allocate_tracked(aligned + skies_ship_rules_tail_size());
     if (buffer == 0) {
         loader_release(loader);
         return 0;
@@ -2857,12 +2859,12 @@ static void *load_rules(const char *path)
     loader->buffer = buffer;
     loader_load_sync(loader);
     length = (u32)(loader->compressed != 0 ? loader->count : loader->total);
-    if (length > loader->aligned) {
-        length = loader->aligned;
+    if (length > aligned) {
+        length = aligned;
     }
     loader_release(loader);
     skies_ship_rules_to_host(buffer, length);
-    skies_ship_rules_retail_tail(buffer, length, loader->aligned);
+    skies_ship_rules_retail_tail(buffer, length, aligned);
     return buffer;
 }
 

@@ -65,6 +65,14 @@
  *                      logs it; good for one run only): a check of the task marks
  *   tasks=<ticks>      every this many ticks, logs the last tick's tasks that drew: callback
  *                      address (and name, where the platform can say), draws
+ *   slow=<ms>          logs each tick whose work for its pictures took longer than this: the
+ *                      rest of its stream decoded at its close, its hidden frame ended (where
+ *                      aurora pairs its draws with the tick before's), and its pictures made,
+ *                      each before its present (off by default; tools/regress/regress.py --fps
+ *                      sets it, the development notes, "High frame rate")
+ *   from=<tick>        no pictures before this tick (counted as --frames and --capture count):
+ *                      the ticks before are shown as they are, and none keeps its stream but
+ *                      the one before it, so a scan reaches a late stretch at full speed
  *
  * Views and tasks (docs/fps.md, step 2) are marked in each tick's stream
  * whenever the option is on: the camera where render_camera_look_through loads it, and the task whose
@@ -159,6 +167,20 @@ static unsigned int pictures_shown;
 static unsigned int pictures_failed;
 static unsigned long long picture_ns_total; /* host time making the shown pictures */
 static unsigned long long picture_ns_max;
+static unsigned int work_ticks;            /* ticks that kept their stream */
+static unsigned long long work_ns_total;    /* their work for pictures (tick_work_ns) */
+static unsigned long long work_ns_max;
+static unsigned int slow_ms;               /* SKIES_FPS=slow: log a tick whose work took longer */
+static unsigned int from_tick;             /* SKIES_FPS=from: no pictures before this tick */
+
+/* The tick's work for its pictures (SKIES_FPS=slow), host time: closing its stream, ending its
+ * hidden frame, and making its pictures before each present. */
+static unsigned int tick_number;
+static unsigned long long tick_close_ns;
+static unsigned long long tick_hidden_ns;
+static unsigned long long tick_pictures_ns;
+static int tick_pictures_made;
+static int tick_kept; /* the tick kept its stream (skies_frame_rate_tick_begin) */
 
 /* The tick being drawn. */
 static int copied;
@@ -240,6 +262,14 @@ static int set_tunable(const char *name, const char *value) {
     }
     if (strcmp(name, "stats") == 0) {
         stats_every = (unsigned int)strtoul(value, NULL, 10);
+        return 1;
+    }
+    if (strcmp(name, "slow") == 0) {
+        slow_ms = (unsigned int)strtoul(value, NULL, 10);
+        return 1;
+    }
+    if (strcmp(name, "from") == 0) {
+        from_tick = (unsigned int)strtoul(value, NULL, 10);
         return 1;
     }
     if (strcmp(name, "lead") == 0) {
@@ -611,12 +641,21 @@ void skies_frame_rate_tick_begin(void) {
     tasks_seen_count = 0;
     lists_count = 0;
     copied = 0;
-    tick_live = 1;
-    tick_open = 1;
-    skipped_before = aurora_replay_stats()->ticksSkipped;
     freed_count = 0;
     freed_overflow = 0;
     freed_used = 0;
+    tick_number = skies_vi_frames() + 1; /* the next frame presented, as --capture counts it */
+    tick_close_ns = tick_hidden_ns = tick_pictures_ns = 0;
+    tick_pictures_made = 0;
+    /* SKIES_FPS=from: keep no stream before the tick before the first with pictures, which
+     * that one pairs its draws with. */
+    tick_kept = tick_number + 1 >= from_tick;
+    tick_live = tick_kept;
+    tick_open = tick_kept;
+    if (!tick_kept) {
+        return;
+    }
+    skipped_before = aurora_replay_stats()->ticksSkipped;
     if (debug_from != 0 || debug_to != 0) {
         /* debugfrom/debugto: aurora's debug log only for the ticks between (a debug=3 log of
          * every tick from boot runs to gigabytes). The tick about to be drawn is the next
@@ -632,6 +671,10 @@ void skies_frame_rate_tick_begin(void) {
  * it (else it is shown as it is). */
 int skies_frame_rate_tick_close(void) {
     int replay;
+    Uint64 start = SDL_GetTicksNS();
+    if (!tick_kept) {
+        return 0; /* before SKIES_FPS=from: shown as it is */
+    }
     aurora_replay_close_tick(); /* decodes the rest of the stream, so its reads are known */
     tick_open = 0;
     for (int i = 0; i < freed_count; i++) {
@@ -652,13 +695,23 @@ int skies_frame_rate_tick_close(void) {
     if (pictures < 2 || fast_forward) {
         replay = 0; /* govern_tick is down to one picture, or fast-forward: the tick as it is */
     }
+    if (tick_number < from_tick) {
+        replay = 0; /* the tick before SKIES_FPS=from's first: kept only to pair with */
+    }
     if (!replay) {
         tick_live = 0;
     }
+    tick_close_ns = SDL_GetTicksNS() - start;
     return replay;
 }
 
+/* src/host/vi.c: the host time aurora_end_frame_hidden took for the tick (it pairs the tick's
+ * draws with the tick before's). */
+void skies_frame_rate_hidden_frame(unsigned long long ns) { tick_hidden_ns += ns; }
+
 void skies_frame_rate_picture(int shown, unsigned long long ns) {
+    tick_pictures_ns += ns;
+    tick_pictures_made++;
     if (shown) {
         pictures_shown++;
         picture_ns_total += ns;
@@ -705,6 +758,22 @@ static void log_tasks(void) {
 void skies_frame_rate_tick_end(int replayed) {
     const AuroraReplayStats *stats = aurora_replay_stats();
     tick_live = 0;
+    if (tick_kept) {
+        unsigned long long work = tick_close_ns + tick_hidden_ns + tick_pictures_ns;
+        work_ticks++;
+        work_ns_total += work;
+        if (work > work_ns_max) {
+            work_ns_max = work;
+        }
+        if (slow_ms != 0 && work > (unsigned long long)slow_ms * 1000000ull) {
+            skies_log(SKIES_LOG_WARNING, MODULE,
+                      "tick %u: its pictures' work took %.1f ms (stream closed %.1f, hidden frame ended %.1f, "
+                      "%d pictures %.1f)",
+                      tick_number, (double)work / 1e6, (double)tick_close_ns / 1e6, (double)tick_hidden_ns / 1e6,
+                      tick_pictures_made, (double)tick_pictures_ns / 1e6);
+        }
+        tick_kept = 0;
+    }
     log_tasks();
     if (replayed) {
         ticks_replayed++;
@@ -726,7 +795,8 @@ void skies_frame_rate_tick_end(int replayed) {
               "coordinate sets blended, %u coordinate arrays blended, %u flipbook draws cross-faded, %u "
               "bloom or ink passes redrawn; last tick: %u views, %u tasks drew, %u draws in a task, %u under a "
               "view; %u uniform builds placed; "
-              "a picture took %.2f ms on average, %.2f at most (before its present)",
+              "a picture took %.2f ms on average, %.2f at most (before its present); a tick's work for its "
+              "pictures took %.2f ms on average, %.2f at most",
               ticks, ticks_replayed, ticks_cut, ticks_freed_unchanged, ticks_freed, pictures_shown, pictures_failed,
               stats->ticksSkipped, pictures_reused, stats->records, stats->matched, stats->rejected,
               stats->bytes / 1024, stats->blended, stats->unknown, freed_total, freed_read, stats->draws,
@@ -736,8 +806,11 @@ void skies_frame_rate_tick_end(int replayed) {
               stats->uvArraysBlended, stats->crossfaded, stats->marksReplayed, stats->views, stats->tasks,
               stats->drawsInTask, stats->drawsUnderView, stats->drawsPlaced,
               pictures_shown != 0 ? (double)picture_ns_total / pictures_shown / 1e6 : 0.0,
-              (double)picture_ns_max / 1e6);
+              (double)picture_ns_max / 1e6, work_ticks != 0 ? (double)work_ns_total / work_ticks / 1e6 : 0.0,
+              (double)work_ns_max / 1e6);
     picture_ns_total = picture_ns_max = 0;
+    work_ticks = 0;
+    work_ns_total = work_ns_max = 0;
     ticks = ticks_replayed = ticks_freed = ticks_cut = pictures_shown = pictures_failed = 0;
     ticks_freed_unchanged = pictures_reused = freed_total = freed_read = 0;
 }

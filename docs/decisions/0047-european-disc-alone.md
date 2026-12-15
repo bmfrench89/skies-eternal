@@ -61,5 +61,6 @@ stays on the US disc: the EU disc lays its files out elsewhere, so the port's dr
 (decision 0015) finishes the opening's battle preload two fields sooner, and the field
 start's clock seed, and every random draw after it, differ from frame 371. The map
 extractor (decision 0026) does not know the `commonnametag` object kind 46 EU ship-area
-maps use. On the EU disc alone in French, German or Spanish, menus whose resources the EU
-picks by language (the save screen's `save_hrs<e|f|g|s>.mll`) stay English for now.
+maps use. The files the EU executable picks by language (the save screen's
+`save_hrs<e|f|g|s>.mll` and the rest) are served from the EU disc under the US names
+(docs/language.md, "Pictures with words").

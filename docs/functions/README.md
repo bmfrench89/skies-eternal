@@ -2547,6 +2547,7 @@ lessons learned, the development notes and
 | `skies_dialogue_log_pad` | Dialogue log (port) | --dialogue-log: open and close the log with Back or Backspace, scroll it, and hold controller 1 from the game while it is open | [src/features/dialogue/dialogue_log.cpp](../../src/features/dialogue/dialogue_log.cpp) |
 | `skies_dialogue_log_stamp` | Dialogue log (port) | --dialogue-log: tag a save image with its log's id (+0x2360) and write the log beside the saves | [src/features/dialogue/dialogue_log.cpp](../../src/features/dialogue/dialogue_log.cpp) |
 | `skies_dialogue_log_restore` | Dialogue log (port) | --dialogue-log: bring back a loaded save's log, or start empty | [src/features/dialogue/dialogue_log.cpp](../../src/features/dialogue/dialogue_log.cpp) |
+| `skies_dialogue_log_prepare` | Dialogue log (port) | --dialogue-log with Japanese: add the log's font, Fredoka with M PLUS Rounded 1c merged in, before the first frame | [src/features/dialogue/dialogue_log.cpp](../../src/features/dialogue/dialogue_log.cpp) |
 | `text_draw_queued_record` | Text | draw a queued text record a character at a time; with Japanese text, codes from 0x8890 are glyphs, not the US placeholder | [src/engine/text/text.c](../../src/engine/text/text.c) |
 | `text_find_glyph` | Text | find a character's glyph in the font; with Japanese text, the kanji in FontData.jp's tables 2 to 7 | [src/engine/text/text.c](../../src/engine/text/text.c) |
 | `font_loader_open` | Text | open the game's font file (FontData.US, or the language's) | [src/engine/text/text.c](../../src/engine/text/text.c) |
@@ -2556,5 +2557,28 @@ lessons learned, the development notes and
 | `skies_check_language_scripts` | Language (port) | --check-language-scripts: splice every field script and report | [src/features/scripting/field_hook.c](../../src/features/scripting/field_hook.c) |
 | `skies_region_text_apply` | Language (port) | --language ja: apply the Japanese executable's text map to the US DOL | [src/formats/region_text.c](../../src/formats/region_text.c) |
 | `skies_text_moved` | Language (port) | where a US string the code addresses moved in the text map | [src/formats/region_text.c](../../src/formats/region_text.c) |
+| `skies_language_files` | Language (port) | lend the language's files and its pictures with words to the DVD overlay | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_language_word_pictures` | Language (port) | put the language's pictures with words into a model file as its textures are registered | [src/features/language/word_pictures.c](../../src/features/language/word_pictures.c) |
+| `ending_draw_japanese_verse` | Language (port) | draw a closing verse of the ending from the Japanese pictures | [src/game/menus/ending.c](../../src/game/menus/ending.c) |
+| `menu_sprite_model_load` | Menus | load the field menu's sprite model (the US path when the European disc's data leaves it empty) | [src/engine/draw2d/sprite_store.c](../../src/engine/draw2d/sprite_store.c) |
+| `skies_drive_status` | Devtools (port) | --disc-error: the drive status the game's disc-error check reads | [src/devtools/disc_status.c](../../src/devtools/disc_status.c) |
 | `skies_language_string` | Language (port) | a US string by label, in the language's version | [src/features/language/language.c](../../src/features/language/language.c) |
 | `skies_language_japanese` | Language (port) | whether the text is Japanese | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_shift_jis_unicode` | Language (port) | a two-byte Shift-JIS code's Unicode character (code page 932) | [src/features/language/shift_jis.c](../../src/features/language/shift_jis.c) |
+| `skies_shift_jis_characters` | Language (port) | every character skies_shift_jis_unicode gives, for a font's glyph ranges | [src/features/language/shift_jis.c](../../src/features/language/shift_jis.c) |
+| `fn_8016E52C` | Menus | draw a crew member's row on the Change Crew screen | [src/game/menus/node_label.c](../../src/game/menus/node_label.c) |
+| `skies_region_strings_apply` | Language (port) | --language fr, es or de: apply the European string tables to the US DOL | [src/formats/region_text.c](../../src/formats/region_text.c) |
+| `skies_language_strings` | Language (port) | which European language's string tables the executable's text takes | [src/features/language/language.c](../../src/features/language/language.c) |
+| `skies_language_text_at` | Language (port) | a string the port's code holds as a literal, in the language's version | [src/features/language/language.c](../../src/features/language/language.c) |
+| `fn_80009E5C` | Battle | the bar behind the game-over screen's chosen answer | [src/game/battle/game_over.c](../../src/game/battle/game_over.c) |
+| `fn_8016EF10` | Menus | a member's box in the field menu: name, level, HP, MP | [src/game/menus/node_party_panel.c](../../src/game/menus/node_party_panel.c) |
+| `fn_8016F594` | Menus | the field menu's heading for the open page | [src/game/menus/node_party_panel.c](../../src/game/menus/node_party_panel.c) |
+| `fn_801B0838` | Menus | a member's box in the shop: name, level, HP, MP | [src/game/menus/shop_panels.c](../../src/game/menus/shop_panels.c) |
+| `ship_route_segment_end` | Ship battle | ends a ship battle as its map is left: gauges, results, records, files, camera | [src/game/shipbattle/party_members.c](../../src/game/shipbattle/party_members.c) |
+| `ship_party_panel_request_shutdown` | Ship battle | asks the panel of weapon names and badges to close | [src/game/shipbattle/battle_list.c](../../src/game/shipbattle/battle_list.c) |
+| `ship_party_slot_marker_draw` | Ship battle | the badge on a weapon's name in a ship battle: damage, healing, missed, gone | [src/game/shipbattle/battle_list.c](../../src/game/shipbattle/battle_list.c) |
+| `field_mode_teardown` | Field | frees the map's actors, model, files and work blocks as it is left | [src/game/field/field_runtime.c](../../src/game/field/field_runtime.c) |
+| `attached_actor_pose` | Field | places an actor attached to another one's bone, through a cache of the anchor's pose | [src/game/field/effect_object.c](../../src/game/field/effect_object.c) |
+| `field_menu_list_step_to_found` | Menus | moves a list's cursor to the next entry already found (journal, discoveries) | [src/game/menus/field_menu.c](../../src/game/menus/field_menu.c) |
+| `field_menu_list_entry_found` | Menus | whether a list's entry has been found (journal, discoveries) | [src/game/menus/field_menu.c](../../src/game/menus/field_menu.c) |
+| `shop_stat_comparison_page` | Menus | the shop's page comparing an item with what is worn, and how many are owned | [src/game/menus/shop_panels.c](../../src/game/menus/shop_panels.c) |

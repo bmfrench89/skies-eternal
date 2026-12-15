@@ -115,7 +115,8 @@ held on Attack and the party invincible
 
 Neither ship battle has been compared with Dolphin on the fixed build: a Dolphin
 following the session could not get past the soldiers on deck (see the notes below),
-and ship battles cannot be requested the way the on-foot ones can.
+and ship battles cannot be requested the way the on-foot ones can (a save can jump to
+one by its map's name, the development notes).
 
 ## Notes for testing here
 

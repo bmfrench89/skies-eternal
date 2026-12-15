@@ -42,9 +42,9 @@ static inline float chorus_tap(const float *window, const float *taps)
 {
     float sum = window[0] * taps[0];
 
-    sum = fmaf(window[1], taps[1], sum);
-    sum = fmaf(window[2], taps[2], sum);
-    return fmaf(window[3], taps[3], sum);
+    sum = __builtin_fmaf(window[1], taps[1], sum);
+    sum = __builtin_fmaf(window[2], taps[2], sum);
+    return __builtin_fmaf(window[3], taps[3], sum);
 }
 
 static inline u32 chorus_wrap(const ChorusSource *source, u32 position)

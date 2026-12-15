@@ -36,6 +36,10 @@
 #include "bridge.h"
 #include "platform.h"
 
+#include <dolphin/gx/GXAurora.h>
+#include <stdint.h>
+#include <xxhash.h>
+
 #undef GXEnd
 #undef GXSetVtxDesc
 #undef GXClearVtxDesc
@@ -59,23 +63,131 @@ typedef struct {
     u8 stride;
     bool little_endian;
     bool valid;
+    bool snapshot_late; /* the copy is filled at the next drain */
+    const u8 *snapshot; /* the copy aurora has instead (snapshot_array), or NULL */
+    u32 snapshot_size;
+    u32 snapshot_window; /* the drain window the copy was taken in */
 } Array;
 static Array arrays[GX_VA_MAX_ATTR];
+
+/*
+ * When aurora reads the game's memory. Aurora's FIFO processor reads an array (and a
+ * texture) when it reaches the draw, at a moment that depends on thread timing, and the
+ * game rewrites some arrays between draws in the same frame: the hideout's torches share
+ * one 24-byte texture coordinate array, rewritten before each torch's draw (found by
+ * --trace-gx's draw hash on 2026-12-15), and the s37 Moon Stone Cannon steps a 108-byte
+ * array of scrolling texture coordinates between display lists it records and calls. The
+ * console's GPU runs behind the CPU and reads them after the last rewrite, so every torch
+ * shows the same flame picture (Dolphin, single-core, shows the same).
+ *
+ * By default (SKIES_ARRAY_READ=drain) the frame's first draw holds the commands back from
+ * aurora (GXAuroraHoldPublish) until the next drain the console has too, the frame's end
+ * or GXDrawDone, and aurora reads everything in place then, while the game waits. A wait
+ * before a free is the port's, not the console's: it waits only for the commands aurora
+ * already has, unless the block was handed to the held ones (src/sdk/gx_sync.cpp). The
+ * cost is the decoder's overlap with the game's frame (docs/perf.md).
+ *
+ * SKIES_ARRAY_READ=learned keeps the overlap. A primitive whose indices reach at most
+ * SNAPSHOT_MAX bytes of an array hands aurora a copy of them, taken at the draw, unless the
+ * array is one the game rewrites after a draw has used it ("late"): its copy is filled at
+ * the next frame end or GXDrawDone, and the commands are held until then. An array is found
+ * to be late at a drain, when its live bytes no longer match a copy taken at a draw since
+ * the last drain; from then on its copies are filled at drains. The other arrays aurora
+ * reads in place (set to their bound before a display list, or over SNAPSHOT_MAX) are
+ * hashed when set and again at the drain, and one that changed is late too, copied at
+ * drains up to LATE_COPY_MAX bytes. A block heap_free is about to free drops the copies
+ * that would compare against it, and fills the late copies of it first
+ * (skies_gx_arrays_freeing). The first frame an array is rewritten can still draw by where
+ * frees land (s37 frame 43866), which is why it is not the default. SKIES_ARRAY_READ=draw
+ * copies every small array at its draw, which is wrong for the torches. Copies live in
+ * per-frame chunks, reused SNAPSHOT_FRAMES frames later, long after the frame-end drain
+ * (and --fps's replays) have read them. Display lists being recorded keep the game's
+ * pointers: they are drawn again in later frames.
+ */
+#define SNAPSHOT_MAX 512
+#define LATE_COPY_MAX (64 * 1024)
+#define SNAPSHOT_FRAMES 4
+#define SNAPSHOT_CHUNK (64 * 1024)
+
+typedef struct SnapshotChunk {
+    struct SnapshotChunk *next;
+    u32 used;
+    u8 bytes[SNAPSHOT_CHUNK];
+} SnapshotChunk;
+
+static SnapshotChunk *snapshot_frames[SNAPSHOT_FRAMES]; /* each frame's chunks, newest first */
+static u32 snapshot_frame = UINT32_MAX;
+
+static u8 *snapshot_alloc(u32 size) {
+    u32 frame = skies_vi_frames();
+    u32 bucket = frame % SNAPSHOT_FRAMES;
+    SnapshotChunk *chunk;
+    size = (size + 31u) & ~31u;
+    if (frame != snapshot_frame) {
+        /* This bucket last held the frame SNAPSHOT_FRAMES ago: reuse its chunks. */
+        snapshot_frame = frame;
+        for (chunk = snapshot_frames[bucket]; chunk != NULL; chunk = chunk->next) {
+            chunk->used = 0;
+        }
+    }
+    for (chunk = snapshot_frames[bucket]; chunk != NULL; chunk = chunk->next) {
+        if (SNAPSHOT_CHUNK - chunk->used >= size) {
+            break;
+        }
+    }
+    if (chunk == NULL) {
+        chunk = malloc(sizeof(*chunk));
+        if (chunk == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for array copies");
+            skies_exit(1);
+        }
+        chunk->used = 0;
+        chunk->next = snapshot_frames[bucket];
+        snapshot_frames[bucket] = chunk;
+    }
+    chunk->used += size;
+    return chunk->bytes + chunk->used - size;
+}
+
+/* Each vertex format's layout under the current descriptor: where each attribute starts
+ * in a vertex (up to GX_VA_TEX7), how many indices it holds, and the vertex's size. Worked
+ * out when a primitive first needs it and kept until the descriptor or that format's
+ * attributes change (skies_gx_set_vtx_desc, skies_gx_clear_vtx_desc,
+ * skies_gx_set_vtx_attr_fmt). */
+typedef struct {
+    bool valid;
+    u32 size;
+    u32 offsets[GX_VA_MAX_ATTR];
+    u32 counts[GX_VA_MAX_ATTR];
+} Layout;
+static Layout layouts[GX_MAX_VTXFMT];
+
+static void forget_layouts(void) {
+    for (int format = 0; format < GX_MAX_VTXFMT; format++) {
+        layouts[format].valid = false;
+    }
+}
 
 static struct {
     bool open;
     GXPrimitive primitive;
     GXVtxFmt format;
     u16 vertices;
-    u8 *data; /* the vertex bytes, in the FIFO's big-endian order */
-    u32 length;
+    u8 *data;   /* the vertex bytes, in the FIFO's big-endian order */
+    u32 length; /* once closed; while open, the game's stores move skies_fifo_next */
     u32 capacity;
 } pending;
+
+/* The open primitive's next byte and the end of its buffer; NULL when none is open
+ * (src/prelude/skies_prelude.h: the game's stores write through them inline). */
+unsigned char *skies_fifo_next;
+unsigned char *skies_fifo_end;
 
 static GXAttr slot(GXAttr attr) { return attr == GX_VA_NBT ? GX_VA_NRM : attr; }
 
 void skies_gx_set_vtx_desc(GXAttr attr, GXAttrType type) {
     skies_gx_end();
+    forget_layouts();
     if ((u32)slot(attr) < GX_VA_MAX_ATTR) {
         descriptor[slot(attr)] = (u8)type;
     }
@@ -84,12 +196,16 @@ void skies_gx_set_vtx_desc(GXAttr attr, GXAttrType type) {
 
 void skies_gx_clear_vtx_desc(void) {
     skies_gx_end();
+    forget_layouts();
     memset(descriptor, 0, sizeof(descriptor));
     GXClearVtxDesc();
 }
 
 void skies_gx_set_vtx_attr_fmt(GXVtxFmt format, GXAttr attr, GXCompCnt count, GXCompType type, u8 frac) {
     skies_gx_end();
+    if ((u32)format < GX_MAX_VTXFMT) {
+        layouts[format].valid = false;
+    }
     if ((u32)format < GX_MAX_VTXFMT && (u32)slot(attr) < GX_VA_MAX_ATTR) {
         formats[format][slot(attr)].count = (u8)count;
         formats[format][slot(attr)].type = (u8)type;
@@ -108,10 +224,397 @@ void skies_gx_array(GXAttr attr, const void *base, u32 bound, u8 stride, bool li
                            .valid = true};
 }
 
+/* The copies taken since the last drain, which the drain fills (late) or checks. */
+typedef struct {
+    const u8 *base; /* NULL once its block is freed */
+    u8 *copy;       /* NULL for an array aurora reads in place, checked by its hash */
+    u32 size;
+    bool late;
+    u64 hash;
+} WindowCopy;
+static WindowCopy *window;
+static u32 window_count;
+static u32 window_capacity;
+static uintptr_t window_lo = UINTPTR_MAX; /* the bases' extent, for skies_gx_arrays_freeing */
+static uintptr_t window_hi;
+static u32 window_number;
+static bool holding;    /* aurora is handed no commands until the next drain */
+static bool free_drain; /* the drain under way is heap_free's, not a frame's end or GXDrawDone */
+
+int skies_gx_holding(void) { return holding; }
+
+void skies_gx_free_drain(int active) { free_drain = active != 0; }
+
+static void hold(void) {
+    if (!holding) {
+        holding = true;
+        skies_gx_hold_began(); /* src/sdk/gx_objects.c */
+        GXAuroraHoldPublish(GX_TRUE);
+    }
+}
+
+/* A frame aurora reads while the game runs the next (src/host/vi.c, aurora_end_frame_deferred):
+ * the next frame's commands are held from its start, so a free of a block handed to them
+ * drains them all, and one handed only to the frame aurora is reading waits for that alone
+ * (src/sdk/gx_sync.cpp). */
+void skies_gx_hold_frame(void) { hold(); }
+
+/* The arrays found to be late, by base: open addressing, doubled when half full. */
+static uintptr_t *late_bases;
+static u32 late_capacity;
+static u32 late_count;
+
+enum { ARRAY_READ_UNKNOWN, ARRAY_READ_LEARNED, ARRAY_READ_DRAIN, ARRAY_READ_DRAW };
+static int array_read;
+
+static u32 late_slot(uintptr_t base) {
+    u64 hash = (u64)base * 0x9E3779B97F4A7C15ull;
+    return (u32)(hash >> 32) & (late_capacity - 1);
+}
+
+static bool is_late(const void *base) {
+    u32 at;
+    if (array_read == ARRAY_READ_DRAIN) {
+        return true;
+    }
+    if (late_count == 0) {
+        return false;
+    }
+    for (at = late_slot((uintptr_t)base); late_bases[at] != 0; at = (at + 1) & (late_capacity - 1)) {
+        if (late_bases[at] == (uintptr_t)base) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void mark_late(const void *base) {
+    u32 at;
+    if (is_late(base)) {
+        return;
+    }
+    if ((late_count + 1) * 2 > late_capacity) {
+        uintptr_t *old = late_bases;
+        u32 old_capacity = late_capacity;
+        late_capacity = late_capacity ? late_capacity * 2 : 64;
+        late_bases = calloc(late_capacity, sizeof(*late_bases));
+        if (late_bases == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for late arrays");
+            skies_exit(1);
+        }
+        for (u32 i = 0; i < old_capacity; i++) {
+            if (old[i] != 0) {
+                for (at = late_slot(old[i]); late_bases[at] != 0; at = (at + 1) & (late_capacity - 1)) {
+                }
+                late_bases[at] = old[i];
+            }
+        }
+        free(old);
+    }
+    for (at = late_slot((uintptr_t)base); late_bases[at] != 0; at = (at + 1) & (late_capacity - 1)) {
+    }
+    late_bases[at] = (uintptr_t)base;
+    late_count++;
+    if (late_count <= 16) {
+        skies_log(SKIES_LOG_INFO, "skies::gx", "the array at %p is rewritten after a draw uses it: its copies are now taken at drains",
+                  base);
+    }
+}
+
+static void window_add(const u8 *base, u8 *copy, u32 size, bool late, u64 hash) {
+    if (window_count == window_capacity) {
+        u32 capacity = window_capacity ? window_capacity * 2 : 256;
+        WindowCopy *grown = realloc(window, capacity * sizeof(*window));
+        if (grown == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for array copies");
+            skies_exit(1);
+        }
+        window = grown;
+        window_capacity = capacity;
+    }
+    window[window_count++] = (WindowCopy){.base = base, .copy = copy, .size = size, .late = late, .hash = hash};
+    if ((uintptr_t)base < window_lo) {
+        window_lo = (uintptr_t)base;
+    }
+    if ((uintptr_t)base + size > window_hi) {
+        window_hi = (uintptr_t)base + size;
+    }
+}
+
+/* At every drain, before aurora is handed the held commands: fills the late copies from the
+ * game's arrays, and marks late an array whose bytes changed since a copy was taken at a draw.
+ * A drain heap_free could not avoid (its block was handed to the held commands) fills the
+ * late copies early, and leaves the check to the next frame end or GXDrawDone. */
+static void arrays_draining(void) {
+    holding = false; /* aurora releases the hold */
+    if (free_drain) {
+        bool filled = false;
+        for (u32 i = 0; i < window_count; i++) {
+            WindowCopy *entry = &window[i];
+            if (entry->base != NULL && entry->late) {
+                memcpy(entry->copy, entry->base, entry->size);
+                entry->base = NULL;
+                filled = true;
+            }
+        }
+        if (filled) {
+            window_number++; /* later draws take new copies */
+        }
+        return;
+    }
+    skies_gx_check_rewrites(); /* src/sdk/gx_objects.c */
+    for (u32 i = 0; i < window_count; i++) {
+        const WindowCopy *entry = &window[i];
+        if (entry->base == NULL) {
+            continue;
+        }
+        if (entry->late) {
+            memcpy(entry->copy, entry->base, entry->size);
+        } else if (array_read != ARRAY_READ_LEARNED) {
+            continue;
+        } else if (entry->copy != NULL ? memcmp(entry->copy, entry->base, entry->size) != 0
+                                       : XXH3_64bits(entry->base, entry->size) != entry->hash) {
+            mark_late(entry->base);
+        }
+    }
+    window_count = 0;
+    window_lo = UINTPTR_MAX;
+    window_hi = 0;
+    window_number++;
+    /* The arrays aurora keeps reading in place: set again if now late, else checked again. */
+    for (int attr = 0; attr < GX_VA_MAX_ATTR; attr++) {
+        Array *array = &arrays[attr];
+        if (!array->valid || array->set == 0 || array->snapshot != NULL || array->set > LATE_COPY_MAX ||
+            array_read != ARRAY_READ_LEARNED) {
+            continue;
+        }
+        if (is_late(array->base)) {
+            array->set = 0;
+        } else {
+            window_add(array->base, NULL, array->set, false, XXH3_64bits(array->base, array->set));
+        }
+    }
+}
+
+/*
+ * Display lists the game records. A recorded list keeps the game's array pointers (it is
+ * drawn again later), so aurora reads those arrays in place when it reaches the call: the s37
+ * Moon Stone Cannon steps a 108-byte array of scrolling texture coordinates, records a list
+ * that uses it, and steps it again for the next list, four times a frame, calling them in
+ * between; which version each call drew depended on where heap_free's waits landed (frame
+ * 43866). So each recording remembers the arrays it set, and a call of it (in any later
+ * frame: the game keeps some lists) treats them as the game's own draws would be: checked at the drain, and once
+ * late, read only at the drain, by holding the commands until then (the list's pointers then
+ * see the frame's last bytes, as the console's GPU does).
+ */
+typedef struct {
+    const u8 *base; /* NULL once its block is freed */
+    u32 size;
+} ListArray;
+typedef struct {
+    const void *list;
+    u32 count;
+    u32 capacity;
+    ListArray *arrays;
+} RecordedList;
+static RecordedList *recorded_lists;
+static u32 recorded_capacity; /* a power of two; keys are never removed, only emptied */
+static u32 recorded_keys;
+static RecordedList *recording_list;
+static uintptr_t recorded_lo = UINTPTR_MAX; /* the extent of the lists and their arrays */
+static uintptr_t recorded_hi;
+
+static u32 recorded_slot(const void *list, u32 capacity) {
+    u64 hash = (u64)(uintptr_t)list * 0x9E3779B97F4A7C15ull;
+    return (u32)(hash >> 32) & (capacity - 1);
+}
+
+static RecordedList *find_recorded(const void *list, bool add) {
+    u32 at;
+    if (recorded_capacity != 0) {
+        for (at = recorded_slot(list, recorded_capacity); recorded_lists[at].list != NULL;
+             at = (at + 1) & (recorded_capacity - 1)) {
+            if (recorded_lists[at].list == list) {
+                return &recorded_lists[at];
+            }
+        }
+    }
+    if (!add) {
+        return NULL;
+    }
+    if ((recorded_keys + 1) * 2 > recorded_capacity) {
+        RecordedList *old = recorded_lists;
+        u32 old_capacity = recorded_capacity;
+        recorded_capacity = recorded_capacity ? recorded_capacity * 2 : 256;
+        recorded_lists = calloc(recorded_capacity, sizeof(*recorded_lists));
+        if (recorded_lists == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for recorded lists");
+            skies_exit(1);
+        }
+        for (u32 i = 0; i < old_capacity; i++) {
+            if (old[i].list != NULL) {
+                for (at = recorded_slot(old[i].list, recorded_capacity); recorded_lists[at].list != NULL;
+                     at = (at + 1) & (recorded_capacity - 1)) {
+                }
+                recorded_lists[at] = old[i];
+            }
+        }
+        free(old);
+    }
+    for (at = recorded_slot(list, recorded_capacity); recorded_lists[at].list != NULL;
+         at = (at + 1) & (recorded_capacity - 1)) {
+    }
+    recorded_lists[at].list = list;
+    recorded_keys++;
+    return &recorded_lists[at];
+}
+
+/* An array set while a list is being recorded. */
+static void note_recorded_array(const u8 *base, u32 size) {
+    RecordedList *entry = recording_list;
+    if (entry->count == entry->capacity) {
+        u32 capacity = entry->capacity ? entry->capacity * 2 : 8;
+        ListArray *grown = realloc(entry->arrays, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for recorded lists");
+            skies_exit(1);
+        }
+        entry->arrays = grown;
+        entry->capacity = capacity;
+    }
+    entry->arrays[entry->count++] = (ListArray){.base = base, .size = size};
+    if ((uintptr_t)base < recorded_lo) {
+        recorded_lo = (uintptr_t)base;
+    }
+    if ((uintptr_t)base + size > recorded_hi) {
+        recorded_hi = (uintptr_t)base + size;
+    }
+}
+
+static void choose_array_read(void);
+
+/* A recorded list is called: its arrays are handed again, and checked at the drain, or, when
+ * one is late, read at the drain (the commands are held until then). */
+static void call_recorded_arrays(const void *list) {
+    RecordedList *entry;
+    bool late = false;
+
+    if (recording || recorded_capacity == 0) {
+        return;
+    }
+    entry = find_recorded(list, false);
+    if (entry == NULL || entry->count == 0) {
+        return;
+    }
+    if (array_read == ARRAY_READ_UNKNOWN) {
+        choose_array_read();
+    }
+    if (array_read == ARRAY_READ_DRAW) {
+        return;
+    }
+    for (u32 i = 0; i < entry->count; i++) {
+        if (entry->arrays[i].base != NULL && is_late(entry->arrays[i].base)) {
+            late = true;
+        }
+    }
+    if (late) {
+        hold(); /* before handing, so a free of these blocks drains the held commands */
+    }
+    for (u32 i = 0; i < entry->count; i++) {
+        const ListArray *array = &entry->arrays[i];
+        if (array->base == NULL) {
+            continue;
+        }
+        skies_gx_hand(array->base, array->size); /* src/sdk/gx_objects.c */
+        if (!late && array->size <= LATE_COPY_MAX) {
+            window_add(array->base, NULL, array->size, false, XXH3_64bits(array->base, array->size));
+        }
+    }
+}
+
+/* heap_free is about to free (and, in debug builds, poison) a block: the late copies of it are
+ * filled now, and no copy compares against it at the drain. */
+void skies_gx_arrays_freeing(const void *block, size_t size) {
+    const uintptr_t begin = (uintptr_t)block;
+    const uintptr_t end = begin + size;
+    skies_gx_rewrites_freeing(block, size); /* src/sdk/gx_objects.c */
+    if (array_read == ARRAY_READ_LEARNED && recorded_keys != 0 && end > recorded_lo && begin < recorded_hi) {
+        /* A list in the block is gone; arrays in it are not read again through a list. */
+        for (u32 i = 0; i < recorded_capacity; i++) {
+            RecordedList *entry = &recorded_lists[i];
+            if (entry->list != NULL && (uintptr_t)entry->list >= begin && (uintptr_t)entry->list < end) {
+                entry->count = 0;
+                continue;
+            }
+            for (u32 j = 0; j < entry->count; j++) {
+                if (entry->arrays[j].base != NULL && (uintptr_t)entry->arrays[j].base >= begin &&
+                    (uintptr_t)entry->arrays[j].base < end) {
+                    entry->arrays[j].base = NULL;
+                }
+            }
+        }
+    }
+    for (int attr = 0; attr < GX_VA_MAX_ATTR; attr++) {
+        /* Set again at its next use, and not checked at the drain. */
+        if (arrays[attr].valid && (uintptr_t)arrays[attr].base >= begin && (uintptr_t)arrays[attr].base < end) {
+            arrays[attr].set = 0;
+            arrays[attr].snapshot = NULL;
+        }
+    }
+    if (window_count == 0 || end <= window_lo || begin >= window_hi) {
+        return;
+    }
+    for (u32 i = 0; i < window_count; i++) {
+        WindowCopy *entry = &window[i];
+        if (entry->base != NULL && (uintptr_t)entry->base < end && (uintptr_t)entry->base + entry->size > begin) {
+            if (entry->late) {
+                memcpy(entry->copy, entry->base, entry->size);
+            }
+            entry->base = NULL;
+        }
+    }
+}
+
+static void choose_array_read(void) {
+    const char *setting = getenv("SKIES_ARRAY_READ");
+    if (setting != NULL && strcmp(setting, "learned") == 0) {
+        array_read = ARRAY_READ_LEARNED;
+    } else if (setting != NULL && strcmp(setting, "draw") == 0) {
+        array_read = ARRAY_READ_DRAW;
+    } else {
+        array_read = ARRAY_READ_DRAIN;
+    }
+    GXAuroraSetDrainHook(arrays_draining);
+}
+
+/* SKIES_ARRAY_READ=drain (the default): a draw holds the commands until the next frame end or
+ * GXDrawDone, so aurora reads every array, and texture, the draw points at in place then, as
+ * the console's GPU reads it after the CPU has moved on. Nothing is copied or checked. */
+static void hold_draws(void) {
+    if (array_read == ARRAY_READ_UNKNOWN) {
+        choose_array_read();
+    }
+    if (array_read == ARRAY_READ_DRAIN && !recording) {
+        hold();
+    }
+}
+
 /* Sets an array to at least `size` bytes, growing it ahead of later primitives. */
 static void set_array(int attr, u32 size) {
     Array *array = &arrays[attr];
 
+    if (array->snapshot != NULL) {
+        if (array->set != 0 && array->snapshot_window == window_number) {
+            /* A late copy set here, filled at this drain: keep it while it reaches. */
+            if (array->set >= size) {
+                return;
+            }
+        } else {
+            /* Aurora has a copy: give it the game's array again. */
+            array->set = 0;
+        }
+        array->snapshot = NULL;
+    }
     if (!array->valid || array->set >= size) {
         return;
     }
@@ -122,7 +625,38 @@ static void set_array(int attr, u32 size) {
         size = array->bound;
     }
     array->set = size;
+    if (array_read == ARRAY_READ_UNKNOWN) {
+        choose_array_read();
+    }
+    if (array_read == ARRAY_READ_LEARNED && !recording && size <= LATE_COPY_MAX) {
+        if (is_late(array->base)) {
+            u8 *copy = snapshot_alloc(size);
+            hold();
+            window_add(array->base, copy, size, true, 0);
+            array->snapshot = copy;
+            array->snapshot_size = size;
+            array->snapshot_late = true;
+            array->snapshot_window = window_number;
+            GXSetArray((GXAttr)attr, copy, size, array->stride, array->little_endian);
+            return;
+        }
+        window_add(array->base, NULL, size, false, XXH3_64bits(array->base, size));
+    }
+    skies_gx_hand(array->base, size); /* src/sdk/gx_objects.c */
+    if (recording && recording_list != NULL) {
+        note_recorded_array(array->base, size);
+    }
     GXSetArray((GXAttr)attr, array->base, size, array->stride, array->little_endian);
+}
+
+/* After a drain, the arrays aurora holds are handed again: later commands may read them
+ * (skies_gx_drained, src/sdk/gx_objects.c). */
+void skies_gx_hand_bound_arrays(void) {
+    for (int attr = 0; attr < GX_VA_MAX_ATTR; attr++) {
+        if (arrays[attr].valid && arrays[attr].set != 0) {
+            skies_gx_hand(arrays[attr].base, arrays[attr].set);
+        }
+    }
 }
 
 /* Sets every pending array to its bound (before a display list that may index it). */
@@ -135,7 +669,42 @@ static void set_all_arrays(void) {
 static void forget_arrays(void) {
     for (int attr = 0; attr < GX_VA_MAX_ATTR; attr++) {
         arrays[attr].set = 0;
+        arrays[attr].snapshot = NULL;
     }
+}
+
+/* Hands aurora a copy of the first `size` bytes of the array, unless the copy it has
+ * already holds those bytes (taken at a draw) or will be filled at this drain (late). */
+static void snapshot_array(int attr, u32 size) {
+    Array *array = &arrays[attr];
+    bool late;
+    u8 *copy;
+
+    if (array_read == ARRAY_READ_UNKNOWN) {
+        choose_array_read();
+    }
+    late = array_read != ARRAY_READ_DRAW && is_late(array->base);
+    /* A copy from before the last drain is not reused: the drain has checked it, and its
+     * chunk may be reused frames later. */
+    if (array->snapshot != NULL && array->snapshot_window == window_number && array->snapshot_size >= size &&
+        array->snapshot_late == late && (late || memcmp(array->snapshot, array->base, size) == 0)) {
+        return;
+    }
+    copy = snapshot_alloc(size);
+    if (late) {
+        hold();
+    } else {
+        memcpy(copy, array->base, size);
+    }
+    if (array_read != ARRAY_READ_DRAW) {
+        window_add(array->base, copy, size, late, 0);
+    }
+    array->snapshot = copy;
+    array->snapshot_size = size;
+    array->snapshot_late = late;
+    array->snapshot_window = window_number;
+    array->set = 0;
+    GXSetArray((GXAttr)attr, copy, size, array->stride, array->little_endian);
 }
 
 static u32 component_size(u32 type) {
@@ -194,16 +763,70 @@ static u32 attribute_size(GXVtxFmt format, int attr, u32 *indices) {
     }
 }
 
+/* The layout of `format`, worked out now if it is not known. */
+static const Layout *layout_of(GXVtxFmt format) {
+    Layout *layout = &layouts[format];
+
+    if (!layout->valid) {
+        layout->size = 0;
+        for (int attr = 0; attr <= GX_VA_TEX7; attr++) {
+            layout->offsets[attr] = layout->size;
+            layout->size += attribute_size(format, attr, &layout->counts[attr]);
+        }
+        layout->valid = true;
+    }
+    return layout;
+}
+
+/* Sets the arrays the open primitive indexes, to the sizes its indices reach. */
+/* Raises highest[attr] to the highest index each indexed attribute reads in `vertices`
+ * vertices of the layout's size. */
+static void scan_indices(const Layout *layout, const u8 *data, u32 vertices, u32 highest[GX_VA_MAX_ATTR]) {
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
+        bool wide = descriptor[attr] == GX_INDEX16;
+        u32 count = layout->counts[attr];
+        u32 top = highest[attr];
+
+        if (count == 0) {
+            continue;
+        }
+        for (u32 v = 0; v < vertices; v++) {
+            const u8 *index = data + v * layout->size + layout->offsets[attr];
+            for (u32 i = 0; i < count; i++) {
+                u32 value = wide ? (u32)index[2 * i] << 8 | index[2 * i + 1] : index[i];
+                if (value > top) {
+                    top = value;
+                }
+            }
+        }
+        highest[attr] = top;
+    }
+}
+
+/* Sets each array the layout indexes to the size its highest index reaches. */
+static void set_reached_arrays(const Layout *layout, const u32 highest[GX_VA_MAX_ATTR]) {
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
+        u32 used;
+        if (layout->counts[attr] == 0 || !arrays[attr].valid) {
+            continue;
+        }
+        used = (highest[attr] + 1) * (arrays[attr].stride ? arrays[attr].stride : 1);
+        if (array_read != ARRAY_READ_DRAIN && used <= SNAPSHOT_MAX && used <= arrays[attr].bound && !recording) {
+            snapshot_array(attr, used);
+        } else {
+            set_array(attr, used);
+        }
+    }
+}
+
 /* Sets the arrays the open primitive indexes, to the sizes its indices reach. */
 static void set_used_arrays(void) {
-    u32 offsets[GX_VA_MAX_ATTR];
-    u32 counts[GX_VA_MAX_ATTR];
-    u32 size = 0;
+    const Layout *layout = layout_of(pending.format);
+    const u32 size = layout->size;
+    u32 highest[GX_VA_MAX_ATTR] = {0};
 
-    for (int attr = 0; attr <= GX_VA_TEX7; attr++) {
-        offsets[attr] = size;
-        size += attribute_size(pending.format, attr, &counts[attr]);
-    }
+    hold_draws();
+
     if (size == 0 || pending.length != size * pending.vertices) {
         static int warned;
         if (!warned) {
@@ -215,23 +838,84 @@ static void set_used_arrays(void) {
         set_all_arrays();
         return;
     }
-    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
-        bool wide = descriptor[attr] == GX_INDEX16;
-        u32 highest = 0;
+    scan_indices(layout, pending.data, pending.vertices, highest);
+    set_reached_arrays(layout, highest);
+}
 
-        if (counts[attr] == 0 || !arrays[attr].valid) {
-            continue;
-        }
-        for (u32 v = 0; v < pending.vertices; v++) {
-            const u8 *index = pending.data + v * size + offsets[attr];
-            for (u32 i = 0; i < counts[attr]; i++) {
-                u32 value = wide ? (u32)index[2 * i] << 8 | index[2 * i + 1] : index[i];
-                if (value > highest) {
-                    highest = value;
-                }
+/*
+ * A display list's arrays. Called lists used to set every array to its bound (up to 65,536
+ * entries, to the end of its memory), since the indices are inside the list: aurora then read
+ * whole blocks, and arrays too big to copy were read in place, when its decoder got there
+ * (the s37 Moon Stone Cannon's scrolling texture coordinates, frame 43866). A list made of
+ * primitives, BP and XF loads and NOPs (the disc models' lists) is read for the highest index
+ * each attribute takes, under the current descriptor and formats, and its arrays are set to
+ * what that reaches, as for a primitive the game draws itself (copied when small). A list
+ * holding anything else (a CP load that changes the layout, an indexed matrix load, a call,
+ * a host command of a list aurora recorded) sets every array to its bound as before.
+ * SKIES_LIST_REACH=0 always does.
+ */
+static bool list_reach(const u8 *list, u32 length, u32 highest[GX_VA_MAX_ATTR], u32 formats_used[1]) {
+    u32 at = 0;
+    while (at < length) {
+        const u8 op = list[at];
+        if (op == 0x00 || op == 0x48) { /* NOP, invalidate the vertex cache */
+            at += 1;
+        } else if (op == 0x61) { /* BP load */
+            at += 5;
+        } else if (op == 0x10) { /* XF load: a header word, then count + 1 words */
+            u32 header;
+            if (length - at < 5) {
+                return false;
             }
+            header = (u32)list[at + 1] << 24 | (u32)list[at + 2] << 16 | (u32)list[at + 3] << 8 | list[at + 4];
+            at += 5 + 4 * ((header >> 16) + 1);
+        } else if (op >= 0x80 && op <= 0xBF) { /* a primitive: vertex format, count, vertices */
+            const GXVtxFmt format = (GXVtxFmt)(op & 7);
+            const Layout *layout = layout_of(format);
+            u32 vertices;
+            if (length - at < 3 || layout->size == 0) {
+                return false;
+            }
+            vertices = (u32)list[at + 1] << 8 | list[at + 2];
+            if ((u64)vertices * layout->size > length - at - 3) {
+                return false;
+            }
+            scan_indices(layout, list + at + 3, vertices, highest);
+            formats_used[0] |= 1u << format;
+            at += 3 + vertices * layout->size;
+        } else {
+            return false;
         }
-        set_array(attr, (highest + 1) * (arrays[attr].stride ? arrays[attr].stride : 1));
+    }
+    return at == length;
+}
+
+static int list_reach_setting = -1;
+
+/* Sets the arrays a called display list reads (list_reach), or all of them to their bounds. */
+static void set_list_arrays(const void *list, u32 length) {
+    u32 highest[GX_VA_MAX_ATTR] = {0};
+    u32 formats_used = 0;
+
+    hold_draws();
+
+    if (list_reach_setting < 0) {
+        const char *setting = getenv("SKIES_LIST_REACH");
+        list_reach_setting = !(setting != NULL && strcmp(setting, "0") == 0);
+    }
+    if (!list_reach_setting || recording || list == NULL || !list_reach(list, length, highest, &formats_used)) {
+        set_all_arrays();
+        return;
+    }
+    /* What the list's formats index, to the highest index any of its primitives reads. */
+    for (int format = 0; format < GX_MAX_VTXFMT; format++) {
+        if (formats_used & (1u << format)) {
+            set_reached_arrays(layout_of((GXVtxFmt)format), highest);
+        }
+    }
+    /* The matrix and light arrays no primitive indexes, as before. */
+    for (int attr = GX_VA_TEX7 + 1; attr < GX_VA_MAX_ATTR; attr++) {
+        set_array(attr, arrays[attr].bound);
     }
 }
 
@@ -294,9 +978,8 @@ static void write_position(u8 *p, u32 type, u8 frac, float value) {
  * (skies_widescreen_pin), 1 when one was otherwise moved (stretched).
  */
 static int widen_2d(void) {
-    u32 offsets[GX_VA_MAX_ATTR];
-    u32 counts[GX_VA_MAX_ATTR];
-    u32 size = 0;
+    const u32 *offsets;
+    u32 size;
     u32 group;
     u32 type;
     u32 width;
@@ -310,10 +993,8 @@ static int widen_2d(void) {
     if (!skies_widescreen_2d() || descriptor[GX_VA_POS] != GX_DIRECT) {
         return 0;
     }
-    for (int attr = 0; attr <= GX_VA_TEX7; attr++) {
-        offsets[attr] = size;
-        size += attribute_size(pending.format, attr, &counts[attr]);
-    }
+    offsets = layout_of(pending.format)->offsets;
+    size = layout_of(pending.format)->size;
     if (size == 0 || pending.vertices == 0 || pending.length != size * pending.vertices) {
         return 0;
     }
@@ -411,9 +1092,8 @@ static int widen_2d(void) {
 static bool widen_art(void) {
     static u8 *out;
     static u32 out_capacity;
-    u32 offsets[GX_VA_MAX_ATTR];
-    u32 counts[GX_VA_MAX_ATTR];
-    u32 size = 0;
+    const u32 *offsets;
+    u32 size;
     u32 length = 0;
     const GXTexObj *texture;
     bool grown = false;
@@ -434,10 +1114,8 @@ static bool widen_art(void) {
     if (texture == NULL) {
         return false;
     }
-    for (int attr = 0; attr <= GX_VA_TEX7; attr++) {
-        offsets[attr] = size;
-        size += attribute_size(pending.format, attr, &counts[attr]);
-    }
+    offsets = layout_of(pending.format)->offsets;
+    size = layout_of(pending.format)->size;
     if (size == 0 || pending.vertices % 4 != 0 || pending.length != size * pending.vertices) {
         return false;
     }
@@ -551,13 +1229,15 @@ static bool widen_art(void) {
 /* Closes the open primitive: sets its arrays, then hands it to aurora. */
 void skies_gx_end(void) {
     int widened;
-    u32 i;
 
     if (!pending.open) {
         GXEnd();
         return;
     }
     pending.open = false;
+    pending.length = pending.data != NULL ? (u32)(skies_fifo_next - pending.data) : 0;
+    skies_fifo_next = NULL;
+    skies_fifo_end = NULL;
     widened = widen_art() ? 1 : widen_2d();
     if (!recording) {
         /* 2D that does not fill the screen is cut to the centred 4:3 area, pinned 2D to
@@ -566,21 +1246,18 @@ void skies_gx_end(void) {
     }
     set_used_arrays();
     GXBegin(pending.primitive, pending.format, pending.vertices);
-    for (i = 0; i + 4 <= pending.length; i += 4) {
-        const u8 *b = pending.data + i;
-        GXParam1u32((u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3]);
-    }
-    for (; i < pending.length; i++) {
-        GXParam1u8(pending.data[i]);
-    }
+    GXParamData(pending.data, pending.length); /* already in the FIFO's byte order */
     pending.length = 0;
     GXEnd();
 }
 
-static void append(const u8 *bytes, u32 count) {
-    if (pending.length + count > pending.capacity) {
+/* The open primitive's buffer, grown to hold `count` more bytes. */
+static void reserve(u32 count) {
+    u32 length = pending.data != NULL ? (u32)(skies_fifo_next - pending.data) : 0;
+
+    if (length + count > pending.capacity) {
         u32 capacity = pending.capacity ? pending.capacity * 2 : 0x10000;
-        while (capacity < pending.length + count) {
+        while (capacity < length + count) {
             capacity *= 2;
         }
         pending.data = realloc(pending.data, capacity);
@@ -589,46 +1266,47 @@ static void append(const u8 *bytes, u32 count) {
             skies_exit(1);
         }
         pending.capacity = capacity;
+        skies_fifo_next = pending.data + length;
+        skies_fifo_end = pending.data + capacity;
     }
-    memcpy(pending.data + pending.length, bytes, count);
-    pending.length += count;
 }
 
 /* The write-gather pipe. Retail units store vertex data straight to 0xCC008000; the
  * `wgpipe` transform (tools/port/transforms.py, decision 0004) turns each store into
- * one of these calls. An open primitive's vertex data waits for it to close; anything
- * else goes straight to aurora's FIFO. */
-void skies_fifo_u8(unsigned char value) {
+ * a skies_fifo_* call, which writes an open primitive's bytes inline (skies_prelude.h).
+ * These take the rest: a store when the buffer is full, which grows it, and a store
+ * with no primitive open, which goes straight to aurora's FIFO. */
+void skies_fifo_u8_slow(unsigned char value) {
     if (pending.open) {
-        append(&value, 1);
+        reserve(1);
+        *skies_fifo_next++ = value;
     } else {
         GXParam1u8(value);
     }
 }
 
-void skies_fifo_u16(unsigned short value) {
+void skies_fifo_u16_slow(unsigned short value) {
     if (pending.open) {
-        u8 bytes[2] = {(u8)(value >> 8), (u8)value};
-        append(bytes, 2);
+        reserve(2);
+        skies_fifo_next[0] = (u8)(value >> 8);
+        skies_fifo_next[1] = (u8)value;
+        skies_fifo_next += 2;
     } else {
         GXParam1u16(value);
     }
 }
 
-void skies_fifo_u32(unsigned int value) {
+void skies_fifo_u32_slow(unsigned int value) {
     if (pending.open) {
-        u8 bytes[4] = {(u8)(value >> 24), (u8)(value >> 16), (u8)(value >> 8), (u8)value};
-        append(bytes, 4);
+        reserve(4);
+        skies_fifo_next[0] = (u8)(value >> 24);
+        skies_fifo_next[1] = (u8)(value >> 16);
+        skies_fifo_next[2] = (u8)(value >> 8);
+        skies_fifo_next[3] = (u8)value;
+        skies_fifo_next += 4;
     } else {
         GXParam1u32(value);
     }
-}
-
-void skies_fifo_f32(float value) {
-    u32 bits;
-
-    memcpy(&bits, &value, sizeof(bits));
-    skies_fifo_u32(bits);
 }
 
 /* GXBegin */
@@ -645,6 +1323,8 @@ void fn_8024E478(GXPrimitive primitive, GXVtxFmt format, int vertices_wide) {
     pending.format = format;
     pending.vertices = vertices;
     pending.length = 0;
+    skies_fifo_next = pending.data;
+    skies_fifo_end = pending.data + pending.capacity;
 }
 
 /* GXBeginDisplayList */
@@ -653,6 +1333,14 @@ void fn_80251D80(void *list, u32 size) {
     forget_arrays();
     recording_size = size;
     recording = true;
+    recording_list = find_recorded(list, true);
+    recording_list->count = 0;
+    if ((uintptr_t)list < recorded_lo) {
+        recorded_lo = (uintptr_t)list;
+    }
+    if ((uintptr_t)list + size > recorded_hi) {
+        recorded_hi = (uintptr_t)list + size;
+    }
     skies_widescreen_record(1);
     skies_frame_rate_list_begin(list); /* --fps: the list draws as the task recording it */
     GXBeginDisplayList(list, size);
@@ -664,6 +1352,7 @@ u32 fn_80251E48(void) {
 
     skies_gx_end();
     recording = false;
+    recording_list = NULL;
     skies_widescreen_record(0);
     length = GXEndDisplayList();
     forget_arrays();
@@ -686,7 +1375,20 @@ void fn_80251F1C(const void *list, u32 length) {
     if (skies_real_clouds_enabled()) {
         skies_real_clouds_begin(0, -1);
     }
-    set_all_arrays();
+    set_list_arrays(list, length);
+    if (recording && recording_list != NULL) {
+        /* A list called inside a recording: the outer list reads its arrays too. */
+        const RecordedList *inner = find_recorded(list, false);
+        if (inner != NULL && inner != recording_list) {
+            for (u32 i = 0; i < inner->count; i++) {
+                if (inner->arrays[i].base != NULL) {
+                    note_recorded_array(inner->arrays[i].base, inner->arrays[i].size);
+                }
+            }
+        }
+    } else {
+        call_recorded_arrays(list);
+    }
     {
         /* --fps: a list a task recorded this tick draws as that task (translucent lists are
          * called after the task pass). */

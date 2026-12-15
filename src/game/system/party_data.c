@@ -9,6 +9,8 @@
 #include "game_progress.h"
 #include "growth_tables.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed short s16;
@@ -1540,7 +1542,7 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
  * (party_work_out_vyse_title); the argument is ignored.
  */
 char *party_title_name_record(int arg0) {
-    return vyse_titles + (party_work_out_vyse_title() * 0x22);
+    return (char *)skies_language_string((char *)vyse_titles + (party_work_out_vyse_title() * 0x22)); /* skies: language */
 }
 
 /* --- 0x801F2894: a member's magic experience left to the next grade --- */
@@ -2869,7 +2871,8 @@ void *item_data_row(int value_wide)
         break;
     }
 
-    return result;
+    /* skies: language. Every caller draws or prints the row's name, which may have moved. */
+    return (void *)skies_language_string(result);
 }
 
 /* --- 0x801F4C24: an item id's category --- */

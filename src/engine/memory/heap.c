@@ -29,9 +29,12 @@ extern void *memset(void *dest, int value, u32 size);
 extern char *getenv(const char *name);
 extern void abort(void);
 extern void skies_log(int level, const char *module, const char *format, ...);
-extern void skies_gx_drain(void);
+/* Waits for aurora when the block holds memory handed to it since its last drain (src/sdk/gx_sync.cpp). */
+extern void skies_gx_drain_before_free(const void *block, __SIZE_TYPE__ size);
 /* --fps: a block freed while a tick's pictures may still read it (src/features/graphics/frame_rate.c). */
 extern void skies_frame_rate_note_free(const void *block, u32 size);
+/* Texture identities over the block are made again (src/sdk/gx_objects.c). */
+extern void skies_gx_memory_written(const void *data, __SIZE_TYPE__ size);
 
 char *skies_heap_arena_lo;
 char *skies_heap_arena_hi;
@@ -319,13 +322,17 @@ HEAP_UNSANITIZED static inline HeapCell *ExtractCell(HeapCell *list, HeapCell *c
  *   others): model and texture files when a scene unloads, task payloads, work blocks.
  * In: heapIndex, allocation (the block; its 0x20-byte cell header sits just before it).
  * Out: nothing.
- * Side effects: first drains pending GX commands (skies_gx_drain), since aurora reads textures
- *   and vertex arrays later than the console's GPU; under --fps, has the block copied
+ * Side effects: first, settles the GX array copies taken from the block (skies_gx_arrays_freeing,
+ *   src/sdk/gx_draw.c); when the block holds a texture, TLUT or array handed to aurora since its
+ *   last drain, drains pending GX commands (skies_gx_drain_before_free), since aurora reads
+ *   them later than the console's GPU; under --fps, has the block copied
  *   (skies_frame_rate_note_free), since the tick's extra pictures decode its GX stream
- *   again after the free; unlinks the cell from the allocated list
- *   and merges it into the free list (heap_insert_free_cell); poisons the cell in debug builds.
+ *   again after the free; marks the block written (skies_gx_memory_written), so texture
+ *   identities over it are made again once its next owner fills it; unlinks the cell from
+ *   the allocated list and merges it into the free list (heap_insert_free_cell); poisons the cell in debug builds.
  * Confirmed: the GX drain came from ASan runs where draws read freed game memory (commit
- *   8b9aef8, the development notes "Host runtime and aurora"); a temporary print of every
+ *   8b9aef8, the development notes "Host runtime and aurora"); it became conditional for the
+ *   CPU plan's item 11 (docs/perf.md), checked by SKIES_SHADOW=frees; a temporary print of every
  *   free here (address, size, caller) found the texture-scroll use-after-free at frame ~30954
  *   (PR #46; the development notes). The --fps copy: --fps 120 runs
  *   counting the blocks freed each tick and how many the tick's stream read (about 0 to 10
@@ -336,10 +343,11 @@ HEAP_UNSANITIZED void heap_free(s32 heapIndex, void *allocation)
     HeapDescriptor *heap;
     HeapCell *cell;
 
-    skies_gx_drain();
     cell = (HeapCell *)((char *)allocation - 0x20);
+    skies_gx_drain_before_free(allocation, cell->size - HEAP_HEADER_SIZE);
     heap = &heap_descriptors[heapIndex];
     skies_frame_rate_note_free(allocation, cell->size - HEAP_HEADER_SIZE);
+    skies_gx_memory_written(allocation, cell->size - HEAP_HEADER_SIZE);
 
     HEAP_POISON(cell, cell->size);
     heap->allocated = ExtractCell(heap->allocated, cell);

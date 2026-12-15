@@ -449,15 +449,15 @@ extern void deferred_record_model(u32 handle, f32 *vector);
 extern void texture_slot_draw_model_with_motion(int field_176, void *field_1AC, f32 frame, s16 value, void *field_0E8);
 extern void texture_slot_draw_model(int field_176, void *field_1AC, int value);
 extern void model_draw_with_staged_command(u32 kind, u32 model);
-extern void camera_rotate_matrix_with_angles(s32 matrix, s32 x, s32 y, s32 z);
-extern void camera_face_matrix_z(s32 matrix, s32 x, s32 y, s32 z);
-extern void camera_face_matrix_y(s32 matrix, s32 x, s32 y, s32 z);
-extern void camera_face_matrix_x(s32 matrix, s32 x, s32 y, s32 z);
-extern void camera_face_matrix_all(s32 matrix, s32 x, s32 y, s32 z);
+extern void camera_rotate_matrix_with_angles(void *matrix, s32 x, s32 y, s32 z);
+extern void camera_face_matrix_z(void *matrix, s32 x, s32 y, s32 z);
+extern void camera_face_matrix_y(void *matrix, s32 x, s32 y, s32 z);
+extern void camera_face_matrix_x(void *matrix, s32 x, s32 y, s32 z);
+extern void camera_face_matrix_all(void *matrix, s32 x, s32 y, s32 z);
 extern void light_bank1_to_view_space(void);
 extern void light_bank2_to_view_space(void);
-extern void render_matrix_rotate_zyx(s32 matrix, s32 x, s32 y, s32 z);
-extern void render_matrix_rotate_yxz(s32 matrix, s32 x, s32 y, s32 z);
+extern void render_matrix_rotate_zyx(void *matrix, s32 x, s32 y, s32 z);
+extern void render_matrix_rotate_yxz(void *matrix, s32 x, s32 y, s32 z);
 extern void render_matrix_scale(s32 matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_translate(s32 matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_pop(void);
@@ -486,8 +486,8 @@ void route_object_draw_deferred_fog(void *route);
 void route_object_draw_three_ways(s32 mode, RouteObjectDrawThreeWaysState *state);
 void actor_draw_node_tree(ActorDrawNodeTreeState *state);
 void ninja_tree_draw_staged(s32 x, s32 y, s32 z, s32 selector, NinjaTreeDrawStagedNode *node);
-void matrix_rotate_by_object_mode(s32 matrix, void *state);
-void matrix_rotate_by_mode_masked(s32 matrix, int selector_wide, s32 x, s32 y, s32 z);
+void matrix_rotate_by_object_mode(void *matrix, void *state);
+void matrix_rotate_by_mode_masked(void *matrix, int selector_wide, s32 x, s32 y, s32 z);
 void model_draw_blended_motions(u32 kind, u32 handle, f32 value, ModelDrawBlendedMotionsValues *values, ModelDrawBlendedMotionsPair *pair);
 void model_draw_with_motions(int kind, u32 handle, f32 amount, void *value0, void *value1);
 void actor_switch_motion(s32 index, FieldActor *state, f32 value);
@@ -1768,7 +1768,10 @@ void ninja_tree_draw_staged(s32 x, s32 y, s32 z, s32 selector,
 
 /* --- 0x801E6DD4: rotate a matrix by an object's rotation mode, from its two rotations --- */
 
-void matrix_rotate_by_object_mode(s32 matrix, void *state) {
+/* skies: the matrix is the pointer it is, through this and the rotations it calls; the decomp's s32 loses
+ * the address's upper half on a 64-bit host (porting rules, "ABI and data assumptions to preserve now";
+ * decision 0008). A ship battle's shot effects pass a real one (ship_owner_apply_transform_and_action). */
+void matrix_rotate_by_object_mode(void *matrix, void *state) {
     MatrixRotateByObjectModeRotation *rotation_044;
     MatrixRotateByObjectModeRotation *rotation_0C0;
     MatrixRotateByObjectModeSelector *selector;
@@ -1801,7 +1804,7 @@ void matrix_rotate_by_object_mode(s32 matrix, void *state) {
 
 /* --- 0x801E6EC0: rotate a matrix by a rotation mode, zeroing the axes the mode drops --- */
 
-void matrix_rotate_by_mode_masked(s32 matrix, int selector_wide, s32 x, s32 y, s32 z) { s16 selector = (s16)selector_wide; /* skies: narrowed on entry, as on PowerPC */
+void matrix_rotate_by_mode_masked(void *matrix, int selector_wide, s32 x, s32 y, s32 z) { s16 selector = (s16)selector_wide; /* skies: narrowed on entry, as on PowerPC */
     switch (selector) {
     case 0:
         render_matrix_rotate_yxz(matrix, x, y, z);

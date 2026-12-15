@@ -250,6 +250,12 @@ typedef struct DspAccelerator {
     s16 yn1;
     s16 yn2;
     BOOL stopped;
+    /* Fixed for the sub-frame (patches land before it): format's fields and the gain. */
+    u8 sample_format; /* format & 3: 4-bit, 8-bit or 16-bit samples */
+    u8 adpcm;         /* ((format >> 2) & 3) == 0 */
+    u8 pcm_shift;     /* the PCM gain's scale: 11, 0 or 16 */
+    s32 gain;
+    const u16 *coefficients;
 } DspAccelerator;
 
 static u8 dsp_aram_byte(const DspAccelerator *accelerator, u32 address) {
@@ -268,6 +274,14 @@ static void dsp_accelerator_setup(DspAccelerator *accelerator, DspParameterBlock
     accelerator->yn1 = (s16)block->yn1;
     accelerator->yn2 = (s16)block->yn2;
     accelerator->stopped = FALSE;
+    accelerator->sample_format = (u8)(block->format & 3);
+    accelerator->adpcm = ((block->format >> 2) & 3) == 0;
+    {
+        int shift = (block->format >> 4) & 3;
+        accelerator->pcm_shift = (u8)(shift == 0 ? 11 : shift == 1 ? 0 : 16);
+    }
+    accelerator->gain = (s32)block->gain;
+    accelerator->coefficients = block->coefficients;
 }
 
 static void dsp_accelerator_store(const DspAccelerator *accelerator) {
@@ -295,12 +309,13 @@ static void dsp_accelerator_end(DspAccelerator *accelerator) {
     accelerator->stopped = FALSE;
 }
 
-static s16 dsp_accelerator_read(DspAccelerator *accelerator) {
-    const DspParameterBlock *block = accelerator->block;
+/* Inlined into the resampler's loops; the format's fields come from dsp_accelerator_setup
+ * rather than the block, which the compiler must otherwise reload after every store. */
+static inline __attribute__((always_inline)) s16 dsp_accelerator_read(DspAccelerator *accelerator) {
     u32 address = accelerator->current;
     int index = (accelerator->pred_scale >> 4) & 7;
-    s32 coefficient1 = (s16)block->coefficients[index * 2];
-    s32 coefficient2 = (s16)block->coefficients[index * 2 + 1];
+    s32 coefficient1 = (s16)accelerator->coefficients[index * 2];
+    s32 coefficient2 = (s16)accelerator->coefficients[index * 2 + 1];
     u16 raw = 0;
     s16 value = 0;
     u32 step = 2;
@@ -308,7 +323,7 @@ static s16 dsp_accelerator_read(DspAccelerator *accelerator) {
     if (accelerator->stopped) {
         return 0;
     }
-    switch (accelerator->format & 3) {
+    switch (accelerator->sample_format) {
     case 0:
         raw = dsp_aram_byte(accelerator, address >> 1);
         raw = (address & 1) != 0 ? (raw & 0xF) : (raw >> 4);
@@ -323,7 +338,7 @@ static s16 dsp_accelerator_read(DspAccelerator *accelerator) {
         break;
     }
 
-    if (((accelerator->format >> 2) & 3) == 0) {
+    if (accelerator->adpcm) {
         /* ADPCM */
         s32 nibble = raw & 0xF;
         s32 decoded;
@@ -351,11 +366,9 @@ static s16 dsp_accelerator_read(DspAccelerator *accelerator) {
         /* PCM: the gain scales the sample, by 1/2048, 1 or 1/65536. MusyX sets the
          * gain so that PCM16 reads as is and PCM8 (unsigned in the accelerator, so it
          * wraps through the 16-bit result) as signed bytes times 256. */
-        int shift = (accelerator->format >> 4) & 3;
-        s32 sum;
-        shift = shift == 0 ? 11 : shift == 1 ? 0 : 16;
-        sum = (((s32)block->gain * (s16)raw) >> shift) + ((coefficient1 * accelerator->yn1) >> shift) +
-              ((coefficient2 * accelerator->yn2) >> shift);
+        int shift = accelerator->pcm_shift;
+        s32 sum = ((accelerator->gain * (s16)raw) >> shift) + ((coefficient1 * accelerator->yn1) >> shift) +
+                  ((coefficient2 * accelerator->yn2) >> shift);
         value = (s16)(u16)sum;
         accelerator->yn2 = accelerator->yn1;
         accelerator->yn1 = value;
@@ -384,12 +397,15 @@ static void dsp_resample(DspAccelerator *accelerator, DspParameterBlock *block, 
     s16 history[4];
     u32 position = block->current_address_fraction;
     u32 ratio = dsp_join(block->ratio_high, block->ratio_low);
+    /* Read once: the stores to output may alias the block (both are 16-bit). */
+    const u16 source_select = block->source_select;
+    const s16(*filter)[4] = dsp_filters[block->coefficient_select & 3];
     int i;
 
     for (i = 0; i < 4; i++) {
         history[i] = (s16)block->last_samples[i];
     }
-    if (block->source_select >= 2) {
+    if (source_select >= 2) {
         for (i = 0; i < count; i++) {
             output[i] = dsp_accelerator_read(accelerator);
         }
@@ -407,8 +423,8 @@ static void dsp_resample(DspAccelerator *accelerator, DspParameterBlock *block, 
             history[3] = dsp_accelerator_read(accelerator);
             position -= 0x10000;
         }
-        if (block->source_select == 0) {
-            const s16 *taps = dsp_filters[block->coefficient_select & 3][(position & 0xFFFF) >> 9];
+        if (source_select == 0) {
+            const s16 *taps = filter[(position & 0xFFFF) >> 9];
             s64 sum = (s64)history[0] * taps[0] + (s64)history[1] * taps[1] + (s64)history[2] * taps[2] +
                       (s64)history[3] * taps[3];
             output[i] = dsp_clamp16(sum >> 15);
@@ -532,13 +548,25 @@ static void dsp_run_subframe(DspParameterBlock *block, int subframe) {
     dsp_resample(&accelerator, block, samples, DSP_SUBFRAME_SAMPLES);
     dsp_accelerator_store(&accelerator);
 
-    for (i = 0; i < DSP_SUBFRAME_SAMPLES; i++) {
-        int magnitude = samples[i] < 0 ? -samples[i] : samples[i];
-        dsp_trace_sample = magnitude > dsp_trace_sample ? magnitude : dsp_trace_sample;
-        dsp_trace_envelope = (s16)block->envelope_volume > dsp_trace_envelope ? (s16)block->envelope_volume
-                                                                               : dsp_trace_envelope;
-        samples[i] = dsp_clamp16(((s32)samples[i] * (s16)block->envelope_volume) >> 15);
-        block->envelope_volume = (u16)(block->envelope_volume + block->envelope_delta);
+    {
+        /* The envelope in locals, stored once (the block is 16-bit, like the samples, so
+         * stores through either would make the compiler reload the other). */
+        u16 envelope = block->envelope_volume;
+        const u16 envelope_delta = block->envelope_delta;
+        if (dsp_traced()) {
+            for (i = 0; i < DSP_SUBFRAME_SAMPLES; i++) {
+                int magnitude = samples[i] < 0 ? -samples[i] : samples[i];
+                dsp_trace_sample = magnitude > dsp_trace_sample ? magnitude : dsp_trace_sample;
+                dsp_trace_envelope = (s16)(u16)(envelope + i * envelope_delta) > dsp_trace_envelope
+                                         ? (s16)(u16)(envelope + i * envelope_delta)
+                                         : dsp_trace_envelope;
+            }
+        }
+        for (i = 0; i < DSP_SUBFRAME_SAMPLES; i++) {
+            samples[i] = dsp_clamp16(((s32)samples[i] * (s16)envelope) >> 15);
+            envelope = (u16)(envelope + envelope_delta);
+        }
+        block->envelope_volume = envelope;
     }
 
     mixed = dsp_mixed_buffers(block->mixer_control);
@@ -550,12 +578,14 @@ static void dsp_run_subframe(DspParameterBlock *block, int subframe) {
         if ((mixed & (1u << buffer)) == 0) {
             continue;
         }
-        dsp_trace_volume = volume[0] > dsp_trace_volume ? volume[0] : dsp_trace_volume;
+        u16 level = volume[0];
+        dsp_trace_volume = level > dsp_trace_volume ? level : dsp_trace_volume;
         for (i = 0; i < DSP_SUBFRAME_SAMPLES; i++) {
-            last = dsp_clamp16(((s64)samples[i] * volume[0]) >> 15);
+            last = dsp_clamp16(((s64)samples[i] * level) >> 15);
             out[i] += last;
-            volume[0] = (u16)(volume[0] + delta);
+            level = (u16)(level + delta);
         }
+        volume[0] = level;
         block->depop[dsp_depop_word[buffer]] = (u16)last;
     }
 }

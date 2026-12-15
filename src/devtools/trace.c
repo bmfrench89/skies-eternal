@@ -28,9 +28,21 @@
  * writes each slot a move with an area lets off untouched (battle_slot_release_untouched), and, under
  * --easy-battles or --sparring-from (which read every member's HP each frame), each
  * drop in a member's HP.
+ *
+ * --trace-gx <file>: two hashes per presented frame, "frame stream draws" (hex), for
+ * proving a change draws exactly what it drew before (tools/regress/regress.py records it;
+ * the development notes). stream is every byte the port handed aurora's FIFO, with host pointers
+ * in it as guest addresses (skies_guest_address_lookup) and aurora's object ids left out;
+ * draws is what aurora's decoder then handed the GPU: each pass's targets, and each draw's
+ * pipeline, texture contents and samplers, and vertex, index, uniform and array bytes
+ * (aurora_gx_trace_begin).
  */
 
 #include "platform.h"
+
+#include <stdbool.h>
+
+#include <aurora/gfx.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -101,6 +113,37 @@ void skies_trace_rng_frame(unsigned int frame) {
         if ((frame & 0xFF) == 0) {
             fflush(trace_file);
         }
+    }
+}
+
+static FILE *gx_file;
+
+/* The mapper runs on aurora's FIFO thread: built once here, its lookup only reads. */
+static uint32_t gx_trace_address(const void *host) { return skies_guest_address_lookup(host); }
+
+int skies_trace_gx_open(const char *path) {
+    gx_file = fopen(path, "w");
+    if (gx_file == NULL) {
+        skies_log(SKIES_LOG_ERROR, "skies::trace", "cannot write %s", path);
+        return 0;
+    }
+    (void)skies_guest_address_lookup((const void *)&gx_file); /* builds the lookup's host-order tables */
+    aurora_gx_trace_begin(gx_trace_address, true, true);
+    return 1;
+}
+
+/* After the frame's aurora_end_frame, which drained the FIFO. */
+void skies_trace_gx_frame(unsigned int frame) {
+    uint64_t stream;
+    uint64_t draws;
+
+    if (gx_file == NULL) {
+        return;
+    }
+    aurora_gx_trace_take(&stream, &draws);
+    fprintf(gx_file, "%u %016llx %016llx\n", frame, (unsigned long long)stream, (unsigned long long)draws);
+    if ((frame & 0xFF) == 0) {
+        fflush(gx_file);
     }
 }
 

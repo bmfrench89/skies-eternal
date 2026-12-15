@@ -5,15 +5,12 @@ name: Build
 # tools/checks.sh runs the configuration checks below locally. The workflow runs
 # only by hand (Actions > Build > Run workflow, on any branch; the results show on
 # that branch's pull request): the configuration checks, then the platform builds.
-# macOS, whose runners bill at ten times Linux's rate, builds only when asked for, and so
-# does the Steam Deck download.
+# The Steam Deck download builds only when asked for. macOS builds only on the owner's Mac
+# (Endymion, 2026-12-15): its hosted runners billed at ten times Linux's rate and were
+# rarely free when a run asked for one.
 on:
   workflow_dispatch:
     inputs:
-      macos:
-        description: Also build macOS (billed at ten times Linux's rate)
-        type: boolean
-        default: false
       steamdeck:
         description: Also build the Steam Deck and Linux download and its Flatpak (docs/steam-deck.md, docs/flatpak.md)
         type: boolean
@@ -112,7 +109,7 @@ jobs:
           - preset: android-arm64-debug
             os: ubuntu-latest
     runs-on: ${{ matrix.os }}
-    steps: &build-steps
+    steps:
       - uses: actions/checkout@v4
       - name: Check out Lua
         run: git submodule update --init --depth 1 extern/lua
@@ -168,10 +165,6 @@ jobs:
           # --target wins.
           echo "CFLAGS_aarch64_linux_android=--target=aarch64-linux-android28" >> "$GITHUB_ENV"
           echo "CXXFLAGS_aarch64_linux_android=--target=aarch64-linux-android28" >> "$GITHUB_ENV"
-
-      - name: Install dependencies (macOS)
-        if: matrix.preset == 'macos-debug'
-        run: brew install ninja
 
       - name: Set up MSVC (Windows)
         if: matrix.preset == 'windows-x64-debug'
@@ -254,18 +247,6 @@ jobs:
         with:
           name: skies-eternal-android-debug
           path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
-
-  macos:
-    name: macos-debug
-    needs: checks
-    if: github.event_name == 'workflow_dispatch' && inputs.macos
-    strategy:
-      matrix:
-        include:
-          - preset: macos-debug
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
-    steps: *build-steps
 
   # The download players unpack on a Steam Deck or a Linux PC: built on Ubuntu 22.04 so it
   # runs on any system with a C library at least as new (SteamOS 3 and every current

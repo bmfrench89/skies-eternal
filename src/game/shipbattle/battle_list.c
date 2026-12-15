@@ -7,6 +7,7 @@
 #include "name_caption.h"
 #include "widescreen_pin.h" /* skies: --widescreen edge pins */
 #include "number_display.h"
+#include "language_text.h"
 
 typedef unsigned char u8;
 typedef signed char s8;
@@ -1017,7 +1018,17 @@ void ship_party_panel_set_hidden(int value_wide) { u8 value = (u8)value_wide; /*
 
 /* --- 0x8012F744: requests shutdown of the party slot panel task (state 2) when it exists --- */
 
-/* Requests shutdown of the party slot panel task (state 2) when it exists. */
+/*
+ * ship_party_panel_request_shutdown: requests shutdown of the party slot panel task.
+ *
+ * Game: puts the task in state 2 when it exists; its next two runs end it.
+ * In: none.
+ * Out: none.
+ * Side effects: writes the task's state.
+ * Confirmed: an ASan replay of the Blackbeard battle's end: ship_route_segment_end reaches it twice,
+ *   through ship_gauge_windows_shutdown and ship_hud_tasks_shutdown, the second time after the
+ *   task was freed (2026-12-15; the development notes).
+ */
 void ship_party_panel_request_shutdown(void) {
     unsigned char *state = ship_party_panel;
 
@@ -1106,7 +1117,7 @@ void ship_party_panel_create(void) {
  * States 0/0xFE allocate the cursor record and load the cursor (group 0x23); state 1,
  * while the panel is shown, draws each visible slot's cursor (ship_party_slot_object_place), label and,
  * when it has a category, its badge (ship_party_slot_marker_draw); state 2 goes to 0xFF, which sets the
- * kill flag.
+ * kill flag and clears ship_party_panel (port only).
  *
  * ship_party_panel_task: the ship battle's party panel task.
  * Game: the captions along the bottom of a ship battle, two columns of four slots:
@@ -1176,6 +1187,13 @@ static inline void fn_8012F958_update(ShipPartyPanelTaskObject *arg0)
             break;
         case 0xFF:
             arg0->flags |= 0x40;
+            /* Departure: retail leaves ship_party_panel on the task it is about to free, and the end
+             * of a battle asks for the shutdown twice (ship_gauge_windows_shutdown, then
+             * ship_hud_tasks_shutdown), so the second request wrote the state into freed memory.
+             * ship_party_panel_request_shutdown does nothing without a task. */
+            if (ship_party_panel == (unsigned char *)arg0) {
+                ship_party_panel = 0;
+            }
             break;
     }
 }
@@ -1191,11 +1209,13 @@ void ship_party_panel_task(ShipPartyPanelTaskObject *arg0)
  * ship_party_slot_marker_draw: draw one party slot's marker.
  *
  * Game: slots 0 to 3 use the left column (x 0x90) and the others the right (x 0x23E), 32 apart
- *   upward from y 0x1A3; draws the frame and its contents.
- * In: the slot (8-bit).
+ *   upward from y 0x1A3; draws the frame and its contents: a word (category 0 missed, 1 the target
+ *   gone) or a number (2 damage in red, 3 healing in green).
+ * In: the slot (8-bit); the slot's category and value in the party panel's payload.
  * Out: none.
  * Side effects: draws.
- * Confirmed: read from the decompiled source; not traced in a run
+ * Confirmed: Dolphin and the port in French with each word's category forced ("MANQUÉ", "DISPARU"),
+ *   and a damage number in the Blackbeard battle (2026-12-15).
  */
 void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
     s16 x;
@@ -1249,7 +1269,9 @@ void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* sk
 
     if (draw.list != 0) {
         if (arg0 >= 0 && arg0 < 4) {
-            x = 0xA1;
+            /* skies: language: the European executable (0x8013038C) moves the left column's
+             * words left, for its own pictures of them (decision 0049). */
+            x = skies_language_european() ? 0x96 : 0xA1;
             y = 0x1A7 - (arg0 << 5);
         } else {
             x = 0x24F;

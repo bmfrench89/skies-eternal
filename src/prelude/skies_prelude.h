@@ -104,17 +104,79 @@ static inline void __dcbt(const void *base, int offset) { (void)base; (void)offs
 
 /* --- hooks for the build-time transforms --------------------------------------- */
 
-/* `wgpipe`: stores to the GX write-gather pipe at 0xCC008000 (src/sdk/gx_draw.c). */
-void skies_fifo_u8(unsigned char value);
-void skies_fifo_u16(unsigned short value);
-void skies_fifo_u32(unsigned int value);
-void skies_fifo_f32(float value);
+/* `wgpipe`: stores to the GX write-gather pipe at 0xCC008000 (src/sdk/gx_draw.c). While a
+ * primitive is open its vertex bytes collect in a buffer, big-endian as the FIFO has them:
+ * skies_fifo_next is where the next byte goes and skies_fifo_end where the buffer ends
+ * (both NULL when no primitive is open). A store that fits is written here, inline; the
+ * rest (no primitive open, or the buffer full) go to gx_draw.c. */
+extern unsigned char *skies_fifo_next;
+extern unsigned char *skies_fifo_end;
+void skies_fifo_u8_slow(unsigned char value);
+void skies_fifo_u16_slow(unsigned short value);
+void skies_fifo_u32_slow(unsigned int value);
+
+static inline void skies_fifo_u8(unsigned char value) {
+    unsigned char *next = skies_fifo_next;
+    if ((__UINTPTR_TYPE__)skies_fifo_end - (__UINTPTR_TYPE__)next >= 1) {
+        *next = value;
+        skies_fifo_next = next + 1;
+    } else {
+        skies_fifo_u8_slow(value);
+    }
+}
+
+static inline void skies_fifo_u16(unsigned short value) {
+    unsigned char *next = skies_fifo_next;
+    if ((__UINTPTR_TYPE__)skies_fifo_end - (__UINTPTR_TYPE__)next >= 2) {
+        unsigned short big = __builtin_bswap16(value);
+        __builtin_memcpy(next, &big, 2);
+        skies_fifo_next = next + 2;
+    } else {
+        skies_fifo_u16_slow(value);
+    }
+}
+
+static inline void skies_fifo_u32(unsigned int value) {
+    unsigned char *next = skies_fifo_next;
+    if ((__UINTPTR_TYPE__)skies_fifo_end - (__UINTPTR_TYPE__)next >= 4) {
+        unsigned int big = __builtin_bswap32(value);
+        __builtin_memcpy(next, &big, 4);
+        skies_fifo_next = next + 4;
+    } else {
+        skies_fifo_u32_slow(value);
+    }
+}
+
+static inline void skies_fifo_f32(float value) {
+    unsigned int bits;
+    __builtin_memcpy(&bits, &value, 4);
+    skies_fifo_u32(bits);
+}
 
 /* `layout`: a view of a retail-layout object keeps a guest address in each 4-byte
  * address slot (decisions 0008, 0014); reads go through skies_host_address and
- * stores through skies_guest_address (src/game/include/guest.h, src/formats/retail_data.c). */
-unsigned int skies_guest_address(const void *host);
-void *skies_host_address(unsigned int guest);
+ * stores through skies_guest_address (src/game/include/guest.h, src/formats/retail_data.c).
+ * A heap block in MEM1 (guest 0x90000000 plus its offset) converts here, inline, once
+ * retail_data.c has set skies_mem1_host; anything else goes to retail_data.c. */
+extern unsigned char *skies_mem1_host;
+unsigned int skies_guest_address_slow(const void *host);
+void *skies_host_address_slow(unsigned int guest);
+
+static inline void *skies_host_address(unsigned int guest) {
+    unsigned int offset = guest - 0x90000000u; /* SKIES_GUEST_MEM1 */
+    if (offset < 64u * 1024 * 1024 && skies_mem1_host != 0) { /* SKIES_MEM1_SIZE */
+        return skies_mem1_host + offset;
+    }
+    return skies_host_address_slow(guest);
+}
+
+static inline unsigned int skies_guest_address(const void *host) {
+    __UINTPTR_TYPE__ offset = (__UINTPTR_TYPE__)host - (__UINTPTR_TYPE__)skies_mem1_host;
+    if (skies_mem1_host != 0 && offset < 64u * 1024 * 1024) {
+        return 0x90000000u + (unsigned int)offset;
+    }
+    return skies_guest_address_slow(host);
+}
 
 /* `busclock`: __OSBusClock at 0x800000F8. Aurora emulates low memory at
  * OSBaseAddress and stores the bus clock there in host byte order. */
@@ -127,9 +189,23 @@ extern __UINTPTR_TYPE__ OSBaseAddress;
  * host functions take a 64-bit size_t. A 32-bit argument's upper register half is
  * unspecified on x86-64 and arm64, so calls go through wrappers that take the GameCube
  * width (src/host/libc.c). Copies and fills the compiler emits itself still call
- * the host functions with a proper size_t. */
+ * the host functions with a proper size_t.
+ *
+ * memcpy and memset, the game's most frequent (485 calls, many of a few bytes), are
+ * wrapped here, inline: the size narrowed to 32 bits as the out-of-line wrappers do, then
+ * the compiler's own copy or fill, which it expands in place for a small constant size
+ * (not in the MusyX units). -fno-builtin stays: the units' own declarations of library functions need it. */
 #define memcpy skies_memcpy
 #define memset skies_memset
+#ifndef SKIES_MUSYX_UNIT /* MusyX's own sources include the host <string.h>, whose size_t
+                          * declarations must stay out of line (src/host/libc.c) */
+static inline void *skies_memcpy(void *dst, const void *src, unsigned int size) {
+    return __builtin_memcpy(dst, src, size);
+}
+static inline void *skies_memset(void *dst, int value, unsigned int size) {
+    return __builtin_memset(dst, value, size);
+}
+#endif
 #define memmove skies_memmove
 #define memcmp skies_memcmp
 #define strncpy skies_strncpy

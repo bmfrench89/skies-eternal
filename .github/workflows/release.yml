@@ -1,9 +1,11 @@
 name: Release
 
-# The downloads players get. Pushing a version tag (v1.0.0) builds all
-# five, Android, macOS, Windows, the Steam Deck and Linux tarball and its Flatpak, and
-# attaches them to a draft GitHub Release for the owner to read over and publish. Nothing
-# is published by itself. Run by hand (Actions > Release > Run workflow) it builds the same
+# The downloads players get. Pushing a version tag (v1.0.0) builds
+# Android, Windows, the Steam Deck and Linux tarball and its Flatpak, and attaches them to
+# a draft GitHub Release for the owner to read over and publish. Nothing is published by
+# itself. The macOS downloads are built on the owner's Mac and added to the draft by
+# platforms/macos/release-upload.sh (Endymion, 2026-12-15): GitHub's hosted Macs were
+# rarely free when a run asked for one. Run by hand (Actions > Release > Run workflow) it builds the same
 # downloads as workflow artifacts and makes no release, to rehearse one.
 #
 # On the public repositories (decision 0038) Actions minutes are free and the decomp and
@@ -148,34 +150,6 @@ jobs:
           name: android
           path: dist/*.apk
 
-  macos:
-    name: macOS
-    needs: version
-    runs-on: macos-latest
-    env:
-      VERSION: ${{ needs.version.outputs.name }}
-      SKIES_VERSION: ${{ needs.version.outputs.name }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/sources
-        with:
-          token: ${{ secrets.DECOMP_TOKEN || github.token }}
-      - name: Install dependencies
-        run: brew install ninja
-      # The self-contained preset: SDL3 and the rest built in, macOS 13 on (decision 0036).
-      - name: Configure
-        run: cmake --preset macos-app
-      - name: Build
-        run: cmake --build --preset macos-app
-      - name: Package
-        run: platforms/macos/package.sh build/macos-app dist "$VERSION"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos
-          path: |
-            dist/*.dmg
-            dist/*.zip
-
   windows:
     name: Windows
     needs: version
@@ -273,18 +247,13 @@ jobs:
           path: dist/*.flatpak
 
   # A tag's downloads go on a draft release, with their SHA-256 sums. The owner writes
-  # the notes and publishes it.
+  # the notes and publishes it. The draft goes up without the macOS downloads, saying they
+  # are still to come; platforms/macos/release-upload.sh, run on the Mac, adds them and
+  # their sums and drops that sentence.
   draft:
     name: Draft release
-    needs: [version, android, macos, windows, linux, flatpak]
-    # GitHub's hosted Macs can be scarce: a macOS job cancelled for want of a runner
-    # (2026-12-10, three times in an hour) mustn't hold the other downloads back. The draft
-    # goes up without the DMG, and "Re-run failed jobs" later runs macOS and this job again,
-    # which adds the DMG and the new sums to the same draft.
-    if: >-
-      ${{ always() && github.ref_type == 'tag' && needs.version.result == 'success'
-      && needs.android.result == 'success' && needs.windows.result == 'success'
-      && needs.linux.result == 'success' && needs.flatpak.result == 'success' }}
+    needs: [version, android, windows, linux, flatpak]
+    if: ${{ github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -315,20 +284,17 @@ jobs:
           if [ -n "$(printf '%s' "$section" | tr -d '[:space:]')" ]; then
             notes="$(printf '%s' "$section" | sed -e '/./,$!d')"$'\n\n'"$notes"
           fi
-          if ! ls dist/*.dmg >/dev/null 2>&1; then
-            notes="$notes The macOS download is still to come."
-          fi
+          # platforms/macos/release-upload.sh removes this sentence when it adds the Mac's files.
+          notes="$notes The macOS download is still to come."
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # A re-run adds the files; the notes, which may be hand-written by now, change only
-            # to drop the placeholder sentence, and only while the release is a draft.
-            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-            draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
-            body=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
-            if [ "$draft" = true ] && ls dist/*.dmg >/dev/null 2>&1 \
-                && printf '%s' "$body" | grep -qF " The macOS download is still to come."; then
-              body=${body/ The macOS download is still to come./}
-              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes "$body"
+            # A re-run replaces the files it built and leaves the notes, which may be
+            # hand-written by now, as they are. SHA256SUMS.txt keeps the Mac's lines.
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --pattern SHA256SUMS.txt --dir old-sums 2>/dev/null || true
+            if [ -f old-sums/SHA256SUMS.txt ]; then
+              grep -- '-macos-' old-sums/SHA256SUMS.txt >> dist/SHA256SUMS.txt || true
             fi
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft \
               --title "Skies of Arcadia Eternal $VERSION" --notes "$notes"

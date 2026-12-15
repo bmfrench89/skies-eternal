@@ -1,7 +1,7 @@
 {
  "meta": {
   "decomp_commit": "fa7dac7e60578ee95af045e0b73ffd3398c98d72",
-  "aurora_commit": "c267330c79231dce09107eb7b3106b7cb51029f8",
+  "aurora_commit": "9ba7d363b516746c2cc5ec8142300624e766ac6e",
   "compiler": "Ubuntu clang version 21.1.8 (6ubuntu1)",
   "target": "x86_64-pc-linux-gnu"
  },
@@ -1711,7 +1711,7 @@
     "src/matching/fn_8022ACA8.c",
     "src/matching/fn_802A8E50.c"
    ],
-   "aurora": "stub",
+   "aurora": "implemented",
    "aurora_library": "aurora_os"
   },
   {
@@ -1730,7 +1730,7 @@
     "src/matching/fn_802995CC.c",
     "src/matching/fn_802A8BA4.c"
    ],
-   "aurora": "stub",
+   "aurora": "implemented",
    "aurora_library": "aurora_os"
   },
   {
@@ -1747,7 +1747,7 @@
     "src/matching/fn_801E85BC.c",
     "src/matching/fn_80230920.c"
    ],
-   "aurora": "stub",
+   "aurora": "implemented",
    "aurora_library": "aurora_os"
   },
   {
@@ -1759,7 +1759,7 @@
    "callers": [
     "src/matching/fn_801E89D0.c"
    ],
-   "aurora": "stub",
+   "aurora": "implemented",
    "aurora_library": "aurora_os"
   },
   {

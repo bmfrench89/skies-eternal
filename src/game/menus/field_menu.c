@@ -11,6 +11,8 @@
 #include "crew_record.h"
 #include "game_progress.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef unsigned char u8;
 
 typedef signed char s8;
@@ -53,20 +55,17 @@ typedef struct GridMapEntry {
     int key_24;
 } GridMapEntry;
 
+/* A journal entry (panel_labels): its number, the story flag that writes it and its title. The title
+ * is a host pointer, so a record is 0x10 bytes here (0xC in retail). */
 typedef struct GridEntry {
-    u32 field0, bitmap_index, field8;
+    u32 field0, bitmap_index;
+    const char *title;
 } GridEntry;
 
 typedef struct FieldMenuListHasTwoFoundGridMapEntry {
     u32 fields[9];
     int key;
 } FieldMenuListHasTwoFoundGridMapEntry;
-
-typedef struct FieldMenuListStepToFoundGridEntry {
-    u32 field_00;
-    u32 bitmap_index_04;
-    u32 field_08;
-} FieldMenuListStepToFoundGridEntry;
 
 typedef struct GridSearch {
     int row_00;
@@ -105,12 +104,6 @@ typedef struct FieldMenuFormatListSelectionGridIterator {
     s32 index;
     FieldMenuGridCellCountGridEntry *entry;
 } FieldMenuFormatListSelectionGridIterator;
-
-typedef struct FieldMenuListEntryFoundEvent {
-    u32 pad_00;
-    u32 flag_04;
-    u32 pad_08;
-} FieldMenuListEntryFoundEvent;
 
 typedef struct FieldMenuListEntryFoundConfig {
     u8 pad_000[0x70C];
@@ -957,7 +950,8 @@ static inline u8 bitmap_is_set(u32 bit)
  * In: none.
  * Out: 1 once two entries with their flag set have been seen, else 0.
  * Side effects: none.
- * Confirmed: read from the code and the decompiled source; not traced in a run
+ * Confirmed: the journal's list against Dolphin, which showed a retail-stride view of panel_labels
+ *   hiding written entries (2026-12-15; the development notes).
  */
 int field_menu_list_has_two_found(void)
 {
@@ -1004,7 +998,8 @@ static inline unsigned char bitmap_is_set_80192EDC(u32 bit)
  *   of panel_labels.
  * Out: none; found_14 is 1 and row and column are updated when an entry was found.
  * Side effects: none.
- * Confirmed: read from the code and the decompiled source; not traced in a run
+ * Confirmed: the journal's list against Dolphin, which showed a retail-stride view of panel_labels
+ *   hiding written entries (2026-12-15; the development notes).
  */
 void field_menu_list_step_to_found(GridSearch *search)
 {
@@ -1027,7 +1022,7 @@ void field_menu_list_step_to_found(GridSearch *search)
         int current = row * width + column;
         index = current - 1;
         for (; index >= 0; index--) {
-            u32 bitmap_index = ((FieldMenuListStepToFoundGridEntry *)&panel_labels)[index].bitmap_index_04;
+            u32 bitmap_index = panel_labels[index].bitmap_index;
             u32 bit_flags = bitmap_is_set_80192EDC(bitmap_index);
             if ((bit_flags & 1U) != 0) {
                 search->found_14 = 1;
@@ -1037,7 +1032,7 @@ void field_menu_list_step_to_found(GridSearch *search)
         }
         if (search->found_14 != 1) {
             for (index = count - 1; index > current; index--) {
-                u32 bitmap_index = ((FieldMenuListStepToFoundGridEntry *)&panel_labels)[index].bitmap_index_04;
+                u32 bitmap_index = panel_labels[index].bitmap_index;
                 int mask = event_flag_bits[bitmap_index >> 5] &
                            (1 << (bitmap_index & 0x1F));
                 if (((u32)(-mask | mask) >> 31) != 0) {
@@ -1052,7 +1047,7 @@ void field_menu_list_step_to_found(GridSearch *search)
         int index;
         index = current + 1;
         for (; index < count; index++) {
-            u32 bitmap_index = ((FieldMenuListStepToFoundGridEntry *)&panel_labels)[index].bitmap_index_04;
+            u32 bitmap_index = panel_labels[index].bitmap_index;
             int mask = event_flag_bits[bitmap_index >> 5] &
                        (1 << (bitmap_index & 0x1F));
             if (((u32)(-mask | mask) >> 31) != 0) {
@@ -1063,7 +1058,7 @@ void field_menu_list_step_to_found(GridSearch *search)
         }
         if (search->found_14 != 1) {
             for (index = 0; index < current; index++) {
-                u32 bitmap_index = ((FieldMenuListStepToFoundGridEntry *)&panel_labels)[index].bitmap_index_04;
+                u32 bitmap_index = panel_labels[index].bitmap_index;
                 u32 bit_flags = bitmap_is_set_80192EDC(bitmap_index);
                 if ((bit_flags & 1U) != 0) {
                     search->found_14 = 1;
@@ -1907,7 +1902,8 @@ static inline s32 fn_801946E8_grid_index(s32 target)
  * In: value, base, step (the entry is base + value * step).
  * Out: 1 or 0; in any other mode, value.
  * Side effects: none.
- * Confirmed: read from the code and the decompiled source; not traced in a run
+ * Confirmed: the journal's list against Dolphin, which showed a retail-stride view of panel_labels
+ *   hiding written entries (2026-12-15; the development notes).
  */
 s32 field_menu_list_entry_found(s32 value, s32 base, s32 step)
 {
@@ -1915,7 +1911,7 @@ s32 field_menu_list_entry_found(s32 value, s32 base, s32 step)
 
     switch ((*(FieldMenuListEntryFoundConfig *)&menu_page_records).mode_70C) {
     case 0:
-        flag = ((FieldMenuListEntryFoundEvent *)&panel_labels)[base + value * step].flag_04;
+        flag = panel_labels[base + value * step].bitmap_index;
         switch (FN801946E8_FLAG(flag) != 0) {
         default:
             return 1;
@@ -2110,7 +2106,7 @@ void crew_snapshot_duty_states(s8 *results) {
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 CrewRoleNameRecordEntry* crew_role_name_record(int index) {
-    return &lbl_802E98A0[(s8)index];
+    return (CrewRoleNameRecordEntry *)skies_language_string((const char *)&lbl_802E98A0[(s8)index]); /* skies: language */
 }
 
 /* --- 0x80194C18: a crew member's role --- */

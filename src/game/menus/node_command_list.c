@@ -266,7 +266,7 @@ void command_list_node_callback(SkiesTask *arg0) {
                 switch (child->kind_00) {
                 case 1:
                     slot = 0x3a;
-                    text = lbl_802EBB54;
+                    text = (char *)skies_language_string(lbl_802EBB54); /* skies: language */
                     break;
                 case 0:
                     slot = 0x33;
@@ -278,11 +278,11 @@ void command_list_node_callback(SkiesTask *arg0) {
                     break;
                 case 2:
                     slot = 0x48;
-                    text = lbl_802EBB68;
+                    text = (char *)skies_language_string(lbl_802EBB68); /* skies: language */
                     break;
                 case 4:
                     slot = 0x4f;
-                    text = lbl_802EBB7C;
+                    text = (char *)skies_language_string(lbl_802EBB7C); /* skies: language */
                     break;
                 }
                 if (slot != MENU_PAYLOAD(self)->id) {

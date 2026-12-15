@@ -54,13 +54,15 @@ takes only the text from the Japanese disc, in four places, each gated on
    - **In place: 863 objects.** These are Japanese strings that fit their US object's room.
      The record tables' name fields and kana sort keys also go in place.
    - **Extension block: 621 strings.** These are too long for their object. They go into
-     a block the port allocates at guest 0x80360000 (0x10F2C bytes). That address is past
+     a block the port allocates at guest 0x80360000 (0x11818 bytes). That address is past
      the US image (0x8034D4C4) and below MEM1's guest addresses (0x90000000).
      `retail_data.c` resolves the block both ways.
-   - **Pointer fixups: 631 words.**
-   - **Code readers.** The code addresses six of the moved strings directly. It reads them
-     through `skies_language_string` at each of their read sites.
-   - **Left English: 32 objects** (below), each listed in the map with its reason.
+   - **Pointer fixups: 656 words.**
+   - **Code readers.** The code addresses some of the moved strings directly (49 in the map).
+     It reads them through `skies_language_string` at each of their read sites.
+   - **Left English: 11 objects** (below), each listed in the map with its reason. One is
+     kept US on purpose: the memory card file's name (the Japanese game saves as
+     `EA_LEGEND`; with it, Continue found none of the player's `SA_LEGENDS` saves).
    - **Printf check.** An object whose printf conversions differ from the US one's stays
      English, because the US code passes the US arguments.
    - **Applying it.** The loader applies the map to the US DOL before the retail data
@@ -72,18 +74,18 @@ takes only the text from the Japanese disc, in four places, each gated on
 
 **Limits** (docs/language.md, "Japanese"):
 
-- **Pictures with words in them stay English.** These include the battle command ring and
-  its banners ("Attack", "Critical Hit"), the enemy name tags (pictures in each enemy's
-  model; the Japanese executable writes the record's name as text instead), and the menus'
-  title art. The Japanese disc's 265 texture files that differ hold them. Lending those
-  needs the Japanese menu layout code, which the US code does not have.
-- **32 executable strings stay English.**
-  - Strings the Japanese executable builds another way: "Do nothing", "Total Exp.",
-    "Stand-by", "Moonberries", "Slot A"/"Slot B", the Dumpling Rock sign, some shop and
-    discovery names, three ship-item descriptions, "Blast Charge".
-  - Discovery descriptions the Japanese executable splits differently.
-  - Some memory-card messages.
-  - Debug strings.
+- **Pictures with words** come from the Japanese disc. The enemy name tags do too since
+  2026-12-14. This record said the Japanese executable writes them as text; it does not: its
+  code is the US one's, and the Japanese models hold Japanese tags (docs/language.md, "Pictures
+  inside a model"). The title menu, the command ring, the party
+  window and the field menu, are lent from the Japanese disc with the sprite layouts that
+  go with them (2026-12-15, docs/language.md "Pictures with words"); the US code draws them
+  as they are, so no Japanese layout code was needed.
+- **A few executable strings stay English**, because the Japanese executable has no such text:
+  "Slot A"/"Slot B", the corrupt-file message, three lines about a full card, the three signs the
+  US release added, and debug strings (11 objects, each listed in the map). The battle banners,
+  "Total Exp." and the other text listed here before were placed on 2026-12-14
+  (docs/language.md, "Japanese").
 - **Menu layout is the US one.** Positions were tuned for English, so a long Japanese name
   can crowd its box.
 - **Timing changes.** The window types at 2 frames a character, but the Japanese script

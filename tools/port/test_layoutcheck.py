@@ -107,8 +107,8 @@ class ViewsTest(unittest.TestCase):
                "lbl_R": {"source": "type R", "size": 12, "host_size": 24,
                          "ops": [[0, 0, "w", 1, 4, 4], [4, 8, "p", 1, 4, 8], [8, 16, "w", 1, 4, 4]]}}
 
-    def hits(self, accesses, curated=()):
-        return lc.view_hits(self.symbols, set(curated), {"symbols": self.layouts}, accesses)
+    def hits(self, accesses):
+        return lc.view_hits(self.symbols, {"symbols": self.layouts}, accesses)
 
     def test_a_word_store_into_a_pointer_hits(self):
         hits = self.hits([("a.c", "lbl_P", 0, 4, False, None, True, 7)])
@@ -127,15 +127,24 @@ class ViewsTest(unittest.TestCase):
         self.assertIn("lbl_R", self.hits([("c.c", "lbl_R", 8, 4, False, None, False, 1)]))
         self.assertEqual(self.hits([("c.c", "lbl_R", 16, 4, False, None, False, 1)]), {})
 
-    def test_an_unknown_index_checks_the_field_in_two_elements(self):
+    def test_an_unknown_index_checks_the_field_in_every_element(self):
         # A 4-byte stride over 8-byte pointers: the second element lands in the first pointer.
-        self.assertIn("lbl_P", self.hits([("d.c", "lbl_P", None, 4, False, (0, 4), False, 1)]))
+        self.assertIn("lbl_P", self.hits([("d.c", "lbl_P", None, 4, False, (0, 4, None), False, 1)]))
 
     def test_scalars_alone_are_not_a_layout_question(self):
         self.assertEqual(self.hits([("e.c", "lbl_R", 0, 1, False, None, False, 1)]), {})
 
-    def test_curated_symbols_are_cleared(self):
-        self.assertEqual(self.hits([("a.c", "lbl_P", 0, 4, False, None, True, 7)], curated=["lbl_P"]), {})
+    def test_a_retail_stride_hits_past_the_second_element(self):
+        # The journal's records {word; word; pointer}, 0xC bytes in retail and 0x10 here, read at
+        # +4 with the retail stride: elements 0 and 1 land on words, element 2 in a pointer.
+        records = {"lbl_T": {"source": "curated", "size": 0x30, "host_size": 0x40,
+                             "ops": [[0, 0, "w", 4, 12, 16], [4, 4, "w", 4, 12, 16], [8, 8, "p", 4, 12, 16]]}}
+        symbols = {"lbl_T": symbol(START, 0x30)}
+        def hits(hint):
+            return lc.view_hits(symbols, {"symbols": records}, [("f.c", "lbl_T", None, 4, False, hint, False, 1)])
+        self.assertIn("host +0x1C", hits((4, 12, None))["lbl_T"]["views"][0]["why"])
+        self.assertEqual(hits((4, 16, None)), {})
+        self.assertEqual(hits((0, 4, 2)), {})  # a declared bound: a two-word array, not the table
 
 
 ACTOR = {"actor": {"marker": "the actor payload is 0x270 bytes", "size": 0x270, "seeds": {}, "tasks": {},

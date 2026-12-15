@@ -88,7 +88,7 @@ extern u32 fn_8024084C(PadStatus *status);
 extern void fn_80240BF8(u32 channel, u32 command);
 extern double fn_802629B0(double y, double x);
 extern f32 math_signed_sqrt(double value);
-extern void memcpy(void *destination, const void *source, u32 size);
+extern void *memcpy(void *destination, const void *source, u32 size);
 extern void *memset(void *destination, int value, u32 size);
 
 void controller_read_pads(void);

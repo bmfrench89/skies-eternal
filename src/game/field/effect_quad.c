@@ -87,7 +87,7 @@ extern void battle_results_run_frame(void);
 extern void battle_results_allocate(void);
 extern f32 screen_depth_map_range(f32 value);
 extern void texcoord_translate_tree(void *object, int first, int second, int mode);
-extern void camera_face_matrix_all(s32 matrix, s32 x, s32 y, s32 z);
+extern void camera_face_matrix_all(void *matrix, s32 x, s32 y, s32 z);
 extern s32 fn_8025C6C4(const void *left, const void *right, u32 count);
 extern void light_bank1_to_view_space(void);
 extern void chunk_cpu_draw_tree_lit_bank1(void *value);

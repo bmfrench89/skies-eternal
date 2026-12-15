@@ -36,10 +36,15 @@
 #include "bridge.h"
 #include "platform.h"
 
+#include <stdatomic.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
+#include <dolphin/gx/GXAurora.h>
 #include <dolphin/gx/GXExtra.h>
 #include <dolphin/gx/GXGet.h>
+#include <dolphin/os/OSCache.h>
 
 #define TEX_TAG 0x534B5458u  /* "SKTX" */
 #define COPY_TAG 0x534B4350u /* "SKCP" */
@@ -57,15 +62,51 @@ typedef struct TexLod {
     GXAnisotropy max_aniso;
 } TexLod;
 
+/* Everything that makes up a texture object's state, from the calls that set it: two
+ * objects with equal keys are the same object to aurora. No padding, so memcmp compares. */
+typedef struct TexKey {
+    const void *data;
+    u32 format;
+    u16 width;
+    u16 height;
+    u8 wrap_s;
+    u8 wrap_t;
+    u8 mipmap;
+    u8 kind; /* 1 GXInitTexObj, 2 GXInitTexObjCI */
+    u32 tlut;
+    u32 lod_set; /* GXInitTexObjLOD since the init; the raw arguments follow */
+    u32 min_filter;
+    u32 mag_filter;
+    u32 min_lod_bits;
+    u32 max_lod_bits;
+    u32 lod_bias_bits;
+    u32 bias_clamp;
+    u32 edge_lod;
+    u32 max_aniso;
+    u32 unused;
+} TexKey;
+
+typedef struct TlutKey {
+    const void *data;
+    u32 format;
+    u32 entries;
+} TlutKey;
+
+/* memcmp and key_hash read every byte, so neither key may have padding. */
+_Static_assert(sizeof(TexKey) == sizeof(void *) + 56, "TexKey has padding");
+_Static_assert(sizeof(TlutKey) == sizeof(void *) + 8, "TlutKey has padding");
+
 typedef struct TexEntry {
     const void *owner;
     GXTexObj obj;
     TexLod lod; /* aurora has no GXGetTexObjLODAll; kept for fn_80250228 */
+    TexKey key;
 } TexEntry;
 
 typedef struct TlutEntry {
     const void *owner;
     GXTlutObj obj;
+    TlutKey key;
 } TlutEntry;
 
 /* A pool that grows by doubling; entries move, which is fine because aurora copies
@@ -115,6 +156,382 @@ typedef struct Owners {
 
 static Owners tex_owners;
 static Owners tlut_owners;
+
+/*
+ * Texture identity (docs/perf.md, item 2). The game builds a texture object for every
+ * textured draw (material_bind_list_texture's is on the stack), and each init gives
+ * aurora a new object id, so aurora found every bind's texture again by hashing all of
+ * its bytes. GXLoadTexObj and GXLoadTlut here instead give an object whose state (the
+ * init and LOD arguments) matches an earlier one's the earlier identity, as long as no
+ * byte of its texture was written since that identity was made, and aurora reuses the
+ * texture it cached.
+ *
+ * Writes are tracked by page (4 KB, hashed into a fixed table, so an alias only marks
+ * more): each write takes the next value of a clock and stamps its pages with it, and an
+ * identity made at clock value S stays good while every page of its range has a stamp of
+ * at most S. Writes reach the table from the data cache calls (DCFlushRange, DCStoreRange,
+ * DCInvalidateRange and their kin, which the game calls after writing memory the GPU
+ * reads, and before a DMA fills it), from heap_free, disc reads, ARAM reads and texture
+ * copies (skies_gx_memory_written). A writer that does none of these would leave a stale
+ * texture: SKIES_SHADOW=textures hashes the bytes on every reuse and stops on the first
+ * that changed. SKIES_TEXTURE_IDENTITY=0 turns the reuse off.
+ */
+#define WRITE_PAGE_SHIFT 12
+#define WRITE_PAGES (1u << 16)
+
+static _Atomic(unsigned long long) written_pages[WRITE_PAGES];
+static _Atomic(unsigned long long) write_clock;
+
+void skies_gx_memory_written(const void *data, size_t size) {
+    uintptr_t first, last, page;
+    unsigned long long stamp;
+    if (data == NULL || size == 0) {
+        return;
+    }
+    stamp = atomic_fetch_add_explicit(&write_clock, 1, memory_order_relaxed) + 1;
+    first = (uintptr_t)data >> WRITE_PAGE_SHIFT;
+    last = ((uintptr_t)data + (size - 1)) >> WRITE_PAGE_SHIFT;
+    if (last - first >= WRITE_PAGES) {
+        last = first + WRITE_PAGES - 1;
+    }
+    for (page = first; page <= last; page++) {
+        _Atomic(unsigned long long) *slot = &written_pages[page & (WRITE_PAGES - 1)];
+        unsigned long long old = atomic_load_explicit(slot, memory_order_relaxed);
+        while (old < stamp && !atomic_compare_exchange_weak_explicit(slot, &old, stamp, memory_order_relaxed,
+                                                                     memory_order_relaxed)) {
+        }
+    }
+}
+
+static void cache_range_written(const void *data, u32 size) { skies_gx_memory_written(data, size); }
+
+/* Whether no page of [data, data + size) was written after clock value `since`. */
+static int unwritten_since(const void *data, size_t size, unsigned long long since) {
+    uintptr_t first = (uintptr_t)data >> WRITE_PAGE_SHIFT;
+    uintptr_t last = ((uintptr_t)data + (size - 1)) >> WRITE_PAGE_SHIFT;
+    uintptr_t page;
+    if (last - first >= WRITE_PAGES) {
+        last = first + WRITE_PAGES - 1;
+    }
+    for (page = first; page <= last; page++) {
+        if (atomic_load_explicit(&written_pages[page & (WRITE_PAGES - 1)], memory_order_relaxed) > since) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
+ * Memory handed to aurora (docs/perf.md, item 11). heap_free used to wait for aurora's
+ * FIFO processor to finish every command before each free, since a command may still
+ * read a texture or array in the block; a tick frees hundreds of blocks and its commands
+ * read a few. Every pointer aurora reads goes through here: vertex and matrix arrays
+ * (gx_draw.c's set_array), textures and TLUTs (their loads below). Each marks its pages
+ * with the number of drains so far; a drain counts one more and marks again what is still
+ * bound, which later commands may read without being handed it again. A free waits only
+ * when a page of its block carries a count from the last drain on (skies_gx_drain_before_free,
+ * src/sdk/gx_sync.cpp). Pages are hashed into a fixed table, so an alias only waits more.
+ *
+ * While gx_draw.c holds commands back from aurora (late array copies, filled at the next
+ * frame end or GXDrawDone), a free must not drain them: that would read the late arrays
+ * early. When the hold begins the count steps on (and what is bound is marked again), so a
+ * free can tell a block handed to the held commands (which still needs a full drain) from
+ * one handed only to commands aurora already has, which waits for those alone
+ * (skies_gx_handed_since_hold, skies_gx_published_drained).
+ */
+static u32 handed_pages[WRITE_PAGES];
+static u32 drain_count = 1;
+static u32 pending_mark = 1;         /* pages marked from here on may still be read */
+static u32 hold_mark = UINT32_MAX;   /* the count when the hold began */
+static u32 drains;                   /* drains finished (skies_gx_drains) */
+
+/*
+ * SKIES_SHADOW=rewrites: every range handed to aurora is hashed when handed and again at the
+ * next drain, which logs a range the game rewrote in between, with the frame and the
+ * address of the code that handed it. Aurora reads such a range whenever its FIFO processor
+ * gets there, so what it draws depends on thread timing (the small arrays are settled
+ * instead by gx_draw.c's copies).
+ */
+typedef struct {
+    const void *data;
+    size_t size;
+    u64 hash;
+    const void *caller;
+} HandedRange;
+static int rewrites_shadow = -1;
+static HandedRange *handed_ranges;
+static u32 handed_range_count;
+static u32 handed_range_capacity;
+
+static u64 content_hash(const void *data, size_t size);
+
+static void note_handed_range(const void *data, size_t size, const void *caller) {
+    if (handed_range_count == handed_range_capacity) {
+        u32 capacity = handed_range_capacity ? handed_range_capacity * 2 : 1024;
+        HandedRange *grown = realloc(handed_ranges, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            return;
+        }
+        handed_ranges = grown;
+        handed_range_capacity = capacity;
+    }
+    handed_ranges[handed_range_count++] =
+        (HandedRange){.data = data, .size = size, .hash = content_hash(data, size), .caller = caller};
+}
+
+/* At every drain (gx_draw.c's drain hook), under SKIES_SHADOW=rewrites. */
+void skies_gx_check_rewrites(void) {
+    static u32 logged;
+    for (u32 i = 0; i < handed_range_count; i++) {
+        const HandedRange *range = &handed_ranges[i];
+        if (range->data != NULL && content_hash(range->data, range->size) != range->hash && logged < 2000) {
+            logged++;
+            skies_log(SKIES_LOG_WARNING, "skies::gx",
+                      "SKIES_SHADOW=rewrites: frame %u: %p (0x%zX bytes), handed by %p, changed before the drain",
+                      skies_vi_frames(), range->data, range->size, range->caller);
+        }
+    }
+    handed_range_count = 0;
+}
+
+/* heap_free is about to free a block: its ranges are not checked (the free drains first when
+ * they were handed since the last port drain). */
+void skies_gx_rewrites_freeing(const void *block, size_t size) {
+    const uintptr_t begin = (uintptr_t)block;
+    for (u32 i = 0; i < handed_range_count; i++) {
+        HandedRange *range = &handed_ranges[i];
+        if (range->data != NULL && (uintptr_t)range->data < begin + size &&
+            (uintptr_t)range->data + range->size > begin) {
+            range->data = NULL;
+        }
+    }
+}
+
+void skies_gx_hand(const void *data, size_t size) {
+    uintptr_t first, last, page;
+    if (data == NULL || size == 0) {
+        return;
+    }
+    if (rewrites_shadow < 0) {
+        const char *shadow = getenv("SKIES_SHADOW");
+        rewrites_shadow = shadow != NULL && strstr(shadow, "rewrites") != NULL;
+    }
+    if (rewrites_shadow) {
+        note_handed_range(data, size, __builtin_return_address(0));
+    }
+    skies_barrier_note(data, size);
+    first = (uintptr_t)data >> WRITE_PAGE_SHIFT;
+    last = ((uintptr_t)data + (size - 1)) >> WRITE_PAGE_SHIFT;
+    if (last - first >= WRITE_PAGES) {
+        last = first + WRITE_PAGES - 1;
+    }
+    for (page = first; page <= last; page++) {
+        handed_pages[page & (WRITE_PAGES - 1)] = drain_count;
+    }
+}
+
+static int handed_from(const void *data, size_t size, u32 mark) {
+    uintptr_t first, last, page;
+    if (data == NULL || size == 0) {
+        return 0;
+    }
+    first = (uintptr_t)data >> WRITE_PAGE_SHIFT;
+    last = ((uintptr_t)data + (size - 1)) >> WRITE_PAGE_SHIFT;
+    if (last - first >= WRITE_PAGES) {
+        last = first + WRITE_PAGES - 1;
+    }
+    for (page = first; page <= last; page++) {
+        if (handed_pages[page & (WRITE_PAGES - 1)] >= mark) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int skies_gx_handed(const void *data, size_t size) { return handed_from(data, size, pending_mark); }
+
+int skies_gx_handed_since_hold(const void *data, size_t size) { return handed_from(data, size, hold_mark); }
+
+static void hand_bound_textures(void);
+void skies_gx_hand_bound_arrays(void); /* src/sdk/gx_draw.c */
+
+static void step_count(void) {
+    drain_count++;
+    if (drain_count == UINT32_MAX) {
+        memset(handed_pages, 0, sizeof(handed_pages));
+        drain_count = 1;
+        pending_mark = 1;
+    }
+}
+
+/* After a drain: nothing handed before it is read again unless still bound. */
+void skies_gx_drained(void) {
+    drains++;
+    step_count();
+    pending_mark = drain_count;
+    hold_mark = UINT32_MAX;
+    hand_bound_textures();
+    skies_gx_hand_bound_arrays();
+}
+
+/* The number of drains so far: while it stands still, aurora may not have read what it was
+ * handed (text.c reuses its glyph slots by it). */
+unsigned int skies_gx_drains(void) { return drains; }
+
+/* gx_draw.c starts holding commands back from aurora. */
+void skies_gx_hold_began(void) {
+    step_count();
+    hold_mark = drain_count;
+    hand_bound_textures();
+    skies_gx_hand_bound_arrays();
+}
+
+/* Aurora has processed every command it was handed, but not the held ones. */
+void skies_gx_published_drained(void) {
+    if (hold_mark != UINT32_MAX) {
+        pending_mark = hold_mark;
+    }
+}
+
+/* A hash of the bytes, for the shadow check only. */
+static u64 content_hash(const void *data, size_t size) {
+    const unsigned char *bytes = data;
+    u64 hash = 0xCBF29CE484222325ull ^ size;
+    size_t i = 0;
+    for (; i + 8 <= size; i += 8) {
+        u64 word;
+        memcpy(&word, bytes + i, sizeof(word));
+        hash = (hash ^ word) * 0x100000001B3ull;
+        hash ^= hash >> 29;
+    }
+    for (; i < size; i++) {
+        hash = (hash ^ bytes[i]) * 0x100000001B3ull;
+    }
+    return hash;
+}
+
+typedef struct Identity {
+    unsigned long long since; /* the write clock when it was made */
+    u64 shadow;               /* the content hash, under SKIES_SHADOW=textures */
+    u32 id;
+    u32 version;
+    u32 size;
+    u32 used;
+    union {
+        TexKey tex;
+        TlutKey tlut;
+    } key;
+} Identity;
+
+typedef struct Identities {
+    Identity *slots;
+    u32 capacity;
+    u32 used;
+    size_t key_size;
+} Identities;
+
+static Identities tex_identities = {NULL, 0, 0, sizeof(TexKey)};
+static Identities tlut_identities = {NULL, 0, 0, sizeof(TlutKey)};
+
+enum { IDENTITY_UNKNOWN, IDENTITY_ON, IDENTITY_OFF };
+static int identity_mode = IDENTITY_UNKNOWN;
+static int identity_shadow;
+
+static int identity_enabled(void) {
+    if (identity_mode == IDENTITY_UNKNOWN) {
+        const char *setting = getenv("SKIES_TEXTURE_IDENTITY");
+        const char *shadow = getenv("SKIES_SHADOW");
+        identity_mode = setting != NULL && strcmp(setting, "0") == 0 ? IDENTITY_OFF : IDENTITY_ON;
+        identity_shadow = shadow != NULL && strstr(shadow, "textures") != NULL;
+        if (identity_mode == IDENTITY_ON) {
+            OSSetCacheRangeCallback(cache_range_written);
+        }
+    }
+    return identity_mode == IDENTITY_ON;
+}
+
+static u64 key_hash(const void *key, size_t size) {
+    const unsigned char *bytes = key;
+    u64 hash = 0x9E3779B97F4A7C15ull;
+    for (size_t i = 0; i < size; i += 4) {
+        u32 word;
+        memcpy(&word, bytes + i, sizeof(word));
+        hash = (hash ^ word) * 0xFF51AFD7ED558CCDull;
+        hash ^= hash >> 32;
+    }
+    return hash;
+}
+
+#define IDENTITIES_MAX (1u << 16)
+
+static u32 identity_home(const Identities *table, const void *key) {
+    return (u32)key_hash(key, table->key_size) & (table->capacity - 1);
+}
+
+/* The slot for `key`: its identity, or an unused slot to make one in. The table doubles at
+ * half full up to IDENTITIES_MAX slots; past that it starts again empty, and the textures
+ * in use are hashed once more. */
+static Identity *identity_slot(Identities *table, const void *key) {
+    u32 at;
+    if (2 * (table->used + 1) > table->capacity) {
+        Identities grown = *table;
+        grown.capacity = table->capacity == 0 ? 4096 : table->capacity < IDENTITIES_MAX ? table->capacity * 2
+                                                                                        : table->capacity;
+        grown.used = 0;
+        grown.slots = calloc(grown.capacity, sizeof(*grown.slots));
+        if (grown.slots == NULL) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx", "out of memory for %u texture identities", grown.capacity);
+            skies_exit(1);
+        }
+        if (grown.capacity != table->capacity) {
+            for (u32 k = 0; k < table->capacity; k++) {
+                if (table->slots[k].used) {
+                    at = identity_home(&grown, &table->slots[k].key);
+                    while (grown.slots[at].used) {
+                        at = (at + 1) & (grown.capacity - 1);
+                    }
+                    grown.slots[at] = table->slots[k];
+                    grown.used++;
+                }
+            }
+        }
+        free(table->slots);
+        *table = grown;
+    }
+    at = identity_home(table, key);
+    while (table->slots[at].used && memcmp(&table->slots[at].key, key, table->key_size) != 0) {
+        at = (at + 1) & (table->capacity - 1);
+    }
+    return &table->slots[at];
+}
+
+/* The identity for an object of this key over [data, data + size): the earlier one when
+ * nothing in the range was written since, else a new one made now. */
+static Identity *identity_for(Identities *table, const void *key, const void *data, u32 size, u32 (*new_id)(void),
+                              const char *what) {
+    Identity *slot = identity_slot(table, key);
+    if (slot->used && slot->size == size && unwritten_since(data, size, slot->since)) {
+        if (identity_shadow && content_hash(data, size) != slot->shadow) {
+            skies_log(SKIES_LOG_FATAL, "skies::gx",
+                      "SKIES_SHADOW=textures: the %s at %p (0x%X bytes) changed with no write noted since its "
+                      "identity was made",
+                      what, data, size);
+            abort();
+        }
+        return slot;
+    }
+    if (!slot->used) {
+        table->used++;
+    }
+    memcpy(&slot->key, key, table->key_size);
+    slot->used = 1;
+    slot->size = size;
+    slot->since = atomic_load_explicit(&write_clock, memory_order_relaxed);
+    slot->id = new_id();
+    slot->version = 1;
+    slot->shadow = identity_shadow ? content_hash(data, size) : 0;
+    return slot;
+}
 
 static u32 owners_hash(const void *game, u32 capacity) {
     return (u32)((((uintptr_t)game >> 2) * 0x9E3779B97F4A7C15ull) >> 32) & (capacity - 1);
@@ -226,6 +643,21 @@ static void default_lod(TexEntry *entry, u16 width, u16 height, GXBool mipmap) {
     entry->lod.max_aniso = GX_ANISO_1;
 }
 
+/* The key of a texture object just initialised (TexKey). */
+static void init_key(TexEntry *entry, const void *image, u16 width, u16 height, u32 format, GXTexWrapMode wrap_s,
+                     GXTexWrapMode wrap_t, GXBool mipmap, u8 kind, u32 tlut) {
+    memset(&entry->key, 0, sizeof(entry->key));
+    entry->key.data = image;
+    entry->key.format = format;
+    entry->key.width = width;
+    entry->key.height = height;
+    entry->key.wrap_s = (u8)wrap_s;
+    entry->key.wrap_t = (u8)wrap_t;
+    entry->key.mipmap = (u8)mipmap;
+    entry->key.kind = kind;
+    entry->key.tlut = tlut;
+}
+
 /* GXInitTexObj */
 void fn_8024FDD0(void *game, void *image, int width_wide, int height_wide, GXTexFmt format, GXTexWrapMode wrap_s,
                  GXTexWrapMode wrap_t, int mipmap_wide) {
@@ -234,6 +666,7 @@ void fn_8024FDD0(void *game, void *image, int width_wide, int height_wide, GXTex
     TexEntry *entry = tex_own(game);
     GXInitTexObj(&entry->obj, image, width, height, format, wrap_s, wrap_t, mipmap);
     default_lod(entry, width, height, mipmap);
+    init_key(entry, image, width, height, (u32)format, wrap_s, wrap_t, mipmap, 1, 0);
 }
 
 /* GXInitTexObjCI */
@@ -244,6 +677,7 @@ void fn_80250044(void *game, void *image, int width_wide, int height_wide, GXCIT
     TexEntry *entry = tex_own(game);
     GXInitTexObjCI(&entry->obj, image, width, height, format, wrap_s, wrap_t, mipmap, tlut);
     default_lod(entry, width, height, mipmap);
+    init_key(entry, image, width, height, (u32)format, wrap_s, wrap_t, mipmap, 2, tlut);
 }
 
 /* GXInitTexObjLOD */
@@ -258,6 +692,15 @@ void fn_8025008C(void *game, GXTexFilter min_filter, GXTexFilter mag_filter, f32
     }
     entry = tex_own(game);
     GXInitTexObjLOD(&entry->obj, min_filter, mag_filter, min_lod, max_lod, lod_bias, bias_clamp, edge_lod, max_aniso);
+    entry->key.lod_set = 1;
+    entry->key.min_filter = (u32)min_filter;
+    entry->key.mag_filter = (u32)mag_filter;
+    memcpy(&entry->key.min_lod_bits, &min_lod, sizeof(u32));
+    memcpy(&entry->key.max_lod_bits, &max_lod, sizeof(u32));
+    memcpy(&entry->key.lod_bias_bits, &lod_bias, sizeof(u32));
+    entry->key.bias_clamp = bias_clamp;
+    entry->key.edge_lod = edge_lod;
+    entry->key.max_aniso = (u32)max_aniso;
     /* The SDK stores these in register fields; read back as it would. */
     entry->lod.min_filter = min_filter;
     entry->lod.mag_filter = mag_filter;
@@ -325,6 +768,7 @@ void fn_8024F2F0(void *dest, int clear_wide) {
     words[0] = COPY_TAG;
     words[1] = copies[slot].serial;
     memcpy(dest, words, sizeof(words));
+    skies_gx_memory_written(dest, sizeof(words));
 }
 
 /* Drops aurora's copy at `data` when the memory no longer holds the copy's signature. */
@@ -362,12 +806,37 @@ const GXTexObj *skies_gx_texture(GXTexMapID id) {
     return id < GX_MAX_TEXMAP && loaded_valid[id] ? &loaded[id] : NULL;
 }
 
+/* The TLUTs last loaded into each slot (aurora has 20; the SDK's IDs go to 19). */
+static TlutKey loaded_tluts[32];
+
+static void hand_bound_textures(void) {
+    for (int i = 0; i < GX_MAX_TEXMAP; i++) {
+        if (loaded_valid[i]) {
+            skies_gx_hand(GXGetTexObjData(&loaded[i]), GXGetTexObjSourceSize(&loaded[i]));
+        }
+    }
+    for (int i = 0; i < 32; i++) {
+        skies_gx_hand(loaded_tluts[i].data, loaded_tluts[i].entries * 2u);
+    }
+}
+
 /* GXLoadTexObj */
 void fn_802504A4(const void *game, GXTexMapID id) {
     TexEntry *entry = tex_find(game);
     GXEnd(); /* src/sdk/gx_draw.c */
     if (entry != NULL) {
-        check_copy(GXGetTexObjData(&entry->obj));
+        const void *data = GXGetTexObjData(&entry->obj);
+        check_copy(data);
+        if (data != NULL) {
+            skies_gx_hand(data, GXGetTexObjSourceSize(&entry->obj));
+        }
+        if (data != NULL && entry->key.kind != 0 && identity_enabled()) {
+            u32 size = GXGetTexObjSourceSize(&entry->obj);
+            if (size != 0) {
+                Identity *identity = identity_for(&tex_identities, &entry->key, data, size, GXNewTexObjId, "texture");
+                GXSetTexObjIdentity(&entry->obj, identity->id, identity->version);
+            }
+        }
         GXLoadTexObj(&entry->obj, id);
         if (id < GX_MAX_TEXMAP) {
             loaded[id] = entry->obj; /* a copy: the pool may move */
@@ -388,6 +857,9 @@ void fn_802504F8(void *game, void *lut, GXTlutFmt format, int entries_wide) {
     entry = pool_at(&tlut_pool, (u32)index);
     entry->owner = game;
     GXInitTlutObj(&entry->obj, lut, format, entries);
+    entry->key.data = lut;
+    entry->key.format = (u32)format;
+    entry->key.entries = entries;
 }
 
 /* GXLoadTlut */
@@ -398,7 +870,19 @@ void fn_80250540(const void *game, u32 tlut) {
         skies_log(SKIES_LOG_ERROR, "skies::gx", "TLUT object %p was never initialized", game);
         return;
     }
-    GXLoadTlut(&((TlutEntry *)pool_at(&tlut_pool, (u32)index))->obj, tlut);
+    {
+        TlutEntry *entry = pool_at(&tlut_pool, (u32)index);
+        skies_gx_hand(entry->key.data, entry->key.entries * 2u);
+        if (tlut < 32) {
+            loaded_tluts[tlut] = entry->key;
+        }
+        if (entry->key.data != NULL && entry->key.entries != 0 && identity_enabled()) {
+            Identity *identity = identity_for(&tlut_identities, &entry->key, entry->key.data, entry->key.entries * 2u,
+                                              GXNewTlutObjId, "TLUT");
+            GXSetTlutObjIdentity(&entry->obj, identity->id, identity->version);
+        }
+        GXLoadTlut(&entry->obj, tlut);
+    }
 }
 
 /*

@@ -1,0 +1,12 @@
+# Lose the opening's first battle: Vyse and Aika's HP (the battle units' records behind
+# 0x80309DE4 and 0x80309DE8, HP at +0x14) set to 1 from frame 9330, again at each round,
+# with an autopilot that only guards ("at 9300", "roam 3000 guard"). With
+# opening-second-battle.txt on an empty card the game-over screen is up by frame 10050.
+9330 32 [0x80309DE4]+0x14 1
+9330 32 [0x80309DE8]+0x14 1
+9420 32 [0x80309DE4]+0x14 1
+9420 32 [0x80309DE8]+0x14 1
+9600 32 [0x80309DE4]+0x14 1
+9600 32 [0x80309DE8]+0x14 1
+9800 32 [0x80309DE4]+0x14 1
+9800 32 [0x80309DE8]+0x14 1

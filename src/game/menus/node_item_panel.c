@@ -9,6 +9,8 @@
 #include "character_record.h"
 #include "game_progress.h"
 
+extern const char *skies_language_string(const char *us);
+
 typedef unsigned char u8;
 
 typedef signed int s32;
@@ -306,8 +308,8 @@ static inline void draw_header(MenuPayload *payload)
     text_colour_stack_push();
     text_style_set_colour(0xFF201008);
     left = x;
-    text_queue_at_position((s16)(left + 152), (s16)(top = y + 4), lbl_8034B2AC);
-    text_queue_at_position((s16)(left + 320), (s16)top, lbl_802B44C0);
+    text_queue_at_position((s16)(left + 152), (s16)(top = y + 4), skies_language_string(lbl_8034B2AC)); /* skies: language */
+    text_queue_at_position((s16)(left + 320), (s16)top, skies_language_string(lbl_802B44C0)); /* skies: language */
     ((void (*)(s16, s16, void *))item_panel_draw_crew_roles)(x, y, child);
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
@@ -362,7 +364,7 @@ void item_panel_draw_crew_roles(int x_wide, int y_wide, s32 entries[][2]) { s16 
       text_colour_stack_push();
       /* Filled row: role name in colour 0xFF201008. */
       text_style_set_colour(0xFF201008);
-      text_queue_at_position(label_x, row_y, lbl_802E98A0 + row * 9);
+      text_queue_at_position(label_x, row_y, skies_language_string(lbl_802E98A0 + row * 9)); /* skies: language */
     } else {
       text_colour_stack_push();
       /* Empty row: placeholder in colour 0x40201008 (only the top byte differs). */
