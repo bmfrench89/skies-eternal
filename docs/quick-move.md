@@ -8,7 +8,7 @@ the places it would otherwise run at retail speed, each call marked `skies: --qu
 | Flag | What it does |
 | --- | --- |
 | `--quick-ladders` | Climbs ladders and ropes twice as fast. Every rung ends where the console's does. |
-| `--quick-doors` | Fast-forwards a door or an exit the player starts, sound and all, to twice real time. Needs `--fast --pace`. |
+| `--quick-doors[=<2\|3\|4>]` | Fast-forwards a door or an exit the player starts to twice the console's speed (or 3 or 4 times), the music at its own tempo and pitch. |
 | `--quick-diving` | Walks twice as fast in the diving suit (Mt. Kazai's flooded halls). |
 | `--quick-moonfish` | Feeds Maria's bird every Moonfish you carry in one round at Doc's, up to its next change or story scene. Every fish's gift still comes. |
 
@@ -93,14 +93,29 @@ a cabin door swings open and he walks through (about a second and a half). Most 
 it is the game's own timing, and the load's length comes from the disc's reads
 (decision 0015), so none of it is cut. Instead the option plays those frames faster: the
 same frames, in the same order, with every tick as the console has it, twice as many to
-the second, with the sound sped up and pitched up to match, as an emulator's
-fast-forward does. A session recorded with it plays back the same with it off.
+the second (`--quick-doors`; `--quick-doors=3` and `=4` for three and four times, which the
+launcher's Gameplay > Quick doors offers as 2x, 3x and 4x), as
+[fast-forward](fast-forward.md) does with its button held. The music and the sound keep
+their own tempo and pitch.
 
-It works by the pacing: under `--fast --pace` (play.sh's mode), the virtual clock the
-game runs on is held to real time, and for a door `skies_pace_speed` holds it to twice
-real time instead. Without `--pace` there is nothing to speed up: plain `--fast` already
-runs as fast as the host can, and without `--fast` the game keeps the host's own clock.
-The option then does nothing.
+It works through fast-forward's game speed: while a door runs, `skies_quick_doors_speed`
+says the door's speed, and `skies_fast_forward_frame` runs the game at the faster of that
+and the player's own fast-forward (`skies_game_speed`), with no `>> 2x` in the corner (a
+held button's speed shows, if it is faster). So, as
+under fast-forward, the sound keeps real time: the music does not speed up, a door's
+creak and footsteps play at their own pitch, and anything the game waits on the sound for
+takes its real length, so the game is a few ticks off where a run at the console's speed
+would be after it. `--record-pad` notes each change (`# fast-forward FRAME 2`), and a
+replay plays the recording's speeds and starts no door of its own, so a session replays the same
+with it on or off. `SKIES_QUICK_FROM=<frame>`, which turns the quick options on only from
+that presented frame, is the exception: with it set, a replay's doors from that frame on
+run fast, to try the option on a recorded session. Under `--fast`
+without `--pace` there is nothing to speed up (the game already runs as fast as the host
+can), and the option does nothing.
+
+Until 2026-12-16 the option held `--pace`'s clock to twice real time instead
+(`skies_pace_speed`), so the sound, made per tick, came out twice as fast and pitched up,
+as an emulator's fast-forward sounds; it worked only under `--fast --pace`.
 
 What counts as a door is the script's to say. Pressing A at an object, walking into an
 exit or reaching a route marker starts one of the area script's numbered entries
@@ -134,6 +149,36 @@ The fast-forward ends at the first of:
 
 A door a cutscene opens is part of the cutscene's script, not an entry the player
 started, so it plays at the console's speed.
+
+## Doors at normal music speed (2026-12-16)
+
+The opening route from 14000 to 26000 on the Mac, `--fast --pace`, `SKIES_QUICK_FROM=14000`,
+`--dump-audio`, with the option off, at 2x and at 4x:
+
+| Door | Frames | Off | 2x | 4x |
+| --- | ---: | ---: | ---: | ---: |
+| Cabin door M04101 | 23 | 751 ms | 356 ms | 179 ms |
+| Cabin door M04100 | 23 | 751 ms | 355 ms | 180 ms |
+| Door M04102 | 64 | 2,119 ms | 1,038 ms | 520 ms |
+| Deck door M04104 | 170 | 5,689 ms | 2,823 ms | 1,413 ms |
+| Exit M04105 | 161 | 5,506 ms | 2,731 ms | 1,367 ms |
+
+- **The music** through the first cabin door lines up with the run at the console's speed,
+  with no drift, at 2x and 4x; each door makes about as much sound as its real time
+  (32 samples a millisecond), plus 35 to 50 ms from timing to the tick. The sound card
+  (silenced) had no underrun and the host never fell behind, at 2x or 4x.
+- **Changes of music:** at the exit the old area's sound fades over the same real time and
+  the next area's starts about 1.2 s after arriving, at 1x, 2x and 4x alike. At the deck
+  door the old area's sound is cut when the next area loads, at 1x too; at 4x it is a little
+  louder when cut, as the load comes sooner, and at 2x it has nearly faded by then.
+- **Nothing else:** with the option off, the random-number trace and the dumped sound are
+  main's. With it on, the random-number trace is the same at 2x and 4x (nothing on this
+  route waits on the sound in a door). A session recorded with it replays the same, and
+  an ordinary replay starts no doors.
+- **Without `--fast`** (the launcher's way), replaying the same recording with
+  `SKIES_QUICK_FROM`: both cabin doors ran fast (385 ms each), and nothing crashed; the
+  replay then drifted (without `--fast` the disc's timing is the host's), so no exit was
+  reached in that mode.
 
 ## What it was tested on (2026-11-20)
 

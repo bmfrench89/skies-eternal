@@ -2017,6 +2017,7 @@ lessons learned, the development notes and
 | `fn_801CAE90` | System and world map | an empty hook of the disc error screen and the shutdown | [src/game/system/flags.c](../../src/game/system/flags.c) |
 | `fn_801CAE94` | System and world map | an empty hook of the boot | [src/game/system/flags.c](../../src/game/system/flags.c) |
 | `fn_801CB1AC` | Graphics | count a Ninja vertex list's vertices | [src/engine/graphics/ninja_stream.c](../../src/engine/graphics/ninja_stream.c) |
+| `fn_801CB5F4` | Graphics | find the first entry of a kind in a model's polygon list | [src/engine/graphics/ninja_stream.c](../../src/engine/graphics/ninja_stream.c) |
 | `fn_801CB744` | Graphics | idle screen dimmer (darkens after a time with no input) | [src/engine/draw2d/fade.c](../../src/engine/draw2d/fade.c) |
 | `fn_801CB8E0` | Graphics | fade quads flush | [src/engine/draw2d/fade.c](../../src/engine/draw2d/fade.c) |
 | `fn_801CBE38` | Memory and loading | file request queue pump | [src/engine/resource/file_request.c](../../src/engine/resource/file_request.c) |

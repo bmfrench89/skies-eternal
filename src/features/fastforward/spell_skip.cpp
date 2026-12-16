@@ -20,7 +20,7 @@
  * - without --fast, the ticks run on the host's clock (skies_game_speed) and so do the AI's
  *   buffers (skies_ai_host_speed), with the output playing as fast (skies_audio_output_speed);
  * - under --fast --pace, the virtual clock is held to the skip's speed (skip_speed) times real time
- *   (skies_pace_speed, as --quick-doors does), which changes nothing the game reads;
+ *   (skies_pace_speed), which changes nothing the game reads;
  * - under --fast without --pace, the game already runs as fast as the host can: only the
  *   picture is covered.
  * The game never sees the Start press: it is taken off controller 1 while a spell plays.

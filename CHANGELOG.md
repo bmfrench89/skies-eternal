@@ -2,6 +2,12 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 1.4.1 (2026-12-16)
+
+- **Quick doors keep the music at its own speed.** Going through a door or an exit with Quick doors on now speeds up only the game, the way fast-forward does: the music no longer plays twice as fast and high-pitched. Quick doors also works in every game started from the launcher now, where before it did nothing outside the developers' paced mode, and it can go 3x or 4x as well as 2x.
+- **Hard Mode's enemies stay in their own part of the world map.** Hard Mode gives one region of the world map new groups of enemies for its random battles, and the game used them in nearly every region. The other regions have their own battles again. The game updates your copy of the mod by itself.
+- **A rare freeze is gone.** The game could stop for good when a ship or a character appeared, because the original game reads past the end of some models and only luck makes it stop.
+
 ## 1.4.0 (2026-12-15)
 
 - **Gilder has his cigar back.** On the Dreamcast, Gilder smoked when you first met him. The GameCube version cut the cigar, its smoke and the moment he draws on it, but left it all on the disc. His parrot had one too, and gets a new one in its beak. Turn on Gilder's cigar under Graphics to see the scene as it was. You don't need a Dreamcast disc.

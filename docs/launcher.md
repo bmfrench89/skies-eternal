@@ -49,7 +49,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | Hold B to avoid battles | `--hold-b-skips-battles` |
 | | Experience, Magic experience, Gold: None, 1/2x, As written, 2x, 3x, 4x | `--exp-rate`, `--magic-exp-rate`, `--gold-rate <r>` |
 | | Quick ladders | `--quick-ladders` |
-| | Quick doors (only under play.sh's `--fast --pace`) | `--quick-doors` |
+| | Quick doors: Off, 2x, 3x, 4x | `--quick-doors`, `--quick-doors=<n>` |
 | | Quick diving | `--quick-diving` |
 | | Feed several Moonfish at once | `--quick-moonfish` |
 | | Fast-forward while held (L1/LB or Tab): Off, 2x, 3x, 4x | `--fast-forward <n>` |

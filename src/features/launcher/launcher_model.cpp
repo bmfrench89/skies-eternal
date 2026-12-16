@@ -225,10 +225,13 @@ std::vector<Option> make_options() {
                "Climbs ladders and ropes twice as fast. Every rung still ends where the console's does, "
                "so Vyse steps off right where he always has.",
                "--quick-ladders", {}, "off", {"--quick-ladders"}, false, nullptr});
-  o.push_back({"quick_doors", kGameplay, Kind::Toggle, "Quick doors",
-               "Fast-forwards the doors and exits you go through, sound and all, like an emulator's turbo "
-               "button. Only when the game runs paced (play.sh's --fast --pace); otherwise it does nothing.",
-               "--quick-doors", {}, "off", {"--quick-doors"}, false, nullptr});
+  o.push_back({"quick_doors", kGameplay, Kind::Choice, "Quick doors",
+               "Fast-forwards the doors and exits you go through, as fast-forward does: the music keeps its "
+               "tempo and pitch.",
+               nullptr,
+               {{"off", "Off", ""}, {"on", "2x", "--quick-doors"}, {"3", "3x", "--quick-doors=3"},
+                {"4", "4x", "--quick-doors=4"}},
+               "off", {"--quick-doors"}, false, nullptr});
   o.push_back({"quick_diving", kGameplay, Kind::Toggle, "Quick diving",
                "The diving suit walks as fast as Vyse does on dry land. Mt. Kazai's flooded halls, "
                "without the wading.",

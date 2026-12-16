@@ -44,6 +44,7 @@ unsigned int battle_speed = 1; /* --battle-speed: 1 off */
 bool battle_on = true;         /* the right stick's toggle */
 bool toggle_was_down;
 unsigned int speed_now = 1;
+bool door_now;                 /* --quick-doors alone has the speed up: no ">> 2x" */
 /* --fast --pace: the most the host kept up with during this fast-forward. The sound's clock
  * is the game's divided by the speed, so a host that can't run the game that fast would
  * starve the sound: once the game falls 100 ms behind, the speed steps down until the
@@ -195,11 +196,14 @@ int skies_battle_speed_set(unsigned int speed) {
  * In: the replay's recorded speed while a replay plays (skies_pad_replay_fast_forward);
  *   otherwise SKIES_FAST_FORWARD's frames, and, when real time matters (not --background, and
  *   not --fast without --pace), L1/LB or Tab held (--fast-forward) and the main mode and
- *   route (--battle-speed, with the right stick or ` turning it off and on in a battle).
+ *   route (--battle-speed, with the right stick or ` turning it off and on in a battle);
+ *   then a door's speed (--quick-doors, skies_quick_doors_speed) if it is faster. A door
+ *   runs only when the game keeps real time and, in a replay, only under SKIES_QUICK_FROM
+ *   (skies_quick_door_entry): a replay plays its recorded speeds, the doors' among them.
  * Out: none.
  * Side effects: on a change, sets the game's speed for the ticks that follow
  *   (skies_game_speed), notes it in --record-pad's file and logs it.
- * Confirmed: Mac runs, 2026-11-26 (docs/fast-forward.md).
+ * Confirmed: Mac runs, 2026-11-26 (docs/fast-forward.md); doors, 2026-12-16 (docs/quick-move.md).
  */
 void skies_fast_forward_frame(void) {
   const unsigned int frame = skies_vi_frames();
@@ -212,16 +216,23 @@ void skies_fast_forward_frame(void) {
     speed_now = 0;
     return;
   }
+  const bool real_time = !skies_background_mode() && (!skies_fast() || skies_paced());
   const bool replaying = skies_pad_replay_fast_forward(&speed) != 0;
   if (!replaying) {
     speed = 1;
-    if (!skies_background_mode() && (!skies_fast() || skies_paced())) {
+    if (real_time) {
       speed = live_speed();
     }
   }
   forced_now = forced_speed(frame);
   if (forced_now != 0) {
     speed = forced_now;
+  }
+  /* --quick-doors: a door the player goes through, at the faster of its speed and theirs. */
+  const unsigned int door = skies_quick_doors_speed();
+  door_now = door > speed;
+  if (door_now) {
+    speed = door;
   }
   if (speed <= 1 || replaying) {
     speed_cap = 0; /* a replay plays the speeds it recorded, caps and all */
@@ -247,7 +258,7 @@ void skies_fast_forward_frame(void) {
   }
   skies_pad_record_fast_forward(speed);
   if (speed > 1) {
-    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: fast-forward at %ux", frame, speed);
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: fast-forward at %ux%s", frame, speed, door_now ? " (a door)" : "");
   } else {
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: back to the console's speed", frame);
   }
@@ -263,7 +274,7 @@ void skies_fast_forward_draw(void) {
   }
   if (now < notice_until_ns) {
     snprintf(text, sizeof(text), notice_battle_on ? "Battle speed %ux" : "Battle speed off", battle_speed);
-  } else if (speed_now > 1) {
+  } else if (speed_now > 1 && !door_now) {
     snprintf(text, sizeof(text), ">> %ux", speed_now);
   } else {
     return;

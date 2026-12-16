@@ -42,7 +42,7 @@ static SDL_AudioStream *output_stream;
 static SDL_AudioDeviceID output_device;
 static int output_paused = 1;
 static float output_ratio = 1.0f;
-static float output_speed = 1.0f; /* --quick-doors: skies_audio_output_speed */
+static float output_speed = 1.0f; /* the spell skip: skies_audio_output_speed */
 
 static FILE *dump_file;
 static FILE *dump_ticks_file; /* <file>.ticks.txt: skies_audio_dump_tick */
@@ -161,7 +161,7 @@ static int output_play(const short *samples, unsigned int frames) {
 }
 
 /*
- * skies_audio_output_speed (port; --quick-doors).
+ * skies_audio_output_speed (port; the spell skip, and --quick-doors until 2026-12-16).
  * Game: none. While --pace plays the game's frames `speed` times faster than real time,
  *   the AI makes its buffers that much faster too; the output plays them that much
  *   faster (pitched up, as an emulator's fast-forward sounds) rather than dropping all

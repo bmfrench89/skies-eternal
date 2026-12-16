@@ -69,5 +69,5 @@ patch.formations(files.field.a099a_ep, {
   [29] = { enemies = { 29, 29, 29, 29, 58, 58 }, },
   [30] = { enemies = { 41, 109, 58 }, },
   [31] = { enemies = { 41, 58, 89 }, },
-})
+}, { block = 13 })
 

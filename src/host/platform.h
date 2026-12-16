@@ -559,7 +559,8 @@ int skies_save_files_import(void);
  * --quick-doors, --quick-diving and --quick-moonfish, each off by default. Enable before the game starts;
  * the game's hooks ask the getters and the helpers there. */
 void skies_quick_ladders_enable(void);
-void skies_quick_doors_enable(void);
+/* --quick-doors[=N]: a door runs N times as fast (2 to 4; returns 0 for another N). */
+int skies_quick_doors_enable(unsigned int speed);
 void skies_quick_diving_enable(void);
 void skies_quick_moonfish_enable(void);
 int skies_quick_ladders(void);
@@ -583,6 +584,9 @@ void skies_quick_door_entry(unsigned int number);
 void skies_quick_door_command(int command);
 /* --quick-doors: once per presented frame (vi.c), ends a fast-forward when its door is done. */
 void skies_quick_doors_frame(void);
+/* --quick-doors: the game's speed a door asks for now, 1 when none (skies_fast_forward_frame
+ * sets it, the sound at real time). */
+unsigned int skies_quick_doors_speed(void);
 /* Camera control (--camera-control[=inverted], src/features/camera/camera_control.c,
  * docs/camera-control.md): on foot the right stick's up and down tilts the follow camera
  * and the D-pad's up and down zooms it, and the D-pad no longer walks Vyse (_dpad, from
@@ -593,7 +597,7 @@ void skies_camera_control_enable(int invert_tilt);
 int skies_camera_control(void);
 int skies_camera_control_apply(float *distance, int *angle, int input_allowed);
 int skies_camera_control_dpad(unsigned int held);
-/* --pace: fields of virtual time per field of real time (vi.c; --quick-doors). */
+/* --pace: fields of virtual time per field of real time (vi.c; the spell skip). */
 void skies_pace_speed(unsigned int speed);
 /* The audio output's playback speed, matching skies_pace_speed (audio_output.c). */
 void skies_audio_output_speed(unsigned int speed);

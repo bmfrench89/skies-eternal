@@ -2,8 +2,8 @@
 
 # Skies of Arcadia Eternal
 
-A native port of *Skies of Arcadia Legends* (GameCube) to macOS, Linux and the Steam
-Deck, and Android, with Windows in testing.
+A native port of *Skies of Arcadia Legends* (GameCube) to Windows, macOS, Linux and the
+Steam Deck, and Android.
 
 It is built from a matching decompilation of the original game
 ([skies-decompiled](https://github.com/itsendymion/skies-decompiled), published alongside it), so it runs the game's
@@ -21,9 +21,13 @@ experiments.
 
 ## What you need
 
-- **Your own disc image** of *Skies of Arcadia Legends*, USA release (GEAE8P), as `.iso`,
-  `.gcm`, `.rvz` or `.ciso`. Dump it from your own disc (Dolphin's guides cover how,
-  with a Wii and CleanRip). Requests for game files are closed without reply.
+- **Your own disc image** of *Skies of Arcadia Legends*, the USA release (GEAE8P) or the
+  European one (GEAP8P, new to the port and looking for testers), as `.iso`, `.gcm`,
+  `.rvz` or `.ciso`. Dump it from your own disc (Dolphin's guides cover how, with a Wii
+  and CleanRip). Requests for game files are closed without reply.
+- **Optional: more of your own discs.** The European disc adds French, German and Spanish
+  text, and the Japanese *Eternal Arcadia Legends* adds Japanese text and the Japanese
+  voices. Your Dreamcast discs bring the Dreamcast soundtrack and textures.
 - **Optional: the GameCube's Western system font**, `font_western.bin`. The game draws a
   little of its text with the font built into the console itself, which is in the
   GameCube's boot ROM rather than on the disc. Without it, the port uses a free
@@ -34,7 +38,9 @@ experiments.
 
 ## Getting it
 
-Download the build for your system from [Releases](../../releases).
+Download the build for your system from [Releases](../../releases). The downloads also
+carry the setup file that the game launchers RecompLauncher and Quiver Launcher read, so
+either can install, update and start the port for you.
 
 | System | State | Notes |
 | --- | --- | --- |
@@ -51,8 +57,8 @@ press **Set Sail!**. It remembers everything for next time.
 
 ### Playing
 
-- **A launcher** with six plain sections: Disc & Setup, Graphics, Gameplay, Sound,
-  Prototypes and Mods.
+- **A launcher** with seven plain sections: Disc & Setup, Graphics, Gameplay, Sound,
+  Prototypes, Mods and What's new, which lists each version's changes.
 - **Controllers** through SDL, mapped as a GameCube pad by position. Without one, the
   keyboard follows Dolphin's default layout (arrows move; X, Z, C and S are A, B, X and Y;
   D is Z; Q and W are L and R; Return is Start).
@@ -62,8 +68,7 @@ press **Set Sail!**. It remembers everything for next time.
 
 The graphics options were made in the downtime between story sessions, as breaks from
 playing through the game. They work, but they're early and haven't had the polish the game
-itself got; with the first release close to done, they'll get more attention. All are off
-by default.
+itself got, and they get more with each release. All are off by default.
 
 - **Widescreen:** the 3D scene shows more at the sides, the battle and world map HUD moves
   to the screen edges, and menus keep their 4:3 shape in the middle. Any shape wider than
@@ -75,7 +80,20 @@ by default.
   the light.
 - **Texture packs** in Dolphin's naming scheme, PNG or DDS, so Dolphin packs load as they
   are.
+- **PlayStation look** (Wobbly or Steady): the game as a 1999 PlayStation game, with 240
+  lines, dithered colour and, if you like, the console's jittering polygons.
+- **Valkyria:** the world as a coloured sketch on paper, after *Valkyria Chronicles*.
 - **A new title logo** for *Eternal*, or the original *Legends* logo if you prefer.
+
+### From the Dreamcast
+
+- **The Dreamcast's textures**, read from your own Dreamcast discs: the pictures the
+  GameCube version painted over (Vigoro's shirt, Belleza's dancer's costume, the drinks
+  and the faces of those who had a few), and nearly 4,000 textures it shrank, most of them
+  battle effects, at their full size.
+- **Gilder's cigar:** the GameCube version cut his cigar, its smoke and the parrot's, but
+  left them on the disc. One switch puts them back, with no Dreamcast disc needed.
+- **The Dreamcast soundtrack** (see Sound).
 
 ### Quality of life
 
@@ -84,10 +102,24 @@ by default.
   save point.
 - **Save files instead of card slots:** 98 saves in pages of seven, and saves brought over
   from a Dolphin memory card.
-- **Quick ladders, doors and diving:** ladders climb twice as fast, and the diving suit
-  walks at normal speed.
+- **Quick ladders, doors and diving:** ladders climb twice as fast, doors and exits go by
+  at 2x, 3x or 4x with the music at its own tempo, and the diving suit walks at normal
+  speed.
 - **Battle options:** start with random battles off and toggle them in game (L + R +
-  Start), or make battles easier.
+  Start), have them find you less or more often, hold B to keep them away, make battles
+  easier, or change the experience, magic experience and gold they give.
+- **Fast-forward** while L1 (LB) or Tab is held, and **battle speed** up to 4x, with the
+  music at its own tempo.
+- **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
+  screen, so every hit and roll comes out the same.
+- **Camera control** on foot: tilt and zoom with the right stick and D-pad.
+- **Feed several Moonfish at once** at Doc's.
+
+### Languages
+
+- **Text in French, German, Spanish or Japanese**, from your own European or Japanese
+  disc: dialogue, menus, items, battle messages and the words drawn in pictures.
+- **The Japanese voices** from the Japanese disc, chosen apart from the text.
 
 ### Sound
 
@@ -106,8 +138,11 @@ by default.
 - **Map objects as Lua:** move or add NPCs, chests and doors on any of 1,480 maps.
 - **Models, animations and cameras** export to glTF and import back, and a mod can replace
   any file the game reads from the disc.
+- **Two difficulty mods come with the game:** Taikocuya's Hard Mode and Maeson's
+  rebalance, off until you tick one in the Mods section, each crediting its author.
 
-The guides are in [docs/modding](docs/modding), with an example mod.
+The guides are at [skieseternal.com/modding](https://www.skieseternal.com/modding/) and in
+[docs/modding](docs/modding), with an example mod.
 
 ## Experimental features
 
@@ -124,6 +159,7 @@ They may change between releases.
 | Run ahead of the tick | Smooth motion ahead of the tick instead of behind it: measured input to screen goes from 34.6 ms to 12.4 ms. | Something that stops or turns sharply overshoots for one tick. |
 | Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | Texture detail can differ by a shade along a few edges. |
 | Lip sync | Mouths move while a line types out, which the console never did. | Needs open-mouth face paintings made from your own disc; none ship. |
+| Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish and Japanese. Saves with a log still load in Dolphin. |
 | Field scripts as Lua | All 258 cutscene and dialogue scripts decompile to Lua and compile back at load, so dialogue and cutscenes can be edited. | Edited scripts are save-safe. Per-language text is still to come. |
 
 ## What's to come
@@ -133,12 +169,10 @@ dates; this is rough order.
 
 **Next**
 
-- **Windows**, once it has testers.
 - **Faster ship battles under the same rules:** fast-forward a turn, shorter shot
   animations, repeat last turn's orders.
 - **Roaming enemies** you can see, dodge or sneak up on for a first strike, instead of
   random encounters. A prototype already works in one dungeon.
-- **A dialogue log** with who said each line.
 - **More looks:** sun shafts and real clouds that follow day and night's clock, and
   shafts that break through the real clouds.
 

@@ -30,9 +30,8 @@ keeps real time and so takes fewer ticks.
 - **The ticks.** The port's field clock, which stands in for the console's retrace
   (src/host/vi.c), runs `speed` times as fast, so the game's main loop, which waits for
   every other field, gets its ticks `speed` times as often. Under `--fast --pace` (play.sh's
-  mode) the virtual clock is held to `speed` times real time instead, as `--quick-doors`
-  holds it to twice real time. The virtual clock's fields per tick, and so everything the
-  game reads from it, are unchanged.
+  mode) the virtual clock is held to `speed` times real time instead. The virtual clock's
+  fields per tick, and so everything the game reads from it, are unchanged.
 - **The pictures.** A tick is still drawn, and its copies to textures still happen, but it
   is shown only when a picture is due at the rate pictures are shown without the option
   (30 a second, or `--fps`'s rate): the others are submitted and never presented, so the
@@ -59,8 +58,8 @@ keeps real time and so takes fewer ticks.
     the s35 deck boss's opening exchange that voice lasts one second: 30 ticks at 1x, 123
     at 4x, so those lines play at their own pace however fast the rest goes.
 
-  Nothing is pitched up, unlike `--quick-doors`, which plays its frames and their sound
-  faster together.
+  Nothing is pitched up. `--quick-doors` ([quick-move.md](quick-move.md)) runs its doors
+  this way too, at twice the console's speed, as if the button were held through the door.
 - **A host that can't keep up.** Without `--fast`, the game simply runs as fast as the host
   can and the sound is unaffected. Under `--fast --pace` the sound's clock is the game's, so
   a host running the game slower than asked would starve the sound card: once the game falls
@@ -142,7 +141,7 @@ the whole turn is skipped, cannons, magic, specials and the enemy's fire alike.
   (`skies_audio_output_speed`) all go to 32x. No host reaches that yet (Endymion's Mac
   manages about 10x on a ship battle's turn), so the skip runs as fast as the host can.
 - **Under `--fast --pace`**: the virtual clock is held to 32 times real time
-  (`skies_pace_speed`, as `--quick-doors` does), which changes nothing the game reads, so a
+  (`skies_pace_speed`), which changes nothing the game reads, so a
   recording replays the same with the option on or off. A faster pace presents only the
   frames the display shows (`present_due` in `vi.c`, as for a faster game speed), so the
   skip isn't held to one present a tick.

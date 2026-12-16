@@ -21,7 +21,7 @@
 # Stops when the game needs a library a Mac doesn't have (anything outside /usr/lib and
 # /System: a Homebrew SDL or abseil, which the macos-app preset builds in instead), when
 # it isn't arm64, and when the build machine's user name, home folder, full name or git
-# identity shows in what ships.
+# identity shows in what ships, the debug information included.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -73,13 +73,25 @@ app="$folder/Skies Eternal.app"
 
 # The debug information, beside the image for crash reports (a crash log's UUIDs match
 # it), then the shipped copies without it: strip -S drops the debug map, which also
-# holds the build folder's paths.
+# holds the build folder's paths. It is zipped further down, once the check for the
+# builder's name has passed.
 rm -rf "$out/$name.dSYM" "$out/$name-debug.dSYM.zip" "$out/$name-dcaudio.dSYM" "$out/$name-dcaudio-debug.dSYM.zip"
-dsymutil "$binary" -o "$out/$name.dSYM"
-dsymutil "$importer" -o "$out/$name-dcaudio.dSYM"
-(cd "$out" && ditto -c -k --keepParent "$name.dSYM" "$name-debug.dSYM.zip" &&
-  ditto -c -k --keepParent "$name-dcaudio.dSYM" "$name-dcaudio-debug.dSYM.zip" &&
-  rm -rf "$name.dSYM" "$name-dcaudio.dSYM")
+debug="$stage/debug"
+mkdir "$debug"
+dsymutil "$binary" -o "$debug/$name.dSYM"
+dsymutil "$importer" -o "$debug/$name-dcaudio.dSYM"
+# DWARF names each source by its full path, so by the builder's home folder. The folder's
+# own name becomes as many x's: the same length, so every offset in the file still holds,
+# and the UUID, which matches it to the app, is untouched.
+for home in "$HOME" "/Users/$(id -un)"; do
+  find "$debug" -type f -print0 | BUILDER_HOME="$home" LC_ALL=C xargs -0 perl -0777 -i -pe '
+    BEGIN { $home = $ENV{BUILDER_HOME}; ($blank = $home) =~ s{([^/]+)$}{"x" x length $1}e }
+    s{\Q$home\E(?![\w.-])}{$blank}g'
+done
+for dsym in "$debug"/*.dSYM; do
+  dwarfdump --verify --quiet "$dsym" ||
+    { echo "package.sh: $(basename "$dsym") is damaged" >&2; exit 1; }
+done
 strip -S "$app/Contents/MacOS/skies-eternal" "$app/Contents/MacOS/dcaudio"
 
 # The licences of what is built in: the launcher's typefaces, aurora, Lua, whatever the
@@ -130,16 +142,22 @@ for key in user.name user.email; do
 done
 leaks=0
 while IFS= read -r -d '' file; do
+  leak=0
   for pattern in "${patterns[@]}"; do
-    if LC_ALL=C grep -aqiF -- "$pattern" "$file"; then
-      echo "package.sh: ${file#"$stage"/} holds the build machine's user (a path, name or address)" >&2
-      leaks=1
-      break
-    fi
+    if LC_ALL=C grep -aqiF -- "$pattern" "$file"; then leak=1; fi
   done
-done < <(find "$folder" "$stage/source" -type f -print0)
+  # The debug information is full of paths, so there the user name alone counts too.
+  if [[ "$file" == "$debug"/* ]] && LC_ALL=C grep -aqiwF -- "$(id -un)" "$file"; then leak=1; fi
+  if [ "$leak" = 1 ]; then
+    echo "package.sh: ${file#"$stage"/} holds the build machine's user (a path, name or address)" >&2
+    leaks=1
+  fi
+done < <(find "$folder" "$stage/source" "$debug" -type f -print0)
 [ "$leaks" = 0 ] || { echo "package.sh: not packing a download that names its builder" >&2; exit 1; }
 echo "Other people's paths in the game (prebuilt Dawn and nod): $(strings -a "$app/Contents/MacOS/skies-eternal" | grep -c '/Users/' || true)"
+
+ditto -c -k --keepParent "$debug/$name.dSYM" "$out/$name-debug.dSYM.zip"
+ditto -c -k --keepParent "$debug/$name-dcaudio.dSYM" "$out/$name-dcaudio-debug.dSYM.zip"
 
 # The README, and Applications to drag the app onto.
 sed "s/@VERSION@/$version/" "$here/README.txt" > "$folder/README.txt"

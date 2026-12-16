@@ -26,7 +26,17 @@ static int moonfish;
 #define LADDER_FACTOR 2
 
 void skies_quick_ladders_enable(void) { ladders = 1; }
-void skies_quick_doors_enable(void) { doors = 1; }
+/* How many of the game's frames a door plays per frame of real time (--quick-doors[=N]). */
+static unsigned int door_speed = 2;
+
+int skies_quick_doors_enable(unsigned int speed) {
+    if (speed < 2 || speed > 4) {
+        return 0;
+    }
+    doors = 1;
+    door_speed = speed;
+    return 1;
+}
 void skies_quick_diving_enable(void) { diving = 1; }
 void skies_quick_moonfish_enable(void) { moonfish = 1; }
 
@@ -51,6 +61,12 @@ static int active(int option) {
 }
 
 int skies_quick_ladders(void) { return active(ladders); }
+/* Whether SKIES_QUICK_FROM is set: a test of the options on a recorded session, during whose
+ * replay a door runs fast (skies_quick_door_entry), as the options' own changes do. */
+static int quick_from_set(void) {
+    (void)active(1);
+    return from_frame != 0;
+}
 int skies_quick_doors(void) { return active(doors); }
 int skies_quick_diving(void) { return active(diving); }
 /* --quick-moonfish changes Doc's feeding scene as it loads (src/features/scripting/moonfish.c). */
@@ -164,8 +180,6 @@ extern int main_mode;  /* the main mode (field, battle, ...) */
 extern unsigned char field_script_state[]; /* the field script state; +0x1874 is 1 while an entry runs */
 extern int message_window_is_showing(void);
 
-/* How many of the game's frames a door plays per frame of real time. */
-#define DOOR_SPEED 2
 /* A door that has not taken the player's control by then is not running: stop. */
 #define DOOR_START_FRAMES 30
 /* The longest a fast-forward may last, whatever happens (an exit's load included). */
@@ -219,19 +233,20 @@ static void door_go(const char *why) {
     door_lost = player_control_locked != 0;
     door_warp = WARP_NONE;
     door_arrival_fade = 0;
-    skies_pace_speed(DOOR_SPEED);
-    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s M%05u: fast-forward x%d from %s", door_start, door_what(),
-              door_number, DOOR_SPEED, why);
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s M%05u: fast-forward x%u from %s", door_start, door_what(),
+              door_number, door_speed, why);
 }
 
 static void door_stop(const char *why) {
     unsigned int frames = skies_vi_frames() - door_start;
-    skies_pace_speed(1);
+    /* The game's time: --fast's virtual clock, which also moves on while the game waits on
+     * the disc; without --fast, the frames at the console's 1001/30000 s each. */
+    double game_ms = skies_fast() ? (double)(skies_fast_time() - door_start_ticks) / 40500.0
+                                  : (double)frames * 1001.0 / 30.0;
     door_state = DOOR_IDLE;
     skies_log(SKIES_LOG_INFO, MODULE,
               "frame %u: %s M%05u done (%s): %u frames in %.0f ms, %.0f ms of the game's time",
-              skies_vi_frames(), door_what(), door_number, why, frames, host_ms() - door_start_ms,
-              (double)(skies_fast_time() - door_start_ticks) / 40500.0);
+              skies_vi_frames(), door_what(), door_number, why, frames, host_ms() - door_start_ms, game_ms);
 }
 
 /*
@@ -243,11 +258,13 @@ static void door_stop(const char *why) {
  *   running, so no event is under way.
  * In: number, the entry's number ("M%05d").
  * Out: none.
- * Side effects: when the option is on, --fast --pace is pacing the game, no message is
- *   showing and the script says the entry can swing a door or change the stage
- *   (skies_script_entry_kind): if no branch of it can show a message, plays the game
- *   DOOR_SPEED times faster than real time (skies_pace_speed) from now; otherwise arms the
- *   fast-forward for the moment the entry swings the door, fades or warps
+ * Side effects: when the option is on, the game keeps real time (not --fast without
+ *   --pace), no replay plays (one plays its recorded speeds, unless SKIES_QUICK_FROM tries
+ *   the option on it), no message is showing and the script says the entry can
+ *   swing a door or change the stage (skies_script_entry_kind): if no branch of it can
+ *   show a message, starts the fast-forward now (skies_quick_doors_speed, which
+ *   skies_fast_forward_frame turns into the game's speed from the next frame); otherwise
+ *   arms it for the moment the entry swings the door, fades or warps
  *   (skies_quick_door_command), which the branch that says "locked" never does.
  *   skies_quick_doors_frame ends it. The game's own frames are untouched.
  * Confirmed: --quick-doors runs (docs/quick-move.md).
@@ -265,7 +282,9 @@ void skies_quick_door_entry(unsigned int number) {
     skies_log(SKIES_LOG_DEBUG, MODULE, "frame %u: the player started M%05u (%s%s%s)", skies_vi_frames(), number,
               (kind & SKIES_SCRIPT_ENTRY_DOOR) ? "door " : "", (kind & SKIES_SCRIPT_ENTRY_EXIT) ? "exit " : "",
               (kind & SKIES_SCRIPT_ENTRY_MESSAGE) ? "message" : "");
-    if (!skies_paced() || door_state != DOOR_IDLE || message_window_is_showing() == 1) {
+    unsigned int recorded;
+    if ((skies_fast() && !skies_paced()) || (skies_pad_replay_fast_forward(&recorded) && !quick_from_set()) ||
+        door_state != DOOR_IDLE || message_window_is_showing() == 1) {
         return;
     }
     door_kind = kind;
@@ -307,7 +326,7 @@ void skies_quick_door_command(int command) {
  * Out: none.
  * Side effects: disarms an armed entry once the script has ended without swinging a door,
  *   fading or warping, or once it shows a message first (a scene with lines, or a choice
- *   before leaving, plays at the console's speed throughout). Ends a fast-forward (skies_pace_speed(1)) at the first of: a
+ *   before leaving, plays at the console's speed throughout). Ends a fast-forward at the first of: a
  *   message showing; the main mode changing (a battle); after a warp, the next area being
  *   ready (field_mode_setup done) with no fade running, or the end of a fade that runs
  *   then, so what the next area does once Vyse is there plays at the console's speed;
@@ -356,3 +375,17 @@ void skies_quick_doors_frame(void) {
         door_stop("too long");
     }
 }
+
+/*
+ * skies_quick_doors_speed (port; --quick-doors).
+ * Game: none.
+ * In: none.
+ * Out: the door speed (--quick-doors[=N], 2 to 4) while a door fast-forwards (from skies_quick_door_entry or
+ *   skies_quick_door_command to skies_quick_doors_frame's end of it), otherwise 1.
+ * Side effects: none. skies_fast_forward_frame reads it once per presented frame, after
+ *   skies_quick_doors_frame, and runs the game's ticks at the faster of it and the player's
+ *   own fast-forward (skies_game_speed), the sound at real time as for fast-forward, and
+ *   --record-pad notes the change.
+ * Confirmed: Mac runs at 2x and 4x, 2026-12-16 (docs/quick-move.md).
+ */
+unsigned int skies_quick_doors_speed(void) { return door_state == DOOR_RUNNING ? door_speed : 1; }

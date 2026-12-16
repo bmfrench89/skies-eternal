@@ -385,11 +385,11 @@ void skies_pace_from(unsigned int frame) { pace_from = frame; }
 int skies_paced(void) { return pace; }
 
 /* How many fields of virtual time --pace plays per field of real time: 1, or more while
- * --quick-doors fast-forwards a door (src/features/quickmove). */
+ * the spell skip runs (src/features/fastforward/spell_skip.cpp). */
 static unsigned int pace_speed = 1;
 
-/* Fields of virtual time --pace plays per field of real time: the door's speed times the
- * game's (fast-forward). */
+/* Fields of virtual time --pace plays per field of real time: the spell skip's speed times
+ * the game's (fast-forward, and --quick-doors' doors). */
 static unsigned int pace_rate(void) { return pace_speed * game_speed; }
 
 /* Re-anchors --pace at the real time the current virtual instant was due, before its rate
@@ -404,14 +404,16 @@ static void pace_reanchor(void) {
 
 /*
  * skies_pace_speed (port; --fast --pace).
- * Game: none. Lets --quick-doors play a door's frames faster than real time.
+ * Game: none. Lets the spell skip play a spell's frames faster than real time, the sound
+ *   with them (it is silenced). --quick-doors used it until 2026-12-16; its doors now run
+ *   at a game speed (skies_game_speed), the sound at real time.
  * In: speed, fields of virtual time per field of real time (1 is real time).
  * Out: none.
  * Side effects: re-anchors the pacing at the real time the current virtual instant was
  *   due, so the clock neither jumps nor catches up at the change, and sets the audio
  *   output's playback speed to match (skies_audio_output_speed). The virtual clock, and
  *   so every game tick, is untouched: only how long the host sleeps between them changes.
- * Confirmed: --quick-doors runs (docs/quick-move.md).
+ * Confirmed: --quick-doors runs (docs/quick-move.md), and the spell skip's.
  */
 void skies_pace_speed(unsigned int speed) {
     if (speed == 0) {
@@ -435,7 +437,7 @@ void skies_pace_speed(unsigned int speed) {
  * Out: none.
  * Side effects: on the host's clock, makes each field last 1/speed of a field from the next
  *   one on; under --fast --pace, re-anchors the pacing and holds the virtual clock to speed
- *   times real time (with --quick-doors' speed on top); under --fast either way, has the AI
+ *   times real time (with the spell skip's pace on top); under --fast either way, has the AI
  *   end its buffers on the virtual clock divided by speed (skies_ai_speed), so the sound
  *   keeps real time and the run replays the same paced or not. The virtual clock's fields
  *   and the game's OSGetTime per tick are untouched; the sound frames per tick are 1/speed
@@ -469,7 +471,7 @@ void skies_game_speed(unsigned int speed) {
 unsigned int skies_game_speed_now(void) { return game_speed; }
 
 /* Fast-forward: whether this tick's frame is shown. While the game runs faster than real
- * time (fast-forward, or --pace held faster by a door or a spell skip: skies_pace_speed),
+ * time (fast-forward or a door, or --pace held faster by a spell skip: skies_pace_speed),
  * a tick is shown once a picture is due at the rate pictures are shown without it
  * (30 a second, or --fps's rate), less a tenth for the host's jitter; the others are drawn
  * and submitted (their copies and captures happen) but not shown, so the presents never wait

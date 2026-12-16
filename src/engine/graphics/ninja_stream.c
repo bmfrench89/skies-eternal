@@ -435,6 +435,21 @@ s16 *ninja_find_chunk_after_first(s16 *cursor, int target_wide) { s16 target = (
 
 /* --- 0x801CB5F4: find the first chunk whose kind is in a range --- */
 
+/*
+ * Departure from the decomp: a texture entry (kind 8) whose next unit has 0x18 set carries 8 units
+ * more, which the drawing code skips (src/formats/model_data.c). Retail does not skip them here: it
+ * takes them for an entry of kind 0x18 with 0x600 units and goes on through whatever follows the
+ * model, until something there looks like an end. On the host that could be never
+ * (the development notes, "Retail bugs").
+ *
+ * Game: finds a model's material entry: an actor's parts by the colour that marks them
+ *   (ninja_tree_find_material_key), the kind of a collision shape (collision_build.c).
+ * In: cursor, a polygon list in host order, or NULL; the lowest and highest kind wanted.
+ * Out: the first entry with such a kind, or NULL.
+ * Side effects: none.
+ * Confirmed: a Mac run of s35-sail froze here (frame 768); in its memory the four lists walked end
+ *   in their own models with the units skipped.
+ */
 s16 *ninja_find_chunk_in_range(s16 *cursor, int minimum_wide, int maximum_wide) { s16 minimum = (s16)minimum_wide; s16 maximum = (s16)maximum_wide; /* skies: narrowed on entry, as on PowerPC */
     if (cursor == 0) {
         return 0;
@@ -457,6 +472,9 @@ s16 *ninja_find_chunk_in_range(s16 *cursor, int minimum_wide, int maximum_wide) 
             count = (u16)count;
         }
         cursor += count;
+        if (code == 8 && (*cursor & 0x18) != 0) {
+            cursor += 8;
+        }
 
         if (code == 0xFF) {
             return 0;

@@ -44,6 +44,12 @@ The version defaults to `git describe`.
 name, full name (`id -F`) or git `user.name`/`user.email` in any file of the image (the
 prebuilt Dawn and nod keep their own builders' paths, which it counts but allows).
 
+The debug information gets the same check, for the user name on its own too, before it is
+zipped. DWARF names every source by its full path, so `package.sh` first turns the home
+folder's name into as many x's (`/Users/xxxxxxx/...`) in both dSYMs. At the same length
+every offset still holds, and the UUID that matches a dSYM to its app stays; `dwarfdump
+--verify` has to pass. Function names and line numbers in a crash report are unaffected.
+
 ## The bundle
 
 ```
