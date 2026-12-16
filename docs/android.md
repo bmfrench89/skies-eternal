@@ -136,6 +136,7 @@ switched on the first time (the launcher's switch turns them off again):
 | `textures/` | Texture pack | `--textures` |
 | `lipsync/` | Lip sync | `--lip-sync` |
 | `dcmusic/` | Dreamcast soundtrack | `--dreamcast-music` |
+| `dctextures/` | Dreamcast textures | `--dreamcast-textures` |
 
 The launcher can also make `dcmusic/` on the handheld: copy the Skies of Arcadia
 Dreamcast discs into the app's folder (`.chd` files, or each `.gdi` with its tracks in a

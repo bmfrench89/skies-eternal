@@ -44,6 +44,9 @@ Soltis's walls: those are the game's own effect, the same in Dolphin with and wi
 It costs a third more texture memory. `--no-texture-mips` turns it off for comparison.
 This is the aurora fork's `set_generate_replacement_mipmaps` (off by default there).
 
+The Dreamcast's own textures load beside a pack, from a folder of the same format with a
+flag of its own ([restorations.md](restorations.md)).
+
 ## Compressed packs
 
 `tools/textures/compress.py` makes a second copy of a PNG pack as DDS files of ASTC

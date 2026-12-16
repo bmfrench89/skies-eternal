@@ -136,6 +136,22 @@ std::vector<Option> make_options() {
                "A folder of repainted textures, named the way Dolphin names custom textures (tex1_...): "
                "PNGs, or a compressed copy of them (tools/textures/compress.py) that loads faster.",
                "--textures", {}, "", {"--textures"}, false, nullptr});
+  /* The Dreamcast's textures and the cigar (docs/restorations.md). */
+  o.push_back({"dreamcast_textures", kGraphics, Kind::Folder, "Dreamcast textures",
+               "What the GameCube release painted over, as it first was: Vigoro's shirt, Belleza's dancer's "
+               "costume, the drinks and the faces of those who had a few. And the effects it shrank, full size.",
+               "--dreamcast-textures", {}, "", {"--dreamcast-textures"}, false, nullptr});
+  o.push_back({"dreamcast_textures_kinds", kGraphics, Kind::Choice, "Which Dreamcast textures",
+               "The originals are the pictures that were changed, and show over a texture pack's. The full-size "
+               "ones are sharper copies, mostly of battle effects; a texture pack's own come first.",
+               nullptr,
+               {{"both", "Both", ""}, {"originals", "Originals", "--dreamcast-textures-use originals"},
+                {"full-size", "Full size", "--dreamcast-textures-use full-size"}},
+               "both", {"--dreamcast-textures-use"}, false, "dreamcast_textures"});
+  o.push_back({"cigar", kGraphics, Kind::Toggle, "Gilder's cigar",
+               "Gilder lights up when you first meet him, as he did on the Dreamcast: the cigar, its smoke "
+               "and all. His parrot has one too. Nothing to import.",
+               "--cigar", {}, "off", {"--cigar"}, false, nullptr});
   o.push_back({"title_logo", kGraphics, Kind::Choice, "Title logo",
                "Which logo greets you at the title screen.",
                nullptr, {{"eternal", "Eternal", ""}, {"legends", "Legends", "--legacy-title-logo"}},

@@ -28,7 +28,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors] [--quick-diving] [--quick-moonfish] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir>]\n"
@@ -41,6 +41,8 @@ static const char usage[] =
     "                  [--trace-fn-bytes <n>] [--trace-fn-max <n>]] [--knock-out <name[=value],...>]\n"
     "                  [--trace-2d <file>] [--trace-2d-callers <file>] [--legacy-title-logo] [--title-logo-scale <f>] [--cel-shade[=lines|bands]] [--bloom[=subtle|dreamy]] [--psx[=steady|geometry|screen]] [--valkyria]\n"
     "                  [--real-clouds] [--god-rays[=sun|storm|light]]\n"
+    "                  [--dreamcast-textures <dir> [--dreamcast-textures-use <originals|full-size>]]\n"
+    "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n> | --fps-lead <n>] [--merge-draws] [--widescreen [--hud-aspect <w:h>]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
     "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
@@ -92,6 +94,9 @@ static const char usage[] =
     "Maria's bird every Moonfish you carry in one go, up to its next change or story scene,\n"
     "each fish's gift still given. All four are off by default; docs/quick-move.md has the\n"
     "details.\n\n"
+    "--cigar gives Gilder back the cigar (and its smoke) of his introduction, which the\n"
+    "GameCube release cut, and his parrot the one in its beak; it needs no Dreamcast disc.\n"
+    "docs/restorations.md.\n\n"
     "--fast-forward <2|3|4> runs the game that many times as fast while L1 (LB) or Tab is\n"
     "held; --battle-speed <2|3|4> runs battles and ship battles that fast, the right stick's\n"
     "click or the ` key turning it off and on. The music keeps its tempo and pitch and no\n"
@@ -221,6 +226,11 @@ static const char usage[] =
     "custom textures (tex1_...), which replace the game's textures they match\n"
     "(docs/texture-packs.md). Each PNG gets its smaller mip levels built as it loads, so a\n"
     "big painting drawn small doesn't shimmer; --no-texture-mips leaves them out.\n\n"
+    "--dreamcast-textures <dir> draws the Dreamcast's own textures: the originals of the\n"
+    "pictures Legends repainted, over any texture pack's, and the ones the GameCube has in a\n"
+    "smaller size, under it. --dreamcast-textures-use originals (or full-size) takes one kind.\n"
+    "--import-dreamcast-textures <dir> makes that folder from --disc and your own Dreamcast\n"
+    "discs, each named by a --dreamcast-disc (.chd or .gdi), then exits (docs/restorations.md).\n\n"
     "--legacy-title-logo shows the original Skies of Arcadia Legends logo on the title\n"
     "screen instead of the Skies of Arcadia Eternal logo (docs/title-logo.md).\n"
     "--title-logo-scale <f> draws the Eternal logo at f times the Legends logo's size\n"
@@ -379,6 +389,10 @@ int main(int argc, char *argv[]) {
     skies_crash_reports_install();
     skies_divide_by_zero_install(); /* x86-64: a division by zero gives the GameCube's result */
     skies_restart_configure(argc, argv);
+    if (argument(argc, argv, "--import-dreamcast-textures") != NULL) {
+        /* No window and no game: two discs read and a folder written. */
+        return skies_import_dreamcast_textures(argument(argc, argv, "--import-dreamcast-textures"), argc, argv) ? 0 : 1;
+    }
     /* No --disc (a double-click, or Android, which has no command line) or --launcher:
      * the launcher opens in the game's window and makes the command line the rest of main
      * reads (docs/launcher.md). */
@@ -609,6 +623,9 @@ int main(int argc, char *argv[]) {
     if (flag(argc, argv, "--quick-moonfish")) {
         skies_quick_moonfish_enable();
     }
+    if (flag(argc, argv, "--cigar")) {
+        skies_cigar_enable();
+    }
     /* Fast-forward (src/features/fastforward, docs/fast-forward.md), off by default. */
     if (argument(argc, argv, "--fast-forward") != NULL &&
         !skies_fast_forward_set((unsigned int)strtoul(argument(argc, argv, "--fast-forward"), NULL, 10))) {
@@ -800,6 +817,12 @@ int main(int argc, char *argv[]) {
         skies_texture_mips_enabled = 0;
     }
     if (argument(argc, argv, "--textures") != NULL && !skies_texture_pack_load(argument(argc, argv, "--textures"))) {
+        aurora_shutdown();
+        return fail(usage);
+    }
+    if (argument(argc, argv, "--dreamcast-textures") != NULL &&
+        !skies_dreamcast_textures_load(argument(argc, argv, "--dreamcast-textures"),
+                                       argument(argc, argv, "--dreamcast-textures-use"))) {
         aurora_shutdown();
         return fail(usage);
     }

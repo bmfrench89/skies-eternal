@@ -7,6 +7,7 @@
  *   dcaudio --disc DISC1 [--disc DISC2] --out DIR [--max-seconds N] [--only M0231]...
  *           [--jobs N] [--format flac|wav]
  *   dcaudio --list DISC
+ *   dcaudio --textures NAMES --disc DISC1 [--disc DISC2] --out FILE
  *
  * A disc is a .gdi or a .chd. It reads the sound driver, the resident bank and every music
  * bank (/SOUND/M0xxx.MLT) from the discs (a later disc fills in what an earlier one lacks),
@@ -24,6 +25,10 @@
  *   error MESSAGE        it failed, and why (it then exits with status 1)
  *   finished SONGS       all written
  *
+ * --textures does another job with the same discs: it copies the textures NAMES lists out of
+ * the model files into FILE, undecoded, for the game to make replacements from (textures.c).
+ * It prints the same lines, counting files.
+ *
  * This program links Highly Theoretical, which is GPLv3, so it is GPLv3 too, and stays a
  * program of its own: the port runs it and reads what it writes, and links none of it.
  */
@@ -32,6 +37,7 @@
 #include "flac.h"
 #include "json.h"
 #include "render.h"
+#include "textures.h"
 #include "util.h"
 
 #include <stdarg.h>
@@ -443,7 +449,8 @@ static int write_manifest(const char *path, const JValue *manifest) {
 static int usage(void) {
     fprintf(stderr, "usage: dcaudio --disc DISC.gdi|.chd [--disc DISC2] --out DIR [--max-seconds N] "
                     "[--only M0231]... [--jobs N] [--format flac|wav]\n"
-                    "       dcaudio --list DISC\n");
+                    "       dcaudio --list DISC\n"
+                    "       dcaudio --textures NAMES --disc DISC [--disc DISC2] --out FILE\n");
     return 2;
 }
 
@@ -476,8 +483,25 @@ static int compare_wanted(const void *a, const void *b) {
     return strcmp(((const Wanted *)a)->name, ((const Wanted *)b)->name);
 }
 
+/* --textures: the discs opened, textures.c's copy, and the discs closed. */
+static int copy_textures(const char *names, const char *const *paths, int count) {
+    char err[1024];
+    int ok = 1;
+    for (int d = 0; ok && d < count; d++) {
+        g.discs[d] = disc_open(paths[d], err, sizeof err);
+        ok = g.discs[d] != NULL;
+        g.disc_count += ok;
+    }
+    ok = ok && dc_textures_copy(g.discs, g.disc_count, names, g.out, err, sizeof err);
+    if (!ok)
+        fail("%s", err);
+    for (int d = 0; d < g.disc_count; d++)
+        disc_close(g.discs[d]);
+    return ok ? 0 : 1;
+}
+
 static int run(int argc, char **argv) {
-    const char *discs[MAX_DISCS], *only[MAX_ONLY];
+    const char *discs[MAX_DISCS], *only[MAX_ONLY], *textures = NULL;
     int disc_count = 0, only_count = 0, threads = 0;
     char err[1024], path[2048];
     double started = dc_seconds();
@@ -493,6 +517,8 @@ static int run(int argc, char **argv) {
             discs[disc_count++] = next;
         else if (strcmp(argv[i], "--out") == 0)
             g.out = next;
+        else if (strcmp(argv[i], "--textures") == 0)
+            textures = next;
         else if (strcmp(argv[i], "--max-seconds") == 0)
             g.max_seconds = atol(next);
         else if (strcmp(argv[i], "--only") == 0 && only_count < MAX_ONLY)
@@ -508,6 +534,8 @@ static int run(int argc, char **argv) {
         return usage();
     g.lock = dc_lock_new();
     g.disc_lock = dc_lock_new();
+    if (textures != NULL)
+        return copy_textures(textures, discs, disc_count);
     if (dc_mkdir(g.out) != 0) {
         fail("can't make the folder %s", g.out);
         return 1;

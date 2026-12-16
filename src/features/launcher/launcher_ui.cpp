@@ -463,18 +463,21 @@ void row_text(const Option &option, const State &state, const Fonts &fonts, floa
   ImGui::PopFont();
 }
 
-/* The Dreamcast soundtrack's import (dc_import.h), under its row: a button that renders the
- * music from the player's own Dreamcast discs, then a progress bar while it runs. */
-void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon) {
-  const MusicImport music = host.music_import();
-  ImGui::PushID("music_import");
+/* A Dreamcast import (dc_import.h), under its option's row: a button that makes the music or
+ * the textures from the player's own Dreamcast discs, then a progress bar while it runs. */
+void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU32 moon) {
+  const bool textures = what == Import::Textures;
+  const DiscImport import = host.import_state(what);
+  ImGui::PushID(textures ? "texture_import" : "music_import");
   ImGui::Dummy(U(0.0f, 4.0f));
   ImGui::PushFont(fonts.small);
-  if (music.phase == MusicImport::Phase::Running) {
+  if (import.phase == DiscImport::Phase::Running) {
     char line[160];
-    if (music.total > 0) {
-      std::snprintf(line, sizeof line, "Recording the Dreamcast's music: %d of %d (%s)", music.done, music.total,
-                    music.song.c_str());
+    if (textures && import.total > 0) {
+      std::snprintf(line, sizeof line, "%s...", import.song.c_str());
+    } else if (import.total > 0) {
+      std::snprintf(line, sizeof line, "Recording the Dreamcast's music: %d of %d (%s)", import.done, import.total,
+                    import.song.c_str());
     } else {
       std::snprintf(line, sizeof line, "Reading your Dreamcast discs...");
     }
@@ -490,7 +493,7 @@ void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon)
     ImVec2 p = ImGui::GetCursorScreenPos();
     p.y += U(8.0f);
     ImDrawList *dl = ImGui::GetWindowDrawList();
-    const float fraction = music.total > 0 ? std::clamp((float)music.done / (float)music.total, 0.0f, 1.0f) : 0.0f;
+    const float fraction = import.total > 0 ? std::clamp((float)import.done / (float)import.total, 0.0f, 1.0f) : 0.0f;
     dl->AddRectFilled(p, ImVec2(p.x + bar_w, p.y + bar_h), rgba(40, 62, 100), bar_h * 0.5f);
     if (fraction > 0.0f) {
       dl->AddRectFilled(p, ImVec2(p.x + std::max(bar_h, bar_w * fraction), p.y + bar_h), with_alpha(moon, 0.9f),
@@ -505,13 +508,15 @@ void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon)
     ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
     if (ImGui::Button("Cancel", U(0.0f, 30.0f))) {
-      host.cancel_import();
+      host.cancel_import(what);
     }
     ImGui::PopStyleColor(2);
     ImGui::PopFont();
     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
-    if (music.done >= 2 && music.seconds > 10.0 && music.done < music.total) {
-      const double left = music.seconds / music.done * (music.total - music.done);
+    if (textures) {
+      std::snprintf(line, sizeof line, "The launcher stays open while it works.");
+    } else if (import.done >= 2 && import.seconds > 10.0 && import.done < import.total) {
+      const double left = import.seconds / import.done * (import.total - import.done);
       if (left < 60.0) {
         std::snprintf(line, sizeof line, "Under a minute to go.");
       } else {
@@ -527,20 +532,22 @@ void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon)
     ImGui::PopID();
     return;
   }
-  if (!music.message.empty()) {
-    ImGui::PushStyleColor(ImGuiCol_Text, music.phase == MusicImport::Phase::Done     ? kGood
-                                         : music.phase == MusicImport::Phase::Failed ? kBad
+  if (!import.message.empty()) {
+    ImGui::PushStyleColor(ImGuiCol_Text, import.phase == DiscImport::Phase::Done     ? kGood
+                                         : import.phase == DiscImport::Phase::Failed ? kBad
                                                                                      : kDim);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-    ImGui::TextUnformatted(music.message.c_str());
+    ImGui::TextUnformatted(import.message.c_str());
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
   }
-  if (!music.available) {
+  if (!import.available) {
     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-    ImGui::TextUnformatted("This copy of the game has no importer beside it (dcaudio), so the music can't be "
-                           "made here.");
+    ImGui::TextUnformatted(textures ? "This copy of the game has no importer beside it (dcaudio), so the textures "
+                                      "can't be made here."
+                                    : "This copy of the game has no importer beside it (dcaudio), so the music can't "
+                                      "be made here.");
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
     ImGui::PopFont();
@@ -549,9 +556,9 @@ void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon)
   }
   ImGui::PushStyleColor(ImGuiCol_Text, kDim);
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-  if (!music.discs.empty()) {
+  if (!import.discs.empty()) {
     std::string names;
-    for (const std::string &disc : music.discs) {
+    for (const std::string &disc : import.discs) {
       size_t slash = disc.find_last_of("/\\");
       std::string name = slash == std::string::npos ? disc : disc.substr(slash + 1);
       /* A .gdi is often just "disc.gdi": its folder says which. */
@@ -563,12 +570,15 @@ void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon)
       names += (names.empty() ? "" : ", ") + name;
     }
     ImGui::TextUnformatted(("Found your Dreamcast discs: " + names + ".").c_str());
-  } else if (music.can_choose) {
-    ImGui::TextUnformatted("Make it from your own Skies of Arcadia Dreamcast discs (.chd, or .gdi with its "
-                           "tracks): the Dreamcast's sound driver plays every song once, on every core, and the "
-                           "recordings stay on this machine.");
+  } else if (import.can_choose) {
+    ImGui::TextUnformatted(textures
+                               ? "Make them from your own Skies of Arcadia Dreamcast discs (.chd, or .gdi with its "
+                                 "tracks) and the GameCube disc you play from. The textures stay on this machine."
+                               : "Make it from your own Skies of Arcadia Dreamcast discs (.chd, or .gdi with its "
+                                 "tracks): the Dreamcast's sound driver plays every song once, on every core, and the "
+                                 "recordings stay on this machine.");
   } else {
-    ImGui::TextUnformatted(music.hint.c_str());
+    ImGui::TextUnformatted(import.hint.c_str());
   }
   ImGui::PopTextWrapPos();
   ImGui::PopStyleColor();
@@ -578,20 +588,22 @@ void music_import_panel(Host &host, const Fonts &fonts, float width, ImU32 moon)
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, moon);
   bool any = false;
-  if (!music.discs.empty()) {
-    if (ImGui::Button(music.phase == MusicImport::Phase::Done ? "Import again" : "Import the Dreamcast music",
+  if (!import.discs.empty()) {
+    if (ImGui::Button(import.phase == DiscImport::Phase::Done ? "Import again"
+                      : textures                              ? "Import the Dreamcast textures"
+                                                              : "Import the Dreamcast music",
                       U(0.0f, 30.0f))) {
-      host.import_music(false);
+      host.start_import(what, false);
     }
     any = true;
   }
-  if (music.can_choose) {
+  if (import.can_choose) {
     if (any) {
       ImGui::SameLine(0.0f, U(8.0f));
     }
-    if (ImGui::Button(music.discs.empty() ? "Import from my Dreamcast discs..." : "Other discs...",
+    if (ImGui::Button(import.discs.empty() ? "Import from my Dreamcast discs..." : "Other discs...",
                       U(0.0f, 30.0f))) {
-      host.import_music(true);
+      host.start_import(what, true);
     }
   }
   ImGui::PopStyleColor(3);
@@ -680,7 +692,9 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
       ImGui::PopFont();
     }
     if (std::string(option.id) == "dreamcast_music") {
-      music_import_panel(host, fonts, width, moon);
+      import_panel(Import::Music, host, fonts, width, moon);
+    } else if (std::string(option.id) == "dreamcast_textures") {
+      import_panel(Import::Textures, host, fonts, width, moon);
     }
   }
   ImGui::EndDisabled();
@@ -1164,7 +1178,11 @@ bool can_sail(const State &state, Host &host, std::string *why) {
   if (disc == nullptr) {
     return false;
   }
-  if (host.music_import().phase == MusicImport::Phase::Running) {
+  if (host.import_state(Import::Textures).phase == DiscImport::Phase::Running) {
+    *why = "The Dreamcast textures are still coming aboard: let them finish, or cancel them under Graphics.";
+    return false;
+  }
+  if (host.import_state(Import::Music).phase == DiscImport::Phase::Running) {
     *why = "The Dreamcast music is still coming aboard: let it finish, or cancel it under Sound.";
     return false;
   }

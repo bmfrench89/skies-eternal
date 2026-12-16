@@ -5,10 +5,11 @@
  *
  *     preview <out.rgba> <width> <height> <scale> <assets> <logo.rgba> <logo w> <logo h>
  *             [--deck N] [--time T] [--settings FILE] [--base "ARGS"] [--hover X,Y] [--mods a,b,_c] [--ui S]
- *             [--import STATE] [--version V] [--whats-new FILE]
+ *             [--import STATE] [--texture-import STATE] [--version V] [--whats-new FILE]
  *
  * --import shows the Dreamcast music import as it stands: none (no discs found), found,
- * DONE/TOTAL (running), done, failed, or missing (no importer).
+ * DONE/TOTAL (running), done, failed, or missing (no importer); --texture-import the
+ * Dreamcast textures' the same way.
  *
  * Writes width*scale x height*scale RGBA pixels.
  */
@@ -164,16 +165,18 @@ public:
     return "";
   }
   unsigned shaders_queued() override { return queued; }
-  skies::launcher::MusicImport music_import() override { return music; }
-  void import_music(bool) override {}
-  void cancel_import() override {}
+  skies::launcher::DiscImport import_state(skies::launcher::Import what) override {
+    return what == skies::launcher::Import::Textures ? textures : music;
+  }
+  void start_import(skies::launcher::Import, bool) override {}
+  void cancel_import(skies::launcher::Import) override {}
   unsigned queued = 0;
-  skies::launcher::MusicImport music;
+  skies::launcher::DiscImport music, textures;
 };
 
 /* --import's states, with what a player would see in them. */
-void set_import(skies::launcher::MusicImport *music, const std::string &state) {
-  using Phase = skies::launcher::MusicImport::Phase;
+void set_import(skies::launcher::DiscImport *music, const std::string &state) {
+  using Phase = skies::launcher::DiscImport::Phase;
   music->available = state != "missing";
   int done = 0, total = 0;
   if (std::sscanf(state.c_str(), "%d/%d", &done, &total) == 2) {
@@ -255,6 +258,13 @@ int main(int argc, char **argv) {
       skies::launcher::set_ui_scale((float)std::atof(value.c_str()));
     } else if (flag == "--import") {
       set_import(&host.music, value);
+    } else if (flag == "--texture-import") {
+      set_import(&host.textures, value);
+      host.textures.song = "Reading the Dreamcast discs";
+      if (value == "done") {
+        host.textures.message = "The Dreamcast's textures are aboard: 30 originals and 3998 in full size, from your "
+                                "discs.";
+      }
     } else if (flag == "--version") {
       state.version = value;
     } else if (flag == "--whats-new") {

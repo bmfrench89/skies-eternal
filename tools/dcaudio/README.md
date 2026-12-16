@@ -36,6 +36,12 @@ the `.chd` and the `.gdi` alike: all of them in 223 s (119 renders, 2.5 GB of WA
 of memory at its peak with 12 songs at once), where the script took 317 s for the five
 banks the program renders in 83 s.
 
+`--textures NAMES --disc ... --out FILE` copies textures instead of rendering music
+(`textures.c`): NAMES has a line for each texture, its name and a number of texels, and
+every picture of that name with more texels goes into FILE as it is on the disc. The game
+decodes them and matches them to the GameCube's
+([docs/restorations.md](../../docs/restorations.md)).
+
 For the launcher it prints one line a step: `renders N` (songs and stems ahead),
 `done K/N LABEL: ...` as each is written, `error MESSAGE` on a failure (then exit status
 1), `finished ...` at the end.

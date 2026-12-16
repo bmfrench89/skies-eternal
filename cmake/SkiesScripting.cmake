@@ -33,6 +33,7 @@ add_library(skies_scripting STATIC
   src/features/scripting/ship_api.c
   src/features/scripting/field_files.c
   src/features/scripting/moonfish.c
+  src/features/scripting/cigar.c
   src/formats/enemy_program.c
   src/formats/field_script.c
   src/formats/field_compile.c
@@ -92,6 +93,11 @@ target_compile_definitions(scripting_tests PRIVATE
   SKIES_SCRIPTING_TEST_DATA="${PROJECT_SOURCE_DIR}/tests/scripting/data"
   SKIES_SCRIPTING_EXAMPLE_MOD="${PROJECT_SOURCE_DIR}/docs/modding/example-mod"
   SKIES_SCRIPTING_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/scripting_tests_out")
+
+# The texture decoders of the Dreamcast import (docs/restorations.md), on made-up pictures.
+add_executable(texture_images_tests tests/formats/texture_images_tests.cpp src/formats/texture_images.cpp)
+target_include_directories(texture_images_tests PRIVATE src/formats)
+target_compile_features(texture_images_tests PRIVATE cxx_std_20)
 
 # The battle effect files as Lua tables (decision 0028, docs/effect-scripts.md): the
 # reader and builder of the retail bytes, the writer and compiler of the Lua, and their

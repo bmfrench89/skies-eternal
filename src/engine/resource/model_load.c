@@ -6,10 +6,18 @@
  * register its textures; model_load_start_background starts the same load as a background task
  * (model_load_background_task, up to sixteen in the table model_load_tasks), model_load_background_status reads its
  * status, model_load_take_background takes the loaded file and model_load_cancel_background cancels it.
+ *
+ * The port's addition (--cigar, docs/restorations.md): the four places that shrink a loaded
+ * file to its texture table leave skies_model_room() bytes more, and skies_model_loaded then
+ * puts the cigar of Gilder's parrot there. Without the option the room is 0.
  */
 
 #include "guest.h"
 #include "model_data.h"
+
+/* skies: --cigar (src/features/restorations/parrot_cigar.h) */
+extern unsigned int skies_model_room(void);
+extern void skies_model_loaded(void *header, unsigned int length);
 
 typedef unsigned char u8;
 
@@ -378,6 +386,7 @@ void model_load_relocate_mld(Header *header)
 
 void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) {
     s32 index;
+    u32 length;
 
     fn_80250850();
     index = 0;
@@ -387,13 +396,15 @@ void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) 
             u32 entriesSize = *(u32 *)((u8 *)resource + size) * 0x2C;
 
             size = entriesSize + size;
-            resource = arena_resize_any_list(resource, size + 4);
+            length = size + 4 + skies_model_room(); /* --cigar */
+            resource = arena_resize_any_list(resource, length);
             break;
         }
         index++;
     } while (1);
 
     model_load_relocate_mld(resource);
+    skies_model_loaded(resource, length);
     return resource;
 }
 
@@ -415,6 +426,7 @@ void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) 
 
 void *model_load_from_aram_cache(s32 resourceIndex) {
     s32 index;
+    u32 length;
     ModelLoadRegisterTexturesResource *resource;
 
     if (aram_cache_has_resource(resourceIndex) != 0) {
@@ -427,13 +439,15 @@ void *model_load_from_aram_cache(s32 resourceIndex) {
                 u32 entriesSize = *(u32 *)((u8 *)resource + size) * 0x2C;
 
                 size = entriesSize + size;
-                resource = arena_resize_any_list(resource, size + 4);
+                length = size + 4 + skies_model_room(); /* --cigar */
+                resource = arena_resize_any_list(resource, length);
                 break;
             }
             index++;
         } while (1);
 
         model_load_relocate_mld(resource);
+        skies_model_loaded(resource, length);
         return resource;
     }
     return 0;
@@ -456,6 +470,7 @@ void *model_load_from_aram_cache(s32 resourceIndex) {
 
 void *model_load_with_textures(void *value) {
     s32 index;
+    u32 length;
     ModelLoadRegisterTexturesResource *resource;
 
     resource = file_load_whole(value);
@@ -467,13 +482,15 @@ void *model_load_with_textures(void *value) {
             u32 entriesSize = *(u32 *)((u8 *)resource + size) * 0x2C;
 
             size = entriesSize + size;
-            resource = arena_resize_any_list(resource, size + 4);
+            length = size + 4 + skies_model_room(); /* --cigar */
+            resource = arena_resize_any_list(resource, length);
             break;
         }
         index++;
     } while (1);
 
     model_load_relocate_mld(resource);
+    skies_model_loaded(resource, length);
     return resource;
 }
 
@@ -535,9 +552,11 @@ void model_load_background_task(ModelLoadBackgroundTaskTask *task)
                     *(u32 *)((u8 *)resource + tableOffset) * 0x2C;
 
                 tableOffset = entriesSize + tableOffset;
+                tableOffset += 4 + skies_model_room(); /* --cigar */
                 work->resource_08 =
-                    GUEST(arena_resize_any_list(resource, tableOffset + 4));
+                    GUEST(arena_resize_any_list(resource, tableOffset));
                 model_load_relocate_mld(HOST(work->resource_08));
+                skies_model_loaded(HOST(work->resource_08), tableOffset);
                 model_loads_pending = 0;
                 if (work->completion_18 == 0) {
                     work->status_14 = 1;

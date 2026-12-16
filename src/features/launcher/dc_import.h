@@ -1,10 +1,11 @@
 /*
- * Importing the Dreamcast soundtrack from the player's own discs (docs/launcher.md,
- * "Dreamcast soundtrack"): the launcher runs dcaudio (tools/dcaudio), a separate program
- * shipped beside the game, on the discs, shows its progress, and points the Sound
- * section's Dreamcast soundtrack row at what it wrote. dcaudio is GPLv3 because it links
+ * Importing the Dreamcast soundtrack and textures from the player's own discs
+ * (docs/launcher.md, "Dreamcast soundtrack"; docs/restorations.md): the launcher runs
+ * dcaudio (tools/dcaudio), a separate program shipped beside the game, on the discs, shows
+ * its progress, and points the row the import is for at what it wrote. dcaudio is GPLv3 because it links
  * Highly Theoretical; the game only starts it and reads its output, and links none of it
- * (decision 0018).
+ * (decision 0018). The textures also take the GameCube disc
+ * (src/features/restorations/dreamcast_textures.cpp).
  */
 #pragma once
 
@@ -38,10 +39,27 @@ public:
    * <folder>. Does nothing while one runs. */
   void start(const std::vector<std::string> &discs, const std::string &folder);
   void cancel();
-  /* The phase, the count, the last song and the message (MusicImport's other fields are
+  /* The phase, the count, the last song and the message (DiscImport's other fields are
    * the host's). */
-  MusicImport state() const;
+  DiscImport state() const;
   /* The folder once, the first time it is asked after an import finished. */
+  bool take_finished(std::string *folder);
+
+private:
+  struct Run;
+  std::unique_ptr<Run> run_;
+};
+
+/* The texture import (skies::restorations::import_textures), as DreamcastImport runs the
+ * music's: in the background, into <folder>.importing, then in <folder>'s place. */
+class DreamcastTextures {
+public:
+  DreamcastTextures();
+  ~DreamcastTextures(); /* stops a running import */
+
+  void start(const std::string &gamecube_disc, const std::vector<std::string> &discs, const std::string &folder);
+  void cancel();
+  DiscImport state() const; /* done of total is how far it is, song what it is doing */
   bool take_finished(std::string *folder);
 
 private:

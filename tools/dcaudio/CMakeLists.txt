@@ -69,7 +69,7 @@ target_compile_definitions(dcaudio_chdr PRIVATE
   MINIZ_NO_ARCHIVE_APIS MINIZ_NO_DEFLATE_APIS MINIZ_NO_STDIO MINIZ_NO_TIME _CRT_SECURE_NO_WARNINGS)
 target_compile_options(dcaudio_chdr PRIVATE ${_dcaudio_quiet})
 
-add_executable(dcaudio dcaudio.c cut.c disc.c flac.c json.c render.c util.c)
+add_executable(dcaudio dcaudio.c cut.c disc.c flac.c json.c render.c textures.c util.c)
 target_link_libraries(dcaudio PRIVATE dcaudio_ht dcaudio_chdr)
 target_compile_definitions(dcaudio PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
 set_target_properties(dcaudio PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${DCAUDIO_OUTPUT_DIR}")
@@ -91,7 +91,7 @@ endif ()
 # Highly Theoretical and libchdr at the commits it was built from, and the licence.
 set(DCAUDIO_SOURCE_ARCHIVE "${DCAUDIO_OUTPUT_DIR}/dcaudio-source.tar.gz")
 set(_dcaudio_sources CMakeLists.txt README.md pack_source.cmake
-  cut.c cut.h dcaudio.c disc.c disc.h flac.c flac.h json.c json.h render.c render.h util.c util.h)
+  cut.c cut.h dcaudio.c disc.c disc.h flac.c flac.h json.c json.h render.c render.h textures.c textures.h util.c util.h)
 list(TRANSFORM _dcaudio_sources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/" OUTPUT_VARIABLE _dcaudio_source_paths)
 add_custom_command(OUTPUT "${DCAUDIO_SOURCE_ARCHIVE}"
   COMMAND "${CMAKE_COMMAND}"

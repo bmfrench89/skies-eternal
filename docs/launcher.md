@@ -35,6 +35,9 @@ flags; with every option at its first value, the game plays as the console did.
 | | Valkyria (prototype) | `--valkyria` |
 | | Relief: Off, Subtle, Carved, Deep, Polished | `--bump-map[=subtle\|strong\|strong,shiny]` |
 | | Texture pack | `--textures <dir>` |
+| | Dreamcast textures (and their import, below) | `--dreamcast-textures <dir>` |
+| | Which Dreamcast textures: Both, Originals, Full size (with Dreamcast textures) | `--dreamcast-textures-use <originals\|full-size>` |
+| | Gilder's cigar | `--cigar` |
 | | Title logo: Eternal, Legends | `--legacy-title-logo` |
 | Gameplay (red) | Save anywhere | `--save-anywhere` |
 | | Load where you saved | `--load-where-saved` |
@@ -143,6 +146,10 @@ on. A failure shows dcaudio's own message, and a cancelled or failed import leav
 old `dcmusic` as it was. dcaudio is GPLv3 (it links Highly Theoretical), so the game only
 starts it and reads what it writes.
 
+The Dreamcast textures row under Graphics has the same panel, for `dctextures`
+([restorations.md](restorations.md)). It also reads the GameCube disc chosen in Disc &
+Setup, so that has to be chosen first, and its bar counts how far the whole import is.
+
 ## With flags
 
 `--launcher` with other flags: those flags stay as given and their options show locked
@@ -188,8 +195,8 @@ change to the screen:
 Each shot is a name and its keys: `deck` (0 to 6, What's new last), `time` (seconds, which moves the ship
 and clouds), `base` (command-line flags, `+` for spaces), `settings` (a launcher.ini, or
 `none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail), `import` (the
-Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`) and
-`version` (this build's, `v1.2.0` unless given).
+Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`),
+`texture-import` (the Dreamcast textures', the same way) and `version` (this build's, `v1.2.0` unless given).
 
 ## Not yet
 

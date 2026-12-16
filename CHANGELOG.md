@@ -2,6 +2,12 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 1.4.0 (2026-12-15)
+
+- **Gilder has his cigar back.** On the Dreamcast, Gilder smoked when you first met him. The GameCube version cut the cigar, its smoke and the moment he draws on it, but left it all on the disc. His parrot had one too, and gets a new one in its beak. Turn on Gilder's cigar under Graphics to see the scene as it was. You don't need a Dreamcast disc.
+- **The Dreamcast's original textures.** If you own the Dreamcast game, Graphics > Dreamcast textures reads your discs and brings back the pictures the GameCube version painted over: Vigoro's bare chest, Belleza's dancer's costume, the wine and spirits, and the faces of those who had been drinking them. They show over a texture pack too.
+- **Sharper battle effects.** The same import brings nearly 4,000 textures that the GameCube version shrank, most of them spells and other battle effects, in their full Dreamcast size. A texture pack's own pictures come first where it has them.
+
 ## 1.3.0 (2026-12-15)
 
 - **Windows now needs a processor from about 2013 or later.** The Windows version now does its sums exactly as the Mac and Steam Deck versions do, where before tiny rounding differences could add up over a long session. It takes a processor with AVX2 and FMA: Intel Core from the 4th generation on, or any AMD Ryzen. Some Pentium and Celeron PCs sold after 2013 lack them. On an older PC the game says so and closes; 1.2.0 still runs there.

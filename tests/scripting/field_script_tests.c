@@ -11,6 +11,7 @@
 
 #include "field_files.h"
 #include "field_script.h"
+#include "cigar.h"
 #include "moonfish.h"
 #include "scripting.h"
 
@@ -578,6 +579,71 @@ static void test_moonfish(void) {
     fs_messages_free(&texts);
 }
 
+/*
+ * --cigar (cigar.c): a made-up scene with the functions and lines it looks for changes and
+ * still has every line of its own, and one that lacks any of them is left alone.
+ */
+static void test_cigar(void) {
+    const char *scene =
+        "function me222af20()\n  notify_record_actors(10010)\n  fall_into(f20cut1)\nend\n\n"
+        "function f20cut1()\n  camera_set_pose(1, 2)\n  wait(15)\n"
+        "  later(110, function() wait(1) end)\n  return\nend\n\n"
+        "function f20cut2()\n  go.camera_fov(60)\n  return\nend\n\n"
+        "function f20cut3()\n  camera_set_pose(1, 2)\n  return\nend\n\n"
+        "function f20cut3bMES()\n  wait(1)\n  return\nend\n\n"
+        "function f20cut4()\n  create_objects_tag1e(0, 30005, 31500)\n  return\nend\n\n"
+        "function f20cut5()\n  go.create_objects_tag1d(0, 30005, 31500)\n  return\nend\n\n"
+        "function f20cut7()\n  go.create_objects_tag1d(0, 30000, 31002, 31600)\n  return\nend\n\n"
+        "function f20cut8()\n  post_type6_tag1a(30005, 31500)\n  create_objects_tag1e(0, 31001, 31002)\n"
+        "  return\nend\n\n"
+        "function f20cut8CAM()\n  if var.v34 == 1 then\n    wait(1)\n    jump(f20cut8CAM)\n  end\n  return\nend\n\n"
+        "function f20cut9()\n  create_objects_tag1e(0, 31001, 31002)\n  say(text.MF0200017, unset)\n"
+        "  say(text.MF0200018, unset)\n  return\nend\n\n"
+        "function f20cut10_0()\n  camera_set_pose(1, 2)\n  return\nend\n\n"
+        "function f20cut10_1()\n  go.post_object_tag04(31001, -7)\n  return\nend\n\n"
+        "function f20cutend()\n  camera_end()\n  create_event_object(35005)\n  return\nend\n";
+    FsBuffer out = {0};
+    char error[400] = "";
+    int ok = skies_cigar_patch(scene, strlen(scene), &out, error, sizeof(error));
+    fs_buffer_add(&out, "", 1);
+    CHECK(ok, "cigar: no change made: %s", error);
+    CHECK(strstr(out.data, "  create_objects_tag1d(0, 35005)\n  create_objects_tag1e(0, 31001, 31002)\n"
+                           "  post_type6_tag19(30005, 1075, 35005, ") != NULL,
+          "cigar: not shown and attached around the close-up's line:\n%s", out.data);
+    CHECK(strstr(out.data, "say(text.MF0200017, unset)") == NULL && strstr(out.data, "say(text.MF0200017, 1)") != NULL,
+          "cigar: the first line should wait by itself");
+    CHECK(strstr(out.data, "  end\n  queue_type9_tag2({10100})\n  return\n") != NULL,
+          "cigar: the smoke is not put out before f20cut8CAM's return");
+    /* Every line of the scene but the one replaced is still there, in order. */
+    const char *at = out.data;
+    int kept = 1;
+    for (const char *line = scene; *line != 0 && kept;) {
+        const char *end = strchr(line, '\n') + 1;
+        char text[200];
+        snprintf(text, sizeof(text), "%.*s", (int)(end - line), line);
+        if (strstr(text, "MF0200017") == NULL) {
+            const char *there = strstr(at, text);
+            kept = there != NULL;
+            at = kept ? there + strlen(text) : at;
+        }
+        line = end;
+    }
+    CHECK(kept, "cigar: a line of the scene is gone");
+    fs_buffer_free(&out);
+
+    /* One line gone, or there twice: nothing is changed. */
+    char other[4000];
+    snprintf(other, sizeof(other), "%s", scene);
+    memcpy(strstr(other, "camera_end()"), "camera_End()", strlen("camera_end()"));
+    FsBuffer none = {0};
+    CHECK(!skies_cigar_patch(other, strlen(other), &none, error, sizeof(error)) && strstr(error, "camera_end") != NULL,
+          "cigar: changed a scene without one of its lines: %s", error);
+    snprintf(other, sizeof(other), "%s\nfunction f20cut2()\n  go.camera_fov(60)\nend\n", scene);
+    CHECK(!skies_cigar_patch(other, strlen(other), &none, error, sizeof(error)) && strstr(error, "2 times") != NULL,
+          "cigar: changed a scene with one of its lines twice: %s", error);
+    fs_buffer_free(&none);
+}
+
 static void test_speakers(void) {
     char name[64];
     const char *with = "\\h(\x81\x73Old\x7FMan\x81\x74)Hi.";
@@ -601,6 +667,7 @@ int main(int argc, char **argv) {
     test_odd_shapes();
     test_errors();
     test_moonfish();
+    test_cigar();
     skies_script_close(state);
     if (failures != 0) {
         printf("%d field script test%s failed\n", failures, failures == 1 ? "" : "s");

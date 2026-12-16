@@ -22,6 +22,7 @@ add_library(skies_runtime OBJECT
   src/devtools/skynav.c
   src/host/audio.c
   src/host/audio_output.c
+  src/host/child_process.cpp
   src/host/dsp.c
   src/devtools/capture.cpp
   src/features/graphics/cel_shade.cpp
@@ -122,7 +123,10 @@ add_library(skies_runtime OBJECT
   src/formats/sprite_files.c
   src/formats/battle_data.c
   src/formats/texture_data.c
+  src/formats/texture_images.cpp
   src/features/graphics/texture_pack.cpp
+  src/features/restorations/dreamcast_textures.cpp
+  src/features/restorations/parrot_cigar.c
   src/devtools/trace.c
   src/devtools/events.c
   src/devtools/pilot.c

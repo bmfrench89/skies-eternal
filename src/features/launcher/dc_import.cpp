@@ -6,33 +6,23 @@
  * "renders N" once, "done K/N LABEL: ..." as each song or stem is written, "error MESSAGE"
  * if it fails, and "finished ..." at the end. A thread here reads them; the launcher's
  * frame asks for the state.
- *
- * The program is started with posix_spawn on macOS, Linux and Android (SDL's process API
- * has no Android backend) and CreateProcessW on Windows, its output and errors on one pipe.
  */
 
 #include "dc_import.h"
+#include "../../host/child_process.h"
+#include "../restorations/dreamcast_textures.h"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
-#include <cerrno>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <thread>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <csignal>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
-extern char **environ;
-#endif
 #ifdef __ANDROID__
 #include <dlfcn.h>
 #endif
@@ -65,176 +55,6 @@ bool is_file(const fs::path &path) {
   std::error_code error;
   return fs::is_regular_file(path, error);
 }
-
-/* ---- Running dcaudio ------------------------------------------------------------------ */
-
-/* A child process whose standard output and errors come back on one pipe. */
-class Child {
-public:
-  bool start(const std::string &program, const std::vector<std::string> &args, std::string *error);
-  /* The next chunk of output; false at its end. */
-  bool read(std::string *chunk);
-  int wait(); /* the exit status, or -1 when it was killed or failed */
-  void kill();
-
-private:
-#ifdef _WIN32
-  HANDLE process_ = nullptr;
-  HANDLE output_ = nullptr;
-#else
-  pid_t pid_ = -1;
-  int output_ = -1;
-#endif
-};
-
-#ifdef _WIN32
-std::wstring widen(const std::string &text) {
-  int n = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
-  std::wstring wide(n > 0 ? n - 1 : 0, L'\0');
-  if (n > 1) {
-    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), n);
-  }
-  return wide;
-}
-
-/* One argument quoted the way CommandLineToArgvW reads it back. */
-std::wstring quoted(const std::wstring &arg) {
-  std::wstring out = L"\"";
-  size_t slashes = 0;
-  for (wchar_t c : arg) {
-    if (c == L'\\') {
-      slashes++;
-      continue;
-    }
-    out.append(c == L'"' ? slashes * 2 + 1 : slashes, L'\\');
-    slashes = 0;
-    out += c;
-  }
-  out.append(slashes * 2, L'\\');
-  return out + L"\"";
-}
-
-bool Child::start(const std::string &program, const std::vector<std::string> &args, std::string *error) {
-  SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-  HANDLE read_end = nullptr, write_end = nullptr;
-  if (!CreatePipe(&read_end, &write_end, &inherit, 0)) {
-    *error = "could not make a pipe";
-    return false;
-  }
-  SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
-  std::wstring line = quoted(widen(program));
-  for (const std::string &arg : args) {
-    line += L" " + quoted(widen(arg));
-  }
-  STARTUPINFOW startup{};
-  startup.cb = sizeof startup;
-  startup.dwFlags = STARTF_USESTDHANDLES;
-  startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-  startup.hStdOutput = write_end;
-  startup.hStdError = write_end;
-  PROCESS_INFORMATION info{};
-  BOOL made = CreateProcessW(widen(program).c_str(), line.data(), nullptr, nullptr, TRUE,
-                             CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &startup, &info);
-  CloseHandle(write_end);
-  if (!made) {
-    CloseHandle(read_end);
-    *error = "could not start " + program;
-    return false;
-  }
-  CloseHandle(info.hThread);
-  process_ = info.hProcess;
-  output_ = read_end;
-  return true;
-}
-
-bool Child::read(std::string *chunk) {
-  char buffer[4096];
-  DWORD got = 0;
-  if (!ReadFile(output_, buffer, sizeof buffer, &got, nullptr) || got == 0) {
-    return false;
-  }
-  chunk->assign(buffer, got);
-  return true;
-}
-
-int Child::wait() {
-  DWORD code = (DWORD)-1;
-  WaitForSingleObject(process_, INFINITE);
-  GetExitCodeProcess(process_, &code);
-  CloseHandle(process_);
-  CloseHandle(output_);
-  process_ = output_ = nullptr;
-  return (int)code;
-}
-
-void Child::kill() {
-  if (process_ != nullptr) {
-    TerminateProcess(process_, 1);
-  }
-}
-#else
-bool Child::start(const std::string &program, const std::vector<std::string> &args, std::string *error) {
-  int pipe_ends[2];
-  if (pipe(pipe_ends) != 0) {
-    *error = "could not make a pipe";
-    return false;
-  }
-  posix_spawn_file_actions_t actions;
-  posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_adddup2(&actions, pipe_ends[1], STDOUT_FILENO);
-  posix_spawn_file_actions_adddup2(&actions, pipe_ends[1], STDERR_FILENO);
-  posix_spawn_file_actions_addclose(&actions, pipe_ends[0]);
-  posix_spawn_file_actions_addclose(&actions, pipe_ends[1]);
-  std::vector<char *> argv;
-  argv.push_back(const_cast<char *>(program.c_str()));
-  for (const std::string &arg : args) {
-    argv.push_back(const_cast<char *>(arg.c_str()));
-  }
-  argv.push_back(nullptr);
-  int status = posix_spawn(&pid_, program.c_str(), &actions, nullptr, argv.data(), environ);
-  posix_spawn_file_actions_destroy(&actions);
-  close(pipe_ends[1]);
-  if (status != 0) {
-    close(pipe_ends[0]);
-    pid_ = -1;
-    *error = "could not start " + program + ": " + std::strerror(status);
-    return false;
-  }
-  output_ = pipe_ends[0];
-  return true;
-}
-
-bool Child::read(std::string *chunk) {
-  char buffer[4096];
-  for (;;) {
-    ssize_t got = ::read(output_, buffer, sizeof buffer);
-    if (got > 0) {
-      chunk->assign(buffer, (size_t)got);
-      return true;
-    }
-    if (got < 0 && errno == EINTR) {
-      continue;
-    }
-    return false;
-  }
-}
-
-int Child::wait() {
-  int status = 0;
-  while (waitpid(pid_, &status, 0) < 0 && errno == EINTR) {
-  }
-  close(output_);
-  output_ = -1;
-  pid_ = -1;
-  return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-}
-
-void Child::kill() {
-  if (pid_ > 0) {
-    ::kill(pid_, SIGTERM);
-  }
-}
-#endif
 
 } // namespace
 
@@ -337,11 +157,30 @@ std::vector<std::string> with_other_disc(const std::vector<std::string> &picked)
   return discs;
 }
 
-/* ---- The import ------------------------------------------------------------------------ */
+/* Moves a finished import into place: the old folder aside, the new one in, the old one
+ * gone. False with the reason when it can't. */
+static bool put_in_place(const fs::path &staging, const fs::path &out, std::string *why) {
+  std::error_code error;
+  fs::path old = out;
+  old += ".old";
+  fs::remove_all(old, error);
+  if (fs::exists(out, error)) {
+    fs::rename(out, old, error);
+  }
+  fs::rename(staging, out, error);
+  if (error) {
+    *why = error.message();
+    return false;
+  }
+  fs::remove_all(old, error);
+  return true;
+}
+
+/* ---- The music ------------------------------------------------------------------------- */
 
 struct DreamcastImport::Run {
   mutable std::mutex lock;
-  MusicImport state;
+  DiscImport state;
   std::string folder;
   bool finished_unread = false;
   bool cancelled = false;
@@ -406,13 +245,13 @@ struct DreamcastImport::Run {
     }
     if (cancelled) {
       fs::remove_all(staging, fs_error);
-      state.phase = MusicImport::Phase::Idle;
+      state.phase = DiscImport::Phase::Idle;
       state.message = "Import cancelled.";
       return;
     }
     if (!started_ok || status != 0) {
       fs::remove_all(staging, fs_error);
-      state.phase = MusicImport::Phase::Failed;
+      state.phase = DiscImport::Phase::Failed;
       state.message = !error.empty()        ? error
                       : !last_error.empty() ? last_error
                       : !last_line.empty()  ? "The importer stopped (" + last_line + ")."
@@ -421,21 +260,13 @@ struct DreamcastImport::Run {
       skies_log(SKIES_LOG_WARNING, MODULE, "the Dreamcast music import failed: %s", state.message.c_str());
       return;
     }
-    /* In place of the old folder: the old one aside, the new one in, the old one gone. */
-    fs::path old = out;
-    old += ".old";
-    fs::remove_all(old, fs_error);
-    if (fs::exists(out, fs_error)) {
-      fs::rename(out, old, fs_error);
-    }
-    fs::rename(staging, out, fs_error);
-    if (fs_error) {
-      state.phase = MusicImport::Phase::Failed;
-      state.message = "The music was made, but couldn't be moved into " + from_path(out) + ": " + fs_error.message();
+    std::string moved;
+    if (!put_in_place(staging, out, &moved)) {
+      state.phase = DiscImport::Phase::Failed;
+      state.message = "The music was made, but couldn't be moved into " + from_path(out) + ": " + moved;
       return;
     }
-    fs::remove_all(old, fs_error);
-    state.phase = MusicImport::Phase::Done;
+    state.phase = DiscImport::Phase::Done;
     state.message = "The Dreamcast soundtrack is aboard: " + std::to_string(songs > 0 ? songs : state.total) +
                     " songs from your discs.";
     finished_unread = true;
@@ -455,7 +286,7 @@ DreamcastImport::~DreamcastImport() {
 void DreamcastImport::start(const std::vector<std::string> &discs, const std::string &folder) {
   {
     std::lock_guard<std::mutex> guard(run_->lock);
-    if (run_->state.phase == MusicImport::Phase::Running) {
+    if (run_->state.phase == DiscImport::Phase::Running) {
       return;
     }
   }
@@ -464,17 +295,17 @@ void DreamcastImport::start(const std::vector<std::string> &discs, const std::st
   }
   const std::string program = dcaudio_path();
   std::lock_guard<std::mutex> guard(run_->lock);
-  run_->state = MusicImport{};
+  run_->state = DiscImport{};
   run_->cancelled = false;
   run_->finished_unread = false;
   run_->songs = 0;
   if (program.empty()) {
-    run_->state.phase = MusicImport::Phase::Failed;
+    run_->state.phase = DiscImport::Phase::Failed;
     run_->state.message = "The importer (dcaudio) isn't beside the game.";
     return;
   }
   if (discs.empty()) {
-    run_->state.phase = MusicImport::Phase::Failed;
+    run_->state.phase = DiscImport::Phase::Failed;
     run_->state.message = "No Dreamcast discs to import from.";
     return;
   }
@@ -492,7 +323,7 @@ void DreamcastImport::start(const std::vector<std::string> &discs, const std::st
   args.push_back("--out");
   args.push_back(from_path(staging));
   run_->folder = folder;
-  run_->state.phase = MusicImport::Phase::Running;
+  run_->state.phase = DiscImport::Phase::Running;
   run_->started = (double)SDL_GetTicksNS() / 1e9;
   skies_log(SKIES_LOG_INFO, MODULE, "importing the Dreamcast music from %zu disc(s) with %s", discs.size(),
             program.c_str());
@@ -502,16 +333,16 @@ void DreamcastImport::start(const std::vector<std::string> &discs, const std::st
 
 void DreamcastImport::cancel() {
   std::lock_guard<std::mutex> guard(run_->lock);
-  if (run_->state.phase == MusicImport::Phase::Running) {
+  if (run_->state.phase == DiscImport::Phase::Running) {
     run_->cancelled = true;
     run_->child.kill();
   }
 }
 
-MusicImport DreamcastImport::state() const {
+DiscImport DreamcastImport::state() const {
   std::lock_guard<std::mutex> guard(run_->lock);
-  MusicImport state = run_->state;
-  if (state.phase == MusicImport::Phase::Running) {
+  DiscImport state = run_->state;
+  if (state.phase == DiscImport::Phase::Running) {
     state.seconds = (double)SDL_GetTicksNS() / 1e9 - run_->started;
   }
   return state;
@@ -527,4 +358,195 @@ bool DreamcastImport::take_finished(std::string *folder) {
   return true;
 }
 
+/* ---- The textures ---------------------------------------------------------------------- */
+
+/* Runs dcaudio, handing `line` what it prints a line at a time. Its exit status, or -1 with
+ * the reason. `child` is started and reaped under `lock`, so another thread that holds it may
+ * kill the child while `*cancelled` says not to start one. */
+static int run_dcaudio(const std::vector<std::string> &args, const std::function<void(const std::string &)> &line,
+                       std::string *error, Child *child, std::mutex *lock, const std::atomic<bool> *cancelled) {
+  const std::string program = dcaudio_path();
+  if (program.empty()) {
+    *error = "The importer (dcaudio) isn't beside the game.";
+    return -1;
+  }
+  {
+    std::lock_guard<std::mutex> guard(*lock);
+    if (*cancelled || !child->start(program, args, error)) {
+      return -1;
+    }
+  }
+  std::string chunk, pending;
+  while (child->read(&chunk)) {
+    pending += chunk;
+    size_t newline;
+    while ((newline = pending.find('\n')) != std::string::npos) {
+      std::string text = pending.substr(0, newline);
+      if (!text.empty() && text.back() == '\r') {
+        text.pop_back();
+      }
+      pending.erase(0, newline + 1);
+      line(text);
+    }
+  }
+  std::lock_guard<std::mutex> guard(*lock);
+  return child->wait();
+}
+
+struct DreamcastTextures::Run {
+  mutable std::mutex lock;
+  DiscImport state;
+  std::string folder;
+  bool finished_unread = false;
+  std::atomic<bool> cancelled{false};
+  double started = 0.0;
+  Child child;
+  std::mutex child_lock;
+  std::thread thread;
+
+  void work(restorations::TextureImport import, fs::path out, fs::path staging) {
+    import.cancelled = &cancelled;
+    import.dcaudio = [this](const auto &args, const auto &line, std::string *error) {
+      return run_dcaudio(args, line, error, &child, &child_lock, &cancelled);
+    };
+    import.progress = [this](float part, const char *doing) {
+      std::lock_guard<std::mutex> guard(lock);
+      state.total = 1000;
+      state.done = std::max(state.done, (int)(part * 1000.0f));
+      state.song = doing;
+    };
+    const restorations::TextureImportResult result = restorations::import_textures(import);
+    std::error_code error;
+    std::lock_guard<std::mutex> guard(lock);
+    if (cancelled || !result.error.empty()) {
+      fs::remove_all(staging, error);
+      state.phase = cancelled ? DiscImport::Phase::Idle : DiscImport::Phase::Failed;
+      state.message = cancelled ? "Import cancelled." : result.error;
+      if (!cancelled) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "the Dreamcast texture import failed: %s", result.error.c_str());
+      }
+      return;
+    }
+    std::string moved;
+    if (!put_in_place(staging, out, &moved)) {
+      state.phase = DiscImport::Phase::Failed;
+      state.message = "The textures were made, but couldn't be moved into " + from_path(out) + ": " + moved;
+      return;
+    }
+    state.phase = DiscImport::Phase::Done;
+    state.message = "The Dreamcast's textures are aboard: " + std::to_string(result.originals) +
+                    " originals and " + std::to_string(result.full_size) + " in full size, from your discs.";
+    finished_unread = true;
+    skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size",
+              from_path(out).c_str(), result.originals, result.full_size);
+  }
+};
+
+DreamcastTextures::DreamcastTextures() : run_(std::make_unique<Run>()) {}
+
+DreamcastTextures::~DreamcastTextures() {
+  cancel();
+  if (run_->thread.joinable()) {
+    run_->thread.join();
+  }
+}
+
+void DreamcastTextures::start(const std::string &gamecube_disc, const std::vector<std::string> &discs,
+                              const std::string &folder) {
+  if (state().phase == DiscImport::Phase::Running) {
+    return;
+  }
+  if (run_->thread.joinable()) {
+    run_->thread.join();
+  }
+  std::lock_guard<std::mutex> guard(run_->lock);
+  run_->state = DiscImport{};
+  run_->cancelled = false;
+  run_->finished_unread = false;
+  if (gamecube_disc.empty() || discs.empty()) {
+    run_->state.phase = DiscImport::Phase::Failed;
+    run_->state.message = discs.empty() ? "No Dreamcast discs to import from."
+                                        : "Choose your GameCube disc first (Disc & Setup): the textures are "
+                                          "matched to its own.";
+    return;
+  }
+  const fs::path out = to_path(folder);
+  fs::path staging = out;
+  staging += ".importing";
+  std::error_code error;
+  fs::remove_all(staging, error);
+  restorations::TextureImport import;
+  import.gamecube = gamecube_disc;
+  import.dreamcast = discs;
+  import.folder = from_path(staging);
+  run_->folder = folder;
+  run_->state.phase = DiscImport::Phase::Running;
+  run_->started = (double)SDL_GetTicksNS() / 1e9;
+  Run *run = run_.get();
+  run_->thread = std::thread([run, import, out, staging] { run->work(import, out, staging); });
+}
+
+void DreamcastTextures::cancel() {
+  run_->cancelled = true;
+  std::lock_guard<std::mutex> guard(run_->child_lock);
+  run_->child.kill();
+}
+
+DiscImport DreamcastTextures::state() const {
+  std::lock_guard<std::mutex> guard(run_->lock);
+  DiscImport state = run_->state;
+  if (state.phase == DiscImport::Phase::Running) {
+    state.seconds = (double)SDL_GetTicksNS() / 1e9 - run_->started;
+  }
+  return state;
+}
+
+bool DreamcastTextures::take_finished(std::string *folder) {
+  std::lock_guard<std::mutex> guard(run_->lock);
+  if (!run_->finished_unread) {
+    return false;
+  }
+  run_->finished_unread = false;
+  *folder = run_->folder;
+  return true;
+}
+
 } // namespace skies::launcher
+
+/*
+ * skies_import_dreamcast_textures (port; --import-dreamcast-textures, main.c).
+ * In: the folder to make, and the command line, whose --disc is the GameCube disc and each
+ *   --dreamcast-disc a Dreamcast one.
+ * Out: 1 when the textures were made.
+ * Side effects: writes the folder, over what it held.
+ */
+extern "C" int skies_import_dreamcast_textures(const char *folder, int argc, char **argv) {
+  using namespace skies;
+  restorations::TextureImport import;
+  import.folder = folder;
+  for (int i = 1; i + 1 < argc; i++) {
+    if (std::strcmp(argv[i], "--disc") == 0) {
+      import.gamecube = argv[i + 1];
+    } else if (std::strcmp(argv[i], "--dreamcast-disc") == 0) {
+      import.dreamcast.push_back(argv[i + 1]);
+    }
+  }
+  if (import.gamecube.empty() || import.dreamcast.empty()) {
+    skies_log(SKIES_LOG_ERROR, MODULE, "--import-dreamcast-textures needs --disc and a --dreamcast-disc");
+    return 0;
+  }
+  Child child;
+  std::mutex lock;
+  const std::atomic<bool> never{false};
+  import.dcaudio = [&](const auto &args, const auto &line, std::string *error) {
+    return launcher::run_dcaudio(args, line, error, &child, &lock, &never);
+  };
+  const restorations::TextureImportResult result = restorations::import_textures(import);
+  if (!result.error.empty()) {
+    skies_log(SKIES_LOG_ERROR, MODULE, "the Dreamcast texture import failed: %s", result.error.c_str());
+    return 0;
+  }
+  skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size", folder,
+            result.originals, result.full_size);
+  return 1;
+}

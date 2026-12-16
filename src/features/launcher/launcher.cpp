@@ -40,6 +40,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -315,8 +316,10 @@ std::vector<std::pair<std::string, bool>> dreamcast_folders(const std::string &g
   return folders;
 }
 
-/* The id a disc dialog's answer comes back under: the Dreamcast discs to import. */
+/* The ids a disc dialog's answer comes back under: the Dreamcast discs to import, and what
+ * from. */
 const char *const kDreamcastDiscs = "#dreamcast-discs";
+const char *const kDreamcastTextureDiscs = "#dreamcast-texture-discs";
 
 /* The font row's line when no font is chosen (or it is switched off). */
 const char *const kBuiltInFont = "Using the built-in font, a free look-alike from Dolphin. Nothing to do here.";
@@ -332,6 +335,7 @@ public:
   std::mutex lock;
   std::vector<Pick> picks;
   DreamcastImport dc_import;
+  DreamcastTextures dc_textures;
   std::string gamecube_disc;               /* the disc chosen, whose folder may hold the Dreamcast's */
   std::vector<std::string> dreamcast_discs; /* found, as of dreamcast_scanned */
   Uint64 dreamcast_scanned = 0;
@@ -342,7 +346,7 @@ public:
 #ifdef __ANDROID__
   std::string folder_pending;  /* the folder option the system's folder picker is open for */
   std::string access_for;      /* the option waiting on All files access, picked once it is on */
-  bool access_for_music = false; /* the Dreamcast discs' picker waits on it */
+  std::optional<Import> access_for_import; /* the Dreamcast discs' picker waits on it, for this */
 #endif
   std::string found_font, found_font_where;
   bool dvd_open = false;
@@ -554,16 +558,16 @@ public:
 
   unsigned shaders_queued() override { return aurora_get_stats()->queuedPipelines; }
 
-  /* The Dreamcast music import (dc_import.cpp). */
-  MusicImport music_import() override {
-    MusicImport state = dc_import.state();
+  /* The Dreamcast imports (dc_import.cpp). */
+  DiscImport import_state(Import what) override {
+    DiscImport state = what == Import::Textures ? dc_textures.state() : dc_import.state();
     state.available = !dcaudio_path_found.empty();
 #ifdef __ANDROID__
     /* dcaudio reads the discs by path (and a .gdi's tracks beside it), so picking them needs
      * All files access, which the button asks for first. */
     state.hint = "Choose your Skies of Arcadia Dreamcast discs (.chd files, or a .gdi with its tracks beside "
                  "it), or copy them into " + pref_folder() + " and they show up here.";
-    if (access_for_music) {
+    if (access_for_import == what) {
       state.hint = "Turn on All files access for Skies Eternal, then come back: the picker opens.";
     }
 #endif
@@ -578,33 +582,45 @@ public:
     return state;
   }
 
-  void import_music(bool choose) override {
+  /* Starts one on these discs. */
+  void import_from(Import what, const std::vector<std::string> &discs) {
+    if (what == Import::Textures) {
+      dc_textures.start(gamecube_disc, discs, pref_folder() + "dctextures");
+    } else {
+      dc_import.start(discs, pref_folder() + "dcmusic");
+    }
+  }
+
+  void start_import(Import what, bool choose) override {
     if (!choose) {
-      dc_import.start(dreamcast_discs, dreamcast_music_folder());
+      import_from(what, dreamcast_discs);
       return;
     }
 #ifdef __ANDROID__
     if (!all_files_access()) {
-      access_for_music = true;
+      access_for_import = what;
       call_activity<Nothing>("askAllFilesAccess", "()V", nullptr);
       return;
     }
-    access_for_music = false;
+    access_for_import.reset();
 #endif
     static const SDL_DialogFileFilter filters[] = {{"Dreamcast disc images (.chd, .gdi)", "chd;gdi"},
                                                    {"All files", "*"}};
-    SDL_ShowOpenFileDialog(picked, new Request{this, kDreamcastDiscs}, aurora_get_window(), filters, 2, nullptr,
-                           true);
+    SDL_ShowOpenFileDialog(picked, new Request{this, what == Import::Textures ? kDreamcastTextureDiscs : kDreamcastDiscs},
+                           aurora_get_window(), filters, 2, nullptr, true);
   }
 
-  void cancel_import() override { dc_import.cancel(); }
-
-  /* Where an import puts the music: the port's own folder, under the name an Android
-   * player would copy it to (launcher.cpp's own_folders). */
-  static std::string dreamcast_music_folder() { return pref_folder() + "dcmusic"; }
+  void cancel_import(Import what) override {
+    if (what == Import::Textures) {
+      dc_textures.cancel();
+    } else {
+      dc_import.cancel();
+    }
+  }
 
   /* Moves the dialogs' answers into the settings, starts an import the player picked discs
-   * for, and points the Dreamcast soundtrack at a finished one. */
+   * for, and points a finished one's option at its folder. The imports' folders are in the
+   * port's own, under the names an Android player would copy them to (own_folders). */
   void take_picks(Settings &settings) {
     std::vector<Pick> taken;
     {
@@ -615,10 +631,10 @@ public:
     android_picks(settings, taken);
 #endif
     for (const Pick &pick : taken) {
-      if (pick.id == kDreamcastDiscs) {
+      if (pick.id == kDreamcastDiscs || pick.id == kDreamcastTextureDiscs) {
         std::vector<std::string> discs = {pick.path};
         discs.insert(discs.end(), pick.more.begin(), pick.more.end());
-        dc_import.start(with_other_disc(discs), dreamcast_music_folder());
+        import_from(pick.id == kDreamcastTextureDiscs ? Import::Textures : Import::Music, with_other_disc(discs));
         continue;
       }
       settings.set(pick.id, pick.path);
@@ -628,6 +644,10 @@ public:
     if (dc_import.take_finished(&folder)) {
       settings.set("dreamcast_music", folder);
       settings.set("dreamcast_music.use", "on");
+    }
+    if (dc_textures.take_finished(&folder)) {
+      settings.set("dreamcast_textures", folder);
+      settings.set("dreamcast_textures.use", "on");
     }
     const Option *disc = find("disc");
     gamecube_disc = disc != nullptr ? settings.get(*disc) : std::string();
@@ -661,12 +681,12 @@ public:
         folder_pending.clear();
       }
     }
-    if ((!access_for.empty() || access_for_music) && all_files_access()) {
+    if ((!access_for.empty() || access_for_import) && all_files_access()) {
       std::string id = access_for;
       access_for.clear();
       notes.erase(id);
-      if (access_for_music) {
-        import_music(true);
+      if (access_for_import) {
+        start_import(*access_for_import, true);
       } else if (const Option *option = find(id.c_str())) {
         pick(*option);
       }
@@ -1165,7 +1185,8 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   /* Folders copied into the port's own folder under these names (on Android, the way to
    * give them without All files access and the folder picker). */
   static const std::pair<const char *, const char *> own_folders[] = {
-      {"textures", "textures"}, {"lip_sync", "lipsync"}, {"dreamcast_music", "dcmusic"}};
+      {"textures", "textures"}, {"lip_sync", "lipsync"}, {"dreamcast_music", "dcmusic"},
+      {"dreamcast_textures", "dctextures"}};
   for (const auto &[id, name] : own_folders) {
     const Option *option = find(id);
     if (option == nullptr || locked(*option, state.base) || !state.settings.get(*option).empty()) {

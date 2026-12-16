@@ -31,6 +31,7 @@
 #include "field_api_generated.h"
 #include "field_files.h"
 #include "../language/language.h"
+#include "cigar.h"
 #include "moonfish.h"
 #include "scripting.h"
 
@@ -448,21 +449,56 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
 }
 
 /* --------------------------------------------------------------------------- */
-/* Built-in changes (--quick-moonfish) */
+/* Built-in changes (--quick-moonfish, --cigar) */
+
+static int cigar;
+
+void skies_cigar_enable(void) { cigar = 1; }
+int skies_cigar(void) { return cigar; }
+
+static int patch_moonfish(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+    return skies_moonfish_patch(lua->lua.data, lua->lua.length, &lua->messages, out, error, size);
+}
+
+static int patch_cigar(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+    return skies_cigar_patch(lua->lua.data, lua->lua.length, out, error, size);
+}
+
+/* Each option that changes a scene as it loads: at most one a script. */
+typedef struct BuiltInChange {
+    const char *script;
+    int (*enabled)(void);
+    int (*patch)(FsDecompiled *lua, FsBuffer *out, char *error, size_t size);
+    const char *option;
+    const char *done;
+} BuiltInChange;
+
+static const BuiltInChange changes[] = {
+    {SKIES_MOONFISH_SCRIPT, skies_quick_moonfish, patch_moonfish, "--quick-moonfish", "feeds several Moonfish a round"},
+    {SKIES_CIGAR_SCRIPT, skies_cigar, patch_cigar, "--cigar", "has Gilder's cigar back"},
+};
 
 /*
- * --quick-moonfish (docs/quick-move.md, moonfish.c): Doc's feeding scene, whatever bytes
- * are about to load (the disc's, or --scripts' own), decompiled, changed and compiled
- * again. NULL, and the bytes load as they are, when the option is off, the script is
- * another one, or the change cannot be made (logged once a scene).
+ * A built-in change to a scene (docs/quick-move.md, moonfish.c; docs/restorations.md,
+ * cigar.c): whatever bytes are about to load (the disc's, or --scripts' own), decompiled,
+ * changed and compiled again. NULL, and the bytes load as they are, when no option that is
+ * on changes this script, or the change cannot be made (logged once a scene).
  */
 void *skies_field_script_patched(const char *path, const void *data, unsigned int *length) {
     static FsBuffer out;
     static FsTable table;
     static int table_built;
     char name[64], error[700];
-    if (path == NULL || data == NULL || !skies_quick_moonfish() || !script_name(path, name, sizeof(name)) ||
-        strcmp(name, SKIES_MOONFISH_SCRIPT) != 0) {
+    const BuiltInChange *change = NULL;
+    if (path == NULL || data == NULL || !script_name(path, name, sizeof(name))) {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof(changes) / sizeof(changes[0]) && change == NULL; i++) {
+        if (strcmp(name, changes[i].script) == 0 && changes[i].enabled()) {
+            change = &changes[i];
+        }
+    }
+    if (change == NULL) {
         return NULL;
     }
     if (!table_built) {
@@ -478,7 +514,7 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
     if (!fs_decode(&script, &table, data, *length)) {
         snprintf(error, sizeof(error), "it does not decode: %s", script.problem);
     } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error)) &&
-               skies_moonfish_patch(lua.lua.data, lua.lua.length, &lua.messages, &patched, error, sizeof(error)) &&
+               change->patch(&lua, &patched, error, sizeof(error)) &&
                fs_compile(&table, &strings, &lua.messages, patched.data, patched.length, name, &out, error,
                           sizeof(error))) {
         FsScript check;
@@ -493,12 +529,11 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
     fs_strings_free(&strings);
     fs_free(&script);
     if (!ok) {
-        skies_log(SKIES_LOG_WARNING, MODULE, "--quick-moonfish: %s plays as it is: %s", path, error);
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s plays as it is: %s", change->option, path, error);
         fs_buffer_free(&out);
         return NULL;
     }
-    skies_log(SKIES_LOG_INFO, MODULE, "--quick-moonfish: %s feeds several Moonfish a round (%zu bytes)", path,
-              out.length);
+    skies_log(SKIES_LOG_INFO, MODULE, "%s: %s %s (%zu bytes)", change->option, path, change->done, out.length);
     *length = (unsigned int)out.length;
     return out.data; /* ours until the next call */
 }

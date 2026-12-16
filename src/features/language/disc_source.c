@@ -101,7 +101,19 @@ static int64_t stream_length(void *io) { return (int64_t)SDL_GetIOSize(io); }
 
 static void stream_close(void *io) { SDL_CloseIO(io); }
 
-/* Opens the image at `path` with nod and checks its game id; logs why not unless `quiet`. */
+/* Whether a disc with this game id is one of the game's: the US one, or one above. */
+static int is_game(const char *game_id) {
+    int i;
+    for (i = 0; i < DISC_COUNT; i++) {
+        if (memcmp(game_id, discs[i].id, 6) == 0) {
+            return 1;
+        }
+    }
+    return memcmp(game_id, SKIES_DISC_US, 6) == 0;
+}
+
+/* Opens the image at `path` with nod and checks its game id (any of the game's when `id` is
+ * NULL); logs why not unless `quiet`. */
 static struct NodHandle *open_image(const char *path, const char *id, const char *title, int quiet) {
     SDL_IOStream *io = SDL_IOFromFile(path, "rb");
     struct NodHandle *image = NULL;
@@ -127,9 +139,10 @@ static struct NodHandle *open_image(const char *path, const char *id, const char
         return NULL;
     }
     memset(&header, 0, sizeof(header));
-    if (nod_disc_header(image, &header) != NOD_RESULT_OK || memcmp(header.game_id, id, 6) != 0) {
+    if (nod_disc_header(image, &header) != NOD_RESULT_OK ||         (id != NULL ? memcmp(header.game_id, id, 6) != 0 : !is_game(header.game_id))) {
         if (!quiet) {
-            skies_log(SKIES_LOG_WARNING, MODULE, "%s is %.6s, not %s (%s)", path, header.game_id, id, title);
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s is %.6s, not %s (%s)", path, header.game_id,
+                      id != NULL ? id : SKIES_DISC_US, title);
         }
         nod_free(image);
         return NULL;
@@ -147,8 +160,10 @@ int skies_disc_check(const char *id, const char *path) {
     return 1;
 }
 
-static int open_disc(SkiesDisc *disc) {
-    disc->disc = open_image(disc->path, disc->id, disc->title, 0);
+/* Opens `disc`'s path and its data partition, checked to be the disc `id` (NULL: any of the
+ * game's). */
+static int open_disc(SkiesDisc *disc, const char *id) {
+    disc->disc = open_image(disc->path, id, disc->title, 0);
     if (disc->disc == NULL) {
         return 0;
     }
@@ -171,9 +186,33 @@ SkiesDisc *skies_disc_get(const char *id) {
     }
     if (!disc->tried) {
         disc->tried = 1;
-        open_disc(disc);
+        open_disc(disc, disc->id);
     }
     return disc->partition != NULL ? disc : NULL;
+}
+
+SkiesDisc *skies_disc_open(const char *path) {
+    SkiesDisc *disc = calloc(1, sizeof(*disc));
+    if (disc == NULL) {
+        return NULL;
+    }
+    disc->name = "the GameCube disc";
+    disc->title = "Skies of Arcadia Legends";
+    snprintf(disc->path, sizeof(disc->path), "%s", path != NULL ? path : "");
+    if (!open_disc(disc, NULL)) {
+        free(disc);
+        return NULL;
+    }
+    return disc;
+}
+
+void skies_disc_close(SkiesDisc *disc) {
+    if (disc != NULL) {
+        nod_free(disc->partition);
+        nod_free(disc->disc);
+        SDL_DestroyMutex(disc->open_lock);
+        free(disc);
+    }
 }
 
 /* --------------------------------------------------------------------------- */

@@ -1560,8 +1560,9 @@ s16 script_slot_reserve(s32 identifier)
  * With --scripts, a script that has Lua loads from it instead (decision 0024): the disc's
  * file is still read, then skies_field_script_compiled's bytes, in the disc's format, take
  * the staging block's place, in a block of their own rounded size.
- * With --quick-moonfish, skies_field_script_patched's bytes then take their place the same
- * way for Doc's feeding scene (docs/quick-move.md). With Japanese, skies_field_script_language's
+ * With --quick-moonfish or --cigar, skies_field_script_patched's bytes then take their place
+ * the same way for Doc's feeding scene (docs/quick-move.md) or Gilder's introduction
+ * (docs/restorations.md). With Japanese, skies_field_script_language's
  * bytes (the US script with the Japanese disc's text, decision 0048) come between the two.
  *
  * Releases the previous body, then reads the package named `path` into a staging block
@@ -1633,8 +1634,9 @@ s32 field_script_load(const char *path)
             memset(cursor, 0, aligned_size);
             memcpy(cursor, compiled, length);
         }
-        /* --quick-moonfish: a built-in change to the bytes about to load (Doc's feeding
-         * scene, docs/quick-move.md), placed the same way. */
+        /* --quick-moonfish, --cigar: a built-in change to the bytes about to load (Doc's
+         * feeding scene, docs/quick-move.md; Gilder's introduction, docs/restorations.md),
+         * placed the same way. */
         compiled = skies_field_script_patched(path, cursor, &length);
         if (compiled != 0) {
             arena_free_list0(cursor);

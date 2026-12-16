@@ -566,6 +566,13 @@ int skies_quick_ladders(void);
 int skies_quick_doors(void);
 int skies_quick_diving(void);
 int skies_quick_moonfish(void);
+
+/* --cigar (src/features/scripting/cigar.c, docs/restorations.md): Gilder's introduction
+ * with the cigar Legends cut, and his parrot's (src/features/restorations/parrot_cigar.c).
+ * Off by default; enable before the game starts. */
+void skies_cigar_enable(void);
+int skies_cigar(void);
+
 /* --quick-doors: the player started script entry `number` (script_entry_select_number). */
 void skies_quick_door_entry(unsigned int number);
 /* --quick-doors: a script command that swings a door, fades or warps has started (the
@@ -895,6 +902,14 @@ void skies_frame_rate_before_picture(int step, int steps, float motion);
  * indexes a folder of Dolphin-named replacement images. Returns 0 having logged why
  * when dir is not a folder. After aurora starts. */
 int skies_texture_pack_load(const char *dir);
+/* --dreamcast-textures <dir> (docs/restorations.md): the folder the import made, loaded over
+ * and under the texture pack: its originals/ win over a pack's copies of the pictures Legends
+ * changed, its full-size/ give way to them. `use` is NULL for both, or the name of one.
+ * Returns 0 when the folder isn't one, or `use` is neither. */
+int skies_dreamcast_textures_load(const char *dir, const char *use);
+/* --import-dreamcast-textures <dir> (src/features/launcher/dc_import.cpp): makes that folder
+ * from the discs the command line names. Returns 1 when done. */
+int skies_import_dreamcast_textures(const char *dir, int argc, char **argv);
 /* 1 (the default): the pack's PNGs get mip chains as they load; --no-texture-mips sets 0
  * before skies_texture_pack_load. */
 extern int skies_texture_mips_enabled;

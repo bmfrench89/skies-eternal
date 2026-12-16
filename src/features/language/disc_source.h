@@ -21,6 +21,7 @@
 extern "C" {
 #endif
 
+#define SKIES_DISC_US "GEAE8P" /* Skies of Arcadia Legends, USA */
 #define SKIES_DISC_EU "GEAP8P" /* Skies of Arcadia Legends, Europe */
 #define SKIES_DISC_JP "GEAJ8P" /* Eternal Arcadia Legends, Japan */
 
@@ -52,6 +53,12 @@ const char *skies_disc_path(const char *id);
  * NULL when no path was given or it cannot be used (the log says why, once). */
 SkiesDisc *skies_disc_get(const char *id);
 
+/* A disc of the game from any region, opened on its own for a tool that reads the disc the
+ * game itself runs from (the Dreamcast texture import); NULL when it cannot be used (the log
+ * says why). The caller closes it, once nothing it lent is open. Any thread. */
+SkiesDisc *skies_disc_open(const char *path);
+void skies_disc_close(SkiesDisc *disc);
+
 /* Whether the image at `path` opens and is the disc with game id `id` (the launcher's
  * check; it opens and closes the image, any thread). */
 int skies_disc_check(const char *id, const char *path);
@@ -59,7 +66,8 @@ int skies_disc_check(const char *id, const char *path);
 /* "the European disc", "the Japanese disc": for messages. */
 const char *skies_disc_name(const char *id);
 
-/* Hands every file of `disc` that `wanted` accepts to `visit`. Returns how many. */
+/* Hands every file of `disc` that `wanted` accepts to `visit`. Returns how many. The source
+ * each is visited with comes from malloc: aurora keeps it, another caller frees it. */
 int skies_disc_files(SkiesDisc *disc, SkiesDiscWanted wanted, SkiesLanguageFileVisitor visit, void *context);
 
 /* Hands `disc`'s file at `path` (from the root, in any case) to `visit` as the disc file `as`

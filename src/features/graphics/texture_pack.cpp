@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -30,7 +31,7 @@ extern "C" {
 
 namespace {
 
-aurora::texture::ReplacementGroup s_pack;
+aurora::texture::ReplacementGroup s_pack, s_originals, s_full_size;
 
 /* The pack's images (PNG or DDS) by stem, and their sizes once read (0 x 0: not read yet). */
 struct Image {
@@ -116,6 +117,47 @@ extern "C" int skies_texture_pack_load(const char* dir) {
             s_pack.registrations.size());
   skies_widescreen_art_scan(); /* wide art in the pack (widescreen.c) */
   return 1;
+}
+
+/*
+ * skies_dreamcast_textures_load (port; --dreamcast-textures, main.c).
+ * In: dir: the folder the import made (src/features/restorations/dreamcast_textures.h);
+ *   use: NULL for both its folders, "originals" or "full-size" for one.
+ * Out: 1, or 0 when dir has neither folder or `use` names neither.
+ * Side effects: registers the folders' images with aurora, the originals above a texture
+ *   pack's and the full-size ones below, whichever loads first.
+ */
+extern "C" int skies_dreamcast_textures_load(const char* dir, const char* use) {
+  const std::filesystem::path root{dir};
+  const struct {
+    const char* name;
+    aurora::texture::ReplacementGroup* group;
+    int priority;
+  } folders[] = {{"originals", &s_originals, 1}, {"full-size", &s_full_size, -1}};
+  bool known = use == nullptr;
+  int loaded = 0;
+  aurora::texture::set_generate_replacement_mipmaps(skies_texture_mips_enabled != 0);
+  for (const auto& folder : folders) {
+    std::error_code ec;
+    if (use != nullptr && std::string_view{use} != folder.name) {
+      continue;
+    }
+    known = true;
+    if (std::filesystem::is_directory(root / folder.name, ec)) {
+      *folder.group = aurora::texture::load_replacement_directory(root / folder.name, {.priority = folder.priority});
+      skies_log(SKIES_LOG_INFO, "skies::textures", "the Dreamcast's %s textures: %zu", folder.name,
+                folder.group->registrations.size());
+      loaded++;
+    }
+  }
+  if (!known) {
+    skies_log(SKIES_LOG_ERROR, "skies::textures", "--dreamcast-textures-use takes originals or full-size, not \"%s\"",
+              use);
+  } else if (loaded == 0) {
+    skies_log(SKIES_LOG_ERROR, "skies::textures",
+              "--dreamcast-textures: \"%s\" is not a folder --import-dreamcast-textures made", dir);
+  }
+  return loaded != 0;
 }
 
 /*

@@ -8,7 +8,8 @@ A shot is NAME[:key=value,...] with keys deck (0-5), time (seconds), base (comma
 flags, with + for spaces), settings (a settings file), hover (x/y), mods (a/b/_c, _ for
 off), shaders (a count), sail (seconds since Set Sail), ui (the launcher's size),
 handheld (1: as a Steam Deck or Android lays it out), import (the Dreamcast music
-import: none, found, DONE/TOTAL with + for /, done, failed or missing) and version (this
+import: none, found, DONE/TOTAL with + for /, done, failed or missing), texture-import
+(the same for the Dreamcast textures) and version (this
 build's, v1.2.0 unless given). With no shots it draws one of each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
 or any imgui 1.91 checkout. Needs a C++20 compiler and Pillow.
 """
@@ -113,7 +114,7 @@ def main():
                     value = value.replace("/", ",")
                 elif key == "mods":
                     value = value.replace("/", ",")
-                elif key == "import":
+                elif key in ("import", "texture-import"):
                     value = value.replace("+", "/")
                 elif key == "settings" and value == "none":
                     value = os.devnull
