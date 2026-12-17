@@ -84,10 +84,14 @@ of millions.
 - **It never slows the game.** Each picture waits for the GPU, and they are made while
   the game waits for its next tick, so a GPU that can't make them in time would hold the
   game back, and its sound with it (made in step with the game, it runs dry and
-  crackles). When 20 of the last 30 ticks come more than 6% late, the port makes one
-  picture a tick fewer, down to none extra (the ticks shown as they are), and logs the
-  game's speed; after 10 seconds of ticks on time it tries one more, waiting twice as
-  long each time that fails (at most 2 minutes). `SKIES_FPS=govern=0` turns this off.
+  crackles). When 20 of the last 30 ticks come more than 6% late, or make their
+  in-between pictures too late for their own refresh (more than one refresh after the
+  picture's place in the tick, or not at all), the port makes one picture a tick fewer,
+  down to none extra (the ticks shown as they are), and logs how many ticks were of each
+  kind and the game's speed; after 10 seconds of ticks on time it tries one more, waiting
+  twice as long each time that fails (at most 2 minutes). `SKIES_FPS=govern=0` turns this
+  off. A tick whose pictures miss their refresh keeps time, so before 2026-12-17 the
+  governor never saw it: it showed fewer pictures than asked, unevenly.
   On the Odin 2 Portal with cel shading, bump maps and the HD pack, a picture took
   17.7 ms of GPU at 1080p, and `--fps 120` ran the game at 53% speed before this
   (2026-11-23).
@@ -96,6 +100,22 @@ of millions.
   desktop the port lowers the rate to the display's refresh at startup. On Android it
   asks the system for the chosen rate instead (Android may otherwise show an app at 60
   on a 120 Hz panel), and the governor above covers a request that isn't granted.
+- **Where the display shows one picture a refresh, a picture is blended by its refresh.**
+  An in-between picture is made once the tick's own work is done (closing its stream and
+  pairing its draws), and in a busy scene on a handheld that work alone can take half a
+  tick. Blended by the time it was made, such a picture shows the scene further on than
+  where the display shows it: on Alfonso's bridge at 60 on the Odin 2 Portal the tick's
+  work took 17 ms, the pictures were finished 8 and 25 ms apart, and the in-between one
+  was blended at 0.56 on average and up to 0.76, while Android showed every picture
+  16.8 ms apart, so motion stepped a little long, then short (issue 1, an AYN Thor Pro,
+  2026-12-17). When Android takes the rate request, it shows the pictures evenly (on the
+  Odin's 120 Hz panel, every other refresh), so the port blends picture k of n at k/n.
+  Elsewhere it still blends by the time made, which is when a display that shows a
+  picture as it comes sees it. Where Android isn't asked (`SKIES_FPS=askrate=0`), the
+  Odin shows the bridge's pictures at the next 120 Hz refresh, and about a quarter of
+  them come 8 or 25 ms apart: the tick's own work still makes them unevenly, which
+  blending can't fix.
+  `SKIES_FPS=slots=1` or `slots=0` picks one.
 - If the window is minimized or paused, no pictures are made.
 - **`--merge-draws` (Graphics: Fewer draws) is what makes 120 reachable on a handheld.**
   The game sends a busy village as about 3,000 draws of ten vertices, because it
@@ -195,7 +215,10 @@ and worst.
 `SKIES_FPS="name=value,..."` adjusts the blending for testing; the defaults are meant
 for play. `slow=<ms>` logs each tick whose work for its pictures took longer than that,
 and `from=<tick>` makes no pictures before that tick; the replay suite's high frame rate
-record uses both. `blend=0` turns blending off (every picture is the tick itself, exactly as
+record uses both. `slots=0` blends every
+in-between picture by the time it was made, as before 2026-12-17, where Android would
+blend it by its refresh ("Displays and machines" above), and `askrate=0` doesn't ask
+Android for the rate, to see what a device that ignores the request shows. `blend=0` turns blending off (every picture is the tick itself, exactly as
 without `--fps`), which is how a suspected `--fps` glitch can be checked. The full list
 is in the development notes and
 `src/features/graphics/frame_rate.c`.

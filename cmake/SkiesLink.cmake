@@ -16,6 +16,8 @@ add_library(skies_runtime OBJECT
   src/sdk/gx_draw.c
   src/sdk/gx_objects.c
   src/sdk/gx_sync.cpp
+  src/sdk/msl_math.c
+  src/sdk/mtx_trig.c
   src/devtools/autopilot.c
   src/devtools/navigate.c
   src/sdk/pad.c

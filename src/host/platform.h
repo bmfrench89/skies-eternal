@@ -659,9 +659,16 @@ int skies_title_logo_enabled(void);
 /* The boot intro's logo (src/features/logo/intro_logo.cpp): the Eternal logo's cards in place
  * of the Legends glyph models, and its art on the flat logo and flash quads. */
 void skies_intro_logo_legacy(void);
+/* Starts decoding the intro logo's art on a thread of its own, so the logo's first frame
+ * doesn't wait for it (call once the options are read; nothing under --legacy-title-logo). */
+void skies_intro_logo_prepare(void);
 unsigned char *skies_png_rgba(const unsigned char *png, unsigned long size, unsigned *width, unsigned *height);
 /* Initialises a GXTexObj (obj) with a mip chain of RGBA rows (src/features/logo/title_logo.cpp). */
 unsigned char *skies_rgba_texture(void *obj, unsigned char *pixels, unsigned width, unsigned height);
+/* The two halves of skies_rgba_texture: the mip chain (no shared state, any thread) and the
+ * GXTexObj that reads it. */
+unsigned char *skies_rgba_mips(unsigned char *pixels, unsigned width, unsigned height, unsigned *levels);
+void skies_rgba_texture_init(void *obj, unsigned char *chain, unsigned width, unsigned height, unsigned levels);
 
 /* 2D draw trace (--trace-2d, src/devtools/trace_2d.cpp, docs/widescreen.md): one line
  * per distinct orthographic draw (screen rectangle, texture pack name). Off by default. */
@@ -883,6 +890,11 @@ void skies_frame_rate_tick_begin(void);
 int skies_frame_rate_tick_close(void);
 void skies_frame_rate_hidden_frame(unsigned long long ns);
 void skies_frame_rate_picture(int shown, unsigned long long ns);
+/* Whether in-between pictures are blended by the display slot they fill (SKIES_FPS=slots; on by
+ * default where Android took the rate request); and an in-between picture's lateness past its
+ * slot, with the slots skipped before it, for the governor (src/host/vi.c). */
+int skies_frame_rate_slots(void);
+void skies_frame_rate_picture_slot(unsigned long long late_ns, int skipped);
 void skies_frame_rate_tick_end(int replayed);
 /* Views and tasks (docs/fps.md, step 2): the game's camera, marked where it
  * is loaded (render_camera_look_through), and the task whose draws follow, marked around each task callback

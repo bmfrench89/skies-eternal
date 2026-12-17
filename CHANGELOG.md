@@ -2,6 +2,13 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 1.4.3 (2026-12-17)
+
+- **Smoother 60 fps in busy scenes on Android.** On handhelds with a Snapdragon 8 Gen 2, such as the AYN Thor and Odin 2, motion at 60 stuttered in heavy scenes like the inside of Alfonso's ship, even while standing still on one line of dialogue. Every frame reached the screen on time, but the in-between frames showed the scene a little too far along, so movement stepped long, short, long, short. Each in-between frame now shows the scene where the screen shows it. And when a device can't make the in-between frames in time, smooth motion now steps down to a rate it can keep, rather than showing fewer frames unevenly.
+- **No more pause when the intro's logo appears.** The new logo's artwork is now prepared in the background while the game boots, instead of all at once on the logo's first frame, which froze the picture for about half a second on handhelds.
+- **The system bars hide again when you come back to the game on Android.** After the file picker, the notification shade or Recents, the game asks Android once more to hide the status and navigation bars. A player on an AYN Thor started from the Cocoon frontend saw the bars stay over the game; if they still stay on your device, the game writes what it found to system-bars.txt in its folder, and attaching that file to a GitHub issue tells us why.
+- **The same maths on every system.** The game's sines, cosines and rotations now come from its own maths library, the one the GameCube ran, instead of each system's. A difference in the last digit could set a long session on another path on one system than on another; now every build works them out alike.
+
 ## 1.4.2 (2026-12-17)
 
 - **Android draws each scene on time from the first run.** A new install had none of the game's shaders ready, so the first time through each scene some things appeared late, such as the fortress searchlights in the opening. The APK now carries a starter shader cache, the list of nearly 5,900 ways the game draws, and the launcher prepares them in the background the first time it opens (its footer counts them down; about a minute on an AYN Odin 3). On a fresh install the opening then draws everything on time.

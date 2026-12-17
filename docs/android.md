@@ -175,6 +175,40 @@ jumps under the finger and follows it. On a handheld the bar is drawn 18 points 
 instead of 12. The built-in controls work too: the D-pad moves between the options
 and A presses.
 
+## Full screen
+
+The game runs full screen on Android with the status and navigation bars hidden (SDL's
+immersive mode; a swipe from an edge shows them for a few seconds). SDL hides them once, when
+the game's window goes full screen, and again only after the system says they came back.
+`SkiesActivity` also asks again whenever its window gains focus or the activity resumes, and
+one and five seconds after gaining focus checks that the bars obeyed (a bar can come back
+late). If they didn't, it hides them once more and adds a line to `system-bars.txt` in the
+app's folder (`/sdcard/Android/data/io.github.itsendymion.skieseternal/files`, reachable over
+USB or adb), each distinct line once a run. The line records which bars showed and the size
+of each (left/top/right/bottom pixels); whether a keyboard was up and its inset; the default
+input method and whether one is active or taking text; the hidden secure settings
+`nav_bar_force_visible` and `navigation_mode` (`unset` when absent, `unreadable` when the app
+may not read them); the window's flags; multi-window mode; the display; and what started the
+game. Android forces the bars on over an app's request while a split-screen or freeform window
+is visible. Android 13 (`InsetsPolicy.getNavControlTarget`) forces the navigation bar alone on
+while the display's keyboard window is visible (unless the bar is set to hide for it), while
+"force show navigation bar" (`nav_bar_force_visible`) is on, or while a remote insets
+controller holds the bars.
+
+This came from an AYN Thor Pro started from the Cocoon frontend (itsendymion/skies-eternal
+issue 1, 2026-12-17): both bars stayed drawn as opaque black bands over the game's full-size
+window when it was started from Cocoon's app list, but not from the installer's Open button.
+Later the reporter found that a swipe toggles the status bar but the navigation bar stays,
+which points at Android forcing the navigation bar (a keyboard window visible, such as the
+stock Thor keyboard's, or the force-visible setting) rather than the game failing to ask; the
+fuller log line is for telling those apart.
+The Odin 3 Portal didn't reproduce it, from Cocoon's app list, with a simulated second
+screen holding focus, or with Cocoon as home. With the re-hide in place the Odin 3 behaves as
+before (2026-12-17): full screen from the installer and from Cocoon, a bottom swipe shows the
+bars for two seconds and the Home gesture still works, the bars hide again after the file and
+folder pickers, the notification shade and a return from Recents, and system-bars.txt stays
+absent.
+
 ## The starter shader cache
 
 Aurora skips a draw whose pipeline is still compiling, and a new install has none
@@ -236,6 +270,15 @@ tile-based GPU every draw is paid for in each bin, and without it smooth motion 
 up on the Odin 2 ([fps.md](fps.md)); a player on an AYN Thor reported stutter and crackling
 sound at 60 (itsendymion/skies-eternal#1). Scripted runs (`tools/android/bench.py`) merge too
 unless given `--no-merge-draws`.
+
+With smooth motion on, the game asks Android to show it at the chosen rate
+(`ANativeWindow_setFrameRate`; the Odin 2 Portal's panel stays at 120 Hz, and Android then shows the
+game's pictures every other refresh for `--fps 60`), and
+where Android takes the request, each in-between picture is blended by the refresh it is
+shown in rather than by when it was made (2026-12-17, [fps.md](fps.md) "Displays and
+machines"). On Alfonso's bridge a tick's own work took 17 ms on the Odin 2 before its
+in-between picture could start, which made motion step unevenly at 60 though every picture was
+shown on time (the AYN Thor Pro's stutter in itsendymion/skies-eternal#1).
 
 ## App icon
 

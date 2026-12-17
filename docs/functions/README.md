@@ -2375,6 +2375,12 @@ lessons learned, the development notes and
 | `fn_8023E460` | System | VIWaitForRetrace: end of frame | [src/host/vi.c](../../src/host/vi.c) |
 | `skies_fast_idle` | System | --fast: move the virtual clock on while the game waits on the disc | [src/host/vi.c](../../src/host/vi.c) |
 | `pace_hold` | System | --pace: keep the virtual clock near real time inside a frame, so loads keep the music | [src/host/vi.c](../../src/host/vi.c) |
+| `ready` (intro logo) | System | intro logo: whether its art is loaded; takes the background decode's result on the logo's first frame | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
+| `skies_intro_logo_prepare` | System | intro logo: start decoding its art on a thread of its own at boot | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
+| `show_due_picture` | System | --fps: show the in-between picture now due, blended by its display slot or by time | [src/host/vi.c](../../src/host/vi.c) |
+| `show_due_lead_picture` | System | --fps-lead: show the picture now due, carried ahead by its slot or by time | [src/host/vi.c](../../src/host/vi.c) |
+| `skies_frame_rate_slots` | System | --fps: whether in-between pictures are blended by the display slot they fill | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
+| `skies_frame_rate_picture_slot` | System | --fps: mark a tick whose in-between pictures missed their refresh, for the governor | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_audio_dump_tick` | Audio | --dump-audio: each tick's sample in the dump, in <file>.ticks.txt, to put captured pictures on its timeline | [src/host/audio_output.c](../../src/host/audio_output.c) |
 | `wait_busy` | System | --fast: what a poll of a busy disc read costs; with --retail-disc-polls only a spin moves the clock | [src/sdk/dvd.c](../../src/sdk/dvd.c) |
 | `fn_8024DA00` | Graphics | GXSetArray | [src/sdk/gx_objects.c](../../src/sdk/gx_objects.c) |
@@ -2584,3 +2590,15 @@ lessons learned, the development notes and
 | `field_menu_list_step_to_found` | Menus | moves a list's cursor to the next entry already found (journal, discoveries) | [src/game/menus/field_menu.c](../../src/game/menus/field_menu.c) |
 | `field_menu_list_entry_found` | Menus | whether a list's entry has been found (journal, discoveries) | [src/game/menus/field_menu.c](../../src/game/menus/field_menu.c) |
 | `shop_stat_comparison_page` | Menus | the shop's page comparing an item with what is worn, and how many are owned | [src/game/menus/shop_panels.c](../../src/game/menus/shop_panels.c) |
+| `fn_802622D8` | System | MSL cos: the game's own fdlibm, so every host gets retail's numbers | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262840` | System | MSL sin: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262918` | System | MSL tan: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262990` | System | MSL acos: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_802629B0` | System | MSL atan2: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_802629F0` | System | MSL pow: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262A10` | System | MSL sinf: sin of a float, through the game's own sin | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262A34` | System | MSL cosf: cos of a float, through the game's own cos | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262A58` | System | MSL acosf: acos of a float, through the game's own acos | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80238D74` | Graphics | PSMTXRotRad: a rotation about x, y or z, its sine and cosine from the game's own fdlibm | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
+| `fn_80238F44` | Graphics | PSMTXRotAxisRad: a rotation about an axis, its sine and cosine from the game's own fdlibm | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
+| `fn_802394C4` | Graphics | C_QUATSlerp: blend two rotations, its angle from the game's own acos and sin | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |

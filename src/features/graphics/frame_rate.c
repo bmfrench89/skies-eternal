@@ -55,6 +55,12 @@
  *   stats=<ticks>      log the counts every this many ticks (default 600, 0 never)
  *   fixed=1            every picture is made, at blend k/n, whatever the time: for
  *                      --capture runs, whose captures make ticks late
+ *   askrate=0          Android is not asked for the rate (ask_android_rate): a test of a
+ *                      panel that keeps its own rate, as some handhelds may
+ *   slots=0|1          1 blends each picture by the display slot it fills (picture k of n
+ *                      at k/n), 0 by the time it was made; default 1 where Android took
+ *                      the rate request (the panel then shows one picture a refresh, evenly,
+ *                      however unevenly they were made: skies_frame_rate_slots), else 0
  *   lead=<0..1>        --fps-lead only: how far ahead of the tick, in ticks (default 1:
  *                      the tick is shown as soon as it is drawn; 0 is --fps's timing)
  *   viewtest=<degrees> draws every picture's 3D scene from the tick's camera turned this
@@ -120,10 +126,19 @@ static float lead = 1.0f; /* SKIES_FPS=lead: how far ahead, in ticks, under --fp
  * ticks have kept time at the current count. */
 static int asked;          /* the option's pictures a tick; `pictures` is what is made now */
 static int govern = 1;     /* SKIES_FPS=govern=0 keeps the asked count however slow */
+static int slots_tunable = -1; /* SKIES_FPS=slots, -1 when not given */
+static int rate_asked;         /* Android took ask_android_rate's request */
+static int ask_rate = 1;       /* SKIES_FPS=askrate=0: Android is not asked for the rate (a test of a panel that ignores it) */
+static int pictures_came_late; /* the tick's in-between pictures missed their refresh */
+static unsigned int pictures_late; /* in-between pictures made too late, or skipped (counts) */
+static double blend_sum;           /* --fps: the in-between pictures' blends (counts) */
+static float blend_min = 1.0f, blend_max;
+static unsigned int blend_count;
 #define TICK_NS 33366700ull /* a tick: two fields, 1/29.97 s */
 #define GOVERN_WINDOW 30   /* ticks a verdict looks back over */
 static unsigned long long govern_last_open;
 static unsigned char govern_late[GOVERN_WINDOW];
+static unsigned char govern_late_pictures[GOVERN_WINDOW];
 static unsigned long long govern_ns[GOVERN_WINDOW];
 static unsigned int govern_ticks;    /* ticks at the current count */
 static unsigned int govern_wait = 300; /* ticks to wait before trying one more picture */
@@ -258,6 +273,14 @@ static int set_tunable(const char *name, const char *value) {
     }
     if (strcmp(name, "govern") == 0) {
         govern = atoi(value) != 0;
+        return 1;
+    }
+    if (strcmp(name, "askrate") == 0) {
+        ask_rate = atoi(value) != 0;
+        return 1;
+    }
+    if (strcmp(name, "slots") == 0) {
+        slots_tunable = atoi(value) != 0;
         return 1;
     }
     if (strcmp(name, "stats") == 0) {
@@ -424,7 +447,8 @@ static int ask_android_rate(SDL_Window *window, float rate) {
  * In: none. Reads the display the game's window is on (SDL's current mode).
  * Out: nothing.
  * Side effects: on Android, asks the system to show the window at the option's rate
- *   (ask_android_rate). Elsewhere, lowers the pictures a tick to what the display can show,
+ *   (ask_android_rate), and notes whether it took the request (skies_frame_rate_slots then
+ *   blends the in-between pictures by slot). Elsewhere, lowers the pictures a tick to what the display can show,
  *   when the asked rate is more than about 5% above its refresh, and logs it: every
  *   picture's present waits for the display, so on a 60 Hz screen --fps 120's four
  *   pictures a tick take four refreshes, 67 ms for a 33 ms tick, and the game runs at about
@@ -450,7 +474,10 @@ void skies_frame_rate_fit_display(void) {
         return;
     }
 #ifdef __ANDROID__
-    ask_android_rate(window, (float)pictures * 30.0f);
+    rate_asked = ask_rate ? ask_android_rate(window, (float)pictures * 30.0f) : 0;
+    if (skies_frame_rate_slots()) {
+        skies_log(SKIES_LOG_INFO, MODULE, "in-between pictures blended by the refresh they are shown in");
+    }
     return;
 #endif
     mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
@@ -473,6 +500,47 @@ void skies_frame_rate_fit_display(void) {
 }
 
 int skies_frame_rate_pictures(void) { return pictures; }
+
+/*
+ * skies_frame_rate_slots (port; --fps and --fps-lead, src/host/vi.c).
+ * Game: none.
+ * In: none. Reads SKIES_FPS=slots and whether Android took the rate request.
+ * Out: 1 when each in-between picture is blended by the display slot it fills (picture k of
+ *   n at k/n of the tick), 0 when by the time it was made.
+ * Side effects: none.
+ * Confirmed: Odin 2 Portal, --fps 60, Alfonso's bridge (issue 1, an AYN Thor Pro, 2026-12-17,
+ *   build/thor-stutter). The tick's own work (closing its stream, pairing its draws) took
+ *   17 ms before the in-between picture could be made, so it was blended at 0.56 on average
+ *   (up to 0.76) while Android, once asked, showed every picture 16.8 ms apart (every other
+ *   refresh of the 120 Hz panel). By slot it is blended at 0.5. On by default
+ *   only where the rate request was taken (a panel left at another rate shows pictures when
+ *   they are made, so the time made is where they are seen).
+ */
+int skies_frame_rate_slots(void) { return slots_tunable >= 0 ? slots_tunable : rate_asked; }
+
+/*
+ * skies_frame_rate_picture_slot (port; --fps and --fps-lead, src/host/vi.c).
+ * Game: none.
+ * In: how long after its slot (picture k of n: k/n of a tick after the tick's frame opened)
+ *   an in-between picture was made, in ns (0 when on time or early); how many slots before
+ *   it the tick skipped (made no picture for).
+ * Out: nothing.
+ * Side effects: marks the tick's pictures late for govern_tick when the picture was made
+ *   more than a slot (a tick over the pictures a tick) after its slot, so it could not be
+ *   shown in its own refresh, or when slots were skipped; counts them for the stats line.
+ * Confirmed: Odin 2 Portal, 2026-12-17 (build/thor-stutter/after): on Alfonso's bridge at
+ *   --fps 60 the in-between picture is made about 8 ms after its 16.7 ms slot, which is on
+ *   time for its refresh, so the governor keeps 2 a tick.
+ */
+void skies_frame_rate_picture_slot(unsigned long long late_ns, int skipped) {
+    if (pictures < 2) {
+        return;
+    }
+    if (skipped > 0 || late_ns > TICK_NS / (unsigned long long)pictures) {
+        pictures_came_late = 1;
+        pictures_late += (unsigned int)(skipped > 0 ? skipped : 0) + (late_ns > TICK_NS / (unsigned long long)pictures);
+    }
+}
 
 /* Fast-forward (docs/fast-forward.md) is running the game faster than real time. */
 static int fast_forward;
@@ -578,8 +646,12 @@ int skies_frame_rate_copied(void) { return pictures != 0 && copied; }
  *   tick has. A tick's pictures are made while the game waits for its next tick, and each
  *   waits for the GPU, so a GPU that can't make them in a thirtieth of a second holds the
  *   game back, and its sound with it (made in step with the game, it runs dry and stutters).
- *   When 20 of the last 30 ticks came more than 6% late, makes one picture a tick fewer (at
- *   one, the ticks are shown as they are, as without the option). After govern_wait ticks
+ *   When 20 of the last 30 ticks came more than 6% late, or made their in-between pictures
+ *   too late for their own refresh (skies_frame_rate_picture_slot: more than a slot after it,
+ *   or a slot skipped), or a mix of the two, makes one picture a tick fewer (at one, the
+ *   ticks are shown as they are, as without the option); the log says how many of each.
+ *   A tick whose pictures miss their refresh keeps time but shows fewer pictures than asked,
+ *   unevenly. After govern_wait ticks
  *   that kept time, tries one more; a raise that fails within 150 ticks doubles the wait (to
  *   at most 2 minutes). Logs each change with the game's speed. Off with SKIES_FPS=govern=0
  *   and under SKIES_FPS=fixed=1.
@@ -587,13 +659,19 @@ int skies_frame_rate_copied(void) { return pictures != 0 && copied; }
  *   cel shading, bump maps and the pack ran the village at 53% speed (17.7 ms of GPU a
  *   picture) and the sound ran dry while AudioFlinger never underran. With it: the village
  *   settles at 1 picture a tick at full speed; Soltis with cel shading at 3 a tick (79% speed
- *   at 4), 2 a tick with the pack; --fps 60 in Soltis keeps 2 a tick at full speed.
+ *   at 4), 2 a tick with the pack; --fps 60 in Soltis keeps 2 a tick at full speed. Late
+ *   pictures: issue 1 (an AYN Thor Pro, 2026-12-17, build/thor-stutter/after), on the Odin 2
+ *   Portal, Alfonso's bridge.
  */
 static void govern_tick(unsigned long long now) {
     unsigned long long interval;
     unsigned int slot;
     int late = 0;
+    int late_ticks = 0;
+    int late_pictures = 0;
+    int pictures_were_late = pictures_came_late;
     unsigned long long total = 0;
+    pictures_came_late = 0; /* the tick just ended's, read above */
     if (!govern || fixed || asked < 2 || fast_forward) {
         return;
     }
@@ -605,13 +683,16 @@ static void govern_tick(unsigned long long now) {
     govern_last_open = now;
     slot = govern_ticks % GOVERN_WINDOW;
     govern_late[slot] = interval > TICK_NS * 106 / 100;
+    govern_late_pictures[slot] = pictures > 1 && pictures_were_late;
     govern_ns[slot] = interval;
     govern_ticks++;
     if (govern_ticks < GOVERN_WINDOW) {
         return;
     }
     for (int i = 0; i < GOVERN_WINDOW; i++) {
-        late += govern_late[i];
+        late += govern_late[i] || govern_late_pictures[i];
+        late_ticks += govern_late[i];
+        late_pictures += govern_late_pictures[i];
         total += govern_ns[i];
     }
     if (late >= 20 && pictures > 1) {
@@ -621,9 +702,10 @@ static void govern_tick(unsigned long long now) {
         pictures--;
         govern_raised = 0;
         skies_log(SKIES_LOG_WARNING, MODULE,
-                  "the game was running at %.0f%% speed (the pictures cost more than a tick has): %d a tick now%s",
-                  100.0 * (double)TICK_NS * GOVERN_WINDOW / (double)total, pictures,
-                  pictures == 1 ? ", the ticks shown as they are" : "");
+                  "of the last %d ticks %d came late (the game at %.0f%% speed) and %d made their in-between pictures "
+                  "too late for their own refresh (the pictures cost more than a tick has): %d a tick now%s",
+                  GOVERN_WINDOW, late_ticks, 100.0 * (double)TICK_NS * GOVERN_WINDOW / (double)total, late_pictures,
+                  pictures, pictures == 1 ? ", the ticks shown as they are" : "");
     } else if (pictures < asked && govern_ticks >= govern_wait && late <= 3) {
         pictures++;
         govern_raised = 1;
@@ -633,6 +715,7 @@ static void govern_tick(unsigned long long now) {
     }
     govern_ticks = 0;
     memset(govern_late, 0, sizeof(govern_late));
+    memset(govern_late_pictures, 0, sizeof(govern_late_pictures));
 }
 
 void skies_frame_rate_tick_begin(void) {
@@ -808,7 +891,18 @@ void skies_frame_rate_tick_end(int replayed) {
               pictures_shown != 0 ? (double)picture_ns_total / pictures_shown / 1e6 : 0.0,
               (double)picture_ns_max / 1e6, work_ticks != 0 ? (double)work_ns_total / work_ticks / 1e6 : 0.0,
               (double)work_ns_max / 1e6);
+    /* Its own line: logcat cuts the one above at about 4,000 characters. */
+    skies_log(SKIES_LOG_INFO, MODULE,
+              "%u ticks' in-between pictures: %u blended at %.3f on average (%.3f to %.3f), %u made too late for "
+              "their own refresh or skipped",
+              ticks, blend_count, blend_count != 0 ? blend_sum / blend_count : 0.0,
+              blend_count != 0 ? (double)blend_min : 0.0, (double)blend_max, pictures_late);
     picture_ns_total = picture_ns_max = 0;
+    pictures_late = 0;
+    blend_sum = 0.0;
+    blend_count = 0;
+    blend_min = 1.0f;
+    blend_max = 0.0f;
     work_ticks = 0;
     work_ns_total = work_ns_max = 0;
     ticks = ticks_replayed = ticks_freed = ticks_cut = pictures_shown = pictures_failed = 0;
@@ -927,6 +1021,12 @@ void skies_frame_rate_before_picture(int step, int steps, float motion) {
     step_clock.step = step;
     step_clock.steps = steps;
     step_clock.motion = motion;
+    if (!ahead && motion < 0.9999f) {
+        blend_sum += motion; /* --fps's in-between pictures, for the stats line */
+        blend_count++;
+        blend_min = motion < blend_min ? motion : blend_min;
+        blend_max = motion > blend_max ? motion : blend_max;
+    }
     if (!view_test) {
         return;
     }

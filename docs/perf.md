@@ -53,6 +53,25 @@ run takes about three minutes. The disc and font are the installed game's, only 
 runs have their own settings and cards. Every run also keeps its `--trace-rng` file, which
 must be the same for all of them.
 
+### On Android
+
+`tools/android/opening_bench.py` runs the same opening (its `--press` route and cheat) on a
+handheld over adb, from a debug APK installed beside the player's as a package of its own:
+`tools/android/perf_apk.sh TREE SUFFIX` builds TREE's release library and installs it as
+`io.github.itsendymion.skieseternal.perf<SUFFIX>`, with the disc and font copied from the
+player's install. Two builds go in as two packages (`old` and `new`), and a series alternates
+them, three runs of each, each starting with the GPU below 40 C:
+
+```
+tools/android/opening_bench.py old build/odin/x/old-1 --fast                       # merge-draws on: Android's default
+tools/android/opening_bench.py new build/odin/x/new-1 --fast --arg=--no-merge-draws
+```
+
+Per 1,000 frames between frame 1,000 and the end it reports wall time, each game thread's CPU
+seconds and gigacycles (`time_in_state`: ticks at each clock, times the clock, since simpleperf's
+counters are not offered there) and the GPU's busy share. Every run's `--trace-rng` file must be
+the same. The figures in "Results (2026-12-15)" were taken the same way.
+
 ## Proving
 
 Two per-frame hashes, written by `--trace-gx FILE` (src/devtools/trace.c, aurora's
@@ -250,3 +269,16 @@ declarations that disagree with their definitions, by design, and relies on beha
 port defines for retail's undefined reads; whole-program optimization may exploit both.
 Turning off `-ftrivial-auto-var-init=zero` or `-ffp-contract=off`: both define behaviour
 retail left to chance or to CodeWarrior.
+
+## The Vita branch's speed-ups on Android (2026-12-17)
+
+The Vita branch (a development branch, scratch/vita-game/README.md) found its
+speed-ups on a 2011 handheld; these are the ones that apply to every host, each brought to main,
+proved with the replay suite against main and timed on the Odin 3 (Odin 3 Portal, Android 15)
+flat out on the opening, three runs of each build alternating, merge-draws on (Android's default)
+and off. Kept only where the Odin 3 shows a gain, except the first, which is about matching retail.
+
+| Change | Replay suite | Odin 3, s per 1,000 frames (merge on; off) | Odin 3, gigacycles per 1,000 frames (merge off) | Kept |
+| --- | --- | --- | --- | --- |
+| The game's own fdlibm and rotations (src/sdk/msl_math.c, mtx_trig.c) | RNG, captures and cards identical in all 27 sessions; the GX hashes differ in 20 (from frame 897 to 2822), as rotations now land on retail's last bits | 3.704 to 3.707; 4.234 to 4.236 (no change) | 13.35 to 13.48 (within noise) | yes: the same numbers on every host |
+

@@ -54,11 +54,14 @@
 #include <dolphin/gx/GXStruct.h>
 #include <dolphin/gx/GXTexture.h>
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -176,8 +179,9 @@ struct Rect {
 
 struct Texture {
   GXTexObj obj;
-  unsigned char* pixels = nullptr;
+  unsigned char* pixels = nullptr; // the mip chain obj reads, kept while the program runs
   float width = 0.f, height = 0.f;
+  unsigned levels = 0;             // the chain's levels (init_textures gives obj them)
 };
 
 struct Quad {
@@ -223,6 +227,14 @@ struct Model {
 bool s_enabled = true;
 bool s_loaded = false;
 bool s_failed = false;
+
+// The art decoded on a thread of its own (skies_intro_logo_prepare): ready() takes it.
+// Detached, and nothing it touches has a destructor, so quitting before the logo is safe.
+bool s_decoding = false;                 // the thread was started
+std::atomic<bool> s_decoded{false};      // and has finished (its results below are written)
+bool s_decodeOk = false;
+double s_decodeMs = 0.0;
+std::chrono::steady_clock::time_point s_decodeEnd;
 Texture s_piece[kPieces];
 Texture s_flight[kPieces]; // the pieces alone, fading out inside their cuts: the letters in flight
 Texture s_silhouette[kPieces];
@@ -264,9 +276,10 @@ uint64_t s_copy = 0;            // the afterimage being drawn (putmodel_ex_draw_
 
 uint16_t swap16(uint16_t v) { return static_cast<uint16_t>(v << 8 | v >> 8); }
 
-// Takes the pixels (freed by skies_rgba_texture, which keeps a mip chain of them).
+// Takes the pixels (freed by skies_rgba_mips, which keeps a mip chain of them). Only the
+// chain: init_textures makes the GXTexObj on the game thread.
 bool make_texture(Texture& t, unsigned char* pixels, unsigned w, unsigned h) {
-  t.pixels = skies_rgba_texture(&t.obj, pixels, w, h);
+  t.pixels = skies_rgba_mips(pixels, w, h, &t.levels);
   t.width = static_cast<float>(w);
   t.height = static_cast<float>(h);
   return t.pixels != nullptr;
@@ -353,13 +366,66 @@ bool load() {
   return true;
 }
 
+// Gives each texture's GXTexObj its chain (load made the chains, maybe on another thread).
+void init_textures() {
+  auto init = [](Texture& t) {
+    skies_rgba_texture_init(&t.obj, t.pixels, static_cast<unsigned>(t.width), static_cast<unsigned>(t.height),
+                            t.levels);
+  };
+  for (int k = 0; k < kPieces; ++k) {
+    init(s_piece[k]);
+    init(s_flight[k]);
+    init(s_silhouette[k]);
+    init(s_edge[k]);
+  }
+  init(s_outline);
+  init(s_flat);
+  init(s_flash);
+}
+
+/*
+ * ready: whether the intro logo's art is loaded, loading it the first time it is needed.
+ * Game: none (port feature).
+ * In: s_enabled (--legacy-title-logo clears it); the art decoded by
+ *   skies_intro_logo_prepare's thread, if it was started.
+ * Out: true once every texture's GXTexObj is initialised; false under
+ *   --legacy-title-logo or if the art failed to decode (then never tried again).
+ * Side effects: the first call waits for the decoding thread if it hasn't finished (and
+ *   logs how long), or decodes on this thread if none was started; initialises the
+ *   GXTexObjs here, on the game thread.
+ * Confirmed: Odin 2 Portal, --fps 60, 2026-12-17 (build/thor-stutter/after/logo): decoding
+ *   here on the logo's first frame stopped the screen for about 480 ms (issue 1, "a
+ *   stutter when the intro shows the new logo").
+ */
 bool ready() {
   if (!s_enabled || s_failed) {
     return false;
   }
   if (!s_loaded) {
-    s_loaded = load();
-    s_failed = !s_loaded;
+    bool ok;
+    if (s_decoding) {
+      if (!s_decoded.load(std::memory_order_acquire)) {
+        const auto start = std::chrono::steady_clock::now();
+        while (!s_decoded.load(std::memory_order_acquire)) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        skies_log(SKIES_LOG_INFO, "skies::intro_logo",
+                  "the logo's art was still decoding when the logo began: waited %.0f ms for it",
+                  std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+      } else {
+        skies_log(SKIES_LOG_INFO, "skies::intro_logo", "the logo's art was decoded in %.0f ms, %.1f s before it was needed",
+                  s_decodeMs,
+                  std::chrono::duration<double>(std::chrono::steady_clock::now() - s_decodeEnd).count());
+      }
+      ok = s_decodeOk;
+    } else {
+      ok = load();
+    }
+    if (ok) {
+      init_textures();
+    }
+    s_loaded = ok;
+    s_failed = !ok;
   }
   return s_loaded;
 }
@@ -820,6 +886,32 @@ bool cards(const Model& m, const Rect& l, std::vector<Quad>& quads) {
 } // namespace
 
 extern "C" void skies_intro_logo_legacy(void) { s_enabled = false; }
+
+/*
+ * skies_intro_logo_prepare: starts decoding the intro logo's art on a thread of its own.
+ * Game: none (port feature).
+ * In: s_enabled (nothing under --legacy-title-logo).
+ * Out: none.
+ * Side effects: once, starts a detached thread that runs load() (decodes the PNGs, cuts
+ *   the atlases into pieces and builds their mip chains; two 4096x2048 atlases at a time
+ *   at most, freed down to the kept chains) and then sets s_decoded; ready() takes the
+ *   result on the logo's first frame. The boot intro reaches the logo about 17 s in.
+ * Confirmed: Odin 2 Portal, --fps 60, 2026-12-17 (build/thor-stutter/after/logo): decoded
+ *   in 559 ms, 36 s before the logo; the logo's 488 ms stop is gone, peak RSS unchanged.
+ */
+extern "C" void skies_intro_logo_prepare(void) {
+  if (!s_enabled || s_decoding || s_loaded || s_failed) {
+    return;
+  }
+  s_decoding = true;
+  std::thread([] {
+    const auto start = std::chrono::steady_clock::now();
+    s_decodeOk = load();
+    s_decodeEnd = std::chrono::steady_clock::now();
+    s_decodeMs = std::chrono::duration<double, std::milli>(s_decodeEnd - start).count();
+    s_decoded.store(true, std::memory_order_release);
+  }).detach();
+}
 
 namespace {
 // Walks a letter card's polygon list again into the depth buffer only: colour and alpha
