@@ -454,6 +454,12 @@ void row_text(const Option &option, const State &state, const Fonts &fonts, floa
     ImGui::SameLine(0.0f, U(10.0f));
     tag(("set on the command line: " + value_label(option, state.base)).c_str(), rgba(255, 196, 110), fonts);
   }
+  /* On Android, Fewer draws is urged, and Smooth motion without it warned of (advice). */
+  bool warning = false;
+  if (const char *word = advice(option, state.settings, state.base, &warning)) {
+    ImGui::SameLine(0.0f, U(10.0f));
+    tag(word, warning ? rgba(255, 128, 102) : kGold, fonts);
+  }
   ImGui::PushFont(fonts.body);
   ImGui::PushStyleColor(ImGuiCol_Text, kDim);
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
@@ -687,6 +693,15 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
       ImGui::PushStyleColor(ImGuiCol_Text, good ? kGood : kBad);
       ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
       ImGui::TextUnformatted(status.c_str());
+      ImGui::PopTextWrapPos();
+      ImGui::PopStyleColor();
+      ImGui::PopFont();
+    }
+    if (std::string hint = host.hint(option, state.settings); !hint.empty()) {
+      ImGui::PushFont(fonts.small);
+      ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+      ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+      ImGui::TextUnformatted(hint.c_str());
       ImGui::PopTextWrapPos();
       ImGui::PopStyleColor();
       ImGui::PopFont();

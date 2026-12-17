@@ -50,6 +50,12 @@
  * never ends by itself ("loops": the recording then never ends, and repeats from
  * "loop_start_frames"). A Dreamcast transition segment that parks on a long rest
  * instead of ending ("held") is cut at the end of its phrase, so it ends there.
+ * The new game's opening scene (Fina's flight and Alfonso's ship, map me201) is timed to
+ * the GameCube's m0372; the Dreamcast's plays it 1.6% faster, about 1.7 s ahead by the
+ * scene's end, so the launcher's import renders it at the GameCube's tempo ("tempo_ms").
+ * With --gamecube-intro-music the scene keeps the GameCube's song on MusyX instead
+ * (docs/audio.md, "The opening's song").
+ *
  * Everything runs on the game thread.
  */
 
@@ -130,6 +136,7 @@ typedef struct Song {
     u32 end_frames;
     u32 loop_start;
     int loops;
+    int tempo_ms; /* dcaudio --tempo: the beat it was rendered at, or 0 for the disc's own */
     int musyx; /* moved to MusyX by a MIDI controller change */
     int layer_count;
     int layer_level;
@@ -189,6 +196,7 @@ typedef struct Handle {
 } Handle;
 
 static char *music_dir;
+static int gamecube_intro; /* --gamecube-intro-music */
 static Song songs[MAX_SONGS];
 static int song_count;
 static Voice voices[MAX_VOICES];
@@ -300,7 +308,8 @@ static const char *read_layers(const char *p, Song *song) {
 }
 
 /* One song's object: {"frames":N,"end_frames":M,"loops":true,"loop_start_frames":L},
- * and for a song in stems "layers" and "layer_level". */
+ * for a song in stems "layers" and "layer_level", and for one rendered at another tempo
+ * "tempo_ms". */
 static const char *read_song(const char *p, Song *song) {
     p = skip_space(p);
     if (*p != '{') {
@@ -335,9 +344,14 @@ static const char *read_song(const char *p, Song *song) {
         } else if (strcmp(key, "loops") == 0) {
             song->loops = strncmp(p, "true", 4) == 0;
             p = skip_value(p);
-        } else if (strcmp(key, "layer_level") == 0) {
+        } else if (strcmp(key, "layer_level") == 0 || strcmp(key, "tempo_ms") == 0) {
             char *end;
-            song->layer_level = (int)strtol(p, &end, 10);
+            int value = (int)strtol(p, &end, 10);
+            if (key[0] == 'l') {
+                song->layer_level = value;
+            } else {
+                song->tempo_ms = value;
+            }
             p = end == p ? NULL : end;
         } else if (strcmp(key, "layers") == 0) {
             p = read_layers(p, song);
@@ -437,7 +451,39 @@ int skies_dc_music_configure(const char *dir) {
     music_dir = malloc(strlen(dir) + 1);
     strcpy(music_dir, dir);
     skies_log(SKIES_LOG_INFO, MODULE, "Dreamcast music: %d recordings in %s", song_count, dir);
+    for (int i = 0; i < song_count; i++) {
+        /* The launcher's import renders the opening's song at the GameCube's tempo since
+         * 1.4.2 (docs/audio.md, "The opening's song"); a folder from before has it at the
+         * disc's own, which runs ahead of the scene's cuts. */
+        if (strcmp(songs[i].name, "m0372_0") == 0 && songs[i].tempo_ms == 0) {
+            skies_log(SKIES_LOG_WARNING, MODULE,
+                      "Dreamcast music: m0372_0, the opening's song, is at the Dreamcast's own tempo and runs up to "
+                      "1.7 s ahead of the scene (this folder was made before 1.4.2): import the Dreamcast music "
+                      "again in the launcher, or re-render it with dcaudio --only M0372 --tempo m0372_0=734, or "
+                      "keep the GameCube's song there with --gamecube-intro-music");
+        }
+    }
     return 1;
+}
+
+/*
+ * skies_dc_music_gamecube_intro (port; --gamecube-intro-music).
+ * Game: the new game's opening scene (map me201, the only field script that names M0372)
+ *   plays m0372 at the GameCube's tempo, so the music meets the scene's cuts as on the
+ *   GameCube; the Dreamcast music goes on from the next song (m0305 aboard Alfonso's ship).
+ * In: none.
+ * Out: none.
+ * Side effects: from now on, skies_music_seq_play hands the opening's songs to MusyX.
+ * Confirmed: opening-second-battle.txt runs with and without it (docs/audio.md, "The
+ *   opening's song").
+ */
+void skies_dc_music_gamecube_intro(void) {
+    gamecube_intro = 1;
+}
+
+/* Whether `song` is the opening's song and --gamecube-intro-music keeps it on MusyX. */
+static int gamecube_song(const Song *song) {
+    return gamecube_intro && strcmp(song->name, "m0372_0") == 0;
 }
 
 /* --------------------------------------------------------------------------- */
@@ -903,6 +949,20 @@ static int handle_valid(Handle *handle) {
 /* The calls the prelude sends here. Narrow parameters are taken at full width and
  * narrowed, and handles at pointer width, as callers declare them both ways. */
 
+/*
+ * skies_music_seq_play (port; stands in for sndSeqPlayEx, fn_8027BF0C, decision 0018).
+ * Game: every song the game starts: the background music (sound_manager_update), a
+ *   scene's, a battle's.
+ * In: the MusyX song (group, number) and its arrangement, parameters and studio; the
+ *   sound manager's track table (sound_tracks) names its bank and segment.
+ * Out: a handle of the Dreamcast music's own (HANDLE_BASE and up) for a song the folder
+ *   has a recording of, else MusyX's sequence handle.
+ * Side effects: starts the recording on a voice, or the MusyX sequence. A song a MIDI
+ *   change moved to MusyX, and with --gamecube-intro-music the opening's (gamecube_song),
+ *   start on MusyX.
+ * Confirmed: Mac runs of the opening and the sound test with --dreamcast-music
+ *   (docs/audio.md, "Dreamcast music").
+ */
 uintptr_t skies_music_seq_play(uintptr_t group, uintptr_t number, void *arrangement, void *parameters,
                                uintptr_t studio) {
     char name[40];
@@ -911,7 +971,15 @@ uintptr_t skies_music_seq_play(uintptr_t group, uintptr_t number, void *arrangem
     Handle *handle;
 
     if (music_dir == NULL || !song_name((u16)group, (u16)number, name, sizeof(name)) ||
-        (song = find_song(name)) == NULL || song->musyx || (voice = voice_start(song)) == NULL) {
+        (song = find_song(name)) == NULL || song->musyx) {
+        return fn_8027BF0C((u16)group, (u16)number, arrangement, parameters, (u8)studio);
+    }
+    if (gamecube_song(song)) {
+        skies_log(SKIES_LOG_DEBUG, MODULE, "frame %u: %s plays from MusyX (--gamecube-intro-music)", skies_vi_frames(),
+                  song->name);
+        return fn_8027BF0C((u16)group, (u16)number, arrangement, parameters, (u8)studio);
+    }
+    if ((voice = voice_start(song)) == NULL) {
         return fn_8027BF0C((u16)group, (u16)number, arrangement, parameters, (u8)studio);
     }
     handle = handle_new();

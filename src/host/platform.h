@@ -153,6 +153,8 @@ unsigned int skies_audio_output_device(void);
  * whether that buffer was queued for the device, and `ratio` is its playback ratio.
  * The dump calls write <file>.dreamcast.wav beside a --dump-audio file. */
 int skies_dc_music_configure(const char *dir);
+/* --gamecube-intro-music: the opening scene's song (m0372) stays on MusyX. */
+void skies_dc_music_gamecube_intro(void);
 void skies_dc_music_advance(unsigned int ai_frames, int play, float ratio);
 void skies_dc_music_dump_start(const char *path);
 void skies_dc_music_dump_close(void);
@@ -911,6 +913,10 @@ int skies_texture_pack_load(const char *dir);
  * changed, its full-size/ give way to them. `use` is NULL for both, or the name of one.
  * Returns 0 when the folder isn't one, or `use` is neither. */
 int skies_dreamcast_textures_load(const char *dir, const char *use);
+/* --import-dreamcast-music <dir> (src/features/launcher/dc_import.cpp): makes that folder
+ * from the Dreamcast discs the command line names, as the launcher's import does. Returns 1
+ * when done. */
+int skies_import_dreamcast_music(const char *dir, int argc, char **argv);
 /* --import-dreamcast-textures <dir> (src/features/launcher/dc_import.cpp): makes that folder
  * from the discs the command line names. Returns 1 when done. */
 int skies_import_dreamcast_textures(const char *dir, int argc, char **argv);

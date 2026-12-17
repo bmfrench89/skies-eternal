@@ -2,6 +2,12 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 1.4.2 (2026-12-17)
+
+- **Android draws each scene on time from the first run.** A new install had none of the game's shaders ready, so the first time through each scene some things appeared late, such as the fortress searchlights in the opening. The APK now carries a starter shader cache, the list of nearly 5,900 ways the game draws, and the launcher prepares them in the background the first time it opens (its footer counts them down; about a minute on an AYN Odin 3). On a fresh install the opening then draws everything on time.
+- **Fewer draws is on by default on Android.** It merges the game's thousands of small draws into a few hundred, which a handheld's graphics chip needs for smooth motion above 30: without it, a player on an AYN Thor had stutter and crackling sound at 60. The game itself now turns it on, so games started from RecompLauncher get it too. You can still turn it off under Graphics, and the launcher then marks it recommended.
+- **The opening keeps its timing with the Dreamcast soundtrack.** The new game's opening scene is cut to the GameCube's music, and the Dreamcast's version of the song plays a little faster: by the end of the scene it ran nearly two seconds ahead. The Dreamcast music import now plays that song at the GameCube's tempo, still with the Dreamcast's own instruments, and it keeps to the scene within a few hundredths of a second. **If you imported the Dreamcast music before, import it again** (Sound > Dreamcast soundtrack) to get the retimed song; the launcher reminds you under that row. Or turn on Sound > GameCube music for the opening, new in this version, to hear the GameCube's song in that scene instead.
+
 ## 1.4.1 (2026-12-16)
 
 - **Quick doors keep the music at its own speed.** Going through a door or an exit with Quick doors on now speeds up only the game, the way fast-forward does: the music no longer plays twice as fast and high-pitched. Quick doors also works in every game started from the launcher now, where before it did nothing outside the developers' paced mode, and it can go 3x or 4x as well as 2x.

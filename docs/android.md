@@ -13,7 +13,7 @@ On the Mac (CI builds the same APK in the Build workflow's android-arm64-debug j
 ```sh
 source ~/projects/android-tools/env.sh     # SDK, NDK 30, JDK 17, Gradle 8.12, rustup
 cmake --preset android-arm64-release && cmake --build --preset android-arm64-release
-tools/android/pipeline_seed.py write       # the starter shader cache, below
+tools/android/pipeline_seed.py install     # the starter shader cache, below
 gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$PWD/build/android-arm64-release
 adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -186,14 +186,38 @@ empty one draws the fortress's searchlights about half a second late
 
 Aurora merges `initial_pipeline_cache.db` into its cache at startup and compiles every
 config in it in the background, the earliest used first. It opens the file through SDL by
-a relative name, which on Android reads the APK's assets, so no code is needed:
-`tools/android/pipeline_seed.py write` copies the configs of the Mac's own cache
-(`~/Library/Application Support/Skies Eternal/pipeline_cache.db`, or `--from`) that match
-the aurora being built into `build/android-arm64-release/android/assets/`, and Gradle
-packages it. The configs are pipeline state, not compiled shaders, so one cache serves every
-GPU. On the Odin 3 the launcher's footer counts the 4,460 down ("The crew is caulking the
-hull") in about a minute, and a fresh install's intro then draws everything on time.
-The configs come from running the game, so the file stays under `build/`; CI's APK has none.
+a relative name, which on Android reads the APK's assets, so no code is needed. The configs
+are pipeline state, not compiled shaders, so one cache serves every GPU. On the Odin 3 the
+launcher's footer counts them down ("The crew is caulking the hull") in about a minute, and a
+fresh install's intro then draws everything on time.
+
+The seed is committed as `platforms/android/starter_pipeline_cache.db` (decision
+[0052](decisions/0052-starter-shader-cache.md)), so the release APK, which GitHub's runners
+build, ships it too: the first release without it drew the same pop-in on an AYN Thor
+(issue 1). `tools/android/pipeline_seed.py install` copies it into
+`build/<preset>/android/assets/`, where Gradle packages it; both workflows run it before
+packaging. It holds only the configs of the aurora it was made for, so when aurora changes
+`GXPipelineConfigVersion` or `ClearPipelineConfigVersion`, `pipeline_seed.py check` (in
+`tools/checks.sh`, and inside `install`) fails. To make a new one, play the intro and a few
+areas, a battle and the world map on the Mac's build of the new aurora (cel shading and bump
+mapping on for a while too, since they add configs), and the intro on an Android device with
+a default launcher.ini and with cel shading on, and pull its `files/pipeline_cache.db` (with
+`-wal` and `-shm`) through `run-as`. Then run `pipeline_seed.py refresh --from <Mac's cache>
+--from <device's>` (the Mac's is `~/Library/Application Support/Skies Eternal/pipeline_cache.db`,
+the default with no `--from`), which reads them without writing and merges them, and commit
+the result. `refresh` keeps only the current versions'
+rows, turns the frame each config was first used at into its rank, and rebuilds the file.
+`write` puts the Mac's own cache straight into a build instead, to try configs before
+committing them.
+
+Tested on the Odin 3 (2026-12-17) with an APK built the way CI builds it. With the Mac's 5,745
+configs alone, a fresh install's intro matched a warm run within two frames everywhere but the
+fortress searchlights, about 9 frames late (15 with no seed): the device had used configs the
+Mac never drew, under Android's settings (merge draws, bloom, 120 fps). Its cache after three
+intros (default settings, Endymion's with cel shading off, and on) held 133 more, and with the
+merged 5,878 the fresh install's searchlights appear on the same frame as the warm run's
+(81.40 s); the footer's countdown takes 65 to 70 s. With cel shading on the seed doesn't help
+the intro: the game compiles every pipeline again for that render layout after Set Sail.
 
 What the device compiles is kept in the app's private files (`dawn_cache.db`), so this happens
 once per install, and once more for each graphics option that changes what the scene is drawn
@@ -204,6 +228,14 @@ using it. Dawn or the GPU driver changing empties it.
 
 The launcher starts with widescreen on (the screen is 16:9 and the game fills it).
 Smooth motion stays at 30 until it has been measured on a device.
+
+Fewer draws (`--merge-draws`) is on by default (2026-12-17), in the game itself rather than
+only in the launcher, because RecompLauncher can start the game without ours:
+`--no-merge-draws` turns it off, and the launcher passes that when its toggle is off. On a
+tile-based GPU every draw is paid for in each bin, and without it smooth motion couldn't keep
+up on the Odin 2 ([fps.md](fps.md)); a player on an AYN Thor reported stutter and crackling
+sound at 60 (itsendymion/skies-eternal#1). Scripted runs (`tools/android/bench.py`) merge too
+unless given `--no-merge-draws`.
 
 ## App icon
 

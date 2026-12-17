@@ -7,9 +7,11 @@
 A shot is NAME[:key=value,...] with keys deck (0-5), time (seconds), base (command-line
 flags, with + for spaces), settings (a settings file), hover (x/y), mods (a/b/_c, _ for
 off), shaders (a count), sail (seconds since Set Sail), ui (the launcher's size),
-handheld (1: as a Steam Deck or Android lays it out), import (the Dreamcast music
+handheld (1: as a Steam Deck or Android lays it out), android (1: Android's advice
+to turn on Fewer draws), import (the Dreamcast music
 import: none, found, DONE/TOTAL with + for /, done, failed or missing), texture-import
-(the same for the Dreamcast textures) and version (this
+(the same for the Dreamcast textures), old-import (1: the soundtrack's folder is from
+before 1.4.2, so its row shows the hint to import again) and version (this
 build's, v1.2.0 unless given). With no shots it draws one of each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
 or any imgui 1.91 checkout. Needs a C++20 compiler and Pillow.
 """

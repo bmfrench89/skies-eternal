@@ -6,6 +6,7 @@
  *     preview <out.rgba> <width> <height> <scale> <assets> <logo.rgba> <logo w> <logo h>
  *             [--deck N] [--time T] [--settings FILE] [--base "ARGS"] [--hover X,Y] [--mods a,b,_c] [--ui S]
  *             [--import STATE] [--texture-import STATE] [--version V] [--whats-new FILE]
+ *             [--handheld 0|1] [--android 0|1]
  *
  * --import shows the Dreamcast music import as it stands: none (no discs found), found,
  * DONE/TOTAL (running), done, failed, or missing (no importer); --texture-import the
@@ -164,6 +165,12 @@ public:
     }
     return "";
   }
+  std::string hint(const skies::launcher::Option &option, const skies::launcher::Settings &settings) override {
+    return old_import && std::string(option.id) == "dreamcast_music" && !settings.get(option).empty() &&
+                   !settings.on("gamecube_intro_music")
+               ? skies::launcher::kOldOpeningHint
+               : "";
+  }
   unsigned shaders_queued() override { return queued; }
   skies::launcher::DiscImport import_state(skies::launcher::Import what) override {
     return what == skies::launcher::Import::Textures ? textures : music;
@@ -171,6 +178,7 @@ public:
   void start_import(skies::launcher::Import, bool) override {}
   void cancel_import(skies::launcher::Import) override {}
   unsigned queued = 0;
+  bool old_import = false; /* --old-import 1: the soundtrack's folder is from before 1.4.2 */
   skies::launcher::DiscImport music, textures;
 };
 
@@ -220,6 +228,8 @@ int main(int argc, char **argv) {
   for (int i = 9; i + 1 < argc; i += 2) {
     if (std::string(argv[i]) == "--handheld") {
       skies::launcher::set_handheld(std::atoi(argv[i + 1]) != 0);
+    } else if (std::string(argv[i]) == "--android") {
+      skies::launcher::set_android(std::atoi(argv[i + 1]) != 0);
     }
   }
 
@@ -258,6 +268,8 @@ int main(int argc, char **argv) {
       skies::launcher::set_ui_scale((float)std::atof(value.c_str()));
     } else if (flag == "--import") {
       set_import(&host.music, value);
+    } else if (flag == "--old-import") {
+      host.old_import = std::atoi(value.c_str()) != 0;
     } else if (flag == "--texture-import") {
       set_import(&host.textures, value);
       host.textures.song = "Reading the Dreamcast discs";

@@ -19,8 +19,10 @@ bool g_disc_european = false;
 
 #ifdef __ANDROID__
 bool g_handheld = true;
+bool g_android = true;
 #else
 bool g_handheld = false;
+bool g_android = false;
 #endif
 
 std::vector<Option> make_options() {
@@ -100,7 +102,9 @@ std::vector<Option> make_options() {
                "Sends the scenery to the GPU in big batches instead of thousands of small pieces: a "
                "busy village runs about twice as fast on a handheld. Texture detail can differ by a "
                "shade along a few edges.",
-               "--merge-draws", {}, "off", {"--merge-draws"}, false, nullptr});
+               "--merge-draws", {}, g_android ? "on" : "off", {"--merge-draws", "--no-merge-draws"}, false, nullptr,
+               /* On Android the game merges by default (src/app/main.c), so off says so. */
+               g_android ? "--no-merge-draws" : nullptr});
   o.push_back({"bloom", kGraphics, Kind::Choice, "Bloom",
                "A glow round the bright, colourful things: Moon Stones, spells, lamps and fire. "
                "Menus and text never glow.",
@@ -275,6 +279,13 @@ std::vector<Option> make_options() {
                "The Dreamcast's music in place of the GameCube's: richer instruments and the original mix. "
                "Import it from your own Dreamcast discs below, or choose a folder dcaudio made.",
                "--dreamcast-music", {}, "", {"--dreamcast-music"}, false, nullptr});
+  o.push_back({"gamecube_intro_music", kSound, Kind::Toggle, "GameCube music for the opening",
+               "The new game's opening, Fina's flight and Alfonso's ship, is cut to the GameCube's music, so the "
+               "import plays the Dreamcast's song there at the GameCube's tempo. This plays the GameCube's own "
+               "song instead, for a soundtrack imported before 1.4.2 or if you prefer it.",
+               /* Off from the start: the import renders m0372_0 at the GameCube's tempo
+                * (kOpeningTempo, dc_import.h; docs/audio.md, "The opening's song"). */
+               "--gamecube-intro-music", {}, "off", {"--gamecube-intro-music"}, false, "dreamcast_music"});
   o.push_back({"voices", kSound, Kind::Choice, "Voices",
                "Who shouts the battle cries and speaks in the scenes: the English cast, or the original Japanese "
                "cast from the Japanese disc (Setup). The text stays in its own language.",
@@ -388,6 +399,29 @@ void set_handheld(bool on) { g_handheld = on; }
 void set_disc_european(bool on) { g_disc_european = on; }
 
 bool handheld() { return g_handheld; }
+
+void set_android(bool on) { g_android = on; }
+
+bool android() { return g_android; }
+
+const char *advice(const Option &option, const Settings &settings, const BaseArgs &base, bool *warning) {
+  *warning = false;
+  const Option *merge = find("merge_draws");
+  /* An option the command line decides is left to it. */
+  if (!g_android || merge == nullptr || locked(*merge, base) || locked(option, base) ||
+      effective(*merge, settings, base) == "on") {
+    return nullptr;
+  }
+  const std::string id = option.id;
+  if (id == "merge_draws") {
+    return "recommended on Android";
+  }
+  if (id == "fps" && effective(option, settings, base) != option.initial) {
+    *warning = true;
+    return "turn on Fewer draws, below";
+  }
+  return nullptr;
+}
 
 const std::vector<Option> &options() {
   static const std::vector<Option> all = make_options();
@@ -529,6 +563,8 @@ std::vector<std::string> settings_args(const Settings &settings, const BaseArgs 
     case Kind::Toggle:
       if (value == "on" && option.flag != nullptr) {
         args.push_back(option.flag);
+      } else if (value == "off" && option.off_flag != nullptr) {
+        args.push_back(option.off_flag);
       }
       break;
     case Kind::Choice:

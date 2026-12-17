@@ -2394,6 +2394,7 @@ lessons learned, the development notes and
 | `skies_god_rays_light_transformed` | Graphics | --god-rays: light 0's matrix and positions as the light bank transforms them | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |
 | `fn_8025228C` | Graphics | GXSetViewportJitter; --real-clouds loads the sky at the far plane | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
 | `fn_80252390` | Graphics | GXSetViewport; --real-clouds loads the sky at the far plane | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
+| `fn_8027BF0C` | Audio | sndSeqPlayEx as the game calls it: a Dreamcast recording, or MusyX (the opening's song with --gamecube-intro-music) | [src/features/music/dc_music.c](../../src/features/music/dc_music.c) |
 | `fn_80252E4C` | Menus and saves | TEXGet: a TPL file's image entry | [src/engine/platform/tpl.c](../../src/engine/platform/tpl.c) |
 | `fn_8025CB24` | System | sprintf | [system.md](system.md#fn_8025cb24-sprintf) |
 | `fn_8025ECBC` | System | srand | [src/engine/platform/stdlib.c](../../src/engine/platform/stdlib.c) |

@@ -21,6 +21,9 @@ the files an earlier one lacks. `--only M0231` (repeatable) renders those banks 
 and adds them to the folder's manifest; `--max-seconds` (360) is the longest render;
 `--jobs` the songs rendered at once (a song a CPU, at most 12, 4 on Android);
 `--format wav` writes WAV files instead of FLAC, for tools that read only WAV.
+`--tempo m0372_0=734` (repeatable) renders that song at another tempo ("Tempo", below);
+the launcher's import passes exactly that, so the opening's song keeps to its scene. By
+hand, pass it too to get what the launcher makes.
 
 It is C: `disc.c` reads the image (libchdr for a CHD) and its ISO 9660 file system,
 `render.c` runs the driver on Highly Theoretical (Neill Corlett's AICA and ARM7 emulator),
@@ -79,7 +82,48 @@ From disassembly of `BONITO.DRV`; addresses are AICA RAM offsets.
 - Command `0x01` starts a sequence: byte 2 is the port (0 to 7), 3 the `SMSB` bank,
   4 the song index (below the count at `SMSB + 0xC`), 5 the priority. A port's status is
   at `0x12600 + 0x40 * port`: word 0 is 1 while its sequence plays and 0 once the
-  sequence has ended, word 7 a read position in the sequence data, word 8 a beat count.
+  sequence has ended, word 6 counts a looping sequence's passes (it goes up as the
+  sequence jumps back to its loop), word 7 a read position in the sequence data, word 8
+  a beat count.
+
+## Tempo
+
+A song's data in its `SMSB` unit (the unit's word at `0x10 + 4 * song` gives its offset)
+starts with `SMSD` and two words, then the events. Every song on the discs opens with
+the tempo: `0x84`, the beat's length in milliseconds as a big-endian halfword, and a delta
+of 0 (`84 02 D2 00` is m0372_0's 722 ms, 83.1 a minute; m0231_0's is 428 ms, m0312_0's
+1000). Patched before a render, the driver plays the whole song at the new tempo, word 8
+ticking at exactly the new length; the samples, their pitch and the AICA's envelopes stay
+the Dreamcast's, since only the sequencer's clock changes. Found by poking the halfword
+and timing word 8: 0x02C8, 0x02D2 and 0x03D2 gave beats of 712.0, 722.0 and 978.0 ms.
+
+`--tempo LABEL=MS` does that for one song (and its stems), refusing a song that doesn't
+open with a tempo event; its manifest entry says `"tempo_ms"`. A later tempo event in the
+song is left as it is (m0372_0 has none: its beat stays at 722 ms through the render).
+The notes then land a few milliseconds off the sample grid, differently each pass, so a
+retimed loop's passes match too loosely for the envelope's loop search (m0372_0 at 734 ms:
+0.485, under the 0.5 it needs, against 0.638 as written). For a song rendered with
+`--tempo` the loop's length then comes from word 6 instead: the time between its first
+two jumps back (97.003 s at 734 ms; the passes differ by 6 ms), and the loop starts one
+length before the first jump, unless the read position says later. `--tempo m0372_0=722`
+writes the same file as no option, byte for byte.
+
+m0372_0 is the new game's opening scene (docs/audio.md, "The opening's song"). The
+GameCube plays it at 82 a minute (MusyX's song header, no tempo changes), 1.3% slower
+than the Dreamcast's 722 ms, and the Dreamcast arrangement differs slightly in places
+(0.1 s longer at the loop's start, shorter elsewhere: its loop is 132.2 beats, the
+GameCube's 133). At 734 ms (81.7 a minute, which takes up the difference) it stays within 0.07 s of the GameCube's through the
+scene's 106 s, where the recording as written drifts 1.7 s ahead; at 732 ms, the
+GameCube's own tempo, it still ends 0.27 s ahead.
+
+The launcher's import (and the game's `--import-dreamcast-music`) passes `--tempo
+m0372_0=734` since 1.4.2 (`kOpeningTempo` in `src/features/launcher/dc_import.h`). The
+option stays out of dcaudio's defaults: without it dcaudio renders what the discs hold,
+and the retime is the port's choice for one GameCube scene. A folder made before has
+m0372_0 with no `"tempo_ms"`; the game logs a warning for it, and the launcher suggests
+importing again. `dcaudio --disc ... --out <that folder> --only M0372 --tempo
+m0372_0=734` re-renders that one song in place and leaves the rest of the folder and its
+manifest as they were.
 
 ## What it writes
 

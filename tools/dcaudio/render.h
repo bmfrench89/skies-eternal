@@ -24,6 +24,10 @@ typedef struct {
     long frames;
     DcEvent *events;
     size_t event_count;
+    /* The frames at which the driver's pass count (port 0's status word 6, 0x12618) went
+     * up the first two times: a looping sequence's jumps back to its loop. */
+    long loop_marks[2];
+    int loop_mark_count;
 } DcRender;
 
 typedef struct {

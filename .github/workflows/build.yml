@@ -237,6 +237,10 @@ jobs:
           git diff docs/inventory
           test -z "$(git status --porcelain docs/inventory)" || { echo "::error::docs/inventory is out of date; run the inventory target"; exit 1; }
 
+      - name: The starter shader cache (Android)
+        if: matrix.preset == 'android-arm64-debug'
+        run: python3 tools/android/pipeline_seed.py install --build build/android-arm64-debug
+
       - name: Package the APK (Android)
         if: matrix.preset == 'android-arm64-debug'
         run: gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$GITHUB_WORKSPACE/build/android-arm64-debug

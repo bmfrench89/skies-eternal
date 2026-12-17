@@ -343,6 +343,11 @@ public:
   std::map<std::string, bool> font_checked; /* path -> whether it reads as the console's font */
   std::map<std::string, std::string> document_names; /* content:// address -> its name */
   std::map<std::string, std::string> notes; /* option id -> what its row says until the next pick */
+  /* The Dreamcast soundtrack's folder as last checked for an opening song at the
+   * Dreamcast's own tempo, its manifest's time then, and the answer. */
+  std::string opening_checked;
+  fs::file_time_type opening_checked_time{};
+  bool opening_old = false;
 #ifdef __ANDROID__
   std::string folder_pending;  /* the folder option the system's folder picker is open for */
   std::string access_for;      /* the option waiting on All files access, picked once it is on */
@@ -538,6 +543,25 @@ public:
     }
     *good = true;
     return "";
+  }
+
+  std::string hint(const Option &option, const Settings &settings) override {
+    const std::string path = settings.get(option);
+    if (std::string(option.id) != "dreamcast_music" || path.empty() || settings.on("gamecube_intro_music")) {
+      return "";
+    }
+    /* A stat a frame; the manifest is read again only when it changes (an import). */
+    std::error_code error;
+    const fs::file_time_type written = fs::last_write_time(to_path(path) / "manifest.json", error);
+    if (error) {
+      return "";
+    }
+    if (path != opening_checked || written != opening_checked_time) {
+      opening_checked = path;
+      opening_checked_time = written;
+      opening_old = opening_at_dreamcast_tempo(path);
+    }
+    return opening_old ? kOldOpeningHint : "";
   }
 
   std::string shown_path(const std::string &path) override {

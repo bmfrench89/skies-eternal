@@ -17,5 +17,6 @@ typedef struct {
     int loop_found;  /* for a song that loops: whether its loop was found */
 } DcCut;
 
-/* Cuts one render and describes it for the manifest. */
-DcCut dc_cut(const DcRender *render);
+/* Cuts one render and describes it for the manifest. With driver_loop, a looping song whose
+ * loop the envelope can't find takes its length from the driver's pass count (--tempo). */
+DcCut dc_cut(const DcRender *render, int driver_loop);

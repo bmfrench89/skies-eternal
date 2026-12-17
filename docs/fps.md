@@ -105,7 +105,8 @@ of millions.
   vertex stream and merges the draws that then share state: about 440 draws. On the Odin
   2 Portal (governor off, 680 MHz) the village with cel shading went from 13.7 to 5.6 ms of
   GPU a picture, and `--fps 120` holds 111 to 113 pictures a second with cel shading,
-  alone or with bump maps and the HD pack (2026-11-23). It is off by default
+  alone or with bump maps and the HD pack (2026-11-23). It is on by default on Android
+  (`--no-merge-draws` turns it off, [android.md](android.md) "Defaults") and off elsewhere
   because the pictures are not byte-identical: where a merged triangle meets an earlier
   one, the GPU can shade fragments of both in one 2x2 quad, so the texture's level of
   detail along that edge comes out slightly different (aurora's

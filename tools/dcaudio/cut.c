@@ -440,7 +440,7 @@ static long loop_wait(const DcRender *r, long start, int quiet) {
 
 /* ---- Classifying ------------------------------------------------------------------------ */
 
-DcCut dc_cut(const DcRender *r) {
+DcCut dc_cut(const DcRender *r, int driver_loop) {
     DcCut cut = {0};
     size_t began = r->event_count;
     long stopped = -1;
@@ -469,8 +469,22 @@ DcCut dc_cut(const DcRender *r) {
         cut.held = 1;
     } else {
         long start = 0, length = 0;
+        int found = find_loop(r, &start, &length);
         cut.loops = 1;
-        if (find_loop(r, &start, &length)) {
+        if (!found && driver_loop && r->loop_mark_count == 2 && r->loop_marks[1] > r->loop_marks[0] &&
+            r->loop_marks[0] >= r->loop_marks[1] - r->loop_marks[0]) {
+            /* A song played at another tempo (--tempo) lands its notes a few milliseconds
+             * off the samples' grid, differently each pass, so the passes' samples match
+             * too loosely for find_loop (m0372_0 at 734 ms: 0.485 against 0.638 as
+             * written). The driver's pass count gives the length: the time between its
+             * first two jumps back (97.003 s; the first pass's own length, which the
+             * player repeats). The first jump ends the first pass, so the loop starts one
+             * length before it, unless the read position says otherwise. */
+            length = r->loop_marks[1] - r->loop_marks[0];
+            start = r->loop_marks[0] - length;
+            found = 1;
+        }
+        if (found) {
             /* the envelope finds the length well; the driver's own read position says where
              * the repeat begins */
             long settled = loop_start_from_log(r, length);
