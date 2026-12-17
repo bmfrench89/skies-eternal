@@ -1,0 +1,74 @@
+name: Discord
+
+# Posts a release's Discord announcement to the Discord server when the release is
+# published. The post is .github/discord/<version>.md
+# on the default branch, written with the release and exported with it; a release without
+# one gets a short post with the download link. Discord takes at most 2,000 characters, so
+# a longer post stops the job before anything is sent.
+#
+# The channel's webhook URL is the repository secret DISCORD_RELEASE_WEBHOOK. Anyone who
+# has it can post to that channel, so it lives only in the secret, never in the tree or a
+# log. Run by hand (Actions > Discord > Run workflow) with a version, it posts that
+# version's announcement again: to post one that was missed, or to try a new webhook.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to announce (1.4.1)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    name: Post the announcement
+    # The private repository makes no releases and has no webhook.
+    if: github.repository_owner == 'itsendymion'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || format('v{0}', inputs.version) }}
+    steps:
+      # The default branch rather than the tag, so a post added or fixed after tagging is
+      # the one that goes out.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/discord
+          sparse-checkout-cone-mode: false
+      - name: Make the post
+        run: |
+          version="${TAG#v}"
+          file=".github/discord/$version.md"
+          if [ -f "$file" ]; then
+            # The post is written in a code block for pasting; Discord gets what's inside.
+            sed -e '/^```/d' "$file" > post.md
+          else
+            echo "::warning::No $file, so the post is only the download link."
+            printf '# 🏴‍☠️ Skies Eternal %s is out!\n\n📥 Download: <%s>\n📜 Full notes: <https://www.skieseternal.com/releases/>\n' \
+              "$version" "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" > post.md
+          fi
+          length=$(jq -Rs 'length' post.md)
+          echo "The post is $length characters."
+          if [ "$length" -gt 2000 ]; then
+            echo "::error::$file is $length characters; Discord takes at most 2,000."
+            exit 1
+          fi
+          # No pings: a stray @everyone or role name in the notes stays text.
+          jq -Rs '{content: ., allowed_mentions: {parse: []}}' post.md > payload.json
+          cat post.md
+      - name: Post it
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::error::The repository secret DISCORD_RELEASE_WEBHOOK isn't set."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --retry 3 \
+            -H 'Content-Type: application/json' --data @payload.json \
+            "$WEBHOOK?wait=true" -o response.json
+          jq -r '"Posted message \(.id) to channel \(.channel_id)."' response.json
