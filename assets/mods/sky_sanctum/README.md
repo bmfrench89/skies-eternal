@@ -4,8 +4,8 @@
 for another port and being brought over to Skies Eternal piece by piece. Its home is
 https://github.com/bmfrench89/skies-eternal.
 
-This mod is unfinished. Today it adds the Sanctum Core, one room with its own script. The
-Antechamber still runs the script of the disc room it was copied from.
+This mod is unfinished. Today it adds two rooms with their own scripts, the Antechamber and
+the Sanctum Core; the boss and the way in from the world map are still to come.
 
 ## Turning it on
 
@@ -24,6 +24,11 @@ so the mod holds no game data.
   the Pinnacle, a tome and a star chart, and its door leads back to the Antechamber. Its
   flags start at 0xC00, which no disc script uses. `names/files.lua` names the rooms the
   disc lacks, for the scripts' `files.<name>`.
+- **The Antechamber (360a)**, `events/me360a.lua`: the lower deck of the copied room. Its
+  chest is the Ancient Reliquary (a Sacri Crystal and 1000 gold, once), and its door leads
+  on to the Core or out to the world map. The copied room's upper deck and its other doors
+  do nothing.
 
-There is no way in yet but a warp to `ME360B.sct`. Still to come: the Antechamber's
-own script (360a), the boss at the altar, and an entry from the world map.
+There is no way in yet but a warp to `ME360A.sct` or `ME360B.sct`. Still to come: the boss
+at the altar (the Aether Warden, whose Moon Stone weaknesses shift as it weakens), the
+Aether Pinnacle above the Core, and an entry from the world map.
