@@ -104,6 +104,7 @@ with an "Original page" button) and here:
 | --- | --- | --- | --- |
 | Hard Mode 1.0 (`hard_mode`) | Marcel Renner (Taikocuya) | https://github.com/Taikocuya/SOALHM | zlib |
 | Maeson 1.51 (`maeson`) | Maeson | https://www.romhacking.net/hacks/2859/ | none given; shipped with credit |
+| Sky Sanctum (`sky_sanctum`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 
 A mod's `mod.txt` may carry `author:` and `link:` (an `http://` or `https://` page) too.
 A mod that adds a route may name it with `place: <route> <name>` lines (a fork addition):
