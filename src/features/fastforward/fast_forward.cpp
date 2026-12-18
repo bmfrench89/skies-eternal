@@ -45,6 +45,7 @@ bool battle_on = true;         /* the right stick's toggle */
 bool toggle_was_down;
 unsigned int speed_now = 1;
 bool door_now;                 /* --quick-doors alone has the speed up: no ">> 2x" */
+bool touch_on;                 /* the second screen's button (companion.c): as if L1 were held */
 /* --fast --pace: the most the host kept up with during this fast-forward. The sound's clock
  * is the game's divided by the speed, so a host that can't run the game that fast would
  * starve the sound: once the game falls 100 ms behind, the speed steps down until the
@@ -167,6 +168,13 @@ unsigned int live_speed() {
       (button_down(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) || key_down(SDL_SCANCODE_TAB))) {
     speed = hold_speed;
   }
+  /* The second screen's fast-forward button: --fast-forward's speed, 2 without it. */
+  if (touch_on) {
+    const unsigned int touch_speed = hold_speed > 1 ? hold_speed : 2;
+    if (touch_speed > speed) {
+      speed = touch_speed;
+    }
+  }
   return speed;
 }
 
@@ -181,6 +189,18 @@ int skies_fast_forward_set(unsigned int speed) {
   hold_speed = speed;
   return 1;
 }
+
+void skies_fast_forward_touch(int on) {
+  if (touch_on != (on != 0)) {
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the second screen's fast-forward %s", skies_vi_frames(),
+              on ? "on" : "off");
+  }
+  touch_on = on != 0;
+}
+
+int skies_fast_forward_touch_on(void) { return touch_on ? 1 : 0; }
+
+unsigned int skies_fast_forward_touch_speed(void) { return hold_speed > 1 ? hold_speed : 2; }
 
 int skies_battle_speed_set(unsigned int speed) {
   if (speed < 2 || speed > 4) {

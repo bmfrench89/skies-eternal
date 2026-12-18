@@ -135,3 +135,27 @@ void skies_save_anywhere_poll(unsigned int frame) {
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: L+R+Z: opening the save menu on route %d", frame,
               *(int32_t *)(party_route + 4));
 }
+
+int skies_save_anywhere_enabled(void) { return enabled; }
+
+/* Whether a save could be asked for now (the second screen's Save button). */
+int skies_save_anywhere_ready(void) { return enabled && refusal() == NULL; }
+
+/* The second screen's Save button: as L+R+Z, at the VI frame boundary. Returns 1 if the
+ * save menu was asked for. */
+int skies_save_anywhere_request(unsigned int frame) {
+    const char *why;
+    if (!enabled) {
+        return 0;
+    }
+    why = refusal();
+    if (why != NULL) {
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the Save button ignored: %s", frame, why);
+        return 0;
+    }
+    save_at_world_map = *(int32_t *)(party_route + 4) == WORLD_MAP_ROUTE ? 1 : 0;
+    save_requested = 1;
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the Save button: opening the save menu on route %d", frame,
+              *(int32_t *)(party_route + 4));
+    return 1;
+}

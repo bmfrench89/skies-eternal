@@ -112,6 +112,14 @@ std::vector<Option> make_options() {
                "busy village runs about twice as fast on a handheld. Texture detail can differ by a "
                "shade along a few edges.",
                "--merge-draws", {}, kMergeDrawsInitial, {"--merge-draws"}, false, nullptr});
+#ifdef __ANDROID__
+  /* A dual-screen handheld's second display (the AYN Thor's bottom screen): the party, the
+   * place and the battle (src/features/companion, fork). Nothing shows without one. */
+  o.push_back({"companion", kGraphics, Kind::Toggle, "Second screen",
+               "On a handheld with two screens, the bottom one shows the party's HP and MP, where you "
+               "are, and in battle the Spirit gauge and the enemies' HP.",
+               "--companion", {}, "on", {"--companion"}, false, nullptr});
+#endif
   o.push_back({"bloom", kGraphics, Kind::Choice, "Bloom",
                "A glow round the bright, colourful things: Moon Stones, spells, lamps and fire. "
                "Menus and text never glow.",

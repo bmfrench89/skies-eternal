@@ -1037,6 +1037,7 @@ void fn_8023E460(void) {
         skies_day_night_frame(); /* the world map's sky for the next frame */
         skies_widescreen_frame(); /* the next frame's width */
         skies_sound_test_poll(frames_presented);
+        skies_companion_frame(); /* the second screen's snapshot (src/features/companion) */
     }
     if (frame_limit != 0 && frames_presented >= frame_limit) {
         skies_log(SKIES_LOG_INFO, "skies::vi", "ran %u frames; stopping as --frames asked", frames_presented);

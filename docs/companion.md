@@ -1,0 +1,48 @@
+# The second screen (dual-screen handhelds)
+
+On a handheld with a second display, such as the AYN Thor, the bottom screen can show what
+the game is doing while you play on the top one. The launcher's Graphics page turns it on
+and off ("Second screen", Android only, on by default). On the command line it's
+`--companion`. With no second display it does nothing.
+
+## What it shows
+
+- **Header:** what the game is doing (on foot, in the skies, battle, ship battle), the gold,
+  and the place: the name a save made there would get, as on the save screen.
+- **The party:** each member's level, HP and MP. In a battle, one line each, with the HP the
+  battle shows.
+- **In a battle:**
+  - The Spirit gauge.
+  - Each enemy, named in the game's own lettering (the US game draws enemy names as
+    pictures, so the bottom screen copies the picture).
+  - Six element chips: green, red, purple, blue, yellow, silver. A dim chip is normal damage.
+    A bright chip with a factor ("x1.5") is a weakness. A dark one ("x.5", "0") is a
+    resistance. The factor is what the game's damage code multiplies by.
+  - The enemy's HP.
+- **In a ship battle:** the crew's Spirit and both ships' HP, the numbers the game's own
+  screen shows.
+- **Touch buttons:**
+  - **Fast:** fast-forward until pressed again, at `--fast-forward`'s speed (2x without it).
+  - **Save:** opens the save menu wherever save anywhere would. Needs save anywhere on, and
+    lights only when a save can be asked for.
+  - **Battles:** random battles on or off, as the cheats menu's toggles.
+
+The bottom screen never takes the controller: it doesn't take focus, and touches on it go
+only to its buttons. Until a button is pressed it only reads the game, so the game runs as
+it would without it. On the Thor it measured no cost: 58.4 fps in the intro's throne room at
+60, against 58.3 without it.
+
+## How it works
+
+- `src/features/companion/companion.c`: once a presented frame, on the game thread (the
+  retrace hook in `src/host/vi.c`), it copies what the screen shows into a 576-byte snapshot
+  guarded by a sequence lock (both ships' HP come from the crew entries the game's screen
+  reads). It decodes an enemy's name picture when the enemy's tag
+  texture changes. It applies queued button commands at the same point, where the pad's
+  combos act.
+- `platforms/android/.../CompanionPresentation.java`: an Android `Presentation` on the
+  presentation display ("Screen-2" first). It reads the snapshot ten times a second through
+  JNI (`SkiesActivity.nativeReadCompanion`, `nativeReadCompanionPictures`) and sends button
+  presses with `nativeCompanionCommand`.
+- The snapshot's offsets are written out in both files. A change to one is a change to both,
+  and to the version number.

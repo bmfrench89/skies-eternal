@@ -82,6 +82,38 @@ public class SkiesActivity extends SDLActivity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        CompanionPresentation.setResumed(false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        CompanionPresentation.setResumed(true);
+    }
+
+    /**
+     * The second screen's companion (fork feature, src/features/companion/companion.c): called
+     * from the game thread once the game runs with {@code --companion}. Shows it on a
+     * presentation display, if the device has one.
+     */
+    public static void companionStart() {
+        final SDLActivity activity = (SDLActivity) SDL.getContext();
+        if (activity == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> CompanionPresentation.start(activity));
+    }
+
+    /** Copies the companion's snapshot into a direct buffer of at least 576 bytes; false if none. */
+    static native boolean nativeReadCompanion(java.nio.ByteBuffer buffer);
+    /** The enemies' name pictures (companion.c); see CompanionPresentation. */
+    static native boolean nativeReadCompanionPictures(java.nio.ByteBuffer buffer);
+    /** Queues a touch button's command for the game thread (companion.c COMMAND_*). */
+    static native boolean nativeCompanionCommand(int command);
+
+    @Override
     protected String[] getArguments() {
         Intent intent = getIntent();
         String[] args = debuggable() && intent != null ? unescapeCommas(intent.getStringArrayExtra("args")) : null;

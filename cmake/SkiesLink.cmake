@@ -90,6 +90,7 @@ add_library(skies_runtime OBJECT
   src/formats/region_text.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/region_maps.c
   src/features/saves/save_anywhere.c
+  src/features/companion/companion.c
   src/features/saves/load_where_saved.c
   src/features/saves/save_files.c
   src/features/quickmove/quick_move.c

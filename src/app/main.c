@@ -28,7 +28,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir>]\n"
@@ -596,6 +596,9 @@ int main(int argc, char *argv[]) {
         skies_invincible_from((unsigned int)strtoul(argument(argc, argv, "--invincible-from"), NULL, 10));
     } else if (argument(argc, argv, "--easy-until") != NULL) {
         skies_easy_until((unsigned int)strtoul(argument(argc, argv, "--easy-until"), NULL, 10));
+    }
+    if (flag(argc, argv, "--companion")) {
+        skies_companion_configure();
     }
     if (flag(argc, argv, "--save-anywhere")) {
         skies_save_anywhere_enable();

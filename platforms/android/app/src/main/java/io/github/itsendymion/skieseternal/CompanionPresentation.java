@@ -1,0 +1,598 @@
+package io.github.itsendymion.skieseternal;
+
+import android.app.Activity;
+import android.app.Presentation;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.Display;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * The second screen's companion (fork feature): on a dual-screen handheld such as the AYN Thor,
+ * the bottom display shows the party's HP and MP, where the party is, its gold, and in a battle
+ * the Spirit gauge and the enemies' HP.
+ *
+ * <p>The game thread fills a snapshot once a frame (src/features/companion/companion.c, with
+ * {@code --companion}); this reads it through {@link SkiesActivity#nativeReadCompanion} about
+ * ten times a second. The offsets below are that file's SkiesCompanionSnapshot. The window never
+ * takes focus, so the controller stays with the game, and it follows the display: shown while a
+ * presentation display is on, gone when it goes, hidden while the game is in the background.
+ */
+final class CompanionPresentation {
+    private static final String TAG = "skies::companion";
+
+    // SkiesCompanionSnapshot (companion.c).
+    static final int SIZE = 576;
+    private static final int MAGIC = 0x53434B53; // "SKCS"
+    private static final int VERSION = 5;
+    private static final int FRAME = 12, MAIN_MODE = 16, KIND = 20, ROUTE = 24, LETTER = 28, GOLD = 32;
+    private static final int SPIRIT = 36, SPIRIT_MAX = 40, ENEMY_COUNT = 44, PLACE = 48, PICTURES = 76, PARTY = 80,
+            ENEMIES = 192;
+    private static final int MEMBER_SIZE = 28, ENEMY_SIZE = 40;
+    // The touch buttons (companion.c DECK_* and COMMAND_*).
+    private static final int DECK = 512, FAST_SPEED = 516;
+    private static final int SHIP_HP = 520, SHIP_HP_MAX = 524, ENEMY_SHIP_HP = 528, ENEMY_SHIP_HP_MAX = 532;
+    private static final int DECK_FAST_ON = 1, DECK_SAVE_ENABLED = 2, DECK_SAVE_READY = 4, DECK_ENCOUNTERS_ON = 8;
+    private static final int COMMAND_FAST_TOGGLE = 1, COMMAND_SAVE = 2, COMMAND_ENCOUNTERS_TOGGLE = 3;
+    // The enemies' name pictures (companion.c nativeReadCompanionPictures): 8 of 96x16 ARGB words.
+    private static final int PICTURE_W = 96, PICTURE_H = 16, PICTURE_WORDS = PICTURE_W * PICTURE_H;
+    // The six elements (Moon Stone colours), in the game's order.
+    private static final int[] ELEMENT_COLORS = {
+            Color.rgb(70, 200, 90), Color.rgb(235, 70, 60), Color.rgb(170, 90, 230),
+            Color.rgb(60, 140, 245), Color.rgb(240, 210, 60), Color.rgb(205, 210, 220)};
+    private static final int KIND_NONE = 0, KIND_TITLE = 1, KIND_FIELD = 2, KIND_SKY = 3, KIND_BATTLE = 4,
+            KIND_SHIP_BATTLE = 5, KIND_ENDING = 6;
+
+    private static CompanionPresentation instance;
+
+    private final Activity activity;
+    private final DisplayManager displays;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private Shown shown;
+    private boolean resumed = true;
+
+    private final DisplayManager.DisplayListener listener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { sync(); }
+        @Override public void onDisplayRemoved(int id) { sync(); }
+        @Override public void onDisplayChanged(int id) { sync(); }
+    };
+
+    private CompanionPresentation(Activity activity) {
+        this.activity = activity;
+        this.displays = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
+    }
+
+    /** Starts the companion (UI thread); later calls do nothing. */
+    static void start(Activity activity) {
+        if (instance != null) {
+            return;
+        }
+        instance = new CompanionPresentation(activity);
+        instance.displays.registerDisplayListener(instance.listener, instance.handler);
+        instance.sync();
+    }
+
+    /** The activity's onPause and onResume: the companion shows only while the game does. */
+    static void setResumed(boolean resumed) {
+        if (instance != null) {
+            instance.resumed = resumed;
+            instance.sync();
+        }
+    }
+
+    /** A presentation display that is on: an internal one first (the Thor's "Screen-2"). */
+    private Display pick() {
+        Display found = null;
+        for (Display d : displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+            if (d.getDisplayId() == Display.DEFAULT_DISPLAY || d.getState() != Display.STATE_ON) {
+                continue;
+            }
+            if (found == null || "Screen-2".equals(d.getName())) {
+                found = d;
+            }
+        }
+        return found;
+    }
+
+    private void sync() {
+        Display target = resumed && !activity.isFinishing() ? pick() : null;
+        if (shown != null && (target == null || shown.getDisplay().getDisplayId() != target.getDisplayId())) {
+            shown.dismiss();
+            shown = null;
+        }
+        if (target != null && shown == null) {
+            try {
+                shown = new Shown(activity, target);
+                shown.show();
+                Log.i(TAG, "showing on display " + target.getDisplayId() + " (" + target.getName() + ")");
+            } catch (WindowManager.InvalidDisplayException e) {
+                Log.w(TAG, "display " + target.getDisplayId() + " went away: " + e);
+                shown = null;
+            }
+        }
+    }
+
+    /** The presentation: one view, redrawn when the snapshot changes. */
+    private static final class Shown extends Presentation {
+        Shown(Context context, Display display) {
+            super(context, display);
+        }
+
+        @Override
+        protected void onCreate(Bundle savedInstanceState) {
+            super.onCreate(savedInstanceState);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                    | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            setContentView(new Board(getContext()));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsetsController insets = getWindow().getInsetsController();
+                if (insets != null) {
+                    insets.hide(WindowInsets.Type.systemBars());
+                    insets.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            }
+        }
+    }
+
+    /** Draws the snapshot. */
+    private static final class Board extends View {
+        private final ByteBuffer buffer = ByteBuffer.allocateDirect(SIZE).order(ByteOrder.LITTLE_ENDIAN);
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF box = new RectF();
+        private final ByteBuffer pictureBuffer =
+                ByteBuffer.allocateDirect((8 * PICTURE_WORDS + 1) * 4).order(ByteOrder.nativeOrder());
+        private final Bitmap[] pictures = new Bitmap[8];
+        private final int[] pixels = new int[PICTURE_WORDS];
+        private final Paint pixelated = new Paint(); // no filtering: the names stay crisp
+        private final RectF pictureBox = new RectF();
+        private boolean have;
+        private int lastFrame = -1;
+        private int lastPictures = -1;
+        // The touch buttons, as last drawn: their boxes and commands.
+        private final RectF[] buttons = {new RectF(), new RectF(), new RectF()};
+        private final int[] buttonCommands = {COMMAND_FAST_TOGGLE, COMMAND_SAVE, COMMAND_ENCOUNTERS_TOGGLE};
+        private final boolean[] buttonLive = new boolean[3];
+        private int pressed = -1;
+
+        private final Runnable poll = new Runnable() {
+            @Override
+            public void run() {
+                if (SkiesActivity.nativeReadCompanion(buffer) && buffer.getInt(0) == MAGIC
+                        && buffer.getInt(4) == VERSION) {
+                    int frame = buffer.getInt(FRAME);
+                    int count = buffer.getInt(PICTURES);
+                    if (count != lastPictures && readPictures(count)) {
+                        lastPictures = count;
+                        invalidate();
+                    }
+                    if (!have || frame != lastFrame) {
+                        have = true;
+                        lastFrame = frame;
+                        invalidate();
+                    }
+                }
+                handler.postDelayed(this, 100);
+            }
+        };
+
+        Board(Context context) {
+            super(context);
+            text.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            pixelated.setFilterBitmap(false); // on by default since Android 9
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            handler.post(poll);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            handler.removeCallbacks(poll);
+            super.onDetachedFromWindow();
+        }
+
+        /** Takes the name pictures for snapshot count `count`; false to try again later. */
+        private boolean readPictures(int count) {
+            if (!SkiesActivity.nativeReadCompanionPictures(pictureBuffer)) {
+                return false;
+            }
+            IntBuffer words = pictureBuffer.asIntBuffer();
+            if (words.get(8 * PICTURE_WORDS) != count) {
+                return false; // changed again since the snapshot: the next poll takes both
+            }
+            for (int i = 0; i < 8; i++) {
+                words.position(i * PICTURE_WORDS);
+                words.get(pixels, 0, PICTURE_WORDS);
+                if (pictures[i] == null) {
+                    pictures[i] = Bitmap.createBitmap(PICTURE_W, PICTURE_H, Bitmap.Config.ARGB_8888);
+                }
+                pictures[i].setPixels(pixels, 0, PICTURE_W, 0, 0, PICTURE_W, PICTURE_H);
+            }
+            return true;
+        }
+
+        private String string(int at, int length) {
+            byte[] bytes = new byte[length];
+            for (int i = 0; i < length; i++) {
+                bytes[i] = buffer.get(at + i);
+            }
+            int end = 0;
+            while (end < length && bytes[end] != 0) {
+                end++;
+            }
+            return new String(bytes, 0, end, StandardCharsets.US_ASCII);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            final float w = getWidth();
+            final float h = getHeight();
+            final float u = Math.min(w, h) / 1080f; // 1 at the Thor's 1080-wide bottom screen
+            fill.setShader(new LinearGradient(0, 0, 0, h, Color.rgb(14, 32, 64), Color.rgb(6, 12, 26),
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, fill);
+            fill.setShader(null);
+            if (!have) {
+                return;
+            }
+            final int kind = buffer.getInt(KIND);
+            final float pad = 36 * u;
+            float y = pad;
+            final float deckTop = deck(canvas, kind, pad, w, h, u);
+
+            // The header: what the game is doing, where, and the gold.
+            String mode;
+            switch (kind) {
+                case KIND_TITLE: mode = "Title"; break;
+                case KIND_FIELD: mode = "On foot"; break;
+                case KIND_SKY: mode = "In the skies"; break;
+                case KIND_BATTLE: mode = "Battle"; break;
+                case KIND_SHIP_BATTLE: mode = "Ship battle"; break;
+                case KIND_ENDING: mode = "Ending"; break;
+                default: mode = ""; break;
+            }
+            text.setColor(Color.rgb(242, 196, 90));
+            text.setTextSize(40 * u);
+            canvas.drawText(mode.toUpperCase(), pad, y + 40 * u, text);
+            if (kind != KIND_NONE && kind != KIND_TITLE) {
+                String gold = String.format("%,d G", buffer.getInt(GOLD));
+                text.setTextAlign(Paint.Align.RIGHT);
+                canvas.drawText(gold, w - pad, y + 40 * u, text);
+                text.setTextAlign(Paint.Align.LEFT);
+            }
+            y += 60 * u;
+            String place = string(PLACE, 28);
+            int route = buffer.getInt(ROUTE);
+            int letter = buffer.getInt(LETTER);
+            if (place.isEmpty() && (kind == KIND_FIELD || kind == KIND_SKY)) {
+                place = "Area " + route + (letter > 32 && letter < 127 ? String.valueOf((char) letter) : "");
+            }
+            text.setColor(Color.WHITE);
+            text.setTextSize(64 * u);
+            if (!place.isEmpty()) {
+                canvas.drawText(place, pad, y + 64 * u, text);
+            } else if (kind == KIND_NONE || kind == KIND_TITLE) {
+                text.setColor(Color.argb(120, 255, 255, 255));
+                canvas.drawText("Skies Eternal", pad, y + 64 * u, text);
+            }
+            y += 100 * u;
+
+            // The party: cards, or one line each in a battle or when four don't fit above the buttons.
+            int members = 0;
+            for (int i = 0; i < 4; i++) {
+                members += buffer.getShort(PARTY + i * MEMBER_SIZE + 22) >= 0 ? 1 : 0;
+            }
+            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || y + members * 208 * u > deckTop;
+            boolean any = false;
+            for (int i = 0; i < 4; i++) {
+                int at = PARTY + i * MEMBER_SIZE;
+                if (buffer.getShort(at + 22) < 0) {
+                    continue;
+                }
+                any = true;
+                y = rows ? memberRow(canvas, at, pad, y, w - pad, u) + 10 * u
+                        : member(canvas, at, pad, y, w - pad, u) + 18 * u;
+            }
+
+            // A battle: the Spirit gauge and the enemies.
+            if (kind == KIND_BATTLE) {
+                int spirit = buffer.getInt(SPIRIT);
+                int spiritMax = buffer.getInt(SPIRIT_MAX);
+                y += 12 * u;
+                y = bar(canvas, "Spirit", spirit, spiritMax, Color.rgb(255, 170, 40), pad, y, w - pad, u, 40) + 24 * u;
+                int count = buffer.getInt(ENEMY_COUNT);
+                if (count > 0) {
+                    text.setColor(Color.rgb(242, 196, 90));
+                    text.setTextSize(36 * u);
+                    canvas.drawText("ENEMIES", pad, y + 36 * u, text);
+                    y += 52 * u;
+                    for (int i = 0; i < 8 && y < deckTop - 60 * u; i++) {
+                        int at = ENEMIES + i * ENEMY_SIZE;
+                        if (buffer.getInt(at + 36) == 0) {
+                            continue;
+                        }
+                        y = enemyRow(canvas, at, i, pad, y, w - pad, u) + 12 * u;
+                    }
+                }
+            } else if (kind == KIND_SHIP_BATTLE) {
+                // A ship battle: the crew's spirit and both ships' HP, as the game's screen shows them.
+                y += 12 * u;
+                y = bar(canvas, "Spirit", buffer.getInt(SPIRIT), buffer.getInt(SPIRIT_MAX), Color.rgb(255, 170, 40),
+                        pad, y, w - pad, u, 40) + 30 * u;
+                y = bar(canvas, "Ship", buffer.getInt(SHIP_HP), buffer.getInt(SHIP_HP_MAX), Color.rgb(90, 210, 200),
+                        pad, y, w - pad, u, 40) + 24 * u;
+                bar(canvas, "Enemy", buffer.getInt(ENEMY_SHIP_HP), buffer.getInt(ENEMY_SHIP_HP_MAX),
+                        Color.rgb(220, 70, 70), pad, y, w - pad, u, 40);
+            } else if (!any && kind != KIND_NONE && kind != KIND_TITLE) {
+                text.setColor(Color.argb(140, 255, 255, 255));
+                text.setTextSize(40 * u);
+                canvas.drawText("No party yet", pad, y + 40 * u, text);
+            }
+        }
+
+        /** A party member's card: name and level, then HP and MP bars. Returns its bottom. */
+        private float member(Canvas canvas, int at, float left, float top, float right, float u) {
+            final float height = 190 * u;
+            box.set(left, top, right, top + height);
+            fill.setColor(Color.argb(70, 120, 170, 255));
+            canvas.drawRoundRect(box, 22 * u, 22 * u, fill);
+            final float inner = 26 * u;
+            text.setColor(Color.WHITE);
+            text.setTextSize(48 * u);
+            String name = string(at, 12);
+            canvas.drawText(name, left + inner, top + 62 * u, text);
+            text.setTextSize(34 * u);
+            text.setColor(Color.rgb(190, 210, 240));
+            text.setTextAlign(Paint.Align.RIGHT);
+            String level = "Lv " + buffer.getShort(at + 20);
+            long status = buffer.getInt(at + 24) & 0xFFFFFFFFL;
+            canvas.drawText(level, right - inner, top + 58 * u, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            float y = top + 82 * u;
+            y = bar(canvas, "HP", buffer.getShort(at + 12), buffer.getShort(at + 14), Color.rgb(90, 210, 120),
+                    left + inner, y, right - inner, u, 28) + 8 * u;
+            bar(canvas, "MP", buffer.getShort(at + 16), buffer.getShort(at + 18), Color.rgb(90, 150, 255),
+                    left + inner, y, right - inner, u, 28);
+            if (status != 0 && (status & ~1L) != 0) {
+                fill.setColor(Color.rgb(200, 120, 255));
+                canvas.drawCircle(right - inner - 140 * u, top + 46 * u, 10 * u, fill);
+            }
+            return top + height;
+        }
+
+        /** The touch buttons along the bottom; returns their top. */
+        private float deck(Canvas canvas, int kind, float pad, float w, float h, float u) {
+            final float height = 120 * u, gap = 20 * u;
+            final float top = h - pad - height;
+            final float width = (w - 2 * pad - 2 * gap) / 3;
+            final int deck = buffer.getInt(DECK);
+            final boolean playing = kind != KIND_NONE && kind != KIND_TITLE;
+            String[] labels = {
+                    "Fast " + buffer.getInt(FAST_SPEED) + "x",
+                    "Save",
+                    "Battles"};
+            String[] states = {
+                    (deck & DECK_FAST_ON) != 0 ? "ON" : "off",
+                    (deck & DECK_SAVE_ENABLED) == 0 ? "turned off" : (deck & DECK_SAVE_READY) != 0 ? "now" : "not here",
+                    (deck & DECK_ENCOUNTERS_ON) != 0 ? "on" : "OFF"};
+            boolean[] lit = {
+                    (deck & DECK_FAST_ON) != 0,
+                    (deck & DECK_SAVE_READY) != 0,
+                    (deck & DECK_ENCOUNTERS_ON) == 0};
+            buttonLive[0] = playing;
+            buttonLive[1] = playing && (deck & DECK_SAVE_READY) != 0;
+            buttonLive[2] = playing;
+            for (int i = 0; i < 3; i++) {
+                float left = pad + i * (width + gap);
+                buttons[i].set(left, top, left + width, top + height);
+                int base = lit[i] ? Color.rgb(242, 196, 90) : Color.rgb(60, 90, 140);
+                fill.setColor(buttonLive[i] ? (pressed == i ? Color.WHITE : base) : Color.argb(60, 120, 140, 170));
+                canvas.drawRoundRect(buttons[i], 24 * u, 24 * u, fill);
+                text.setTextAlign(Paint.Align.CENTER);
+                text.setColor(buttonLive[i] && (lit[i] || pressed == i) ? Color.rgb(20, 24, 40)
+                        : Color.argb(buttonLive[i] ? 255 : 120, 255, 255, 255));
+                text.setTextSize(40 * u);
+                canvas.drawText(labels[i], left + width / 2, top + 56 * u, text);
+                text.setTextSize(28 * u);
+                canvas.drawText(states[i], left + width / 2, top + 96 * u, text);
+                text.setTextAlign(Paint.Align.LEFT);
+            }
+            return top;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            int hit = -1;
+            for (int i = 0; i < 3; i++) {
+                if (buttonLive[i] && buttons[i].contains(event.getX(), event.getY())) {
+                    hit = i;
+                }
+            }
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_MOVE:
+                    if (hit != pressed) {
+                        pressed = hit;
+                        invalidate();
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (hit >= 0 && hit == pressed) {
+                        SkiesActivity.nativeCompanionCommand(buttonCommands[hit]);
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                        Log.i(TAG, "button " + buttonCommands[hit]);
+                    }
+                    pressed = -1;
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    pressed = -1;
+                    invalidate();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        /** A party member in a battle, on one line: name, HP bar and numbers, a thin MP bar. */
+        private float memberRow(Canvas canvas, int at, float left, float top, float right, float u) {
+            final float height = 74 * u;
+            box.set(left, top, right, top + height);
+            fill.setColor(Color.argb(70, 120, 170, 255));
+            canvas.drawRoundRect(box, 16 * u, 16 * u, fill);
+            final float inner = 20 * u;
+            text.setColor(Color.WHITE);
+            text.setTextSize(36 * u);
+            canvas.drawText(string(at, 12), left + inner, top + 48 * u, text);
+            int hp = buffer.getShort(at + 12), hpMax = buffer.getShort(at + 14);
+            int mp = buffer.getShort(at + 16), mpMax = buffer.getShort(at + 18);
+            final float x0 = left + 230 * u, x1 = right - 330 * u;
+            gauge(x0, top + 18 * u, x1, top + 42 * u, hp, hpMax, Color.rgb(90, 210, 120), canvas, u);
+            gauge(x0, top + 50 * u, x1, top + 58 * u, mp, mpMax, Color.rgb(90, 150, 255), canvas, u);
+            text.setTextAlign(Paint.Align.RIGHT);
+            text.setTextSize(30 * u);
+            canvas.drawText(hp + " / " + hpMax, right - inner - 110 * u, top + 42 * u, text);
+            text.setColor(Color.rgb(150, 190, 255));
+            text.setTextSize(26 * u);
+            canvas.drawText("MP " + mp, right - inner, top + 42 * u, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            long status = buffer.getInt(at + 24) & 0xFFFFFFFFL;
+            if ((status & ~1L) != 0) {
+                fill.setColor(Color.rgb(200, 120, 255));
+                canvas.drawCircle(x0 - 24 * u, top + 37 * u, 9 * u, fill);
+            }
+            return top + height;
+        }
+
+        /** An enemy on one line: its name (the game's picture), six element chips, an HP bar. */
+        private float enemyRow(Canvas canvas, int at, int index, float left, float top, float right, float u) {
+            final float height = 48 * u;
+            if (buffer.getInt(at + 20) != 0 && pictures[index] != null) {
+                // The game's own name picture, 2.5x, unsmoothed.
+                pictureBox.set(left, top + 4 * u, left + PICTURE_W * 2.5f * u, top + (4 + PICTURE_H * 2.5f) * u);
+                canvas.drawBitmap(pictures[index], null, pictureBox, pixelated);
+            } else {
+                text.setColor(Color.rgb(200, 215, 235));
+                text.setTextSize(30 * u);
+                canvas.drawText(string(at, 12), left, top + 36 * u, text);
+            }
+            // The element ratings: damage of that element times rating / 10. Normal ones are dim;
+            // a weakness is bright with its factor, a resistance dark with its factor.
+            final float chip = 44 * u, gap = 6 * u;
+            float x = left + 250 * u;
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(22 * u);
+            for (int k = 0; k < 6; k++) {
+                int rating = buffer.get(at + 12 + k);
+                box.set(x, top + 4 * u, x + chip, top + 4 * u + chip);
+                int color = ELEMENT_COLORS[k];
+                if (rating == 10) {
+                    fill.setColor(Color.argb(55, Color.red(color), Color.green(color), Color.blue(color)));
+                    canvas.drawRoundRect(box, 10 * u, 10 * u, fill);
+                } else {
+                    boolean weak = rating > 10;
+                    fill.setColor(weak ? color : Color.argb(110, Color.red(color), Color.green(color), Color.blue(color)));
+                    canvas.drawRoundRect(box, 10 * u, 10 * u, fill);
+                    text.setColor(weak ? Color.rgb(20, 20, 30) : Color.WHITE);
+                    canvas.drawText(factor(rating), x + chip / 2, top + 4 * u + chip / 2 + 8 * u, text);
+                }
+                x += chip + gap;
+            }
+            text.setTextAlign(Paint.Align.LEFT);
+            int hp = buffer.getInt(at + 24), hpMax = buffer.getInt(at + 28);
+            final float x0 = x + 14 * u, x1 = right - 200 * u;
+            gauge(x0, top + 14 * u, x1, top + 38 * u, hp, hpMax, Color.rgb(220, 70, 70), canvas, u);
+            text.setColor(Color.WHITE);
+            text.setTextSize(30 * u);
+            text.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(hp + " / " + hpMax, right, top + 38 * u, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            return top + height;
+        }
+
+        /** A rating as a damage factor: 15 is "x1.5", 5 "x.5", 0 "0". */
+        private static String factor(int rating) {
+            if (rating == 0) {
+                return "0";
+            }
+            String s = rating % 10 == 0 ? String.valueOf(rating / 10) : String.valueOf(rating / 10f);
+            if (s.startsWith("0.")) {
+                s = s.substring(1);
+            } else if (s.startsWith("-0.")) {
+                s = "-" + s.substring(2);
+            }
+            return "x" + s;
+        }
+
+        /** A bare bar from (x0, y0) to (x1, y1), filled by value / maximum. */
+        private void gauge(float x0, float y0, float x1, float y1, int value, int maximum, int color, Canvas canvas,
+                           float u) {
+            final float r = Math.min(10 * u, (y1 - y0) / 2);
+            box.set(x0, y0, x1, y1);
+            fill.setColor(Color.argb(90, 0, 0, 0));
+            canvas.drawRoundRect(box, r, r, fill);
+            if (maximum > 0 && value > 0) {
+                box.set(x0, y0, x0 + (x1 - x0) * Math.min(1f, value / (float) maximum), y1);
+                fill.setColor(color);
+                canvas.drawRoundRect(box, r, r, fill);
+            }
+        }
+
+        /** A labelled bar with "value / maximum". Returns its bottom. */
+        private float bar(Canvas canvas, String label, int value, int maximum, int color, float left, float top,
+                          float right, float u, int size) {
+            final float labelWidth = 150 * u;
+            text.setTextSize(size * u);
+            final String numbers = value + " / " + maximum;
+            final float numbersWidth = Math.max(260 * u, text.measureText(numbers) + 24 * u);
+            text.setColor(Color.rgb(200, 215, 235));
+            canvas.drawText(label, left, top + size * u, text);
+            final float x0 = left + labelWidth;
+            final float x1 = right - numbersWidth;
+            final float barTop = top + 4 * u;
+            final float barBottom = top + (size + 6) * u;
+            box.set(x0, barTop, x1, barBottom);
+            fill.setColor(Color.argb(90, 0, 0, 0));
+            canvas.drawRoundRect(box, 10 * u, 10 * u, fill);
+            if (maximum > 0 && value > 0) {
+                float share = Math.min(1f, value / (float) maximum);
+                box.set(x0, barTop, x0 + (x1 - x0) * share, barBottom);
+                fill.setColor(color);
+                canvas.drawRoundRect(box, 10 * u, 10 * u, fill);
+            }
+            text.setTextAlign(Paint.Align.RIGHT);
+            text.setColor(Color.WHITE);
+            canvas.drawText(numbers, right, top + size * u, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            return barBottom;
+        }
+    }
+}

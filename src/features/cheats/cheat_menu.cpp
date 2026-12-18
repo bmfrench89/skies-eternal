@@ -135,6 +135,19 @@ extern "C" void skies_cheat_menu_encounters_from(unsigned int frame) {
     encounters_from = frame;
 }
 
+/* The second screen's Random battles button: both toggles, as the menu sets them. */
+extern "C" int skies_cheat_menu_encounters_on(void) {
+    return encounters[kOnFoot] || encounters[kWorldMap] ? 1 : 0;
+}
+
+extern "C" void skies_cheat_menu_set_encounters(int on) {
+    encounters[kOnFoot] = on != 0;
+    encounters[kWorldMap] = on != 0;
+    owns_bit = true;
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: random battles %s (the second screen)", skies_vi_frames(),
+              on ? "on" : "off");
+}
+
 extern "C" void skies_cheat_menu_no_encounters(void) {
     encounters[kOnFoot] = false;
     encounters[kWorldMap] = false;

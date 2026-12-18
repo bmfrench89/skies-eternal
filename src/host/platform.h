@@ -316,6 +316,9 @@ void skies_cheats_apply(unsigned int frame);
  * skies_cheat_menu_draw draws the overlay before the frame is presented.
  * --no-encounters starts the menu with both random-battle toggles off. */
 void skies_cheat_menu_no_encounters(void);
+/* The second screen's Random battles button (fork): both toggles, as the menu sets them. */
+int skies_cheat_menu_encounters_on(void);
+void skies_cheat_menu_set_encounters(int on);
 void skies_cheat_menu_encounters_from(unsigned int frame);
 struct PADStatus;
 int skies_cheat_menu_pad(const struct PADStatus *pad);
@@ -534,7 +537,18 @@ int skies_disc_error_configure(const char *text);
  * Z on controller 1 opens the game's save menu wherever the player has free control.
  * Enable before the game starts; the VI layer polls once per presented frame. */
 void skies_save_anywhere_enable(void);
+/* The second screen's companion (--companion, src/features/companion/companion.c, fork):
+ * a snapshot of the party and the battle for a dual-screen handheld's bottom screen,
+ * taken once per presented frame. Enable before the game starts. */
+int skies_companion_configure(void);
+int skies_companion_enabled(void);
+void skies_companion_frame(void);
 void skies_save_anywhere_poll(unsigned int frame);
+/* The second screen's Save button (fork): whether save anywhere is on, whether a save
+ * could be asked for now, and asking (1 if the save menu was asked for). */
+int skies_save_anywhere_enabled(void);
+int skies_save_anywhere_ready(void);
+int skies_save_anywhere_request(unsigned int frame);
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
  * 0033): a loaded save puts the player on the spot he saved on instead of where the
@@ -609,6 +623,11 @@ void skies_audio_output_speed(unsigned int speed);
  * before each frame ends. */
 int skies_fast_forward_set(unsigned int speed);
 int skies_battle_speed_set(unsigned int speed);
+/* The second screen's fast-forward button (fork): latched on or off; it runs at
+ * --fast-forward's speed, or 2 without it. */
+void skies_fast_forward_touch(int on);
+int skies_fast_forward_touch_on(void);
+unsigned int skies_fast_forward_touch_speed(void);
 void skies_fast_forward_frame(void);
 void skies_fast_forward_draw(void);
 /* The spell skip (src/features/fastforward/spell_skip.cpp, docs/fast-forward.md):
