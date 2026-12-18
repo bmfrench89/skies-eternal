@@ -106,3 +106,7 @@ with an "Original page" button) and here:
 | Maeson 1.51 (`maeson`) | Maeson | https://www.romhacking.net/hacks/2859/ | none given; shipped with credit |
 
 A mod's `mod.txt` may carry `author:` and `link:` (an `http://` or `https://` page) too.
+A mod that adds a route may name it with `place: <route> <name>` lines (a fork addition):
+the second screen then shows that name in the route's rooms, as the bundled `sky_sanctum`
+mod's `place: 360 Sky Sanctum` does. Without one, a new room shows the name of the place
+the player came from, since its save location is still that room's.
