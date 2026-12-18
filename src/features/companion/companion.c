@@ -27,13 +27,19 @@
 #include "../../game/include/battle_access.h"
 #include "../../game/include/battle_data.h"
 #include "../../game/include/crew_entry.h"
+#include "../../game/include/field_actor.h"
 #include "../../game/include/game_progress.h"
 #include "../../game/include/guest.h"
 #include "../../game/include/main_mode.h"
 #include "../../game/include/render_texture.h"
+#include "../language/disc_source.h"
+
+#include <SDL3/SDL_thread.h>
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef __ANDROID__
@@ -44,7 +50,7 @@
 #define MODULE "skies::companion"
 
 #define SKIES_COMPANION_MAGIC 0x53434B53u /* "SKCS" */
-#define SKIES_COMPANION_VERSION 5
+#define SKIES_COMPANION_VERSION 6
 
 /* What the bottom screen shows (kind). */
 enum {
@@ -103,7 +109,13 @@ typedef struct SkiesCompanionSnapshot {
     int32_t ship_hp_max; /* 524 */
     int32_t enemy_ship_hp;     /* 528: and the enemy's */
     int32_t enemy_ship_hp_max; /* 532 */
-    uint32_t reserved[10];     /* 536 */
+    int32_t map;       /* 536: in the skies with the regions read, the world map's plane (0-2,
+                        * script_byte_variables[0x30]); else -1 */
+    float map_x;       /* 540: the ship on that plane, in cells: 0 to 28 across */
+    float map_y;       /* 544: and 0 to 24 down */
+    int32_t map_story; /* 548: script_byte_variables[6] >= 14, when cells of state 11 read as 7
+                        * (before it, 7 reads as 0; worldmap_cell_state_at) */
+    uint32_t reserved[6];      /* 552 */
 } SkiesCompanionSnapshot;  /* 576 */
 
 /* The touch buttons' state (deck). */
@@ -111,7 +123,9 @@ enum {
     DECK_FAST_ON = 1u << 0,       /* the fast-forward button is on */
     DECK_SAVE_ENABLED = 1u << 1,  /* save anywhere is on (--save-anywhere) */
     DECK_SAVE_READY = 1u << 2,    /* and a save could be asked for now */
-    DECK_ENCOUNTERS_ON = 1u << 3  /* random battles are on (the cheats menu's toggles) */
+    DECK_ENCOUNTERS_ON = 1u << 3, /* random battles are on (the cheats menu's toggles) */
+    DECK_SCENE = 1u << 4          /* on foot or in the skies, the player has no free control: a
+                                   * cutscene, a dialogue or a menu (the bottom screen dims) */
 };
 
 /* The touch buttons' commands (nativeCompanionCommand), applied on the game thread. */
@@ -129,6 +143,7 @@ _Static_assert(offsetof(SkiesCompanionSnapshot, party) == 80, "party at 80");
 _Static_assert(offsetof(SkiesCompanionSnapshot, enemies) == 192, "enemies at 192");
 _Static_assert(offsetof(SkiesCompanionSnapshot, deck) == 512, "deck at 512");
 _Static_assert(offsetof(SkiesCompanionSnapshot, ship_hp) == 520, "ship_hp at 520");
+_Static_assert(offsetof(SkiesCompanionSnapshot, map) == 536, "map at 536");
 _Static_assert(sizeof(SkiesCompanionSnapshot) == 576, "the snapshot is 576 bytes");
 
 /* The game's state read here. */
@@ -186,6 +201,101 @@ static SkiesCompanionSnapshot shown; /* what the reader copies */
 static int32_t commands[COMMANDS];
 static uint32_t commands_head; /* written by the UI thread */
 static uint32_t commands_tail; /* written by the game thread */
+
+/* The world map's region cells (/field/wmaparea.BIN: three maps of 28 by 24 cells), which the
+ * game loads only while the save menu is open. The companion reads its own copy straight from
+ * the disc image on a thread of its own (skies_disc_read), never through the game's DVD reads,
+ * whose timing follows the console's (decision 0015). */
+/* On the world map (route 99) a save's location is 0x3C, the region by the ship's place,
+ * whatever the scene's byte holds (the save request's save_at_world_map, shot_effects.c). */
+#define WORLD_MAP_ROUTE 99
+#define WORLD_MAP_LOCATION 0x3C
+#define REGION_FILE "field/wmaparea.BIN"
+#define REGION_BYTES (3 * 28 * 24)
+static char disc_path[1024];
+static uint8_t regions[REGION_BYTES];
+static int regions_state; /* 0 not asked, 1 reading, 2 read, 3 failed (atomic) */
+
+extern FieldActor *player_actor; /* the player actor: on the world map, the ship */
+int worldmap_region_code_at_player(unsigned char *table); /* world_map_screen.c (s32, u8 *) */
+
+/* A cell's state as a save location (worldmap_region_code_at_player's table; 15 reads as 12's). */
+static const signed char region_codes[16] = {0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43,
+                                             0x44, 0x45, 0x46, 0x47, 0x4A, 0x49, 0x48, 0x4A};
+
+void skies_companion_disc(const char *path) { snprintf(disc_path, sizeof(disc_path), "%s", path ? path : ""); }
+
+static int SDLCALL read_regions(void *unused) {
+    SkiesDisc *disc = skies_disc_open(disc_path);
+    size_t length = 0;
+    unsigned char *data = disc != NULL ? skies_disc_read(disc, REGION_FILE, &length) : NULL;
+    int state = 3;
+    (void)unused;
+    if (data != NULL && length == REGION_BYTES) {
+        memcpy(regions, data, REGION_BYTES);
+        state = 2;
+    } else {
+        skies_log(SKIES_LOG_INFO, MODULE, "the world map's regions (%s) could not be read: %s", REGION_FILE,
+                  disc == NULL ? "the disc did not open" : data == NULL ? "no such file" : "not the expected size");
+    }
+    free(data);
+    skies_disc_close(disc);
+    __atomic_store_n(&regions_state, state, __ATOMIC_RELEASE);
+    return 0;
+}
+
+/* The save list's place for save location `location`, or -1: 60 and above stand for the world
+ * map, where the save menu looks the region up by where the ship is
+ * (card_menu_state_load_resources); -1 until the regions are read. */
+static int place_location(int location) {
+    const int state = __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE);
+    if (location < 60) {
+        return location;
+    }
+    if (state == 0 && disc_path[0] != 0) {
+        SDL_Thread *thread;
+        __atomic_store_n(&regions_state, 1, __ATOMIC_RELAXED);
+        thread = SDL_CreateThread(read_regions, "Companion regions", NULL);
+        if (thread != NULL) {
+            SDL_DetachThread(thread);
+        } else {
+            __atomic_store_n(&regions_state, 3, __ATOMIC_RELAXED);
+        }
+        return -1;
+    }
+    return state == 2 && player_actor != NULL ? worldmap_region_code_at_player(regions) : -1;
+}
+
+/* Where the ship is on the world map's plane, in cells, as worldmap_region_code_at_player
+ * works out the cell it looks up (the same origins, scales and clamps, before the cell's
+ * rounding down). Returns the plane, or -1. */
+static int map_position(float *cell_x, float *cell_y) {
+    const int plane = script_byte_variables[0x30];
+    float scale, x_origin, z_origin, x, z, map_x, map_z;
+    switch (plane) {
+    case 0: scale = 18.0f; x_origin = 228.0f; z_origin = 372.0f; break;
+    case 1: scale = 28.0f; x_origin = 292.0f; z_origin = 308.0f; break;
+    case 2: scale = 37.0f; x_origin = 260.0f; z_origin = 308.0f; break;
+    default: return -1;
+    }
+    if (player_actor == NULL || __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) != 2) {
+        return -1;
+    }
+    x = player_actor->position.x;
+    z = player_actor->position.z;
+    if (plane == 2 && z < -4800.0f && z > -7200.0f) {
+        z = 7200.0f + (7200.0f + z);
+    }
+    map_x = (x_origin - (x / scale - 16.0f)) - 8.0f;
+    map_z = (z_origin - (z / scale - 16.0f)) - 16.0f;
+    if (plane == 2) {
+        map_x = map_x < 36.0f ? 36.0f : map_x > 484.0f ? 484.0f : map_x;
+        map_z = map_z < 52.0f ? 52.0f : map_z > 436.0f ? 436.0f : map_z;
+    }
+    *cell_x = (map_x - 36.0f) / 16.0f;
+    *cell_y = (map_z - 53.0f) / 16.0f;
+    return plane;
+}
 
 int skies_companion_configure(void) {
     enabled = 1;
@@ -377,13 +487,12 @@ static void fill(SkiesCompanionSnapshot *s) {
         break;
     }
     if (s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) {
-        /* On foot, the name the save list would give a save made here (the scene's save
-         * location, as save_anywhere.c passes it to card_menu_open_to_save); the world
-         * map's locations come from a file loaded only for the save menu, so the open sky
-         * and scenes without one use the warp list's name, if any. */
-        const int location = script_byte_variables[0x2C];
+        /* The name the save list would give a save made here (the scene's save location,
+         * as save_anywhere.c passes it to card_menu_open_to_save; on the open sky the region
+         * the ship is over, place_location); scenes without one use the warp list's name. */
+        const int location = place_location(route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : script_byte_variables[0x2C]);
         s->place[0] = 0;
-        if (s->kind == COMPANION_FIELD && location >= 0 && location < COMPANION_SAVE_PLACES &&
+        if (location >= 0 && location < COMPANION_SAVE_PLACES &&
             lbl_802B9428[location] != NULL) {
             copy_text(s->place, sizeof(s->place), lbl_802B9428[location], sizeof(s->place));
         }
@@ -461,6 +570,13 @@ static void fill(SkiesCompanionSnapshot *s) {
         fill_ship_battle(s);
     }
 
+    s->map = -1;
+    s->map_x = s->map_y = 0.0f;
+    if (s->kind == COMPANION_SKY) {
+        s->map = map_position(&s->map_x, &s->map_y);
+        s->map_story = script_byte_variables[6] >= 0x0E;
+    }
+
     s->deck = 0;
     if (skies_fast_forward_touch_on()) {
         s->deck |= DECK_FAST_ON;
@@ -473,6 +589,9 @@ static void fill(SkiesCompanionSnapshot *s) {
     }
     if (skies_cheat_menu_encounters_on()) {
         s->deck |= DECK_ENCOUNTERS_ON;
+    }
+    if ((s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) && skies_save_anywhere_scene()) {
+        s->deck |= DECK_SCENE;
     }
     s->fast_speed = skies_fast_forward_touch_speed();
 }
@@ -580,6 +699,35 @@ JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity
         return JNI_FALSE;
     }
     return read_snapshot(address, (size_t)capacity) ? JNI_TRUE : JNI_FALSE;
+}
+
+/* The world map's regions, once they are read (false until then): the three planes' 28 x 24
+ * cells as the disc holds them (2016 bytes, row by row), then for each of the 16 cell states
+ * the save list's name of its region (28 bytes each, NUL-ended). The snapshot's map fields
+ * say which plane and where the ship is. */
+JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeReadCompanionMap(JNIEnv *env,
+                                                                                                       jclass type,
+                                                                                                       jobject buffer) {
+    uint8_t *address;
+    jlong capacity;
+    int i;
+    (void)type;
+    address = (uint8_t *)(*env)->GetDirectBufferAddress(env, buffer);
+    capacity = (*env)->GetDirectBufferCapacity(env, buffer);
+    if (address == NULL || capacity < (jlong)(REGION_BYTES + 16 * 28) ||
+        __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) != 2) {
+        return JNI_FALSE;
+    }
+    memcpy(address, regions, REGION_BYTES); /* written once, before regions_state became 2 */
+    for (i = 0; i < 16; i++) {
+        const char *name = lbl_802B9428[region_codes[i]]; /* the executable's constant table */
+        char *out = (char *)address + REGION_BYTES + i * 28;
+        out[0] = 0;
+        if (name != NULL) {
+            copy_text(out, 28, name, 28);
+        }
+    }
+    return JNI_TRUE;
 }
 
 /* A touch button's command (COMMAND_*), queued for the game thread; false when the queue is full. */

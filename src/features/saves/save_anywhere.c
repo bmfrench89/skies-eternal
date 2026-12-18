@@ -106,6 +106,13 @@ static const char *refusal(void) {
     return NULL;
 }
 
+/* Whether a scene holds the player (the second screen's dimming, companion.c): control is
+ * locked, an event or a menu holds the scheduler, or the event forbids menus. Read only. */
+int skies_save_anywhere_scene(void) {
+    return player_control_locked == 1 || task_index_limit != NO_SCHEDULER_LIMIT ||
+           (*(uint32_t *)(event_flag_bits + 0x84) & 0x80000000u) != 0;
+}
+
 void skies_save_anywhere_poll(unsigned int frame) {
     const PadRecord *pad;
     int held;

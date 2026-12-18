@@ -47,7 +47,7 @@ final class CompanionPresentation {
     // SkiesCompanionSnapshot (companion.c).
     static final int SIZE = 576;
     private static final int MAGIC = 0x53434B53; // "SKCS"
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
     private static final int FRAME = 12, MAIN_MODE = 16, KIND = 20, ROUTE = 24, LETTER = 28, GOLD = 32;
     private static final int SPIRIT = 36, SPIRIT_MAX = 40, ENEMY_COUNT = 44, PLACE = 48, PICTURES = 76, PARTY = 80,
             ENEMIES = 192;
@@ -55,7 +55,14 @@ final class CompanionPresentation {
     // The touch buttons (companion.c DECK_* and COMMAND_*).
     private static final int DECK = 512, FAST_SPEED = 516;
     private static final int SHIP_HP = 520, SHIP_HP_MAX = 524, ENEMY_SHIP_HP = 528, ENEMY_SHIP_HP_MAX = 532;
-    private static final int DECK_FAST_ON = 1, DECK_SAVE_ENABLED = 2, DECK_SAVE_READY = 4, DECK_ENCOUNTERS_ON = 8;
+    // The world map (companion.c nativeReadCompanionMap): three planes of 28 x 24 cells, then
+    // 16 region names of 28 bytes, one per cell state; the snapshot says the plane and the ship.
+    private static final int MAP = 536, MAP_X = 540, MAP_Y = 544, MAP_STORY = 548;
+    private static final int MAP_W = 28, MAP_H = 24, MAP_CELLS = 3 * MAP_W * MAP_H, MAP_NAME = 28;
+    private static final int DECK_FAST_ON = 1, DECK_SAVE_ENABLED = 2, DECK_SAVE_READY = 4, DECK_ENCOUNTERS_ON = 8,
+            DECK_SCENE = 16;
+    /** How long a scene holds the player before the screen dims (a short dialogue doesn't flicker it). */
+    private static final long DIM_AFTER_MS = 500;
     private static final int COMMAND_FAST_TOGGLE = 1, COMMAND_SAVE = 2, COMMAND_ENCOUNTERS_TOGGLE = 3;
     // The enemies' name pictures (companion.c nativeReadCompanionPictures): 8 of 96x16 ARGB words.
     private static final int PICTURE_W = 96, PICTURE_H = 16, PICTURE_WORDS = PICTURE_W * PICTURE_H;
@@ -172,6 +179,12 @@ final class CompanionPresentation {
         private final Paint pixelated = new Paint(); // no filtering: the names stay crisp
         private final RectF pictureBox = new RectF();
         private boolean have;
+        private final ByteBuffer mapBuffer =
+                ByteBuffer.allocateDirect(MAP_CELLS + 16 * MAP_NAME).order(ByteOrder.nativeOrder());
+        private final byte[] cells = new byte[MAP_CELLS];
+        private final String[] regionNames = new String[16];
+        private boolean mapRead;
+        private long sceneSince; // uptime when DECK_SCENE was first seen, 0 while the player is free
         private int lastFrame = -1;
         private int lastPictures = -1;
         // The touch buttons, as last drawn: their boxes and commands.
@@ -187,6 +200,9 @@ final class CompanionPresentation {
                         && buffer.getInt(4) == VERSION) {
                     int frame = buffer.getInt(FRAME);
                     int count = buffer.getInt(PICTURES);
+                    if (!mapRead && buffer.getInt(KIND) == KIND_SKY && buffer.getInt(MAP) >= 0) {
+                        mapRead = readMap();
+                    }
                     if (count != lastPictures && readPictures(count)) {
                         lastPictures = count;
                         invalidate();
@@ -217,6 +233,93 @@ final class CompanionPresentation {
         protected void onDetachedFromWindow() {
             handler.removeCallbacks(poll);
             super.onDetachedFromWindow();
+        }
+
+        /** Takes the world map's cells and region names (they never change); false if not read yet. */
+        private boolean readMap() {
+            if (!SkiesActivity.nativeReadCompanionMap(mapBuffer)) {
+                return false;
+            }
+            mapBuffer.position(0);
+            mapBuffer.get(cells, 0, MAP_CELLS);
+            byte[] name = new byte[MAP_NAME];
+            for (int i = 0; i < 16; i++) {
+                mapBuffer.position(MAP_CELLS + i * MAP_NAME);
+                mapBuffer.get(name);
+                int end = 0;
+                while (end < MAP_NAME && name[end] != 0) {
+                    end++;
+                }
+                regionNames[i] = new String(name, 0, end, StandardCharsets.US_ASCII);
+            }
+            mapBuffer.position(0);
+            return true;
+        }
+
+        /** A cell's state as the game reads it at this point of the story (worldmap_cell_state_at). */
+        private int cellState(int plane, int x, int y, boolean story) {
+            int v = cells[plane * MAP_W * MAP_H + y * MAP_W + x] & 0xFF;
+            if (!story && v == 7) {
+                return 0;
+            }
+            if (story && v == 11) {
+                return 7;
+            }
+            return v & 15;
+        }
+
+        /** A region's colour: hues a golden angle apart, so that states next in number differ. */
+        private int regionColor(int state, boolean here) {
+            float hue = (state * 137.508f + 10f) % 360f;
+            float value = (state & 1) == 0 ? 0.42f : 0.34f;
+            return Color.HSVToColor(here ? 255 : 210, new float[] {hue, here ? 0.6f : 0.5f, here ? 0.78f : value});
+        }
+
+        /** The world map's regions in the box, the ship's own lit, and the ship as a dot. */
+        private void drawMap(Canvas canvas, float left, float top, float right, float bottom, float u) {
+            final int plane = buffer.getInt(MAP);
+            final boolean story = buffer.getInt(MAP_STORY) != 0;
+            final float cell = Math.min((right - left) / MAP_W, (bottom - top) / MAP_H);
+            final float x0 = left + ((right - left) - cell * MAP_W) / 2;
+            final float y0 = top;
+            final float shipX = buffer.getFloat(MAP_X), shipY = buffer.getFloat(MAP_Y);
+            final int hereX = Math.max(0, Math.min(MAP_W - 1, (int) shipX));
+            final int hereY = Math.max(0, Math.min(MAP_H - 1, (int) shipY));
+            final int here = cellState(plane, hereX, hereY, story);
+            final float[] sumX = new float[16], sumY = new float[16];
+            final int[] count = new int[16];
+            for (int y = 0; y < MAP_H; y++) {
+                for (int x = 0; x < MAP_W; x++) {
+                    int state = cellState(plane, x, y, story);
+                    fill.setColor(regionColor(state, state == here));
+                    canvas.drawRect(x0 + x * cell, y0 + y * cell, x0 + (x + 1) * cell + 0.5f, y0 + (y + 1) * cell + 0.5f,
+                            fill);
+                    sumX[state] += x + 0.5f;
+                    sumY[state] += y + 0.5f;
+                    count[state]++;
+                }
+            }
+            // Each region's name at the middle of its cells.
+            text.setTextAlign(Paint.Align.CENTER);
+            text.setTextSize(24 * u);
+            for (int state = 0; state < 16; state++) {
+                if (count[state] < 4 || regionNames[state] == null || regionNames[state].isEmpty()) {
+                    continue;
+                }
+                float cx = x0 + sumX[state] / count[state] * cell;
+                float cy = y0 + sumY[state] / count[state] * cell + 8 * u;
+                text.setColor(Color.argb(200, 0, 0, 0));
+                canvas.drawText(regionNames[state], cx + 2 * u, cy + 2 * u, text);
+                text.setColor(state == here ? Color.WHITE : Color.argb(210, 230, 235, 245));
+                canvas.drawText(regionNames[state], cx, cy, text);
+            }
+            text.setTextAlign(Paint.Align.LEFT);
+            // The ship.
+            float sx = x0 + shipX * cell, sy = y0 + shipY * cell;
+            fill.setColor(Color.rgb(10, 16, 30));
+            canvas.drawCircle(sx, sy, 13 * u, fill);
+            fill.setColor(Color.rgb(255, 220, 90));
+            canvas.drawCircle(sx, sy, 9 * u, fill);
         }
 
         /** Takes the name pictures for snapshot count `count`; false to try again later. */
@@ -310,7 +413,8 @@ final class CompanionPresentation {
             for (int i = 0; i < 4; i++) {
                 members += buffer.getShort(PARTY + i * MEMBER_SIZE + 22) >= 0 ? 1 : 0;
             }
-            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || y + members * 208 * u > deckTop;
+            final boolean map = kind == KIND_SKY && mapRead && buffer.getInt(MAP) >= 0;
+            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || map || y + members * 208 * u > deckTop;
             boolean any = false;
             for (int i = 0; i < 4; i++) {
                 int at = PARTY + i * MEMBER_SIZE;
@@ -351,10 +455,26 @@ final class CompanionPresentation {
                         pad, y, w - pad, u, 40) + 24 * u;
                 bar(canvas, "Enemy", buffer.getInt(ENEMY_SHIP_HP), buffer.getInt(ENEMY_SHIP_HP_MAX),
                         Color.rgb(220, 70, 70), pad, y, w - pad, u, 40);
+            } else if (map) {
+                // In the skies: the world map's regions and where the ship is.
+                drawMap(canvas, pad, y + 16 * u, w - pad, deckTop - 24 * u, u);
             } else if (!any && kind != KIND_NONE && kind != KIND_TITLE) {
                 text.setColor(Color.argb(140, 255, 255, 255));
                 text.setTextSize(40 * u);
                 canvas.drawText("No party yet", pad, y + 40 * u, text);
+            }
+
+            // A cutscene, a dialogue or a menu holds the player: everything above the buttons dims.
+            final boolean scene = (buffer.getInt(DECK) & DECK_SCENE) != 0;
+            final long now = android.os.SystemClock.uptimeMillis();
+            if (!scene) {
+                sceneSince = 0;
+            } else if (sceneSince == 0) {
+                sceneSince = now;
+            }
+            if (scene && now - sceneSince >= DIM_AFTER_MS) {
+                fill.setColor(Color.argb(150, 6, 12, 26));
+                canvas.drawRect(0, 0, w, deckTop - 10 * u, fill);
             }
         }
 

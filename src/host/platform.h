@@ -541,6 +541,8 @@ void skies_save_anywhere_enable(void);
  * a snapshot of the party and the battle for a dual-screen handheld's bottom screen,
  * taken once per presented frame. Enable before the game starts. */
 int skies_companion_configure(void);
+/* The disc image's path, for the world map's region file (read on a thread of its own). */
+void skies_companion_disc(const char *path);
 int skies_companion_enabled(void);
 void skies_companion_frame(void);
 void skies_save_anywhere_poll(unsigned int frame);
@@ -549,6 +551,8 @@ void skies_save_anywhere_poll(unsigned int frame);
 int skies_save_anywhere_enabled(void);
 int skies_save_anywhere_ready(void);
 int skies_save_anywhere_request(unsigned int frame);
+/* Whether a cutscene, a dialogue or a menu holds the player (the second screen dims). */
+int skies_save_anywhere_scene(void);
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
  * 0033): a loaded save puts the player on the spot he saved on instead of where the

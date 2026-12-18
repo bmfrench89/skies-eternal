@@ -8,7 +8,10 @@ and off ("Second screen", Android only, on by default). On the command line it's
 ## What it shows
 
 - **Header:** what the game is doing (on foot, in the skies, battle, ship battle), the gold,
-  and the place: the name a save made there would get, as on the save screen.
+  and the place: the name a save made there would get, as on the save screen. On the open
+  sky that's the region the ship is over, as the save screen names it.
+- **Scenes:** during a cutscene, a dialogue or a menu, everything above the buttons dims
+  (after half a second, so a short line doesn't flicker it).
 - **The party:** each member's level, HP and MP. In a battle, one line each, with the HP the
   battle shows.
 - **In a battle:**
@@ -40,6 +43,11 @@ it would without it. On the Thor it measured no cost: 58.4 fps in the intro's th
   reads). It decodes an enemy's name picture when the enemy's tag
   texture changes. It applies queued button commands at the same point, where the pad's
   combos act.
+- The open sky's regions: the save menu looks the region up in `/field/wmaparea.BIN`, which
+  the game loads only while that menu is open. The companion reads its own copy of that
+  2 KB file straight from the disc image, once, on a thread of its own (never through the
+  game's disc reads, whose timing follows the console's), and asks the game's own lookup
+  (`worldmap_region_code_at_player`) with it.
 - `platforms/android/.../CompanionPresentation.java`: an Android `Presentation` on the
   presentation display ("Screen-2" first). It reads the snapshot ten times a second through
   JNI (`SkiesActivity.nativeReadCompanion`, `nativeReadCompanionPictures`) and sends button

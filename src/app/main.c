@@ -688,6 +688,7 @@ int main(int argc, char *argv[]) {
         skies_language_configure(argument(argc, argv, "--language"), NULL);
     }
     skies_language_primary_disc(disc);
+    skies_companion_disc(disc); /* the world map's regions, read beside the game's own reads */
     if (argument(argc, argv, "--voices") != NULL) {
         skies_voices_configure(argument(argc, argv, "--voices"));
     }
