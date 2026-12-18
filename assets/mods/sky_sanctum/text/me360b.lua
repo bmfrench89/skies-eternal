@@ -5,7 +5,7 @@ return {
   chart = { "\\h(\x81@)A\x7Fstar\x7Fchart\x7Fof\x7Fthe\x7Fsix\x7FMoon\x7FStones.\\nLines\x7Fjoin\x7Fthem\x7Fin\x7Fa\x7Fring\x7Faround\x7Fthe\x7FSanctum.\\e" },
   tome = { "\\h(\x81@)An\x7Fold\x7Ftome:\x7F'The\x7FWarden\x7Fshifts\x7Fits\\nMoon\x7FStones\x7Fas\x7Fits\x7Fstrength\x7Ffades.'\\e" },
   conduit_sealed = { "\\h(\x81@)A\x7Fsealed\x7Fcelestial\x7Fconduit.\\nDefeat\x7Fthe\x7FAether\x7FWarden\x7Fto\x7Fopen\x7Fthe\x7Fway\x7Fup.\\e" },
-  conduit_open = { "\\h(\x81@)A\x7Fstairway\x7Fof\x7FMoon\x7FStone\x7Flight\x7Fopens\x7Fabove.\\nThe\x7Fway\x7Fto\x7Fthe\x7FAether\x7FPinnacle\x7Fis\x7Fstill\x7Fforming.\\e" },
+  conduit_open = { speaker = [[A stairway of Moon Stone light opens above.]], "[Climb\x7Fto\x7Fthe\x7FAether\x7FPinnacle.]\\n[Stay.]\\e" },
   warden = { speaker = [[Aether Warden]], "Intruders\x7Fof\x7Fthe\x7Fsky...\\nwitness\x7Fthe\x7Fshifting\x7FMoon\x7FStones!\\e" },
   rematch = { speaker = [[Challenge the Aether Warden again?]], "[Challenge\x7Fagain.]\\n[Step\x7Fback.]\\e" },
   victory = { "\\h(\x81@)The\x7FAether\x7FWarden\x7Fhas\x7Fbeen\x7Fvanquished!\\nThe\x7FSky\x7FSanctum\x7Fresonates\x7Fin\x7Fpeace.\\e" },

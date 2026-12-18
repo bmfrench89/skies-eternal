@@ -48,10 +48,11 @@ void skies_script_file_released(void *file);
 void *skies_field_script_compiled(const char *path, unsigned int *length);
 
 /*
- * --quick-moonfish and --cigar (src/features/scripting/field_hook.c, docs/quick-move.md,
- * docs/restorations.md): the script
+ * --quick-moonfish, --cigar and the mods' additions (src/features/scripting/field_hook.c,
+ * docs/quick-move.md, docs/restorations.md, docs/modding/field-scripts.md): the script
  * file `path` about to load (`data`, `length` bytes, the disc's big-endian format) with a
- * built-in change made, its new length in `length`; NULL when there is no change for it.
+ * built-in change made or the mods' additions added, its new length in `length`; NULL when
+ * there is no change for it.
  * The bytes are the hook's until its next call. Game thread only.
  */
 void *skies_field_script_patched(const char *path, const void *data, unsigned int *length);

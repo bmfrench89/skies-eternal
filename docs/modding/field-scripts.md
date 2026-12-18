@@ -232,6 +232,62 @@ end
 Pick flags no disc script uses for a mod's own state. The USA disc's scripts use none from
 0xC00 to 0xDFF.
 
+### Adding to a disc script
+
+To add to a script without replacing it (a fork addition), a mod writes the new functions
+in `mods/<mod>/events/add/<name>.lua`, with their text in `mods/<mod>/text/add/<name>.lua`.
+`<name>` is a script's name or its start: `events/add/me099.lua` adds to every script whose
+name starts with `me099` (the world map's `me099a` to `me099q`). When such a script loads,
+the game converts the bytes about to play back to Lua, appends the mod's functions and
+messages, and compiles the result. This also works without `--scripts` and without a
+converted disc, and every mod's additions apply, in load order.
+
+```lua
+-- events/add/me099.lua (made up): an entry for an object with key 4099
+function M04099()
+  set(flags.f043F)
+  say(text.island_sighted, 1)
+  fade_to_black(30)
+  wait(30)
+  clear(flags.f043F)
+  warp_request_stage(files.me999a_sct)
+  return
+end
+```
+
+- A function or message key the script already has is an error, and the script then plays
+  as it is. Keep a mod's names its own (a prefix helps).
+- To change what an existing entry does, write it as `function around.NAME()`. In a script
+  that has `NAME`, the script's own is renamed `NAME_disc` (without the `available(...)`
+  frame it started with) and the mod's takes its place, so the mod's can still call
+  `NAME_disc()`. A script without `NAME` gets nothing of it. The function runs to the first
+  line that is `end` alone. The bundled `sky_sanctum` mod wraps Sailors' Island's landing
+  (`events/add/me099.lua`) to ask whether to fly on to the Sky Sanctum:
+
+  ```lua
+  function around.M04002()
+    available(flag(flags.f043F) == 0)
+    set(flags.f043F)
+    ask(2, text.sanctum_landing, 1)
+    switch(var.answer, 0, sailors, 1, sanctum)
+    ::sailors::
+    clear(flags.f043F)
+    M04002_disc()           -- the island's own landing
+    goto done
+    ::sanctum::
+    -- ... fade out, then warp_request_stage(files.me360a_sct)
+    ::done::
+    return
+  end
+  ```
+
+- The additions see the script's own messages (`text.<key>`) and `files.<name>` names, and
+  the mod's `names/files.lua`.
+- The log says which scripts got additions, and why one could not:
+
+      2 additions to the disc's field scripts from the mods
+      /field/me099a.sct: 1 addition from the mods
+
 ## What the compiler refuses
 
 The compiler stops at the first error, with `<script>:<line>`: an unknown command or name,

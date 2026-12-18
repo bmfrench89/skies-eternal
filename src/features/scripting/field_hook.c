@@ -397,6 +397,217 @@ static struct {
     unsigned long compiled;
 } hook;
 
+/* The mods' additions to scripts they do not replace (events/add/<prefix>.lua, with
+ * text/add/<prefix>.lua): each adds its functions to every script whose name starts with
+ * <prefix>, in load order. */
+#define ADDITIONS_MAX 64
+
+typedef struct Addition {
+    int mod;
+    char prefix[64];
+} Addition;
+
+static Addition additions[ADDITIONS_MAX];
+static int addition_count;
+static int addition_mod; /* the mod being listed */
+
+static void list_addition(void *context, const char *path, const char *relative) {
+    size_t length = strlen(relative);
+    (void)context;
+    if (strchr(relative, '/') != NULL || length <= 4 || length - 4 >= sizeof(additions[0].prefix)) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s: an addition is events/add/<script name or its start>.lua; skipped",
+                  path);
+        return;
+    }
+    if (addition_count >= ADDITIONS_MAX) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s: more than %d additions; skipped", path, ADDITIONS_MAX);
+        return;
+    }
+    additions[addition_count].mod = addition_mod;
+    memcpy(additions[addition_count].prefix, relative, length - 4);
+    additions[addition_count].prefix[length - 4] = 0;
+    addition_count++;
+}
+
+static void list_additions(void) {
+    char path[1300];
+    addition_count = 0;
+    for (addition_mod = 0; addition_mod < hook.mod_count; addition_mod++) {
+        snprintf(path, sizeof(path), "%s/mods/%s/events/add", hook.folder, hook.mods[addition_mod]);
+        skies_script_list_files(path, ".lua", list_addition, NULL);
+    }
+    if (addition_count > 0) {
+        skies_log(SKIES_LOG_INFO, MODULE, "%d additions to the disc's field scripts from the mods", addition_count);
+    }
+}
+
+static int additions_for(const char *name) {
+    int count = 0;
+    for (int i = 0; i < addition_count; i++) {
+        count += strncmp(name, additions[i].prefix, strlen(additions[i].prefix)) == 0;
+    }
+    return count;
+}
+
+/* Where `needle` starts a line of `b`, or -1. */
+static long line_find(const FsBuffer *b, const char *needle) {
+    size_t n = strlen(needle);
+    for (size_t at = 0; at + n <= b->length; at++) {
+        if ((at == 0 || b->data[at - 1] == '\n') && memcmp(b->data + at, needle, n) == 0) {
+            return (long)at;
+        }
+    }
+    return -1;
+}
+
+/* The script's `function NAME(` becomes `function NAME_disc(`, without the entry frame
+ * (`available(...)`) it starts with, since it is called now, not started. 0 when the script
+ * has no such function. */
+static int rename_disc_function(FsBuffer *lua, const char *fn, char *error, size_t size) {
+    char header[96], renamed[96];
+    snprintf(header, sizeof(header), "function %s(", fn);
+    snprintf(renamed, sizeof(renamed), "function %s_disc(", fn);
+    long at = line_find(lua, header);
+    if (at < 0) {
+        return 0;
+    }
+    if (line_find(lua, renamed) >= 0) {
+        snprintf(error, size, "the script already has %s_disc", fn);
+        return -1;
+    }
+    size_t head_end = (size_t)at + strlen(header);
+    while (head_end < lua->length && lua->data[head_end] != '\n') {
+        head_end++;
+    }
+    size_t body = head_end < lua->length ? head_end + 1 : head_end, skip = body;
+    if (lua->length - body >= 12 && memcmp(lua->data + body, "  available(", 12) == 0) {
+        while (skip < lua->length && lua->data[skip] != '\n') {
+            skip++;
+        }
+        skip += skip < lua->length;
+    }
+    FsBuffer out = {0};
+    fs_buffer_add(&out, lua->data, (size_t)at);
+    fs_buffer_add(&out, renamed, strlen(renamed));
+    fs_buffer_add(&out, lua->data + at + strlen(header), body - ((size_t)at + strlen(header)));
+    fs_buffer_add(&out, lua->data + skip, lua->length - skip);
+    fs_buffer_free(lua);
+    *lua = out;
+    return 1;
+}
+
+/* Appends an addition's source: each `function around.NAME(` ... `end` wraps the script's
+ * NAME (renamed NAME_disc) and is left out where the script has no NAME; the rest is
+ * appended as it is. Returns the number of functions wrapped, or -1 with `error` set. */
+static int append_addition(FsBuffer *lua, const char *source, size_t length, char *error, size_t size) {
+    static const char around[] = "function around.";
+    size_t at = 0;
+    int wrapped = 0;
+    fs_buffer_add(lua, "\n", 1);
+    while (at < length) {
+        size_t end = at;
+        while (end < length && source[end] != '\n') {
+            end++;
+        }
+        size_t next = end < length ? end + 1 : end;
+        if (end - at > sizeof(around) - 1 && memcmp(source + at, around, sizeof(around) - 1) == 0) {
+            char fn[64];
+            size_t n = 0, p = at + sizeof(around) - 1;
+            while (p < end && source[p] != '(' && n + 1 < sizeof(fn)) {
+                fn[n++] = source[p++];
+            }
+            fn[n] = 0;
+            /* The function runs to the first line that is `end` alone. */
+            size_t stop = next;
+            while (stop < length) {
+                size_t line_end = stop;
+                while (line_end < length && source[line_end] != '\n') {
+                    line_end++;
+                }
+                size_t len = line_end - stop;
+                stop = line_end < length ? line_end + 1 : line_end;
+                if ((len == 3 && memcmp(source + line_end - 3, "end", 3) == 0) ||
+                    (len == 4 && memcmp(source + line_end - 4, "end\r", 4) == 0)) {
+                    break;
+                }
+            }
+            int renamed = rename_disc_function(lua, fn, error, size);
+            if (renamed < 0) {
+                return -1;
+            }
+            if (renamed > 0) {
+                fs_buffer_add(lua, "function ", 9);
+                fs_buffer_add(lua, fn, n);
+                fs_buffer_add(lua, source + p, stop - p);
+                wrapped++;
+            }
+            at = stop;
+            continue;
+        }
+        fs_buffer_add(lua, source + at, next - at);
+        at = next;
+    }
+    fs_buffer_add(lua, "\n", 1);
+    return wrapped;
+}
+
+/* Appends each addition for `name` to the decompiled script: its functions after the
+ * script's (append_addition), its messages to the script's (a key the script has is an
+ * error), and its mod's names/files.lua to `strings`. Returns 1, or 0 with `error` set. */
+static int add_additions(const char *name, FsDecompiled *lua, FsStrings *strings, char *error, size_t size) {
+    char path[1400], chunk[128];
+    for (int i = 0; i < addition_count; i++) {
+        const Addition *a = &additions[i];
+        size_t length;
+        if (strncmp(name, a->prefix, strlen(a->prefix)) != 0) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "%s/mods/%s/events/add/%s.lua", hook.folder, hook.mods[a->mod], a->prefix);
+        char *source = read_text(path, &length);
+        if (source == NULL) {
+            snprintf(error, size, "%s cannot be read", path);
+            return 0;
+        }
+        int wrapped = append_addition(&lua->lua, source, length, error, size);
+        free(source);
+        if (wrapped < 0) {
+            char reason[400];
+            snprintf(reason, sizeof(reason), "%s", error);
+            snprintf(error, size, "mod %s: events/add/%s.lua: %s", hook.mods[a->mod], a->prefix, reason);
+            return 0;
+        }
+        snprintf(path, sizeof(path), "%s/mods/%s/text/add/%s.lua", hook.folder, hook.mods[a->mod], a->prefix);
+        char *text = read_text(path, &length);
+        if (text != NULL) {
+            FsMessages messages = {0};
+            snprintf(chunk, sizeof(chunk), "text/add/%s.lua", a->prefix);
+            int ok = skies_field_texts_load(hook.L, text, length, chunk, &messages, error, size);
+            free(text);
+            for (size_t m = 0; ok && m < messages.count; m++) {
+                const FsMessage *item = &messages.items[m];
+                if (fs_messages_find(&lua->messages, item->key) != NULL) {
+                    snprintf(error, size, "mod %s: text/add/%s.lua: %s is already a message of %s", hook.mods[a->mod],
+                             a->prefix, item->key, name);
+                    ok = 0;
+                } else {
+                    FsMessage *added = fs_messages_add(&lua->messages, item->key, item->name, item->text, item->length,
+                                                       item->frame, item->frame_words);
+                    added->inline_text = item->inline_text;
+                }
+            }
+            fs_messages_free(&messages);
+            lua_settop(hook.L, 0);
+            if (!ok) {
+                return 0;
+            }
+        }
+        snprintf(path, sizeof(path), "%s/mods/%s", hook.folder, hook.mods[a->mod]);
+        load_strings(hook.L, path, strings);
+        lua_settop(hook.L, 0);
+    }
+    return 1;
+}
+
 int skies_field_scripts_open(const char *root, const char *folder, int mods_only) {
     char path[1200];
     snprintf(hook.root, sizeof(hook.root), "%s", root);
@@ -432,6 +643,7 @@ int skies_field_scripts_open(const char *root, const char *folder, int mods_only
         load_strings(hook.L, path, &hook.strings);
     }
     hook.open = 1;
+    list_additions();
     if (mods_only) {
         skies_log(SKIES_LOG_INFO, MODULE, "field scripts: the mods' own play (%d mods); the rest load from the disc",
                   hook.mod_count);
@@ -528,9 +740,11 @@ static const BuiltInChange changes[] = {
 
 /*
  * A built-in change to a scene (docs/quick-move.md, moonfish.c; docs/restorations.md,
- * cigar.c): whatever bytes are about to load (the disc's, or --scripts' own), decompiled,
- * changed and compiled again. NULL, and the bytes load as they are, when no option that is
- * on changes this script, or the change cannot be made (logged once a scene).
+ * cigar.c), and the mods' additions (events/add/, docs/modding/field-scripts.md): whatever
+ * bytes are about to load (the disc's, a mod's, or --scripts' own), decompiled, given the
+ * additions, changed and compiled again. NULL, and the bytes load as they are, when no
+ * option that is on and no addition changes this script, or the change cannot be made
+ * (logged once a scene).
  */
 void *skies_field_script_patched(const char *path, const void *data, unsigned int *length) {
     static FsBuffer out;
@@ -546,7 +760,8 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
             change = &changes[i];
         }
     }
-    if (change == NULL) {
+    int added = hook.open ? additions_for(name) : 0;
+    if (change == NULL && added == 0) {
         return NULL;
     }
     if (!table_built) {
@@ -562,7 +777,9 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
     if (!fs_decode(&script, &table, data, *length)) {
         snprintf(error, sizeof(error), "it does not decode: %s", script.problem);
     } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error)) &&
-               change->patch(&lua, &patched, error, sizeof(error)) &&
+               (added == 0 || add_additions(name, &lua, &strings, error, sizeof(error))) &&
+               (change != NULL ? change->patch(&lua, &patched, error, sizeof(error))
+                               : (fs_buffer_add(&patched, lua.lua.data, lua.lua.length), 1)) &&
                fs_compile(&table, &strings, &lua.messages, patched.data, patched.length, name, &out, error,
                           sizeof(error))) {
         FsScript check;
@@ -577,11 +794,17 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
     fs_strings_free(&strings);
     fs_free(&script);
     if (!ok) {
-        skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s plays as it is: %s", change->option, path, error);
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s plays as it is: %s",
+                  change != NULL ? change->option : "the mods' additions", path, error);
         fs_buffer_free(&out);
         return NULL;
     }
-    skies_log(SKIES_LOG_INFO, MODULE, "%s: %s %s (%zu bytes)", change->option, path, change->done, out.length);
+    if (added > 0) {
+        skies_log(SKIES_LOG_INFO, MODULE, "%s: %d addition%s from the mods", path, added, added == 1 ? "" : "s");
+    }
+    if (change != NULL) {
+        skies_log(SKIES_LOG_INFO, MODULE, "%s: %s %s (%zu bytes)", change->option, path, change->done, out.length);
+    }
     *length = (unsigned int)out.length;
     return out.data; /* ours until the next call */
 }

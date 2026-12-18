@@ -4,7 +4,8 @@
 -- keys (4000, 4600 to 4604) and get the Core's parts:
 --
 --   4000  the door                 back to the Antechamber (me360a)
---   4600  the map on the wall      the conduit to the Pinnacle, sealed until the Warden falls
+--   4600  the map on the wall      the conduit up to the Aether Pinnacle (me360c), sealed
+--                                  until the Warden falls
 --   4601  the book                 a tome about the Warden
 --   4602  the window               the Boss Altar: the Aether Warden (enemies.lua)
 --   4603  the work on the stand    the Restoration Crystal: HP and MP back
@@ -77,13 +78,22 @@ function M04600()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  if flag(flags.f0C02) == 1 then
-    say(text.conduit_open, 1)
-  else
+  if flag(flags.f0C02) == 0 then
     say(text.conduit_sealed, 1)
+    goto stay
   end
+  ask(2, text.conduit_open, 1)
+  switch(var.answer, 0, climb, 1, stay)
+  ::climb::
+  fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  warp_request_stage(files.me360c_sct)
+  goto done
+  ::stay::
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  ::done::
   return
 end
 
