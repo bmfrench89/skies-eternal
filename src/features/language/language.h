@@ -37,6 +37,8 @@ void skies_language_use_eu_disc_as_primary(void);
 /* The disc the game runs from (--disc), before skies_language_open: from the European disc
  * alone, a European language's pictures with words are served from it under the US names. */
 void skies_language_primary_disc(const char *path);
+/* That path ("" before it is given): the disc a mod's copied files come from (mod_files.c). */
+const char *skies_language_primary_path(void);
 
 /* Opens what the chosen language needs (its disc, through skies_disc_get), once the
  * disc the game runs from is open and its main.dol read (skies_retail_data_load). Returns 0 only when the game cannot go on; a language whose source is

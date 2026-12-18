@@ -173,6 +173,8 @@ void skies_language_use_eu_disc_as_primary(void) { eu_primary = 1; }
 
 void skies_language_primary_disc(const char *path) { snprintf(primary, sizeof(primary), "%s", path ? path : ""); }
 
+const char *skies_language_primary_path(void) { return primary; }
+
 int skies_language_active(void) { return chosen != &languages[0]; }
 
 int skies_language_european(void) {

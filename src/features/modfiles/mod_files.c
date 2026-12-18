@@ -20,10 +20,17 @@
  * in first, so a mod's file of the same path, and then
  * --files, still win. Aurora takes one set of callbacks, so each file carries its own
  * (SkiesOverlaySource): a host file's open a FILE, a lent file's open the other disc's file.
+ *
+ * A copy of one of the player's own disc files under a new name (fork): a mod's text file
+ * `<path>.from` that names a disc file ("field/a101b.mld") puts that file at <path>
+ * (/field/a360a.mld), lent from the disc the game runs from, as the languages lend theirs. So
+ * a mod can add maps and scripts built on the disc's without carrying any of the disc's bytes
+ * (Sky Sanctum's rooms, docs/modding/files.md "Copies of disc files").
  */
 
 #include "platform.h"
 #include "scripting.h"
+#include "../language/disc_source.h"
 #include "../language/language.h"
 #include "../language/voices.h"
 
@@ -161,14 +168,74 @@ static void gather_lent(void *context, const char *disc_path, size_t size, const
     add(context, disc_path, size, ops, source);
 }
 
+#define FROM_SUFFIX ".from"
+
+/* The disc the game runs from, opened on its own for the copies (kept for the run: the lent
+ * files' sources point into it). NULL when it cannot be opened. */
+static SkiesDisc *primary_disc(void) {
+    static SkiesDisc *disc;
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        disc = skies_disc_open(skies_language_primary_path());
+    }
+    return disc;
+}
+
+/* `relative`'s path without ".from" names the copy; the file's first line the disc file. */
+static void gather_copy(Gathering *gathering, const char *path, const char *relative) {
+    char disc_path[512], from[256];
+    size_t length = strlen(relative) - (sizeof(FROM_SUFFIX) - 1);
+    FILE *file = fopen(path, "rb");
+    size_t n;
+    char *start, *end;
+    SkiesDisc *disc;
+
+    n = file != NULL ? fread(from, 1, sizeof(from) - 1, file) : 0;
+    if (file != NULL) {
+        fclose(file);
+    }
+    from[n] = 0;
+    for (start = from; *start == ' ' || *start == '\t' || *start == '/'; start++) {
+    }
+    for (end = start; *end != 0 && *end != '\r' && *end != '\n'; end++) {
+    }
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t')) {
+        end--;
+    }
+    *end = 0;
+    if (length + 2 > sizeof(disc_path) || *start == 0) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "%s: %s: names no disc file; skipped", gathering->mod, relative);
+        gathering->errors++;
+        return;
+    }
+    disc_path[0] = '/';
+    memcpy(disc_path + 1, relative, length);
+    disc_path[length + 1] = 0;
+    disc = primary_disc();
+    if (disc == NULL || !skies_disc_lend(disc, start, disc_path, gather_lent, gathering)) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "%s: %s: %s; skipped", gathering->mod, relative,
+                  disc == NULL ? "the disc could not be opened for it" : "the disc has no such file");
+        gathering->errors++;
+        return;
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "%s: %s is a copy of the disc's %s", gathering->mod, disc_path + 1, start);
+}
+
 static void gather(void *context, const char *path, const char *relative) {
     Gathering *gathering = context;
     char disc_path[512];
     char *host_path;
     FILE *file;
     long size;
+    size_t relative_length = strlen(relative);
 
     if (hidden(relative)) {
+        return;
+    }
+    if (relative_length > sizeof(FROM_SUFFIX) - 1 &&
+        same_path(relative + relative_length - (sizeof(FROM_SUFFIX) - 1), FROM_SUFFIX)) {
+        gather_copy(gathering, path, relative);
         return;
     }
     if (snprintf(disc_path, sizeof(disc_path), "/%s", relative) >= (int)sizeof(disc_path)) {

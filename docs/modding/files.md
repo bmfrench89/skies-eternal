@@ -37,6 +37,29 @@ A path the disc does not have is added as a new file; the game opens it only whe
 something names it. A file that cannot be read is reported and skipped; under `--files`
 the game then does not start.
 
+## Copies of disc files
+
+A mod can also add a file that is a copy of one of the player's own disc files under a
+new name, without carrying the file: a text file named for the new path plus `.from`,
+whose first line names the disc file.
+
+    sky_sanctum/
+      files/
+        field/a360a.mld.from      field/a101b.mld
+        field/me360a.sct.from     field/me101b.sct
+
+At start-up the port lends each from the disc the game runs from, as the languages lend
+theirs, and the game reads it wherever it opens the new path. A map copied this way can
+be warped to (`warp_request_stage "me360a.sct"`) as a new route, 360 here. The mod holds
+only text, so it can be shared. The log names each copy:
+
+    skies::files: mod sky_sanctum: field/a360a.mld is a copy of the disc's field/a101b.mld
+
+A room needs its files under the new name: at least the map (`aNNNx.mld`) and its script
+(`meNNNx.sct`); the disc's room may also have `aNNNx.ect`, `aNNNx_ep.enp`, extra parts
+(`aNNNxa04.mld`) and an effects file (`beff/f291NNNx.mlk`). This is a fork addition
+(bmfrench89/skies-eternal), first used for the Sky Sanctum mod's rooms.
+
 ## What to know
 
 - **The file replaces the whole disc file.** A model file written by `models.py import`
