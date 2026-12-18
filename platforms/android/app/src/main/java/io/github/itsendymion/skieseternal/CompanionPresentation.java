@@ -639,10 +639,18 @@ final class CompanionPresentation {
                     canvas.drawRoundRect(box, 10 * u, 10 * u, fill);
                 } else {
                     boolean weak = rating > 10;
-                    fill.setColor(weak ? color : Color.argb(110, Color.red(color), Color.green(color), Color.blue(color)));
+                    // A resistance: the colour darkened (silver stays readable as dark, unlike a tint).
+                    fill.setColor(weak ? color
+                            : Color.rgb(Color.red(color) * 2 / 5, Color.green(color) * 2 / 5, Color.blue(color) * 2 / 5));
                     canvas.drawRoundRect(box, 10 * u, 10 * u, fill);
                     text.setColor(weak ? Color.rgb(20, 20, 30) : Color.WHITE);
-                    canvas.drawText(factor(rating), x + chip / 2, top + 4 * u + chip / 2 + 8 * u, text);
+                    String label = factor(rating);
+                    float fit = (chip - 6 * u) / Math.max(1f, text.measureText(label));
+                    if (fit < 1f) {
+                        text.setTextSize(22 * u * fit); // "x1.1" and the like
+                    }
+                    canvas.drawText(label, x + chip / 2, top + 4 * u + chip / 2 + 8 * u, text);
+                    text.setTextSize(22 * u);
                 }
                 x += chip + gap;
             }
