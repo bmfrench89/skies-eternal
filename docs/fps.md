@@ -95,6 +95,14 @@ of millions.
   On the Odin 2 Portal with cel shading, bump maps and the HD pack, a picture took
   17.7 ms of GPU at 1080p, and `--fps 120` ran the game at 53% speed before this
   (2026-11-23).
+- **The sound keeps flowing while the pictures are made.** The game's sound frames are
+  handed out on the game thread (docs/audio.md, "The game thread hands out each frame"), and
+  the end of a tick (closing its stream, ending its frame hidden) is followed by the
+  in-between picture. On Alfonso's bridge at 60 on the Odin 2 Portal that took 22 ms with
+  nothing handed out. The sound's catch-up limit was then 20 ms, so 9% of the sound frames
+  were dropped and the sound crackled while the game kept time. Since 2026-12-18 the
+  retrace poll hands them out between the tick's end and its picture, and the limit is
+  40 ms.
 - **Pictures beyond the display's refresh are dropped.** Every picture's present waits
   for a refresh, so asking for more than the display shows slows the game too: on a
   desktop the port lowers the rate to the display's refresh at startup. On Android it

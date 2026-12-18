@@ -26,6 +26,7 @@
 #include <dolphin/dvd.h>
 #include <dolphin/os.h>
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -320,7 +321,8 @@ static const SkiesRetailSymbol *find_symbol(uint32_t address) {
     return low > 0 ? &skies_retail_symbols[low - 1] : NULL;
 }
 
-static void (*find_function(uint32_t address))(void) {
+/* The retail function at `address`, or NULL; `index` gets its place in the table. */
+static void (*find_function(uint32_t address, uint32_t *index))(void) {
     uint32_t low = 0, high = skies_retail_function_count;
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -331,17 +333,39 @@ static void (*find_function(uint32_t address))(void) {
         }
     }
     if (low < skies_retail_function_count && skies_retail_functions[low].address == address) {
+        *index = low;
         return skies_retail_functions[low].host;
     }
     return NULL;
 }
 
+/* The functions resolve has found, by address. The game converts the same few function
+ * pointers over and over: the motion code calls each channel's reader and interpolator
+ * through HOST(), about 5,000 times a tick in the opening's busiest stretch, and each was a
+ * search of the symbols and then of the functions (2.6% of the game thread on an Odin 2
+ * Portal there, 2026-12-18). A slot holds the address in its high half and the function's
+ * index + 1 in its low half, read and written whole, so a thread that reads it while
+ * another writes it sees one or the other. Its answer is the search's: a function lies
+ * below every symbol and the image, and the text extension is above the DOL's sections. */
+#define FUNCTION_SLOTS 256
+static _Atomic uint64_t function_slots[FUNCTION_SLOTS];
+
+/* The host address of retail address `address`: what it points into (a symbol laid out on
+ * its own, the image, the text extension) or the retail function at it; a symbol's end is
+ * one past it unless another object starts there. Anything else keeps its value, and the
+ * first 16 are logged. */
 static void *resolve(uint32_t address) {
     const SkiesRetailSymbol *symbol;
     void (*function)(void);
+    _Atomic uint64_t *slot = &function_slots[(address >> 2) & (FUNCTION_SLOTS - 1)];
+    uint64_t found;
 
     if (address == 0) {
         return NULL;
+    }
+    found = atomic_load_explicit(slot, memory_order_relaxed);
+    if (found >> 32 == address && !shadow_guest) {
+        return (void *)skies_retail_functions[(uint32_t)found - 1].host;
     }
     symbol = find_symbol(address);
     if (symbol != NULL && address - symbol->address < symbol->size) {
@@ -359,9 +383,13 @@ static void *resolve(uint32_t address) {
         address - skies_text_extension_base < skies_text_extension_size) {
         return skies_text_extension + (address - skies_text_extension_base);
     }
-    function = find_function(address);
-    if (function != NULL) {
-        return (void *)function;
+    {
+        uint32_t index;
+        function = find_function(address, &index);
+        if (function != NULL) {
+            atomic_store_explicit(slot, (uint64_t)address << 32 | (index + 1), memory_order_relaxed);
+            return (void *)function;
+        }
     }
     if (unresolved++ < 16) {
         skies_log(SKIES_LOG_DEBUG, MODULE, "retail pointer 0x%08X points at nothing the port defines", address);

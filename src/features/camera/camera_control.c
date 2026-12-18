@@ -25,6 +25,7 @@
 
 #include "platform.h"
 
+#include <math.h>
 #include <stdint.h>
 
 #define MODULE "skies::camera"
@@ -207,4 +208,50 @@ int skies_camera_control_apply(float *distance, int *angle, int input_allowed) {
         return 1;
     }
     return 0;
+}
+
+/*
+ * Field of view (--field-of-view <percent>, docs/camera-control.md "Field of view"; the cheats
+ * menu's Tools page changes it during play). Every 3D camera's view angle passes through
+ * skies_camera_field_of_view on its way to view_set_field_of_view (render_camera_look_through,
+ * src/engine/render/camera.c), which widens the view by the percent: the width the screen
+ * shows at a given distance, so 120 shows a fifth more on each axis. The game's own records
+ * keep its angle, and its culling and its 3D-to-screen positions follow the projection it
+ * builds from the result. 100 (the default) passes the angle through untouched.
+ */
+static int field_of_view = 100;
+
+int skies_field_of_view_set(int percent) {
+    if (percent < 50 || percent > 200) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "--field-of-view %d: expected a percent, 50 to 200", percent);
+        return 0;
+    }
+    if (percent != field_of_view) {
+        skies_log(SKIES_LOG_INFO, MODULE, "field of view %d%%", percent);
+    }
+    field_of_view = percent;
+    return 1;
+}
+
+int skies_field_of_view_get(void) { return field_of_view; }
+
+/*
+ * skies_camera_field_of_view (port; --field-of-view).
+ * Game: called by render_camera_look_through with the camera's view angle.
+ * In: the angle, in the game's units (0x10000 a turn).
+ * Out: the angle whose half-angle tangent is the percent of the given one's, below a half
+ *   turn; the angle itself at 100.
+ * Side effects: none.
+ * Confirmed: not yet run.
+ */
+int32_t skies_camera_field_of_view(int32_t angle) {
+    double half;
+    double wider;
+    if (field_of_view == 100 || angle <= 0 || angle >= 0x8000) {
+        return angle;
+    }
+    half = (double)angle / 65536.0 * 3.14159265358979; /* half the angle, in radians */
+    wider = atan(tan(half) * (double)field_of_view / 100.0);
+    angle = (int32_t)(wider / 3.14159265358979 * 65536.0 + 0.5);
+    return angle < 0x7800 ? angle : 0x7800;
 }

@@ -75,11 +75,17 @@ WATCHES = """
 WATCH = re.compile(r"frame (\d+): watch 32-bit 0x(803475CC|80311AC4) = 0x([0-9A-Fa-f]+)")
 # frame_<tick>.png, and under --fps frame_<tick>_<k>.png: the tick's k-th picture.
 CAPTURE = re.compile(r"frame_(\d+)(?:_(\d+))?\.png$")
+# Photo mode's scripted shots (--photo-script, docs/photo-mode.md): photo_<frame>_<k>.png, keyed
+# "<frame>_photo<k>".
+PHOTO = re.compile(r"photo_(\d+)_(\d+)\.png$")
 
 
 def capture_order(key: str) -> tuple:
-    """Captures are keyed "<tick>" or "<tick>_<k>"; this sorts them by tick, then picture."""
+    """Captures are keyed "<tick>", "<tick>_<k>" or "<tick>_photo<k>"; this sorts them by tick,
+    then picture, then photo shot."""
     tick, _, picture = key.partition("_")
+    if picture.startswith("photo"):
+        return int(tick), 1000 + int(picture[5:])
     return int(tick), int(picture) if picture else 0
 
 
@@ -453,7 +459,10 @@ def record_one(session: dict, binary: Path, root: Path, label: str, keep: bool, 
     pngs = {}
     for png in captures.glob("*.png"):
         m = CAPTURE.search(png.name)
-        pngs[m[1] + (f"_{m[2]}" if m[2] else "")] = png
+        if m:
+            pngs[m[1] + (f"_{m[2]}" if m[2] else "")] = png
+        elif (p := PHOTO.search(png.name)):
+            pngs[f"{p[1]}_photo{p[2]}"] = png
     for key in sorted(pngs, key=capture_order):
         hashes[key], thumbnails[key] = pixel_hash_and_thumbnail(pngs[key])
     numpy.savez_compressed(out / "thumbnails.npz", **thumbnails)

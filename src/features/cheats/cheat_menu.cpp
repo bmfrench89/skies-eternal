@@ -17,6 +17,12 @@
  * Up/Down wrapping as they were, so a session recorded before the second page existed
  * replays the same; nothing on the first page ever read X, Left or Right.
  *
+ * Y turns to the Tools page (docs/photo-mode.md, decision 0053): photo mode, a screenshot, and the
+ * field of view (--field-of-view, docs/camera-control.md), Left and Right in 5% steps. Y or X
+ * turns back. Nothing read Y in the menu before, so a session recorded earlier replays the same.
+ * Photo mode and the screenshot do nothing while a --replay-pad file plays (an unattended
+ * replay would hold in photo mode with no one to close it).
+ *
  * Random battles: encounter_scheduler_step, the encounter scheduler, returns at once while bit 2 of
  * the event flag word event_flag_bits + 0x80 is set; nothing else reads that bit and
  * field_script_scene_teardown clears it (tools/routes/no-encounters.cheat). Once either toggle has been
@@ -47,8 +53,12 @@ constexpr int32_t kWorldMapRoute = 99;
 constexpr int8_t kStickStep = 48; /* stick past this counts as a D-pad press */
 
 enum Line { kOnFoot, kWorldMap, kLineCount };
-enum Page { kBattles, kRates };
+enum Page { kBattles, kRates, kTools };
 constexpr int kRateLines = SKIES_RATE_COUNT;
+enum ToolLine { kPhoto, kScreenshot, kFieldOfView, kToolLines };
+constexpr int kFovStep = 5;
+constexpr int kFovLeast = 70;
+constexpr int kFovMost = 150;
 
 bool open;
 bool draining; /* closed, but the buttons that closed it are still held */
@@ -58,6 +68,8 @@ unsigned int last_frame = ~0u;
 int selected;
 int page;
 int rate_selected;
+int tool_selected;
+int page_before_tools;
 bool encounters[kLineCount] = {true, true};
 bool owns_bit;
 
@@ -124,6 +136,39 @@ void rates_press(uint16_t pressed, unsigned int frame) {
     }
 }
 
+/* A press on the Tools page. Returns whether the menu closes. */
+bool tools_press(uint16_t pressed, unsigned int frame) {
+    if (pressed & PAD_BUTTON_UP) {
+        tool_selected = (tool_selected + kToolLines - 1) % kToolLines;
+    } else if (pressed & PAD_BUTTON_DOWN) {
+        tool_selected = (tool_selected + 1) % kToolLines;
+    } else if (tool_selected == kFieldOfView && (pressed & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_A))) {
+        int fov = skies_field_of_view_get();
+        fov += (pressed & PAD_BUTTON_LEFT) ? -kFovStep : kFovStep;
+        if (fov > kFovMost) {
+            fov = (pressed & PAD_BUTTON_A) ? kFovLeast : kFovMost;
+        }
+        fov = fov < kFovLeast ? kFovLeast : fov;
+        skies_field_of_view_set(fov);
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: field of view %d%%", frame, fov);
+    } else if (pressed & PAD_BUTTON_A) {
+        if (skies_pad_replaying()) {
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s left alone while --replay-pad plays", frame,
+                      tool_selected == kPhoto ? "photo mode" : "the screenshot");
+            return false;
+        }
+        if (tool_selected == kPhoto) {
+            skies_photo_open();
+        } else {
+            skies_photo_screenshot();
+        }
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the cheats menu closes for %s", frame,
+                  tool_selected == kPhoto ? "photo mode" : "a screenshot");
+        return true;
+    }
+    return false;
+}
+
 } // namespace
 
 /* --encounters-from <frame>: both toggles turn on at that frame, as if the menu had
@@ -179,6 +224,20 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
         open = false;
         draining = true;
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the cheats menu closes", frame);
+    } else if (pressed & PAD_BUTTON_Y) {
+        if (page == kTools) {
+            page = page_before_tools;
+        } else {
+            page_before_tools = page;
+            page = kTools;
+        }
+    } else if (page == kTools) {
+        if (pressed & PAD_BUTTON_X) {
+            page = page_before_tools;
+        } else if (tools_press(pressed, frame)) {
+            open = false;
+            draining = true;
+        }
     } else if (pressed & PAD_BUTTON_X) {
         page = page == kBattles ? kRates : kBattles;
     } else if (page == kRates) {
@@ -192,6 +251,8 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
     }
     return 1;
 }
+
+extern "C" int skies_cheat_menu_open(void) { return open; }
 
 /* At the VI frame boundary, after the --cheat writes: the encounter bit for this route. */
 extern "C" void skies_cheat_menu_frame(void) {
@@ -240,7 +301,21 @@ extern "C" void skies_cheat_menu_draw(void) {
                                encounters[line] ? "On" : "Off");
         }
         ImGui::Separator();
-        ImGui::TextDisabled("Up/Down choose   A change   X rates   B close");
+        ImGui::TextDisabled("Up/Down choose   A change   X rates   Y tools   B close");
+    } else if (page == kTools) {
+        ImGui::TextDisabled("Tools");
+        const char *labels[kToolLines] = {"Photo mode (L + R + Y)", "Save a screenshot (F12)", "Field of view"};
+        for (int line = 0; line < kToolLines; line++) {
+            if (line == kFieldOfView) {
+                ImGui::TextColored(line == tool_selected ? chosen : plain, "%s %-32s < %d%% >",
+                                   line == tool_selected ? ">" : " ", labels[line], skies_field_of_view_get());
+            } else {
+                ImGui::TextColored(line == tool_selected ? chosen : plain, "%s %s", line == tool_selected ? ">" : " ",
+                                   labels[line]);
+            }
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("Up/Down choose   A open   Left/Right change   Y back   B close");
     } else {
         ImGui::TextDisabled("Rates");
         for (int line = 0; line < kRateLines; line++) {
@@ -248,7 +323,7 @@ extern "C" void skies_cheat_menu_draw(void) {
                                rate_label(line), skies_rate_label(skies_rate_get(line)));
         }
         ImGui::Separator();
-        ImGui::TextDisabled("Up/Down choose   Left/Right change   X battles   B close");
+        ImGui::TextDisabled("Up/Down choose   Left/Right change   X battles   Y tools   B close");
     }
     ImGui::End();
 }

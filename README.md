@@ -113,6 +113,10 @@ itself got, and they get more with each release. All are off by default.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
   screen, so every hit and roll comes out the same.
 - **Camera control** on foot: tilt and zoom with the right stick and D-pad.
+- **Photo mode** with L + R + Y (P on the keyboard): the game holds still while you fly a
+  free camera round the moment, zoom and roll it, hide the HUD, and save the picture. F12
+  takes a screenshot any time.
+- **Field of view** up to 130%, or from 70% to 150% mid-game in the cheats menu's Tools page.
 - **Feed several Moonfish at once** at Doc's.
 
 ### Languages

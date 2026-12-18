@@ -35,6 +35,22 @@ most 0.2%) to keep about 60 ms queued. Nothing plays under `--background`, with 
 or under `--fast` unless `--pace` holds its clock to real time (the play sessions'
 command, which was silent until 2026-10-09).
 
+### The game thread hands out each frame
+
+The timer that keeps the AI's 5 ms runs on a thread of its own, but each buffer's end is
+an interrupt, delivered on the game thread where retail could take one (`deliver_ai`,
+`src/host/audio.c`). A stretch of the game thread without a delivery holds the sound
+frames back. One delivery then makes up to 8 of them (40 ms), one after another, and
+drops the rest: a gap after a real stall, rather than a burst. Until 2026-12-18 the
+limit was 4 (20 ms), and with `--fps` the end of a tick took longer than that on a
+handheld. The port closed the tick's stream, ended its frame hidden and made the
+in-between picture back to back, with no delivery between. On Alfonso's bridge at
+`--fps 60` on an Odin 2 Portal that stretch was 22 ms a tick. About one sound frame in
+five was dropped, 9% of them, and the sound crackled while the game kept time. The
+retrace poll now delivers between the tick's end and its picture (`frame_rate_poll`,
+`src/host/vi.c`), and the limit covers a tick that runs long (lessons-learned "Hand out
+sound work across any long stretch").
+
 ### Paced sessions
 
 Under `--fast --pace` the AI buffers are made on the virtual clock and played at real
@@ -531,7 +547,9 @@ Environment variables, for runs that need them:
   and the largest decoded sample, envelope and mix volume; each new combination of a
   voice's sample-rate converter, filter table, format and mixer control; and the
   largest delay salCtrlDsp passed salBuildCommandList.
-- `SKIES_AUDIO_TRACE`: the frames where the output turns audible or silent.
+- `SKIES_AUDIO_TRACE`: the frames where the output turns audible or silent, where it ran
+  dry or dropped a frame for a full queue, and where the AI's catch-up limit dropped sound
+  frames (`deliver_ai`); at exit, how often it ran dry and dropped a frame.
 - `SKIES_SOUND_TRACE`: the main mode and the background music's handle as they change.
 - `SKIES_PACE_TRACE`: under `--fast --pace`, each time the virtual clock is more than
   100 ms ahead of real time (the game spun it on while it waited) or 50 ms behind (the

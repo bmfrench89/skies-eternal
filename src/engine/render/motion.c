@@ -1623,6 +1623,64 @@ s32 motion_resolve_node(NjObject *node, f32 *pos, s32 *angles, f32 *scale, f32 *
 
 /* --- 0x802954EC: apply a node's transform from the active motion --- */
 
+/*
+ * A character with see-through strips is drawn twice by scene_render_layered_pass
+ * (src/engine/graphics/draw_command.c), from the same tree, motion, frame and matrix: the second
+ * walk takes each node's matrix and visibility as the first left them instead of reading the
+ * motion and multiplying again. Only between the two draws of one call, where nothing moves.
+ */
+int skies_layered_call; /* not 0 inside scene_render_layered_pass, another number each time */
+enum { POSES_MAX = 128 };
+typedef struct {
+    f32 matrix[3][4];
+    u32 visibility;
+} Pose;
+static struct {
+    Pose poses[POSES_MAX];
+    f32 root[3][4];
+    void *tree, *motion;
+    f32 frame;
+    int call, count, at, mode; /* mode: 0 neither, 1 keeping, 2 taking */
+} kept_poses;
+extern f32 (*matrix_stack_top)[4];
+extern s32 loaded_position_matrix;
+
+static void poses_begin(void *tree, void *motion, f32 frame) {
+    kept_poses.at = 0;
+    if (skies_layered_call == 0) {
+        kept_poses.mode = 0;
+        return;
+    }
+    if (kept_poses.call == skies_layered_call && kept_poses.tree == tree && kept_poses.motion == motion &&
+        kept_poses.frame == frame && __builtin_memcmp(kept_poses.root, matrix_stack_top, sizeof(kept_poses.root)) == 0) {
+        kept_poses.mode = 2;
+        return;
+    }
+    kept_poses.mode = 1;
+    kept_poses.call = 0;
+    kept_poses.tree = tree;
+    kept_poses.motion = motion;
+    kept_poses.frame = frame;
+    __builtin_memcpy(kept_poses.root, matrix_stack_top, sizeof(kept_poses.root));
+}
+
+static void poses_end(void) {
+    if (kept_poses.mode == 1 && kept_poses.at <= POSES_MAX) {
+        kept_poses.call = skies_layered_call;
+    }
+    kept_poses.mode = 0;
+}
+
+/*
+ * Game: poses one joint of an animated model for the frame.
+ * In: the node and the active motion record (motion_resolve_node).
+ * Out: none.
+ * Side effects: translates, rotates and scales the current matrix; sets motion_node_visibility.
+ *   Port: in a character's second draw of one layered pass it loads the matrix and visibility
+ *   the first draw kept instead (kept_poses, above).
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
+ */
 void motion_apply_node(void *item) {
     f32 pos[3];
     f32 scale[3];
@@ -1630,6 +1688,13 @@ void motion_apply_node(void *item) {
     f32 rot[4];
     s32 kind;
 
+    if (kept_poses.mode == 2) {
+        const Pose *pose = &kept_poses.poses[kept_poses.at++];
+        __builtin_memcpy(matrix_stack_top, pose->matrix, sizeof(pose->matrix));
+        motion_node_visibility = pose->visibility;
+        loaded_position_matrix = 5; /* as the calls below leave it */
+        return;
+    }
     kind = motion_resolve_node(item, pos, angles, scale, rot);
     render_matrix_current_translate(pos);
     switch (kind) {
@@ -1644,6 +1709,14 @@ void motion_apply_node(void *item) {
         break;
     }
     render_matrix_current_scale(scale);
+    if (kept_poses.mode == 1) {
+        if (kept_poses.at < POSES_MAX) {
+            Pose *pose = &kept_poses.poses[kept_poses.at];
+            __builtin_memcpy(pose->matrix, matrix_stack_top, sizeof(pose->matrix));
+            pose->visibility = motion_node_visibility;
+        }
+        kept_poses.at++;
+    }
 }
 
 /* --- 0x8029557C: set up the active dispatch record for a motion --- */
@@ -1863,10 +1936,21 @@ void motion_walk_tree(NjObject *node) {
 
 /* --- 0x80295E6C: set the dispatch callback and walk a tree --- */
 
+/*
+ * Game: draws an animated model: sets the motion and frame, the per-node callback, and walks the tree.
+ * In: the tree (arg0), the motion (arg1), the callback and the frame (value).
+ * Out: none.
+ * Side effects: draws the tree. Port: poses_begin and poses_end keep the joints of a layered
+ *   pass's first draw for its second (motion_apply_node).
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
+ */
 void motion_set_callback_and_walk(void *arg0, void *arg1, void (*callback)(void), f32 value) {
     motion_setup_first_record(arg1, value);
     node_render_dispatch->callback = (void (*)(void *))callback;
+    poses_begin(arg0, arg1, value); /* skies: a character's second pass takes the first's joints */
     motion_walk_tree(arg0);
+    poses_end();
 }
 
 /* --- 0x80295EB8: blend a model's vertex chunks by the active vertex stream --- */

@@ -94,6 +94,7 @@
 #endif
 
 #include "../../host/platform.h"
+#include "../../game/include/render_state.h"
 
 #include <stdbool.h>
 
@@ -115,6 +116,9 @@
 #define MODULE "skies::fps"
 
 static int pictures; /* pictures a tick; 0 when the option is off */
+static int photo_tick; /* photo mode's tick (skies_frame_rate_photo_tick): kept with or without the option */
+static int photo_replay; /* replay turned on for photo mode alone (the option is off) */
+static int tunables_read;
 enum { FREES_CHECK, FREES_SKIP, FREES_REPLAY };
 static int frees_policy = FREES_CHECK;
 static unsigned int stats_every = 600;
@@ -146,6 +150,7 @@ static int govern_raised;            /* the last change was a raise */
 
 /* Views and tasks. */
 static float last_view[12]; /* the tick's last camera marked */
+static float last_far;      /* the far plane's distance when it was marked */
 static int have_view;
 static int view_test;       /* SKIES_FPS=viewtest given */
 static float view_test_degrees;
@@ -338,6 +343,7 @@ static void read_tunables(void) {
     const char *env = getenv("SKIES_FPS");
     char item[128];
     const char *start = env;
+    tunables_read = 1;
     if (env == NULL) {
         return;
     }
@@ -501,6 +507,35 @@ void skies_frame_rate_fit_display(void) {
 
 int skies_frame_rate_pictures(void) { return pictures; }
 
+/* Whether this tick's views, tasks and frees are noted: under the option, or photo mode's tick. */
+int skies_frame_rate_marking(void) { return pictures != 0 || photo_tick; }
+
+/*
+ * skies_frame_rate_photo_tick (port; photo mode, src/features/photo/photo_mode.cpp).
+ * Game: none.
+ * In: on, whether the tick about to open is photo mode's (1), or photo mode is done with it (0).
+ * Out: nothing.
+ * Side effects: on, the tick is kept for replays as --fps keeps one (skies_frame_rate_tick_begin
+ *   to skies_frame_rate_tick_close), with its views, tasks and frees noted, and replayable at
+ *   its close whatever the option's pictures; without --fps, turns aurora's replay on for it
+ *   and reads SKIES_FPS (tasks= logs the tick's tasks). Off, and without --fps, turns aurora's
+ *   replay off again, freeing what it kept.
+ * Confirmed: not yet run.
+ */
+void skies_frame_rate_photo_tick(int on) {
+    photo_tick = on;
+    if (on && pictures == 0 && !photo_replay) {
+        if (!tunables_read) {
+            read_tunables();
+        }
+        aurora_replay_enable(true);
+        photo_replay = 1;
+    } else if (!on && photo_replay) {
+        aurora_replay_enable(false);
+        photo_replay = 0;
+    }
+}
+
 /*
  * skies_frame_rate_slots (port; --fps and --fps-lead, src/host/vi.c).
  * Game: none.
@@ -577,7 +612,7 @@ float skies_frame_rate_lead(void) { return ahead ? lead : -1.0f; }
  * Confirmed: Mac runs 2026-11-15 (world map, battles: docs/fps.md).
  */
 void skies_frame_rate_note_free(const void *block, unsigned int size) {
-    if (pictures == 0 || !tick_live || freed_overflow) {
+    if (!skies_frame_rate_marking() || !tick_live || freed_overflow) {
         return;
     }
     if (frees_policy != FREES_CHECK || freed_count == FREED_MAX || size > FREED_BYTES_MAX - freed_used) {
@@ -732,7 +767,7 @@ void skies_frame_rate_tick_begin(void) {
     tick_pictures_made = 0;
     /* SKIES_FPS=from: keep no stream before the tick before the first with pictures, which
      * that one pairs its draws with. */
-    tick_kept = tick_number + 1 >= from_tick;
+    tick_kept = tick_number + 1 >= from_tick || photo_tick;
     tick_live = tick_kept;
     tick_open = tick_kept;
     if (!tick_kept) {
@@ -775,10 +810,10 @@ int skies_frame_rate_tick_close(void) {
     if (aurora_replay_stats()->ticksSkipped != skipped_before) {
         replay = 0; /* aurora_replay_skip_tick: no picture of it can be made, so its own frame is shown */
     }
-    if (pictures < 2 || fast_forward) {
+    if ((pictures < 2 || fast_forward) && !photo_tick) {
         replay = 0; /* govern_tick is down to one picture, or fast-forward: the tick as it is */
     }
-    if (tick_number < from_tick) {
+    if (tick_number < from_tick && !photo_tick) {
         replay = 0; /* the tick before SKIES_FPS=from's first: kept only to pair with */
     }
     if (!replay) {
@@ -917,16 +952,18 @@ void skies_frame_rate_tick_end(int replayed) {
  * In: the view.
  * Out: nothing.
  * Side effects: marks it in the tick's GX stream (aurora_replay_view) and keeps it as the
- *   tick's last camera, for SKIES_FPS=viewtest. Nothing when the option is off or no tick is
- *   being kept.
+ *   tick's last camera, for SKIES_FPS=viewtest and photo mode, with the far plane it is drawn
+ *   to (view_frustum, which view_set_near_far sets before the game looks through a camera).
+ *   Nothing when the option is off or no tick is being kept.
  * Confirmed: read from code (render_camera_build_view_matrix builds the view and stores it as the current
  *   matrix, render_camera_roll_view rolls it there); the Mac runs are in docs/fps.md.
  */
 void skies_frame_rate_view(const float *view) {
-    if (pictures == 0 || !tick_open) {
+    if (!skies_frame_rate_marking() || !tick_open) {
         return;
     }
     memcpy(last_view, view, sizeof(last_view));
+    last_far = view_frustum.far_distance;
     have_view = 1;
     aurora_replay_view(view);
 }
@@ -945,7 +982,7 @@ void skies_frame_rate_view(const float *view) {
  */
 void *skies_frame_rate_task(void *task) {
     void *previous = current_task;
-    if (pictures == 0) {
+    if (!skies_frame_rate_marking()) {
         return NULL;
     }
     current_task = task;
@@ -973,7 +1010,7 @@ void *skies_frame_rate_task(void *task) {
 
 /* GXBeginDisplayList (src/sdk/gx_draw.c): a list recorded inside a task is that task's. */
 void skies_frame_rate_list_begin(const void *list) {
-    if (pictures == 0 || !tick_open || current_task == NULL) {
+    if (!skies_frame_rate_marking() || !tick_open || current_task == NULL) {
         return;
     }
     for (int i = 0; i < lists_count; i++) {
@@ -993,7 +1030,7 @@ void skies_frame_rate_list_begin(const void *list) {
  * (the translucent lists are called after the task pass, in depth order). Returns the task to
  * put back after the call (skies_frame_rate_task). */
 void *skies_frame_rate_list_call(const void *list) {
-    if (pictures == 0 || !tick_open) {
+    if (!skies_frame_rate_marking() || !tick_open) {
         return current_task;
     }
     for (int i = lists_count - 1; i >= 0; i--) {
@@ -1005,6 +1042,29 @@ void *skies_frame_rate_list_call(const void *list) {
 }
 
 const SkiesStepClock *skies_frame_rate_step_clock(void) { return &step_clock; }
+
+/* The last view the kept tick marked (world to view, 3x4 row major) into `view`, and the
+ * distance of the far plane it was drawn to into `far`; 0 when it marked none (photo mode,
+ * src/features/photo/photo_mode.cpp). */
+int skies_frame_rate_last_view(float *view, float *far) {
+    if (!have_view) {
+        return 0;
+    }
+    memcpy(view, last_view, sizeof(last_view));
+    *far = last_far;
+    return 1;
+}
+
+/* The `index`th task the last kept tick ran (in the order first run), the task and its
+ * callback; 0 past the last (photo mode hides tasks by their callback). */
+int skies_frame_rate_tick_task(int index, void **task, void **callback) {
+    if (index < 0 || index >= tasks_seen_count) {
+        return 0;
+    }
+    *task = tasks_seen[index].task;
+    *callback = tasks_seen[index].callback;
+    return 1;
+}
 
 /*
  * skies_frame_rate_before_picture (port; --fps and --fps-lead).

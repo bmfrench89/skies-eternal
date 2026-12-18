@@ -326,6 +326,8 @@ int skies_pad_replay_fast_forward(unsigned int *speed) {
     return 1;
 }
 
+int skies_pad_replaying(void) { return replay != NULL && !replay_handed_back; }
+
 static int same_pad(const PADStatus *a, const PADStatus *b) {
     return a->button == b->button && a->stickX == b->stickX && a->stickY == b->stickY &&
            a->substickX == b->substickX && a->substickY == b->substickY && a->triggerLeft == b->triggerLeft &&
@@ -396,6 +398,13 @@ u32 fn_8024084C(GamePADStatus *game) {
         /* The dialogue log has controller 1 (src/features/dialogue/dialogue_log.cpp): the game
          * sees it released, and so does --record-pad, so a recording replays the same
          * without the log. */
+        host[0].button = 0;
+        host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
+        host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
+    }
+    if (skies_photo_pad(&host[0])) {
+        /* Photo mode has controller 1 (src/features/photo/photo_mode.cpp): the game sees it
+         * released, and so does --record-pad, so a recording replays the same without it. */
         host[0].button = 0;
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;

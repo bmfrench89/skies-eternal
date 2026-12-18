@@ -13,14 +13,18 @@ their CPU seconds and gigacycles (/proc/<pid>/task/<tid>/time_in_state: ticks at
 times the clock; simpleperf's counters are not offered there). result.json holds, per 1,000
 frames between the first sample past frame 1000 and the last one with every thread, the wall
 time, each thread's seconds and gigacycles and their totals, and the GPU's mean busy share. Each
-run waits for the GPU to cool below 40 C first. Nothing it writes is committed (rng.txt and
-gx.txt are pulled for comparing builds; captures are pictures of the game).
+run waits for the GPU to cool below 40 C and for Android's thermal status to be 0 first, and
+notes the device's clock floors and fan mode before and after and the floors and thermal status
+it saw (device_before, device_after, floors_seen, thermal_seen): a handheld in a balanced mode
+moves them on its own. Nothing it writes is committed (rng.txt and gx.txt are pulled for
+comparing builds; captures are pictures of the game).
 """
 import argparse
 import json
 import os
 import shutil
 import pathlib
+import re
 import subprocess
 import time
 
@@ -68,12 +72,35 @@ if o.capture:
 c = ["am", "start", "-n", f"{Q}/{B}.SkiesActivity", "--esa", "args", ",".join(x.replace(",", "\\,") for x in args)]
 if o.env:
     c += ["--esa", "env", ",".join(e.replace(",", "\\,") for e in o.env)]
-for _ in range(60):  # start each run cool, as the 12-15 series did
+def thermal():
+    """Android's thermal status (0 none, 1 light, 2 moderate and up: the clocks are capped)."""
+    m = re.search(r"Thermal Status: (\d+)", sh("dumpsys thermalservice | grep -m1 'Thermal Status'"))
+    return int(m.group(1)) if m else -1
+
+
+for _ in range(120):  # start each run cool, as the 12-15 series did, and with no thermal cap
     temp = sh("cat /sys/class/kgsl/kgsl-3d0/temp").strip()
-    if not temp.isdigit() or int(temp) < 40000:
+    if (not temp.isdigit() or int(temp) < 40000) and thermal() <= 0:
         break
     time.sleep(5)
 print(sh(" ".join(map(q, c))).strip()[:200], flush=True)
+
+
+def device():
+    """The clocks the device allows and its fan mode: the Odin 3 in Standard mode with the fan on
+    Smart moves its clock floors on its own (docs/perf.md), so each run notes them."""
+    r = {}
+    for line in sh("for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $(basename $p) "
+                   "$(cat $p/scaling_min_freq $p/scaling_max_freq $p/scaling_governor); done; "
+                   "echo gpu $(cat /sys/class/kgsl/kgsl-3d0/devfreq/min_freq /sys/class/kgsl/kgsl-3d0/devfreq/max_freq); "
+                   "echo fan_mode $(settings get system fan_mode)").splitlines():
+        f = line.split()
+        if f:
+            r[f[0]] = f[1:]
+    return r
+
+
+device_before = device()
 
 
 def threads(p):
@@ -108,8 +135,9 @@ while time.time() - t0 < o.timeout:
     th = threads(p)
     marks.append((int(fld[0]) if fld and fld[0].isdigit() else 0, time.time() - t0, th))
     k = sh("cat /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage /sys/class/kgsl/kgsl-3d0/gpuclk "
-           "/sys/class/kgsl/kgsl-3d0/temp").replace("%", "").split()
-    smp.append([round(time.time() - t0, 1), fld[0] if fld else None] + k)
+           "/sys/class/kgsl/kgsl-3d0/temp /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq "
+           "/sys/devices/system/cpu/cpufreq/policy6/scaling_min_freq").replace("%", "").split()
+    smp.append([round(time.time() - t0, 1), fld[0] if fld else None] + k + [thermal()])
     time.sleep(2)
 else:
     sh(f"am force-stop {Q}")
@@ -139,7 +167,9 @@ if len(good) > 3:
            "total_gcyc": round(sum(v[1] for v in per.values()), 3),
            "gpu_busy": round(sum(busy) / max(1, len(busy)), 1)}
 res = {"which": o.which, "frames": n, "wall_s": round(wall, 1), "window": win, "arg": o.arg, "env": o.env,
-       "first": smp[:1], "last": smp[-1:]}
+       "first": smp[:1], "last": smp[-1:], "device_before": device_before, "device_after": device(),
+       "floors_seen": sorted({tuple(x[5:7]) for x in smp if len(x) > 6}),
+       "thermal_seen": sorted({x[7] for x in smp if len(x) > 7})}
 (out / "result.json").write_text(json.dumps(res, indent=1))
 (out / "samples.json").write_text(json.dumps(smp))
 (out / "marks.json").write_text(json.dumps(marks))

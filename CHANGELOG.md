@@ -2,6 +2,16 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## Unreleased
+
+## 1.4.4 (2026-12-18)
+
+- **Photo mode.** Press L + R + Y (P on the keyboard) and the game holds still while you fly a free camera round the moment: out of the room, through the walls, high above the world map. Turn, roll and zoom it, hide the HUD and the text (and Vyse too, on foot), and press A (Space) to save the picture to the Screenshots folder. F12 saves a screenshot at any time. Nothing you press while it is open reaches the game. Rooms built for a fixed camera have no back walls, and sprites and particles still face the game's own camera. You can turn photo mode off under Gameplay.
+- **Field of view.** A new Gameplay setting shows more of the world at once, on foot, at sea and in battle, up to 130%. The cheats menu (L + R + Start) has a new Tools page, behind Y, that changes it mid-game from 70% to 150% and also opens photo mode and takes a screenshot.
+- **No more crackling sound at 60 fps in heavy scenes on Android.** On handhelds such as the AYN Thor and Odin 2, the sound could crackle at 60 in busy places like Alfonso's bridge, even while the picture kept a steady 60. Drawing each extra frame held up the sound long enough that the game skipped about a tenth of it. The sound now keeps flowing while the extra frames are drawn.
+- **Smooth motion costs a third less on Android handhelds.** Making the extra frames for 60 fps now takes about a third less processor time on an Odin 2 Portal, so a slower or hotter handheld keeps smooth motion in more places instead of stepping down to 30. On the Mac, the opening's frames at 120 fps take about 30% less time, partly because the game no longer draws the thousands of things it sends each frame that are out of view. Every picture is the same as before.
+- **The Valuan ship's deck keeps smooth motion on Android handhelds.** In the opening, the deck of Alfonso's ship sends thousands of small pieces each frame, and working out the in-between frames there took longer than a frame on an Odin 2 Portal, so smooth motion stepped down to 30 there. That work is now shared across several processor cores, and the Odin 2 keeps 60 throughout the deck scene. Every picture is the same as before.
+
 ## 1.4.3 (2026-12-17)
 
 - **Smoother 60 fps in busy scenes on Android.** On handhelds with a Snapdragon 8 Gen 2, such as the AYN Thor and Odin 2, motion at 60 stuttered in heavy scenes like the inside of Alfonso's ship, even while standing still on one line of dialogue. Every frame reached the screen on time, but the in-between frames showed the scene a little too far along, so movement stepped long, short, long, short. Each in-between frame now shows the scene where the screen shows it. And when a device can't make the in-between frames in time, smooth motion now steps down to a rate it can keep, rather than showing fewer frames unevenly.

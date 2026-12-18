@@ -2377,6 +2377,7 @@ lessons learned, the development notes and
 | `pace_hold` | System | --pace: keep the virtual clock near real time inside a frame, so loads keep the music | [src/host/vi.c](../../src/host/vi.c) |
 | `ready` (intro logo) | System | intro logo: whether its art is loaded; takes the background decode's result on the logo's first frame | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
 | `skies_intro_logo_prepare` | System | intro logo: start decoding its art on a thread of its own at boot | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
+| `skies_vlog` | System | the log: console and Android's system log; SKIES_LOG_AS_ERROR writes every line at error priority | [src/host/log.c](../../src/host/log.c) |
 | `show_due_picture` | System | --fps: show the in-between picture now due, blended by its display slot or by time | [src/host/vi.c](../../src/host/vi.c) |
 | `show_due_lead_picture` | System | --fps-lead: show the picture now due, carried ahead by its slot or by time | [src/host/vi.c](../../src/host/vi.c) |
 | `skies_frame_rate_slots` | System | --fps: whether in-between pictures are blended by the display slot they fill | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
@@ -2432,7 +2433,7 @@ lessons learned, the development notes and
 | `fn_80292D88` | Graphics | draw a model with a motion (plain sky fish) | [graphics.md](graphics.md#fn_80292d88-draw-a-model-with-a-motion-plain-sky-fish) |
 | `fn_80293544` | Graphics | draw a model with a motion and input stream (streamed sky fish) | [graphics.md](graphics.md#fn_80293544-draw-a-model-with-a-motion-and-an-input-stream-sky-fish-with-an-animation) |
 | `fn_80295738` | Graphics | walk and draw a Ninja object tree | [graphics.md](graphics.md#fn_80295738-walk-and-draw-a-ninja-object-tree) |
-| `fn_80295E6C` | Graphics | set the dispatch callback and walk a tree | [graphics.md](graphics.md#fn_80295e6c-set-the-render-dispatchs-callback-and-walk-a-model-tree) |
+| `fn_80295E6C` | Graphics | set the dispatch callback and walk a tree (port: keeps a layered pass's joints for its second draw) | [src/engine/render/motion.c](../../src/engine/render/motion.c), [graphics.md](graphics.md#fn_80295e6c-set-the-render-dispatchs-callback-and-walk-a-model-tree) |
 | `fn_802960FC` | Graphics | step the vertex stream to its next pair | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
 | `fn_80296130` | Graphics | draw a Ninja object tree with a vertex stream | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
 | `fn_8029638C` | Graphics | draw an object tree with a motion, optionally streamed | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
@@ -2602,3 +2603,10 @@ lessons learned, the development notes and
 | `fn_80238D74` | Graphics | PSMTXRotRad: a rotation about x, y or z, its sine and cosine from the game's own fdlibm | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
 | `fn_80238F44` | Graphics | PSMTXRotAxisRad: a rotation about an axis, its sine and cosine from the game's own fdlibm | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
 | `fn_802394C4` | Graphics | C_QUATSlerp: blend two rotations, its angle from the game's own acos and sin | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
+| `fn_801CF248` | Renderer | layered scene pass: draw or file the staged command in the see-through layers (port: numbers each call for kept joints) | [src/engine/graphics/draw_command.c](../../src/engine/graphics/draw_command.c) |
+| `fn_801D075C` | Renderer | draw the staged command (port: a tree with no see-through strip is left out of the layered pass) | [src/engine/graphics/draw_command.c](../../src/engine/graphics/draw_command.c) |
+| `fn_802954EC` | Renderer | pose one joint from the active motion (port: a second draw in one layered pass reuses the first's) | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
+| `fn_802873BC` | Renderer | draw a chunk model lit by the first light bank (port: layered passes skip parts with nothing to draw) | [src/engine/render/chunk_cpu.c](../../src/engine/render/chunk_cpu.c) |
+| `fn_8028AB48` | Renderer | draw a chunk model lit by the second light bank (port: layered passes skip parts with nothing to draw) | [src/engine/render/chunk_cpu.c](../../src/engine/render/chunk_cpu.c) |
+| `frame_rate_poll` | System | --fps: end the tick's frame once the game copies its picture out, deliver the interrupts queued meanwhile, then show the picture now due | [src/host/vi.c](../../src/host/vi.c) |
+| `deliver_ai` | Audio | the AI's DMA-done interrupt: one sound frame a delivery, catching up at most 8 (40 ms) | [src/host/audio.c](../../src/host/audio.c) |

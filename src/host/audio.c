@@ -44,7 +44,13 @@
 #define MODULE "skies::audio"
 #define AI_PERIOD_NS 5000000ull /* 0x280 bytes = 160 stereo samples at 32 kHz */
 #define AI_PERIOD_TICKS 202500ull /* the same 5 ms in timer ticks: 40.5 MHz / 200 */
-#define AI_MAX_CATCH_UP 4
+/* The most DMA interrupts one delivery catches up on; the rest are dropped, a gap in the
+ * sound rather than a burst after a stall. 8 is 40 ms: more than a tick's longest stretch
+ * without a delivery under --fps on a handheld (Alfonso's bridge at --fps 60 on an Odin 2
+ * Portal went 22 ms, and a slower device longer), so a tick that runs long costs no sound.
+ * It was 4 (20 ms), which dropped 9% of the sound frames there (the development notes
+ * "Hand out sound work across any long stretch"). */
+#define AI_MAX_CATCH_UP 8
 
 /* --------------------------------------------------------------------------- */
 /* AI */
@@ -65,8 +71,19 @@ static SDL_AtomicInt ai_host_speed = {1};
 static BOOL ai_fast_running;
 static unsigned long long ai_fast_next;
 
-/* Game thread, from the interrupt queue: one DMA-done interrupt per period that
- * passed, up to a few, so a stall does not turn into a burst. Under --fast every
+/*
+ * deliver_ai (port; the AI DMA, decision 0006).
+ * Game: none. Ends an AI buffer on the game thread, as the console's DMA-done interrupt does.
+ * In: ai_due (buffers ended, from the timer thread), ai_host_speed.
+ * Out: none.
+ * Side effects: calls the AI callback (MusyX's sound frame) once, re-queues itself while more
+ *   are due, and drops what is due beyond AI_MAX_CATCH_UP times the host speed (logged under
+ *   SKIES_AUDIO_TRACE).
+ * Confirmed: every run with sound; the catch-up limit on the Odin 2 Portal, 2026-12-18
+ *   (build/thor-stutter/143).
+ *
+ * Game thread, from the interrupt queue: one DMA-done interrupt per period that
+ * passed, up to AI_MAX_CATCH_UP, so a stall does not turn into a burst. Under --fast every
  * buffer that ended on the virtual clock gets its interrupt: the clock has no stalls.
  *
  * One interrupt per delivery: when more are due, the handler queues itself again
@@ -82,6 +99,14 @@ static void deliver_ai(void *context) {
     (void)context;
     const int catch_up = AI_MAX_CATCH_UP * SDL_GetAtomicInt(&ai_host_speed);
     if (due > catch_up && !skies_fast()) {
+        static int traced = -1;
+        if (traced < 0) {
+            traced = getenv("SKIES_AUDIO_TRACE") != NULL;
+        }
+        if (traced) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: %d sound frames were due at once; dropped %d",
+                      skies_vi_frames(), due, due - catch_up);
+        }
         SDL_AddAtomicInt(&ai_due, catch_up - due);
         due = catch_up;
     }

@@ -57,6 +57,8 @@ flags; with every option at its first value, the game plays as the console did.
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
 | | Skip spells with Start | `--skip-spells` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
+| | Field of view: As the game has it, 110%, 120%, 130% | `--field-of-view <percent>` |
+| | Photo mode: On, Off (on by default) | `--no-photo-mode` |
 | Sound (green) | Dreamcast soundtrack (and its import, below) | `--dreamcast-music <dir>` |
 | | GameCube music for the opening (with the Dreamcast soundtrack; off from the start) | `--gamecube-intro-music` |
 | | Voices: English, Japanese (needs the Japanese disc) | `--voices ja` |

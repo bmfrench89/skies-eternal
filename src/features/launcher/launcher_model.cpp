@@ -273,6 +273,20 @@ std::vector<Option> make_options() {
                {{"off", "Off", ""}, {"on", "On", "--camera-control"},
                 {"inverted", "Inverted tilt", "--camera-control=inverted"}},
                "off", {"--camera-control"}, false, nullptr});
+  /* Field of view (src/features/camera/camera_control.c, docs/camera-control.md). */
+  o.push_back({"field_of_view", kGameplay, Kind::Choice, "Field of view",
+               "See more of the world at once, on foot, at sea and in battle. Change it mid-game from the "
+               "cheats menu's Tools page (L + R + Start, then Y).",
+               nullptr,
+               {{"100", "As the game has it", ""}, {"110", "110%", "--field-of-view 110"},
+                {"120", "120%", "--field-of-view 120"}, {"130", "130%", "--field-of-view 130"}},
+               "100", {"--field-of-view"}, false, nullptr});
+  /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md), on by default. */
+  o.push_back({"photo_mode", kGameplay, Kind::Choice, "Photo mode",
+               "L + R + Y (or P) freezes the moment and hands you a free camera: fly out of the room, "
+               "zoom, roll, hide the HUD, and press A to save the picture. F12 saves a screenshot any time.",
+               nullptr, {{"on", "On", ""}, {"off", "Off", "--no-photo-mode"}}, "on", {"--no-photo-mode"}, false,
+               nullptr});
 
   /* Sound. */
   o.push_back({"dreamcast_music", kSound, Kind::Folder, "Dreamcast soundtrack",

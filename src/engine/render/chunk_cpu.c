@@ -61,6 +61,12 @@ extern s32 draw_pass;
 extern s32 cull_sphere_own_range;   /* nonzero: cull_test_bounding_sphere culls by its own near and far distances */
 extern s32 forced_strip_set_mask;
 extern s32 forced_strip_keep_mask;
+/* Whether the pass draws any of a model's strips (chunk_scan.c). */
+int skies_strips_draw(const s16 *strips);
+int skies_part_idle(const s16 *strips);
+#define LAYERED_PASS_DRAWS(strips) skies_strips_draw(strips)
+#define PART_IDLE(strips) skies_part_idle(strips)
+
 extern s32 chunk_draw_flags;   /* 0x100 cull models outside the view; 0x800 force strip flags */
 extern u8 *transformed_vertices;   /* the vertex buffer the CPU transforms fill */
 extern DrawerState simple_light1_drawer;
@@ -98,7 +104,17 @@ extern s32 chunk_gpu_draw_model_simple_light2(NjChunkModel *model);
 extern s32 chunk_gpu_draw_model_bank1(NjChunkModel *model);
 extern s32 chunk_gpu_draw_model_bank2(NjChunkModel *model);
 
-/* matrix.c */
+/* matrix.c *
+ * Port: the layered passes skip the strip walk and the transform where they draw nothing, as
+ * chunk_cpu_draw_model_lit_bank1 does.
+ *
+ * Game: draws one model of a scene's backdrop or an unlit prop.
+ * In: the model's vertex and polygon lists, draw_pass, chunk_draw_flags, the forced strip masks.
+ * Out: -1 when culled, else 0.
+ * Side effects: fills transformed_vertices and draws the strips the pass selects.
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
+ */
 extern void render_matrix_transform_point(const void *matrix, const void *input, void *output);
 extern void render_matrix_copy_current_out(void *destination);
 extern s32 render_matrix_pop(void);
@@ -186,6 +202,7 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel *state);
 u32 chunk_cpu_transform_vertices_effect(u32 *cursor, void *base);
 void chunk_cpu_walk_strips_effect(s16 *stream, u32 kind, void *context);
 s32 cull_test_bounding_sphere(NjChunkModel *stream);
+extern int skies_photo_show_everything; /* photo mode (src/features/photo/photo_mode.cpp) */
 void chunk_cpu_walk_tree_without_motion(NjObject *arg0, ModelDrawer arg1);
 s32 chunk_cpu_draw_model_plain(NjChunkModel *arg0);
 u32 chunk_cpu_transform_vertices_plain(u32 *cursor, void *base);
@@ -254,6 +271,18 @@ done:
  * cull_test_bounding_sphere culls the model. Otherwise transforms each vertex chunk into the render
  * buffer transformed_vertices and draws the polygon list, as chunk_cpu_draw_model_effect does, with this
  * variant's vertex transforms.
+ *
+ * Port: in the layered passes (draw_pass 3 to 6) the strip walk runs only when the pass draws
+ * one of the model's strips (skies_strips_draw), and a part with none whose vertices no other
+ * part uses is not transformed either (skies_part_idle; both in chunk_scan.c). What is drawn is
+ * the same; a character with no see-through strips skips the work of a pass that records nothing.
+ *
+ * Game: draws one body part or prop of a character or scene model.
+ * In: the model's vertex and polygon lists, draw_pass, chunk_draw_flags, the forced strip masks.
+ * Out: -1 when culled, else 0.
+ * Side effects: fills transformed_vertices and draws the strips the pass selects.
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
  */
 
 s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
@@ -273,6 +302,9 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
         }
     }
 
+    if (PART_IDLE((const s16 *)HOST(stream->plist))) {
+        return 0;
+    }
     base = transformed_vertices;
     if (stream->vlist != 0) {
         cursor = (u32 *)HOST(stream->vlist);
@@ -309,7 +341,7 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
     }
 
     entries = (s16 *)HOST(stream->plist);
-    if (entries != 0) {
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
         view_load_projection_lit_no_model();
         switch (draw_pass) {
         case 1:
@@ -577,9 +609,10 @@ done:
  *   draw_pass and layer selector chunk_draw_layer; the effect base transformed_vertices.
  * Out: -1 when culling is on and cull_test_bounding_sphere culls the model, else 0.
  * Side effects: loads the model's vertices (transformed_vertex_kind keeps their kind) and draws its
- *   polygon list.
+ *   polygon list. In the layered passes a model with none of the pass's strips is neither
+ *   transformed nor walked (skies_part_idle, skies_strips_draw in chunk_scan.c).
  * Confirmed: boot intro captures before and after the Eternal logo cards (2026-11-14,
- *   docs/title-logo.md).
+ *   docs/title-logo.md); the replay suite for the layered-pass skips (2026-12-17, docs/perf.md).
  */
 
 s32 chunk_cpu_draw_model_effect(NjChunkModel* state)
@@ -600,11 +633,15 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel* state)
     /* skies: the boot intro's logo models draw the Eternal logo's cards instead
      * (src/features/logo/intro_logo.cpp). */
     skies_intro_logo_model(state, &stream, &entries);
+    if (PART_IDLE((const s16 *)entries)) {
+        skies_intro_logo_drawn();
+        return 0;
+    }
     if (stream != 0) {
         transformed_vertex_kind = chunk_cpu_transform_vertices_effect(stream, base);
     }
 
-    if (entries != 0) {
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
         view_load_projection_lit_no_model();
         switch (draw_pass) {
         case 1:
@@ -1072,6 +1109,12 @@ s32 cull_test_bounding_sphere(NjChunkModel* stream) {
     f32 x;
     f32 scale;
 
+    /* Port: photo mode's tick (src/features/photo/photo_mode.cpp, docs/photo-mode.md) culls
+     * nothing, so the scene is whole when its camera turns. Set for that one tick only. */
+    if (skies_photo_show_everything) {
+        return 0;
+    }
+
     render_matrix_transform_point(0, stream->center, &transformed);
     transformed.z = -transformed.z;
     radius = stream->radius;
@@ -1306,13 +1349,16 @@ s32 chunk_cpu_draw_model_plain(NjChunkModel* arg0) {
         }
     }
 
+    if (PART_IDLE((const s16 *)HOST(arg0->plist))) {
+        return 0;
+    }
     base = transformed_vertices;
     if (arg0->vlist != 0) {
         chunk_plain_vertex_type = chunk_cpu_transform_vertices_plain(HOST(arg0->vlist), base);
     }
 
     entries = HOST(arg0->plist);
-    if (entries != 0) {
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
         if (skies_real_clouds_enabled() || skies_cel_shade_outlines()) {
             skies_real_clouds_sky_model(1, arg0->center, arg0->radius); /* skies: backdrops (--real-clouds, --cel-shade) */
         }
@@ -1687,6 +1733,18 @@ done:
  * cull_test_bounding_sphere culls the model. Otherwise transforms each vertex chunk into the render
  * buffer transformed_vertices and draws the polygon list, as chunk_cpu_draw_model_effect does, with this
  * variant's vertex transforms.
+ *
+ * Port: in the layered passes (draw_pass 3 to 6) the strip walk runs only when the pass draws
+ * one of the model's strips (skies_strips_draw), and a part with none whose vertices no other
+ * part uses is not transformed either (skies_part_idle; both in chunk_scan.c). What is drawn is
+ * the same; a character with no see-through strips skips the work of a pass that records nothing.
+ *
+ * Game: draws one body part or prop of a character or scene model.
+ * In: the model's vertex and polygon lists, draw_pass, chunk_draw_flags, the forced strip masks.
+ * Out: -1 when culled, else 0.
+ * Side effects: fills transformed_vertices and draws the strips the pass selects.
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
  */
 
 s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream)
@@ -1706,6 +1764,9 @@ s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream)
         }
     }
 
+    if (PART_IDLE((const s16 *)HOST(stream->plist))) {
+        return 0;
+    }
     base = transformed_vertices;
     if (stream->vlist != 0) {
         cursor = (u32 *)HOST(stream->vlist);
@@ -1742,7 +1803,7 @@ s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream)
     }
 
     entries = (s16 *)HOST(stream->plist);
-    if (entries != 0) {
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
         view_load_projection_lit_no_model();
         switch (draw_pass) {
         case 1:

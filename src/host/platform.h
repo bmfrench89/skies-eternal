@@ -383,6 +383,33 @@ void skies_dialogue_log_prepare(void);
 int skies_dialogue_log_pad(const struct PADStatus *pad);
 void skies_dialogue_log_draw(void);
 
+/* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md, decision 0053): L + R + Y
+ * or P freezes the game on a tick drawn whole, and a free camera flies round it; F12 saves the
+ * picture on screen. On unless --no-photo-mode (skies_photo_disable). PADRead calls _pad (1 while
+ * photo mode has controller 1, which the game then sees released); vi.c calls _event with each
+ * window event, _frame_opens as a frame opens (1: the tick is photo mode's), _capturing,
+ * _hold after that tick (it returns when photo mode closes), _screenshot_point where a picture's
+ * scene is drawn and its overlays are not, and _draw before a frame is presented. */
+union SDL_Event;
+void skies_photo_disable(void);
+int skies_photo_pad(const struct PADStatus *pad);
+void skies_photo_event(const union SDL_Event *event);
+int skies_photo_frame_opens(void);
+int skies_photo_capturing(void);
+void skies_photo_hold(int kept);
+void skies_photo_screenshot_point(void);
+void skies_photo_draw(void);
+/* Window events for photo mode's hold (vi.c): 0 while the window is minimized. */
+int skies_vi_poll_events(void);
+/* Saves the frame being drawn to `path`, compressed (src/devtools/capture.cpp); 0 when it
+ * cannot be read. */
+int skies_capture_to(const char *path);
+const char *skies_capture_directory(void);
+/* --photo-script <spec>: photo mode's scripted openings and shots (docs/photo-mode.md). */
+void skies_photo_script(const char *spec);
+/* Whether the cheats menu is open (cheat_menu.cpp). */
+int skies_cheat_menu_open(void);
+
 /* --check-converters <report> (src/devtools/convcheck.c): every disc converter over
  * every file of its format; returns 0 when the report cannot be written. */
 int skies_check_converters(const char *path);
@@ -599,6 +626,16 @@ void skies_camera_control_enable(int invert_tilt);
 int skies_camera_control(void);
 int skies_camera_control_apply(float *distance, int *angle, int input_allowed);
 int skies_camera_control_dpad(unsigned int held);
+/* Field of view (--field-of-view <percent>, camera_control.c): the 3D view widened by the
+ * percent (50 to 200; 100 is the console's). _set returns 0, having logged why, outside that. */
+int skies_field_of_view_set(int percent);
+int skies_field_of_view_get(void);
+/* Whether a --replay-pad file is still playing controller 1 (pad.c). */
+int skies_pad_replaying(void);
+/* Photo mode from the cheats menu's Tools page (photo_mode.cpp): open it, or save the next
+ * picture shown. */
+void skies_photo_open(void);
+void skies_photo_screenshot(void);
 /* --pace: fields of virtual time per field of real time (vi.c; the spell skip). */
 void skies_pace_speed(unsigned int speed);
 /* The audio output's playback speed, matching skies_pace_speed (audio_output.c). */
@@ -896,6 +933,13 @@ void skies_frame_rate_picture(int shown, unsigned long long ns);
 int skies_frame_rate_slots(void);
 void skies_frame_rate_picture_slot(unsigned long long late_ns, int skipped);
 void skies_frame_rate_tick_end(int replayed);
+/* Photo mode's tick (src/features/photo/photo_mode.cpp): kept for replays with or without the
+ * option; the tick's last view marked, with its far plane; the tick's tasks, one by one;
+ * whether views, tasks and frees are being noted. */
+void skies_frame_rate_photo_tick(int on);
+int skies_frame_rate_last_view(float *view, float *far);
+int skies_frame_rate_tick_task(int index, void **task, void **callback);
+int skies_frame_rate_marking(void);
 /* Views and tasks (docs/fps.md, step 2): the game's camera, marked where it
  * is loaded (render_camera_look_through), and the task whose draws follow, marked around each task callback
  * (task_run_scheduler_pass, task_run_deferred_queue) and each display list a task recorded and something else calls

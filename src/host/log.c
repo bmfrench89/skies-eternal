@@ -187,6 +187,19 @@ void skies_console_flush(void) {
     SDL_UnlockMutex(console_lock);
 }
 
+/*
+ * skies_vlog (port; the log).
+ * Game: none.
+ * In: the line's level, its module (the Android log's tag) and a printf format.
+ * Out: none.
+ * Side effects: writes "[LEVEL: module] message" to the console (stderr from ERROR up);
+ *   on Android also to the system log at the level's priority. With SKIES_LOG_AS_ERROR set
+ *   (Android only), every line goes to the system log at error priority, its own level
+ *   first in brackets ("[INFO] ..."): the AYN Odin 3 Portal's firmware keeps only error and
+ *   fatal lines from apps, so the Android test pass (docs/android-perf-pass.md) asks for this
+ *   there to read the game's info lines.
+ * Confirmed: every port run; SKIES_LOG_AS_ERROR not yet seen on a device.
+ */
 void skies_vlog(SkiesLogLevel level, const char *module, const char *format, va_list args) {
     char message[2048];
     char line[2200];
@@ -198,7 +211,15 @@ void skies_vlog(SkiesLogLevel level, const char *module, const char *format, va_
     {
         static const int priorities[] = {ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR,
                                          ANDROID_LOG_FATAL};
-        __android_log_print(priorities[level], module, "%s", message);
+        static int as_error = -1;
+        if (as_error < 0) {
+            as_error = getenv("SKIES_LOG_AS_ERROR") != NULL;
+        }
+        if (as_error && level < SKIES_LOG_ERROR) {
+            __android_log_print(ANDROID_LOG_ERROR, module, "[%s] %s", level_names[level], message);
+        } else {
+            __android_log_print(priorities[level], module, "%s", message);
+        }
     }
 #endif
 }

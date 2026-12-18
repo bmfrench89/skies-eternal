@@ -1,0 +1,59 @@
+{
+  "about": "The Android test pass (docs/android-perf-pass.md): what tools/android/perfpass.py replays, with which settings, and what it flags. A session is a replay-suite session by name (tools/regress/sessions.json, `session`) or one of Endymion's play sessions by number (`play`, from SKIES_PLAY: padN.txt, or padN-r1.txt where a re-timed one exists, cheatN.txt, argsN.txt, cardN, and posN.txt to see where the replay leaves the recording). `from` starts real time at that frame (the frames before run at full speed, --pace-from) and `to` stops there.",
+  "playlists": {
+    "full": {
+      "about": "A play-through: the opening from a new game, then Endymion's sessions 21 to 44 in story order (32, 33 and 42 recorded nothing). About 19 hours of real time on each device.",
+      "items": [{"session": "opening"}, {"play": "21-44"}]
+    },
+    "quick": {
+      "about": "Before a release, about 25 minutes: boot, the intro logo, Alfonso's bridge and the opening's battles; the first ship battle and the story after it; the hideout shop at its torches.",
+      "items": [{"session": "opening", "to": 9000}, {"session": "blackbeard-story"}, {"session": "shop"}]
+    },
+    "smoke": {
+      "about": "A check that the pass itself works: boot, the intro logo and the start of the opening, about 2 minutes.",
+      "items": [{"session": "opening", "to": 3600}]
+    }
+  },
+  "play_args": ["--save-anywhere", "--easy-battles", "--no-encounters"],
+  "configs": {
+    "default": {"about": "the Android launcher's defaults: widescreen, fewer draws (the game's own default on Android), 30 pictures a second", "args": ["--widescreen"], "fps": 30},
+    "fps60": {"about": "smooth motion at 60, as the AYN Thor Pro's player had it (issue 1)", "args": ["--widescreen", "--fps", "60"], "fps": 60},
+    "fps120": {"about": "smooth motion at 120, the Odins' panel rate", "args": ["--widescreen", "--fps", "120"], "fps": 120},
+    "handheld": {"about": "Endymion's handheld profile: cel shading at 60", "args": ["--widescreen", "--cel-shade", "--fps", "60"], "fps": 60}
+  },
+  "env": ["SKIES_PACE_TRACE=1", "SKIES_AUDIO_TRACE=1", "SKIES_FPS=stats=150,slow=50"],
+  "thresholds": {
+    "about": "warn and fail levels. A stall is host time a frame took beyond the game's own time for it (a load's wait is the game's and is not counted). Judder is the share of pictures shown off the regular step by more than half a refresh. A dip is a window of window_s seconds showing fewer than rate_min of the pictures asked for. Under --pace a frame waits for the shader pipelines it draws with where play would skip the draw, so a stall at a scene's first use may be a compile: the report says when the log shows one.",
+    "stall_ms": [50, 150],
+    "judder_share": [0.02, 0.05],
+    "rate_min": 0.95,
+    "window_s": 2,
+    "dip_s": [2, 10],
+    "speed_min": 0.98,
+    "blend_off": [0.02, 0.05],
+    "late_pictures_share": [0.005, 0.02],
+    "tick_work_share": [0.5, 0.8],
+    "governor_drops": [1, 1],
+    "audio_gaps": [1, 5],
+    "thermal_status": [2, 4],
+    "gpu_temp_c": [85, 95],
+    "rss_mb": [1500, 2500],
+    "rss_growth_mb": [200, 500],
+    "drift_frames": 600
+  },
+  "devices": {
+    "about": "Per-device settings, matched on a substring of `getprop ro.product.model` (the first that matches): thresholds here override the ones above, and env is added to the game's.",
+    "Odin2": {"name": "AYN Odin 2 Portal"},
+    "Odin 2": {"name": "AYN Odin 2 Portal"},
+    "Odin3": {"name": "AYN Odin 3 Portal", "env": ["SKIES_LOG_AS_ERROR=1"], "care": {"shot_every_s": 0}, "why": "its firmware keeps only error and fatal log lines from apps; behind a hub its USB link is reset under load, mostly while a screenshot crosses it (2026-12-18), so it takes none"},
+    "Odin 3": {"name": "AYN Odin 3 Portal", "env": ["SKIES_LOG_AS_ERROR=1"], "care": {"shot_every_s": 0}, "why": "its firmware keeps only error and fatal log lines from apps; behind a hub its USB link is reset under load, mostly while a screenshot crosses it (2026-12-18), so it takes none"}
+  },
+  "device_care": {
+    "about": "Between sessions the pass waits for a battery below min_battery to charge back to resume_battery (it never runs a session on a low battery), and for the GPU to cool below cooldown_c, at most cooldown_max_s.",
+    "min_battery": 25,
+    "resume_battery": 60,
+    "cooldown_c": 45,
+    "cooldown_max_s": 600,
+    "shot_every_s": 120
+  }
+}

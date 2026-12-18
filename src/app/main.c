@@ -28,7 +28,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
@@ -113,6 +113,13 @@ static const char usage[] =
     "view; L + R puts both back as it swings the camera behind him. =inverted tilts the\n"
     "other way. Off by default;\n"
     "docs/camera-control.md has the details.\n\n"
+    "--field-of-view <percent> widens (above 100) or narrows every 3D view, 50 to 200; the\n"
+    "cheats menu's Tools page (Y) changes it during play. docs/camera-control.md.\n\n"
+    "L + R + Y on controller 1, or P on the keyboard, opens photo mode: the game freezes and a\n"
+    "free camera flies round the scene, with zoom, roll and the HUD hidden; A or Space saves the\n"
+    "picture to the Screenshots folder, and F12 saves the picture on screen at any time.\n"
+    "--no-photo-mode turns it off; --photo-script <spec> opens it and saves shots from a script\n"
+    "(tests); docs/photo-mode.md has the details.\n\n"
     "L + R + Start on controller 1 opens the cheats menu, which turns random battles on\n"
     "or off on foot and on the world map. --no-encounters starts with both off;\n"
     "--encounters-from <frame> turns both on at that frame (for a soak test).\n\n"
@@ -663,6 +670,18 @@ int main(int argc, char *argv[]) {
         skies_camera_control_enable(0);
     } else if (argument(argc, argv, "--camera-control") != NULL) {
         skies_camera_control_enable(strcmp(argument(argc, argv, "--camera-control"), "inverted") == 0);
+    }
+    if (argument(argc, argv, "--field-of-view") != NULL &&
+        !skies_field_of_view_set(atoi(argument(argc, argv, "--field-of-view")))) {
+        return fail(usage);
+    }
+    /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md), on by default: it
+     * changes nothing until it is opened. */
+    if (flag(argc, argv, "--no-photo-mode")) {
+        skies_photo_disable();
+    }
+    if (argument(argc, argv, "--photo-script") != NULL) {
+        skies_photo_script(argument(argc, argv, "--photo-script"));
     }
     if (flag(argc, argv, "--live-battles")) {
         skies_live_battle_enable();

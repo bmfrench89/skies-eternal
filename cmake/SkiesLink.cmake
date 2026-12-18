@@ -61,6 +61,7 @@ add_library(skies_runtime OBJECT
   src/features/graphics/frame_rate.c
   src/features/graphics/widescreen.c
   src/features/cheats/cheat_menu.cpp
+  src/features/photo/photo_mode.cpp
   src/features/graphics/shader_notice.cpp
   src/features/cheats/cheats.c
   src/devtools/coverage.c

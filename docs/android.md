@@ -19,6 +19,11 @@ adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The release preset is the one to play: the debug one is too slow for a handheld.
+The Android test pass ([android-perf-pass.md](android-perf-pass.md)) replays recorded
+sessions on the handhelds in real time and flags stalls, judder and the rest; it takes a
+debug APK built on the release preset, as above (only a debuggable build takes a command line
+from the intent). The Odin 3 Portal's firmware keeps only error lines from apps in the system log;
+`SKIES_LOG_AS_ERROR=1` (`--esa env`) writes the game's whole log at error priority there.
 platforms/android/README.md has the toolchain details (NDK, Rust's
 `aarch64-linux-android` target, JDK 17, Gradle).
 

@@ -7,9 +7,14 @@
  * snapshots the frame's colour target (aurora::gfx::resolve_pass), and has the render
  * worker copy the snapshot into a buffer; once the frame is submitted the buffer is
  * mapped and written out. The session waits for outstanding captures before it ends.
+ *
+ * skies_capture_to saves the frame being drawn to a path of its own, compressed (photo
+ * mode's pictures and F12, src/features/photo/photo_mode.cpp, docs/photo-mode.md).
  */
 
 #include <aurora/gfx.hpp>
+
+#include <png.h>
 
 #include <atomic>
 #include <chrono>
@@ -33,6 +38,7 @@ namespace {
 struct Capture {
     unsigned int frame;
     int picture; /* --fps: the tick's k-th picture (frame_<n>_<k>.png), or -1 */
+    std::string path; /* skies_capture_to: its own path, compressed; empty for --capture's */
     wgpu::Texture texture;
     wgpu::Buffer buffer;
     wgpu::TextureFormat format;
@@ -140,6 +146,27 @@ void save(Capture *capture) {
         }
     }
     capture->buffer.Unmap();
+    if (!capture->path.empty()) {
+        /* A picture the player keeps: compressed (libpng, as the title logo reads PNGs). */
+        png_image image;
+        memset(&image, 0, sizeof(image));
+        image.version = PNG_IMAGE_VERSION;
+        image.width = capture->width;
+        image.height = capture->height;
+        image.format = PNG_FORMAT_RGB;
+#ifdef PNG_IMAGE_FLAG_FAST
+        image.flags |= PNG_IMAGE_FLAG_FAST; /* F12 during play: a short write over a small file */
+#endif
+        if (png_image_write_to_file(&image, capture->path.c_str(), 0, rgb.data(), 0, nullptr) != 0) {
+            skies_log(SKIES_LOG_INFO, MODULE, "saved %s (%ux%u)", capture->path.c_str(), capture->width,
+                      capture->height);
+        } else {
+            skies_log(SKIES_LOG_ERROR, MODULE, "could not write %s: %s", capture->path.c_str(), image.message);
+        }
+        capture->buffer = nullptr;
+        capture->texture = nullptr;
+        return;
+    }
     std::string path = directory + "/frame_" + std::to_string(capture->frame) +
                        (capture->picture >= 0 ? "_" + std::to_string(capture->picture) : std::string()) + ".png";
     if (write_png(path.c_str(), rgb.data(), capture->width, capture->height)) {
@@ -203,6 +230,9 @@ extern "C" int skies_capture_configure(const char *list, const char *dir) {
     return 1;
 }
 
+/* --capture-dir's folder (default captures): photo mode's scripted shots go there too. */
+extern "C" const char *skies_capture_directory(void) { return directory.c_str(); }
+
 /* The pilot (pilot.c): capture `frame` as well, into --capture-dir (default captures/),
  * for a goal that failed. */
 extern "C" void skies_capture_request(unsigned int frame) {
@@ -221,6 +251,12 @@ extern "C" void skies_capture_frame(unsigned int frame) { capture_frame(frame, -
  * against the tick's own frame_<frame>.png. */
 extern "C" void skies_capture_picture(unsigned int frame, int picture) { capture_frame(frame, picture); }
 
+static Capture *start_capture(unsigned int frame, int picture, const char *path);
+
+/* Photo mode and F12: the frame being drawn, to `path` (its folder must exist). Returns 0,
+ * having logged why, when the frame cannot be read. */
+extern "C" int skies_capture_to(const char *path) { return start_capture(skies_vi_frames() + 1, -1, path) != nullptr; }
+
 static void capture_frame(unsigned int frame, int picture) {
     /* SKIES_CAPTURE=pictures saves only --fps's pictures, not the tick's own frame, whose
      * readback would make aurora draw a hidden frame it otherwise skips (gx/replay.cpp). */
@@ -238,6 +274,10 @@ static void capture_frame(unsigned int frame, int picture) {
     if (!wanted) {
         return;
     }
+    start_capture(frame, picture, nullptr);
+}
+
+static Capture *start_capture(unsigned int frame, int picture, const char *path) {
     if (task == aurora::gfx::InvalidEncoderTask) {
         task = aurora::gfx::register_encoder_task_type({
             .label = "skies capture",
@@ -250,7 +290,7 @@ static void capture_frame(unsigned int frame, int picture) {
     aurora::gfx::ResolvedTargets targets;
     if (!aurora::gfx::resolve_pass({.color = true}, targets) || !targets.colorTexture) {
         skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: could not resolve the frame", frame);
-        return;
+        return nullptr;
     }
     if (targets.colorFormat != wgpu::TextureFormat::BGRA8Unorm &&
         targets.colorFormat != wgpu::TextureFormat::BGRA8UnormSrgb &&
@@ -258,12 +298,15 @@ static void capture_frame(unsigned int frame, int picture) {
         targets.colorFormat != wgpu::TextureFormat::RGBA8UnormSrgb) {
         skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: unsupported colour format %d", frame,
                   int(targets.colorFormat));
-        return;
+        return nullptr;
     }
 
     auto *capture = new Capture;
     capture->frame = frame;
     capture->picture = picture;
+    if (path != nullptr) {
+        capture->path = path;
+    }
     capture->texture = targets.colorTexture;
     capture->format = targets.colorFormat;
     capture->width = targets.width;
@@ -277,6 +320,7 @@ static void capture_frame(unsigned int frame, int picture) {
     capture->buffer = aurora::gfx::device().CreateBuffer(&descriptor);
     captures.push_back(capture);
     aurora::gfx::push_encoder_task(task, &capture, sizeof(capture));
+    return capture;
 }
 
 /* Waits for outstanding captures (at most a few seconds). */
