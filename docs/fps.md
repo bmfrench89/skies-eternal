@@ -110,6 +110,11 @@ of millions.
   one, the GPU can shade fragments of both in one 2x2 quad, so the texture's level of
   detail along that edge comes out slightly different (aurora's
   `aurora_gx_merge_small_draws`; `AURORA_MERGE_SMALL_DRAWS=1` does the same).
+  Adreno doesn't: on the AYN Thor (Adreno 740) every picture compared came out
+  byte-identical with and without it (2026-12-17: `--fast --fps 60` with
+  `SKIES_FPS=fixed=1`, 58 ticks of the opening and 8 of the Valuan throne room with cel
+  shading and bump maps, 228 pictures). There the throne room's ticks are about 7,300
+  draws and hold 60 only with it, so on Android the launcher starts with it on.
 
 ### Other options
 

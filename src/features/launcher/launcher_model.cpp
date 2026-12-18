@@ -23,6 +23,17 @@ bool g_handheld = true;
 bool g_handheld = false;
 #endif
 
+/* Fewer draws starts on on Android. The pictures it makes differ only where a GPU shades
+ * fragments of two triangles of one draw in a 2x2 quad (command_processor.cpp); on the AYN
+ * Thor's Adreno 740 every picture compared came out byte-identical with it on and off
+ * (2026-12-17: 228 pictures of the opening at --fps 60, plain and with cel shading and bump
+ * maps), and the Valuan throne room only holds 60 with it. */
+#ifdef __ANDROID__
+constexpr const char *kMergeDrawsInitial = "on";
+#else
+constexpr const char *kMergeDrawsInitial = "off";
+#endif
+
 std::vector<Option> make_options() {
   std::vector<Option> o;
   /* Disc & Setup: what the game needs. */
@@ -100,7 +111,7 @@ std::vector<Option> make_options() {
                "Sends the scenery to the GPU in big batches instead of thousands of small pieces: a "
                "busy village runs about twice as fast on a handheld. Texture detail can differ by a "
                "shade along a few edges.",
-               "--merge-draws", {}, "off", {"--merge-draws"}, false, nullptr});
+               "--merge-draws", {}, kMergeDrawsInitial, {"--merge-draws"}, false, nullptr});
   o.push_back({"bloom", kGraphics, Kind::Choice, "Bloom",
                "A glow round the bright, colourful things: Moon Stones, spells, lamps and fire. "
                "Menus and text never glow.",

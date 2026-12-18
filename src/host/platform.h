@@ -657,9 +657,15 @@ int skies_title_logo_enabled(void);
 /* The boot intro's logo (src/features/logo/intro_logo.cpp): the Eternal logo's cards in place
  * of the Legends glyph models, and its art on the flat logo and flash quads. */
 void skies_intro_logo_legacy(void);
+/* Starts building the intro logo's art on a thread of its own, so its first frame doesn't
+ * wait for it (about half a second on a handheld). After the options, before the game. */
+void skies_intro_logo_prefetch(void);
 unsigned char *skies_png_rgba(const unsigned char *png, unsigned long size, unsigned *width, unsigned *height);
 /* Initialises a GXTexObj (obj) with a mip chain of RGBA rows (src/features/logo/title_logo.cpp). */
 unsigned char *skies_rgba_texture(void *obj, unsigned char *pixels, unsigned width, unsigned height);
+/* Its two halves: the chain alone (any thread), and the GXTexObj (the game thread). */
+unsigned char *skies_rgba_mips(unsigned char *pixels, unsigned width, unsigned height, unsigned *levels);
+void skies_rgba_texobj(void *obj, unsigned char *chain, unsigned width, unsigned height, unsigned levels);
 
 /* 2D draw trace (--trace-2d, src/devtools/trace_2d.cpp, docs/widescreen.md): one line
  * per distinct orthographic draw (screen rectangle, texture pack name). Off by default. */

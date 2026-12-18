@@ -61,7 +61,7 @@ public class SkiesActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         if (debuggable()) {
-            String[] env = getIntent().getStringArrayExtra("env");
+            String[] env = unescapeCommas(getIntent().getStringArrayExtra("env"));
             if (env != null) {
                 for (String pair : env) {
                     int eq = pair.indexOf('=');
@@ -84,12 +84,28 @@ public class SkiesActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         Intent intent = getIntent();
-        String[] args = debuggable() && intent != null ? intent.getStringArrayExtra("args") : null;
+        String[] args = debuggable() && intent != null ? unescapeCommas(intent.getStringArrayExtra("args")) : null;
         if (args == null) {
             return new String[0];
         }
         Log.i(TAG, "command line from the intent: " + String.join(" ", args));
         return args;
+    }
+
+    /**
+     * {@code am start --esa} splits its value at commas that have no backslash before them,
+     * but leaves the backslash of a {@code \,} in the string: {@code --capture 1800\,2400}
+     * would reach the game with the backslash. Takes it out again.
+     */
+    private static String[] unescapeCommas(String[] values) {
+        if (values == null) {
+            return null;
+        }
+        String[] out = new String[values.length];
+        for (int i = 0; i < values.length; i++) {
+            out[i] = values[i].replace("\\,", ",");
+        }
+        return out;
     }
 
     @Override

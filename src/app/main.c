@@ -955,6 +955,7 @@ int main(int argc, char *argv[]) {
      * a watchdog that logs where the game thread is when frames stop. */
     skies_crash_reports_install();
     skies_crash_watch_game();
+    skies_intro_logo_prefetch();
     skies_game_main();
     skies_coverage_write();
 

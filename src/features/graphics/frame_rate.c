@@ -70,6 +70,10 @@
  *                      aurora pairs its draws with the tick before's), and its pictures made,
  *                      each before its present (off by default; tools/regress/regress.py --fps
  *                      sets it, the development notes, "High frame rate")
+ *   slowtick=<ms>      (fork) logs each tick that lasted longer than this from its frame's
+ *                      opening to the next's: the game's own part (to its stream's close), the
+ *                      close, the hidden frame, the pictures before their presents, and the
+ *                      rest (waits for the retrace and the pictures' times, and the presents)
  *   from=<tick>        no pictures before this tick (counted as --frames and --capture count):
  *                      the ticks before are shown as they are, and none keeps its stream but
  *                      the one before it, so a scan reaches a late stretch at full speed
@@ -171,6 +175,9 @@ static unsigned int work_ticks;            /* ticks that kept their stream */
 static unsigned long long work_ns_total;    /* their work for pictures (tick_work_ns) */
 static unsigned long long work_ns_max;
 static unsigned int slow_ms;               /* SKIES_FPS=slow: log a tick whose work took longer */
+static unsigned int slow_tick_ms;          /* SKIES_FPS=slowtick: log a tick that lasted longer */
+static unsigned long long tick_open_ns;    /* host time the tick's frame opened */
+static unsigned long long tick_game_ns;    /* ... to its stream's close */
 static unsigned int from_tick;             /* SKIES_FPS=from: no pictures before this tick */
 
 /* The tick's work for its pictures (SKIES_FPS=slow), host time: closing its stream, ending its
@@ -266,6 +273,10 @@ static int set_tunable(const char *name, const char *value) {
     }
     if (strcmp(name, "slow") == 0) {
         slow_ms = (unsigned int)strtoul(value, NULL, 10);
+        return 1;
+    }
+    if (strcmp(name, "slowtick") == 0) {
+        slow_tick_ms = (unsigned int)strtoul(value, NULL, 10);
         return 1;
     }
     if (strcmp(name, "from") == 0) {
@@ -636,7 +647,20 @@ static void govern_tick(unsigned long long now) {
 }
 
 void skies_frame_rate_tick_begin(void) {
-    govern_tick(SDL_GetTicksNS());
+    const unsigned long long now = SDL_GetTicksNS();
+    if (slow_tick_ms != 0 && tick_open_ns != 0 && now - tick_open_ns > (unsigned long long)slow_tick_ms * 1000000ull) {
+        const unsigned long long lasted = now - tick_open_ns;
+        const unsigned long long parts = tick_game_ns + tick_close_ns + tick_hidden_ns + tick_pictures_ns;
+        skies_log(SKIES_LOG_WARNING, MODULE,
+                  "tick %u lasted %.1f ms: game %.1f, stream closed %.1f, hidden frame ended %.1f, %d pictures %.1f, "
+                  "rest %.1f",
+                  tick_number, (double)lasted / 1e6, (double)tick_game_ns / 1e6, (double)tick_close_ns / 1e6,
+                  (double)tick_hidden_ns / 1e6, tick_pictures_made, (double)tick_pictures_ns / 1e6,
+                  (double)(lasted > parts ? lasted - parts : 0) / 1e6);
+    }
+    tick_open_ns = now;
+    tick_game_ns = 0;
+    govern_tick(now);
     have_view = 0;
     tasks_seen_count = 0;
     lists_count = 0;
@@ -672,6 +696,7 @@ void skies_frame_rate_tick_begin(void) {
 int skies_frame_rate_tick_close(void) {
     int replay;
     Uint64 start = SDL_GetTicksNS();
+    tick_game_ns = tick_open_ns != 0 ? start - tick_open_ns : 0;
     if (!tick_kept) {
         return 0; /* before SKIES_FPS=from: shown as it is */
     }

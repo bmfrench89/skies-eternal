@@ -59,6 +59,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <future>
 #include <unordered_map>
 #include <vector>
 
@@ -177,6 +178,7 @@ struct Rect {
 struct Texture {
   GXTexObj obj;
   unsigned char* pixels = nullptr;
+  unsigned levels = 0; // the mip chain's levels (pixels), for obj
   float width = 0.f, height = 0.f;
 };
 
@@ -264,9 +266,10 @@ uint64_t s_copy = 0;            // the afterimage being drawn (putmodel_ex_draw_
 
 uint16_t swap16(uint16_t v) { return static_cast<uint16_t>(v << 8 | v >> 8); }
 
-// Takes the pixels (freed by skies_rgba_texture, which keeps a mip chain of them).
+// Takes the pixels (freed by skies_rgba_mips, which keeps a mip chain of them). Leaves
+// t.obj for bind(): load() may run on the prefetch thread.
 bool make_texture(Texture& t, unsigned char* pixels, unsigned w, unsigned h) {
-  t.pixels = skies_rgba_texture(&t.obj, pixels, w, h);
+  t.pixels = skies_rgba_mips(pixels, w, h, &t.levels);
   t.width = static_cast<float>(w);
   t.height = static_cast<float>(h);
   return t.pixels != nullptr;
@@ -353,12 +356,36 @@ bool load() {
   return true;
 }
 
+// Initialises the texture objects of the art load() built, on the game thread, in the
+// order load() once did (aurora numbers texture objects as they are initialised).
+void bind() {
+  const auto one = [](Texture& t) {
+    skies_rgba_texobj(&t.obj, t.pixels, static_cast<unsigned>(t.width), static_cast<unsigned>(t.height), t.levels);
+  };
+  for (Texture* set : {s_piece, s_flight, s_silhouette, s_edge}) {
+    for (int k = 0; k < kPieces; ++k) {
+      one(set[k]);
+    }
+  }
+  one(s_flat);
+  one(s_outline);
+  one(s_flash);
+}
+
+// load() on a thread of its own, from skies_intro_logo_prefetch: decoding the art (four
+// 4096x2048 atlases and three smaller pictures) and building its mip chains took about
+// half a second on the AYN Thor, in the frame the first letter flies in.
+std::future<bool> s_prefetch;
+
 bool ready() {
   if (!s_enabled || s_failed) {
     return false;
   }
   if (!s_loaded) {
-    s_loaded = load();
+    s_loaded = s_prefetch.valid() ? s_prefetch.get() : load();
+    if (s_loaded) {
+      bind();
+    }
     s_failed = !s_loaded;
   }
   return s_loaded;
@@ -820,6 +847,12 @@ bool cards(const Model& m, const Rect& l, std::vector<Quad>& quads) {
 } // namespace
 
 extern "C" void skies_intro_logo_legacy(void) { s_enabled = false; }
+
+extern "C" void skies_intro_logo_prefetch(void) {
+  if (s_enabled && !s_loaded && !s_prefetch.valid()) {
+    s_prefetch = std::async(std::launch::async, load);
+  }
+}
 
 namespace {
 // Walks a letter card's polygon list again into the depth buffer only: colour and alpha

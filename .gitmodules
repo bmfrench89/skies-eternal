@@ -1,6 +1,7 @@
 [submodule "extern/aurora"]
 	path = extern/aurora
-	url = https://github.com/itsendymion/aurora.git
+	url = https://github.com/bmfrench89/aurora.git
+	branch = fork/thor-perf
 [submodule "extern/skiesrebuilt-direct"]
 	path = extern/skiesrebuilt-direct
 	url = https://github.com/itsendymion/skies-decompiled.git
