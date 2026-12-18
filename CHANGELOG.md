@@ -4,6 +4,11 @@ Each release's notes, newest first. The launcher's What's new section shows this
 
 ## Unreleased
 
+## 1.4.5 (2026-12-18)
+
+- **No more cyan screen on the AYN Odin 3.** On the Odin 3 Portal, scenes that tint the whole screen, such as the Glacia dungeon, could turn cyan in most frames, and Vyse's shadow and the minimap blinked. Its graphics driver mishandled the full-screen pictures the game draws for the tint. The game now draws them in a way the driver gets right, and on the Odin 3 the screen, the shadow and the minimap match other systems again. Every picture elsewhere is the same as before.
+- **The battle transition fills a widescreen.** When a random battle starts, the screen shatters into pieces that fly away. In widescreen the pieces covered only the 4:3 middle of the screen, leaving the sides bare; they now stretch across the whole wide frame. Without widescreen nothing changes.
+- **A little less work for smooth motion on the Valuan deck.** Four small savings in each draw cut the in-between frames' work on the deck of Alfonso's ship by about 3% on an Odin 2 Portal.
 ## 1.4.4 (2026-12-18)
 
 - **Photo mode.** Press L + R + Y (P on the keyboard) and the game holds still while you fly a free camera round the moment: out of the room, through the walls, high above the world map. Turn, roll and zoom it, hide the HUD and the text (and Vyse too, on foot), and press A (Space) to save the picture to the Screenshots folder. F12 saves a screenshot at any time. Nothing you press while it is open reaches the game. Rooms built for a fixed camera have no back walls, and sprites and particles still face the game's own camera. You can turn photo mode off under Gameplay.

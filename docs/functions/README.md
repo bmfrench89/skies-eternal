@@ -28,6 +28,8 @@ lessons learned, the development notes and
 
 | Function | Area | What it does | Documented in |
 | --- | --- | --- | --- |
+| `screen_filter_adreno_break` | Render | Odin 3 (Adreno 830) workaround in the screen filter: pass break plus a no-op quad | [src/engine/render/screen_filter.c](../../src/engine/render/screen_filter.c) |
+| `skies_gx_break_pass` | Render | end aurora's EFB render pass without a copy (GXBreakPass) | [src/sdk/gx_copy.cpp](../../src/sdk/gx_copy.cpp) |
 | `fn_802849D4` | Audio | MusyX aramGetZeroBuffer | [src/musyx/fn_802849D4.c](../../src/musyx/fn_802849D4.c) |
 | `fn_802841E4` | Audio | MusyX hwGetStreamPlayBuffer | [src/musyx/fn_802841E4.c](../../src/musyx/fn_802841E4.c) |
 | `fn_8027A820` | Audio | MusyX adsrSetup | [src/musyx/fn_8027A820.c](../../src/musyx/fn_8027A820.c) |

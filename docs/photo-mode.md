@@ -94,6 +94,20 @@ script, for tests, the replay suite's `photo` session and the prototype runs:
   `photo_<frame>_<k>.png`.
 - `hold=<seconds>`: stay open that long after the shots (the long-hold check).
 - `audio=0`: deliver no interrupts while open.
+- `press=<frame>[+<frame>...]`: open at these frames as the player does (the game sees the
+  controller released until it closes), to test the controls rather than take shots.
+- `drive=<step>[|<step>...]`: fly those openings with a scripted controller instead of the
+  real one. A step is `frames:buttons:stickX:stickY:cstickX:cstickY:L:R` (buttons in hex,
+  the PAD_* bits), held that many display frames, each counted as 1/60 s so the flight is
+  the same on any machine. A saves to Screenshots, X hides, L + R + Y closes; if the steps
+  run out with photo mode still open, it closes 120 frames later. The log notes where the
+  camera ended.
+- `film=<folder>`: save every driven frame there as `hold_NNNNN.png`, for a video.
+
+    --photo-script "press=3200,drive=30:0:0:0:0:0:0:0|90:0:0:100:0:0:0:0|60:0:0:0:80:0:0:0|5:100:0:0:0:0:0:0|30:0:0:0:0:0:0:0|5:860:0:0:0:0:200:200|30:0:0:0:0:0:0:0"
+
+  waits half a second, flies forward 1.5 s, turns right 1 s, takes a picture (A is 0x0100),
+  and closes (L 0x0040, R 0x0020 and Y 0x0800: buttons 0x0860, with the triggers pressed).
 
 `SKIES_FPS=tasks=1` logs the photo tick's drawing tasks by callback, as under `--fps`.
 

@@ -34,6 +34,12 @@
  *   dir=<folder>             where the shots go (default --capture-dir's folder), photo_<frame>_<k>.png
  *   hold=<seconds>           stay open this long after the shots (the long-hold check)
  *   audio=0                  deliver no interrupts while open (the music stops)
+ *   press=<frame>[+<frame>...] open at these frames as the player does (the controls, not shots)
+ *   drive=<step>[|<step>...] fly those openings with a scripted controller, a step being
+ *                            frames:buttons(hex):stickX:stickY:cstickX:cstickY:L:R held that
+ *                            many display frames at 1/60 s each; A saves to Screenshots as
+ *                            the player's button does, L+R+Y closes
+ *   film=<folder>            save every driven frame there (hold_NNNNN.png), for a video
  */
 
 #include <aurora/aurora.h>
@@ -160,6 +166,19 @@ float script_hold;
 bool script_audio = true;
 bool script_read;
 bool scripted; /* the hold now is a scripted one */
+/* press= and drive=: photo mode opened as the player opens it and flown by a scripted
+ * controller, one step per display frame (the automated test of the controls). */
+struct DriveStep {
+    unsigned int frames;
+    PADStatus pad;
+};
+std::vector<unsigned int> script_press;
+std::vector<DriveStep> script_drive;
+size_t drive_step;
+unsigned int drive_frames; /* frames of the current step played */
+unsigned int drive_idle;   /* frames held since the script ran out */
+std::string script_film;   /* film=: every driven frame saved here, for a video */
+unsigned int film_frame;
 std::string script_text; /* --photo-script, else SKIES_PHOTO */
 
 void say(const std::string &text, float seconds = 2.5f) {
@@ -203,6 +222,34 @@ void read_script(void) {
                 script_shots.push_back(shot);
                 p = q == std::string::npos ? value.size() + 1 : q + 1;
             }
+        } else if (name == "press") {
+            for (size_t p = 0; p <= value.size();) {
+                size_t q = value.find('+', p);
+                script_press.push_back(unsigned(strtoul(value.substr(p, q - p).c_str(), nullptr, 10)));
+                p = q == std::string::npos ? value.size() + 1 : q + 1;
+            }
+        } else if (name == "drive") {
+            for (size_t p = 0; p <= value.size();) {
+                size_t q = value.find('|', p);
+                DriveStep step = {};
+                unsigned int buttons = 0;
+                int sx = 0, sy = 0, cx = 0, cy = 0, l = 0, r = 0;
+                sscanf(value.substr(p, q - p).c_str(), "%u:%x:%d:%d:%d:%d:%d:%d", &step.frames, &buttons, &sx, &sy,
+                       &cx, &cy, &l, &r);
+                step.pad.button = uint16_t(buttons);
+                step.pad.stickX = int8_t(sx);
+                step.pad.stickY = int8_t(sy);
+                step.pad.substickX = int8_t(cx);
+                step.pad.substickY = int8_t(cy);
+                step.pad.triggerLeft = uint8_t(l);
+                step.pad.triggerRight = uint8_t(r);
+                if (step.frames > 0) {
+                    script_drive.push_back(step);
+                }
+                p = q == std::string::npos ? value.size() + 1 : q + 1;
+            }
+        } else if (name == "film") {
+            script_film = value;
         } else if (name == "dir") {
             script_dir = value;
         } else if (name == "hold") {
@@ -436,7 +483,23 @@ float trigger(int value) {
 void steer(float dt, uint16_t &previous) {
     PADStatus pads[PAD_MAX_CONTROLLERS];
     memset(pads, 0, sizeof(pads));
-    PADRead(pads);
+    if (script_drive.empty()) {
+        PADRead(pads);
+    } else if (drive_step < script_drive.size()) {
+        pads[0] = script_drive[drive_step].pad;
+        if (++drive_frames >= script_drive[drive_step].frames) {
+            drive_frames = 0;
+            if (++drive_step == script_drive.size()) {
+                skies_log(SKIES_LOG_INFO, MODULE, "drive: played out; eye %.1f %.1f %.1f, zoom %.2f, roll %.1f, hide %d",
+                          camera.eye[0], camera.eye[1], camera.eye[2], camera.zoom, camera.roll * 180.0f / kPi,
+                          hide_level);
+            }
+        }
+    } else if (++drive_idle == 120) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "drive: played out and still open after 120 frames; closing");
+        state = kDraining;
+        return;
+    }
     const PADStatus &pad = pads[0];
     uint16_t buttons = pad.button;
     uint16_t pressed = buttons & ~previous;
@@ -656,6 +719,9 @@ extern "C" int skies_photo_pad(const PADStatus *pad) {
         for (unsigned int at : script_frames) {
             asked |= at == frame;
         }
+        for (unsigned int at : script_press) {
+            asked |= at == frame;
+        }
         combo_was_held = held;
         if (asked) {
             state = kArmed;
@@ -840,6 +906,11 @@ extern "C" void skies_photo_hold(int kept) {
     } else {
         uint16_t previous = PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_Y; /* the combo that opened it */
         Uint64 last = SDL_GetTicksNS();
+        const bool driven = !script_drive.empty();
+        drive_step = drive_frames = drive_idle = 0;
+        if (driven) {
+            previous = 0; /* the script's first step presses what it says */
+        }
         say("Photo mode", 1.5f);
         while (state == kHolding) {
             Uint64 now;
@@ -854,6 +925,9 @@ extern "C" void skies_photo_hold(int kept) {
             now = SDL_GetTicksNS();
             dt = float(now - last) / 1e9f;
             dt = dt > 0.1f ? 0.1f : dt;
+            if (driven) {
+                dt = 1.0f / 60.0f; /* a scripted flight goes the same way on any machine */
+            }
             last = now;
             steer(dt, previous);
             if (state != kHolding) {
@@ -865,6 +939,12 @@ extern "C" void skies_photo_hold(int kept) {
                 want_screenshot = false;
                 path = screenshot_path();
                 SDL_CreateDirectory(screenshot_folder().c_str());
+            } else if (driven && !script_film.empty()) {
+                char name[32];
+                snprintf(name, sizeof(name), "/hold_%05u.png", film_frame++);
+                SDL_CreateDirectory(script_film.c_str());
+                path = script_film + name;
+                take = true;
             }
             if (!present(take ? &path : nullptr)) {
                 skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: the replay failed; photo mode closes", frame);

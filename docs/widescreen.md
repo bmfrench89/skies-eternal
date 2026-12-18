@@ -198,6 +198,18 @@ stretched.
   frame copy (the screen filter, the battle screenshot) is as wide as a picture, and
   the texture the port can see in map 0 is not always the one drawn (the screen filter
   samples map 2 while map 0 holds a stale 256x256 texture).
+- **The battle transition covers the wide frame.** When a random battle starts, the
+  field's last frame shatters: `effect_model_draw_pieces` (fn_80098DA4, run by
+  `effect_transition_driver` from `encounter_transition_step`) draws the pieces of a 640x480 template sheet set at the
+  projection's distance, textured with a capture of the frame. In the widened 3D view
+  that sheet covered only the 4:3 centre, so the transition stayed 4:3 (a player report,
+  2026-12-18). The capture already holds the whole wide frame (aurora maps the copy
+  rectangle over it), so the drawer scales view-space x by the width factor before its
+  first translate, and the pieces start where the wide frame was and fly out stretched
+  with it. With the option off the factor is 1. Checked on the Mac (2026-12-18, s35 replay,
+  frames 29,580 to 29,640, the boss on the world map): at 16:9 the pieces fill the frame
+  from the first one (29,590) and line up with 29,588, no seam or squeeze; without
+  `--widescreen` every capture, the RNG trace and the cards match main exactly.
 
 ## Still to do
 
