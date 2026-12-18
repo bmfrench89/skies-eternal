@@ -184,6 +184,12 @@ final class CompanionPresentation {
         private final byte[] cells = new byte[MAP_CELLS];
         private final String[] regionNames = new String[16];
         private boolean mapRead;
+        // The ship's heading on the map, from how it moves (the game's own angle is in its world's
+        // axes, which the map mirrors): a smoothed direction, kept while the ship stands still.
+        private float lastShipX = Float.NaN, lastShipY, headingX, headingY;
+        private int stillPolls; // polls since the ship last moved at speed
+        private int lastShipFrame;
+        private final android.graphics.Path arrow = new android.graphics.Path();
         private long sceneSince; // uptime when DECK_SCENE was first seen, 0 while the player is free
         private int lastFrame = -1;
         private int lastPictures = -1;
@@ -203,6 +209,7 @@ final class CompanionPresentation {
                     if (!mapRead && buffer.getInt(KIND) == KIND_SKY && buffer.getInt(MAP) >= 0) {
                         mapRead = readMap();
                     }
+                    followShip();
                     if (count != lastPictures && readPictures(count)) {
                         lastPictures = count;
                         invalidate();
@@ -254,6 +261,37 @@ final class CompanionPresentation {
             }
             mapBuffer.position(0);
             return true;
+        }
+
+        /** Updates the ship's heading from its last move on the map; forgets it off the map. */
+        private void followShip() {
+            if (buffer.getInt(KIND) != KIND_SKY || buffer.getInt(MAP) < 0) {
+                lastShipX = Float.NaN;
+                headingX = headingY = 0;
+                return;
+            }
+            float x = buffer.getFloat(MAP_X), y = buffer.getFloat(MAP_Y);
+            int frame = buffer.getInt(FRAME);
+            if (!Float.isNaN(lastShipX) && frame == lastShipFrame) {
+                return; // the same picture as last time
+            }
+            if (!Float.isNaN(lastShipX)) {
+                float dx = x - lastShipX, dy = y - lastShipY;
+                float step = (float) Math.hypot(dx, dy);
+                int frames = Math.max(1, frame - lastShipFrame);
+                if (step > 0.5f) {
+                    headingX = headingY = 0; // a jump (a warp, a new plane): no heading until it moves
+                } else if (step / frames > 0.004f) { // under way: about 0.008 cells a frame; a slide along rocks is slower
+                    headingX = headingX * 0.6f + dx / step * 0.4f; // each move counts as a direction
+                    headingY = headingY * 0.6f + dy / step * 0.4f;
+                    stillPolls = 0;
+                } else if (++stillPolls >= 10) {
+                    headingX = headingY = 0; // stopped for a second: the arrow goes
+                }
+            }
+            lastShipX = x;
+            lastShipY = y;
+            lastShipFrame = frame;
         }
 
         /** A cell's state as the game reads it at this point of the story (worldmap_cell_state_at). */
@@ -314,8 +352,21 @@ final class CompanionPresentation {
                 canvas.drawText(regionNames[state], cx, cy, text);
             }
             text.setTextAlign(Paint.Align.LEFT);
-            // The ship.
+            // The ship: a dot, and an arrow the way it's going once it has moved.
             float sx = x0 + shipX * cell, sy = y0 + shipY * cell;
+            float length = (float) Math.hypot(headingX, headingY);
+            if (length > 0.01f) {
+                float dx = headingX / length, dy = headingY / length;
+                arrow.reset();
+                arrow.moveTo(sx + dx * 26 * u, sy + dy * 26 * u);
+                arrow.lineTo(sx - dy * 10 * u, sy + dx * 10 * u);
+                arrow.lineTo(sx + dy * 10 * u, sy - dx * 10 * u);
+                arrow.close();
+                fill.setColor(Color.rgb(10, 16, 30));
+                canvas.drawCircle(sx + dx * 8 * u, sy + dy * 8 * u, 19 * u, fill);
+                fill.setColor(Color.rgb(255, 220, 90));
+                canvas.drawPath(arrow, fill);
+            }
             fill.setColor(Color.rgb(10, 16, 30));
             canvas.drawCircle(sx, sy, 13 * u, fill);
             fill.setColor(Color.rgb(255, 220, 90));
