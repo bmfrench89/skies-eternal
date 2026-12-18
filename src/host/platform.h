@@ -436,7 +436,10 @@ int skies_verify_scripts(const char *dir);
  * Each returns 1 when every script passed (open: unless Lua cannot start). */
 int skies_field_scripts_extract(const char *root);
 int skies_field_scripts_verify(const char *root);
-int skies_field_scripts_open(const char *root);
+/* `folder` is the scripts folder whose mods/<mod>/events/<script>.lua play over the disc's
+ * (fork, docs/modding/field-scripts.md "Field scripts in a mod"); with `mods_only` (no
+ * --scripts) only those are compiled and every other script loads from the disc. */
+int skies_field_scripts_open(const char *root, const char *folder, int mods_only);
 /* The battle effect files as Lua (src/features/effects, decision 0028), under <dir>/retail
  * as `root`: extraction writes effects/ and checks each file builds back to the bytes the
  * game reads of the disc's; verifying checks the files already there. Each returns 1 when

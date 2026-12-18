@@ -386,6 +386,10 @@ int skies_field_scripts_verify(const char *root) {
 
 static struct {
     int open;
+    int mods_only;              /* no --scripts: only the mods' scripts are compiled */
+    char folder[1100];          /* the scripts folder, whose mods/ is searched */
+    char mods[SKIES_SCRIPT_MODS_MAX][64];
+    int mod_count;              /* in load order: a later mod's script wins */
     char root[1100];
     FsTable table;
     FsStrings strings;
@@ -393,9 +397,15 @@ static struct {
     unsigned long compiled;
 } hook;
 
-int skies_field_scripts_open(const char *root) {
+int skies_field_scripts_open(const char *root, const char *folder, int mods_only) {
     char path[1200];
     snprintf(hook.root, sizeof(hook.root), "%s", root);
+    snprintf(hook.folder, sizeof(hook.folder), "%s", folder != NULL ? folder : "");
+    hook.mods_only = mods_only;
+    hook.mod_count = folder != NULL ? skies_script_mods(folder, hook.mods, SKIES_SCRIPT_MODS_MAX) : 0;
+    if (mods_only && hook.mod_count <= 0) {
+        return 1; /* nothing to compile: every field script loads from the disc */
+    }
     build_table(&hook.table);
     hook.L = skies_script_open(NULL);
     if (hook.L == NULL) {
@@ -410,7 +420,12 @@ int skies_field_scripts_open(const char *root) {
         return 1;
     }
     hook.open = 1;
-    skies_log(SKIES_LOG_INFO, MODULE, "field scripts load from %s/events", root);
+    if (mods_only) {
+        skies_log(SKIES_LOG_INFO, MODULE, "field scripts: the mods' own play (%d mods); the rest load from the disc",
+                  hook.mod_count);
+    } else {
+        skies_log(SKIES_LOG_INFO, MODULE, "field scripts load from %s/events", root);
+    }
     return 1;
 }
 
@@ -432,8 +447,29 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
         return NULL;
     }
     fs_buffer_free(&out);
-    int result = compile_script(hook.L, &hook.table, &hook.strings, hook.root, name, &out, error, sizeof(error));
+    /* A mod's events/<name>.lua first, the last mod in load order winning; then, with
+     * --scripts, the player's converted ones. */
+    int result = -1;
+    const char *from = NULL;
+    char mod_root[1300];
+    for (int i = hook.mod_count - 1; i >= 0 && result == -1; i--) {
+        snprintf(mod_root, sizeof(mod_root), "%s/mods/%s", hook.folder, hook.mods[i]);
+        result = compile_script(hook.L, &hook.table, &hook.strings, mod_root, name, &out, error, sizeof(error));
+        from = hook.mods[i];
+    }
+    if (result == -1) {
+        from = NULL;
+        if (hook.mods_only) {
+            lua_settop(hook.L, 0);
+            return NULL;
+        }
+        result = compile_script(hook.L, &hook.table, &hook.strings, hook.root, name, &out, error, sizeof(error));
+    }
     lua_settop(hook.L, 0);
+    if (from != NULL && result == 1) {
+        skies_log(SKIES_LOG_INFO, MODULE, "field script %s from mod %s: events/%s.lua (%zu bytes)", path, from, name,
+                  out.length);
+    }
     if (result <= 0) {
         if (result == 0) {
             skies_log(SKIES_LOG_ERROR, MODULE, "events/%s.lua does not compile, so the disc's script plays: %s", name,
@@ -441,7 +477,7 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
         }
         return NULL;
     }
-    if (hook.compiled++ < 3 || hook.compiled % 50 == 0) {
+    if (from == NULL && (hook.compiled++ < 3 || hook.compiled % 50 == 0)) {
         skies_log(SKIES_LOG_INFO, MODULE, "field script %s from events/%s.lua (%zu bytes)", path, name, out.length);
     }
     *length = (unsigned int)out.length;

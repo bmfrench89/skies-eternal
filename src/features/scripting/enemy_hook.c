@@ -215,9 +215,9 @@ int skies_scripts_load(void) {
         skies_log(SKIES_LOG_ERROR, MODULE, "Lua could not start for the ship battles");
         return 0;
     }
-    /* The field scripts, compiled as field_script_load loads them (field_hook.c); only
-     * with --scripts (by_default above). */
-    if (!by_default && !skies_field_scripts_open(retail)) {
+    /* The field scripts, compiled as field_script_load loads them (field_hook.c): all of
+     * them with --scripts, otherwise only the ones a mod brings (by_default above). */
+    if (!skies_field_scripts_open(retail, folder, by_default)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "Lua could not start for the field scripts");
         return 0;
     }

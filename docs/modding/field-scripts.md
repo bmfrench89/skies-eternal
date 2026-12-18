@@ -182,6 +182,48 @@ return {
 Edited text changes only the text table: the compiler lays every message out again, so a
 longer line needs no other change.
 
+## Field scripts in a mod
+
+A mod can bring its own field scripts (a fork addition): `mods/<mod>/events/<script>.lua`
+with its text table in `mods/<mod>/text/<script>.lua`, in the same form as the converted
+ones. When the game loads `field/<script>.sct`, it compiles the mod's Lua in place of the
+disc's script. If two mods bring the same script, the later one in `load_order.txt` wins.
+
+This works without `--scripts`. Then only the mods' scripts are compiled and every other
+script loads from the disc, so a mod can ship a script it wrote itself without the player
+converting their disc. With `--scripts`, a script that no mod brings comes from the
+converted scripts, as above. The log names each script a mod supplies:
+
+    field script /field/me360b.sct from mod sky_sanctum: events/me360b.lua (552 bytes)
+
+A mod's script must be its own writing, never a converted disc script, which is your
+disc's data. The usual use is a script for a room the mod adds (a `.from` copy,
+[files.md](files.md) "Copies of disc files"), as the bundled `sky_sanctum` mod does. A
+room entered from black needs a fade-in, or it stays black:
+
+```lua
+local text = require "text/me999a"
+
+function init()
+  set(flags.f043F)        -- hold the player while the room starts
+  clear(flags.f0C01)
+  return
+end
+
+function loop()
+  if flag(flags.f0C01) == 0 then
+    fn_8020170C(30)       -- fade in from black
+    set(flags.f0C01)
+    say(text.hello, none)
+    clear(flags.f043F)    -- hand the player back
+  end
+  return
+end
+```
+
+Pick flags no disc script uses for a mod's own state. The USA disc's scripts use none from
+0xC00 to 0xDFF.
+
 ## What the compiler refuses
 
 The compiler stops at the first error, with `<script>:<line>`: an unknown command or name,
