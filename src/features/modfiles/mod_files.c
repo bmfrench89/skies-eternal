@@ -30,6 +30,7 @@
 
 #include "platform.h"
 #include "scripting.h"
+#include "mod_places.h"
 #include "../language/disc_source.h"
 #include "../language/language.h"
 #include "../language/voices.h"
@@ -327,6 +328,9 @@ int skies_mod_files_load(void) {
     gathering.mod = voices_label;
     skies_voices_files(gather_lent, &gathering);
 
+    /* The names the mods give the routes they add (mod_places.h): the second screen and the
+     * save list show them. */
+    skies_mod_places_load(scripts);
     if (scripts != NULL) {
         count = skies_script_mods(scripts, mods, SKIES_SCRIPT_MODS_MAX);
         for (i = 0; i < count; i++) {

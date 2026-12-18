@@ -29,6 +29,7 @@ add_library(skies_scripting STATIC
   src/features/scripting/script_files.cpp
   src/features/scripting/enemy_api.c
   src/features/scripting/mod_rules.c
+  src/features/scripting/mod_places.c
   src/features/scripting/program_check.c
   src/features/scripting/ship_api.c
   src/features/scripting/field_files.c

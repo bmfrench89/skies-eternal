@@ -1,0 +1,4 @@
+# Made up: the earlier mod in load_order.txt.
+name: Second
+place: 360 Second Room
+place: 361 Kept Room

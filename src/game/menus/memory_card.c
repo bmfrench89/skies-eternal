@@ -1085,6 +1085,8 @@ static void scan_step(Task *task) {
       CARD_MENU(owner)->slots_20[task->state->slot].party_0E[2] = data->party[2];
       CARD_MENU(owner)->slots_20[task->state->slot].party_0E[3] = data->party[3];
       memcpy(&CARD_MENU(owner)->slots_20[task->state->slot].saved_12, &data->saved, 8);
+      /* skies: the save's route, for the name a mod gives it (skies_save_place_name) */
+      CARD_MENU(owner)->slots_20[task->state->slot].route_1A = (unsigned short)*(u32 *)((u8 *)data + 0x16B0);
     }
     arena_free_list0_clone(task->buffer);
     task->buffer = 0;

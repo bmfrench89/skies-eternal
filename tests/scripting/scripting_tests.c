@@ -18,6 +18,7 @@
 #include "script_api_generated.h"
 #include "scripting.h"
 #include "mod_rules.h"
+#include "mod_places.h"
 #include "ship_api.h"
 #include "ship_rules.h"
 #include "tables.h"
@@ -1289,6 +1290,25 @@ static void test_mod_rules(void) {
     skies_mod_rules_reset();
 }
 
+/* Mod places (mod_places.h): the place lines of the mods' mod.txt, in load order. */
+static void test_mod_places(void) {
+    const char *name;
+    int count = skies_mod_places_load(SKIES_SCRIPTING_TEST_DATA "/modded");
+    CHECK(count == 5, "both mods' names are read, without the empty one (got %d)", count);
+    name = skies_mod_place(360);
+    CHECK(name != NULL && strcmp(name, "Sky Sanctum") == 0, "a later mod's name wins (%s)", name ? name : "-");
+    name = skies_mod_place(361);
+    CHECK(name != NULL && strcmp(name, "Kept Room") == 0, "an earlier mod's other name stays (%s)", name ? name : "-");
+    CHECK(skies_mod_place(362) == NULL, "a place line without a name names nothing");
+    name = skies_mod_place(363);
+    CHECK(name != NULL && strcmp(name, "Trailing Spaces") == 0, "trailing spaces go (%s)", name ? name : "-");
+    name = skies_mod_place(364);
+    CHECK(name != NULL && strcmp(name, "A Name Much Longer Than The") == 0 && strlen(name) == SKIES_MOD_PLACE_LENGTH,
+          "a long name is cut (%s)", name ? name : "-");
+    CHECK(skies_mod_place(99) == NULL, "a route no mod names has no name");
+    CHECK(skies_mod_places_load(NULL) == 0 && skies_mod_place(360) == NULL, "no folder: no names");
+}
+
 static void test_example_mod(void) {
     const char *out = SKIES_SCRIPTING_TEST_OUT "/example";
     char path[1024], error[1024];
@@ -1590,6 +1610,7 @@ int main(int argc, char **argv) {
     test_placed_patches();
     test_added_enemies();
     test_mod_rules();
+    test_mod_places();
     test_example_mod();
     test_mods_reach_last_entries();
     test_mod_list_limits();

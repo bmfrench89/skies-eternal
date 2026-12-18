@@ -57,7 +57,10 @@ typedef struct CardMenuSlot {
     short level_0C;
     unsigned char party_0E[4];
     CardMenuDate saved_12;          /* when it was saved (card_menu_file_list_entry picks the newest) */
-    unsigned char pad_1A[0x12];
+    unsigned short route_1A;        /* skies: the save's route (image +0x16B0), unused by retail:
+                                     * the list names a route a mod adds as the mod does
+                                     * (skies_save_place_name) */
+    unsigned char pad_1C[0x10];
 } CardMenuSlot;
 
 typedef struct CardMenu {
@@ -100,6 +103,7 @@ _Static_assert(__builtin_offsetof(CardMenu, counter_0C) == 0x0C, "the counter is
 _Static_assert(__builtin_offsetof(CardMenu, slots_20) == 0x20, "the slot records start at retail +0x20");
 _Static_assert(sizeof(CardMenuSlot) == 0x2C, "a slot record is 0x2C bytes");
 _Static_assert(__builtin_offsetof(CardMenuSlot, saved_12) == 0x12, "the save date is +0x12 of a slot record");
+_Static_assert(__builtin_offsetof(CardMenuSlot, route_1A) == 0x1A, "the route rides in the record's unused +0x1A");
 _Static_assert(sizeof(CardMenuDate) == 8, "the save date is 8 bytes");
 _Static_assert(__builtin_offsetof(CardMenu, work_1D8) == 0x1D8, "the work record is retail +0x1D8");
 _Static_assert(__builtin_offsetof(CardMenu, displays_20C) == 0x20C, "display 0 is retail +0x20C");

@@ -93,6 +93,7 @@ add_library(skies_runtime OBJECT
   src/features/companion/companion.c
   src/features/saves/load_where_saved.c
   src/features/saves/missing_room.c
+  src/features/saves/save_place.c
   src/features/saves/save_files.c
   src/features/quickmove/quick_move.c
   src/features/fastforward/fast_forward.cpp

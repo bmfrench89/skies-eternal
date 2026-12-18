@@ -282,6 +282,8 @@ typedef struct SaveDisplayDrawSlotStatusEntry {
     u32 elapsed;
     s16 value;
     s8 markers[4];
+    u8 saved_12[8];
+    u16 route_1A; /* skies: the save's route (card_menu.h) */
 } SaveDisplayDrawSlotStatusEntry;
 
 typedef struct Event {
@@ -545,6 +547,8 @@ _Static_assert(__builtin_offsetof(CardMenuFinishAnimationsResource, inner_28) ==
                "a display's panel record is its task's slot 1 (task.h)");
 _Static_assert(__builtin_offsetof(CardMenuFinishAnimationsOwner, inner_24) == __builtin_offsetof(SkiesTask, slots[0]),
                "the payload is task slot 0 (task.h)");
+_Static_assert(__builtin_offsetof(SaveDisplayDrawSlotStatusEntry, route_1A) == __builtin_offsetof(CardMenuSlot, route_1A),
+               "a drawn entry is a slot record (card_menu.h)");
 _Static_assert(__builtin_offsetof(CardMenuCloseDisplayInner, slots_20C) == __builtin_offsetof(CardMenu, displays_20C),
                "display k is retail +0x20C + 4k (card_menu.h)");
 _Static_assert(__builtin_offsetof(CardMenuCloseDisplayOwner, inner_24) == __builtin_offsetof(SkiesTask, slots[0]),
@@ -579,6 +583,8 @@ extern u16 lbl_802B69B4[];
 extern char lbl_802B69C0[];
 extern char lbl_802B69D4[];
 extern void *lbl_802B9428[];
+/* skies: the place a slot shows, a mod's name for its route first (src/features/saves/save_place.c) */
+extern const char *skies_save_place_name(unsigned int location, unsigned int route);
 extern char lbl_802EBE08[];
 extern u8 lbl_802EBEA4[][2];
 extern s8 script_byte_variables[];
@@ -1292,7 +1298,8 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Draws the entry's text icon, its frame (group 0x1E + bit 0 of the resource mode,
+ * Draws the entry's place name (lbl_802B9428 by its location; skies: the name a loaded mod
+ * gives the save's route first, skies_save_place_name), its frame (group 0x1E + bit 0 of the resource mode,
  * menu_sprites_draw_models_at), its value, the play time as hours:minutes (saturating at 9999:59) and
  * each of its four markers that is not -1, with its backing group 5.
  */
@@ -1306,7 +1313,7 @@ void save_display_draw_slot_status(SaveDisplayDrawSlotStatusObject *object, Save
     text_queue_at_position(
         (s32)(8.0f + object->payload_28->field_04),
         (s32)(27.0f + object->payload_28->field_08),
-        lbl_802B9428[status->icon_index]);
+        (void *)skies_save_place_name(status->icon_index, status->route_1A)); /* skies: a mod's place */
 
     payload = object->payload_28;
 
@@ -2063,6 +2070,8 @@ void card_menu_build_save_image(CardMenuBuildSaveImageOwner *owner) {
     owner->inner_24->bytes_1E6[1] = *((u8 *)owner->resource_28 + 0x339);
     owner->inner_24->bytes_1E6[2] = *((u8 *)owner->resource_28 + 0x33A);
     owner->inner_24->bytes_1E6[3] = *((u8 *)owner->resource_28 + 0x33B);
+    /* skies: the save's route, for the name a mod gives it (skies_save_place_name) */
+    ((CardMenu *)owner->inner_24)->work_1D8.route_1A = (unsigned short)*(u32 *)((u8 *)owner->resource_28 + 0x16B0);
 }
 
 /* --- 0x801A69BC: releases the save-menu shared resource set (menu_resource_root_release; argument unused) --- */

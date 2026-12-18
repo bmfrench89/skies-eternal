@@ -207,6 +207,14 @@ names, at the spot the world map's script gives a scene with no story of its own
 (variable 15 = 0), and the log says so. Turn the mod back on and the next save made from
 there is an ordinary one. A save whose room exists loads as before.
 
+The save list names a save by its scene's save location, from the game's own table, and a
+room a mod adds keeps the location of the room it was copied from: a save in the Sky
+Sanctum would read "Valuan Battle Ship". When a loaded mod names the save's route (a
+`place:` line of its `mod.txt`, [modding/disc-mods.md](modding/disc-mods.md)), the list
+shows that name instead (`src/features/saves/save_place.c`). The route is read from the
+save as the list reads the slot; nothing new is written to the card, so with the mod off
+the same save shows the game's name again.
+
 ## Faster card screens
 
 Retail's save menu runs its card work one step a frame: the slot scan behind

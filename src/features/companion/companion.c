@@ -33,7 +33,7 @@
 #include "../../game/include/main_mode.h"
 #include "../../game/include/render_texture.h"
 #include "../language/disc_source.h"
-#include "../scripting/scripting.h"
+#include "../scripting/mod_places.h"
 
 #include <SDL3/SDL_thread.h>
 
@@ -319,56 +319,6 @@ static void copy_text(char *out, size_t size, const char *text, size_t length) {
     out[i] = 0;
 }
 
-/* The names mods give the routes they add (a `place: <route> <name>` line of a mod's
- * mod.txt; docs/modding/disc-mods.md), read once; a later mod's wins. */
-#define MOD_PLACES_MAX 16
-static struct {
-    int route;
-    char name[28];
-} mod_places[MOD_PLACES_MAX];
-static int mod_place_count = -1;
-
-static void load_mod_places(void) {
-    static char mods[SKIES_SCRIPT_MODS_MAX][64];
-    const char *folder = skies_scripts_folder();
-    int count, i;
-    mod_place_count = 0;
-    if (folder == NULL) {
-        return;
-    }
-    count = skies_script_mods(folder, mods, SKIES_SCRIPT_MODS_MAX);
-    for (i = 0; i < count; i++) {
-        char path[1300], line[160];
-        FILE *file;
-        snprintf(path, sizeof(path), "%s/mods/%s/mod.txt", folder, mods[i]);
-        file = fopen(path, "r");
-        if (file == NULL) {
-            continue;
-        }
-        while (fgets(line, sizeof(line), file) != NULL && mod_place_count < MOD_PLACES_MAX) {
-            int route, at = 0;
-            if (sscanf(line, "place: %d %n", &route, &at) == 1 && at > 0 && line[at] != 0) {
-                mod_places[mod_place_count].route = route;
-                copy_text(mod_places[mod_place_count].name, sizeof(mod_places[0].name), line + at, strlen(line + at));
-                mod_place_count++;
-            }
-        }
-        fclose(file);
-    }
-}
-
-static const char *mod_place(int route) {
-    if (mod_place_count < 0) {
-        load_mod_places();
-    }
-    for (int i = mod_place_count - 1; i >= 0; i--) {
-        if (mod_places[i].route == route && mod_places[i].name[0] != 0) {
-            return mod_places[i].name;
-        }
-    }
-    return NULL;
-}
-
 static void find_place(char *out, size_t size, int route, int letter) {
     int count = warp_menu_entry_count();
     int i;
@@ -541,7 +491,7 @@ static void fill(SkiesCompanionSnapshot *s) {
         /* The name the save list would give a save made here (the scene's save location,
          * as save_anywhere.c passes it to card_menu_open_to_save; on the open sky the region
          * the ship is over, place_location); scenes without one use the warp list's name. */
-        const char *added = mod_place(route);
+        const char *added = skies_mod_place(route);
         const int location = added != NULL ? -1
                              : place_location(route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : script_byte_variables[0x2C]);
         s->place[0] = 0;

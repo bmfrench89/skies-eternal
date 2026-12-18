@@ -108,6 +108,8 @@ with an "Original page" button) and here:
 
 A mod's `mod.txt` may carry `author:` and `link:` (an `http://` or `https://` page) too.
 A mod that adds a route may name it with `place: <route> <name>` lines (a fork addition):
-the second screen then shows that name in the route's rooms, as the bundled `sky_sanctum`
-mod's `place: 360 Sky Sanctum` does. Without one, a new room shows the name of the place
-the player came from, since its save location is still that room's.
+the second screen then shows that name in the route's rooms, and the save list names a save
+made there with it, as the bundled `sky_sanctum` mod's `place: 360 Sky Sanctum` does
+(printable ASCII, up to 27 characters; a later mod's name for a route wins). Without one,
+a new room shows the name of the place the player came from, since its save location is
+still that room's.
