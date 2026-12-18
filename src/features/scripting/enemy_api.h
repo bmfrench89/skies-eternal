@@ -97,6 +97,11 @@ int skies_enemy_scripts_load_with_mods(lua_State *L, const char *dir);
 int skies_enemy_stats_patches_push(lua_State *L, uint64_t record);
 int skies_enemy_block_patches_push(lua_State *L, uint64_t block);
 
+/* The enemies the mods add to epevent.evp (patch.enemy's copy_of), from the last load:
+ * up to `max` pairs {id, the id it copies}; returns how many. Each copy's own patches are
+ * kept for its place (skies_enemy_added_place). */
+int skies_enemy_event_additions(int pairs[][2], int max);
+
 /* Whether a script is registered for the program with this fingerprint, or (own_ai) for the
  * record with this scope. */
 int skies_enemy_ai_has(lua_State *L, uint64_t fingerprint);

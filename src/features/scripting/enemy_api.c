@@ -606,13 +606,19 @@ static int patch_enemy(lua_State *L) {
     lua_pushnil(L);
     while (lua_next(L, 3) != 0) {
         const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : NULL;
-        if (key == NULL || (strcmp(key, "stats") != 0 && strcmp(key, "ai") != 0 && strcmp(key, "own_ai") != 0)) {
+        if (key == NULL || (strcmp(key, "stats") != 0 && strcmp(key, "ai") != 0 && strcmp(key, "own_ai") != 0 &&
+                            strcmp(key, "copy_of") != 0)) {
             return luaL_error(L,
-                              "patch.enemy: takes { stats = { ... }, ai = function ... end } (or own_ai instead of ai), "
-                              "not '%s'",
+                              "patch.enemy: takes { stats = { ... }, ai = function ... end } (or own_ai instead of ai, "
+                              "and copy_of = id for a new story-battle enemy), not '%s'",
                               key != NULL ? key : "?");
         }
-        if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1)) || (strcmp(key, "stats") != 0 && !lua_isfunction(L, -1))) {
+        if (strcmp(key, "copy_of") == 0) {
+            if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0) {
+                return luaL_error(L, "patch.enemy: copy_of is the id of the enemy to copy");
+            }
+        } else if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1)) ||
+                   (strcmp(key, "stats") != 0 && !lua_isfunction(L, -1))) {
             return luaL_error(L, "patch.enemy: stats is a table, and ai and own_ai are functions");
         }
         lua_pop(L, 1);
@@ -623,6 +629,20 @@ static int patch_enemy(lua_State *L) {
     }
     if (here && lua_getfield(L, 3, "ai") != LUA_TNIL) {
         return luaL_error(L, "patch.enemy: ai reaches every enemy with the program; with here or block, give own_ai");
+    }
+    if (lua_getfield(L, 3, "copy_of") != LUA_TNIL) {
+        if (strncmp(lua_tostring(L, 1), "battle/epevent", 14) != 0) {
+            return luaL_error(L, "patch.enemy: copy_of adds an enemy to the story battles' file, files.battle.epevent");
+        }
+        if (here) {
+            return luaL_error(L, "patch.enemy: an enemy made with copy_of is its own already; leave out here and block");
+        }
+        if (lua_getfield(L, 3, "ai") != LUA_TNIL) {
+            return luaL_error(L, "patch.enemy: ai reaches every enemy with the program; for a copy, give own_ai");
+        }
+        if (lua_tointeger(L, 2) < 0 || lua_tointeger(L, 2) > 254) {
+            return luaL_error(L, "patch.enemy: a new story-battle enemy's id is 0 to 254 (a battle row names it in a byte)");
+        }
     }
     lua_settop(L, 3);
     add_patch(L, PATCH_ENEMY, 1, lua_tointeger(L, 2), 3, here, block);
@@ -672,10 +692,90 @@ static void append_patch(lua_State *L, const char *registry, lua_Integer key, co
  * the number applied; a patch naming nothing is reported. */
 #define PLACES_MAX 64
 
+/* The enemies the mods add to epevent.evp (patch.enemy's copy_of): each id and the id
+ * whose record it copies, in the order the patches name them. */
+#define ADDITIONS_MAX 32
+
+static struct {
+    int id, copy_of;
+} additions[ADDITIONS_MAX];
+static int additions_count;
+
+int skies_enemy_event_additions(int pairs[][2], int max) {
+    int n = additions_count < max ? additions_count : max;
+    for (int i = 0; i < n; i++) {
+        pairs[i][0] = additions[i].id;
+        pairs[i][1] = additions[i].copy_of;
+    }
+    return n;
+}
+
+/* The epevent id a patch.enemy names: a record the disc holds, or one copy_of adds, which
+ * is then recorded. Returns the id whose index entry the patch reads (the copied one for
+ * an addition), with *added set, or -1 after reporting a conflict. */
+static lua_Integer event_enemy(lua_State *L, int value, const char *path, lua_Integer id, const char *name,
+                               int *added) {
+    lua_Integer copy_of = -1;
+    int found = -1;
+    char key[600];
+
+    *added = 0;
+    if (skies_enemy_record_where(path) != SKIES_ENEMY_IN_EVENTS) {
+        return id;
+    }
+    if (lua_getfield(L, value, "copy_of") == LUA_TNUMBER) {
+        copy_of = lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+    for (int i = 0; i < additions_count; i++) {
+        if (additions[i].id == id) {
+            found = i;
+        }
+    }
+    if (copy_of < 0) {
+        if (found < 0) {
+            return id;
+        }
+        *added = 1;
+        return additions[found].copy_of;
+    }
+    snprintf(key, sizeof(key), "%s#%lld", path, (long long)id);
+    lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_INDEX);
+    if (lua_getfield(L, -1, key) != LUA_TNIL) {
+        lua_pop(L, 2);
+        skies_script_report(SKIES_SCRIPT_ERROR,
+                            "%s: patch.enemy: %s has an enemy %lld already; a copy_of needs an id it does not use; "
+                            "the patch is skipped",
+                            name, path, (long long)id);
+        return -1;
+    }
+    lua_pop(L, 2);
+    if (found >= 0 && additions[found].copy_of != copy_of) {
+        skies_script_report(SKIES_SCRIPT_ERROR,
+                            "%s: patch.enemy: enemy %lld is a copy of %d already (another patch made it); the patch is "
+                            "skipped",
+                            name, (long long)id, additions[found].copy_of);
+        return -1;
+    }
+    if (found < 0) {
+        if (additions_count == ADDITIONS_MAX) {
+            skies_script_report(SKIES_SCRIPT_ERROR, "%s: patch.enemy: the mods add %d enemies already, the most there "
+                                "can be; the patch is skipped", name, ADDITIONS_MAX);
+            return -1;
+        }
+        additions[additions_count].id = (int)id;
+        additions[additions_count].copy_of = (int)copy_of;
+        additions_count++;
+    }
+    *added = 1;
+    return copy_of;
+}
+
 static int resolve_patches(lua_State *L) {
     int applied = 0;
     lua_Integer count;
 
+    additions_count = 0;
     lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_PATCHES);
     count = (lua_Integer)lua_rawlen(L, -1);
     for (lua_Integer i = 1; i <= count; i++) {
@@ -736,7 +836,19 @@ static int resolve_patches(lua_State *L) {
             }
         }
         if (kind == PATCH_ENEMY) {
-            snprintf(key, sizeof(key), "%s#%lld", path, (long long)id);
+            int added;
+            lua_Integer source = event_enemy(L, top + 5, path, id, name, &added);
+            if (source < 0) {
+                lua_settop(L, top - 1);
+                continue;
+            }
+            if (added) {
+                /* The copy's stats and own_ai are its own: the source's record, in the
+                 * copy's place alone. */
+                places = 1;
+                place[0] = skies_enemy_added_place((int)id);
+            }
+            snprintf(key, sizeof(key), "%s#%lld", path, (long long)source);
         } else {
             snprintf(key, sizeof(key), "%s@%d", path, kind);
         }

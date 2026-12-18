@@ -5,11 +5,15 @@
 --
 --   4000  the door      back down to the Sanctum Core (me360b)
 --   4600  the window    the Aether Monolith: HP and MP back, and the Warden's blessing once
---   4601  the bed       the Astral Trial Conduit (its battle is not ported yet)
+--   4601  the bed       the Astral Trial Conduit: the Astral Sovereign and its four Prism
+--                       Cores, story battle row 251 (enemies.lua)
 --
 -- Flags (none of the disc's scripts use 0xC00 to 0xDFF):
 --   0xC01  the room has faded in since it loaded (each room clears it as it starts)
 --   0xC06  the welcome was shown     0xC07  the Monolith's blessing was given
+--   0xC08  the trial's battle was asked for     0xC09  the Astral Trial was won
+--
+-- var.v15 is 10000 when the room loads back from a battle, as in the disc's scripts.
 local text = require "text/me360c"
 
 date(2026, 12, 18, 0)
@@ -32,6 +36,12 @@ function loop()
       wait(15)
       say(text.welcome, 1)
       set(flags.f0C06)
+    end
+    if var.v15 == 10000 and flag(flags.f0C08) == 1 then
+      -- back from the trial's battle, and not on the game over screen: it was won
+      clear(flags.f0C08)
+      set(flags.f0C09)
+      say(text.trial_won, 1)
     end
     clear(flags.f043F)
   end
@@ -82,8 +92,22 @@ function M04601()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.trial_dim, 1)
+  if flag(flags.f0C09) == 0 then
+    ask(2, text.trial, 1)
+  else
+    ask(2, text.trial_again, 1)
+  end
+  switch(var.answer, 0, begin, 1, step_back)
+  ::begin::
+  set(flags.f0C08)
+  fade_to_black(30)
+  wait(30)
+  create_event_object(var.v10)
+  request_battle(1, 251, 74, 3)
+  goto done
+  ::step_back::
   create_event_object(var.v10)
   clear(flags.f043F)
+  ::done::
   return
 end

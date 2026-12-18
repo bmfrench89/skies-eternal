@@ -672,7 +672,10 @@ void battle_board_create_grid_piece(int index_wide)
     TASK_SLOT0(task) = piece;
     piece->index_00 = index;
     piece->ship_08 = GUEST(battle_members[index]);
-    piece->kind_02 = kind;
+    /* Port addition: an enemy a mod added to epevent.evp (patch.enemy's copy_of) has a
+     * kind of its own for its config, and its source's for its model, action records
+     * and effects, all of which are named from this kind (enemy_hook.c). */
+    piece->kind_02 = index >= 4 && battle_setup.event != -1 ? skies_enemy_event_model_kind(kind) : kind;
     ((BattleBoardCreateGridPiecePiece *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->state_10 = 0;
     ship = (SkiesBattleMember *)HOST(piece->ship_08);
     size_x = ship->width;

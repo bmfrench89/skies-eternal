@@ -146,6 +146,19 @@ void skies_enemy_config_file(const char *path);
  */
 int skies_enemy_events_to_host(void *file, unsigned int length);
 
+/* The same in a buffer of `capacity` bytes, with room past the file for the enemies the
+ * mods add (patch.enemy's copy_of; enemy_hook.c): skies_enemy_events_room gives the bytes
+ * to allocate past the file for them (0 for none). After the scripts' patches to the
+ * file's rows (which know it by the disc's bytes), skies_enemy_events_add appends each
+ * copy to the file, still in the disc's byte order, names it in a free table entry and
+ * returns the file's new length. */
+int skies_enemy_events_to_host_in(void *file, unsigned int length, unsigned int capacity);
+unsigned int skies_enemy_events_room(void);
+/* The kind whose model, action records and effects a story battle's enemy of `kind` uses:
+ * for one the mods added, the enemy it copies; otherwise `kind`. */
+int skies_enemy_event_model_kind(int kind);
+unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, unsigned int capacity);
+
 /*
  * A field map's .enp: the 0x54-entry {id, offset} table and every record it names
  * (the formations are bytes). Also the world map's container of .enp blocks

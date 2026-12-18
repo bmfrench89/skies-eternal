@@ -496,6 +496,104 @@ static uint64_t config_place;
 
 void skies_enemy_config_file(const char *path) { config_place = path != NULL ? skies_enemy_file_place(path) : 0; }
 
+/* The enemies the mods add to epevent.evp (patch.enemy's copy_of): where each copy sits in
+ * the file last loaded, and its id. */
+#define ADDED_MAX 32
+#define EVENT_TABLE_ENTRIES 0xC8u
+
+static const unsigned char *added_records[ADDED_MAX];
+static int added_ids[ADDED_MAX];
+static int added_sources[ADDED_MAX];
+static int added_count;
+
+static uint32_t big32(const unsigned char *at) {
+    return (uint32_t)at[0] << 24 | (uint32_t)at[1] << 16 | (uint32_t)at[2] << 8 | at[3];
+}
+
+static void put_big32(unsigned char *at, uint32_t value) {
+    at[0] = (unsigned char)(value >> 24);
+    at[1] = (unsigned char)(value >> 16);
+    at[2] = (unsigned char)(value >> 8);
+    at[3] = (unsigned char)value;
+}
+
+unsigned int skies_enemy_events_room(void) {
+    int pairs[ADDED_MAX][2];
+    int n;
+    if (state == NULL || checking) {
+        return 0;
+    }
+    n = skies_enemy_event_additions(pairs, ADDED_MAX);
+    return n > 0 ? 4u + (unsigned int)n * SKIES_ENEMY_RECORD_SIZE : 0;
+}
+
+unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, unsigned int capacity) {
+    int pairs[ADDED_MAX][2];
+    int n, k;
+    unsigned int at = (length + 3u) & ~3u;
+
+    added_count = 0;
+    if (state == NULL || checking || length < EVENT_TABLE_ENTRIES * 8u) {
+        return length;
+    }
+    n = skies_enemy_event_additions(pairs, ADDED_MAX);
+    for (k = 0; k < n; k++) {
+        uint32_t source = 0, free_entry = EVENT_TABLE_ENTRIES, i;
+        int taken = 0;
+        for (i = 0; i < EVENT_TABLE_ENTRIES; i++) {
+            int32_t id = (int32_t)big32(file + i * 8u);
+            if (id == pairs[k][0]) {
+                taken = 1;
+            } else if (id == pairs[k][1] && source == 0) {
+                source = big32(file + i * 8u + 4u);
+            } else if (id == -1 && free_entry == EVENT_TABLE_ENTRIES) {
+                free_entry = i;
+            }
+        }
+        if (taken || source == 0 || source > length || length - source < SKIES_ENEMY_RECORD_SIZE ||
+            free_entry == EVENT_TABLE_ENTRIES || at + SKIES_ENEMY_RECORD_SIZE > capacity) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "epevent.evp: enemy %d (a copy of %d) is left out: %s", pairs[k][0],
+                      pairs[k][1],
+                      taken                                  ? "the file has that id"
+                      : source == 0                          ? "the file has no enemy to copy"
+                      : free_entry == EVENT_TABLE_ENTRIES    ? "its table is full"
+                      : at + SKIES_ENEMY_RECORD_SIZE > capacity ? "no room"
+                                                             : "the record to copy is outside the file");
+            continue;
+        }
+        memcpy(file + at, file + source, SKIES_ENEMY_RECORD_SIZE);
+        put_big32(file + free_entry * 8u, (uint32_t)pairs[k][0]);
+        put_big32(file + free_entry * 8u + 4u, at);
+        added_records[added_count] = file + at;
+        added_ids[added_count] = pairs[k][0];
+        added_sources[added_count] = pairs[k][1];
+        added_count++;
+        skies_log(SKIES_LOG_INFO, MODULE, "epevent.evp: enemy %d, a copy of %d, from the mods", pairs[k][0],
+                  pairs[k][1]);
+        at += SKIES_ENEMY_RECORD_SIZE;
+    }
+    return added_count > 0 ? at : length;
+}
+
+int skies_enemy_event_model_kind(int kind) {
+    for (int i = 0; i < added_count; i++) {
+        if (added_ids[i] == kind) {
+            return added_sources[i];
+        }
+    }
+    return kind;
+}
+
+/* The place of an epevent record: an added enemy's own, or none. */
+static uint64_t added_place(const unsigned char *record) {
+    for (int i = 0; i < added_count; i++) {
+        if (added_records[i] == record) {
+            return skies_enemy_added_place(added_ids[i]);
+        }
+    }
+    return 0;
+}
+
 /*
  * Called by config_to_host (src/formats/battle_data.c) with each enemy record it is about
  * to put into host order, in the disc's byte order, and where it sits (SKIES_ENEMY_IN_*).
@@ -508,7 +606,9 @@ void skies_enemy_record_loaded(unsigned char *record, int in) {
     char error[512];
     uint64_t fingerprint;
     int at, written;
-    uint64_t place = in == SKIES_ENEMY_IN_FIELD ? field_place : in == SKIES_ENEMY_IN_CONFIG ? config_place : 0;
+    uint64_t place = in == SKIES_ENEMY_IN_FIELD    ? field_place
+                     : in == SKIES_ENEMY_IN_CONFIG ? config_place
+                                                   : added_place(record);
 
     if (in == SKIES_ENEMY_IN_CONFIG) {
         config_place = 0;

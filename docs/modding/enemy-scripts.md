@@ -166,6 +166,42 @@ crossed the line. The second screen's element chips show the live ratings. The s
 of `--check-scripts` does not apply `set_elements`. The bundled `sky_sanctum` mod's Aether
 Warden uses both.
 
+## New story-battle enemies
+
+A story battle's row names its enemies by their ids in `battle/epevent`, and the disc's
+rows use nearly every id it has. `copy_of` adds an enemy under an id the file lacks, as
+a copy of one it has:
+
+```lua
+-- (made up)
+patch.enemy(files.battle.epevent, 203, {
+  copy_of = 12,            -- starts as enemy 12: its model, stats and program
+  stats = { hp = 9000 },
+  own_ai = function(self, battle, party, enemies) return attack(target.random_party()) end,
+})
+patch.event_battles(files.battle.epevent, { [251] = { slots = { ..., { kind = 203, x = 5, y = 2 } } } })
+```
+
+- The id is 0 to 254, one `battle/epevent` does not hold already. The table has 200
+  entries and the disc uses about 146, and the mods may add up to 32 enemies.
+- The copy starts as the source is after the mods' patches to it. Its own `stats` and
+  `own_ai` reach the copy alone. `ai` belongs to the program the copy shares with its
+  source, so a copy takes `own_ai`, and `here` and `block` do not apply to it.
+- The battle names an enemy's model, its motions and its effects by its id, so the
+  fork gives a copy its source's: it looks like the source and has its name. The id
+  questions of the enemy AI (another enemy's kind) see the source's id too.
+- **A copy does only what its source's program does.** Its model has the motions and
+  effects of those actions alone, attacks and guards included: an enemy whose program
+  never attacks cannot `attack()`, and a spell or move its program never uses stalls the
+  battle when it is chosen. Read the source's `ai` in the extracted
+  `retail/battle/epevent.lua` and keep to its actions.
+- A later `patch.enemy` on the new id (without `copy_of`) patches the copy too. Two
+  patches making one id a copy of different enemies are an error.
+- The copies are added to the file when it loads for a story battle, so the game's own
+  rows never see them. A copy that cannot be added (its source missing, the table full)
+  is reported in the log; a row naming it then fails as the console would with an id the
+  file lacks. The bundled `sky_sanctum` mod's Astral Trial adds five.
+
 ## Ship battles
 
 A ship-battle rule file in `ships/` can be replaced (a mod's `ships/r530a.lua`) or

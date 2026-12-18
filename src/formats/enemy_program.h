@@ -74,6 +74,10 @@ uint64_t skies_enemy_record_scope_at(uint64_t record, int where, uint64_t place)
  * ("battle/ecinit078"), so the game's path and a script's name agree. */
 uint64_t skies_enemy_file_place(const char *path);
 
+/* The place of an enemy a mod adds to epevent.evp (patch.enemy's copy_of) as `id`: its
+ * own, so the copy's stats and own_ai reach it and not the record it copies. */
+uint64_t skies_enemy_added_place(int id);
+
 /* FNV-1a 64 of the program's values as big-endian halfwords (the disc's bytes from
  * +0x8A to the record's end), whatever the host's byte order. The Lua is looked up by
  * it. */

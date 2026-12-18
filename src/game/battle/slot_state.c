@@ -2107,18 +2107,22 @@ void battle_member_init_party(int kind_wide, SkiesBattleMember *member)
  */
 
 /* file_load_whole (load a whole file), then `to_host` on it. The bytes the loader wrote:
- * the decompressed length of an AKLZ file, the file's length otherwise. */
+ * the decompressed length of an AKLZ file, the file's length otherwise. Port addition:
+ * epevent.evp gets room past its end for the enemies the mods add (patch.enemy's
+ * copy_of), which are appended as it is put into host order. */
 static void *fn_80077428_load(const char *path, int (*to_host)(void *file, unsigned int length))
 {
     SkiesLoader *loader;
     void *buffer;
     u32 length;
+    u32 room;
 
     loader = loader_open_sync(path);
     if (loader == 0) {
         return 0;
     }
-    buffer = arena_allocate_tracked(loader->aligned);
+    room = to_host == skies_enemy_events_to_host ? skies_enemy_events_room() : 0;
+    buffer = arena_allocate_tracked(loader->aligned + room);
     if (buffer == 0) {
         loader_release(loader);
         return 0;
@@ -2129,8 +2133,13 @@ static void *fn_80077428_load(const char *path, int (*to_host)(void *file, unsig
     if (length > loader->aligned) {
         length = loader->aligned;
     }
+    room = room != 0 ? loader->aligned + room : 0; /* the buffer's size */
     loader_release(loader);
-    to_host(buffer, length);
+    if (room != 0) {
+        skies_enemy_events_to_host_in(buffer, length, room);
+    } else {
+        to_host(buffer, length);
+    }
     return buffer;
 }
 

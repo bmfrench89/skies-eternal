@@ -361,8 +361,17 @@ static void config_file(uint8_t *file, uint32_t length) {
     config_to_host(file, SKIES_ENEMY_IN_CONFIG);
 }
 
+/* The buffer's size when the enemies the mods add may go past the file's end (0 when
+ * not), and the length after them. */
+static uint32_t events_capacity, events_length;
+
 static void events_file(uint8_t *file, uint32_t length) {
     skies_enemy_events_loaded(file, length); /* the enemy scripts' event battles (enemy_hook.c) */
+    /* After the hook above, whose patches know the file by the disc's bytes. */
+    if (events_capacity > length) {
+        length = skies_enemy_events_add(file, length, events_capacity);
+    }
+    events_length = length;
     table_to_host(file, length, EVENT_ENTRIES, SKIES_ENEMY_IN_EVENTS, file);
 }
 
@@ -387,7 +396,19 @@ int skies_enemy_config_to_host(void *file, unsigned int length) {
 }
 
 int skies_enemy_events_to_host(void *file, unsigned int length) {
-    return convert(file, length, EVENT_ENTRIES * ENTRY_SIZE, "enemy event file", events_file);
+    return skies_enemy_events_to_host_in(file, length, 0);
+}
+
+int skies_enemy_events_to_host_in(void *file, unsigned int length, unsigned int capacity) {
+    int converted;
+    events_capacity = capacity;
+    events_length = length;
+    converted = convert(file, length, EVENT_ENTRIES * ENTRY_SIZE, "enemy event file", events_file);
+    events_capacity = 0;
+    if (converted && events_length > length) {
+        remember(file, events_length); /* the added enemies too */
+    }
+    return converted;
 }
 
 int skies_encounter_file_to_host(void *file, unsigned int length) {

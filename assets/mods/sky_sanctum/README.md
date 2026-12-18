@@ -4,9 +4,10 @@
 for another port and being brought over to Skies Eternal piece by piece. Its home is
 https://github.com/bmfrench89/skies-eternal.
 
-This mod is unfinished. Today it adds three rooms with their own scripts (the Antechamber,
-the Sanctum Core and the Aether Pinnacle), the Core's boss, and a way in from the world map
-at Sailors' Island. The Pinnacle's own battle, the Astral Trial, is still to come.
+It adds three rooms with their own scripts (the Antechamber, the Sanctum Core and the
+Aether Pinnacle), the Core's boss, the Pinnacle's Astral Trial, and a way in from the
+world map at Sailors' Island. The original's own models (the island, the Pinnacle) and its
+on-screen names are not ported.
 
 ## Turning it on
 
@@ -42,9 +43,13 @@ so the mod holds no game data.
   borrows. Beating it opens the conduit, and the altar offers a rematch.
 - **The Aether Pinnacle (360c)**, `events/me360c.lua`, a Great Silver Shrine side room in
   place of the original's own model: the Aether Monolith (HP and MP back, and the
-  Warden's blessing, a Sacri Crystal, once) and the Astral Trial Conduit, whose battle
-  (the Astral Sovereign and four Prism Cores) is not ported yet: it needs enemy records
-  no story battle uses, and the story battles leave only one free.
+  Warden's blessing, a Sacri Crystal, once) and the Astral Trial Conduit.
+- **The Astral Trial**, story battle row 251 in `enemies.lua`: the Astral Sovereign
+  (24000 HP, resisting every Moon Stone until it is down to a quarter) and four Prism
+  Cores (Pyro, Aero, Cryo and Volt, 3200 HP each, each casting its own magic). They are
+  new enemies, copies of disc ones made with `copy_of`
+  (docs/modding/enemy-scripts.md, "New story-battle enemies"), so each looks like the
+  enemy it copies. Winning it is remembered, and the conduit then offers it again.
 
 The boss needs the converted enemy scripts (the game converts them on the first run).
 Row 250's party slots are the original's (characters 0, 1, 2 and 5). With a save from

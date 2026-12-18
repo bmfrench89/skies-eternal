@@ -75,6 +75,12 @@ uint64_t skies_enemy_file_place(const char *path) {
     return hash;
 }
 
+uint64_t skies_enemy_added_place(int id) {
+    char name[32];
+    snprintf(name, sizeof(name), "battle/epevent#%d", id);
+    return skies_enemy_file_place(name);
+}
+
 /* --------------------------------------------------------------------------- */
 /* The program as a graph */
 
