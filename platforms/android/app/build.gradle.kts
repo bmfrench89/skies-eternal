@@ -24,7 +24,9 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.itsendymion.skieseternal"
+        // Fork: its own id, so it installs beside the official app (namespace and the Java
+        // package stay upstream's). Its saves live in its own Android/data folder.
+        applicationId = "io.github.bmfrench89.skieseternal"
         minSdk = 28
         targetSdk = 35
         // A release build (.github/workflows/release.yml) passes its tag's version.
@@ -52,6 +54,11 @@ android {
     }
 
     buildTypes {
+        // Fork: the debuggable build (scripted runs, tools/android/bench.py) installs beside
+        // the release one, so a test never touches the saves of the build that is played.
+        getByName("debug") {
+            applicationIdSuffix = ".dev"
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (releaseKeystore != null) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: the debuggable build's name in the app drawer (io.github.bmfrench89.skieseternal.dev).
+     Merged over src/main/AndroidManifest.xml, which stays upstream's. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:label="Skies Eternal dev"
+        tools:replace="android:label" />
+</manifest>
