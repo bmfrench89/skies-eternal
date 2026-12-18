@@ -133,7 +133,7 @@ patch.enemy(files.battle.epevent, 203, {
       if chance(51) then return move(moves.blaster, target.random_party()) end
       return attack(target.party_least_hp())
     end
-    if battle.round_is(1) or chance(26) then return move(moves.target_search_9, target.self()) end
+    if battle.round_is(1) or chance(21) then return move(moves.target_search_9, target.self()) end
     if chance(31) then return move(moves.laser_blast_31, target.random_party_without_status(0x4000)) end
     return attack(target.random_party())
   end,
