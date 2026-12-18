@@ -24,6 +24,9 @@ and off ("Second screen", Android only, on by default). On the command line it's
   - The enemy's HP.
 - **In a ship battle:** the crew's Spirit and both ships' HP, the numbers the game's own
   screen shows.
+- **In the skies:** a map of the world's regions, coloured and named as the save screen
+  names them, with the ship as a yellow dot. It's drawn from the game's own region grid
+  (28 by 24 cells), read from your disc while the game runs; no map art ships with it.
 - **Touch buttons:**
   - **Fast:** fast-forward until pressed again, at `--fast-forward`'s speed (2x without it).
   - **Save:** opens the save menu wherever save anywhere would. Needs save anywhere on, and
