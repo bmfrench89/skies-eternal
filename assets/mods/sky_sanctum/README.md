@@ -4,7 +4,8 @@
 for another port and being brought over to Skies Eternal piece by piece. Its home is
 https://github.com/bmfrench89/skies-eternal.
 
-This mod is unfinished. Today it adds the Sanctum Core, one room with its own script.
+This mod is unfinished. Today it adds the Sanctum Core, one room with its own script. The
+Antechamber still runs the script of the disc room it was copied from.
 
 ## Turning it on
 
@@ -18,8 +19,11 @@ so the mod holds no game data.
   `.from` files (docs/modding/files.md, "Copies of disc files"): 360a from room 101b and
   360b from room 028f, with their scripts, encounters and effects.
 - **The Sanctum Core (360b)** has its own field script, `events/me360b.lua`: the room
-  fades in, and the first visit shows a short message. Its flags are 0xC00 and 0xC01, which
-  no disc script uses.
+  fades in, and the first visit shows a short message. The room's things to look at
+  become the Restoration Crystal (HP and MP back), the Boss Altar, the sealed conduit to
+  the Pinnacle, a tome and a star chart, and its door leads back to the Antechamber. Its
+  flags start at 0xC00, which no disc script uses. `names/files.lua` names the rooms the
+  disc lacks, for the scripts' `files.<name>`.
 
-There is no way in yet but a warp to `ME360B.sct`. Still to come: the rest of the Core, the
-outer hall (360a), a boss, and an entry from the world map.
+There is no way in yet but a warp to `ME360B.sct`. Still to come: the Antechamber's
+own script (360a), the boss at the altar, and an entry from the world map.

@@ -1,10 +1,21 @@
--- events/me360b.lua: Sky Sanctum's Sanctum Core (route 360b, a copy of room 028f made from
--- your disc at start-up: files/field/a360b.mld.from). Written for this mod, not converted.
--- The mod's own story flags are 0xC00 and up, which no script on the disc uses:
---   0C00  the Sanctum Core's welcome was shown
---   0C01  this visit has faded in (cleared on each entry)
--- 043F is the game's scene lock: set while the script runs a scene, cleared to hand back
--- control (the disc's rooms set it in init).
+-- events/me360b.lua: Sky Sanctum's Sanctum Core (route 360b, a copy of the player's disc
+-- room 028f made by files/field/*.from). The mod's own script: docs/modding/field-scripts.md,
+-- "Field scripts in a mod". The room's door and its five things to look at keep their
+-- keys (4000, 4600 to 4604) and get the Core's parts:
+--
+--   4000  the door                 back to the Antechamber (me360a)
+--   4600  the map on the wall      the conduit to the Pinnacle, sealed until the Warden falls
+--   4601  the book                 a tome about the Warden
+--   4602  the window               the Boss Altar (the battle comes in a later version)
+--   4603  the work on the stand    the Restoration Crystal: HP and MP back
+--   4604  the model                a star chart
+--
+-- As in the original mod, whose crystal, exit and Pinnacle portal stood at 4603, 4000 and
+-- 4600's places.
+--
+-- Flags (none of the disc's scripts use 0xC00 to 0xDFF):
+--   0xC00  the welcome was shown     0xC01  the room has faded in since it loaded
+--   0xC02  the Aether Warden fell
 local text = require "text/me360b"
 
 date(2026, 12, 17, 0)
@@ -21,14 +32,95 @@ end
 
 function loop()
   if flag(flags.f0C01) == 0 then
-    fn_8020170C(30) -- fade in from black (the counterpart of fade_to_black)
+    fn_8020170C(30)
     set(flags.f0C01)
     if flag(flags.f0C00) == 0 then
       wait(15)
-      say(text.welcome, none)
+      say(text.welcome, 1)
       set(flags.f0C00)
     end
     clear(flags.f043F)
   end
+  return
+end
+
+function M04000()
+  set(flags.f043F)
+  create_slot_object(var.v10)
+  wait(1)
+  post_type6_tag12(var.v10, 1, none, 1)
+  ask(2, text.leave, 1)
+  switch(var.answer, 0, go_back, 1, stay)
+  ::go_back::
+  fade_to_black(30)
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  warp_request_stage(files.me360a_sct)
+  goto done
+  ::stay::
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  ::done::
+  return
+end
+
+function M04600()
+  set(flags.f043F)
+  create_slot_object(var.v10)
+  wait(1)
+  post_type6_tag12(var.v10, 1, none, 1)
+  if flag(flags.f0C02) == 1 then
+    say(text.conduit_open, 1)
+  else
+    say(text.conduit_sealed, 1)
+  end
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  return
+end
+
+function M04601()
+  set(flags.f043F)
+  create_slot_object(var.v10)
+  wait(1)
+  post_type6_tag12(var.v10, 1, none, 1)
+  say(text.tome, 1)
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  return
+end
+
+function M04602()
+  set(flags.f043F)
+  create_slot_object(var.v10)
+  wait(1)
+  post_type6_tag12(var.v10, 1, none, 1)
+  say(text.altar, 1)
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  return
+end
+
+function M04603()
+  set(flags.f043F)
+  create_slot_object(var.v10)
+  wait(1)
+  post_type6_tag12(var.v10, 1, none, 1)
+  party_restore_hp()
+  party_restore_mp()
+  say(text.crystal, 1)
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  return
+end
+
+function M04604()
+  set(flags.f043F)
+  create_slot_object(var.v10)
+  wait(1)
+  post_type6_tag12(var.v10, 1, none, 1)
+  say(text.chart, 1)
+  create_event_object(var.v10)
+  clear(flags.f043F)
   return
 end

@@ -413,11 +413,23 @@ int skies_field_scripts_open(const char *root, const char *folder, int mods_only
     }
     if (!load_strings(hook.L, root, &hook.strings)) {
         snprintf(path, sizeof(path), "%s/names/files.lua", root);
-        skies_log(SKIES_LOG_WARNING, MODULE,
-                  "no field scripts (%s is missing; run --extract-scripts again): the disc's field scripts play", path);
-        skies_script_close(hook.L);
-        hook.L = NULL;
-        return 1;
+        if (!mods_only) {
+            skies_log(SKIES_LOG_WARNING, MODULE,
+                      "no field scripts (%s is missing; run --extract-scripts again): the disc's field scripts play",
+                      path);
+            skies_script_close(hook.L);
+            hook.L = NULL;
+            return 1;
+        }
+        /* The mods' scripts need no converted disc: files.<name> then holds only the names
+         * the mods bring. */
+        skies_log(SKIES_LOG_INFO, MODULE, "no %s: the mods' scripts get only their own files.<name>", path);
+    }
+    /* Each mod's own names (names/files.lua), for files the disc lacks; a disc name keeps
+     * its value, and a later mod's wins over an earlier one's. */
+    for (int i = hook.mod_count - 1; i >= 0; i--) {
+        snprintf(path, sizeof(path), "%s/mods/%s", hook.folder, hook.mods[i]);
+        load_strings(hook.L, path, &hook.strings);
     }
     hook.open = 1;
     if (mods_only) {

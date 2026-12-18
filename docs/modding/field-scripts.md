@@ -192,7 +192,15 @@ disc's script. If two mods bring the same script, the later one in `load_order.t
 This works without `--scripts`. Then only the mods' scripts are compiled and every other
 script loads from the disc, so a mod can ship a script it wrote itself without the player
 converting their disc. With `--scripts`, a script that no mod brings comes from the
-converted scripts, as above. The log names each script a mod supplies:
+converted scripts, as above.
+
+`files.<name>` holds the converted disc's names (`names/files.lua`, when the player has
+run `--extract-scripts`) and each mod's own `mods/<mod>/names/files.lua`, in the same form
+(`me999a_sct = "me999a.sct"`), for files the disc lacks, such as a room the mod adds. A
+disc name keeps its value. A mod that uses a disc file's name should list it in its own
+`names/files.lua` too, so the script compiles for a player who never converted the disc.
+
+The log names each script a mod supplies:
 
     field script /field/me360b.sct from mod sky_sanctum: events/me360b.lua (552 bytes)
 
