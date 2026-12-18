@@ -750,6 +750,18 @@ static lua_Integer event_enemy(lua_State *L, int value, const char *path, lua_In
         return -1;
     }
     lua_pop(L, 2);
+    /* The source must be the disc's own (a copy of a copy is not one): checked before the
+     * copy is listed, so a missing source adds nothing to the file. */
+    snprintf(key, sizeof(key), "%s#%lld", path, (long long)copy_of);
+    lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_INDEX);
+    if (lua_getfield(L, -1, key) == LUA_TNIL) {
+        lua_pop(L, 2);
+        skies_script_report(SKIES_SCRIPT_ERROR,
+                            "%s: patch.enemy: copy_of = %lld, but %s has no enemy %lld to copy; the patch is skipped",
+                            name, (long long)copy_of, path, (long long)copy_of);
+        return -1;
+    }
+    lua_pop(L, 2);
     if (found >= 0 && additions[found].copy_of != copy_of) {
         skies_script_report(SKIES_SCRIPT_ERROR,
                             "%s: patch.enemy: enemy %lld is a copy of %d already (another patch made it); the patch is "

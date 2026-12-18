@@ -197,6 +197,8 @@ patch.event_battles(files.battle.epevent, { [251] = { slots = { ..., { kind = 20
   `retail/battle/epevent.lua` and keep to its actions.
 - A later `patch.enemy` on the new id (without `copy_of`) patches the copy too. Two
   patches making one id a copy of different enemies are an error.
+- The source is an enemy the file holds: a copy of another copy, or of an id the file
+  lacks, is reported when the mods load and adds nothing.
 - The copies are added to the file when it loads for a story battle, so the game's own
   rows never see them. A copy that cannot be added (its source missing, the table full)
   is reported in the log; a row naming it then fails as the console would with an id the
@@ -213,7 +215,10 @@ fingerprint); there are no ship patches yet.
 A file that does not load (a syntax error, a misspelt name or field) is reported with its
 path and line, and what it would have defined is left as the disc has it. An `ai` that
 fails while the game runs is reported once, and that enemy plays its disc program for the
-rest of the battle. A mod can break itself, not the game.
+rest of the battle. A mod can break itself, not the game. Such an error shows only when
+its line runs: `chance(26)` (chance takes 11, 21 ... 91) behind `battle.round_is(1) or`
+failed only from the second round, so play a boss long enough for every branch and read
+the log.
 
 `--check-scripts` compares every decision and every loaded record with the disc's, so with
 a mod that changes something it reports the change as a difference; use it on the retail

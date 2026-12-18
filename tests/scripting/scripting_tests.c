@@ -1198,6 +1198,66 @@ static void test_placed_patches(void) {
     skies_script_close(L);
 }
 
+/* patch.enemy's copy_of: a new story-battle enemy, a copy of one the file holds, whose
+ * stats and own_ai are its own (they reach its place alone, not the source's). */
+static void test_added_enemies(void) {
+    lua_State *L = open_state();
+    char error[512];
+    int command, picker, pairs[8][2], n;
+    Fixed fixed;
+    SkiesEnemyAiBackend backend = {fixed_test, &fixed};
+    uint64_t copy20 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(20));
+    uint64_t copy21 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(21));
+    uint64_t source = skies_enemy_record_scope(0x7401, SKIES_ENEMY_IN_EVENTS);
+
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    skies_enemy_scripts_load_with_mods(L, SKIES_SCRIPTING_TEST_DATA "/added");
+    n = skies_enemy_event_additions(pairs, 8);
+    CHECK(n == 2 && pairs[0][0] == 20 && pairs[0][1] == 3 && pairs[1][0] == 21 && pairs[1][1] == 3,
+          "the mods add 20 and 21, copies of 3 (%d listed: %s)", n, reports);
+    CHECK(strstr(reports, "has an enemy 7 already") != NULL, "a copy_of on the disc's own id: %s", reports);
+    CHECK(strstr(reports, "is a copy of 3 already") != NULL, "a second copy_of for one id: %s", reports);
+    CHECK(strstr(reports, "no enemy 9 to copy") != NULL, "a copy_of with no source: %s", reports);
+    CHECK(strstr(reports, "no enemy 20 to copy") != NULL, "a copy of a copy: %s", reports);
+    /* Each copy's patches are its own; the later patch on 20 (no copy_of) joins them. */
+    CHECK(skies_enemy_stats_patches_push(L, copy20) == 2, "the copy 20's two stats patches");
+    lua_settop(L, 0);
+    CHECK(skies_enemy_stats_patches_push(L, copy21) == 1, "the copy 21's stats patch");
+    lua_settop(L, 0);
+    CHECK(skies_enemy_stats_patches_push(L, source) == 0, "a copy's patch reached its source");
+    lua_settop(L, 0);
+    CHECK(skies_enemy_ai_has(L, copy20) && !skies_enemy_ai_has(L, copy21) && !skies_enemy_ai_has(L, source),
+          "the own_ai is the copy 20's alone");
+    memset(&fixed, 0, sizeof(fixed));
+    CHECK(skies_enemy_ai_decide(L, copy20, &backend, &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
+              command == 552,
+          "the copy's own ai: command %d (%s)", command, error);
+    /* What patch.enemy refuses when it is called. */
+    CHECK(!run(L, "patch.enemy(\"battle/ecinit001\", 30, { copy_of = 3 })", "bad.lua") &&
+              strstr(lua_tostring(L, -1), "files.battle.epevent") != NULL,
+          "copy_of outside epevent: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    CHECK(!run(L, "patch.enemy(files.battle.epevent, 30, { copy_of = 3 }, { here = true })", "bad.lua") &&
+              strstr(lua_tostring(L, -1), "leave out here and block") != NULL,
+          "copy_of with here: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    CHECK(!run(L, "patch.enemy(files.battle.epevent, 30, { copy_of = 3, ai = function() return guard() end })",
+               "bad.lua") &&
+              strstr(lua_tostring(L, -1), "give own_ai") != NULL,
+          "copy_of with ai: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    CHECK(!run(L, "patch.enemy(files.battle.epevent, 255, { copy_of = 3 })", "bad.lua") &&
+              strstr(lua_tostring(L, -1), "0 to 254") != NULL,
+          "copy_of with id 255: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    CHECK(!run(L, "patch.enemy(files.battle.epevent, 30, { copy_of = 2.5 })", "bad.lua") &&
+              strstr(lua_tostring(L, -1), "the id of the enemy to copy") != NULL,
+          "copy_of not a whole number: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    skies_script_close(L);
+}
+
 /* Mod rules (mod_rules.h): the console's values, then the mods' rules.lua in load order. */
 static int run_rules(const char *source, char *error, size_t size) {
     return skies_mod_rules_run(source, (unsigned long)strlen(source), "test.lua", error, (unsigned long)size);
@@ -1528,6 +1588,7 @@ int main(int argc, char **argv) {
     test_enemy_tables();
     test_mods();
     test_placed_patches();
+    test_added_enemies();
     test_mod_rules();
     test_example_mod();
     test_mods_reach_last_entries();
