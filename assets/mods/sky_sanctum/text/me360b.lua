@@ -6,6 +6,8 @@ return {
   tome = { "\\h(\x81@)An\x7Fold\x7Ftome:\x7F'The\x7FWarden\x7Fshifts\x7Fits\\nMoon\x7FStones\x7Fas\x7Fits\x7Fstrength\x7Ffades.'\\e" },
   conduit_sealed = { "\\h(\x81@)A\x7Fsealed\x7Fcelestial\x7Fconduit.\\nDefeat\x7Fthe\x7FAether\x7FWarden\x7Fto\x7Fopen\x7Fthe\x7Fway\x7Fup.\\e" },
   conduit_open = { "\\h(\x81@)A\x7Fstairway\x7Fof\x7FMoon\x7FStone\x7Flight\x7Fopens\x7Fabove.\\nThe\x7Fway\x7Fto\x7Fthe\x7FAether\x7FPinnacle\x7Fis\x7Fstill\x7Fforming.\\e" },
-  altar = { "\\h(\x81@)The\x7FBoss\x7FAltar\x7Fis\x7Fdark.\\nSomething\x7Fabove\x7Fis\x7Fwaiting\x7Fto\x7Fwake.\\e" },
+  warden = { speaker = [[Aether Warden]], "Intruders\x7Fof\x7Fthe\x7Fsky...\\nwitness\x7Fthe\x7Fshifting\x7FMoon\x7FStones!\\e" },
+  rematch = { speaker = [[Challenge the Aether Warden again?]], "[Challenge\x7Fagain.]\\n[Step\x7Fback.]\\e" },
+  victory = { "\\h(\x81@)The\x7FAether\x7FWarden\x7Fhas\x7Fbeen\x7Fvanquished!\\nThe\x7FSky\x7FSanctum\x7Fresonates\x7Fin\x7Fpeace.\\e" },
   leave = { speaker = [[Leave the Sanctum Core?]], "[Go\x7Fback\x7Fto\x7Fthe\x7FAntechamber.]\\n[Stay.]\\e" },
 }

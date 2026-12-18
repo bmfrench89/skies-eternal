@@ -135,6 +135,48 @@ void skies_enemy_ai_stop(lua_State *L) {
     lua_error(L);
 }
 
+/* self.hp_percent() (fork): the deciding enemy's HP as a whole percent of its maximum, for
+ * phases at any HP the retail tests (1/2, 1/4, 1/10) do not ask. */
+static int self_hp_percent(lua_State *L) {
+    if (current == NULL) {
+        return luaL_error(L, "self.hp_percent() can only be asked while an enemy decides (inside ai)");
+    }
+    lua_pushinteger(L, current->hp_percent != NULL ? current->hp_percent(current->context) : 100);
+    return 1;
+}
+
+/* self.set_elements(green, red, purple, blue, yellow, silver) or self.set_elements({ ... })
+ * (fork): the deciding enemy's six element ratings from now on (10 is normal, as in
+ * stats.elements), so a boss can shift its weaknesses by phase. */
+static int self_set_elements(lua_State *L) {
+    int ratings[6];
+    int table = lua_istable(L, 1);
+    for (int i = 0; i < 6; i++) {
+        lua_Integer value;
+        int ok;
+        if (table) {
+            lua_rawgeti(L, 1, i + 1);
+            value = lua_tointegerx(L, -1, &ok);
+            lua_pop(L, 1);
+        } else {
+            value = lua_tointegerx(L, i + 1, &ok);
+        }
+        if (!ok || value < -1000 || value > 1000) {
+            return luaL_error(L, "self.set_elements takes six whole ratings, green first (10 is normal); "
+                                 "rating %d is not one",
+                              i + 1);
+        }
+        ratings[i] = (int)value;
+    }
+    if (current == NULL) {
+        return luaL_error(L, "self.set_elements can only be called while an enemy decides (inside ai)");
+    }
+    if (current->set_elements != NULL) {
+        current->set_elements(current->context, ratings);
+    }
+    return 0;
+}
+
 /* always(): test 30, which asks nothing and is always true. */
 static int always(lua_State *L) {
     lua_pushboolean(L, 1);
@@ -880,6 +922,13 @@ void skies_enemy_api_install(lua_State *L) {
         lua_setfield(L, -2, entry->method);
         lua_pop(L, 1);
     }
+    /* The fork's own: no retail test behind them (the backend answers). */
+    method_table(L, SKIES_API_SELF);
+    lua_pushcfunction(L, self_hp_percent);
+    lua_setfield(L, -2, "hp_percent");
+    lua_pushcfunction(L, self_set_elements);
+    lua_setfield(L, -2, "set_elements");
+    lua_pop(L, 1);
     method_table(L, SKIES_API_TARGET);
     for (int i = 0; i <= SKIES_API_PICKER_COUNT; i++) {
         const SkiesApiEntry *entry = &skies_api_pickers[i];

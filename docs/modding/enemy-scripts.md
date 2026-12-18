@@ -133,6 +133,39 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
 - A patch whose file or enemy does not exist is reported with its line and skipped; the
   rest of the mod still loads.
 
+## Phases
+
+The disc's programs ask about HP only at 1/2, 1/4 and 1/10, and an enemy's element
+ratings are fixed by its stats. Two calls of the fork's own, which no disc program has,
+let a boss change by phase:
+
+- **`self.hp_percent()`**: the deciding enemy's HP as a whole percent of its maximum,
+  0 to 100.
+- **`self.set_elements(green, red, purple, blue, yellow, silver)`**, or
+  `self.set_elements({ ... })`: its six element ratings from now on, in the order and
+  scale of `stats.elements` (10 normal, lower resists, higher is weak). The live ratings
+  the damage reads change, and so does the base they are rebuilt from.
+
+```lua
+-- (made up)
+patch.enemy(files.battle.epevent, 12, {
+  own_ai = function(self, battle, party, enemies)
+    if self.hp_percent() >= 50 then
+      self.set_elements(10, 10, 10, 3, 10, 3)  -- shrugs off blue and silver
+    else
+      self.set_elements(15, 3, 10, 10, 3, 15)  -- now red and yellow
+    end
+    return attack(target.random_party())
+  end,
+})
+```
+
+Both work only inside `ai` or `own_ai`, while the enemy decides: once a round, at the
+start of its turn, so a new set takes effect from the round after the one in which its HP
+crossed the line. The second screen's element chips show the live ratings. The shadow run
+of `--check-scripts` does not apply `set_elements`. The bundled `sky_sanctum` mod's Aether
+Warden uses both.
+
 ## Ship battles
 
 A ship-battle rule file in `ships/` can be replaced (a mod's `ships/r530a.lua`) or

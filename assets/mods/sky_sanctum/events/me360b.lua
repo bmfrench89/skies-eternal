@@ -6,7 +6,7 @@
 --   4000  the door                 back to the Antechamber (me360a)
 --   4600  the map on the wall      the conduit to the Pinnacle, sealed until the Warden falls
 --   4601  the book                 a tome about the Warden
---   4602  the window               the Boss Altar (the battle comes in a later version)
+--   4602  the window               the Boss Altar: the Aether Warden (enemies.lua)
 --   4603  the work on the stand    the Restoration Crystal: HP and MP back
 --   4604  the model                a star chart
 --
@@ -15,7 +15,9 @@
 --
 -- Flags (none of the disc's scripts use 0xC00 to 0xDFF):
 --   0xC00  the welcome was shown     0xC01  the room has faded in since it loaded
---   0xC02  the Aether Warden fell
+--   0xC02  the Aether Warden fell   0xC05  its battle was asked for
+--
+-- var.v15 is 10000 when the room loads back from a battle, as in the disc's scripts.
 local text = require "text/me360b"
 
 date(2026, 12, 17, 0)
@@ -38,6 +40,12 @@ function loop()
       wait(15)
       say(text.welcome, 1)
       set(flags.f0C00)
+    end
+    if var.v15 == 10000 and flag(flags.f0C05) == 1 then
+      -- back from the Warden's battle, and not on the game over screen: it fell
+      clear(flags.f0C05)
+      set(flags.f0C02)
+      say(text.victory, 1)
     end
     clear(flags.f043F)
   end
@@ -95,9 +103,23 @@ function M04602()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.altar, 1)
+  if flag(flags.f0C02) == 0 then
+    say(text.warden, 1)
+  else
+    ask(2, text.rematch, 1)
+    switch(var.answer, 0, fight, 1, step_back)
+  end
+  ::fight::
+  set(flags.f0C05)
+  fade_to_black(30)
+  wait(30)
+  create_event_object(var.v10)
+  request_battle(1, 250, 74, 3)
+  goto done
+  ::step_back::
   create_event_object(var.v10)
   clear(flags.f043F)
+  ::done::
   return
 end
 

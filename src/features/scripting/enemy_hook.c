@@ -259,6 +259,31 @@ static int ask_game(void *context, int index) {
     return answer;
 }
 
+/* self.hp_percent() (fork): the member's HP (+0x14) over its maximum (+0x18). */
+static int member_hp_percent(void *context) {
+    const SkiesBattleMember *member = ((Asking *)context)->member;
+    long long percent;
+    if (member->hp_max <= 0) {
+        return 0;
+    }
+    percent = (long long)member->hp * 100 / member->hp_max;
+    return percent < 0 ? 0 : percent > 100 ? 100 : (int)percent;
+}
+
+/* self.set_elements(...) (fork): the member's element ratings, the live ones the damage
+ * reads (+0x28) and the base they are rebuilt from (+0xBC). Not while checking: the shadow
+ * run must leave the battle as it found it. */
+static void member_set_elements(void *context, const int ratings[6]) {
+    SkiesBattleMember *member = ((Asking *)context)->member;
+    if (checking) {
+        return;
+    }
+    for (int i = 0; i < 6; i++) {
+        member->values[i] = (short)ratings[i];
+        member->base_values[i] = (short)ratings[i];
+    }
+}
+
 static void write_questions(const Asking *asking, char *out, size_t size) {
     size_t n = 0;
     out[0] = 0;
@@ -384,7 +409,7 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
     int result, chosen_command = 0, chosen_picker = -1;
     char error[512];
     Asking asking;
-    SkiesEnemyAiBackend backend = {ask_game, &asking};
+    SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements};
 
     shadow.pending = 0;
     if (state == NULL) {

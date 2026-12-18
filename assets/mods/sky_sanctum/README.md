@@ -5,7 +5,7 @@ for another port and being brought over to Skies Eternal piece by piece. Its hom
 https://github.com/bmfrench89/skies-eternal.
 
 This mod is unfinished. Today it adds two rooms with their own scripts, the Antechamber and
-the Sanctum Core; the boss and the way in from the world map are still to come.
+the Sanctum Core, and the Core's boss; the way in from the world map is still to come.
 
 ## Turning it on
 
@@ -28,7 +28,16 @@ so the mod holds no game data.
   chest is the Ancient Reliquary (a Sacri Crystal and 1000 gold, once), and its door leads
   on to the Core or out to the world map. The copied room's upper deck and its other doors
   do nothing.
+- **The Aether Warden**, `enemies.lua`: the Boss Altar's battle (story battle row 250,
+  with the story battles' enemy 99; no disc script asks for either, so no battle of the
+  game changes). 18000 HP. Its Moon Stone weaknesses shift as it weakens: blue and
+  silver shield, then red and yellow, then a prism that turns each round
+  (docs/modding/enemy-scripts.md, "Phases"). It looks like the enemy whose record it
+  borrows. Beating it opens the conduit, and the altar offers a rematch.
 
-There is no way in yet but a warp to `ME360A.sct` or `ME360B.sct`. Still to come: the boss
-at the altar (the Aether Warden, whose Moon Stone weaknesses shift as it weakens), the
+The boss needs the converted enemy scripts (the game converts them on the first run).
+Row 250's party slots are the original's (characters 0, 1, 2 and 5). With a save from
+the game's start, only the members who had joined (Vyse and Aika) fought.
+
+There is no way in yet but a warp to `ME360A.sct` or `ME360B.sct`. Still to come: the
 Aether Pinnacle above the Core, and an entry from the world map.

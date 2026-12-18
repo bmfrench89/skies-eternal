@@ -44,6 +44,13 @@ typedef struct lua_State lua_State;
 typedef struct SkiesEnemyAiBackend {
     int (*test)(void *context, int index);
     void *context;
+    /* Fork additions (docs/modding/enemy-scripts.md, "Phases"); NULL where a backend has
+     * no battle behind it (the program checks, the tests). self.hp_percent(): the deciding
+     * enemy's HP as a whole percent of its maximum, 0 to 100 (100 when NULL). */
+    int (*hp_percent)(void *context);
+    /* self.set_elements(...): the deciding enemy's six element ratings, green first, 10
+     * normal (ignored when NULL). */
+    void (*set_elements)(void *context, const int ratings[6]);
 } SkiesEnemyAiBackend;
 
 /* Installs the API in a state from skies_script_open. */
