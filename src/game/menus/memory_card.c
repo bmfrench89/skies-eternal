@@ -439,6 +439,7 @@ extern void skies_load_where_saved_arm(const u8 *image);
 extern void skies_load_where_saved_stamp(u8 *image);
 extern void skies_dialogue_log_stamp(u8 *image);         /* --dialogue-log (docs/dialogue-log.md) */
 extern void skies_dialogue_log_restore(const u8 *image);
+extern void skies_load_missing_room(void);               /* src/features/saves/missing_room.c */
 SaveBuildImageFromGameResource *save_build_image_from_game(void);
 u32 save_checksum_words(const u32* data, u32 size);
 void memory_card_clear_transfer_counters(int index);
@@ -2030,6 +2031,7 @@ void save_restore_game_from_image(u8 *state) {
     script_set_variable15(20000);
     skies_load_where_saved_arm(state); /* skies: --load-where-saved (decision 0033) */
     skies_dialogue_log_restore(state); /* skies: --dialogue-log, the save's own log */
+    skies_load_missing_room();         /* skies: a save in a room no file holds (a mod's, off) */
 }
 
 /* --- 0x801A456C: build the save image from the game's state --- */

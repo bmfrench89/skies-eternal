@@ -207,7 +207,8 @@ The log names each script a mod supplies:
 A mod's script must be its own writing, never a converted disc script, which is your
 disc's data. The usual use is a script for a room the mod adds (a `.from` copy,
 [files.md](files.md) "Copies of disc files"), as the bundled `sky_sanctum` mod does. A
-room entered from black needs a fade-in, or it stays black:
+save made in such a room loads on the world map once the mod is off (saves.md, "A save
+in a mod's room"). A room entered from black needs a fade-in, or it stays black:
 
 ```lua
 local text = require "text/me999a"

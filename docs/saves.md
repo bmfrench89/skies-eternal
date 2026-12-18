@@ -196,6 +196,17 @@ Saves can only be made where save anywhere allows (decision 0017): never during 
 `SKIES_LOAD_TRACE=all` logs the ground, light area, colour, light tracks, ship map, pose
 and camera whenever one changes; `=1` every frame for 600 frames after a load.
 
+## A save in a mod's room
+
+A save made in a room a mod adds (the bundled `sky_sanctum` mod's route 360) names that
+room, and with the mod turned off or removed no file holds it: the field would ask for a
+stage the disc lacks, which crashes the console and crashed the port. The fork checks a
+loaded save's room (`src/features/saves/missing_room.c`): when neither the disc nor a mod
+holds `field/meNNNx.sct`, the save loads on the world map, in the phase the ship's class
+names, at the spot the world map's script gives a scene with no story of its own
+(variable 15 = 0), and the log says so. Turn the mod back on and the next save made from
+there is an ordinary one. A save whose room exists loads as before.
+
 ## Faster card screens
 
 Retail's save menu runs its card work one step a frame: the slot scan behind
