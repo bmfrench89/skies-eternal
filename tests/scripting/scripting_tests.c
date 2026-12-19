@@ -1290,6 +1290,59 @@ static void test_mod_rules(void) {
     skies_mod_rules_reset();
 }
 
+/* A call written with a plain number a question does not take is refused when the file
+ * loads (skies_script_set_call_arguments), not when its line first runs. */
+static int refused(lua_State *L, const char *source, const char *message) {
+    int compiled = run(L, source, "calls.lua");
+    int matches = !compiled && strstr(lua_tostring(L, -1), message) != NULL;
+    if (!matches) {
+        printf("  %s -> %s\n", source, compiled ? "compiled" : lua_tostring(L, -1));
+    }
+    lua_pop(L, 1);
+    return matches;
+}
+
+static int accepted_call(lua_State *L, const char *source) {
+    int compiled = run(L, source, "calls.lua");
+    if (!compiled) {
+        printf("  %s -> %s\n", source, lua_tostring(L, -1));
+    }
+    lua_pop(L, 1);
+    return compiled;
+}
+
+static void test_call_arguments(void) {
+    lua_State *L = open_state();
+    CHECK(refused(L, "local f = function(self, battle) return chance(26) end",
+                  "calls.lua:1: chance takes 11, 21, 31, 41, 51, 61, 71, 81, 91, not 26"),
+          "chance(26) is refused with the numbers chance takes");
+    CHECK(refused(L, "local f = function(self, battle)\n  return battle.round_is(\n    9) end",
+                  "calls.lua:2: battle.round_is takes"),
+          "a call over lines is refused at its name's line");
+    CHECK(refused(L, "local f = function(self) return self.hp_at_most(1/3) end",
+                  "self.hp_at_most takes 1/2, 1/4, 1/10, not 1/3"),
+          "a fraction no question takes");
+    CHECK(refused(L, "local f = function(self) return self.hp_full(1) end", "self.hp_full takes no argument, not 1"),
+          "a number to a question that takes none");
+    CHECK(refused(L, "local f = function() return chance() end", "not no argument"), "no number where one is needed");
+    CHECK(refused(L, "local f = function() return target.random_party_without_status(0x100) end",
+                  "target.random_party_without_status takes 0x4000"),
+          "a picker's hex number");
+    CHECK(refused(L, "local f = function(self) return self.flag(8) end", "self.flag takes 0, 1, 2"),
+          "an old name's numbers (self.flag)");
+    CHECK(accepted_call(L, "local f = function(self, battle, party)\n"
+                           "  return chance(21) and chance( 91 ) and battle.round_is(1) and self.hp_at_most(1/2)\n"
+                           "    and self.hp_at_most(0.5) and self.flag(3) and self.hp_full()\n"
+                           "    and target.random_party_without_status(0x4000) and target.random_party()\n"
+                           "end"),
+          "calls with numbers the questions take");
+    CHECK(accepted_call(L, "-- chance(26)\nlocal s = 'chance(26)' .. [[battle.round_is(9)]]\n"
+                           "local n = 26\nlocal f = function(battle) return chance(n) or chance(20 + 1) or chance(26.0 + 0) end\n"
+                           "local t = { chance = print } t.chance(26)"),
+          "comments, strings, variables, expressions and other tables' fields are left alone");
+    skies_script_close(L);
+}
+
 /* Mod places (mod_places.h): the place lines of the mods' mod.txt, in load order. */
 static void test_mod_places(void) {
     const char *name;
@@ -1611,6 +1664,7 @@ int main(int argc, char **argv) {
     test_added_enemies();
     test_mod_rules();
     test_mod_places();
+    test_call_arguments();
     test_example_mod();
     test_mods_reach_last_entries();
     test_mod_list_limits();

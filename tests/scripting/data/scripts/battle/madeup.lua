@@ -28,7 +28,9 @@ enemy {
 enemy {
   source = { id = 4, program = 0x4444 },
   ai = function(self, battle, party, enemies)
-    if self.hp_at_most(1/3) then return guard() end
+    -- Through a variable: written as a plain 1/3 it is refused when the file loads.
+    local third = 1/3
+    if self.hp_at_most(third) then return guard() end
     return guard()
   end,
 }

@@ -54,7 +54,8 @@ void skies_script_close(lua_State *L);
  * scripts folder, used in messages as name:line), with its own environment whose
  * missing names fall back to the sandbox's globals. Every `moves.x`, `spells.x` and
  * other `table.x` naming a strict constant table of this state (skies_script_set_constants)
- * must name an existing constant. Pushes the function and returns 1, or
+ * must name an existing constant, and a call written with a plain number to a function
+ * that takes only certain ones (skies_script_set_call_arguments) must give one of them. Pushes the function and returns 1, or
  * reports the error and returns 0 with nothing pushed.
  */
 int skies_script_compile(lua_State *L, const char *source, size_t length, const char *name);
@@ -92,6 +93,17 @@ typedef struct SkiesScriptConstant {
 
 /* Adds `count` constants to the strict table `table` ("moves", "spells"). */
 void skies_script_set_constants(lua_State *L, const char *table, const SkiesScriptConstant *constants, int count);
+
+/*
+ * A function of this state that takes only certain numbers (the enemy API's chance(11) to
+ * chance(91)): `object` is the table it is reached through ("battle", or "" for a global),
+ * `values` the numbers it takes, `none` whether it takes no argument too, and `accepted`
+ * the list for messages ("11, 21, 31"). skies_script_compile then refuses a call written
+ * with a plain number (26, -1, 1/3) or no argument that the function does not take, as it
+ * refuses a misspelt constant: a call with a variable or an expression is left to run.
+ */
+void skies_script_set_call_arguments(lua_State *L, const char *object, const char *method, const double *values,
+                                     int count, int none, const char *accepted);
 
 /* Runs a names file (`return { name = number, ... }`) and adds its entries to `table`. */
 int skies_script_load_constants(lua_State *L, const char *table, const char *path, const char *name);

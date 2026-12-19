@@ -324,6 +324,31 @@ void skies_script_set_constants(lua_State *L, const char *table, const SkiesScri
     lua_pop(L, 1);
 }
 
+#define REGISTRY_CALL_ARGUMENTS "skies.call_arguments"
+
+void skies_script_set_call_arguments(lua_State *L, const char *object, const char *method, const double *values,
+                                     int count, int none, const char *accepted) {
+    char key[160];
+    snprintf(key, sizeof(key), "%s%s%s", object, object[0] ? "." : "", method);
+    if (lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_CALL_ARGUMENTS) != LUA_TTABLE) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setfield(L, LUA_REGISTRYINDEX, REGISTRY_CALL_ARGUMENTS);
+    }
+    lua_createtable(L, count, 2);
+    for (int i = 0; i < count; i++) {
+        lua_pushnumber(L, (lua_Number)values[i]);
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_pushboolean(L, none);
+    lua_setfield(L, -2, "none");
+    lua_pushstring(L, accepted);
+    lua_setfield(L, -2, "accepted");
+    lua_setfield(L, -2, key);
+    lua_pop(L, 1);
+}
+
 static int valid_constant(const char *name) {
     if (!(islower((unsigned char)name[0]) || name[0] == '_')) {
         return 0;
@@ -408,6 +433,157 @@ static size_t skip_long(const char *s, size_t n, size_t i, int level, int *line)
     return n;
 }
 
+/* Skips spaces and newlines from s[i], counting lines; returns the index after them. */
+static size_t skip_space(const char *s, size_t n, size_t i, int *line) {
+    while (i < n && isspace((unsigned char)s[i])) {
+        if (s[i] == '\n') {
+            (*line)++;
+        }
+        i++;
+    }
+    return i;
+}
+
+/* A plain number at s[i] (digits, maybe a point and more digits, or 0x and hex digits);
+ * its end, or i. */
+static size_t plain_number(const char *s, size_t n, size_t i, double *value) {
+    size_t j = i;
+    char text[64];
+    if (i + 1 < n && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X')) {
+        j = i + 2;
+        while (j < n && isxdigit((unsigned char)s[j])) {
+            j++;
+        }
+        if (j == i + 2 || j - i >= sizeof(text) || (j < n && (is_name_char(s[j]) || s[j] == '.'))) {
+            return i;
+        }
+        snprintf(text, sizeof(text), "%.*s", (int)(j - i - 2), s + i + 2);
+        *value = (double)strtoull(text, NULL, 16);
+        return j;
+    }
+    while (j < n && isdigit((unsigned char)s[j])) {
+        j++;
+    }
+    if (j > i && j < n && s[j] == '.' && (j + 1 >= n || s[j + 1] != '.')) {
+        j++;
+        while (j < n && isdigit((unsigned char)s[j])) {
+            j++;
+        }
+    }
+    if (j == i || j - i >= sizeof(text) || (j < n && (is_name_char(s[j]) || s[j] == '.'))) {
+        return i; /* none, or 0x1F, 1e3, 1.5.: not a plain number */
+    }
+    snprintf(text, sizeof(text), "%.*s", (int)(j - i), s + i);
+    *value = strtod(text, NULL);
+    return j;
+}
+
+/*
+ * The call after a name ending at s[i] (`word`, not after '.' or ':'): `word(...)` or
+ * `word.method(...)`. When the function takes only certain numbers
+ * (skies_script_set_call_arguments) and the call gives a plain number or nothing, the
+ * number must be one of them. Reports and returns 0 when it is not.
+ */
+static int check_call_argument(lua_State *L, const char *s, size_t n, size_t i, int line, const char *word,
+                               const char *chunk) {
+    char key[160], given[64];
+    size_t j, open;
+    int at = line, ok, none;
+    double value = 0.0, divisor;
+
+    j = skip_space(s, n, i, &at);
+    if (j < n && s[j] == '.' && (j + 1 >= n || s[j + 1] != '.')) {
+        size_t start = skip_space(s, n, j + 1, &at);
+        size_t end = start;
+        while (end < n && is_name_char(s[end])) {
+            end++;
+        }
+        if (end == start || end - start >= 64) {
+            return 1;
+        }
+        snprintf(key, sizeof(key), "%s.%.*s", word, (int)(end - start), s + start);
+        j = skip_space(s, n, end, &at);
+    } else {
+        snprintf(key, sizeof(key), "%s", word);
+    }
+    if (j >= n || s[j] != '(') {
+        return 1;
+    }
+    open = skip_space(s, n, j + 1, &at);
+    j = open;
+    if (j < n && s[j] == ')') {
+        none = 1;
+        snprintf(given, sizeof(given), "no argument");
+    } else {
+        int negative = 0;
+        size_t end;
+        none = 0;
+        if (j < n && s[j] == '-') {
+            negative = 1;
+            j = skip_space(s, n, j + 1, &at);
+        }
+        end = plain_number(s, n, j, &value);
+        if (end == j) {
+            return 1;
+        }
+        j = skip_space(s, n, end, &at);
+        if (j < n && s[j] == '/' && (j + 1 >= n || s[j + 1] != '/')) {
+            size_t denominator = skip_space(s, n, j + 1, &at);
+            end = plain_number(s, n, denominator, &divisor);
+            if (end == denominator) {
+                return 1;
+            }
+            value /= divisor;
+            j = skip_space(s, n, end, &at);
+        }
+        if (j >= n || s[j] != ')') {
+            return 1; /* more than a plain number: left to run */
+        }
+        if (negative) {
+            value = -value;
+        }
+        snprintf(given, sizeof(given), "%.*s", (int)(j - open), s + open);
+        for (char *p = given; *p; p++) {
+            if (*p == '\n' || *p == '\r' || *p == '\t') {
+                *p = ' ';
+            }
+        }
+    }
+    if (lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_CALL_ARGUMENTS) != LUA_TTABLE) {
+        lua_pop(L, 1);
+        return 1;
+    }
+    if (lua_getfield(L, -1, key) != LUA_TTABLE) {
+        lua_pop(L, 2);
+        return 1;
+    }
+    if (none) {
+        lua_getfield(L, -1, "none");
+        ok = lua_toboolean(L, -1);
+        lua_pop(L, 1);
+    } else {
+        ok = 0;
+        for (lua_Integer k = 1; !ok; k++) {
+            int type = lua_rawgeti(L, -1, k);
+            if (type == LUA_TNUMBER) {
+                ok = lua_tonumber(L, -1) == (lua_Number)value;
+            }
+            lua_pop(L, 1);
+            if (type != LUA_TNUMBER) {
+                break;
+            }
+        }
+    }
+    if (!ok) {
+        lua_getfield(L, -1, "accepted");
+        skies_script_report(SKIES_SCRIPT_ERROR, "%s:%d: %s takes %s, not %s", chunk, line, key, lua_tostring(L, -1),
+                            given);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 2);
+    return ok;
+}
+
 static int check_references(lua_State *L, const char *s, size_t n, const char *chunk) {
     size_t i = 0;
     int line = 1;
@@ -490,6 +666,10 @@ static int check_references(lua_State *L, const char *s, size_t n, const char *c
                         }
                         lua_pop(L, 2);
                     }
+                }
+                /* A call to a function that takes only certain numbers. */
+                if (!check_call_argument(L, s, n, i, line, word, chunk)) {
+                    return 0;
                 }
             }
             previous = 'a';
