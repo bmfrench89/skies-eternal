@@ -63,6 +63,19 @@ starts from the launcher gets save files unless they turn it off.
 `tools/routes/load-save-files.txt` is `load-save.txt` for `--save-files`: Continue, the
 file the list opens on, Yes.
 
+### The file list
+
+The list shows three rows and opens with the newest save as its top row: the rows before
+it are scrolled out, each parked a row height (110 lines) above the top row. Retail draws
+them there, in the black band above the parchment that a TV's overscan hid (the game asks
+for no crop: `GXAdjustForOverscan` with 0, 0). On a screen that shows the whole frame (the
+port, Dolphin) the lower half of the row above showed, its level, time and portraits, so
+with #02 the newest save #01 looked cut off at the screen's top: retail draws a row while
+it is between lines -132 and 370, which takes that row in. The port does not draw a row
+once it has settled above the window (`save_display_draw_six_item_row`); a row sliding in
+or out as the cursor scrolls still draws. The rows below the window are under
+the help box, as in retail.
+
 ### The card menu's states
 
 The save and load screens are one task (`card_menu_task`) that runs the handler of its

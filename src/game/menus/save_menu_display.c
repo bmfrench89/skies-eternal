@@ -583,6 +583,7 @@ extern u16 lbl_802B69B4[];
 extern char lbl_802B69C0[];
 extern char lbl_802B69D4[];
 extern void *lbl_802B9428[];
+extern const f32 lbl_802B4920[]; /* the file list's row positions; [4] is the top visible row */
 /* skies: the place a slot shows, a mod's name for its route first (src/features/saves/save_place.c) */
 extern const char *skies_save_place_name(unsigned int location, unsigned int route);
 extern char lbl_802EBE08[];
@@ -1116,6 +1117,11 @@ SaveDisplaySlotRowCreateTask *save_display_slot_row_create(void *owner, int valu
  * Out: nothing.
  * Side effects: as above. With --widescreen the row is drawn at the wide frame's right
  *   side, its text and faces with it (skies_widescreen_pin; port only, off by default).
+ * Skies: retail's band (-132 to 370) takes in the row the list has scrolled above its three
+ *   visible rows, parked a row height (110 lines) above the top row (lbl_802B4920[4]), in
+ *   the black band at the screen's top that a TV's overscan hid; a full-frame screen (the
+ *   port, Dolphin) showed its lower half. The port leaves out a row settled there; one
+ *   sliding in or out still draws (docs/saves.md, "The file list").
  * Confirmed: the right pin from captures of the title Load and in-game Save screens, card
  *   mode and --save-files, at 4:3, 16:9, 21:9 and 32:9 (2026-11-24, docs/widescreen.md).
  */
@@ -1134,7 +1140,8 @@ void save_display_draw_six_item_row(SaveDisplayDrawSixItemRowObject *self) {
 
         panel_record_step(self->payload_28);
         if (-132.0f < self->payload_28->field_08 &&
-            self->payload_28->field_08 < 370.0f) {
+            self->payload_28->field_08 < 370.0f &&
+            self->payload_28->field_08 >= lbl_802B4920[4] - 100.0f) { /* skies: not parked above */
             if (panel_record_is_animating(self->payload_28) == 0 &&
                 self->payload_28->field_54 == ((SaveDisplayDrawSixItemRowParentPayload *)TASK_SLOT0(parent))->field_07) {
                 self->payload_28->field_34 = 1.0f;
