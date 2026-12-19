@@ -158,6 +158,10 @@ unsigned int skies_enemy_events_room(void);
  * for one the mods added, the enemy it copies; otherwise `kind`. */
 int skies_enemy_event_model_kind(int kind);
 unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, unsigned int capacity);
+/* Then, in the same byte order: a row's enemy slot naming an id a mod's copy_of asked for
+ * that the file still lacks (the copy was refused or left out) is emptied, with a log line,
+ * so the battle does not start an enemy with no record or model (fork). */
+void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length);
 
 /*
  * A field map's .enp: the 0x54-entry {id, offset} table and every record it names

@@ -200,9 +200,14 @@ patch.event_battles(files.battle.epevent, { [251] = { slots = { ..., { kind = 20
 - The source is an enemy the file holds: a copy of another copy, or of an id the file
   lacks, is reported when the mods load and adds nothing.
 - The copies are added to the file when it loads for a story battle, so the game's own
-  rows never see them. A copy that cannot be added (its source missing, the table full)
-  is reported in the log; a row naming it then fails as the console would with an id the
-  file lacks. The bundled `sky_sanctum` mod's Astral Trial adds five.
+  rows never see them. A copy that cannot be added (refused when the mods load, or its
+  source missing or the table full when the file loads) is reported in the log, and a row
+  that names it loses that enemy, its slot emptied as the rows' unused ones are, since the
+  battle would otherwise start an enemy with no record and no model:
+
+      skies::scripts: epevent.evp: story battle 251 loses enemy 204 (slot 5): a mod's copy_of did not add it
+
+  The bundled `sky_sanctum` mod's Astral Trial adds five.
 
 ## Ship battles
 

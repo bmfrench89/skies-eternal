@@ -371,6 +371,7 @@ static void events_file(uint8_t *file, uint32_t length) {
     if (events_capacity > length) {
         length = skies_enemy_events_add(file, length, events_capacity);
     }
+    skies_enemy_events_drop_missing(file, length);
     events_length = length;
     table_to_host(file, length, EVENT_ENTRIES, SKIES_ENEMY_IN_EVENTS, file);
 }

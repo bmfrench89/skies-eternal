@@ -575,6 +575,57 @@ unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, un
     return added_count > 0 ? at : length;
 }
 
+/* The story battles' rows: from +0x640, 0x25 bytes each (a group, then 12 {kind, x, y}, of
+ * which 4 to 10 are enemies), up to the first record the table names. */
+#define EVENT_ROWS_AT 0x640u
+#define EVENT_ROW_SIZE 0x25u
+
+void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length) {
+    int ids[ADDED_MAX * 2];
+    int n, k;
+    uint32_t rows_end = length, i;
+
+    if (state == NULL || checking || length < EVENT_ROWS_AT) {
+        return;
+    }
+    n = skies_enemy_event_wanted(ids, ADDED_MAX * 2);
+    for (i = 0; i < EVENT_TABLE_ENTRIES; i++) {
+        uint32_t offset = big32(file + i * 8u + 4u);
+        if ((int32_t)big32(file + i * 8u) != -1 && offset >= EVENT_ROWS_AT && offset < rows_end) {
+            rows_end = offset;
+        }
+    }
+    for (k = 0; k < n; k++) {
+        int held = 0;
+        uint32_t row;
+        if (ids[k] < 0 || ids[k] > 0xFE) {
+            continue;
+        }
+        for (i = 0; i < EVENT_TABLE_ENTRIES && !held; i++) {
+            held = (int32_t)big32(file + i * 8u) == ids[k];
+        }
+        if (held) {
+            continue;
+        }
+        /* A row naming an enemy the file lacks would start a battle with no record for it
+         * (battle_enemy_config_lookup finds none) and no model; the slot is emptied as the
+         * rows' unused ones are. */
+        for (row = 0; EVENT_ROWS_AT + (row + 1) * EVENT_ROW_SIZE <= rows_end; row++) {
+            unsigned char *slot = file + EVENT_ROWS_AT + row * EVENT_ROW_SIZE + 1u + 4u * 3u;
+            for (int s = 4; s <= 10; s++, slot += 3) {
+                if (slot[0] == (unsigned char)ids[k]) {
+                    slot[0] = 0xFF;
+                    slot[1] = 0xFF;
+                    slot[2] = 0xFF;
+                    skies_log(SKIES_LOG_ERROR, MODULE,
+                              "epevent.evp: story battle %u loses enemy %d (slot %d): a mod's copy_of did not add it",
+                              row, ids[k], s);
+                }
+            }
+        }
+    }
+}
+
 int skies_enemy_event_model_kind(int kind) {
     for (int i = 0; i < added_count; i++) {
         if (added_ids[i] == kind) {

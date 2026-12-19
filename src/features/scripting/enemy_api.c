@@ -701,6 +701,28 @@ static struct {
 } additions[ADDITIONS_MAX];
 static int additions_count;
 
+/* Every id a copy_of names, added or refused: a story battle's row that names one the file
+ * then lacks loses that enemy (skies_enemy_events_drop_missing). */
+static int wanted[ADDITIONS_MAX * 2];
+static int wanted_count;
+
+static void want(lua_Integer id) {
+    for (int i = 0; i < wanted_count; i++) {
+        if (wanted[i] == id) {
+            return;
+        }
+    }
+    if (wanted_count < (int)(sizeof(wanted) / sizeof(wanted[0]))) {
+        wanted[wanted_count++] = (int)id;
+    }
+}
+
+int skies_enemy_event_wanted(int ids[], int max) {
+    int n = wanted_count < max ? wanted_count : max;
+    memcpy(ids, wanted, (size_t)n * sizeof(ids[0]));
+    return n;
+}
+
 int skies_enemy_event_additions(int pairs[][2], int max) {
     int n = additions_count < max ? additions_count : max;
     for (int i = 0; i < n; i++) {
@@ -739,6 +761,7 @@ static lua_Integer event_enemy(lua_State *L, int value, const char *path, lua_In
         *added = 1;
         return additions[found].copy_of;
     }
+    want(id);
     snprintf(key, sizeof(key), "%s#%lld", path, (long long)id);
     lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_INDEX);
     if (lua_getfield(L, -1, key) != LUA_TNIL) {
@@ -788,6 +811,7 @@ static int resolve_patches(lua_State *L) {
     lua_Integer count;
 
     additions_count = 0;
+    wanted_count = 0;
     lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_PATCHES);
     count = (lua_Integer)lua_rawlen(L, -1);
     for (lua_Integer i = 1; i <= count; i++) {

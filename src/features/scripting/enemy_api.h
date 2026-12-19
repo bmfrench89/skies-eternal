@@ -101,6 +101,9 @@ int skies_enemy_block_patches_push(lua_State *L, uint64_t block);
  * up to `max` pairs {id, the id it copies}; returns how many. Each copy's own patches are
  * kept for its place (skies_enemy_added_place). */
 int skies_enemy_event_additions(int pairs[][2], int max);
+/* Every id a copy_of names, whether it was added or refused (up to `max`); returns how
+ * many. */
+int skies_enemy_event_wanted(int ids[], int max);
 
 /* Whether a script is registered for the program with this fingerprint, or (own_ai) for the
  * record with this scope. */
