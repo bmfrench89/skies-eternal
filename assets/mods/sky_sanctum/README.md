@@ -33,7 +33,7 @@ so the mod holds no game data.
   `names/files.lua` names the rooms the disc lacks, for the scripts' `files.<name>`.
 - **The Antechamber (360a)**, `events/me360a.lua`: the lower deck of the copied room. Its
   chest is the Ancient Reliquary (a Sacri Crystal and 1000 gold, once), and its door leads
-  on to the Core or out to the world map. The copied room's upper deck and its other doors
+  on to the Core or out to the world map, where the ship is back beside Sailors' Island. The copied room's upper deck and its other doors
   do nothing.
 - **The Aether Warden**, `enemies.lua`: the Boss Altar's battle (story battle row 250,
   with the story battles' enemy 99; no disc script asks for either, so no battle of the

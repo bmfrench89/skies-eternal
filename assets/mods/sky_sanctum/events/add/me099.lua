@@ -30,3 +30,17 @@ function around.M04002()
   ::done::
   return
 end
+
+-- The way out. Leaving the Antechamber sets the scripts' variable 15 to its route and
+-- letter (3600), and the world map's start places the ship by it; it does not know 3600,
+-- so the ship would start at the phase's default spot. As 10000 (the value a battle
+-- leaves) the start puts the ship back where it stood when it last left the world map,
+-- beside Sailors' Island. A save made in the Sanctum keeps that spot too: a save holds the
+-- ship's last pose on the world map.
+function around.init()
+  if var.v15 == 3600 then
+    var.v15 = 10000
+  end
+  init_disc()
+  return
+end
