@@ -312,8 +312,9 @@ end
 ## What the compiler refuses
 
 The compiler stops at the first error, with `<script>:<line>`: an unknown command or name,
-a wrong number of arguments, a function that runs off its end, a `goto` to a label that
-does not exist, a label or a function named like a command, `files.x` or `text.x` that the
+a wrong number of arguments, a function that runs off its end, a function name longer than
+16 characters (the script's table of entries holds 16), a `goto` to a label that does not
+exist, a label or a function named like a command, `files.x` or `text.x` that the
 tables do not hold, `none` inside an expression, and a jump the game would mangle (an
 offset the interpreter byte-swaps). Every name is a constant, never a quoted string: the
 text tables are the one place strings belong.

@@ -147,6 +147,7 @@ int skies_region_strings_apply(const char *id, const char *code, uint8_t *us_dol
                                void (*sha1_hex)(const uint8_t *, size_t, char[41]));
 
 /* The extension block once applied: its guest base and size, and its bytes (NULL before). */
+#define SKIES_TEXT_EXTENSION_BASE 0x80360000u /* tools/region/textmap.py's EXTENSION_BASE: past the US image */
 extern uint32_t skies_text_extension_base;
 extern uint32_t skies_text_extension_size;
 extern uint8_t *skies_text_extension;
@@ -157,5 +158,9 @@ uint32_t skies_text_moved(uint32_t address);
 
 /* Whether another language's text was applied. */
 int skies_text_applied(void);
+
+/* skies: mods. Appends a text (and its NUL) to the extension block, before the retail data
+ * loads; returns its guest address, or 0 when memory ran out (region_text.c). */
+uint32_t skies_text_extension_append(const char *text, uint32_t length);
 
 #endif

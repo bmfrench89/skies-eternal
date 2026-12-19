@@ -43,6 +43,7 @@ uint32_t skies_text_extension_size;
 uint8_t *skies_text_extension;
 static const uint32_t (*moved)[2]; /* US address, extension address; sorted */
 static uint32_t moved_count;
+static int language_applied; /* another language's text is in the executable */
 
 typedef struct Dol {
     const uint8_t *data;
@@ -205,6 +206,7 @@ int skies_region_text_apply(const char *id, uint8_t *us_dol, uint32_t us_size, c
     skies_text_extension_size = map->extension_size;
     moved = map->code;
     moved_count = map->code_count;
+    language_applied = 1;
     skies_log(SKIES_LOG_INFO, MODULE, "%s: the executable's text: %u runs in place, %u strings in an extension block of "
               "0x%X bytes, %u pointers moved", id, map->run_count, map->extension_count, map->extension_size,
               map->pointer_count);
@@ -400,6 +402,7 @@ int skies_region_strings_apply(const char *id, const char *code, uint8_t *us_dol
     skies_text_extension_size = block_size;
     moved = (const uint32_t(*)[2])moves;
     moved_count = move_count;
+    language_applied = 1;
     skies_log(SKIES_LOG_INFO, MODULE, "%s: the executable's strings in %s: %u, %u of them in an extension block of 0x%X "
               "bytes, and %u pointers", id, code, map->string_count, move_count, block_size, map->pointer_count);
     return 1;
@@ -431,4 +434,31 @@ uint32_t skies_text_moved(uint32_t address) {
     return low < moved_count && moved[low][0] == address ? moved[low][1] : 0;
 }
 
-int skies_text_applied(void) { return skies_text_extension != NULL; }
+int skies_text_applied(void) { return language_applied; }
+
+/*
+ * skies: mods. A text a mod gives that cannot go where the disc's was (a description longer
+ * than the disc's, or one the disc shares with records that keep theirs:
+ * src/features/tables/tables_game.c) goes at the end of the extension block, after any
+ * language's text, four-byte aligned; without a language the block starts at
+ * SKIES_TEXT_EXTENSION_BASE. Only while the executable's data is prepared, before the retail
+ * data loads: the block may move.
+ * In: the text and its length. Out: its guest address, or 0 when memory ran out.
+ * Side effects: grows the block (skies_text_extension and its size).
+ */
+uint32_t skies_text_extension_append(const char *text, uint32_t length) {
+    uint32_t at = skies_text_extension != NULL ? skies_text_extension_size : 0;
+    uint32_t need = (length + 1 + 3) & ~3u;
+    uint8_t *grown = realloc(skies_text_extension, (size_t)at + need);
+    if (grown == NULL) {
+        return 0;
+    }
+    if (skies_text_extension == NULL) {
+        skies_text_extension_base = SKIES_TEXT_EXTENSION_BASE;
+    }
+    memset(grown + at, 0, need);
+    memcpy(grown + at, text, length);
+    skies_text_extension = grown;
+    skies_text_extension_size = at + need;
+    return skies_text_extension_base + at;
+}

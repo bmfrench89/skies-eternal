@@ -82,11 +82,17 @@ names) are kept as the addresses the disc has.
 The equipment, item, ship part, magic and crew tables also give each record its
 `description`, the text the menus show for it, and each spell its `ship_description`, the
 line the ship battle's magic menu shows (tables version 2). The text lives outside the record, in
-a list of pointers the table names in `config/game_tables.json`; a file's text is written
-over the disc's own, in place, so it may be as long as the disc's text and the spare zeros
-after it (a longer one is reported in the log and the disc's is kept). Two records that
-share one text on the disc (a few items are described alike) share the change, and the log
-says so.
+a list of pointers the table names in `config/game_tables.json`. A file's text is written
+over the disc's own, in place, when it fits in the disc's text and the spare zeros after it
+and no record that keeps the disc's text shares it (a few items are described alike).
+Otherwise it goes into the text extension block the languages use (`region_text.c`, from
+0x80360000, after any language's text) and that record's pointer is pointed at it, so a
+text may be any length and two records that shared one on the disc each show their own.
+A mod's new item (an unused record, such as weapons 0x4A to 0x4F, whose six records share
+one short text) gets its description that way. In battle such a weapon looks like its
+wielder's first weapon (the Corsair's Fang, weapon 0x4A in the bundled `smugglers_hollow`
+mod, is Vyse's Cutlass there), and the results screen's items-won panel gives it its
+wielder's icon (`level_up_panels.c`), where the disc's code would have shown Gilder's.
 
 ## Editing
 

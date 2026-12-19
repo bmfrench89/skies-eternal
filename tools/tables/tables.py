@@ -510,7 +510,9 @@ def reference(data) -> str:
             out += ["", f"Each record also has a `{d['field']}`: a text the game shows for it, a string. It "
                         f"lives outside the record, where the list at 0x{int(d['address'], 16):08X} "
                         f"({d['symbol']}{first}) points ({d['evidence']}). A mod's text replaces the disc's "
-                        "in place, so it can be as long as the disc's text and the spare bytes after it."]
+                        "in place when it fits there (the disc's text and the spare bytes after it) and no "
+                        "record that keeps the disc's shares it; otherwise it goes into the port's text "
+                        "extension block, so it can be any length."]
         out.append("")
     return "\n".join(out)
 

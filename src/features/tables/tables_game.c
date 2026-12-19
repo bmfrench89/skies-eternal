@@ -16,6 +16,7 @@
 #include "platform.h"
 #include "scripting.h"
 #include "tables.h"
+#include "../../formats/region_dol.h"
 
 #include <dolphin/dvd.h>
 
@@ -173,7 +174,8 @@ static uint32_t disc_word(unsigned int address) {
  * The bytes a description at `address` may fill on the disc: its own text, its NUL and the
  * zeros after it, up to the next text (or the next a description list points at, in case
  * that one is empty), at most 1024. Mods for the console rewrite descriptions in place, so
- * the texts and the lists that point at them stay where they were.
+ * the texts and the lists that point at them stay where they were; here a text that does
+ * not fit goes into the extension block instead (apply_descriptions).
  */
 static unsigned int description_room(unsigned int address) {
     unsigned int next = UINT32_MAX, n = 0;
@@ -198,56 +200,83 @@ static unsigned int description_room(unsigned int address) {
     return n;
 }
 
-/* Writes the files' descriptions over the disc's texts in `dol`; returns how many. */
+/* Whether another record's list points at the disc text at `address` and keeps a text
+ * other than `text` (the disc's, or a file's that differs). */
+static int shared_with_another(int i, int t, unsigned r, uint32_t address, const char *text) {
+    for (int j = 0; j < skies_tables_count(); j++) {
+        const SkiesTableDef *other = skies_tables_def(j);
+        for (int u = 0; u < other->text_count; u++) {
+            for (unsigned k = 0; k < other->count; k++) {
+                const char *theirs = skies_tables_description(loaded, j, u, k);
+                if ((j != i || u != t || k != r) && disc_word(other->texts[u].address + 4u * k) == address &&
+                    (theirs == NULL || strcmp(theirs, text) != 0)) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static void put_word(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)(value >> 24);
+    p[1] = (unsigned char)(value >> 16);
+    p[2] = (unsigned char)(value >> 8);
+    p[3] = (unsigned char)value;
+}
+
+/*
+ * Writes the files' descriptions into `dol`; returns how many. A text goes over the disc's,
+ * in place, when it fits there and no other record shows the disc's text; otherwise
+ * (skies: mods) into the extension block (region_text.c), and the record's pointer word in
+ * the list points at it, so a description may be any length and two records that shared a
+ * text on the disc each keep their own.
+ */
 static int apply_descriptions(unsigned char *dol, unsigned int dol_size) {
-    int written = 0;
+    int written = 0, moved = 0;
     for (int i = 0; i < skies_tables_count(); i++) {
         const SkiesTableDef *table = skies_tables_def(i);
         for (int t = 0; t < table->text_count; t++) {
             for (unsigned r = 0; r < table->count; r++) {
                 const char *text = skies_tables_description(loaded, i, t, r);
-                uint32_t address;
+                uint32_t address, guest;
                 unsigned int room;
                 size_t length;
-                long offset;
+                long offset, word;
                 if (text == NULL) {
                     continue;
                 }
                 address = disc_word(table->texts[t].address + 4u * r);
                 room = description_room(address);
                 length = strlen(text);
-                offset = skies_retail_dol_offset(address, room);
-                if (room == 0 || offset < 0 || (unsigned long)offset + room > dol_size) {
-                    skies_log(SKIES_LOG_ERROR, MODULE, "%s record %u: its %s is not in the executable; kept",
+                offset = room != 0 ? skies_retail_dol_offset(address, room) : -1;
+                if (offset >= 0 && (unsigned long)offset + room <= dol_size && length + 1 <= room &&
+                    !shared_with_another(i, t, r, address, text)) {
+                    memset(dol + offset, 0, room);
+                    memcpy(dol + offset, text, length);
+                    written++;
+                    continue;
+                }
+                word = skies_retail_dol_offset(table->texts[t].address + 4u * r, 4);
+                guest = word >= 0 && (unsigned long)word + 4 <= dol_size
+                            ? skies_text_extension_append(text, (uint32_t)length)
+                            : 0;
+                if (guest == 0) {
+                    skies_log(SKIES_LOG_ERROR, MODULE, "%s record %u: its %s cannot be placed; kept the disc's",
                               table->name, r, table->texts[t].field);
                     continue;
                 }
-                if (length + 1 > room) {
-                    skies_log(SKIES_LOG_ERROR, MODULE,
-                              "%s record %u: its %s is %u bytes, and the disc's has room for %u; kept the disc's",
-                              table->name, r, table->texts[t].field, (unsigned)length, room - 1);
-                    continue;
-                }
-                /* Records that share the text (two items described alike) change with it. */
-                for (int j = 0; j < skies_tables_count(); j++) {
-                    const SkiesTableDef *other = skies_tables_def(j);
-                    for (int u = 0; u < other->text_count; u++) {
-                        for (unsigned k = 0; k < other->count; k++) {
-                            const char *theirs = skies_tables_description(loaded, j, u, k);
-                            if ((j != i || u != t || k != r) && disc_word(other->texts[u].address + 4u * k) == address &&
-                                (theirs == NULL || strcmp(theirs, text) != 0)) {
-                                skies_log(SKIES_LOG_WARNING, MODULE,
-                                          "%s record %u shares its %s with %s record %u's %s, which shows it too",
-                                          table->name, r, table->texts[t].field, other->name, k, other->texts[u].field);
-                            }
-                        }
-                    }
-                }
-                memset(dol + offset, 0, room);
-                memcpy(dol + offset, text, length);
+                put_word(dol + word, guest);
+                skies_log(SKIES_LOG_DEBUG, MODULE, "%s record %u: its %s (%u bytes) is at 0x%08X", table->name, r,
+                          table->texts[t].field, (unsigned)length, guest);
                 written++;
+                moved++;
             }
         }
+    }
+    if (moved > 0) {
+        skies_log(SKIES_LOG_INFO, MODULE, "%d descriptions longer than the disc's room, or shared on the disc, are in "
+                  "the text extension block", moved);
     }
     return written;
 }

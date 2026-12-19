@@ -163,7 +163,7 @@ One formation a route's random encounter can be, and its weight. An empty entry 
 | +0x1A | `hit` | s16 | hit percent | inventory_item_value_by_kind adds it for stat.hit |
 | +0x1C | `bonuses` | 1 × bonus, trailing empty ones left out | one more bonus | inventory_item_value_by_kind reads one entry for weapons |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6A10 (lbl_802F6A10) points (item_description_text's category 0 (party_data.c): weapon id). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6A10 (lbl_802F6A10) points (item_description_text's category 0 (party_data.c): weapon id). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### armor
 
@@ -182,7 +182,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x16 | `price` | u16 |  | item_base_price (0x801F477C) |
 | +0x18 | `bonuses` | 4 × bonus, trailing empty ones left out | up to four bonuses (defense, magic defense, ...) | inventory_item_value_by_kind (0x801EE344) sums all four |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6B50 (lbl_802F6B50) points (item_description_text's category 1: armor id - 0x50). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6B50 (lbl_802F6B50) points (item_description_text's category 1: armor id - 0x50). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### accessories
 
@@ -201,7 +201,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x16 | `price` | u16 |  | item_base_price (0x801F477C) |
 | +0x18 | `bonuses` | 4 × bonus, trailing empty ones left out | up to four bonuses | inventory_item_value_by_kind (0x801EE344); party_member_derive_numbers reads stat.party_50 to party_54 and flag_44 from accessories |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6C90 (lbl_802F6C90) points (item_description_text's category 2: accessory id - 0xA0). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6C90 (lbl_802F6C90) points (item_description_text's category 2: accessory id - 0xA0). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### items
 
@@ -227,7 +227,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x20 | `status` | s16, `status.*` | the status it inflicts or cures | fn_800696A8 (command_actions.c); the boxes carry their spell's status (Sylenis Box 5) |
 | +0x22 | `status_chance` | s16 | the percent chance of the status | fn_800696A8 (threshold_22) |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6DD0 (lbl_802F6DD0) points (item_description_text's categories 3 and 4: item id - 0xF0, the usable items (0xF0 on) then the key items (0x140 on)). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6DD0 (lbl_802F6DD0) points (item_description_text's categories 3 and 4: item id - 0xF0, the usable items (0xF0 on) then the key items (0x140 on)). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### key_items
 
@@ -243,7 +243,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x13 | `sort_by_name` | u8 |  | inventory_compare_first_key (0x801F4F54) |
 | +0x14 | `price` | u16 |  | item_base_price (0x801F477C) |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6DD0 (lbl_802F6DD0, from its entry 80) points (item_description_text's categories 3 and 4: item id - 0xF0, the usable items (0xF0 on) then the key items (0x140 on)). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6DD0 (lbl_802F6DD0, from its entry 80) points (item_description_text's categories 3 and 4: item id - 0xF0, the usable items (0xF0 on) then the key items (0x140 on)). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### ship_cannons
 
@@ -268,7 +268,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x22 | `sort_by_name` | u8 |  | inventory_compare_first_key (0x801F4F54) |
 | +0x23 | `_pad_23` | u8 | padding: written out only when it is not zero |  |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7050 (lbl_802F7050) points (item_description_text's categories 5 and 6: id - 0x190, the ship cannons (0x190 on) then the ship accessories (0x1B8 on)). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7050 (lbl_802F7050) points (item_description_text's categories 5 and 6: id - 0x190, the ship cannons (0x190 on) then the ship accessories (0x1B8 on)). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### ship_accessories
 
@@ -287,7 +287,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x26 | `sort_by_name` | u8 |  | inventory_compare_first_key (0x801F4F54) |
 | +0x27 | `_pad_27` | u8 | padding: written out only when it is not zero |  |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7050 (lbl_802F7050, from its entry 40) points (item_description_text's categories 5 and 6: id - 0x190, the ship cannons (0x190 on) then the ship accessories (0x1B8 on)). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7050 (lbl_802F7050, from its entry 40) points (item_description_text's categories 5 and 6: id - 0x190, the ship cannons (0x190 on) then the ship accessories (0x1B8 on)). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### ship_items
 
@@ -314,7 +314,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x20 | `status` | s16 | a status code (not worked out) |  |
 | +0x22 | `status_chance` | s16 |  |  |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7190 (lbl_802F7190) points (item_description_text's category 7: ship item id - 0x1E0). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7190 (lbl_802F7190) points (item_description_text's category 7: ship item id - 0x1E0). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### weapon_effects
 
@@ -362,9 +362,9 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x2C | `ship_value_2c` | s8 | an element number in another order (Pyri 1, Crystali 2, Electri 3, Wevli 4); not worked out |  |
 | +0x2D | `_pad_2d` | 3 × u8 | padding: written out only when it is not zero |  |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6918 (lbl_802F6918) points (inventory_query_arts and battle_special_menu_fill (slot_state.c) read it by magic record: the spells, then the super moves from 36 (Blue Rogues 60, Prophecy 61)). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6918 (lbl_802F6918) points (inventory_query_arts and battle_special_menu_fill (slot_state.c) read it by magic record: the spells, then the super moves from 36 (Blue Rogues 60, Prophecy 61)). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
-Each record also has a `ship_description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7208 (lbl_802F7208) points (the ship battle's magic menu (ship_turns.c, show_skill_name) and the item use screen's ship magic list (item_use_screen.c) read it by spell). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `ship_description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7208 (lbl_802F7208) points (the ship battle's magic menu (ship_turns.c, show_skill_name) and the item use screen's ship magic list (item_use_screen.c) read it by spell). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### super_moves
 
@@ -399,7 +399,7 @@ Each record also has a `ship_description`: a text the game shows for it, a strin
 | +0x2C | `ship_value_2c` | s8 | an element number in another order (Pyri 1, Crystali 2, Electri 3, Wevli 4); not worked out |  |
 | +0x2D | `_pad_2d` | 3 × u8 | padding: written out only when it is not zero |  |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6918 (lbl_802F6918, from its entry 36) points (inventory_query_arts and battle_special_menu_fill (slot_state.c) read it by magic record: the spells, then the super moves from 36 (Blue Rogues 60, Prophecy 61)). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F6918 (lbl_802F6918, from its entry 36) points (inventory_query_arts and battle_special_menu_fill (slot_state.c) read it by magic record: the spells, then the super moves from 36 (Blue Rogues 60, Prophecy 61)). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### spell_actions
 
@@ -530,7 +530,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 | +0x20 | `value_20` | s16 |  |  |
 | +0x22 | `value_22` | s16 |  |  |
 
-Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7298 (lbl_802F7298) points (crew_member_description (field_menu.c): the crew screen's help line, and a crew command's in ship battles). A mod's text replaces the disc's in place, so it can be as long as the disc's text and the spare bytes after it.
+Each record also has a `description`: a text the game shows for it, a string. It lives outside the record, where the list at 0x802F7298 (lbl_802F7298) points (crew_member_description (field_menu.c): the crew screen's help line, and a crew command's in ship battles). A mod's text replaces the disc's in place when it fits there (the disc's text and the spare bytes after it) and no record that keeps the disc's shares it; otherwise it goes into the port's text extension block, so it can be any length.
 
 ### shops
 

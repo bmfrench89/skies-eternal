@@ -2529,6 +2529,12 @@ void battle_results_draw_party_panel(void)
                     slot = 11;
                 } else if (member->id_00 < 0x40) {
                     slot = 12;
+                } else if (member->id_00 >= 0x4A) {
+                    /* skies: mods. The disc's unused records (0x4A to 0x4F), which a mod's tables
+                     * can make a weapon: its wielder's icon, from the record's member byte (+0x11,
+                     * as the menus use), in place of Gilder's. */
+                    s8 who = ((const s8 *)item_data_row(member->id_00))[0x11];
+                    slot = who >= 0 && who <= 5 ? 8 + who : 13;
                 } else {
                     slot = 13;
                 }
