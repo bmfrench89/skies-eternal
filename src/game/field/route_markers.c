@@ -277,6 +277,13 @@ extern u32 minimap_dirty;
 extern MinimapTaskObject *minimap_active_task;
 extern u16 ship_map_shown;
 extern int minimap_hidden;
+
+/* skies: the map (its owner) minimap_task drew this tick, for the second screen's map
+ * (src/features/companion), which takes it once a frame and clears it. The game's own
+ * minimap_slots and minimap_active_task can outlive the task: state 0xFF frees it without
+ * clearing minimap_active_task, and it unregisters a slot under a narrower test than it
+ * registers one. */
+void *skies_minimap_drawn;
 extern s32 player_input_diverted;
 extern FieldActor *player_actor;
 extern s32 active_pad_index;
@@ -963,6 +970,7 @@ void minimap_task(MinimapTaskObject *self)
                 }
             }
             minimap_active_task = self;
+            skies_minimap_drawn = owner; /* skies: the second screen's map */
             if (minimap_hidden == 0) {
                 s32 value;
                 map_marker_draw_oriented(owner, 0.02f);

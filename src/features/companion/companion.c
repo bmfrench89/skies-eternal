@@ -341,7 +341,6 @@ static uint32_t rgb5a3(const uint8_t *at);
 #define GX_TF_RGB565 4
 #define GX_TF_RGBA8 6
 #define GX_TF_CMPR 14
-#define MAP_ACTOR_ID 0x17A     /* u16: the map's id, matched to ship_map_shown */
 #define MAP_ACTOR_RECORD 0x1C8 /* GuestPtr: the field record (+0x10 parameters, +0x20 textures) */
 #define MAP_ACTOR_FRONT 0x260  /* GuestPtr: the front image (the visited cells), or 0 */
 
@@ -354,10 +353,7 @@ static int field_map_warned;
 static int field_map_route = -1, field_map_letter; /* the route the last map was taken on */
 static SkiesCompanionSnapshot field_held;          /* its marker, kept through a dialogue */
 
-extern void *minimap_slots[10];        /* the registered maps' actors (host pointers) */
-extern int minimap_registered_count;
-extern uint16_t ship_map_shown;        /* the map id being shown */
-extern unsigned char *minimap_active_task; /* the task drawing the map; its actor at +0x28 */
+extern void *skies_minimap_drawn;      /* the map's actor minimap_task drew this tick (route_markers.c) */
 extern Vec3f minimap_destination;      /* the destination dot (minimap_destination_set) */
 extern int32_t minimap_destination_colour; /* 0 until a script sets the dot */
 void minimap_point_from_world(int32_t mode, void *state, float *out_x, float *out_y, float x, float y, float z);
@@ -483,22 +479,15 @@ static int gx_format_read(unsigned format) {
     return format <= GX_TF_RGBA8 || format == GX_TF_CMPR;
 }
 
-/* The actor of the map being shown, or NULL: the registered map whose id the game shows
- * (minimap_task's state 1 test), else the one the minimap task last drew. */
-static const unsigned char *field_map_actor(void) {
-    int i;
-    if (minimap_registered_count > 0) {
-        for (i = 0; i < 10; i++) {
-            const unsigned char *actor = (const unsigned char *)minimap_slots[i];
-            if (actor != NULL && *(const uint16_t *)(actor + MAP_ACTOR_ID) == ship_map_shown) {
-                return actor;
-            }
-        }
-    }
-    if (minimap_active_task != NULL) {
-        return *(const unsigned char **)(minimap_active_task + 0x28);
-    }
-    return NULL;
+/* The actor of the map the minimap task drew since the last frame, or NULL; taken once a frame,
+ * so it is only ever one the task has just drawn. The game's own minimap_slots and
+ * minimap_active_task are not read: after a room change they can point at a freed task
+ * (minimap_task's state 0xFF frees it without clearing them), and warping into a mod's room
+ * crashed on one (2026-12-19). */
+static const unsigned char *field_map_take_drawn(void) {
+    const unsigned char *actor = (const unsigned char *)skies_minimap_drawn;
+    skies_minimap_drawn = NULL;
+    return actor;
 }
 
 static uint64_t hash_bytes(uint64_t hash, const void *data, size_t length) {
@@ -597,7 +586,8 @@ static void field_map_point(const unsigned char *actor, float x, float y, float 
 
 /* The field map's fields of the snapshot. */
 static void fill_field_map(SkiesCompanionSnapshot *s) {
-    const unsigned char *actor = s->kind == COMPANION_FIELD ? field_map_actor() : NULL;
+    const unsigned char *drawn = field_map_take_drawn(); /* every frame, whatever the mode */
+    const unsigned char *actor = s->kind == COMPANION_FIELD ? drawn : NULL;
     s->field_flags = 0;
     s->field_x = s->field_y = s->field_dx = s->field_dy = s->field_tx = s->field_ty = 0.0f;
     if (actor == NULL || !field_map_pictures(actor)) {

@@ -60,8 +60,10 @@ it would without it. On the Thor it measured no cost: 58.4 fps in the intro's th
 - The field's map: the game's map record ("kmap", `minimap_task` in
   `src/game/field/route_markers.c`) has two textures, a bottom layer and the map. The game
   copies the map into a front image of its own and blanks it except for the 16 by 16 cells
-  the player has walked near (`map_texture_copy_visited`). The companion takes the map
-  being shown (the registered one whose id is `ship_map_shown`), decodes both layers into
+  the player has walked near (`map_texture_copy_visited`). The companion takes the map the
+  minimap task drew that tick (`skies_minimap_drawn`, which the task sets as it draws and the
+  companion clears as it reads; the game's own `minimap_slots` and `minimap_active_task` can
+  still point at a freed task after a room change), decodes both layers into
   ARGB when the front image changes (a hash of its 32 KB each frame), and places the player,
   the way they face and the destination dot with the game's own projection and turn
   (`minimap_point_from_world`, as `map_marker_draw_oriented` does). The decoded copy stays
