@@ -66,8 +66,9 @@ typedef struct CardMenu {
     unsigned char unknown_02;
     unsigned char unknown_03;
     unsigned char channel_04;       /* the memory card slot */
-    unsigned char list_scroll_05;   /* the file list's first visible row (card_menu_file_list_entry) */
-    unsigned char list_row_06;      /* the file list's cursor row on screen, 0 to 4 */
+    unsigned char list_cursor_05;   /* the cursor's row among the file list's three visible rows, 0 to 2
+                                     * (card_menu_move_slot_cursor's `selection`) */
+    unsigned char list_first_06;    /* the file list's first visible slot, 0 to 4 (its `first`) */
     unsigned char slot_07;          /* the save slot */
     unsigned char cursor_08;        /* the yes/no cursor */
     unsigned char busy_09;

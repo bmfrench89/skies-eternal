@@ -414,7 +414,7 @@ typedef struct CardMenuShowSlotRowsPart {
 
 typedef struct CardMenuShowSlotRowsPayload {
     u8 pad_00[0x06];
-    u8 count_06;
+    u8 count_06; /* the first visible slot (card_menu.h list_first_06) */
     u8 selected_07;
     u8 pad_08[0x204];
     GuestPtr parts_20C[20]; /* CardMenuShowSlotRowsPart, the display tasks (retail's view: 20 words) */
@@ -2997,7 +2997,8 @@ void card_menu_move_slot_cursor(Task *task, int mode_wide)
  *
  * For each of the seven rows in lbl_802B494C (display index, kind, then animations),
  * creates the row's task (save_display_slot_row_create) when its display is empty, placing it at
- * lbl_802B4920 shifted by 4 - the slot count (+0x06); then eases it in over 6 frames
+ * lbl_802B4920 shifted by 4 - the first visible slot (+0x06; the top visible row is always at
+ * lbl_802B4920[4]); then eases it in over 6 frames
  * (panel_record_start_transition) and plays its animation: column 2 for mode 0, column 4 otherwise,
  * where the selected row (+0x07) is skipped.
  */
@@ -3046,8 +3047,8 @@ void card_menu_file_list_entry(SkiesTask *task) {
     int i;
     int selected = 0;
 
-    CARD_MENU(task)->list_row_06 = 0;
-    CARD_MENU(task)->list_scroll_05 = 0;
+    CARD_MENU(task)->list_first_06 = 0;
+    CARD_MENU(task)->list_cursor_05 = 0;
     CARD_MENU(task)->slot_07 = 0;
     latest.year = 0;
     latest.month = latest.day = latest.hours = latest.minutes = latest.seconds = latest.day_of_week =
@@ -3069,39 +3070,41 @@ void card_menu_file_list_entry(SkiesTask *task) {
             }
         }
     }
-    /* Five entries are visible: the cursor stops at the last row and the list scrolls. */
+    /* Three rows are visible: the newest save opens as the top row, the list scrolled to it
+     * (the rows above it are parked a row height above the window), until the list's end,
+     * where the cursor moves down instead. */
     switch (selected) {
     case 0:
     default:
-        CARD_MENU(task)->list_row_06 = 0;
-        CARD_MENU(task)->list_scroll_05 = 0;
+        CARD_MENU(task)->list_first_06 = 0;
+        CARD_MENU(task)->list_cursor_05 = 0;
         break;
     case 1:
-        CARD_MENU(task)->list_row_06 = 1;
-        CARD_MENU(task)->list_scroll_05 = 0;
+        CARD_MENU(task)->list_first_06 = 1;
+        CARD_MENU(task)->list_cursor_05 = 0;
         break;
     case 2:
-        CARD_MENU(task)->list_row_06 = 2;
-        CARD_MENU(task)->list_scroll_05 = 0;
+        CARD_MENU(task)->list_first_06 = 2;
+        CARD_MENU(task)->list_cursor_05 = 0;
         break;
     case 3:
-        CARD_MENU(task)->list_row_06 = 3;
-        CARD_MENU(task)->list_scroll_05 = 0;
+        CARD_MENU(task)->list_first_06 = 3;
+        CARD_MENU(task)->list_cursor_05 = 0;
         break;
     case 4:
-        CARD_MENU(task)->list_row_06 = 4;
-        CARD_MENU(task)->list_scroll_05 = 0;
+        CARD_MENU(task)->list_first_06 = 4;
+        CARD_MENU(task)->list_cursor_05 = 0;
         break;
     case 5:
-        CARD_MENU(task)->list_row_06 = 4;
-        CARD_MENU(task)->list_scroll_05 = 1;
+        CARD_MENU(task)->list_first_06 = 4;
+        CARD_MENU(task)->list_cursor_05 = 1;
         break;
     case 6:
-        CARD_MENU(task)->list_row_06 = 4;
-        CARD_MENU(task)->list_scroll_05 = 2;
+        CARD_MENU(task)->list_first_06 = 4;
+        CARD_MENU(task)->list_cursor_05 = 2;
         break;
     }
-    CARD_MENU(task)->slot_07 = CARD_MENU(task)->list_row_06 + CARD_MENU(task)->list_scroll_05;
+    CARD_MENU(task)->slot_07 = CARD_MENU(task)->list_first_06 + CARD_MENU(task)->list_cursor_05;
 }
 
 /* --- 0x801A1FBC: draw two mode-dependent sprites --- */
