@@ -153,6 +153,8 @@ unsigned int skies_audio_output_device(void);
  * whether that buffer was queued for the device, and `ratio` is its playback ratio.
  * The dump calls write <file>.dreamcast.wav beside a --dump-audio file. */
 int skies_dc_music_configure(const char *dir);
+/* --gamecube-intro-music: the opening scene's song (m0372) stays on MusyX. */
+void skies_dc_music_gamecube_intro(void);
 void skies_dc_music_advance(unsigned int ai_frames, int play, float ratio);
 void skies_dc_music_dump_start(const char *path);
 void skies_dc_music_dump_close(void);
@@ -383,6 +385,33 @@ void skies_dialogue_log_prepare(void);
  * _restore, and a New Game (title_front_state14_clear_for_new_game) _clear. */
 int skies_dialogue_log_pad(const struct PADStatus *pad);
 void skies_dialogue_log_draw(void);
+
+/* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md, decision 0053): L + R + Y
+ * or P freezes the game on a tick drawn whole, and a free camera flies round it; F12 saves the
+ * picture on screen. On unless --no-photo-mode (skies_photo_disable). PADRead calls _pad (1 while
+ * photo mode has controller 1, which the game then sees released); vi.c calls _event with each
+ * window event, _frame_opens as a frame opens (1: the tick is photo mode's), _capturing,
+ * _hold after that tick (it returns when photo mode closes), _screenshot_point where a picture's
+ * scene is drawn and its overlays are not, and _draw before a frame is presented. */
+union SDL_Event;
+void skies_photo_disable(void);
+int skies_photo_pad(const struct PADStatus *pad);
+void skies_photo_event(const union SDL_Event *event);
+int skies_photo_frame_opens(void);
+int skies_photo_capturing(void);
+void skies_photo_hold(int kept);
+void skies_photo_screenshot_point(void);
+void skies_photo_draw(void);
+/* Window events for photo mode's hold (vi.c): 0 while the window is minimized. */
+int skies_vi_poll_events(void);
+/* Saves the frame being drawn to `path`, compressed (src/devtools/capture.cpp); 0 when it
+ * cannot be read. */
+int skies_capture_to(const char *path);
+const char *skies_capture_directory(void);
+/* --photo-script <spec>: photo mode's scripted openings and shots (docs/photo-mode.md). */
+void skies_photo_script(const char *spec);
+/* Whether the cheats menu is open (cheat_menu.cpp). */
+int skies_cheat_menu_open(void);
 
 /* --check-converters <report> (src/devtools/convcheck.c): every disc converter over
  * every file of its format; returns 0 when the report cannot be written. */
@@ -623,6 +652,16 @@ void skies_camera_control_enable(int invert_tilt);
 int skies_camera_control(void);
 int skies_camera_control_apply(float *distance, int *angle, int input_allowed);
 int skies_camera_control_dpad(unsigned int held);
+/* Field of view (--field-of-view <percent>, camera_control.c): the 3D view widened by the
+ * percent (50 to 200; 100 is the console's). _set returns 0, having logged why, outside that. */
+int skies_field_of_view_set(int percent);
+int skies_field_of_view_get(void);
+/* Whether a --replay-pad file is still playing controller 1 (pad.c). */
+int skies_pad_replaying(void);
+/* Photo mode from the cheats menu's Tools page (photo_mode.cpp): open it, or save the next
+ * picture shown. */
+void skies_photo_open(void);
+void skies_photo_screenshot(void);
 /* --pace: fields of virtual time per field of real time (vi.c; the spell skip). */
 void skies_pace_speed(unsigned int speed);
 /* The audio output's playback speed, matching skies_pace_speed (audio_output.c). */
@@ -688,15 +727,16 @@ int skies_title_logo_enabled(void);
 /* The boot intro's logo (src/features/logo/intro_logo.cpp): the Eternal logo's cards in place
  * of the Legends glyph models, and its art on the flat logo and flash quads. */
 void skies_intro_logo_legacy(void);
-/* Starts building the intro logo's art on a thread of its own, so its first frame doesn't
- * wait for it (about half a second on a handheld). After the options, before the game. */
-void skies_intro_logo_prefetch(void);
+/* Starts decoding the intro logo's art on a thread of its own, so the logo's first frame
+ * doesn't wait for it (call once the options are read; nothing under --legacy-title-logo). */
+void skies_intro_logo_prepare(void);
 unsigned char *skies_png_rgba(const unsigned char *png, unsigned long size, unsigned *width, unsigned *height);
 /* Initialises a GXTexObj (obj) with a mip chain of RGBA rows (src/features/logo/title_logo.cpp). */
 unsigned char *skies_rgba_texture(void *obj, unsigned char *pixels, unsigned width, unsigned height);
-/* Its two halves: the chain alone (any thread), and the GXTexObj (the game thread). */
+/* The two halves of skies_rgba_texture: the mip chain (no shared state, any thread) and the
+ * GXTexObj that reads it. */
 unsigned char *skies_rgba_mips(unsigned char *pixels, unsigned width, unsigned height, unsigned *levels);
-void skies_rgba_texobj(void *obj, unsigned char *chain, unsigned width, unsigned height, unsigned levels);
+void skies_rgba_texture_init(void *obj, unsigned char *chain, unsigned width, unsigned height, unsigned levels);
 
 /* 2D draw trace (--trace-2d, src/devtools/trace_2d.cpp, docs/widescreen.md): one line
  * per distinct orthographic draw (screen rectangle, texture pack name). Off by default. */
@@ -918,7 +958,19 @@ void skies_frame_rate_tick_begin(void);
 int skies_frame_rate_tick_close(void);
 void skies_frame_rate_hidden_frame(unsigned long long ns);
 void skies_frame_rate_picture(int shown, unsigned long long ns);
+/* Whether in-between pictures are blended by the display slot they fill (SKIES_FPS=slots; on by
+ * default where Android took the rate request); and an in-between picture's lateness past its
+ * slot, with the slots skipped before it, for the governor (src/host/vi.c). */
+int skies_frame_rate_slots(void);
+void skies_frame_rate_picture_slot(unsigned long long late_ns, int skipped);
 void skies_frame_rate_tick_end(int replayed);
+/* Photo mode's tick (src/features/photo/photo_mode.cpp): kept for replays with or without the
+ * option; the tick's last view marked, with its far plane; the tick's tasks, one by one;
+ * whether views, tasks and frees are being noted. */
+void skies_frame_rate_photo_tick(int on);
+int skies_frame_rate_last_view(float *view, float *far);
+int skies_frame_rate_tick_task(int index, void **task, void **callback);
+int skies_frame_rate_marking(void);
 /* Views and tasks (docs/fps.md, step 2): the game's camera, marked where it
  * is loaded (render_camera_look_through), and the task whose draws follow, marked around each task callback
  * (task_run_scheduler_pass, task_run_deferred_queue) and each display list a task recorded and something else calls
@@ -948,6 +1000,10 @@ int skies_texture_pack_load(const char *dir);
  * changed, its full-size/ give way to them. `use` is NULL for both, or the name of one.
  * Returns 0 when the folder isn't one, or `use` is neither. */
 int skies_dreamcast_textures_load(const char *dir, const char *use);
+/* --import-dreamcast-music <dir> (src/features/launcher/dc_import.cpp): makes that folder
+ * from the Dreamcast discs the command line names, as the launcher's import does. Returns 1
+ * when done. */
+int skies_import_dreamcast_music(const char *dir, int argc, char **argv);
 /* --import-dreamcast-textures <dir> (src/features/launcher/dc_import.cpp): makes that folder
  * from the discs the command line names. Returns 1 when done. */
 int skies_import_dreamcast_textures(const char *dir, int argc, char **argv);

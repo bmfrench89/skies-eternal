@@ -35,6 +35,22 @@ most 0.2%) to keep about 60 ms queued. Nothing plays under `--background`, with 
 or under `--fast` unless `--pace` holds its clock to real time (the play sessions'
 command, which was silent until 2026-10-09).
 
+### The game thread hands out each frame
+
+The timer that keeps the AI's 5 ms runs on a thread of its own, but each buffer's end is
+an interrupt, delivered on the game thread where retail could take one (`deliver_ai`,
+`src/host/audio.c`). A stretch of the game thread without a delivery holds the sound
+frames back. One delivery then makes up to 8 of them (40 ms), one after another, and
+drops the rest: a gap after a real stall, rather than a burst. Until 2026-12-18 the
+limit was 4 (20 ms), and with `--fps` the end of a tick took longer than that on a
+handheld. The port closed the tick's stream, ended its frame hidden and made the
+in-between picture back to back, with no delivery between. On Alfonso's bridge at
+`--fps 60` on an Odin 2 Portal that stretch was 22 ms a tick. About one sound frame in
+five was dropped, 9% of them, and the sound crackled while the game kept time. The
+retrace poll now delivers between the tick's end and its picture (`frame_rate_poll`,
+`src/host/vi.c`), and the limit covers a tick that runs long (lessons-learned "Hand out
+sound work across any long stretch").
+
 ### Paced sessions
 
 Under `--fast --pace` the AI buffers are made on the virtual clock and played at real
@@ -223,6 +239,68 @@ second point, then neither away from both.
 Open: per-song levels (the gain is the game's volume alone; the recordings are as
 loud as the Dreamcast made them), and a Dreamcast transition's length (its phrase is
 shorter than the GameCube segment).
+
+### The opening's song
+
+Since 1.4.2 the launcher's import renders the scene's Dreamcast song at the GameCube's
+tempo (`dcaudio --tempo m0372_0=734`, below), and that is how the scene plays with the
+Dreamcast soundtrack. `--gamecube-intro-music` (the launcher's "GameCube music for the
+opening", off from the start) keeps the GameCube's own song there instead, for a player
+who prefers it or has a soundtrack imported before 1.4.2: it keeps one song on MusyX:
+m0372, the new game's opening scene (Fina's flight,
+Alfonso's bridge and the chase, frames 2564 to 5746 of `opening-second-battle.txt`, about
+106 s). Its only field script is me201's (`tools/audio/song_maps.py`). The Dreamcast music
+plays again from the next song, m0305 aboard Alfonso's ship (frame 6496). Players
+reported the scene and the Dreamcast music drifting apart (itsendymion/skies-eternal
+issue 1), and so did another port.
+
+The drift is the recording's, not the player's. Measured on 2026-12-17 with two `--fast
+--retail-disc-polls` runs of `opening-second-battle.txt` (one with `--dreamcast-music`),
+whose `.ticks.txt` files are identical, so the scene runs the same in both: windowed
+cross-correlation of chroma and onset strength (10 s windows, 3 s search) between the
+GameCube dump and the `.dreamcast.wav` puts the Dreamcast's music ahead of the GameCube's
+by 0.3 s 15 s into the scene, 0.6 s at 30 s, 1.0 s at 65 s, 1.2 s at 75 s and 1.65 s at
+100 s; the sound-test dumps of the song alone give the same figures. m0372's Dreamcast
+loop is 95.42 s, the GameCube's 97.35 s (envelope self-correlation of a sound-test dump):
+the Dreamcast arrangement runs 2.0% faster in its loop, 1.6% on average across the scene.
+Both clocks advance from the same AI buffers (`skies_dc_music_advance`), so nothing in the
+port moves one against the other, under `--fast` or in real time.
+
+Other songs are close: the Dreamcast's m0231 and m0305 loops are 0.53% shorter than the
+GameCube's (126.86 s against 127.52 s, 80.00 s against 80.42 s). The title's
+demonstration (left on the title screen; frames 7134 to 13708 of an idle boot) plays
+m0312, m0248 and m0305 under its captions; there the Dreamcast's music is ahead by 0.33 s
+from m0312's start (its recording starts sooner) and by 0.45 s, 0.24 s and 0.38 s at the
+end of each. Those songs play elsewhere in the game too, so the option leaves them alone.
+
+The tempo itself can be changed instead (2026-12-17). Each Dreamcast song opens with its
+beat in milliseconds, m0372's 722 ms (83.1 a minute), and the GameCube's MusyX header
+says 82 a minute with no tempo changes; m0231 (428 ms, 140) and m0312 (1000 ms, 60)
+agree to 0.2% or better, so m0372 alone was slowed for the GameCube. `dcaudio --tempo
+m0372_0=734` renders it at 734 ms (tools/dcaudio/README.md, "Tempo"), with the
+Dreamcast's instruments and pitch: through the opening it stays within 0.07 s of the
+GameCube music (0.03 s ahead to 0.07 s behind, sound test and scene alike), where the
+recording as written ends 1.7 s ahead. 732 ms, the GameCube's own tempo, still ends
+0.27 s ahead, because the Dreamcast arrangement differs a little in places: 0.1 s longer
+at the loop's start (34 s), shorter elsewhere (its loop is 132.2 beats to the GameCube's
+133).
+
+The launcher's import passes that option since 1.4.2 (`kOpeningTempo`,
+`src/features/launcher/dc_import.h`), and every other song stays as written. Checked on
+the Mac (2026-12-17): a `--fast --retail-disc-polls` run of `opening-second-battle.txt`
+with the re-rendered folder and the toggle off plays m0372_0 from the recording (frames
+2564 to 5746, tick file identical to a GameCube-music run's), and the same windowed
+cross-correlation puts it 0.05 s ahead at 30 s into the scene and 0.01 s behind at 100 s,
+within 0.07 s throughout (the windows round 75 to 90 s correlate too weakly to read,
+r under 0.2, as before). `--import-dreamcast-music` (the launcher's import without a
+window) wrote a folder whose m0372_0 has `"tempo_ms": 734` and is byte-identical to
+`dcaudio --only M0372 --tempo m0372_0=734`.
+
+A folder imported before 1.4.2 has m0372_0 without `"tempo_ms"` and still drifts:
+`skies_dc_music_configure` logs a warning naming the fixes (import again, re-render that
+song with `dcaudio --only M0372 --tempo m0372_0=734`, or `--gamecube-intro-music`), and
+the launcher shows a line under the soundtrack's row. Neither turns the toggle on by
+itself.
 
 ## Sound effects
 
@@ -469,7 +547,9 @@ Environment variables, for runs that need them:
   and the largest decoded sample, envelope and mix volume; each new combination of a
   voice's sample-rate converter, filter table, format and mixer control; and the
   largest delay salCtrlDsp passed salBuildCommandList.
-- `SKIES_AUDIO_TRACE`: the frames where the output turns audible or silent.
+- `SKIES_AUDIO_TRACE`: the frames where the output turns audible or silent, where it ran
+  dry or dropped a frame for a full queue, and where the AI's catch-up limit dropped sound
+  frames (`deliver_ai`); at exit, how often it ran dry and dropped a frame.
 - `SKIES_SOUND_TRACE`: the main mode and the background music's handle as they change.
 - `SKIES_PACE_TRACE`: under `--fast --pace`, each time the virtual clock is more than
   100 ms ahead of real time (the game spun it on while it waited) or 50 ms behind (the

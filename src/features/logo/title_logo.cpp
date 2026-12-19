@@ -79,12 +79,11 @@ extern "C" unsigned char* skies_png_rgba(const unsigned char* png, unsigned long
 
 /* Builds a mip chain of 8-bit RGBA rows (each level half the last, rounded down, by a
  * 2x2 box filter) down to about 128 pixels. Takes the level-0 pixels (freed here);
- * returns the chain (malloc'd) and its level count, or null. Touches no GX state, so it
- * can run on any thread (the intro logo builds its art ahead, intro_logo.cpp). The logo
- * art is drawn from 4K down to a few hundred pixels wide, so it needs the smaller levels
- * not to alias. */
-extern "C" unsigned char* skies_rgba_mips(unsigned char* pixels, unsigned width, unsigned height,
-                                          unsigned* out_levels) {
+ * returns the chain (malloc'd) and its level count, or null. Touches nothing shared, so
+ * the intro logo builds its chains on a thread of its own (skies_intro_logo_prepare). The
+ * logo art is drawn from 4K down to a few hundred pixels wide, so it needs the smaller
+ * levels not to alias. */
+extern "C" unsigned char* skies_rgba_mips(unsigned char* pixels, unsigned width, unsigned height, unsigned* levels_out) {
   unsigned levels = 1;
   size_t bytes = static_cast<size_t>(width) * height * 4;
   for (unsigned w = width, h = height; (w > 128 || h > 128) && levels < 11; ++levels) {
@@ -121,14 +120,14 @@ extern "C" unsigned char* skies_rgba_mips(unsigned char* pixels, unsigned width,
     w = nw;
     h = nh;
   }
-  *out_levels = levels;
+  *levels_out = levels;
   return chain;
 }
 
-/* Initialises obj with a chain from skies_rgba_mips: GX_TF_RGBA8_PC, clamped, trilinear.
- * On the game thread (aurora numbers texture objects as they are initialised). */
-extern "C" void skies_rgba_texobj(void* object, unsigned char* chain, unsigned width, unsigned height,
-                                  unsigned levels) {
+/* Initialises obj with a chain from skies_rgba_mips: GX_TF_RGBA8_PC, clamped,
+ * trilinear. The chain is read whenever obj is drawn, so the caller keeps it. */
+extern "C" void skies_rgba_texture_init(void* object, unsigned char* chain, unsigned width, unsigned height,
+                                        unsigned levels) {
   auto* obj = static_cast<GXTexObj*>(object);
   GXInitTexObj(obj, chain, static_cast<u16>(width), static_cast<u16>(height), GX_TF_RGBA8_PC, GX_CLAMP, GX_CLAMP,
                levels > 1 ? GX_TRUE : GX_FALSE);
@@ -136,13 +135,14 @@ extern "C" void skies_rgba_texobj(void* object, unsigned char* chain, unsigned w
                   GX_FALSE, GX_FALSE, GX_ANISO_1);
 }
 
-/* skies_rgba_mips, then skies_rgba_texobj: a texture of the pixels (freed here) in obj.
- * Returns the chain (malloc'd, the caller keeps it while obj is used), or null. */
+/* Builds a mip chain of 8-bit RGBA rows (skies_rgba_mips) and initialises obj with it
+ * (skies_rgba_texture_init). Takes the level-0 pixels (freed here); returns the chain (the
+ * caller keeps it while obj is used), or null. */
 extern "C" unsigned char* skies_rgba_texture(void* object, unsigned char* pixels, unsigned width, unsigned height) {
   unsigned levels = 0;
   unsigned char* chain = skies_rgba_mips(pixels, width, height, &levels);
   if (chain != nullptr) {
-    skies_rgba_texobj(object, chain, width, height, levels);
+    skies_rgba_texture_init(object, chain, width, height, levels);
   }
   return chain;
 }

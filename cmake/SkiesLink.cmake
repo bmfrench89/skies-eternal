@@ -16,6 +16,8 @@ add_library(skies_runtime OBJECT
   src/sdk/gx_draw.c
   src/sdk/gx_objects.c
   src/sdk/gx_sync.cpp
+  src/sdk/msl_math.c
+  src/sdk/mtx_trig.c
   src/devtools/autopilot.c
   src/devtools/navigate.c
   src/sdk/pad.c
@@ -59,6 +61,7 @@ add_library(skies_runtime OBJECT
   src/features/graphics/frame_rate.c
   src/features/graphics/widescreen.c
   src/features/cheats/cheat_menu.cpp
+  src/features/photo/photo_mode.cpp
   src/features/graphics/shader_notice.cpp
   src/features/cheats/cheats.c
   src/devtools/coverage.c

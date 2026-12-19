@@ -444,3 +444,20 @@ extern "C" int skies_gx_copy_short(void *dest, GXBool clear) {
     }
     return 1;
 }
+
+/*
+ * skies_gx_break_pass: end aurora's EFB render pass here, with no copy.
+ *
+ * Game: none (a port addition); screen_filter_adreno_break calls it between the screen filter's
+ *   OR and tint quads, a workaround for the Odin 3's Vulkan driver.
+ * In: none.
+ * Out: none.
+ * Side effects: closes the open primitive (skies_gx_end), then GXBreakPass: the draws so far
+ *   go in one render pass and the next ones in a new pass that loads it.
+ * Confirmed: Odin 3 runs from a Glacia save, and the Mac's pictures with and without it
+ *   (2026-12-18).
+ */
+extern "C" void skies_gx_break_pass(void) {
+    skies_gx_end(); /* src/sdk/gx_draw.c */
+    GXBreakPass();
+}

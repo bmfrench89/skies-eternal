@@ -10,6 +10,7 @@ import android.content.ActivityNotFoundException;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,12 +22,21 @@ import android.provider.Settings;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.inputmethod.InputMethodManager;
 
 import dev.encounter.aurora.AuroraSurface;
 
 import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.libsdl.app.SDL;
 import org.libsdl.app.SDLActivity;
@@ -37,7 +47,7 @@ import org.libsdl.app.SDLSurface;
  *
  * <p>A debuggable build also takes a command line from the intent that starts it, for
  * scripted runs (tools/android/bench.py): {@code --esa args <a>,<b>,...} is the port's
- * argv after the program name (with --disc the launcher is skipped, as on a desktop), and
+ * argv after the program name (a comma inside one argument written {@code \\,}; with --disc the launcher is skipped, as on a desktop), and
  * {@code --esa env KEY=VALUE,...} sets environment variables (SKIES_FPS and the like)
  * before the game starts. A release build ignores both, so no other app can start the
  * game with options.
@@ -87,12 +97,6 @@ public class SkiesActivity extends SDLActivity {
         CompanionPresentation.setResumed(false);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        CompanionPresentation.setResumed(true);
-    }
-
     /**
      * The second screen's companion (fork feature, src/features/companion/companion.c): called
      * from the game thread once the game runs with {@code --companion}. Shows it on a
@@ -121,6 +125,11 @@ public class SkiesActivity extends SDLActivity {
         String[] args = debuggable() && intent != null ? unescapeCommas(intent.getStringArrayExtra("args")) : null;
         if (args == null) {
             return new String[0];
+        }
+        // am splits --esa at each comma not after a backslash and keeps the backslash
+        // (Android 15 on the Odin 3): "\\," is a comma inside one argument, as in --press.
+        for (int i = 0; i < args.length; i++) {
+            args[i] = args[i].replace("\\,", ",");
         }
         Log.i(TAG, "command line from the intent: " + String.join(" ", args));
         return args;
@@ -369,6 +378,157 @@ public class SkiesActivity extends SDLActivity {
             }
         }
         return null;
+    }
+
+    /*
+     * Full screen on a handheld (docs/android.md, "Full screen"). SDL hides the status and
+     * navigation bars once, when the game makes its window full screen, and again only after
+     * the system reports that they came back. On an AYN Thor Pro started from the Cocoon
+     * frontend (itsendymion/skies-eternal issue 1) both bars stayed drawn over the game's
+     * full-size window, so the game asks again whenever its window gains focus or the activity
+     * resumes, and one and five seconds after that checks whether the bars obeyed. Bars that
+     * show against the request are hidden once more and noted in system-bars.txt in the port's
+     * folder, each distinct note once a run.
+     *
+     * On the Thor a swipe toggles the status bar but the navigation bar stays. Android 13
+     * (InsetsPolicy.getNavControlTarget) forces the navigation bar alone on, ignoring the app,
+     * while the display's keyboard window is visible (and the bar isn't set to hide for it), while
+     * the hidden "force show navigation bar" setting (nav_bar_force_visible) is on, or while a
+     * remote insets controller holds the bars. So the note records what bears on those: which
+     * bars show and their sizes, the keyboard's inset and whether an input method is active or
+     * taking text, the default input method, nav_bar_force_visible and navigation_mode, the
+     * window flags, multi-window mode, the display and what started the game.
+     */
+    private static final String BARS_FILE = "system-bars.txt";
+    private boolean mBarsFileStarted;
+    private final Set<String> mBarsNoted = new HashSet<>();
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        hideSystemBars();
+        CompanionPresentation.setResumed(true); /* fork: the second screen draws again */
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) {
+            return;
+        }
+        hideSystemBars();
+        View decor = getWindow() != null ? getWindow().getDecorView() : null;
+        if (decor != null) {
+            decor.removeCallbacks(checkBarsSoon);
+            decor.removeCallbacks(checkBarsLate);
+            decor.postDelayed(checkBarsSoon, 1000);
+            decor.postDelayed(checkBarsLate, 5000);
+        }
+    }
+
+    /** Hides the status and navigation bars while the game is full screen (a swipe shows them briefly). */
+    private void hideSystemBars() {
+        Window window = getWindow();
+        if (!mFullscreenModeActive || window == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            // SDL's own flags for full screen (SDLActivity's COMMAND_CHANGE_WINDOW_STYLE).
+            window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+
+    /** One and five seconds after the window gained focus (a bar may come back late). */
+    private final Runnable checkBarsSoon = new Runnable() {
+        @Override
+        public void run() {
+            checkSystemBars();
+        }
+    };
+    private final Runnable checkBarsLate = new Runnable() {
+        @Override
+        public void run() {
+            checkSystemBars();
+        }
+    };
+
+    /** Notes and hides bars that show against the request, each distinct note once a run. */
+    private void checkSystemBars() {
+        Window window = getWindow();
+        if (!mFullscreenModeActive || window == null || !hasWindowFocus()
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+        WindowInsets insets = window.getDecorView().getRootWindowInsets();
+        if (insets == null) {
+            return;
+        }
+        boolean status = insets.isVisible(WindowInsets.Type.statusBars());
+        boolean navigation = insets.isVisible(WindowInsets.Type.navigationBars());
+        if (!status && !navigation) {
+            return;
+        }
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        Intent intent = getIntent();
+        String note = "bars showing in full screen:" + (status ? " status" : "") + (navigation ? " navigation" : "")
+                + "; navigation bar " + insetText(insets.getInsets(WindowInsets.Type.navigationBars()))
+                + ", status bar " + insetText(insets.getInsets(WindowInsets.Type.statusBars()))
+                + "; keyboard " + (insets.isVisible(WindowInsets.Type.ime()) ? "up" : "down")
+                + " (inset " + insets.getInsets(WindowInsets.Type.ime()).bottom + ")"
+                + ", input method " + secureSetting(Settings.Secure.DEFAULT_INPUT_METHOD)
+                + " active " + (imm != null && imm.isActive())
+                + " taking text " + (imm != null && imm.isAcceptingText())
+                + "; nav_bar_force_visible " + secureSetting("nav_bar_force_visible")
+                + ", navigation_mode " + secureSetting("navigation_mode")
+                + "; window flags 0x" + Integer.toHexString(window.getAttributes().flags)
+                + "; multi-window " + isInMultiWindowMode()
+                + "; display " + (getDisplay() != null ? getDisplay().getDisplayId() : -1)
+                + "; started by " + getReferrer()
+                + " (flags 0x" + Integer.toHexString(intent != null ? intent.getFlags() : 0) + ")";
+        Log.w(TAG, note);
+        if (mBarsNoted.add(note)) {
+            noteBars(note);
+        }
+        hideSystemBars();
+    }
+
+    /** An inset as left/top/right/bottom pixels. */
+    private static String insetText(Insets inset) {
+        return inset.left + "/" + inset.top + "/" + inset.right + "/" + inset.bottom + " px";
+    }
+
+    /** A Settings.Secure value as text: "unset" when absent, "unreadable" when the app may not read it. */
+    private String secureSetting(String name) {
+        try {
+            String value = Settings.Secure.getString(getContentResolver(), name);
+            return value != null ? value : "unset";
+        } catch (SecurityException e) {
+            return "unreadable";
+        }
+    }
+
+    /** Adds a line to system-bars.txt in the port's folder, starting it afresh each run. */
+    private void noteBars(String note) {
+        File folder = getExternalFilesDir(null);
+        if (folder == null) {
+            return;
+        }
+        try (FileWriter writer = new FileWriter(new File(folder, BARS_FILE), mBarsFileStarted)) {
+            writer.write(new java.util.Date() + " " + Build.MANUFACTURER + " " + Build.MODEL + " Android "
+                    + Build.VERSION.RELEASE + ": " + note + "\n");
+            mBarsFileStarted = true;
+        } catch (IOException e) {
+            Log.w(TAG, "could not write " + BARS_FILE + ": " + e);
+        }
     }
 
     @Override

@@ -79,6 +79,13 @@ X turns back. The first page keeps its two lines and its Up/Down wrap-round as t
 were, so a session recorded before the second page existed replays the same; nothing
 on the first page read X, Left or Right before.
 
+Y turns to the Tools page from either page, and Y (or X) turns back. It has photo mode
+(the same as L + R + Y, docs/photo-mode.md), a screenshot (the same as F12), and the field
+of view (`--field-of-view`, docs/camera-control.md), which Left and Right step by 5% from
+70% to 150%. Photo mode and the screenshot close the menu; while a `--replay-pad` file
+plays they do nothing, since an unattended replay would hold in photo mode with nobody to
+close it. Nothing in the menu read Y before, so a session recorded earlier replays the same.
+
 The menu reads controller 1 after `--replay-pad`, so a recording replays its menu use.
 A replay must start the menu the same way: `play.sh` writes the session's flags to
 `argsN.txt` beside `padN.txt`, to pass with the replay.

@@ -6,6 +6,15 @@
  * C library. Calls that need a hand-written adapter (src/sdk/) instead:
  *
  *   fn_8025CC04 vsprintf: the game passes CodeWarrior's va_list; only the varargs overrides call it, with a host va_list
+ *   fn_802622D8 cos: the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another
+ *   fn_80262840 sin: the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another
+ *   fn_80262918 tan: the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another
+ *   fn_80262990 acos: the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another
+ *   fn_802629B0 atan2: the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another
+ *   fn_802629F0 pow: the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another
+ *   fn_80238D74 PSMTXRotRad: takes its sine and cosine from the game's own fdlibm (src/sdk/mtx_trig.c), not the host's sinf and cosf
+ *   fn_80238F44 PSMTXRotAxisRad: takes its sine and cosine from the game's own fdlibm (src/sdk/mtx_trig.c), not the host's sinf and cosf
+ *   fn_802394C4 C_QUATSlerp: takes its sine and cosine from the game's own fdlibm (src/sdk/mtx_trig.c), not the host's sinf and cosf
  *   fn_8023A7A4 DVDFastOpen: takes DVDFileInfo, whose size differs from the GameCube's
  *   fn_8023A818 DVDOpen: takes DVDFileInfo, whose size differs from the GameCube's
  *   fn_8023A8E0 DVDClose: takes DVDFileInfo, whose size differs from the GameCube's
@@ -132,11 +141,6 @@ double fn_8026216C(double a0) {
     return ceil(a0);
 }
 
-/* cos */
-double fn_802622D8(double a0) {
-    return cos(a0);
-}
-
 /* floor */
 double fn_802623AC(double a0) {
     return floor(a0);
@@ -145,31 +149,6 @@ double fn_802623AC(double a0) {
 /* modf */
 double fn_80262744(double a0, double * a1) {
     return modf(a0, a1);
-}
-
-/* sin */
-double fn_80262840(double a0) {
-    return sin(a0);
-}
-
-/* tan */
-double fn_80262918(double a0) {
-    return tan(a0);
-}
-
-/* acos */
-double fn_80262990(double a0) {
-    return acos(a0);
-}
-
-/* atan2 */
-double fn_802629B0(double a0, double a1) {
-    return atan2(a0, a1);
-}
-
-/* pow */
-double fn_802629F0(double a0, double a1) {
-    return pow(a0, a1);
 }
 
 /* DCStoreRange */
@@ -215,16 +194,6 @@ void fn_80238C2C(const f32 (*a0)[4], f32 (*a1)[4]) {
 /* PSMTXInverse */
 u32 fn_80238C7C(const f32 (*a0)[4], f32 (*a1)[4]) {
     return C_MTXInverse(a0, a1);
-}
-
-/* PSMTXRotRad */
-void fn_80238D74(f32 (*a0)[4], int a1, f32 a2) {
-    C_MTXRotRad(a0, (char)a1, a2);
-}
-
-/* PSMTXRotAxisRad */
-void fn_80238F44(f32 (*a0)[4], const Vec * a1, f32 a2) {
-    C_MTXRotAxisRad(a0, a1, a2);
 }
 
 /* PSMTXTrans */
@@ -300,11 +269,6 @@ f32 fn_80239468(const Vec * a0, const Vec * a1) {
 /* PSVECCrossProduct */
 void fn_80239488(const Vec * a0, const Vec * a1, Vec * a2) {
     C_VECCrossProduct(a0, a1, a2);
-}
-
-/* C_QUATSlerp */
-void fn_802394C4(const Quaternion * a0, const Quaternion * a1, Quaternion * a2, f32 a3) {
-    C_QUATSlerp(a0, a1, a2, a3);
 }
 
 /* DVDConvertPathToEntrynum */

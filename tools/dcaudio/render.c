@@ -26,7 +26,8 @@
  * - up to 32 commands of 16 bytes go at 0x12200, then byte 0x12400 is set to 1;
  * - command 0x01 starts a sequence: byte 2 port, 3 SMSB bank, 4 song, 5 priority;
  * - port 0's status block is at 0x12600: word 0 is 1 while its sequence plays and 0
- *   once it has ended, word 7 a read position in the sequence data, word 8 a beat count;
+ *   once it has ended, word 6 counts the passes of a looping sequence (it goes up as the
+ *   sequence jumps back), word 7 a read position in the sequence data, word 8 a beat count;
  * - the voice table at 0x10000 has a 0x40-byte entry per AICA channel, in channel order:
  *   word 0's low byte is non-zero while the voice is in use, word 1's second byte is the
  *   MIDI channel (track) that started it. The channel's total level (TL) is the high
@@ -151,7 +152,7 @@ int dc_render(DcBlob driver, const DcBlob *banks, int bank_count, uint32_t bank,
     Machine m = {0};
     void *state;
     long waited = 0, sounded = 0, moved = 0, limit = (long)DC_RATE * max_seconds;
-    uint32_t last_playing = 0xFFFFFFFFu, last_position = 0xFFFFFFFFu;
+    uint32_t last_playing = 0xFFFFFFFFu, last_position = 0xFFFFFFFFu, last_pass = 0;
     size_t pcm_capacity = 0, event_capacity = 0;
     int ok = 0;
     memset(out, 0, sizeof *out);
@@ -205,6 +206,12 @@ int dc_render(DcBlob driver, const DcBlob *banks, int bank_count, uint32_t bank,
                 sounded = at + i / 2 + 1;
         playing = dcsound_getword(m.dc, 0x12600);
         position = dcsound_getword(m.dc, 0x1261C);
+        {
+            uint32_t pass = dcsound_getword(m.dc, 0x12618);
+            if (pass > last_pass && out->loop_mark_count < 2)
+                out->loop_marks[out->loop_mark_count++] = at + STEP;
+            last_pass = pass;
+        }
         if (playing != last_playing || position != last_position) {
             if (!grow((void **)&out->events, &event_capacity, out->event_count + 1, sizeof(DcEvent))) {
                 say(err, err_size, "out of memory");

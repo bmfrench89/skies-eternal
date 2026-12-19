@@ -433,6 +433,7 @@ extern float colorsky_open_sky_offsets[][2];
 extern EffectCommandStreamRunSource effect_template_object;
 extern EffectTransitionDrawContext effect_transition_draw_context;
 extern unsigned char effect_transition_camera[];
+extern float skies_widescreen_factor(void); /* src/features/graphics/widescreen.c */
 extern u8 field_script_state[];
 extern u8 event_flag_bits[];
 extern u8 live_camera[];
@@ -1279,7 +1280,7 @@ void effect_springs_randomise(EffectSpringsRandomiseRecord *records, s32 count, 
  * assumptions to preserve now"; Decision 0008.
  *
  * Sets up the camera (camera_reset_view_from_eye(effect_transition_camera)), pushes an identity matrix,
- * translates by (x, y, z - viewport[6]) of `self` (+0x8C..+0x94) and rotates by its
+ * (port, --widescreen: scales x by the width factor, so the pieces cover the wide frame), translates by (x, y, z - viewport[6]) of `self` (+0x8C..+0x94) and rotates by its
  * s16sat angles (+0x98..+0xA0) in the order effect_model_rotate_yxz selects (render_matrix_rotate_yxz, else
  * render_matrix_rotate_zyx); binds the texture list default_texture_list; when the root's shape has flag
  * 0x800 at +0x10, sets the material colour {self alpha (+0xA8), 1, 1, 1}. Then for
@@ -1322,6 +1323,11 @@ void effect_model_draw_pieces(void *self)
     light_bank1_to_view_space();
     light_bank2_to_view_space();
     ((void (*)(void *))render_matrix_set_identity)(0);
+    /* Port: --widescreen (docs/widescreen.md, "The battle transition"). The pieces start as
+     * the 4:3 screen (the template is 640 x 480 at the projection's distance) and carry the
+     * capture of the whole wide frame, so they are stretched across it in view space:
+     * x times the width factor, which is 1 with the option off. */
+    render_matrix_scale(0, skies_widescreen_factor(), 1.0f, 1.0f);
     render_matrix_translate(0, object->x_8C, object->y_90, object->z_94 - projection_state.distance);
     if (effect_model_rotate_yxz != 0) {
         render_matrix_rotate_yxz(0, s16sat(object->rotation_98[0]), s16sat(object->rotation_98[1]),

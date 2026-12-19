@@ -29,6 +29,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | Gauges and panels reach: 21:9, 16:9, the whole screen (with Widescreen) | `--hud-aspect <w:h>` (`--hud-aspect full` for the whole screen) |
 | | Smooth motion: 30, 60, 90, 120, 144 | `--fps <n>` |
 | | Run ahead of the tick | `--fps-lead <n>` in place of `--fps` |
+| | Fewer draws: on by default on Android, where turning it off tags it "recommended on Android" and Smooth motion above 30 "turn on Fewer draws, below" (`advice`, launcher_model.cpp; [fps.md](fps.md)) | `--merge-draws`; on Android, where the game merges without it, off is `--no-merge-draws` |
 | | Bloom: Off, Subtle, Glowing, Dreamy | `--bloom[=subtle\|dreamy]` |
 | | Cel shading: Off, Storybook, Ink only, Bands only | `--cel-shade[=lines\|bands]` |
 | | PlayStation look: Off, Wobbly, Steady | `--psx[=steady]` (`=geometry` or `=screen` for one half, for comparing) |
@@ -56,7 +57,10 @@ flags; with every option at its first value, the game plays as the console did.
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
 | | Skip spells with Start | `--skip-spells` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
+| | Field of view: As the game has it, 110%, 120%, 130% | `--field-of-view <percent>` |
+| | Photo mode: On, Off (on by default) | `--no-photo-mode` |
 | Sound (green) | Dreamcast soundtrack (and its import, below) | `--dreamcast-music <dir>` |
+| | GameCube music for the opening (with the Dreamcast soundtrack; off from the start) | `--gamecube-intro-music` |
 | | Voices: English, Japanese (needs the Japanese disc) | `--voices ja` |
 | | Mute | `--mute` |
 | Prototypes (purple) | Live battles | `--live-battles` |
@@ -144,7 +148,17 @@ button. Set Sail waits while it runs. It writes to `dcmusic.importing` in the po
 folder; when it succeeds that folder replaces `dcmusic` and the row points at it, switched
 on. A failure shows dcaudio's own message, and a cancelled or failed import leaves the
 old `dcmusic` as it was. dcaudio is GPLv3 (it links Highly Theoretical), so the game only
-starts it and reads what it writes.
+starts it and reads what it writes. `skies-eternal --import-dreamcast-music <dir>
+--dreamcast-disc <disc 1> --dreamcast-disc <disc 2>` runs the same import without a
+window, then exits.
+
+Since 1.4.2 the import renders the opening's song, m0372_0, at the GameCube's tempo
+(`--tempo m0372_0=734`, `music_import_args`; [audio.md](audio.md), "The opening's
+song"), so the scene and the Dreamcast music keep together and **GameCube music for the
+opening** starts off: it is for a player who prefers the GameCube's song there, or has a
+soundtrack imported before. For such a folder (its manifest gives m0372_0 no
+`"tempo_ms"`) a dim line under the soundtrack's row says the opening's song runs ahead
+and to import again, unless that toggle is on; the game logs a warning for it too.
 
 The Dreamcast textures row under Graphics has the same panel, for `dctextures`
 ([restorations.md](restorations.md)). It also reads the GameCube disc chosen in Disc &
@@ -196,7 +210,8 @@ Each shot is a name and its keys: `deck` (0 to 6, What's new last), `time` (seco
 and clouds), `base` (command-line flags, `+` for spaces), `settings` (a launcher.ini, or
 `none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail), `import` (the
 Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`),
-`texture-import` (the Dreamcast textures', the same way) and `version` (this build's, `v1.2.0` unless given).
+`texture-import` (the Dreamcast textures', the same way), `old-import` (1: the
+soundtrack's folder is from before 1.4.2, with its hint) and `version` (this build's, `v1.2.0` unless given).
 
 ## Not yet
 

@@ -108,6 +108,21 @@ the game's page, Manage, Open Folder).
   ("none", "assisted" or "generated"), and the form may ask.
 - Both list GitHub releases only once published: a draft release is invisible to them.
 
+## After each release
+
+Starting with 1.4.2 (Endymion, 2026-12-17). Once the release is published:
+
+- **RecompLauncher** reads neither the new release nor the README by itself. In the
+  developer hub (https://recomplauncher.com/dev?view=game&game=skies-eternal, signed in with
+  GitHub in the Claude app's built-in browser on the Mac, whose sign-in stays for every
+  session), press **Refresh From README**, then **Check for a New Release**. It then holds
+  the release until its VirusTotal scan finishes (it first said 25 minutes for 1.4.2, then
+  "usually within a few hours"; pasting a VirusTotal report link in the hub skips it), so check
+  afterwards that https://recomplauncher.com/game/skies-eternal shows the new version and
+  the README's current text under From the Developer.
+- **Quiver Launcher** holds a new release for 48 hours before offering it; check its
+  listing after that.
+
 ## Not done yet
 
 - **Known good dumps** (`dumps`): RecompLauncher's verified badge also reads a disc's size

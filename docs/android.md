@@ -13,12 +13,17 @@ On the Mac (CI builds the same APK in the Build workflow's android-arm64-debug j
 ```sh
 source ~/projects/android-tools/env.sh     # SDK, NDK 30, JDK 17, Gradle 8.12, rustup
 cmake --preset android-arm64-release && cmake --build --preset android-arm64-release
-tools/android/pipeline_seed.py write       # the starter shader cache, below
+tools/android/pipeline_seed.py install     # the starter shader cache, below
 gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$PWD/build/android-arm64-release
 adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The release preset is the one to play: the debug one is too slow for a handheld.
+The Android test pass ([android-perf-pass.md](android-perf-pass.md)) replays recorded
+sessions on the handhelds in real time and flags stalls, judder and the rest; it takes a
+debug APK built on the release preset, as above (only a debuggable build takes a command line
+from the intent). The Odin 3 Portal's firmware keeps only error lines from apps in the system log;
+`SKIES_LOG_AS_ERROR=1` (`--esa env`) writes the game's whole log at error priority there.
 platforms/android/README.md has the toolchain details (NDK, Rust's
 `aarch64-linux-android` target, JDK 17, Gradle).
 
@@ -175,6 +180,40 @@ jumps under the finger and follows it. On a handheld the bar is drawn 18 points 
 instead of 12. The built-in controls work too: the D-pad moves between the options
 and A presses.
 
+## Full screen
+
+The game runs full screen on Android with the status and navigation bars hidden (SDL's
+immersive mode; a swipe from an edge shows them for a few seconds). SDL hides them once, when
+the game's window goes full screen, and again only after the system says they came back.
+`SkiesActivity` also asks again whenever its window gains focus or the activity resumes, and
+one and five seconds after gaining focus checks that the bars obeyed (a bar can come back
+late). If they didn't, it hides them once more and adds a line to `system-bars.txt` in the
+app's folder (`/sdcard/Android/data/io.github.itsendymion.skieseternal/files`, reachable over
+USB or adb), each distinct line once a run. The line records which bars showed and the size
+of each (left/top/right/bottom pixels); whether a keyboard was up and its inset; the default
+input method and whether one is active or taking text; the hidden secure settings
+`nav_bar_force_visible` and `navigation_mode` (`unset` when absent, `unreadable` when the app
+may not read them); the window's flags; multi-window mode; the display; and what started the
+game. Android forces the bars on over an app's request while a split-screen or freeform window
+is visible. Android 13 (`InsetsPolicy.getNavControlTarget`) forces the navigation bar alone on
+while the display's keyboard window is visible (unless the bar is set to hide for it), while
+"force show navigation bar" (`nav_bar_force_visible`) is on, or while a remote insets
+controller holds the bars.
+
+This came from an AYN Thor Pro started from the Cocoon frontend (itsendymion/skies-eternal
+issue 1, 2026-12-17): both bars stayed drawn as opaque black bands over the game's full-size
+window when it was started from Cocoon's app list, but not from the installer's Open button.
+Later the reporter found that a swipe toggles the status bar but the navigation bar stays,
+which points at Android forcing the navigation bar (a keyboard window visible, such as the
+stock Thor keyboard's, or the force-visible setting) rather than the game failing to ask; the
+fuller log line is for telling those apart.
+The Odin 3 Portal didn't reproduce it, from Cocoon's app list, with a simulated second
+screen holding focus, or with Cocoon as home. With the re-hide in place the Odin 3 behaves as
+before (2026-12-17): full screen from the installer and from Cocoon, a bottom swipe shows the
+bars for two seconds and the Home gesture still works, the bars hide again after the file and
+folder pickers, the notification shade and a return from Recents, and system-bars.txt stays
+absent.
+
 ## The starter shader cache
 
 Aurora skips a draw whose pipeline is still compiling, and a new install has none
@@ -186,14 +225,38 @@ empty one draws the fortress's searchlights about half a second late
 
 Aurora merges `initial_pipeline_cache.db` into its cache at startup and compiles every
 config in it in the background, the earliest used first. It opens the file through SDL by
-a relative name, which on Android reads the APK's assets, so no code is needed:
-`tools/android/pipeline_seed.py write` copies the configs of the Mac's own cache
-(`~/Library/Application Support/Skies Eternal/pipeline_cache.db`, or `--from`) that match
-the aurora being built into `build/android-arm64-release/android/assets/`, and Gradle
-packages it. The configs are pipeline state, not compiled shaders, so one cache serves every
-GPU. On the Odin 3 the launcher's footer counts the 4,460 down ("The crew is caulking the
-hull") in about a minute, and a fresh install's intro then draws everything on time.
-The configs come from running the game, so the file stays under `build/`; CI's APK has none.
+a relative name, which on Android reads the APK's assets, so no code is needed. The configs
+are pipeline state, not compiled shaders, so one cache serves every GPU. On the Odin 3 the
+launcher's footer counts them down ("The crew is caulking the hull") in about a minute, and a
+fresh install's intro then draws everything on time.
+
+The seed is committed as `platforms/android/starter_pipeline_cache.db` (decision
+[0052](decisions/0052-starter-shader-cache.md)), so the release APK, which GitHub's runners
+build, ships it too: the first release without it drew the same pop-in on an AYN Thor
+(issue 1). `tools/android/pipeline_seed.py install` copies it into
+`build/<preset>/android/assets/`, where Gradle packages it; both workflows run it before
+packaging. It holds only the configs of the aurora it was made for, so when aurora changes
+`GXPipelineConfigVersion` or `ClearPipelineConfigVersion`, `pipeline_seed.py check` (in
+`tools/checks.sh`, and inside `install`) fails. To make a new one, play the intro and a few
+areas, a battle and the world map on the Mac's build of the new aurora (cel shading and bump
+mapping on for a while too, since they add configs), and the intro on an Android device with
+a default launcher.ini and with cel shading on, and pull its `files/pipeline_cache.db` (with
+`-wal` and `-shm`) through `run-as`. Then run `pipeline_seed.py refresh --from <Mac's cache>
+--from <device's>` (the Mac's is `~/Library/Application Support/Skies Eternal/pipeline_cache.db`,
+the default with no `--from`), which reads them without writing and merges them, and commit
+the result. `refresh` keeps only the current versions'
+rows, turns the frame each config was first used at into its rank, and rebuilds the file.
+`write` puts the Mac's own cache straight into a build instead, to try configs before
+committing them.
+
+Tested on the Odin 3 (2026-12-17) with an APK built the way CI builds it. With the Mac's 5,745
+configs alone, a fresh install's intro matched a warm run within two frames everywhere but the
+fortress searchlights, about 9 frames late (15 with no seed): the device had used configs the
+Mac never drew, under Android's settings (merge draws, bloom, 120 fps). Its cache after three
+intros (default settings, Endymion's with cel shading off, and on) held 133 more, and with the
+merged 5,878 the fresh install's searchlights appear on the same frame as the warm run's
+(81.40 s); the footer's countdown takes 65 to 70 s. With cel shading on the seed doesn't help
+the intro: the game compiles every pipeline again for that render layout after Set Sail.
 
 What the device compiles is kept in the app's private files (`dawn_cache.db`), so this happens
 once per install, and once more for each graphics option that changes what the scene is drawn
@@ -204,6 +267,23 @@ using it. Dawn or the GPU driver changing empties it.
 
 The launcher starts with widescreen on (the screen is 16:9 and the game fills it).
 Smooth motion stays at 30 until it has been measured on a device.
+
+Fewer draws (`--merge-draws`) is on by default (2026-12-17), in the game itself rather than
+only in the launcher, because RecompLauncher can start the game without ours:
+`--no-merge-draws` turns it off, and the launcher passes that when its toggle is off. On a
+tile-based GPU every draw is paid for in each bin, and without it smooth motion couldn't keep
+up on the Odin 2 ([fps.md](fps.md)); a player on an AYN Thor reported stutter and crackling
+sound at 60 (itsendymion/skies-eternal#1). Scripted runs (`tools/android/bench.py`) merge too
+unless given `--no-merge-draws`.
+
+With smooth motion on, the game asks Android to show it at the chosen rate
+(`ANativeWindow_setFrameRate`; the Odin 2 Portal's panel stays at 120 Hz, and Android then shows the
+game's pictures every other refresh for `--fps 60`), and
+where Android takes the request, each in-between picture is blended by the refresh it is
+shown in rather than by when it was made (2026-12-17, [fps.md](fps.md) "Displays and
+machines"). On Alfonso's bridge a tick's own work took 17 ms on the Odin 2 before its
+in-between picture could start, which made motion step unevenly at 60 though every picture was
+shown on time (the AYN Thor Pro's stutter in itsendymion/skies-eternal#1).
 
 ## App icon
 

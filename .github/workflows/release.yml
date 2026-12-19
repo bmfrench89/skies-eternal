@@ -100,6 +100,11 @@ jobs:
         run: cmake --preset android-arm64-release
       - name: Build
         run: cmake --build --preset android-arm64-release
+      # The starter shader cache (docs/android.md, decision 0052): without it a new install
+      # draws scenes with objects missing while their pipelines compile. Stops the build
+      # when the committed seed no longer matches this aurora.
+      - name: The starter shader cache
+        run: python3 tools/android/pipeline_seed.py install --build build/android-arm64-release
       - name: The release key
         id: key
         shell: bash

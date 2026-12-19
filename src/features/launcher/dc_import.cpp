@@ -178,6 +178,45 @@ static bool put_in_place(const fs::path &staging, const fs::path &out, std::stri
 
 /* ---- The music ------------------------------------------------------------------------- */
 
+std::vector<std::string> music_import_args(const std::vector<std::string> &discs, const std::string &out) {
+  std::vector<std::string> args;
+  for (const std::string &disc : discs) {
+    args.push_back("--disc");
+    args.push_back(disc);
+  }
+  args.push_back("--out");
+  args.push_back(out);
+  args.push_back("--tempo");
+  args.push_back(kOpeningTempo);
+  return args;
+}
+
+bool opening_at_dreamcast_tempo(const std::string &folder) {
+  std::error_code error;
+  const fs::path path = to_path(folder) / "manifest.json";
+  const auto size = fs::file_size(path, error);
+  if (error || size == 0 || size > (16u << 20)) {
+    return false;
+  }
+  std::string text((size_t)size, '\0');
+  SDL_IOStream *file = SDL_IOFromFile(from_path(path).c_str(), "rb");
+  if (file == nullptr) {
+    return false;
+  }
+  const bool read = SDL_ReadIO(file, text.data(), text.size()) == text.size();
+  SDL_CloseIO(file);
+  if (!read) {
+    return false;
+  }
+  /* "m0372_0": {...}: dcaudio writes a song's entry as one flat object. */
+  size_t at = text.find("\"m0372_0\"");
+  if (at == std::string::npos || (at = text.find('{', at)) == std::string::npos) {
+    return false;
+  }
+  const size_t end = text.find('}', at);
+  return end != std::string::npos && text.substr(at, end - at).find("\"tempo_ms\"") == std::string::npos;
+}
+
 struct DreamcastImport::Run {
   mutable std::mutex lock;
   DiscImport state;
@@ -315,13 +354,7 @@ void DreamcastImport::start(const std::vector<std::string> &discs, const std::st
   std::error_code error;
   fs::remove_all(staging, error);
   fs::create_directories(staging, error);
-  std::vector<std::string> args;
-  for (const std::string &disc : discs) {
-    args.push_back("--disc");
-    args.push_back(disc);
-  }
-  args.push_back("--out");
-  args.push_back(from_path(staging));
+  const std::vector<std::string> args = music_import_args(discs, from_path(staging));
   run_->folder = folder;
   run_->state.phase = DiscImport::Phase::Running;
   run_->started = (double)SDL_GetTicksNS() / 1e9;
@@ -548,5 +581,35 @@ extern "C" int skies_import_dreamcast_textures(const char *folder, int argc, cha
   }
   skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size", folder,
             result.originals, result.full_size);
+  return 1;
+}
+
+/*
+ * skies_import_dreamcast_music (port; --import-dreamcast-music, main.c).
+ * In: the folder to make, and the command line, whose each --dreamcast-disc is a Dreamcast
+ *   disc.
+ * Out: 1 when the music was made.
+ * Side effects: runs dcaudio as the launcher's import does (music_import_args) and writes
+ *   the folder, over what it held.
+ */
+extern "C" int skies_import_dreamcast_music(const char *folder, int argc, char **argv) {
+  using namespace skies::launcher;
+  std::vector<std::string> discs;
+  for (int i = 1; i + 1 < argc; i++) {
+    if (std::strcmp(argv[i], "--dreamcast-disc") == 0) {
+      discs.push_back(argv[i + 1]);
+    }
+  }
+  DreamcastImport import;
+  import.start(discs, folder);
+  DiscImport state;
+  while ((state = import.state()).phase == DiscImport::Phase::Running) {
+    SDL_Delay(100);
+  }
+  if (state.phase != DiscImport::Phase::Done) {
+    skies_log(SKIES_LOG_ERROR, MODULE, "the Dreamcast music import failed: %s", state.message.c_str());
+    return 0;
+  }
+  skies_log(SKIES_LOG_INFO, MODULE, "%s", state.message.c_str());
   return 1;
 }

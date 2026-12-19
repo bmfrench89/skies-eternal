@@ -35,7 +35,16 @@
     "GXSetViewportJitter": "as GXSetViewport's adapter (src/features/graphics/real_clouds.cpp)",
     "GXSetCopyClear": "with --real-clouds, remembers the clear depth, where the sky is drawn (src/features/graphics/real_clouds.cpp)",
     "GXSetZMode": "with --real-clouds, holds depth writes off for blended 3D draws where an area's tunables ask (the Dark Rift's fog sprites), so the clouds show behind them (src/features/graphics/real_clouds.cpp)",
-    "GXSetFog": "with --real-clouds, tallies the frame's fog colours, so scenery in the fog fades into the clouds behind it instead of the game's fog colour (src/features/graphics/real_clouds.cpp)"
+    "GXSetFog": "with --real-clouds, tallies the frame's fog colours, so scenery in the fog fades into the clouds behind it instead of the game's fog colour (src/features/graphics/real_clouds.cpp)",
+    "cos": "the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another",
+    "sin": "the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another",
+    "tan": "the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another",
+    "acos": "the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another",
+    "atan2": "the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another",
+    "pow": "the game's own fdlibm (src/sdk/msl_math.c): the host's library differs in the last bits, and from one host to another",
+    "PSMTXRotRad": "takes its sine and cosine from the game's own fdlibm (src/sdk/mtx_trig.c), not the host's sinf and cosf",
+    "PSMTXRotAxisRad": "takes its sine and cosine from the game's own fdlibm (src/sdk/mtx_trig.c), not the host's sinf and cosf",
+    "C_QUATSlerp": "takes its sine and cosine from the game's own fdlibm (src/sdk/mtx_trig.c), not the host's sinf and cosf"
   },
   "excluded": {}
 }

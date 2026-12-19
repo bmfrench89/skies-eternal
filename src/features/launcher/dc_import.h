@@ -30,6 +30,20 @@ std::vector<std::string> find_dreamcast_discs(const std::vector<std::pair<std::s
  * the "Disc 2" beside it. */
 std::vector<std::string> with_other_disc(const std::vector<std::string> &picked);
 
+/* The new game's opening scene is cut to the GameCube's m0372, which the Dreamcast plays
+ * 1.6% faster, so the import renders the opening's song at this beat instead of its own
+ * 722 ms: 734 ms stays within 0.07 s of the GameCube's through the scene (docs/audio.md,
+ * "The opening's song"). dcaudio itself renders what the discs hold unless told. */
+inline constexpr const char *kOpeningTempo = "m0372_0=734";
+
+/* dcaudio's command line for importing the music from `discs` into `out`. */
+std::vector<std::string> music_import_args(const std::vector<std::string> &discs, const std::string &out);
+
+/* Whether the soundtrack in `folder` has the opening's song at the Dreamcast's own tempo:
+ * an import from before 1.4.2, whose manifest gives m0372_0 no "tempo_ms". False when the
+ * folder has no manifest or no m0372_0. */
+bool opening_at_dreamcast_tempo(const std::string &folder);
+
 class DreamcastImport {
 public:
   DreamcastImport();

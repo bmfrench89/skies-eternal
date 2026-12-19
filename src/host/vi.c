@@ -179,36 +179,47 @@ static void latency_shown(float offset) {
     }
 }
 
+/* Handles the window events aurora has gathered: quitting, minimizing, F11, and photo mode's
+ * keys (src/features/photo/photo_mode.cpp). Returns 1 unless the window is minimized. Photo
+ * mode's hold calls it each display frame. */
+int skies_vi_poll_events(void) {
+    const AuroraEvent *event = aurora_update();
+    for (; event != NULL && event->type != AURORA_NONE; ++event) {
+        switch (event->type) {
+        case AURORA_EXIT:
+            skies_exit(0);
+        case AURORA_PAUSED:
+            paused = TRUE;
+            break;
+        case AURORA_UNPAUSED:
+            paused = FALSE;
+            break;
+        case AURORA_SDL_EVENT:
+            /* F11 swaps between a window and borderless full screen. */
+            if (event->sdl.type == SDL_EVENT_KEY_DOWN && !event->sdl.key.repeat &&
+                event->sdl.key.scancode == SDL_SCANCODE_F11) {
+                SDL_Window *window = aurora_get_window();
+                SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
+            }
+            skies_photo_event(&event->sdl);
+            break;
+        default:
+            break;
+        }
+    }
+    return !paused;
+}
+
 /* Handles window events. Returns once the window can take a frame. */
 static void pump_events(void) {
     for (;;) {
-        const AuroraEvent *event = aurora_update();
-        for (; event != NULL && event->type != AURORA_NONE; ++event) {
-            switch (event->type) {
-            case AURORA_EXIT:
-                skies_exit(0);
-            case AURORA_PAUSED:
-                paused = TRUE;
-                break;
-            case AURORA_UNPAUSED:
-                paused = FALSE;
-                break;
-            case AURORA_SDL_EVENT:
-                /* F11 swaps between a window and borderless full screen. */
-                if (event->sdl.type == SDL_EVENT_KEY_DOWN && !event->sdl.key.repeat &&
-                    event->sdl.key.scancode == SDL_SCANCODE_F11) {
-                    SDL_Window *window = aurora_get_window();
-                    SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
-                }
-                break;
-            default:
-                break;
-            }
-        }
+        skies_vi_poll_events();
         if (!paused && aurora_begin_frame()) {
+            /* Photo mode asked for (L + R + Y or P): the tick about to run is drawn whole and kept. */
+            int photo = skies_photo_frame_opens();
             frame_open = TRUE;
             latency_tick_open(SDL_GetTicksNS());
-            if (skies_frame_rate_pictures() != 0) {
+            if (skies_frame_rate_pictures() != 0 || photo) {
                 skies_frame_rate_tick_begin();
                 tick_start_ns = SDL_GetTicksNS();
                 tick_pictures = 0;
@@ -726,7 +737,11 @@ static void end_tick_frame(void) {
     }
     skies_gx_end(); /* the frame's last primitive (src/sdk/gx_draw.c) */
     tick_hidden = FALSE;
-    if (skies_frame_rate_pictures() != 0) {
+    if (skies_photo_capturing()) {
+        /* Photo mode's tick: kept whenever it can be, for the hold (fn_8023E460). */
+        tick_hidden = skies_frame_rate_tick_close();
+        tick_frame = frames_presented + 1;
+    } else if (skies_frame_rate_pictures() != 0) {
         /* Before settle_pipelines, whose drain is not a heap free. Under --fast, only
          * while --pace holds it to real time (--pace-after-replay's replay runs at full
          * speed, a picture a tick), or when SKIES_FPS=fixed=1 makes every picture anyway
@@ -740,12 +755,16 @@ static void end_tick_frame(void) {
         settle_pipelines();
     }
     skies_capture_frame(frames_presented + 1);
+    if (!tick_hidden) {
+        skies_photo_screenshot_point(); /* F12: the frame about to be shown */
+    }
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();
     skies_shader_notice_draw();
     skies_fast_forward_draw();
     skies_spell_skip_draw();
+    skies_photo_draw();
     frame_deferred = defer;
     if (tick_hidden) {
         Uint64 start = SDL_GetTicksNS();
@@ -779,23 +798,25 @@ static void end_tick_frame(void) {
 
 /* --fps: shows a replay of the tick, its motion placed by `motion` from the tick before
  * (0) to this one (1) and on ahead of it (--fps-lead, above 1), its colours by `looks`
- * (0 to 1). A replay that fails is not shown, and the tick's other replays are dropped. */
-static void show_picture(float motion, float looks) {
+ * (0 to 1). A replay that fails is not shown, and the tick's other replays are dropped.
+ * Returns the host time the picture was made (before its present), or 0 when none was shown. */
+static Uint64 show_picture(float motion, float looks) {
     BOOL shown;
     Uint64 start = SDL_GetTicksNS();
     Uint64 made;
     if (!skies_frame_rate_frees_unchanged()) {
         tick_replays = FALSE; /* the game reused a block the tick drew from */
-        return;
+        return 0;
     }
     if (!aurora_begin_frame()) {
         tick_replays = FALSE; /* minimized or paused */
-        return;
+        return 0;
     }
     skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);
     shown = aurora_replay_draw_at(motion, looks);
     if (shown) {
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
+        skies_photo_screenshot_point(); /* F12 */
     }
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
@@ -803,18 +824,30 @@ static void show_picture(float motion, float looks) {
     skies_shader_notice_draw();
     skies_fast_forward_draw(); /* the battle toggle's notice: at speed 1 every picture shown is one of these */
     skies_spell_skip_draw();
+    skies_photo_draw();
     made = SDL_GetTicksNS();
     aurora_end_frame_present(shown);
     skies_frame_rate_picture(shown, made - start);
     if (!shown) {
         tick_replays = FALSE;
-    } else {
-        latency_shown(motion - 1.0f);
+        return 0;
     }
+    latency_shown(motion - 1.0f);
+    return made;
 }
 
 /* --fps: the nominal tick, two fields. */
 #define TICK_NS (2 * FIELD_NS)
+
+/* --fps and --fps-lead: an in-between picture for slot k (of the tick's pictures) was made
+ * at `made` (0: not shown), after `skipped` slots with none: tells the governor how late it
+ * was past its slot (skies_frame_rate_picture_slot). */
+static void note_picture_slot(int k, int pictures, Uint64 made, int skipped) {
+    Uint64 slot = tick_start_ns + (Uint64)k * TICK_NS / (Uint64)pictures;
+    if (made != 0) {
+        skies_frame_rate_picture_slot(made > slot ? made - slot : 0, skipped);
+    }
+}
 
 /* --fps: when the tick's next picture before the last is due (0 when none is). Under
  * --fps-lead, picture k (from 0) of n is due k/n of the tick after its frame opened, and
@@ -833,10 +866,21 @@ static Uint64 next_picture_ns(void) {
     return tick_start_ns + (Uint64)(tick_pictures + 1) * TICK_NS / (Uint64)pictures;
 }
 
-/* --fps-lead: shows the picture now due, if one is: lead ticks ahead of where --fps would
- * show it at this time, that is, the tick (at lead 1) carried on by the time since its frame
- * opened, at most (n - 1)/n of a tick; the colours where --fps would show them. When final
- * (the retrace), only a tick with no picture yet gets one. */
+/*
+ * show_due_lead_picture (port; --fps-lead).
+ * Game: none.
+ * In: whether this is the retrace (final). Reads the tick's start, its pictures so far,
+ *   SKIES_FPS=fixed and skies_frame_rate_slots.
+ * Out: nothing.
+ * Side effects: shows the picture now due, if one is: lead ticks ahead of where --fps would
+ *   show it, that is, the tick (at lead 1) carried on by its slot (picture k of n at k/n,
+ *   under skies_frame_rate_slots) or else by the time since its frame opened, at most
+ *   (n - 1)/n of a tick; the colours where --fps would show them. When final (the retrace),
+ *   only a tick with no picture yet gets one. Tells the governor how late each picture was
+ *   past its slot.
+ * Confirmed: Odin 2 Portal, 2026-12-17 (issue 1, build/thor-stutter/after; the --fps runs
+ *   there, which share the slots).
+ */
 static void show_due_lead_picture(BOOL final) {
     int pictures = skies_frame_rate_pictures();
     float lead = skies_frame_rate_lead();
@@ -870,20 +914,35 @@ static void show_due_lead_picture(BOOL final) {
     /* One at a time: a picture made late (the present before it waited for the retrace) is
      * still shown, rather than skipped, so a tick keeps its n pictures. */
     tick_pictures++;
-    since = (float)elapsed / (float)TICK_NS;
+    since = skies_frame_rate_slots() ? (float)(tick_pictures - 1) / (float)pictures : (float)elapsed / (float)TICK_NS;
     if (since > most) {
         since = most;
     }
-    show_picture(lead + since, since);
+    note_picture_slot(tick_pictures - 1, pictures, show_picture(lead + since, since), 0);
 }
 
-/* --fps: shows the picture now due, if one is, blended by the time since the tick began
- * (a late one shows where things are by then, and skipped ones are not made up); when
- * final, the tick itself. */
+/*
+ * show_due_picture (port; --fps).
+ * Game: none.
+ * In: whether this is the retrace (final). Reads the tick's start, its pictures so far,
+ *   SKIES_FPS=fixed and skies_frame_rate_slots.
+ * Out: nothing.
+ * Side effects: shows the picture now due, if one is (skipped ones are not made up); when
+ *   final, the tick itself. The in-between picture of slot k of n is blended at k/n under
+ *   skies_frame_rate_slots (where the display shows one picture a refresh, evenly, however
+ *   late within its refresh it was made), else by the time since the tick began (a late one
+ *   shows where things are by then). Tells the governor how late it was past its slot and
+ *   how many slots it skipped.
+ * Confirmed: Odin 2 Portal, 2026-12-17 (issue 1, an AYN Thor Pro: stutter at --fps 60 on
+ *   Alfonso's bridge; build/thor-stutter and build/thor-stutter/after). By time, the bridge's
+ *   in-between pictures were blended at 0.56 on average and up to 0.76 while Android showed
+ *   them 16.8 ms apart; by slot they are blended at 0.5.
+ */
 static void show_due_picture(BOOL final) {
     int pictures = skies_frame_rate_pictures();
     Uint64 elapsed;
     int due;
+    int skipped;
     if (skies_frame_rate_lead() >= 0.0f) {
         show_due_lead_picture(final);
         return;
@@ -912,18 +971,44 @@ static void show_due_picture(BOOL final) {
     if (due <= tick_pictures) {
         return;
     }
+    skipped = due - tick_pictures - 1;
     tick_pictures = due;
-    {
-        float blend = final || elapsed >= TICK_NS ? 1.0f : (float)elapsed / (float)TICK_NS;
-        show_picture(blend, blend);
+    if (final) {
+        if (skipped > 0) {
+            skies_frame_rate_picture_slot(0, skipped); /* the tick's in-between pictures never came */
+        }
+        show_picture(1.0f, 1.0f);
+    } else {
+        float blend = skies_frame_rate_slots() ? (float)due / (float)pictures
+                      : elapsed >= TICK_NS    ? 1.0f
+                                              : (float)elapsed / (float)TICK_NS;
+        note_picture_slot(due, pictures, show_picture(blend, blend), skipped);
     }
 }
 
-/* --fps: the retrace poll's part: once the game has copied its picture out (GXCopyDisp),
- * end the tick's frame; then show the pictures that come due while the game polls. */
+/*
+ * frame_rate_poll (port; --fps).
+ * Game: none. The retrace poll's part (VIGetRetraceCount, fn_8023F704): once the game has
+ *   copied its picture out (GXCopyDisp), ends the tick's frame; then shows the pictures that
+ *   come due while the game polls.
+ * In: frame_open, skies_frame_rate_copied, the pictures due (show_due_picture).
+ * Out: none.
+ * Side effects: end_tick_frame, then the interrupts queued meanwhile (skies_interrupt_poll),
+ *   then the in-between picture now due. Ending the frame closes the tick's stream and ends
+ *   it hidden for its replays, 13 ms on Alfonso's bridge on an Odin 2 Portal, and the
+ *   in-between picture is due straight after, so without that delivery the game thread went
+ *   22 ms a tick without one; the AI's catch-up limit (deliver_ai, audio.c) then dropped
+ *   about one sound frame in five, 9% of them, and the sound crackled at --fps 60 while the
+ *   game kept time. The delivery is in the same context as the one this poll ends with, and
+ *   a free a handler makes is caught as any free between ticks is (show_picture).
+ * Confirmed: Odin 2 Portal, the bridge at --fps 60, 2026-12-18 (build/thor-stutter/143): 9%
+ *   of sound frames lost and the output near empty 18 times a second before, none after;
+ *   the development notes "Hand out sound work across any long stretch".
+ */
 static void frame_rate_poll(void) {
     if (frame_open && skies_frame_rate_copied()) {
         end_tick_frame();
+        skies_interrupt_poll(); /* the sound frames due while the frame ended */
     }
     show_due_picture(FALSE);
 }
@@ -1038,6 +1123,21 @@ void fn_8023E460(void) {
         skies_widescreen_frame(); /* the next frame's width */
         skies_sound_test_poll(frames_presented);
         skies_companion_frame(); /* the second screen's snapshot (src/features/companion) */
+    }
+    if (skies_photo_capturing()) {
+        /* Photo mode (src/features/photo/photo_mode.cpp): the game stays here, its tick replayed
+         * under the photo camera, until the player closes it. */
+        skies_photo_hold(tick_hidden);
+        if (skies_frame_rate_pictures() == 0) {
+            if (tick_hidden) {
+                aurora_replay_end_tick();
+            }
+            skies_frame_rate_tick_end(0);
+            tick_hidden = FALSE;
+            tick_replays = FALSE;
+        }
+        skies_frame_rate_photo_tick(0);
+        next_field = 0; /* the retrace clock starts again from now */
     }
     if (frame_limit != 0 && frames_presented >= frame_limit) {
         skies_log(SKIES_LOG_INFO, "skies::vi", "ran %u frames; stopping as --frames asked", frames_presented);

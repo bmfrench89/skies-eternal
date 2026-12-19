@@ -47,7 +47,7 @@ either can install, update and start the port for you.
 | macOS (Apple silicon, macOS 13+) | Played start to finish | The app is not notarized: the first time, macOS stops it. On macOS 15 and later, allow it under System Settings > Privacy & Security > Open Anyway; on 13 and 14, Control-click it and choose Open. The download's `README.txt` walks through it. |
 | Steam Deck and Linux | Built and packaged | Add it to Steam as a non-Steam game. The download's `README.txt` walks through it. |
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
-| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
+| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Ships a starter shader cache, which the launcher prepares in about a minute the first time, so scenes draw on time from the first run. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
 | Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
 
 The first time, a launcher opens. Point it at your disc and font, choose your options and
@@ -113,6 +113,10 @@ itself got, and they get more with each release. All are off by default.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
   screen, so every hit and roll comes out the same.
 - **Camera control** on foot: tilt and zoom with the right stick and D-pad.
+- **Photo mode** with L + R + Y (P on the keyboard): the game holds still while you fly a
+  free camera round the moment, zoom and roll it, hide the HUD, and save the picture. F12
+  takes a screenshot any time.
+- **Field of view** up to 130%, or from 70% to 150% mid-game in the cheats menu's Tools page.
 - **Feed several Moonfish at once** at Doc's.
 
 ### Languages
@@ -127,7 +131,9 @@ itself got, and they get more with each release. All are off by default.
   console's audio chip.
 - **The Dreamcast soundtrack**, optionally: the launcher renders the songs from your own
   Dreamcast discs (.chd or .gdi) in one click, and they play in place of the GameCube
-  versions. The importer, dcaudio, is a separate GPLv3 program shipped with its source.
+  versions. The opening's song is rendered at the GameCube's tempo, so it keeps time with
+  the scene, or you can keep the GameCube's song for the opening alone. The importer,
+  dcaudio, is a separate GPLv3 program shipped with its source.
 
 ### Modding
 
@@ -146,8 +152,9 @@ The guides are at [skieseternal.com/modding](https://www.skieseternal.com/moddin
 
 ## Experimental features
 
-Prototypes, each off by default, in the launcher's Prototypes section or behind a flag.
-They may change between releases.
+Prototypes, each off by default (Fewer draws is on by default on Android), in the
+launcher's Prototypes or Graphics section or behind a flag. They may change between
+releases.
 
 | Feature | What it does | Where it stands |
 | --- | --- | --- |
@@ -155,9 +162,9 @@ They may change between releases.
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |
 | Sun shafts | A low sun behind the clouds, its light falling through the gaps in shafts. Sunlit or stormy. | Where the sky shows. Not yet tied to day and night's clock. |
-| Smooth motion (60, 90, 120, 144) | Each game tick is drawn again in between with the camera and models moved part of the way. | Smoother, not faster: the game still reads controls 30 times a second. Fire and similar flipbook effects still change at 30. |
+| Smooth motion (60, 90, 120, 144) | Each game tick is drawn again in between with the camera and models moved part of the way. | Smoother, not faster: the game still reads controls 30 times a second. Fire and similar flipbook effects still change at 30. On Android, a device that can't keep up steps down to a rate it can hold. |
 | Run ahead of the tick | Smooth motion ahead of the tick instead of behind it: measured input to screen goes from 34.6 ms to 12.4 ms. | Something that stops or turns sharply overshoots for one tick. |
-| Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where pictures measured byte-identical on an Adreno GPU. Elsewhere texture detail can differ by a shade along a few edges. |
+| Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where smooth motion needs it. Texture detail can differ by a shade along a few edges. |
 | Second screen | On a dual-screen handheld (the AYN Thor), the bottom screen shows the place, gold, the party's HP and MP, and in battle Spirit, each enemy's HP and its element weaknesses, with touch buttons for fast-forward, save anywhere and random battles. | Android only, on by default; it does nothing without a second display. See [docs/companion.md](docs/companion.md). |
 | Lip sync | Mouths move while a line types out, which the console never did. | Needs open-mouth face paintings made from your own disc; none ship. |
 | Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish and Japanese. Saves with a log still load in Dolphin. |

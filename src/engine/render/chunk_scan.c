@@ -128,3 +128,178 @@ void chunk_scan_flagged_strip(s16 *cursor) {
         }
     }
 }
+
+/* --- the port's own: whether the layered passes draw anything --- */
+
+/*
+ * A model with see-through strips is drawn twice: draw_pass 3 to 6 record the strips with
+ * attribute 8 for sorting by depth, and pass 2 draws the rest. In the layered pass every body part
+ * has its textures and materials set, twice over in pass 4, though only a few have such a strip;
+ * and for a character with none its whole skeleton is posed and transformed for a recording that is
+ * then thrown away. Retail has a scan for the second case (above) and never enables it; its flag
+ * 0x4000 would also move models to another drawing path. These answer for one part and for a
+ * tree. A tree's answer is kept in flags of its own in the root node, which loading a model
+ * anew clears. The third says that every such strip uses only vertices of its own part, so the
+ * layered pass need not transform those of the parts it does not draw.
+ */
+enum { LAYERS_SCANNED = 0x10000000, LAYERS_FOUND = 0x20000000, LAYERS_OWN = 0x40000000 };
+extern s32 draw_pass;
+extern s32 chunk_draw_flags;
+extern s32 forced_strip_keep_mask, forced_strip_set_mask;
+
+static int strips_layered(const s16 *cursor) {
+    s16 word;
+    while ((word = *cursor++) != 0xFF) {
+        const s32 op = word & 0xFF;
+        if (op == 4 || op == 5) {
+            return 1; /* defines strips for another part to draw, or draws such: both must be walked */
+        } else if (op < 8) {
+        } else if (op < 0x10) {
+            cursor++;
+            if ((*cursor & 0x18) != 0) {
+                cursor += 8;
+            }
+        } else if (op < 0x40) {
+            const s16 count = *cursor++;
+            cursor += count;
+        } else {
+            if ((word >> 8) & 8) {
+                return 1;
+            }
+            cursor += *(const u16 *)cursor + 1;
+        }
+    }
+    return 0;
+}
+
+/* What the strip walkers' forced bits make of attribute 8: 1 all strips, 0 none, -1 as they are. */
+static int forced_layered(void) {
+    if ((chunk_draw_flags & 0x800) == 0) {
+        return -1;
+    }
+    return (forced_strip_set_mask & 0x800) != 0 ? 1 : (forced_strip_keep_mask & 0x800) == 0 ? 0 : -1;
+}
+
+int skies_strips_draw(const s16 *strips) {
+    int forced;
+    if (draw_pass < 3) {
+        return 1;
+    }
+    forced = forced_layered();
+    return forced >= 0 ? forced : strips_layered(strips);
+}
+
+static int tree_layered(const NjObject *node) {
+    for (; node != 0; node = (const NjObject *)HOST(node->next)) {
+        const NjChunkModel *model = (const NjChunkModel *)HOST(node->model);
+        if ((model != 0 && model->plist != 0 && strips_layered((const s16 *)HOST(model->plist))) ||
+            tree_layered((const NjObject *)HOST(node->child))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Whether a part's layered strips use only the vertices its own list makes. */
+static int model_own(const NjChunkModel *model) {
+    const u32 *vertices;
+    const s16 *cursor;
+    s16 word;
+    u32 first, count;
+    if (model->vlist == 0) {
+        return 0;
+    }
+    vertices = (const u32 *)HOST(model->vlist);
+    if ((vertices[0] & 0xFF) == 0xFF) {
+        return 0;
+    }
+    first = vertices[1] & 0xFFFF;
+    count = vertices[1] >> 16;
+    if ((vertices[(vertices[0] >> 16) + 1] & 0xFF) != 0xFF) {
+        return 0; /* more than one list: not followed */
+    }
+    cursor = (const s16 *)HOST(model->plist);
+    while ((word = *cursor++) != 0xFF) {
+        const s32 op = word & 0xFF;
+        if (op == 4 || op == 5) {
+            return 0;
+        } else if (op < 8) {
+        } else if (op < 0x10) {
+            cursor++;
+            if ((*cursor & 0x18) != 0) {
+                cursor += 8;
+            }
+        } else if (op < 0x40) {
+            const s16 size = *cursor++;
+            cursor += size;
+        } else {
+            if ((word >> 8) & 8) {
+                const s16 *at = cursor + 2;
+                const s32 step = (op == 0x40 ? 1 : 3) + ((cursor[1] >> 14) & 3);
+                s32 strips = cursor[1] & 0x3FFF;
+                if (op > 0x42) {
+                    return 0;
+                }
+                for (; strips != 0; strips--) {
+                    s32 left = *at < 0 ? -*at : *at;
+                    for (at++; left != 0; left--, at += step) {
+                        if ((u32)(u16)*at - first >= count) {
+                            return 0;
+                        }
+                    }
+                }
+            }
+            cursor += *(const u16 *)cursor + 1;
+        }
+    }
+    return 1;
+}
+
+static int tree_own(const NjObject *node) {
+    for (; node != 0; node = (const NjObject *)HOST(node->next)) {
+        const NjChunkModel *model = (const NjChunkModel *)HOST(node->model);
+        if (model != 0) {
+            const u32 *vertices = (const u32 *)HOST(model->vlist);
+            if (vertices != 0 && (vertices[0] & 0xFF) == 0x2C) {
+                return 0; /* weighted: parts add to each other's vertices */
+            }
+            if (model->plist != 0 && strips_layered((const s16 *)HOST(model->plist)) && !model_own(model)) {
+                return 0;
+            }
+        }
+        if (!tree_own((const NjObject *)HOST(node->child))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int own_only; /* the tree being drawn is one whose idle parts need no transform */
+
+/* A part in a pass that draws none of its strips, whose vertices no other part uses. */
+int skies_part_idle(const s16 *strips) {
+    return own_only && (strips == 0 || !strips_layered(strips));
+}
+
+/* `plain`: the staged command changes no vertices on the way (no shape motion). */
+void skies_tree_begin(const NjObject *root, int plain) {
+    own_only = plain && draw_pass >= 3 && root != 0 && (root->flags & (LAYERS_SCANNED | LAYERS_OWN)) == (LAYERS_SCANNED | LAYERS_OWN) &&
+               forced_layered() < 0;
+}
+
+void skies_tree_end(void) { own_only = 0; }
+
+int skies_tree_draws(NjObject *root) {
+    int forced;
+    if (draw_pass < 3 || root == 0) {
+        return 1;
+    }
+    forced = forced_layered();
+    if (forced >= 0) {
+        return forced;
+    }
+    if ((root->flags & LAYERS_SCANNED) == 0) {
+        root->flags |= LAYERS_SCANNED | (!tree_layered(root) ? 0 : tree_own(root) ? LAYERS_FOUND | LAYERS_OWN : LAYERS_FOUND);
+    }
+    return (root->flags & LAYERS_FOUND) != 0;
+}

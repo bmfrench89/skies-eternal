@@ -22,6 +22,9 @@ python3 -m unittest discover -s tools/scripting -p "test_*.py"
 python3 -m unittest discover -s tools/textures -p "test_*.py"
 python3 -m unittest discover -s tools/region -p "test_*.py"
 python3 -m unittest discover -s tools/language -p "test_*.py"
+python3 -m unittest discover -s tools/android -p "test_*.py"
+step "The starter shader cache matches aurora (decision 0052)"
+python3 tools/android/pipeline_seed.py check
 step "The generated SDK bridge is current"
 python3 tools/port/bridge.py check
 step "The retail data layouts are current"

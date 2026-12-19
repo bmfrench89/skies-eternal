@@ -68,6 +68,11 @@ struct DiscImport {
   std::vector<std::string> discs; /* Dreamcast discs found where the game looks */
 };
 
+/* The Dreamcast soundtrack row's hint (Host::hint) for a folder imported before the
+ * opening's song was retimed (dc_import.h, opening_at_dreamcast_tempo). */
+inline constexpr const char *kOldOpeningHint =
+    "Imported before 1.4.2, so the opening's song runs a little ahead of the scene: import again to get it in time.";
+
 /* What the screen asks of the program running it. */
 class Host {
 public:
@@ -82,6 +87,9 @@ public:
   /* A line on whether a path option's file will do ("" when it has nothing to say), and
    * whether that is good news. */
   virtual std::string status(const Option &option, const Settings &settings, bool *good) = 0;
+  /* A quieter line under a path option's status, on something the player may want to do
+   * ("" for none): a Dreamcast soundtrack imported before its opening song was retimed. */
+  virtual std::string hint(const Option &, const Settings &) { return ""; }
   /* How a path option's value is shown: a file the Android picker gave by its name, not
    * its content:// address. */
   virtual std::string shown_path(const std::string &path) { return path; }

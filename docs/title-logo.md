@@ -223,6 +223,14 @@ frame, and recognises a model by the texture its polygon list binds first.
   by k about the centre (`skies_widescreen_factor`). Without that, the flat logo drew k
   times narrower than the cards it takes over from at 1103.
 
+The art is decoded on a thread of its own, started just before the game boots
+(`skies_intro_logo_prepare`): the PNGs, the cut into pieces and the mip chains. The logo's
+first frame only makes the texture objects. Decoded there instead, as before 2026-12-17,
+the screen stopped for about 480 ms when the logo began on a Snapdragon 8 Gen 2 handheld
+(the Odin 2 Portal; reported on an AYN Thor Pro, itsendymion/skies-eternal#1). The thread
+takes about 0.56 s there and finishes some 36 s before the logo; if it hasn't, the logo
+waits for it and the log says how long.
+
 `tools/title/prepare_intro.py` makes the six textures and `src/features/logo/intro_logo_pieces.h`
 from `eternal-logo.png`:
 

@@ -53,6 +53,39 @@ run takes about three minutes. The disc and font are the installed game's, only 
 runs have their own settings and cards. Every run also keeps its `--trace-rng` file, which
 must be the same for all of them.
 
+### On Android
+
+`tools/android/opening_bench.py` runs the same opening (its `--press` route and cheat) on a
+handheld over adb, from a debug APK installed beside the player's as a package of its own:
+`tools/android/perf_apk.sh TREE SUFFIX` builds TREE's release library and installs it as
+`io.github.itsendymion.skieseternal.perf<SUFFIX>`, with the disc and font copied from the
+player's install. Two builds go in as two packages (`old` and `new`), and a series alternates
+them, three runs of each, each starting with the GPU below 40 C:
+
+```
+tools/android/opening_bench.py old build/odin/x/old-1 --fast                       # merge-draws on: Android's default
+tools/android/opening_bench.py new build/odin/x/new-1 --fast --arg=--no-merge-draws
+```
+
+Per 1,000 frames between frame 1,000 and the end it reports wall time, each game thread's CPU
+seconds and gigacycles (`time_in_state`: ticks at each clock, times the clock, since simpleperf's
+counters are not offered there) and the GPU's busy share. Every run's `--trace-rng` file must be
+the same. The figures in "Results (2026-12-15)" were taken the same way.
+
+Compare a series pair by pair (old-X-n against new-X-n, which ran back to back), not by medians
+across it: the device's own state moves between pairs. The Odin 3 Portal stays in Performance
+mode Standard with the fan on Smart, and it adapts its clocks by itself. On 2026-12-17 at about
+20:37 UTC every run from then on was about 23% faster for both builds (opening with merge-draws
+3.65 to 2.84 s per 1,000 frames) for the same gigacycles; the little cores' floor read 1.9968 GHz
+and fan_mode 4, and it went back later in the same series. A run can also go 50% slow with
+Android's thermal status 0 and the same floors. So each run now waits for thermal status 0 as
+well as a cool GPU and records the clock floors, fan mode and thermal status it saw; a pair whose
+two runs differ by far more than the builds can (one run 20% or more off its neighbours) is left
+out and said so. A build that adds pipelines the starter shader cache lacks compiles them in its
+first run on a fresh install (an extra thread of 1.7 gigacycles per 1,000 frames): warm each
+package up with one untimed run first. `PERF_APK_NO_INSTALL=1 perf_apk.sh` builds an APK without
+installing it, so builds can be made while a series runs.
+
 ## Proving
 
 Two per-frame hashes, written by `--trace-gx FILE` (src/devtools/trace.c, aurora's
@@ -250,3 +283,20 @@ declarations that disagree with their definitions, by design, and relies on beha
 port defines for retail's undefined reads; whole-program optimization may exploit both.
 Turning off `-ftrivial-auto-var-init=zero` or `-ffp-contract=off`: both define behaviour
 retail left to chance or to CodeWarrior.
+
+## The Vita branch's speed-ups on Android (2026-12-17)
+
+The Vita branch (a development branch, scratch/vita-game/README.md) found its
+speed-ups on a 2011 handheld; these are the ones that apply to every host, each brought to main,
+proved with the replay suite against main and timed on the Odin 3 (Odin 3 Portal, Android 15)
+flat out on the opening, three runs of each build alternating, merge-draws on (Android's default)
+and off. Kept only where the Odin 3 shows a gain, except the first, which is about matching retail.
+
+| Change | Replay suite | Odin 3, s per 1,000 frames (merge on; off) | Odin 3, gigacycles per 1,000 frames (merge off) | Kept |
+| --- | --- | --- | --- | --- |
+| The game's own fdlibm and rotations (src/sdk/msl_math.c, mtx_trig.c) | RNG, captures and cards identical in all 27 sessions; the GX hashes differ in 20 (from frame 897 to 2822), as rotations now land on retail's last bits | 3.704 to 3.707; 4.234 to 4.236 (no change) | 13.35 to 13.48 (within noise) | yes: the same numbers on every host |
+| Skip repeat work for characters drawn twice: the layered pass leaves out trees and parts with no see-through strip, and a character's second draw in one pass takes the first's joints (chunk_scan.c, chunk_cpu.c, draw_command.c, motion.c) | RNG, captures and cards identical in all 27 sessions; the draw hash differs from frame 389, where a few untextured quads carry another texture's size in a texcoord scale their shader never reads (a texture the skipped work would have loaded) | 3.697 to 3.644 (1.4% faster); 4.246 to 4.231 (0.4%) | 13.56 to 13.06 (3.7% fewer); game thread 5.23 to 4.87, and 4.88 to 4.53 with merge on | yes |
+| Leave out a combiner setup asked for again with nothing changed in between (TEV_HELD in src/engine/render/state.c, from the Vita branch's 14f535ab; aurora counting every combiner write, display list and raw BP write) | RNG, captures, cards and draw hashes identical in all 27 sessions; only the stream shorter | pairs against item 2: −0.9% and −1.5% with merge on (a third pair straddled a clock shift); −0.4%, −0.1% and +0.2% off | +1.3% and +4.4% with merge on; −0.6%, +0.1% and −0.2% off: no saving | no: the 30 to 40 register writes it saves cost the Odin 3 next to nothing |
+| Leave out BP, XF and CP register writes and matrix loads that repeat what is held since the last display list or raw write (aurora's command writer) | RNG, captures and cards identical; pictures identical bit for bit to the build without it, but for the two s35-sail frames that differ run to run; the draw hash differs because draws the repeats had split now merge. In the opening about 90% of BP, 98% of XF register and 95% of matrix loads repeated | pairs against item 5's build: −0.9% and +0.2% with merge on; +0.3% and −0.1% off (two pairs left out: one with a first-run pipeline compile, one with a run 50% slow) | −1.4% and −0.3% with merge on; −0.5% and −1.2% off: within the ±2 to 4% that pairs of item 3 showed | no: within noise, for a large change to aurora |
+| No alpha test where a clear pixel changes nothing: a pipeline that blends by source alpha, writes no depth and whose test drops only alpha 0 gets a shader without the test, its alpha-0 pixels blended at exactly 0 (aurora's pipeline.cpp, shader.cpp) | RNG and cards identical, draw hashes identical. Pictures not bit for bit: first written, a few pixels moved 1 to 5 levels in 7 sessions (alpha under half a level, dropped by the test, blended untested); with alpha 0 made exact, still 1 to 11 pixels by 1 to 5 levels at 5 captures (opening 21500, ja-battle 8680, s35 12200 and 31000, s35-sail 12200), where two runs of one build agree | warmed-up pairs against item 3's build: +0.4% with merge on, +0.3% off; the first series −0.0% and −0.4% off (its merge-on pairs spoiled by a first-run compile and a throttled run) | +0.4% with merge on; −0.2%, +0.4% and +0.2% off | no: no gain on the Odin 3, whose GPU here waits on the CPU (77 to 87% busy), and not exact |
+

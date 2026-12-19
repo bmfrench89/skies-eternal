@@ -42,6 +42,7 @@ struct Option {
   std::vector<const char *> owners;
   bool prototype;      /* shows a "prototype" tag */
   const char *needs;   /* an option that must be on (or set) for this one to count, or null */
+  const char *off_flag = nullptr; /* Toggle: its flag when off, where the game's own default is on */
 };
 
 /* Whether the game runs on a handheld (Android, a Steam Deck: skies_handheld in
@@ -50,6 +51,13 @@ struct Option {
  * hold. Set before options() is first read. */
 void set_handheld(bool on);
 bool handheld();
+
+/* Whether the launcher runs on Android, whose handhelds have tile-based GPUs that pay for
+ * every draw in each bin: Fewer draws is what lets smooth motion keep up there
+ * (docs/fps.md), so the launcher urges it (advice, below). Set before options() is first
+ * read; the preview tool sets it to draw the Android launcher on a desktop. */
+void set_android(bool on);
+bool android();
 
 /* Whether the chosen disc is the European one (GEAP8P), which holds French, German and
  * Spanish itself (decision 0047), so they need no European disc beside it. The host sets
@@ -100,6 +108,12 @@ bool choice_met(const Choice &choice, const Settings &settings, const BaseArgs &
 
 /* The option's value as it counts: a saved choice that can't be made counts as the initial. */
 std::string effective(const Option &option, const Settings &settings, const BaseArgs &base);
+
+/* A word of advice shown as a tag beside an option's name, or null. On Android, where
+ * Fewer draws starts on, it is marked recommended once turned off, and Smooth motion above
+ * 30 with Fewer draws off asks for it: without it a busy scene can't keep up, and the game slows and its sound
+ * crackles (docs/fps.md, docs/android.md). `warning` says which of the two it is. */
+const char *advice(const Option &option, const Settings &settings, const BaseArgs &base, bool *warning);
 
 /* The flags the settings add to the command line (none for an option the command line
  * decides, nor for one whose `needs` is off). */

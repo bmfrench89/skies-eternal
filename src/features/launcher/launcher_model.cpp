@@ -19,19 +19,10 @@ bool g_disc_european = false;
 
 #ifdef __ANDROID__
 bool g_handheld = true;
+bool g_android = true;
 #else
 bool g_handheld = false;
-#endif
-
-/* Fewer draws starts on on Android. The pictures it makes differ only where a GPU shades
- * fragments of two triangles of one draw in a 2x2 quad (command_processor.cpp); on the AYN
- * Thor's Adreno 740 every picture compared came out byte-identical with it on and off
- * (2026-12-17: 228 pictures of the opening at --fps 60, plain and with cel shading and bump
- * maps), and the Valuan throne room only holds 60 with it. */
-#ifdef __ANDROID__
-constexpr const char *kMergeDrawsInitial = "on";
-#else
-constexpr const char *kMergeDrawsInitial = "off";
+bool g_android = false;
 #endif
 
 std::vector<Option> make_options() {
@@ -111,7 +102,9 @@ std::vector<Option> make_options() {
                "Sends the scenery to the GPU in big batches instead of thousands of small pieces: a "
                "busy village runs about twice as fast on a handheld. Texture detail can differ by a "
                "shade along a few edges.",
-               "--merge-draws", {}, kMergeDrawsInitial, {"--merge-draws"}, false, nullptr});
+               "--merge-draws", {}, g_android ? "on" : "off", {"--merge-draws", "--no-merge-draws"}, false, nullptr,
+               /* On Android the game merges by default (src/app/main.c), so off says so. */
+               g_android ? "--no-merge-draws" : nullptr});
 #ifdef __ANDROID__
   /* A dual-screen handheld's second display (the AYN Thor's bottom screen): the party, the
    * place and the battle (src/features/companion, fork). Nothing shows without one. */
@@ -288,12 +281,33 @@ std::vector<Option> make_options() {
                {{"off", "Off", ""}, {"on", "On", "--camera-control"},
                 {"inverted", "Inverted tilt", "--camera-control=inverted"}},
                "off", {"--camera-control"}, false, nullptr});
+  /* Field of view (src/features/camera/camera_control.c, docs/camera-control.md). */
+  o.push_back({"field_of_view", kGameplay, Kind::Choice, "Field of view",
+               "See more of the world at once, on foot, at sea and in battle. Change it mid-game from the "
+               "cheats menu's Tools page (L + R + Start, then Y).",
+               nullptr,
+               {{"100", "As the game has it", ""}, {"110", "110%", "--field-of-view 110"},
+                {"120", "120%", "--field-of-view 120"}, {"130", "130%", "--field-of-view 130"}},
+               "100", {"--field-of-view"}, false, nullptr});
+  /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md), on by default. */
+  o.push_back({"photo_mode", kGameplay, Kind::Choice, "Photo mode",
+               "L + R + Y (or P) freezes the moment and hands you a free camera: fly out of the room, "
+               "zoom, roll, hide the HUD, and press A to save the picture. F12 saves a screenshot any time.",
+               nullptr, {{"on", "On", ""}, {"off", "Off", "--no-photo-mode"}}, "on", {"--no-photo-mode"}, false,
+               nullptr});
 
   /* Sound. */
   o.push_back({"dreamcast_music", kSound, Kind::Folder, "Dreamcast soundtrack",
                "The Dreamcast's music in place of the GameCube's: richer instruments and the original mix. "
                "Import it from your own Dreamcast discs below, or choose a folder dcaudio made.",
                "--dreamcast-music", {}, "", {"--dreamcast-music"}, false, nullptr});
+  o.push_back({"gamecube_intro_music", kSound, Kind::Toggle, "GameCube music for the opening",
+               "The new game's opening, Fina's flight and Alfonso's ship, is cut to the GameCube's music, so the "
+               "import plays the Dreamcast's song there at the GameCube's tempo. This plays the GameCube's own "
+               "song instead, for a soundtrack imported before 1.4.2 or if you prefer it.",
+               /* Off from the start: the import renders m0372_0 at the GameCube's tempo
+                * (kOpeningTempo, dc_import.h; docs/audio.md, "The opening's song"). */
+               "--gamecube-intro-music", {}, "off", {"--gamecube-intro-music"}, false, "dreamcast_music"});
   o.push_back({"voices", kSound, Kind::Choice, "Voices",
                "Who shouts the battle cries and speaks in the scenes: the English cast, or the original Japanese "
                "cast from the Japanese disc (Setup). The text stays in its own language.",
@@ -407,6 +421,29 @@ void set_handheld(bool on) { g_handheld = on; }
 void set_disc_european(bool on) { g_disc_european = on; }
 
 bool handheld() { return g_handheld; }
+
+void set_android(bool on) { g_android = on; }
+
+bool android() { return g_android; }
+
+const char *advice(const Option &option, const Settings &settings, const BaseArgs &base, bool *warning) {
+  *warning = false;
+  const Option *merge = find("merge_draws");
+  /* An option the command line decides is left to it. */
+  if (!g_android || merge == nullptr || locked(*merge, base) || locked(option, base) ||
+      effective(*merge, settings, base) == "on") {
+    return nullptr;
+  }
+  const std::string id = option.id;
+  if (id == "merge_draws") {
+    return "recommended on Android";
+  }
+  if (id == "fps" && effective(option, settings, base) != option.initial) {
+    *warning = true;
+    return "turn on Fewer draws, below";
+  }
+  return nullptr;
+}
 
 const std::vector<Option> &options() {
   static const std::vector<Option> all = make_options();
@@ -548,6 +585,8 @@ std::vector<std::string> settings_args(const Settings &settings, const BaseArgs 
     case Kind::Toggle:
       if (value == "on" && option.flag != nullptr) {
         args.push_back(option.flag);
+      } else if (value == "off" && option.off_flag != nullptr) {
+        args.push_back(option.off_flag);
       }
       break;
     case Kind::Choice:

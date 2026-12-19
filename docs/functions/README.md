@@ -28,6 +28,8 @@ lessons learned, the development notes and
 
 | Function | Area | What it does | Documented in |
 | --- | --- | --- | --- |
+| `screen_filter_adreno_break` | Render | Odin 3 (Adreno 830) workaround in the screen filter: pass break plus a no-op quad | [src/engine/render/screen_filter.c](../../src/engine/render/screen_filter.c) |
+| `skies_gx_break_pass` | Render | end aurora's EFB render pass without a copy (GXBreakPass) | [src/sdk/gx_copy.cpp](../../src/sdk/gx_copy.cpp) |
 | `fn_802849D4` | Audio | MusyX aramGetZeroBuffer | [src/musyx/fn_802849D4.c](../../src/musyx/fn_802849D4.c) |
 | `fn_802841E4` | Audio | MusyX hwGetStreamPlayBuffer | [src/musyx/fn_802841E4.c](../../src/musyx/fn_802841E4.c) |
 | `fn_8027A820` | Audio | MusyX adsrSetup | [src/musyx/fn_8027A820.c](../../src/musyx/fn_8027A820.c) |
@@ -2375,6 +2377,13 @@ lessons learned, the development notes and
 | `fn_8023E460` | System | VIWaitForRetrace: end of frame | [src/host/vi.c](../../src/host/vi.c) |
 | `skies_fast_idle` | System | --fast: move the virtual clock on while the game waits on the disc | [src/host/vi.c](../../src/host/vi.c) |
 | `pace_hold` | System | --pace: keep the virtual clock near real time inside a frame, so loads keep the music | [src/host/vi.c](../../src/host/vi.c) |
+| `ready` (intro logo) | System | intro logo: whether its art is loaded; takes the background decode's result on the logo's first frame | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
+| `skies_intro_logo_prepare` | System | intro logo: start decoding its art on a thread of its own at boot | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
+| `skies_vlog` | System | the log: console and Android's system log; SKIES_LOG_AS_ERROR writes every line at error priority | [src/host/log.c](../../src/host/log.c) |
+| `show_due_picture` | System | --fps: show the in-between picture now due, blended by its display slot or by time | [src/host/vi.c](../../src/host/vi.c) |
+| `show_due_lead_picture` | System | --fps-lead: show the picture now due, carried ahead by its slot or by time | [src/host/vi.c](../../src/host/vi.c) |
+| `skies_frame_rate_slots` | System | --fps: whether in-between pictures are blended by the display slot they fill | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
+| `skies_frame_rate_picture_slot` | System | --fps: mark a tick whose in-between pictures missed their refresh, for the governor | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_audio_dump_tick` | Audio | --dump-audio: each tick's sample in the dump, in <file>.ticks.txt, to put captured pictures on its timeline | [src/host/audio_output.c](../../src/host/audio_output.c) |
 | `wait_busy` | System | --fast: what a poll of a busy disc read costs; with --retail-disc-polls only a spin moves the clock | [src/sdk/dvd.c](../../src/sdk/dvd.c) |
 | `fn_8024DA00` | Graphics | GXSetArray | [src/sdk/gx_objects.c](../../src/sdk/gx_objects.c) |
@@ -2394,6 +2403,7 @@ lessons learned, the development notes and
 | `skies_god_rays_light_transformed` | Graphics | --god-rays: light 0's matrix and positions as the light bank transforms them | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |
 | `fn_8025228C` | Graphics | GXSetViewportJitter; --real-clouds loads the sky at the far plane | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
 | `fn_80252390` | Graphics | GXSetViewport; --real-clouds loads the sky at the far plane | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
+| `fn_8027BF0C` | Audio | sndSeqPlayEx as the game calls it: a Dreamcast recording, or MusyX (the opening's song with --gamecube-intro-music) | [src/features/music/dc_music.c](../../src/features/music/dc_music.c) |
 | `fn_80252E4C` | Menus and saves | TEXGet: a TPL file's image entry | [src/engine/platform/tpl.c](../../src/engine/platform/tpl.c) |
 | `fn_8025CB24` | System | sprintf | [system.md](system.md#fn_8025cb24-sprintf) |
 | `fn_8025ECBC` | System | srand | [src/engine/platform/stdlib.c](../../src/engine/platform/stdlib.c) |
@@ -2425,7 +2435,7 @@ lessons learned, the development notes and
 | `fn_80292D88` | Graphics | draw a model with a motion (plain sky fish) | [graphics.md](graphics.md#fn_80292d88-draw-a-model-with-a-motion-plain-sky-fish) |
 | `fn_80293544` | Graphics | draw a model with a motion and input stream (streamed sky fish) | [graphics.md](graphics.md#fn_80293544-draw-a-model-with-a-motion-and-an-input-stream-sky-fish-with-an-animation) |
 | `fn_80295738` | Graphics | walk and draw a Ninja object tree | [graphics.md](graphics.md#fn_80295738-walk-and-draw-a-ninja-object-tree) |
-| `fn_80295E6C` | Graphics | set the dispatch callback and walk a tree | [graphics.md](graphics.md#fn_80295e6c-set-the-render-dispatchs-callback-and-walk-a-model-tree) |
+| `fn_80295E6C` | Graphics | set the dispatch callback and walk a tree (port: keeps a layered pass's joints for its second draw) | [src/engine/render/motion.c](../../src/engine/render/motion.c), [graphics.md](graphics.md#fn_80295e6c-set-the-render-dispatchs-callback-and-walk-a-model-tree) |
 | `fn_802960FC` | Graphics | step the vertex stream to its next pair | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
 | `fn_80296130` | Graphics | draw a Ninja object tree with a vertex stream | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
 | `fn_8029638C` | Graphics | draw an object tree with a motion, optionally streamed | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
@@ -2583,3 +2593,22 @@ lessons learned, the development notes and
 | `field_menu_list_step_to_found` | Menus | moves a list's cursor to the next entry already found (journal, discoveries) | [src/game/menus/field_menu.c](../../src/game/menus/field_menu.c) |
 | `field_menu_list_entry_found` | Menus | whether a list's entry has been found (journal, discoveries) | [src/game/menus/field_menu.c](../../src/game/menus/field_menu.c) |
 | `shop_stat_comparison_page` | Menus | the shop's page comparing an item with what is worn, and how many are owned | [src/game/menus/shop_panels.c](../../src/game/menus/shop_panels.c) |
+| `fn_802622D8` | System | MSL cos: the game's own fdlibm, so every host gets retail's numbers | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262840` | System | MSL sin: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262918` | System | MSL tan: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262990` | System | MSL acos: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_802629B0` | System | MSL atan2: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_802629F0` | System | MSL pow: the game's own fdlibm | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262A10` | System | MSL sinf: sin of a float, through the game's own sin | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262A34` | System | MSL cosf: cos of a float, through the game's own cos | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80262A58` | System | MSL acosf: acos of a float, through the game's own acos | [src/sdk/msl_math.c](../../src/sdk/msl_math.c) |
+| `fn_80238D74` | Graphics | PSMTXRotRad: a rotation about x, y or z, its sine and cosine from the game's own fdlibm | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
+| `fn_80238F44` | Graphics | PSMTXRotAxisRad: a rotation about an axis, its sine and cosine from the game's own fdlibm | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
+| `fn_802394C4` | Graphics | C_QUATSlerp: blend two rotations, its angle from the game's own acos and sin | [src/sdk/mtx_trig.c](../../src/sdk/mtx_trig.c) |
+| `fn_801CF248` | Renderer | layered scene pass: draw or file the staged command in the see-through layers (port: numbers each call for kept joints) | [src/engine/graphics/draw_command.c](../../src/engine/graphics/draw_command.c) |
+| `fn_801D075C` | Renderer | draw the staged command (port: a tree with no see-through strip is left out of the layered pass) | [src/engine/graphics/draw_command.c](../../src/engine/graphics/draw_command.c) |
+| `fn_802954EC` | Renderer | pose one joint from the active motion (port: a second draw in one layered pass reuses the first's) | [src/engine/render/motion.c](../../src/engine/render/motion.c) |
+| `fn_802873BC` | Renderer | draw a chunk model lit by the first light bank (port: layered passes skip parts with nothing to draw) | [src/engine/render/chunk_cpu.c](../../src/engine/render/chunk_cpu.c) |
+| `fn_8028AB48` | Renderer | draw a chunk model lit by the second light bank (port: layered passes skip parts with nothing to draw) | [src/engine/render/chunk_cpu.c](../../src/engine/render/chunk_cpu.c) |
+| `frame_rate_poll` | System | --fps: end the tick's frame once the game copies its picture out, deliver the interrupts queued meanwhile, then show the picture now due | [src/host/vi.c](../../src/host/vi.c) |
+| `deliver_ai` | Audio | the AI's DMA-done interrupt: one sound frame a delivery, catching up at most 8 (40 ms) | [src/host/audio.c](../../src/host/audio.c) |

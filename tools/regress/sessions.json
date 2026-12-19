@@ -33,6 +33,16 @@
       }
     },
     {
+      "name": "photo",
+      "about": "The shop session with photo mode opened by --photo-script at frame 3000 (docs/photo-mode.md): shots from the game's view, with 2D hidden, turned, from behind and above, and zoomed. A script takes nothing from the game's input, so its RNG trace and frame captures must match shop's",
+      "card": "{play}/card-start4",
+      "press": "{repo}/tools/routes/load-save-2.txt",
+      "autopilot": "{repo}/tools/routes/hideout-shop.ap",
+      "frames": 4700,
+      "captures": [2220, 3000, 3900, 4300, 4500],
+      "args": ["--photo-script", "at=3000,shots=0:0:0:0:1:0|0:0:0:0:1:1|90:0:0:0:1:0|180:-25:120:60:1:0|0:0:0:0:2:0"]
+    },
+    {
       "name": "s35",
       "about": "Endymion's session 35 replayed whole, from pad35-r1.txt (pad35.txt re-timed at three battle ends after e30bf5dd's enemy AI fix; pad35-r1.md beside it): a load from the card, menus, the deck boss battle (12114), two ship battles (routes 524 at 29644 and 525 at 40356), a battle at 51827, and saves at about 2225, 16020, 28944 and 36496",
       "card": "{play}/card35",

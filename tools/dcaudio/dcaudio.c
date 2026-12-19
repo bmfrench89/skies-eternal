@@ -5,7 +5,7 @@
  * (README.md, decision 0018).
  *
  *   dcaudio --disc DISC1 [--disc DISC2] --out DIR [--max-seconds N] [--only M0231]...
- *           [--jobs N] [--format flac|wav]
+ *           [--jobs N] [--format flac|wav] [--tempo m0372_0=732]...
  *   dcaudio --list DISC
  *   dcaudio --textures NAMES --disc DISC1 [--disc DISC2] --out FILE
  *
@@ -56,6 +56,7 @@
 #define MAX_WANTED 512
 #define MAX_JOBS 1024
 #define MAX_ONLY 64
+#define MAX_TEMPOS 16
 
 /* The world-map songs: on the world map the game sets the volume of their tracks 10 to 17
  * from the ship's distance to points on the map (fn_8009CDB8/fn_8009CBBC through
@@ -81,6 +82,8 @@ typedef struct {
     const Wanted *mlt;
     char label[64]; /* "m0231_0" */
     uint32_t bank, song;
+    uint32_t tempo_offset; /* the file offset of the song's opening tempo event, or 0 */
+    int tempo_ms;          /* --tempo: its milliseconds per beat instead, or 0 */
     int layer_channel[16];
     uint32_t layer_at[16]; /* the file offset of each layer's setup volume */
     int layer_count;
@@ -103,6 +106,12 @@ static struct {
     int failed;
     DcLock *lock;      /* the job queue, the progress count and the output */
     DcLock *disc_lock; /* reading the discs */
+    struct {
+        char label[64];
+        int ms;
+        int used;
+    } tempos[MAX_TEMPOS]; /* --tempo */
+    int tempo_count;
 } g;
 
 static void say(const char *format, ...) {
@@ -256,6 +265,24 @@ static void layer_volumes(const uint8_t *mlt, size_t size, Job *job) {
     }
 }
 
+/*
+ * --tempo: where the song's opening tempo event is. A song's data in its SMSB unit starts
+ * with "SMSD" and two words, then the events; the first is the tempo, 0x84, the beat in
+ * milliseconds as a big-endian halfword, and a delta of 0 (every song on the discs starts
+ * so: m0372_0's is 722 ms, 83.1 a minute). Rewriting it changes the tempo the driver
+ * plays the whole song at, unless the song changes tempo later; the instruments and the
+ * pitch stay as they are (README.md, "Tempo").
+ */
+static uint32_t tempo_offset(const uint8_t *mlt, size_t size, uint32_t smsb, uint32_t song) {
+    uint32_t at;
+    if (smsb + 0x14 + 4 * song > size)
+        return 0;
+    at = smsb + le32(mlt + smsb + 0x10 + 4 * song);
+    if (at + 0x10 > size || memcmp(mlt + at, "SMSD", 4) != 0 || mlt[at + 0xC] != 0x84)
+        return 0;
+    return at + 0xC;
+}
+
 /* Adds a job for each sequence in the file's own SMSB units. */
 static void plan_bank(const Wanted *w, const uint8_t *mlt, size_t size) {
     char stem[64];
@@ -277,6 +304,12 @@ static void plan_bank(const Wanted *w, const uint8_t *mlt, size_t size) {
             job->bank = bank;
             job->song = song;
             snprintf(job->label, sizeof job->label, "%s_%u", stem, song);
+            for (int t = 0; t < g.tempo_count; t++)
+                if (strcmp(g.tempos[t].label, job->label) == 0) {
+                    job->tempo_ms = g.tempos[t].ms;
+                    job->tempo_offset = tempo_offset(mlt, size, offset, song);
+                    g.tempos[t].used = 1;
+                }
             if (layered)
                 layer_volumes(mlt, size, job);
             g.renders += 1 + job->layer_count;
@@ -310,6 +343,15 @@ static void run_job(Job *job) {
     uint32_t mask = 0;
     if (mlt == NULL)
         return;
+    if (job->tempo_ms > 0) {
+        if (job->tempo_offset == 0) {
+            fail("%s: --tempo: the song doesn't start with a tempo event", job->label);
+            free(mlt);
+            return;
+        }
+        mlt[job->tempo_offset + 1] = (uint8_t)(job->tempo_ms >> 8);
+        mlt[job->tempo_offset + 2] = (uint8_t)job->tempo_ms;
+    }
     DcBlob bank = {mlt, size};
     for (int i = 0; i < job->layer_count; i++)
         mask |= 1u << job->layer_channel[i];
@@ -317,7 +359,7 @@ static void run_job(Job *job) {
         free(mlt);
         return;
     }
-    job->cut = dc_cut(&r);
+    job->cut = dc_cut(&r, job->tempo_ms > 0);
     if (!write_recording(job->label, r.pcm, job->cut.frames)) {
         fail("can't write %s/%s.%s", g.out, job->label, g.format);
         dc_render_free(&r);
@@ -398,6 +440,8 @@ static JValue *song_entry(const Job *job) {
         j_set(entry, "loop_start_frames", j_int(job->cut.loop_start));
     if (job->cut.loops && !job->cut.loop_found)
         j_set(entry, "loop_found", j_bool(0));
+    if (job->tempo_ms > 0)
+        j_set(entry, "tempo_ms", j_int(job->tempo_ms));
     if (job->layer_count > 0) {
         JValue *layers = j_object();
         for (int i = 0; i < job->layer_count; i++) {
@@ -448,7 +492,7 @@ static int write_manifest(const char *path, const JValue *manifest) {
 
 static int usage(void) {
     fprintf(stderr, "usage: dcaudio --disc DISC.gdi|.chd [--disc DISC2] --out DIR [--max-seconds N] "
-                    "[--only M0231]... [--jobs N] [--format flac|wav]\n"
+                    "[--only M0231]... [--jobs N] [--format flac|wav] [--tempo m0372_0=732]...\n"
                     "       dcaudio --list DISC\n"
                     "       dcaudio --textures NAMES --disc DISC [--disc DISC2] --out FILE\n");
     return 2;
@@ -527,6 +571,16 @@ static int run(int argc, char **argv) {
             threads = atoi(next);
         else if (strcmp(argv[i], "--format") == 0 && (strcmp(next, "flac") == 0 || strcmp(next, "wav") == 0))
             g.format = next;
+        else if (strcmp(argv[i], "--tempo") == 0 && g.tempo_count < MAX_TEMPOS && strchr(next, '=') != NULL &&
+                 (size_t)(strchr(next, '=') - next) < sizeof g.tempos[0].label) {
+            int ms = atoi(strchr(next, '=') + 1);
+            if (ms < 100 || ms > 5000)
+                return usage();
+            snprintf(g.tempos[g.tempo_count].label, sizeof g.tempos[0].label, "%.*s", (int)(strchr(next, '=') - next),
+                     next);
+            lower(g.tempos[g.tempo_count].label);
+            g.tempos[g.tempo_count++].ms = ms;
+        }
         else
             return usage();
     }
@@ -616,6 +670,11 @@ static int run(int argc, char **argv) {
         }
         free(data);
     }
+    for (int t = 0; t < g.tempo_count; t++)
+        if (!g.tempos[t].used) {
+            fail("--tempo: no song %s", g.tempos[t].label);
+            return 1;
+        }
     say("renders %d", g.renders);
 
     /* One song a CPU. A render holds up to max_seconds of audio and the loop search a

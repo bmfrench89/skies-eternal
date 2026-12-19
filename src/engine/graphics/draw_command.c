@@ -525,6 +525,17 @@ void render_command_run_00000001(void *arg0, unsigned int arg1) {
  * present and deferred sorting on, the command is recorded as a display list at the
  * arena cursor and filed in a depth-sorted category list with deferred_register_list instead.
  * Afterwards it clears every staged global.
+ *
+ * Port: each call gets its own number in skies_layered_call (0 outside the pass), so a
+ * character drawn twice in one call can take its joints from the first draw
+ * (motion_set_callback_and_walk in src/engine/render/motion.c).
+ *
+ * Game: draws a staged model in the see-through layers (water, glass, glows, hair edges).
+ * In: staged_render_flags, staged_command, staged_object_tree and the other staged globals.
+ * Out: none.
+ * Side effects: draws or records the command; clears the staged globals.
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
  */
 
 /* Opens a GX display-list recording at `destination` (display_list_open_first_recording on the
@@ -587,6 +598,10 @@ void scene_render_layered_pass(void)
     s32 high;
     s32 pending;
 
+    extern int skies_layered_call; /* src/engine/render/motion.c */
+    static int calls;
+    calls = (calls + 1) & 0x7FFFFFFF;
+    skies_layered_call = calls | (calls == 0);
     flags = render_flags_for_request(staged_render_flags);
     scene_set_area_exceptions();
     if ((flags & 0xFF000000) != 0) {
@@ -812,6 +827,7 @@ void scene_render_layered_pass(void)
             }
         }
     }
+    skies_layered_call = 0;
     if ((flags & 0x2000) != 0) {
         material_set_uses_default_texture(0);
     }
@@ -869,7 +885,35 @@ void scene_set_area_exceptions(void) {
 
 /* --- 0x801D075C: draw the staged command --- */
 
+/*
+ * Port: in a layered pass (scene_render_flags without 0x400000) a tree none of whose parts has a
+ * see-through strip is not drawn at all (skies_tree_draws, src/engine/render/chunk_scan.c), since
+ * the pass would record nothing for it; skies_tree_begin and skies_tree_end bracket the draw so
+ * the chunk drawers know whether idle parts may skip their vertex transform.
+ *
+ * Game: draws the staged model or tree for the current pass.
+ * In: staged_command, staged_object_tree, staged_chunk_model, scene_render_flags.
+ * Out: none.
+ * Side effects: draws the staged command; in the layered pass, the tree's root gets the port's
+ *   scan flags (0x10000000 and up), which loading the model anew clears.
+ * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
+ *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
+ */
+
+static void draw_staged(void);
 void render_command_draw_staged(void) {
+    int skies_tree_draws(void *root); /* these three in src/engine/render/chunk_scan.c */
+    void skies_tree_begin(const void *root, int plain);
+    void skies_tree_end(void);
+    if ((scene_render_flags & 0x400000) == 0 && (staged_command & 0xF) == 0 && !skies_tree_draws(staged_object_tree)) {
+        return;
+    }
+    skies_tree_begin((staged_command & 0xF) == 0 ? staged_object_tree : 0, (staged_command & 0x0F0F0000) == 0);
+    draw_staged();
+    skies_tree_end();
+}
+
+static void draw_staged(void) {
     if ((scene_render_flags & 0x400000) != 0 && (s32)staged_command == 0x10) {
         chunk_draw_model_two_sided(staged_object_tree);
     } else {

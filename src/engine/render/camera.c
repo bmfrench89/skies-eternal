@@ -39,7 +39,8 @@ extern f32 render_reciprocal_sqrt(double value);
 extern void view_set_field_of_view(s32 angle);
 extern void material_multiply_matrix_onto(void *src, void *dst);
 /* Port: --fps and --fps-lead mark the camera in the tick's GX stream (src/features/graphics/frame_rate.c). */
-extern int skies_frame_rate_pictures(void);
+extern int skies_frame_rate_marking(void);
+extern s32 skies_camera_field_of_view(s32 angle); /* src/features/camera/camera_control.c */
 extern void skies_frame_rate_view(const float *view);
 
 void render_camera_build_view_matrix(Vec3f *eye, Vec3f *target, Vec3f *up);
@@ -155,9 +156,10 @@ void render_camera_clear_view_slot(void) {
  *   and view angle; the up vector camera_up_vector.
  * Out: nothing.
  * Side effects: sets the current matrix of the matrix stack to the view (render_camera_build_view_matrix, then
- *   rolled by render_camera_roll_view) and the projection (view_set_field_of_view). Port: under --fps or --fps-lead
- *   the view is marked in the tick's GX stream (skies_frame_rate_view), which changes
- *   nothing the game does.
+ *   rolled by render_camera_roll_view) and the projection (view_set_field_of_view). Port: under --fps or --fps-lead,
+ *   and in photo mode's tick (src/features/photo), the view is marked in the tick's GX stream
+ *   (skies_frame_rate_view), which changes nothing the game does; and the view angle passes
+ *   through skies_camera_field_of_view (--field-of-view, 100 leaves it as it is).
  * Confirmed: read from code; the view marks in the Mac runs of docs/fps.md.
  *
  * The camera record never overlaps the stack position: the __restrict contract lets the
@@ -178,8 +180,8 @@ void render_camera_look_through(Camera *__restrict camera)
     }
     render_camera_build_view_matrix(&camera->position, &position, (Vec3f *)camera_up_vector);
     render_camera_roll_view(camera->roll);
-    view_set_field_of_view(camera->angle);
-    if (skies_frame_rate_pictures() != 0) {
+    view_set_field_of_view(skies_camera_field_of_view(camera->angle)); /* port: --field-of-view, docs/camera-control.md */
+    if (skies_frame_rate_marking() != 0) {
         Matrix34 view;
         render_matrix_copy_current_out(view);
         skies_frame_rate_view(&view[0][0]);

@@ -28,10 +28,11 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
-    "                  [--dreamcast-music <dir>]\n"
+    "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
+    "                  [--import-dreamcast-music <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
     "                  [--check-converters <file>] [--pace] [--pace-after-replay] [--pace-from <frame>] [--record-pad <file>] [--replay-pad <file>]\n"
     "                  [--trace-pos <file>] [--trace-action <file>] [--trace-events <file>] [--autopilot <file>]\n"
@@ -43,7 +44,7 @@ static const char usage[] =
     "                  [--real-clouds] [--god-rays[=sun|storm|light]]\n"
     "                  [--dreamcast-textures <dir> [--dreamcast-textures-use <originals|full-size>]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
-    "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n> | --fps-lead <n>] [--merge-draws] [--widescreen [--hud-aspect <w:h>]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
+    "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n> | --fps-lead <n>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
     "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
@@ -112,6 +113,13 @@ static const char usage[] =
     "view; L + R puts both back as it swings the camera behind him. =inverted tilts the\n"
     "other way. Off by default;\n"
     "docs/camera-control.md has the details.\n\n"
+    "--field-of-view <percent> widens (above 100) or narrows every 3D view, 50 to 200; the\n"
+    "cheats menu's Tools page (Y) changes it during play. docs/camera-control.md.\n\n"
+    "L + R + Y on controller 1, or P on the keyboard, opens photo mode: the game freezes and a\n"
+    "free camera flies round the scene, with zoom, roll and the HUD hidden; A or Space saves the\n"
+    "picture to the Screenshots folder, and F12 saves the picture on screen at any time.\n"
+    "--no-photo-mode turns it off; --photo-script <spec> opens it and saves shots from a script\n"
+    "(tests); docs/photo-mode.md has the details.\n\n"
     "L + R + Start on controller 1 opens the cheats menu, which turns random battles on\n"
     "or off on foot and on the world map. --no-encounters starts with both off;\n"
     "--encounters-from <frame> turns both on at that frame (for a soak test).\n\n"
@@ -128,7 +136,12 @@ static const char usage[] =
     "stops the run after n seconds of it. --mute plays nothing; --background, and --fast\n"
     "without --pace, never play audio. docs/audio.md has the details.\n\n"
     "--dreamcast-music <dir> plays the Dreamcast soundtrack, recorded from your own Dreamcast\n"
-    "discs by tools/dcaudio, in place of the GameCube's music wherever <dir> has the song.\n\n"
+    "discs by tools/dcaudio, in place of the GameCube's music wherever <dir> has the song.\n"
+    "--gamecube-intro-music keeps the GameCube's song for the new game's opening scene,\n"
+    "which is timed to it, where the folder has the Dreamcast's: since 1.4.2 the import\n"
+    "plays that one at the GameCube's tempo, and an older folder's runs ahead of the cuts.\n"
+    "--import-dreamcast-music <dir> makes that folder from your own Dreamcast discs, each\n"
+    "named by a --dreamcast-disc (.chd or .gdi), as the launcher does, then exits.\n\n"
     "--trace-rng <file> writes the game's random-number state after every presented frame,\n"
     "for comparing two builds' runs of the same route under --fast; --trace-gx <file>\n"
     "writes a hash of what the frame handed the renderer and of what the renderer handed\n"
@@ -198,7 +211,8 @@ static const char usage[] =
     "(docs/fps.md).\n\n"
     "--merge-draws draws the scene in far fewer, larger draws: the game sends each small\n"
     "piece of scenery as its own draw, which a phone's or handheld's GPU pays for many\n"
-    "times over. Texture detail can differ by a shade along a few edges (docs/fps.md).\n\n"
+    "times over. Texture detail can differ by a shade along a few edges (docs/fps.md).\n"
+    "On by default on Android; --no-merge-draws turns it off.\n\n"
     "--fps-lead <n> is --fps with the pictures ahead of the tick rather than behind it:\n"
     "each tick is shown as soon as it is drawn, and the pictures after it carry the camera\n"
     "and models on as they were moving, so --fps's tick of delay is gone. A thing that\n"
@@ -389,6 +403,10 @@ int main(int argc, char *argv[]) {
     skies_crash_reports_install();
     skies_divide_by_zero_install(); /* x86-64: a division by zero gives the GameCube's result */
     skies_restart_configure(argc, argv);
+    if (argument(argc, argv, "--import-dreamcast-music") != NULL) {
+        /* No window and no game: the launcher's music import, run in the foreground. */
+        return skies_import_dreamcast_music(argument(argc, argv, "--import-dreamcast-music"), argc, argv) ? 0 : 1;
+    }
     if (argument(argc, argv, "--import-dreamcast-textures") != NULL) {
         /* No window and no game: two discs read and a folder written. */
         return skies_import_dreamcast_textures(argument(argc, argv, "--import-dreamcast-textures"), argc, argv) ? 0 : 1;
@@ -656,6 +674,18 @@ int main(int argc, char *argv[]) {
     } else if (argument(argc, argv, "--camera-control") != NULL) {
         skies_camera_control_enable(strcmp(argument(argc, argv, "--camera-control"), "inverted") == 0);
     }
+    if (argument(argc, argv, "--field-of-view") != NULL &&
+        !skies_field_of_view_set(atoi(argument(argc, argv, "--field-of-view")))) {
+        return fail(usage);
+    }
+    /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md), on by default: it
+     * changes nothing until it is opened. */
+    if (flag(argc, argv, "--no-photo-mode")) {
+        skies_photo_disable();
+    }
+    if (argument(argc, argv, "--photo-script") != NULL) {
+        skies_photo_script(argument(argc, argv, "--photo-script"));
+    }
     if (flag(argc, argv, "--live-battles")) {
         skies_live_battle_enable();
     }
@@ -765,7 +795,15 @@ int main(int argc, char *argv[]) {
                !skies_day_night_configure(argument(argc, argv, "--day-night"))) {
         return fail(usage);
     }
-    if (flag(argc, argv, "--merge-draws")) {
+    /* On by default on Android, where the GPU is tile-based and smooth motion can't keep up
+     * without it (docs/android.md, "Defaults"); the default lives here rather than in the
+     * launcher because RecompLauncher can start the game without ours. */
+#ifdef __ANDROID__
+    const int merge_default = 1;
+#else
+    const int merge_default = 0;
+#endif
+    if (flag(argc, argv, "--merge-draws") || (merge_default && !flag(argc, argv, "--no-merge-draws"))) {
         aurora_gx_merge_small_draws(true);
     }
     if (flag(argc, argv, "--bump-map")) {
@@ -803,6 +841,9 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--dreamcast-music") != NULL &&
         !skies_dc_music_configure(argument(argc, argv, "--dreamcast-music"))) {
         return fail(usage);
+    }
+    if (flag(argc, argv, "--gamecube-intro-music")) {
+        skies_dc_music_gamecube_intro();
     }
     if (argument(argc, argv, "--sound-test") != NULL &&
         !skies_sound_test_configure(argument(argc, argv, "--sound-test"))) {
@@ -959,7 +1000,7 @@ int main(int argc, char *argv[]) {
      * a watchdog that logs where the game thread is when frames stop. */
     skies_crash_reports_install();
     skies_crash_watch_game();
-    skies_intro_logo_prefetch();
+    skies_intro_logo_prepare();
     skies_game_main();
     skies_coverage_write();
 

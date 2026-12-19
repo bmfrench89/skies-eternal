@@ -80,6 +80,7 @@ extern void view_load_screen_projection(void);
 
 void screen_filter_draw_one_copy(void);
 void screen_filter_draw_two_copies(void);
+void skies_gx_break_pass(void); /* src/sdk/gx_copy.cpp */
 
 /* --- 0x802AB460: copy the screen, draw it back tinted, and restore the modes --- */
 
@@ -253,6 +254,39 @@ void screen_filter_draw_one_copy(void) {
     skies_fifo_f32((float)(1.0f));
 }
 
+/*
+ * screen_filter_adreno_break: a workaround for the Odin 3 Portal's Vulkan driver (Adreno 830),
+ * called between the filter's OR quad and its tint quad.
+ *
+ * Game: none (a port addition). Retail draws the three quads back to back.
+ * In: none; uses the OR quad's state (texture, TEV, blend), which it leaves as it found it.
+ * Out: none.
+ * Side effects: ends aurora's EFB render pass (skies_gx_break_pass, no copy), then draws one
+ *   full-screen quad with blend ZERO, ONE (it writes back what is there) as the new pass's first
+ *   draw, and sets the OR quad's logic-op blend again. Nothing drawn changes: on the Mac the
+ *   Glacia save's frames match and the replay suite passes.
+ * Why: on the Odin 3, in the pass resumed after the filter's EFB copy, the filter's quads come
+ *   out wrong in most frames (the screen goes cyan: 94% of frames on a Glacia save; Vyse's
+ *   shadow and the minimap blink). A pass break alone moves the fault to the next draw: after
+ *   the OR quad it loses the tint quad (no shadow), after the tint quad the minimap. Break plus
+ *   one draw that changes nothing: 0% wrong over two 3000-frame runs, no measurable GPU cost.
+ *   the development notes have the case.
+ * Confirmed: Odin 3 runs from the Glacia save, scored cell by cell against the Mac (2026-12-18).
+ */
+static void screen_filter_adreno_break(void) {
+    f32 w = projection_state.width;
+    f32 h = projection_state.height;
+
+    skies_gx_break_pass();
+    fn_80251A58(1, 0, 1, 0);
+    fn_8024E478(0x80, 0, 4);
+    skies_fifo_f32(0.0f); skies_fifo_f32(0.0f); skies_fifo_f32(0.0f); skies_fifo_f32(0.0f); skies_fifo_f32(0.0f);
+    skies_fifo_f32(w); skies_fifo_f32(0.0f); skies_fifo_f32(0.0f); skies_fifo_f32(1.0f); skies_fifo_f32(0.0f);
+    skies_fifo_f32(w); skies_fifo_f32(h); skies_fifo_f32(0.0f); skies_fifo_f32(1.0f); skies_fifo_f32(1.0f);
+    skies_fifo_f32(0.0f); skies_fifo_f32(h); skies_fifo_f32(0.0f); skies_fifo_f32(0.0f); skies_fifo_f32(1.0f);
+    fn_80251A58(2, 1, 1, 7);
+}
+
 /* --- 0x802ABB9C: draw the copy back through the tint (two copies) --- */
 
 /* Material and ambient colour of channel 4 (GX_COLOR0A0) set together. */
@@ -323,6 +357,7 @@ void screen_filter_draw_two_copies(void) {
     dimension = projection_state.height;
     skies_fifo_f32((float)(dimension)); skies_fifo_f32((float)(0.0f)); skies_fifo_f32((float)(1.0f)); skies_fifo_f32((float)(1.0f));
     skies_fifo_f32((float)(0.0f)); skies_fifo_f32((float)(dimension)); skies_fifo_f32((float)(0.0f)); skies_fifo_f32((float)(0.0f)); skies_fifo_f32((float)(1.0f));
+    screen_filter_adreno_break();
 
     fn_8024FA9C(1);
     fn_80251778(1);

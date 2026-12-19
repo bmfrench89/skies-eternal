@@ -79,6 +79,18 @@ cameras are unchanged.
 Not covered: the fixed and rail cameras (rooms framed on purpose, where turning would
 show what the room's designers left out), kind 11, and the world map's ship camera.
 
+## Field of view
+
+`--field-of-view <percent>` (launcher: Gameplay, Field of view; the cheats menu's Tools page
+changes it during play) widens every 3D view, on foot, on the world map, in battles and in
+scenes, or narrows it below 100. The camera's view angle passes through
+`skies_camera_field_of_view` on its way to `view_set_field_of_view`
+(`render_camera_look_through`), which keeps the half-angle's tangent at the percent of the
+game's: at 120 the screen shows a fifth more across and up and down. The game's camera
+records keep their angles; its culling and the screen positions it works out for name
+plates and cursors follow the projection it builds from the wider angle. 100, the default,
+passes the angle through untouched. Not yet run.
+
 ## Smooth motion
 
 The hook sits inside the follow camera's tick, so `--fps` blends it as it blends the
