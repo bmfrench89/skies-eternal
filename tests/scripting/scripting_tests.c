@@ -1347,7 +1347,7 @@ static void test_call_arguments(void) {
 static void test_mod_places(void) {
     const char *name;
     int count = skies_mod_places_load(SKIES_SCRIPTING_TEST_DATA "/modded");
-    CHECK(count == 5, "both mods' names are read, without the empty one (got %d)", count);
+    CHECK(count == 4, "both mods' routes are named, without the empty one (got %d)", count);
     name = skies_mod_place(360);
     CHECK(name != NULL && strcmp(name, "Sky Sanctum") == 0, "a later mod's name wins (%s)", name ? name : "-");
     name = skies_mod_place(361);
@@ -1360,6 +1360,32 @@ static void test_mod_places(void) {
           "a long name is cut (%s)", name ? name : "-");
     CHECK(skies_mod_place(99) == NULL, "a route no mod names has no name");
     CHECK(skies_mod_places_load(NULL) == 0 && skies_mod_place(360) == NULL, "no folder: no names");
+
+    /* Made up: one mod naming 70 routes, then one of them again. The table keeps 64 routes,
+     * and a route it holds still takes a later name past that. */
+    {
+        char path[1024], text[4096];
+        size_t used = 0;
+        int ok = 1;
+        snprintf(path, sizeof(path), "%s/places/mods/many", SKIES_SCRIPTING_TEST_OUT);
+        ok &= skies_script_make_folders(path);
+        for (int route = 400; route < 470; route++) {
+            used += (size_t)snprintf(text + used, sizeof(text) - used, "place: %d Room %d\n", route, route);
+        }
+        snprintf(text + used, sizeof(text) - used, "place: 400 Renamed\n");
+        snprintf(path, sizeof(path), "%s/places/mods/many/mod.txt", SKIES_SCRIPTING_TEST_OUT);
+        ok &= write_text(path, text);
+        snprintf(path, sizeof(path), "%s/places", SKIES_SCRIPTING_TEST_OUT);
+        count = ok ? skies_mod_places_load(path) : -1;
+        CHECK(count == 64, "64 routes are named (got %d)", count);
+        name = skies_mod_place(463);
+        CHECK(name != NULL && strcmp(name, "Room 463") == 0, "the 64th route keeps its name (%s)", name ? name : "-");
+        CHECK(skies_mod_place(464) == NULL, "a 65th route is not named");
+        name = skies_mod_place(400);
+        CHECK(name != NULL && strcmp(name, "Renamed") == 0, "a named route takes a later name (%s)",
+              name ? name : "-");
+        skies_mod_places_load(NULL);
+    }
 }
 
 static void test_example_mod(void) {

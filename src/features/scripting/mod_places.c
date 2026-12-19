@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MOD_PLACES_MAX 16
+#define MOD_PLACES_MAX 64
 
 static struct {
     int route;
@@ -47,15 +47,28 @@ int skies_mod_places_load(const char *dir) {
         if (file == NULL) {
             continue;
         }
-        while (fgets(line, sizeof(line), file) != NULL && place_count < MOD_PLACES_MAX) {
-            int route, at = 0;
-            if (sscanf(line, " place : %d %n", &route, &at) == 1 && at > 0) {
-                copy_name(places[place_count].name, sizeof(places[0].name), line + at);
-                if (places[place_count].name[0] != 0) {
-                    places[place_count].route = route;
-                    place_count++;
-                }
+        while (fgets(line, sizeof(line), file) != NULL) {
+            char name[sizeof(places[0].name)];
+            int route, at = 0, j;
+            if (sscanf(line, " place : %d %n", &route, &at) != 1 || at == 0) {
+                continue;
             }
+            copy_name(name, sizeof(name), line + at);
+            if (name[0] == 0) {
+                continue;
+            }
+            /* A route named before takes the later name in its own entry, so the table
+             * fills only with routes, and a later mod's name is never dropped for one. */
+            for (j = 0; j < place_count && places[j].route != route; j++) {
+            }
+            if (j == place_count) {
+                if (place_count == MOD_PLACES_MAX) {
+                    continue;
+                }
+                place_count++;
+            }
+            places[j].route = route;
+            memcpy(places[j].name, name, sizeof(name));
         }
         fclose(file);
     }
@@ -63,7 +76,7 @@ int skies_mod_places_load(const char *dir) {
 }
 
 const char *skies_mod_place(int route) {
-    for (int i = place_count - 1; i >= 0; i--) {
+    for (int i = 0; i < place_count; i++) {
         if (places[i].route == route) {
             return places[i].name;
         }

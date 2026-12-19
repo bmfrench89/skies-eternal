@@ -18,8 +18,9 @@ extern "C" {
 #define SKIES_MOD_PLACE_LENGTH 27
 
 /* Reads the place lines of <dir>/mods/<mod>/mod.txt for each mod in load order, in place of
- * any read before; NULL reads none. Returns how many names it read. Only printable ASCII is
- * kept (the game's fonts draw it); trailing spaces are dropped. */
+ * any read before; NULL reads none. Returns how many routes are named. Only printable ASCII
+ * is kept (the game's fonts draw it); trailing spaces are dropped. Up to 64 routes are
+ * named; a line for a route already named always takes its place. */
 int skies_mod_places_load(const char *dir);
 
 /* The name a loaded mod gives the route, or NULL. */
