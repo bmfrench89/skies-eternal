@@ -54,3 +54,9 @@ so the mod holds no game data.
 The boss needs the converted enemy scripts (the game converts them on the first run).
 Row 250's party slots are the original's (characters 0, 1, 2 and 5). With a save from
 the game's start, only the members who had joined (Vyse and Aika) fought.
+
+The mod's text is English. With French, German or Spanish the game plays the European
+disc's own scene scripts, so it leaves the Sanctum out for that run: Sailors' Island asks
+nothing, and a save made in the Sanctum loads on the world map. The same happens if one
+of its rooms' scripts does not compile, and the log names the line
+(docs/modding/field-scripts.md, "Field scripts in a mod").
