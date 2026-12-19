@@ -1,0 +1,6 @@
+name: Smugglers' Hollow
+author: bmfrench89
+link: https://github.com/bmfrench89/skies-eternal
+version: 1
+starts: off
+place: 361 Smugglers' Hollow

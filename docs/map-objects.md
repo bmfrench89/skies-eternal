@@ -107,6 +107,14 @@ one looks, and both read back exactly.
   the Lower City inn, ground 0 of `a005b` reveals the basement room's objects in
   `a005ba` (key 1200 as 2147484848); a copied save point (keys 1299 and 4199) and NPC (key 3999)
   showed once 2147484947, 2147487847 and 2147487647 were added there.
+- **Things to look at** are `goscript` objects (keys 3000 to 4999): A starts the field
+  script's entry `M0<key>` when the player's probe touches the object's box. The box
+  grows from `at` along the object's own +x by `scale` x and its own +z by `scale` z,
+  turned by `turn`; it is not centred on `at`. In the runs of the bundled
+  `smugglers_hollow` mod (its room is room 122b's objects), A reached a box 12.8 ahead
+  of the player and one 1.2 to the side, and missed one 2.2 to the side; when several
+  boxes are touched the one whose `at` is nearest the player wins
+  (`field_ship_nearest_target`). Measured in runs, not read from the probe's data.
 - **Remove an object** an event script uses and the script may stop. Hiding it is safer:
   `draw` with a mode of 9 or more clears the object's +0x04 word, which hides it (read
   from code, not yet seen in a run).
