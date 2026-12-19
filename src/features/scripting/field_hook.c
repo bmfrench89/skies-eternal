@@ -390,6 +390,7 @@ static struct {
     char folder[1100];          /* the scripts folder, whose mods/ is searched */
     char mods[SKIES_SCRIPT_MODS_MAX][64];
     int mod_count;              /* in load order: a later mod's script wins */
+    int off[SKIES_SCRIPT_MODS_MAX]; /* the mod's field scripts cannot play this run (check_mods) */
     char root[1100];
     FsTable table;
     FsStrings strings;
@@ -433,6 +434,9 @@ static void list_additions(void) {
     char path[1300];
     addition_count = 0;
     for (addition_mod = 0; addition_mod < hook.mod_count; addition_mod++) {
+        if (hook.off[addition_mod]) {
+            continue;
+        }
         snprintf(path, sizeof(path), "%s/mods/%s/events/add", hook.folder, hook.mods[addition_mod]);
         skies_script_list_files(path, ".lua", list_addition, NULL);
     }
@@ -461,19 +465,25 @@ static long line_find(const FsBuffer *b, const char *needle) {
 }
 
 /* The script's `function NAME(` becomes `function NAME_disc(`, without the entry frame
- * (`available(...)`) it starts with, since it is called now, not started. 0 when the script
- * has no such function. */
-static int rename_disc_function(FsBuffer *lua, const char *fn, char *error, size_t size) {
+ * (`available(...)`) it starts with, since it is called now, not started; `name` gets the
+ * new name. Where the script already has NAME_disc (an earlier addition wrapped NAME, so
+ * NAME is now that wrapper), the name is NAME_disc_2, _3, ...: each wrapper then calls the
+ * one before it, down to the script's own. 0 when the script has no such function. */
+static int rename_disc_function(FsBuffer *lua, const char *fn, char *name, size_t name_size, char *error,
+                                size_t size) {
     char header[96], renamed[96];
     snprintf(header, sizeof(header), "function %s(", fn);
-    snprintf(renamed, sizeof(renamed), "function %s_disc(", fn);
     long at = line_find(lua, header);
     if (at < 0) {
         return 0;
     }
-    if (line_find(lua, renamed) >= 0) {
-        snprintf(error, size, "the script already has %s_disc", fn);
-        return -1;
+    snprintf(name, name_size, "%s_disc", fn);
+    for (int k = 2; snprintf(renamed, sizeof(renamed), "function %s(", name), line_find(lua, renamed) >= 0; k++) {
+        if (k > 99) {
+            snprintf(error, size, "more than 99 additions wrap %s", fn);
+            return -1;
+        }
+        snprintf(name, name_size, "%s_disc_%d", fn, k);
     }
     size_t head_end = (size_t)at + strlen(header);
     while (head_end < lua->length && lua->data[head_end] != '\n') {
@@ -494,6 +504,29 @@ static int rename_disc_function(FsBuffer *lua, const char *fn, char *error, size
     fs_buffer_free(lua);
     *lua = out;
     return 1;
+}
+
+static int name_char(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+/* Appends `text`, with each whole name `from` in it written as `to`. */
+static void add_renaming(FsBuffer *lua, const char *text, size_t length, const char *from, const char *to) {
+    size_t n = strlen(from), done = 0;
+    if (strcmp(from, to) == 0) {
+        fs_buffer_add(lua, text, length);
+        return;
+    }
+    for (size_t at = 0; at + n <= length; at++) {
+        if (memcmp(text + at, from, n) == 0 && (at == 0 || !name_char(text[at - 1])) &&
+            (at + n == length || !name_char(text[at + n]))) {
+            fs_buffer_add(lua, text + done, at - done);
+            fs_buffer_add(lua, to, strlen(to));
+            done = at + n;
+            at = done - 1;
+        }
+    }
+    fs_buffer_add(lua, text + done, length - done);
 }
 
 /* Appends an addition's source: each `function around.NAME(` ... `end` wraps the script's
@@ -531,14 +564,17 @@ static int append_addition(FsBuffer *lua, const char *source, size_t length, cha
                     break;
                 }
             }
-            int renamed = rename_disc_function(lua, fn, error, size);
+            char disc_name[80], called[80];
+            int renamed = rename_disc_function(lua, fn, disc_name, sizeof(disc_name), error, size);
             if (renamed < 0) {
                 return -1;
             }
             if (renamed > 0) {
                 fs_buffer_add(lua, "function ", 9);
                 fs_buffer_add(lua, fn, n);
-                fs_buffer_add(lua, source + p, stop - p);
+                /* The wrapper calls NAME_disc; past the first wrapper that is another name. */
+                snprintf(called, sizeof(called), "%s_disc", fn);
+                add_renaming(lua, source + p, stop - p, called, disc_name);
                 wrapped++;
             }
             at = stop;
@@ -608,6 +644,101 @@ static int add_additions(const char *name, FsDecompiled *lua, FsStrings *strings
     return 1;
 }
 
+/*
+ * A mod's own rooms: its events/<name>.lua for a scene the disc lacks (the Sky Sanctum's
+ * me360a). Such a room stands on a file the mod brings for it (files/field/me360a.sct.from,
+ * a copy of another scene), and that file would play in the Lua's place if the Lua could
+ * not. So each is compiled once here, and a mod is off when one of them does not compile or
+ * its field scripts cannot play at all (a European language: the European disc's scripts
+ * play, skies_field_script_compiled). An off mod's additions are not made (they are how the
+ * player gets into its rooms), its other field scripts do not play, and the files that
+ * stand for its scripts are left off the disc (skies_field_mod_scripts_play, mod_files.c),
+ * so its rooms do not exist this run and a save in one loads on the world map
+ * (missing_room.c).
+ */
+typedef struct RoomCheck {
+    int mod;
+    int rooms;
+    char failed[64];
+    char error[700];
+} RoomCheck;
+
+static int disc_has_script(const char *name) {
+    char path[96];
+    snprintf(path, sizeof(path), "/field/%s.sct", name);
+    if (DVDConvertPathToEntrynum(path) >= 0) {
+        return 1;
+    }
+    for (char *c = path; *c != 0; c++) {
+        *c = (char)toupper((unsigned char)*c);
+    }
+    return DVDConvertPathToEntrynum(path) >= 0;
+}
+
+static void check_room(void *context, const char *path, const char *relative) {
+    RoomCheck *check = context;
+    char name[64], root[1300];
+    size_t length = strlen(relative);
+    FsBuffer out = {0};
+    (void)path;
+    if (check->failed[0] != 0 || strchr(relative, '/') != NULL || length <= 4 || length - 4 >= sizeof(name)) {
+        return; /* events/add/ is not a room */
+    }
+    for (size_t i = 0; i < length - 4; i++) {
+        name[i] = (char)tolower((unsigned char)relative[i]); /* as script_name gives it */
+    }
+    name[length - 4] = 0;
+    if (disc_has_script(name)) {
+        return; /* a disc scene: should its Lua fail, the disc's own plays */
+    }
+    check->rooms++;
+    snprintf(root, sizeof(root), "%s/mods/%s", hook.folder, hook.mods[check->mod]);
+    if (compile_script(hook.L, &hook.table, &hook.strings, root, name, &out, check->error, sizeof(check->error)) == 0) {
+        snprintf(check->failed, sizeof(check->failed), "%s", name);
+    }
+    fs_buffer_free(&out);
+    lua_settop(hook.L, 0);
+}
+
+static void check_mods(void) {
+    int european = skies_language_european();
+    char path[1300];
+    for (int i = 0; i < hook.mod_count; i++) {
+        RoomCheck check = {0};
+        hook.off[i] = european;
+        if (european) {
+            continue;
+        }
+        check.mod = i;
+        snprintf(path, sizeof(path), "%s/mods/%s/events", hook.folder, hook.mods[i]);
+        skies_script_list_files(path, ".lua", check_room, &check);
+        if (check.failed[0] != 0) {
+            hook.off[i] = 1;
+            skies_log(SKIES_LOG_ERROR, MODULE,
+                      "mod %s: events/%s.lua does not compile, so the mod's field scripts and rooms are left out: %s",
+                      hook.mods[i], check.failed, check.error);
+        } else if (check.rooms > 0) {
+            skies_log(SKIES_LOG_INFO, MODULE, "mod %s: %d room%s of its own, compiled", hook.mods[i], check.rooms,
+                      check.rooms == 1 ? "" : "s");
+        }
+    }
+    if (european && hook.mod_count > 0) {
+        skies_log(SKIES_LOG_WARNING, MODULE,
+                  "with a European language (%s) the mods' field scripts, their additions and the rooms they add are "
+                  "left out: the European disc's scripts play",
+                  skies_language_code());
+    }
+}
+
+int skies_field_mod_scripts_play(const char *mod) {
+    for (int i = 0; hook.open && mod != NULL && i < hook.mod_count; i++) {
+        if (strcmp(hook.mods[i], mod) == 0) {
+            return !hook.off[i];
+        }
+    }
+    return 0;
+}
+
 int skies_field_scripts_open(const char *root, const char *folder, int mods_only) {
     char path[1200];
     snprintf(hook.root, sizeof(hook.root), "%s", root);
@@ -643,6 +774,7 @@ int skies_field_scripts_open(const char *root, const char *folder, int mods_only
         load_strings(hook.L, path, &hook.strings);
     }
     hook.open = 1;
+    check_mods();
     list_additions();
     if (mods_only) {
         skies_log(SKIES_LOG_INFO, MODULE, "field scripts: the mods' own play (%d mods); the rest load from the disc",
@@ -677,6 +809,9 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
     const char *from = NULL;
     char mod_root[1300];
     for (int i = hook.mod_count - 1; i >= 0 && result == -1; i--) {
+        if (hook.off[i]) {
+            continue; /* check_mods */
+        }
         snprintf(mod_root, sizeof(mod_root), "%s/mods/%s", hook.folder, hook.mods[i]);
         result = compile_script(hook.L, &hook.table, &hook.strings, mod_root, name, &out, error, sizeof(error));
         from = hook.mods[i];

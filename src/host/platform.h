@@ -440,6 +440,11 @@ int skies_field_scripts_verify(const char *root);
  * (fork, docs/modding/field-scripts.md "Field scripts in a mod"); with `mods_only` (no
  * --scripts) only those are compiled and every other script loads from the disc. */
 int skies_field_scripts_open(const char *root, const char *folder, int mods_only);
+/* Whether the mod's field scripts play this run (fork): 0 when the field scripts are not
+ * open, with a European language, or when one of the rooms the mod adds does not compile
+ * (field_hook.c, check_mods). The files that stand for an off mod's scripts are then left
+ * off the disc (mod_files.c), so its rooms do not exist. */
+int skies_field_mod_scripts_play(const char *mod);
 /* The battle effect files as Lua (src/features/effects, decision 0028), under <dir>/retail
  * as `root`: extraction writes effects/ and checks each file builds back to the bytes the
  * game reads of the disc's; verifying checks the files already there. Each returns 1 when

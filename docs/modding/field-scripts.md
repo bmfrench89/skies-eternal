@@ -208,7 +208,25 @@ A mod's script must be its own writing, never a converted disc script, which is 
 disc's data. The usual use is a script for a room the mod adds (a `.from` copy,
 [files.md](files.md) "Copies of disc files"), as the bundled `sky_sanctum` mod does. A
 save made in such a room loads on the world map once the mod is off (saves.md, "A save
-in a mod's room"). A room entered from black needs a fade-in, or it stays black:
+in a mod's room").
+
+A room of the mod's own (a script the disc does not have, such as `me360a`) stands on the
+file the mod brings for it, and that file, a copy of another room's script, would play in
+the Lua's place if the Lua could not. So at start-up the game compiles each such script
+once. If one does not compile, or the mods' field scripts cannot play at all (a European
+language, which plays the European disc's own scripts), the mod's field part is left out
+for the run: its scripts and additions do not play, and the files that stand for its
+scripts (`files/field/<script>.sct`, or its `.from`, beside an `events/<script>.lua`) are
+not put on the disc. Its rooms then do not exist, so nothing leads into them, and a save
+made in one loads on the world map. The log says why:
+
+    skies::scripts: mod sky_sanctum: events/me360a.lua does not compile, so the mod's field scripts and rooms are left out: ...
+    skies::files: mod sky_sanctum: field/me360a.sct.from left off: the mod's field scripts do not play this run
+
+A script for a room the disc has that does not compile is only reported, and the disc's
+script (or the file the mod brings for it) plays, as above.
+
+A room entered from black needs a fade-in, or it stays black:
 
 ```lua
 local text = require "text/me999a"
@@ -262,7 +280,9 @@ end
   that has `NAME`, the script's own is renamed `NAME_disc` (without the `available(...)`
   frame it started with) and the mod's takes its place, so the mod's can still call
   `NAME_disc()`. A script without `NAME` gets nothing of it. The function runs to the first
-  line that is `end` alone. The bundled `sky_sanctum` mod wraps Sailors' Island's landing
+  line that is `end` alone. When several additions wrap the same `NAME` (two mods, in load
+  order), each wraps the one before it: the later one's `NAME_disc()` calls the earlier
+  wrapper (renamed `NAME_disc_2`, `_3`, ...), and the earliest calls the script's own. The bundled `sky_sanctum` mod wraps Sailors' Island's landing
   (`events/add/me099.lua`) to ask whether to fly on to the Sky Sanctum:
 
   ```lua

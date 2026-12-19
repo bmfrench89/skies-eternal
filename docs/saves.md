@@ -218,7 +218,10 @@ loaded save's room (`src/features/saves/missing_room.c`): when neither the disc 
 holds `field/meNNNx.sct`, the save loads on the world map, in the phase the ship's class
 names, at the spot the world map's script gives a scene with no story of its own
 (variable 15 = 0), and the log says so. Turn the mod back on and the next save made from
-there is an ordinary one. A save whose room exists loads as before.
+there is an ordinary one. A save whose room exists loads as before. The same happens with
+the mod on when its rooms are left out for the run: with a European language, or when one
+of its rooms' scripts does not compile ([modding/field-scripts.md](modding/field-scripts.md),
+"Field scripts in a mod").
 
 The save list names a save by its scene's save location, from the game's own table, and a
 room a mod adds keeps the location of the room it was copied from: a save in the Sky

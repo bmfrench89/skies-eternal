@@ -68,6 +68,8 @@ typedef struct Gathering {
     Replacement *items;
     int count, capacity;
     const char *mod;
+    const char *mod_folder; /* <scripts>/mods/<mod> while a mod's files are gathered, else NULL */
+    int mod_off;            /* that mod's field scripts do not play (skies_field_mod_scripts_play) */
     int errors;
 } Gathering;
 
@@ -80,6 +82,18 @@ static int same_path(const char *a, const char *b) {
         }
     }
     return *a == *b;
+}
+
+/* The first `n` characters of each alike, case aside. */
+static int same_chars(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        char x = a[i] >= 'a' && a[i] <= 'z' ? (char)(a[i] - 'a' + 'A') : a[i];
+        char y = b[i] >= 'a' && b[i] <= 'z' ? (char)(b[i] - 'a' + 'A') : b[i];
+        if (x != y || x == 0) {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 /* Any part of the path starting with '.' (.DS_Store, a folder an editor keeps). */
@@ -223,6 +237,40 @@ static void gather_copy(Gathering *gathering, const char *path, const char *rela
     skies_log(SKIES_LOG_INFO, MODULE, "%s: %s is a copy of the disc's %s", gathering->mod, disc_path + 1, start);
 }
 
+/* Whether `relative` (field/<name>.sct, or its .from) is the file a mod brings for its own
+ * events/<name>.lua to play over: a room of its own stands on one (Sky Sanctum's
+ * field/me360a.sct.from). */
+static int stands_for_script(const Gathering *gathering, const char *relative) {
+    static const char field[] = "field/";
+    char name[64], path[1400];
+    size_t length = strlen(relative), n;
+    FILE *file;
+
+    if (length > sizeof(FROM_SUFFIX) - 1 &&
+        same_path(relative + length - (sizeof(FROM_SUFFIX) - 1), FROM_SUFFIX)) {
+        length -= sizeof(FROM_SUFFIX) - 1;
+    }
+    if (length <= sizeof(field) - 1 + 4 || !same_chars(relative, field, sizeof(field) - 1) ||
+        !same_chars(relative + length - 4, ".sct", 4)) {
+        return 0;
+    }
+    n = length - (sizeof(field) - 1) - 4;
+    if (n >= sizeof(name) || memchr(relative + sizeof(field) - 1, '/', n) != NULL) {
+        return 0;
+    }
+    for (size_t i = 0; i < n; i++) {
+        char c = relative[sizeof(field) - 1 + i];
+        name[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; /* as the field hook names it */
+    }
+    name[n] = 0;
+    snprintf(path, sizeof(path), "%s/events/%s.lua", gathering->mod_folder, name);
+    file = fopen(path, "rb");
+    if (file != NULL) {
+        fclose(file);
+    }
+    return file != NULL;
+}
+
 static void gather(void *context, const char *path, const char *relative) {
     Gathering *gathering = context;
     char disc_path[512];
@@ -232,6 +280,14 @@ static void gather(void *context, const char *path, const char *relative) {
     size_t relative_length = strlen(relative);
 
     if (hidden(relative)) {
+        return;
+    }
+    /* A mod whose field scripts do not play this run (a European language, a room of its own
+     * that does not compile: field_hook.c, check_mods) leaves off what stands for them, so
+     * its rooms do not exist and a save in one loads on the world map (missing_room.c). */
+    if (gathering->mod_folder != NULL && gathering->mod_off && stands_for_script(gathering, relative)) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s left off: the mod's field scripts do not play this run",
+                  gathering->mod, relative);
         return;
     }
     if (relative_length > sizeof(FROM_SUFFIX) - 1 &&
@@ -334,11 +390,16 @@ int skies_mod_files_load(void) {
     if (scripts != NULL) {
         count = skies_script_mods(scripts, mods, SKIES_SCRIPT_MODS_MAX);
         for (i = 0; i < count; i++) {
-            snprintf(path, sizeof(path), "%s/mods/%s/files", scripts, mods[i]);
+            char mod_folder[1200];
+            snprintf(mod_folder, sizeof(mod_folder), "%s/mods/%s", scripts, mods[i]);
+            snprintf(path, sizeof(path), "%s/files", mod_folder);
             snprintf(mod_labels[i], sizeof(mod_labels[i]), "mod %s", mods[i]);
             gathering.mod = mod_labels[i];
+            gathering.mod_folder = mod_folder;
+            gathering.mod_off = !skies_field_mod_scripts_play(mods[i]);
             skies_script_list_files(path, "", gather, &gathering);
         }
+        gathering.mod_folder = NULL;
     }
     mod_errors = gathering.errors;
     if (files_dir[0] != 0) {

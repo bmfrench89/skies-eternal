@@ -60,6 +60,12 @@ A room needs its files under the new name: at least the map (`aNNNx.mld`) and it
 (`aNNNxa04.mld`) and an effects file (`beff/f291NNNx.mlk`). This is a fork addition
 (bmfrench89/skies-eternal), first used for the Sky Sanctum mod's rooms.
 
+The script's copy only stands for the mod's own `events/meNNNx.lua`. When the mod's field
+scripts cannot play in a run (a European language, or one of its rooms' scripts does not
+compile: [field-scripts.md](field-scripts.md) "Field scripts in a mod"), a file of the mod
+at `field/<script>.sct`, or its `.from`, beside an `events/<script>.lua` is left off, so the
+room does not exist rather than playing the copied room's script.
+
 ## What to know
 
 - **The file replaces the whole disc file.** A model file written by `models.py import`
