@@ -110,10 +110,12 @@ public class SkiesActivity extends SDLActivity {
         activity.runOnUiThread(() -> CompanionPresentation.start(activity));
     }
 
-    /** Copies the companion's snapshot into a direct buffer of at least 576 bytes; false if none. */
+    /** Copies the companion's snapshot into a direct buffer of at least 640 bytes; false if none. */
     static native boolean nativeReadCompanion(java.nio.ByteBuffer buffer);
     /** The world map's region cells and names (companion.c), once read from the disc. */
     static native boolean nativeReadCompanionMap(java.nio.ByteBuffer buffer);
+    /** On foot, the field map's two layers (companion.c); see CompanionPresentation. */
+    static native boolean nativeReadCompanionFieldMap(java.nio.ByteBuffer buffer);
     /** The enemies' name pictures (companion.c); see CompanionPresentation. */
     static native boolean nativeReadCompanionPictures(java.nio.ByteBuffer buffer);
     /** Queues a touch button's command for the game thread (companion.c COMMAND_*). */

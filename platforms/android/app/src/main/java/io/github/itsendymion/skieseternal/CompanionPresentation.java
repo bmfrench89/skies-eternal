@@ -45,9 +45,9 @@ final class CompanionPresentation {
     private static final String TAG = "skies::companion";
 
     // SkiesCompanionSnapshot (companion.c).
-    static final int SIZE = 576;
+    static final int SIZE = 640;
     private static final int MAGIC = 0x53434B53; // "SKCS"
-    private static final int VERSION = 6;
+    private static final int VERSION = 7;
     private static final int FRAME = 12, MAIN_MODE = 16, KIND = 20, ROUTE = 24, LETTER = 28, GOLD = 32;
     private static final int SPIRIT = 36, SPIRIT_MAX = 40, ENEMY_COUNT = 44, PLACE = 48, PICTURES = 76, PARTY = 80,
             ENEMIES = 192;
@@ -59,6 +59,13 @@ final class CompanionPresentation {
     // 16 region names of 28 bytes, one per cell state; the snapshot says the plane and the ship.
     private static final int MAP = 536, MAP_X = 540, MAP_Y = 544, MAP_STORY = 548;
     private static final int MAP_W = 28, MAP_H = 24, MAP_CELLS = 3 * MAP_W * MAP_H, MAP_NAME = 28;
+    // On foot, the field's own map (companion.c nativeReadCompanionFieldMap): four words (count,
+    // width, height, 0), then the bottom layer and the map as ARGB words; the snapshot places the
+    // player, the way they face and the destination dot as fractions of the map's square.
+    private static final int FIELD_MAP = 576, FIELD_W = 580, FIELD_H = 584, FIELD_FLAGS = 588, FIELD_X = 592,
+            FIELD_Y = 596, FIELD_DX = 600, FIELD_DY = 604, FIELD_TX = 608, FIELD_TY = 612;
+    private static final int FIELD_PLAYER = 1, FIELD_FACING = 2, FIELD_TARGET = 4;
+    private static final int FIELD_MAP_MAX = 256;
     private static final int DECK_FAST_ON = 1, DECK_SAVE_ENABLED = 2, DECK_SAVE_READY = 4, DECK_ENCOUNTERS_ON = 8,
             DECK_SCENE = 16;
     /** How long a scene holds the player before the screen dims (a short dialogue doesn't flicker it). */
@@ -186,6 +193,13 @@ final class CompanionPresentation {
         private boolean mapRead;
         // The ship's heading on the map, from how it moves (the game's own angle is in its world's
         // axes, which the map mirrors): a smoothed direction, kept while the ship stands still.
+        private final ByteBuffer fieldBuffer =
+                ByteBuffer.allocateDirect((4 + 2 * FIELD_MAP_MAX * FIELD_MAP_MAX) * 4).order(ByteOrder.nativeOrder());
+        private Bitmap fieldMap;          // the two layers, the map over the bottom one
+        private int fieldMapCount;        // the snapshot's field_map it was made from, 0 none
+        private int[] fieldPixels = new int[0];
+        private final Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final RectF fieldBox = new RectF();
         private float lastShipX = Float.NaN, lastShipY, headingX, headingY;
         private int stillPolls; // polls since the ship last moved at speed
         private int lastShipFrame;
@@ -214,13 +228,21 @@ final class CompanionPresentation {
                         lastPictures = count;
                         invalidate();
                     }
+                    int field = buffer.getInt(KIND) == KIND_FIELD ? buffer.getInt(FIELD_MAP) : 0;
+                    if (field != 0 && field != fieldMapCount && readFieldMap(field)) {
+                        invalidate();
+                    }
                     if (!have || frame != lastFrame) {
                         have = true;
                         lastFrame = frame;
                         invalidate();
                     }
                 }
-                handler.postDelayed(this, 100);
+                // A map's marker moves with the player: follow it more often while one is shown.
+                int kind = buffer.getInt(KIND);
+                boolean moving = (kind == KIND_FIELD && buffer.getInt(FIELD_MAP) != 0)
+                        || (kind == KIND_SKY && buffer.getInt(MAP) >= 0);
+                handler.postDelayed(this, moving ? 50 : 100);
             }
         };
 
@@ -373,6 +395,82 @@ final class CompanionPresentation {
             canvas.drawCircle(sx, sy, 9 * u, fill);
         }
 
+        /** Takes the field map's layers for snapshot count `count`, the map drawn over the bottom layer;
+         *  false to try again later. */
+        private boolean readFieldMap(int count) {
+            if (!SkiesActivity.nativeReadCompanionFieldMap(fieldBuffer)) {
+                return false;
+            }
+            IntBuffer words = fieldBuffer.asIntBuffer();
+            int w = words.get(1), h = words.get(2);
+            if (words.get(0) != count || w <= 0 || h <= 0 || w > FIELD_MAP_MAX || h > FIELD_MAP_MAX) {
+                return false; // changed again since the snapshot: the next poll takes both
+            }
+            if (fieldPixels.length != w * h) {
+                fieldPixels = new int[w * h];
+            }
+            if (fieldMap == null || fieldMap.getWidth() != w || fieldMap.getHeight() != h) {
+                fieldMap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            }
+            words.position(4);
+            words.get(fieldPixels, 0, w * h);
+            fieldMap.setPixels(fieldPixels, 0, w, 0, 0, w, h);
+            words.get(fieldPixels, 0, w * h);
+            Bitmap top = Bitmap.createBitmap(fieldPixels, w, h, Bitmap.Config.ARGB_8888);
+            new Canvas(fieldMap).drawBitmap(top, 0, 0, null); // src-over, as the game draws its layers
+            top.recycle();
+            fieldMapCount = count;
+            return true;
+        }
+
+        /** The field's own map in the box, square, with the player's marker and the destination dot. */
+        private void drawFieldMap(Canvas canvas, float left, float top, float right, float bottom, float u) {
+            final float size = Math.min(right - left, bottom - top);
+            if (size < 120 * u) {
+                return;
+            }
+            final float x0 = left + ((right - left) - size) / 2, y0 = top;
+            fieldBox.set(x0 - 8 * u, y0 - 8 * u, x0 + size + 8 * u, y0 + size + 8 * u);
+            fill.setColor(Color.argb(200, 4, 8, 18));
+            canvas.drawRoundRect(fieldBox, 18 * u, 18 * u, fill);
+            fieldBox.set(x0, y0, x0 + size, y0 + size);
+            canvas.drawBitmap(fieldMap, null, fieldBox, smooth);
+            final int flags = buffer.getInt(FIELD_FLAGS);
+            if ((flags & FIELD_TARGET) != 0) {
+                float tx = x0 + clamp01(buffer.getFloat(FIELD_TX)) * size;
+                float ty = y0 + clamp01(buffer.getFloat(FIELD_TY)) * size;
+                fill.setColor(Color.rgb(10, 16, 30));
+                canvas.drawCircle(tx, ty, 14 * u, fill);
+                fill.setColor(Color.rgb(255, 90, 110));
+                canvas.drawCircle(tx, ty, 10 * u, fill);
+            }
+            if ((flags & FIELD_PLAYER) == 0) {
+                return;
+            }
+            float px = x0 + clamp01(buffer.getFloat(FIELD_X)) * size;
+            float py = y0 + clamp01(buffer.getFloat(FIELD_Y)) * size;
+            if ((flags & FIELD_FACING) != 0) {
+                float dx = buffer.getFloat(FIELD_DX), dy = buffer.getFloat(FIELD_DY);
+                arrow.reset();
+                arrow.moveTo(px + dx * 26 * u, py + dy * 26 * u);
+                arrow.lineTo(px - dy * 10 * u, py + dx * 10 * u);
+                arrow.lineTo(px + dy * 10 * u, py - dx * 10 * u);
+                arrow.close();
+                fill.setColor(Color.rgb(10, 16, 30));
+                canvas.drawCircle(px + dx * 8 * u, py + dy * 8 * u, 19 * u, fill);
+                fill.setColor(Color.rgb(255, 220, 90));
+                canvas.drawPath(arrow, fill);
+            }
+            fill.setColor(Color.rgb(10, 16, 30));
+            canvas.drawCircle(px, py, 13 * u, fill);
+            fill.setColor(Color.rgb(255, 220, 90));
+            canvas.drawCircle(px, py, 9 * u, fill);
+        }
+
+        private static float clamp01(float v) {
+            return v < 0 ? 0 : v > 1 ? 1 : v;
+        }
+
         /** Takes the name pictures for snapshot count `count`; false to try again later. */
         private boolean readPictures(int count) {
             if (!SkiesActivity.nativeReadCompanionPictures(pictureBuffer)) {
@@ -465,7 +563,27 @@ final class CompanionPresentation {
                 members += buffer.getShort(PARTY + i * MEMBER_SIZE + 22) >= 0 ? 1 : 0;
             }
             final boolean map = kind == KIND_SKY && mapRead && buffer.getInt(MAP) >= 0;
-            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || map || y + members * 208 * u > deckTop;
+            final boolean field = kind == KIND_FIELD && buffer.getInt(FIELD_MAP) != 0 && fieldMap != null
+                    && fieldMapCount != 0;
+            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || map || field
+                    || y + members * 208 * u > deckTop;
+            if (field && w >= h) {
+                // On foot with a map, on a screen wider than tall: the party in a column on the left,
+                // the map as large as fits on the right.
+                final float top = y + 16 * u;
+                final float size = Math.min(deckTop - 32 * u - top, w - 2 * pad - 440 * u);
+                final float mapLeft = w - pad - size;
+                float column = top;
+                for (int i = 0; i < 4; i++) {
+                    int at = PARTY + i * MEMBER_SIZE;
+                    if (buffer.getShort(at + 22) >= 0 && column + 124 * u <= deckTop - 24 * u) {
+                        column = memberSide(canvas, at, pad, column, mapLeft - 32 * u, u) + 14 * u;
+                    }
+                }
+                drawFieldMap(canvas, mapLeft, top + 8 * u, w - pad, top + 8 * u + size, u);
+                dimForScene(canvas, w, deckTop, u);
+                return;
+            }
             boolean any = false;
             for (int i = 0; i < 4; i++) {
                 int at = PARTY + i * MEMBER_SIZE;
@@ -509,13 +627,20 @@ final class CompanionPresentation {
             } else if (map) {
                 // In the skies: the world map's regions and where the ship is.
                 drawMap(canvas, pad, y + 16 * u, w - pad, deckTop - 24 * u, u);
+            } else if (field) {
+                // On foot: the field's own map, as far as the player has explored it.
+                drawFieldMap(canvas, pad, y + 24 * u, w - pad, deckTop - 32 * u, u);
             } else if (!any && kind != KIND_NONE && kind != KIND_TITLE) {
                 text.setColor(Color.argb(140, 255, 255, 255));
                 text.setTextSize(40 * u);
                 canvas.drawText("No party yet", pad, y + 40 * u, text);
             }
 
-            // A cutscene, a dialogue or a menu holds the player: everything above the buttons dims.
+            dimForScene(canvas, w, deckTop, u);
+        }
+
+        /** A cutscene, a dialogue or a menu holds the player: everything above the buttons dims. */
+        private void dimForScene(Canvas canvas, float w, float deckTop, float u) {
             final boolean scene = (buffer.getInt(DECK) & DECK_SCENE) != 0;
             final long now = android.os.SystemClock.uptimeMillis();
             if (!scene) {
@@ -527,6 +652,32 @@ final class CompanionPresentation {
                 fill.setColor(Color.argb(150, 6, 12, 26));
                 canvas.drawRect(0, 0, w, deckTop - 10 * u, fill);
             }
+        }
+
+        /** A party member for a narrow column: name and HP on one line, the HP bar, then MP. Returns its bottom. */
+        private float memberSide(Canvas canvas, int at, float left, float top, float right, float u) {
+            final float height = 124 * u;
+            final float inner = 18 * u;
+            box.set(left, top, right, top + height);
+            fill.setColor(Color.argb(70, 120, 170, 255));
+            canvas.drawRoundRect(box, 16 * u, 16 * u, fill);
+            int hp = buffer.getShort(at + 12), hpMax = buffer.getShort(at + 14);
+            int mp = buffer.getShort(at + 16), mpMax = buffer.getShort(at + 18);
+            text.setColor(Color.WHITE);
+            text.setTextSize(36 * u);
+            canvas.drawText(string(at, 12), left + inner, top + 44 * u, text);
+            text.setTextAlign(Paint.Align.RIGHT);
+            text.setTextSize(30 * u);
+            canvas.drawText(hp + " / " + hpMax, right - inner, top + 42 * u, text);
+            gauge(left + inner, top + 58 * u, right - inner, top + 80 * u, hp, hpMax, Color.rgb(90, 210, 120), canvas,
+                    u);
+            gauge(left + inner, top + 94 * u, right - inner - 110 * u, top + 104 * u, mp, mpMax,
+                    Color.rgb(90, 150, 255), canvas, u);
+            text.setColor(Color.rgb(150, 190, 255));
+            text.setTextSize(26 * u);
+            canvas.drawText("MP " + mp, right - inner, top + 108 * u, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            return top + height;
         }
 
         /** A party member's card: name and level, then HP and MP bars. Returns its bottom. */

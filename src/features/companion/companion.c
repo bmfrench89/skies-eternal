@@ -16,7 +16,8 @@
  * SKIES_COMPANION_VERSION.
  *
  * Beside it: the enemies' names as the game's own pictures (the US game has no enemy names
- * as text; nativeReadCompanionPictures), and the bottom screen's touch buttons, whose
+ * as text; nativeReadCompanionPictures), on foot the field's own map as far as the player has
+ * explored it (nativeReadCompanionFieldMap), and the bottom screen's touch buttons, whose
  * commands (nativeCompanionCommand) wait in a small queue until the game thread applies
  * them here, at the frame boundary where the pad's combos act: fast-forward on or off,
  * the save menu (as --save-anywhere's L+R+Z, under its checks), random battles on or off.
@@ -37,6 +38,7 @@
 
 #include <SDL3/SDL_thread.h>
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -51,7 +53,7 @@
 #define MODULE "skies::companion"
 
 #define SKIES_COMPANION_MAGIC 0x53434B53u /* "SKCS" */
-#define SKIES_COMPANION_VERSION 6
+#define SKIES_COMPANION_VERSION 7
 
 /* What the bottom screen shows (kind). */
 enum {
@@ -117,7 +119,26 @@ typedef struct SkiesCompanionSnapshot {
     int32_t map_story; /* 548: script_byte_variables[6] >= 14, when cells of state 11 read as 7
                         * (before it, 7 reads as 0; worldmap_cell_state_at) */
     uint32_t reserved[6];      /* 552 */
-} SkiesCompanionSnapshot;  /* 576 */
+    /* On foot: the field's own map (the minimap the game draws at the bottom right). */
+    uint32_t field_map;  /* 576: bumped when the map's pictures change (nativeReadCompanionFieldMap); 0 none */
+    int32_t field_w;     /* 580: the pictures' size in texels */
+    int32_t field_h;     /* 584 */
+    uint32_t field_flags; /* 588: FIELD_* */
+    float field_x;       /* 592: the player on the map, 0 to 1 across */
+    float field_y;       /* 596: and 0 to 1 down */
+    float field_dx;      /* 600: the way the player faces on the map, a unit vector */
+    float field_dy;      /* 604 */
+    float field_tx;      /* 608: the destination dot, 0 to 1 */
+    float field_ty;      /* 612 */
+    uint32_t reserved2[6];     /* 616 */
+} SkiesCompanionSnapshot;  /* 640 */
+
+/* What the field map's fields hold (field_flags). */
+enum {
+    FIELD_PLAYER = 1u << 0, /* field_x, field_y */
+    FIELD_FACING = 1u << 1, /* field_dx, field_dy */
+    FIELD_TARGET = 1u << 2  /* field_tx, field_ty */
+};
 
 /* The touch buttons' state (deck). */
 enum {
@@ -145,7 +166,10 @@ _Static_assert(offsetof(SkiesCompanionSnapshot, enemies) == 192, "enemies at 192
 _Static_assert(offsetof(SkiesCompanionSnapshot, deck) == 512, "deck at 512");
 _Static_assert(offsetof(SkiesCompanionSnapshot, ship_hp) == 520, "ship_hp at 520");
 _Static_assert(offsetof(SkiesCompanionSnapshot, map) == 536, "map at 536");
-_Static_assert(sizeof(SkiesCompanionSnapshot) == 576, "the snapshot is 576 bytes");
+_Static_assert(offsetof(SkiesCompanionSnapshot, field_map) == 576, "field_map at 576");
+_Static_assert(offsetof(SkiesCompanionSnapshot, field_x) == 592, "field_x at 592");
+_Static_assert(offsetof(SkiesCompanionSnapshot, field_tx) == 608, "field_tx at 608");
+_Static_assert(sizeof(SkiesCompanionSnapshot) == 640, "the snapshot is 640 bytes");
 
 /* The game's state read here. */
 extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the party, 4-11 enemies */
@@ -296,6 +320,345 @@ static int map_position(float *cell_x, float *cell_y) {
     *cell_x = (map_x - 36.0f) / 16.0f;
     *cell_y = (map_z - 53.0f) / 16.0f;
     return plane;
+}
+
+/* The field's own map, on foot: the minimap the game draws at the bottom right of a town or a
+ * dungeon (minimap_task, route_markers.c; docs/game). A map record ("kmap") has a texture list:
+ * entry 0 the bottom layer, entry 1 the map, which the game copies into a front image of its own
+ * and blanks except for the 16x16 cells the player has walked near (map_texture_copy_visited),
+ * so the map fills in as the player explores. The companion decodes both layers into ARGB when
+ * the front image changes and hands them over with nativeReadCompanionFieldMap (its own seqlock;
+ * the snapshot's field_map count says when to read again). The player's place and facing and
+ * the destination dot are worked out each frame as the game's draw does (map_marker_draw_oriented,
+ * minimap_task), as fractions of the map's 128x128 square. Nothing here writes the game's
+ * state; the game's own Z toggle still hides the top screen's map. */
+#define FIELD_MAP_MAX 256 /* texels across and down; the game's maps are 128 */
+static uint32_t rgb5a3(const uint8_t *at);
+#define GX_TF_I4 0
+#define GX_TF_I8 1
+#define GX_TF_IA4 2
+#define GX_TF_IA8 3
+#define GX_TF_RGB565 4
+#define GX_TF_RGBA8 6
+#define GX_TF_CMPR 14
+#define MAP_ACTOR_ID 0x17A     /* u16: the map's id, matched to ship_map_shown */
+#define MAP_ACTOR_RECORD 0x1C8 /* GuestPtr: the field record (+0x10 parameters, +0x20 textures) */
+#define MAP_ACTOR_FRONT 0x260  /* GuestPtr: the front image (the visited cells), or 0 */
+
+static uint32_t field_layers[2][FIELD_MAP_MAX * FIELD_MAP_MAX];
+static int field_layer_w, field_layer_h;
+static uint32_t field_map_count; /* bumped on each change; 0 until there has been a map */
+static uint32_t field_map_seq;   /* odd while the game thread writes the layers */
+static uint64_t field_map_key;   /* what the layers were decoded from */
+static int field_map_warned;
+static int field_map_route = -1, field_map_letter; /* the route the last map was taken on */
+static SkiesCompanionSnapshot field_held;          /* its marker, kept through a dialogue */
+
+extern void *minimap_slots[10];        /* the registered maps' actors (host pointers) */
+extern int minimap_registered_count;
+extern uint16_t ship_map_shown;        /* the map id being shown */
+extern unsigned char *minimap_active_task; /* the task drawing the map; its actor at +0x28 */
+extern Vec3f minimap_destination;      /* the destination dot (minimap_destination_set) */
+extern int32_t minimap_destination_colour; /* 0 until a script sets the dot */
+void minimap_point_from_world(int32_t mode, void *state, float *out_x, float *out_y, float x, float y, float z);
+void render_matrix_set_identity(void *matrix);
+void render_matrix_rotate_zyx(void *matrix, int32_t x, int32_t y, int32_t z);
+void render_matrix_transform_direction(void *matrix, const void *source, void *destination);
+
+/* The map record's parameter n (1-based), or 0 when its list is shorter (STATE_PARAM in
+ * route_markers.c): {count, words...}. */
+static uint32_t map_parameter(const unsigned char *actor, int n) {
+    const GuestPtr record = *(const GuestPtr *)(actor + MAP_ACTOR_RECORD);
+    GuestPtr parameters;
+    const uint32_t *list;
+    if (record == 0) {
+        return 0;
+    }
+    parameters = *(const GuestPtr *)((const unsigned char *)HOST(record) + 0x10);
+    if (parameters == 0) {
+        return 0;
+    }
+    list = (const uint32_t *)HOST(parameters);
+    return list != NULL && (int32_t)list[0] > n - 1 ? list[n] : 0;
+}
+
+/* Texture `index` of the map record's list (entry 0 the bottom layer, 1 the map), or NULL. */
+static const TextureImage *map_texture(const unsigned char *actor, unsigned index) {
+    const GuestPtr record = *(const GuestPtr *)(actor + MAP_ACTOR_RECORD);
+    GuestPtr textures;
+    const TextureList *list;
+    const TextureName *names;
+    const TextureRecord *cached;
+    if (record == 0) {
+        return NULL;
+    }
+    textures = *(const GuestPtr *)((const unsigned char *)HOST(record) + 0x20);
+    if (textures == 0) {
+        return NULL;
+    }
+    list = (const TextureList *)HOST(textures);
+    if (list == NULL || list->names_00 == 0 || index >= list->count_04) {
+        return NULL;
+    }
+    names = (const TextureName *)HOST(list->names_00);
+    if ((names[index].flags_04 & TEXTURE_BOUND) == 0 || names[index].record_08 == 0) {
+        return NULL;
+    }
+    cached = (const TextureRecord *)HOST(names[index].record_08);
+    if (cached->slot_0C == 0) {
+        return NULL;
+    }
+    return &((const TextureSlot *)HOST(cached->slot_0C))->image_04;
+}
+
+static uint32_t argb_565(unsigned v) {
+    const unsigned r = (v >> 11) & 31, g = (v >> 5) & 63, b = v & 31;
+    return 0xFF000000u | (((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8) | ((b << 3) | (b >> 2));
+}
+
+/* Texel (x, y) of a w-wide GameCube texture of `format`, as ARGB; 0 for a format not read here. */
+static uint32_t gx_texel(const uint8_t *data, unsigned format, int w, int x, int y) {
+    const int tiles8 = (w + 7) / 8, tiles4 = (w + 3) / 4;
+    switch (format) {
+    case GX_TF_I4: {
+        const int i = (y & 7) * 8 + (x & 7);
+        const uint8_t byte = data[((y >> 3) * tiles8 + (x >> 3)) * 32 + i / 2];
+        const unsigned v = ((i & 1) ? byte & 15 : byte >> 4) * 17;
+        return (v << 24) | (v << 16) | (v << 8) | v;
+    }
+    case GX_TF_I8: {
+        const unsigned v = data[((y >> 2) * tiles8 + (x >> 3)) * 32 + (y & 3) * 8 + (x & 7)];
+        return (v << 24) | (v << 16) | (v << 8) | v;
+    }
+    case GX_TF_IA4: {
+        const uint8_t byte = data[((y >> 2) * tiles8 + (x >> 3)) * 32 + (y & 3) * 8 + (x & 7)];
+        const unsigned a = (byte >> 4) * 17, v = (byte & 15) * 17;
+        return (a << 24) | (v << 16) | (v << 8) | v;
+    }
+    case GX_TF_IA8: {
+        const uint8_t *at = data + ((y >> 2) * tiles4 + (x >> 2)) * 32 + ((y & 3) * 4 + (x & 3)) * 2;
+        return ((unsigned)at[0] << 24) | ((unsigned)at[1] << 16) | ((unsigned)at[1] << 8) | at[1];
+    }
+    case GX_TF_RGB565: {
+        const uint8_t *at = data + ((y >> 2) * tiles4 + (x >> 2)) * 32 + ((y & 3) * 4 + (x & 3)) * 2;
+        return argb_565(((unsigned)at[0] << 8) | at[1]);
+    }
+    case GX_TF_RGB5A3:
+        return rgb5a3(data + ((y >> 2) * tiles4 + (x >> 2)) * 32 + ((y & 3) * 4 + (x & 3)) * 2);
+    case GX_TF_RGBA8: {
+        const uint8_t *tile = data + ((y >> 2) * tiles4 + (x >> 2)) * 64;
+        const int i = ((y & 3) * 4 + (x & 3)) * 2;
+        return ((unsigned)tile[i] << 24) | ((unsigned)tile[i + 1] << 16) | ((unsigned)tile[32 + i] << 8) |
+               tile[32 + i + 1];
+    }
+    case GX_TF_CMPR: {
+        const uint8_t *block = data + ((y >> 3) * tiles8 + (x >> 3)) * 32 + (((y & 7) >> 2) * 2 + ((x & 7) >> 2)) * 8;
+        const unsigned c0 = ((unsigned)block[0] << 8) | block[1], c1 = ((unsigned)block[2] << 8) | block[3];
+        const unsigned index = (block[4 + (y & 3)] >> (6 - 2 * (x & 3))) & 3;
+        const uint32_t a = argb_565(c0), b = argb_565(c1);
+        int k;
+        uint32_t out = 0xFF000000u;
+        if (index == 0) {
+            return a;
+        }
+        if (index == 1) {
+            return b;
+        }
+        if (c0 <= c1 && index == 3) {
+            return 0; /* transparent */
+        }
+        for (k = 0; k < 24; k += 8) {
+            const unsigned ca = (a >> k) & 255, cb = (b >> k) & 255;
+            const unsigned mixed = c0 > c1 ? (index == 2 ? (2 * ca + cb) / 3 : (ca + 2 * cb) / 3) : (ca + cb) / 2;
+            out |= mixed << k;
+        }
+        return out;
+    }
+    default:
+        return 0;
+    }
+}
+
+static int gx_format_read(unsigned format) {
+    return format <= GX_TF_RGBA8 || format == GX_TF_CMPR;
+}
+
+/* The actor of the map being shown, or NULL: the registered map whose id the game shows
+ * (minimap_task's state 1 test), else the one the minimap task last drew. */
+static const unsigned char *field_map_actor(void) {
+    int i;
+    if (minimap_registered_count > 0) {
+        for (i = 0; i < 10; i++) {
+            const unsigned char *actor = (const unsigned char *)minimap_slots[i];
+            if (actor != NULL && *(const uint16_t *)(actor + MAP_ACTOR_ID) == ship_map_shown) {
+                return actor;
+            }
+        }
+    }
+    if (minimap_active_task != NULL) {
+        return *(const unsigned char **)(minimap_active_task + 0x28);
+    }
+    return NULL;
+}
+
+static uint64_t hash_bytes(uint64_t hash, const void *data, size_t length) {
+    const uint32_t *words = (const uint32_t *)data;
+    size_t i;
+    for (i = 0; i < length / 4; i++) {
+        hash = (hash ^ words[i]) * 0x100000001B3ull;
+    }
+    return hash;
+}
+
+/* Decodes the map's layers when what they come from has changed. Returns 0 when the map can't be read. */
+static int field_map_pictures(const unsigned char *actor) {
+    const TextureImage *bottom = map_texture(actor, 0);
+    const TextureImage *top = map_texture(actor, 1);
+    const GuestPtr front = *(const GuestPtr *)(actor + MAP_ACTOR_FRONT);
+    const uint8_t *bottom_data, *top_data;
+    unsigned w, h;
+    uint64_t key = 0xCBF29CE484222325ull;
+    int layer, x, y;
+    if (bottom == NULL || bottom->data_1C == 0) {
+        return 0;
+    }
+    w = bottom->width_0C;
+    h = bottom->height_10;
+    if (w == 0 || h == 0 || w > FIELD_MAP_MAX || h > FIELD_MAP_MAX || !gx_format_read(bottom->format_00 & 0xFF) ||
+        (top != NULL && (top->width_0C != w || top->height_10 != h || !gx_format_read(top->format_00 & 0xFF)))) {
+        if (!field_map_warned) {
+            field_map_warned = 1;
+            skies_log(SKIES_LOG_INFO, MODULE, "the field map is format %u, %ux%u (map %u, %ux%u): not drawn",
+                      bottom->format_00 & 0xFF, w, h, top != NULL ? top->format_00 & 0xFF : 0,
+                      top != NULL ? top->width_0C : 0, top != NULL ? top->height_10 : 0);
+        }
+        return 0;
+    }
+    bottom_data = (const uint8_t *)HOST(bottom->data_1C);
+    top_data = top == NULL ? NULL : front != 0 ? (const uint8_t *)HOST(front) : (const uint8_t *)HOST(top->data_1C);
+    key = hash_bytes(key, &actor, sizeof(actor));
+    key = hash_bytes(key, &bottom->data_1C, sizeof(bottom->data_1C));
+    key = hash_bytes(key, &bottom->format_00, sizeof(bottom->format_00));
+    if (top_data != NULL) {
+        /* The front image is 16 bits a texel (map_texture_copy_visited copies halfwords). */
+        key = hash_bytes(key, top_data, (size_t)w * h * 2);
+    }
+    if (key == field_map_key && field_map_count != 0) {
+        return 1;
+    }
+    __atomic_store_n(&field_map_seq, field_map_seq + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    for (layer = 0; layer < 2; layer++) {
+        const uint8_t *data = layer == 0 ? bottom_data : top_data;
+        const unsigned format = (layer == 0 ? bottom : top) != NULL ? (layer == 0 ? bottom : top)->format_00 & 0xFF : 0;
+        for (y = 0; y < (int)h; y++) {
+            for (x = 0; x < (int)w; x++) {
+                field_layers[layer][y * w + x] = data != NULL ? gx_texel(data, format, (int)w, x, y) : 0;
+            }
+        }
+    }
+    field_layer_w = (int)w;
+    field_layer_h = (int)h;
+    field_map_key = key;
+    field_map_count++;
+    if (field_map_count == 1) {
+        skies_log(SKIES_LOG_INFO, MODULE, "the field map: %ux%u, format %u over %u%s", w, h,
+                  top != NULL ? top->format_00 & 0xFF : 0, bottom->format_00 & 0xFF,
+                  front != 0 ? ", filled in as the player explores" : "");
+    }
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __atomic_store_n(&field_map_seq, field_map_seq + 1, __ATOMIC_RELEASE);
+    return 1;
+}
+
+/* A world position on the map as the marker's draw places it (map_marker_draw_oriented): the
+ * record's projection (parameter 14) and offsets (9 to 13), turned by parameter 15 degrees about
+ * the map's middle; as fractions of the 128x128 square the map is drawn in (minimap_layer_draw). */
+static void field_map_point(const unsigned char *actor, float x, float y, float z, int turned, float *u, float *v) {
+    const int32_t left = (int32_t)map_parameter(actor, 11), top = (int32_t)map_parameter(actor, 12);
+    const float x_offset = 64.0f + (float)left, z_offset = 64.0f + (float)top;
+    float matrix[4][4];
+    Vec3f position, out;
+    float px = 0.0f, pz = 0.0f;
+    minimap_point_from_world((int32_t)map_parameter(actor, 14), (void *)actor, &px, &pz, x, y, z);
+    if (turned) {
+        position.x = px - x_offset;
+        position.y = 0.0f;
+        position.z = pz - z_offset;
+        render_matrix_set_identity(matrix);
+        render_matrix_rotate_zyx(matrix, 0, (int32_t)(182.04445f * (float)map_parameter(actor, 15)), 0);
+        render_matrix_transform_direction(matrix, &position, &out);
+        px = out.x + x_offset;
+        pz = out.z + z_offset;
+    }
+    *u = (px - (float)left) / 128.0f;
+    *v = (pz - (float)top) / 128.0f;
+}
+
+/* The field map's fields of the snapshot. */
+static void fill_field_map(SkiesCompanionSnapshot *s) {
+    const unsigned char *actor = s->kind == COMPANION_FIELD ? field_map_actor() : NULL;
+    s->field_flags = 0;
+    s->field_x = s->field_y = s->field_dx = s->field_dy = s->field_tx = s->field_ty = 0.0f;
+    if (actor == NULL || !field_map_pictures(actor)) {
+        /* A dialogue or a scene can stop the map's task for a while, and a battle reloads the room:
+         * keep the last map (the decoded copy, nothing of the game's) while the party stays on the
+         * same route. */
+        if (s->kind == COMPANION_FIELD && field_map_route == s->route && field_map_letter == s->letter &&
+            field_map_count != 0) {
+            s->field_map = field_map_count;
+            s->field_w = field_layer_w;
+            s->field_h = field_layer_h;
+            s->field_flags = field_held.field_flags;
+            s->field_x = field_held.field_x;
+            s->field_y = field_held.field_y;
+            s->field_dx = field_held.field_dx;
+            s->field_dy = field_held.field_dy;
+            s->field_tx = field_held.field_tx;
+            s->field_ty = field_held.field_ty;
+            return;
+        }
+        s->field_map = 0;
+        s->field_w = s->field_h = 0;
+        if (s->kind != COMPANION_BATTLE) {
+            field_map_route = -1; /* a battle comes back to the room it left, which keeps its map */
+        }
+        return;
+    }
+    s->field_map = field_map_count;
+    s->field_w = field_layer_w;
+    s->field_h = field_layer_h;
+    if (player_actor != NULL) {
+        const float x = player_actor->position.x, y = player_actor->position.y, z = player_actor->position.z;
+        const float turn = (float)(player_actor->angle_u32 & 0xFFFF) * (6.2831853f / 65536.0f);
+        float ahead_u, ahead_v, dx, dy, length;
+        field_map_point(actor, x, y, z, 1, &s->field_x, &s->field_y);
+        s->field_flags |= FIELD_PLAYER;
+        /* The facing: a point a little ahead (yaw is atan2(x, z): angle_yaw_of_xz), put on the map the
+         * same way. Checked on the Thor against the way the player walks on the map and the top
+         * screen's marker (a wedge whose narrow end points ahead). */
+        field_map_point(actor, x + 8.0f * sinf(turn), y, z + 8.0f * cosf(turn), 1, &ahead_u, &ahead_v);
+        dx = ahead_u - s->field_x;
+        dy = ahead_v - s->field_y;
+        if (map_parameter(actor, 14) != 0) {
+            dy = 0.0f; /* a side-on map: the game's marker only faces left or right */
+        }
+        length = sqrtf(dx * dx + dy * dy);
+        if (length > 1e-5f) {
+            s->field_dx = dx / length;
+            s->field_dy = dy / length;
+            s->field_flags |= FIELD_FACING;
+        }
+    }
+    if (((uint32_t)minimap_destination_colour >> 24) != 0) {
+        /* minimap_task draws the dot with the projection alone, not turned. */
+        field_map_point(actor, minimap_destination.x, minimap_destination.y, minimap_destination.z, 0, &s->field_tx,
+                        &s->field_ty);
+        s->field_flags |= FIELD_TARGET;
+    }
+    field_map_route = s->route;
+    field_map_letter = s->letter;
+    field_held = *s;
 }
 
 int skies_companion_configure(void) {
@@ -583,6 +946,7 @@ static void fill(SkiesCompanionSnapshot *s) {
         s->map = map_position(&s->map_x, &s->map_y);
         s->map_story = script_byte_variables[6] >= 0x0E;
     }
+    fill_field_map(s);
 
     s->deck = 0;
     if (skies_fast_forward_touch_on()) {
@@ -750,6 +1114,43 @@ JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity
     commands[head % COMMANDS] = command;
     __atomic_store_n(&commands_head, head + 1, __ATOMIC_RELEASE);
     return JNI_TRUE;
+}
+
+/* The field map's two layers (fill_field_map): four words (the count they belong to, the
+ * snapshot's field_map; width; height; 0), then the bottom layer and the map, width x height
+ * ARGB words each, row by row. False when there is no map yet or the buffer is too small. */
+JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeReadCompanionFieldMap(
+    JNIEnv *env, jclass type, jobject buffer) {
+    uint32_t *address;
+    jlong capacity;
+    int tries;
+    (void)type;
+    address = (uint32_t *)(*env)->GetDirectBufferAddress(env, buffer);
+    capacity = (*env)->GetDirectBufferCapacity(env, buffer);
+    if (address == NULL) {
+        return JNI_FALSE;
+    }
+    for (tries = 0; tries < 64; tries++) {
+        const uint32_t before = __atomic_load_n(&field_map_seq, __ATOMIC_ACQUIRE);
+        const uint32_t w = (uint32_t)field_layer_w, h = (uint32_t)field_layer_h, count = field_map_count;
+        if (before & 1u) {
+            continue;
+        }
+        if (count == 0 || w == 0 || h == 0 || capacity < (jlong)(4 + 2 * w * h) * 4) {
+            return JNI_FALSE;
+        }
+        memcpy(address + 4, field_layers[0], (size_t)w * h * 4);
+        memcpy(address + 4 + w * h, field_layers[1], (size_t)w * h * 4);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (__atomic_load_n(&field_map_seq, __ATOMIC_RELAXED) == before) {
+            address[0] = count;
+            address[1] = w;
+            address[2] = h;
+            address[3] = 0;
+            return JNI_TRUE;
+        }
+    }
+    return JNI_FALSE;
 }
 
 /* The enemies' name pictures: 8 of PICTURE_W x PICTURE_H ARGB words, in slot order, and the

@@ -27,6 +27,12 @@ and off ("Second screen", Android only, on by default). On the command line it's
 - **In the skies:** a map of the world's regions, coloured and named as the save screen
   names them, with the ship as a yellow dot. It's drawn from the game's own region grid
   (28 by 24 cells), read from your disc while the game runs; no map art ships with it.
+- **On foot:** in a town or a dungeon that has a map (the small one at the bottom right of
+  the game's screen), the same map, large, beside the party. It fills in as you explore,
+  as the game's does. A yellow dot with an arrow shows where you are and which way you
+  face; a pink dot is the destination the game marks, when it marks one. The game's own Z
+  button still hides the small map on the top screen, so you can keep the map on the
+  bottom one only. Rooms without a map show the party cards as before.
 - **Touch buttons:**
   - **Fast:** fast-forward until pressed again, at `--fast-forward`'s speed (2x without it).
   - **Save:** opens the save menu wherever save anywhere would. Needs save anywhere on, and
@@ -41,7 +47,7 @@ it would without it. On the Thor it measured no cost: 58.4 fps in the intro's th
 ## How it works
 
 - `src/features/companion/companion.c`: once a presented frame, on the game thread (the
-  retrace hook in `src/host/vi.c`), it copies what the screen shows into a 576-byte snapshot
+  retrace hook in `src/host/vi.c`), it copies what the screen shows into a 640-byte snapshot
   guarded by a sequence lock (both ships' HP come from the crew entries the game's screen
   reads). It decodes an enemy's name picture when the enemy's tag
   texture changes. It applies queued button commands at the same point, where the pad's
@@ -51,9 +57,20 @@ it would without it. On the Thor it measured no cost: 58.4 fps in the intro's th
   2 KB file straight from the disc image, once, on a thread of its own (never through the
   game's disc reads, whose timing follows the console's), and asks the game's own lookup
   (`worldmap_region_code_at_player`) with it.
+- The field's map: the game's map record ("kmap", `minimap_task` in
+  `src/game/field/route_markers.c`) has two textures, a bottom layer and the map. The game
+  copies the map into a front image of its own and blanks it except for the 16 by 16 cells
+  the player has walked near (`map_texture_copy_visited`). The companion takes the map
+  being shown (the registered one whose id is `ship_map_shown`), decodes both layers into
+  ARGB when the front image changes (a hash of its 32 KB each frame), and places the player,
+  the way they face and the destination dot with the game's own projection and turn
+  (`minimap_point_from_world`, as `map_marker_draw_oriented` does). The decoded copy stays
+  through a dialogue and a battle in the same room, so the screen doesn't flicker back to
+  the party cards.
 - `platforms/android/.../CompanionPresentation.java`: an Android `Presentation` on the
-  presentation display ("Screen-2" first). It reads the snapshot ten times a second through
-  JNI (`SkiesActivity.nativeReadCompanion`, `nativeReadCompanionPictures`) and sends button
-  presses with `nativeCompanionCommand`.
+  presentation display ("Screen-2" first). It reads the snapshot ten times a second (twenty
+  while a map is shown) through JNI (`SkiesActivity.nativeReadCompanion`,
+  `nativeReadCompanionPictures`, `nativeReadCompanionFieldMap`) and sends button presses
+  with `nativeCompanionCommand`.
 - The snapshot's offsets are written out in both files. A change to one is a change to both,
   and to the version number.
