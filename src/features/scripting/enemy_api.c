@@ -794,6 +794,75 @@ int skies_enemy_block_patches_push(lua_State *L, uint64_t block) {
 /* --------------------------------------------------------------------------- */
 /* Installing */
 
+/* Whether table entry i is one a call can reach: ask and pick match canonical entries
+ * (and every alias); always() is not installed. */
+static int reachable(int table, int i) {
+    static const SkiesApiEntry *const tables[3] = {skies_api_tests, skies_api_test_aliases, skies_api_pickers};
+    const SkiesApiEntry *entry = &tables[table][i];
+    return (table == 1 || entry->index == entry->canonical) && !(table == 0 && i == SKIES_API_TEST_ALWAYS);
+}
+
+/*
+ * The numbers each question and picker takes, for the load-time check of calls written
+ * with a plain number (skies_script_set_call_arguments): chance(26) is refused when the
+ * file loads instead of failing when its line first runs.
+ */
+static void register_call_arguments(lua_State *L) {
+    static const SkiesApiEntry *const tables[3] = {skies_api_tests, skies_api_test_aliases, skies_api_pickers};
+    const int counts[3] = {SKIES_API_TEST_COUNT, SKIES_API_TEST_ALIAS_COUNT, SKIES_API_PICKER_COUNT + 1};
+
+    for (int t = 0; t < 3; t++) {
+        for (int i = 0; i < counts[t]; i++) {
+            const SkiesApiEntry *entry = &tables[t][i];
+            double values[40];
+            char accepted[400];
+            size_t length = 0;
+            int count = 0, none = 0, seen = 0;
+
+            if (!reachable(t, i)) {
+                continue;
+            }
+            /* Each object and method once: at its first reachable entry. */
+            for (int u = 0; u <= t && !seen; u++) {
+                for (int k = 0; k < (u == t ? i : counts[u]) && !seen; k++) {
+                    seen = reachable(u, k) && tables[u][k].object == entry->object &&
+                           strcmp(tables[u][k].method, entry->method) == 0;
+                }
+            }
+            if (seen) {
+                continue;
+            }
+            accepted[0] = 0;
+            for (int u = 0; u < 3; u++) {
+                for (int k = 0; k < counts[u]; k++) {
+                    const SkiesApiEntry *other = &tables[u][k];
+                    const char *open;
+                    if (!reachable(u, k) || other->object != entry->object || strcmp(other->method, entry->method) != 0) {
+                        continue;
+                    }
+                    if (other->arg_kind == SKIES_API_ARG_NONE) {
+                        none = 1;
+                        continue;
+                    }
+                    if (count < (int)(sizeof(values) / sizeof(values[0]))) {
+                        values[count++] = (double)other->arg / (double)other->denominator;
+                    }
+                    open = strchr(other->lua, '(');
+                    if (open != NULL && length + 32 < sizeof(accepted)) {
+                        length += (size_t)snprintf(accepted + length, sizeof(accepted) - length, "%s%.*s",
+                                                   length ? ", " : "", (int)(strlen(open) - 2), open + 1);
+                    }
+                }
+            }
+            if (none) {
+                snprintf(accepted + length, sizeof(accepted) - length, "%sno argument", length ? " or " : "");
+            }
+            skies_script_set_call_arguments(L, object_names[entry->object], entry->method, values, count, none,
+                                            accepted);
+        }
+    }
+}
+
 static void method_table(lua_State *L, int object) {
     lua_getfield(L, LUA_REGISTRYINDEX, REGISTRY_OBJECTS);
     if (lua_rawgeti(L, -1, object) == LUA_TNIL) {
@@ -894,6 +963,7 @@ void skies_enemy_api_install(lua_State *L) {
         lua_pushcfunction(L, r->func);
         lua_setglobal(L, r->name);
     }
+    register_call_arguments(L);
 }
 
 /* --------------------------------------------------------------------------- */
