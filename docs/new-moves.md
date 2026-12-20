@@ -1,9 +1,10 @@
 # New S-moves (plan)
 
 Status (2026-12-20): built, all four parts. Six-Moon Tempest plays on the Thor from the
-bundled `sky_sanctum` mod (version 12), cast in a battle of the Six-Moon Ring. The page was
-the plan; the notes under each part say what the runs found. Left: polish of the scene's
-light column, and the open questions at the end.
+bundled `sky_sanctum` mod (version 12; version 13 polished the scene's light column), cast in
+a battle of the Six-Moon Ring. Winning the Legend's Trial teaches it to Vyse; that was seen
+in two test wins on the Thor with version 14. The page was the plan; the notes under each part
+say what the runs found. Left: the open questions at the end.
 
 What a mod will be able to do: add an S-move the game never had, with its own name,
 numbers, learning, and an effect scene of its own, staged in Lua with new effect models,
