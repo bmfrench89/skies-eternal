@@ -22,7 +22,7 @@ super_moves = {
     power = 45,
     status = status.poison,
     status_chance = 0, -- no status: the field needs a name, the chance makes it nothing
-    description = "Six moons fall as one silver tempest on\x0Aevery enemy.                                   SP 28",
+    description = "Six moons fall as one silver tempest on\x0Aevery enemy.                               SP 28",
   },
 },
 }
