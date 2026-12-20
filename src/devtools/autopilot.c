@@ -70,6 +70,14 @@
  *                       the player has no control (a message, a choice: its first
  *                       option), so one step plays a run of battles with the messages
  *                       between them, such as an arena's rounds
+ *   revive SLOT KEY...  (fork) for cast: when party slot SLOT's turn comes and another party
+ *                       member is knocked out (HP 0; the lowest slot if several, and not one
+ *                       another revive turn of the same round chose), that turn
+ *                       plays KEY... as queue does (the keys that open the Item menu and pick
+ *                       the revive item, such as LEFT LEFT A DOWN A 40), then moves the ally
+ *                       cursor to the knocked-out member (UP or DOWN, read from the cursor
+ *                       itself) and presses A. Otherwise the turn goes as before, and a revive
+ *                       turn leaves SLOT's queue where it was; not a step itself
  *   attack-until F      for cast: before frame F, a member with an empty queue attacks
  *                       (A on the ring once its cursor rests, then A on the target menu
  *                       until it closes) instead of guarding, as oracle.py replay
@@ -93,6 +101,7 @@
 
 #include "bridge.h"
 #include "platform.h"
+#include "../game/include/battle_data.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -130,6 +139,8 @@ extern int main_mode;            /* main mode: 6 field, 7 battle */
 extern int player_control_locked;            /* 1 while the player has no free control */
 extern unsigned char *command_ring_task; /* the battle command ring's task (battle_command_menu_task), state at +0x19 */
 extern int battle_turn_slot;            /* the party slot whose turn it is */
+extern SkiesBattleMember *battle_members[]; /* the battle's 12 members, the party first (battle_data.h) */
+extern signed char battle_item_targets[4];  /* the ally cursor's list: the party slots present, in order */
 
 /* The ring task's view (slot_state.c's Task_8007CAB0 and Menu, host layout): the menu's
  * cursor is -1 while the ring turns, and the entry it rests on after. */
@@ -144,6 +155,22 @@ typedef struct {
     u8 unknown_1A[0xA];
     RingMenu *menu;
 } RingTask;
+
+/* The ally cursor's view (slot_state.c's battle_item_menu_task, host layout): the task has the
+ * same header as the ring's, and its menu data begins with the list's count and the cursor's
+ * place in it. */
+typedef struct {
+    s8 count;
+    u8 unknown_01[2];
+    s8 cursor;
+} AllyMenu;
+typedef struct {
+    u8 unknown_00[0x18];
+    u8 flags, state;
+    u8 unknown_1A[0xA];
+    AllyMenu *menu;
+} AllyTask;
+extern AllyTask *lbl_8034730C; /* the ally cursor's task (battle_item_menu_task), or NULL */
 
 #define TURN_SPACING 24
 static int ring_reset = 1;          /* the ring has been (re)made since the last turn began */
@@ -163,6 +190,10 @@ static u16 guard_held;
 static int cast_slot = -1, cast_queued; /* cast: the turn's member, and whether it is a queued turn */
 static unsigned int attack_until;   /* attack-until: before this frame an empty queue attacks */
 static int cast_attack;             /* cast: this empty-queue turn attacks rather than guards */
+static char *revive_keys[4];        /* revive: each party slot's keys to the revive item, or NULL */
+static int cast_revive = -1;        /* cast: the knocked-out member this turn revives, or -1 */
+static int revive_stuck;            /* cast: presses in a row that did not move the ally cursor */
+static int revive_flip;             /* cast: DOWN and UP swapped (the cursor went the other way) */
 
 static Step *steps;
 static size_t step_count, step_next;
@@ -335,6 +366,13 @@ int skies_autopilot_open(const char *path) {
                 memcpy(queued->keys, first, strlen(first) + 1);
             }
             queued->line = number;
+            continue; /* not a step: cast plays it */
+        } else if (strcmp(command, "revive") == 0 && sscanf(line, "%*s %u %255[^\n]", &n, first) == 2 && n < 4) {
+            free(revive_keys[n]);
+            revive_keys[n] = malloc(strlen(first) + 1);
+            if (revive_keys[n] != NULL) {
+                memcpy(revive_keys[n], first, strlen(first) + 1);
+            }
             continue; /* not a step: cast plays it */
         } else if (strcmp(command, "attack-until") == 0 && sscanf(line, "%*s %u", &n) == 1) {
             attack_until = n;
@@ -607,6 +645,104 @@ static u16 attack_buttons(unsigned int frame) {
     return 0;
 }
 
+/* The lowest party slot other than `slot` that is knocked out (HP 0) and not already being
+ * revived, or -1; claims the one it returns. The party chooses every command of a round before
+ * any is played, so a member another revive turn claimed in the last REVIVE_CLAIM frames (one
+ * round's choosing) is left alone. A member's maximum above 999999 is the last battle's pointer
+ * still showing (events.c's snapshot_members). */
+#define REVIVE_CLAIM 900
+static unsigned int revive_claimed[4]; /* the frame a revive turn chose each member, plus 1 */
+static int knocked_out_ally(int slot, unsigned int frame) {
+    for (int i = 0; i < 4; i++) {
+        const SkiesBattleMember *member = battle_members[i];
+        if (i != slot && member != NULL && member->hp_max > 0 && member->hp_max <= 999999 && member->hp <= 0 &&
+            (revive_claimed[i] == 0 || frame - (revive_claimed[i] - 1) >= REVIVE_CLAIM)) {
+            revive_claimed[i] = frame + 1;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Which key moves the ally cursor from list place `cursor` toward place `target` the short way
+ * round. battle_item_menu_task (slot_state.c, state 2) steps the cursor down the list on DOWN
+ * (pad bit 4) and up on UP (bit 8), wrapping at both ends, when the list holds more than one
+ * member. If a build moved it the other way, revive_flip (set below when presses do nothing) or
+ * this function is the one place to change. */
+static u16 revive_direction(int cursor, int target, int count) {
+    int forward = (target - cursor + count) % count; /* DOWN presses to get there */
+    int down = forward <= count - forward;
+    if (revive_flip) {
+        down = !down;
+    }
+    return down ? PAD_BUTTON_DOWN : PAD_BUTTON_UP;
+}
+
+/* A revive turn once its keys ran out: if the ally cursor is up, move it onto the knocked-out
+ * member (cast_revive, a party slot; the list is battle_item_targets, the party slots present)
+ * and press A; a press that is dropped is made again. 0 while the cursor is not up. */
+static u16 revive_aim(unsigned int frame) {
+    static int last_cursor = -1;
+    const AllyMenu *menu = lbl_8034730C->menu;
+    int target = -1, cursor = menu->cursor;
+    if (frame < guard_press_end) {
+        return guard_held;
+    }
+    if (frame < guard_next_try) {
+        return 0;
+    }
+    for (int i = 0; i < menu->count && i < 4; i++) {
+        if (battle_item_targets[i] == cast_revive) {
+            target = i;
+        }
+    }
+    if (target < 0 || menu->count < 1) {
+        return 0; /* the member is not on the list: nothing to aim at */
+    }
+    if (cursor == target) {
+        last_cursor = -1;
+        revive_stuck = 0;
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: cast: slot %d revives slot %d: A on list place %d", frame,
+                  cast_slot, cast_revive, target);
+        return guard_press(frame, PAD_BUTTON_A, 30);
+    }
+    if (cursor == last_cursor && ++revive_stuck >= 3) {
+        revive_flip = !revive_flip; /* three presses and the cursor stayed: try the other way */
+        revive_stuck = 0;
+    } else if (cursor != last_cursor) {
+        revive_stuck = 0;
+    }
+    last_cursor = cursor;
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: cast: slot %d revives slot %d: cursor on %d of %d, wants %d", frame,
+              cast_slot, cast_revive, cursor, menu->count, target);
+    return guard_press(frame, revive_direction(cursor, target, menu->count), 12);
+}
+
+/* A revive turn's keys, then the aim. The turn ends, as play_turn's does, when the next
+ * member's ring is up; keys that were all dropped play again. */
+static u16 revive_buttons(unsigned int frame, const char *keys) {
+    int ring_state = command_ring_task != NULL ? command_ring_task[0x19] : -1;
+    int done;
+    u16 buttons;
+    if (ring_state != 3) {
+        turn_left_ring = 1;
+    }
+    buttons = turn_buttons(keys, frame - turn_start, &done);
+    if (!done) {
+        return buttons;
+    }
+    if (lbl_8034730C != NULL && lbl_8034730C->state == 2 && lbl_8034730C->menu != NULL) {
+        return revive_aim(frame);
+    }
+    if (ring_state == 3) {
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: cast: slot %d's revive %s", frame, cast_slot,
+                  turn_left_ring ? "turn ended: the next ring is up" : "keys were dropped; again");
+        turn_started = 0;
+        ring_reset = 1;
+    }
+    return 0;
+}
+
 int skies_autopilot_pad(PADStatus *pad) {
     unsigned int frame = skies_vi_frames();
     {
@@ -697,11 +833,18 @@ int skies_autopilot_pad(PADStatus *pad) {
                     int slot = battle_turn_slot;
                     begin_turn(frame);
                     cast_slot = slot;
+                    cast_revive = slot >= 0 && slot < 4 && revive_keys[slot] != NULL ? knocked_out_ally(slot, frame) : -1;
                     if (step->loop && slot >= 0 && slot < 4 && queue_next[slot] >= queue_count[slot]) {
                         queue_next[slot] = 0;
                     }
-                    cast_queued = slot >= 0 && slot < 4 && queue_next[slot] < queue_count[slot];
-                    if (cast_queued) {
+                    cast_queued = cast_revive < 0 && slot >= 0 && slot < 4 && queue_next[slot] < queue_count[slot];
+                    if (cast_revive >= 0) { /* a revive turn leaves the queue where it was */
+                        keys = revive_keys[slot];
+                        guard_next_try = guard_press_end = frame;
+                        revive_stuck = 0;
+                        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: cast: slot %d revives slot %d: %s", frame, slot,
+                                  cast_revive, keys);
+                    } else if (cast_queued) {
                         keys = queues[slot][queue_next[slot]].keys;
                         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: cast (line %u) for slot %d: %s", frame,
                                   queues[slot][queue_next[slot]].line, slot, keys);
@@ -729,6 +872,10 @@ int skies_autopilot_pad(PADStatus *pad) {
                     return 1;
                 }
                 pad->button = cast_attack ? attack_buttons(frame) : guard_buttons(frame);
+                return 1;
+            }
+            if (cast_revive >= 0) { /* the keys, then the ally cursor */
+                pad->button = revive_buttons(frame, keys);
                 return 1;
             }
             if (play_turn(frame, keys, pad) == 1 && !turn_left_ring && command_ring_task != NULL &&
