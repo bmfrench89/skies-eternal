@@ -252,7 +252,12 @@ scenes and models only.
 
 - Whether the late-game spirit gauge holds 28: the costliest retail S-move, Hand of Fate,
   costs 25 (the two combos take the whole gauge). If the gauge after the Legend's Trial tops
-  out lower, the cost drops to 25.
+  out lower, the cost drops to 25. **Answered 2026-12-20: it does.** The party's gauge is the
+  sum of the four members' own maximums, capped at 99 (`src/game/system/inventory.c`, the
+  party totals at 0x2D0 of `party_derived_stats`, which a battle copies into
+  `party_spirit->limit`). On the Thor, the party at the trial-4 checkpoint (Vyse, Aika, Fina
+  and Gilder) held 52 in the Legend's Trial, and the trial-1 party already held 22. So 28
+  stays.
 - Six rows: the field screen's S-move list holds six per member and Vyse's five plus this
   one fill it; a seventh for him would need a scrolling list.
 - How a scene without a hit command lands its hit (463 of the disc's 625 move scenes have
