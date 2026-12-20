@@ -15,8 +15,8 @@
 -- Captain's and the Legend's, each once the one before it is won and the story has reached
 -- the stage the game's own list of story stages names (unlock_choices: Ixa'taka's king,
 -- flag 0x0D5; the Blue Crystal won, 0x140; the Rains of Destruction, 0x209). The enemies
--- are as strong as the trial and the party's level make them (enemies.lua). Only the
--- Deckhand's Trial restores the party between rounds. After each round the player fights
+-- are as strong as the trial and the party's level make them (enemies.lua), and each
+-- trial rests the party less (ring_rest). After each round the player fights
 -- on or leaves, which ends the trial. A lost round is the game over screen, as for every
 -- story battle.
 --
@@ -132,12 +132,41 @@ function round_won()
     clear(flags.f043F)
     return
   end
-  if flag(flags.f0C14) == 1 then
-    party_restore_hp()
-    party_restore_mp()
-    say(text.restored, 1)
-  end
+  ring_rest()
   fight_on()
+  return
+end
+
+-- The Ring restores the party between rounds: after every round of the Deckhand's Trial,
+-- after the second and the fourth of the Pirate's, after the third of the Captain's, never
+-- in the Legend's. Called once the round just won has its flag (0xC20 to 0xC24).
+function ring_rest()
+  if flag(flags.f0C14) == 1 then
+    restore_party()
+  elseif flag(flags.f0C15) == 1 then
+    if flag(flags.f0C22) == 0 then
+      if flag(flags.f0C21) == 1 then
+        restore_party()
+      end
+    elseif flag(flags.f0C24) == 0 then
+      if flag(flags.f0C23) == 1 then
+        restore_party()
+      end
+    end
+  elseif flag(flags.f0C16) == 1 then
+    if flag(flags.f0C23) == 0 then
+      if flag(flags.f0C22) == 1 then
+        restore_party()
+      end
+    end
+  end
+  return
+end
+
+function restore_party()
+  party_restore_hp()
+  party_restore_mp()
+  say(text.restored, 1)
   return
 end
 
@@ -211,12 +240,18 @@ function prize()
       add_item(79)
       var.gold = var.gold + 50000
       say(text.prize_4, 1)
+      -- The Legend's Trial teaches Vyse Six-Moon Tempest (magic id 62, tables/six_moon_tempest.lua).
+      party_learn(party.vyse, 62)
+      say(text.learn_4, 1)
     else
       add_item(258)
       add_item(258)
       add_item(258)
       var.gold = var.gold + 25000
       say(text.again_4, 1)
+      -- A game that won the Legend's Trial before mod version 12 gets the S-move now (it
+      -- teaches nothing twice).
+      party_learn(party.vyse, 62)
     end
   end
   return

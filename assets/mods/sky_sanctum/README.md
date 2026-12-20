@@ -63,14 +63,25 @@ so the mod holds no game data.
   of six rounds, each an echo of a past foe, one for each moon (Diatrima, Vigoro,
   Nirvinus, Jao, Mao and Muraji together, Galcian, Ramirez); after each round you fight
   on or leave, which ends the trial. Four trials, each opened by winning the one before
-  it once the story has reached its stage: the Deckhand's from the first visit (the Ring
-  restores the party between its rounds), the Pirate's once Ixa'taka's king is met, the
-  Captain's once the Blue Crystal is won, the Legend's after the Rains of Destruction.
+  it once the story has reached its stage: the Deckhand's from the first visit, the
+  Pirate's once Ixa'taka's king is met, the Captain's once the Blue Crystal is won, the
+  Legend's after the Rains of Destruction. Each rests you less: the Ring restores the
+  party after every round of the Deckhand's, after the second and the fourth of the
+  Pirate's, after the third of the Captain's, never in the Legend's.
   The moon font restores HP and MP outside a trial, and the champions' tablet shows the
   trials won. A first win's prize: the Deckhand's Band and 3000 gold, the Pirate's Charm
   and 10000, the Moonlit Medal and 25000, the Six-Moon Crest, the Six-Moon Cutlass and
   50000 (accessories 223 to 226 and weapon 79 of the disc's unused records,
-  `tables/six_moon_ring.lua`); a win after that, Moonberries and gold.
+  `tables/six_moon_ring.lua`), and for the Legend's Trial also Vyse's new S-move, Six-Moon
+  Tempest; a win after that, Moonberries and gold.
+- **Six-Moon Tempest**, magic id 62 (one of the two S-moves the port adds for mods,
+  docs/new-moves.md): SP 28, power 45 on every enemy, taught by the field command
+  `party_learn`. Its record is `tables/six_moon_tempest.lua`, its action records
+  `effects/bchara/ma000_std.lua`, its scene `effects/bchara/ma0000_std.lua` (about 340
+  frames: the draw, six moons rising, six blades falling, the moons merging into a full
+  moon, a last slash across every enemy) and its hit `effects/bchara/damage_std.lua`, all
+  from our own pieces: the 32 models and cameras in `files/beff/d240620000.mlk`, built
+  from Blender by `tools/mods/six_moon_tempest/build.py`.
 - **The echoes**, story battle rows 247, 248, 249, 252, 253 and 254 in `enemies.lua`,
   copies of the story's bosses with `copy_of`. Their stats are worked out as each battle
   loads, from the trial and the party's level (docs/modding/enemy-scripts.md, "Stats that

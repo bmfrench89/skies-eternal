@@ -1,7 +1,9 @@
 # New S-moves (plan)
 
-Status: planned (2026-12-19). Nothing on this page is built yet; it is the plan the work
-follows, and it becomes the feature's page as the parts land.
+Status (2026-12-20): built, all four parts. Six-Moon Tempest plays on the Thor from the
+bundled `sky_sanctum` mod (version 12), cast in a battle of the Six-Moon Ring. The page was
+the plan; the notes under each part say what the runs found. Left: polish of the scene's
+light column, and the open questions at the end.
 
 What a mod will be able to do: add an S-move the game never had, with its own name,
 numbers, learning, and an effect scene of its own, staged in Lua with new effect models,
@@ -223,6 +225,16 @@ The scene, beat by beat (the mockups show each):
 
 Vyse's motions stay his own (an existing leap and strike); a new motion would mean editing
 `bchara/ma000.mld`, which the copy-with-a-patch form now allows, and is left for later.
+
+Built (2026-12-20): the record is `tables/six_moon_tempest.lua`, the action records
+`effects/bchara/ma000_std.lua`, the scene `effects/bchara/ma0000_std.lua`, the hit
+`effects/bchara/damage_std.lua`, the archive `files/beff/d240620000.mlk` (27 models and
+5 cameras from `tools/mods/six_moon_tempest/build.py`); the Legend's Trial's first win
+calls `party_learn(party.vyse, 62)`. Found on the way: the battle board's +Z is the party's
+side (enemies stand at z -45 to 15, the party at 30 and up), so every piece is placed in
+Vyse's own space (mode 0) after an owner-only `ranbu_haichi` stands him at (0, 0, 30)
+facing the enemies; a stage fade cannot hold part-way, so the stage fades slowly to black
+by the convergence. `tools/mods/six_moon_tempest/SCENE.md` explains every command.
 
 ## Order and checks
 
