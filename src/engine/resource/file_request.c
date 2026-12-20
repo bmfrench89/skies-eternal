@@ -43,6 +43,7 @@ extern void arena_free_list2(void *block);
 extern void arena_free_list0_clone(void *arg0);
 extern void *arena_allocate_list2(u32 size);
 extern void *arena_allocate_tracked(int size);
+extern void skies_log(int level, const char *module, const char *format, ...);
 extern int fn_8023A4B0(const char *path);
 extern int fn_8023AB28(const char *path);
 extern char *fn_8025ED74(char *str, const char *substr);
@@ -512,10 +513,15 @@ void *file_load_whole(const char *path)
 
     loader = loader_open_sync(path);
     if (loader == 0) {
+        /* The port's addition: retail's callers do not check, so say which file before
+         * the null is read (a mod's scene can name a model no file holds). */
+        skies_log(2, "skies::files", "%s: no such file on the disc or in the mods", path);
         return 0;
     }
     buffer = arena_allocate_tracked(loader->aligned);
     if (buffer == 0) {
+        skies_log(2, "skies::files", "%s: no room for its %u bytes in the arena",
+                  path, (unsigned)loader->aligned);
         loader_release(loader);
         return 0;
     }
