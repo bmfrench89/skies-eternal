@@ -1585,7 +1585,36 @@ s32 battle_stage_light_start_task(s32 arg0, BattleStageLightStartTaskDescriptor 
  * with unique keys is loaded in runs of ten from the end (state 3, battle_archive_load_next_run), any
  * other in order (state 4, battle_archive_load_next_few); each finished archive is freed and the number
  * advances.
+ *
+ * The port's addition: when the last archive is read (state 5), report_archive_gaps names in the
+ * log each model the action's scenes ask for that no archive held.
  */
+
+/* The port's addition. battle_action_collect_candidates leaves each model an action's scenes name
+ * pointing at its own registry entry while the action's archives load; one they do not hold is
+ * never loaded, and the scene later reads that entry as a model file and the game stops on its
+ * texture table ("texture table offset at +0x10 (0x0)"). The disc's archives hold all their
+ * moves' models; a mod's new move must too (docs/new-moves.md, "The move's archive"). This names
+ * each such model first, and changes nothing. */
+static void report_archive_gaps(BattleLoaderFetchModelArchivesTaskPayload *payload) {
+    extern void skies_log(int level, const char *module, const char *format, ...);
+    BattleRegistryEntry *entry;
+    char model[0x20];
+    char archive[0x20];
+
+    for (entry = battle_resource_registry; entry->key_00 > 0; entry++) {
+        if (entry->payload_08 != (void *)&entry->payload_08 || entry->key_00 == BATTLE_REGISTRY_NAMED ||
+            battle_resource_node_find_by_id(entry->key_00) != 0) {
+            continue;
+        }
+        if (battle_resource_id_format_name(entry->key_00, model) == 0) {
+            continue;
+        }
+        battle_character_action_archive_name(payload->field_94, payload->field_98, payload->field_9A, archive);
+        skies_log(3, "skies::battle", "%s: an action's scene names it, but its archive /BEFF/%s (or a numbered "
+                  "one) does not hold it, so it is not loaded", model, archive);
+    }
+}
 
 void battle_loader_fetch_model_archives_task(BattleLoaderFetchModelArchivesTaskObject *object) {
     BattleLoaderFetchModelArchivesTaskPayload *payload;
@@ -1645,6 +1674,7 @@ void battle_loader_fetch_model_archives_task(BattleLoaderFetchModelArchivesTaskO
         }
         break;
     case 5:
+        report_archive_gaps(payload);
         payload->field_8C = 0;
         object->field_19 = 6;
         break;
