@@ -275,6 +275,51 @@ patch.event_battles(files.battle.epevent, {
 
 Kind 254 means the party only in slots 0 to 3; in the enemies' slots it is enemy 254.
 
+### A row that changes with the story, and enemies that come back
+
+Fork additions (bmfrench89/skies-eternal, docs/twin-dragon-pagoda.md slice 2):
+
+- **A row may be a function of `game`**, as an enemy's stats may. The game writes
+  `epevent.evp`'s rows each time a story battle loads the file, so the function is called
+  then, and the table it returns is written; `nil` leaves the row as it is. One row can
+  then serve several fights: the room's script sets a flag before `request_battle` and
+  the row's function picks the fight by it. A function that fails, or returns something
+  other than a table or `nil`, leaves its row as it was and is reported in the log
+  (`epevent.evp: rows [255]: its function: ...`); the other rows and mods still apply.
+
+  ```lua
+  -- (made up) one row, two fights, chosen by the room's flag
+  patch.event_battles(files.battle.epevent, {
+    [255] = function(game)
+      if game.flag(0xD20) == 1 then return { slots = { ... } } end
+      if game.flag(0xD21) == 1 then return { slots = { ... } } end
+    end,
+  })
+  ```
+
+- **A fallen enemy's slot can be filled again.** On the disc a summon takes an empty
+  enemy slot only, and an enemy that falls keeps its slot for the rest of the battle, so
+  nothing can call it back. A row written with `summons_fill_fallen = true` (an option of
+  the row, beside its fields) changes that for its battle: the slot of an enemy that fell
+  counts as empty, `battle.room_to_summon()` says so, and a summon move puts its enemy
+  there, new and at full strength. The slots are tried in order, so a fallen slot before an
+  empty one is taken first. Every other battle, the disc's and the rows mods change
+  without the option (Hard Mode's and Maeson's), summons as it always did. A value other
+  than `true` or `false` is an error, as a bad field is.
+
+  ```lua
+  -- (made up) a boss whose two guards come back after they fall
+  patch.event_battles(files.battle.epevent, {
+    [255] = { slots = { ... }, summons_fill_fallen = true },
+  })
+  ```
+
+  On the Thor a test row put a one-HP Bodyguard (248) first, Daikokuya (193) and the
+  other Bodyguard after him, and gave Daikokuya an `own_ai` that calls a Bodyguard
+  (`bodyguard_282`) whenever there is room. A call filled the empty slot 7 first; when the
+  front Bodyguard fell, the next call put a new one in slot 4, ahead of the empty slots,
+  and the log said `story battle 255: enemy 248 takes the slot of the one that fell (slot 4)`.
+
 ## Ship battles
 
 A ship-battle rule file in `ships/` can be replaced (a mod's `ships/r530a.lua`) or

@@ -87,6 +87,19 @@ int skies_enemy_stats_write(lua_State *L, const SkiesTableDef *layout, unsigned 
 int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned char *block, const char **where,
                             char *error, size_t size);
 
+/*
+ * (fork, docs/twin-dragon-pagoda.md slice 2) A patch's row may be a function of `game`,
+ * called each time the block is written, whose table is written; nil leaves the row as it
+ * is. A function that fails or returns something else leaves its row, and the message goes
+ * to skies_enemy_tables_warn when it is set (the game logs it; tools and tests may leave it
+ * NULL). A story-battle row may also carry `summons_fill_fallen = true`, an option of the
+ * row and not one of its fields: skies_enemy_event_row_fills_fallen says whether the mods'
+ * patches wrote row `row` with it at the last skies_enemy_block_write of an event_battles
+ * block (epevent.evp is written each time a story battle loads it).
+ */
+extern void (*skies_enemy_tables_warn)(const char *message);
+int skies_enemy_event_row_fills_fallen(int row);
+
 #ifdef __cplusplus
 }
 #endif

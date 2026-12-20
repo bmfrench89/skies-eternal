@@ -389,6 +389,7 @@ int battle_enemy_slot_choose_target(int index);
 int battle_enemy_slot_target_for_command(int index);
 s32 battle_ai_assign_enemy_command(s32 slot);
 int battle_enemy_slot_free_for_summon(void);
+int battle_enemy_slot_fallen(int slot);
 int battle_ai_take_pending_20000(int index);
 int battle_ai_take_pending_100(int index);
 int battle_ai_enemies_number_three(void);
@@ -4217,8 +4218,16 @@ s32 battle_ai_assign_enemy_command(s32 slot)
  *
  * Scans enemy slots 4..11 while the summed cost (config +0x56 of each slot with an
  * object) is at most 3000: returns 1 at the first empty slot, 0 past the limit or
- * when every slot is taken.
+ * when every slot is taken. Fork: in a story battle whose row a mod wrote with
+ * summons_fill_fallen = true, the slot of an enemy that fell is free too
+ * (battle_enemy_slot_fallen), as battle_summon_enemy fills it.
  */
+
+int battle_enemy_slot_fallen(int slot) {
+    return battle_setup.event != -1 && skies_enemy_event_summons_fill_fallen(battle_setup.event) &&
+           battle_members[slot] != 0 && ((SkiesTask * *)&battle_piece_tasks)[slot] == 0 &&
+           battle_slot_characters[slot] == -2;
+}
 
 int battle_enemy_slot_free_for_summon(void) {
     int index;
@@ -4228,7 +4237,7 @@ int battle_enemy_slot_free_for_summon(void) {
     for (index = 4; index < 12; index++) {
         if ((s16)total <= 3000) {
             record = battle_members[index];
-            if (record == 0) {
+            if (record == 0 || battle_enemy_slot_fallen(index)) {
                 return 1;
             }
 

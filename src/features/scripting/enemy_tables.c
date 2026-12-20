@@ -197,6 +197,90 @@ char *skies_enemy_block_to_lua(const SkiesEnemyBlock *table, const unsigned char
 /* --------------------------------------------------------------------------- */
 /* Reading back */
 
+void (*skies_enemy_tables_warn)(const char *message);
+
+/* The story-battle rows the mods' patches wrote with summons_fill_fallen = true at the last
+ * load of epevent.evp (fork). */
+static unsigned char fill_rows[32];
+static int marking_rows;
+
+int skies_enemy_event_row_fills_fallen(int row) {
+    return row >= 0 && row < 256 && (fill_rows[row >> 3] & (1u << (row & 7))) != 0;
+}
+
+/* (fork) A story-battle row's own option, not a field of the row: summons_fill_fallen = true
+ * lets a summon in its battle take a fallen enemy's slot. Reads it into *fill and, when the
+ * row has it, puts a copy of the row without it in place of the row at `row`, so the row's
+ * fields are written as before and the mod's own table is not changed (a plain table is
+ * written again at each load). Returns 0 with a message when the option is not a boolean. */
+static int take_row_option(lua_State *L, int row, const SkiesEnemyBlock *table, int *fill, char *error, size_t size) {
+    static const char option[] = "summons_fill_fallen";
+    *fill = 0;
+    if (table->kind != SKIES_ENEMY_EVENTS || !lua_istable(L, row)) {
+        return 1;
+    }
+    lua_getfield(L, row, option);
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        return 1;
+    }
+    if (!lua_isboolean(L, -1)) {
+        snprintf(error, size, "%s is true or false, not %s", option, luaL_typename(L, -1));
+        lua_pop(L, 1);
+        return 0;
+    }
+    *fill = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    lua_newtable(L);
+    lua_pushnil(L);
+    while (lua_next(L, row) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING && strcmp(lua_tostring(L, -2), option) == 0) {
+            lua_pop(L, 1);
+            continue;
+        }
+        lua_pushvalue(L, -2);
+        lua_insert(L, -2);
+        lua_rawset(L, -4);
+    }
+    lua_replace(L, row);
+    return 1;
+}
+
+/* (fork) A row of a patch may be a function of `game`, called each time the file loads; the
+ * table it returns is written, and nil leaves the row as it is. Leaves the table to write on
+ * top of the stack in place of the function and returns 1, or returns 0 with the function
+ * still there when the row is to be left: nil, or an error or a value that is not a table,
+ * which go to skies_enemy_tables_warn. One mod's mistake leaves its row, not every row. */
+static int row_from_function(lua_State *L, int row, const SkiesEnemyBlock *table, lua_Integer n) {
+    char message[512];
+    const char *what = NULL;
+    lua_pushvalue(L, row);
+    lua_getglobal(L, "game");
+    if (!skies_script_call(L, 1, 1)) {
+        what = lua_tostring(L, -1) != NULL ? lua_tostring(L, -1) : "an error";
+    } else if (lua_istable(L, -1)) {
+        lua_replace(L, row);
+        return 1;
+    } else if (!lua_isnil(L, -1)) {
+        what = luaL_typename(L, -1);
+        snprintf(message, sizeof(message), "%s [%lld]: its function returned %s, not a table; the row is left as it was",
+                 skies_enemy_block_list(table->kind), (long long)n, what);
+        what = NULL;
+        if (skies_enemy_tables_warn != NULL) {
+            skies_enemy_tables_warn(message);
+        }
+    }
+    if (what != NULL) {
+        snprintf(message, sizeof(message), "%s [%lld]: its function: %s; the row is left as it was",
+                 skies_enemy_block_list(table->kind), (long long)n, what);
+        if (skies_enemy_tables_warn != NULL) {
+            skies_enemy_tables_warn(message);
+        }
+    }
+    lua_pop(L, 1);
+    return 0;
+}
+
 int skies_enemy_block_apply(lua_State *L, int index, const SkiesEnemyBlock *table, unsigned char *block, char *error,
                             size_t size) {
     int ok = 1;
@@ -216,11 +300,15 @@ int skies_enemy_block_apply(lua_State *L, int index, const SkiesEnemyBlock *tabl
                      skies_enemy_block_list(table->kind), table->first, table->first + table->count - 1,
                      lua_type(L, -2) == LUA_TNUMBER || lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?");
             ok = 0;
-        } else {
+        } else if (!lua_isfunction(L, -1) || row_from_function(L, lua_gettop(L), table, n)) {
             char inner[512];
-            if (!skies_tables_record_apply(L, -1, table->layout, entry_at(table, block, (int)n), inner, sizeof(inner))) {
+            int fill = 0;
+            if (!take_row_option(L, lua_gettop(L), table, &fill, inner, sizeof(inner)) ||
+                !skies_tables_record_apply(L, -1, table->layout, entry_at(table, block, (int)n), inner, sizeof(inner))) {
                 snprintf(error, size, "%s [%lld]: %s", skies_enemy_block_list(table->kind), (long long)n, inner);
                 ok = 0;
+            } else if (marking_rows && fill && n < 256) {
+                fill_rows[n >> 3] |= (unsigned char)(1u << (n & 7));
             }
         }
         lua_pop(L, 1);
@@ -346,9 +434,16 @@ int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned
         return -1;
     }
     count = skies_enemy_block_patches_push(L, table->fingerprint);
+    if (table->kind == SKIES_ENEMY_EVENTS) {
+        memset(fill_rows, 0, sizeof(fill_rows));
+        marking_rows = 1;
+    }
     if (count > 0 &&
         !write_patches(L, count, skies_enemy_block_list(table->kind), write_block, table, block, error, size)) {
+        marking_rows = 0;
+        memset(fill_rows, 0, sizeof(fill_rows));
         return -1;
     }
+    marking_rows = 0;
     return 1;
 }

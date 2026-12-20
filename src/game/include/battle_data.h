@@ -157,6 +157,11 @@ unsigned int skies_enemy_events_room(void);
 /* The kind whose model, action records and effects a story battle's enemy of `kind` uses:
  * for one the mods added, the enemy it copies; otherwise `kind`. */
 int skies_enemy_event_model_kind(int kind);
+/* (fork, docs/twin-dragon-pagoda.md slice 2) Whether a summon in the story battle of row `row`
+ * may fill the slot of an enemy that fell: only when a mod's patch wrote that row with
+ * summons_fill_fallen = true at its load (enemy_tables.h), so the disc's battles, and the
+ * rows other mods change, summon as they always did. */
+int skies_enemy_event_summons_fill_fallen(int row);
 unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, unsigned int capacity);
 /* Then, in the same byte order: a row's enemy slot naming an id a mod's copy_of asked for
  * that the file still lacks (the copy was refused or left out) is emptied, with a log line,

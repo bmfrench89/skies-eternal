@@ -95,6 +95,11 @@ static int enabled;
 static int checking;
 static lua_State *state;
 
+/* A row function of a mod's event_battles patch that failed: its row is left (enemy_tables.h). */
+static void warn_row(const char *message) {
+    skies_log(SKIES_LOG_ERROR, MODULE, "epevent.evp: %s", message);
+}
+
 /* Programs whose script failed this session: the disc program decides for them. */
 #define FAILED_SLOTS 64
 static uint64_t failed[FAILED_SLOTS];
@@ -218,6 +223,7 @@ int skies_scripts_load(void) {
     }
     skies_enemy_api_install(state);
     skies_enemy_game_set(&game_readers);
+    skies_enemy_tables_warn = warn_row; /* a story-battle row's function that fails (fork) */
     /* The schema's constant sets (element.red, ...) and the generated ones the folder has
      * (names/items.lua, which the drops name; the scripts' own moves and spells). */
     snprintf(retail, sizeof(retail), "%s/retail", folder);
@@ -682,6 +688,10 @@ void skies_enemy_events_fill_party(unsigned char *file, unsigned int length) {
             }
         }
     }
+}
+
+int skies_enemy_event_summons_fill_fallen(int row) {
+    return state != NULL && skies_enemy_event_row_fills_fallen(row);
 }
 
 int skies_enemy_event_model_kind(int kind) {

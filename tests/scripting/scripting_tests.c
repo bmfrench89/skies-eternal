@@ -1743,6 +1743,120 @@ static void test_mods_reach_last_entries(void) {
     skies_script_close(L);
 }
 
+/*
+ * (fork, docs/twin-dragon-pagoda.md slice 2) A row of a mod's event_battles patch may be a
+ * function of game, called each time the file loads: its table is written, nil leaves the
+ * row, and an error or a value that is not a table leaves the row with a warning, never the
+ * other rows. skies_enemy_event_row_fills_fallen names the rows written with
+ * summons_fill_fallen = true at that load; a value of it that is not a boolean is an error.
+ */
+static char row_warnings[2048];
+static void collect_row_warning(const char *message) {
+    size_t used = strlen(row_warnings);
+    snprintf(row_warnings + used, sizeof(row_warnings) - used, "%s\n", message);
+}
+
+static void test_event_row_functions(void) {
+    enum { ROWS = 256, PADDING = 0x60 };
+    static const SkiesEnemyGame readers = {fake_flag, fake_byte, fake_level, fake_party};
+    static unsigned char evp[0x640 + ROWS * 0x25 + 0x20C + PADDING];
+    const char *dir = SKIES_SCRIPTING_TEST_OUT "/row_functions";
+    const size_t first_evp = 0x640 + ROWS * 0x25;
+    SkiesEnemyBlock rows;
+    char path[1200], *lua;
+    int ok = 1, written;
+    unsigned char *loaded;
+    lua_State *L;
+
+    memset(evp, 0xFF, sizeof(evp));
+    put32(evp, 0);
+    put32(evp + 4, (uint32_t)first_evp);
+    for (int row = 0; row < ROWS; row++) {
+        unsigned char *r = evp + 0x640 + row * 0x25;
+        r[0] = (unsigned char)(row % 5), r[1] = 0, r[2] = 0, r[3] = 0, r[34] = (unsigned char)(row % 3);
+    }
+    memset(evp + first_evp, 0, 0x20C);
+    CHECK(skies_enemy_block_find(SKIES_ENEMY_EVENTS, evp, sizeof(evp), &rows), "the made-up epevent");
+    lua = skies_enemy_block_to_lua(&rows, evp);
+    ok &= lua != NULL && write_retail(dir, "battle", "epevent.lua", lua);
+    free(lua);
+    snprintf(path, sizeof(path), "%s/mods/rows", dir);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/mods/rows/rows.lua", dir);
+    ok &= write_text(path,
+                     "-- Made up: row 250 follows flag 3 (set) and lets summons fill fallen slots, 251\n"
+                     "-- flag 0xD20 (clear, so nil), 252 fails, 253 returns a number, 254 is a table as\n"
+                     "-- before, 249 a table that says false (written again at the next load).\n"
+                     "patch.event_battles(files.battle.epevent, {\n"
+                     "  [249] = { formation = 6, summons_fill_fallen = false },\n"
+                     "  [250] = function(game)\n"
+                     "    if game.flag(3) == 1 then return { formation = 7, summons_fill_fallen = true } end\n"
+                     "  end,\n"
+                     "  [251] = function(game) if game.flag(0xD20) == 1 then return { formation = 8 } end end,\n"
+                     "  [252] = function(game) error('made up') end,\n"
+                     "  [253] = function(game) return 5 end,\n"
+                     "  [254] = { formation = 9 },\n"
+                     "})\n");
+    snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
+    ok &= write_text(path, "rows\n");
+    CHECK(ok, "cannot write the row functions' folder under %s", dir);
+
+    skies_enemy_game_set(&readers);
+    skies_enemy_tables_warn = collect_row_warning;
+    row_warnings[0] = 0;
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    CHECK(skies_enemy_scripts_load_with_mods(L, dir) == 1, "the rows mod does not load cleanly: %s", reports);
+    loaded = as_the_game_loads(L, &rows, evp, sizeof(evp), &written);
+    CHECK(written == 1 && loaded[0x640 + 250 * 0x25 + 34] == 7 && loaded[0x640 + 254 * 0x25 + 34] == 9,
+          "rows 250 and 254: written %d, formations %d and %d", written, loaded[0x640 + 250 * 0x25 + 34],
+          loaded[0x640 + 254 * 0x25 + 34]);
+    for (int row = 251; row <= 253; row++) {
+        CHECK(memcmp(loaded + 0x640 + row * 0x25, evp + 0x640 + row * 0x25, 0x25) == 0, "row %d is left as it was",
+              row);
+    }
+    CHECK(memcmp(loaded, evp, 0x640 + 249 * 0x25) == 0, "rows 0 to 248 are the disc's");
+    CHECK(skies_enemy_event_row_fills_fallen(250) && !skies_enemy_event_row_fills_fallen(254) &&
+              !skies_enemy_event_row_fills_fallen(249) && !skies_enemy_event_row_fills_fallen(251) &&
+              !skies_enemy_event_row_fills_fallen(252) && !skies_enemy_event_row_fills_fallen(253) &&
+              !skies_enemy_event_row_fills_fallen(5),
+          "the rows written with summons_fill_fallen: 250 only (249 says false, 254 has none)");
+    CHECK(loaded[0x640 + 249 * 0x25 + 34] == 6, "row 249's formation %d", loaded[0x640 + 249 * 0x25 + 34]);
+    CHECK(strstr(row_warnings, "[252]: its function:") != NULL && strstr(row_warnings, "made up") != NULL &&
+              strstr(row_warnings, "[253]: its function returned number, not a table") != NULL &&
+              strstr(row_warnings, "[251]") == NULL,
+          "the warnings: %s", row_warnings);
+    free(loaded);
+
+    /* The next load calls them again: with no flags set, row 250 is left as well. */
+    skies_enemy_game_set(NULL);
+    loaded = as_the_game_loads(L, &rows, evp, sizeof(evp), &written);
+    CHECK(loaded[0x640 + 250 * 0x25 + 34] == evp[0x640 + 250 * 0x25 + 34] && !skies_enemy_event_row_fills_fallen(250) &&
+              loaded[0x640 + 249 * 0x25 + 34] == 6,
+          "the second load: row 250's formation %d", loaded[0x640 + 250 * 0x25 + 34]);
+    free(loaded);
+
+    /* summons_fill_fallen is true or false: anything else is the row's error, as a bad field is. */
+    {
+        char error[512] = "";
+        unsigned char *scratch = malloc(sizeof(evp));
+        CHECK(scratch != NULL, "out of memory");
+        if (scratch != NULL) {
+            memcpy(scratch, evp, sizeof(evp));
+            CHECK(luaL_dostring(L, "return { [3] = { formation = 2, summons_fill_fallen = 1 } }") == LUA_OK,
+                  "the made-up row");
+            CHECK(!skies_enemy_block_apply(L, -1, &rows, scratch, error, sizeof(error)) &&
+                      strstr(error, "[3]: summons_fill_fallen is true or false, not number") != NULL,
+                  "a number for summons_fill_fallen: %s", error);
+            lua_settop(L, 0);
+            free(scratch);
+        }
+    }
+    skies_script_close(L);
+    skies_enemy_tables_warn = NULL;
+}
+
 /* Every mod folder loads or is reported: 65 mods (one past the most), and a folder name
  * too long to keep, each get a warning naming the folder, never a silent skip. */
 static void test_mod_list_limits(void) {
@@ -1804,6 +1918,7 @@ int main(int argc, char **argv) {
     test_call_arguments();
     test_example_mod();
     test_mods_reach_last_entries();
+    test_event_row_functions();
     test_mod_list_limits();
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);

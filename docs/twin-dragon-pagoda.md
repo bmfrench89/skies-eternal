@@ -233,11 +233,34 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
 
 - An `event_battles` row may be a function of `game` (enemy_tables.c, enemy_api.c), with
   unit tests. An error in it costs that battle's row, not the session's patches.
-- In a story battle whose row a mod wrote, a summon may fill a fallen enemy's slot
-  (`battle_enemy_slot_free_for_summon`, `battle_summon_enemy`); the disc's battles stay
-  as they are.
+- In a story battle whose row a mod wrote with `summons_fill_fallen = true`, a summon may
+  fill a fallen enemy's slot (`battle_enemy_slot_free_for_summon`, `battle_summon_enemy`);
+  the disc's battles, and the rows other mods change, stay as they are.
 - **Done when:** the tests pass, and on the Thor two test fights on row 255 picked by
   flag each start their own enemies, and a test enemy calls back a fallen helper.
+
+**Notes (2026-12-20).** Built and run on the Thor (dev builds perf77, then perf78 with the
+option):
+
+- `row_from_function` in enemy_tables.c calls a row's function with `game` each time
+  epevent.evp is written; a table is written, `nil` leaves the row, and an error or another
+  value leaves the row with a log line (`epevent.evp: rows [N]: its function: ...`). The
+  unit test `test_event_row_functions` covers a flag function, `nil`, an error, a number, a
+  plain table, a second load with the flags clear, and a bad `summons_fill_fallen`.
+- The first build let any row a mod wrote refill fallen slots. Hard Mode and Maeson
+  rewrite about 90 and 220 of the disc's rows, so their summoners would have started
+  calling back their fallen too; the refill became the row's option before it was
+  committed.
+- On the Thor a test mod's row 255, a function of flag 0xD20 set by an altar in 362d,
+  started Daikokuya (193) with a one-HP Bodyguard first and the other after him (the
+  function's layout, not row 137's), with no row errors. Daikokuya's test `own_ai` calls a
+  Bodyguard whenever there is room: the first call took the empty slot 7, and once the
+  front Bodyguard fell (round 5) the next took its slot 4 (`story battle 255: enemy 248
+  takes the slot of the one that fell (slot 4)`), ahead of the empty slots. The same row
+  with `summons_fill_fallen = false` left the fallen Bodyguard's slot empty: the call
+  took an empty slot, and no refill line was logged.
+- Two fights picked by two flags on the Thor are left to slice 3, whose seven fights are
+  exactly that; the unit test already picks by flag.
 
 ### 3. The seven fights, with borrowed looks
 

@@ -1119,6 +1119,7 @@ void battle_action_item_parameters(int source_wide, int target_wide, s32 kind, i
 void battle_action_byte_gap_amount(int unused0, int index_wide, int unused2, int value_wide);
 void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int flag_wide, int value_wide);
 void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_wide);
+int battle_enemy_slot_fallen(int slot); /* board_ai.c (fork) */
 void battle_action_damage_on_roll_bits(s32 arg0, int index_wide, s32 arg2);
 void battle_action_damage_value_0(void* object, int first, int second);
 void battle_action_status_roll(int source_wide, int target_wide, s32 kind, int value_wide);
@@ -5702,7 +5703,11 @@ void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int
  * config (battle_enemy_config_lookup), its id in battle_slot_characters, a fresh member (battle_member_init_enemy), an
  * object when it has none (battle_board_place_ship_randomly, battle_board_create_grid_piece), the source slot's owner byte
  * and the target's result value (+0x44) = flag. With no slot free, the resource id
- * is remapped, the owner byte set to the source and the result value to -1.
+ * is remapped, the owner byte set to the source and the result value to -1. Fork: in a
+ * story battle whose row a mod wrote with summons_fill_fallen = true, the slot of an enemy
+ * that fell counts as empty
+ * (battle_enemy_slot_fallen): the spawn gets a fresh member there and a new piece, so a
+ * mod's enemy can call a fallen ally back (docs/twin-dragon-pagoda.md, slice 2).
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -5753,6 +5758,13 @@ void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_
             break;
         }
         if (battle_members[slot] == 0) {
+            spawn_into(slot, spawn, source, target, flag);
+            return;
+        }
+        if (battle_enemy_slot_fallen(slot)) {
+            extern void skies_log(int level, const char *module, const char *format, ...);
+            skies_log(1 /* SKIES_LOG_INFO */, "skies::battle", "story battle %d: enemy %d takes the slot of the one that fell (slot %d)",
+                      (int)battle_setup.event, (int)spawn, (int)slot);
             spawn_into(slot, spawn, source, target, flag);
             return;
         }
