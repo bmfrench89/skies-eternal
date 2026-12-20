@@ -256,14 +256,16 @@ static SkiesDisc *primary_disc(void) {
     return disc;
 }
 
-/* The copy changed by `<copy>.patch` beside its `.from` (`path`, `relative`), when there is
- * one: puts the patched bytes in the set and returns 1. Returns 0 when there is no patch, or
- * when the patch cannot be used (reported; the plain copy then stands). */
+/* The copy changed by its patch, when there is one: `<copy>.patch` beside its `.from` (`path`,
+ * `relative`), or the patch the `.from`'s second line names (`named`, a path under the mod's
+ * files folder, so copies of one disc file can share a patch). Puts the patched bytes in the
+ * set and returns 1. Returns 0 when there is no patch, or when the patch cannot be used
+ * (reported; the plain copy then stands). */
 static int gather_patched(Gathering *gathering, SkiesDisc *disc, const char *path, const char *relative,
-                          const char *disc_file, const char *disc_path) {
-    char patch_path[1400];
+                          const char *named, const char *disc_file, const char *disc_path) {
+    char patch_path[1400], patch_name[512];
     size_t n = strlen(path) - (sizeof(FROM_SUFFIX) - 1);
-    int shown = (int)(strlen(relative) - (sizeof(FROM_SUFFIX) - 1));
+    size_t root = strlen(path) - strlen(relative); /* the files folder, with its separator */
     unsigned char *patch = NULL, *packed = NULL, *unpacked = NULL, *result;
     size_t patch_length = 0, packed_length = 0, unpacked_length = 0, result_length = 0;
     const char *why = "cannot read it";
@@ -271,12 +273,35 @@ static int gather_patched(Gathering *gathering, SkiesDisc *disc, const char *pat
     long size;
     Blob *blob;
 
-    if (n + sizeof(PATCH_SUFFIX) > sizeof(patch_path)) {
-        return 0;
+    if (named != NULL) {
+        size_t named_length = strlen(named);
+        if (named_length <= sizeof(PATCH_SUFFIX) - 1 ||
+            !same_path(named + named_length - (sizeof(PATCH_SUFFIX) - 1), PATCH_SUFFIX) || strstr(named, "..") ||
+            named[0] == '/' || named[0] == '\\' || strchr(named, ':') || root + named_length + 1 > sizeof(patch_path)) {
+            skies_log(SKIES_LOG_WARNING, MODULE,
+                      "%s: %s: its second line, %s, is not a .patch in the mod's files folder; the copy stands unchanged",
+                      gathering->mod, relative, named);
+            return 0;
+        }
+        memcpy(patch_path, path, root);
+        memcpy(patch_path + root, named, named_length + 1);
+        snprintf(patch_name, sizeof(patch_name), "%s", named);
+        file = fopen(patch_path, "rb");
+        if (file == NULL) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s: no patch %s; the copy stands unchanged", gathering->mod,
+                      relative, named);
+            return 0;
+        }
+    } else {
+        if (n + sizeof(PATCH_SUFFIX) > sizeof(patch_path)) {
+            return 0;
+        }
+        memcpy(patch_path, path, n);
+        memcpy(patch_path + n, PATCH_SUFFIX, sizeof(PATCH_SUFFIX));
+        snprintf(patch_name, sizeof(patch_name), "%.*s%s", (int)(strlen(relative) - (sizeof(FROM_SUFFIX) - 1)),
+                 relative, PATCH_SUFFIX);
+        file = fopen(patch_path, "rb");
     }
-    memcpy(patch_path, path, n);
-    memcpy(patch_path + n, PATCH_SUFFIX, sizeof(PATCH_SUFFIX));
-    file = fopen(patch_path, "rb");
     if (file == NULL) {
         return 0;
     }
@@ -299,8 +324,8 @@ static int gather_patched(Gathering *gathering, SkiesDisc *disc, const char *pat
             blob->data = result;
             blob->length = result_length;
             add(gathering, disc_path, result_length, &blob_file, blob);
-            skies_log(SKIES_LOG_INFO, MODULE, "%s: %s is a copy of the disc's %s, changed by %.*s%s (%zu bytes)",
-                      gathering->mod, disc_path + 1, disc_file, shown, relative, PATCH_SUFFIX, result_length);
+            skies_log(SKIES_LOG_INFO, MODULE, "%s: %s is a copy of the disc's %s, changed by %s (%zu bytes)",
+                      gathering->mod, disc_path + 1, disc_file, patch_name, result_length);
             free(patch);
             free(packed);
             free(unpacked);
@@ -311,8 +336,7 @@ static int gather_patched(Gathering *gathering, SkiesDisc *disc, const char *pat
             why = "out of memory";
         }
     }
-    skies_log(SKIES_LOG_WARNING, MODULE, "%s: %.*s%s: %s; the copy stands unchanged", gathering->mod, shown, relative,
-              PATCH_SUFFIX, why);
+    skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s: %s; the copy stands unchanged", gathering->mod, patch_name, why);
     free(patch);
     free(packed);
     free(unpacked);
@@ -343,11 +367,11 @@ static void gather_effects(void *context, int mod, const char *disc_path, uint8_
 
 /* `relative`'s path without ".from" names the copy; the file's first line the disc file. */
 static void gather_copy(Gathering *gathering, const char *path, const char *relative) {
-    char disc_path[512], from[256];
+    char disc_path[512], from[512];
     size_t length = strlen(relative) - (sizeof(FROM_SUFFIX) - 1);
     FILE *file = fopen(path, "rb");
     size_t n;
-    char *start, *end;
+    char *start, *end, *named = NULL, *named_end, *next;
     SkiesDisc *disc;
 
     n = file != NULL ? fread(from, 1, sizeof(from) - 1, file) : 0;
@@ -358,6 +382,18 @@ static void gather_copy(Gathering *gathering, const char *path, const char *rela
     for (start = from; *start == ' ' || *start == '\t' || *start == '/'; start++) {
     }
     for (end = start; *end != 0 && *end != '\r' && *end != '\n'; end++) {
+    }
+    /* A second line, when there is one, names the copy's patch (gather_patched). */
+    for (next = end; *next == '\r' || *next == '\n' || *next == ' ' || *next == '\t'; next++) {
+    }
+    if (*next != 0) {
+        named = next;
+        for (named_end = named; *named_end != 0 && *named_end != '\r' && *named_end != '\n'; named_end++) {
+        }
+        while (named_end > named && (named_end[-1] == ' ' || named_end[-1] == '\t')) {
+            named_end--;
+        }
+        *named_end = 0;
     }
     while (end > start && (end[-1] == ' ' || end[-1] == '\t')) {
         end--;
@@ -372,7 +408,7 @@ static void gather_copy(Gathering *gathering, const char *path, const char *rela
     memcpy(disc_path + 1, relative, length);
     disc_path[length + 1] = 0;
     disc = primary_disc();
-    if (disc != NULL && gather_patched(gathering, disc, path, relative, start, disc_path)) {
+    if (disc != NULL && gather_patched(gathering, disc, path, relative, named, start, disc_path)) {
         return;
     }
     if (disc == NULL || !skies_disc_lend(disc, start, disc_path, gather_lent, gathering)) {

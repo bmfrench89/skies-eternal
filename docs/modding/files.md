@@ -81,6 +81,22 @@ it from memory:
 
     skies::files: mod sky_sanctum: field/a360d.mld is a copy of the disc's field/a028e.mld, changed by field/a360d.mld.patch (943808 bytes)
 
+Several copies of one disc file can share a patch: a second line in the `.from` names it, as
+a path under the mod's `files` folder, in place of the `.patch` beside it. The Twin Dragon
+Pagoda's rooms built on one disc room all take its dungeon this way:
+
+    twin_dragon_pagoda/
+      files/
+        field/a362c.mld.from      field/a028g.mld
+                                  field/pagoda_028g.mld.patch
+        field/a362d.mld.from      field/a028g.mld
+                                  field/pagoda_028g.mld.patch
+        field/pagoda_028g.mld.patch
+
+The log then names the shared patch (`changed by field/pagoda_028g.mld.patch`). A second
+line that is not a `.patch` under the mod's files (an absolute path, a drive, or `..`), or
+names no file, is refused with a warning and the plain copy stands.
+
 The patch names the length and CRC-32 of the bytes it was made for and of the file it
 builds. Made for other bytes (another region's disc, where the file differs), or damaged,
 it is refused with a warning that says why, and the plain copy stands. The format is in
