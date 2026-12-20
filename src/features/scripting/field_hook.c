@@ -84,7 +84,7 @@ static void build_table(FsTable *table) {
     memset(table, 0, sizeof(*table));
     for (unsigned op = 0; op < FS_OPCODES; op++) {
         for (size_t i = 0; i < sizeof(api_rows) / sizeof(api_rows[0]); i++) {
-            if (api_rows[i].handler == script_opcode_table[op].handler) {
+            if (api_rows[i].handler == ((const ScriptDescriptor *)skies_script_descriptor(op))->handler) {
                 table->op[op].name = api_rows[i].lua;
                 table->op[op].layout = api_rows[i].layout;
                 table->op[op].types = api_rows[i].types;

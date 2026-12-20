@@ -76,7 +76,8 @@
 
 #define HEADER_SIZE 0xCu
 #define ENTRY_SIZE 0x14u
-#define OPCODE_COUNT 0x10Au /* script_opcode_table's entries */
+#define RETAIL_OPCODE_COUNT SKIES_RETAIL_SCRIPT_OPCODES /* script_opcode_table's entries */
+#define OPCODE_COUNT SKIES_SCRIPT_OPCODES               /* and the port's own after them */
 #define MARKER 0xDu         /* script_command_parse's "chain" marker before an opcode */
 #define END_TOKEN 0x1Du     /* ends an expression and an opcode-9 frame */
 #define REPORTED 8          /* flow problems logged per file */
@@ -363,6 +364,7 @@ extern void script_op_ship_bind_camera_path_ships(void);
 extern void script_op_ship_link_to_route(void);
 extern void script_op_ship_copy_byte_pairs(void);
 extern void script_op_ship_parameter_record(void);
+extern void script_cmd_party_learn(void); /* the port's addition (script_flow.c) */
 
 typedef struct HandlerLayout {
     void (*handler)(void);
@@ -628,6 +630,7 @@ static const HandlerLayout handler_layouts[] = {
     {script_op_ship_link_to_route, "XX"},
     {script_op_ship_copy_byte_pairs, "XXXXXXXXXXXXXXXXX"},
     {script_op_ship_parameter_record, "XXXXXXXXXXXXXXXXXXX"},
+    {script_cmd_party_learn, "XX"},
 };
 
 /* script_opcode_table on the host: {flags, kind, handler} with a host function pointer
@@ -640,6 +643,26 @@ typedef struct ScriptDescriptor {
 } ScriptDescriptor;
 extern const ScriptDescriptor script_opcode_table[];
 
+/* The port's own opcodes, from RETAIL_OPCODE_COUNT on (script_data.h): flags 1 and kind 0, as
+ * add_item's (opcode 0x14 on the USA disc), so the script goes on in the same tick. */
+static const ScriptDescriptor port_opcodes[OPCODE_COUNT - RETAIL_OPCODE_COUNT] = {
+    {1, 0, 0, script_cmd_party_learn},
+};
+
+const void *skies_script_descriptor(unsigned int opcode) {
+    if (opcode < RETAIL_OPCODE_COUNT) {
+        return &script_opcode_table[opcode];
+    }
+    if (opcode < OPCODE_COUNT) {
+        return &port_opcodes[opcode - RETAIL_OPCODE_COUNT];
+    }
+    return NULL;
+}
+
+static const ScriptDescriptor *descriptor(uint32_t opcode) {
+    return (const ScriptDescriptor *)skies_script_descriptor(opcode);
+}
+
 /* The layout of `opcode`'s handler, or NULL for a handler with no known layout. */
 static const char *layout_of(uint32_t opcode) {
     static const char *cache[OPCODE_COUNT];
@@ -649,7 +672,7 @@ static const char *layout_of(uint32_t opcode) {
     if (!cached[opcode]) {
         cached[opcode] = 1;
         for (i = 0; i < sizeof(handler_layouts) / sizeof(handler_layouts[0]); i++) {
-            if (handler_layouts[i].handler == script_opcode_table[opcode].handler) {
+            if (handler_layouts[i].handler == descriptor(opcode)->handler) {
                 cache[opcode] = handler_layouts[i].layout;
                 break;
             }
@@ -1121,10 +1144,10 @@ static void classify_entries(uint8_t *file, uint32_t length, uint32_t body, uint
             if (layout != NULL && (strchr(layout, 'T') != NULL || strchr(layout, 'R') != NULL)) {
                 message = 1;
             }
-            if (script_opcode_table[op].handler == script_cmd_warp_request_stage) {
+            if (descriptor(op)->handler == script_cmd_warp_request_stage) {
                 warp = 1;
             }
-            if (script_opcode_table[op].handler == script_cmd_post_type6_tag14) {
+            if (descriptor(op)->handler == script_cmd_post_type6_tag14) {
                 door = 1;
             }
         }

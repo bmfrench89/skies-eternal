@@ -33,6 +33,22 @@
 int skies_script_file_to_host(void *file, unsigned int length);
 
 /*
+ * The opcodes: the disc's descriptor table script_opcode_table has 0x10A (read from the
+ * player's main.dol), and the port adds its own after them for the mods
+ * (docs/modding/field-scripts.md, "The port's commands"): 0x10A is party_learn
+ * (script_cmd_party_learn, script_flow.c).
+ */
+#define SKIES_RETAIL_SCRIPT_OPCODES 0x10Au
+#define SKIES_SCRIPT_OPCODES 0x10Bu
+
+/*
+ * The descriptor of `opcode` in script_opcode_table's host layout ({s32 flags, u16 kind, u16
+ * pad, handler}): the disc table's entry below SKIES_RETAIL_SCRIPT_OPCODES, the port's own from
+ * there to SKIES_SCRIPT_OPCODES, NULL past them.
+ */
+const void *skies_script_descriptor(unsigned int opcode);
+
+/*
  * Records that the loader is done with the staging block `file`, so that a later
  * file read into the same block is converted again.
  */

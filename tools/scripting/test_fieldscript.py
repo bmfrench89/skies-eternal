@@ -256,7 +256,7 @@ class TableTests(unittest.TestCase):
         self.assertGreater(len(layouts), 250)
         self.assertEqual(layouts["script_cmd_if"], "XJ")
         self.assertEqual(layouts["script_cmd_print_mes"], "RX")
-        named = set(fs.handler_addresses().values())
+        named = set(fs.handler_addresses().values()) | {h for h, _, _ in fs.PORT_OPCODES.values()}
         unnamed = [h for h in layouts if h not in named and not h.startswith("fn_")]
         self.assertEqual(unnamed, [], "a handler in script_data.c has no row in config/names.json")
         for handler in (fs.FACE, fs.CHOICE):

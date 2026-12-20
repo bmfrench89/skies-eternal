@@ -4,6 +4,7 @@
 
 #include "guest.h"
 #include "field_script_state.h"
+#include "script_data.h"
 
 typedef unsigned char u8;
 typedef signed int s32;
@@ -1158,6 +1159,9 @@ int script_task_uses_callback(u32 callbackIndex)
  * answer of 1 inserts the record into the first free slot (index at +0x14, back-link
  * in the linked object, active count). A continued command parses the next one
  * unless continueParsing is set. It always returns 1.
+ *
+ * The port's addition: opcodes past the disc's table run the port's own commands
+ * (skies_script_descriptor, script_data.h; party_learn).
  */
 
 static inline void InsertRecord(ScriptCommandParseRecord *source)
@@ -1180,6 +1184,7 @@ static inline void InsertRecord(ScriptCommandParseRecord *source)
 s32 script_command_parse(GuestPtr *cursor, s32 continueParsing)
 {
     ScriptCommandParseRecord record;
+    const ScriptCommandParseDescriptor *descriptor;
     s16 decoded;
     u32 *position;
 
@@ -1212,9 +1217,15 @@ s32 script_command_parse(GuestPtr *cursor, s32 continueParsing)
     }
 
     record.type = *position;
-    record.flags |= ((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type].flags;
-    record.field_12 = ((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type].field_04;
-    decoded = ((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type].decode(1, &record);
+    /* skies: the port's own opcodes come after the disc's table (skies_script_descriptor,
+     * script_data.h); an opcode past them indexes the table as retail did. */
+    descriptor = (const ScriptCommandParseDescriptor *)skies_script_descriptor(record.type);
+    if (descriptor == 0) {
+        descriptor = &((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type];
+    }
+    record.flags |= descriptor->flags;
+    record.field_12 = descriptor->field_04;
+    decoded = descriptor->decode(1, &record);
     *cursor = record.cursor;
 
     if (decoded == 1) {

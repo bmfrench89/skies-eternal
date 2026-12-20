@@ -719,6 +719,55 @@ s32 script_cmd_add_item(s32 arg0, u8* arg1) {
     return 0;
 }
 
+/* --- The port's addition: script command party_learn (opcode 0x10A) --- */
+
+/*
+ * script_cmd_party_learn: script command: teach a member a spell or S-move outright.
+ *
+ * Game: none; the port's addition for the mods (docs/modding/field-scripts.md, "The port's
+ *   commands"; docs/new-moves.md part 4), so a script can give an S-move as a prize. It runs
+ *   from opcode 0x10A, the first past the disc's table (skies_script_descriptor), with the
+ *   descriptor flags add_item has (1: the script goes on in the same tick).
+ * In: arg0 (unused), arg1 (the script task record). Two operands, as add_item's: the member
+ *   (party.vyse to party.gilder, 30000 to 30005, or 0 to 5) and the magic table id (0 to 63).
+ * Out: 0.
+ * Side effects: sets the id's bit of the member's learned bitset (+0x2C of the record, read by
+ *   party_member_has_learned); steps the cursor. A member or id out of range changes nothing
+ *   and is logged.
+ * Confirmed: new code; the Sky Sanctum mod's Legend's Trial uses it
+ */
+s32 script_cmd_party_learn(s32 arg0, u8* arg1) {
+    extern void skies_log(int level, const char *module, const char *format, ...);
+    u8* cursor;
+    s32 values[2];
+    s32 i;
+    s32 member;
+    s32 id;
+
+    cursor = (u8*)HOST(*(GuestPtr*)(arg1 + 0x1C));
+    cursor += 4;
+    for (i = 0; i < 2; i++) {
+        if (3.4028235e38f == *(f32*)cursor) {
+            cursor += 4;
+            values[i] = 0x7FFFFFFF;
+        } else {
+            values[i] = ppc_fctiwz(script_eval_expression(&cursor));
+        }
+    }
+    *(GuestPtr*)(arg1 + 0x1C) = GUEST(cursor);
+
+    member = values[0] >= 30000 ? values[0] - 30000 : values[0];
+    id = values[1];
+    if (member < 0 || member > 5 || id < 0 || id >= 64) {
+        skies_log(2, "skies::scripts", "party_learn(%d, %d): no such member or id (members 0 to 5 or "
+                  "party.vyse to party.gilder, ids 0 to 63); nothing learned", values[0], values[1]);
+        return 0;
+    }
+    game_progress.characters[member].learned[id / 8] |= (u8)(1 << (id % 8));
+    skies_log(1, "skies::scripts", "party_learn: member %d learns magic table id %d", member, id);
+    return 0;
+}
+
 /* --- 0x801F59C0: script command 0x13: toggle a game flag bit --- */
 
 /*

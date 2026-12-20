@@ -158,6 +158,22 @@ The count the game reads is the table's length. Commands that send to every obje
 `all` in place of the list (`create_objects_tag0f(5, all)`); they take their list as
 plain arguments (`create_objects_tag0f(5, obj.o3, obj.o4)`).
 
+## The port's commands
+
+The disc's interpreter has 0x10A opcodes, read from the player's `main.dol`. The port adds
+its own after them, for the mods; no disc script uses them, and a script that does runs
+only in this port.
+
+| Lua | Opcode | What it does |
+| --- | --- | --- |
+| `party_learn(member, id)` | 0x10A | Teaches a member (`party.vyse` to `party.gilder`, or 0 to 5) the spell or S-move with that magic table id (0 to 63) outright, as a prize. An S-move shows in the menus only when its record is one: a mod's new S-moves (ids 62 and 63, [tables.md](tables.md)) need their record from the same mod. The log names what was learned, and a member or id out of range is reported and changes nothing |
+
+```lua
+if flag(flags.f0C17) then
+  party_learn(party.vyse, 62)
+end
+```
+
 ## Text tables
 
 ```lua

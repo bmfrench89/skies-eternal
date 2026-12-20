@@ -267,7 +267,8 @@
     X(script_op_ship_link_to_route, "ship_link_to_route", "XX", "nn", FS_SPECIAL_NONE) \
     X(script_op_ship_copy_byte_pairs, "ship_copy_byte_pairs", "XXXXXXXXXXXXXXXXX", "nnnnnnnnnnnnnnnnn", FS_SPECIAL_NONE) \
     X(script_op_ship_parameter_record, "ship_parameter_record", "XXXXXXXXXXXXXXXXXXX", "nnnnnnnnnnnnnnnnnnn", FS_SPECIAL_NONE) \
+    X(script_cmd_party_learn, "party_learn", "XX", "on", FS_SPECIAL_NONE) \
 
-#define SKIES_FIELD_API_COUNT 258
+#define SKIES_FIELD_API_COUNT 259
 
 #endif

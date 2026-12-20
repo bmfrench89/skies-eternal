@@ -137,6 +137,7 @@ handler's port name (`post_type6_tag12`) are the ones not worked out yet.
 | `parse_route_object(x1, {x2, x3, x4, x5, x6, x7, x8, x9, x10}...)` | `XN(XXXXXXXXX)` | `script_cmd_parse_route_object` |  |
 | `particle_request(x1, x2)` | `XX` | `script_cmd_particle_request` |  |
 | `party_add(x1)` | `X` | `script_cmd_party_add` |  |
+| `party_learn(member, id)` | `XX` | `script_cmd_party_learn` | The port's addition (opcode 0x10A, after the disc's table; no disc script uses it): teaches a member (`party.vyse` to `party.gilder`, or 0 to 5) the spell or S-move with that magic table id (0 to 63) outright, as a prize. The game's lists show an S-move only when its record is one (a mod's for ids 62 and 63). |
 | `party_merge_saved()` | `(none)` | `script_cmd_party_merge_saved` |  |
 | `party_remove(x1)` | `X` | `script_cmd_party_remove` |  |
 | `party_remove_e3(x1)` | `X` | `script_cmd_party_remove_e3` |  |

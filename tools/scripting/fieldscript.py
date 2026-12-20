@@ -48,6 +48,9 @@ NAMES = ROOT / "config" / "names.json"
 HEADER_SIZE = 0xC
 ENTRY_SIZE = 0x14
 OPCODE_COUNT = 0x10A
+# The port's own opcodes after the disc's (src/game/include/script_data.h): handler, flags, kind.
+# No disc script uses them; they have no address in the player's main.dol.
+PORT_OPCODES = {0x10A: ("script_cmd_party_learn", 1, 0)}
 MARKER = 0xD
 END_TOKEN = 0x1D
 DISPATCH_TABLE = 0x802F7940  # lbl_802F7940: {s32 flags, u16 kind, u16 pad, handler} per opcode
@@ -210,6 +213,8 @@ def load_table(dol_path: Path) -> Table:
     for number in range(OPCODE_COUNT):
         flags, kind, _pad, address = struct.unpack(">iHHI", raw[number * 0xC:number * 0xC + 0xC])
         name = names.get(address, f"fn_{address:08X}")
+        opcodes.append(Opcode(number, name, layouts.get(name), flags, kind, api.get(name)))
+    for number, (name, flags, kind) in sorted(PORT_OPCODES.items()):
         opcodes.append(Opcode(number, name, layouts.get(name), flags, kind, api.get(name)))
     divisor = struct.unpack(">f", read(IMMEDIATE_DIVISOR, 4))[0]
     return Table(opcodes, divisor)

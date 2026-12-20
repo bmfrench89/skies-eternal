@@ -74,6 +74,7 @@ static void make_table(void) {
     define(0x99, "pairs_table", "N(XXX)", "..nnn.", FS_SPECIAL_NONE);
     define(0x9A, "queue", "XN(X)", "n..o.", FS_SPECIAL_NONE);
     define(0xA2, "camera_effect", "@XX", ".nn", FS_SPECIAL_NONE);
+    define(0x10A, "party_learn", "XX", "on", FS_SPECIAL_NONE); /* the port's own, past the disc's */
 }
 
 static void add_text(FsMessages *m, const char *key, const char *text) {
@@ -187,6 +188,34 @@ static void expect_error(const char *what, const char *source, const char *wante
 }
 
 /* --------------------------------------------------------------------------- */
+
+/* The port's own opcode (0x10A, past the disc's 0x10A): it compiles to its opcode word and
+ * its two expressions, and round-trips. */
+static void test_port_opcode(void) {
+    static const uint8_t word[4] = {0x00, 0x00, 0x01, 0x0A};
+    const char *source = "date(2002, 6, 14, 3)\n"
+                         "function init()\n"
+                         "  if flag(flags.f0C17) then\n"
+                         "    party_learn(party.vyse, 62)\n"
+                         "  end\n"
+                         "  return\n"
+                         "end\n";
+    FsMessages texts = {0};
+    FsStrings strings = {0};
+    FsBuffer bytes = {0};
+    char error[400];
+    if (!compile(source, &texts, &strings, &bytes, error)) {
+        CHECK(0, "party_learn: does not compile: %s", error);
+        return;
+    }
+    int found = 0;
+    for (size_t i = 0; i + 4 <= bytes.length; i += 4) {
+        found += memcmp(bytes.data + i, word, 4) == 0;
+    }
+    CHECK(found == 1, "party_learn: opcode 0x10A found %d times", found);
+    fs_buffer_free(&bytes);
+    lua_round_trip("party_learn", source, &texts, &strings);
+}
 
 static void test_control_flow(void) {
     FsMessages texts = {0};
@@ -663,6 +692,7 @@ int main(int argc, char **argv) {
     make_table();
     state = skies_script_open(NULL);
     test_speakers();
+    test_port_opcode();
     test_control_flow();
     test_odd_shapes();
     test_errors();
