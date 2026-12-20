@@ -7378,7 +7378,20 @@ s16 battle_stv_family_base(void)
  *
  * Walks the twelve pieces, names each piece's model (battle_character_model_name_format), classifies it and
  * maps battle_action_id_range_group of its value to a result; returns category + result.
+ * The port's addition: a pair the disc has no sample bank for falls back to the result alone
+ * (a mod's battle; stv_bank_exists).
  */
+
+/* skies: whether the disc (or a mod) has sample bank `index` ("/SOUND/STV%02d.SAMP"). */
+static int stv_bank_exists(s32 index) {
+    extern int file_exists_on_disc(const char *path);
+    char name[0x20];
+    char path[0x40];
+
+    fn_8025CB24(name, battle_stv_bank_format, (s16)index);
+    fn_8025CB24(path, battle_stv_path_format, name);
+    return file_exists_on_disc(path);
+}
 
 s16 battle_music_pick_category(void) {
     char name[0x20];
@@ -7473,6 +7486,15 @@ s16 battle_music_pick_category(void) {
         }
     }
 
+    /* skies: mods. A battle the disc never has can make a pair the disc has no banks for: the
+     * Sky Sanctum's echo of Galcian (result 6) with Enrique in the party (category 2) makes
+     * STV08, which is not on the disc, and its background read failed (before cec5d67 the game
+     * crashed in file_request_pump_queue). Such a pick falls back to the pair without the
+     * category, which the disc has. Every pick the disc's battles make has its banks, so they
+     * are unchanged (seen on the Thor 2026-12-20). */
+    if (category != 0 && !stv_bank_exists(category + result) && stv_bank_exists(result)) {
+        return (s16)result;
+    }
     return (s16)(category + result);
 }
 
