@@ -1,9 +1,9 @@
 # The Twin Dragon Pagoda (plan)
 
-Status (2026-12-20): planned. Nothing is built yet. The layout and the fights were drawn up
-with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and
-approved with "spec it, slice it and get to it". This page is the plan; the notes under each
-slice will say what the runs found, as in [new-moves.md](new-moves.md).
+Status (2026-12-20): slices 1 and 2 built and played on the Thor; the rest planned. The layout
+and the fights were drawn up with the user on a design canvas ("Twin Dragon Pagoda dungeon
+map", private to the user) and approved with "spec it, slice it and get to it". This page is
+the plan; the notes under each slice say what the runs found, as in [new-moves.md](new-moves.md).
 
 A new bundled mod, **Twin Dragon Pagoda** (`assets/mods/twin_dragon_pagoda`, starts off): a
 three-floor pagoda on a cloud-wrapped rock in the upper sky, above Yafutoma, reached once the
@@ -228,6 +228,64 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
 - **Done when:** on the Thor, the pagoda can be entered from Yafutoma, every door goes
   where the map says, the drop and the lift work, a save made inside loads back inside,
   and leaving puts the ship beside Yafutoma.
+
+**Notes (2026-12-20).** Built and walked on the Thor (dev builds perf76 to perf80):
+
+- **The shells.** The 26 rooms are copies of three of the Great Silver Shrine's rooms, 028e,
+  028f and 028g (`gen_rooms.py` SHELLS), not Yafutoma's or Mt. Kazai's as planned: the three
+  share one plan (an octagon with a sunken middle, the door in the south-west, a dais in the
+  east) and between them offer the most things to touch (up to six keys), where the rooms
+  the plan named come with their own puzzles, exits and treasure. Their white, space-age
+  look did not suit a pagoda, so each now carries a dungeon of the mod's own (below).
+- **Walked with the autopilot** (scratchpad walks pg1 to pg13, written by a generator from
+  the room table): every door on the three floors, the six altars, the chests, the waterfall
+  and the cracked wall's hidden ways, Seals I and II and the Dragon Gate, the drop, the lift
+  waking, leaving from the dock, and a save at the Moon Font that loads back in 362y with the
+  place named "Twin Dragon Pagoda". Not yet walked: riding the lift both ways, the summit,
+  and the landing at Yafutoma.
+- **What the walks taught.** A key answers from different distances (the 2B book from 13
+  units, the 2A wall map only from 9); two stand points the generator chose were inside
+  furniture the collision keeps; after a warp the player stands at (0, 0) and the first
+  `walkto` in 3D read a wrong position, so a walk enters by the door instead; the save menu
+  takes several seconds to open (a press before it is lost) and is left with B, B; at the
+  harness's unpaced `--fast` the save menu stays dim and takes no input (a test-harness
+  quirk, not a player's).
+- **The dungeon look** (asked for by the user: "more of a dungeon than space-like").
+  `tools/mods/twin_dragon_pagoda/build_dungeon.py` builds, for each shell, new walls,
+  floors, ceiling and fittings in Blender (`dungeon_build.py`), textured with pictures drawn
+  from scratch that take the names and sizes of the shell's own textures
+  (`dungeon_textures.py`), and puts them in place of the shell's geometry
+  (`dungeon_graft.py`; the records it empties are in `shells.py`). The collision stays the
+  disc's, so the plan was measured from it: navmaps of the walkable floor taken on the Thor
+  in one room of each shell, and the shells' own vertices (the dais's edge, the landing,
+  the posts). Every stand point the walks use still works. Each fitting stands at a key:
+  a torii before a dark passage, a low iron-bound door, doorways up on the dais with stairs,
+  the seal door with a gold and a silver hollow, the lantern lift's cage, a spring under a
+  hanging scroll, water falling behind an altar, the twin dragons carved large, a crack in
+  the wall, a stone bench. A key serves different things in different rooms of a shell, so
+  these are fittings that suit all of a key's uses well enough until slice 6 builds each
+  room for itself.
+- **One patch a shell.** A `.from` may now name a shared patch on its second line
+  ([modding/files.md](modding/files.md), "A copy with a patch"), so the 14 rooms on 028g,
+  the 9 on 028f and the 3 on 028e take three patches of about 0.6 MB rather than 26. The
+  build is reproducible (the same patch byte for byte), and a check found no run of 32 bytes
+  of the disc's file in what any patch adds.
+- **Light.** The game draws a room's texture times its vertex colour with no gamma, where
+  Blender's preview had brightened it: perf79 showed the first build at half the preview's
+  brightness (mean 15 of 255 on the Thor's screen). The previews now render as the game does,
+  and the light was raised to the game's own dungeons' level (means 25 to 40 in a survey of
+  rooms 103 to 126). perf80 showed all three shells at means 28 to 41.
+- **What perf80's screenshots caught.** The lower timber band round the walls was built
+  without its face to the room, so only its back showed, flush with the wall, and fought it
+  for the same depth (grey chunks along the wall). The braziers' flames, three crossed
+  trapezoids, read as cones; they are now flame-shaped fans with three tongues, needing no
+  texture alpha. And the atlas (lantern paper, iron, flame and the medallion in one picture)
+  is stored as the disc stores it, CI4, sixteen colours for all four pictures: drawn in
+  hundreds, the importer's quantiser gave the gold dragon the flame's orange and broke every
+  edge into speckle. The atlas is now drawn in sixteen colours chosen together
+  (`dungeon_textures.ATLAS_PALETTE`), which the stored palette keeps. The other textures
+  are CMPR and keep their shading. Leaving room j by its door shows no effect but the
+  game's fade.
 
 ### 2. The engine: one row for many fights, and the fallen come back
 

@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slice 1).
+
+The mod's 26 rooms, route 362 a to z, are copies of the player's disc rooms (`files/field/*.from`)
+with scripts of the mod's own. This table says what each room is copied from and what each of its
+things to touch does; the script writes, under assets/mods/twin_dragon_pagoda:
+
+  files/field/a362?.mld.from, me362?.sct.from   the copies (a room's model file names its
+                                                shell's dungeon patch when the mod has it)
+  events/me362?.lua, text/me362?.lua            each room's script and lines
+  names/files.lua                               the file names the scripts use
+
+Edit the table here and run the script again; don't edit those files by hand.
+
+  python tools/mods/twin_dragon_pagoda/gen_rooms.py
+
+Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
+  0xD00  the room has faded in since it loaded (each room clears it as it starts)
+  0xD01  the dock's welcome was shown
+  0xD02 to 0xD07  the scales: Gold I, Silver I, Gold II, Silver II, Gold III, Silver III
+  0xD08 to 0xD0A  Twin Seal Door I, Twin Seal Door II and the Dragon Gate are open
+  0xD0B  the lantern lift is awake (the Moon Font was reached)
+  0xD0C  the twin dragons fell     0xD0D  the Dragon Pearl was taken
+  0xD0E  the way behind the waterfall was found     0xD0F  the way through the cracked wall
+  0xD10 to 0xD1F  the chests
+  0xD20 to 0xD27  the fights (slices 2 and 3)     0xD30 to 0xD3F  the puzzles (slice 6)
+"""
+
+import os
+import sys
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+MOD = os.path.join(ROOT, "assets", "mods", "twin_dragon_pagoda")
+DATE = (2026, 12, 20)
+
+# The shells: disc rooms of the Great Silver Shrine that Sky Sanctum's rooms showed load and play
+# as copies. Each keeps its door (4000) and its things to look at (4600 and up); `names` says what
+# the disc has at each key, `start` and `camera` are the start lines Sky Sanctum's copies use.
+SHELLS = {
+    "028e": {"names": {4000: "the door", 4600: "the flowers", 4601: "the flowers", 4602: "the doll",
+                       4603: "the device", 4604: "the bed"}},
+    "028f": {"names": {4000: "the door", 4600: "the map on the wall", 4601: "the book",
+                       4602: "the window", 4603: "the work on the stand", 4604: "the model"}},
+    "028g": {"names": {4000: "the door", 4600: "the window", 4601: "the bed"}},
+}
+START = "route_command_kind1(0, -16, -1, 19, 120)"
+CAMERA = "camera_effect5(12, 26, 41.3, none, none, none, 0)"
+
+SCALES = {  # flag, name
+    "gold1": (0xD02, "Gold Scale I"), "silver1": (0xD03, "Silver Scale I"),
+    "gold2": (0xD04, "Gold Scale II"), "silver2": (0xD05, "Silver Scale II"),
+    "gold3": (0xD06, "Gold Scale III"), "silver3": (0xD07, "Silver Scale III"),
+}
+SEALS = {  # flag, name, the two scales
+    1: (0xD08, "Twin Seal Door", "gold1", "silver1"),
+    2: (0xD09, "Twin Seal Door", "gold2", "silver2"),
+    3: (0xD0A, "Dragon Gate", "gold3", "silver3"),
+}
+LIFT = 0xD0B
+
+# Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
+SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
+PARANTA, VIDAL, MAGUS = 260, 265, 266
+
+# What a key does:
+#   ("door", room, question)            asks, then goes to the room
+#   ("seal", n, room, question)         the seal door n (SEALS): opens with its two scales, then a door
+#   ("lift", room, question)            a door once the lantern lift is awake
+#   ("drop", room, question)            a one-way door
+#   ("hidden", room, question, flag, line)  a door found on the first look (line, then flag)
+#   ("leave", question)                 back to the world map
+#   ("altar", scale, line)              the guardian's altar: the scale (the fight comes in slice 3)
+#   ("chest", flag, items, gold, line)  once
+#   ("spring", line)                    HP and MP back
+#   ("font", line)                      HP and MP back, then the save screen
+#   ("twins", line)                     the summit's dragons (slice 3)
+#   ("pearl", line)                     the Dragon Pearl's altar (slice 4)
+#   ("note", line)                      a line to read
+ROOMS = [
+    ("a", "The dock", "028g", {
+        4000: ("door", "b", "Climb the long stair to the Great Gate?"),
+        4600: ("leave", "Cast off and fly back to the open sky?"),
+        4601: ("note", "The Delphinus strains at its mooring lines.\nThe wind up here never rests."),
+    }, "A torii of white stone stands at the edge of the\ncloud. Far above, a pagoda: [Twin Dragon Pagoda.]"),
+    ("b", "1A Great Gate Hall", "028f", {
+        4000: ("door", "a", "Go back down the stair to the dock?"),
+        4600: ("door", "c", "West, the Gold wing: the Lantern Corridor."),
+        4601: ("door", "f", "East, the Silver wing: the Koi Garden."),
+        4602: ("seal", 1, "i", "North, past the Twin Seal Door: the stair hall."),
+        4603: ("lift", "y", "Ride the lantern lift up to the Moon Font?"),
+        4604: ("spring", "A spring wells up from the stone floor.\nHP and MP are restored."),
+    }, None),
+    ("c", "1B Lantern Corridor", "028g", {
+        4000: ("door", "b", "Back east to the Great Gate Hall?"),
+        4600: ("door", "d", "Go on to the Gold Shrine?"),
+        4601: ("door", "e", "Look into the storeroom?"),
+    }, None),
+    ("d", "1C Gold Shrine", "028g", {
+        4000: ("door", "c", "Back to the Lantern Corridor?"),
+        4600: ("altar", "gold1", "Thunder rolls in the beams. Ikazuchi's seat is\nempty; on it rests a golden scale."),
+        4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Behind the altar: two Magic Dews!"),
+    }, None),
+    ("e", "1D Storeroom", "028g", {
+        4000: ("door", "c", "Back to the Lantern Corridor?"),
+        4600: ("chest", 0xD11, [SACRUM, SACRUM, SACRUM], 0, "A storeroom chest: three Sacrum Crystals!"),
+        4601: ("note", "Lantern oil in sealed jars, and spare wicks.\nSomeone still tends this place."),
+    }, None),
+    ("f", "1E Koi Garden", "028e", {
+        4000: ("door", "b", "Back west to the Great Gate Hall?"),
+        4600: ("door", "g", "Go on to the Silver Shrine?"),
+        4601: ("hidden", "h", "Step through the waterfall into the hollow?", 0xD0E,
+               "Wait... there is a hollow behind the water!"),
+        4602: ("note", "Koi of silver and gold circle the pool,\nnever touching."),
+        4603: ("note", "The water falls from the floor above."),
+        4604: ("note", "A worn stone bench. The spray is cool."),
+    }, None),
+    ("g", "1F Silver Shrine", "028g", {
+        4000: ("door", "f", "Back to the Koi Garden?"),
+        4600: ("altar", "silver1", "A mirror stands over Utsusemi's empty seat;\nbefore it lies a silver scale."),
+        4601: ("chest", 0xD12, [MOONBERRY], 0, "Behind the altar: a Moonberry!"),
+    }, None),
+    ("h", "1G Hidden Grotto", "028g", {
+        4000: ("door", "f", "Back out through the waterfall?"),
+        4600: ("chest", 0xD13, [MAGUS], 0, "A chest beaded with spray: a Magus Seed!"),
+        4601: ("note", "Coins glint in a crack in the rock.\nPilgrims left them long ago."),
+    }, None),
+    ("i", "1H Stair Hall", "028g", {
+        4000: ("door", "b", "Back through the Twin Seal Door?"),
+        4600: ("door", "j", "Climb to the second floor, the Wind Galleries?"),
+        4601: ("note", "Carved on the wall: two dragons, one gold,\none silver, chasing a single pearl."),
+    }, None),
+    ("j", "2A Landing", "028f", {
+        4000: ("door", "i", "Go back down to the Hall of Lanterns?"),
+        4600: ("door", "k", "West, the Gold wing: the Outer Gallery."),
+        4601: ("door", "n", "East, the Silver wing: the Hall of Scrolls."),
+        4602: ("note", "Wind howls around the open atrium.\n[Wind Galleries.]"),
+        4603: ("note", "Far below, the cloud sea turns slowly."),
+        4604: ("note", "A model of the pagoda, three roofs high.\nOn the top roof, two dragons."),
+    }, None),
+    ("k", "2B Outer Gallery", "028f", {
+        4000: ("door", "j", "Back to the landing?"),
+        4600: ("door", "m", "Go on to the Drum Tower?"),
+        4601: ("door", "l", "Cross the rope bridge down to the Bell Garden?"),
+        4602: ("note", "Gusts tear along the balcony.\nA drum's beat might calm them."),
+        4603: ("note", "Wind chimes ring without stopping."),
+        4604: ("note", "Crows watch from the eaves."),
+    }, None),
+    ("l", "2C Bell Garden", "028g", {
+        4000: ("door", "k", "Climb back up to the Outer Gallery?"),
+        4600: ("altar", "gold2", "Feathers lie around Hayate's empty seat;\namong them, a golden scale."),
+        4601: ("chest", 0xD14, [GLYPH_SPEED], 0, "Behind the altar: a Glyph of Speed!"),
+    }, None),
+    ("m", "2H Drum Tower", "028f", {
+        4000: ("door", "k", "Back to the Outer Gallery?"),
+        4600: ("seal", 2, "q", "Through the Twin Seal Door to the stair hall?"),
+        4601: ("note", "A great drum, its skin taut.\nIt will sound when the time comes."),
+        4602: ("chest", 0xD15, [CHALICE], 0, "In the drum's shadow: a Chalice of Blood!"),
+        4603: ("note", "Drumsticks as long as oars hang on the wall."),
+        4604: ("note", "From here, the whole Gold wing is in view."),
+    }, None),
+    ("n", "2D Hall of Scrolls", "028f", {
+        4000: ("door", "j", "Back to the landing?"),
+        4600: ("door", "o", "Go on to the Silver Shrine?"),
+        4601: ("door", "p", "Go into the collapsed hall?"),
+        4602: ("note", "A tablet: Five bells wake the Tengu Lord.\nHigh, low, low, high, and the middle last."),
+        4603: ("note", "Scrolls of sky charts, older than Valua."),
+        4604: ("note", "A scroll shows the pearl rising between\ntwo dragons in a storm."),
+    }, None),
+    ("o", "2E Silver Shrine", "028g", {
+        4000: ("door", "n", "Back to the Hall of Scrolls?"),
+        4600: ("altar", "silver2", "Snow lies on Shirasagi's empty seat, though\nno snow falls; in it, a silver scale."),
+        4601: ("chest", 0xD16, [MOONBERRY], 0, "Behind the altar: a Moonberry!"),
+    }, None),
+    ("p", "2F Collapsed Hall", "028f", {
+        4000: ("door", "n", "Back to the Hall of Scrolls?"),
+        4600: ("seal", 2, "q", "Through the Twin Seal Door to the stair hall?"),
+        4601: ("drop", "f", "A hole in the floor; water glints far below.\nJump down to the Koi Garden?"),
+        4602: ("chest", 0xD17, [], 5000, "Under the fallen beams: 5000 gold!"),
+        4603: ("note", "The roof gave way long ago.\nRain has worn the floor smooth."),
+        4604: ("note", "A broken statue of a silver dragon."),
+    }, None),
+    ("q", "2G Stair Hall", "028f", {
+        4000: ("door", "m", "Back through the seal to the Drum Tower?"),
+        4600: ("door", "p", "Back through the seal to the collapsed hall?"),
+        4601: ("door", "r", "Climb to the third floor, the Storm Sanctum?"),
+        4602: ("note", "Thunder shakes the stairs from above."),
+        4603: ("note", "Carved on the wall: the gold dragon strikes,\nthe silver dragon mends."),
+        4604: ("note", "A lantern burns with a pale blue flame."),
+    }, None),
+    ("r", "3A Landing", "028g", {
+        4000: ("door", "q", "Go back down to the Wind Galleries?"),
+        4600: ("door", "s", "Go on into the Hall of a Thousand Pillars?"),
+        4601: ("note", "Lightning shows the roof through the cracks.\n[Storm Sanctum.]"),
+    }, None),
+    ("s", "3B Hall of a Thousand Pillars", "028f", {
+        4000: ("door", "r", "Back to the landing?"),
+        4600: ("door", "t", "West, the Gold wing: the Lightning Bridge."),
+        4601: ("door", "w", "East, the Silver wing: the Rain Garden."),
+        4602: ("seal", 3, "y", "North, through the Dragon Gate: the Moon Font."),
+        4603: ("note", "Pillars without end. It is easy to get lost."),
+        4604: ("note", "A pillar scorched black where lightning struck."),
+    }, None),
+    ("t", "3C Lightning Bridge", "028g", {
+        4000: ("door", "s", "Back to the Hall of a Thousand Pillars?"),
+        4600: ("door", "u", "Cross between the flashes to the Gold Altar?"),
+        4601: ("note", "Bolts strike the bridge in a steady rhythm."),
+    }, None),
+    ("u", "3D Gold Altar", "028e", {
+        4000: ("door", "t", "Back over the Lightning Bridge?"),
+        4600: ("altar", "gold3", "Raikirin's hoofprints are burned into the\nstone; between them, a golden scale."),
+        4601: ("chest", 0xD18, [VIDAL], 0, "Behind the altar: a Vidal Seed!"),
+        4602: ("hidden", "v", "Squeeze through the cracked wall?", 0xD0F,
+               "The crack runs deep. There is a room behind it!"),
+        4603: ("note", "Gold leaf peels from the walls in the damp."),
+        4604: ("note", "Incense, long cold."),
+    }, None),
+    ("v", "3H Echo Chamber", "028g", {
+        4000: ("door", "u", "Back to the Gold Altar?"),
+        4600: ("chest", 0xD19, [SACRULEN, SACRULEN], 0, "A chest that hums: two Sacrulen Crystals!"),
+        4601: ("note", "Every footstep comes back twice:\nonce high, once low."),
+    }, None),
+    ("w", "3E Rain Garden", "028g", {
+        4000: ("door", "s", "Back to the Hall of a Thousand Pillars?"),
+        4600: ("door", "x", "Wade on to the Silver Altar?"),
+        4601: ("note", "Rain falls into stone pools through the\nopen roof. Sluice gates line the walls."),
+    }, None),
+    ("x", "3F Silver Altar", "028g", {
+        4000: ("door", "w", "Back to the Rain Garden?"),
+        4600: ("altar", "silver3", "Mist coils where Kiri-orochi waits;\nit parts around a silver scale."),
+        4601: ("chest", 0xD1A, [PARANTA], 0, "Behind the altar: a Paranta Seed!"),
+    }, None),
+    ("y", "3G Moon Font", "028f", {
+        4000: ("door", "s", "Back through the Dragon Gate?"),
+        4600: ("lift", "b", "Ride the lantern lift down to the Great Gate?"),
+        4601: ("door", "z", "Climb the last stair to the roof?"),
+        4602: ("font", "Moonlight fills the font.\nHP and MP are restored."),
+        4603: ("note", "The lantern lift's cage creaks in the wind.\nIt runs all the way down to the gate."),
+        4604: ("note", "Above, two great shapes shift on the roof."),
+    }, "The lanterns in the shaft flicker awake:\nthe lift to the Great Gate stirs."),
+    ("z", "The Summit", "028e", {
+        4000: ("door", "y", "Go back down to the Moon Font?"),
+        4600: ("twins", "Kinryu and Ginryu coil on the eaves, asleep.\nThe storm waits with them."),
+        4601: ("pearl", "The Dragon Pearl's altar. It is cold and dark."),
+        4602: ("note", "The wind could carry a person off the roof."),
+        4603: ("note", "Far below, the islands of the east."),
+        4604: ("note", "A full moon behind the storm clouds."),
+    }, "Storm and moonlight together. On the eaves,\ntwo dragons. [Dragon's Crown.]"),
+]
+
+FIRST_VISIT = {"a": 0xD01}   # rooms whose entry line shows once (others' each time they load)
+ON_ENTER_SETS = {"y": LIFT}  # rooms that set a flag as they load
+
+
+def flag(n):
+    return f"flags.f{n:04X}"
+
+
+def body(line):
+    """A line of the mod's text: spaces and line breaks as the game's text has them."""
+    assert '"' not in line and "\\" not in line, line
+    return line.replace(" ", r"\x7F").replace("\n", r"\\n")
+
+
+def say_entry(line):
+    return '{ "' + r"\\h(\x81@)" + body(line) + r'\\e" }'
+
+
+def ask_entry(question, choices):
+    picks = r"\\n".join("[" + body(c) + "]" for c in choices)
+    return "{ speaker = [[" + question + ']], "' + picks + r'\\e" }'
+
+
+class Script:
+    def __init__(self):
+        self.lines = []
+
+    def add(self, text=""):
+        self.lines.extend(text.split("\n") if text else [""])
+
+
+def touch_start(s):
+    s.add("  set(flags.f043F)\n  create_slot_object(var.v10)\n  wait(1)\n  post_type6_tag12(var.v10, 1, none, 1)")
+
+
+def touch_end(s):
+    s.add("  create_event_object(var.v10)\n  clear(flags.f043F)")
+
+
+def go_or_stay(s, text_name, room):
+    s.add(f"  ask(2, text.{text_name}, 1)")
+    s.add("  switch(var.answer, 0, go, 1, stay)")
+    s.add("  ::go::")
+    if room == "sky":
+        s.add("  fade_to_black(30)\n  create_event_object(var.v10)\n  clear(flags.f043F)")
+        s.add("  warp_request_stage(files.me099a_sct)")
+    else:
+        s.add("  fade_to_black(30)\n  create_event_object(var.v10)\n  clear(flags.f043F)")
+        s.add(f"  warp_request_stage(files.me362{room}_sct)")
+    s.add("  goto done")
+    s.add("  ::stay::")
+    touch_end(s)
+    s.add("  ::done::")
+
+
+def room_files(letter, title, shell, keys, entry):
+    s = Script()
+    texts = {}
+    roles = SHELLS[shell]["names"]
+    s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a copy of the")
+    s.add(f"-- player's disc room {shell} made by files/field/*.from). Written by")
+    s.add("-- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.")
+    s.add("-- The room's keys and what they are here:")
+    s.add("--")
+    for key in sorted(keys):
+        what = keys[key]
+        if what[0] in ("door", "lift", "drop", "hidden"):
+            does = f"{what[0]} to 362{what[1]}"
+        elif what[0] == "seal":
+            does = f"{SEALS[what[1]][1]} ({what[1]}) to 362{what[2]}"
+        elif what[0] == "altar":
+            does = f"altar: the {SCALES[what[1]][1]}"
+        else:
+            does = what[0]
+        s.add(f"--   {key}  {roles[key]:<24} {does}")
+    s.add("--")
+    s.add("-- The flags are listed in gen_rooms.py.")
+    s.add(f'local text = require "text/me362{letter}"')
+    s.add()
+    s.add(f"date({DATE[0]}, {DATE[1]}, {DATE[2]}, 0)")
+    s.add()
+    s.add("function init()\n  set(flags.f043F)\n  fade_layer_level(1)\n  fade_layer_enabled(1)\n  pagoda_music()")
+    s.add(f"  {START}\n  {CAMERA}\n  clear({flag(0xD00)})\n  return\nend")
+    s.add()
+    s.add(f"function loop()\n  if flag({flag(0xD00)}) == 0 then\n    fn_8020170C(30)\n    set({flag(0xD00)})")
+    if entry is not None:
+        texts["entry"] = say_entry(entry)
+        once = FIRST_VISIT.get(letter)
+        sets = ON_ENTER_SETS.get(letter)
+        if once is not None:
+            s.add(f"    if flag({flag(once)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n      set({flag(once)})\n    end")
+        elif sets is not None:
+            s.add(f"    if flag({flag(sets)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n      set({flag(sets)})\n    end")
+        else:
+            s.add("    wait(15)\n    say(text.entry, 1)")
+    s.add("    clear(flags.f043F)\n  end\n  return\nend")
+    s.add()
+    s.add("-- The music: the dungeon theme Mt. Kazai's halls play (M0250), with the copied room's own")
+    s.add("-- sounds (M5280000, the Great Silver Shrine's), as Smugglers' Hollow does.")
+    s.add("function pagoda_music()\n  dispatch_prefixed(files.M0250)\n  dispatch_prefixed(files.M5280000)")
+    s.add("  release_playback()\n  music_request(2, 0, 30)\n  return\nend")
+
+    for key in sorted(keys):
+        what = keys[key]
+        kind = what[0]
+        name = f"k{key}"
+        s.add()
+        s.add(f"function M0{key}()")
+        touch_start(s)
+        if kind == "door":
+            texts[name] = ask_entry(what[2], ["Go.", "Stay."])
+            go_or_stay(s, name, what[1])
+        elif kind == "leave":
+            texts[name] = ask_entry(what[1], ["Cast off.", "Stay."])
+            go_or_stay(s, name, "sky")
+        elif kind == "seal":
+            seal_flag, seal_name, first, second = SEALS[what[1]]
+            texts[name] = ask_entry(what[3], ["Go.", "Stay."])
+            texts[name + "_shut"] = say_entry(
+                f"The {seal_name} is sealed. Two hollows in it\nwait for a gold scale and a silver scale.")
+            texts[name + "_open"] = say_entry(
+                f"The {SCALES[first][1]} and the {SCALES[second][1]}\nfit the hollows. The {seal_name} opens!")
+            s.add(f"  if flag({flag(seal_flag)}) == 0 then")
+            s.add(f"    if flag({flag(SCALES[first][0])}) == 1 and flag({flag(SCALES[second][0])}) == 1 then")
+            s.add(f"      say(text.{name}_open, 1)\n      set({flag(seal_flag)})")
+            s.add(f"    else\n      say(text.{name}_shut, 1)\n      goto stay\n    end\n  end")
+            go_or_stay(s, name, what[2])
+        elif kind == "lift":
+            texts[name] = ask_entry(what[2], ["Ride it.", "Stay."])
+            texts[name + "_dark"] = say_entry("The lantern lift is dark and still. Something\nabove must wake it.")
+            s.add(f"  if flag({flag(LIFT)}) == 0 then\n    say(text.{name}_dark, 1)\n    goto stay\n  end")
+            go_or_stay(s, name, what[1])
+        elif kind == "drop":
+            texts[name] = ask_entry(what[2], ["Jump.", "Stay."])
+            go_or_stay(s, name, what[1])
+        elif kind == "hidden":
+            texts[name] = ask_entry(what[2], ["Go.", "Stay."])
+            texts[name + "_found"] = say_entry(what[4])
+            s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n    set({flag(what[3])})\n  end")
+            go_or_stay(s, name, what[1])
+        else:
+            if kind == "altar":
+                scale_flag, scale_name = SCALES[what[1]]
+                texts[name] = say_entry(what[2])
+                texts[name + "_took"] = say_entry(f"You take the {scale_name}!")
+                texts[name + "_empty"] = say_entry("The altar is bare. The scale is yours.")
+                s.add(f"  if flag({flag(scale_flag)}) == 0 then")
+                s.add(f"    say(text.{name}, 1)\n    set({flag(scale_flag)})\n    say(text.{name}_took, 1)")
+                s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
+            elif kind == "chest":
+                chest_flag, items, gold, line = what[1:]
+                texts[name] = say_entry(line)
+                texts[name + "_empty"] = say_entry("The chest is empty.")
+                s.add(f"  if flag({flag(chest_flag)}) == 0 then")
+                for item in items:
+                    s.add(f"    add_item({item})")
+                if gold:
+                    s.add(f"    var.gold = var.gold + {gold}")
+                s.add(f"    set({flag(chest_flag)})\n    say(text.{name}, 1)")
+                s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
+            elif kind in ("spring", "font"):
+                texts[name] = say_entry(what[1])
+                s.add(f"  party_restore_hp()\n  party_restore_mp()\n  say(text.{name}, 1)")
+                if kind == "font":
+                    # As a disc save point does (me008b's M04411): the scene's save location,
+                    # then the save screen. The save list names the place by the route (place:).
+                    s.add("  byte.b44 = 45\n  route_transition_wait()")
+            else:  # note, twins, pearl
+                texts[name] = say_entry(what[1])
+                s.add(f"  say(text.{name}, 1)")
+            touch_end(s)
+        s.add("  return\nend")
+
+    script = "\n".join(s.lines) + "\n"
+    out = [f"-- text/me362{letter}.lua: the Twin Dragon Pagoda's {title}, the mod's own lines.",
+           "-- Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.", "return {"]
+    for k, v in texts.items():
+        out.append(f"  {k} = {v},")
+    out.append("}")
+    return script, "\n".join(out) + "\n"
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def check():
+    letters = [r[0] for r in ROOMS]
+    assert letters == [chr(ord("a") + i) for i in range(26)], letters
+    flags_used = {}
+    for letter, title, shell, keys, entry in ROOMS:
+        assert set(keys) <= set(SHELLS[shell]["names"]), (letter, sorted(keys))
+        for key, what in keys.items():
+            target = {"door": 1, "lift": 1, "drop": 1, "hidden": 1, "seal": 2}.get(what[0])
+            if target is not None:
+                assert what[target] in letters and what[target] != letter, (letter, key)
+            if what[0] == "chest":
+                assert what[1] not in flags_used, (letter, key, hex(what[1]))
+                assert 0xD10 <= what[1] <= 0xD1F
+                flags_used[what[1]] = letter
+            for line in what[1:]:
+                if isinstance(line, str):
+                    for part in line.split("\n"):
+                        assert len(part) <= 48, (letter, key, part)  # the disc's lines run to 48
+
+
+def main():
+    check()
+    names = ['  M0250 = "M0250",', '  M5280000 = "M5280000",', '  me099a_sct = "me099a.sct",']
+    for letter, title, shell, keys, entry in ROOMS:
+        script, text = room_files(letter, title, shell, keys, entry)
+        write(os.path.join(MOD, "events", f"me362{letter}.lua"), script)
+        write(os.path.join(MOD, "text", f"me362{letter}.lua"), text)
+        # the shell's dungeon (build_dungeon.py), when its patch is in the mod: every room of the
+        # shell shares it (docs/modding/files.md, "A copy with a patch")
+        dungeon = f"field/pagoda_{shell}.mld.patch"
+        shared = f"{dungeon}\n" if os.path.exists(os.path.join(MOD, "files", dungeon)) else ""
+        write(os.path.join(MOD, "files", "field", f"a362{letter}.mld.from"), f"field/a{shell}.mld\n{shared}")
+        write(os.path.join(MOD, "files", "field", f"me362{letter}.sct.from"), f"field/me{shell}.sct\n")
+        names.append(f'  me362{letter}_sct = "me362{letter}.sct",')
+    write(os.path.join(MOD, "names", "files.lua"),
+          "-- The names this mod's scripts pass as files.<name>: its rooms (copies made from the player's\n"
+          "-- disc, files/field/*.from) and the world map, so the scripts compile for a player who never\n"
+          "-- converted the disc. Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.\n"
+          "return {\n" + "\n".join(names) + "\n}\n")
+    print(f"wrote {len(ROOMS)} rooms under {os.path.relpath(MOD, ROOT)}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
