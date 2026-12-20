@@ -74,9 +74,13 @@
  *                       member is knocked out (HP 0; the lowest slot if several, and not one
  *                       another revive turn of the same round chose), that turn
  *                       plays KEY... as queue does (the keys that open the Item menu and pick
- *                       the revive item, such as LEFT LEFT A DOWN A 40), then moves the ally
- *                       cursor to the knocked-out member (UP or DOWN, read from the cursor
- *                       itself) and presses A. Otherwise the turn goes as before, and a revive
+ *                       the revive item, such as LEFT LEFT A 30 DOWN DOWN DOWN A 40 for the
+ *                       third item: the battle's item list opens with no item lit, and the
+ *                       first press only lights the first one, so it takes one press more
+ *                       than the item's place; seen on the Thor, 2026-12-20), then moves the
+ *                       ally cursor to the knocked-out member (UP or DOWN, read from the cursor
+ *                       itself; for a revive item the game opens it there already) and
+ *                       presses A. Otherwise the turn goes as before, and a revive
  *                       turn leaves SLOT's queue where it was; not a step itself
  *   attack-until F      for cast: before frame F, a member with an empty queue attacks
  *                       (A on the ring once its cursor rests, then A on the target menu
