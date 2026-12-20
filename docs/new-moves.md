@@ -49,7 +49,13 @@ facts a plan rests on, not yet traced in a run unless said.
 ### 1. Effect patches: a mod's scenes reach the battle
 
 Built 2026-12-20 (`src/features/effects/effect_merge.c`, `src/features/modfiles/mod_effects.c`,
-tests in `tests/effects/effect_merge_tests.c`); to be seen on the Thor.
+tests in `tests/effects/effect_merge_tests.c`) and seen on the Thor the same night: a test mod
+(never in a repo, as it holds the disc's scene) replaced Cutlass Fury's scene with the disc's
+plus a red screen flash at its start; the log said `mod fxtest: effects/bchara/ma0000_std.lua:
+1 scenes replaced, 0 added` and `bchara/ma0000.std built from the disc's with the mods' effect
+scripts (322416 bytes)` (the size the desktop preflight built), and the recording of the Ring's
+first trial shows the red wash coming in as Vyse draws, holding a second and fading into the
+move as the disc plays it, the Spirit gauge paying its 7. The battle went on to its win.
 
 A mod adds or replaces scenes and records of a character's effect files without carrying
 the disc's own: `effects/bchara/ma0000_std.lua` in the mod folder (named as
@@ -95,21 +101,53 @@ on the Thor.
 
 ### 2. Room for new S-moves: ids 62 and 63
 
-- The magic table moves to a host array of 64 records (the disc's 62 copied in at load,
-  as the port fills every retail table), with `magic_descriptions` 64 long; the weapon
-  table that follows the retail one stays where it is.
-- `patch.super_moves { [62] = {...} }` and `super_move_learning` take 62 and 63 (the
-  growth file's 62 learning pairs get a host table of 64).
-- The loops that stop at 59 learn the two: `battle_smove_list` (0x24 to 0x3B),
-  `inventory_query_special_arts` (whose six rows per member get a bound check: Vyse's five
-  S-moves and Six-Moon Tempest fill them), `party_member_learn_super_moves` and
-  `relearn`. The combos (60, 61) keep their own menu.
-- A field-script call teaches a move outright (`party_learn(member.vyse,
-  super_moves.six_moon_tempest)`), for a prize; Moonberry learning works as for any S-move.
+What bounds the table today (surveyed 2026-12-20, file and line in the commit that does
+this part):
 
-Proof: a new S-move with a copy of an existing scene appears in the menu, costs its SP,
-deals its damage, survives a save and load, and a save that knows it loads in a game
-without the mod (the bit is simply never listed).
+- `magic_records` (0x802C4BF0, 62 records of 0x30) is an alias into the retail image, and
+  `weapon_records` starts right after it; `magic_descriptions` (0x802F6918, 62 words) is
+  laid out on its own, and `weapon_descriptions` starts right after it. The menus keep
+  **guest** addresses of the records (`GUEST(&magic_records[id])`, five places), so a
+  record 62 kept anywhere on the host must also have a guest address that leads back to it.
+- The tables cover exactly the disc's records: `super_moves` is 26 records (key 0 is magic
+  id 36), `super_move_learning` 26 pairs at +0xB40 of `battle/first.lmt`, which ends there
+  (0xB74 bytes). The game's copy of that file (`growth_file`, 0xB78 bytes) has 4 zero
+  bytes after it, exactly where the pairs of 62 and 63 would be, and a zero pair means
+  "Vyse, from 0 Moonberries".
+- Loops to 59: `battle_smove_list` (its menu holds 8), the battle wheel's S-move check (36
+  to 59), `inventory_query_special_arts` (six rows a member, no bound check),
+  `party_member_learn_super_moves` and `relearn`. Nothing checks the learned bits when a
+  save loads; `party_member_has_learned` takes any id.
+
+The design:
+
+- **Tails.** A table laid out on its own may run past its retail end: its ops go on past
+  the retail size (`magic_records` 64 records, `magic_descriptions` 64 words, set in
+  `config/data_layouts.json`). The loader fills the elements past the end from the
+  table's *tail bytes* (retail layout, given before the data loads; zeros when none), and
+  the tail has guest addresses of its own, from 0x80400000 (past the text extension at
+  0x80360000; MEM1's guest addresses start at 0x90000000). `GUEST()` of a tail element
+  gives that address and `HOST()` of it gives the element back. The tables that follow
+  stay where they are.
+- **Extra records in the tables.** A table can have records the disc does not: `extra = 2`
+  for `super_moves` (records 26 and 27: ids 62 and 63) and `super_move_learning`. Mods
+  write them as any record (`super_moves[26] = {...}`, `super_move_learning[26] = { member
+  = member.vyse, moonberries = 99 }`); `--extract-tables` leaves them out. They go to the
+  tails (the records, and the description words), and the learning pairs to the 4 bytes
+  after the growth file's copy. With no mod those bytes are `member -1`, which no one is,
+  so the loops below learn nothing new.
+- **The loops** run on to 63 and list an id only when its record has a name (a save that
+  learned id 62 in a game without the mod lists nothing); the S-move menu and the special
+  arts rows stop when full (8 and 6).
+- **Teaching outright** (the Legend's Trial's prize): a field-script call that sets a
+  learned bit, `party_learn(member.vyse, 62)` (field-api.md), added with part 4.
+
+Proof: a test mod gives id 62 a record (a copy of Cutlass Fury's numbers, its own name),
+its description and a scene (a copy of Cutlass Fury's); with the bit set (a cheat, for the
+test), the move is in the battle's S-move menu and the field's Special Arts list, costs
+its SP, plays its scene and deals its damage, survives a save and load, and the same save
+in a game without the mod lists nothing new. Unit tests: tails (guest and host addresses,
+the fill), extra records (load, refuse past the extra, extraction leaves them out).
 
 ### 3. New effect assets from Blender
 

@@ -155,8 +155,8 @@ static int apply(lua_State *L, const char *mod, const ModFile *file, SkiesEffect
         return 0;
     }
     skies_effect_free(&read);
-    skies_log(SKIES_LOG_INFO, MODULE, "mod %s: %s: %d %s replaced, %d added", mod, name, replaced,
-              base->format == SKIES_EFFECT_COMMANDS ? "scenes" : "record keys", added);
+    skies_log(SKIES_LOG_INFO, MODULE, "mod %s: %s: %s %d replaced, %d added", mod, name,
+              base->format == SKIES_EFFECT_COMMANDS ? "scenes" : "record keys", replaced, added);
     return 1;
 }
 

@@ -109,7 +109,7 @@ scenes with the same key and the others are added; with `source` instead, the fi
 whole in place of the disc's. The port builds the file from the disc's at start-up and
 serves it as the disc's:
 
-    skies::effects: mod sky_sanctum: effects/bchara/ma0000_std.lua: 1 scenes replaced, 0 added
+    skies::effects: mod sky_sanctum: effects/bchara/ma0000_std.lua: scenes 1 replaced, 0 added
     skies::files: mod sky_sanctum: bchara/ma0000.std built from the disc's with the mods' effect scripts (322416 bytes)
 
 The details, and what it is for (new S-moves), are in [new-moves.md](../new-moves.md)
