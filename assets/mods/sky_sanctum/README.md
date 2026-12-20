@@ -52,6 +52,13 @@ so the mod holds no game data.
   (docs/modding/enemy-scripts.md, "New story-battle enemies"), so each looks like the
   enemy it copies. Winning it is remembered, and the conduit then offers it again.
 
+- **The Six-Moon Ring's hall**, `files/field/a360d.mld.patch`: the room's walls, floors and
+  fittings are all new, made in Blender for this mod (an arcade open to the night sky, a
+  lapis floor with the six moons' emblem, the moon font, the victors' dais with the
+  champions' stele, the altar's alcove, braziers in the moons' colours, the gate). The
+  patch changes the copy of room 028e (docs/modding/files.md, "A copy with a patch") and
+  carries only the new models and pictures; `tools/mods/six_moon_ring` builds it. Without
+  the patch (another region's disc), the Ring is the copied room as it is.
 - **The Six-Moon Ring (360d)**, `events/me360d.lua`: an arena. Its altar starts a trial
   of six rounds, each an echo of a past foe, one for each moon (Diatrima, Vigoro,
   Nirvinus, Jao, Mao and Muraji together, Galcian, Ramirez); after each round you fight
