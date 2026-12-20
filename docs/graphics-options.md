@@ -1,0 +1,194 @@
+# Graphics options
+
+Nine options in the launcher's Graphics deck (2026-12-20) that change how the picture is
+drawn, never what the game does: none of them touches the game's state or its random
+numbers, so a replay draws the same frames with each, and the replay suite
+(`tools/regress/regress.py record --extra-args=...`) compares them side by side.
+
+The list came from a survey of the other Skies port, ogdanimal's
+SkiesOfArcadiaLegends-Recomp (GPL-3), which has most of these. Only its ideas came over:
+the code here is written for this port and aurora, and the recomp's notes on where the
+attract intro's letterbox is drawn were the one finding taken from it (credited below).
+
+| Option | Flag | Where |
+| --- | --- | --- |
+| Anisotropic filtering: Off, 2x, 4x, 8x, 16x | `--anisotropy <n>` | aurora `aurora_set_texture_filtering` |
+| Texture filtering: As the game sets it, Sharp, Smooth | `--texture-filter sharp\|smooth` | the same |
+| Anti-aliasing (MSAA): Off, 4x | `--msaa 4` | aurora `aurora_set_msaa` |
+| Resolution: Match the window, 1x to 4x | `--resolution <n>` | `VISetFrameBufferScale`, area resampler |
+| Smooth motion: Match the display | `--fps display` | `src/features/graphics/frame_rate.c` |
+| Cutscene letterbox: Shown, Hidden | `--no-letterbox` (with `--widescreen`) | `src/features/graphics/widescreen.c` |
+| Renderer (not on the Mac) | `--renderer <name>` | `src/features/graphics/render_options.cpp`, `src/app/main.c` |
+| V-Sync | `--vsync`, `--no-vsync` | `src/app/main.c` |
+| Show FPS | `--show-fps` | `src/features/graphics/render_options.cpp` |
+
+The game-side code is in `src/features/graphics/render_options.cpp`; the renderer changes
+are on the itsendymion/aurora fork's `skies/toon-lighting` branch.
+
+## Texture filtering and anisotropic filtering
+
+The GameCube samples each texture the way the game's texture object says: nearest or
+linear, with or without mipmaps. aurora turns that into a WebGPU sampler for each draw
+(`lib/gx/gx.cpp`). `aurora_set_texture_filtering(filter, anisotropy)` rewrites that
+sampler, for **perspective draws only**: the 2D menus, text, the HUD and full-screen
+effects are orthographic and keep the game's own filtering, so text never goes soft and
+pixel-art icons never blur.
+
+- **Sharp** sets every filter nearest (the mip filter too, where the texture has mips): a
+  crisp, pixelated look.
+- **Smooth** sets every filter linear, for the handful of world textures the game samples
+  nearest.
+- **Anisotropic** sets WebGPU's `maxAnisotropy`. WebGPU allows it only when the
+  magnification, minification and mip filters are all linear, so a texture that is linear
+  at all gets all three linear; a texture the game samples nearest both ways is left alone
+  (it was meant to look blocky), and so is one whose mip levels are drawn by hand
+  (arbitrary mips, which a linear mip filter would blend). With Sharp on there is nothing
+  left to filter, so the launcher greys Anisotropic filtering while Sharp is chosen.
+
+The PlayStation look ([psx.md](psx.md)) sets its own nearest sampling after these, so under
+it both options do nothing, and the launcher greys them.
+
+## Anti-aliasing (MSAA)
+
+`aurora_set_msaa(samples)` sets aurora's sample count after the window is open: it waits
+for the GPU, clears the cached copy textures and pipelines, and rebuilds the swapchain's
+render targets. WebGPU guarantees only 1 and 4 samples, so the option offers 4x.
+
+Two fixes came with it, in aurora:
+
+- **Centroid interpolation.** With MSAA a pixel on a triangle's edge is shaded once, at
+  its centre, even when the centre is outside the triangle, so a texture coordinate can
+  run past the edge of an atlas tile and pick up its neighbour. aurora's vertex outputs
+  get `@interpolate(perspective, centroid)` (or `linear, centroid`) when the pipeline is
+  multisampled; with MSAA off the shader text is unchanged, so the pipeline cache keys
+  and every 1x picture stay as they were.
+- **A refusal.** aurora's normal buffer (the second render target that holds each
+  pixel's facing, `enable_normal_buffer`) is single-sampled. `aurora_set_msaa` refuses
+  more than one sample while it is in use, and asking for the normal buffer under MSAA
+  refuses too.
+
+That normal buffer is what cel shading's ink, Valkyria (painterly), sun shafts and real
+clouds read the scene's shape from. So those four can't be on with MSAA: the launcher
+greys them (cel shading's Bands only, which needs no outlines, stays available) and greys
+MSAA while one of them is on, whichever was turned on first winning. If both arrive on
+the command line anyway, the game keeps the effect and logs that MSAA is off
+(`skies_render_options_apply`). Making MSAA work with them, by resolving a multisampled
+normal buffer, is future work.
+
+## Looks that can't be combined
+
+The launcher greys these pairs (`clashes` in `launcher_model.cpp`, [launcher.md](launcher.md)).
+Each was found by running the pair through the replay suite on the Mac (2026-12-20, 36
+runs: every look alone, then in pairs) and looking at the frames:
+
+| Pair | Why |
+| --- | --- |
+| MSAA with cel shading's Storybook or Ink only, Valkyria, Sun shafts, Real clouds | They read aurora's single-sampled normal buffer, which MSAA can't keep; given together on the command line, the game leaves MSAA off and says so, and the picture is the effect's alone |
+| PlayStation look with cel shading's Storybook or Ink only, or Valkyria | The ink is drawn from the full picture's normals over the 240-line look: it breaks into stair-stepped dashes on models and a scatter of dots across the sky's cloud layers. Not refused on the command line |
+| Sharp texture filtering with Anisotropic filtering | Sharp leaves nothing linear to filter |
+| PlayStation look over Texture filtering and Anisotropic filtering (one way) | The PlayStation look samples nearest after the player's filtering, so the pictures are identical with or without them |
+
+Everything else in the pass works together: MSAA with the PlayStation look, bloom,
+relief and cel shading's Bands only; the PlayStation look with bloom and relief;
+Valkyria with cel shading (Valkyria's look with cel shading's bands, the same ink);
+resolution 1x with cel shading, bloom and the PlayStation look (the ink is 1 pixel of the
+640x480 picture, so bolder on screen, not broken); resolution 3x with cel shading (the
+same ink width as the default), Valkyria, real clouds, sun shafts and the PlayStation look.
+No pair logged anything main's runs don't.
+
+## Resolution
+
+The port normally draws at the window's size. `--resolution n` draws the 3D picture at n
+times the GameCube's 480 lines (at the window's shape) through
+`VISetFrameBufferScale`, then fits it to the window with aurora's area resampler, a box
+filter that averages every source pixel under each window pixel, so 2x to 4x act as
+supersampling. 1x is the console's own 480 lines, cheap on a handheld. Bloom, sun shafts
+and the other post effects size themselves from the frame buffer, so they follow the
+scale.
+
+## Smooth motion: Match the display
+
+`--fps display` asks SDL for the display's refresh rate once the window is open
+(`skies_frame_rate_fit_display`) and draws that many pictures a second, in whole
+multiples of the game's 29.97: ⌊refresh × 1.05 / 29.97⌋ pictures a tick, from 2 to 16
+(60 Hz gives 2, 144 Hz 5, 165 Hz 5, 240 Hz 8). The 5% lets a display that reports 59.94
+or 143.9 Hz still round up. On Android it asks for the panel's fastest mode first, as
+the numbered choices do. [fps.md](fps.md) has the frame replay itself.
+
+## Cutscene letterbox
+
+The attract intro (the cutscene that plays when the title screen sits idle) letterboxes
+its shots with two black bars over the top and bottom 48 lines, drawn as two full-screen
+quad effects (`fullscreen_quad_effect_task`, `src/game/field/particles.c`), which the
+effect's widening already stretches across a wide screen. `--no-letterbox` skips drawing a
+quad that is plainly one of those bars: untextured, near-black (no channel above 24),
+spanning the whole width, no more than 60 lines tall, and touching the top or bottom edge
+(`skies_widescreen_letterbox_bar`). Fades and flashes are coloured or textured, so they
+still draw. It needs Widescreen: at 4:3 there is nothing for the picture to fill.
+
+The recomp's development notes found where the attract intro's bars come from; this
+port's test of the quad's shape is its own.
+
+## Renderer
+
+aurora picks its graphics API (its "backend") when it opens the window, so the choice is
+read before the launcher appears: `main` reads `--renderer` or the launcher's saved
+`renderer`, and a change made in the launcher restarts the game with it (on Android it
+takes effect at the next start). Windows offers Direct3D 12, Direct3D 11 and Vulkan,
+Linux Vulkan and OpenGL, Android Vulkan and OpenGL ES; the Mac has only Metal, so the
+option is hidden there (`--renderer metal` still works on the command line).
+
+A renderer that crashes the driver as it starts would otherwise crash every start. So
+`skies_renderer_choose` writes `renderer_starting.txt` in the port's folder before aurora
+opens the window, and `skies_renderer_started` removes it once 30 frames have been shown.
+If the file is still there at the next start, the last choice never got that far: the game
+starts on Automatic and sets the launcher back to Automatic.
+
+## V-Sync
+
+On the Mac presentation waits for the display's refresh by default, since without it a
+fast pan tore in full screen; off there is `--no-vsync`. Elsewhere aurora presents in
+mailbox mode and the VI layer paces the frames, which doesn't tear where the driver
+supports mailbox, so V-Sync is off by default and `--vsync` turns it on. `--fast` (the
+scripted runs) never waits.
+
+## Show FPS
+
+`--show-fps` draws a small "60 FPS" counter in the top-left corner with ImGui, from
+aurora's own count of presented frames, refreshed twice a second. Background runs never
+draw it.
+
+## Evidence
+
+Mac (M5 Pro, 120 Hz display), macos-release, 2026-12-20:
+
+- **Game state.** The replay suite's s37 and opening sessions with each of
+  `--anisotropy 16`, `--texture-filter sharp`, `--texture-filter smooth`, `--msaa 4`,
+  `--resolution 1` and `--resolution 3` match main's run: the same random draws, battles
+  and card files (the two resolutions differ from it only in the captures' size). Each
+  logs one `skies::render` line naming what it set, and no warning main's runs don't have.
+- **Texture filtering.** Sharp turns floors, walls and hulls to crisp texels (15% of the
+  cabin floor's pixels change in the opening) and leaves the HUD and the text alone. Smooth
+  changes 0.1 to 1.4% of the pixels, on the ships' hulls: most of the game's textures are
+  linear already.
+- **Anisotropic filtering.** 16x changes 0.4 to 1.9% of the pixels at the default
+  resolution (2560x1920 on that window), hard to see even in a 4x crop of the slanted
+  cabin floor: at that size a texture is rarely shrunk. At `--resolution 1` it changes 17%
+  of the cabin floor's pixels (opening 33500), and the far planks go from aliased grain to
+  smooth boards. The textures have mips to work with: of the 1,255 the opening's 3D drawing
+  used, 989 have full mip chains (8 levels at 128x128, 9 at 256x256), all set by the game as
+  `GX_NEAR_MIP_LIN`, and forcing anisotropy makes their nearest minification linear too
+  (a throwaway logging build). So the launcher says it shows most at 1x or 2x.
+- **MSAA.** At 8x zoom the spar's stair-steps come out blended; no seams or grey dots on
+  the decks, floor seams, rigging or the battle's ghosting.
+- **Resolution.** 1x captures at 640x480 and looks it; 3x at 1920x1440 looks like the
+  default. Post effects (the battle's ghost blur at opening 28600) and the HUD stay in
+  place. Wall time is the same as without it (two 9,000-frame runs, 38 s each).
+- **Letterbox.** The attract intro at 1280x720 with `--widescreen`: frames 7700 to 8600
+  have 144-row bars top and bottom in the 2560x1440 capture, and none with
+  `--no-letterbox`, where the scenery fills the frame.
+- **Show FPS and Match the display.** A windowed run with `--show-fps --fps display`
+  logs "the display refreshes 120 times a second: 4 pictures a tick (120 a second)"; the
+  counter read 90 to 125 through the opening.
+- **Renderer.** `--renderer metal` logs "renderer: metal" and removes
+  `renderer_starting.txt` once frames are shown.

@@ -66,6 +66,8 @@
 
 extern "C" {
 #include "platform.h"
+
+#include "../controls/controls.h"
 /* The tasks the hide levels leave out, by their callbacks (each task's first word,
  * SkiesTask in src/game/include/task.h; only their addresses are used here). The HUD: */
 void battle_gauge_hud_task(void *);      /* src/game/battle/party_hud.c: the party's gauges */
@@ -479,12 +481,16 @@ float trigger(int value) {
 }
 
 /* One display frame's input while holding: the controller (aurora's PADRead, keyboard
- * bindings off), the keyboard's held keys and what skies_photo_event gathered. */
+ * bindings off) with the touch controls' fingers on it, the keyboard's held keys and what
+ * skies_photo_event gathered. Without the touch pad here a touch-only player could open photo
+ * mode and never close it (Odin 3 Portal, 2026-12-20). */
 void steer(float dt, uint16_t &previous) {
     PADStatus pads[PAD_MAX_CONTROLLERS];
     memset(pads, 0, sizeof(pads));
     if (script_drive.empty()) {
         PADRead(pads);
+        /* The touch controls, so a player with only a touch screen can fly and close it. */
+        skies_touch_pad(&pads[0]);
     } else if (drive_step < script_drive.size()) {
         pads[0] = script_drive[drive_step].pad;
         if (++drive_frames >= script_drive[drive_step].frames) {
@@ -620,6 +626,7 @@ bool present(const std::string *save_to) {
         shoot(*save_to);
     }
     if (save_to == nullptr) {
+        skies_touch_draw();
         draw_overlay();
     }
     aurora_end_frame_present(shown);
@@ -751,7 +758,7 @@ extern "C" int skies_photo_pad(const PADStatus *pad) {
     return 1;
 }
 
-/* Window events (src/host/vi.c): P opens or closes photo mode, F12 saves the picture; while
+/* Window events (src/host/vi.c): P opens (unless the player bound it) or closes photo mode, F12 saves the picture; while
  * holding, the photo keys and the mouse. */
 extern "C" void skies_photo_event(const SDL_Event *event) {
     if (!enabled) {
@@ -767,6 +774,7 @@ extern "C" void skies_photo_event(const SDL_Event *event) {
             switch (code) {
             case SDL_SCANCODE_P:
             case SDL_SCANCODE_ESCAPE:
+            case SDL_SCANCODE_AC_BACK: /* Android's back gesture or button */
                 key_close = true;
                 break;
             case SDL_SCANCODE_SPACE:
@@ -785,7 +793,8 @@ extern "C" void skies_photo_event(const SDL_Event *event) {
             default:
                 break;
             }
-        } else if (code == SDL_SCANCODE_P && state == kOff) {
+        } else if (code == SDL_SCANCODE_P && state == kOff && !skies_controls_key_bound(SDL_SCANCODE_P)) {
+            /* P opens photo mode unless the player's keys give it to the pad (controls.h). */
             state = kArmed;
             tries = 0;
             scripted = false;

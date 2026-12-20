@@ -53,9 +53,71 @@
         { "label": "60", "set": { "fps": "60" } },
         { "label": "90", "set": { "fps": "90" } },
         { "label": "120", "set": { "fps": "120" } },
-        { "label": "144", "set": { "fps": "144" } }
+        { "label": "144", "set": { "fps": "144" } },
+        { "label": "Match the display", "set": { "fps": "display" } }
       ],
       "defaults": { "fps": "30" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Graphics",
+      "help": "How many lines the picture is drawn with before it is fitted to the window. 2x to 4x the GameCube's 480 smooth every edge if the graphics card keeps up.",
+      "choices": [
+        { "label": "Match the window", "set": { "resolution": "window" } },
+        { "label": "1x (480 lines)", "set": { "resolution": "1" } },
+        { "label": "2x", "set": { "resolution": "2" } },
+        { "label": "3x", "set": { "resolution": "3" } },
+        { "label": "4x", "set": { "resolution": "4" } }
+      ],
+      "defaults": { "resolution": "window" }
+    },
+    {
+      "id": "msaa", "label": "Anti-aliasing (MSAA)", "group": "Graphics",
+      "help": "Smooths the jagged steps along rigging, masts and hull edges. Not with cel shading's ink, Valkyria, sun shafts or real clouds: the game leaves it off while one of them is on.",
+      "choices": [
+        { "label": "Off", "set": { "msaa": "off" } },
+        { "label": "4x", "set": { "msaa": "4" } }
+      ],
+      "defaults": { "msaa": "off" }
+    },
+    {
+      "id": "anisotropy", "label": "Anisotropic filtering", "group": "Graphics",
+      "help": "Keeps decks and floors clean where they run away from the camera at a slant. Shows most at Resolution 1x or 2x.",
+      "choices": [
+        { "label": "Off (as built)", "set": { "anisotropy": "off" } },
+        { "label": "2x", "set": { "anisotropy": "2" } },
+        { "label": "4x", "set": { "anisotropy": "4" } },
+        { "label": "8x", "set": { "anisotropy": "8" } },
+        { "label": "16x", "set": { "anisotropy": "16" } }
+      ],
+      "defaults": { "anisotropy": "off" }
+    },
+    {
+      "id": "texture_filter", "label": "Texture filtering", "group": "Graphics", "advanced": true,
+      "help": "How the 3D world's textures blend between their pixels. Sharp keeps every pixel crisp; Smooth blends the few the game leaves blocky.",
+      "choices": [
+        { "label": "As the game sets it", "set": { "texture_filter": "game" } },
+        { "label": "Sharp", "set": { "texture_filter": "sharp" } },
+        { "label": "Smooth", "set": { "texture_filter": "smooth" } }
+      ],
+      "defaults": { "texture_filter": "game" }
+    },
+    {
+      "id": "letterbox", "label": "Cutscene letterbox", "group": "Graphics", "advanced": true,
+      "help": "The black bars above and below some cutscenes. Hidden lets the picture fill a wide screen (with Widescreen on).",
+      "choices": [
+        { "label": "Shown", "set": { "letterbox": "shown" } },
+        { "label": "Hidden", "set": { "letterbox": "hidden" } }
+      ],
+      "defaults": { "letterbox": "shown" }
+    },
+    {
+      "id": "show_fps", "label": "Show FPS", "group": "Graphics", "advanced": true,
+      "help": "A small counter in the top corner: the pictures shown each second.",
+      "choices": [
+        { "label": "Off", "set": { "show_fps": "off" } },
+        { "label": "On", "set": { "show_fps": "on" } }
+      ],
+      "defaults": { "show_fps": "off" }
     },
     {
       "id": "bloom", "label": "Bloom", "group": "Graphics",

@@ -22,6 +22,8 @@ int skies_widescreen_pin_ride(float x);
 float skies_widescreen_pin_shift(float low, float high);
 void skies_widescreen_pin_scale(float scale, float anchor_x, float anchor_y);
 void skies_widescreen_pin_remember(const void *owner);
+/* The width factor k: the frame's aspect over 4:3, 1 with the feature off. */
+float skies_widescreen_factor(void);
 int skies_widescreen_pin_recall(const void *owner);
 
 #endif

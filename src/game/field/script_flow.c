@@ -1596,6 +1596,9 @@ s32 field_script_load(const char *path)
     void *compiled;
 
     audio_stream_pump_queue(path);
+    /* Port: --cutscene-bars (src/features/graphics/widescreen.c): the script whose camera
+     * shots are matched against the list. */
+    skies_widescreen_script(path);
 
     if (*(GuestPtr *)(((u8 *)&field_script_state) + 0) != 0) {
         arena_free_list0(HOST(*(GuestPtr *)(((u8 *)&field_script_state) + 0)));

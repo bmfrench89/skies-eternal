@@ -467,11 +467,13 @@ struct DreamcastTextures::Run {
       return;
     }
     state.phase = DiscImport::Phase::Done;
-    state.message = "The Dreamcast's textures are aboard: " + std::to_string(result.originals) +
-                    " originals and " + std::to_string(result.full_size) + " in full size, from your discs.";
+    state.message = "The Dreamcast's textures are aboard: " + std::to_string(result.originals) + " originals, " +
+                    std::to_string(result.full_size) + " in full size, " + std::to_string(result.faces) +
+                    " faces and " + std::to_string(result.clouds) + " skies, from your discs.";
     finished_unread = true;
-    skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size",
-              from_path(out).c_str(), result.originals, result.full_size);
+    skies_log(SKIES_LOG_INFO, MODULE,
+              "the Dreamcast textures are in %s: %d originals, %d in full size, %d faces, %d clouds",
+              from_path(out).c_str(), result.originals, result.full_size, result.faces, result.clouds);
   }
 };
 
@@ -579,8 +581,8 @@ extern "C" int skies_import_dreamcast_textures(const char *folder, int argc, cha
     skies_log(SKIES_LOG_ERROR, MODULE, "the Dreamcast texture import failed: %s", result.error.c_str());
     return 0;
   }
-  skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size", folder,
-            result.originals, result.full_size);
+  skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size, %d faces, %d clouds",
+            folder, result.originals, result.full_size, result.faces, result.clouds);
   return 1;
 }
 

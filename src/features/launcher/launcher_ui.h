@@ -1,6 +1,6 @@
 /*
  * The launcher's screen (docs/launcher.md): an animated sky with a ship crossing it, the
- * Eternal logo, the six sections of options and the Set Sail button, drawn with Dear ImGui.
+ * Eternal logo, the sections of options and the Set Sail button, drawn with Dear ImGui.
  * It draws only; launcher.cpp runs it in aurora's window, and tools/launcher/preview.cpp
  * draws it headless to PNGs.
  */
@@ -8,6 +8,8 @@
 
 #include "launcher_model.h"
 #include "release_notes.h"
+
+#include "../controls/touch_layout.h"
 
 #include <imgui.h>
 
@@ -73,6 +75,21 @@ struct DiscImport {
 inline constexpr const char *kOldOpeningHint =
     "Imported before 1.4.2, so the opening's song runs a little ahead of the scene: import again to get it in time.";
 
+/* The Controls deck as the screen shows it: controller 1's keys and buttons, one row for
+ * each of controls.h's SKIES_CONTROL_*. */
+struct ControlRow {
+  std::string key;              /* the key's name, "" for none */
+  std::string button;           /* the controller's button, or what a fixed control is on */
+  bool button_settable = false; /* a controller is there and this control takes a button */
+};
+struct ControlsView {
+  std::vector<ControlRow> rows;
+  int layout = -1;              /* the keyboard layout the keys are (SKIES_LAYOUT_*), or -1 */
+  std::string controller;       /* controller 1's name, "" with none */
+  int listening = -1;           /* the row waiting for a key or a button, or -1 */
+  bool listening_button = false; /* for a controller's button, not a key */
+};
+
 /* What the screen asks of the program running it. */
 class Host {
 public:
@@ -100,6 +117,16 @@ public:
   virtual DiscImport import_state(Import what) = 0;
   virtual void start_import(Import what, bool choose) = 0;
   virtual void cancel_import(Import what) = 0;
+  /* The Controls deck: the keys and buttons now; listening on a row for the next key (or a
+   * controller's button), which goes on it and is saved; a whole keyboard layout; the
+   * controller's own buttons back. capturing() is true while a row listens and until the key
+   * or button that answered it is let go, so the launcher's own keys (Escape quits) wait. */
+  virtual ControlsView controls() { return {}; }
+  virtual void listen(int, bool) {}
+  virtual void stop_listening() {}
+  virtual bool capturing() { return false; }
+  virtual void use_layout(int) {}
+  virtual void reset_controller() {}
 };
 
 /* The players' Discord server, on the button beside Stay ashore. A permanent invite
@@ -130,6 +157,14 @@ struct State {
   int lookout = 0;         /* the first lookout line */
   bool focus_sail = true;  /* put keyboard and controller focus on Set Sail at the start */
   Result result = Result::Stay;
+
+  /* Arrange the touch controls (Android's Controls deck; touch_layout.h): while `touch_editing`,
+   * the editor fills the window. The layout is read from `touch_layout_path` (touch_layout.txt
+   * in the port's folder) as it opens and written back when Done is pressed. */
+  std::string touch_layout_path;
+  bool touch_editing = false;
+  skies::touch::Editor touch_editor;
+  skies::touch::Layout touch_layout;
 };
 
 /* The style the launcher draws with (rounded, gold on deep blue). */

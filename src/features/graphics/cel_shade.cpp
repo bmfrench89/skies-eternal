@@ -838,7 +838,8 @@ extern "C" int skies_cel_shade_perspective(void) {
  * Side effects: copies the EFB for display. With the post pass's options (--cel-shade,
  *   --bloom, --day-night, --real-clouds, --god-rays), first runs the passes a frame that
  *   drew 3D has not had (it never switched to 2D after it), then starts the next frame's
- *   bookkeeping; with --real-clouds, tells the clouds a frame starts.
+ *   bookkeeping; with --real-clouds, tells the clouds a frame starts; with --widescreen,
+ *   blacks out the sides of a shot --cutscene-bars shows at 4:3 (widescreen_bars.cpp).
  * Confirmed: as GXSetProjection's adapter.
  */
 extern "C" void fn_8024F194(void *dest, int clear) {
@@ -891,5 +892,6 @@ extern "C" void fn_8024F194(void *dest, int clear) {
         skies_real_clouds_frame_end();
     }
     skies_psx_frame();
+    skies_widescreen_bars(); /* --cutscene-bars: the frame at 4:3 in a listed shot */
     GXCopyDisp(dest, GXBool(clear));
 }

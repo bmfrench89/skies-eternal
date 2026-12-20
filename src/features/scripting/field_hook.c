@@ -449,7 +449,7 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
 }
 
 /* --------------------------------------------------------------------------- */
-/* Built-in changes (--quick-moonfish, --cigar) */
+/* Built-in changes (--quick-moonfish, --cigar, the US text's fixes) */
 
 static int cigar;
 
@@ -464,6 +464,55 @@ static int patch_cigar(FsDecompiled *lua, FsBuffer *out, char *error, size_t siz
     return skies_cigar_patch(lua->lua.data, lua->lua.length, out, error, size);
 }
 
+/*
+ * A misspelt speaker in the US text, put right (on by default, --no-text-fixes turns it
+ * off; docs/restorations.md). The US
+ * scripts name Gilder "Giler" on his first line on the Delphinus, "Hey, Vyse... Before we
+ * set sail" (message Ms034a015, in each of the five scripts below). Any message of the
+ * script whose speaker is the wrong name takes the right one; the rest of its text, and
+ * the logic, are unchanged. Returns -1 when no speaker needs it (another language's text,
+ * or a scripts folder that has it right already), and the script then loads as it is.
+ */
+static const struct {
+    const char *wrong;
+    const char *right;
+} speaker_fixes[] = {
+    {"Giler", "Gilder"},
+};
+
+static int text_fixes = 1;
+
+void skies_text_fixes_disable(void) { text_fixes = 0; }
+int skies_text_fixes(void) { return text_fixes; }
+
+static int patch_text(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+    int fixed = 0;
+    for (size_t i = 0; i < lua->messages.count; i++) {
+        FsMessage *m = &lua->messages.items[i];
+        char speaker[64];
+        size_t rest = fs_speaker_split(m->text, m->length, speaker, sizeof(speaker));
+        for (size_t f = 0; rest != 0 && f < sizeof(speaker_fixes) / sizeof(speaker_fixes[0]); f++) {
+            if (strcmp(speaker, speaker_fixes[f].wrong) != 0) {
+                continue;
+            }
+            FsBuffer text = {0};
+            fs_speaker_join(speaker_fixes[f].right, m->text + rest, m->length - rest, &text);
+            free(m->text);
+            m->text = (uint8_t *)text.data;
+            m->length = text.length;
+            fixed++;
+            break;
+        }
+    }
+    if (fixed == 0) {
+        return -1;
+    }
+    (void)error;
+    (void)size;
+    fs_buffer_add(out, lua->lua.data, lua->lua.length);
+    return 1;
+}
+
 /* Each option that changes a scene as it loads: at most one a script. */
 typedef struct BuiltInChange {
     const char *script;
@@ -476,13 +525,19 @@ typedef struct BuiltInChange {
 static const BuiltInChange changes[] = {
     {SKIES_MOONFISH_SCRIPT, skies_quick_moonfish, patch_moonfish, "--quick-moonfish", "feeds several Moonfish a round"},
     {SKIES_CIGAR_SCRIPT, skies_cigar, patch_cigar, "--cigar", "has Gilder's cigar back"},
+    {"me034a", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
+    {"me034d", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
+    {"me034g", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
+    {"me035d", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
+    {"me035g", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
 };
 
 /*
  * A built-in change to a scene (docs/quick-move.md, moonfish.c; docs/restorations.md,
  * cigar.c): whatever bytes are about to load (the disc's, or --scripts' own), decompiled,
  * changed and compiled again. NULL, and the bytes load as they are, when no option that is
- * on changes this script, or the change cannot be made (logged once a scene).
+ * on changes this script, the script needs no change, or the change cannot be made (logged
+ * once a scene). The US text's fixes (patch_text) are on unless --no-text-fixes.
  */
 void *skies_field_script_patched(const char *path, const void *data, unsigned int *length) {
     static FsBuffer out;
@@ -509,27 +564,31 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
     FsStrings strings = {0};
     FsDecompiled lua = {0};
     FsBuffer patched = {0};
-    int ok = 0;
+    int ok = 0, patch = 0;
     fs_buffer_free(&out);
     if (!fs_decode(&script, &table, data, *length)) {
         snprintf(error, sizeof(error), "it does not decode: %s", script.problem);
-    } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error)) &&
-               change->patch(&lua, &patched, error, sizeof(error)) &&
-               fs_compile(&table, &strings, &lua.messages, patched.data, patched.length, name, &out, error,
-                          sizeof(error))) {
-        FsScript check;
-        ok = fs_decode(&check, &table, (const uint8_t *)out.data, (uint32_t)out.length);
-        if (!ok) {
-            snprintf(error, sizeof(error), "the changed script does not decode: %s", check.problem);
+    } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error))) {
+        /* A patch returns -1 when this script needs no change (patch_text). */
+        patch = change->patch(&lua, &patched, error, sizeof(error));
+        if (patch > 0 && fs_compile(&table, &strings, &lua.messages, patched.data, patched.length, name, &out,
+                                    error, sizeof(error))) {
+            FsScript check;
+            ok = fs_decode(&check, &table, (const uint8_t *)out.data, (uint32_t)out.length);
+            if (!ok) {
+                snprintf(error, sizeof(error), "the changed script does not decode: %s", check.problem);
+            }
+            fs_free(&check);
         }
-        fs_free(&check);
     }
     fs_buffer_free(&patched);
     fs_decompiled_free(&lua);
     fs_strings_free(&strings);
     fs_free(&script);
     if (!ok) {
-        skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s plays as it is: %s", change->option, path, error);
+        if (patch >= 0) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s plays as it is: %s", change->option, path, error);
+        }
         fs_buffer_free(&out);
         return NULL;
     }

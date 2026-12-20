@@ -2,8 +2,8 @@
 
 Started without `--disc` (double-clicking the app, or on Android, which has no command
 line), the game opens a launcher in its own window: a sky with clouds rolling by, floating
-islands, a little ship crossing it, the Eternal logo, six sections of options, What's new
-and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
+islands, a little ship crossing it, the Eternal logo, six sections of options, Controls,
+What's new and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
 exactly as if it had been typed (decision [0030](decisions/0030-launcher.md)).
 
     skies-eternal                      # the launcher
@@ -26,19 +26,32 @@ flags; with every option at its first value, the game plays as the console did.
 | | Open this launcher every time | none: off sails straight on with the saved settings |
 | Graphics (blue) | Widescreen | `--widescreen` |
 | | Window or full screen: Window, Full screen (borderless); not on Android | `--windowed`, `--fullscreen` |
+| | Resolution: Match the window, 1x (480 lines), 2x, 3x, 4x ([graphics-options.md](graphics-options.md)) | `--resolution <n>` |
+| | Renderer: Automatic and the system's own APIs (Direct3D 12, Direct3D 11, Vulkan on Windows; Vulkan, OpenGL on Linux; Vulkan, OpenGL ES on Android); not on the Mac, which has only Metal. A change restarts the game; one that fails to start goes back to Automatic | `--renderer <name>` |
+| | V-Sync: on by default on the Mac, off elsewhere | `--vsync`, `--no-vsync` |
 | | Gauges and panels reach: 21:9, 16:9, the whole screen (with Widescreen) | `--hud-aspect <w:h>` (`--hud-aspect full` for the whole screen) |
-| | Smooth motion: 30, 60, 90, 120, 144 | `--fps <n>` |
+| | Cutscenes at 4:3: Where the set runs out, Every cutscene, Never (with Widescreen; [widescreen.md](widescreen.md)) | `--cutscene-bars all\|none` |
+| | Cutscene letterbox: Shown, Hidden (with Widescreen) | `--no-letterbox` |
+| | Smooth motion: 30, 60, 90, 120, 144, Match the display | `--fps <n>`, `--fps display` |
 | | Run ahead of the tick | `--fps-lead <n>` in place of `--fps` |
+| | Show FPS | `--show-fps` |
 | | Fewer draws: on by default on Android, where turning it off tags it "recommended on Android" and Smooth motion above 30 "turn on Fewer draws, below" (`advice`, launcher_model.cpp; [fps.md](fps.md)) | `--merge-draws`; on Android, where the game merges without it, off is `--no-merge-draws` |
+| | Anti-aliasing (MSAA): Off, 4x. Greys out cel shading's Storybook and Ink only, Valkyria, Sun shafts and Real clouds, and is greyed while any of them is on (`clashes`, below) | `--msaa 4` |
+| | Texture filtering: As the game sets it, Sharp, Smooth (greyed under the PlayStation look) | `--texture-filter sharp\|smooth` |
+| | Anisotropic filtering: Off, 2x, 4x, 8x, 16x (greyed with Sharp texture filtering or the PlayStation look) | `--anisotropy <n>` |
 | | Bloom: Off, Subtle, Glowing, Dreamy | `--bloom[=subtle\|dreamy]` |
 | | Cel shading: Off, Storybook, Ink only, Bands only | `--cel-shade[=lines\|bands]` |
-| | PlayStation look: Off, Wobbly, Steady | `--psx[=steady]` (`=geometry` or `=screen` for one half, for comparing) |
+| | PlayStation look: Off, Wobbly, Steady. Greys out cel shading's Storybook and Ink only and Valkyria (their ink breaks into dashes), and Texture filtering and Anisotropic filtering (no effect under it) | `--psx[=steady]` (`=geometry` or `=screen` for one half, for comparing) |
 | | Valkyria (prototype) | `--valkyria` |
 | | Relief: Off, Subtle, Carved, Deep, Polished | `--bump-map[=subtle\|strong\|strong,shiny]` |
 | | Texture pack | `--textures <dir>` |
 | | Dreamcast textures (and their import, below) | `--dreamcast-textures <dir>` |
-| | Which Dreamcast textures: Both, Originals, Full size (with Dreamcast textures) | `--dreamcast-textures-use <originals\|full-size>` |
+| | Which Dreamcast textures: Both, Originals, Full size (with Dreamcast textures) | `--dreamcast-textures-use originals,faces,clouds` or `full-size,faces,clouds` |
+| | Dreamcast faces: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-faces` |
+| | Dreamcast intro clouds: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-clouds` |
+| | Dreamcast fog | `--dreamcast-fog` |
 | | Gilder's cigar | `--cigar` |
+| | Text fixes: On, Off (on by default) | `--no-text-fixes` |
 | | Title logo: Eternal, Legends | `--legacy-title-logo` |
 | Gameplay (red) | Save anywhere | `--save-anywhere` |
 | | Load where you saved | `--load-where-saved` |
@@ -79,6 +92,17 @@ time. Disc & Setup ends with **Course plotted**, the whole command line the sett
 to copy into a test or a bug report. The sections have plain names (Endymion, 2026-11-20:
 finding an option shouldn't mean reading a subtitle).
 
+Some looks can't be on together. An option's `clashes` list names the options (or one
+option's choices, `cel_shade=lines`) it can't be used with, and the launcher reads it both
+ways: whichever was turned on first stays on, and the other is greyed with a tag such as
+"off while Anti-aliasing (MSAA) is on" or "Storybook and Ink only off while Anti-aliasing
+(MSAA) is on", and is left off the command line. A flag given on the command line wins over
+a saved setting, so `--launcher --god-rays` greys MSAA rather than the reverse. A `!` entry
+(`"!psx"`) is one way: the option does nothing while the other is on, so it is greyed then
+and never greys the other (texture filtering under the PlayStation look). The clashes
+are the pairs that break, not ones that merely look odd; [graphics-options.md](graphics-options.md)
+has the list and why.
+
 The scripted-run, trace and capture flags (`--fast`, `--press`, `--trace-*` and the rest
 in [flags.md](flags.md)) are not in the launcher; give them on the command line with
 `--launcher` and they pass through. So do the three that must be known before the window
@@ -93,6 +117,23 @@ the button says just **Discord**.
 A game launcher (RecompLauncher, Quiver Launcher) starts it with `--launcher --play
 --disc=<disc>`: `--play` takes the saved settings without showing the window, unless the
 disc won't open or Shift or Select is held ([launchers.md](launchers.md)).
+
+## Controls
+
+The section under a ship's wheel lists every GameCube control (A, B, X, Y, Z, Start, L,
+R, each way of the stick, the D-pad and the C-stick) with what it does in the game, its key
+and controller 1's button. Click a key or a button (or move onto it and press A or Return),
+then press the key or button to put there; a key or button another control had swaps over,
+so none is ever on two. Two keyboard layouts are a click away: Dolphin's (the default) and
+WASD. Everything saves as it changes, to aurora's own files, which the game reads: see
+[controls.md](controls.md).
+
+On Android the section starts with the touch controls: when they show (When there's no
+controller, Always, Never), the face buttons (GameCube, Diamond), their size (Small, Medium,
+Large) and their strength (Faint, Medium, Bold), which make `--touch-controls on|off`,
+`--touch-style diamond`, `--touch-size small|large` and `--touch-opacity 35|85`, then
+**Arrange...**, which opens the editor that moves, resizes and hides them
+([controls.md](controls.md#touch-controls)).
 
 ## What's new
 
@@ -206,12 +247,14 @@ change to the screen:
     python3 tools/launcher/preview.py --imgui build/macos-debug/_deps/imgui-src \
         "papers:deck=0,settings=none" "mods:deck=5,mods=drill_sergeant/_pink_village"
 
-Each shot is a name and its keys: `deck` (0 to 6, What's new last), `time` (seconds, which moves the ship
+Each shot is a name and its keys: `deck` (0 to 7: Controls is 6, What's new last), `time` (seconds, which moves the ship
 and clouds), `base` (command-line flags, `+` for spaces), `settings` (a launcher.ini, or
 `none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail), `import` (the
 Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`),
 `texture-import` (the Dreamcast textures', the same way), `old-import` (1: the
-soundtrack's folder is from before 1.4.2, with its hint) and `version` (this build's, `v1.2.0` unless given).
+soundtrack's folder is from before 1.4.2, with its hint), `controls` (the Controls section:
+`pad` with an Xbox controller, `none`, `listen` with the B row waiting for a key, `own` for
+keys of the player's own) and `version` (this build's, `v1.2.0` unless given).
 
 ## Not yet
 

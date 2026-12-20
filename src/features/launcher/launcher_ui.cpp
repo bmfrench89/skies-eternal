@@ -28,7 +28,8 @@ ImU32 with_alpha(ImU32 colour, float a) {
   return ImGui::ColorConvertFloat4ToU32(c);
 }
 
-/* The six decks, each under a Moon's colour, then What's new under a compass star. */
+/* The six decks, each under a Moon's colour, then Controls under a ship's wheel and What's
+ * new under a compass star. */
 struct DeckLook {
   const char *name;
   const char *intro;
@@ -47,6 +48,9 @@ const DeckLook kDecks[kDeckCount] = {
     {"Mods",
      "Mods live in the scripts folder's mods folder. Tick the ones to load; lower in the list wins.",
      rgba(255, 214, 72)},
+    {"Controls",
+     "Every key and controller button the game reads. Click one, then press the key or button you want.",
+     rgba(214, 168, 112)},
     {"What's new", "What changed in this version, and where to hear of the next one.", rgba(255, 178, 112)},
 };
 
@@ -195,8 +199,30 @@ void compass_star(ImDrawList *dl, ImVec2 c, float r, ImU32 colour, float glow) {
   dl->AddCircleFilled(c, r * 0.16f, rgba(255, 255, 255, 0.85f), 12);
 }
 
+/* Controls' mark: a ship's wheel, a rim and eight spokes with their handles. */
+void ship_wheel(ImDrawList *dl, ImVec2 c, float r, ImU32 colour, float glow) {
+  if (glow > 0.0f) {
+    for (int i = 3; i >= 1; --i) {
+      dl->AddCircleFilled(c, r * (1.0f + 0.55f * i), with_alpha(colour, glow * 0.10f), 32);
+    }
+  }
+  for (int k = 0; k < 8; ++k) {
+    float angle = (float)k * kPi / 4.0f;
+    ImVec2 d(std::cos(angle), std::sin(angle));
+    dl->AddLine(ImVec2(c.x + d.x * r * 0.2f, c.y + d.y * r * 0.2f), ImVec2(c.x + d.x * r * 1.02f, c.y + d.y * r * 1.02f),
+                colour, r * 0.16f);
+    dl->AddCircleFilled(ImVec2(c.x + d.x * r * 1.05f, c.y + d.y * r * 1.05f), r * 0.14f, colour, 10);
+  }
+  dl->AddCircle(c, r * 0.68f, colour, 32, r * 0.2f);
+  dl->AddCircle(c, r * 0.68f, rgba(255, 255, 255, 0.35f), 32, U(1.0f));
+  dl->AddCircleFilled(c, r * 0.26f, colour, 16);
+  dl->AddCircleFilled(c, r * 0.11f, rgba(255, 255, 255, 0.8f), 12);
+}
+
 void deck_mark(ImDrawList *dl, int deck, ImVec2 c, float r, float glow) {
-  if (deck == kNews) {
+  if (deck == kControls) {
+    ship_wheel(dl, c, r, kDecks[deck].moon, glow);
+  } else if (deck == kNews) {
     compass_star(dl, c, r, kDecks[deck].moon, glow);
   } else {
     moon_stone(dl, c, r, kDecks[deck].moon, glow);
@@ -460,6 +486,25 @@ void row_text(const Option &option, const State &state, const Fonts &fonts, floa
     ImGui::SameLine(0.0f, U(10.0f));
     tag(word, warning ? rgba(255, 128, 102) : kGold, fonts);
   }
+  /* Greyed while an option it can't be used with is on (blocker): say which. */
+  if (const Option *other = blocker(option, state.settings, state.base)) {
+    ImGui::SameLine(0.0f, U(10.0f));
+    tag((std::string("off while ") + other->label + " is on").c_str(), rgba(255, 196, 110), fonts);
+  } else if (option.kind == Kind::Choice) {
+    /* Or some of its choices, by name. */
+    std::string greyed;
+    const Option *by = nullptr;
+    for (const Choice &choice : option.choices) {
+      if (const Option *other = choice_blocker(option, choice, state.settings, state.base)) {
+        greyed += (greyed.empty() ? "" : " and ") + std::string(choice.label);
+        by = other;
+      }
+    }
+    if (by != nullptr) {
+      ImGui::SameLine(0.0f, U(10.0f));
+      tag((greyed + " off while " + by->label + " is on").c_str(), rgba(255, 196, 110), fonts);
+    }
+  }
   ImGui::PushFont(fonts.body);
   ImGui::PushStyleColor(ImGuiCol_Text, kDim);
   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
@@ -621,8 +666,9 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
   ImGui::PushID(option.id);
   bool is_locked = locked(option, state.base);
   bool needed = needs_met(option, state.settings, state.base);
+  bool blocked = blocker(option, state.settings, state.base) != nullptr;
   const ImU32 moon = kDecks[option.deck].moon;
-  ImGui::BeginDisabled(is_locked || !needed);
+  ImGui::BeginDisabled(is_locked || !needed || blocked);
   float top = ImGui::GetCursorPosY();
   if (option.kind == Kind::Toggle) {
     row_text(option, state, fonts, width - U(80.0f), true);
@@ -639,7 +685,8 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
     std::string value = shown_value(option, state);
     std::vector<bool> met;
     for (const Choice &choice : option.choices) {
-      met.push_back(choice_met(choice, state.settings, state.base));
+      met.push_back(choice_met(choice, state.settings, state.base) &&
+                    choice_blocker(option, choice, state.settings, state.base) == nullptr);
     }
     ImGui::PushFont(fonts.body);
     if (choices("##choices", option.choices, met, &value, moon)) {
@@ -808,6 +855,220 @@ void mods_section(State &state, Host &host, const Fonts &fonts, float width) {
   ImGui::PopFont();
   ImGui::PopFont();
   ImGui::Dummy(U(0.0f, 14.0f));
+}
+
+/* ---- Controls ------------------------------------------------------------------- */
+
+/* A key's or a button's cell: its name on a button, or a gold "press" while it listens. */
+bool binding_cell(const char *id, const std::string &name, bool listening, const char *ask, float w, double t,
+                  ImU32 moon) {
+  ImGui::PushID(id);
+  const float pulse = 0.55f + 0.45f * (float)std::sin(t * 6.0);
+  ImGui::PushStyleColor(ImGuiCol_Button, listening ? with_alpha(moon, 0.35f + 0.4f * pulse) : rgba(40, 62, 100));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, listening ? with_alpha(moon, 0.8f) : rgba(58, 86, 132));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, moon);
+  ImGui::PushStyleColor(ImGuiCol_Text, listening ? kCream : (name.empty() ? kDim : kCream));
+  const std::string label = listening ? std::string(ask) : (name.empty() ? std::string("none") : name);
+  bool pressed = ImGui::Button((label + "##cell").c_str(), ImVec2(w, U(30.0f)));
+  ImGui::PopStyleColor(4);
+  ImGui::PopID();
+  return pressed;
+}
+
+void controls_section(State &state, Host &host, const Fonts &fonts, float width) {
+  const ControlsView view = host.controls();
+  const ImU32 moon = kDecks[kControls].moon;
+  const double t = state.time;
+  bool cell_clicked = false;
+
+  /* The keyboard: its layouts, then the table of every control. */
+  ImGui::PushFont(fonts.heading);
+  ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+  ImGui::TextUnformatted("Keyboard layout");
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  ImGui::TextUnformatted("Dolphin's is the emulator's own (arrows move, X and Z confirm and cancel). WASD puts "
+                         "the left hand on W, A, S and D, Space confirms and Escape cancels. Start from either and "
+                         "change any key below; it all saves as you go.");
+  ImGui::PopTextWrapPos();
+  ImGui::PopStyleColor();
+  ImGui::Dummy(U(0.0f, 2.0f));
+  ImGui::PushID("layouts");
+  for (int layout = 0; layout < SKIES_LAYOUT_COUNT; ++layout) {
+    if (layout > 0) {
+      ImGui::SameLine(0.0f, U(6.0f));
+    }
+    const bool lit = view.layout == layout;
+    ImGui::PushID(layout);
+    ImGui::PushStyleColor(ImGuiCol_Button, lit ? with_alpha(moon, 0.85f) : rgba(40, 62, 100));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, lit ? moon : rgba(58, 86, 132));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, moon);
+    ImGui::PushStyleColor(ImGuiCol_Text, lit ? rgba(16, 28, 52) : kCream);
+    if (ImGui::Button(layout_label(layout), U(0.0f, 30.0f)) && !lit) {
+      host.use_layout(layout);
+      cell_clicked = true;
+    }
+    ImGui::PopStyleColor(4);
+    ImGui::PopID();
+  }
+  ImGui::PopID();
+  if (view.layout < 0 && !view.rows.empty()) {
+    ImGui::SameLine(0.0f, U(10.0f));
+    tag("your own", moon, fonts);
+  }
+  ImGui::PopFont();
+  ImGui::Dummy(U(0.0f, 8.0f));
+
+  /* The table: the GameCube control and what it does, its key, its controller button. */
+  const float pad_w = U(170.0f), key_w = U(150.0f), gap = U(10.0f), name_w = U(64.0f);
+  const float pad_x = width - pad_w;
+  const float key_x = pad_x - gap - key_w;
+  const float what_x = name_w + gap;
+  const bool show_what = key_x - gap - what_x >= U(90.0f);
+  const float x0 = ImGui::GetCursorPosX();
+  const char *group = "";
+  ImGui::PushFont(fonts.body);
+  for (int row = 0; row < (int)view.rows.size() && row < SKIES_CONTROL_COUNT; ++row) {
+    const ControlLabel &label = control_label(row);
+    const ControlRow &cells = view.rows[row];
+    ImGui::PushID(row);
+    if (std::string(label.group) != group) {
+      group = label.group;
+      ImGui::Dummy(U(0.0f, row == 0 ? 0.0f : 6.0f));
+      ImGui::PushFont(fonts.bold);
+      ImGui::PushStyleColor(ImGuiCol_Text, kGold);
+      ImGui::SetCursorPosX(x0);
+      ImGui::TextUnformatted(group);
+      ImGui::PopStyleColor();
+      ImGui::PopFont();
+      if (row == 0) {
+        ImGui::PushFont(fonts.small);
+        ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+        ImGui::SameLine(x0 + key_x);
+        ImGui::TextUnformatted("Keyboard");
+        ImGui::SameLine(x0 + pad_x);
+        ImGui::TextUnformatted("Controller");
+        ImGui::PopStyleColor();
+        ImGui::PopFont();
+      }
+    }
+    ImGui::SetCursorPosX(x0);
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+    ImGui::TextUnformatted(label.name);
+    ImGui::PopStyleColor();
+    if (show_what && label.what[0] != '\0') {
+      ImGui::SameLine(x0 + what_x);
+      ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+      ImGui::TextUnformatted(shorten(label.what, key_x - gap - what_x).c_str());
+      ImGui::PopStyleColor();
+    }
+    ImGui::SameLine(x0 + key_x);
+    const bool key_listening = view.listening == row && !view.listening_button;
+    if (binding_cell("key", cells.key, key_listening, "Press a key", key_w, t, moon)) {
+      cell_clicked = true;
+      if (key_listening) {
+        host.stop_listening();
+      } else {
+        host.listen(row, false);
+      }
+    }
+    ImGui::SameLine(x0 + pad_x);
+    if (cells.button_settable) {
+      const bool pad_listening = view.listening == row && view.listening_button;
+      if (binding_cell("pad", cells.button, pad_listening, "Press a button", pad_w, t, moon)) {
+        cell_clicked = true;
+        if (pad_listening) {
+          host.stop_listening();
+        } else {
+          host.listen(row, true);
+        }
+      }
+    } else {
+      ImGui::AlignTextToFramePadding();
+      ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+      ImGui::TextUnformatted(shorten(cells.button, pad_w).c_str());
+      ImGui::PopStyleColor();
+    }
+    ImGui::PopID();
+  }
+  ImGui::PopFont();
+  /* A click anywhere else stops a row listening. */
+  if (view.listening >= 0 && !cell_clicked && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    host.stop_listening();
+  }
+  ImGui::Dummy(U(0.0f, 12.0f));
+
+  /* The controller. */
+  ImGui::PushFont(fonts.heading);
+  ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+  ImGui::TextUnformatted("Controller");
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  if (view.controller.empty()) {
+    ImGui::TextUnformatted("No controller connected. Plug one in to change its buttons here; the game takes it "
+                           "as a GameCube pad, by position, until you do.");
+  } else {
+    ImGui::TextUnformatted(("Controller 1 is " + view.controller +
+                            ". Its buttons are matched to the GameCube pad's by position; the sticks and triggers "
+                            "stay where they are.")
+                               .c_str());
+  }
+  ImGui::PopTextWrapPos();
+  ImGui::PopStyleColor();
+  if (!view.controller.empty()) {
+    ImGui::Dummy(U(0.0f, 2.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
+    if (ImGui::Button("Put its buttons back", U(0.0f, 30.0f))) {
+      host.reset_controller();
+    }
+    ImGui::PopStyleColor(2);
+  }
+  ImGui::PopFont();
+  ImGui::Dummy(U(0.0f, 12.0f));
+
+  /* The port's own keys, which no GameCube button has. */
+  ImGui::PushFont(fonts.heading);
+  ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+  ImGui::TextUnformatted("The port's own keys");
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::PushFont(fonts.body);
+  static const std::pair<const char *, const char *> own[] = {
+      {"Tab", "Fast-forward while held (Gameplay: Fast-forward while held)"},
+      {"Backtick (`)", "Battle speed on or off, in a battle (Gameplay: Battle speed)"},
+      {"Backspace", "The dialogue log"},
+      {"P", "Photo mode"},
+      {"F12", "Save a screenshot"},
+      {"F11", "Full screen or a window"},
+  };
+  for (const auto &[key, what] : own) {
+    ImGui::SetCursorPosX(x0);
+    ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+    ImGui::TextUnformatted(key);
+    ImGui::PopStyleColor();
+    ImGui::SameLine(x0 + U(130.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+    ImGui::TextUnformatted(shorten(what, width - U(130.0f)).c_str());
+    ImGui::PopStyleColor();
+  }
+  ImGui::PushFont(fonts.small);
+  ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  ImGui::TextUnformatted("Tab, the backtick, Backspace and P step aside for a GameCube button you put on them "
+                         "above. On a controller, the left shoulder fast-forwards, the right stick's click switches "
+                         "battle speed and Back opens the log, unless you put a GameCube button there.");
+  ImGui::PopTextWrapPos();
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::PopFont();
 }
 
 /* ---- What's new ------------------------------------------------------------------ */
@@ -1016,8 +1277,11 @@ void course_plotted(State &state, Host &host, const Fonts &fonts, float width) {
 /* The list of decks down the panel's left side. */
 void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
-  /* Seven rows in the panel's height: shorter rows where it is short (a handheld's). */
-  const float h = std::clamp((ImGui::GetContentRegionAvail().y - U(4.0f)) / (float)kDeckCount, U(34.0f), U(46.0f));
+  /* Eight rows in the panel's height, with the spacing between them: shorter rows where it
+   * is short (a handheld's). */
+  const float spacing = ImGui::GetStyle().ItemSpacing.y;
+  const float h = std::clamp((ImGui::GetContentRegionAvail().y - U(4.0f) - spacing * (kDeckCount - 1)) / (float)kDeckCount,
+                             U(30.0f), U(46.0f));
   for (int deck = 0; deck < kDeckCount; ++deck) {
     ImGui::PushID(deck);
     ImVec2 p = ImGui::GetCursorScreenPos();
@@ -1217,9 +1481,64 @@ bool can_sail(const State &state, Host &host, std::string *why) {
   return true;
 }
 
+/* The touch controls as the game will place them: the screen's shape is the window's (the
+ * launcher's window is the game's on a handheld) and the size the player chose. */
+skies::touch::Screen touch_screen(const State &state) {
+  skies::touch::Screen screen;
+  const ImVec2 size = ImGui::GetIO().DisplaySize;
+  if (size.y > 0.0f) {
+    screen.width = 100.0f * size.x / size.y;
+  }
+  const std::string chosen = state.settings.get("touch_size");
+  screen.size = chosen == "small" ? 0.85f : (chosen == "large" ? 1.15f : 1.0f);
+  screen.fast_forward = true; /* the editor shows every control */
+  return screen;
+}
+
+skies::touch::Style touch_style(const State &state) {
+  skies::touch::Style style = skies::touch::kGameCube;
+  skies::touch::parse_style(state.settings.get("touch_style").c_str(), &style);
+  return style;
+}
+
+/* Under the touch controls' options on Android: the button that opens the editor. */
+void touch_section(State &state, const Fonts &fonts, float width) {
+  ImGui::PushFont(fonts.heading);
+  ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+  ImGui::TextUnformatted("Arrange the touch controls");
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  ImGui::TextUnformatted("Drag each button, the D-pad and the sticks where your thumbs want them, make any of them "
+                         "bigger or smaller, or hide one you never use. Each face-button style keeps its own "
+                         "arrangement.");
+  ImGui::PopTextWrapPos();
+  ImGui::PopStyleColor();
+  ImGui::PopFont();
+  ImGui::Dummy(U(0.0f, 4.0f));
+  if (small_button("Arrange...", fonts)) {
+    state.touch_layout = skies::touch::load(state.touch_layout_path, touch_style(state));
+    state.touch_editor = skies::touch::Editor();
+    state.touch_editing = true;
+  }
+  ImGui::Dummy(U(0.0f, 14.0f));
+}
+
 void draw(State &state, Host &host, const Fonts &fonts) {
   ImGuiIO &io = ImGui::GetIO();
   const ImVec2 size = io.DisplaySize;
+  if (state.touch_editing) {
+    if (skies::touch::edit(state.touch_editor, state.touch_layout, touch_screen(state), fonts.bold, fonts.body,
+                           g_ui)) {
+      state.touch_editing = false;
+      if (state.touch_editor.changed && !state.touch_layout_path.empty()) {
+        skies::touch::save(state.touch_layout_path, state.touch_layout);
+      }
+    }
+    return;
+  }
   const double t = state.time;
   float hurry = 0.0f;
   if (state.sail_time >= 0.0) {
@@ -1312,6 +1631,12 @@ void draw(State &state, Host &host, const Fonts &fonts) {
       ImGui::Dummy(U(0.0f, 8.0f));
     }
     option_row(option, state, host, fonts, width);
+  }
+  if (state.deck == kControls) {
+    if (android()) {
+      touch_section(state, fonts, width);
+    }
+    controls_section(state, host, fonts, width);
   }
   if (state.deck == kSetup) {
     course_plotted(state, host, fonts, width);
@@ -1410,7 +1735,7 @@ void draw(State &state, Host &host, const Fonts &fonts) {
       state.result = Result::Sail;
     }
   }
-  if (ImGui::IsKeyPressed(ImGuiKey_Escape) && state.sail_time < 0.0) {
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape) && state.sail_time < 0.0 && !host.capturing()) {
     state.result = Result::Quit;
   }
 }

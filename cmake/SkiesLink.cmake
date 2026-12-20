@@ -39,6 +39,7 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_edges_png.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_outline_png.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_mask_png.c
+  src/features/controls/controls.c
   src/features/launcher/dc_import.cpp
   src/features/launcher/launcher.cpp
   src/features/launcher/launcher_model.cpp
@@ -60,9 +61,15 @@ add_library(skies_runtime OBJECT
   src/features/graphics/bump_map.cpp
   src/features/graphics/frame_rate.c
   src/features/graphics/widescreen.c
+  src/features/graphics/widescreen_bars.cpp
   src/features/cheats/cheat_menu.cpp
+  src/features/cheats/cheat_editor.cpp
+  src/features/cheats/game_edit.c
   src/features/photo/photo_mode.cpp
+  src/features/controls/touch_controls.cpp
+  src/features/controls/touch_layout.cpp
   src/features/graphics/shader_notice.cpp
+  src/features/graphics/render_options.cpp
   src/features/cheats/cheats.c
   src/devtools/coverage.c
   src/features/cheats/easy_battles.c
@@ -128,6 +135,7 @@ add_library(skies_runtime OBJECT
   src/formats/texture_data.c
   src/formats/texture_images.cpp
   src/features/graphics/texture_pack.cpp
+  src/features/restorations/dreamcast_fog.c
   src/features/restorations/dreamcast_textures.cpp
   src/features/restorations/parrot_cigar.c
   src/devtools/trace.c

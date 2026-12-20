@@ -1,6 +1,7 @@
 # Photo mode
 
-L + R + Y on controller 1, or P on the keyboard, freezes the game and hands the player a
+L + R + Y on controller 1, or P on the keyboard (unless the player put a GameCube control
+on P: [controls.md](controls.md)), freezes the game and hands the player a
 free camera: fly it anywhere (out of the room, through the walls, above the world map),
 turn, roll and zoom it, hide the HUD, the text and the player, and save the picture. F12 saves the picture
 on screen at any time, in photo mode or not. On by default (it changes nothing until it is

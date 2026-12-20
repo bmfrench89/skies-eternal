@@ -81,23 +81,96 @@ std::vector<Option> make_options() {
                nullptr, {{"window", "Window", "--windowed"}, {"fullscreen", "Full screen (borderless)", "--fullscreen"}},
                g_handheld ? "fullscreen" : "window", {"--fullscreen", "--windowed"}, false, nullptr});
 #endif
+  /* Resolution (src/features/graphics/render_options.cpp): aurora's frame buffer scaled from
+   * the GameCube's 640x480 at the window's shape, then fitted to the window. */
+  o.push_back({"resolution", kGraphics, Kind::Choice, "Resolution",
+               "How many lines the picture is drawn with before it is fitted to the window. 2x to 4x the "
+               "GameCube's 480 draw it bigger and shrink it to fit, which smooths every edge if the graphics "
+               "card can keep up; 1x is the console's own 480 lines, crisp and easy on a handheld.",
+               nullptr,
+               {{"window", "Match the window", ""}, {"1", "1x (480 lines)", "--resolution 1"},
+                {"2", "2x", "--resolution 2"}, {"3", "3x", "--resolution 3"}, {"4", "4x", "--resolution 4"}},
+               "window", {"--resolution"}, false, nullptr});
+#if !defined(__APPLE__)
+  /* The renderer (aurora's backend), chosen as aurora opens the window: main reads it from
+   * here before the launcher opens, and a change restarts the game (src/app/main.c). A Mac
+   * has only Metal. */
+  o.push_back({"renderer", kGraphics, Kind::Choice, "Renderer",
+#ifdef __ANDROID__
+               "Which graphics API draws the game. Automatic picks the best one the device has. Try the other "
+               "if the screen stays black or the game closes as it starts; it takes effect the next time the "
+               "game starts, and one that fails to start puts this back to Automatic.",
+#else
+               "Which graphics API draws the game. Automatic picks the best one the system has. Try another "
+               "if the screen stays black or the game closes as it starts: the game restarts with it, and one "
+               "that fails to start puts this back to Automatic.",
+#endif
+               nullptr,
+               {{"auto", "Automatic", ""},
+#ifdef _WIN32
+                {"d3d12", "Direct3D 12", "--renderer d3d12"},
+                {"d3d11", "Direct3D 11", "--renderer d3d11"},
+                {"vulkan", "Vulkan", "--renderer vulkan"}},
+#elif defined(__ANDROID__)
+                {"vulkan", "Vulkan", "--renderer vulkan"},
+                {"opengles", "OpenGL ES", "--renderer opengles"}},
+#else
+                {"vulkan", "Vulkan", "--renderer vulkan"},
+                {"opengl", "OpenGL", "--renderer opengl"}},
+#endif
+               "auto", {"--renderer"}, false, nullptr});
+#endif
+  /* V-Sync (src/app/main.c's vsync_wanted): on by default on the Mac, where presenting
+   * without it tore in full screen; elsewhere the VI layer paces
+   * the frames and aurora presents in mailbox mode, which never tears. */
+#ifdef __APPLE__
+  o.push_back({"vsync", kGraphics, Kind::Toggle, "V-Sync",
+               "Each picture waits for the display's next refresh, so a fast camera pan never tears. Off "
+               "shows each picture the moment it is drawn: a hair less delay, and a tear line in fast pans.",
+               nullptr, {}, "on", {"--vsync", "--no-vsync"}, false, nullptr, "--no-vsync"});
+#else
+  o.push_back({"vsync", kGraphics, Kind::Toggle, "V-Sync",
+               "Each picture waits for the display's next refresh. Off still never tears where the graphics "
+               "driver can swap pictures in between refreshes (most can), with a hair less delay; turn it on if "
+               "a fast camera pan shows a tear line.",
+               "--vsync", {}, "off", {"--vsync", "--no-vsync"}, false, nullptr});
+#endif
   o.push_back({"hud_aspect", kGraphics, Kind::Choice, "Gauges and panels reach",
                "How far out the gauges and menu panels go on a wide screen. On an ultrawide, 21:9 keeps "
                "them within sight of the middle; the sky still fills it all.",
                nullptr,
                {{"21:9", "21:9", ""}, {"16:9", "16:9", "--hud-aspect 16:9"}, {"full", "The whole screen", "--hud-aspect full"}},
                "21:9", {"--hud-aspect"}, false, "widescreen"});
+  o.push_back({"cutscene_bars", kGraphics, Kind::Choice, "Cutscenes at 4:3",
+               "Some scenes were only built as far as the old square screen showed, so a wide one sees "
+               "where the set stops. Those shots can play at 4:3 with black bars at the sides.",
+               nullptr,
+               {{"listed", "Where the set runs out", ""}, {"all", "Every cutscene", "--cutscene-bars all"},
+                {"none", "Never (show the edges)", "--cutscene-bars none"}},
+               "listed", {"--cutscene-bars"}, false, "widescreen"});
+  /* The letterbox (src/features/graphics/widescreen.c, docs/widescreen.md): the two black
+   * bars some cutscenes draw over the top and bottom of the picture. */
+  o.push_back({"letterbox", kGraphics, Kind::Choice, "Cutscene letterbox",
+               "The black bars above and below some cutscenes, like the intro that plays when the title "
+               "screen sits idle. Hidden lets the picture and its effects fill the wide screen.",
+               nullptr, {{"shown", "Shown", ""}, {"hidden", "Hidden", "--no-letterbox"}},
+               "shown", {"--no-letterbox"}, false, "widescreen"});
   o.push_back({"fps", kGraphics, Kind::Choice, "Smooth motion",
                "Draws in-between pictures so the camera and models glide. Looks only: the game still "
-               "thinks 30 times a second.",
+               "thinks 30 times a second. Match the display draws as many as the screen refreshes for "
+               "(165 Hz, 240 Hz and the rest), in whole steps of 30.",
                nullptr,
                {{"30", "30 (as built)", ""}, {"60", "60", "--fps 60"}, {"90", "90", "--fps 90"},
-                {"120", "120", "--fps 120"}, {"144", "144", "--fps 144"}},
+                {"120", "120", "--fps 120"}, {"144", "144", "--fps 144"},
+                {"display", "Match the display", "--fps display"}},
                "30", {"--fps", "--fps-lead"}, true, nullptr});
   o.push_back({"fps_lead", kGraphics, Kind::Toggle, "Run ahead of the tick",
                "Shows each moment as soon as it is drawn and carries the motion on, which cuts a frame "
                "of delay. Something that stops sharply can overshoot a hair.",
                nullptr, {}, "off", {"--fps", "--fps-lead"}, true, "fps"});
+  o.push_back({"show_fps", kGraphics, Kind::Toggle, "Show FPS",
+               "A small counter in the top corner: the pictures shown each second.",
+               "--show-fps", {}, "off", {"--show-fps"}, false, nullptr});
   o.push_back({"merge_draws", kGraphics, Kind::Toggle, "Fewer draws",
                "Sends the scenery to the GPU in big batches instead of thousands of small pieces: a "
                "busy village runs about twice as fast on a handheld. Texture detail can differ by a "
@@ -105,6 +178,28 @@ std::vector<Option> make_options() {
                "--merge-draws", {}, g_android ? "on" : "off", {"--merge-draws", "--no-merge-draws"}, false, nullptr,
                /* On Android the game merges by default (src/app/main.c), so off says so. */
                g_android ? "--no-merge-draws" : nullptr});
+  /* Anti-aliasing and texture filtering (src/features/graphics/render_options.cpp, the
+   * itsendymion/aurora fork's aurora_set_msaa and aurora_set_texture_filtering). */
+  o.push_back({"msaa", kGraphics, Kind::Choice, "Anti-aliasing (MSAA)",
+               "Smooths the jagged steps along rigging, masts, rails and hull edges. Can't be used with cel "
+               "shading's ink, Valkyria, sun shafts or real clouds, which read the shape of the scene from a "
+               "picture MSAA doesn't keep.",
+               nullptr, {{"off", "Off", ""}, {"4", "4x", "--msaa 4"}},
+               "off", {"--msaa"}, false, nullptr, nullptr, {"cel_shade=on", "cel_shade=lines", "valkyria", "god_rays", "real_clouds"}});
+  o.push_back({"texture_filter", kGraphics, Kind::Choice, "Texture filtering",
+               "How the 3D world's textures blend between their pixels. Sharp keeps every pixel crisp, a "
+               "retro look; Smooth blends the few the game leaves blocky. Menus and text stay as they are.",
+               nullptr,
+               {{"game", "As the game sets it", ""}, {"sharp", "Sharp", "--texture-filter sharp"},
+                {"smooth", "Smooth", "--texture-filter smooth"}},
+               "game", {"--texture-filter"}, false, nullptr, nullptr, {"!psx"}});
+  o.push_back({"anisotropy", kGraphics, Kind::Choice, "Anisotropic filtering",
+               "Keeps decks and floors clean where they run away from the camera at a slant, instead of "
+               "breaking into grain. Shows most at Resolution 1x or 2x, and costs next to nothing.",
+               nullptr,
+               {{"off", "Off (as built)", ""}, {"2", "2x", "--anisotropy 2"}, {"4", "4x", "--anisotropy 4"},
+                {"8", "8x", "--anisotropy 8"}, {"16", "16x", "--anisotropy 16"}},
+               "off", {"--anisotropy"}, false, nullptr, nullptr, {"texture_filter=sharp", "!psx"}});
   o.push_back({"bloom", kGraphics, Kind::Choice, "Bloom",
                "A glow round the bright, colourful things: Moon Stones, spells, lamps and fire. "
                "Menus and text never glow.",
@@ -124,7 +219,11 @@ std::vector<Option> make_options() {
                "stay sharp.",
                nullptr,
                {{"off", "Off", ""}, {"on", "Wobbly", "--psx"}, {"steady", "Steady", "--psx=steady"}},
-               "off", {"--psx"}, true, nullptr});
+               "off", {"--psx"}, true, nullptr, nullptr,
+               /* The inks are drawn at the full picture's size from normals the 240-line look
+                * doesn't keep: they break into dashes and specks (Mac, 2026-12-20,
+                * docs/graphics-options.md). */
+               {"cel_shade=on", "cel_shade=lines", "valkyria"}});
   o.push_back({"valkyria", kGraphics, Kind::Toggle, "Valkyria",
                "The world as a coloured sketch on paper: soft painted colour, pencil lines, hatching in "
                "the shadows and a paper border, after Valkyria Chronicles (where Vyse and Aika once "
@@ -145,17 +244,42 @@ std::vector<Option> make_options() {
                "What the GameCube release painted over, as it first was: Vigoro's shirt, Belleza's dancer's "
                "costume, the drinks and the faces of those who had a few. And the effects it shrank, full size.",
                "--dreamcast-textures", {}, "", {"--dreamcast-textures"}, false, nullptr});
+  /* The faces and the clouds have switches of their own, which take them out of whichever of
+   * these is picked (main.c). */
   o.push_back({"dreamcast_textures_kinds", kGraphics, Kind::Choice, "Which Dreamcast textures",
                "The originals are the pictures that were changed, and show over a texture pack's. The full-size "
                "ones are sharper copies, mostly of battle effects; a texture pack's own come first.",
                nullptr,
-               {{"both", "Both", ""}, {"originals", "Originals", "--dreamcast-textures-use originals"},
-                {"full-size", "Full size", "--dreamcast-textures-use full-size"}},
+               {{"both", "Both", ""},
+                {"originals", "Originals", "--dreamcast-textures-use originals,faces,clouds"},
+                {"full-size", "Full size", "--dreamcast-textures-use full-size,faces,clouds"}},
                "both", {"--dreamcast-textures-use"}, false, "dreamcast_textures"});
+  o.push_back({"dreamcast_faces", kGraphics, Kind::Choice, "Dreamcast faces",
+               "The Dreamcast's own faces, where the GameCube squeezed them and smudged the eyes: the 64-pixel "
+               "faces in the field and the crew's in battle, with every blink and grin. Faces Legends drew "
+               "again bigger stay. An import older than this switch lacks them: import again.",
+               nullptr, {{"on", "On", ""}, {"off", "Off", "--no-dreamcast-faces"}}, "on",
+               {"--no-dreamcast-faces", "--dreamcast-textures-use"}, false, "dreamcast_textures"});
+  o.push_back({"dreamcast_clouds", kGraphics, Kind::Choice, "Dreamcast intro clouds",
+               "The night sky's clouds round Fina's ship in the opening, and other skies like Valua's, soft as "
+               "on the Dreamcast: the GameCube's have half the shades of see-through and look blotchy. An import older than this switch "
+               "lacks them: import again.",
+               nullptr, {{"on", "On", ""}, {"off", "Off", "--no-dreamcast-clouds"}}, "on",
+               {"--no-dreamcast-clouds", "--dreamcast-textures-use"}, false, "dreamcast_textures"});
+  o.push_back({"dreamcast_fog", kGraphics, Kind::Toggle, "Dreamcast fog",
+               "The fog Legends turned off comes back as on the Dreamcast: the opening's night flight sinks "
+               "into the night's navy, burning Nasr into the dark, Alfonso's escape into black. Nothing to import.",
+               "--dreamcast-fog", {}, "off", {"--dreamcast-fog"}, false, nullptr});
   o.push_back({"cigar", kGraphics, Kind::Toggle, "Gilder's cigar",
                "Gilder lights up when you first meet him, as he did on the Dreamcast: the cigar, its smoke "
                "and all. His parrot has one too. Nothing to import.",
                "--cigar", {}, "off", {"--cigar"}, false, nullptr});
+  /* The US English text's fixes (docs/restorations.md), on by default. */
+  o.push_back({"text_fixes", kGraphics, Kind::Choice, "Text fixes",
+               "Puts right a typo in the English text: Gilder's name, spelled \"Giler\" on one line aboard "
+               "the Delphinus. Your disc is not changed.",
+               nullptr, {{"on", "On", ""}, {"off", "Off", "--no-text-fixes"}}, "on", {"--no-text-fixes"}, false,
+               nullptr});
   o.push_back({"title_logo", kGraphics, Kind::Choice, "Title logo",
                "Which logo greets you at the title screen.",
                nullptr, {{"eternal", "Eternal", ""}, {"legends", "Legends", "--legacy-title-logo"}},
@@ -358,6 +482,33 @@ std::vector<Option> make_options() {
   o.push_back({"map_objects", kMods, Kind::Folder, "Map objects",
                "Each map's people, chests and doors as edited in this folder (--extract-maps writes them).",
                "--map-objects", {}, "", {"--map-objects"}, false, nullptr});
+
+  /* Controls: the touch controls (src/features/controls/touch_controls.cpp, docs/controls.md),
+   * on Android, where a phone or a tablet may have no controller. Listed above the keys. */
+  if (g_android) {
+    o.push_back({"touch_controls", kControls, Kind::Choice, "Touch controls",
+                 "A GameCube pad on the screen: the stick and the D-pad under your left thumb, A, B, X, Y and "
+                 "the C-stick under your right. Without a controller it shows from the start; pick one up and it gets out "
+                 "of the way, and a touch brings it back.",
+                 nullptr,
+                 {{"auto", "When there's no controller", ""}, {"on", "Always", "--touch-controls on"},
+                  {"off", "Never", "--touch-controls off"}},
+                 "auto", {"--touch-controls"}, false, nullptr});
+    o.push_back({"touch_style", kControls, Kind::Choice, "Face buttons",
+                 "The GameCube's own arrangement (a big A with B, X and Y round it), or a plain diamond like a "
+                 "Switch's or an Xbox's, with A at the bottom, B left, X right and Y on top.",
+                 nullptr, {{"gamecube", "GameCube", ""}, {"diamond", "Diamond, like a Switch", "--touch-style diamond"}},
+                 "gamecube", {"--touch-style"}, false, nullptr});
+    o.push_back({"touch_size", kControls, Kind::Choice, "Touch controls' size",
+                 "Bigger buttons for big thumbs, smaller ones to see more of the sky.", nullptr,
+                 {{"small", "Small", "--touch-size small"}, {"medium", "Medium", ""},
+                  {"large", "Large", "--touch-size large"}},
+                 "medium", {"--touch-size"}, false, nullptr});
+    o.push_back({"touch_opacity", kControls, Kind::Choice, "Touch controls' strength",
+                 "How much the pad shows over the game.", nullptr,
+                 {{"35", "Faint", "--touch-opacity 35"}, {"60", "Medium", ""}, {"85", "Bold", "--touch-opacity 85"}},
+                 "60", {"--touch-opacity"}, false, nullptr});
+  }
   return o;
 }
 
@@ -406,7 +557,168 @@ bool counts(const Settings &settings, const Option &option) {
   }
 }
 
+/* Whether the command line holds a choice's flags: "--msaa 4" (the flag and its value) or
+ * "--cel-shade=lines" (in one), or a bare "--bloom" given alone. */
+bool base_holds(const BaseArgs &base, const char *args) {
+  std::vector<std::string> tokens = split(args);
+  if (tokens.empty()) {
+    return false;
+  }
+  std::string flag = tokens[0];
+  std::string value = tokens.size() > 1 ? tokens[1] : "";
+  if (size_t equals = flag.find('='); equals != std::string::npos) {
+    value = flag.substr(equals + 1);
+    flag = flag.substr(0, equals);
+  }
+  if (!base.has(flag.c_str())) {
+    return false;
+  }
+  return value.empty() ? base.value(flag.c_str()).empty() || base.value(flag.c_str()).rfind("--", 0) == 0
+                       : base.value(flag.c_str()) == value;
+}
+
+/* The option's value as the command line decides it, for one that is locked: the choice whose
+ * flags it holds (else the initial), or a toggle's on or off. */
+std::string locked_value(const Option &option, const BaseArgs &base) {
+  switch (option.kind) {
+  case Kind::Toggle:
+    return option.flag != nullptr && base.has(option.flag) ? "on" : "off";
+  case Kind::Choice:
+    for (const Choice &choice : option.choices) {
+      if (choice.args[0] != 0 && base_holds(base, choice.args)) {
+        return choice.value;
+      }
+    }
+    return option.initial;
+  default:
+    return option.flag != nullptr ? base.value(option.flag) : "";
+  }
+}
+
+/* Whether an option is on for a clash, as saved or as the command line decides it (not as
+ * other clashes leave it, so the rules below never go round in a circle): on at all
+ * (`value` empty), or set to `value`. */
+bool clash_on(const Option &option, const std::string &value, const Settings &settings, const BaseArgs &base) {
+  if (locked(option, base)) {
+    std::string now = locked_value(option, base);
+    if (!value.empty()) {
+      return now == value;
+    }
+    return now != option.initial && now != "off" && !now.empty();
+  }
+  if (!needs_met(option, settings, base)) {
+    return false;
+  }
+  if (!value.empty()) {
+    return settings.get(option) == value;
+  }
+  return counts(settings, option);
+}
+
+/* "id" or "id=value", split. */
+std::pair<std::string, std::string> clash_parts(const char *entry) {
+  std::string text = entry;
+  size_t equals = text.find('=');
+  if (equals == std::string::npos) {
+    return {text, ""};
+  }
+  return {text.substr(0, equals), text.substr(equals + 1)};
+}
+
+/* One clash between `option` and another: the other option, the value of each that clashes
+ * (empty: on at all). */
+struct Clash {
+  const Option *other;
+  std::string other_value;
+  std::string my_value;
+  bool yields = false; /* "!id": `option` does nothing while the other is on, so always gives way */
+};
+
+std::vector<Clash> clashes_of(const Option &option) {
+  std::vector<Clash> out;
+  for (const char *entry : option.clashes) {
+    bool yields = entry[0] == '!';
+    auto [id, value] = clash_parts(entry + (yields ? 1 : 0));
+    if (const Option *other = find(id)) {
+      out.push_back({other, value, "", yields});
+    }
+  }
+  for (const Option &other : options()) {
+    for (const char *entry : other.clashes) {
+      if (entry[0] == '!') {
+        continue; /* one way: `other` gives way, never `option` */
+      }
+      auto [id, value] = clash_parts(entry);
+      if (id == option.id) {
+        out.push_back({&other, "", value});
+      }
+    }
+  }
+  return out;
+}
+
+/* Whether a clash with an option the command line turns on keeps `option` off (so it is off
+ * for its own clashes too). */
+bool yields_to_command_line(const Option &option, const Settings &settings, const BaseArgs &base) {
+  if (locked(option, base)) {
+    return false;
+  }
+  for (const Clash &clash : clashes_of(option)) {
+    if (locked(*clash.other, base) && clash_on(*clash.other, clash.other_value, settings, base) &&
+        clash_on(option, clash.my_value, settings, base)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/* Whether the clash keeps `option` (at `mine`, its clashing value) from being used: the other
+ * is on, and either this one isn't or the other is listed first (when both are on the first
+ * wins, so the player can always turn it off and free the other). One the command line
+ * decides is never kept from it, and beats one it doesn't. */
+bool clash_blocks(const Option &option, const Clash &clash, const std::string &mine, const Settings &settings,
+                  const BaseArgs &base) {
+  if (locked(option, base) || !clash_on(*clash.other, clash.other_value, settings, base)) {
+    return false; /* the command line decides this one */
+  }
+  if (locked(*clash.other, base)) {
+    return true; /* the command line's beats the settings' */
+  }
+  if (yields_to_command_line(*clash.other, settings, base)) {
+    return false; /* the other is kept off by the command line */
+  }
+  if (clash.yields) {
+    return true; /* this one does nothing while the other is on */
+  }
+  return !clash_on(option, mine, settings, base) || clash.other < &option;
+}
+
 } // namespace
+
+std::string saved_setting(const std::string &folder, const std::string &id) {
+  Settings settings;
+  settings.load(folder + "launcher.ini");
+  return settings.get(id);
+}
+
+const Option *blocker(const Option &option, const Settings &settings, const BaseArgs &base) {
+  for (const Clash &clash : clashes_of(option)) {
+    if (clash.my_value.empty() && clash_blocks(option, clash, "", settings, base)) {
+      return clash.other;
+    }
+  }
+  return nullptr;
+}
+
+const Option *choice_blocker(const Option &option, const Choice &choice, const Settings &settings,
+                             const BaseArgs &base) {
+  for (const Clash &clash : clashes_of(option)) {
+    if (clash.my_value == choice.value && clash_blocks(option, clash, clash.my_value, settings, base)) {
+      return clash.other;
+    }
+  }
+  return nullptr;
+}
 
 void set_handheld(bool on) { g_handheld = on; }
 
@@ -557,7 +869,8 @@ std::string effective(const Option &option, const Settings &settings, const Base
   std::string value = settings.get(option);
   if (option.kind == Kind::Choice) {
     for (const Choice &choice : option.choices) {
-      if (value == choice.value && !choice_met(choice, settings, base)) {
+      if (value == choice.value &&
+          (!choice_met(choice, settings, base) || choice_blocker(option, choice, settings, base) != nullptr)) {
         return option.initial;
       }
     }
@@ -568,7 +881,7 @@ std::string effective(const Option &option, const Settings &settings, const Base
 std::vector<std::string> settings_args(const Settings &settings, const BaseArgs &base) {
   std::vector<std::string> out;
   for (const Option &option : options()) {
-    if (locked(option, base) || !needs_met(option, settings, base)) {
+    if (locked(option, base) || !needs_met(option, settings, base) || blocker(option, settings, base) != nullptr) {
       continue;
     }
     std::string value = effective(option, settings, base);
@@ -686,6 +999,48 @@ bool write_mods(const std::string &scripts_folder, const std::vector<Mod> &mods)
     }
   }
   return static_cast<bool>(file);
+}
+
+const ControlLabel &control_label(int control) {
+  /* What each does is from the decomp where it is given: X opens the field menu
+   * (field_menu_opener_task), Start shows or hides the minimap on foot
+   * (minimap_toggle_on_start), L and R and the C-stick turn the camera (docs/camera-control.md),
+   * L + R + Z saves anywhere (docs/saves.md). */
+  static const ControlLabel labels[SKIES_CONTROL_COUNT] = {
+      {"A", "Buttons", "Confirm, talk"},
+      {"B", "Buttons", "Cancel"},
+      {"X", "Buttons", "Open the menu"},
+      {"Y", "Buttons", ""},
+      {"Z", "Buttons", "With L and R: save anywhere"},
+      {"Start", "Buttons", "Minimap on foot"},
+      {"L", "Buttons", "Turn the camera"},
+      {"R", "Buttons", "Turn the camera"},
+      {"Up", "Stick", "Move"},
+      {"Down", "Stick", "Move"},
+      {"Left", "Stick", "Move"},
+      {"Right", "Stick", "Move"},
+      {"Up", "D-pad", ""},
+      {"Down", "D-pad", ""},
+      {"Left", "D-pad", ""},
+      {"Right", "D-pad", ""},
+      {"Up", "C-stick", ""},
+      {"Down", "C-stick", ""},
+      {"Left", "C-stick", "Turn the camera"},
+      {"Right", "C-stick", "Turn the camera"},
+  };
+  static const ControlLabel none = {"", "", ""};
+  return control >= 0 && control < SKIES_CONTROL_COUNT ? labels[control] : none;
+}
+
+const char *layout_label(int layout) {
+  switch (layout) {
+  case SKIES_LAYOUT_DOLPHIN:
+    return "Dolphin's";
+  case SKIES_LAYOUT_WASD:
+    return "WASD";
+  default:
+    return "";
+  }
 }
 
 const std::vector<const char *> &lookout_lines() {

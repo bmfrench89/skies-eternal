@@ -323,6 +323,29 @@ struct PADStatus;
 int skies_cheat_menu_pad(const struct PADStatus *pad);
 void skies_cheat_menu_frame(void);
 void skies_cheat_menu_draw(void);
+/* The game state the cheats menu's Items and Party pages change (game_edit.c, docs/cheats.md
+ * "Items and party"). skies_edit_blocked names what stops a change now (a battle, a ship
+ * battle, the game's menu, a shop, no game yet), or is NULL. Every change goes through the
+ * game's own functions; the counts and levels returned are the game's after it. */
+#define SKIES_EDIT_KINDS 8
+const char *skies_edit_blocked(void);
+const char *skies_edit_kind_name(int kind);
+int skies_edit_kind_first(int kind);
+int skies_edit_kind_count(int kind);
+const char *skies_edit_item_name(int kind, int id);
+int skies_edit_item_held(int id);
+int skies_edit_item_in_use(int kind, int id);
+int skies_edit_item_set(int kind, int id, int count);
+int skies_edit_gold(void);
+void skies_edit_gold_set(int gold);
+int skies_edit_party_size(void);
+int skies_edit_member_in_party(int member);
+const char *skies_edit_member_name(int member);
+int skies_edit_member_level(int member);
+int skies_edit_member_join(int member);
+int skies_edit_member_leave(int member);
+int skies_edit_member_level_up(int member);
+void skies_edit_party_heal(void);
 /* Rates (rates.c, docs/cheats.md "Rates"): random battles on foot and on the world map, and
  * the experience, gold and magic experience a won battle gives, each kept in quarters (4 is
  * the console's) and set by --encounter-rate, --exp-rate, --gold-rate and --magic-exp-rate;
@@ -382,6 +405,10 @@ void skies_dialogue_log_prepare(void);
  * _restore, and a New Game (title_front_state14_clear_for_new_game) _clear. */
 int skies_dialogue_log_pad(const struct PADStatus *pad);
 void skies_dialogue_log_draw(void);
+/* The game's text (a name: an item's, a character's) as UTF-8 for an overlay, converted as the
+ * log converts it, whatever the language and its encoding (the cheats menu's Items and Party
+ * pages). */
+void skies_game_text_utf8(const char *text, char *out, size_t size);
 
 /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md, decision 0053): L + R + Y
  * or P freezes the game on a tick drawn whole, and a free camera flies round it; F12 saves the
@@ -603,6 +630,20 @@ int skies_quick_moonfish(void);
 void skies_cigar_enable(void);
 int skies_cigar(void);
 
+/* --dreamcast-fog (src/features/restorations/dreamcast_fog.c, docs/restorations.md): the scene
+ * fog Legends turns off, drawn as the Dreamcast draws it where GX can match it. Off by default;
+ * enable before the game starts. skies_dreamcast_fog_ramp gives fade_layer_apply_fog the planes
+ * of a GX_FOG_PERSP_LIN for a layer it would leave without fog, or 0. */
+void skies_dreamcast_fog_enable(void);
+int skies_dreamcast_fog_ramp(float start, float end, float height, float width, float near_z, float far_z,
+                             float *fog_start, float *fog_end);
+
+/* The US English text's fixes (src/features/scripting/field_hook.c, docs/restorations.md):
+ * Gilder's name on his "Before we set sail" line. On by default; --no-text-fixes turns
+ * them off before the game starts. */
+void skies_text_fixes_disable(void);
+int skies_text_fixes(void);
+
 /* --quick-doors: the player started script entry `number` (script_entry_select_number). */
 void skies_quick_door_entry(unsigned int number);
 /* --quick-doors: a script command that swings a door, fades or warps has started (the
@@ -641,6 +682,24 @@ void skies_pace_speed(unsigned int speed);
 /* The audio output's playback speed, matching skies_pace_speed (audio_output.c). */
 void skies_audio_output_speed(unsigned int speed);
 
+/* Touch controls (src/features/controls/touch_controls.cpp, docs/controls.md "Touch controls"):
+ * a GameCube pad drawn over the game for a touch screen. --touch-controls auto|on|off (auto on
+ * Android, off elsewhere), --touch-size small|medium|large, --touch-opacity <percent>,
+ * --touch-style gamecube|diamond; the _set
+ * functions return 0 for a value they don't take. main.c calls _prepare while no frame holds
+ * ImGui's font atlas; vi.c calls _event with each window event and _draw before a frame is
+ * presented; PADRead calls _pad (1 while the pad is shown: controller 1 is then connected), and
+ * fast-forward reads _fast_forward_held. */
+int skies_touch_controls_set(const char *value);
+int skies_touch_size_set(const char *value);
+int skies_touch_opacity_set(int percent);
+int skies_touch_style_set(const char *value);
+void skies_touch_prepare(void);
+void skies_touch_event(const union SDL_Event *event);
+int skies_touch_pad(struct PADStatus *pad);
+int skies_touch_fast_forward_held(void);
+void skies_touch_draw(void);
+
 /* Fast-forward (src/features/fastforward/fast_forward.cpp, docs/fast-forward.md): the
  * game's ticks faster than the console's, the sound at real time. --fast-forward <n> while
  * L1/LB or Tab is held, --battle-speed <n> in battles; both off by default (_set returns 0
@@ -648,6 +707,8 @@ void skies_audio_output_speed(unsigned int speed);
  * before each frame ends. */
 int skies_fast_forward_set(unsigned int speed);
 int skies_battle_speed_set(unsigned int speed);
+/* The speed --fast-forward holds to (2 to 4), or 0 when it is off. */
+unsigned int skies_fast_forward_hold_speed(void);
 void skies_fast_forward_frame(void);
 void skies_fast_forward_draw(void);
 /* The spell skip (src/features/fastforward/spell_skip.cpp, docs/fast-forward.md):
@@ -730,6 +791,23 @@ void skies_cel_shade_before_copy(void);
 int skies_cel_shade_perspective(void);
 void skies_cel_shade_draw(void); /* a draw starts (GXBegin's and GXCallDisplayList's adapters) */
 int skies_cel_shade_outlines(void); /* --cel-shade's outlines (or --valkyria's pencil) are on */
+
+/* The renderer's options (src/features/graphics/render_options.cpp, docs/graphics-options.md):
+ * --texture-filter, --anisotropy, --msaa, --resolution, --renderer and --show-fps, each off
+ * by default. Configure before aurora starts (each returns 0, having logged why, for a bad
+ * value); skies_render_options_apply once aurora is up and the launcher has closed. */
+int skies_texture_filtering_configure(const char *filter, const char *anisotropy);
+int skies_msaa_configure(const char *samples);
+int skies_resolution_configure(const char *scale);
+void skies_show_fps_enable(void);
+void skies_render_options_apply(void);
+void skies_fps_counter_draw(void); /* before aurora_end_frame, beside the shader notice */
+/* The renderer (an AuroraBackend) for --renderer's name, written to a guard file that
+ * skies_renderer_started removes once frames are shown; a guard left by the last start
+ * gives BACKEND_AUTO and sets *fell_back. */
+int skies_renderer_choose(const char *name, int *fell_back);
+void skies_renderer_started(void);
+const char *skies_renderer_name(int backend);
 
 /* Painterly mode (--valkyria, src/features/graphics/painterly.cpp, docs/valkyria.md): the 3D
  * scene repainted as a coloured sketch on paper, after Valkyria Chronicles' look, at the
@@ -833,6 +911,16 @@ void skies_widescreen_clip(int mode);
 int skies_widescreen_hud_aspect(const char *text);
 void skies_widescreen_scissor_set(void);
 void skies_widescreen_backdrop(int mode);
+/* Cutscene bars (--cutscene-bars, docs/widescreen.md): shots whose set ends at the old
+ * 4:3 edge are shown at 4:3 with black side bars (widescreen_bars.cpp paints them). */
+int skies_widescreen_cutscene_bars(const char *text);
+/* --no-letterbox: the black bars some cutscenes draw over the picture's top and bottom are
+ * left out (skies_widescreen_letterbox_bar, from fullscreen_quad_effect_task). */
+void skies_widescreen_hide_letterbox(void);
+void skies_widescreen_script(const char *path);
+void skies_widescreen_camera_shot(float x, float y, float z);
+int skies_widescreen_bars_wanted(void);
+void skies_widescreen_bars(void);
 /* HUD edge pinning (src/features/graphics/widescreen.c, skies_widescreen_pin). */
 #include "../game/include/widescreen_pin.h" /* the pin sides, skies_widescreen_pin(_span) */
 void skies_widescreen_text_queued(const void *record);
@@ -966,8 +1054,9 @@ void skies_frame_rate_before_picture(int step, int steps, float motion);
 int skies_texture_pack_load(const char *dir);
 /* --dreamcast-textures <dir> (docs/restorations.md): the folder the import made, loaded over
  * and under the texture pack: its originals/ win over a pack's copies of the pictures Legends
- * changed, its full-size/ give way to them. `use` is NULL for both, or the name of one.
- * Returns 0 when the folder isn't one, or `use` is neither. */
+ * changed, its full-size/, faces/ and clouds/ give way to them. `use` is NULL for all four,
+ * or a comma list of those to load. Returns 0 when the folder has none of them, or `use`
+ * names another. */
 int skies_dreamcast_textures_load(const char *dir, const char *use);
 /* --import-dreamcast-music <dir> (src/features/launcher/dc_import.cpp): makes that folder
  * from the Dreamcast discs the command line names, as the launcher's import does. Returns 1

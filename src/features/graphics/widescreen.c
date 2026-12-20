@@ -1,6 +1,7 @@
 /*
  * Widescreen (--widescreen, docs/widescreen.md). Off by default; with it off nothing
- * here runs and every frame is the retail one.
+ * here runs but the frame's sizing (skies_widescreen_frame: 4:3, with black bars in a
+ * wider or taller window) and every frame is the retail one.
  *
  * The game draws for a 640x480 screen shown at 4:3. With the option on, the window
  * opens at 16:9 and aurora sizes its frame buffer to the window (AURORA_VIEWPORT_STRETCH),
@@ -251,23 +252,33 @@ static void widen_view(float k) {
  * skies_widescreen_frame (port; called by VIWaitForRetrace, src/host/vi.c).
  * In: none. Reads aurora's render size.
  * Out: none.
- * Side effects: on the first call, has aurora size the frame to the window; sets the
- *   width factor from the frame's aspect (at least 1: a frame narrower than 4:3 is
- *   drawn as 4:3 stretched); widens the 3D view to it (above).
+ * Side effects: on the first call, has aurora size the frame to the window with the
+ *   feature on, or to the largest 4:3 area inside it with the feature off (black bars
+ *   at the sides of a wider window, above and below a taller one); with the feature on,
+ *   sets the width factor from the frame's aspect (at least 1: a frame narrower than
+ *   4:3 is drawn as 4:3 stretched) and widens the 3D view to it (above).
+ * Confirmed: the 4:3 bars on the Mac (2026-12-20): a 1280x720 window and full screen
+ *   without widescreen show the picture at 4:3 with black bars, --capture is 4:3, and
+ *   --widescreen still fills the window (width factor 1.333).
  */
 void skies_widescreen_frame(void) {
     u32 width = 0;
     u32 height = 0;
     float k;
 
+    if (!policy_set) {
+        /* Aurora's GX state starts at AURORA_VIEWPORT_FIT, but its window sizes the
+         * frame buffer to the window until a policy is set, so a 4:3 game in a wide
+         * window (full screen on a 16:9 display) was stretched sideways (player
+         * feedback, 2026-12-18). Setting FIT makes the frame 4:3 and aurora's present
+         * centres it with black bars. */
+        AuroraSetViewportPolicy(enabled ? AURORA_VIEWPORT_STRETCH : AURORA_VIEWPORT_FIT);
+        policy_set = 1;
+    }
     if (!enabled) {
         return;
     }
     pin_side = SKIES_PIN_NONE; /* a drawer that returned without restoring its pin */
-    if (!policy_set) {
-        AuroraSetViewportPolicy(AURORA_VIEWPORT_STRETCH);
-        policy_set = 1;
-    }
     AuroraGetRenderSize(&width, &height);
     if (width == 0 || height == 0) {
         return;
@@ -1376,4 +1387,211 @@ int skies_widescreen_picture_sides(const void *texture, int count, const float *
         }
     }
     return 3;
+}
+
+/*
+ * Cutscene bars (--cutscene-bars, docs/widescreen.md "Sets that end at the old edges").
+ *
+ * Some scenes were built only as far as the 4:3 camera saw: the opening's throne room
+ * has no wall past the old edge on the side its cameras face away from. In a shot like
+ * that the wide frame shows where the set stops, so the frame is shown at 4:3 with black
+ * bars at the sides (widescreen_bars.cpp paints them just before the frame is copied for
+ * display, so captures and screenshots have them too).
+ *
+ * A shot starts at a script camera command (script_cmd_camera_set_pose, or
+ * script_cmd_camera_path_eased's first point) and lasts until the next one, until another
+ * script loads, or until the player has control again (player_control_locked clear). It
+ * is known by its script and the camera's eye at the command, which are the same on
+ * every disc and in every language. With "listed" (the default) the shots in `listed`
+ * below get bars; with "all", every shot a script's camera takes while the player is
+ * held; with "none", none. Each new shot is logged (with the list's verdict), which is
+ * how a shot reported by a player is found and added.
+ */
+
+/* What --cutscene-bars asked for. */
+enum { BARS_LISTED, BARS_ALL, BARS_NONE };
+static int bars_mode = BARS_LISTED;
+
+/* The script that loaded last (its name, without folder or extension) and the shot. */
+static char shot_script[32];
+static int shot_taken;  /* a script camera command has run since the script loaded */
+static int shot_listed; /* and the last one is in the list */
+
+typedef struct ListedShot {
+    const char *script;
+    float x, y, z; /* the camera's eye at the shot's command */
+    const char *what;
+} ListedShot;
+
+/* Read from the opening's script and the set rendered from these cameras (2026-12-18,
+ * docs/widescreen.md): the throne room set (field/a299a03.mld) ends between the 4:3 and
+ * 16:9 edges in cuts 7 and 9, and before 21:9 in cut 8. Cut 8 is listed too, so the
+ * three cuts play at 4:3 as one stretch rather than switching every second. The positions
+ * are the ones the port logs ("shot me299a ...", checked on the Mac 2026-12-20). */
+static const ListedShot listed[] = {
+    {"me299a", 64.8999f, 125.2f, 215.866f, "the opening: the throne room from above"},
+    {"me299a", 4.19793f, 17.0f, 167.086f, "the opening: the throne room toward the throne"},
+    {"me299a", -5.42088f, 17.0f, 70.6015f, "the opening: the throne room back down the hall"},
+};
+
+extern s32 player_control_locked; /* src/game/field/player_change.c */
+extern s32 main_mode;             /* src/game/system/boot.c; 7 is a battle (main_mode.h) */
+static int bars_last_frame;        /* the answer for the frame before */
+
+/*
+ * skies_widescreen_cutscene_bars (port; main.c, --cutscene-bars).
+ * In: text: "listed", "all" or "none".
+ * Out: 1, or 0 when the text is none of them.
+ * Side effects: sets which cutscene shots are shown at 4:3 with side bars.
+ */
+int skies_widescreen_cutscene_bars(const char *text) {
+    static const char *const names[] = {"listed", "all", "none"};
+    for (int i = 0; i < 3; i++) {
+        if (text != NULL && strcmp(text, names[i]) == 0) {
+            bars_mode = i;
+            skies_log(SKIES_LOG_INFO, MODULE, "cutscene bars: %s", names[i]);
+            return 1;
+        }
+    }
+    skies_log(SKIES_LOG_ERROR, MODULE, "--cutscene-bars: expected listed, all or none: \"%s\"", text != NULL ? text : "");
+    return 0;
+}
+
+static int hide_letterbox; /* --no-letterbox */
+
+/* --no-letterbox (main.c): a cutscene's letterbox bars are left out under --widescreen. */
+void skies_widescreen_hide_letterbox(void) {
+    hide_letterbox = 1;
+    skies_log(SKIES_LOG_INFO, MODULE, "cutscene letterbox: hidden");
+}
+
+/*
+ * skies_widescreen_letterbox_bar (port; --no-letterbox, called by fullscreen_quad_effect_task,
+ *   src/game/field/particles.c, before it draws).
+ * Game: the attract intro (the title screen left idle: Gilder in his chair) letterboxes its
+ *   shots with two black bars drawn as full-screen quad effects (eff_Sprite2D), x -32..672
+ *   after the effect's 1.1 widening and y 0..48 and 432..480; its glow and explosion
+ *   flashes are drawn over them. Found by the Skies recomp (its "Cutscene bars" setting).
+ * In: the quad's four corners (x, y and colour bytes, `stride` bytes apart, as the draw data
+ *   holds them: colour bytes by significance, blue first) and whether it is textured.
+ * Out: 1 when --no-letterbox is on under --widescreen and the quad is such a bar: untextured,
+ *   dark, across the whole screen, and no taller than a tenth of it at its top or bottom
+ *   edge. 0 otherwise (the quad is drawn).
+ * Side effects: logs the first bar it leaves out.
+ * Confirmed: Mac, attract intro at 1280x720 with --widescreen, 2026-12-20: frames 7700, 7900,
+ *   8200 and 8600 have 144-row bars top and bottom in the 2560x1440 capture, none with
+ *   --no-letterbox (scenery where they were); logs "a letterbox bar left out (x -32..672,
+ *   y 432..480)" (docs/graphics-options.md).
+ */
+int skies_widescreen_letterbox_bar(const f32 *x, const f32 *y, const u8 *rgb, int stride, int textured) {
+    static int logged;
+    f32 left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f;
+    int brightest = 0;
+
+    if (!hide_letterbox || !enabled || textured) {
+        return 0;
+    }
+    for (int i = 0; i < 4; i++) {
+        const f32 cx = *(const f32 *)((const u8 *)x + i * stride);
+        const f32 cy = *(const f32 *)((const u8 *)y + i * stride);
+        const u8 *colour = rgb + i * stride;
+        left = cx < left ? cx : left;
+        right = cx > right ? cx : right;
+        top = cy < top ? cy : top;
+        bottom = cy > bottom ? cy : bottom;
+        for (int c = 0; c < 3; c++) {
+            brightest = colour[c] > brightest ? colour[c] : brightest;
+        }
+    }
+    if (left > 0.0f || right < 640.0f || bottom - top > 60.0f || (top > 1.0f && bottom < 479.0f) || brightest > 24) {
+        return 0;
+    }
+    if (!logged) {
+        logged = 1;
+        skies_log(SKIES_LOG_INFO, MODULE, "--no-letterbox: a letterbox bar left out (x %.0f..%.0f, y %.0f..%.0f)",
+                  left, right, top, bottom);
+    }
+    return 1;
+}
+
+/*
+ * skies_widescreen_script (port; called by field_script_load, src/game/field/script_flow.c).
+ * In: path: the script file the field loads.
+ * Out: none.
+ * Side effects: remembers its name; the shot before it is over.
+ */
+void skies_widescreen_script(const char *path) {
+    const char *name = path;
+    size_t length;
+
+    if (path == NULL) {
+        return;
+    }
+    for (const char *p = path; *p != '\0'; p++) {
+        if (*p == '/' || *p == '\\') {
+            name = p + 1;
+        }
+    }
+    length = strcspn(name, ".");
+    if (length >= sizeof(shot_script)) {
+        length = sizeof(shot_script) - 1;
+    }
+    memcpy(shot_script, name, length);
+    shot_script[length] = '\0';
+    shot_taken = 0;
+    shot_listed = 0;
+}
+
+/*
+ * skies_widescreen_camera_shot (port; called by the script camera commands,
+ * script_cmd_camera_set_pose and script_cmd_camera_path_eased, src/game/field/script_commands.c).
+ * In: the camera's eye the command gives (a path's first point).
+ * Out: none.
+ * Side effects: starts a shot: whether it is listed; logs it once a shot with the
+ *   feature on.
+ */
+void skies_widescreen_camera_shot(float x, float y, float z) {
+    const char *what = NULL;
+
+    shot_taken = 1;
+    shot_listed = 0;
+    for (size_t i = 0; i < sizeof(listed) / sizeof(listed[0]); i++) {
+        if (strcmp(listed[i].script, shot_script) == 0 && fabsf(listed[i].x - x) < 0.01f &&
+            fabsf(listed[i].y - y) < 0.01f && fabsf(listed[i].z - z) < 0.01f) {
+            shot_listed = 1;
+            what = listed[i].what;
+            break;
+        }
+    }
+    if (enabled) {
+        skies_log(SKIES_LOG_INFO, MODULE, "shot %s %g,%g,%g%s%s", shot_script, (double)x, (double)y, (double)z,
+                  shot_listed ? ": listed, 4:3 with bars: " : "", shot_listed ? what : "");
+    }
+}
+
+/*
+ * skies_widescreen_bars_wanted (port; called by widescreen_bars.cpp as a frame ends).
+ * In: none. Reads the shot, player_control_locked and main_mode.
+ * Out: 1 when this frame is shown at 4:3 with side bars: the feature is on, the frame is
+ *   wider than 4:3, the player is held, a script's camera has taken a shot and the
+ *   option takes it (listed: the shot is in the list; all: any).
+ *   It answers for the frame before: a camera command runs a frame before its camera is
+ *   first drawn, so the bars come and go on the frames the cut shows (checked on the Mac,
+ *   2026-12-20: without the delay each cut's first frame had the wrong bars).
+ * Side effects: with the player in control again, or in a battle (main_mode 7: a scripted
+ *   battle keeps the player held, so the shot would otherwise last through it), the shot
+ *   is over. Keeps this frame's answer for the next.
+ */
+int skies_widescreen_bars_wanted(void) {
+    int wanted;
+    int shown;
+    if (player_control_locked == 0 || main_mode == 7) {
+        shot_taken = 0;
+        shot_listed = 0;
+    }
+    wanted = enabled && factor > 1.0f && shot_taken && bars_mode != BARS_NONE &&
+             (bars_mode == BARS_ALL || shot_listed);
+    shown = bars_last_frame;
+    bars_last_frame = wanted;
+    return shown;
 }

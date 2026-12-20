@@ -6,14 +6,17 @@
  */
 #pragma once
 
+#include "../controls/controls.h"
+
 #include <map>
 #include <string>
 #include <vector>
 
 namespace skies::launcher {
 
-/* The launcher's sections (decks): six under a Moon's colour, then What's new. */
-enum Deck { kSetup, kGraphics, kGameplay, kSound, kPrototypes, kMods, kNews, kDeckCount };
+/* The launcher's sections (decks): six under a Moon's colour, then Controls under a ship's
+ * wheel and What's new under a compass star. */
+enum Deck { kSetup, kGraphics, kGameplay, kSound, kPrototypes, kMods, kControls, kNews, kDeckCount };
 
 enum class Kind {
   Toggle, /* "on" or "off" */
@@ -43,6 +46,12 @@ struct Option {
   bool prototype;      /* shows a "prototype" tag */
   const char *needs;   /* an option that must be on (or set) for this one to count, or null */
   const char *off_flag = nullptr; /* Toggle: its flag when off, where the game's own default is on */
+  /* Options this one can't be used with: an id ("cel_shade", on in any way) or an id and one
+   * of its values ("texture_filter=sharp"). The other way round too: while one of them is on,
+   * this one is greyed and makes no flag, and while this one is on, they are (blocker()).
+   * "!psx" is one way: this one does nothing while the other is on, so it is greyed then,
+   * and never greys the other. */
+  std::vector<const char *> clashes = {};
 };
 
 /* Whether the game runs on a handheld (Android, a Steam Deck: skies_handheld in
@@ -63,6 +72,11 @@ bool android();
  * Spanish itself (decision 0047), so they need no European disc beside it. The host sets
  * it once it has read the disc's id. */
 void set_disc_european(bool on);
+
+/* Reads one saved setting from launcher.ini in `folder` (the port's own folder), or the
+ * option's initial value when the file or the line is missing; for main, before aurora
+ * starts (the renderer is chosen as aurora opens the window). */
+std::string saved_setting(const std::string &folder, const std::string &id);
 
 /* Every option, in the order the decks list them. Adding a flag to the launcher is a row
  * here (and its line in docs/launcher.md). */
@@ -106,7 +120,19 @@ bool needs_met(const Option &option, const Settings &settings, const BaseArgs &b
  * option makes no flag while it is the saved one. */
 bool choice_met(const Choice &choice, const Settings &settings, const BaseArgs &base);
 
-/* The option's value as it counts: a saved choice that can't be made counts as the initial. */
+/* The option that keeps this one from being used, or null: one it clashes with (Option::clashes,
+ * either side naming the other) that is on. When both are on, the one listed first in
+ * options() wins, so the player can always turn the winner off and free the other. */
+const Option *blocker(const Option &option, const Settings &settings, const BaseArgs &base);
+
+/* The same for one of a choice option's choices, where the clash names that value
+ * ("cel_shade=lines": while MSAA is on, Ink only is greyed but Bands only is not). A saved
+ * choice that is blocked counts as the initial (effective). */
+const Option *choice_blocker(const Option &option, const Choice &choice, const Settings &settings,
+                             const BaseArgs &base);
+
+/* The option's value as it counts: a saved choice that can't be made (or is blocked) counts
+ * as the initial. */
 std::string effective(const Option &option, const Settings &settings, const BaseArgs &base);
 
 /* A word of advice shown as a tag beside an option's name, or null. On Android, where
@@ -116,7 +142,7 @@ std::string effective(const Option &option, const Settings &settings, const Base
 const char *advice(const Option &option, const Settings &settings, const BaseArgs &base, bool *warning);
 
 /* The flags the settings add to the command line (none for an option the command line
- * decides, nor for one whose `needs` is off). */
+ * decides, nor for one whose `needs` is off or that another blocks). */
 std::vector<std::string> settings_args(const Settings &settings, const BaseArgs &base);
 
 /* A mod in the scripts folder's mods/ (docs/modding/enemy-scripts.md, "Load order"). */
@@ -135,6 +161,19 @@ std::vector<Mod> read_mods(const std::string &scripts_folder, bool *has_order_fi
 
 /* Writes <scripts>/mods/load_order.txt listing the enabled mods in order. */
 bool write_mods(const std::string &scripts_folder, const std::vector<Mod> &mods);
+
+/* The Controls deck's rows (controls.h's SKIES_CONTROL_*): the GameCube control's name, the
+ * group it is listed under, and what it does in the game ("" where that is not known for
+ * sure). */
+struct ControlLabel {
+  const char *name;  /* "A", "Up" */
+  const char *group; /* "Buttons", "Stick", "D-pad", "C-stick" */
+  const char *what;
+};
+const ControlLabel &control_label(int control);
+
+/* A keyboard layout's name on its button (controls.h's SKIES_LAYOUT_*). */
+const char *layout_label(int layout);
 
 /* Lines the lookout calls down while the launcher is open. */
 const std::vector<const char *> &lookout_lines();

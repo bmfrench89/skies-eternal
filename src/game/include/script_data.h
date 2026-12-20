@@ -58,6 +58,8 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
 /* With Japanese (decision 0048, field_hook.c): the script about to load with the Japanese
  * disc's text in place of its messages, or NULL to load it as it is. */
 void *skies_field_script_language(const char *path, const void *data, unsigned int *length);
+/* --cutscene-bars (src/features/graphics/widescreen.c): the script the field loads. */
+void skies_widescreen_script(const char *path);
 
 /*
  * --quick-doors: what the numbered entry "M%05d" of `number` in the last converted file

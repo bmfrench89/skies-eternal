@@ -83,6 +83,15 @@ Text and menus stay sharp: they are drawn after the pass.
 - With `--fps`, replays between ticks run the pass again (`aurora_replay_mark`), but the
   snap is per vertex of the replayed picture, so the jitter is at the replay rate.
 
+## With the other looks
+
+Run in pairs on the Mac (2026-12-20, [graphics-options.md](graphics-options.md#looks-that-cant-be-combined)):
+cel shading's ink and Valkyria's lines are drawn at the full picture's size over the
+240-line look and break into stair-stepped dashes and a scatter of dots across the sky's
+clouds, so the launcher greys them while this is on (cel shading's Bands only is fine).
+The player's texture filtering and anisotropic filtering do nothing under it (its nearest
+sampling comes last) and are greyed too. Bloom, relief, MSAA and resolution work with it.
+
 ## Status
 
 Prototype, 2026-12-10.

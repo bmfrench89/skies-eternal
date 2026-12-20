@@ -1284,7 +1284,8 @@ void battle_status_window_avoid_overlap(BattleStatusWindowAvoidOverlapObj *self)
  *   stores the label position; mode 1 adds the vertical delta first.
  * In: as the decompiled source.
  * Out: none.
- * Side effects: writes the label position.
+ * Side effects: writes the label position. With --widescreen the x clamps that keep a label
+ *   on the 640-wide screen keep it on the wide frame instead (port only, off by default).
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
 void battle_name_label_place(BattleNameLabelPlaceObj *obj, int command_wide, u32 token) { s8 command = (s8)command_wide; /* skies: narrowed on entry, as on PowerPC */
@@ -1344,16 +1345,24 @@ void battle_name_label_place(BattleNameLabelPlaceObj *obj, int command_wide, u32
         obj->target_x = (s16)((u32)horizontal - 48u);
         obj->target_y = vertical;
         battle_status_window_avoid_overlap(obj);
-        if ((obj->flags & 0x40000000) || obj->flags != 0 || obj->field_08 == 0) {
-            if (obj->target_x <= 0.0f)
-                obj->target_x = 0.0f;
-            else if (obj->target_x >= 544.0f)
-                obj->target_x = 544.0f;
-        } else {
-            if (-96.0f <= obj->target_x && obj->target_x <= 0.0f)
-                obj->target_x = 0.0f;
-            else if (544.0f <= obj->target_x && obj->target_x <= 640.0f)
-                obj->target_x = 544.0f;
+        {
+            /* skies: --widescreen: the window follows its actor into the wide frame's side
+             * areas, so it is kept inside the wide frame, not the 4:3 one: each bound moves
+             * out by (k - 1) * 320, 0 with the feature off (port only; docs/widescreen.md
+             * "Windows over the actors"). */
+            const f32 side = (skies_widescreen_factor() - 1.0f) * 320.0f;
+
+            if ((obj->flags & 0x40000000) || obj->flags != 0 || obj->field_08 == 0) {
+                if (obj->target_x <= 0.0f - side)
+                    obj->target_x = 0.0f - side;
+                else if (obj->target_x >= 544.0f + side)
+                    obj->target_x = 544.0f + side;
+            } else {
+                if (-96.0f - side <= obj->target_x && obj->target_x <= 0.0f - side)
+                    obj->target_x = 0.0f - side;
+                else if (544.0f + side <= obj->target_x && obj->target_x <= 640.0f + side)
+                    obj->target_x = 544.0f + side;
+            }
         }
         break;
     case 2:
@@ -1906,22 +1915,31 @@ static void clear_blink(BattleStatusWindowTaskWindow *w)
 /*
  * battle_status_window_task: a battle status window task.
  * Game: a field battle's status window: for a target, the box at the top right with
- *   its name, HP gauge and turn icons; a window at the left.
+ *   its name, HP gauge and turn icons (layout 2); otherwise a window with a name and HP
+ *   gauge over its actor, placed where the actor projects (battle_name_label_place).
  * In: task (state; the window at slots[0]).
  * Out: nothing.
  * Side effects: rolls the gauge, fades and draws the window, as above. With
- *   --widescreen each piece in the screen's outer quarters is drawn at that side of
- *   the wide frame; anything nearer the centre stays centred
- *   (skies_widescreen_pin, SKIES_PIN_NEAREST; port only, off by default). The target
- *   box's leader line moves its box end with the box and keeps its other end on the
- *   actor (skies_widescreen_pin_shift).
+ *   --widescreen (port only, off by default): in the target box each piece in the
+ *   screen's outer quarters is drawn at that side of the wide frame and anything nearer
+ *   the centre stays centred (skies_widescreen_pin, SKIES_PIN_NEAREST), and its leader
+ *   line moves its box end with the box and keeps its other end on the actor
+ *   (skies_widescreen_pin_shift); a window over an actor is drawn where it is, whole and
+ *   uncut by the 4:3 edges (SKIES_PIN_STAY). Under NEAREST such a window was split, its
+ *   outer pieces moved to the frame's side and the rest left over the actor (a player's
+ *   report, 2026-12-20: "Soldier" and its gauge apart on the Thor's 16:9 screen).
  * Confirmed: the opening replay's first battle (frames 9092-9200) at 4:3, 16:9 and
- *   21:9; docs/widescreen.md "Edge pinning".
+ *   21:9; docs/widescreen.md "Edge pinning" and "Windows over the actors". Windows over
+ *   actors whole at 16:9 in the opening (9500, 21760, 28900) and s35-sail (16700, 17440)
+ *   replays, the target box unchanged (opening 9100-9300); the replay suite at 4:3
+ *   matches main (2026-12-20).
  */
 void battle_status_window_task(SkiesTask *task)
 {
-    const int skies_pin = skies_widescreen_pin(SKIES_PIN_NEAREST); /* skies: --widescreen edge pin */
     BattleStatusWindowTaskWindow *w = task->slots[0];
+    /* skies: --widescreen edge pin: the target box (layout 2) by its pieces' sides; a
+     * window over an actor drawn where its actor is, as one piece */
+    const int skies_pin = skies_widescreen_pin(w != 0 && w->layout_12 != 2 ? SKIES_PIN_STAY : SKIES_PIN_NEAREST);
     s32 value = 0;
     u8 highlight;
     s8 mode;
