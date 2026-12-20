@@ -43,6 +43,7 @@
 
 #include "platform.h"
 #include "../../game/include/battle_data.h"
+#include "../../game/include/game_progress.h"
 #include "../../formats/enemy_program.h"
 #include "enemy_api.h"
 #include "script_api_generated.h"
@@ -69,6 +70,25 @@ extern int game_rand_state;
 
 /* ship_hook.c */
 int skies_ship_scripts_open(const char *dir, int check);
+
+/* What the scripts' `game` table reads (enemy_api.h, SkiesEnemyGame): the event flags
+ * (0xD58 bytes, symbols.txt), the scripts' byte table (0x120 bytes, the save's) and the
+ * party record. */
+extern unsigned int event_flag_bits[];
+extern signed char script_byte_variables[];
+
+static int read_flag(int number) {
+    return number >= 0 && number < 0xD58 * 8 ? (int)((event_flag_bits[number >> 5] >> (number & 0x1F)) & 1u) : 0;
+}
+
+/* As a field script reads byte.bN: signed. */
+static int read_byte(int index) { return index >= 0 && index < 0x120 ? script_byte_variables[index] : 0; }
+
+static int read_level(int member) { return member >= 0 && member <= 5 ? game_progress.characters[member].level : 0; }
+
+static int read_party(int slot) { return slot >= 0 && slot < 4 ? game_progress.party[slot] : -1; }
+
+static const SkiesEnemyGame game_readers = {read_flag, read_byte, read_level, read_party};
 
 static char folder[1024];
 static int enabled;
@@ -197,6 +217,7 @@ int skies_scripts_load(void) {
         return 0;
     }
     skies_enemy_api_install(state);
+    skies_enemy_game_set(&game_readers);
     /* The schema's constant sets (element.red, ...) and the generated ones the folder has
      * (names/items.lua, which the drops name; the scripts' own moves and spells). */
     snprintf(retail, sizeof(retail), "%s/retail", folder);
@@ -621,6 +642,43 @@ void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length) {
                               "epevent.evp: story battle %u loses enemy %d (slot %d): a mod's copy_of did not add it",
                               row, ids[k], s);
                 }
+            }
+        }
+    }
+}
+
+/* A story battle row's party slot of kind 254 (fork): the member standing in that party slot
+ * as the battle loads, or nobody when it is empty. The disc's rows name their members (a
+ * story battle knows who is with Vyse there); a mod's battle that can be fought at any point
+ * of the story takes whoever is in the party, as a random battle does. */
+#define EVENT_PARTY_SLOT 254
+
+void skies_enemy_events_fill_party(unsigned char *file, unsigned int length) {
+    uint32_t rows_end = length, i;
+
+    if (state == NULL || checking || length < EVENT_ROWS_AT) {
+        return;
+    }
+    for (i = 0; i < EVENT_TABLE_ENTRIES; i++) {
+        uint32_t offset = big32(file + i * 8u + 4u);
+        if ((int32_t)big32(file + i * 8u) != -1 && offset >= EVENT_ROWS_AT && offset < rows_end) {
+            rows_end = offset;
+        }
+    }
+    for (uint32_t row = 0; EVENT_ROWS_AT + (row + 1) * EVENT_ROW_SIZE <= rows_end; row++) {
+        unsigned char *slot = file + EVENT_ROWS_AT + row * EVENT_ROW_SIZE + 1u;
+        for (int s = 0; s < 4; s++, slot += 3) {
+            int member;
+            if (slot[0] != EVENT_PARTY_SLOT) {
+                continue;
+            }
+            member = game_progress.party[s];
+            if (member >= 0 && member <= 5) {
+                slot[0] = (unsigned char)member;
+            } else {
+                slot[0] = 0xFF;
+                slot[1] = 0xFF;
+                slot[2] = 0xFF;
             }
         }
     }

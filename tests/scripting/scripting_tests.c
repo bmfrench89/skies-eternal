@@ -687,6 +687,9 @@ static void put16(unsigned char *p, int value) {
     p[1] = (unsigned char)value;
 }
 
+static unsigned get16(const unsigned char *p) { return (unsigned)p[0] << 8 | p[1]; }
+static unsigned get32(const unsigned char *p) { return get16(p) << 16 | get16(p + 2); }
+
 /* A made-up enemy record, in the disc's byte order. */
 static void made_up_record(unsigned char *record) {
     memset(record, 0, SKIES_ENEMY_RECORD_SIZE);
@@ -1259,6 +1262,113 @@ static void test_added_enemies(void) {
     skies_script_close(L);
 }
 
+/* The `game` table's readers (fork), as the tests set them. */
+static int fake_flag(int n) { return n == 0xC10 || n == 3; }
+static int fake_byte(int i) { return i == 6 ? 5 : 0; }
+static int fake_level(int m) { return m == 0 ? 12 : m == 1 ? 11 : m == 2 ? 10 : 40; }
+static int fake_party(int slot) { return slot < 3 ? slot : -1; }
+
+/* Runs `source` and returns its integer result, or -9999 when it fails. */
+static long long run_integer(lua_State *L, const char *source) {
+    long long value = -9999;
+    if (run(L, source, "game.lua") && lua_isinteger(L, -1)) {
+        value = (long long)lua_tointeger(L, -1);
+    }
+    lua_settop(L, 0);
+    return value;
+}
+
+/* Stats that follow the story (fork): the `game` table, and a patch.enemy whose stats are a
+ * function called each time the record loads. */
+static void test_story_stats(void) {
+    static const SkiesEnemyGame readers = {fake_flag, fake_byte, fake_level, fake_party};
+    const char *out = SKIES_SCRIPTING_TEST_OUT "/story";
+    const SkiesTableDef *layout = skies_tables_layout("enemy");
+    unsigned char record[SKIES_ENEMY_RECORD_SIZE];
+    char path[1024], text[1024], error[512];
+    const char *where = NULL;
+    lua_State *L = open_state();
+    int ok = 1;
+
+    skies_enemy_game_set(NULL);
+    CHECK(run_integer(L, "return game.level(0) + game.flag(3) + game.byte(6) + #game.party() + game.party_level()") == 0,
+          "with no readers, everything reads 0");
+    skies_enemy_game_set(&readers);
+    CHECK(run_integer(L, "return game.flag(0xC10) * 10 + game.flag(0xC11)") == 10, "game.flag");
+    CHECK(run_integer(L, "return game.byte(6)") == 5, "game.byte");
+    CHECK(run_integer(L, "return game.level(1)") == 11, "game.level");
+    CHECK(run_integer(L, "local p = game.party() return #p * 100 + p[1] * 10 + p[3]") == 302, "game.party");
+    CHECK(run_integer(L, "return game.party_level()") == 11, "game.party_level: (12 + 11 + 10) / 3");
+    CHECK(!run(L, "return game.level(6)", "bad.lua") && strstr(lua_tostring(L, -1), "0 (Vyse) to 5") != NULL,
+          "a member past Gilder: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    CHECK(!run(L, "return game.byte(0x120)", "bad.lua"), "a byte past the table");
+    lua_settop(L, 0);
+    skies_script_close(L);
+
+    /* A record of the story battles' file, its retail stats, and a mod whose stats follow
+     * game.flag and game.party_level. */
+    made_up_record(record);
+    snprintf(path, sizeof(path), "%s/retail/battle", out);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/mods/ring", out);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/retail/battle/epevent.lua", out);
+    snprintf(text, sizeof(text),
+             "enemy {\n  source = { id = 4, program = 0x6601, record = 0x%016llX },\n  stats = { hp = 58 },\n}\n",
+             (unsigned long long)skies_enemy_record_fingerprint(record));
+    ok &= write_text(path, text);
+    snprintf(path, sizeof(path), "%s/mods/ring/ring.lua", out);
+    ok &= write_text(path, "patch.enemy(files.battle.epevent, 4, { stats = function(game)\n"
+                           "  local tier = game.flag(0xC10) + game.flag(0xC11) * 2\n"
+                           "  return { hp = 1000 * tier + game.party_level(), gold = 7 }\n"
+                           "end })\n"
+                           "patch.enemy(files.battle.epevent, 4, { stats = { exp = 9 } })\n");
+    snprintf(path, sizeof(path), "%s/mods/load_order.txt", out);
+    ok &= write_text(path, "ring\n");
+    CHECK(ok, "cannot write the story folder under %s", out);
+
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    CHECK(skies_enemy_scripts_load_with_mods(L, out) == 1 && strstr(reports, "1 mods, 2 patches") != NULL,
+          "the story mod does not load cleanly: %s", reports);
+    error[0] = 0;
+    CHECK(layout != NULL &&
+              skies_enemy_stats_write(L, layout, record, SKIES_ENEMY_IN_EVENTS, 0, &where, error, sizeof(error)) == 1,
+          "the stats write: %s", error);
+    CHECK(get32(record + 0x24) == 1011 && get16(record + 0x20) == 7 && get16(record + 0x1E) == 9,
+          "the function's stats, then the table's: hp %u gold %u exp %u", get32(record + 0x24), get16(record + 0x20),
+          get16(record + 0x1E));
+    /* Each load calls it again: the story moved on. */
+    skies_enemy_game_set(NULL);
+    made_up_record(record);
+    CHECK(skies_enemy_stats_write(L, layout, record, SKIES_ENEMY_IN_EVENTS, 0, &where, error, sizeof(error)) == 1 &&
+              get32(record + 0x24) == 0,
+          "the second load: hp %u (%s)", get32(record + 0x24), error);
+    skies_enemy_game_set(&readers);
+    lua_settop(L, 0);
+    skies_script_close(L);
+
+    /* A function that fails, or returns no table, is an error the hook reports. */
+    snprintf(path, sizeof(path), "%s/mods/ring/ring.lua", out);
+    ok = write_text(path, "patch.enemy(files.battle.epevent, 4, { stats = function(game) return 5 end })\n");
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    skies_enemy_scripts_load_with_mods(L, out);
+    made_up_record(record);
+    error[0] = 0;
+    CHECK(ok && skies_enemy_stats_write(L, layout, record, SKIES_ENEMY_IN_EVENTS, 0, &where, error, sizeof(error)) == -1 &&
+              strstr(error, "returned number, not a table") != NULL,
+          "a function returning a number: %s", error);
+    CHECK(!run(L, "patch.enemy(files.battle.epevent, 4, { stats = 3 })", "bad.lua") &&
+              strstr(lua_tostring(L, -1), "a function that returns one") != NULL,
+          "stats neither a table nor a function: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    skies_script_close(L);
+    skies_enemy_game_set(NULL);
+}
+
 /* Mod rules (mod_rules.h): the console's values, then the mods' rules.lua in load order. */
 static int run_rules(const char *source, char *error, size_t size) {
     return skies_mod_rules_run(source, (unsigned long)strlen(source), "test.lua", error, (unsigned long)size);
@@ -1688,6 +1798,7 @@ int main(int argc, char **argv) {
     test_mods();
     test_placed_patches();
     test_added_enemies();
+    test_story_stats();
     test_mod_rules();
     test_mod_places();
     test_call_arguments();

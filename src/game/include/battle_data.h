@@ -162,6 +162,10 @@ unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, un
  * that the file still lacks (the copy was refused or left out) is emptied, with a log line,
  * so the battle does not start an enemy with no record or model (fork). */
 void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length);
+/* Then a row's party slot naming kind 254 takes the member in that slot of the party as the
+ * battle loads, or is emptied when the slot is (fork; docs/modding/enemy-scripts.md, "A
+ * battle for the party you have"). */
+void skies_enemy_events_fill_party(unsigned char *file, unsigned int length);
 
 /*
  * A field map's .enp: the 0x54-entry {id, offset} table and every record it names

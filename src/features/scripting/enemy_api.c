@@ -177,6 +177,73 @@ static int self_set_elements(lua_State *L) {
     return 0;
 }
 
+/* --------------------------------------------------------------------------- */
+/* The game's state (fork): the global `game` table, for stats functions and ai alike */
+
+static const SkiesEnemyGame *game_reader;
+
+void skies_enemy_game_set(const SkiesEnemyGame *game) { game_reader = game; }
+
+/* game.flag(n): story flag n (flags.fNNNN's number), 0 or 1. */
+static int game_flag(lua_State *L) {
+    lua_Integer n = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0 && n <= 0xFFFF, 1, "a flag number is 0 to 0xFFFF");
+    lua_pushinteger(L, game_reader != NULL && game_reader->flag != NULL ? game_reader->flag((int)n) != 0 : 0);
+    return 1;
+}
+
+/* game.byte(n): the scripts' byte n (byte.bN in a field script). */
+static int game_byte(lua_State *L) {
+    lua_Integer n = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0 && n < 0x120, 1, "a byte of the scripts' table is 0 to 0x11F");
+    lua_pushinteger(L, game_reader != NULL && game_reader->byte != NULL ? game_reader->byte((int)n) : 0);
+    return 1;
+}
+
+/* game.level(member): that member's level (member.vyse 0 to member.gilder 5). */
+static int game_level(lua_State *L) {
+    lua_Integer n = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, n >= 0 && n <= 5, 1, "a member is 0 (Vyse) to 5 (Gilder)");
+    lua_pushinteger(L, game_reader != NULL && game_reader->level != NULL ? game_reader->level((int)n) : 0);
+    return 1;
+}
+
+/* The members in the party's slots, in order, into `members`; returns how many. */
+static int party_members(int members[4]) {
+    int count = 0;
+    for (int slot = 0; slot < 4 && game_reader != NULL && game_reader->party != NULL; slot++) {
+        int member = game_reader->party(slot);
+        if (member >= 0 && member <= 5) {
+            members[count++] = member;
+        }
+    }
+    return count;
+}
+
+/* game.party(): the members in the party, in slot order ({ 0, 1, 2, 5 } for Vyse, Aika,
+ * Fina and Gilder). */
+static int game_party(lua_State *L) {
+    int members[4];
+    int count = party_members(members);
+    lua_createtable(L, count, 0);
+    for (int i = 0; i < count; i++) {
+        lua_pushinteger(L, members[i]);
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
+
+/* game.party_level(): the party members' average level, rounded down (0 with nobody). */
+static int game_party_level(lua_State *L) {
+    int members[4];
+    int count = party_members(members), sum = 0;
+    for (int i = 0; i < count; i++) {
+        sum += game_reader->level != NULL ? game_reader->level(members[i]) : 0;
+    }
+    lua_pushinteger(L, count > 0 ? sum / count : 0);
+    return 1;
+}
+
 /* always(): test 30, which asks nothing and is always true. */
 static int always(lua_State *L) {
     lua_pushboolean(L, 1);
@@ -617,9 +684,10 @@ static int patch_enemy(lua_State *L) {
             if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0) {
                 return luaL_error(L, "patch.enemy: copy_of is the id of the enemy to copy");
             }
-        } else if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1)) ||
+        } else if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1) && !lua_isfunction(L, -1)) ||
                    (strcmp(key, "stats") != 0 && !lua_isfunction(L, -1))) {
-            return luaL_error(L, "patch.enemy: stats is a table, and ai and own_ai are functions");
+            return luaL_error(L, "patch.enemy: stats is a table (or a function that returns one), and ai and "
+                                 "own_ai are functions");
         }
         lua_pop(L, 1);
     }
@@ -905,7 +973,10 @@ static int resolve_patches(lua_State *L) {
              * story battle's enemy and its field-map copy, the same bytes on the disc, are
              * patched apart (skies_enemy_record_scope). */
             int where = skies_enemy_record_where(path);
-            if (lua_getfield(L, top + 5, "stats") == LUA_TTABLE && lua_getfield(L, -2, "records") == LUA_TTABLE) {
+            int stats = lua_getfield(L, top + 5, "stats");
+            /* A function (fork) is kept as it is and called each time the record loads
+             * (enemy_tables.c), so its stats can follow the story (`game`). */
+            if ((stats == LUA_TTABLE || stats == LUA_TFUNCTION) && lua_getfield(L, -2, "records") == LUA_TTABLE) {
                 for (lua_Integer k = 1; k <= (lua_Integer)lua_rawlen(L, -1); k++) {
                     lua_rawgeti(L, -1, k);
                     for (int p = 0; p < (places > 0 ? places : 1); p++) {
@@ -1159,6 +1230,13 @@ void skies_enemy_api_install(lua_State *L) {
     for (const luaL_Reg *r = actions; r->name != NULL; r++) {
         lua_pushcfunction(L, r->func);
         lua_setglobal(L, r->name);
+    }
+    {
+        static const luaL_Reg game[] = {{"flag", game_flag},   {"byte", game_byte},
+                                        {"level", game_level}, {"party", game_party},
+                                        {"party_level", game_party_level}, {NULL, NULL}};
+        luaL_newlib(L, game);
+        lua_setglobal(L, "game");
     }
     register_call_arguments(L);
 }

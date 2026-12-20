@@ -281,8 +281,29 @@ static int write_patches(lua_State *L, int count, const char *what, int (*write)
     return 1;
 }
 
+/* A stats patch is a table, or (fork) a function called with `game` each time the record
+ * loads, whose table is written (docs/modding/enemy-scripts.md, "Stats that follow the
+ * story"). */
 static int write_record(lua_State *L, int index, const void *layout, unsigned char *bytes, char *error, size_t size) {
-    return skies_tables_record_apply(L, index, layout, bytes, error, size);
+    int ok;
+    if (!lua_isfunction(L, index)) {
+        return skies_tables_record_apply(L, index, layout, bytes, error, size);
+    }
+    lua_pushvalue(L, index);
+    lua_getglobal(L, "game");
+    if (!skies_script_call(L, 1, 1)) {
+        snprintf(error, size, "its stats function: %s", lua_tostring(L, -1) ? lua_tostring(L, -1) : "an error");
+        lua_pop(L, 1);
+        return 0;
+    }
+    if (!lua_istable(L, -1)) {
+        snprintf(error, size, "its stats function returned %s, not a table of stats", luaL_typename(L, -1));
+        lua_pop(L, 1);
+        return 0;
+    }
+    ok = skies_tables_record_apply(L, -1, layout, bytes, error, size);
+    lua_pop(L, 1);
+    return ok;
 }
 
 static int write_block(lua_State *L, int index, const void *table, unsigned char *bytes, char *error, size_t size) {

@@ -209,6 +209,72 @@ patch.event_battles(files.battle.epevent, { [251] = { slots = { ..., { kind = 20
 
   The bundled `sky_sanctum` mod's Astral Trial adds five.
 
+## Stats that follow the story
+
+A patch's `stats` can be a function instead of a table. The function is called each time
+the game loads the file the record is in (`battle/epevent` for every story battle, a boss
+file for its battle, a map's encounters as the map loads), with the game's state, and
+returns the table of stats to write:
+
+```lua
+-- (made up)
+patch.enemy(files.battle.epevent, 203, {
+  copy_of = 154,
+  stats = function(game)
+    local level = math.max(20, game.party_level())
+    return { hp = 400 * level, stats = { level, 3 * level, 3 * level, 15, 4 * level } }
+  end,
+})
+```
+
+`game` (a global too, which an `ai` may read as the battle runs) answers:
+
+| Call | Answer |
+| --- | --- |
+| `game.flag(n)` | event flag `n` (0 to 0xFFFF), 0 or 1: what a field script's `flag(flags.fNNNN)` reads |
+| `game.byte(i)` | the scripts' byte `i` (0 to 0x11F), signed: a field script's `byte.bN` |
+| `game.level(m)` | the level of member `m`, `member.vyse` (0) to `member.gilder` (5) |
+| `game.party()` | the members in the party's four slots, in slot order, as `member.*` numbers |
+| `game.party_level()` | the party's average level, rounded down; 0 with nobody |
+
+So a battle can follow the story (`game.flag` of a story stage), a field script's choice
+(a flag it sets before `request_battle`) or the party. When nothing has loaded a game
+(the checks that run as the mods load), every flag and byte is 0 and every level 0, and
+the function must still return a table. An error in the function, or an answer that is
+not a table, is reported once with the file and record, and the record keeps the disc's
+stats for the rest of the session, as with any stats patch that fails. A record's patches
+apply in their order, a table's and a function's alike.
+
+The bundled `sky_sanctum` mod's Six-Moon Ring works out every echo's HP, stats and
+experience this way, from the trial the arena's altar set and the party's level.
+
+## A battle for the party you have
+
+A story battle's first four slots name the party members who fight it, and the disc's
+rows name them by number, which suits a battle at one place in the story. A mod's row
+that may be fought at any point can name kind 254 in those slots instead: when the
+battle loads, the fork puts the party's member of the same slot there (slot 0 the
+party's first member, slot 1 its second, and so on), and empties the slot when the party
+has nobody there, as the rows' unused slots are. The `x` and `y` stay the row's.
+
+```lua
+-- (made up)
+patch.event_battles(files.battle.epevent, {
+  [247] = {
+    group = 12,
+    slots = {
+      { kind = 254, x = 4, y = 8 }, { kind = 254, x = 6, y = 8 },
+      { kind = 254, x = 3, y = 7 }, { kind = 254, x = 7, y = 7 },
+      { kind = 41, x = 5, y = 2 },
+      -- ... the other six slots, kind 255
+    },
+    formation = 242, event_04 = 1, event_05 = 1,
+  },
+})
+```
+
+Kind 254 means the party only in slots 0 to 3; in the enemies' slots it is enemy 254.
+
 ## Ship battles
 
 A ship-battle rule file in `ships/` can be replaced (a mod's `ships/r530a.lua`) or

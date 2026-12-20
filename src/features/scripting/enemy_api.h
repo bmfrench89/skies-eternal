@@ -53,6 +53,21 @@ typedef struct SkiesEnemyAiBackend {
     void (*set_elements)(void *context, const int ratings[6]);
 } SkiesEnemyAiBackend;
 
+/*
+ * What the scripts may read of the game's state, through the global `game` table (fork;
+ * docs/modding/enemy-scripts.md, "Stats that follow the story"): a story flag, a byte of the
+ * scripts' byte table, a member's level and who stands in the party. The game gives its
+ * readers (enemy_hook.c); the checker and the tests give none or their own. With none, or a
+ * NULL member, a flag, byte and level read 0 and the party is empty.
+ */
+typedef struct SkiesEnemyGame {
+    int (*flag)(int number);  /* event flag `number`, 0 or 1 */
+    int (*byte)(int index);   /* the scripts' byte `index` (byte.bN in a field script) */
+    int (*level)(int member); /* member.vyse (0) to member.gilder (5): the member's level */
+    int (*party)(int slot);   /* the member in party slot 0 to 3, or -1 */
+} SkiesEnemyGame;
+void skies_enemy_game_set(const SkiesEnemyGame *game);
+
 /* Installs the API in a state from skies_script_open. */
 void skies_enemy_api_install(lua_State *L);
 
