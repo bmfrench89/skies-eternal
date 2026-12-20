@@ -1,6 +1,6 @@
 name: Sky Sanctum
 author: bmfrench89
 link: https://github.com/bmfrench89/skies-eternal
-version: 13
+version: 14
 starts: off
 place: 360 Sky Sanctum

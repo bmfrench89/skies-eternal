@@ -478,15 +478,26 @@ patch.enemy(files.battle.epevent, echo.yellow, {
 -- Round 6, silver: Ramirez (153). Silver Tundra, Drilnos and the Silver Eclipse (rarely in
 -- the Deckhand's); Eternum from the Captain's on (later than Galcian's); the Lunar
 -- Blessing (a regeneration) from the Captain's on; and Destruction against the party's boosts.
--- Its second action is the Silver Eclipse less often before the Legend's.
+-- Its second action is the Silver Eclipse less often before the Legend's. In the Legend's,
+-- with no rest before it, it has 15% less HP and casts Eternum on half its single picks, not
+-- all: a reviving test party without magic won the five rounds before it and lost this one
+-- twice, Ramirez at 21% and 27%, as each Eternum cost a turn and a Riselem (2026-12-20).
 local function ramirez_one(t)
-  if t >= 4 or (t == 3 and chance(31)) then return magic(spells.eternum, target.random_party()) end
+  if (t >= 4 and chance(51)) or (t == 3 and chance(31)) then
+    return magic(spells.eternum, target.random_party())
+  end
   return move(moves.silver_tundra, target.random_party())
 end
 
+local silver_stats = echo_stats({ 1.1, 1.5, 0.85, 1.0, 1.0, 1.15 }, 0.95, 120, 20, 20, 0.8)
+
 patch.enemy(files.battle.epevent, echo.silver, {
   copy_of = 153,
-  stats = echo_stats({ 1.1, 1.5, 0.85, 1.0, 1.0, 1.15 }, 0.95, 120, 20, 20, 0.8),
+  stats = function(game)
+    local numbers = silver_stats(game)
+    if ring_trial() == 4 then numbers.hp = whole(numbers.hp * 0.85) end
+    return numbers
+  end,
   own_ai = function(self, battle, party, enemies)
     local t = ring_trial()
     if not self.used_destruction_lately() and (party.any_has_status(0x100000)
