@@ -7,3 +7,16 @@ docs/modding/disc-mods.md "Bundled mods"). A folder holds `mod.txt` (`name:`, `a
 and a button to the link), `README.md` (who made it, with links to the original's pages, and what it changes), `LICENSE.txt`
 (its author's, when the original has one) and the mod's Lua. Raise `version:` whenever a mod's files change, or
 players keep the old copy. Files directly in this folder, like this one, are not shipped.
+
+## Flags and numbers each mod uses
+
+No disc script uses flags 0xC00 to 0xDFF, so the mods share that range. Two mods that use the
+same flag break each other when both are on, so give a new mod a range of its own and add it here.
+
+| Mod | Flags | Route | Story-battle rows |
+| --- | --- | --- | --- |
+| Sky Sanctum | 0xC00 to 0xC18, 0xC30 to 0xC35 | 360 | 247 to 254 |
+| Smugglers' Hollow | 0xC20 to 0xC24 | 361 | none |
+
+Until Sky Sanctum 16 the Six-Moon Ring kept its rounds in 0xC20 to 0xC25, Smugglers' Hollow's
+flags: a trial cleared the Fang's flag and the rounds it won set it.

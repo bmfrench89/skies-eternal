@@ -26,7 +26,8 @@
 --   0xC10 to 0xC13  the Deckhand's, Pirate's, Captain's and Legend's Trials were won
 --   0xC14 to 0xC17  the trial being fought, one of the four (none: no trial)
 --   0xC18  a round's battle was asked for
---   0xC20 to 0xC25  the trial's rounds won so far, green to silver
+--   0xC30 to 0xC35  the trial's rounds won so far, green to silver (0xC20 to 0xC24 are
+--                   Smugglers' Hollow's)
 --
 -- var.v15 is 10000 when the room loads back from a battle, as in the disc's scripts.
 local text = require "text/me360d"
@@ -72,12 +73,12 @@ function end_trial()
   clear(flags.f0C15)
   clear(flags.f0C16)
   clear(flags.f0C17)
-  clear(flags.f0C20)
-  clear(flags.f0C21)
-  clear(flags.f0C22)
-  clear(flags.f0C23)
-  clear(flags.f0C24)
-  clear(flags.f0C25)
+  clear(flags.f0C30)
+  clear(flags.f0C31)
+  clear(flags.f0C32)
+  clear(flags.f0C33)
+  clear(flags.f0C34)
+  clear(flags.f0C35)
   return
 end
 
@@ -87,15 +88,15 @@ function next_battle()
   fade_to_black(30)
   wait(30)
   create_event_object(var.v10)
-  if flag(flags.f0C20) == 0 then
+  if flag(flags.f0C30) == 0 then
     request_battle(1, 247, 62, 3)
-  elseif flag(flags.f0C21) == 0 then
+  elseif flag(flags.f0C31) == 0 then
     request_battle(1, 248, 62, 3)
-  elseif flag(flags.f0C22) == 0 then
+  elseif flag(flags.f0C32) == 0 then
     request_battle(1, 249, 62, 3)
-  elseif flag(flags.f0C23) == 0 then
+  elseif flag(flags.f0C33) == 0 then
     request_battle(1, 252, 62, 3)
-  elseif flag(flags.f0C24) == 0 then
+  elseif flag(flags.f0C34) == 0 then
     request_battle(1, 253, 62, 3)
   else
     request_battle(1, 254, 62, 3)
@@ -107,25 +108,25 @@ end
 function round_won()
   create_slot_object(var.v10)
   wait(1)
-  if flag(flags.f0C20) == 0 then
-    set(flags.f0C20)
+  if flag(flags.f0C30) == 0 then
+    set(flags.f0C30)
     say(text.won_1, 1)
-  elseif flag(flags.f0C21) == 0 then
-    set(flags.f0C21)
+  elseif flag(flags.f0C31) == 0 then
+    set(flags.f0C31)
     say(text.won_2, 1)
-  elseif flag(flags.f0C22) == 0 then
-    set(flags.f0C22)
+  elseif flag(flags.f0C32) == 0 then
+    set(flags.f0C32)
     say(text.won_3, 1)
-  elseif flag(flags.f0C23) == 0 then
-    set(flags.f0C23)
+  elseif flag(flags.f0C33) == 0 then
+    set(flags.f0C33)
     say(text.won_4, 1)
-  elseif flag(flags.f0C24) == 0 then
-    set(flags.f0C24)
+  elseif flag(flags.f0C34) == 0 then
+    set(flags.f0C34)
     say(text.won_5, 1)
   else
-    set(flags.f0C25)
+    set(flags.f0C35)
   end
-  if flag(flags.f0C25) == 1 then
+  if flag(flags.f0C35) == 1 then
     prize()
     end_trial()
     create_event_object(var.v10)
@@ -139,23 +140,23 @@ end
 
 -- The Ring restores the party between rounds: after every round of the Deckhand's Trial,
 -- after the second and the fourth of the Pirate's, after the third of the Captain's, never
--- in the Legend's. Called once the round just won has its flag (0xC20 to 0xC24).
+-- in the Legend's. Called once the round just won has its flag (0xC30 to 0xC34).
 function ring_rest()
   if flag(flags.f0C14) == 1 then
     restore_party()
   elseif flag(flags.f0C15) == 1 then
-    if flag(flags.f0C22) == 0 then
-      if flag(flags.f0C21) == 1 then
+    if flag(flags.f0C32) == 0 then
+      if flag(flags.f0C31) == 1 then
         restore_party()
       end
-    elseif flag(flags.f0C24) == 0 then
-      if flag(flags.f0C23) == 1 then
+    elseif flag(flags.f0C34) == 0 then
+      if flag(flags.f0C33) == 1 then
         restore_party()
       end
     end
   elseif flag(flags.f0C16) == 1 then
-    if flag(flags.f0C23) == 0 then
-      if flag(flags.f0C22) == 1 then
+    if flag(flags.f0C33) == 0 then
+      if flag(flags.f0C32) == 1 then
         restore_party()
       end
     end
@@ -172,13 +173,13 @@ end
 
 -- Between rounds: fight on, or leave (the trial ends).
 function fight_on()
-  if flag(flags.f0C21) == 0 then
+  if flag(flags.f0C31) == 0 then
     ask(2, text.next_2, 1)
-  elseif flag(flags.f0C22) == 0 then
+  elseif flag(flags.f0C32) == 0 then
     ask(2, text.next_3, 1)
-  elseif flag(flags.f0C23) == 0 then
+  elseif flag(flags.f0C33) == 0 then
     ask(2, text.next_4, 1)
-  elseif flag(flags.f0C24) == 0 then
+  elseif flag(flags.f0C34) == 0 then
     ask(2, text.next_5, 1)
   else
     ask(2, text.next_6, 1)
@@ -259,12 +260,12 @@ end
 
 -- Starts the trial whose flag (0xC14 to 0xC17) is set: its rules, then round one.
 function begin_trial()
-  clear(flags.f0C20)
-  clear(flags.f0C21)
-  clear(flags.f0C22)
-  clear(flags.f0C23)
-  clear(flags.f0C24)
-  clear(flags.f0C25)
+  clear(flags.f0C30)
+  clear(flags.f0C31)
+  clear(flags.f0C32)
+  clear(flags.f0C33)
+  clear(flags.f0C34)
+  clear(flags.f0C35)
   if flag(flags.f0C14) == 1 then
     say(text.rules_1, 1)
   elseif flag(flags.f0C15) == 1 then

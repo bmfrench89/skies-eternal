@@ -23,7 +23,7 @@
 --
 -- Flags: 0xC20 the Fang was taken (grant_pickup sets it); 0xC21 the disc chest's flag while
 -- here; 0xC22 0xC21 holds it; 0xC23 the room has faded in since it loaded; 0xC24 the welcome
--- was shown. The Sky Sanctum's flags are 0xC00 to 0xC0F.
+-- was shown. The bundled mods' flag ranges are listed in assets/mods/README.md.
 local text = require "text/me361a"
 
 date(2026, 12, 19, 0)
