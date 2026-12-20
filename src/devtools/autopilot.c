@@ -65,6 +65,11 @@
  *                       up, and Guard once it is empty (LEFT once the ring's cursor
  *                       rests, then A, each pressed again if dropped). A member who is knocked
  *                       out, asleep or stunned loses a turn but not its queued casts
+ *   cast N loop         (fork) as cast, but each member's queue starts over once played
+ *                       through, and outside battle A is pressed every 40 frames while
+ *                       the player has no control (a message, a choice: its first
+ *                       option), so one step plays a run of battles with the messages
+ *                       between them, such as an arena's rounds
  *   attack-until F      for cast: before frame F, a member with an empty queue attacks
  *                       (A on the ring once its cursor rests, then A on the target menu
  *                       until it closes) instead of guarding, as oracle.py replay
@@ -113,6 +118,7 @@ typedef struct {
                            roam: sail (hold R) */
     s8 stick_x, stick_y; /* hold */
     int guard;           /* roam, sail: in battle, Guard rather than attack */
+    int loop;            /* cast: the queues start over, and A moves messages on outside battle */
     float x, z, radius; /* face: x is the world angle */
     float y;            /* sailto: the altitude to hold, or NAN; walkto, navmap: the
                            lattice spacing */
@@ -336,6 +342,7 @@ int skies_autopilot_open(const char *path) {
         } else if (strcmp(command, "cast") == 0 && sscanf(line, "%*s %u", &n) == 1) {
             step.kind = STEP_CAST;
             step.frames = n;
+            step.loop = strstr(line, " loop") != NULL;
         } else if (strcmp(command, "wait") == 0 && sscanf(line, "%*s %u", &n) == 1) {
             step.kind = STEP_WAIT;
             step.frames = n;
@@ -667,6 +674,20 @@ int skies_autopilot_pad(PADStatus *pad) {
         }
         case STEP_CAST: {
             static const char *keys;
+            if (step->loop && main_mode != 7) {
+                /* Between battles: a turn the battle's end cut short is over, and A moves a
+                 * message or a choice on (its first option). */
+                if (elapsed >= step->frames) {
+                    next_step(frame);
+                    continue;
+                }
+                turn_started = 0;
+                ring_reset = 1;
+                if (player_control_locked != 0 && elapsed % 40 < 4) {
+                    pad->button = PAD_BUTTON_A;
+                }
+                return 1;
+            }
             if (!turn_started) {
                 if (elapsed >= step->frames) {
                     next_step(frame);
@@ -676,6 +697,9 @@ int skies_autopilot_pad(PADStatus *pad) {
                     int slot = battle_turn_slot;
                     begin_turn(frame);
                     cast_slot = slot;
+                    if (step->loop && slot >= 0 && slot < 4 && queue_next[slot] >= queue_count[slot]) {
+                        queue_next[slot] = 0;
+                    }
                     cast_queued = slot >= 0 && slot < 4 && queue_next[slot] < queue_count[slot];
                     if (cast_queued) {
                         keys = queues[slot][queue_next[slot]].keys;

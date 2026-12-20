@@ -29,6 +29,11 @@
  *   battle A B C D            a script asked for a battle (script_cmd_request_battle)
  *   phase N                   in a battle, the battle phase changed (current_battle_phase; 8 is
  *                             the game over)
+ *   round N P0 P1 P2 P3 | E4 ... E10
+ *                             a battle's round counter became N (fork, for balancing): each
+ *                             member's HP/maximum, the party's four slots then the enemies'
+ *                             seven, "-" for an empty slot; written again when the battle
+ *                             ends, as round 0
  *   wait press                the game began waiting for the confirm button outside the
  *                             dialog window (the discovery card: script_cmd_hakken)
  *   save menu L               the card menu opened to save (card_menu_open_to_save)
@@ -54,6 +59,7 @@
  */
 
 #include "platform.h"
+#include "../game/include/battle_data.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -95,6 +101,8 @@ void *skies_events_ship;
 extern int current_battle_phase;               /* the battle phase */
 extern unsigned int card_menu_result;      /* the card menu's completion: 1 saved, 2 loaded or cancelled */
 extern unsigned int event_flag_bits[];    /* the event flags, a bit array */
+extern unsigned char battle_round_counter; /* the battle's round, from 1 (board_ai.c) */
+extern SkiesBattleMember *battle_members[]; /* the battle's 12 members (battle_data.h) */
 
 FILE *skies_open_session_file(const char *path); /* trace.c */
 
@@ -120,6 +128,7 @@ static int last_mode, last_number, last_route, last_letter;
 static int last_control = -1;
 static int last_window = -1;
 static int last_phase = -1;
+static int last_round = -1;
 static unsigned int last_save_done;
 static int last_class = -1;
 static float last_position[3];
@@ -152,6 +161,45 @@ static void emit(const char *format, ...) {
     va_end(args);
     fputc('\n', events_file);
     fflush(events_file);
+}
+
+/* The battle members' HP and maximum, as the last battle frame left them (emit_round). */
+static int round_hp[12][2];
+
+/* Takes the members' HP; 0 while a member's maximum is not a number a battle has (the
+ * first frames of a battle, before its members are made, still point at the last's). */
+static int snapshot_members(void) {
+    int taken[12][2];
+    for (int i = 0; i < 12; i++) {
+        const SkiesBattleMember *member = battle_members[i];
+        if (member != NULL && member->hp_max > 999999) {
+            return 0;
+        }
+        taken[i][0] = member != NULL && member->hp_max > 0 ? member->hp : -1;
+        taken[i][1] = member != NULL && member->hp_max > 0 ? member->hp_max : -1;
+    }
+    memcpy(round_hp, taken, sizeof(round_hp));
+    return 1;
+}
+
+/* "round N P0 P1 P2 P3 | E4 ... E10" from the snapshot. */
+static void emit_round(int round) {
+    char line[256] = "";
+    size_t used = 0;
+    for (int i = 0; i < 11 && used < sizeof(line); i++) {
+        int n;
+        if (round_hp[i][1] < 0) {
+            n = snprintf(line + used, sizeof(line) - used, "%s -", i == 4 ? " |" : "");
+        } else {
+            n = snprintf(line + used, sizeof(line) - used, "%s %d/%d", i == 4 ? " |" : "", round_hp[i][0],
+                         round_hp[i][1]);
+        }
+        if (n < 0) {
+            break;
+        }
+        used += (size_t)n;
+    }
+    emit("round %d%s", round, line);
 }
 
 /* Whether there is a player actor: only the field and a battle over it have one. The ending and the
@@ -407,6 +455,13 @@ void skies_events_frame(void) {
         last_phase = current_battle_phase;
     } else if (main_mode != 7) {
         last_phase = -1;
+    }
+    if (main_mode == 7 && snapshot_members() && battle_round_counter != last_round) {
+        emit_round(battle_round_counter);
+        last_round = battle_round_counter;
+    } else if (main_mode != 7 && last_round != -1) {
+        emit_round(0);
+        last_round = -1;
     }
     if (card_menu_result != last_save_done) {
         if (card_menu_result != 0) {
