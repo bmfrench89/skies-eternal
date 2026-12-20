@@ -1472,12 +1472,13 @@
     {
       "name": "super_moves",
       "title": "S-moves",
-      "doc": "Every S-move (the magic table's records 36 to 61).",
+      "doc": "Every S-move (the magic table's records 36 to 61). Records 26 and 27 are free for a mod's new S-moves (magic ids 62 and 63): the port keeps them after the disc's table, with their descriptions (docs/new-moves.md, part 2).",
       "source": "dol",
       "address": "0x802C52B0",
       "symbol": "lbl_802C4BF0+0x6C0",
       "record_size": 48,
       "count": 26,
+      "extra": 2,
       "key": "super_moves",
       "first_id": 0,
       "names": {
@@ -2372,13 +2373,15 @@
     {
       "name": "super_move_learning",
       "title": "S-moves bought with Moonberries",
-      "doc": "Who learns each S-move and the Moonberry total that teaches it: a member knows every S-move whose total they have fed. party_member_learn_super_moves (0x801F2E44) reads the first 24 records; the last two are not read there.",
+      "doc": "Who learns each S-move and the Moonberry total that teaches it: a member knows every S-move whose total they have fed. party_member_learn_super_moves (0x801F2E44) reads the first 24 records, and in the port records 26 and 27 too; the two combos (24 and 25) are not read there. Records 26 and 27 are free for a mod's new S-moves (magic ids 62 and 63): the port keeps them in the 4 bytes after the file in its copy of it, member -1 (no one) until a mod gives them (docs/new-moves.md, part 2).",
       "source": "file",
       "file": "battle/first.lmt",
       "address": "0xB40",
       "file_size": 2932,
       "record_size": 2,
       "count": 26,
+      "extra": 2,
+      "extra_empty": "ff00",
       "key": "super_moves",
       "first_id": 0,
       "fields": [

@@ -520,9 +520,16 @@ void growth_tables_load(void) {
 
     allocation = file_load_whole(growth_file_name);
     words_copy_block(growth_file, allocation, 0xB74);
+    /* skies: mods (docs/new-moves.md part 2). The copy's last four bytes, past the file, are the
+     * learning pairs of the S-moves a mod adds (0x3E, 0x3F): member -1, no one, unless a mod's
+     * tables give them (below). */
+    ((u8 *)growth_file)[0xB74] = 0xFF;
+    ((u8 *)growth_file)[0xB75] = 0;
+    ((u8 *)growth_file)[0xB76] = 0xFF;
+    ((u8 *)growth_file)[0xB77] = 0;
     /* skies: --tables (decision 0025) writes its changed growth tables over the disc's
      * bytes here, before they are converted; without it this does nothing. */
-    skies_tables_apply_file(growth_file_name, (unsigned char *)growth_file, 0xB74);
+    skies_tables_apply_file(growth_file_name, (unsigned char *)growth_file, 0xB78);
     fn_801F01E4_to_host(growth_file);
     growth_tables = growth_file;
     arena_free_list0_clone(allocation);
@@ -1492,9 +1499,18 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
         last = 0x3D;
     }
 
+    /* skies: mods (docs/new-moves.md part 2). The S-moves list goes on to the two a mod may
+     * add (0x3E, 0x3F, past the combos); an id without a mod's record (kind 0, user 0, which
+     * would be Vyse) is left out. Six rows a member. */
+    if (last == 0x3B) {
+        last = SKIES_MAGIC_COUNT - 1;
+    }
     count = 0;
-    for (i = first; i <= last; i++) {
+    for (i = first; i <= last && count < 6; i++) {
         entry = &magic_records[i];
+        if (i >= 0x3C && first == 0x24 && (i < 0x3E || (entry->kind != 1 && entry->kind != 2))) {
+            continue;
+        }
         if (entry->user == member) {
             menu->results_10[count].selector_06 = i;
             menu->results_10[count].kind_01 = -2;
@@ -1770,6 +1786,24 @@ s32 party_member_set_experience(s32 member, s32 exp)
  * Confirmed: read from the code; the Moonberry screen calls it after feeding
  *   (moonberry_screen_run, moonberry_screen_input)
  */
+/* skies: mods (docs/new-moves.md part 2). The S-moves a mod adds (0x3E, 0x3F) are learned as
+ * the disc's are, from their (member, Moonberries) pairs right after the disc's at +0xB40 (the
+ * last four bytes of the growth file's copy, member -1 without a mod: growth_tables_load), and
+ * only when a mod gave the record (an S-move's kind). */
+static void learn_added_super_moves(s32 selector)
+{
+    const s8 *pairs = (const s8 *)((*(u8 * *)&growth_tables) + 0xB40) + 2 * (0x3E - 0x24);
+    CharacterRecord *record = &((CharacterRecord *)&game_progress)[selector];
+    s32 id;
+
+    for (id = 0x3E; id < SKIES_MAGIC_COUNT; id++, pairs += 2) {
+        if (pairs[0] == selector && pairs[1] <= record->value_16 &&
+            (magic_records[id].kind == 1 || magic_records[id].kind == 2)) {
+            record->learned[id / 8] |= 1 << (id % 8);
+        }
+    }
+}
+
 void party_member_learn_super_moves(s32 selector)
 {
     s8 index;
@@ -1789,6 +1823,7 @@ void party_member_learn_super_moves(s32 selector)
         }
         index++;
     } while (index < 0x3C);
+    learn_added_super_moves(selector);
 }
 
 /* --- 0x801F2ED4: set a member's magic experience in one element --- */
@@ -1883,6 +1918,7 @@ static inline void relearn(s32 selector)
         }
         index++;
     } while (index < 0x3C);
+    learn_added_super_moves(selector);
 }
 
 static inline s32 get_exp(CharacterRecord *member)

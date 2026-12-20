@@ -77,11 +77,13 @@ SkiesTables *skies_tables_load(const SkiesTablesSource *source, const char *root
 SkiesTables *skies_tables_load_with_mods(const SkiesTablesSource *source, const char *root,
                                          const char *const *folders, const char *const *labels, int count);
 /* A table's records after loading (big-endian, as on the disc), and whether any byte
- * differs from the disc's. */
+ * differs from the disc's. The records are count + extra (skies: mods): after the disc's,
+ * the table's extra records, which are their empty bytes (extra_empty, or zeros) until a
+ * file gives them. */
 const unsigned char *skies_tables_records(const SkiesTables *tables, int index, int *changed);
 /* A record's text `text` (the table's texts[text], its description) as the files set it, or
- * NULL where they keep the disc's (or the table has none). Written into the executable by
- * skies_tables_apply_dol. */
+ * NULL where they keep the disc's (or the table has none); an extra record's too. Written
+ * into the executable by skies_tables_apply_dol. */
 const char *skies_tables_description(const SkiesTables *tables, int index, int text, unsigned record);
 void skies_tables_free(SkiesTables *tables);
 

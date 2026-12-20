@@ -141,6 +141,28 @@ What a change does in the game depends on the field. Fields called `value_XX` (t
 in hex) or described as not worked out still round-trip exactly, but nobody has traced
 what they do yet.
 
+### Extra records
+
+Some tables have room for records the disc does not have, after its own: `super_moves`
+26 and 27 (magic ids 62 and 63) and `super_move_learning` 26 and 27 are free for a mod's
+new S-moves. A mod writes them as any record, keyed by number:
+
+```lua
+-- mods/<mod>/tables/new_moves.lua (made-up example)
+return {
+  super_moves = { [26] = { name = "New Move", sp = 30, description = "A new S-move." } },
+  super_move_learning = { [26] = { member = member.vyse, moonberries = 99 } },
+}
+```
+
+Until a mod gives them they are empty: zeros, and a learning pair with member -1, which no
+one is. `--extract-tables` leaves them out (the file's first lines say how many more its
+table takes) and `--verify-tables` does not check them. The port keeps them past the
+game's own data: the S-moves' records and description words in the magic tables' tails
+(`skies_retail_set_tail`), each description in the text extension block, and the learning
+pairs in the 4 bytes after `battle/first.lmt` in the game's copy of it. This is a fork
+addition (bmfrench89/skies-eternal); [new-moves.md](new-moves.md), part 2.
+
 ## How it is checked
 
 - `tools/tables/tables.py check` (in `tools/checks.sh`): every byte of every record of
@@ -149,7 +171,8 @@ what they do yet.
   record the game has ([modding/coverage.md](modding/coverage.md)).
 - `tests/tables` (in `tools/checks.sh`): every table filled with random made-up bytes
   (texts with quotes and bytes past their end, NaN and subnormal floats), extracted,
-  verified, loaded unchanged, then patched and checked byte by byte, plus the errors.
+  verified, loaded unchanged, then patched and checked byte by byte, plus the errors and
+  the extra records (set, left out of extraction, refused past the last).
 - `--verify-tables` on the disc: every byte the files carry is flipped, the files
   applied, and the disc's bytes must come back.
 
@@ -158,7 +181,8 @@ what they do yet.
 `--tables` and the mods' tables load before the retail data loader runs (`src/formats/retail_data.c`).
 The executable's changed tables and descriptions are written into the loader's copy of the
 DOL, so the loader converts them like the disc's own; the growth tables are written into
-`growth_tables_load`'s copy of `first.lmt` before it converts it. Code: `src/features/tables/`
+`growth_tables_load`'s copy of `first.lmt` before it converts it; extra records (above) go to
+the loader's tails and to the spare bytes after that copy. Code: `src/features/tables/`
 (the codec in `tables.c` needs nothing from the game; `tables_game.c` reads the disc).
 
 ## For other loaders: one record at a time

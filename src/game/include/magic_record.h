@@ -41,7 +41,11 @@ typedef struct MagicRecord {
 
 _Static_assert(sizeof(MagicRecord) == 0x30, "a magic record is 0x30 bytes");
 
-/* 62 records; the bound is left out (decision 0034). */
+/* 62 records on the disc; the bound is left out (decision 0034). skies: mods. The host has
+ * SKIES_MAGIC_COUNT: records 62 and 63 are the table's tail (config/data_layouts.json), for
+ * S-moves a mod adds; zeros (kind 0, no name) unless a mod's tables give them
+ * (docs/new-moves.md part 2). */
+#define SKIES_MAGIC_COUNT 64
 extern MagicRecord magic_records[];
 
 #endif

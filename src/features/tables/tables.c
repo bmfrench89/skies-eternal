@@ -52,6 +52,31 @@ const SkiesTableDef *skies_tables_layout(const char *name) {
 
 static int table_index(const SkiesTableDef *table) { return (int)(table - skies_tables); }
 
+/* skies: mods. The records a table holds after loading: the disc's, then its extra records
+ * (SkiesTableDef.extra), which the files may set but extraction and verification leave out. */
+static unsigned all_records(const SkiesTableDef *table) { return table->count + table->extra; }
+
+/* The disc's records followed by each extra record's empty bytes (extra_empty, or zeros):
+ * what the files are applied over and compared with. NULL when `records` is; the caller
+ * frees it. */
+static unsigned char *with_extras(const SkiesTableDef *table, const unsigned char *records) {
+    size_t size = (size_t)table->record_size * table->count;
+    unsigned char *all;
+    if (records == NULL || (all = malloc(size + (size_t)table->record_size * table->extra)) == NULL) {
+        return NULL;
+    }
+    memcpy(all, records, size);
+    for (unsigned r = 0; r < table->extra; r++) {
+        unsigned char *p = all + size + (size_t)r * table->record_size;
+        if (table->extra_empty != NULL) {
+            memcpy(p, table->extra_empty, table->record_size);
+        } else {
+            memset(p, 0, table->record_size);
+        }
+    }
+    return all;
+}
+
 /* --------------------------------------------------------------------------- */
 /* Bytes */
 
@@ -651,12 +676,13 @@ static void emit_key(Text *out, const Names *names, const SkiesTableDef *table, 
     }
 }
 
-/* The disc's text `t` of a record (NULL when the source cannot read it). The text is the
- * source's, valid until its next text_at. */
+/* The disc's text `t` of a record (NULL when the source cannot read it, or for an extra
+ * record, which the disc does not have). The text is the source's, valid until its next
+ * text_at. */
 static const char *disc_description(const SkiesTablesSource *source, const SkiesTableDef *table, int t,
                                     unsigned record) {
     const unsigned char *word;
-    if (t >= table->text_count || source->bytes_at == NULL) {
+    if (t >= table->text_count || source->bytes_at == NULL || record >= table->count) {
         return NULL;
     }
     word = source->bytes_at(source->context, table->texts[t].address + 4u * record, 4);
@@ -673,6 +699,15 @@ static int write_table(const char *root, const Names *names, const SkiesTablesSo
         table->name, table->count, SKIES_TABLES_VERSION);
     add(&out, "-- What each field means is in the port's docs/modding/tables.md. A record or field left out of a\n"
               "-- file keeps the disc's value; a new extraction replaces this file.\n");
+    if (table->extra > 0) { /* skies: mods. Its extra records, which the disc does not have. */
+        long long first = (table->key != NULL ? table->first_id : 0) + (long long)table->count;
+        if (table->extra == 1) {
+            add(&out, "-- The table takes 1 more record, [%lld], for a mod's new one; the disc has none.\n", first);
+        } else {
+            add(&out, "-- The table takes %u more records, [%lld] %s [%lld], for a mod's new ones; the disc has none.\n",
+                table->extra, first, table->extra == 2 ? "and" : "to", first + (long long)table->extra - 1);
+        }
+    }
     add(&out, "return {\n%s = {\n", table->name);
     for (unsigned r = 0; r < table->count; r++) {
         const unsigned char *record = records + (size_t)r * table->record_size;
@@ -990,7 +1025,7 @@ static void apply_description(lua_State *L, Apply *apply, const SkiesTableDef *t
         fail(L, apply, "a description cannot hold a NUL (\\0)");
     }
     if (apply->descriptions[t][which] == NULL) {
-        apply->descriptions[t][which] = calloc(table->count, sizeof(char *));
+        apply->descriptions[t][which] = calloc(all_records(table), sizeof(char *));
     }
     list = apply->descriptions[t][which];
     r = (unsigned)((size_t)(record - apply->buffers[t]) / table->record_size);
@@ -1054,9 +1089,9 @@ static void apply_table(lua_State *L, Apply *apply, const SkiesTableDef *table, 
             fail(L, apply, "records are keyed by %s%s (a number), not by a %s", table->key ? table->key : "number",
                  table->key ? ".<name>" : "", luaL_typename(L, -2));
         }
-        if (key < first || key >= first + (long long)table->count) {
+        if (key < first || key >= first + (long long)all_records(table)) {
             fail(L, apply, "no record %lld (they are %lld to %lld)", (long long)key, first,
-                 first + (long long)table->count - 1);
+                 first + (long long)all_records(table) - 1);
         }
         snprintf(apply->where, sizeof(apply->where), "%s[%lld]", table->name, (long long)key);
         apply_record(L, apply, table, records + (size_t)(key - first) * table->record_size, -1);
@@ -1191,29 +1226,28 @@ static void free_buffers(Apply *apply) {
         free(apply->buffers[i]);
         apply->buffers[i] = NULL;
         for (int t = 0; t < SKIES_TABLE_TEXTS_MAX; t++) {
-            free_descriptions(apply->descriptions[i][t], skies_tables[i].count);
+            free_descriptions(apply->descriptions[i][t], all_records(&skies_tables[i]));
             apply->descriptions[i][t] = NULL;
         }
     }
 }
 
+/* The buffers the files write into: each table's disc records, then its extra records. */
 static int copy_records(const SkiesTablesSource *source, Apply *apply) {
     memset(apply, 0, sizeof(*apply));
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         const SkiesTableDef *table = &skies_tables[i];
-        size_t size = (size_t)table->record_size * table->count;
         const unsigned char *records = source->records(source->context, table);
         if (records == NULL) {
             skies_script_report(SKIES_SCRIPT_ERROR, "%s: cannot read its records from the disc", table->name);
             free_buffers(apply);
             return 0;
         }
-        apply->buffers[i] = malloc(size);
+        apply->buffers[i] = with_extras(table, records);
         if (apply->buffers[i] == NULL) {
             free_buffers(apply);
             return 0;
         }
-        memcpy(apply->buffers[i], records, size);
     }
     return 1;
 }
@@ -1263,7 +1297,7 @@ int skies_tables_verify(const SkiesTablesSource *source, const char *root) {
     }
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         const SkiesTableDef *table = &skies_tables[i];
-        for (unsigned r = 0; r < table->count; r++) {
+        for (unsigned r = 0; r < table->count; r++) { /* the disc's records: it has no extra ones */
             scramble_fields(table->fields, table->field_count, apply.buffers[i] + (size_t)r * table->record_size);
         }
     }
@@ -1438,13 +1472,15 @@ SkiesTables *skies_tables_load_with_mods(const SkiesTablesSource *source, const 
     }
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         const SkiesTableDef *table = &skies_tables[i];
+        unsigned char *disc = with_extras(table, source->records(source->context, table));
         int texts = 0;
         tables->buffers[i] = apply.buffers[i];
         tables->changed[i] =
-            memcmp(apply.buffers[i], source->records(source->context, table), (size_t)table->record_size * table->count) != 0;
+            disc == NULL || memcmp(apply.buffers[i], disc, (size_t)table->record_size * all_records(table)) != 0;
+        free(disc);
         for (int t = 0; t < SKIES_TABLE_TEXTS_MAX; t++) {
             char **list = tables->descriptions[i][t] = apply.descriptions[i][t];
-            for (unsigned r = 0; list != NULL && r < table->count; r++) {
+            for (unsigned r = 0; list != NULL && r < all_records(table); r++) {
                 const char *disc_text = disc_description(source, table, t, r);
                 if (list[r] != NULL && disc_text != NULL && strcmp(disc_text, list[r]) == 0) {
                     free(list[r]);
@@ -1485,7 +1521,7 @@ void skies_tables_free(SkiesTables *tables) {
     for (int i = 0; i < SKIES_TABLE_FIXED_COUNT; i++) {
         free(tables->buffers[i]);
         for (int t = 0; t < SKIES_TABLE_TEXTS_MAX; t++) {
-            free_descriptions(tables->descriptions[i][t], skies_tables[i].count);
+            free_descriptions(tables->descriptions[i][t], all_records(&skies_tables[i]));
         }
     }
     free(tables);
@@ -1493,7 +1529,7 @@ void skies_tables_free(SkiesTables *tables) {
 
 const char *skies_tables_description(const SkiesTables *tables, int index, int text, unsigned record) {
     if (tables == NULL || index < 0 || index >= SKIES_TABLE_FIXED_COUNT || text < 0 || text >= SKIES_TABLE_TEXTS_MAX ||
-        tables->descriptions[index][text] == NULL || record >= skies_tables[index].count) {
+        tables->descriptions[index][text] == NULL || record >= all_records(&skies_tables[index])) {
         return NULL;
     }
     return tables->descriptions[index][text][record];

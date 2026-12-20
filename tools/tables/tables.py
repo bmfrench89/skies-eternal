@@ -15,9 +15,10 @@ cover the whole symbol, and the tables of one file the whole file, with no bytes
 between or after them. A count that stops short (as the event battles' 72 rows of 256
 did, 2026-12-13) leaves the last records on the disc, where a mod's edit of them is
 silently dropped. Bytes after the last record that are not part of any table are a
-"tail" on that table, with the reason in its doc. The codec
-(src/features/tables/tables.c) reads only the generated header, so the extractor, the
-loader and the reference cannot disagree about a field.
+"tail" on that table, with the reason in its doc. Records a table has room for after the
+disc's (`extra`, for a mod's new ones) are not on the disc, so the check leaves them out.
+The codec (src/features/tables/tables.c) reads only the generated header, so the
+extractor, the loader and the reference cannot disagree about a field.
 
 No retail values are in the schema or in anything generated from it: only layouts.
 """
@@ -216,6 +217,17 @@ def load(data: dict | None = None, symbols: dict | None = None) -> dict:
                 raise SchemaError(f"{where}: a table that names its records is keyed by those names")
         if "tail" in t and (t["source"] != "dol" or not isinstance(t["tail"], int) or t["tail"] <= 0):
             raise SchemaError(f"{where}: a tail is a positive number of bytes after an executable table")
+        # Extra records (skies: mods): records the disc does not have, after its `count`,
+        # for a mod's new ones. Not on the disc, so neither the coverage nor extraction
+        # counts them; `extra_empty` is what one holds before a mod gives it (zeros if none).
+        if "extra" in t and (t["source"] not in ("dol", "file") or not isinstance(t["extra"], int) or
+                             isinstance(t["extra"], bool) or t["extra"] <= 0):
+            raise SchemaError(f"{where}: extra is a positive number of records after an executable or file table's")
+        if "extra_empty" in t:
+            if "extra" not in t:
+                raise SchemaError(f"{where}: extra_empty, but no extra records")
+            if not isinstance(t["extra_empty"], str) or len(bytes.fromhex(t["extra_empty"])) != t["record_size"]:
+                raise SchemaError(f"{where}: extra_empty is not {t['record_size']} bytes of hex")
         if t["source"] == "records":
             # A layout for records the port finds elsewhere (an enemy file's records): no
             # address, and extraction, verification and --tables leave it out.
@@ -373,12 +385,16 @@ def header(data) -> str:
         if t.get("texts"):
             out.append(f"static const SkiesTableText skies_table_{t['name']}_texts[] = {{" + ", ".join(
                 f"{{{c_string(d['field'])}, 0x{int(d['address'], 16) + 4 * d['first']:X}}}" for d in t["texts"]) + "};")
+    for t in data["tables"]:
+        if "extra_empty" in t:
+            out.append(f"static const unsigned char skies_table_{t['name']}_extra_empty[] = {{" +
+                       ", ".join(f"0x{b:02X}" for b in bytes.fromhex(t["extra_empty"])) + "};")
     out += ["", "static const SkiesTableDef skies_tables[] = {"]
     for t in data["tables"]:
         fields_name = f"skies_table_{t.get('layout', t['name'])}_fields"
         names = t.get("names", {})
         out.append(
-            "    {%s, %s, %s, %s, 0x%X, %d, %d, %d, %s, %d, %s, %s, %s, %d, %s, %d}," % (
+            "    {%s, %s, %s, %s, 0x%X, %d, %d, %d, %s, %d, %s, %s, %s, %d, %s, %d, %d, %s}," % (
                 c_string(t["name"]), c_string(t["title"]),
                 {"file": "SKIES_TABLE_FROM_FILE", "dol": "SKIES_TABLE_FROM_DOL",
                  "records": "SKIES_TABLE_FROM_RECORDS"}[t["source"]],
@@ -386,7 +402,8 @@ def header(data) -> str:
                 t["record_size"], t.get("count", 0), c_string(t.get("key")), t.get("first_id", 0),
                 c_string(names.get("constants")), c_string(names.get("field")),
                 fields_name, len(t["fields"]),
-                f"skies_table_{t['name']}_texts" if t.get("texts") else "NULL", len(t.get("texts", []))))
+                f"skies_table_{t['name']}_texts" if t.get("texts") else "NULL", len(t.get("texts", [])),
+                t.get("extra", 0), f"skies_table_{t['name']}_extra_empty" if "extra_empty" in t else "NULL"))
     out += ["};", f"#define SKIES_TABLE_COUNT {len(data['tables'])}",
             "/* The tables at a fixed place (the executable, a disc file); the rest are layouts of",
             " * records found elsewhere (skies_tables_layout). */",
@@ -437,6 +454,16 @@ def field_table(fields: list, data: dict) -> list:
     return rows
 
 
+def first_extra(t: dict) -> int:
+    """The key of a table's first extra record: the one after its last, by number."""
+    return (t.get("first_id", 0) if t.get("key") else 0) + t["count"]
+
+
+def extra_keys(t: dict) -> str:
+    first, last = first_extra(t), first_extra(t) + t["extra"] - 1
+    return str(first) if first == last else f"{first} and {last}" if last == first + 1 else f"{first} to {last}"
+
+
 def reference(data) -> str:
     out = [
         "# Game data tables",
@@ -450,6 +477,24 @@ def reference(data) -> str:
         "named `value_XX` (its offset) or described as not worked out is one nobody has traced yet:",
         "its value round-trips exactly, but what it does is unknown.",
         "",
+    ]
+    extras = [t for t in data["tables"] if t.get("extra")]
+    if extras:
+        out += [
+            "## Extra records",
+            "",
+            "A few tables have room for records the disc does not have, after its own, for a mod's new",
+            "ones: " + ", ".join(f"`{t['name']}` {extra_keys(t)}" for t in extras) + ".",
+            f"A mod writes one as any record, keyed by its number (`{extras[0]['name']} = {{ "
+            f"[{first_extra(extras[0])}] = {{ ... }} }}`), with its",
+            "description where the table has them. Until a mod gives it, an extra record holds its empty",
+            "bytes (zeros, or those its table names below), which the game takes as nothing there.",
+            "`--extract-tables` leaves extra records out and `--verify-tables` does not check them: the",
+            "disc has none. A fork addition (bmfrench89/skies-eternal); [../new-moves.md](../new-moves.md),",
+            "part 2.",
+            "",
+        ]
+    out += [
         "## Constants",
         "",
         "Fields that hold a member, an element, a status or a set of flags take these names. A",
@@ -502,7 +547,13 @@ def reference(data) -> str:
             out.append(f"Records of {t['record_size']} bytes, found where {t.get('found', 'the port reads them')}; "
                        "not extracted as a table of its own.")
         else:
-            out.append(f"{t['count']} records of {t['record_size']} bytes in {where}, {key}.")
+            extra = ""
+            if t.get("extra"):
+                empty = f"the bytes `{t['extra_empty']}`" if "extra_empty" in t else "zeros"
+                texts = "; their texts go into the port's text extension block" if t.get("texts") else ""
+                extra = (f" Then {t['extra']} [extra records](#extra-records), {extra_keys(t)}, that the disc does "
+                         f"not have: each is {empty} until a mod gives it{texts}.")
+            out.append(f"{t['count']} records of {t['record_size']} bytes in {where}, {key}.{extra}")
         out.append("")
         out += field_table(t["fields"], data)
         for d in t.get("texts", []):

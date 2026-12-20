@@ -243,6 +243,151 @@ static void *map_offset(const SkiesRetailSymbol *symbol, uint32_t offset) {
     return (uint8_t *)symbol->host + best_host + (offset - best_retail);
 }
 
+/* ------------------------------------------------------------------------- */
+/* skies: mods. Tails (docs/new-moves.md part 2) */
+
+/* A symbol laid out on its own whose ops run past its retail size has a tail: elements the
+ * disc does not have (magic_records' records 62 and 63, for S-moves a mod adds). The loader
+ * fills them from the bytes skies_retail_set_tail gave (retail layout), or leaves them
+ * zero; their guest addresses are a block of their own from TAIL_BASE, past the text
+ * extension (0x80360000) and below MEM1's guest addresses (0x90000000), each tail 16-byte
+ * aligned, in symbol order. */
+#define TAIL_BASE 0x80400000u
+#define TAILS_MAX 8
+
+typedef struct Tail {
+    const SkiesRetailSymbol *symbol;
+    uint32_t size;  /* the retail bytes past the symbol's size that its ops reach */
+    uint32_t guest; /* the guest address of the tail's first byte */
+    uint8_t *bytes; /* the bytes given (`size` of them), or NULL */
+} Tail;
+
+static Tail tails[TAILS_MAX];
+static int tail_count = -1; /* -1 until find_tails */
+
+static void find_tails(void) {
+    uint32_t guest = TAIL_BASE;
+    uint32_t i, j;
+
+    tail_count = 0;
+    for (i = 0; i < skies_retail_symbol_count; i++) {
+        const SkiesRetailSymbol *symbol = &skies_retail_symbols[i];
+        uint32_t extent = symbol->size;
+        for (j = 0; j < symbol->op_count; j++) {
+            const SkiesRetailOp *op = &skies_retail_ops[symbol->first_op + j];
+            uint32_t end;
+            if (op->count == 0) {
+                continue;
+            }
+            end = op->retail_offset + (op->count - 1) * op->retail_stride + width_of(op->kind);
+            if (end > extent) {
+                extent = end;
+            }
+        }
+        if (extent == symbol->size) {
+            continue;
+        }
+        if (tail_count == TAILS_MAX) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "more than %d symbols run past their retail size; 0x%08X has no tail",
+                      TAILS_MAX, symbol->address);
+            continue;
+        }
+        tails[tail_count].symbol = symbol;
+        tails[tail_count].size = extent - symbol->size;
+        tails[tail_count].guest = guest;
+        tails[tail_count].bytes = NULL;
+        guest += (tails[tail_count].size + 15u) & ~15u;
+        tail_count++;
+    }
+}
+
+/* The tail of `symbol`, or NULL. */
+static Tail *tail_of(const SkiesRetailSymbol *symbol) {
+    int i;
+    if (tail_count < 0) {
+        find_tails();
+    }
+    for (i = 0; i < tail_count; i++) {
+        if (tails[i].symbol == symbol) {
+            return &tails[i];
+        }
+    }
+    return NULL;
+}
+
+/* The tail guest address `address` lies in, or NULL. */
+static const Tail *tail_at(uint32_t address) {
+    int i;
+    if (address < TAIL_BASE) {
+        return NULL;
+    }
+    if (tail_count < 0) {
+        find_tails();
+    }
+    for (i = 0; i < tail_count; i++) {
+        if (address >= tails[i].guest && address - tails[i].guest < tails[i].size) {
+            return &tails[i];
+        }
+    }
+    return NULL;
+}
+
+/* The retail bytes [offset, offset + size) of `symbol`: the DOL's within its retail size, the
+ * tail's past it; NULL (zeros) for a tail no one gave, or an element across the end. */
+static const uint8_t *symbol_bytes(const SkiesRetailSymbol *symbol, uint32_t offset, uint32_t size) {
+    const Tail *tail;
+    if (offset + size <= symbol->size) {
+        return retail_bytes(symbol->address + offset, size);
+    }
+    if (offset < symbol->size) {
+        return NULL;
+    }
+    tail = tail_of(symbol);
+    if (tail == NULL || tail->bytes == NULL || offset - symbol->size + size > tail->size) {
+        return NULL;
+    }
+    return tail->bytes + (offset - symbol->size);
+}
+
+/* The tail that starts at retail address `end` (the retail end of its symbol), or NULL. */
+static Tail *tail_from(uint32_t end) {
+    int i;
+    if (tail_count < 0) {
+        find_tails();
+    }
+    for (i = 0; i < tail_count; i++) {
+        if (tails[i].symbol->address + tails[i].symbol->size == end) {
+            return &tails[i];
+        }
+    }
+    return NULL;
+}
+
+int skies_retail_set_tail(unsigned int end, unsigned int offset, const unsigned char *bytes, unsigned int length) {
+    Tail *tail = tail_from(end);
+    if (tail == NULL || offset > tail->size || length > tail->size - offset) {
+        return 0;
+    }
+    if (tail->bytes == NULL) {
+        tail->bytes = calloc(1, tail->size);
+        if (tail->bytes == NULL) {
+            return 0;
+        }
+    }
+    memcpy(tail->bytes + offset, bytes, length);
+    return 1;
+}
+
+unsigned int skies_retail_tail_size(unsigned int end) {
+    const Tail *tail = tail_from(end);
+    return tail != NULL ? tail->size : 0;
+}
+
+unsigned int skies_retail_tail_guest(unsigned int end) {
+    const Tail *tail = tail_from(end);
+    return tail != NULL ? tail->guest : 0;
+}
+
 /* The number of symbols that start at or before `address` (by binary search). */
 static uint32_t symbols_up_to(uint32_t address) {
     uint32_t low = 0, high = skies_retail_symbol_count;
@@ -378,6 +523,13 @@ static void *resolve(uint32_t address) {
     if (address >= skies_retail_image_start && address - skies_retail_image_start <= skies_retail_image_size) {
         return skies_retail_image + (address - skies_retail_image_start);
     }
+    /* skies: mods. A tail's elements (above). */
+    {
+        const Tail *tail = tail_at(address);
+        if (tail != NULL) {
+            return map_offset(tail->symbol, tail->symbol->size + (address - tail->guest));
+        }
+    }
     /* skies: language. The text too long for its US object (decisions 0048 and 0049). */
     if (skies_text_extension != NULL && address >= skies_text_extension_base &&
         address - skies_text_extension_base < skies_text_extension_size) {
@@ -497,7 +649,15 @@ uint32_t skies_guest_address_lookup(const void *host) {
         const SkiesRetailSymbol *symbol = &skies_retail_symbols[symbols_by_host[low - 1]];
         uintptr_t offset = p - (uintptr_t)symbol->host;
         if (offset < symbol->host_size) {
-            return symbol->address + unmap_offset(symbol, (uint32_t)offset);
+            uint32_t retail = unmap_offset(symbol, (uint32_t)offset);
+            if (retail >= symbol->size) {
+                /* skies: mods. A tail's element (above), or past the end of a symbol without one. */
+                const Tail *tail = tail_of(symbol);
+                if (tail != NULL && retail - symbol->size < tail->size) {
+                    return tail->guest + (retail - symbol->size);
+                }
+            }
+            return symbol->address + retail;
         }
     }
     low = 0;
@@ -772,7 +932,8 @@ static void load_symbol(const SkiesRetailSymbol *symbol) {
     for (i = 0; i < symbol->op_count; i++) {
         const SkiesRetailOp *op = &skies_retail_ops[symbol->first_op + i];
         uint32_t width = width_of(op->kind);
-        if (op->kind == 'b' && op->retail_stride == 1 && op->host_stride == 1) {
+        if (op->kind == 'b' && op->retail_stride == 1 && op->host_stride == 1 &&
+            op->retail_offset + op->count <= symbol->size) {
             const uint8_t *source = retail_bytes(symbol->address + op->retail_offset, op->count);
             if (source != NULL) {
                 memcpy(host + op->host_offset, source, op->count);
@@ -780,7 +941,8 @@ static void load_symbol(const SkiesRetailSymbol *symbol) {
             continue;
         }
         for (j = 0; j < op->count; j++) {
-            const uint8_t *source = retail_bytes(symbol->address + op->retail_offset + j * op->retail_stride, width);
+            /* skies: mods. Past the retail size, the tail's bytes (symbol_bytes). */
+            const uint8_t *source = symbol_bytes(symbol, op->retail_offset + j * op->retail_stride, width);
             uint8_t *target = host + op->host_offset + j * op->host_stride;
             if (source == NULL) {
                 continue;
@@ -828,6 +990,30 @@ static void apply_language_strings(int rebuilt) {
     free(copy);
     free(sot);
     free(eu);
+}
+
+/* skies: mods. Each tail's first and last bytes lead from their guest addresses to the host
+ * bytes past the symbol's retail end and back; logged, as the record of the tails. */
+static void check_tails(void) {
+    int i;
+    if (tail_count < 0) {
+        find_tails();
+    }
+    for (i = 0; i < tail_count; i++) {
+        const Tail *tail = &tails[i];
+        uint32_t ends[2] = {tail->guest, tail->guest + tail->size - 1};
+        int good = 1, k;
+        for (k = 0; k < 2; k++) {
+            uint8_t *host = map_offset(tail->symbol, tail->symbol->size + (ends[k] - tail->guest));
+            if (resolve(ends[k]) != host || skies_guest_address_lookup(host) != ends[k]) {
+                good = 0;
+            }
+        }
+        skies_log(good ? SKIES_LOG_INFO : SKIES_LOG_ERROR, MODULE,
+                  "0x%08X runs %u bytes past its retail end: guest 0x%08X, %s%s", tail->symbol->address, tail->size,
+                  tail->guest, tail->bytes != NULL ? "given by the tables" : "zeros",
+                  good ? "" : "; its guest addresses do not lead back to it");
+    }
 }
 
 int skies_retail_data_load(void) {
@@ -918,5 +1104,6 @@ int skies_retail_data_load(void) {
     }
     skies_log(SKIES_LOG_INFO, MODULE, "loaded %u bytes of retail data and %u symbols laid out on their own; "
               "%u retail pointers kept their retail value", skies_retail_image_size, loaded, unresolved);
+    check_tails();
     return 1;
 }

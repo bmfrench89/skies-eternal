@@ -9,6 +9,17 @@ file leaves out keeps the disc's value, so a mod can be as small as one field. A
 named `value_XX` (its offset) or described as not worked out is one nobody has traced yet:
 its value round-trips exactly, but what it does is unknown.
 
+## Extra records
+
+A few tables have room for records the disc does not have, after its own, for a mod's new
+ones: `super_moves` 26 and 27, `super_move_learning` 26 and 27.
+A mod writes one as any record, keyed by its number (`super_moves = { [26] = { ... } }`), with its
+description where the table has them. Until a mod gives it, an extra record holds its empty
+bytes (zeros, or those its table names below), which the game takes as nothing there.
+`--extract-tables` leaves extra records out and `--verify-tables` does not check them: the
+disc has none. A fork addition (bmfrench89/skies-eternal); [../new-moves.md](../new-moves.md),
+part 2.
+
 ## Constants
 
 Fields that hold a member, an element, a status or a set of flags take these names. A
@@ -368,9 +379,9 @@ Each record also has a `ship_description`: a text the game shows for it, a strin
 
 ### super_moves
 
-**S-moves.** Every S-move (the magic table's records 36 to 61).
+**S-moves.** Every S-move (the magic table's records 36 to 61). Records 26 and 27 are free for a mod's new S-moves (magic ids 62 and 63): the port keeps them after the disc's table, with their descriptions (docs/new-moves.md, part 2).
 
-26 records of 48 bytes in the executable at 0x802C52B0 (lbl_802C4BF0+0x6C0), keyed by `super_moves.*`.
+26 records of 48 bytes in the executable at 0x802C52B0 (lbl_802C4BF0+0x6C0), keyed by `super_moves.*`. Then 2 [extra records](#extra-records), 26 and 27, that the disc does not have: each is zeros until a mod gives it; their texts go into the port's text extension block.
 
 | Offset | Field | Type | Meaning | Evidence |
 | --- | --- | --- | --- | --- |
@@ -674,9 +685,9 @@ Each record also has a `description`: a text the game shows for it, a string. It
 
 ### super_move_learning
 
-**S-moves bought with Moonberries.** Who learns each S-move and the Moonberry total that teaches it: a member knows every S-move whose total they have fed. party_member_learn_super_moves (0x801F2E44) reads the first 24 records; the last two are not read there.
+**S-moves bought with Moonberries.** Who learns each S-move and the Moonberry total that teaches it: a member knows every S-move whose total they have fed. party_member_learn_super_moves (0x801F2E44) reads the first 24 records, and in the port records 26 and 27 too; the two combos (24 and 25) are not read there. Records 26 and 27 are free for a mod's new S-moves (magic ids 62 and 63): the port keeps them in the 4 bytes after the file in its copy of it, member -1 (no one) until a mod gives them (docs/new-moves.md, part 2).
 
-26 records of 2 bytes in `battle/first.lmt` at +0xB40, keyed by `super_moves.*`.
+26 records of 2 bytes in `battle/first.lmt` at +0xB40, keyed by `super_moves.*`. Then 2 [extra records](#extra-records), 26 and 27, that the disc does not have: each is the bytes `ff00` until a mod gives it.
 
 | Offset | Field | Type | Meaning | Evidence |
 | --- | --- | --- | --- | --- |

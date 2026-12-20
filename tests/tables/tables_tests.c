@@ -527,20 +527,22 @@ static void test_mods_reach_last_records(void) {
     skies_tables_free(tables);
     remove(path);
 
-    /* The key one past the last is refused, naming the range. */
+    /* The key one past the last (its extra records included) is refused, naming the range. */
     for (int t = 0; t < skies_tables_count(); t++) {
         const SkiesTableDef *def = skies_tables_def(t);
         char expect[96];
         if (def->count == 0) {
             continue;
         }
-        snprintf(text, capacity, "return { %s = { [%lld] = {} } }\n", def->name, def->first_id + def->count);
+        snprintf(text, capacity, "return { %s = { [%lld] = {} } }\n", def->name,
+                 def->first_id + def->count + def->extra);
         file = fopen(path, "wb");
         fputs(text, file);
         fclose(file);
         last_error[0] = 0;
         tables = skies_tables_load_with_mods(&source, NULL, folders, labels, 1);
-        snprintf(expect, sizeof(expect), "they are %lld to %lld", def->first_id, def->first_id + def->count - 1);
+        snprintf(expect, sizeof(expect), "they are %lld to %lld", def->first_id,
+                 def->first_id + def->count + def->extra - 1);
         CHECK(tables == NULL && strstr(last_error, expect) != NULL, "%s: one past the last: %s", def->name,
               last_error);
         skies_tables_free(tables);
@@ -551,6 +553,143 @@ static void test_mods_reach_last_records(void) {
     free(text);
 }
 
+/* How many records an extracted table file writes (its lines that open one). */
+static int records_written(const char *text) {
+    int n = 0;
+    for (const char *p = text; p != NULL && (p = strstr(p, "\n  [")) != NULL; p++) {
+        n++;
+    }
+    return n;
+}
+
+static int all_bytes(const unsigned char *p, size_t size, unsigned char value) {
+    for (size_t b = 0; b < size; b++) {
+        if (p[b] != value) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
+ * Extra records (skies: mods, docs/new-moves.md part 2): super_moves and super_move_learning
+ * take records 26 and 27 after the disc's 26, for a mod's new S-moves. A file sets them as
+ * any record (with a description); until one does they are their empty bytes (zeros; a
+ * learning pair FF 00, member -1) and the table counts as unchanged. Extraction leaves them
+ * out, and key 28 is refused.
+ */
+static void test_extra_records(void) {
+    const SkiesTableDef *moves = skies_tables_find("super_moves"), *learning = skies_tables_find("super_move_learning");
+    const unsigned char *disc_moves = records[index_of("super_moves")];
+    const unsigned char *disc_learning = records[index_of("super_move_learning")];
+    size_t move_size = (size_t)moves->record_size * moves->count;
+    SkiesTables *tables;
+    char *text;
+
+    CHECK(moves->count == 26 && moves->extra == 2 && moves->extra_empty == NULL, "super_moves: 26 and 2 extra");
+    CHECK(learning->count == 26 && learning->extra == 2 && learning->extra_empty != NULL &&
+              learning->extra_empty[0] == 0xFF && learning->extra_empty[1] == 0,
+          "super_move_learning: 26 and 2 extra, empty FF 00");
+
+    /* Extraction (test_round_trip's) writes the disc's 26 records and says there is room for 2 more. */
+    text = read_file("tables/super_moves.lua");
+    CHECK(text != NULL && records_written(text) == 26 && strstr(text, "  [26] = {") == NULL,
+          "super_moves.lua: %d records", text != NULL ? records_written(text) : -1);
+    CHECK(text != NULL && strstr(text, "-- The table takes 2 more records, [26] and [27], for a mod's new ones") != NULL,
+          "super_moves.lua says it takes 2 more");
+    free(text);
+    text = read_file("tables/super_move_learning.lua");
+    CHECK(text != NULL && records_written(text) == 26 && strstr(text, "  [26] = {") == NULL,
+          "super_move_learning.lua: %d records", text != NULL ? records_written(text) : -1);
+    free(text);
+    text = read_file("tables/weapons.lua");
+    CHECK(text != NULL && strstr(text, "more records") == NULL, "weapons.lua has no extra records");
+    free(text);
+
+    /* Unedited, the extra records are their empty bytes and nothing changed. */
+    tables = load_patch("return {}\n");
+    CHECK(tables != NULL, "an empty patch: %s", last_error);
+    if (tables != NULL) {
+        int changed = 1;
+        const unsigned char *m = skies_tables_records(tables, index_of("super_moves"), &changed);
+        CHECK(!changed && memcmp(m, disc_moves, move_size) == 0 && all_bytes(m + move_size, 2u * 48u, 0),
+              "super_moves unedited: the disc's, then zeros");
+        changed = 1;
+        m = skies_tables_records(tables, index_of("super_move_learning"), &changed);
+        CHECK(!changed && memcmp(m, disc_learning, 52) == 0 && m[52] == 0xFF && m[53] == 0 && m[54] == 0xFF && m[55] == 0,
+              "super_move_learning unedited: the disc's, then FF 00 FF 00");
+        CHECK(skies_tables_description(tables, index_of("super_moves"), 0, 26) == NULL, "no extra description");
+        skies_tables_free(tables);
+    }
+
+    /* An extra learning pair alone changes the table; the disc's pairs stay. */
+    tables = load_patch("return { super_move_learning = { [26] = { member = member.aika, moonberries = 99 } } }\n");
+    CHECK(tables != NULL, "super_move_learning[26]: %s", last_error);
+    if (tables != NULL) {
+        int changed = 0;
+        const unsigned char *l = skies_tables_records(tables, index_of("super_move_learning"), &changed);
+        CHECK(changed, "an extra pair alone changes the table");
+        CHECK(memcmp(l, disc_learning, 52) == 0, "the disc's pairs kept");
+        CHECK(l[52] == 1 && l[53] == 99 && l[54] == 0xFF && l[55] == 0, "pair 26 is Aika, 99; 27 still empty: %02X %02X %02X %02X",
+              l[52], l[53], l[54], l[55]);
+        skies_tables_free(tables);
+    }
+
+    /* An extra record given its empty bytes is no change. */
+    tables = load_patch("return { super_move_learning = { [27] = { member = -1, moonberries = 0 } } }\n");
+    CHECK(tables != NULL, "super_move_learning[27] empty: %s", last_error);
+    if (tables != NULL) {
+        int changed = 1;
+        skies_tables_records(tables, index_of("super_move_learning"), &changed);
+        CHECK(!changed, "an extra pair set to its empty bytes changes nothing");
+        skies_tables_free(tables);
+    }
+
+    /* A new S-move with its description. */
+    tables = load_patch("return { super_moves = { [26] = { name = \"Made Up\", sp = 30, description = \"A new one\" } } }\n");
+    CHECK(tables != NULL, "super_moves[26]: %s", last_error);
+    if (tables != NULL) {
+        int changed = 0;
+        const unsigned char *m = skies_tables_records(tables, index_of("super_moves"), &changed);
+        const char *description = skies_tables_description(tables, index_of("super_moves"), 0, 26);
+        CHECK(changed && memcmp(m, disc_moves, move_size) == 0, "super_moves changed past the disc's records only");
+        CHECK(memcmp(m + move_size, "Made Up\0", 8) == 0 && m[move_size + 25] == 30, "record 26's name and SP");
+        CHECK(all_bytes(m + move_size + 8, 17, 0) && all_bytes(m + move_size + 26, 22, 0), "record 26's other bytes zero");
+        CHECK(all_bytes(m + move_size + 48, 48, 0), "record 27 still empty");
+        CHECK(description != NULL && strcmp(description, "A new one") == 0, "record 26's description: %s",
+              description != NULL ? description : "none");
+        CHECK(skies_tables_description(tables, index_of("super_moves"), 0, 27) == NULL &&
+                  skies_tables_description(tables, index_of("super_moves"), 0, 0) == NULL,
+              "the other descriptions kept");
+        skies_tables_free(tables);
+    }
+
+    /* An extra record's description alone leaves the records as they were. */
+    tables = load_patch("return { super_moves = { [27] = { description = \"Words only\" } } }\n");
+    CHECK(tables != NULL, "super_moves[27].description: %s", last_error);
+    if (tables != NULL) {
+        int changed = 1;
+        const char *description = skies_tables_description(tables, index_of("super_moves"), 0, 27);
+        skies_tables_records(tables, index_of("super_moves"), &changed);
+        CHECK(!changed && description != NULL && strcmp(description, "Words only") == 0,
+              "record 27's description alone");
+        skies_tables_free(tables);
+    }
+
+    /* Past the extra records is refused, naming the last. */
+    tables = load_patch("return { super_moves = { [28] = {} } }\n");
+    CHECK(tables == NULL && strstr(last_error, "no record 28 (they are 0 to 27)") != NULL, "super_moves[28]: %s",
+          last_error);
+    skies_tables_free(tables);
+    tables = load_patch("return { super_move_learning = { [28] = { moonberries = 1 } } }\n");
+    CHECK(tables == NULL && strstr(last_error, "no record 28 (they are 0 to 27)") != NULL,
+          "super_move_learning[28]: %s", last_error);
+    skies_tables_free(tables);
+
+    /* Verification is about the disc's records: still passes with the extras there. */
+    CHECK(skies_tables_verify(&source, root), "verify with extra records: %s", last_error);
+}
+
 int main(int argc, char **argv) {
     verbose = argc > 1 && strcmp(argv[1], "-v") == 0;
     skies_script_set_reporter(capture);
@@ -558,6 +697,7 @@ int main(int argc, char **argv) {
     make_disc();
     test_round_trip();
     test_patches();
+    test_extra_records();
     test_errors();
     test_records();
     test_mods();

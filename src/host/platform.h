@@ -201,6 +201,18 @@ int skies_retail_data_load(void);
  * start in the DOL file, or -1. */
 const unsigned char *skies_retail_disc_bytes(unsigned int address, unsigned int size);
 long skies_retail_dol_offset(unsigned int address, unsigned int size);
+/* skies: mods (docs/new-moves.md part 2). A symbol laid out on its own whose layout runs past
+ * its retail size (config/data_layouts.json) has a tail, elements the disc does not have:
+ * magic_records' records 62 and 63, and their description words. A tail is named by its
+ * symbol's retail end, `end` (where the tail's retail bytes would start: 0x802C5790 for
+ * magic_records'). skies_retail_set_tail gives bytes [offset, offset + length) of it, in
+ * retail layout, before skies_retail_data_load fills the data (skies_tables_apply_dol calls
+ * it); bytes no one gives are zeros. 0 when no tail starts at `end` or the bytes run past it.
+ * skies_retail_tail_size is the tail's retail size, and skies_retail_tail_guest the guest
+ * address of its first byte (each tail has guest addresses of its own), or 0 without one. */
+int skies_retail_set_tail(unsigned int end, unsigned int offset, const unsigned char *bytes, unsigned int length);
+unsigned int skies_retail_tail_size(unsigned int end);
+unsigned int skies_retail_tail_guest(unsigned int end);
 /* The disc's game id when it is not the US disc and its executable was rebuilt in the US
  * layout (decision 0047, "GEAP8P" for the European disc), else NULL; set by
  * skies_retail_data_load. skies_retail_disc_bytes and skies_retail_dol_offset then

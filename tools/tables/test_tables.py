@@ -1,5 +1,6 @@
 """The schema check's coverage rule (tables.py check_coverage): a table whose count stops
-short of its symbol or file leaves records a mod cannot reach, and the check must say so.
+short of its symbol or file leaves records a mod cannot reach, and the check must say so;
+and a table's extra records (room for a mod's new ones), which the rule leaves out.
 Run by tools/checks.sh:
 
     python3 -m unittest discover -s tools/tables -p "test_*.py"
@@ -72,6 +73,54 @@ class Coverage(unittest.TestCase):
 
     def test_the_whole_count_passes(self):
         tables.check_coverage(copy.deepcopy(schema())["tables"], SYMBOLS)
+
+
+class Extra(unittest.TestCase):
+    """Extra records (skies: mods, docs/new-moves.md part 2): room after the disc's records
+    for a mod's new ones, which the disc does not have."""
+
+    def refused(self, change) -> str:
+        data = schema()
+        change(data)
+        with self.assertRaises(tables.SchemaError) as caught:
+            tables.load(data, {})
+        return str(caught.exception)
+
+    def test_extras_are_not_counted_on_the_disc(self):
+        data = schema()
+        table(data, "weapons")["extra"] = 5  # past its symbol: not on the disc, so not covered
+        tables.check_coverage(data["tables"], SYMBOLS)
+        tables.load(data, {})
+
+    def test_the_s_moves_have_two(self):
+        data = schema()
+        self.assertEqual(table(data, "super_moves")["extra"], 2)
+        self.assertEqual(table(data, "super_move_learning")["extra"], 2)
+        self.assertEqual(table(data, "super_move_learning")["extra_empty"], "ff00")
+
+    def test_bad_extras_are_refused(self):
+        self.assertIn("super_moves: extra is a positive number",
+                      self.refused(lambda d: table(d, "super_moves").update(extra=0)))
+        self.assertIn("super_moves: extra is a positive number",
+                      self.refused(lambda d: table(d, "super_moves").update(extra=True)))
+        self.assertIn("enemy: extra is a positive number", self.refused(lambda d: table(d, "enemy").update(extra=2)))
+        self.assertIn("super_move_learning: extra_empty is not 2 bytes",
+                      self.refused(lambda d: table(d, "super_move_learning").update(extra_empty="ff")))
+        self.assertIn("weapons: extra_empty, but no extra records",
+                      self.refused(lambda d: table(d, "weapons").update(extra_empty="00" * 32)))
+
+    def test_the_header_and_the_reference_carry_them(self):
+        data = tables.load(schema(), {})
+        header = tables.header(data)
+        self.assertIn("static const unsigned char skies_table_super_move_learning_extra_empty[] = {0xFF, 0x00};", header)
+        self.assertRegex(header, r'\{"super_moves", .*, 2, NULL\},')
+        self.assertRegex(header, r'\{"super_move_learning", .*, 2, skies_table_super_move_learning_extra_empty\},')
+        self.assertRegex(header, r'\{"weapons", .*, 0, NULL\},')
+        reference = tables.reference(data)
+        self.assertIn("## Extra records", reference)
+        self.assertIn("`super_moves` 26 and 27, `super_move_learning` 26 and 27.", reference)
+        self.assertIn("Then 2 [extra records](#extra-records), 26 and 27, that the disc does not have: each is the "
+                      "bytes `ff00` until a mod gives it.", reference)
 
 
 if __name__ == "__main__":

@@ -89,6 +89,10 @@ typedef struct SkiesTableDef {
     int field_count;
     const SkiesTableText *texts; /* its texts outside the records, or NULL */
     int text_count;
+    /* skies: mods. Records the disc does not have, after its `count`, for a mod's new ones
+     * (keys first_id + count on); extraction and verification leave them out. */
+    unsigned int extra;
+    const unsigned char *extra_empty; /* the bytes of an extra record no file gives, or NULL (zeros) */
 } SkiesTableDef;
 
 #endif

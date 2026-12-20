@@ -4854,7 +4854,13 @@ s32 battle_smove_list(s32 member, void *memberData, BattleSmoveListSkillMenu *me
     menu->field_01 = 0;
     count = 0;
     level = party_spirit->display;
-    for (id = 0x24; id < 0x3C; id++) {
+    /* skies: mods (docs/new-moves.md part 2). On past the combos (0x3C, 0x3D) to the S-moves
+     * a mod adds, 0x3E and 0x3F; an id without a mod's record has kind 0 and is not listed.
+     * The menu holds eight. */
+    for (id = 0x24; id < SKIES_MAGIC_COUNT && count < 8; id++) {
+        if (id == 0x3C || id == 0x3D) {
+            continue;
+        }
         if (party_member_has_learned(memberData, id) != 0
             && (magic_records[id].kind == 1 || magic_records[id].kind == 2)) {
             s32 need;
@@ -5449,6 +5455,14 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
             if (party_member_has_learned(character, (s8)i) != 0) {
                 battle_wheel_flags[2] = 1;
                 break;
+            }
+        }
+        /* skies: mods (docs/new-moves.md part 2). The S-moves a mod adds, when the mod is here
+         * (a record of an S-move's kind). */
+        for (i = 0x3E; i < SKIES_MAGIC_COUNT; i++) {
+            if (party_member_has_learned(character, (s8)i) != 0 &&
+                (magic_records[i].kind == 1 || magic_records[i].kind == 2)) {
+                battle_wheel_flags[2] = 1;
             }
         }
         task->state = 2;

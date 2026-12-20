@@ -10,7 +10,9 @@
  * scripts folder (in load order, with or without --tables), before the retail data loader
  * fills the game's data: the executable's changed tables go into the loader's copy of the DOL (so the swap
  * program and the host layouts see them as if the disc had them), and the file's into
- * growth_tables_load's copy of first.lmt before it converts it to host order.
+ * growth_tables_load's copy of first.lmt before it converts it to host order. A table's
+ * extra records (skies: mods), which the disc does not have, go to the loader's tails
+ * (skies_retail_set_tail) and to the spare bytes after the file's copy.
  */
 
 #include "platform.h"
@@ -233,17 +235,42 @@ static void put_word(unsigned char *p, uint32_t value) {
  * text on the disc each keep their own.
  */
 static int apply_descriptions(unsigned char *dol, unsigned int dol_size) {
-    int written = 0, moved = 0;
+    int written = 0, moved = 0, extra = 0;
     for (int i = 0; i < skies_tables_count(); i++) {
         const SkiesTableDef *table = skies_tables_def(i);
         for (int t = 0; t < table->text_count; t++) {
-            for (unsigned r = 0; r < table->count; r++) {
+            for (unsigned r = 0; r < table->count + table->extra; r++) {
                 const char *text = skies_tables_description(loaded, i, t, r);
                 uint32_t address, guest;
                 unsigned int room;
                 size_t length;
                 long offset, word;
                 if (text == NULL) {
+                    continue;
+                }
+                if (r >= table->count) {
+                    /* skies: mods. An extra record's text (docs/new-moves.md part 2): the disc has
+                     * no word for it, so the text goes into the extension block and its word into
+                     * the list's tail, which starts at the list's retail end (texts[t].address is
+                     * record 0's word, so the end is count words on). */
+                    unsigned int end = table->texts[t].address + 4u * table->count;
+                    unsigned char be[4];
+                    if (skies_retail_tail_size(end) == 0) {
+                        skies_log(SKIES_LOG_ERROR, MODULE, "%s record %u: its %s list has no tail at 0x%08X; left out",
+                                  table->name, r, table->texts[t].field, end);
+                        continue;
+                    }
+                    guest = skies_text_extension_append(text, (uint32_t)strlen(text));
+                    put_word(be, guest);
+                    if (guest == 0 || !skies_retail_set_tail(end, 4u * (r - table->count), be, 4)) {
+                        skies_log(SKIES_LOG_ERROR, MODULE, "%s record %u: its %s cannot be placed; left out",
+                                  table->name, r, table->texts[t].field);
+                        continue;
+                    }
+                    skies_log(SKIES_LOG_DEBUG, MODULE, "%s record %u (extra): its %s is at 0x%08X", table->name, r,
+                              table->texts[t].field, guest);
+                    written++;
+                    extra++;
                     continue;
                 }
                 address = disc_word(table->texts[t].address + 4u * r);
@@ -277,6 +304,9 @@ static int apply_descriptions(unsigned char *dol, unsigned int dol_size) {
     if (moved > 0) {
         skies_log(SKIES_LOG_INFO, MODULE, "%d descriptions longer than the disc's room, or shared on the disc, are in "
                   "the text extension block", moved);
+    }
+    if (extra > 0) {
+        skies_log(SKIES_LOG_INFO, MODULE, "%d descriptions of extra records are in the text extension block", extra);
     }
     return written;
 }
@@ -316,6 +346,13 @@ int skies_tables_apply_dol(unsigned char *dol, unsigned int dol_size) {
             return 0;
         }
         memcpy(dol + offset, records, size);
+        /* skies: mods. The extra records (docs/new-moves.md part 2) go to the table's tail,
+         * which starts where its retail bytes end. */
+        if (table->extra > 0 &&
+            !skies_retail_set_tail(table->address + size, 0, records + size, table->extra * table->record_size)) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "%s: no tail at 0x%08X for its %u extra records; they stay empty",
+                      table->name, table->address + size, table->extra);
+        }
         changed++;
     }
     texts = apply_descriptions(dol, dol_size);
@@ -343,6 +380,17 @@ void skies_tables_apply_file(const char *name, unsigned char *data, unsigned int
             continue;
         }
         memcpy(data + table->address, records, size);
+        /* skies: mods. The extra records go after the file's own, when the caller's copy has
+         * room for them (growth_tables_load's copy of first.lmt has 4 bytes after the file). */
+        if (table->extra > 0) {
+            unsigned int extra = table->record_size * table->extra;
+            if (table->address + size + extra <= length) {
+                memcpy(data + table->address + size, records + size, extra);
+            } else {
+                skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s has no room for its %u extra records; left out",
+                          table->name, name, table->extra);
+            }
+        }
         skies_log(SKIES_LOG_INFO, MODULE, "%s: applied to %s", table->name, name);
     }
 }

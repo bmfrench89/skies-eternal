@@ -67,7 +67,7 @@ writes, with `patch = files.bchara.ma0000_std` in place of `source`:
 local m = models -- the mod's own model ids
 local tempest = {
   stage_fade { slot = 1, control = control.abortable, action = 24, flags = 0x4000 },
-  motion_camera { control = control.abortable, model = m.cam_draw, finish = 40 },
+  motion_camera { control = control.abortable, model = m.cam_draw, flags = 0x8000000, finish = 40 },
   -- ...
   allhit { control = control.abortable, start = 262 },
 }
@@ -101,8 +101,14 @@ on the Thor.
 
 ### 2. Room for new S-moves: ids 62 and 63
 
-What bounds the table today (surveyed 2026-12-20, file and line in the commit that does
-this part):
+Built 2026-12-20: tails in `src/formats/retail_data.c` (checked at every start: the log
+names each tail and that its guest addresses lead back to it), the two layouts in
+`config/data_layouts.json`, extra records in `src/features/tables/` (`extra` and
+`extra_empty` in `config/game_tables.json`; tests in `tests/tables/tables_tests.c` and
+`tools/tables/test_tables.py`), and the loops in `slot_state.c` and `party_data.c`
+(`SKIES_MAGIC_COUNT`). To be seen on the Thor.
+
+What bounded the table (surveyed 2026-12-20):
 
 - `magic_records` (0x802C4BF0, 62 records of 0x30) is an alias into the retail image, and
   `weapon_records` starts right after it; `magic_descriptions` (0x802F6918, 62 words) is
@@ -136,11 +142,23 @@ The design:
   tails (the records, and the description words), and the learning pairs to the 4 bytes
   after the growth file's copy. With no mod those bytes are `member -1`, which no one is,
   so the loops below learn nothing new.
-- **The loops** run on to 63 and list an id only when its record has a name (a save that
-  learned id 62 in a game without the mod lists nothing); the S-move menu and the special
-  arts rows stop when full (8 and 6).
+- **The loops** run on to 63, past the combos (60, 61), and list or learn an id only when
+  its record is an S-move's (kind 1 or 2; without a mod the record is zeros, so a save
+  that learned id 62 in a game without the mod lists nothing); the S-move menu and the
+  special arts rows stop when full (8 and 6).
 - **Teaching outright** (the Legend's Trial's prize): a field-script call that sets a
-  learned bit, `party_learn(member.vyse, 62)` (field-api.md), added with part 4.
+  learned bit, `party_learn(party.vyse, 62)`. Built 2026-12-20 as the port's first own
+  opcode, 0x10A, right after the disc's table (`skies_script_descriptor`,
+  `src/game/include/script_data.h`; field-scripts.md "The port's commands"); the mod's
+  prize calls it with part 4.
+
+A new S-move's action record (`effects/bchara/ma000_std.lua` for Vyse) must not set flag
+0x80000 unless the mod ships the motion it names: with it, the game plays an external motion
+model named for the move (`67` + the id + `24`: `E6703624` for Cutlass Fury, inside its
+archive `D2403600.MLK`), so a copy of Cutlass Fury's record for id 62 asks for `E6706224`,
+which exists nowhere, and the battle stops there (seen on the Thor 2026-12-20; the log names
+the file). The combos' records show the other form: flags `0x88000000` and a motion of the
+character's own model (64 and 65 for ids 60 and 61; 16, the casting motion, for spells).
 
 Proof: a test mod gives id 62 a record (a copy of Cutlass Fury's numbers, its own name),
 its description and a scene (a copy of Cutlass Fury's); with the bit set (a cheat, for the
@@ -160,7 +178,23 @@ the fill), extra records (load, refuse past the extra, extraction leaves them ou
 - `tools/models` writes a **new** model file from a glTF: meshes, textures (CMPR or RGB5A3,
   sized for the effect), and cameras, with no disc file under it (the writer already
   builds files from scratch for its tests). Being all new, these files go into the mod as
-  they are.
+  they are, packed in the move's own archive (next). A camera is a file of its own, two
+  position paths (eye and target) around the acting character, +Z the way he faces, at 30
+  frames a second ([models.md](modding/models.md), "A camera for MOTION CAMERA");
+  `motion_camera` takes `flags = 0x8000000` (as 773 of the disc's 780 do) to hold its last
+  frame instead of starting over.
+- **The move's archive.** When `/BEFF/D24<id>00.MLK` exists, the battle loads the models a
+  move's scenes name from that archive alone (`battle_action_collect_candidates` hands them
+  to `battle_start_character_archive_loader`): a model the archive lacks is never loaded,
+  and the scene then reads its empty registry entry as a model and the game stops
+  (`texture archive ...: texture table offset at +0x10 (0x0)`; the first moon test,
+  2026-12-20). The loader reads the numbered name `D24<id>0000.MLK` (`/BEFF/%s%02d.MLK`,
+  number 00, main.dol 0x802B0678) before the plain one, so the mod ships
+  `beff/d240620000.mlk` holding every model the move names (its scene's, its hit scenes'
+  and its cameras) and the disc's leftover `D2406200.MLK` is never read. The archive is
+  `ninja_write.archive`: members keyed by model id, the header `{0x18, id, count, -1}`. A
+  move id without a disc archive would ship the plain name, since the battle asks for an
+  archive only when the plain name exists.
 - A build script beside the mod (`tools/mods/six_moon_tempest/build.py`, like the Ring's
   hall) makes them from Blender and checks each with `models.py` (reads back, draws the
   same).
@@ -213,4 +247,14 @@ scenes and models only.
 - The battle's memory for effect models: new models must fit the pools the battle sizes
   at load; to measure with the first moon.
 - The per-action archive `/BEFF/D24%03d00.MLK` (loaded only when it exists): a new move
-  does without one.
+  does without one. Ids 62 and 63 are not free of it, though (checked 2026-12-20): the
+  disc has `D2406200.MLK` to `D2406700.MLK`, and `damage.std` has target scenes keyed
+  `(0x18, 62)` to `(0x18, 67)` (rising rings and a pink tint, with their models
+  1062xx and so on in those archives). Nothing on the disc plays them: no action record
+  table has an `(0x18, 62..67)` record, the menus stop at 61, enemies cast spells 0 to
+  35 only, and items do not use action 0x18. They look like six cut moves. A new move 62
+  or 63 would play its leftover as its hit, so the mod replaces both scenes in
+  `effects/bchara/damage_std.lua` with its own. Its models cannot be loose `E50…` files
+  beside the leftover archive, though: with the archive there, the battle looks for them
+  only inside it (part 3, "The move's archive"). The mod's own `d240620000.mlk` is read in
+  its place and the disc's file stays as it is.
