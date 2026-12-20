@@ -22,8 +22,9 @@ facts a plan rests on, not yet traced in a run unless said.
 - **Its id is its scene's key.** The battle menu stores the magic id
   (`battle_command_store_and_open_cursor`, slot_state.c), `battle_command_magic_and_smove`
   (board_ai.c) puts the actor in slot state 12, which is action 0x18, and the actor plays
-  the scenes keyed `(0x18, id)` of its own command table (`ma0010.std` for Vyse) and the
-  record `(0x18, id)` of its record table (`ma001.std`), which names the motion
+  the scenes keyed `(0x18, id)` of its own command table (`ma0000.std` for Vyse, whose
+  scenes are moves 36, 37 and 38, 50 and 51, and the combos 60 and 61) and the record
+  `(0x18, id)` of its record table (`ma000.std`), which names the motion
   ([effect-scripts.md](effect-scripts.md)). No table maps one to the other.
 - **Damage comes from the record.** `battle_action_damage` (command_actions.c) rolls from
   `kind`, `power` and the weapon's element; the scene's hit commands (`ALLHIT`,
@@ -47,36 +48,50 @@ facts a plan rests on, not yet traced in a run unless said.
 
 ### 1. Effect patches: a mod's scenes reach the battle
 
+Built 2026-12-20 (`src/features/effects/effect_merge.c`, `src/features/modfiles/mod_effects.c`,
+tests in `tests/effects/effect_merge_tests.c`); to be seen on the Thor.
+
 A mod adds or replaces scenes and records of a character's effect files without carrying
-the disc's own: `effects/bchara/ma0010_std.lua` in the mod folder returns the scenes to
-merge, keyed as the converted files key them.
+the disc's own: `effects/bchara/ma0000_std.lua` in the mod folder (named as
+`--extract-scripts` names the disc's `bchara/ma0000.std`) returns what the converter
+writes, with `patch = files.bchara.ma0000_std` in place of `source`:
 
 ```lua
--- mods/sky_sanctum/effects/bchara/ma0010_std.lua (the plan's form)
-return effects.patch(files.bchara.ma0010_std) {
-  scene(move(super_moves.six_moon_tempest)) {
-    stage_fade { start = 0, finish = 40, ... },
-    motion_camera { model = models.tempest_camera_1, finish = 90 },
-    putmodel { model = models.moon_green, start = 40, finish = 200, ... },
-    -- ...
-    allhit { start = 250, ... },
-  },
+-- mods/sky_sanctum/effects/bchara/ma0000_std.lua
+local m = models -- the mod's own model ids
+local tempest = {
+  stage_fade { slot = 1, control = control.abortable, action = 24, flags = 0x4000 },
+  motion_camera { control = control.abortable, model = m.cam_draw, finish = 40 },
+  -- ...
+  allhit { control = control.abortable, start = 262 },
+}
+for i, moon in ipairs(m.moons) do -- Lua builds the repeats
+  tempest[#tempest + 1] = putmodel { control = control.abortable, model = moon, start = 28 + 12 * i, finish = 200 }
+end
+return effects {
+  patch = files.bchara.ma0000_std,
+  scene(move(62))(tempest),
 }
 ```
 
-At start-up, for each disc file a mod patches, the fork reads the disc's bytes
-(`skies_disc_read`, unpacked), converts them (`src/formats/effect_script.c`), merges the
-mods' scenes in load order (a scene with a key the file has replaces it, a new key is
-added), builds the bytes and serves them through the file overlay from memory, as a
-`.from` copy with a `.patch` is served (`mod_files.c`). The game's loaders
-(`battle_resource_load_table_file` and the three others that end at
-`skies_battle_std_to_host`) read them as the disc's; no game code changes. Record tables
-(`ma001.std`) take `records.patch(...) { record { action = 0x18, value = 62, motion = N } }`
-the same way.
+Each scene of the patch takes the place of the file's scene with the same key (all of its
+commands go, and the patch's stand where the first of them stood); a key the file lacks is
+added at the end. A record table's patch (`actions { patch = files.bchara.ma000_std,
+record { action = 0x18, value = 62, motion = N } }`) does the same by the records' action
+and value. A whole file (what `--extract-scripts` writes, edited, with its `source`) stands
+in place of the disc's. Mods apply in load order, each to what the ones before made.
 
-Proof: a mod that recolours and retimes one of Vyse's existing S-moves, seen on the Thor;
-unit tests on made-up tables (merge order, replace, add, a key the file lacks, a broken
-scene reported with its file and line).
+At start-up (`skies_mod_files_load`), for each disc file the mods change, the fork reads
+the disc's bytes (`skies_disc_read`, unpacked), reads them into payloads
+(`src/formats/effect_script.c`), applies the mods' files, builds the bytes and serves them
+from memory through the file overlay, as a `.from` copy with a `.patch` is served. The
+game's loaders read them as the disc's; no game code changes. A mod file that does not
+run, names another file, or is the wrong kind is reported with its mod and path and left
+out.
+
+Proof: unit tests on made-up tables (replace in place, two runs of one key, add, records,
+a whole file, and each refusal); a test patch that recolours one of Vyse's S-moves, seen
+on the Thor.
 
 ### 2. Room for new S-moves: ids 62 and 63
 
@@ -135,7 +150,7 @@ The scene, beat by beat (the mockups show each):
 | 290 to 330 | **The finish.** Moon dust falls; Vyse lands back on his mark | dust spray, light back up, camera back to the battle's |
 
 Vyse's motions stay his own (an existing leap and strike); a new motion would mean editing
-`bchara/ma001.mld`, which the copy-with-a-patch form now allows, and is left for later.
+`bchara/ma000.mld`, which the copy-with-a-patch form now allows, and is left for later.
 
 ## Order and checks
 

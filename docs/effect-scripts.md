@@ -178,3 +178,10 @@ The C converter does the same and more (`effect_disc_check`, 2026-11-18, in the 
 shell on Endymion's disc): all 574 files (484 distinct; 217 command tables, 221 action
 record tables, 136 stage archives) build back to what the game reads, convert to Lua, and
 the Lua builds to the same bytes. The whole run takes under a second.
+
+## In a mod
+
+A mod changes these files with Lua under `effects/` (a patch adds or replaces scenes and
+records, or a whole file stands in place of the disc's); the port builds the file from the
+disc's at start-up. How: [modding/files.md](modding/files.md#battle-effect-scripts) and
+[new-moves.md](new-moves.md) part 1. This is a fork addition (bmfrench89/skies-eternal).

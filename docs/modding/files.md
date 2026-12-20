@@ -98,6 +98,23 @@ compile: [field-scripts.md](field-scripts.md) "Field scripts in a mod"), a file 
 at `field/<script>.sct`, or its `.from`, beside an `events/<script>.lua` is left off, so the
 room does not exist rather than playing the copied room's script.
 
+## Battle effect scripts
+
+A mod can change the battle's effect files (the S-moves' and spells' scenes, `bchara/*.std`)
+without carrying them: a Lua file under `effects/`, named as `--extract-scripts` names the
+disc file (`effects/bchara/ma0000_std.lua` for the disc's `bchara/ma0000.std`), returns the
+converter's table ([decision 0028](../decisions/0028-effect-scripts-as-lua-tables.md)) with
+`patch = files.bchara.ma0000_std` in place of `source`. Its scenes replace the disc file's
+scenes with the same key and the others are added; with `source` instead, the file stands
+whole in place of the disc's. The port builds the file from the disc's at start-up and
+serves it as the disc's:
+
+    skies::effects: mod sky_sanctum: effects/bchara/ma0000_std.lua: 1 scenes replaced, 0 added
+    skies::files: mod sky_sanctum: bchara/ma0000.std built from the disc's with the mods' effect scripts (322416 bytes)
+
+The details, and what it is for (new S-moves), are in [new-moves.md](../new-moves.md)
+part 1. This is a fork addition (bmfrench89/skies-eternal).
+
 ## What to know
 
 - **The file replaces the whole disc file.** A model file written by `models.py import`

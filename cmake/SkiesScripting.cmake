@@ -109,7 +109,7 @@ target_compile_features(texture_images_tests PRIVATE cxx_std_20)
 # reader and builder of the retail bytes, the writer and compiler of the Lua, and their
 # tests on made-up tables.
 add_library(skies_effects STATIC src/formats/effect_script.c src/features/effects/effect_lua.c
-  src/features/effects/effect_files.c)
+  src/features/effects/effect_files.c src/features/effects/effect_merge.c)
 target_include_directories(skies_effects PUBLIC src/features/effects src/formats)
 target_link_libraries(skies_effects PUBLIC skies_scripting)
 set_target_properties(skies_effects PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -118,6 +118,9 @@ add_executable(effects_tests tests/effects/effects_tests.c)
 target_link_libraries(effects_tests PRIVATE skies_effects)
 target_compile_definitions(effects_tests PRIVATE
   SKIES_EFFECTS_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/effects_tests_out")
+# A mod's effect patches merged into a file (fork, docs/new-moves.md part 1).
+add_executable(effect_merge_tests tests/effects/effect_merge_tests.c)
+target_link_libraries(effect_merge_tests PRIVATE skies_effects)
 # The round trip of the player's own effect files (run by hand, never by checks.sh: it
 # needs the disc; see the comment at the top of the source).
 add_executable(effect_disc_check tests/effects/effect_disc_check.c)

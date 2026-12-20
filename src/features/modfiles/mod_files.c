@@ -29,12 +29,17 @@
  * the `.from` changes the copy (mod_patch.h): the copy is then built once, at start-up, from
  * the disc file's unpacked bytes, and served from memory (docs/modding/files.md, "A copy with
  * a patch").
+ *
+ * A mod's battle effect scripts (fork, mod_effects.h): effects/<folder>/<name>.lua patches or
+ * replaces the disc's effect file of that name; the file is built once, at start-up, from the
+ * disc's and the mods' scripts, and served from memory as a patched copy is.
  */
 
 #include "platform.h"
 #include "scripting.h"
 #include "mod_places.h"
 #include "mod_patch.h"
+#include "mod_effects.h"
 #include "../language/disc_source.h"
 #include "../language/language.h"
 #include "../language/voices.h"
@@ -314,6 +319,28 @@ static int gather_patched(Gathering *gathering, SkiesDisc *disc, const char *pat
     return 0;
 }
 
+/* A battle effect file the mods' scripts changed (skies_mod_effects_build), for the set. */
+typedef struct EffectsGathering {
+    Gathering *gathering;
+    char (*labels)[80];
+} EffectsGathering;
+
+static void gather_effects(void *context, int mod, const char *disc_path, uint8_t *data, size_t length) {
+    EffectsGathering *effects = context;
+    Blob *blob = malloc(sizeof(*blob));
+    if (blob == NULL) {
+        free(data);
+        effects->gathering->errors++;
+        return;
+    }
+    blob->data = data;
+    blob->length = length;
+    effects->gathering->mod = effects->labels[mod];
+    add(effects->gathering, disc_path, length, &blob_file, blob);
+    skies_log(SKIES_LOG_INFO, MODULE, "%s: %s built from the disc's with the mods' effect scripts (%zu bytes)",
+              effects->gathering->mod, disc_path + 1, length);
+}
+
 /* `relative`'s path without ".from" names the copy; the file's first line the disc file. */
 static void gather_copy(Gathering *gathering, const char *path, const char *relative) {
     char disc_path[512], from[256];
@@ -525,6 +552,11 @@ int skies_mod_files_load(void) {
             skies_script_list_files(path, "", gather, &gathering);
         }
         gathering.mod_folder = NULL;
+        if (count > 0) {
+            EffectsGathering effects = {&gathering, mod_labels};
+            gathering.errors +=
+                skies_mod_effects_build(scripts, mods, count, primary_disc, gather_effects, &effects);
+        }
     }
     mod_errors = gathering.errors;
     if (files_dir[0] != 0) {

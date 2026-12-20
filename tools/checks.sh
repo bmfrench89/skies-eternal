@@ -56,6 +56,9 @@ python3 -m unittest discover -s tools/effects -p "test_*.py"
 step "Effect files: every made-up command, record and stage type to Lua and back, and the errors (decision 0028)"
 cmake --build --preset units-only --target effects_tests >/dev/null
 build/units-only/effects_tests
+step "Effect patches: a mod's scenes and records replace and join a file's, and bad patches are refused (docs/new-moves.md)"
+cmake --build --preset units-only --target effect_merge_tests >/dev/null
+build/units-only/effect_merge_tests
 step "Lua scripting: sandbox, converter, and the converted Lua matches its program on every path"
 cmake --build --preset units-only --target scripting_tests >/dev/null
 build/units-only/scripting_tests
