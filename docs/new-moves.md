@@ -148,7 +148,12 @@ The design:
 - **The loops** run on to 63, past the combos (60, 61), and list or learn an id only when
   its record is an S-move's (kind 1 or 2; without a mod the record is zeros, so a save
   that learned id 62 in a game without the mod lists nothing); the S-move menu and the
-  special arts rows stop when full (8 and 6).
+  special arts rows stop when full (8 and 6). The special arts rows (the field's S-move
+  list and the Moonberry screen) list an added move whose learning pair does not name the
+  member only once it is learned, sorted after the disc's arts. Fixed 2026-12-20 after a
+  review: unlearned, its pair's 0 Moonberries made it the next art to buy whatever the
+  member had fed. The Moonberry screen offered it for 0 or fewer, buying it taught nothing
+  and took the fed total down to 0, and the disc's arts could no longer be bought.
 - **Teaching outright** (the Legend's Trial's prize): a field-script call that sets a
   learned bit, `party_learn(party.vyse, 62)`. Built 2026-12-20 as the port's first own
   opcode, 0x10A, right after the disc's table (`skies_script_descriptor`,

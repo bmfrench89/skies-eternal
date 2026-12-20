@@ -13,7 +13,10 @@
 typedef struct GrowthTables {
     int exp[6][99];
     short skill_exp[6][6][6];
-    signed char pairs[62][2];
+    /* (member, Moonberries) a magic id; the disc's file covers ids 0 to 61, and the growth
+     * file's copy holds two more pairs after them (ids 62 and 63, member -1 unless a mod
+     * gives one: growth_tables_load; docs/new-moves.md part 2). */
+    signed char pairs[64][2];
 } GrowthTables;
 
 _Static_assert(__builtin_offsetof(GrowthTables, exp) == 0x0, "growth_tables +0x0");

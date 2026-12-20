@@ -1470,6 +1470,7 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
     s32 gap;
     const MagicRecord *entry;
     s8 have;
+    s32 not_by_berries;
 
     menu->active_0A = 1;
     menu->best_0C = -1;
@@ -1511,12 +1512,26 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
         if (i >= 0x3C && first == 0x24 && (i < 0x3E || (entry->kind != 1 && entry->kind != 2))) {
             continue;
         }
+        /* skies: an added move that Moonberries do not teach this member (its pair names
+         * nobody, as Sky Sanctum's prize, or another member) is listed once learned only. Its
+         * pair's 0 Moonberries would otherwise make it the nearest art to buy, always: the
+         * Moonberry screen would offer it for 0 or fewer, teach nothing and take the member's
+         * Moonberry total down by what had been fed, and the disc's arts could not be bought. */
+        not_by_berries = i >= 0x3E && (*(GrowthTables * *)&growth_tables)->pairs[i][0] != member;
+        if (not_by_berries && !fn_801F2518_owns((s8 *)record->learned, (s8)i)) {
+            continue;
+        }
         if (entry->user == member) {
             menu->results_10[count].selector_06 = i;
             menu->results_10[count].kind_01 = -2;
             menu->results_10[count].cost_04 = entry->target;
             menu->results_10[count].level_08 = entry->effect;
             menu->results_10[count].value_0A = (*(GrowthTables * *)&growth_tables)->pairs[i][1];
+            if (not_by_berries) {
+                /* skies: the rows sort by this count; such a move goes after the disc's arts
+                 * (127 at most) and before the empty rows (10000), which end the list. */
+                menu->results_10[count].value_0A = 1000;
+            }
             if (fn_801F2518_owns((s8 *)record->learned, (s8)i)) {
                 menu->results_10[count].enabled_00 = 1;
                 menu->results_10[count].name_0C = GUEST(entry->name);

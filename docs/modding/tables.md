@@ -685,7 +685,7 @@ Each record also has a `description`: a text the game shows for it, a string. It
 
 ### super_move_learning
 
-**S-moves bought with Moonberries.** Who learns each S-move and the Moonberry total that teaches it: a member knows every S-move whose total they have fed. party_member_learn_super_moves (0x801F2E44) reads the first 24 records, and in the port records 26 and 27 too; the two combos (24 and 25) are not read there. Records 26 and 27 are free for a mod's new S-moves (magic ids 62 and 63): the port keeps them in the 4 bytes after the file in its copy of it, member -1 (no one) until a mod gives them (docs/new-moves.md, part 2).
+**S-moves bought with Moonberries.** Who learns each S-move and the Moonberry total that teaches it: a member knows every S-move whose total they have fed. party_member_learn_super_moves (0x801F2E44) reads the first 24 records, and in the port records 26 and 27 too; the two combos (24 and 25) are not read there. Records 26 and 27 are free for a mod's new S-moves (magic ids 62 and 63): the port keeps them in the 4 bytes after the file in its copy of it, member -1 (no one) until a mod gives them (docs/new-moves.md, part 2). A new S-move whose record here does not name its user (Sky Sanctum's Six-Moon Tempest, taught by a field script's `party_learn`) stays off the field's S-move list and the Moonberry screen until it is learned.
 
 26 records of 2 bytes in `battle/first.lmt` at +0xB40, keyed by `super_moves.*`. Then 2 [extra records](#extra-records), 26 and 27, that the disc does not have: each is the bytes `ff00` until a mod gives it.
 
