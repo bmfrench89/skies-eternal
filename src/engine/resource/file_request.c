@@ -196,8 +196,18 @@ s32 file_request_pump_queue(void) {
         if (request->owner_24 != 0 && request->entry_04 == 0 && request->result_10 != -1) {
             request->buffer_08 = 0;
             (*link)->entry_04 = loader_open_stepped((*link)->owner_24->path_00);
-            (*link)->entry_04->base_priority = 1;
-            (*link)->entry_04->priority = 1;
+            if ((*link)->entry_04 == 0) {
+                /* The port's addition: retail wrote through the null when the file was not
+                 * there. Say which file and fail the read (result -1, finished), so the
+                 * requester sees a failed read instead of the game crashing here. */
+                skies_log(2, "skies::files", "%s: no such file on the disc or in the mods (a background read)",
+                          (*link)->owner_24->path_00);
+                (*link)->result_10 = -1;
+                (*link)->state_14 = 4;
+            } else {
+                (*link)->entry_04->base_priority = 1;
+                (*link)->entry_04->priority = 1;
+            }
         }
         status = file_request_step(*link);
         if (status == 1) {
