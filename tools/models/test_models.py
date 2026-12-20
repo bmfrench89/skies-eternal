@@ -168,6 +168,21 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(self.stats["skins"], 1)
         self.assertEqual(self.stats["animations"], 3)
 
+    def test_leaf_and_empty_nodes_say_so(self):
+        # The game's tree walkers step into a node's child unless flag 0x10 is set, and draw
+        # its model unless flag 0x08 is: a leaf without 0x10 sends them through a null
+        # pointer (the Six-Moon Ring's first hall crashed so), whatever flags the tree gave.
+        bare = nw.WNode(0, [0, 0, 0], [0, 0, 0], [1, 1, 1])
+        bare.children = [nw.WNode(0, [1, 0, 0], [0, 0, 0], [1, 1, 1])]
+        written = ninja.ModelFile(model_file([("bare", [(nw.njcm([bare]), None)], [])], []), "bare")
+        nodes = written.records[0].models[0].model.nodes
+        self.assertEqual([n.flags & 0x18 for n in nodes], [0x08, 0x18])
+        for record in self.mf.records:
+            for ref in record.models:
+                for n in ref.model.nodes:
+                    self.assertEqual(bool(n.flags & 0x10), not n.children)
+                    self.assertEqual(bool(n.flags & 0x08), n.model is None)
+
     def test_weighted_vertices_meet(self):
         triangles, _, rigid = gltf_export.draw_tree(self.mf.records[1].models[0].model)
         self.assertFalse(rigid)

@@ -112,6 +112,7 @@ add_library(skies_runtime OBJECT
   src/features/mapobjects/map_extract.c
   src/features/mapobjects/map_hook.c
   src/features/modfiles/mod_files.c
+  src/features/modfiles/mod_patch.c
   src/features/modfiles/bundled_mods.c
   src/features/language/disc_source.c
   src/features/language/language.c

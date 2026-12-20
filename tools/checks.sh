@@ -76,6 +76,10 @@ python3 tools/scripting/map_objects.py check
 cmake --build --preset units-only --target map_objects_tests >/dev/null
 build/units-only/map_objects_tests
 
+step "A copy's patch: made-up files rebuilt, and every bad patch refused (docs/modding/files.md)"
+cmake --build --preset units-only --target mod_patch_tests >/dev/null
+build/units-only/mod_patch_tests
+
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests

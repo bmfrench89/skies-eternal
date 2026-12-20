@@ -25,12 +25,16 @@
  * `<path>.from` that names a disc file ("field/a101b.mld") puts that file at <path>
  * (/field/a360a.mld), lent from the disc the game runs from, as the languages lend theirs. So
  * a mod can add maps and scripts built on the disc's without carrying any of the disc's bytes
- * (Sky Sanctum's rooms, docs/modding/files.md "Copies of disc files").
+ * (Sky Sanctum's rooms, docs/modding/files.md "Copies of disc files"). A `<path>.patch` beside
+ * the `.from` changes the copy (mod_patch.h): the copy is then built once, at start-up, from
+ * the disc file's unpacked bytes, and served from memory (docs/modding/files.md, "A copy with
+ * a patch").
  */
 
 #include "platform.h"
 #include "scripting.h"
 #include "mod_places.h"
+#include "mod_patch.h"
 #include "../language/disc_source.h"
 #include "../language/language.h"
 #include "../language/voices.h"
@@ -129,8 +133,57 @@ static int64_t host_seek(void *handle, int64_t offset, int32_t whence) {
 
 static const SkiesOverlaySource host_file = {host_open, host_close, host_read, host_seek};
 
+/* A patched copy's bytes, kept for the run; a handle reads them from where it stands. */
+typedef struct Blob {
+    unsigned char *data;
+    size_t length;
+} Blob;
+
+typedef struct BlobCursor {
+    const Blob *blob;
+    size_t at;
+} BlobCursor;
+
+static void *blob_open(void *source) {
+    BlobCursor *cursor = malloc(sizeof(*cursor));
+    if (cursor != NULL) {
+        cursor->blob = source;
+        cursor->at = 0;
+    }
+    return cursor;
+}
+
+static void blob_close(void *handle) { free(handle); }
+
+static int64_t blob_read(void *handle, uint8_t *buffer, size_t length) {
+    BlobCursor *cursor = handle;
+    size_t left = cursor->at < cursor->blob->length ? cursor->blob->length - cursor->at : 0;
+    if (length > left) {
+        length = left;
+    }
+    memcpy(buffer, cursor->blob->data + cursor->at, length);
+    cursor->at += length;
+    return (int64_t)length;
+}
+
+static int64_t blob_seek(void *handle, int64_t offset, int32_t whence) {
+    BlobCursor *cursor = handle;
+    int64_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (int64_t)cursor->at : (int64_t)cursor->blob->length;
+    if (base + offset < 0) {
+        return -1;
+    }
+    cursor->at = (size_t)(base + offset);
+    return base + offset;
+}
+
+static const SkiesOverlaySource blob_file = {blob_open, blob_close, blob_read, blob_seek};
+
 static void free_source(Source *source) {
     if (source != NULL && source->ops == &host_file) {
+        free(source->source);
+    }
+    if (source != NULL && source->ops == &blob_file) {
+        free(((Blob *)source->source)->data);
         free(source->source);
     }
     free(source);
@@ -184,6 +237,7 @@ static void gather_lent(void *context, const char *disc_path, size_t size, const
 }
 
 #define FROM_SUFFIX ".from"
+#define PATCH_SUFFIX ".patch"
 
 /* The disc the game runs from, opened on its own for the copies (kept for the run: the lent
  * files' sources point into it). NULL when it cannot be opened. */
@@ -195,6 +249,69 @@ static SkiesDisc *primary_disc(void) {
         disc = skies_disc_open(skies_language_primary_path());
     }
     return disc;
+}
+
+/* The copy changed by `<copy>.patch` beside its `.from` (`path`, `relative`), when there is
+ * one: puts the patched bytes in the set and returns 1. Returns 0 when there is no patch, or
+ * when the patch cannot be used (reported; the plain copy then stands). */
+static int gather_patched(Gathering *gathering, SkiesDisc *disc, const char *path, const char *relative,
+                          const char *disc_file, const char *disc_path) {
+    char patch_path[1400];
+    size_t n = strlen(path) - (sizeof(FROM_SUFFIX) - 1);
+    int shown = (int)(strlen(relative) - (sizeof(FROM_SUFFIX) - 1));
+    unsigned char *patch = NULL, *packed = NULL, *unpacked = NULL, *result;
+    size_t patch_length = 0, packed_length = 0, unpacked_length = 0, result_length = 0;
+    const char *why = "cannot read it";
+    FILE *file;
+    long size;
+    Blob *blob;
+
+    if (n + sizeof(PATCH_SUFFIX) > sizeof(patch_path)) {
+        return 0;
+    }
+    memcpy(patch_path, path, n);
+    memcpy(patch_path + n, PATCH_SUFFIX, sizeof(PATCH_SUFFIX));
+    file = fopen(patch_path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    if (fseek(file, 0, SEEK_END) == 0 && (size = ftell(file)) > 0 && fseek(file, 0, SEEK_SET) == 0 &&
+        (patch = malloc((size_t)size)) != NULL && fread(patch, 1, (size_t)size, file) == (size_t)size) {
+        patch_length = (size_t)size;
+    }
+    fclose(file);
+    if (patch_length != 0) {
+        packed = skies_disc_read(disc, disc_file, &packed_length);
+        why = "the disc has no such file";
+    }
+    if (packed != NULL) {
+        /* The patch is made on the unpacked bytes, as the game reads them. */
+        unpacked = skies_aklz_unpack(packed, packed_length, &unpacked_length);
+        result = unpacked != NULL ? skies_mod_patch_apply(unpacked, unpacked_length, patch, patch_length, &result_length, &why)
+                                  : skies_mod_patch_apply(packed, packed_length, patch, patch_length, &result_length, &why);
+        blob = result != NULL ? malloc(sizeof(*blob)) : NULL;
+        if (blob != NULL) {
+            blob->data = result;
+            blob->length = result_length;
+            add(gathering, disc_path, result_length, &blob_file, blob);
+            skies_log(SKIES_LOG_INFO, MODULE, "%s: %s is a copy of the disc's %s, changed by %.*s%s (%zu bytes)",
+                      gathering->mod, disc_path + 1, disc_file, shown, relative, PATCH_SUFFIX, result_length);
+            free(patch);
+            free(packed);
+            free(unpacked);
+            return 1;
+        }
+        if (result != NULL) {
+            free(result);
+            why = "out of memory";
+        }
+    }
+    skies_log(SKIES_LOG_WARNING, MODULE, "%s: %.*s%s: %s; the copy stands unchanged", gathering->mod, shown, relative,
+              PATCH_SUFFIX, why);
+    free(patch);
+    free(packed);
+    free(unpacked);
+    return 0;
 }
 
 /* `relative`'s path without ".from" names the copy; the file's first line the disc file. */
@@ -228,6 +345,9 @@ static void gather_copy(Gathering *gathering, const char *path, const char *rela
     memcpy(disc_path + 1, relative, length);
     disc_path[length + 1] = 0;
     disc = primary_disc();
+    if (disc != NULL && gather_patched(gathering, disc, path, relative, start, disc_path)) {
+        return;
+    }
     if (disc == NULL || !skies_disc_lend(disc, start, disc_path, gather_lent, gathering)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "%s: %s: %s; skipped", gathering->mod, relative,
                   disc == NULL ? "the disc could not be opened for it" : "the disc has no such file");
@@ -293,6 +413,11 @@ static void gather(void *context, const char *path, const char *relative) {
     if (relative_length > sizeof(FROM_SUFFIX) - 1 &&
         same_path(relative + relative_length - (sizeof(FROM_SUFFIX) - 1), FROM_SUFFIX)) {
         gather_copy(gathering, path, relative);
+        return;
+    }
+    /* A copy's patch: read with its `.from` (gather_patched), never a disc file of its own. */
+    if (relative_length > sizeof(PATCH_SUFFIX) - 1 &&
+        same_path(relative + relative_length - (sizeof(PATCH_SUFFIX) - 1), PATCH_SUFFIX)) {
         return;
     }
     if (snprintf(disc_path, sizeof(disc_path), "/%s", relative) >= (int)sizeof(disc_path)) {

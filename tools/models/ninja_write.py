@@ -221,7 +221,12 @@ def njcm(root_nodes):
     link(root_nodes)
     for n in order:
         o = at[id(n)]
-        struct.pack_into(">I", b.data, o, n.flags)
+        # The game's tree walkers go down to a node's child unless flag 0x10 is set, and draw
+        # its model unless flag 8 is (chunk_cpu_walk_tree_without_motion): a node with no child
+        # or no model must say so, or the walk follows a null pointer. The disc's trees all
+        # do; a tree whose shape changed in a 3D tool may not.
+        flags = n.flags | (0 if n.children else 0x10) | (0 if n.model is not None else 0x08)
+        struct.pack_into(">I", b.data, o, flags)
         b.pointer(o + 4, models[id(n.model)] if n.model is not None else 0)
         struct.pack_into(">3f", b.data, o + 8, *n.pos)
         if n.flags & 0x400:

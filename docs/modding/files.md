@@ -60,6 +60,38 @@ A room needs its files under the new name: at least the map (`aNNNx.mld`) and it
 (`aNNNxa04.mld`) and an effects file (`beff/f291NNNx.mlk`). This is a fork addition
 (bmfrench89/skies-eternal), first used for the Sky Sanctum mod's rooms.
 
+### A copy with a patch
+
+A copy can also be changed: `<path>.patch` beside the `.from` holds steps that build the
+new file from the disc file's bytes, each copying a stretch of them or adding bytes the
+patch carries. A room with walls and floors of a mod's own (a model file written by
+`models.py import`) is shared this way: the patch carries the new geometry and textures
+and the offsets that point at them; the disc's bytes stay on the player's disc.
+
+    sky_sanctum/
+      files/
+        field/a360d.mld.from      field/a028e.mld
+        field/a360d.mld.patch     (made by tools/models/patch.py)
+
+`tools/models/patch.py make <disc file> <edited file> -o <path>.patch` makes one (the disc
+file as the disc holds it; the patch is made on its unpacked bytes, as the game reads them)
+and checks it rebuilds the edited file; `apply` rebuilds the file from a patch, `show` lists
+its steps. At start-up the port builds the copy from the disc and the patch once and serves
+it from memory:
+
+    skies::files: mod sky_sanctum: field/a360d.mld is a copy of the disc's field/a028e.mld, changed by field/a360d.mld.patch (943808 bytes)
+
+The patch names the length and CRC-32 of the bytes it was made for and of the file it
+builds. Made for other bytes (another region's disc, where the file differs), or damaged,
+it is refused with a warning that says why, and the plain copy stands. The format is in
+`src/features/modfiles/mod_patch.h`. This is a fork addition (bmfrench89/skies-eternal),
+first used for the Sky Sanctum's Six-Moon Ring.
+
+Before shipping a patch, check that what it adds is the mod's own: `make` says how many of
+the file's bytes come from the disc's and how many from the patch. An edit that moves the
+disc's own data around (a texture re-encoded, a model written anew from the disc's) puts
+those bytes in the patch.
+
 The script's copy only stands for the mod's own `events/meNNNx.lua`. When the mod's field
 scripts cannot play in a run (a European language, or one of its rooms' scripts does not
 compile: [field-scripts.md](field-scripts.md) "Field scripts in a mod"), a file of the mod
@@ -83,7 +115,8 @@ room does not exist rather than playing the copied room's script.
   autopilot walk stopped at another spot with the mod).
 - **A replaced file is retail data** when it started from your disc (as every
   `models.py import` output does): share the edit (the glTF you changed, or how to make
-  it), not the file.
+  it), not the file, or a patch from the disc's file to it on a copy ("A copy with a
+  patch" above), which carries only what changed.
 - **Map object lists and model files.** `--map-objects` names the file it edits by a
   fingerprint of its object section ([map-objects.md](../map-objects.md)). A model edit
   that changes a motion, or a model reference inside that section, changes the

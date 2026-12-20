@@ -144,7 +144,9 @@ fit it; re-export the animations together with it.
 Put the file `import` wrote in a mod's `files/` folder at the disc file's path
 (`<scripts folder>/mods/<your mod>/files/field/a002a.mld`), or try it with
 `--files <dir>` (`<dir>/field/a002a.mld`); [files.md](files.md) has the details. The
-game then reads it wherever it would read the disc's.
+game then reads it wherever it would read the disc's. To share it, ship a patch from the
+disc file to it (`tools/models/patch.py`, files.md "A copy with a patch") rather than the
+file, which holds the disc's bytes.
 
 Tried on the Mac on 2026-11-18: every texture of Pirate Isle's village tinted magenta
 and one villager's mesh stretched 60% taller, imported (`158 textures written`, the
