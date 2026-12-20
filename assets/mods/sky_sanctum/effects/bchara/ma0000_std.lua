@@ -25,7 +25,7 @@ local CAM = 5000600 -- + 0..4, one per beat
 
 -- the layout (tempest_layout.py)
 local MOON_X = { -30, -18, -6, 6, 18, 30 }
-local MOON_Y = { 30, 35.12, 37.68, 37.68, 35.12, 30 } -- an arc over the enemies
+local MOON_Y = { 26, 31.12, 33.68, 33.68, 31.12, 26 } -- an arc over the enemies
 local ENEMY_Z = 55
 local FULL = { 0, 45, 55 } -- where the six moons become one
 local SLASH_PATH = { { -34, 22, 40 }, { 0, 10, 55 }, { 34, 2, 70 } } -- start, middle, end
@@ -95,8 +95,9 @@ add(chara_color { control = ABORT, red = 230, green = 235, blue = 255, limit = 0
 -- a six-moon sigil wakes under Vyse (to 250), the light climbs from his cutlass, sparkles rise
 piece { model = SIGIL, flags = ACTOR, start = 2, finish = 250, active = 2, fade_in = 14, fade_out = 20,
     base = { 0.0, 0.2, 0.0 }, word_delta = { 0.0, 1.5, 0.0 } }
+-- the column is gone by 50 (it stands beside the moons camera that cuts in at 40)
 -- the column grows from a fifth of its height to full over 36 frames (scale y 0.04 + 0.0267 a frame)
-piece { model = COLUMN, flags = ACTOR, start = 8, finish = 96, active = 8, fade_in = 8, fade_out = 14,
+piece { model = COLUMN, flags = ACTOR, start = 8, finish = 50, active = 8, fade_in = 8, fade_out = 12,
     base = { 0.0, 0.0, 0.0 }, initial_vector = { 1.0, 0.04, 1.0 }, vector_delta = { 0.0, 0.0267, 0.0 },
     vector_start = 8, vector_count = 36, word_delta = { 0.0, 4.0, 0.0 } }
 for k = 0, 13 do -- 14 sparkles round the column, a new one every 3 frames, each rising 2.2 a frame
