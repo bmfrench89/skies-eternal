@@ -1,0 +1,291 @@
+# The Twin Dragon Pagoda (plan)
+
+Status (2026-12-20): planned. Nothing is built yet. The layout and the fights were drawn up
+with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and
+approved with "spec it, slice it and get to it". This page is the plan; the notes under each
+slice will say what the runs found, as in [new-moves.md](new-moves.md).
+
+A new bundled mod, **Twin Dragon Pagoda** (`assets/mods/twin_dragon_pagoda`, starts off): a
+three-floor pagoda on a cloud-wrapped rock in the upper sky, above Yafutoma, reached once the
+Delphinus can climb above the high clouds. Each floor splits into a Gold wing and a Silver
+wing; a mini-boss at the end of each wing guards a dragon scale, and both scales open that
+floor's Twin Seal Door. On the roof wait the twin dragons, Kinryū and Ginryū, as brand-new
+models made in Blender. The prize is a new S-move on the last free id, 63.
+
+## The design
+
+### The way up
+
+- **Where:** the upper sky, the layer above the high clouds (ship class bit 0x10 lifts the
+  Delphinus's ceiling from about 150 to about 400). No random battles there. Above
+  Yafutoma's sky, to fit the pagoda's look.
+- **The dock:** the Delphinus moors beside a floating torii. A long stair climbs to the
+  Great Gate.
+
+### The floors
+
+Gold wing to the west, Silver wing to the east, on every floor. A door is plain unless the
+list says otherwise. Room ids are the plan's; their route letters are in slice 1.
+
+**Floor 1, Hall of Lanterns.** The Twin Seal Door faces the player at once.
+
+| Room | What it is |
+| --- | --- |
+| 1A Great Gate Hall | Entry from the dock. Healing spring. The lantern lift's lower end (works once 3G is reached). |
+| 1B Lantern Corridor (gold) | Light four stone lanterns in order to unlock the door to 1C. |
+| 1C Gold Shrine (gold) | Mini-boss Ikazuchi; Gold Scale I. |
+| 1D Storeroom | Off 1B. A chest. |
+| 1E Koi Garden (silver) | A waterfall from floor 2. The drop from 2F lands here. |
+| 1F Silver Shrine (silver) | Mini-boss Utsusemi; Silver Scale I. |
+| 1G Hidden Grotto (secret) | Behind 1E's waterfall. A rare chest. |
+| 1H Stair Hall | Behind Twin Seal Door I (north of 1A). Stairs up. |
+
+**Floor 2, Wind Galleries.** A ring of balconies around an open atrium, walkable either way;
+the seal is at the far side.
+
+| Room | What it is |
+| --- | --- |
+| 2A Landing | Stairs down. Doors west and east. |
+| 2B Outer Gallery (gold) | Gusts push the party (calmed by 2H's drum). Rope bridge down to 2C. |
+| 2C Bell Garden (gold) | Ring five bells in the order 2D's tablet gives; that wakes mini-boss Hayate. Gold Scale II. |
+| 2H Drum Tower (gold) | A drum that stills 2B's wind. A chest. |
+| 2D Hall of Scrolls (silver) | A tablet with the bell order for 2C. |
+| 2E Silver Shrine (silver) | Mini-boss Shirasagi; Silver Scale II. |
+| 2F Collapsed Hall (silver) | A chest; a hole drops to 1E (one way). |
+| Twin Seal Door II | Between 2H and 2F; south of it, 2G. |
+| 2G Stair Hall | Stairs up. |
+
+**Floor 3, Storm Sanctum.** The heralds hold the last scales.
+
+| Room | What it is |
+| --- | --- |
+| 3A Landing | Stairs down. |
+| 3B Hall of a Thousand Pillars | A pillar maze; exits west, east and (through the gate) north. |
+| 3C Lightning Bridge (gold) | Bolts strike in rhythm; cross between flashes. |
+| 3D Gold Altar (gold) | Herald Raikirin; Gold Scale III. |
+| 3H Echo Chamber (secret) | Behind a cracked wall in 3D. A rare chest. |
+| 3E Rain Garden (silver) | Open the sluices in turn to drain the pools; that unlocks 3F. |
+| 3F Silver Altar (silver) | Herald Kiri-orochi; Silver Scale III. |
+| Dragon Gate | Needs both Scales III. |
+| 3G Moon Font | Heal and save; the lantern lift's upper end; the last stair to the roof. |
+
+**The Summit, Dragon's Crown.** An open round roof under a storm and a full moon. The twins
+coil on the eaves to the west and east; the Dragon Pearl's altar at the north wakes after the
+fight, with the prize and a warp back to the dock.
+
+Shortcuts: broken seals stay open; the lantern lift joins 1A and 3G once 3G is reached; 2F's
+drop leads back to floor 1. Each floor has its own random encounters; the dock has none.
+
+### The scale guardians
+
+Six mini-bosses. Gold wing guardians hit hard, like Kinryū; Silver wing guardians heal and
+endure, like Ginryū. Each one teaches a trick the twins use on the roof.
+
+| Scale | Guardian | Moon | What it does | Teaches |
+| --- | --- | --- | --- | --- |
+| Gold I | Ikazuchi, the Thunder Oni | Yellow | Drum Roll (a turn of charging, then Thunderclap on the whole party); Club Smash on the hardest hitter; below half HP it winds up every other turn. Weak to green, resists yellow. | Guard through a wind-up. |
+| Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (resists a new moon each round; the chips show which); Moonlight heals her below half; Glint at one member. | Read the chips; out-damage a healer. |
+| Gold II | Hayate, the Tengu Lord | Blue | Calls crow tengu while there is room (two at most); Gale Fan on the party (may confuse); guards while the crows stand. Weak to red, resists blue. | Helpers or the leader. |
+| Silver II | Shirasagi, the Snow Heron | Purple | Lullaby (sleep on one); Frost Wing (ice on all); Moon Feather heals itself. Weak to red, resists purple. | Bring cures. |
+| Gold III | Raikirin, Herald of Kinryū | Yellow | Twin Hoof (two hits on one); Heaven's Lance (a charged bolt); Storm Mantle below half (no longer takes yellow, weak to green, hits harder). | A fight that changes halfway. |
+| Silver III | Kiri-orochi, Herald of Ginryū | Silver | Fights with two mist shades and calls a fallen one back two rounds later; Mist Balm heals the weakest of them; alone, it calls both back at once. Weak to yellow, resists silver. | Beat the group together. |
+
+Each scales to the party's level, as the Six-Moon Ring's echoes do, and each floor's pair is
+a step up from the last. Each gives its scale and opens a chest behind its altar.
+
+### The twin dragons
+
+- **Kinryū (金龍)**, gold, Yellow Moon, the striker: lightning breath on the whole party (a
+  wind-up first), a tail sweep that hits one member twice, the heaviest blows, a little slow.
+- **Ginryū (銀龍)**, silver, Silver Moon, the keeper: heals its twin, brings it back two
+  turns after it falls, casts Eternum on itself, lighter blows and quicker turns.
+- **The fight:** both twins; when one falls for good the other rages (Kinryū: Twin Thunder,
+  lightning twice a turn; Ginryū: heals itself once in full, then attacks); both down, the
+  storm breaks and the Dragon Pearl rises.
+- **Models:** new, made in Blender: serpent bodies, antlers, whiskers, manes and claws,
+  gold scales and silver-blue scales, with their own motions (coil and idle, roar, bite,
+  breath, hit, fall).
+
+### The prize
+
+The Dragon Pearl: a new S-move on magic id 63 (the second of the two the port added for
+mods, [new-moves.md](new-moves.md) part 2), with its own effect scene, and a chest. Who
+learns it is open (Aika was suggested).
+
+## What the game gives us
+
+Read from the code on 2026-12-20, by four searches whose key claims were checked by hand;
+not yet traced in a run unless said.
+
+**Rooms**
+
+- **A route holds 26 rooms.** A room's name is three digits and a letter a to z
+  (`warp_head_name_parse`, field_runtime.c). Sky Sanctum is 360 and Smugglers' Hollow 361;
+  the pagoda takes **362**, all 26 letters. Leaving a room sets script variable 15 to
+  route × 10 + the letter's index, so 362k and 363a give the same number: the scripts
+  tell where the party came from by the mod's own flags, not by variable 15.
+- **A room is a copy of a disc room** (`files/field/*.from`, as Sky Sanctum's are) with a
+  script of the mod's own (`events/me362x.lua`). The copy keeps its source's doors and
+  things to look at (its records); the script decides what each one does. A copy has no
+  records its source lacks, so a room's shell needs at least as many doors as the plan's
+  room has. A spare door can say it is sealed.
+- **Its look can change; its floor can't yet.** A `.mld.patch` made with
+  `tools/mods/six_moon_ring` replaces the visuals and textures. The walkable floor is the
+  model's GRND and GOBJ chunks (record +0x18, `src/formats/model_data.c`); the game tests
+  floors only (faces with 0x4000 or 0x0800 are not floor, 0x400 are ceilings), and no
+  tool writes them. `collision_select_entry(key, n)` switches a record's floor by script
+  (-1 removes it), which is enough for bridges, sluices and broken walls.
+- **Flags 0xC00 to 0xDFF** are free of disc scripts. The pagoda takes **0xD00 to 0xD3F**
+  ([the mods' table](../assets/mods/README.md)).
+- **Random battles** in a copied room come from copies of a disc room's `.enp` and `.ect`
+  with a binary `.patch` (Sky Sanctum's `a360a_ep.enp.from`); the Lua enemy patches don't
+  reach a patched copy.
+
+**Fights**
+
+- **One story-battle row is left.** A story battle is `request_battle(1, row, stage,
+  wipe)`, a row of `battle/epevent.evp`'s 256. Sky Sanctum has 247 to 254, so the pagoda
+  gets **255**. Rows 0x48 to 0x100 play boss music (bank 0x3C; 0xA7 to 0xB5 get 0x3D), so
+  255 has it. The game loads `epevent.evp` for each story battle (slot_state.c) and the
+  mods' `event_battles` patches are written as it loads (`events_file`, battle_data.c,
+  then `block_loaded`, enemy_hook.c).
+- **Seven fights need one row to change.** A row patch is a table today. As a stats
+  patch already may be (`write_record`, enemy_tables.c), a row patch that is a function
+  of `game` would be called each time the file loads, and the room's script picks the
+  fight with a "now fighting" flag.
+- **Added enemies** are `copy_of` copies: 32 at most (`ADDITIONS_MAX`, enemy_api.c), Sky
+  Sanctum uses 13, so 19 are left. A copy looks like its source
+  (`skies_enemy_event_model_kind`, enemy_hook.c) and can only use the moves its source's
+  program has; any other move stalls the battle. Its stats may follow the party's level
+  (a function of `game`, as the Ring's echoes do).
+- **The AI** has what the guardians need: attack, guard, run, magic, move;
+  `battle.room_to_summon`, `enemies.count_is`, `self.is_last_enemy`, `self.take_charged`,
+  `self.hp_percent`, `self.set_elements`, `target.enemy_least_hp` and the rest
+  ([enemy-scripts.md](enemy-scripts.md)). `chance()` takes 11 to 91 only
+  (`tools/mods/check_enemy_calls.py`).
+- **Nothing comes back from the dead.** `battle_enemy_slot_free_for_summon` (board_ai.c)
+  wants an empty slot; a fallen enemy's slot keeps its record, so Kiri-orochi's shades
+  and Ginryū's call to its twin need the engine to treat a fallen enemy's slot as free.
+- **An enemy acts once a round.** "Two hits a turn" is a move that hits twice.
+
+**Models**
+
+- **An enemy's model is files named by its kind:** `MB%03d`/`MG%03d.MLD`, its scenes and
+  motions in `mbNNN.std` and `mbNNN0.std`, effects in `F05000XX.MLK` and the like.
+  `tools/mods/models.py import` can rebuild a model's tree from Blender, but it writes
+  motions only into slots the model already has, and nothing writes a new MB file.
+- **The way to a new look:** let an added enemy name a model (`model = K` in its patch,
+  returned by `skies_enemy_event_model_kind`) whose files the mod ships as copies with a
+  patch. The cheapest new body is a new mesh on an existing skeleton (a bird's for
+  Hayate and Shirasagi, a serpent's for the dragons and Kiri-orochi, a humanoid's for
+  Ikazuchi and Utsusemi).
+- **Effect scenes need a disc file to start from** (`read_disc_file`, mod_effects.c).
+
+**The way in**
+
+- **A landing is a world-map script function.** Yafutoma's is `M04035` (it warps to
+  me020a), in the world-map phases i to l and o to q. A mod's `events/add/me099.lua`
+  wraps it with `around.M04035`, as Sky Sanctum wraps Sailors' Island's `M04002`, so
+  landing there can ask where to go.
+- **A real island is engine work.** The 36 landing rows, 29 map-screen places and 89
+  discoveries are fixed tables; the island's model, its solid shape and its landing
+  would have to be drawn and tested outside them (a task on route 99 like
+  `map_cell_follower_delayed` and `world_cell_marker_task`, and a box volume like
+  `fld_hakken2_box_task`'s). Above the high clouds needs ship-class bit 0x10.
+
+## The slices
+
+Each one ends with something to play on the Thor. Built in this order.
+
+### 1. The bones: every room, as copies
+
+The mod with its 26 rooms as plain copies of disc rooms, every door wired as the map
+draws it, the seal doors opening for the scales (taken from a test chest at first), the
+lantern lift, the one-way drop, the heal and save points, and the way in.
+
+| Letter | Room | Letter | Room |
+| --- | --- | --- | --- |
+| a | The dock | n | 2D Hall of Scrolls |
+| b | 1A Great Gate Hall | o | 2E Silver Shrine |
+| c | 1B Lantern Corridor | p | 2F Collapsed Hall |
+| d | 1C Gold Shrine | q | 2G Stair Hall |
+| e | 1D Storeroom | r | 3A Landing |
+| f | 1E Koi Garden | s | 3B Hall of a Thousand Pillars |
+| g | 1F Silver Shrine | t | 3C Lightning Bridge |
+| h | 1G Hidden Grotto | u | 3D Gold Altar |
+| i | 1H Stair Hall | v | 3H Echo Chamber |
+| j | 2A Landing | w | 3E Rain Garden |
+| k | 2B Outer Gallery | x | 3F Silver Altar |
+| l | 2C Bell Garden | y | 3G Moon Font |
+| m | 2H Drum Tower | z | The Summit |
+
+- **Shells:** each room's shell has at least the plan room's doors, and looks the part
+  where the disc allows (Yafutoma's and Mt. Kazai's rooms first). Two rooms may share a
+  shell.
+- **The way in (for now):** landing at Yafutoma asks "Yafutoma, or climb to the pagoda?",
+  only once the Delphinus can fly above the high clouds. Slice 8 gives it its own island.
+- **Names:** `place: 362 Twin Dragon Pagoda`, so the companion and saves name it.
+- **Done when:** on the Thor, the pagoda can be entered from Yafutoma, every door goes
+  where the map says, the drop and the lift work, a save made inside loads back inside,
+  and leaving puts the ship beside Yafutoma.
+
+### 2. The engine: one row for many fights, and the fallen come back
+
+- An `event_battles` row may be a function of `game` (enemy_tables.c, enemy_api.c), with
+  unit tests. An error in it costs that battle's row, not the session's patches.
+- In a story battle whose row a mod wrote, a summon may fill a fallen enemy's slot
+  (`battle_enemy_slot_free_for_summon`, `battle_summon_enemy`); the disc's battles stay
+  as they are.
+- **Done when:** the tests pass, and on the Thor two test fights on row 255 picked by
+  flag each start their own enemies, and a test enemy calls back a fallen helper.
+
+### 3. The seven fights, with borrowed looks
+
+The six guardians and the twins as `copy_of` copies of disc enemies whose programs have
+the moves the plan needs, with the AI the plan gives them, scaled to the party's level,
+each fight chosen by its flag on row 255. The scales and the chests behind the altars.
+**Done when:** each fight is won on the Thor at the level the floor expects, with test
+cheats and by playing.
+
+### 4. The prize
+
+S-move 63, the Dragon Pearl, with its own scene (as Six-Moon Tempest's,
+[new-moves.md](new-moves.md)), learned at the Pearl's altar after the twins fall.
+**Done when:** it is learned in a test win and cast in a battle on the Thor.
+
+### 5. Room tools
+
+A GRND and GOBJ reader and writer, a mover for records (a door, a thing to look at), and
+a builder that turns a Blender scene into a room's model patch, grown from
+`tools/mods/six_moon_ring`. **Done when:** 362b is a new L-shaped hall in Blender with its
+own walkable floor and its door moved, entered and walked on the Thor.
+
+### 6. The rooms, floor by floor
+
+Each room built in Blender on its shell, with the puzzles (lanterns, bells, gusts and the
+drum, bolts, sluices, the cracked wall and the waterfall) as flags and
+`collision_select_entry`. Floor 1, then 2, then 3, then the summit. **Done when:** each
+floor plays through on the Thor with its puzzles.
+
+### 7. New monsters
+
+`model = K` for added enemies; first a test (a new mesh on an existing skeleton,
+imported, then fought as a copy); then the twin dragons, then the six guardians.
+**Done when:** each fight shows its own model on the Thor.
+
+### 8. A real island
+
+The pagoda's rock in the upper sky above Yafutoma, with its own landing and a solid
+shape, drawn by an engine task on route 99; a name on the map screen if it fits.
+**Done when:** the Delphinus flies up to it and lands, and the Yafutoma question is gone.
+
+### 9. Polish
+
+The random battles on each floor, the companion's notes, balance from full playthroughs,
+and the mod's README.
+
+## Open questions
+
+- Who learns the Dragon Pearl (Aika was suggested).
+- Whether the seven fights want a stage of their own (a new arena from a copied stage)
+  or the disc's (a Yafutoma stage at first).

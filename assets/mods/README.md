@@ -17,6 +17,7 @@ same flag break each other when both are on, so give a new mod a range of its ow
 | --- | --- | --- | --- |
 | Sky Sanctum | 0xC00 to 0xC18, 0xC30 to 0xC35 | 360 | 247 to 254 |
 | Smugglers' Hollow | 0xC20 to 0xC24 | 361 | none |
+| Twin Dragon Pagoda (being built, [the plan](../../docs/twin-dragon-pagoda.md)) | 0xD00 to 0xD3F | 362 | 255 |
 
 Until Sky Sanctum 16 the Six-Moon Ring kept its rounds in 0xC20 to 0xC25, Smugglers' Hollow's
 flags: a trial cleared the Fang's flag and the rounds it won set it.
