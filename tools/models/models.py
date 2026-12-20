@@ -10,6 +10,10 @@ back into the game's files (docs/modding/models.md).
       Write the disc file with the glTF's changes in it (uncompressed). Model references,
       motions and textures the glTF leaves as exported keep their bytes; --rebuild
       writes every one of them anew.
+  new <.glb> -o <out .mld> [--name N] [--blend additive|alpha|opaque]
+      Write a new unlit effect model file from a glTF made in a 3D tool, with no disc file under
+      it (new_model.py); the output holds no disc bytes. A glTF of animated cameras and no
+      meshes gives a camera file for the effect command MOTION CAMERA instead.
   roundtrip <disc file or folder> ... [--root <extracted dir>]
       Check, writing nothing, that every model file exports and imports back unchanged
       to the same bytes, and rebuilt to a file the game draws the same (roundtrip.py).
@@ -28,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gltf_export  # noqa: E402
 import gltf_import  # noqa: E402
 import ninja  # noqa: E402
+import new_model  # noqa: E402
 import ninja_write  # noqa: E402
 import roundtrip  # noqa: E402
 
@@ -239,6 +244,13 @@ def main():
     i.add_argument("--exact-textures", action="store_true",
                    help="store changed textures as RGBA8 (exact, up to 8x larger) instead of in their disc format")
     i.set_defaults(func=command_import)
+    n = sub.add_parser("new")
+    n.add_argument("glb", help="the .glb to write as a new effect model (or, with cameras and no meshes, a camera file)")
+    n.add_argument("-o", "--output", required=True)
+    n.add_argument("--name", help="the record's name (default: the .glb's file name)")
+    n.add_argument("--blend", choices=sorted(new_model.BLENDS), default="additive",
+                   help="how the materials blend unless their extras say effect_blend (default additive)")
+    n.set_defaults(func=new_model.command_new)
     r = sub.add_parser("roundtrip")
     r.add_argument("paths", nargs="+")
     r.add_argument("--root")

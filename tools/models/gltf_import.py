@@ -1059,6 +1059,30 @@ def shape_from_animation(g, anim, fresh, fresh_anim, exporter, record, model, sh
     return ninja_write.nssm(frames, shape.type, shape.channels, out_nodes), None
 
 
+def camera_node_paths(g, anim, frames, fps, node=None):
+    """(eyes, rotations) of the node an animation drives (or `node`, with no animation),
+    a row a frame: its translation and rotation (xyzw) sampled at `frames` frames, the
+    node's own where the animation leaves one alone."""
+    paths = {}
+    for ch in anim["channels"]:
+        node = ch["target"].get("node", node)
+        paths[ch["target"]["path"]] = sample_channel(g, anim["samplers"][ch["sampler"]], frames, fps)
+    n = g.nodes[node] if node is not None else {}
+    eyes = paths.get("translation")
+    if eyes is None:
+        eyes = np.array([n.get("translation", [0.0, 0.0, 0.0])] * frames, float)
+    rots = paths.get("rotation")
+    if rots is None:
+        rots = np.array([n.get("rotation", [0.0, 0.0, 0.0, 1.0])] * frames, float)
+    return eyes, rots
+
+
+def look_forward(rotation):
+    """The direction a glTF camera with this rotation (xyzw) looks in: down its -Z."""
+    q = np.asarray(rotation, float)
+    return _rotate(q / (np.linalg.norm(q) or 1.0), (0.0, 0.0, -1.0))
+
+
 def camera_from_animation(g, anim, cam, fps):
     """An NCAM chunk for an edited camera animation (gltf_export's camera: the node's
     translation is the eye, its rotation looks down -Z at the target). The eye gets a
@@ -1073,18 +1097,7 @@ def camera_from_animation(g, anim, cam, fps):
     times = [float(g.accessor(s["input"]).max()) for s in anim["samplers"]]
     frames = max(frames if frames and abs((frames - 1) / fps - max(times)) < 0.5 / fps else 0,
                  int(round(max(times) * fps)) + 1)
-    paths = {}
-    node = None
-    for ch in anim["channels"]:
-        node = ch["target"].get("node", node)
-        paths[ch["target"]["path"]] = sample_channel(g, anim["samplers"][ch["sampler"]], frames, fps)
-    n = g.nodes[node] if node is not None else {}
-    eyes = paths.get("translation")
-    if eyes is None:
-        eyes = np.array([n.get("translation", [0.0, 0.0, 0.0])] * frames, float)
-    rots = paths.get("rotation")
-    if rots is None:
-        rots = np.array([n.get("rotation", [0.0, 0.0, 0.0, 1.0])] * frames, float)
+    eyes, rots = camera_node_paths(g, anim, frames, fps)
     targets = []
     for f in range(frames):
         if cam.tracks.get(0) and cam.tracks.get(6) and f < max(1, cam.frames):
@@ -1092,7 +1105,7 @@ def camera_from_animation(g, anim, cam, fps):
             distance = float(np.linalg.norm(np.subtract(target0, eye0))) or 100.0
         else:
             distance = 100.0
-        targets.append(eyes[f] + _rotate(rots[f] / (np.linalg.norm(rots[f]) or 1.0), (0.0, 0.0, -1.0)) * distance)
+        targets.append(eyes[f] + look_forward(rots[f]) * distance)
     close = lambda a, b: np.allclose(a, b, rtol=1e-6, atol=1e-4)
     lerp = lambda a, b, t: a + t * (b - a)
     eye_keys = reduce_keys([np.asarray(e, float) for e in eyes], lerp, close)

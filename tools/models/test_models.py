@@ -746,5 +746,334 @@ class Angles(unittest.TestCase):
             self.assertTrue(gltf_import.same_rotation(q, gltf_import.angles_of(q, other), other, 1e-6))
 
 
+def small_glb(size=16, material_extras=None, two_nodes=False, double_sided=True, rgba=None):
+    """A glb made by hand: a textured quad (two triangles) on a node, optionally a second
+    quad on a child node, one material with a base colour picture of size x size."""
+    import io
+    import json
+    from PIL import Image
+    pixels = np.zeros((size, size, 4), np.uint8) if rgba is None else rgba
+    if rgba is None:
+        pixels[..., :3] = 200
+        pixels[..., 3] = 255
+    png = io.BytesIO()
+    Image.fromarray(pixels).save(png, "PNG")
+    pos = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], "<f4")
+    uv = np.array([[0, 1], [1, 1], [1, 0], [0, 0]], "<f4")
+    idx = np.array([0, 1, 2, 0, 2, 3], "<u2")
+    blob = bytearray()
+    views, accessors = [], []
+
+    def add(data, target=None, **accessor):
+        blob.extend(bytes(-len(blob) % 4))
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob.extend(data)
+        if accessor:
+            accessors.append({"bufferView": len(views) - 1, **accessor})
+        return len(views) - 1
+    add(pos.tobytes(), componentType=5126, count=4, type="VEC3", min=[-1, -1, 0], max=[1, 1, 0])
+    add(uv.tobytes(), componentType=5126, count=4, type="VEC2")
+    add(idx.tobytes(), componentType=5123, count=6, type="SCALAR")
+    image_view = add(png.getvalue())
+    mat = {"name": "m", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}, "doubleSided": double_sided}
+    if material_extras:
+        mat["extras"] = material_extras
+    nodes = [{"name": "a", "mesh": 0, "children": [1]}, {"name": "b", "mesh": 0, "translation": [0, 3, 0]}] if two_nodes \
+        else [{"name": "a", "mesh": 0}]
+    j = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes,
+         "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}],
+         "materials": [mat], "textures": [{"source": 0}], "images": [{"name": "spark.png", "bufferView": image_view}],
+         "buffers": [{"byteLength": len(blob)}], "bufferViews": views, "accessors": accessors}
+    return _pack_glb(j, bytes(blob))
+
+
+def _pack_glb(j, blob):
+    import json
+    text = json.dumps(j).encode()
+    text += b" " * (-len(text) % 4)
+    blob += bytes(-len(blob) % 4)
+    return (struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + 8 + len(blob)) + struct.pack("<I4s", len(text), b"JSON")
+            + text + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+
+
+class NewEffectModel(unittest.TestCase):
+    """`models.py new`: a model file written from a glTF alone."""
+
+    def written(self, **kw):
+        import new_model
+        blend = kw.pop("blend", "additive")
+        out, report = new_model.new_model_file(small_glb(**kw), "e5000100", blend)
+        return out, report, ninja.ModelFile(out, "new")
+
+    def test_reads_back(self):
+        out, report, mf = self.written(two_nodes=True)
+        self.assertEqual(len(mf.records), 1)
+        self.assertEqual(mf.records[0].name, "e5000100")
+        self.assertEqual(len(mf.records[0].models[0].model.nodes), 2)
+        self.assertEqual([(t.name, t.width, t.height) for t in mf.textures], [("spark", 16, 16)])
+        self.assertEqual(mf.records[0].models[0].textures.names, ["spark"])
+        glb, stats = gltf_export.export(mf, "new")
+        self.assertEqual(stats["triangles"], 4)
+        self.assertEqual(report["triangles"], 4)
+        g = gltf_import.Glb(glb)
+        node_b = [n for n in g.nodes if n.get("translation") == [0.0, 3.0, 0.0]]
+        self.assertEqual(len(node_b), 1)
+        # The disc's tools read it as they read a disc file: unchanged import is the identity.
+        again, _ = gltf_import.import_glb(out, glb, "new")
+        self.assertEqual(again, out)
+
+    def materials(self, **kw):
+        out, _, mf = self.written(**kw)
+        g = gltf_import.Glb(gltf_export.export(mf, "new")[0])
+        return g.j["materials"][0]
+
+    def test_blend_words(self):
+        for blend, factors, alpha in (("additive", ["src_alpha", "one"], True),
+                                      ("alpha", ["src_alpha", "inv_src_alpha"], True),
+                                      ("opaque", ["src_alpha", "inv_src_alpha"], False)):
+            m = self.materials(blend=blend)
+            self.assertEqual(m["extras"]["blend"], factors, blend)
+            # Unlit (0x01), no specular (0x02), the alpha pass (0x08), double sided (0x10).
+            self.assertEqual(m["extras"]["strip_flags"], 0x13 | (0x08 if alpha else 0), blend)
+            self.assertIn("KHR_materials_unlit", m["extensions"])
+        self.assertEqual(self.materials(blend="additive")["extras"]["material_chunk"][0], 0x2113)
+
+    def test_material_extras_and_single_sided(self):
+        m = self.materials(blend="additive", material_extras={"effect_blend": "opaque"}, double_sided=False)
+        self.assertEqual(m["extras"]["blend"], ["src_alpha", "inv_src_alpha"])
+        self.assertEqual(m["extras"]["strip_flags"], 0x03)
+
+    def test_polygon_words_are_the_discs(self):
+        """What the game needs of an additive model, as the disc's six single-picture glows
+        have it (material 0x2113, texture 0x?408 / 0x4000, strips 0x1B41), and of the others."""
+        for blend, material, strips in (("additive", 0x2113, 0x1B41), ("alpha", 0x2513, 0x1B41),
+                                        ("opaque", 0x2513, 0x1341)):
+            _, _, mf = self.written(blend=blend)
+            ops = [op for m in mf.records[0].models[0].model.models.values() for op in m.polygons]
+            kinds = [(op.kind, op.word) for op in ops if op.kind != "end"]
+            self.assertEqual(kinds[0], ("material", material), blend)
+            self.assertEqual(ops[0].values, [0xFFFF] * 4)
+            # Mipmap D-adjust 4 (the disc's chunks all carry it), the sampler's wrap in the
+            # top nibble (this glTF has none: repeat), texture 0 of the list.
+            self.assertEqual(kinds[1], ("texture", 0x0408), blend)
+            self.assertEqual(ops[1].unit, 0x4000)
+            self.assertEqual(kinds[2], ("strip", strips), blend)
+
+    def test_header_reference_node_and_texture_fields(self):
+        out, _, mf = self.written()
+        # The reference {NJCM offset; flags; NJTL offset; 0}: the disc's flags word.
+        ref = mf.records[0].models[0]
+        self.assertEqual(ref.flags, 0x160)
+        self.assertEqual(ref.extra, 0)
+        # The header's end of records and start of the chunk area, as the disc's files.
+        self.assertEqual(struct.unpack_from(">4I", out, 0)[2:], (0x7C, ref.offset))
+        # A lone node at the identity: no position, rotation or scale (0x07) and no child
+        # (0x10), as the disc's effect models (0x17).
+        self.assertEqual([n.flags for n in ref.model.nodes[:1]], [0x17])
+        # The texture's global index is the disc's 0, whatever the picture is called.
+        self.assertEqual([t.global_index for t in mf.textures], [0])
+
+    def test_node_flags_leave_moved_values_alone(self):
+        import new_model
+        node = nw.WNode(0x10, [0.0, 1.0, 0.0], [0, 0x4000, 0], [1.0, 1.0, 1.0])
+        new_model.identity_flags([node])
+        self.assertEqual(node.flags, 0x10 | 0x04)
+        node = nw.WNode(0x10, [0.0, 0.0, 0.0], [0, 0, 0], [2.0, 1.0, 1.0])
+        new_model.identity_flags([node])
+        self.assertEqual(node.flags, 0x10 | 0x01 | 0x02)
+
+    def test_texture_formats(self):
+        clear = np.full((16, 16, 4), 255, np.uint8)
+        _, _, mf = self.written(rgba=clear)
+        self.assertEqual(mf.textures[0].format, 0xE)
+        soft = clear.copy()
+        soft[..., 3] = 90
+        _, _, mf = self.written(rgba=soft)
+        self.assertEqual(mf.textures[0].format, 0x5)
+
+    def test_refused(self):
+        import new_model
+        for size in (24, 512, 4):
+            with self.assertRaisesRegex(ValueError, "power of two"):
+                new_model.new_model_file(small_glb(size=size), "e5000100")
+        with self.assertRaisesRegex(ValueError, "blend"):
+            new_model.new_model_file(small_glb(), "e5000100", "glowy")
+        with self.assertRaisesRegex(ValueError, "no triangles|no nodes"):
+            new_model.new_model_file(_pack_glb({"asset": {"version": "2.0"}, "scenes": [{"nodes": []}], "nodes": []}, b""),
+                                     "e5000100")
+
+
+def camera_glb(nodes, tracks, scene=None):
+    """A glb of camera nodes made by hand. nodes: glTF node dicts (a camera node has
+    "camera": 0); tracks: [(node, "translation" or "rotation", times, values)], each
+    its own sampler of an animation."""
+    blob = bytearray()
+    views, accessors = [], []
+
+    def add(array, **accessor):
+        data = np.asarray(array, "<f4").tobytes()
+        blob.extend(bytes(-len(blob) % 4))
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob.extend(data)
+        accessors.append({"bufferView": len(views) - 1, "componentType": 5126, **accessor})
+        return len(accessors) - 1
+
+    samplers, channels = [], []
+    for node, path, times, values in tracks:
+        times = np.asarray(times, float)
+        values = np.asarray(values, float)
+        a = add(times, count=len(times), type="SCALAR", min=[float(times.min())], max=[float(times.max())])
+        b = add(values, count=len(values), type="VEC3" if path == "translation" else "VEC4")
+        samplers.append({"input": a, "output": b, "interpolation": "LINEAR"})
+        channels.append({"sampler": len(samplers) - 1, "target": {"node": node, "path": path}})
+    j = {"asset": {"version": "2.0"}, "scene": 0,
+         "scenes": [{"nodes": scene if scene is not None else [i for i in range(len(nodes))
+                                                              if not any(i in n.get("children", []) for n in nodes)]}],
+         "nodes": nodes, "cameras": [{"type": "perspective", "perspective": {"yfov": 1.0, "znear": 1.0}}]}
+    if samplers:
+        j["animations"] = [{"samplers": samplers, "channels": channels}]
+        j["buffers"] = [{"byteLength": len(blob)}]
+        j["bufferViews"] = views
+        j["accessors"] = accessors
+    return _pack_glb(j, bytes(blob))
+
+
+class NewCameraFile(unittest.TestCase):
+    """`models.py new` with cameras and no meshes: a file MOTION CAMERA plays (a pair of
+    position motions, eye and target, for each camera)."""
+
+    FPS = 30.0
+    TURN_LEFT = [0.0, float(np.sqrt(0.5)), 0.0, float(np.sqrt(0.5))]     # a quarter turn about +Y
+
+    def written(self, nodes, tracks, scene=None):
+        import new_model
+        out, report = new_model.new_model_file(camera_glb(nodes, tracks, scene), "e5000200")
+        mf = ninja.ModelFile(out, "cam")
+        return out, report, mf
+
+    def test_animated_camera_reads_back(self):
+        import new_model
+        times = [0.0, 0.1, 0.2, 0.3]                       # 10 frames (0 to 9) at 30 a second
+        eyes = [[0, 5, 40], [10, 5, 30], [20, 8, 20], [30, 5, 10]]
+        # Looks down -Z, then a quarter turn about +Y (towards -X) by the end.
+        rots = [[0, 0, 0, 1]] * 2 + [self.TURN_LEFT] * 2
+        out, report, mf = self.written([{"name": "cam", "camera": 0}],
+                                       [(0, "translation", times, eyes), (0, "rotation", times, rots)])
+        self.assertEqual(report["cameras"], 1)
+        self.assertEqual(report["frames"], [10])
+        # An empty texture table at +0x10, as the disc's camera files have: 0 there stops the
+        # battle loader.
+        (table,) = struct.unpack_from(">I", out, 0x10)
+        self.assertNotEqual(table, 0)
+        self.assertEqual(table % 32, 0)
+        self.assertEqual(struct.unpack_from(">I", out, table)[0], 0)
+        self.assertEqual(ninja.texture_archive(out), [])
+        rec = mf.records[0]
+        self.assertEqual(rec.name, "e5000200")
+        self.assertEqual(len(rec.models[0].model.nodes), 1)
+        self.assertEqual([type(m).__name__ for m in rec.motions], ["Motion", "Motion"])
+        for m in rec.motions:
+            self.assertEqual((m.frames, m.type, m.interpolation, len(m.nodes[0]["pos"])), (10, 3, 2, 10))
+        g = gltf_import.Glb(camera_glb([{"name": "cam", "camera": 0}],
+                                       [(0, "translation", times, eyes), (0, "rotation", times, rots)]))
+        want_eyes, want_targets = new_model.camera_paths(g, 0)
+        for frame in (0, 1, 4, 9):
+            eye, target = new_model.sample_camera(rec, 0, frame)
+            np.testing.assert_allclose(eye, want_eyes[frame], atol=1e-4)
+            np.testing.assert_allclose(target, want_targets[frame], atol=1e-3)
+        # The eye is the node's translation: 0.1 s is frame 3, 0.2 s frame 6.
+        np.testing.assert_allclose(new_model.sample_camera(rec, 0, 3)[0], [10, 5, 30], atol=1e-4)
+        np.testing.assert_allclose(new_model.sample_camera(rec, 0, 6)[0], [20, 8, 20], atol=1e-4)
+        # Frame 0 looks down -Z from the eye; frame 9 a quarter turn on, down -X.
+        np.testing.assert_allclose(new_model.sample_camera(rec, 0, 0)[1], [0, 5, 40 - 100], atol=1e-3)
+        np.testing.assert_allclose(new_model.sample_camera(rec, 0, 9)[1], [30 - 100, 5, 10], atol=1e-3)
+        # Written as a model, it reads as the tools read the disc's files.
+        glb, _ = gltf_export.export(mf, "cam")
+        again, _ = gltf_import.import_glb(out, glb, "cam")
+        self.assertEqual(again, out)
+
+    def test_target_distance_and_parent(self):
+        import new_model
+        nodes = [{"name": "rig", "translation": [0, 0, 100], "rotation": self.TURN_LEFT, "children": [1]},
+                 {"name": "cam", "camera": 0, "translation": [0, 2, 0], "extras": {"target_distance": 10}}]
+        _, _, mf = self.written(nodes, [(1, "translation", [0.0, 0.1], [[0, 2, 0], [0, 2, 3]])], scene=[0])
+        rec = mf.records[0]
+        # The rig turns a quarter about +Y: the camera's own +Z (its back) lies along +X,
+        # its view, -Z, along -X; its offsets add to the rig's place.
+        eye, target = new_model.sample_camera(rec, 0, 0)
+        np.testing.assert_allclose(eye, [0, 2, 100], atol=1e-4)
+        np.testing.assert_allclose(target, [-10, 2, 100], atol=1e-4)
+        eye, target = new_model.sample_camera(rec, 0, 3)
+        np.testing.assert_allclose(eye, [3, 2, 100], atol=1e-4)
+
+    def test_still_camera_has_two_frames(self):
+        import new_model
+        _, report, mf = self.written([{"name": "cam", "camera": 0, "translation": [1, 2, 3]}], [])
+        self.assertEqual(report["frames"], [2])
+        eye, target = new_model.sample_camera(mf.records[0], 0, 1)
+        np.testing.assert_allclose(eye, [1, 2, 3], atol=1e-6)
+        np.testing.assert_allclose(target, [1, 2, -97], atol=1e-4)
+
+    def test_cameras_pair_in_name_order(self):
+        import new_model
+        nodes = [{"name": "b", "camera": 0, "translation": [0, 0, 20]},
+                 {"name": "a", "camera": 0, "translation": [0, 0, 10]}]
+        out, report, mf = self.written(nodes, [(0, "translation", [0.0, 0.1], [[0, 0, 20], [0, 0, 21]])])
+        self.assertEqual((report["cameras"], report["frames"]), (2, [2, 4]))
+        rec = mf.records[0]
+        self.assertEqual(len(rec.motions), 4)
+        self.assertEqual(new_model.sample_camera(rec, 0, 1)[0], [0, 0, 10])
+        np.testing.assert_allclose(new_model.sample_camera(rec, 1, 3)[0], [0, 0, 21], atol=1e-4)
+
+    def test_game_interpolation_between_keys(self):
+        # battle_key_animation_step_two_stream: between two keys, the previous key's value
+        # plus the difference scaled by time / the later key's frame, not the span.
+        import new_model
+        track = [(0, [0.0, 0.0, 0.0]), (4, [4.0, 0.0, 0.0]), (8, [8.0, 0.0, 0.0])]
+        motion = ninja.Motion.__new__(ninja.Motion)
+        motion.nodes = [{"pos": track}]
+        record = SimpleNamespaceRecord([motion, motion])
+        self.assertEqual(new_model.sample_camera(record, 0, 2)[0], [2.0, 0.0, 0.0])
+        self.assertEqual(new_model.sample_camera(record, 0, 6)[0], [4.0 + 4.0 * 6 / 8, 0.0, 0.0])
+        self.assertEqual(new_model.sample_camera(record, 0, 99)[0], [8.0, 0.0, 0.0])
+
+    def test_meshes_make_an_effect_model_and_cameras_are_ignored(self):
+        import new_model
+        glb = small_glb()
+        g = gltf_import.Glb(glb)
+        g.j["cameras"] = [{"type": "perspective", "perspective": {"yfov": 1.0, "znear": 1.0}}]
+        g.j["nodes"].append({"name": "cam", "camera": 0})
+        g.j["scenes"][0]["nodes"].append(len(g.j["nodes"]) - 1)
+        out, report = new_model.new_model_file(g.glb(), "e5000100")
+        self.assertEqual(report["cameras_ignored"], 1)
+        self.assertEqual(ninja.ModelFile(out, "x").records[0].motions, [])
+
+    def test_refused(self):
+        import new_model
+        nodes = [{"name": "cam", "camera": 0, "extras": {"target_distance": 0}}]
+        with self.assertRaisesRegex(ValueError, "target_distance"):
+            self.written(nodes, [])
+
+
+class SimpleNamespaceRecord:
+    def __init__(self, motions):
+        self.motions = motions
+
+
+class ArchiveLayout(unittest.TestCase):
+    """nw.archive lays members out as the disc's archives are: the first right after
+    the entries (what skies_battle_archive_to_host takes as well formed), 8-byte aligned."""
+
+    def test_first_member_follows_the_entries(self):
+        members = [(103660, bytes(13)), (5000100, bytes(40)), (5000600, bytes(8))]
+        out = nw.archive(members, struct.pack(">hhhh", 0x18, 62, 0, -1))
+        self.assertEqual(struct.unpack_from(">hhhh", out, 0), (0x18, 62, 3, -1))
+        offsets = [struct.unpack_from(">iII", out, 8 + 0x10 * i) for i in range(3)]
+        self.assertEqual(offsets[0][1], 8 + 0x10 * 3)
+        self.assertEqual([o % 8 for _, o, _ in offsets], [0, 0, 0])
+        self.assertEqual([(k, s) for k, _, s in offsets], [(103660, 13), (5000100, 40), (5000600, 8)])
+        self.assertEqual(ninja.archive_members(out), members)
+
+
 if __name__ == "__main__":
     unittest.main()

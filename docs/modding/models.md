@@ -96,7 +96,9 @@ re-orient them; the importer folds that node away and takes vertices through the
 skin's bind matrices, so either is fine. Keep the node names.
 
 For an archive, give the folder of `<key>.glb` files; members without a file keep their
-bytes. The output is uncompressed, which the game's loader accepts.
+bytes. The output is uncompressed, which the game's loader accepts, and laid out as the
+disc's archives are: the first member right after the entries, each 8-byte aligned (the
+port's `skies_battle_archive_to_host` logs any other layout as malformed).
 
 The importer compares the glTF with a fresh export of the original and writes only what
 changed:
@@ -138,6 +140,104 @@ changed:
 Not written back yet: `.mll` archives. A node tree's
 shape (adding or removing nodes) can change, but the record's motions then no longer
 fit it; re-export the animations together with it.
+
+## A new effect model
+
+`import` needs the disc's file under the edit, so what it writes carries game bytes and a
+mod cannot ship it. `new` writes a model file from a glTF alone:
+
+    python tools/models/models.py new moon.glb -o e5000100.mld [--name e5000100] [--blend additive|alpha|opaque]
+
+The glb holds one or more mesh objects (triangles, UVs, optional vertex colours) under
+the scene's nodes, which become the model's node tree with their transforms; skins,
+animations and (with meshes in the file) cameras are ignored (a skin is refused). Each material has a base colour
+picture (a PNG) or a plain colour. Pictures must be a power of two from 8 to 256 on each
+side; the tool says so and writes nothing otherwise. They are written as new textures
+(CMPR, or RGB5A3 when some pixels are part clear), named as the picture is (without
+`.png`, at most 31 characters); the game keys each by its load order, not its name or
+global index, so two mods can both have a `spark`. Blender's texture "Extension" sets the wrap: `Extend` clamps, as sprites want.
+
+Every strip is drawn unlit and without a specular highlight. `--blend` sets how it meets
+the picture behind it: `additive` (source alpha, one; the default, for glows and
+sparks), `alpha` (source alpha, one minus source alpha) or `opaque` (the same factors, as
+the disc's opaque-picture discs have them, but not in the alpha pass: a picture with no
+clear texels shows solid, and the effect command's fade still works on it). Each is
+written as the disc's effect models of that kind are: the material chunk 0x2113 (additive)
+or 0x2513, strip flags 0x1B (alpha pass, double sided; 0x13 for `opaque`), the texture
+chunk 0x0408 (mipmap D-adjust 4, which every disc chunk has; the wrap bits are the
+sampler's), the node flags 0x17 on an identity node, the reference flags 0x160 and global
+index 0 of the disc's single-picture glows. A material
+overrides it with a custom property `effect_blend` (Blender: Material, Custom
+Properties) of the same words. A material that is double-sided in the glTF (Blender:
+Backface Culling off) is drawn without culling. The record's name is the glb's file
+name unless `--name` gives one.
+
+The file is one record with one model reference, laid out as the disc's effect models
+are. It holds no disc bytes, so a mod can ship it as is under `files/beff/E50xxxxx.mld`
+(ids 5000000 to 5099999 are free on the disc). `export` reads it back like any other.
+
+### A camera for MOTION CAMERA
+
+A glb with camera nodes and no meshes gives a camera file: `models.py new cam.glb -o
+e5000200.mld`. The effect command `MOTION CAMERA` (`motion_camera { model = 5000200,
+flags = 0x8000000, finish = 40 }`) plays it as the battle's camera.
+
+The game does not read an `NCAM` camera here (those are the ship battle's). It reads two
+position motions of the file's record, the eye's path and the target's path, and looks
+from one at the other; the tool writes them. The file ends in an empty texture table, as
+the disc's camera files do: the battle loader registers the textures of every model a move's
+archive holds, and a file without a table (0 at +0x10) stops the game. Each camera node gives
+a pair, in the order
+of the nodes' names, compared as text (`cam10` comes before `cam2`); the command's
+`random_count = n` picks one of the first n pairs at random, and with none the first
+plays.
+
+Authoring a camera:
+
+- **Space.** Positions are in the glTF's own axes and units, which are the game's: Y up, one
+  unit as the models use (a character's fade radius is 11 units; the disc's targets sit 7
+  to 9 units up, at a character's chest). With the command's default `mode` (0, 522 of
+  the disc's 780 `MOTION CAMERA` commands) they are in the acting character's space:
+  origin at his position on the ground, Y up, and **+Z the way he faces**, towards the
+  enemies (the game turns both points by his rotation and adds his position every
+  frame, so the shot follows his facing). A camera 40 units out on +Z looks back at him;
+  the enemy line lies ahead, on +Z (one disc shot aims at a point 32 units ahead; the
+  `ranbu_haichi` of the same scene places enemies 55 units ahead). With `mode = 2` (137
+  commands) the numbers are in the battle's world space, no turn, with the character's
+  height added to Y (the disc's one static shot of this kind sits 40 units out on +Z
+  and looks at the origin). The other modes (1, 3 to 6) attach to the character's
+  partner or add an offset; they are not checked here.
+- **Eye and target.** The camera node's translation, under its parents' transforms, is the
+  eye. The camera looks down its own -Z, so its rotation sets where the target is: a point
+  100 units along the view (an extra `target_distance` on the camera node changes it;
+  the game uses only the direction from the eye to the target). Animate the camera node
+  itself, not its parents: a parent's own animation is not read. Roll is not kept (the
+  game's camera is level), nor is the field of view (the game sets it).
+- **Frame rate and length.** 30 frames a second, as the game's effect clock runs: a key
+  is written for every frame from 0 to the last one the animation reaches, and the camera
+  runs that many frames (at least 2). The game's clock steps before it samples, so frame
+  0 is never shown (the disc's cameras start the same way): frame 1 is the first on
+  screen. Without `flags = 0x8000000` (the "play once" bit; 773 of the disc's 780
+  commands set it) the camera starts again from its start when it ends; with it, it holds
+  its last frame until the command's `finish` frame (with `finish` not past `start`, it
+  ends with the motion). `start` and `finish` are effect-clock frames, as for every
+  command, so `finish = 40` cuts a 60-frame camera at 40.
+- **Between keys.** The game interpolates a key against the one before as that key's value
+  plus the difference times (frame / the later key's frame), which is only right when
+  the earlier key is frame 0, so every frame is a key and nothing is left between them.
+- **Contents.** The file has one record with an empty one-node tree (the disc's camera files
+  hold no geometry), so `export` skips it as "no geometry". With meshes in the glb the
+  cameras are ignored (the tool says so), since a file's motions belong to its model:
+  put cameras in a glb of their own.
+
+Study on 2026-12-20 (`MOTION CAMERA` params, `battle_camera_path_effect_task`,
+`battle_key_animation_step_two_stream`, and the disc's `D2403600.MLK`, member 103660, used
+by Vyse's scene 36 at its frames 0 to 27): the file's motions are 29 frames each. The eye
+runs from (-12.35, 21.58, 39.63) at frame 1 through (-15.61, 18.69, 36.67) at frame 14 to
+(-15.00, 1.64, 18.68) at frame 28 (up and in front of him, swooping low), the target from
+(1.03, 7.46, -0.19) through (1.03, 7.72, -0.19) to (1.03, 9.00, -0.19) (his chest and
+face). Run in the game on 2026-12-20: the Six-Moon Tempest's cameras, written by this
+tool, play on the Thor (`assets/mods/sky_sanctum`).
 
 ## Playing an edited model
 
@@ -236,7 +336,11 @@ around the frame (shape_morph_between_keys). **Camera** (`NCAM`): `{node record;
 record `{u32 keys[n]; u32 counts[n]}` with n = flags & 0xF tracks, one per channel set
 in the mask, in order. Channel 0 is the eye (`{u32 frame; f32 x, y, z}`, a spline with
 flags 0x40), 6 the target (the same keys, stepped: key frame * count / frames), 7 and 8
-`{u32 frame; s32}` (stepped; the ship battle camera ignores them).
+`{u32 frame; s32}` (stepped; the ship battle camera ignores them). The battle's
+`MOTION CAMERA` reads no `NCAM`: it takes two `NMDM` motions (type 3, interpolation 2, so
+two tracks per node record, the position keys first and the angle track empty; the key
+count is read at +8 of the record) from the record's motion list, items 2k (eye) and
+2k + 1 (target), and uses their position keys only.
 
 **GVR texture**: `GCIX` (global index) and `GVRT` chunks; GX formats CMPR, RGB5A3,
 RGBA8, RGB565, CI4 and CI8 with their palettes, all decoded by `gx_texture.py`.

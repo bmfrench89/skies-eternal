@@ -541,17 +541,16 @@ class Patch:
 
 
 def archive(members, header=None):
-    """A .mlk / .sml archive of (key, data) members, 32-byte aligned, after the
-    original's header halfwords."""
+    """A .mlk / .sml archive of (key, data) members after the original's header halfwords,
+    laid out as the disc's are: the first member right after the entries (the layout the
+    port's skies_battle_archive_to_host takes as well formed), each member 8-byte aligned."""
     head = bytearray(header[:8] if header else struct.pack(">hhhh", -1, -1, 0, -1))
     struct.pack_into(">h", head, 4, len(members))
     out = head + bytes(0x10 * len(members))
-    while len(out) % 32:
-        out.append(0)
     for i, (key, data) in enumerate(members):
         at = len(out)
         struct.pack_into(">iIIi", out, 8 + 0x10 * i, key, at, len(data), -1)
         out += data
-        while len(out) % 32:
+        while len(out) % 8:
             out.append(0)
     return bytes(out)
