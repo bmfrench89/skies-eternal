@@ -65,6 +65,8 @@ build/units-only/scripting_tests
 step "Disc mods to Lua patches, on a made-up disc and mod (docs/modding/disc-mods.md)"
 cmake --build --preset units-only --target enemy_ai_lua >/dev/null
 python3 -m unittest discover -s tools/mods -p "test_*.py"
+step "The bundled mods' enemy scripts give the API's questions only values the game takes (config/script_api.json)"
+python3 tools/mods/check_enemy_calls.py
 step "Field scripts: decompile, compile back and compare, on made-up scripts (decision 0024)"
 cmake --build --preset units-only --target field_script_tests >/dev/null
 build/units-only/field_script_tests

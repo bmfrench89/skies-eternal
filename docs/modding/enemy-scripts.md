@@ -294,6 +294,11 @@ break itself, not the game. A number reached through a variable or worked out
 (`chance(n)`, `chance(20 + 6)`) is checked only when its line runs: such an error shows
 only then, so play a boss long enough for every branch and read the log.
 
+`tools/mods/check_enemy_calls.py` finds the plain-number ones without the game: given Lua
+files (with none, the bundled mods' `enemies.lua` and the example mod's `patches.lua`), it
+names each call its question does not take, from `config/script_api.json`;
+`tools/checks.sh` runs it on the bundled mods.
+
 `--check-scripts` compares every decision and every loaded record with the disc's, so with
 a mod that changes something it reports the change as a difference; use it on the retail
 scripts alone.
