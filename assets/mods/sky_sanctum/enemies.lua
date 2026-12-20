@@ -170,3 +170,326 @@ prism_core(204, 198, element.red, { 10, 2, 18, 12, 12, 12 }, 195, { 430, 280, 31
 prism_core(206, 100, element.green, { 2, 18, 12, 12, 10, 12 }, 215, { 410, 270, 320, 110, 12 }, spells.wevlen, true)
 prism_core(207, 73, element.purple, { 12, 18, 2, 12, 10, 12 }, 200, { 420, 290, 320, 108, 10 }, spells.crystales, true)
 prism_core(253, 102, element.yellow, { 18, 12, 10, 12, 2, 12 }, 210, { 430, 280, 310, 110, 11 }, spells.electrum, true)
+
+-- The Six-Moon Ring (events/me360d.lua): four trials of six rounds, each round an echo of
+-- a past foe, one for each moon in the chips' order. Story battle rows 247, 248, 249, 252,
+-- 253 and 254; no disc script asks for any of them (252 to 254 hold no battle at all on
+-- the disc). Their party slots are kind 254, which the fork fills with the party the
+-- player has when the battle starts (docs/modding/enemy-scripts.md, "A battle for the
+-- party you have"), whoever the fourth member is by then.
+--
+-- The echoes are copies of the story's bosses (copy_of), with their models, their Moon
+-- Stone ratings and only their own moves: Diatrima, Vigoro, Nirvinus, Jao, Mao and Muraji,
+-- Galcian, Ramirez. Their numbers are worked out as each battle loads, by a stats function
+-- ("Stats that follow the story"), from the trial being fought (flags 0xC14 to 0xC17, set
+-- at the Ring's altar) and the party's level, never below the trial's floor (8, 20, 30,
+-- 38: about where the story is when the trial opens):
+--   HP       a curve of this mod's own through the story's bosses (about 2,250 at level 8,
+--            6,500 at 20, 10,500 at 30, 19,500 at 38), times the trial's share and the
+--            round's (the rounds grow from the first to the sixth)
+--   attack, will, vigor, defense, magic defense, quick
+--            lines through the story's bosses, times the echo's own leaning (Vigoro hits
+--            hard, Ramirez's magic is far above the line); the easier trials keep less of
+--            the leaning (its square root in the Deckhand's, all of it in the Legend's)
+--            and every trial adds a little more power
+--   exp      about a third of a level a round (2.7 x level squared), more in later trials
+-- The later trials also fight harder: the Deckhand's echoes leave out their worst moves
+-- (no instant death, little confusion), the Legend's use everything their originals did.
+
+local ring_floor = { 8, 20, 30, 38 }
+local ring_hp = { 0.55, 0.55, 0.62, 0.7 }    -- of a boss of the level, before the round's share
+local ring_power = { 0.9, 1.0, 1.08, 1.15 }  -- on attack and will
+local ring_keep = { 0.5, 0.65, 0.8, 1.0 }    -- how much of an echo's leaning it keeps
+local ring_exp = { 1.0, 1.15, 1.3, 1.45 }
+local ring_gold = { 1.0, 1.3, 1.6, 2.0 }
+
+-- The trial being fought, 1 (the Deckhand's) to 4 (the Legend's); 1 outside the Ring.
+local function ring_trial()
+  if game.flag(0xC17) == 1 then return 4 end
+  if game.flag(0xC16) == 1 then return 3 end
+  if game.flag(0xC15) == 1 then return 2 end
+  return 1
+end
+
+-- A boss's HP by level: straight lines between these points, and on past the last two.
+local boss_hp = { { 1, 500 }, { 6, 1500 }, { 10, 3000 }, { 14, 4300 }, { 20, 6500 },
+  { 25, 8000 }, { 30, 10500 }, { 35, 14500 }, { 38, 19500 }, { 40, 22500 }, { 60, 35000 } }
+
+local function boss_hp_at(level)
+  local points = boss_hp
+  if level <= points[1][1] then return points[1][2] end
+  local i = 2
+  while i < #points and level > points[i][1] do i = i + 1 end
+  local a, b = points[i - 1], points[i]
+  return a[2] + (b[2] - a[2]) * (level - a[1]) / (b[1] - a[1])
+end
+
+local function whole(x)
+  return math.floor(x + 0.5)
+end
+
+-- An echo's stats: lean is its leaning on each line (attack, will, vigor, defense, magic
+-- defense, quick), share its part of the round's HP and rewards (the round's weight, split
+-- among the round's enemies), hit, dodge and agile its own.
+local function echo_stats(lean, share, hit, dodge, agile)
+  return function(game)
+    local t = ring_trial()
+    local level = math.max(ring_floor[t], game.party_level())
+    local keep, power = ring_keep[t], ring_power[t]
+    local function line(base, k, extra) return whole(base * lean[k] ^ keep * extra) end
+    return {
+      hp = whole(boss_hp_at(level) * ring_hp[t] * share),
+      exp = math.min(65535, whole(2.7 * level * level * ring_exp[t] * share)),
+      gold = math.min(65535, whole(30 * level * ring_gold[t] * share)),
+      stats = {
+        level,
+        line(3.4 * level + 12, 2, power),
+        line(3.5 * level + 10, 3, 1),
+        agile,
+        line(4 * level + 25, 6, 1),
+      },
+      derived = {
+        line(12 * level + 30, 1, power),
+        line(9.5 * level + 20, 4, 1),
+        line(9.5 * level + 20, 5, 1),
+        hit,
+        dodge,
+      },
+      drops = { { chance = -1, count = -1, item = -1 }, { chance = -1, count = -1, item = -1 } },
+    }
+  end
+end
+
+local function ring_row(enemies)
+  local slots = {
+    { kind = 254, x = 4, y = 8 },
+    { kind = 254, x = 6, y = 8 },
+    { kind = 254, x = 3, y = 7 },
+    { kind = 254, x = 7, y = 7 },
+  }
+  for i = 1, 7 do
+    slots[4 + i] = enemies[i] or { kind = 255, x = -1, y = -1 }
+  end
+  return { group = 12, slots = slots, formation = 242, event_04 = 1, event_05 = 1 }
+end
+
+-- The echoes' ids: ones battle/epevent does not use.
+local echo = { green = 41, red = 42, purple = 43, jao = 44, mao = 45, muraji = 46, yellow = 47, silver = 48 }
+
+patch.event_battles(files.battle.epevent, {
+  [247] = ring_row({ { kind = echo.green, x = 5, y = 2 } }),
+  [248] = ring_row({ { kind = echo.red, x = 5, y = 3 } }),
+  [249] = ring_row({ { kind = echo.purple, x = 5, y = 2 } }),
+  [252] = ring_row({
+    { kind = echo.jao, x = 3, y = 3 },
+    { kind = echo.mao, x = 7, y = 3 },
+    { kind = echo.muraji, x = 5, y = 2 },
+  }),
+  [253] = ring_row({ { kind = echo.yellow, x = 5, y = 2 } }),
+  [254] = ring_row({ { kind = echo.silver, x = 5, y = 2 } }),
+})
+
+-- Round 1, green: Diatrima (137). Sleep and its feathers; confusion from the Pirate's on.
+patch.enemy(files.battle.epevent, echo.green, {
+  copy_of = 137,
+  stats = echo_stats({ 1.0, 0.9, 0.8, 0.9, 0.9, 1.15 }, 0.8, 105, 15, 15),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if self.used_move_this_round() then
+      if chance(31) then return move(moves.feather_slash, target.random_party()) end
+      if chance(81) then return attack(target.random_party_without_status(0x400)) end
+      return guard()
+    end
+    if t >= 2 and chance(31) then
+      return move(moves.circle_of_panic, target.random_party_without_status(0x800))
+    end
+    if chance(31) then return move(moves.ring_of_sleep, target.random_party_without_status(0x400)) end
+    if self.hp_at_most(1/2) and chance(51) then return move(moves.feather_slash, target.random_party()) end
+    if chance(41) then return move(moves.feather_slash, target.random_party()) end
+    return attack(target.random_party_without_status(0x400))
+  end,
+})
+
+-- Round 2, red: Vigoro (149). Cannons and fists; from the Captain's on, the fists find the
+-- weakest.
+patch.enemy(files.battle.epevent, echo.red, {
+  copy_of = 149,
+  stats = echo_stats({ 1.15, 0.8, 1.6, 1.0, 0.95, 0.9 }, 0.9, 95, 20, 20),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if self.used_move_this_round() then
+      if chance(41) then return attack(target.random_party()) end
+      if chance(61) then return move(moves.random_fire, target.random_party()) end
+      return move(moves.cannon_fire, target.random_party())
+    end
+    if t >= 3 and chance(31) then return attack(target.party_least_hp()) end
+    if t == 1 and chance(41) then return attack(target.random_party()) end
+    if chance(21) then return attack(target.random_party()) end
+    if chance(41) then return move(moves.random_fire, target.random_party()) end
+    return move(moves.cannon_fire, target.random_party())
+  end,
+})
+
+-- Round 3, purple: Nirvinus (148). The Avalauncher, and the Death Laser: rare in the
+-- Deckhand's, aimed at the best mage below half HP from the Captain's on.
+patch.enemy(files.battle.epevent, echo.purple, {
+  copy_of = 148,
+  stats = echo_stats({ 1.0, 0.9, 1.3, 1.1, 1.1, 1.15 }, 1.0, 100, 15, 15),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if battle.round_is(1) then
+      if chance(71) then return move(moves.avalauncher, target.random_party()) end
+      return attack(target.random_party())
+    end
+    if self.used_move_this_round() then
+      if chance(31) then return attack(target.random_party()) end
+      if t >= 2 and chance(31) then return move(moves.death_laser, target.random_party()) end
+      return move(moves.avalauncher, target.random_party())
+    end
+    if t >= 3 and self.hp_at_most(1/2) and chance(31) then
+      return move(moves.death_laser, target.party_best_magic())
+    end
+    if t == 1 then
+      if chance(21) then return move(moves.death_laser, target.random_party()) end
+    elseif chance(41) then
+      return move(moves.death_laser, target.random_party())
+    end
+    if chance(21) then return attack(target.random_party()) end
+    return move(moves.avalauncher, target.random_party())
+  end,
+})
+
+-- Round 4, blue: Jao (145), Mao (146) and Muraji (147), who sharpens and heals them and
+-- never calls more allies. The round's HP is shared: Muraji has the most of the three.
+patch.enemy(files.battle.epevent, echo.jao, {
+  copy_of = 145,
+  stats = echo_stats({ 0.95, 1.0, 0.85, 0.95, 0.95, 1.2 }, 0.33, 125, 25, 25),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if self.used_move_this_round() or t == 1 then
+      if chance(61) then return attack(target.random_party()) end
+      return move(moves.irnagun, target.random_party())
+    end
+    if chance(41) then return attack(target.random_party()) end
+    return move(moves.irnagun, target.random_party())
+  end,
+})
+
+patch.enemy(files.battle.epevent, echo.mao, {
+  copy_of = 146,
+  stats = echo_stats({ 0.95, 1.0, 0.85, 0.95, 0.95, 1.2 }, 0.33, 125, 25, 25),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if self.used_move_this_round() or t == 1 then
+      if chance(61) then return attack(target.random_party()) end
+      return move(moves.tatatimorutto, target.random_party())
+    end
+    if chance(21) then return attack(target.random_party()) end
+    return move(moves.tatatimorutto, target.random_party())
+  end,
+})
+
+patch.enemy(files.battle.epevent, echo.muraji, {
+  copy_of = 147,
+  stats = echo_stats({ 0.6, 1.3, 0.85, 0.85, 1.15, 0.95 }, 0.45, 0, 25, 0),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if battle.round_is(1) then
+      if chance(51) then return magic(spells.increm, target.self()) end
+      return magic(spells.wevlum, target.random_party())
+    end
+    if t >= 2 and battle.round_is(2) then return magic(spells.quika, target.self()) end
+    if self.hp_at_most(1/4) then return magic(spells.sacres, target.self()) end
+    if enemies.any_hp_at_most(1/2) and chance(51) then return magic(spells.sacres, target.enemy_least_hp()) end
+    if chance(41) then return magic(spells.wevlum, target.random_party()) end
+    if t >= 2 and chance(51) then return magic(spells.increm, target.random_enemy_unflagged()) end
+    if chance(51) then return guard() end
+    return magic(spells.wevlum, target.random_party())
+  end,
+})
+
+-- Round 5, yellow: Galcian (151). Terminal and Electrulen; Eternum (one ally) from the
+-- Pirate's on, rarely, and Eternes (all of them) only from the Captain's. Neglora answers
+-- the party's boosts, as his own did.
+local function galcian_all(t)
+  if t >= 4 or (t == 3 and chance(51)) then return magic(spells.eternes, target.self()) end
+  return magic(spells.electrulen, target.random_party())
+end
+
+local function galcian_one(t)
+  if t >= 3 or (t == 2 and chance(31)) then return magic(spells.eternum, target.random_party()) end
+  return move(moves.terminal, target.random_party())
+end
+
+patch.enemy(files.battle.epevent, echo.yellow, {
+  copy_of = 151,
+  stats = echo_stats({ 1.0, 1.45, 0.85, 1.0, 1.0, 1.0 }, 1.15, 120, 10, 15),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if battle.round_is(1) then
+      if chance(51) then return move(moves.terminal, target.random_party()) end
+      if chance(41) then return galcian_all(t) end
+      return magic(spells.electrulen, target.random_party())
+    end
+    if not self.used_destruction_lately() and (party.any_has_status(0x100000)
+        or party.any_has_status(0x200000) or party.any_word0_positive()) then
+      if chance(31) then return move(moves.neglora, target.self()) end
+    end
+    if self.used_move_this_round() then
+      if chance(21) then return galcian_all(t) end
+      if chance(21) then return galcian_one(t) end
+      if chance(41) then return magic(spells.electrulen, target.random_party()) end
+      if chance(41) then return move(moves.devolver, target.self()) end
+      return attack(target.random_party())
+    end
+    if chance(41) then return move(moves.terminal, target.random_party()) end
+    if chance(11) then return galcian_all(t) end
+    if chance(21) then return galcian_one(t) end
+    if chance(41) then return magic(spells.electrulen, target.random_party()) end
+    if battle.spirit_at_most(1/2) and chance(21) then return move(moves.devolver, target.self()) end
+    return attack(target.random_party())
+  end,
+})
+
+-- Round 6, silver: Ramirez (153). Silver Tundra, Drilnos and the Silver Eclipse (rarely in
+-- the Deckhand's); Eternum as Galcian's; the Lunar Blessing from the Pirate's on; and
+-- Destruction against the party's boosts.
+local function ramirez_one(t)
+  if t >= 3 or (t == 2 and chance(31)) then return magic(spells.eternum, target.random_party()) end
+  return move(moves.silver_tundra, target.random_party())
+end
+
+patch.enemy(files.battle.epevent, echo.silver, {
+  copy_of = 153,
+  stats = echo_stats({ 1.1, 2.5, 0.85, 1.0, 1.0, 1.15 }, 1.3, 120, 20, 20),
+  own_ai = function(self, battle, party, enemies)
+    local t = ring_trial()
+    if not self.used_destruction_lately() and (party.any_has_status(0x100000)
+        or party.any_has_status(0x200000) or party.any_word0_positive()) then
+      if chance(31) then return move(moves.destruction_46, target.self()) end
+    end
+    if battle.round_is(1) then
+      if chance(51) then return magic(spells.drilnos, target.self()) end
+      return move(moves.silver_tundra, target.random_party())
+    end
+    if t >= 2 and self.word0_is_zero() then
+      if battle.round_is(3) and chance(51) then return move(moves.lunar_blessing, target.self()) end
+      if self.hp_at_most(1/2) and chance(21) then return move(moves.lunar_blessing, target.self()) end
+    end
+    if self.used_move_this_round() then
+      if t >= 2 and chance(31) then return move(moves.silver_eclipse_90, target.self()) end
+      if chance(51) then return move(moves.silver_tundra, target.random_party()) end
+      if chance(71) then return ramirez_one(t) end
+      return attack(target.random_party())
+    end
+    if t == 1 then
+      if chance(11) then return move(moves.silver_eclipse_90, target.self()) end
+    elseif chance(21) then
+      return move(moves.silver_eclipse_90, target.self())
+    end
+    if chance(21) then return magic(spells.drilnos, target.self()) end
+    if chance(51) then return move(moves.silver_tundra, target.random_party()) end
+    if chance(31) then return ramirez_one(t) end
+    return attack(target.random_party())
+  end,
+})

@@ -6,4 +6,5 @@ return {
   me360a_sct = "me360a.sct",
   me360b_sct = "me360b.sct",
   me360c_sct = "me360c.sct",
+  me360d_sct = "me360d.sct",
 }

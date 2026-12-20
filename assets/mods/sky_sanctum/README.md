@@ -4,9 +4,9 @@
 for another port and being brought over to Skies Eternal piece by piece. Its home is
 https://github.com/bmfrench89/skies-eternal.
 
-It adds three rooms with their own scripts (the Antechamber, the Sanctum Core and the
-Aether Pinnacle), the Core's boss, the Pinnacle's Astral Trial, and a way in from the
-world map at Sailors' Island. The original's own models (the island, the Pinnacle) and its
+It adds four rooms with their own scripts (the Antechamber, the Sanctum Core, the
+Aether Pinnacle and the Six-Moon Ring), the Core's boss, the Pinnacle's Astral Trial, the
+Ring's four trials, and a way in from the world map at Sailors' Island. The original's own models (the island, the Pinnacle) and its
 on-screen names are not ported.
 
 ## Turning it on
@@ -19,7 +19,8 @@ so the mod holds no game data.
 
 - **Route 360.** `files/` names the disc rooms the new rooms are copied from, as
   `.from` files (docs/modding/files.md, "Copies of disc files"): 360a from room 101b,
-  360b from room 028f and 360c from room 028g, with their scripts, encounters and effects.
+  360b from room 028f, 360c from room 028g and 360d from room 028e, with their scripts,
+  encounters and effects.
 - **The way in**, `events/add/me099.lua`: an addition to the world map's scripts
   (docs/modding/field-scripts.md, "Adding to a disc script"). The original's spire stood
   beside Sailors' Island, so landing there asks whether to land or fly on to the Sky
@@ -28,8 +29,8 @@ so the mod holds no game data.
 - **The Sanctum Core (360b)** has its own field script, `events/me360b.lua`: the room
   fades in, and the first visit shows a short message. The room's things to look at
   become the Restoration Crystal (HP and MP back), the Boss Altar, the conduit up to the
-  Pinnacle (sealed until the Warden falls), a tome and a star chart, and its door leads
-  back to the Antechamber. Its flags start at 0xC00, which no disc script uses.
+  Pinnacle (sealed until the Warden falls), a tome and a star chart, which offers the
+  stair down to the Six-Moon Ring, and its door leads back to the Antechamber. Its flags start at 0xC00, which no disc script uses.
   `names/files.lua` names the rooms the disc lacks, for the scripts' `files.<name>`.
 - **The Antechamber (360a)**, `events/me360a.lua`: the lower deck of the copied room. Its
   chest is the Ancient Reliquary (a Sacri Crystal and 1000 gold, once), and its door leads
@@ -50,6 +51,26 @@ so the mod holds no game data.
   new enemies, copies of disc ones made with `copy_of`
   (docs/modding/enemy-scripts.md, "New story-battle enemies"), so each looks like the
   enemy it copies. Winning it is remembered, and the conduit then offers it again.
+
+- **The Six-Moon Ring (360d)**, `events/me360d.lua`: an arena. Its altar starts a trial
+  of six rounds, each an echo of a past foe, one for each moon (Diatrima, Vigoro,
+  Nirvinus, Jao, Mao and Muraji together, Galcian, Ramirez); after each round you fight
+  on or leave, which ends the trial. Four trials, each opened by winning the one before
+  it once the story has reached its stage: the Deckhand's from the first visit (the Ring
+  restores the party between its rounds), the Pirate's once Ixa'taka's king is met, the
+  Captain's once the Blue Crystal is won, the Legend's after the Rains of Destruction.
+  The moon font restores HP and MP outside a trial, and the champions' tablet shows the
+  trials won. A first win's prize: the Deckhand's Band and 3000 gold, the Pirate's Charm
+  and 10000, the Moonlit Medal and 25000, the Six-Moon Crest, the Six-Moon Cutlass and
+  50000 (accessories 223 to 226 and weapon 79 of the disc's unused records,
+  `tables/six_moon_ring.lua`); a win after that, Moonberries and gold.
+- **The echoes**, story battle rows 247, 248, 249, 252, 253 and 254 in `enemies.lua`,
+  copies of the story's bosses with `copy_of`. Their stats are worked out as each battle
+  loads, from the trial and the party's level (docs/modding/enemy-scripts.md, "Stats that
+  follow the story"), so each trial is as hard at whatever level it is fought, and the
+  later trials are harder at the same level and use more of the originals' worst moves
+  (instant death from the Pirate's on). Their party slots are the party you have ("A
+  battle for the party you have").
 
 The boss needs the converted enemy scripts (the game converts them on the first run).
 Row 250's party slots are the original's (characters 0, 1, 2 and 5). With a save from

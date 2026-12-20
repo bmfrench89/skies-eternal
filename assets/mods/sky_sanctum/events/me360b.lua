@@ -9,7 +9,8 @@
 --   4601  the book                 a tome about the Warden
 --   4602  the window               the Boss Altar: the Aether Warden (enemies.lua)
 --   4603  the work on the stand    the Restoration Crystal: HP and MP back
---   4604  the model                a star chart
+--   4604  the model                a star chart, and the stair down to the Six-Moon Ring
+--                                  (me360d), the arena
 --
 -- As in the original mod, whose crystal, exit and Pinnacle portal stood at 4603, 4000 and
 -- 4600's places.
@@ -151,8 +152,18 @@ function M04604()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.chart, 1)
+  say(text.chart, unset)
+  ask(2, text.ring, 1)
+  switch(var.answer, 0, go_down, 1, stay)
+  ::go_down::
+  fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  warp_request_stage(files.me360d_sct)
+  goto done
+  ::stay::
+  create_event_object(var.v10)
+  clear(flags.f043F)
+  ::done::
   return
 end
