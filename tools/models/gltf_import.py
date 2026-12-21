@@ -1159,6 +1159,13 @@ def import_glb(original, glb_bytes, label="", rebuild=False, fps=gltf_export.FPS
     mine = holders(g)
     theirs = holders(fresh) if fresh else {}
     builders = {}
+    # Records may share one model reference (a room's things to look at all name one box);
+    # a changed tree under a shared reference gets a reference of its own.
+    users = {}
+    for record in mf.records:
+        for ref in record.models:
+            if ref is not None:
+                users[ref.offset] = users.get(ref.offset, 0) + 1
     for (ri, k), holder in sorted(mine.items()):
         if ri >= len(mf.records) or k >= len(mf.records[ri].models) or mf.records[ri].models[k] is None:
             raise ValueError(f"record {ri} model {k} is not in {label}")
@@ -1174,12 +1181,20 @@ def import_glb(original, glb_bytes, label="", rebuild=False, fps=gltf_export.FPS
             continue
         b.rigid()
         b.skinned()
+        at = ref.offset
+        if users[ref.offset] > 1:
+            # {NJCM offset, flags, NJTL offset, extra}, offsets from itself; the record's
+            # model list item (a file offset) points at it
+            at = patch.append(bytes(16))
+            patch.set_word(at + 4, ref.flags)
+            patch.set_word(at + 12, ref.extra)
+            patch.set_word(mf.records[ri].lists[3] + 4 + 4 * k, at)
         njcm_at = patch.append(ninja_write.njcm(b.roots))
-        patch.set_word(ref.offset, njcm_at - ref.offset)
+        patch.set_word(at, njcm_at - at)
         if ref.njtl or len(names) > len(attributes):
             attributes += [0] * (len(names) - len(attributes))
             njtl_at = patch.append(ninja_write.njtl(list(zip(names, attributes))))
-            patch.set_word(ref.offset + 8, njtl_at - ref.offset)
+            patch.set_word(at + 8, njtl_at - at)
         report["models"] += 1
     # Motions: by the record, motion and model reference the export names in the
     # animation's extras (record names repeat), else by its name.

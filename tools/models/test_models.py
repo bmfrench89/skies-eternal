@@ -1055,6 +1055,46 @@ class NewCameraFile(unittest.TestCase):
             self.written(nodes, [])
 
 
+class SharedReference(unittest.TestCase):
+    """A room's things to look at name one model reference between them (the box their
+    trigger is built from); changing one record's tree gives that record a reference of
+    its own and leaves the others theirs."""
+
+    def setUp(self):
+        def box():
+            root = nw.WNode(0, [0.0, 0.0, 0.0], [0, 0, 0], [1.0, 1.0, 1.0])
+            root.model = nw.WModel([(0x29, 0, 0, [([0, 0, 0], [0, 1, 0], None), ([1, 0, 0], [0, 1, 0], None),
+                                                  ([0, 0, 1], [0, 1, 0], None)])], [
+                material(), ("strip", 0x40 | 0x02 << 8, 1, [(False, [(0, None), (1, None), (2, None)])])])
+            return nw.njcm([root])
+        data = bytearray(model_file([("one", [(box(), None)], []), ("two", [(box(), None)], [])], []))
+        mf = ninja.ModelFile(bytes(data), "shared")
+        # Point the second record's list item at the first record's reference.
+        self.shared = mf.records[0].models[0].offset
+        struct.pack_into(">I", data, mf.records[1].lists[3] + 4, self.shared)
+        self.original = bytes(data)
+        mf = ninja.ModelFile(self.original, "shared")
+        self.assertEqual(mf.records[1].models[0].offset, self.shared)
+        self.glb, _ = gltf_export.export(mf, "shared")
+
+    def test_a_changed_tree_gets_its_own_reference(self):
+        g = gltf_import.Glb(self.glb)
+        node = next(n for n in g.nodes if n.get("name") == "two.0.node0")
+        node["translation"] = [3.0, 0.0, -2.0]
+        out, report = gltf_import.import_glb(self.original, g.glb(), "shared")
+        self.assertEqual(report["models"], 1)
+        mf = ninja.ModelFile(out, "shared")
+        one, two = mf.records[0].models[0], mf.records[1].models[0]
+        self.assertEqual(one.offset, self.shared)
+        self.assertNotEqual(two.offset, self.shared)
+        self.assertEqual(list(one.model.nodes[0].pos), [0.0, 0.0, 0.0])
+        self.assertEqual(list(two.model.nodes[0].pos), [3.0, 0.0, -2.0])
+        self.assertEqual((two.flags, two.extra), (one.flags, one.extra))
+        # And an unchanged import is still the original.
+        same, _ = gltf_import.import_glb(self.original, self.glb, "shared")
+        self.assertEqual(same, self.original)
+
+
 class SimpleNamespaceRecord:
     def __init__(self, motions):
         self.motions = motions

@@ -108,7 +108,10 @@ changed:
   points at it. A rigid tree gets one vertex chunk per node and its triangles; a skinned
   tree writes each vertex from the joints that hold it (weighted chunks where several
   do, as the game's characters are made) and draws every triangle from the last node.
-  Up to four joint weights per vertex are kept.
+  Up to four joint weights per vertex are kept. Records may share one reference (the
+  things to look at in a room often name one box between them, and a record can share
+  its model with a door's box); a changed tree under a shared reference gets a reference
+  of its own, which the record's model list then names, so the other records keep theirs.
 - **A changed animation** becomes a new motion (position, angles and, when animated,
   scale; keys only where linear interpolation needs them).
 - **A changed image** replaces the texture in the disc texture's own format, at its size

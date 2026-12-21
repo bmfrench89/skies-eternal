@@ -517,9 +517,9 @@ class Patch:
     def build(self, original_textures):
         """The new file: model part, appended chunks, texture table and images."""
         out = bytearray(self.data[:self.model_end])
-        for at, value in self.words.items():
-            struct.pack_into(">I", out, at, value)
         out += self.extra
+        for at, value in self.words.items():  # words of the model part or of what was appended
+            struct.pack_into(">I", out, at, value)
         entries = self.textures if self.textures is not None else [(t.name, t.image) for t in original_textures]
         if entries:
             while len(out) % 32:
