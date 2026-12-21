@@ -208,33 +208,116 @@ int skies_enemy_event_row_fills_fallen(int row) {
     return row >= 0 && row < 256 && (fill_rows[row >> 3] & (1u << (row & 7))) != 0;
 }
 
-/* (fork) A story-battle row's own option, not a field of the row: summons_fill_fallen = true
- * lets a summon in its battle take a fallen enemy's slot. Reads it into *fill and, when the
- * row has it, puts a copy of the row without it in place of the row at `row`, so the row's
- * fields are written as before and the mod's own table is not changed (a plain table is
- * written again at each load). Returns 0 with a message when the option is not a boolean. */
-static int take_row_option(lua_State *L, int row, const SkiesEnemyBlock *table, int *fill, char *error, size_t size) {
-    static const char option[] = "summons_fill_fallen";
-    *fill = 0;
+/* The summon_instead pairs the mods' patches wrote at the last load of epevent.evp: in story
+ * battle `row`, a summon of enemy `from` brings enemy `to` (fork). */
+#define SUMMON_PAIRS_PER_ROW 8
+#define SUMMON_PAIRS_MAX 64
+static struct {
+    int row, from, to;
+} summon_pairs[SUMMON_PAIRS_MAX];
+static int summon_pair_count;
+
+int skies_enemy_event_row_summon_instead(int row, int kind) {
+    for (int i = 0; i < summon_pair_count; i++) {
+        if (summon_pairs[i].row == row && summon_pairs[i].from == kind) {
+            return summon_pairs[i].to;
+        }
+    }
+    return kind;
+}
+
+typedef struct {
+    int fill;
+    int count;
+    int from[SUMMON_PAIRS_PER_ROW];
+    int to[SUMMON_PAIRS_PER_ROW];
+} RowOptions;
+
+/* Reads summon_instead = { [summoned] = instead, ... } into `options`. Returns 0 with a
+ * message when it is not a table of enemy ids (0 to 254), or has more than 8 pairs. */
+static int read_summon_instead(lua_State *L, int at, RowOptions *options, char *error, size_t size) {
+    if (!lua_istable(L, at)) {
+        snprintf(error, size, "summon_instead is a table { [summoned id] = id }, not %s", luaL_typename(L, at));
+        return 0;
+    }
+    lua_pushnil(L);
+    while (lua_next(L, at) != 0) {
+        int key_ok, value_ok;
+        lua_Integer from = lua_tointegerx(L, -2, &key_ok);
+        lua_Integer to = lua_tointegerx(L, -1, &value_ok);
+        if (lua_type(L, -2) != LUA_TNUMBER || !key_ok || from < 0 || from > 254) {
+            snprintf(error, size, "summon_instead [%s]: enemy ids are 0 to 254",
+                     lua_type(L, -2) == LUA_TNUMBER || lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2)
+                                                                                      : luaL_typename(L, -2));
+            lua_pop(L, 2);
+            return 0;
+        }
+        if (lua_type(L, -1) != LUA_TNUMBER || !value_ok || to < 0 || to > 254) {
+            snprintf(error, size, "summon_instead [%d] = %s: enemy ids are 0 to 254", (int)from,
+                     lua_type(L, -1) == LUA_TNUMBER || lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1)
+                                                                                      : luaL_typename(L, -1));
+            lua_pop(L, 2);
+            return 0;
+        }
+        if (options->count >= SUMMON_PAIRS_PER_ROW) {
+            snprintf(error, size, "summon_instead has more than %d pairs", SUMMON_PAIRS_PER_ROW);
+            lua_pop(L, 2);
+            return 0;
+        }
+        options->from[options->count] = (int)from;
+        options->to[options->count] = (int)to;
+        options->count++;
+        lua_pop(L, 1);
+    }
+    return 1;
+}
+
+static int is_row_option(lua_State *L, int key) {
+    return lua_type(L, key) == LUA_TSTRING &&
+           (strcmp(lua_tostring(L, key), "summons_fill_fallen") == 0 ||
+            strcmp(lua_tostring(L, key), "summon_instead") == 0);
+}
+
+/* (fork) A story-battle row's own options, not fields of the row: summons_fill_fallen = true
+ * lets a summon in its battle take a fallen enemy's slot, and summon_instead = { [id] = id }
+ * makes a summon of the first enemy bring the second. Reads them into *options and, when the
+ * row has either, puts a copy of the row without them in place of the row at `row`, so the
+ * row's fields are written as before and the mod's own table is not changed (a plain table
+ * is written again at each load). Returns 0 with a message when an option is malformed. */
+static int take_row_option(lua_State *L, int row, const SkiesEnemyBlock *table, RowOptions *options, char *error,
+                           size_t size) {
+    int found = 0;
+    memset(options, 0, sizeof(*options));
     if (table->kind != SKIES_ENEMY_EVENTS || !lua_istable(L, row)) {
         return 1;
     }
-    lua_getfield(L, row, option);
-    if (lua_isnil(L, -1)) {
-        lua_pop(L, 1);
+    lua_getfield(L, row, "summons_fill_fallen");
+    if (!lua_isnil(L, -1)) {
+        if (!lua_isboolean(L, -1)) {
+            snprintf(error, size, "summons_fill_fallen is true or false, not %s", luaL_typename(L, -1));
+            lua_pop(L, 1);
+            return 0;
+        }
+        options->fill = lua_toboolean(L, -1);
+        found = 1;
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, row, "summon_instead");
+    if (!lua_isnil(L, -1)) {
+        if (!read_summon_instead(L, lua_gettop(L), options, error, size)) {
+            lua_pop(L, 1);
+            return 0;
+        }
+        found = 1;
+    }
+    lua_pop(L, 1);
+    if (!found) {
         return 1;
     }
-    if (!lua_isboolean(L, -1)) {
-        snprintf(error, size, "%s is true or false, not %s", option, luaL_typename(L, -1));
-        lua_pop(L, 1);
-        return 0;
-    }
-    *fill = lua_toboolean(L, -1);
-    lua_pop(L, 1);
     lua_newtable(L);
     lua_pushnil(L);
     while (lua_next(L, row) != 0) {
-        if (lua_type(L, -2) == LUA_TSTRING && strcmp(lua_tostring(L, -2), option) == 0) {
+        if (is_row_option(L, -2)) {
             lua_pop(L, 1);
             continue;
         }
@@ -302,13 +385,29 @@ int skies_enemy_block_apply(lua_State *L, int index, const SkiesEnemyBlock *tabl
             ok = 0;
         } else if (!lua_isfunction(L, -1) || row_from_function(L, lua_gettop(L), table, n)) {
             char inner[512];
-            int fill = 0;
-            if (!take_row_option(L, lua_gettop(L), table, &fill, inner, sizeof(inner)) ||
+            RowOptions options;
+            if (!take_row_option(L, lua_gettop(L), table, &options, inner, sizeof(inner)) ||
                 !skies_tables_record_apply(L, -1, table->layout, entry_at(table, block, (int)n), inner, sizeof(inner))) {
                 snprintf(error, size, "%s [%lld]: %s", skies_enemy_block_list(table->kind), (long long)n, inner);
                 ok = 0;
-            } else if (marking_rows && fill && n < 256) {
-                fill_rows[n >> 3] |= (unsigned char)(1u << (n & 7));
+            } else if (marking_rows && n < 256) {
+                if (options.fill) {
+                    fill_rows[n >> 3] |= (unsigned char)(1u << (n & 7));
+                }
+                for (int i = 0; i < options.count; i++) {
+                    if (summon_pair_count >= SUMMON_PAIRS_MAX) {
+                        snprintf(inner, sizeof(inner), "%s [%lld]: more than %d summon_instead pairs in all; the rest are left out",
+                                 skies_enemy_block_list(table->kind), (long long)n, SUMMON_PAIRS_MAX);
+                        if (skies_enemy_tables_warn != NULL) {
+                            skies_enemy_tables_warn(inner);
+                        }
+                        break;
+                    }
+                    summon_pairs[summon_pair_count].row = (int)n;
+                    summon_pairs[summon_pair_count].from = options.from[i];
+                    summon_pairs[summon_pair_count].to = options.to[i];
+                    summon_pair_count++;
+                }
             }
         }
         lua_pop(L, 1);
@@ -436,12 +535,14 @@ int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned
     count = skies_enemy_block_patches_push(L, table->fingerprint);
     if (table->kind == SKIES_ENEMY_EVENTS) {
         memset(fill_rows, 0, sizeof(fill_rows));
+        summon_pair_count = 0;
         marking_rows = 1;
     }
     if (count > 0 &&
         !write_patches(L, count, skies_enemy_block_list(table->kind), write_block, table, block, error, size)) {
         marking_rows = 0;
         memset(fill_rows, 0, sizeof(fill_rows));
+        summon_pair_count = 0;
         return -1;
     }
     marking_rows = 0;

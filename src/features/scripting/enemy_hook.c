@@ -533,6 +533,11 @@ static int added_ids[ADDED_MAX];
 static int added_sources[ADDED_MAX];
 static int added_count;
 
+/* The enemy ids the file last loaded names in its table, copies included (set by
+ * skies_enemy_events_add), for the summons that bring another enemy. */
+static unsigned char event_ids[32];
+static int event_ids_known;
+
 static uint32_t big32(const unsigned char *at) {
     return (uint32_t)at[0] << 24 | (uint32_t)at[1] << 16 | (uint32_t)at[2] << 8 | at[3];
 }
@@ -560,6 +565,7 @@ unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, un
     unsigned int at = (length + 3u) & ~3u;
 
     added_count = 0;
+    event_ids_known = 0;
     if (state == NULL || checking || length < EVENT_TABLE_ENTRIES * 8u) {
         return length;
     }
@@ -599,6 +605,14 @@ unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, un
                   pairs[k][1]);
         at += SKIES_ENEMY_RECORD_SIZE;
     }
+    memset(event_ids, 0, sizeof(event_ids));
+    for (uint32_t i = 0; i < EVENT_TABLE_ENTRIES; i++) {
+        int32_t id = (int32_t)big32(file + i * 8u);
+        if (id >= 0 && id < 256) {
+            event_ids[id >> 3] |= (unsigned char)(1u << (id & 7));
+        }
+    }
+    event_ids_known = 1;
     return added_count > 0 ? at : length;
 }
 
@@ -692,6 +706,22 @@ void skies_enemy_events_fill_party(unsigned char *file, unsigned int length) {
 
 int skies_enemy_event_summons_fill_fallen(int row) {
     return state != NULL && skies_enemy_event_row_fills_fallen(row);
+}
+
+/* The enemy a summon of `kind` brings in story battle `row` (fork): what the row's
+ * summon_instead names, if the file holds that enemy (a disc's, or a copy that was added;
+ * a copy_of that failed leaves it out, and the disc's own spawn stays); else `kind`. */
+int skies_enemy_event_summon_kind(int row, int kind) {
+    int instead;
+    if (state == NULL) {
+        return kind;
+    }
+    instead = skies_enemy_event_row_summon_instead(row, kind);
+    if (instead != kind && !(event_ids_known && instead >= 0 && instead < 256 &&
+                             (event_ids[instead >> 3] & (1u << (instead & 7))) != 0)) {
+        return kind;
+    }
+    return instead;
 }
 
 int skies_enemy_event_model_kind(int kind) {

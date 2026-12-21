@@ -1790,12 +1790,14 @@ static void test_event_row_functions(void) {
                      "patch.event_battles(files.battle.epevent, {\n"
                      "  [249] = { formation = 6, summons_fill_fallen = false },\n"
                      "  [250] = function(game)\n"
-                     "    if game.flag(3) == 1 then return { formation = 7, summons_fill_fallen = true } end\n"
+                     "    if game.flag(3) == 1 then return { formation = 7, summons_fill_fallen = true,\n"
+                     "      summon_instead = { [248] = 205 } } end\n"
                      "  end,\n"
                      "  [251] = function(game) if game.flag(0xD20) == 1 then return { formation = 8 } end end,\n"
                      "  [252] = function(game) error('made up') end,\n"
                      "  [253] = function(game) return 5 end,\n"
                      "  [254] = { formation = 9 },\n"
+                     "  [248] = { formation = 5, summon_instead = { [248] = 205, [60] = 61 } },\n"
                      "})\n");
     snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
     ok &= write_text(path, "rows\n");
@@ -1816,13 +1818,20 @@ static void test_event_row_functions(void) {
         CHECK(memcmp(loaded + 0x640 + row * 0x25, evp + 0x640 + row * 0x25, 0x25) == 0, "row %d is left as it was",
               row);
     }
-    CHECK(memcmp(loaded, evp, 0x640 + 249 * 0x25) == 0, "rows 0 to 248 are the disc's");
+    CHECK(memcmp(loaded, evp, 0x640 + 248 * 0x25) == 0, "rows 0 to 247 are the disc's");
     CHECK(skies_enemy_event_row_fills_fallen(250) && !skies_enemy_event_row_fills_fallen(254) &&
               !skies_enemy_event_row_fills_fallen(249) && !skies_enemy_event_row_fills_fallen(251) &&
               !skies_enemy_event_row_fills_fallen(252) && !skies_enemy_event_row_fills_fallen(253) &&
               !skies_enemy_event_row_fills_fallen(5),
           "the rows written with summons_fill_fallen: 250 only (249 says false, 254 has none)");
     CHECK(loaded[0x640 + 249 * 0x25 + 34] == 6, "row 249's formation %d", loaded[0x640 + 249 * 0x25 + 34]);
+    CHECK(skies_enemy_event_row_summon_instead(250, 248) == 205 && skies_enemy_event_row_summon_instead(250, 60) == 60 &&
+              skies_enemy_event_row_summon_instead(254, 248) == 248 && skies_enemy_event_row_summon_instead(249, 248) == 248 &&
+              skies_enemy_event_row_summon_instead(248, 60) == 61 && skies_enemy_event_row_summon_instead(-1, 248) == 248 &&
+              loaded[0x640 + 250 * 0x25 + 34] == 7 && loaded[0x640 + 248 * 0x25 + 34] == 5,
+          "summon_instead: row 250 %d (205), %d (60), row 254 %d, row 248 %d (61); the option is not a field",
+          skies_enemy_event_row_summon_instead(250, 248), skies_enemy_event_row_summon_instead(250, 60),
+          skies_enemy_event_row_summon_instead(254, 248), skies_enemy_event_row_summon_instead(248, 60));
     CHECK(strstr(row_warnings, "[252]: its function:") != NULL && strstr(row_warnings, "made up") != NULL &&
               strstr(row_warnings, "[253]: its function returned number, not a table") != NULL &&
               strstr(row_warnings, "[251]") == NULL,
@@ -1835,6 +1844,9 @@ static void test_event_row_functions(void) {
     CHECK(loaded[0x640 + 250 * 0x25 + 34] == evp[0x640 + 250 * 0x25 + 34] && !skies_enemy_event_row_fills_fallen(250) &&
               loaded[0x640 + 249 * 0x25 + 34] == 6,
           "the second load: row 250's formation %d", loaded[0x640 + 250 * 0x25 + 34]);
+    CHECK(skies_enemy_event_row_summon_instead(250, 248) == 248 && skies_enemy_event_row_summon_instead(248, 60) == 61,
+          "the second load clears row 250's summon_instead (%d) and keeps row 248's (%d)",
+          skies_enemy_event_row_summon_instead(250, 248), skies_enemy_event_row_summon_instead(248, 60));
     free(loaded);
 
     /* summons_fill_fallen is true or false: anything else is the row's error, as a bad field is. */
@@ -1850,6 +1862,36 @@ static void test_event_row_functions(void) {
                       strstr(error, "[3]: summons_fill_fallen is true or false, not number") != NULL,
                   "a number for summons_fill_fallen: %s", error);
             lua_settop(L, 0);
+            {
+                static const struct {
+                    const char *row, *message;
+                } bad[] = {
+                    {"summon_instead = 3", "[3]: summon_instead is a table { [summoned id] = id }, not number"},
+                    {"summon_instead = { [248] = 300 }", "[3]: summon_instead [248] = 300: enemy ids are 0 to 254"},
+                    {"summon_instead = { [248] = 'x' }", "[3]: summon_instead [248] = x: enemy ids are 0 to 254"},
+                    {"summon_instead = { [1.5] = 205 }", "[3]: summon_instead [1.5]: enemy ids are 0 to 254"},
+                    {"summon_instead = { a = 205 }", "[3]: summon_instead [a]: enemy ids are 0 to 254"},
+                    {"summon_instead = { [255] = 205 }", "[3]: summon_instead [255]: enemy ids are 0 to 254"},
+                    {"summon_instead = { [1]=1,[2]=2,[3]=3,[4]=4,[5]=5,[6]=6,[7]=7,[8]=8,[9]=9 }",
+                     "[3]: summon_instead has more than 8 pairs"},
+                };
+                for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+                    char source[256];
+                    snprintf(source, sizeof(source), "return { [3] = { formation = 2, %s } }", bad[i].row);
+                    error[0] = 0;
+                    memcpy(scratch, evp, sizeof(evp));
+                    CHECK(luaL_dostring(L, source) == LUA_OK, "the made-up row %s", bad[i].row);
+                    CHECK(!skies_enemy_block_apply(L, -1, &rows, scratch, error, sizeof(error)) &&
+                              strstr(error, bad[i].message) != NULL,
+                          "%s: %s", bad[i].row, error);
+                    lua_settop(L, 0);
+                }
+                /* Eight pairs are fine, and the option is not a field. */
+                CHECK(luaL_dostring(L, "return { [3] = { formation = 2, summon_instead = { [1]=1,[2]=2,[3]=3,[4]=4,[5]=5,[6]=6,[7]=7,[8]=8 } } }") == LUA_OK &&
+                          skies_enemy_block_apply(L, -1, &rows, scratch, error, sizeof(error)),
+                      "eight pairs: %s", error);
+                lua_settop(L, 0);
+            }
             free(scratch);
         }
     }

@@ -162,6 +162,11 @@ int skies_enemy_event_model_kind(int kind);
  * summons_fill_fallen = true at its load (enemy_tables.h), so the disc's battles, and the
  * rows other mods change, summon as they always did. */
 int skies_enemy_event_summons_fill_fallen(int row);
+/* (fork) The enemy a summon of `kind` brings in the story battle of row `row`: when a mod's
+ * patch wrote that row with summon_instead naming `kind` at its load (enemy_tables.h) and the
+ * file holds the enemy it names (a copy_of that failed is not summoned), that enemy; otherwise
+ * `kind`, as the disc's battles and the rows without the option always did. */
+int skies_enemy_event_summon_kind(int row, int kind);
 unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, unsigned int capacity);
 /* Then, in the same byte order: a row's enemy slot naming an id a mod's copy_of asked for
  * that the file still lacks (the copy was refused or left out) is emptied, with a log line,

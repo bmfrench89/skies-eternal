@@ -95,10 +95,15 @@ int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned
  * NULL). A story-battle row may also carry `summons_fill_fallen = true`, an option of the
  * row and not one of its fields: skies_enemy_event_row_fills_fallen says whether the mods'
  * patches wrote row `row` with it at the last skies_enemy_block_write of an event_battles
- * block (epevent.evp is written each time a story battle loads it).
+ * block (epevent.evp is written each time a story battle loads it). Another option,
+ * `summon_instead = { [summoned id] = id, ... }` (enemy ids 0 to 254, at most 8 pairs a row),
+ * makes a summon of the first enemy in that battle bring the second (the mod's own copy of
+ * it, say): skies_enemy_event_row_summon_instead gives the enemy for `kind` in row `row` at
+ * the last such write, or `kind` itself.
  */
 extern void (*skies_enemy_tables_warn)(const char *message);
 int skies_enemy_event_row_fills_fallen(int row);
+int skies_enemy_event_row_summon_instead(int row, int kind);
 
 #ifdef __cplusplus
 }

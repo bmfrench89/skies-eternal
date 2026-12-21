@@ -5707,7 +5707,9 @@ void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int
  * story battle whose row a mod wrote with summons_fill_fallen = true, the slot of an enemy
  * that fell counts as empty
  * (battle_enemy_slot_fallen): the spawn gets a fresh member there and a new piece, so a
- * mod's enemy can call a fallen ally back (docs/twin-dragon-pagoda.md, slice 2).
+ * mod's enemy can call a fallen ally back (docs/twin-dragon-pagoda.md, slice 2). Also fork: in
+ * a story battle whose row a mod wrote with summon_instead = { [spawn] = other }, a summon of
+ * that spawn brings the other enemy (the mod's own copy of it) instead of the move table's.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -5751,6 +5753,16 @@ void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_
     resource = battle_command_records[source].value + 0x24;
     entry = &((const BattleSummonEnemyResource *)&enemy_moves)[resource];
     spawn = entry->spawn_18;
+    if (battle_setup.event != -1) {
+        s32 chosen = skies_enemy_event_summon_kind(battle_setup.event, spawn);
+        if (chosen != spawn) {
+            extern void skies_log(int level, const char *module, const char *format, ...);
+            skies_log(1 /* SKIES_LOG_INFO */, "skies::battle",
+                      "story battle %d: a summon of enemy %d brings enemy %d (summon_instead)",
+                      (int)battle_setup.event, (int)spawn, (int)chosen);
+            spawn = chosen;
+        }
+    }
     total = 0;
 
     for (slot = 4; slot < 12; slot++) {

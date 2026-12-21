@@ -320,6 +320,35 @@ Fork additions (bmfrench89/skies-eternal, docs/twin-dragon-pagoda.md slice 2):
   front Bodyguard fell, the next call put a new one in slot 4, ahead of the empty slots,
   and the log said `story battle 255: enemy 248 takes the slot of the one that fell (slot 4)`.
 
+- **A summon can bring the mod's own copy of an enemy.** The summon moves belong to the
+  disc and name their enemy (Daikokuya's Bodyguard brings enemy 248) in every battle, so
+  a mod's fight would summon the disc's enemy with the disc's stats and program. A row
+  written with `summon_instead = { [summoned] = instead }` (an option of the row, beside
+  its fields, for `event_battles` rows only) changes that for its battle: a summon of
+  enemy `summoned` brings enemy `instead`. Both are enemy ids, 0 to 254, and a row has at
+  most 8 pairs; anything else is that row's error, as a bad `summons_fill_fallen` is. The
+  log says `story battle 255: a summon of enemy 248 brings enemy 205 (summon_instead)`
+  each time it applies. The disc's battles, and rows without the option, are unchanged.
+  If `instead` is not in the file (its `copy_of` failed and was left out), the summon
+  brings the original enemy.
+
+  ```lua
+  -- (made up) enemy 205 is the mod's own Bodyguard, with its own stats and program;
+  -- in this fight Daikokuya's Bodyguard summons bring it, not the disc's 248
+  patch.enemy(files.battle.epevent, 205, {
+    copy_of = 248,
+    stats = { hp = 900 },
+    own_ai = function(self, battle, party, enemies) return attack(target.random_party()) end,
+  })
+  patch.event_battles(files.battle.epevent, {
+    [255] = { slots = { ... }, summon_instead = { [248] = 205 } },
+  })
+  ```
+
+  Enemy 205 looks like 248 (a copy is drawn with its source's model) and can only do what
+  248's program does, as any copy. `enemies.count_is` and the other id questions see the
+  source's id (248) for a copy, not 205.
+
 ## Ship battles
 
 A ship-battle rule file in `ships/` can be replaced (a mod's `ships/r530a.lua`) or
