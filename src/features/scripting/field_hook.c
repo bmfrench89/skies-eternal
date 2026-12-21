@@ -1006,7 +1006,12 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
                (added == 0 || add_additions(name, &lua, &strings, error, sizeof(error)))) {
         /* A patch returns -1 when this script needs no change (patch_text); the mods'
          * additions, if any, then still go in. */
-        patch = change != NULL ? change->patch(&lua, &patched, error, sizeof(error)) : 1;
+        if (change != NULL) {
+            patch = change->patch(&lua, &patched, error, sizeof(error));
+        } else {
+            fs_buffer_add(&patched, lua.lua.data, lua.lua.length); /* the additions alone */
+            patch = 1;
+        }
         if (patch < 0 && added > 0) {
             fs_buffer_add(&patched, lua.lua.data, lua.lua.length);
             patch = 1;
