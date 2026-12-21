@@ -296,7 +296,11 @@ end
   that has `NAME`, the script's own is renamed `NAME_disc` (without the `available(...)`
   frame it started with) and the mod's takes its place, so the mod's can still call
   `NAME_disc()`. A script without `NAME` gets nothing of it. The function runs to the first
-  line that is `end` alone. When several additions wrap the same `NAME` (two mods, in load
+  line that is `end` alone. Calls and jumps to `NAME` elsewhere in the script reach the
+  mod's, and so does code that ran on into the script's own: its `fall_into(NAME)` becomes
+  `NAME()` and `return` (in the world map's `me099i` to `me099q`, the entry `M04034` runs
+  on into Yafutoma's landing, `M04035`). A call rather than `jump(NAME)`, because the
+  wrapper is placed at the end of the file and the game swaps a jump of more than 64 KiB. When several additions wrap the same `NAME` (two mods, in load
   order), each wraps the one before it: the later one's `NAME_disc()` calls the earlier
   wrapper (renamed `NAME_disc_2`, `_3`, ...), and the earliest calls the script's own. The bundled `sky_sanctum` mod wraps Sailors' Island's landing
   (`events/add/me099.lua`) to ask whether to fly on to the Sky Sanctum:

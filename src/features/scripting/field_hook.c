@@ -464,11 +464,46 @@ static long line_find(const FsBuffer *b, const char *needle) {
     return -1;
 }
 
+/* Code of the script that ran on into its NAME (`fall_into(NAME)`, the last line of the
+ * function before it) calls NAME and returns instead: once NAME is renamed
+ * (rename_disc_function), NAME is the wrapper, appended at the file's end where nothing can
+ * run on into it, and every call and jump to NAME already reaches it. A call, not
+ * `jump(NAME)`: a jump of more than 64 KiB is refused (the game swaps such an offset), and
+ * the world map's scripts are larger than that; a call's offset is not swapped. In the
+ * world map's me099i to me099q the entry M04034 runs on into M04035, Yafutoma's landing;
+ * left as it was, the compiler refused the script ("the next function must be M04035")
+ * and none of the mods' additions to it played (perf80, 2026-12-20). */
+static void redirect_fall_into(FsBuffer *lua, const char *fn) {
+    char from[96], to[96];
+    snprintf(from, sizeof(from), "  fall_into(%s)\n", fn);
+    snprintf(to, sizeof(to), "  %s()\n  return\n", fn);
+    size_t n = strlen(from), done = 0;
+    FsBuffer out = {0};
+    int changed = 0;
+    for (size_t at = 0; at + n <= lua->length; at++) {
+        if ((at == 0 || lua->data[at - 1] == '\n') && memcmp(lua->data + at, from, n) == 0) {
+            fs_buffer_add(&out, lua->data + done, at - done);
+            fs_buffer_add(&out, to, strlen(to));
+            done = at + n;
+            at = done - 1;
+            changed = 1;
+        }
+    }
+    if (!changed) {
+        fs_buffer_free(&out);
+        return;
+    }
+    fs_buffer_add(&out, lua->data + done, lua->length - done);
+    fs_buffer_free(lua);
+    *lua = out;
+}
+
 /* The script's `function NAME(` becomes `function NAME_disc(`, without the entry frame
  * (`available(...)`) it starts with, since it is called now, not started; `name` gets the
  * new name. Where the script already has NAME_disc (an earlier addition wrapped NAME, so
  * NAME is now that wrapper), the name is NAME_disc_2, _3, ...: each wrapper then calls the
- * one before it, down to the script's own. 0 when the script has no such function. */
+ * one before it, down to the script's own. Code that ran on into NAME now calls the
+ * wrapper (redirect_fall_into). 0 when the script has no such function. */
 static int rename_disc_function(FsBuffer *lua, const char *fn, char *name, size_t name_size, char *error,
                                 size_t size) {
     char header[96], renamed[96];
@@ -503,6 +538,7 @@ static int rename_disc_function(FsBuffer *lua, const char *fn, char *name, size_
     fs_buffer_add(&out, lua->data + skip, lua->length - skip);
     fs_buffer_free(lua);
     *lua = out;
+    redirect_fall_into(lua, fn);
     return 1;
 }
 
