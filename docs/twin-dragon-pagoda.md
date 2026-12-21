@@ -229,7 +229,7 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
   where the map says, the drop and the lift work, a save made inside loads back inside,
   and leaving puts the ship beside Yafutoma.
 
-**Notes (2026-12-20).** Built and walked on the Thor (dev builds perf76 to perf80):
+**Notes (2026-12-20).** Built and walked on the Thor (dev builds perf76 to perf82):
 
 - **The shells.** The 26 rooms are copies of three of the Great Silver Shrine's rooms, 028e,
   028f and 028g (`gen_rooms.py` SHELLS), not Yafutoma's or Mt. Kazai's as planned: the three
@@ -241,8 +241,20 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
   the room table): every door on the three floors, the six altars, the chests, the waterfall
   and the cracked wall's hidden ways, Seals I and II and the Dragon Gate, the drop, the lift
   waking, leaving from the dock, and a save at the Moon Font that loads back in 362y with the
-  place named "Twin Dragon Pagoda". Not yet walked: riding the lift both ways, the summit,
-  and the landing at Yafutoma.
+  place named "Twin Dragon Pagoda". Then (pgL, pgZ2, yafu4) the lift both ways, the stair
+  to the summit and every one of its five keys, and the landing at Yafutoma: the question,
+  the dock, casting off back beside Yafutoma, and landing again to choose Yafutoma's own.
+- **The landing needed an engine fix.** In the world map's phases i to q (`me099i` to
+  `me099q`) the entry `M04034` runs on into Yafutoma's landing, `M04035`, and wrapping
+  `M04035` left a `fall_into` the compiler refused, so from phase i on none of the mods'
+  world-map additions played (the Sanctum's and Smugglers' Hollow's landings too). Such a
+  `fall_into` now calls the wrapper and returns ([modding/field-scripts.md](modding/field-scripts.md)).
+  The pagoda ships off, so only a run with it turned on met this.
+- **The keys' boxes are solid.** A key's talk box is a 16 by 16 by 16 cube about its point,
+  and the player stops at its edge (pgZ stood still against 028e's 4604 until the stand
+  point moved out of it). Where the disc's rooms filled those boxes with their machines,
+  the fittings here are smaller and stand back at the wall, so a box reaches up to ten units
+  into the room in front of them: an invisible wall.
 - **What the walks taught.** A key answers from different distances (the 2B book from 13
   units, the 2A wall map only from 9); two stand points the generator chose were inside
   furniture the collision keeps; after a warp the player stands at (0, 0) and the first
