@@ -842,6 +842,7 @@ _Static_assert(sizeof(ScriptCmdMessageOffsetState) == 0x34, "a task record is 0x
 _Static_assert(sizeof(ScriptCmdPrintMesBlock) == 0xC, "the posted block is 0xC bytes");
 _Static_assert(sizeof(ScriptCmdPrintTextBlock) == 0xC, "the posted block is 0xC bytes");
 
+extern void skies_widescreen_camera_shot(float x, float y, float z); /* src/features/graphics/widescreen.c */
 extern ResourceSlotsPostCreateInput lbl_802D4D40;
 extern ResourceSlotsPostCreateInput lbl_802D4D54;
 extern ResourceSlotsPostCreateInput lbl_802D4D68;
@@ -5847,6 +5848,11 @@ s16 script_cmd_camera_path_eased(u32 flags, ScriptCmdCameraPathEasedParserState 
         }
         bezier_handles_from_points(path->count, path->points, path->pointControls);
         bezier_handles_from_points(path->count, path->targets, path->targetControls);
+        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts at the
+         * path's first point. */
+        if (path->count != 0) {
+            skies_widescreen_camera_shot(path->points[0]->x, path->points[0]->y, path->points[0]->z);
+        }
         state->cursor = GUEST(cursor);
         (*(FieldScriptState *)&field_script_state).active = 1;
     }
@@ -6200,6 +6206,11 @@ s16 script_cmd_camera_path_from_view(u32 flags, ScriptCmdCameraPathEasedParserSt
         }
         bezier_handles_from_points(path->count, path->points, path->pointControls);
         bezier_handles_from_points(path->count, path->targets, path->targetControls);
+        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts at the
+         * path's first point. */
+        if (path->count != 0) {
+            skies_widescreen_camera_shot(path->points[0]->x, path->points[0]->y, path->points[0]->z);
+        }
         state->cursor = GUEST(cursor);
         (*(FieldScriptState *)&field_script_state).active = 1;
     }
@@ -6371,6 +6382,11 @@ s16 script_cmd_camera_path_targets(u32 flags, ScriptCmdCameraPathEasedParserStat
         }
         bezier_handles_from_points(path->count, path->points, path->pointControls);
         bezier_handles_from_points(path->count, path->targets, path->targetControls);
+        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts at the
+         * path's first point. */
+        if (path->count != 0) {
+            skies_widescreen_camera_shot(path->points[0]->x, path->points[0]->y, path->points[0]->z);
+        }
         state->cursor = GUEST(cursor);
         (*(FieldScriptState *)&field_script_state).active = 1;
     }
@@ -6565,6 +6581,8 @@ s16 script_cmd_camera_place_aim(u32 flags, ScriptCmdLoadPairTableParserState *st
         (*(FieldScriptState *)&field_script_state).vector.x = first.x;
         (*(FieldScriptState *)&field_script_state).vector.y = first.y;
         (*(FieldScriptState *)&field_script_state).vector.z = first.z;
+        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts here. */
+        skies_widescreen_camera_shot(first.x, first.y, first.z);
         points_to_rotation(&second, &first,
                     (*(FieldScriptState *)&field_script_state).angles);
     }
@@ -6588,6 +6606,8 @@ s16 script_cmd_camera_place_aim(u32 flags, ScriptCmdLoadPairTableParserState *st
  * after the opcode word and steps the cursor past them. The first three go to
  * field_script_state+0x18FC as the position and the last three, scaled by lbl_8034C1F0 to
  * angle units, to +0x1908. It returns 1 on destruct (flag 8), else 0.
+ * Port: it then tells --cutscene-bars a shot starts at that position
+ * (skies_widescreen_camera_shot), which puts a listed shot at 4:3.
  */
 
 s32 script_cmd_camera_set_pose(u32 flags, ParserState *state)
@@ -6619,6 +6639,8 @@ s32 script_cmd_camera_set_pose(u32 flags, ParserState *state)
         (*(FieldScriptState *)&field_script_state).angles[0] = (s32)(182.04445f * fourth);
         (*(FieldScriptState *)&field_script_state).angles[1] = (s32)(182.04445f * fifth);
         (*(FieldScriptState *)&field_script_state).angles[2] = (s32)(182.04445f * sixth);
+        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts here. */
+        skies_widescreen_camera_shot(first, second, third);
     }
 
     if ((masked_flags & 8) != 0) {

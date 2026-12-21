@@ -24,17 +24,19 @@
  * line, "# fast-forward FRAME SPEED", and a replay plays those back with the buttons
  * (skies_pad_replay_fast_forward). Readers of the file that skip '#' lines ignore them.
  *
+ * The touch controls (src/features/controls/touch_controls.cpp) add what a touch screen's fingers
+ * hold to controller 1 first, so everything after reads them as the controller's.
+ *
  * Aurora reads the keyboard only once key bindings are set, either saved by the player
- * (keyboard_bindings.dat in the user folder) or set by the app. When none are saved,
- * controller 1 gets Dolphin's default keyboard layout, so the game plays without a
- * controller: arrows for the stick, X/Z/C/S for A/B/X/Y, D for Z, Q/W for L/R, Return
- * for Start, T/G/F/H for the D-pad and I/K/J/L for the C stick.
+ * (keyboard_bindings.dat in the user folder, which the launcher's Controls section writes)
+ * or set by the app. When none are saved, controller 1 gets the default keyboard layout
+ * (src/features/controls, docs/controls.md), so the game plays without a controller.
  */
 
 #include "bridge.h"
 #include "platform.h"
 
-#include <SDL3/SDL_scancode.h>
+#include "../features/controls/controls.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -195,43 +197,6 @@ static void to_game(GamePADStatus *game, const PADStatus *host) {
     }
 }
 
-/* Gives controller 1 Dolphin's default keyboard layout unless the player saved one. */
-static void default_keyboard(void) {
-    static int done;
-    static const PADKeyButtonBinding buttons[] = {
-        {SDL_SCANCODE_X, PAD_BUTTON_A},      {SDL_SCANCODE_Z, PAD_BUTTON_B},
-        {SDL_SCANCODE_C, PAD_BUTTON_X},      {SDL_SCANCODE_S, PAD_BUTTON_Y},
-        {SDL_SCANCODE_D, PAD_TRIGGER_Z},     {SDL_SCANCODE_Q, PAD_TRIGGER_L},
-        {SDL_SCANCODE_W, PAD_TRIGGER_R},     {SDL_SCANCODE_RETURN, PAD_BUTTON_START},
-        {SDL_SCANCODE_T, PAD_BUTTON_UP},     {SDL_SCANCODE_G, PAD_BUTTON_DOWN},
-        {SDL_SCANCODE_F, PAD_BUTTON_LEFT},   {SDL_SCANCODE_H, PAD_BUTTON_RIGHT},
-    };
-    static const PADKeyAxisBinding axes[] = {
-        {SDL_SCANCODE_RIGHT, PAD_AXIS_LEFT_X_POS, 100}, {SDL_SCANCODE_LEFT, PAD_AXIS_LEFT_X_NEG, 100},
-        {SDL_SCANCODE_UP, PAD_AXIS_LEFT_Y_POS, 100},    {SDL_SCANCODE_DOWN, PAD_AXIS_LEFT_Y_NEG, 100},
-        {SDL_SCANCODE_L, PAD_AXIS_RIGHT_X_POS, 100},    {SDL_SCANCODE_J, PAD_AXIS_RIGHT_X_NEG, 100},
-        {SDL_SCANCODE_I, PAD_AXIS_RIGHT_Y_POS, 100},    {SDL_SCANCODE_K, PAD_AXIS_RIGHT_Y_NEG, 100},
-        {SDL_SCANCODE_Q, PAD_AXIS_TRIGGER_L, 100},      {SDL_SCANCODE_W, PAD_AXIS_TRIGGER_R, 100},
-    };
-    u32 count;
-    unsigned int i;
-
-    if (done) {
-        return;
-    }
-    done = 1;
-    if (PADGetKeyButtonBindings(0, &count) != NULL) {
-        return; /* the player's own bindings, loaded by PADInit */
-    }
-    for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
-        PADSetKeyButtonBinding(0, buttons[i]);
-    }
-    for (i = 0; i < sizeof(axes) / sizeof(axes[0]); i++) {
-        PADSetKeyAxisBinding(0, axes[i]);
-    }
-    PADSetKeyboardActive(0, TRUE);
-}
-
 int skies_pad_record(const char *path) {
     record_file = skies_open_session_file(path);
     if (record_file == NULL) {
@@ -339,9 +304,12 @@ u32 fn_8024084C(GamePADStatus *game) {
     PADStatus host[PAD_MAX_CONTROLLERS];
     u32 result;
 
-    default_keyboard();
+    skies_controls_apply_default(); /* the default keys, unless the player saved their own */
     memset(host, 0, sizeof(host));
     result = PADRead(host);
+    if (skies_touch_pad(&host[0])) { /* the touch controls (src/features/controls/touch_controls.cpp) */
+        result |= PAD_CHAN0_BIT;
+    }
     if (press_count != 0) {
         /* A script stands in for controller 1, so it reads as connected throughout. */
         u32 scripted = scripted_buttons();

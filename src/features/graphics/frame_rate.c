@@ -133,6 +133,7 @@ static float lead = 1.0f; /* SKIES_FPS=lead: how far ahead, in ticks, under --fp
 /* The governor (skies_frame_rate_tick_begin): the pictures a tick asked for, and how the
  * ticks have kept time at the current count. */
 static int asked;          /* the option's pictures a tick; `pictures` is what is made now */
+static int match_display;  /* --fps display: the count is set from the display's refresh */
 static int govern = 1;     /* SKIES_FPS=govern=0 keeps the asked count however slow */
 static int slots_tunable = -1; /* SKIES_FPS=slots, -1 when not given */
 static int rate_asked;         /* Android took ask_android_rate's request */
@@ -400,8 +401,12 @@ static void read_tunables(void) {
 int skies_frame_rate_configure(const char *value, int fast, int lead_option) {
     const char *option = lead_option ? "--fps-lead" : "--fps";
     char *end;
-    double rate = strtod(value, &end);
-    if (end == value || *end != '\0' || rate < 30.0 || rate > 480.0) {
+    double rate;
+    /* display: as many as the display refreshes, set once the window is on one
+     * (skies_frame_rate_fit_display); 60 until then. */
+    match_display = strcmp(value, "display") == 0;
+    rate = match_display ? 60.0 : strtod(value, &end);
+    if (!match_display && (end == value || *end != '\0' || rate < 30.0 || rate > 480.0)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "%s=%s: expected pictures per second, 30 to 480", option, value);
         return 0;
     }
@@ -458,6 +463,22 @@ static int ask_android_rate(SDL_Window *window, float rate) {
 }
 #endif
 
+/* --fps display: the pictures a tick that a display refreshing `refresh` times a second shows,
+ * in whole pictures (aurora's replay makes a whole number a tick), within about 5% of it: 2 at
+ * 60 Hz, 4 at 120, 5 at 144 or 165, 8 at 240. 2 when the display does not say. */
+static void set_display_count(float refresh) {
+    int count = refresh > 0.0f ? (int)(refresh * 1.05f / 29.97f) : 2;
+    if (count < 2) {
+        count = 2;
+    }
+    if (count > 16) {
+        count = 16;
+    }
+    pictures = asked = count;
+    skies_log(SKIES_LOG_INFO, MODULE, "--fps display: the display refreshes %.0f times a second: %d pictures a tick "
+              "(%.0f a second)", refresh, pictures, pictures * 29.97);
+}
+
 /*
  * skies_frame_rate_fit_display (port; --fps and --fps-lead).
  * Game: none.
@@ -473,10 +494,13 @@ static int ask_android_rate(SDL_Window *window, float rate) {
  *   so it is not a limit there.) Nothing under SKIES_FPS=fixed=1 (captures make every
  *   picture whatever the time), when the option is off, or when the display does not say
  *   its refresh.
+ *   Under --fps display, sets the count from the refresh instead (set_display_count; on
+ *   Android from the fastest mode the display has, which it then asks for).
  * Confirmed: Odin 2 Portal, Android 13, 2026-11-23: logs "asked Android for 120 pictures a
  *   second". Before libandroid.so was opened by name the lookup through RTLD_DEFAULT found
  *   nothing and the game logged "needs Android 11"; the panel stayed at 120 Hz only because
- *   the system had it there already.
+ *   the system had it there already. --fps display on the Mac's 120 Hz display, 2026-12-20:
+ *   logs "the display refreshes 120 times a second: 4 pictures a tick (120 a second)".
  */
 void skies_frame_rate_fit_display(void) {
     SDL_Window *window;
@@ -491,6 +515,20 @@ void skies_frame_rate_fit_display(void) {
         return;
     }
 #ifdef __ANDROID__
+    if (match_display) {
+        /* SDL's current mode is the rate Android picked for the app (often 60 on a 120 Hz
+         * panel), so take the fastest the display offers, which the request below asks for. */
+        int count = 0;
+        float fastest = 0.0f;
+        SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(window), &count);
+        for (int i = 0; modes != NULL && i < count; ++i) {
+            if (modes[i]->refresh_rate > fastest) {
+                fastest = modes[i]->refresh_rate;
+            }
+        }
+        SDL_free(modes);
+        set_display_count(fastest);
+    }
     rate_asked = ask_rate ? ask_android_rate(window, (float)pictures * 30.0f) : 0;
     if (skies_frame_rate_slots()) {
         skies_log(SKIES_LOG_INFO, MODULE, "in-between pictures blended by the refresh they are shown in");
@@ -499,6 +537,10 @@ void skies_frame_rate_fit_display(void) {
 #endif
     mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
     refresh = mode != NULL ? mode->refresh_rate : 0.0f;
+    if (match_display) {
+        set_display_count(refresh);
+        return;
+    }
     if (refresh <= 0.0f || pictures * 29.97f <= refresh * 1.05f) {
         return;
     }

@@ -69,6 +69,8 @@
 
 extern "C" {
 #include "platform.h"
+
+#include "../controls/controls.h"
 #include "../language/language.h"
 extern const unsigned char skies_launcher_fredoka_medium_ttf[];
 extern const unsigned long skies_launcher_fredoka_medium_ttf_size;
@@ -502,22 +504,10 @@ uint16_t with_stick(const PADStatus *pad) {
   return buttons;
 }
 
-/* Whether the player's own keyboard bindings give `scancode` to a GameCube button. */
-bool key_bound(SDL_Scancode scancode) {
-  u32 count = 0;
-  const PADKeyButtonBinding *bindings = PADGetKeyButtonBindings(0, &count);
-  for (u32 i = 0; bindings != nullptr && i < count; ++i) {
-    if (bindings[i].scancode == scancode) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool key_down(SDL_Scancode scancode) {
   int count = 0;
   const bool *keys = SDL_GetKeyboardState(&count);
-  return keys != nullptr && (int)scancode < count && keys[scancode] && !key_bound(scancode);
+  return keys != nullptr && (int)scancode < count && keys[scancode] && !skies_controls_key_bound(scancode);
 }
 
 /* Whether a controller holds `button` where none of the GameCube buttons are mapped to it
@@ -915,4 +905,23 @@ void skies_dialogue_log_draw(void) {
   ImGui::PopStyleVar(3);
 }
 
+/*
+ * skies_game_text_utf8 (port).
+ * Game: none. The cheats menu's Items and Party pages call it for the names they show.
+ * In: text (the game's bytes, in the language's encoding), out and its size.
+ * Out: none.
+ * Side effects: writes the text to out as UTF-8, as the log converts a speaker's name (its
+ *   brackets dropped, the spaces round it trimmed), cut to fit.
+ * Confirmed: read from the code.
+ */
+void skies_game_text_utf8(const char *text, char *out, size_t size) {
+  std::string converted;
+  append(converted, text, true);
+  std::snprintf(out, size, "%s", trimmed(converted).c_str());
+}
+
 } // extern "C"
+
+/* The log's font with Japanese, or null: without it, the game's Japanese text shows in no
+ * overlay font (the cheats menu's Items and Party pages draw names in it). */
+ImFont *skies_dialogue_log_japanese_font() { return japanese_font; }

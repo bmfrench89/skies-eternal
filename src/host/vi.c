@@ -202,6 +202,7 @@ int skies_vi_poll_events(void) {
                 SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
             }
             skies_photo_event(&event->sdl);
+            skies_touch_event(&event->sdl);
             break;
         default:
             break;
@@ -758,10 +759,12 @@ static void end_tick_frame(void) {
     if (!tick_hidden) {
         skies_photo_screenshot_point(); /* F12: the frame about to be shown */
     }
+    skies_touch_draw();
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();
     skies_shader_notice_draw();
+    skies_fps_counter_draw();
     skies_fast_forward_draw();
     skies_spell_skip_draw();
     skies_photo_draw();
@@ -818,10 +821,12 @@ static Uint64 show_picture(float motion, float looks) {
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
         skies_photo_screenshot_point(); /* F12 */
     }
+    skies_touch_draw();
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
     skies_live_battle_draw();
     skies_shader_notice_draw();
+    skies_fps_counter_draw();
     skies_fast_forward_draw(); /* the battle toggle's notice: at speed 1 every picture shown is one of these */
     skies_spell_skip_draw();
     skies_photo_draw();
@@ -1098,6 +1103,9 @@ void fn_8023E460(void) {
         frames_presented++;
         if (pace_from != 0 && frames_presented == pace_from) {
             pace = TRUE;
+        }
+        if (frames_presented == 30) {
+            skies_renderer_started(); /* the chosen renderer shows frames (render_options.cpp) */
         }
         if (frames_presented == 1) {
             skies_log(SKIES_LOG_INFO, "skies::vi", "first frame presented %.1f s after SDL started",

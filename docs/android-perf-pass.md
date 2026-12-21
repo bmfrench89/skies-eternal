@@ -177,9 +177,10 @@ fail the old run didn't have. It exits 1 if anything did.
 - It notes the device's fan mode and clock floors with each session: the Odin 3 in Standard
   mode with the Smart fan moves its floors on its own (docs/perf.md).
 
-## Before a release
+## Between releases
 
-Run `quick` at `default` and `fps60` on the Odin 2 Portal (the Snapdragon 8 Gen 2 of the AYN Thor
-Pro) and the Odin 3 Portal, and `compare` each with the last release's run; anything worse is
-looked at before tagging ([release.md](release.md)). Run `full` when there is a day for it,
-after a change to the renderer, `--fps`, aurora or the game's pacing.
+A release doesn't wait for a pass, only for a smoke test of its APK (Endymion, 2026-12-20; [release.md](release.md)). Now and then,
+run `quick` at `default` and `fps60` on the Odin 2 Portal (the Snapdragon 8 Gen 2 of the AYN Thor
+Pro) and the Odin 3 Portal, and `compare` each with the last release's run, to catch frame rate
+and frame pacing problems. Run `full` when there is a day for it, after a change to the renderer,
+`--fps`, aurora or the game's pacing.

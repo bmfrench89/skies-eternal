@@ -9,12 +9,13 @@
  *    (aurora's, which is Dolphin's: size, XXH64 of the base level, of the palette entries it
  *    uses, format), with a small picture of it to compare.
  * 2. dcaudio --textures copies from the Dreamcast discs the pictures with those names that
- *    are larger, or are on the originals list.
+ *    are larger, or of any size for an original, a face or a cloud.
  * 3. Each GameCube texture is paired with the Dreamcast's: the one of the same name in the
  *    same file, else another of that name. A name is sometimes used again for another
  *    picture, so a full-size one must look like the GameCube's when both are shrunk. An
  *    original is meant to differ: it comes from the same file, or, for a file only Legends
- *    has, through a GameCube picture that looks the same and has one.
+ *    has, through a GameCube picture that looks the same and has one. A face or a cloud is
+ *    the same size on both, and must look alike too.
  * 4. The pairs are written as PNG files.
  */
 
@@ -72,12 +73,62 @@ constexpr const char *const originals[] = {
     "icon301",
 };
 
+/* The opening's sky. A new game starts at night with Fina's little ship flying over the
+ * clouds as the Valuan ship hunts it (field/a201a.mld), and the skies of other scenes
+ * (a002aa09.mld, a002ayuu.mld, a002ahiru.mld, the title's a299a00.mld, Valua's a034a.mld)
+ * are pictures of the same kind: C4 or C8 on the GameCube with 6 to 8 steps of transparency
+ * where the Dreamcast's have 14 to 16, so soft edges and thin cloud show as blotches; the
+ * colours are the same. Found by comparing every paletted texture of those files with the
+ * Dreamcast's of the same name and size, keeping those whose Dreamcast copy is smoother, and
+ * checked by giving each a solid colour in a run of the opening (2026-12-20,
+ * docs/restorations.md). Left out: Fina's hair (hi002006, tm002006), which has the same
+ * fault but is no sky. */
+constexpr const char *const clouds[] = {
+    /* The opening's night sky: the wisps over Fina's ship, and the haze at the cloud sea's
+     * horizon below it. */
+    "bg_cldt6", "hor_004",
+    /* The big white clouds under Fina's ship, linePut quads in a201a: pure white with the
+     * shape in a dithered alpha, which the GameCube's C4 with an RGB5A3 palette gives 8 steps
+     * where the Dreamcast's ARGB4444 has 16 (compared in Flycast, 2026-12-20). */
+    "ei000801", "ei000802",
+    /* Scattered cloud and the haze over it, by day and in the evening. ob020009 is the same
+     * picture as bgcl0101 and bgcl1100, and is the title's (a299a00.mld). */
+    "bgcl0101", "bgcl0102", "ob020009", "ob020111", "bgcl1100", "bgcl1200",
+    /* The sunset glow over the clouds, which has 259 colours on the Dreamcast and 16 here. */
+    "ob020113",
+};
+
+/* Two faces the face rule (is_face) names that are not faces: an eye-like orb and a
+ * pattern. */
+constexpr const char *const not_faces[] = {"tc901910", "tc901917"};
+
 constexpr uint32_t kSmall = 16;     /* the side of the pictures compared */
 constexpr int kChanged = 24;        /* the least difference in a changed one's most changed cell, of 255 */
 constexpr double kAlike = 10.0;     /* the mean difference two versions of one picture stay under, of 255 */
 
 bool is_original(const std::string &name) {
   return std::find(std::begin(originals), std::end(originals), name) != std::end(originals);
+}
+
+bool is_cloud(const std::string &name) {
+  return std::find(std::begin(clouds), std::end(clouds), name) != std::end(clouds);
+}
+
+/* Whether a name is a face's in the field (tcNNNNnn, nn from 10: the face is nn 10 and its
+ * expressions follow; below 10 are the body, hair and clothes) or a battle crew member's
+ * (tkcrNNNN). Checked by eye against the 64x64 ones both discs share (2026-12-20). */
+bool is_face(const std::string &name) {
+  const auto digits = [&](size_t from, size_t count) {
+    return std::all_of(name.begin() + (long)from, name.begin() + (long)(from + count),
+                       [](char c) { return c >= '0' && c <= '9'; });
+  };
+  if (name.size() != 8 || std::find(std::begin(not_faces), std::end(not_faces), name) != std::end(not_faces)) {
+    return false;
+  }
+  if (name.compare(0, 4, "tkcr") == 0) {
+    return digits(4, 4);
+  }
+  return name.compare(0, 2, "tc") == 0 && digits(2, 6) && name[6] != '0';
 }
 
 std::string lower(std::string text) {
@@ -174,6 +225,7 @@ struct Texture {
   std::string name; /* in lower case */
   std::string stem; /* its name in a pack, without the extension */
   uint32_t width = 0, height = 0;
+  uint32_t format = 0; /* GX's: 8 C4, 9 C8, 14 CMPR */
   Image small;
   std::vector<std::string> places; /* "field/a222af20.mld#:tabaco" */
 };
@@ -232,6 +284,7 @@ void model_textures(const uint8_t *data, size_t size, const std::string &place, 
     }
     const uint32_t word = be32(image + o + 8), format = word & 0xFF, flags = word >> 8 & 0xFF;
     Texture texture;
+    texture.format = format;
     texture.width = be16(image + o + 12);
     texture.height = be16(image + o + 14);
     const uint8_t *texels = image + o + 16, *palette = nullptr;
@@ -337,10 +390,11 @@ public:
   TextureImportResult run();
 
 private:
+  enum Group { kOriginal, kFullSize, kFace, kCloud, kGroups };
   struct Job {
     const Texture *texture;
     uint32_t picture;
-    bool original;
+    Group group;
   };
 
   bool cancelled() const { return import_.cancelled != nullptr && import_.cancelled->load(); }
@@ -430,11 +484,12 @@ bool Import::read_gamecube() {
 bool Import::read_dreamcast(const fs::path &folder) {
   const fs::path names = folder / "names.txt", copied = folder / "textures.bin";
   {
-    /* Each name with its smallest size here: dcaudio leaves out what is no larger. */
+    /* Each name with its smallest size here: dcaudio leaves out what is no larger. An
+     * original, a face or a cloud is copied at any size (0). */
     std::ofstream out(names, std::ios::binary);
     for (size_t i = 0; i < textures_.size();) {
       const std::string &name = textures_[i].name;
-      uint32_t texels = is_original(name) ? 0 : ~0u;
+      uint32_t texels = is_original(name) || is_face(name) || is_cloud(name) ? 0 : ~0u;
       for (; i < textures_.size() && textures_[i].name == name; i++) {
         texels = std::min(texels, textures_[i].width * textures_[i].height);
       }
@@ -580,7 +635,7 @@ void Import::pair() {
       }
       /* Legends left some files' copies as they were: a texture pack's are better there. */
       if (same != nullptr && changed(small_picture(*same), texture.small)) {
-        jobs_.push_back({&texture, *same, true});
+        jobs_.push_back({&texture, *same, kOriginal});
       }
       continue;
     }
@@ -591,9 +646,18 @@ void Import::pair() {
     if (const auto it = by_name_.find(texture.name); it != by_name_.end()) {
       candidates.insert(candidates.end(), it->second.begin(), it->second.end());
     }
+    const uint32_t texels = texture.width * texture.height;
+    /* A face the GameCube block-compressed at the Dreamcast's 64x64 (the ones it drew again
+     * at 128 are sharper as they are), or a cloud it gave a shorter palette. */
+    const bool face = is_face(texture.name) && texture.format == 14 && texture.width == 64 && texture.height == 64;
+    const bool cloud = is_cloud(texture.name) && (texture.format == 8 || texture.format == 9);
     for (const uint32_t index : candidates) {
-      if (pictures_[index].texels > texture.width * texture.height && alike(small_picture(index), texture.small)) {
-        jobs_.push_back({&texture, index, false});
+      if (pictures_[index].texels > texels && alike(small_picture(index), texture.small)) {
+        jobs_.push_back({&texture, index, kFullSize});
+        break;
+      }
+      if ((face || cloud) && pictures_[index].texels == texels && alike(small_picture(index), texture.small)) {
+        jobs_.push_back({&texture, index, face ? kFace : kCloud});
         break;
       }
     }
@@ -618,22 +682,27 @@ bool write_png(const fs::path &path, const Image &image) {
   return (bool)file.flush();
 }
 
+/* The folders, by group (dreamcast_textures.h). */
+constexpr const char *const kFolders[] = {"originals", "full-size", "faces", "clouds"};
+
 bool Import::write(const fs::path &folder) {
   std::error_code error;
-  fs::create_directories(folder / "originals", error);
-  fs::create_directories(folder / "full-size", error);
-  /* One file a texture: two names may share one. */
+  for (const char *name : kFolders) {
+    fs::create_directories(folder / name, error);
+  }
+  /* One file a texture: two names may share one, and an original comes first. */
   std::unordered_map<std::string, bool> taken;
   std::vector<Job> jobs;
-  for (const bool original : {true, false}) {
+  for (int group = 0; group < kGroups; group++) {
     for (const Job &job : jobs_) {
-      if (job.original == original && taken.emplace(job.texture->stem, true).second) {
+      if (job.group == group && taken.emplace(job.texture->stem, true).second) {
         jobs.push_back(job);
       }
     }
   }
   std::atomic<size_t> done{0};
-  std::atomic<int> failed{0}, originals_written{0}, full_size{0};
+  std::atomic<int> failed{0};
+  std::array<std::atomic<int>, kGroups> written{};
   std::mutex lock;
   in_parallel(jobs.size(), [&](size_t i) {
     if (cancelled() || failed != 0) {
@@ -643,9 +712,9 @@ bool Import::write(const fs::path &folder) {
     const Picture &picture = pictures_[job.picture];
     const Image image = images::decode_pvr(&file_[picture.offset], picture.size);
     if (image) {
-      const fs::path path = folder / (job.original ? "originals" : "full-size") / (job.texture->stem + ".png");
+      const fs::path path = folder / kFolders[job.group] / (job.texture->stem + ".png");
       if (write_png(path, image)) {
-        (job.original ? originals_written : full_size)++;
+        written[job.group]++;
       } else {
         failed++;
       }
@@ -656,11 +725,13 @@ bool Import::write(const fs::path &folder) {
   /* What each file is, for whoever wants to know. */
   std::ofstream list(folder / "contents.txt", std::ios::binary);
   for (const Job &job : jobs) {
-    list << (job.original ? "originals/" : "full-size/") << job.texture->stem << ".png " << job.texture->name << ' '
+    list << kFolders[job.group] << '/' << job.texture->stem << ".png " << job.texture->name << ' '
          << job.texture->places[0] << '\n';
   }
-  result_.originals = originals_written;
-  result_.full_size = full_size;
+  result_.originals = written[kOriginal];
+  result_.full_size = written[kFullSize];
+  result_.faces = written[kFace];
+  result_.clouds = written[kCloud];
   if (failed != 0) {
     result_.error = "Couldn't write the textures to " + from_path(folder) + ": is the disk full?";
     return false;

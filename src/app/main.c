@@ -21,6 +21,8 @@ extern void skies_game_main(void);
 extern int skies_launcher_wanted(int argc, char *argv[]);
 extern void skies_launcher_imgui_init(const AuroraWindowSize *size);
 extern int skies_launcher_run(int argc, char *argv[], int *out_argc, char ***out_argv);
+extern const char *skies_launcher_saved_setting(const char *id);
+extern void skies_launcher_save_setting(const char *id, const char *value);
 
 static const char usage[] =
     "Skies Eternal needs your own copy of Skies of Arcadia Legends (USA or Europe) to run.\n\n"
@@ -28,7 +30,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
@@ -42,9 +44,11 @@ static const char usage[] =
     "                  [--trace-fn-bytes <n>] [--trace-fn-max <n>]] [--knock-out <name[=value],...>]\n"
     "                  [--trace-2d <file>] [--trace-2d-callers <file>] [--legacy-title-logo] [--title-logo-scale <f>] [--cel-shade[=lines|bands]] [--bloom[=subtle|dreamy]] [--psx[=steady|geometry|screen]] [--valkyria]\n"
     "                  [--real-clouds] [--god-rays[=sun|storm|light]]\n"
-    "                  [--dreamcast-textures <dir> [--dreamcast-textures-use <originals|full-size>]]\n"
+    "                  [--dreamcast-textures <dir> [--dreamcast-textures-use <originals,full-size,faces,clouds>]\n"
+    "                   [--no-dreamcast-faces] [--no-dreamcast-clouds]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
-    "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n> | --fps-lead <n>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
+    "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n|display> | --fps-lead <n|display>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>] [--cutscene-bars listed|all|none] [--no-letterbox]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
+    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--show-fps]\n"
     "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
@@ -97,7 +101,10 @@ static const char usage[] =
     "details.\n\n"
     "--cigar gives Gilder back the cigar (and its smoke) of his introduction, which the\n"
     "GameCube release cut, and his parrot the one in its beak; it needs no Dreamcast disc.\n"
-    "docs/restorations.md.\n\n"
+    "--dreamcast-fog fogs the scenes Legends left without fog as the Dreamcast does (the\n"
+    "opening's night flight, burning Nasr, Alfonso's escape and others); no Dreamcast disc.\n"
+    "--no-text-fixes leaves the US English text's typo in Gilder's name (\"Giler\") as the\n"
+    "disc has it; the fix is on by default. docs/restorations.md.\n\n"
     "--fast-forward <2|3|4> runs the game that many times as fast while L1 (LB) or Tab is\n"
     "held; --battle-speed <2|3|4> runs battles and ship battles that fast, the right stick's\n"
     "click or the ` key turning it off and on. The music keeps its tempo and pitch and no\n"
@@ -108,6 +115,13 @@ static const char usage[] =
     "--dialogue-log keeps the dialog box's lines: Back (Select, View) on a controller or\n"
     "Backspace on the keyboard opens them over the game, with who said each; Up and Down\n"
     "scroll, L and R turn a page, B closes it. Off by default; docs/dialogue-log.md.\n\n"
+    "--touch-controls <auto|on|off> draws a GameCube pad over the game for a touch screen:\n"
+    "auto (Android's default) shows it when no controller is connected, hides it once a\n"
+    "controller or the keyboard is used and brings it back at a touch; on always shows it,\n"
+    "off (the desktop's default) never does. --touch-size <small|medium|large> and\n"
+    "--touch-opacity <percent> (10 to 100) change how it looks, and --touch-style diamond\n"
+    "puts A, B, X and Y in a diamond (bottom A) in place of the GameCube's arrangement; the\n"
+    "launcher's Arrange the touch controls moves them (touch_layout.txt). docs/controls.md.\n\n"
     "--camera-control lets the right stick's up and down tilt the camera on foot, and the\n"
     "D-pad's up and down zoom it (the D-pad then no longer walks him), from the area's own\n"
     "view; L + R puts both back as it swings the camera behind him. =inverted tilts the\n"
@@ -225,7 +239,21 @@ static const char usage[] =
     "(docs/widescreen.md). --hud-aspect <w:h> (or a number, such as 2.33) stops the HUD and\n"
     "panels at the sides of a centred area of that shape in a wider window (default 21:9,\n"
     "so a 32:9 screen keeps them in its middle 21:9; full: any window's edges; 4:3 keeps\n"
-    "them all centred).\n\n"
+    "them all centred). Some scenes were built only as far as the 4:3 camera saw;\n"
+    "--cutscene-bars listed (the default) shows those shots at 4:3 with black side bars,\n"
+    "all does it for every shot a cutscene's camera takes, none never does.\n"
+    "--no-letterbox hides the black bars some cutscenes draw above and below the picture\n"
+    "(the attract intro's), so it fills the wide window.\n\n"
+    "--texture-filter sharp samples the 3D world's textures nearest (crisp texels), smooth\n"
+    "linearly; --anisotropy <n> forces n-times anisotropic filtering on every texture the\n"
+    "game filters linearly. --msaa 4 smooths edges with four samples a pixel (off while\n"
+    "--cel-shade's ink, --valkyria, --god-rays or --real-clouds is on). --resolution <n>\n"
+    "draws the picture at n times the GameCube's 480 lines and fits it to the window.\n"
+    "--renderer picks aurora's graphics API (d3d12, d3d11, vulkan, opengl, opengles; auto\n"
+    "by default). --vsync waits for the display's refresh, --no-vsync doesn't (on the Mac\n"
+    "presenting waits by default). --show-fps counts the pictures shown each second.\n"
+    "--fps display shows as many pictures as the display refreshes, in whole steps of\n"
+    "about 30 (docs/graphics-options.md).\n\n"
     "--fullscreen starts full screen, borderless at the display's resolution; --windowed\n"
     "starts in a window, on a Steam Deck too. F11 swaps between them during play.\n\n"
     "--lip-sync <dir> moves a speaker's mouth while their line types out in the dialog\n"
@@ -242,7 +270,9 @@ static const char usage[] =
     "big painting drawn small doesn't shimmer; --no-texture-mips leaves them out.\n\n"
     "--dreamcast-textures <dir> draws the Dreamcast's own textures: the originals of the\n"
     "pictures Legends repainted, over any texture pack's, and the ones the GameCube has in a\n"
-    "smaller size, under it. --dreamcast-textures-use originals (or full-size) takes one kind.\n"
+    "smaller size, under it, with the faces and the intro's clouds the GameCube's compression\n"
+    "blurred. --dreamcast-textures-use takes a comma list of the kinds to draw (originals,\n"
+    "full-size, faces, clouds); --no-dreamcast-faces and --no-dreamcast-clouds leave one out.\n"
     "--import-dreamcast-textures <dir> makes that folder from --disc and your own Dreamcast\n"
     "discs, each named by a --dreamcast-disc (.chd or .gdi), then exits (docs/restorations.md).\n\n"
     "--legacy-title-logo shows the original Skies of Arcadia Legends logo on the title\n"
@@ -373,11 +403,16 @@ static int flag(int argc, char *argv[], const char *name) {
  * player's report on an M1 Pro; the development notes). On the Mac presenting waits
  * (Fifo) except under --fast: 30 ticks a second, or --fps's rate when it matches the
  * display, come no faster than it refreshes, so a present waits only for the next refresh. */
-static int vsync_wanted(int fast) {
+static int vsync_wanted(int fast, int asked, int refused) {
+    if (fast) {
+        return 0;
+    }
+    if (asked || refused) {
+        return asked; /* --vsync or --no-vsync (the launcher's V-Sync) */
+    }
 #ifdef __APPLE__
-    return !fast;
+    return 1;
 #else
-    (void)fast;
     return 0;
 #endif
 }
@@ -433,6 +468,17 @@ int main(int argc, char *argv[]) {
         return fail(usage);
     }
     skies_app_identity();
+    /* --renderer, or the launcher's saved one: aurora picks the backend as it opens the window,
+     * before the launcher shows (src/features/graphics/render_options.cpp). */
+    const char *renderer = argument(argc, argv, "--renderer");
+    if (renderer == NULL && launcher) {
+        renderer = skies_launcher_saved_setting("renderer");
+    }
+    int renderer_fell_back = 0;
+    const int backend = skies_renderer_choose(renderer, &renderer_fell_back);
+    if (renderer_fell_back && launcher && argument(argc, argv, "--renderer") == NULL) {
+        skies_launcher_save_setting("renderer", "auto");
+    }
     const AuroraConfig config = {
         .appName = "Skies Eternal",
         .logCallback = &log_callback,
@@ -450,7 +496,8 @@ int main(int argc, char *argv[]) {
         .allowTextureDumps = dump != NULL,
         /* On the Mac presenting waits for the display's refresh, except under --fast,
          * which runs frames as fast as the host can draw them (vsync_wanted). */
-        .vsync = vsync_wanted(fast) != 0,
+        .vsync = vsync_wanted(fast, flag(argc, argv, "--vsync"), flag(argc, argv, "--no-vsync")) != 0,
+        .desiredBackend = (AuroraBackend)backend,
         /* A handheld starts full screen (handheld.c). On Android that hides the status and
          * navigation bars (SDL's immersive mode): a window leaves them showing and is
          * 1920x970 on the Odin 2 (docs/android.md). On a Steam Deck the window is the
@@ -485,8 +532,28 @@ int main(int argc, char *argv[]) {
         skies_restart_configure(argc, argv);
         fast = flag(argc, argv, "--fast");
         widescreen = flag(argc, argv, "--widescreen");
-        if ((vsync_wanted(fast) != 0) != config.vsync) {
-            aurora_enable_vsync(vsync_wanted(fast) != 0); /* a recorded command line with --fast */
+        {
+            const int vsync = vsync_wanted(fast, flag(argc, argv, "--vsync"), flag(argc, argv, "--no-vsync")) != 0;
+            if (vsync != config.vsync) {
+                aurora_enable_vsync(vsync); /* the launcher's V-Sync, or a recorded command line with --fast */
+            }
+        }
+        /* Another renderer chosen in the launcher: the game starts again with it (aurora picks
+         * its backend only as it opens the window). Android can't restart itself, so it takes
+         * effect from the next start, which reads it from the launcher's settings. */
+        {
+            const char *chosen = argument(argc, argv, "--renderer");
+            const char *started = renderer != NULL && !renderer_fell_back ? renderer : "auto";
+            if (strcmp(chosen != NULL ? chosen : "auto", started) != 0) {
+#ifdef __ANDROID__
+                skies_log(SKIES_LOG_INFO, "skies::main", "renderer %s: from the next start",
+                          chosen != NULL ? chosen : "auto");
+#else
+                skies_log(SKIES_LOG_INFO, "skies::main", "renderer %s chosen: restarting with it",
+                          chosen != NULL ? chosen : "auto");
+                skies_restart();
+#endif
+            }
         }
     }
     const char *disc = argument(argc, argv, "--disc");
@@ -650,6 +717,13 @@ int main(int argc, char *argv[]) {
     if (flag(argc, argv, "--cigar")) {
         skies_cigar_enable();
     }
+    if (flag(argc, argv, "--dreamcast-fog")) {
+        skies_dreamcast_fog_enable();
+    }
+    /* The US text's fixes (docs/restorations.md), on by default. */
+    if (flag(argc, argv, "--no-text-fixes")) {
+        skies_text_fixes_disable();
+    }
     /* Fast-forward (src/features/fastforward, docs/fast-forward.md), off by default. */
     if (argument(argc, argv, "--fast-forward") != NULL &&
         !skies_fast_forward_set((unsigned int)strtoul(argument(argc, argv, "--fast-forward"), NULL, 10))) {
@@ -666,6 +740,16 @@ int main(int argc, char *argv[]) {
     /* The dialogue log (src/features/dialogue/dialogue_log.cpp), off by default. */
     if (flag(argc, argv, "--dialogue-log")) {
         skies_dialogue_log_enable();
+    }
+    /* Touch controls (src/features/controls/touch_controls.cpp, docs/controls.md): auto on
+     * Android, off elsewhere. */
+    if ((argument(argc, argv, "--touch-controls") != NULL &&
+         !skies_touch_controls_set(argument(argc, argv, "--touch-controls"))) ||
+        (argument(argc, argv, "--touch-size") != NULL && !skies_touch_size_set(argument(argc, argv, "--touch-size"))) ||
+        (argument(argc, argv, "--touch-opacity") != NULL &&
+         !skies_touch_opacity_set(atoi(argument(argc, argv, "--touch-opacity")))) ||
+        (argument(argc, argv, "--touch-style") != NULL && !skies_touch_style_set(argument(argc, argv, "--touch-style")))) {
+        return fail(usage);
     }
     /* Camera control (src/features/camera/camera_control.c, docs/camera-control.md), off
      * by default so the camera is the console's. */
@@ -812,6 +896,22 @@ int main(int argc, char *argv[]) {
                !skies_bump_map_configure(argument(argc, argv, "--bump-map"))) {
         return fail(usage);
     }
+    /* The renderer's options (src/features/graphics/render_options.cpp, docs/graphics-options.md). */
+    if ((argument(argc, argv, "--texture-filter") != NULL || argument(argc, argv, "--anisotropy") != NULL) &&
+        !skies_texture_filtering_configure(argument(argc, argv, "--texture-filter"),
+                                           argument(argc, argv, "--anisotropy"))) {
+        return fail(usage);
+    }
+    if (argument(argc, argv, "--msaa") != NULL && !skies_msaa_configure(argument(argc, argv, "--msaa"))) {
+        return fail(usage);
+    }
+    if (argument(argc, argv, "--resolution") != NULL &&
+        !skies_resolution_configure(argument(argc, argv, "--resolution"))) {
+        return fail(usage);
+    }
+    if (flag(argc, argv, "--show-fps")) {
+        skies_show_fps_enable();
+    }
     if (argument(argc, argv, "--fps") != NULL && argument(argc, argv, "--fps-lead") != NULL) {
         skies_log(SKIES_LOG_ERROR, "skies::main", "--fps and --fps-lead are two timings of one feature: pick one");
         return fail(usage);
@@ -829,6 +929,13 @@ int main(int argc, char *argv[]) {
         if (argument(argc, argv, "--hud-aspect") != NULL &&
             !skies_widescreen_hud_aspect(argument(argc, argv, "--hud-aspect"))) {
             return fail(usage);
+        }
+        if (argument(argc, argv, "--cutscene-bars") != NULL &&
+            !skies_widescreen_cutscene_bars(argument(argc, argv, "--cutscene-bars"))) {
+            return fail(usage);
+        }
+        if (flag(argc, argv, "--no-letterbox")) {
+            skies_widescreen_hide_letterbox();
         }
     }
     if (flag(argc, argv, "--mute") || background) {
@@ -861,6 +968,7 @@ int main(int argc, char *argv[]) {
         }
     }
     skies_frame_rate_fit_display(); /* now that the window is on a display */
+    skies_render_options_apply();   /* MSAA and the resolution, before the game's first frame */
     if (flag(argc, argv, "--no-texture-mips")) {
         skies_texture_mips_enabled = 0;
     }
@@ -868,11 +976,24 @@ int main(int argc, char *argv[]) {
         aurora_shutdown();
         return fail(usage);
     }
-    if (argument(argc, argv, "--dreamcast-textures") != NULL &&
-        !skies_dreamcast_textures_load(argument(argc, argv, "--dreamcast-textures"),
-                                       argument(argc, argv, "--dreamcast-textures-use"))) {
-        aurora_shutdown();
-        return fail(usage);
+    if (argument(argc, argv, "--dreamcast-textures") != NULL) {
+        /* --dreamcast-textures-use names the folders (all four without it); --no-dreamcast-faces
+         * and --no-dreamcast-clouds take one out, as the launcher's switches do. */
+        const char *use = argument(argc, argv, "--dreamcast-textures-use");
+        char folders[256];
+        snprintf(folders, sizeof(folders), ",%s,", use != NULL ? use : "originals,full-size,faces,clouds");
+        static const char *const dropped[][2] = {{"--no-dreamcast-faces", ",faces,"},
+                                                 {"--no-dreamcast-clouds", ",clouds,"}};
+        for (size_t i = 0; i < sizeof(dropped) / sizeof(dropped[0]); i++) {
+            char *at = strstr(folders, dropped[i][1]);
+            if (flag(argc, argv, dropped[i][0]) && at != NULL) {
+                memmove(at, at + strlen(dropped[i][1]) - 1, strlen(at + strlen(dropped[i][1]) - 1) + 1);
+            }
+        }
+        if (!skies_dreamcast_textures_load(argument(argc, argv, "--dreamcast-textures"), folders)) {
+            aurora_shutdown();
+            return fail(usage);
+        }
     }
     if (background) {
         skies_background_apply();
@@ -930,6 +1051,8 @@ int main(int argc, char *argv[]) {
     skies_voices_open();
     /* The dialogue log's Japanese font, while no frame holds ImGui's font atlas. */
     skies_dialogue_log_prepare();
+    /* The touch controls' letters, likewise. */
+    skies_touch_prepare();
     if (argument(argc, argv, "--check-converters") != NULL) {
         /* Decision 0014's harness: no game, just the converters over the disc. */
         int written = skies_check_converters(argument(argc, argv, "--check-converters"));

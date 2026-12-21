@@ -22,6 +22,7 @@
 #include <aurora/event.h>
 #include <aurora/gfx.h>
 #include <aurora/imgui.h>
+#include <dolphin/pad.h>
 #include <imgui_internal.h>
 
 #include <SDL3/SDL.h>
@@ -642,6 +643,230 @@ public:
     }
   }
 
+  /* The Controls deck (controls.h). A row listens for the next key from the window's events
+   * (key_down) or the next button controller 1 presses (poll); either goes on the row and is
+   * saved at once. Six seconds without one, or a click elsewhere, and it stops listening. */
+  int listen_row = -1;
+  bool listen_button = false;
+  Uint64 listen_since = 0;
+  bool button_released = false; /* the button that chose the row has been let go */
+  bool settling = false;        /* the answer is still held: the launcher's keys wait */
+
+  ControlsView controls() override {
+    ControlsView view;
+    view.layout = skies_controls_layout_in_use();
+    if (const char *name = PADGetName(0)) {
+      view.controller = name;
+    }
+    SDL_Gamepad *pad = nullptr;
+    if (const s32 index = PADGetIndexForPort(0); index >= 0) {
+      pad = PADGetSDLGamepadForIndex((u32)index);
+    }
+    for (int control = 0; control < SKIES_CONTROL_COUNT; ++control) {
+      ControlRow row;
+      row.key = key_name(skies_controls_key(control));
+      row.button_settable = !view.controller.empty() && skies_controls_button_settable(control);
+      row.button = row.button_settable ? button_name(pad, skies_controls_button(control)) : fixed_name(control);
+      view.rows.push_back(row);
+    }
+    view.listening = listen_row;
+    view.listening_button = listen_button;
+    return view;
+  }
+
+  void listen(int row, bool button) override {
+    listen_row = row;
+    listen_button = button;
+    listen_since = SDL_GetTicksNS();
+    button_released = false;
+  }
+
+  void stop_listening() override { listen_row = -1; }
+
+  bool capturing() override { return listen_row >= 0 || settling; }
+
+  void use_layout(int layout) override {
+    skies_controls_use_layout(layout);
+    skies_controls_save();
+  }
+
+  void reset_controller() override {
+    skies_controls_reset_controller();
+    skies_controls_save();
+  }
+
+  /* A key pressed in the window (not a repeat). */
+  void key_down(SDL_Scancode scancode) {
+    if (listen_row < 0 || listen_button) {
+      return;
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "controls: %s on %s", key_name(scancode).c_str(),
+              control_label(listen_row).name);
+    skies_controls_set_key(listen_row, (int)scancode);
+    skies_controls_save();
+    listen_row = -1;
+    settling = true;
+  }
+
+  /* Once a frame: controller 1's next button for a listening row, the time limit, and
+   * whether the answer is let go yet. */
+  void poll() {
+    if (listen_row >= 0 && SDL_GetTicksNS() - listen_since > 6000000000ull) {
+      listen_row = -1;
+    }
+    const s32 held = PADGetNativeButtonPressed(0);
+    if (listen_row >= 0 && listen_button) {
+      if (held < 0) {
+        button_released = true;
+      } else if (button_released) {
+        skies_log(SKIES_LOG_INFO, MODULE, "controls: controller button %d on %s", (int)held,
+                  control_label(listen_row).name);
+        skies_controls_set_button(listen_row, (int)held);
+        skies_controls_save();
+        listen_row = -1;
+        settling = true;
+      }
+    }
+    if (settling) {
+      int count = 0;
+      const bool *keys = SDL_GetKeyboardState(&count);
+      bool any = held >= 0;
+      for (int i = 0; keys != nullptr && i < count && !any; ++i) {
+        any = keys[i];
+      }
+      settling = any;
+    }
+  }
+
+  static std::string key_name(int scancode) {
+    if (scancode < 0) {
+      return "";
+    }
+    switch (scancode) {
+    case SDL_SCANCODE_RETURN:
+      return "Enter";
+    case SDL_SCANCODE_GRAVE:
+      return "`";
+    case SDL_SCANCODE_UP:
+      return "Up arrow";
+    case SDL_SCANCODE_DOWN:
+      return "Down arrow";
+    case SDL_SCANCODE_LEFT:
+      return "Left arrow";
+    case SDL_SCANCODE_RIGHT:
+      return "Right arrow";
+    default:
+      break;
+    }
+    const char *name = SDL_GetScancodeName((SDL_Scancode)scancode);
+    return name != nullptr && name[0] != '\0' ? name : "Key " + std::to_string(scancode);
+  }
+
+  /* A controller button by what is printed on it where SDL knows (A, Cross), else where it is. */
+  static std::string button_name(SDL_Gamepad *pad, int button) {
+    if (button < 0) {
+      return "";
+    }
+    if (pad != nullptr) {
+      switch (SDL_GetGamepadButtonLabel(pad, (SDL_GamepadButton)button)) {
+      case SDL_GAMEPAD_BUTTON_LABEL_A:
+        return "A";
+      case SDL_GAMEPAD_BUTTON_LABEL_B:
+        return "B";
+      case SDL_GAMEPAD_BUTTON_LABEL_X:
+        return "X";
+      case SDL_GAMEPAD_BUTTON_LABEL_Y:
+        return "Y";
+      case SDL_GAMEPAD_BUTTON_LABEL_CROSS:
+        return "Cross";
+      case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE:
+        return "Circle";
+      case SDL_GAMEPAD_BUTTON_LABEL_SQUARE:
+        return "Square";
+      case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE:
+        return "Triangle";
+      default:
+        break;
+      }
+    }
+    /* Start and Back by the names printed on the pad's own type. */
+    const SDL_GamepadType type = pad != nullptr ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN;
+    const bool playstation = type == SDL_GAMEPAD_TYPE_PS3 || type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5;
+    const bool xbox = type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE;
+    const bool nintendo = type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO ||
+                          type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
+    if (button == SDL_GAMEPAD_BUTTON_START && (playstation || xbox || nintendo)) {
+      return type == SDL_GAMEPAD_TYPE_PS3 ? "Start" : playstation ? "Options" : xbox ? "Menu" : "Plus";
+    }
+    if (button == SDL_GAMEPAD_BUTTON_BACK && (playstation || xbox || nintendo)) {
+      return type == SDL_GAMEPAD_TYPE_PS3   ? "Select"
+             : type == SDL_GAMEPAD_TYPE_PS4 ? "Share"
+             : type == SDL_GAMEPAD_TYPE_PS5 ? "Create"
+             : xbox                         ? "View"
+                                            : "Minus";
+    }
+    switch (button) {
+    case SDL_GAMEPAD_BUTTON_SOUTH:
+      return "Bottom face button";
+    case SDL_GAMEPAD_BUTTON_EAST:
+      return "Right face button";
+    case SDL_GAMEPAD_BUTTON_WEST:
+      return "Left face button";
+    case SDL_GAMEPAD_BUTTON_NORTH:
+      return "Top face button";
+    case SDL_GAMEPAD_BUTTON_BACK:
+      return "Back";
+    case SDL_GAMEPAD_BUTTON_GUIDE:
+      return "Home";
+    case SDL_GAMEPAD_BUTTON_START:
+      return "Start";
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+      return "Left stick click";
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+      return "Right stick click";
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+      return "Left shoulder";
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+      return "Right shoulder";
+    case SDL_GAMEPAD_BUTTON_DPAD_UP:
+      return "D-pad up";
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+      return "D-pad down";
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+      return "D-pad left";
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+      return "D-pad right";
+    case SDL_GAMEPAD_BUTTON_MISC1:
+      return playstation ? "Mute" : xbox ? "Share" : nintendo ? "Capture" : "Extra button";
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+      return "Touchpad";
+    default:
+      return "Button " + std::to_string(button);
+    }
+  }
+
+  /* Where a control a controller button can't be put on stays. */
+  static std::string fixed_name(int control) {
+    switch (control) {
+    case SKIES_CONTROL_L:
+      return "Left trigger";
+    case SKIES_CONTROL_R:
+      return "Right trigger";
+    case SKIES_CONTROL_STICK_UP:
+    case SKIES_CONTROL_STICK_DOWN:
+    case SKIES_CONTROL_STICK_LEFT:
+    case SKIES_CONTROL_STICK_RIGHT:
+      return "Left stick";
+    case SKIES_CONTROL_C_UP:
+    case SKIES_CONTROL_C_DOWN:
+    case SKIES_CONTROL_C_LEFT:
+    case SKIES_CONTROL_C_RIGHT:
+      return "Right stick";
+    default:
+      return "";
+    }
+  }
+
   /* Moves the dialogs' answers into the settings, starts an import the player picked discs
    * for, and points a finished one's option at its folder. The imports' folders are in the
    * port's own, under the names an Android player would copy them to (own_folders). */
@@ -837,7 +1062,9 @@ public:
     ImGui::GetIO().ConfigScrollbarScrollByPage = saved_by_page_;
   }
 
-  void feed() {
+  /* `direct`: the first finger is the mouse with its button held, as the touch controls'
+   * editor wants for dragging (no scrolling, no click on lifting). */
+  void feed(bool direct) {
     std::vector<SDL_TouchFingerEvent> events;
     {
       std::lock_guard<std::mutex> guard(lock_);
@@ -846,6 +1073,25 @@ public:
     ImGuiIO &io = ImGui::GetIO();
     for (const SDL_TouchFingerEvent &event : events) {
       const ImVec2 at(event.x * io.DisplaySize.x, event.y * io.DisplaySize.y);
+      if (direct) {
+        if (event.type == SDL_EVENT_FINGER_DOWN && !active_) {
+          active_ = true;
+          finger_ = event.fingerID;
+          mode_ = Mode::Bar; /* lifted as a held button, below and in non-direct frames */
+          glide_ = 0.0f;
+          point(io, at);
+          io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+          io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        } else if (active_ && event.fingerID == finger_ && event.type != SDL_EVENT_FINGER_DOWN) {
+          point(io, at);
+          if (event.type != SDL_EVENT_FINGER_MOTION) {
+            io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            active_ = false;
+          }
+        }
+        continue;
+      }
       if (event.type == SDL_EVENT_FINGER_DOWN) {
         if (active_) {
           continue; /* a second finger: only the first one points */
@@ -1085,6 +1331,25 @@ bool select_held() {
  * with --disc), and the overlay keeps ImGui's default font. */
 ImFont *skies_launcher_overlay_font(bool heading) { return heading ? g_fonts.heading : g_fonts.body; }
 
+/* One saved setting, for main before aurora starts (the renderer: launcher_model.h's
+ * saved_setting). The text lives until the next call. */
+extern "C" const char *skies_launcher_saved_setting(const char *id) {
+  static std::string value;
+  value = saved_setting(pref_folder(), id);
+  return value.c_str();
+}
+
+/* Changes one saved setting (the renderer, back to Automatic after a start that failed). */
+extern "C" void skies_launcher_save_setting(const char *id, const char *value) {
+  const std::string path = pref_folder() + "launcher.ini";
+  Settings settings;
+  settings.load(path);
+  settings.set(id, value);
+  if (!settings.save(path)) {
+    skies_log(SKIES_LOG_WARNING, MODULE, "could not save %s", path.c_str());
+  }
+}
+
 extern "C" int skies_launcher_wanted(int argc, char *argv[]) {
   bool disc = false;
   for (int i = 1; i < argc; ++i) {
@@ -1225,6 +1490,7 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   }
 
   state.scripts_folder = scripts_folder_for(state, pref);
+  state.touch_layout_path = pref + "touch_layout.txt"; /* the game's touch controls read it (touch_controls.cpp) */
   if (state.scripts_folder == pref + "scripts") { /* the port's own folder, as the game's */
     skies_bundled_mods_install(state.scripts_folder.c_str());
   }
@@ -1262,21 +1528,37 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     const Uint64 start = SDL_GetTicksNS();
     Uint64 last = start;
+    int frames_shown = 0;
     std::string shown_folder = state.scripts_folder;
     TouchFeed touch;
     touch.start();
+    /* The Controls deck reads and sets controller 1's keys (controls.h): the same keys the
+     * game gets, so they are aurora's, loaded by PADInit (which the game's own call then
+     * finds done). */
+    PADInit();
+    skies_controls_apply_default();
     while (state.result == Result::Stay) {
       const AuroraEvent *event = aurora_update();
       for (; event != nullptr && event->type != AURORA_NONE; ++event) {
         if (event->type == AURORA_EXIT) {
           state.result = Result::Quit;
+        } else if (event->type == AURORA_SDL_EVENT && event->sdl.type == SDL_EVENT_KEY_DOWN && !event->sdl.key.repeat) {
+          host.key_down(event->sdl.key.scancode);
         }
+      }
+      host.poll();
+      /* While a row listens, and until its answer is let go, the keys and the controller
+       * don't move round the launcher (an Enter given to a row would press it again). */
+      if (host.capturing()) {
+        io.ConfigFlags &= ~(ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad);
+      } else {
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
       }
       if (state.result != Result::Stay) {
         break;
       }
       host.take_picks(state.settings);
-      touch.feed();
+      touch.feed(state.touch_editing);
       std::string folder = scripts_folder_for(state, pref);
       if (folder != shown_folder) {
         state.scripts_folder = shown_folder = folder;
@@ -1293,6 +1575,9 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
       state.time = (double)(SDL_GetTicksNS() - start) / 1e9;
       draw(state, host, g_fonts);
       aurora_end_frame();
+      if (++frames_shown == 30) {
+        skies_renderer_started(); /* the chosen renderer shows frames (render_options.cpp) */
+      }
       /* No vsync here (the game paces itself), so hold the launcher to about 60 frames. */
       const Uint64 now = SDL_GetTicksNS();
       const Uint64 frame = 16666666ull;

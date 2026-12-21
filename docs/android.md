@@ -159,6 +159,11 @@ The built-in controls are an Xbox-style pad to SDL, mapped as on the desktop: A,
 Y by position (the bottom face button is the GameCube's A), the analog triggers are L
 and R, R1 is Z, Start is Start. Save anywhere is L+R+Z.
 
+A phone or a tablet with no controller plays with the touch controls, a GameCube pad drawn over
+the game ([controls.md](controls.md#touch-controls)). They show when the game starts with no
+controller connected, hide as soon as a controller or keyboard is used (so the handhelds' own
+controls put them away at the first press) and come back at a touch.
+
 ## The launcher on a handheld
 
 The launcher is laid out for a 1280x720 window. On a screen whose system asks for bigger

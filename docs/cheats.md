@@ -86,9 +86,62 @@ of view (`--field-of-view`, docs/camera-control.md), which Left and Right step b
 plays they do nothing, since an unattended replay would hold in photo mode with nobody to
 close it. Nothing in the menu read Y before, so a session recorded earlier replays the same.
 
+The Tools page's last two lines, Items and gold and Party, open the pages below ("Items and
+party"); B or Y goes back to the Tools page from them. They come after the page's old three
+lines, so a session recorded earlier replays the same unless it pressed Up on the first line,
+which wrapped round to the field of view and now lands on Party.
+
 The menu reads controller 1 after `--replay-pad`, so a recording replays its menu use.
 A replay must start the menu the same way: `play.sh` writes the session's flags to
 `argsN.txt` beside `padN.txt`, to pass with the replay.
+
+## Items and party
+
+Players asked for a cheats menu that gives items and edits the inventory and the party
+(Endymion relayed it, 2026-12-18). The Tools page opens two pages for it
+(`src/features/cheats/cheat_editor.cpp`, with the game-side changes in `game_edit.c`). The
+first time either opens in a run, it shows a warning instead: the game was never made to
+have these changed under it, so a key item or party member the story doesn't expect can
+stop a scene or lock the player out of the rest of the game, and a save made afterwards
+keeps the damage. A goes on to the page, B back.
+
+**Items and gold.** Four lines: the kind (weapons, armor, accessories, items, key items,
+ship cannons, ship accessories, ship items), the item (every record of the kind with a
+name, in id order, skipping the records `config/game_tables.json` finds unused), how many
+the party holds, and the gold. Left and Right change a line, repeating while held. A on the
+item gives one more, A on Held fills it to 99, and A on Gold adds 10,000 (Left and Right
+step it by 1,000, up to the game's 99,999,999). Counts go through the shop's own
+`inventory_add_count` and `inventory_remove_count`: a new item takes the first free cell of
+its kind's list (the page says so when the list is full), a count stops at 99, and a cell is
+freed at 0. A count is never taken below what is in use, the weapon, armor or accessory a
+party member wears (the inventory counts those, `inventory_spare_count`) or a cannon or
+accessory fitted to the ship (`game_progress` +0x1580 and +0x158A), so nobody is left
+wearing something the party doesn't own.
+
+**Party.** The six characters, each with their level and whether they are in the party, and
+a line that heals the party. A puts a character in or takes them out through
+`party_member_join` and `party_member_leave`, the script commands the story uses: joining
+sets the character's "in the party" and "has been in the party" flags (0x408 and 0x402 +
+member), adds what they wear to the inventory, sorts and recounts the party, and a first join
+gives the character their starting level and equipment; leaving keeps their weapon with them
+and leaves their armor and accessory to the others. `party_member_join` sets its flags even
+when the party's four places are full, so the page never asks it to then, and it never takes
+out the last member. Right gives a character the experience their next level needs
+(`party_member_set_experience` with the threshold from the growth tables), which rolls the
+new stats, HP and MP as a battle's level-up does, drawing from the game's random numbers as
+that does. Heal sets each member's HP and MP to their maximum, as an inn does.
+
+A change is queued when it is pressed and made at the VI frame boundary, between two of the
+game's frames, and only on the field or the world map with nothing else holding the values:
+not in a battle (main mode 7, which copies the party into its own records), a ship battle
+(route 500 and up), the game's menu (`field_menu_open`) or a shop (`shop_screen_task`). The
+page shows what is in the way and changes nothing until it is gone. Each change is logged
+(`skies::menu`), and the pages read controller 1 as the rest of the menu does, so a recorded
+session replays them.
+
+Names are the game's own, in the chosen language, converted to UTF-8 as the dialogue log
+converts them; Japanese names need the log's font (`--dialogue-log`), without which they
+show as boxes.
 
 ## Rates
 

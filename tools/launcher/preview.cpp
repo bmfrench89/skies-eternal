@@ -4,9 +4,10 @@
  * fills its triangles. tools/launcher/preview.py builds and runs this; see docs/launcher.md.
  *
  *     preview <out.rgba> <width> <height> <scale> <assets> <logo.rgba> <logo w> <logo h>
- *             [--deck N] [--time T] [--settings FILE] [--base "ARGS"] [--hover X,Y] [--mods a,b,_c] [--ui S]
+ *             [--deck N] [--time T] [--settings FILE] [--base "ARGS"] [--hover X,Y [--wheel N]] [--mods a,b,_c] [--ui S]
  *             [--import STATE] [--texture-import STATE] [--version V] [--whats-new FILE]
- *             [--handheld 0|1] [--android 0|1]
+ *             [--handheld 0|1] [--android 0|1] [--controls pad|none|listen|own]
+ *             [--touch-edit gamecube|diamond] [--touch-select N]
  *
  * --import shows the Dreamcast music import as it stands: none (no discs found), found,
  * DONE/TOTAL (running), done, failed, or missing (no importer); --texture-import the
@@ -177,6 +178,37 @@ public:
   }
   void start_import(skies::launcher::Import, bool) override {}
   void cancel_import(skies::launcher::Import) override {}
+  /* --controls: the Controls deck with Dolphin's keys and an Xbox controller (pad), with no
+   * controller (none), with the B row listening for a key (listen), or with keys of the
+   * player's own (own). */
+  skies::launcher::ControlsView controls() override {
+    static const char *const dolphin[] = {"X", "Z", "C", "S", "D", "Enter", "Q", "W", "Up arrow", "Down arrow",
+                                          "Left arrow", "Right arrow", "T", "G", "F", "H", "I", "K", "J", "L"};
+    static const char *const xbox[] = {"A", "B", "X", "Y", "Right shoulder", "Start", "Left trigger", "Right trigger",
+                                       "Left stick", "Left stick", "Left stick", "Left stick", "D-pad up",
+                                       "D-pad down", "D-pad left", "D-pad right", "Right stick", "Right stick",
+                                       "Right stick", "Right stick"};
+    skies::launcher::ControlsView view;
+    view.layout = controls_state == "own" ? -1 : SKIES_LAYOUT_DOLPHIN;
+    view.controller = controls_state == "none" ? "" : "Xbox Series X Controller";
+    for (int control = 0; control < SKIES_CONTROL_COUNT; ++control) {
+      skies::launcher::ControlRow row;
+      row.key = dolphin[control];
+      if (controls_state == "own" && control == SKIES_CONTROL_A) {
+        row.key = "Space";
+      }
+      const bool takes_button =
+          control < SKIES_CONTROL_L || (control >= SKIES_CONTROL_DPAD_UP && control <= SKIES_CONTROL_DPAD_RIGHT);
+      row.button_settable = takes_button && !view.controller.empty();
+      row.button = takes_button && view.controller.empty() ? "" : xbox[control];
+      view.rows.push_back(row);
+    }
+    if (controls_state == "listen") {
+      view.listening = SKIES_CONTROL_B;
+    }
+    return view;
+  }
+  std::string controls_state = "pad";
   unsigned queued = 0;
   bool old_import = false; /* --old-import 1: the soundtrack's folder is from before 1.4.2 */
   skies::launcher::DiscImport music, textures;
@@ -237,6 +269,7 @@ int main(int argc, char **argv) {
   PreviewHost host;
   double time = 4.0;
   float hover_x = -1, hover_y = -1;
+  float wheel = 0.0f; /* --wheel N: the mouse wheel turned N notches down over the hover point */
   for (int i = 9; i + 1 < argc; i += 2) {
     std::string flag = argv[i], value = argv[i + 1];
     if (flag == "--deck") {
@@ -253,6 +286,8 @@ int main(int argc, char **argv) {
       }
     } else if (flag == "--hover") {
       std::sscanf(value.c_str(), "%f,%f", &hover_x, &hover_y);
+    } else if (flag == "--wheel") {
+      wheel = (float)std::atof(value.c_str());
     } else if (flag == "--mods") {
       std::istringstream names(value);
       std::string name;
@@ -277,6 +312,17 @@ int main(int argc, char **argv) {
         host.textures.message = "The Dreamcast's textures are aboard: 30 originals and 3998 in full size, from your "
                                 "discs.";
       }
+    } else if (flag == "--controls") {
+      host.controls_state = value;
+    } else if (flag == "--touch-edit") {
+      /* Arrange the touch controls, open on the style's own layout. */
+      skies::touch::Style style = skies::touch::kGameCube;
+      skies::touch::parse_style(value.c_str(), &style);
+      state.settings.set("touch_style", value);
+      state.touch_layout = skies::touch::defaults(style);
+      state.touch_editing = true;
+    } else if (flag == "--touch-select") {
+      state.touch_editor.selected = std::atoi(value.c_str());
     } else if (flag == "--version") {
       state.version = value;
     } else if (flag == "--whats-new") {
@@ -318,6 +364,9 @@ int main(int argc, char **argv) {
     state.time = time - (settle - frame) / 60.0;
     if (hover_x >= 0) {
       io.AddMousePosEvent(hover_x, hover_y);
+      if (wheel != 0.0f && frame >= 2 && frame < 12) {
+        io.AddMouseWheelEvent(0.0f, -wheel / 10.0f); /* spread over ten frames */
+      }
     }
     ImGui::NewFrame();
     skies::launcher::draw(state, host, fonts);

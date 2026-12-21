@@ -47,7 +47,7 @@ either can install, update and start the port for you.
 | macOS (Apple silicon, macOS 13+) | Played start to finish | The app is not notarized: the first time, macOS stops it. On macOS 15 and later, allow it under System Settings > Privacy & Security > Open Anyway; on 13 and 14, Control-click it and choose Open. The download's `README.txt` walks through it. |
 | Steam Deck and Linux | Built and packaged | Add it to Steam as a non-Steam game. The download's `README.txt` walks through it. |
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
-| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Ships a starter shader cache, which the launcher prepares in about a minute the first time, so scenes draw on time from the first run. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
+| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. Ships a starter shader cache, which the launcher prepares in about a minute the first time, so scenes draw on time from the first run. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
 | Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
 
 The first time, a launcher opens. Point it at your disc and font, choose your options and
@@ -57,11 +57,19 @@ press **Set Sail!**. It remembers everything for next time.
 
 ### Playing
 
-- **A launcher** with seven plain sections: Disc & Setup, Graphics, Gameplay, Sound,
-  Prototypes, Mods and What's new, which lists each version's changes.
-- **Controllers** through SDL, mapped as a GameCube pad by position. Without one, the
-  keyboard follows Dolphin's default layout (arrows move; X, Z, C and S are A, B, X and Y;
-  D is Z; Q and W are L and R; Return is Start).
+- **A launcher** with eight plain sections: Disc & Setup, Graphics, Gameplay, Sound,
+  Prototypes, Mods, Controls and What's new, which lists each version's changes.
+- **Controllers** through SDL, mapped as a GameCube pad by position, and the **keyboard**,
+  which starts on Dolphin's default layout (arrows move; X, Z, C and S are A, B, X and Y;
+  D is Z; Q and W are L and R; Return is Start). The launcher's Controls section changes any
+  key or controller button, or switches the keyboard to a WASD layout in one click.
+- **Touch controls on Android:** a GameCube pad on the screen when no controller is
+  connected, with a C-stick for the camera, a diamond layout for the face buttons if you
+  prefer, and an editor to move, resize or hide every control.
+- **Display options:** resolution from 1x to 4x the GameCube's, anisotropic and texture
+  filtering, 4x anti-aliasing, V-Sync, an FPS counter and, on Windows, Linux and Android, a
+  choice of graphics API. A 4:3 game keeps its shape in a wide window, with black bars at
+  the sides.
 - **Saves** are memory card files in Dolphin's own format, so they copy either way.
 
 ### Looks (experimental)
@@ -72,7 +80,8 @@ itself got, and they get more with each release. All are off by default.
 
 - **Widescreen:** the 3D scene shows more at the sides, the battle and world map HUD moves
   to the screen edges, and menus keep their 4:3 shape in the middle. Any shape wider than
-  4:3 works, 21:9 included.
+  4:3 works, 21:9 included. Cutscene shots whose sets stop at the 4:3 edges play at 4:3,
+  and the intro's letterbox can be hidden.
 - **Bloom** (Subtle, Glowing, Dreamy): a glow around Moon Stones, spells, lamps and fire.
   Menus and text never glow.
 - **Cel shading** (Storybook, Ink only, Bands only): ink outlines and light in flat bands.
@@ -89,8 +98,11 @@ itself got, and they get more with each release. All are off by default.
 
 - **The Dreamcast's textures**, read from your own Dreamcast discs: the pictures the
   GameCube version painted over (Vigoro's shirt, Belleza's dancer's costume, the drinks
-  and the faces of those who had a few), and nearly 4,000 textures it shrank, most of them
-  battle effects, at their full size.
+  and the faces of those who had a few), nearly 4,000 textures it shrank, most of them
+  battle effects, at their full size, the faces it compressed into blocky lashes and grey
+  eyes, and the opening's soft clouds.
+- **The Dreamcast's fog** in the opening's night flight and the other scenes where Legends
+  turned it off, from your GameCube disc alone.
 - **Gilder's cigar:** the GameCube version cut his cigar, its smoke and the parrot's, but
   left them on the disc. One switch puts them back, with no Dreamcast disc needed.
 - **The Dreamcast soundtrack** (see Sound).
@@ -108,6 +120,8 @@ itself got, and they get more with each release. All are off by default.
 - **Battle options:** start with random battles off and toggle them in game (L + R +
   Start), have them find you less or more often, hold B to keep them away, make battles
   easier, or change the experience, magic experience and gold they give.
+- **A cheats menu** (L + R + Start) for all of that mid-game, and to give items and gold,
+  set what you hold, and change, level up and heal the party, behind a warning.
 - **Fast-forward** while L1 (LB) or Tab is held, and **battle speed** up to 4x, with the
   music at its own tempo.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
@@ -118,6 +132,8 @@ itself got, and they get more with each release. All are off by default.
   takes a screenshot any time.
 - **Field of view** up to 130%, or from 70% to 150% mid-game in the cheats menu's Tools page.
 - **Feed several Moonfish at once** at Doc's.
+- **Text fixes:** Gilder's name, misspelled "Giler" on one line of the US disc, is spelled
+  right. Turn it off to keep the disc's text.
 
 ### Languages
 
@@ -162,7 +178,7 @@ releases.
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |
 | Sun shafts | A low sun behind the clouds, its light falling through the gaps in shafts. Sunlit or stormy. | Where the sky shows. Not yet tied to day and night's clock. |
-| Smooth motion (60, 90, 120, 144) | Each game tick is drawn again in between with the camera and models moved part of the way. | Smoother, not faster: the game still reads controls 30 times a second. Fire and similar flipbook effects still change at 30. On Android, a device that can't keep up steps down to a rate it can hold. |
+| Smooth motion (60, 90, 120, 144, or the display's rate) | Each game tick is drawn again in between with the camera and models moved part of the way. | Smoother, not faster: the game still reads controls 30 times a second. Fire and similar flipbook effects still change at 30. On Android, a device that can't keep up steps down to a rate it can hold. |
 | Run ahead of the tick | Smooth motion ahead of the tick instead of behind it: measured input to screen goes from 34.6 ms to 12.4 ms. | Something that stops or turns sharply overshoots for one tick. |
 | Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where smooth motion needs it. Texture detail can differ by a shade along a few edges. |
 | Second screen | On a dual-screen handheld (the AYN Thor), the bottom screen shows the place, gold, the party's HP and MP, and in battle Spirit, each enemy's HP and its element weaknesses, with touch buttons for fast-forward, save anywhere and random battles. | Android only, on by default; it does nothing without a second display. See [docs/companion.md](docs/companion.md). |

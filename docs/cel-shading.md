@@ -146,6 +146,12 @@ lit draws only; the Ninja presets enable a single light (game/lighting.md).
 
 ## Status
 
+The ink reads aurora's normal buffer, which is single-sampled, so it can't be used with
+`--msaa` (the launcher greys Storybook and Ink only while MSAA is on, and the game leaves
+MSAA off when both are given; Bands only works with it). [graphics-options.md](graphics-options.md)
+has why.
+
+
 Prototype. Built and run on the Mac (2026-10-22): no Dawn or WGSL validation errors.
 Checked in the field (Lower City Inn, the Ixa'taka village with a conversation and a
 shop menu), in the opening's first battle and on the world map, four ways (off, lines,

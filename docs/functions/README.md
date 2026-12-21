@@ -2384,6 +2384,8 @@ lessons learned, the development notes and
 | `show_due_lead_picture` | System | --fps-lead: show the picture now due, carried ahead by its slot or by time | [src/host/vi.c](../../src/host/vi.c) |
 | `skies_frame_rate_slots` | System | --fps: whether in-between pictures are blended by the display slot they fill | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_frame_rate_picture_slot` | System | --fps: mark a tick whose in-between pictures missed their refresh, for the governor | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
+| `set_display_count` | System | --fps display: the pictures a tick for a refresh rate, whole steps of 29.97 from 2 to 16 | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
+| `skies_frame_rate_fit_display` | System | --fps: fit the pictures a tick to the display's refresh (match it with --fps display) | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_audio_dump_tick` | Audio | --dump-audio: each tick's sample in the dump, in <file>.ticks.txt, to put captured pictures on its timeline | [src/host/audio_output.c](../../src/host/audio_output.c) |
 | `wait_busy` | System | --fast: what a poll of a busy disc read costs; with --retail-disc-polls only a spin moves the clock | [src/sdk/dvd.c](../../src/sdk/dvd.c) |
 | `fn_8024DA00` | Graphics | GXSetArray | [src/sdk/gx_objects.c](../../src/sdk/gx_objects.c) |
@@ -2547,6 +2549,11 @@ lessons learned, the development notes and
 | `widen_art` | Widescreen (port) | draw a 2D quad of wide art or a picture as itself plus a growing quad at each side | [src/sdk/gx_draw.c](../../src/sdk/gx_draw.c) |
 | `skies_widescreen_art` | Widescreen (port) | remap a full-screen picture's u onto the pack's wide image, once that image is loaded | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
 | `skies_widescreen_art_scan` | Widescreen (port) | find the pack's wide art by its images' sizes, and start loading each | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
+| `skies_widescreen_letterbox_bar` | Widescreen (port) | --no-letterbox: whether a full-screen quad is one of a cutscene's black letterbox bars, which then isn't drawn | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
+| `skies_texture_filtering_configure` | Graphics options (port) | --texture-filter, --anisotropy: hand the 3D world's sampler choice to aurora | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
+| `skies_render_options_apply` | Graphics options (port) | apply --msaa (unless an effect needs the normal buffer) and --resolution once the window is open | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
+| `skies_renderer_choose` | Graphics options (port) | --renderer: aurora's backend for a name, falling back to Automatic after a start that never showed a frame | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
+| `skies_fps_counter_draw` | Graphics options (port) | --show-fps: the pictures-a-second counter in the top-left corner | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
 | `skies_texture_replacement_loaded` | Texture packs (port) | whether a texture's replacement image is loaded, so a bind now draws it | [src/features/graphics/texture_pack.cpp](../../src/features/graphics/texture_pack.cpp) |
 | `skies_texture_pack_prefetch` | Texture packs (port) | start loading a pack image before the game first binds its texture | [src/features/graphics/texture_pack.cpp](../../src/features/graphics/texture_pack.cpp) |
 | `skies_trace_2d_stretched_open` | Debug (port) | --trace-2d-stretched: the 2D caller table for the textured primitives the widescreen stretch widens | [src/devtools/trace_callers.c](../../src/devtools/trace_callers.c) |

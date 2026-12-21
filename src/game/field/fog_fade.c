@@ -171,6 +171,9 @@ extern void debug_print_compiled_out(const char *format, ...);
 extern void fn_802517A8(s32 mode, f32 a, f32 b, f32 c, f32 d, GXColor color);
 extern s32 game_rand(void);
 extern void render_forget_loaded_state(void);
+/* Port: --dreamcast-fog (src/features/restorations/dreamcast_fog.c). */
+extern int skies_dreamcast_fog_ramp(float start, float end, float height, float width, float near_z, float far_z,
+                                    float *fog_start, float *fog_end);
 
 void fog_turn_off(void);
 void fog_set_linear(u32 packed_color, f32 scale);
@@ -323,11 +326,25 @@ static inline double fn_800D2140_sqrt(double value)
  *
  * Game: from the previous layer record (fade_layer_current): with a range, fog type 4 on ordinary stages
  *   and type 5 on the open sky maps, in the layer's colour; without one, fog off. Then forgets
- *   the loaded render state.
+ *   the loaded render state. The layer's start and end are the fog's amount at its height
+ *   and width planes (script_cmd_fade_mode_on): a range is an end above the start, a fog
+ *   that thickens with depth. The Dreamcast also draws one that thins (its fog table,
+ *   US 1ST_READ.BIN 0x8C0CC634) and one of the same amount at every depth, which this turns
+ *   off: the opening's night flight over the clouds asks for 1 at the camera and 0 at 2000
+ *   (me201a, the same on both discs), burning Nasr 0.8 everywhere (me013f).
  * In: none.
  * Out: none.
  * Side effects: sets the fog (fn_802517A8).
- * Confirmed: read from the code and the decompiled source; not traced in a run
+ * Confirmed: the layer's values traced in a run of the opening (tools/routes/opening-antonio.txt:
+ *   start 0.2 end 0.5 from frame 4177, start 1 end 0 from 4511, so fog off; 2026-12-20) and
+ *   of eleven other scenes (docs/restorations.md, 2026-12-20); the rest read from the code and
+ *   the decompiled source.
+ *
+ * Port: with --dreamcast-fog, a layer without a range that the Dreamcast fogs is drawn as it
+ * fogs it, with a linear fog from its planes, wherever that line matches the Dreamcast's
+ * within a hundredth (skies_dreamcast_fog_ramp): the opening's night flight, and scenes held
+ * at one amount such as burning Nasr (me013f) and Alfonso's escape (me101c). Off by default,
+ * as Legends does (docs/restorations.md).
  */
 void fade_layer_apply_fog(void)
 {
@@ -383,6 +400,9 @@ void fade_layer_apply_fog(void)
             first = -(steps * start + height);
             fn_802517A8(5, first, steps * end + first, -fog_near, -fog_far, color);
         }
+    } else if (skies_dreamcast_fog_ramp(start, end, fade_layer_current.height, fade_layer_current.width, -fog_near,
+                                        -fog_far, &first, &steps)) {
+        fn_802517A8(2 /* GX_FOG_PERSP_LIN */, first, steps, -fog_near, -fog_far, color);
     } else {
         fn_802517A8(0, 0.0f, 0.0f, 0.0f, 0.0f, color);
     }

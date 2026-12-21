@@ -17,6 +17,7 @@
 
 #include <xxhash.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -24,6 +25,7 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 extern "C" {
 #include "platform.h"
@@ -31,7 +33,7 @@ extern "C" {
 
 namespace {
 
-aurora::texture::ReplacementGroup s_pack, s_originals, s_full_size;
+aurora::texture::ReplacementGroup s_pack, s_originals, s_full_size, s_faces, s_clouds;
 
 /* The pack's images (PNG or DDS) by stem, and their sizes once read (0 x 0: not read yet). */
 struct Image {
@@ -122,10 +124,12 @@ extern "C" int skies_texture_pack_load(const char* dir) {
 /*
  * skies_dreamcast_textures_load (port; --dreamcast-textures, main.c).
  * In: dir: the folder the import made (src/features/restorations/dreamcast_textures.h);
- *   use: NULL for both its folders, "originals" or "full-size" for one.
- * Out: 1, or 0 when dir has neither folder or `use` names neither.
+ *   use: the folders to load, a comma list of originals, full-size, faces and clouds, or
+ *   NULL for all four.
+ * Out: 1, or 0 when `use` names something else, or dir has none of the folders it names.
+ *   A folder an older import didn't make is passed over (logged).
  * Side effects: registers the folders' images with aurora, the originals above a texture
- *   pack's and the full-size ones below, whichever loads first.
+ *   pack's and the others below, whichever loads first.
  */
 extern "C" int skies_dreamcast_textures_load(const char* dir, const char* use) {
   const std::filesystem::path root{dir};
@@ -133,31 +137,59 @@ extern "C" int skies_dreamcast_textures_load(const char* dir, const char* use) {
     const char* name;
     aurora::texture::ReplacementGroup* group;
     int priority;
-  } folders[] = {{"originals", &s_originals, 1}, {"full-size", &s_full_size, -1}};
-  bool known = use == nullptr;
+  } folders[] = {{"originals", &s_originals, 1},
+                 {"full-size", &s_full_size, -1},
+                 {"faces", &s_faces, -1},
+                 {"clouds", &s_clouds, -1}};
+  std::vector<std::string> wanted;
+  for (const auto& folder : folders) {
+    wanted.emplace_back(folder.name);
+  }
+  if (use != nullptr) {
+    wanted.clear();
+    std::string_view rest{use};
+    while (!rest.empty()) {
+      const size_t comma = rest.find(',');
+      const std::string_view name = rest.substr(0, comma);
+      rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+      if (name.empty()) {
+        continue;
+      }
+      bool known = false;
+      for (const auto& folder : folders) {
+        known = known || name == folder.name;
+      }
+      if (!known) {
+        skies_log(SKIES_LOG_ERROR, "skies::textures",
+                  "--dreamcast-textures-use takes originals, full-size, faces and clouds, not \"%.*s\"",
+                  (int)name.size(), name.data());
+        return 0;
+      }
+      wanted.emplace_back(name);
+    }
+  }
   int loaded = 0;
   aurora::texture::set_generate_replacement_mipmaps(skies_texture_mips_enabled != 0);
   for (const auto& folder : folders) {
     std::error_code ec;
-    if (use != nullptr && std::string_view{use} != folder.name) {
+    if (std::find(wanted.begin(), wanted.end(), folder.name) == wanted.end()) {
       continue;
     }
-    known = true;
     if (std::filesystem::is_directory(root / folder.name, ec)) {
       *folder.group = aurora::texture::load_replacement_directory(root / folder.name, {.priority = folder.priority});
       skies_log(SKIES_LOG_INFO, "skies::textures", "the Dreamcast's %s textures: %zu", folder.name,
                 folder.group->registrations.size());
       loaded++;
+    } else {
+      skies_log(SKIES_LOG_INFO, "skies::textures", "the Dreamcast's %s textures: none (import them again for them)",
+                folder.name);
     }
   }
-  if (!known) {
-    skies_log(SKIES_LOG_ERROR, "skies::textures", "--dreamcast-textures-use takes originals or full-size, not \"%s\"",
-              use);
-  } else if (loaded == 0) {
+  if (loaded == 0 && !wanted.empty()) {
     skies_log(SKIES_LOG_ERROR, "skies::textures",
               "--dreamcast-textures: \"%s\" is not a folder --import-dreamcast-textures made", dir);
   }
-  return loaded != 0;
+  return loaded != 0 || wanted.empty();
 }
 
 /*

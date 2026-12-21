@@ -2,12 +2,17 @@
  * The Dreamcast's textures, from the player's own discs (docs/restorations.md).
  *
  * Legends changed some of the Dreamcast game's pictures and shrank others. The import makes
- * a texture pack (docs/texture-packs.md) that puts them back, in two folders:
+ * a texture pack (docs/texture-packs.md) that puts them back, in four folders:
  *
  *   originals/  the pictures Legends repainted to take out drink, tobacco and bare skin,
  *               by name (dreamcast_textures.cpp's list)
  *   full-size/  every picture the Dreamcast has in a larger size, most of them the battle
  *               effects'
+ *   faces/      the 64x64 faces and their expressions that kept their size, which the
+ *               GameCube's block compression (CMPR) smudged round the eyes
+ *   clouds/     the opening's clouds and sky, whose GameCube palettes have half the
+ *               Dreamcast's steps of transparency, so they look blotchy (by name, the
+ *               clouds[] list)
  *
  * A pack names a texture by the hash of the GameCube's data, so the import reads both games'
  * discs: the names and hashes from the GameCube's, the pictures from the Dreamcast's. It
@@ -25,7 +30,7 @@ namespace skies::restorations {
 struct TextureImport {
   std::string gamecube;               /* the GameCube disc image: a path or an address SDL opens */
   std::vector<std::string> dreamcast; /* the Dreamcast disc images (.chd, .gdi) */
-  std::string folder;                 /* where originals/ and full-size/ go; made if missing */
+  std::string folder;                 /* where the four folders go; made if missing */
   /* Runs dcaudio with these arguments, handing each line it prints to `line`, and returns
    * its exit status, or -1 with the reason. */
   std::function<int(const std::vector<std::string> &args, const std::function<void(const std::string &)> &line,
@@ -39,6 +44,8 @@ struct TextureImport {
 struct TextureImportResult {
   int originals = 0; /* files written to each folder */
   int full_size = 0;
+  int faces = 0;
+  int clouds = 0;
   std::string error; /* why it failed, or empty */
 };
 

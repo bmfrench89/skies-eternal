@@ -2328,6 +2328,8 @@ extern const char lbl_802B10FC[];
 extern f32 camera_view[3];
 extern s32 party_route[];
 extern s32 object_draw_cull_off;
+/* --no-letterbox (src/features/graphics/widescreen.c): a cutscene's letterbox bar, left out. */
+extern int skies_widescreen_letterbox_bar(const f32 *x, const f32 *y, const u8 *rgb, int stride, int textured);
 
 extern double __fabs(double value);
 extern void *route_chain_list_word(TrailParticleChildTaskObject *object, s32 index);
@@ -5240,7 +5242,12 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             depth = -2.0f;
         }
         triangle = CONFIG_800A9D24(owner)->uv_mode_2c == 1;
-        if ((owner->relation_1d8 ? RELATION(owner)->mode_1a0 : 1) == 0) {
+        /* Port: under --widescreen --no-letterbox, a cutscene's black bar over the top or
+         * bottom of the screen is not drawn (skies_widescreen_letterbox_bar); its script
+         * still runs. Not the console's: a port option, off by default. */
+        if ((owner->relation_1d8 ? RELATION(owner)->mode_1a0 : 1) == 0 &&
+            !skies_widescreen_letterbox_bar(&data->vertices[0].s, &data->vertices[0].t, &data->vertices[0].color[0],
+                                            (int)sizeof(data->vertices[0]), data->texture_40 != 0)) {
             u32 draw_flags;
 
             draw_context_push(&context);

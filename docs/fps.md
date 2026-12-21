@@ -12,6 +12,10 @@ the development notes.
 skies-eternal --disc <disc> --fps 120
 ```
 
+`--fps display` picks n from the display's refresh rate (the launcher's "Match the
+display"): the refresh over 29.97 a tick, rounded down within 5%, so 60 Hz shows 60, 144 Hz
+and 165 Hz 150, 240 Hz 240 ([graphics-options.md](graphics-options.md)).
+
 `--fps-lead <n>` is the same feature with the extra pictures ahead of the game instead of
 behind it ([below](#--fps-lead-pictures-ahead-of-the-tick)). Use one or the other.
 

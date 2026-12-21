@@ -23,6 +23,13 @@
  * Photo mode and the screenshot do nothing while a --replay-pad file plays (an unattended
  * replay would hold in photo mode with no one to close it).
  *
+ * The Tools page's last two lines open the Items and Party pages (cheat_editor.cpp, docs/cheats.md
+ * "Items and party"): give items, set how many are held and the gold, put characters in the party
+ * or take them out, level them up and heal them, behind a warning the first time in a run. B or
+ * Y goes back to the Tools page from them. The two lines come after the old three, so Down from
+ * the first line goes where it went; only Up from the first line, which wrapped round to the
+ * field of view, now lands on the Party line.
+ *
  * Random battles: encounter_scheduler_step, the encounter scheduler, returns at once while bit 2 of
  * the event flag word event_flag_bits + 0x80 is set; nothing else reads that bit and
  * field_script_scene_teardown clears it (tools/routes/no-encounters.cheat). Once either toggle has been
@@ -31,6 +38,8 @@
  * on foot) and clears it where they are on. Until then the bit is left alone, so a run
  * that never uses the menu plays as retail does, and a --cheat file's write still works.
  */
+
+#include "cheat_editor.h"
 
 #include <aurora/imgui.h>
 #include <dolphin/pad.h>
@@ -53,9 +62,9 @@ constexpr int32_t kWorldMapRoute = 99;
 constexpr int8_t kStickStep = 48; /* stick past this counts as a D-pad press */
 
 enum Line { kOnFoot, kWorldMap, kLineCount };
-enum Page { kBattles, kRates, kTools };
+enum Page { kBattles, kRates, kTools, kEditor };
 constexpr int kRateLines = SKIES_RATE_COUNT;
-enum ToolLine { kPhoto, kScreenshot, kFieldOfView, kToolLines };
+enum ToolLine { kPhoto, kScreenshot, kFieldOfView, kItemsPage, kPartyPage, kToolLines };
 constexpr int kFovStep = 5;
 constexpr int kFovLeast = 70;
 constexpr int kFovMost = 150;
@@ -138,6 +147,12 @@ void rates_press(uint16_t pressed, unsigned int frame) {
 
 /* A press on the Tools page. Returns whether the menu closes. */
 bool tools_press(uint16_t pressed, unsigned int frame) {
+    if ((tool_selected == kItemsPage || tool_selected == kPartyPage) && (pressed & PAD_BUTTON_A)) {
+        cheat_editor_open(tool_selected == kItemsPage ? kCheatEditorItems : kCheatEditorParty);
+        page = kEditor;
+        skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the %s page", frame, tool_selected == kItemsPage ? "Items" : "Party");
+        return false;
+    }
     if (pressed & PAD_BUTTON_UP) {
         tool_selected = (tool_selected + kToolLines - 1) % kToolLines;
     } else if (pressed & PAD_BUTTON_DOWN) {
@@ -233,7 +248,11 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
         }
         return draining;
     }
-    if (pressed & PAD_BUTTON_B) {
+    if (page == kEditor) {
+        if (!cheat_editor_press(pressed, buttons, frame)) {
+            page = kTools;
+        }
+    } else if (pressed & PAD_BUTTON_B) {
         open = false;
         draining = true;
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the cheats menu closes", frame);
@@ -267,10 +286,13 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
 
 extern "C" int skies_cheat_menu_open(void) { return open; }
 
-/* At the VI frame boundary, after the --cheat writes: the encounter bit for this route. */
+/* At the VI frame boundary, after the --cheat writes: the Items and Party pages' changes, and
+ * the encounter bit for this route. */
 extern "C" void skies_cheat_menu_frame(void) {
     uint32_t *flags;
     int32_t route;
+
+    cheat_editor_frame();
 
     if (encounters_from != ~0u && skies_vi_frames() >= encounters_from) {
         encounters_from = ~0u;
@@ -302,6 +324,7 @@ extern "C" void skies_cheat_menu_draw(void) {
     ImGui::SetNextWindowBgAlpha(0.85f);
     ImGui::Begin("Cheats", nullptr,
                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoScrollbar |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                      ImGuiWindowFlags_NoCollapse);
     ImGui::SetWindowFontScale(1.6f);
@@ -317,7 +340,8 @@ extern "C" void skies_cheat_menu_draw(void) {
         ImGui::TextDisabled("Up/Down choose   A change   X rates   Y tools   B close");
     } else if (page == kTools) {
         ImGui::TextDisabled("Tools");
-        const char *labels[kToolLines] = {"Photo mode (L + R + Y)", "Save a screenshot (F12)", "Field of view"};
+        const char *labels[kToolLines] = {"Photo mode (L + R + Y)", "Save a screenshot (F12)", "Field of view",
+                                          "Items and gold...", "Party..."};
         for (int line = 0; line < kToolLines; line++) {
             if (line == kFieldOfView) {
                 ImGui::TextColored(line == tool_selected ? chosen : plain, "%s %-32s < %d%% >",
@@ -329,6 +353,8 @@ extern "C" void skies_cheat_menu_draw(void) {
         }
         ImGui::Separator();
         ImGui::TextDisabled("Up/Down choose   A open   Left/Right change   Y back   B close");
+    } else if (page == kEditor) {
+        cheat_editor_draw(chosen, plain);
     } else {
         ImGui::TextDisabled("Rates");
         for (int line = 0; line < kRateLines; line++) {

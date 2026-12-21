@@ -2,8 +2,8 @@
  * Fast-forward (docs/fast-forward.md): the game's ticks run faster than the console's while
  * the sound keeps real time, so the music plays at its own tempo and pitch.
  *
- * - --fast-forward <2|3|4>: while L1 (LB) on a controller or Tab on the keyboard is held,
- *   anywhere in the game.
+ * - --fast-forward <2|3|4>: while L1 (LB) on a controller, Tab on the keyboard or the touch
+ *   controls' ">>" is held, anywhere in the game.
  * - --battle-speed <2|3|4>: a standing speed in battles and ship battles; clicking the
  *   right stick, or the ` key, turns it off and on again during play.
  *
@@ -29,6 +29,8 @@
 
 extern "C" {
 #include "platform.h"
+
+#include "../controls/controls.h"
 
 extern int32_t main_mode;           /* main mode: 6 field, 7 battle */
 extern void *ship_battle_table;             /* the ship-battle table, while one runs */
@@ -92,22 +94,10 @@ unsigned int forced_speed(unsigned int frame) {
   return 0;
 }
 
-/* Whether the player's own keyboard bindings give `scancode` to a GameCube button. */
-bool key_bound(SDL_Scancode scancode) {
-  u32 count = 0;
-  const PADKeyButtonBinding *bindings = PADGetKeyButtonBindings(0, &count);
-  for (u32 i = 0; bindings != nullptr && i < count; ++i) {
-    if (bindings[i].scancode == scancode) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool key_down(SDL_Scancode scancode) {
   int count = 0;
   const bool *keys = SDL_GetKeyboardState(&count);
-  return keys != nullptr && (int)scancode < count && keys[scancode] && !key_bound(scancode);
+  return keys != nullptr && (int)scancode < count && keys[scancode] && !skies_controls_key_bound(scancode);
 }
 
 /* Whether a controller holds `button`, which none of the GameCube buttons are mapped to on
@@ -165,7 +155,8 @@ unsigned int live_speed() {
     speed = battle_speed;
   }
   if (hold_speed > 1 && hold_speed > speed &&
-      (button_down(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) || key_down(SDL_SCANCODE_TAB))) {
+      (button_down(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) || key_down(SDL_SCANCODE_TAB) ||
+       skies_touch_fast_forward_held())) {
     speed = hold_speed;
   }
   /* The second screen's fast-forward button: --fast-forward's speed, 2 without it. */
@@ -201,6 +192,7 @@ void skies_fast_forward_touch(int on) {
 int skies_fast_forward_touch_on(void) { return touch_on ? 1 : 0; }
 
 unsigned int skies_fast_forward_touch_speed(void) { return hold_speed > 1 ? hold_speed : 2; }
+unsigned int skies_fast_forward_hold_speed(void) { return hold_speed > 1 ? hold_speed : 0; }
 
 int skies_battle_speed_set(unsigned int speed) {
   if (speed < 2 || speed > 4) {
