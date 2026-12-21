@@ -250,11 +250,23 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
   world-map additions played (the Sanctum's and Smugglers' Hollow's landings too). Such a
   `fall_into` now calls the wrapper and returns ([modding/field-scripts.md](modding/field-scripts.md)).
   The pagoda ships off, so only a run with it turned on met this.
-- **The keys' boxes are solid.** A key's talk box is a 16 by 16 by 16 cube about its point,
-  and the player stops at its edge (pgZ stood still against 028e's 4604 until the stand
-  point moved out of it). Where the disc's rooms filled those boxes with their machines,
-  the fittings here are smaller and stand back at the wall, so a box reaches up to ten units
-  into the room in front of them: an invisible wall.
+- **What stops the player.** pgZ stood still short of 028e's 4604 until its stand point
+  moved, which looked like the key's box (a 16-unit cube) being solid. It isn't: a probe in
+  362f (`navprobe`) finds 8 object volumes and none solid, and a navmap with the boxes
+  fitted to the fittings is the same, point for point, as one with the disc's. It is the
+  game's floor test: the player's two footprint points, 6.8 ahead and 4 to each side, must
+  find floor ([game/field-collision.md](game/field-collision.md)), so walking straight at
+  an edge where the floor stops (the north-west platform, the foot of the south wall) stops
+  the player about 7 units short of it, as in the disc's rooms. The keys answer A from the
+  sunken middle (the probe reached boxes 7 to 9 units ahead), so the boxes stay the disc's.
+- **The doors of the rooms on 028g were dead** in the first dungeon patch (2a94b09). The
+  dungeon empties 028g's `doorwall` (shells.EMPTY), which shares its model with the door's
+  box (goscript 4000), and the model importer wrote the emptied tree to the shared
+  reference: the door's box went too, and A at the door did nothing (room t on the Thor).
+  No walk had left a 028g room by its door since the dungeon went in. The importer now
+  gives a changed tree under a shared reference a reference of its own
+  ([modding/models.md](modding/models.md)); with the rebuilt patch room t's door goes to
+  s and the dock's to the Great Gate (12-20).
 - **What the walks taught.** A key answers from different distances (the 2B book from 13
   units, the 2A wall map only from 9); two stand points the generator chose were inside
   furniture the collision keeps; after a warp the player stands at (0, 0) and the first
