@@ -352,6 +352,41 @@ each fight chosen by its flag on row 255. The scales and the chests behind the a
 **Done when:** each fight is won on the Thor at the level the floor expects, with test
 cheats and by playing.
 
+**Notes (2026-12-21).** Built (mod version 3); the Thor runs are next:
+
+- **The fighters** (`enemies.lua`) are copies under ids 49 to 58, after the Six-Moon
+  Ring's 41 to 48. A copy looks like its source and can only use its source's program
+  moves, so the sources were picked by their moves first and their looks second:
+
+  | Fight | Flag | Id | Source | How the plan's moves came out |
+  | --- | --- | --- | --- | --- |
+  | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll is a guarded turn, then Electres on the party; Club Smash is Tackle on the hardest hitter |
+  | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone each round; Moonlight is Sacrum below half, every third round at most; Glint is Sylenis, Noxus or Drilnos |
+  | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded while both crows stand; Gale Fan is Golden Flurry |
+  | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
+  | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
+  | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, every round alone; Mist Balm is Sacres on the weakest; Wevlum |
+  | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages |
+
+- **Left for slice 7:** Ginryū's heals and calling Kinryū back. Horsid's program has
+  neither, and no story enemy with both looks like a dragon. Twin Hoof and Twin Thunder
+  wait for programs of their own too.
+- **A new row option, `summon_instead`** (enemy_tables.c, enemy_hook.c, command_actions.c,
+  with a unit test on row 248): `summon_instead = { [248] = 52 }` makes a summon of enemy
+  248 in that story battle bring enemy 52 instead, so a copy's borrowed call (Daikokuya's
+  Bodyguard, Muraji's Call Allies) brings the mod's own helper. The log says `story battle
+  255: a summon of enemy 248 brings enemy 52 (summon_instead)`. Only ids the battle file
+  holds are taken; at most 8 pairs a row.
+- **Stats** follow the party as the Ring's echoes do: the party's level, never below the
+  floor's (36, 38, 40, then 42 on the summit), on the Ring's boss HP curve.
+- **The altars** (`gen_rooms.py`): a guardian's altar asks "Face Ikazuchi for the Gold
+  Scale I?", sets the fight's flag and asks for `request_battle(1, 255, 76, 3)` on a
+  Yafutoma stage (76, me020a's). Coming back with `var.v15` 10000 and the flag set, the room
+  clears the flag and gives the scale; a fight flag is cleared on any other load too, so a
+  stale one can't pick the wrong fight. The chest behind an altar waits for its scale. On
+  the summit the twins' win sets 0xD0C; the Pearl's altar glows after it (taking the Pearl
+  is slice 4), and the summit's entry line stops.
+
 ### 4. The prize
 
 S-move 63, the Dragon Pearl, with its own scene (as Six-Moon Tempest's,

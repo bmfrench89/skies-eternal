@@ -1,10 +1,12 @@
 -- text/me362x.lua: the Twin Dragon Pagoda's 3F Silver Altar, the mod's own lines.
 -- Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.
 return {
+  k4600_won = { "\\h(\x81@)Kiri-orochi\x7Ffalls!\\nYou\x7Ftake\x7Fthe\x7FSilver\x7FScale\x7FIII!\\e" },
   k4000 = { speaker = [[Back to the Rain Garden?]], "[Go.]\\n[Stay.]\\e" },
-  k4600 = { "\\h(\x81@)Mist\x7Fcoils\x7Fwhere\x7FKiri-orochi\x7Fwaits;\\nit\x7Fparts\x7Faround\x7Fa\x7Fsilver\x7Fscale.\\e" },
-  k4600_took = { "\\h(\x81@)You\x7Ftake\x7Fthe\x7FSilver\x7FScale\x7FIII!\\e" },
-  k4600_empty = { "\\h(\x81@)The\x7Faltar\x7Fis\x7Fbare.\x7FThe\x7Fscale\x7Fis\x7Fyours.\\e" },
+  k4600 = { "\\h(\x81@)Mist\x7Fcoils\x7Fwhere\x7FKiri-orochi,\x7FHerald\x7Fof\\nGinryu,\x7Fwaits\x7Fwith\x7Fits\x7Fshades.\\e" },
+  k4600_ask = { speaker = [[Face Kiri-orochi for the Silver Scale III?]], "[Fight.]\\n[Not\x7Fyet.]\\e" },
+  k4600_empty = { "\\h(\x81@)Kiri-orochi's\x7Fseat\x7Fis\x7Fempty.\x7FThe\x7Fscale\x7Fis\x7Fyours.\\e" },
   k4601 = { "\\h(\x81@)Behind\x7Fthe\x7Faltar:\x7Fa\x7FParanta\x7FSeed!\\e" },
   k4601_empty = { "\\h(\x81@)The\x7Fchest\x7Fis\x7Fempty.\\e" },
+  k4601_barred = { "\\h(\x81@)A\x7Fchest\x7Flies\x7Fbehind\x7Fthe\x7Faltar.\x7FIts\x7Fguardian\\nbars\x7Fthe\x7Fway\x7Fto\x7Fit.\\e" },
 }

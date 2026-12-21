@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slice 1).
+"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slices 1 and 3).
 
 The mod's 26 rooms, route 362 a to z, are copies of the player's disc rooms (`files/field/*.from`)
 with scripts of the mod's own. This table says what each room is copied from and what each of its
@@ -23,7 +23,8 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD0C  the twin dragons fell     0xD0D  the Dragon Pearl was taken
   0xD0E  the way behind the waterfall was found     0xD0F  the way through the cracked wall
   0xD10 to 0xD1F  the chests
-  0xD20 to 0xD27  the fights (slices 2 and 3)     0xD30 to 0xD3F  the puzzles (slice 6)
+  0xD20 to 0xD25  a guardian's battle was asked for (FIGHTS)   0xD26  the twins' battle was
+  0xD30 to 0xD3F  the puzzles (slice 6)
 """
 
 import os
@@ -57,6 +58,12 @@ SEALS = {  # flag, name, the two scales
     3: (0xD0A, "Dragon Gate", "gold3", "silver3"),
 }
 LIFT = 0xD0B
+# The fights (slice 3, enemies.lua): each altar sets its fight's flag, then asks for story battle
+# row 255 on a Yafutoma stage (76, me020a's); enemies.lua's row function picks the fight by the
+# flag. Back from a won battle (var.v15 is 10000) the room clears the flag and gives the prize.
+FIGHTS = {"gold1": 0xD20, "silver1": 0xD21, "gold2": 0xD22, "silver2": 0xD23, "gold3": 0xD24, "silver3": 0xD25}
+TWINS_FIGHT, TWINS_FELL = 0xD26, 0xD0C
+BATTLE = "request_battle(1, 255, 76, 3)"
 
 # Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
 SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
@@ -69,12 +76,12 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #   ("drop", room, question)            a one-way door
 #   ("hidden", room, question, flag, line)  a door found on the first look (line, then flag)
 #   ("leave", question)                 back to the world map
-#   ("altar", scale, line)              the guardian's altar: the scale (the fight comes in slice 3)
-#   ("chest", flag, items, gold, line)  once
+#   ("altar", scale, guardian, line)    the guardian's altar: its fight, then the scale
+#   ("chest", flag, items, gold, line[, scale])  once; with a scale, only once it is won
 #   ("spring", line)                    HP and MP back
 #   ("font", line)                      HP and MP back, then the save screen
-#   ("twins", line)                     the summit's dragons (slice 3)
-#   ("pearl", line)                     the Dragon Pearl's altar (slice 4)
+#   ("twins", line, won, after)         the summit's dragons: their fight
+#   ("pearl", line, awake)              the Dragon Pearl's altar (taking it is slice 4)
 #   ("note", line)                      a line to read
 ROOMS = [
     ("a", "The dock", "028g", {
@@ -97,8 +104,8 @@ ROOMS = [
     }, None),
     ("d", "1C Gold Shrine", "028g", {
         4000: ("door", "c", "Back to the Lantern Corridor?"),
-        4600: ("altar", "gold1", "Thunder rolls in the beams. Ikazuchi's seat is\nempty; on it rests a golden scale."),
-        4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Behind the altar: two Magic Dews!"),
+        4600: ("altar", "gold1", "Ikazuchi", "Thunder rolls in the beams. Ikazuchi, the\nThunder Oni, beats his drum on the seat."),
+        4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Behind the altar: two Magic Dews!", "gold1"),
     }, None),
     ("e", "1D Storeroom", "028g", {
         4000: ("door", "c", "Back to the Lantern Corridor?"),
@@ -116,8 +123,8 @@ ROOMS = [
     }, None),
     ("g", "1F Silver Shrine", "028g", {
         4000: ("door", "f", "Back to the Koi Garden?"),
-        4600: ("altar", "silver1", "A mirror stands over Utsusemi's empty seat;\nbefore it lies a silver scale."),
-        4601: ("chest", 0xD12, [MOONBERRY], 0, "Behind the altar: a Moonberry!"),
+        4600: ("altar", "silver1", "Utsusemi", "A tall mirror stands over the seat. In it,\nUtsusemi, the Mirror Maiden, turns to look."),
+        4601: ("chest", 0xD12, [MOONBERRY], 0, "Behind the altar: a Moonberry!", "silver1"),
     }, None),
     ("h", "1G Hidden Grotto", "028g", {
         4000: ("door", "f", "Back out through the waterfall?"),
@@ -147,8 +154,8 @@ ROOMS = [
     }, None),
     ("l", "2C Bell Garden", "028g", {
         4000: ("door", "k", "Climb back up to the Outer Gallery?"),
-        4600: ("altar", "gold2", "Feathers lie around Hayate's empty seat;\namong them, a golden scale."),
-        4601: ("chest", 0xD14, [GLYPH_SPEED], 0, "Behind the altar: a Glyph of Speed!"),
+        4600: ("altar", "gold2", "Hayate", "Feathers whirl around the seat. Hayate, the\nTengu Lord, lifts his fan; two crows caw."),
+        4601: ("chest", 0xD14, [GLYPH_SPEED], 0, "Behind the altar: a Glyph of Speed!", "gold2"),
     }, None),
     ("m", "2H Drum Tower", "028f", {
         4000: ("door", "k", "Back to the Outer Gallery?"),
@@ -168,8 +175,8 @@ ROOMS = [
     }, None),
     ("o", "2E Silver Shrine", "028g", {
         4000: ("door", "n", "Back to the Hall of Scrolls?"),
-        4600: ("altar", "silver2", "Snow lies on Shirasagi's empty seat, though\nno snow falls; in it, a silver scale."),
-        4601: ("chest", 0xD16, [MOONBERRY], 0, "Behind the altar: a Moonberry!"),
+        4600: ("altar", "silver2", "Shirasagi", "Snow lies on the seat, though no snow falls.\nShirasagi, the Snow Heron, opens its wings."),
+        4601: ("chest", 0xD16, [MOONBERRY], 0, "Behind the altar: a Moonberry!", "silver2"),
     }, None),
     ("p", "2F Collapsed Hall", "028f", {
         4000: ("door", "n", "Back to the Hall of Scrolls?"),
@@ -207,8 +214,8 @@ ROOMS = [
     }, None),
     ("u", "3D Gold Altar", "028e", {
         4000: ("door", "t", "Back over the Lightning Bridge?"),
-        4600: ("altar", "gold3", "Raikirin's hoofprints are burned into the\nstone; between them, a golden scale."),
-        4601: ("chest", 0xD18, [VIDAL], 0, "Behind the altar: a Vidal Seed!"),
+        4600: ("altar", "gold3", "Raikirin", "Raikirin, Herald of Kinryu, paws the stone;\nits hoofprints smoke."),
+        4601: ("chest", 0xD18, [VIDAL], 0, "Behind the altar: a Vidal Seed!", "gold3"),
         4602: ("hidden", "v", "Squeeze through the cracked wall?", 0xD0F,
                "The crack runs deep. There is a room behind it!"),
         4603: ("note", "Gold leaf peels from the walls in the damp."),
@@ -226,8 +233,8 @@ ROOMS = [
     }, None),
     ("x", "3F Silver Altar", "028g", {
         4000: ("door", "w", "Back to the Rain Garden?"),
-        4600: ("altar", "silver3", "Mist coils where Kiri-orochi waits;\nit parts around a silver scale."),
-        4601: ("chest", 0xD1A, [PARANTA], 0, "Behind the altar: a Paranta Seed!"),
+        4600: ("altar", "silver3", "Kiri-orochi", "Mist coils where Kiri-orochi, Herald of\nGinryu, waits with its shades."),
+        4601: ("chest", 0xD1A, [PARANTA], 0, "Behind the altar: a Paranta Seed!", "silver3"),
     }, None),
     ("y", "3G Moon Font", "028f", {
         4000: ("door", "s", "Back through the Dragon Gate?"),
@@ -239,8 +246,11 @@ ROOMS = [
     }, "The lanterns in the shaft flicker awake:\nthe lift to the Great Gate stirs."),
     ("z", "The Summit", "028e", {
         4000: ("door", "y", "Go back down to the Moon Font?"),
-        4600: ("twins", "Kinryu and Ginryu coil on the eaves, asleep.\nThe storm waits with them."),
-        4601: ("pearl", "The Dragon Pearl's altar. It is cold and dark."),
+        4600: ("twins", "Kinryu and Ginryu coil on the eaves. As you\nstep near, both open their eyes.",
+               "The twin dragons fall. The storm breaks, and\non the north altar the Dragon Pearl glows.",
+               "The eaves are empty. Rain drips where the\ndragons lay."),
+        4601: ("pearl", "The Dragon Pearl's altar. It is cold and dark.",
+               "The Dragon Pearl glows on its altar. Its power\nwaits for another day."),
         4602: ("note", "The wind could carry a person off the roof."),
         4603: ("note", "Far below, the islands of the east."),
         4604: ("note", "A full moon behind the storm clouds."),
@@ -249,6 +259,7 @@ ROOMS = [
 
 FIRST_VISIT = {"a": 0xD01}   # rooms whose entry line shows once (others' each time they load)
 ON_ENTER_SETS = {"y": LIFT}  # rooms that set a flag as they load
+ENTRY_UNTIL = {"z": TWINS_FELL}  # rooms whose entry line shows until a flag is set
 
 
 def flag(n):
@@ -262,7 +273,35 @@ def body(line):
 
 
 def say_entry(line):
+    for part in line.split("\n"):
+        # the disc's lines run to 48 characters; [ and ] mark a place name and take no room
+        assert len(part.replace("[", "").replace("]", "")) <= 48, part
     return '{ "' + r"\\h(\x81@)" + body(line) + r'\\e" }'
+
+
+def room_fights(keys):
+    """The room's fights: (key, its fight's flag, the flag a win sets)."""
+    out = []
+    for key in sorted(keys):
+        what = keys[key]
+        if what[0] == "altar":
+            out.append((key, FIGHTS[what[1]], SCALES[what[1]][0]))
+        elif what[0] == "twins":
+            out.append((key, TWINS_FIGHT, TWINS_FELL))
+    return out
+
+
+def fight(s, name, fight_flag, prize_flag, refused):
+    """Asks text.<name>_ask; Fight sets the fight's flag and asks for the battle (the room checks
+    the result as it loads back, in loop()). When the prize flag is set, `refused` is said instead."""
+    s.add(f"  if flag({flag(prize_flag)}) == 1 then\n    say(text.{refused}, 1)\n    goto stay\n  end")
+    s.add(f"  say(text.{name}, 1)\n  ask(2, text.{name}_ask, 1)")
+    s.add("  switch(var.answer, 0, fight, 1, stay)")
+    s.add(f"  ::fight::\n  set({flag(fight_flag)})\n  fade_to_black(30)\n  wait(30)")
+    s.add(f"  create_event_object(var.v10)\n  {BATTLE}\n  goto done")
+    s.add("  ::stay::")
+    touch_end(s)
+    s.add("  ::done::")
 
 
 def ask_entry(question, choices):
@@ -318,7 +357,11 @@ def room_files(letter, title, shell, keys, entry):
         elif what[0] == "seal":
             does = f"{SEALS[what[1]][1]} ({what[1]}) to 362{what[2]}"
         elif what[0] == "altar":
-            does = f"altar: the {SCALES[what[1]][1]}"
+            does = f"altar: {what[2]}'s fight, the {SCALES[what[1]][1]}"
+        elif what[0] == "chest" and len(what) > 5:
+            does = f"chest (once the {SCALES[what[5]][1]} is won)"
+        elif what[0] == "twins":
+            does = "twins: Kinryu and Ginryu's fight"
         else:
             does = what[0]
         s.add(f"--   {key}  {roles[key]:<24} {does}")
@@ -332,14 +375,28 @@ def room_files(letter, title, shell, keys, entry):
     s.add(f"  {START}\n  {CAMERA}\n  clear({flag(0xD00)})\n  return\nend")
     s.add()
     s.add(f"function loop()\n  if flag({flag(0xD00)}) == 0 then\n    fn_8020170C(30)\n    set({flag(0xD00)})")
+    for key, fight_flag, prize_flag in room_fights(keys):
+        # var.v15 is 10000 when the room loads back from a battle, as in the disc's scripts; a lost
+        # battle ends on the game over screen and never comes back here
+        what = keys[key]
+        if what[0] == "altar":
+            texts[f"k{key}_won"] = say_entry(f"{what[2]} falls!\nYou take the {SCALES[what[1]][1]}!")
+        else:
+            texts[f"k{key}_won"] = say_entry(what[2])
+        s.add(f"    if flag({flag(fight_flag)}) == 1 then\n      clear({flag(fight_flag)})")
+        s.add(f"      if var.v15 == 10000 then\n        set({flag(prize_flag)})\n        wait(15)")
+        s.add(f"        say(text.k{key}_won, 1)\n      end\n    end")
     if entry is not None:
         texts["entry"] = say_entry(entry)
         once = FIRST_VISIT.get(letter)
         sets = ON_ENTER_SETS.get(letter)
+        until = ENTRY_UNTIL.get(letter)
         if once is not None:
             s.add(f"    if flag({flag(once)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n      set({flag(once)})\n    end")
         elif sets is not None:
             s.add(f"    if flag({flag(sets)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n      set({flag(sets)})\n    end")
+        elif until is not None:
+            s.add(f"    if flag({flag(until)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n    end")
         else:
             s.add("    wait(15)\n    say(text.entry, 1)")
     s.add("    clear(flags.f043F)\n  end\n  return\nend")
@@ -387,20 +444,30 @@ def room_files(letter, title, shell, keys, entry):
             texts[name + "_found"] = say_entry(what[4])
             s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n    set({flag(what[3])})\n  end")
             go_or_stay(s, name, what[1])
+        elif kind == "altar":
+            scale, guardian, line = what[1:]
+            scale_flag, scale_name = SCALES[scale]
+            texts[name] = say_entry(line)
+            texts[name + "_ask"] = ask_entry(f"Face {guardian} for the {scale_name}?", ["Fight.", "Not yet."])
+            texts[name + "_empty"] = say_entry(f"{guardian}'s seat is empty. The scale is yours.")
+            fight(s, name, FIGHTS[scale], scale_flag, name + "_empty")
+        elif kind == "twins":
+            texts[name] = say_entry(what[1])
+            texts[name + "_ask"] = ask_entry("Face Kinryu and Ginryu?", ["Fight.", "Not yet."])
+            texts[name + "_after"] = say_entry(what[3])
+            fight(s, name, TWINS_FIGHT, TWINS_FELL, name + "_after")
         else:
-            if kind == "altar":
-                scale_flag, scale_name = SCALES[what[1]]
-                texts[name] = say_entry(what[2])
-                texts[name + "_took"] = say_entry(f"You take the {scale_name}!")
-                texts[name + "_empty"] = say_entry("The altar is bare. The scale is yours.")
-                s.add(f"  if flag({flag(scale_flag)}) == 0 then")
-                s.add(f"    say(text.{name}, 1)\n    set({flag(scale_flag)})\n    say(text.{name}_took, 1)")
-                s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
-            elif kind == "chest":
-                chest_flag, items, gold, line = what[1:]
+            if kind == "chest":
+                chest_flag, items, gold, line = what[1:5]
+                scale = what[5] if len(what) > 5 else None
                 texts[name] = say_entry(line)
                 texts[name + "_empty"] = say_entry("The chest is empty.")
-                s.add(f"  if flag({flag(chest_flag)}) == 0 then")
+                if scale is not None:
+                    texts[name + "_barred"] = say_entry("A chest lies behind the altar. Its guardian\nbars the way to it.")
+                    s.add(f"  if flag({flag(SCALES[scale][0])}) == 0 then\n    say(text.{name}_barred, 1)")
+                    s.add(f"  elseif flag({flag(chest_flag)}) == 0 then")
+                else:
+                    s.add(f"  if flag({flag(chest_flag)}) == 0 then")
                 for item in items:
                     s.add(f"    add_item({item})")
                 if gold:
@@ -414,7 +481,12 @@ def room_files(letter, title, shell, keys, entry):
                     # As a disc save point does (me008b's M04411): the scene's save location,
                     # then the save screen. The save list names the place by the route (place:).
                     s.add("  byte.b44 = 45\n  route_transition_wait()")
-            else:  # note, twins, pearl
+            elif kind == "pearl":
+                texts[name] = say_entry(what[1])
+                texts[name + "_awake"] = say_entry(what[2])
+                s.add(f"  if flag({flag(TWINS_FELL)}) == 0 then\n    say(text.{name}, 1)")
+                s.add(f"  else\n    say(text.{name}_awake, 1)\n  end")
+            else:  # note
                 texts[name] = say_entry(what[1])
                 s.add(f"  say(text.{name}, 1)")
             touch_end(s)
@@ -449,6 +521,12 @@ def check():
                 assert what[1] not in flags_used, (letter, key, hex(what[1]))
                 assert 0xD10 <= what[1] <= 0xD1F
                 flags_used[what[1]] = letter
+                if len(what) > 5:  # gated by a scale: that scale's altar is in the same room
+                    assert any(w[0] == "altar" and w[1] == what[5] for w in keys.values()), (letter, key)
+            if what[0] == "altar":
+                assert what[1] in SCALES and what[1] in FIGHTS, (letter, key)
+                assert ("altar", what[1]) not in flags_used, (letter, key)
+                flags_used[("altar", what[1])] = letter
             for line in what[1:]:
                 if isinstance(line, str):
                     for part in line.split("\n"):

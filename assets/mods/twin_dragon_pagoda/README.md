@@ -11,7 +11,7 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 (Mods, Installed mods). The rooms are built from your own disc as the game runs, so the mod
 holds no game data.
 
-## What it adds so far (version 2, the plan's slice 1)
+## What it adds so far (version 3, the plan's slices 1 to 3)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -36,11 +36,19 @@ holds no game data.
   dragon scale; a floor's two scales open its Twin Seal Door. The lantern lift joins the
   Great Gate Hall and the Moon Font once the Moon Font is reached, a hole in the second
   floor drops to the Koi Garden, and the Moon Font heals and saves.
+- **The guardians and the twins** (version 3), `enemies.lua`: each altar's guardian must be
+  beaten for its scale and the chest behind it, and Kinryu and Ginryu wait on the summit.
+  The seven fights share one story battle row (255); the altar sets its fight's flag and
+  the row picks the fight by it. Each fighter is a copy of a disc enemy (its looks and
+  moves) with its own stats, rated for the floor and the party's level, and its own AI:
+  Ikazuchi's drum roll, Utsusemi's turning mirror, Hayate's crows, Shirasagi's lullaby,
+  Raikirin's charged bolt and storm mantle, Kiri-orochi's mist shades, and the twins'
+  rage when one is left. Hayate's crows and Kiri-orochi's shades are called back with the
+  row's `summon_instead` and `summons_fill_fallen` options.
 
 The rooms, their lines and the copies are written by `tools/mods/twin_dragon_pagoda/gen_rooms.py`
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: the guardians and the twin dragons (the altars give their scales for now),
-the prize, the puzzles, rooms and monsters of its own made in Blender, and an island in the
-sky.
+Still to come: the prize (the Dragon Pearl), the puzzles, rooms and monsters of its own made
+in Blender (the fights borrow disc enemies' looks for now), and an island in the sky.

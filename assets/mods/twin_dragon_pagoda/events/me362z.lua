@@ -4,7 +4,7 @@
 -- The room's keys and what they are here:
 --
 --   4000  the door                 door to 362y
---   4600  the flowers              twins
+--   4600  the flowers              twins: Kinryu and Ginryu's fight
 --   4601  the flowers              pearl
 --   4602  the doll                 note
 --   4603  the device               note
@@ -30,8 +30,18 @@ function loop()
   if flag(flags.f0D00) == 0 then
     fn_8020170C(30)
     set(flags.f0D00)
-    wait(15)
-    say(text.entry, 1)
+    if flag(flags.f0D26) == 1 then
+      clear(flags.f0D26)
+      if var.v15 == 10000 then
+        set(flags.f0D0C)
+        wait(15)
+        say(text.k4600_won, 1)
+      end
+    end
+    if flag(flags.f0D0C) == 0 then
+      wait(15)
+      say(text.entry, 1)
+    end
     clear(flags.f043F)
   end
   return
@@ -72,9 +82,24 @@ function M04600()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
+  if flag(flags.f0D0C) == 1 then
+    say(text.k4600_after, 1)
+    goto stay
+  end
   say(text.k4600, 1)
+  ask(2, text.k4600_ask, 1)
+  switch(var.answer, 0, fight, 1, stay)
+  ::fight::
+  set(flags.f0D26)
+  fade_to_black(30)
+  wait(30)
+  create_event_object(var.v10)
+  request_battle(1, 255, 76, 3)
+  goto done
+  ::stay::
   create_event_object(var.v10)
   clear(flags.f043F)
+  ::done::
   return
 end
 
@@ -83,7 +108,11 @@ function M04601()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.k4601, 1)
+  if flag(flags.f0D0C) == 0 then
+    say(text.k4601, 1)
+  else
+    say(text.k4601_awake, 1)
+  end
   create_event_object(var.v10)
   clear(flags.f043F)
   return

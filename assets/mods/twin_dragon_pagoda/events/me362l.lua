@@ -4,8 +4,8 @@
 -- The room's keys and what they are here:
 --
 --   4000  the door                 door to 362k
---   4600  the window               altar: the Gold Scale II
---   4601  the bed                  chest
+--   4600  the window               altar: Hayate's fight, the Gold Scale II
+--   4601  the bed                  chest (once the Gold Scale II is won)
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362l"
@@ -27,6 +27,14 @@ function loop()
   if flag(flags.f0D00) == 0 then
     fn_8020170C(30)
     set(flags.f0D00)
+    if flag(flags.f0D22) == 1 then
+      clear(flags.f0D22)
+      if var.v15 == 10000 then
+        set(flags.f0D04)
+        wait(15)
+        say(text.k4600_won, 1)
+      end
+    end
     clear(flags.f043F)
   end
   return
@@ -67,15 +75,24 @@ function M04600()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  if flag(flags.f0D04) == 0 then
-    say(text.k4600, 1)
-    set(flags.f0D04)
-    say(text.k4600_took, 1)
-  else
+  if flag(flags.f0D04) == 1 then
     say(text.k4600_empty, 1)
+    goto stay
   end
+  say(text.k4600, 1)
+  ask(2, text.k4600_ask, 1)
+  switch(var.answer, 0, fight, 1, stay)
+  ::fight::
+  set(flags.f0D22)
+  fade_to_black(30)
+  wait(30)
+  create_event_object(var.v10)
+  request_battle(1, 255, 76, 3)
+  goto done
+  ::stay::
   create_event_object(var.v10)
   clear(flags.f043F)
+  ::done::
   return
 end
 
@@ -84,7 +101,9 @@ function M04601()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  if flag(flags.f0D14) == 0 then
+  if flag(flags.f0D04) == 0 then
+    say(text.k4601_barred, 1)
+  elseif flag(flags.f0D14) == 0 then
     add_item(253)
     set(flags.f0D14)
     say(text.k4601, 1)
