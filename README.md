@@ -3,7 +3,7 @@
 # Skies of Arcadia Eternal
 
 A native port of *Skies of Arcadia Legends* (GameCube) to Windows, macOS, Linux and the
-Steam Deck, and Android.
+Steam Deck, Android, and the PS Vita.
 
 It is built from a matching decompilation of the original game
 ([skies-decompiled](https://github.com/itsendymion/skies-decompiled), published alongside it), so it runs the game's
@@ -49,6 +49,7 @@ either can install, update and start the port for you.
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
 | Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. Ships a starter shader cache, which the launcher prepares in about a minute the first time, so scenes draw on time from the first run. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
 | Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
+| PS Vita (running homebrew) | Plays at 30 fps on a stock Vita | Its own release, [Vita 1.0](../../releases/tag/vita-1.0): install the `.vpk` with VitaShell and copy your disc to it as a plain `.iso`. The game and a few options, without the launcher and the newer graphics options. Source and instructions are on the [vita branch](../../tree/vita). |
 
 The first time, a launcher opens. Point it at your disc and font, choose your options and
 press **Set Sail!**. It remembers everything for next time.
