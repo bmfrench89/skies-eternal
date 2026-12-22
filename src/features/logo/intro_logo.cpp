@@ -19,9 +19,9 @@
  * vertex and polygon lists replace the glyph's, keep its material commands, and are
  * drawn under its matrix, so the motion, the ghost copies and their fades are the
  * game's. The cards sit where their letters are in the Eternal logo, laid out in the
- * glyphs' model space: as wide as the glyph row, level with the glyph S, centred on
- * the model's origin. In flight, and in its afterimages, a card is drawn with the flight
- * art instead (flight.png, the piece alone fading out inside its cuts): a piece runs on
+ * glyphs' model space: as wide as the glyph row, its middle as high as the Legends
+ * logo's, centred on the model's origin. In flight, and in its afterimages, a card is
+ * drawn with the flight art instead (flight.png, the piece alone fading out inside its cuts): a piece runs on
  * past its cuts into its neighbours' art, which put together makes the logo but on a card
  * flying alone showed as a torn edge. A trail becomes a stack of the card's outline strokes
  * (edges.png) along the same loft as the glyph's, and the whole-logo trail the same
@@ -547,13 +547,17 @@ bool extent(const uint32_t* cmd, Rect& r, float& z0, float& z1) {
 // The Eternal logo laid out in the glyphs' model space (y up), centred on the model's
 // x = 0 (where the camera ends up looking): as wide as the glyph row the glyph S starts
 // (its left edge to the mirror of it), less kLayoutScale, and with the Eternal S's
-// middle level with the glyph S's.
+// middle level with the glyph S's, then raised by kLayoutRaise of its height: the Legends
+// logo is one line and a banner, ours two lines and "Eternal", so level S's alone left
+// ours reaching further down, its middle 4.2% of the picture's height below the Legends
+// logo's (57.4% of the way down against 53.2%, frame 1090; the layout is 40.5% of it high).
 constexpr float kLayoutScale = 0.92f;
+constexpr float kLayoutRaise = 0.104f;
 Rect layout() {
   const auto& s = skies_intro_pieces[0].logo;
   const float width = -2.f * s_glyphS.x0 * kLayoutScale;
   const float height = width * s_flat.height / s_flat.width;
-  const float top = (s_glyphS.y0 + s_glyphS.y1) / 2 + (s[1] + s[3]) / 2 * height;
+  const float top = (s_glyphS.y0 + s_glyphS.y1) / 2 + ((s[1] + s[3]) / 2 + kLayoutRaise) * height;
   return {-width / 2, top - height, width / 2, top};
 }
 

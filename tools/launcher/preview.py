@@ -10,7 +10,7 @@ off), shaders (a count), sail (seconds since Set Sail), ui (the launcher's size)
 handheld (1: as a Steam Deck or Android lays it out), android (1: Android's advice
 to turn on Fewer draws), import (the Dreamcast music
 import: none, found, DONE/TOTAL with + for /, done, failed or missing), texture-import
-(the same for the Dreamcast textures), old-import (1: the soundtrack's folder is from
+(the same for the Dreamcast textures), disc-import (the same for the Japanese disc, on deck 0), old-import (1: the soundtrack's folder is from
 before 1.4.2, so its row shows the hint to import again), controls (the Controls deck:
 pad, none, listen or own), touch-edit (Arrange the touch controls, open: gamecube or
 diamond), touch-select (the control chosen in it, by number) and version (this
@@ -120,7 +120,7 @@ def main():
                     value = value.replace("/", ",")
                 elif key == "mods":
                     value = value.replace("/", ",")
-                elif key in ("import", "texture-import"):
+                elif key in ("import", "texture-import", "disc-import"):
                     value = value.replace("+", "/")
                 elif key == "settings" and value == "none":
                     value = os.devnull

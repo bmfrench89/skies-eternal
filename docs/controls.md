@@ -87,6 +87,50 @@ Tab, the backtick, Backspace and P step aside when the player puts a GameCube co
 controller buttons step aside when the controller's mapping uses them
 ([fast-forward.md](fast-forward.md#buttons), [dialogue-log.md](dialogue-log.md)).
 
+## Battle buttons
+
+`--battle-buttons` (the launcher's Gameplay: **A button for every battle command**; off by
+default) gives every command of a battle on foot a button of its own, as Persona 5 does, so
+nothing has to be scrolled to (Endymion's idea, 2026-12-22). Each gear of the command wheel
+shows its button, with its name beside it, so every choice can be read at once (Endymion chose
+this over a layout without the wheel, 2026-12-22).
+
+| Button (GameCube; Xbox pad) | In the console's scheme | With battle buttons |
+| --- | --- | --- |
+| A (A) | choose what the wheel shows | the same: Attack, as the wheel opens |
+| B (B) | back to the member before | Guard |
+| X (X) | the status window | Items |
+| Y (Y) | the weapon's colour | Magic |
+| Z (RB) | | S-Move |
+| D-pad up, down | turn the wheel | Focus, Run (or Vyse's special commands in its place) |
+| D-pad left, right | turn the wheel | back to the member before, the weapon's colour |
+| Start (Menu) | | the status window |
+| Stick | turn the wheel | the same |
+
+Only the wheel itself changes: the spell, S-move, item and target menus it opens take the
+buttons they always did.
+
+- **Nothing on L and R.** L + R + Start, + Z, + Y and the camera are theirs, so while either is
+  held the wheel ignores the rest.
+- **A B too many isn't Guard.** B backs out of a menu, so for ten frames after a B has
+  brought the wheel back, B does nothing.
+- **The D-pad and the stick are told apart** by reading controller 1 as PADRead returns it:
+  the game's pad records fold the stick into the D-pad's bits (`controller_update_directions`).
+- **The pictures** are the labels on what was pressed last: the controller's own (A, Cross, RB,
+  R1) wherever the player has put each control, the keyboard's keys, or the GameCube's names
+  while the touch controls show. A command that can't be chosen has a faint one.
+  `SKIES_BATTLE_BUTTONS=keyboard` or `gamecube` picks a set for a scripted run; `xbox`,
+  `playstation` or `switch` draws the connected controller as that one.
+- **The names** are each language's own, read off its disc's wheel, where they are pictures, and
+  written out in `kWords` (Japanese reads the English). Run's becomes Crew Sp. when Vyse's Blue Rogues and Prophecy take its place.
+- **Live battles** open the same wheel, so it takes the same buttons; the D-pad's left closes it.
+- The autopilot's `turn`, `cast` and `guard` press the console's scheme (LEFT turns the wheel):
+  run them without the option.
+
+`src/features/controls/battle_buttons.c` reads the buttons (`tests/host/battle_buttons_tests.c`),
+`battle_buttons_draw.cpp` draws them. Ship battles have their own wheel and keep the console's
+buttons.
+
 ## Touch controls
 
 On a touch screen the game can draw a GameCube pad over itself

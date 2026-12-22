@@ -2061,9 +2061,10 @@ static int ring_frame(void) {
         close_ring();
         return 1;
     }
-    /* B on the ring itself (its task in its top state, no menu under it) closes it. */
+    /* B on the ring itself (its task in its top state, no menu under it) closes it; with
+     * --battle-buttons B is Guard there, and the D-pad's left goes back. */
     ring_top_frames = battle_ring_task_state() == 3 ? ring_top_frames + 1 : 0;
-    if ((pressed_now & PAD_BUTTON_B) && ring_top_frames > 2) {
+    if ((pressed_now & (skies_battle_buttons() ? PAD_BUTTON_LEFT : PAD_BUTTON_B)) && ring_top_frames > 2) {
         close_ring();
         return 1;
     }

@@ -47,6 +47,14 @@ int skies_language_open(void);
  * English. */
 void skies_language_files(SkiesLanguageFileVisitor visit, void *context);
 
+/* Whether any language takes the file at `path` ("/field/a002a.sct") from the disc with game id
+ * `id`, whichever language is chosen: what an imported disc keeps (disc_import.h). A new read
+ * of a language's disc is added here, with SKIES_DISC_IMPORT_VERSION raised. */
+int skies_language_borrows(const char *id, const char *path);
+
+/* Whether a picture with words is taken from the model file at `path` (word_pictures.c). */
+int skies_language_picture_file(const char *path);
+
 /* Nonzero when a language other than English plays. */
 int skies_language_active(void);
 

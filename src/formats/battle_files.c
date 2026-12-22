@@ -2669,6 +2669,14 @@ static const Layout *find_layout(const Layout *layouts, size_t count, int kind, 
     return NULL;
 }
 
+const char *skies_battle_command_fields(int kind, int id)
+{
+    const Layout *layout =
+        find_layout(command_layouts, sizeof(command_layouts) / sizeof(command_layouts[0]), kind, id);
+
+    return layout != NULL ? layout->fields : NULL;
+}
+
 /* Checked once: every layout covers exactly its payload size. A mismatch is a bug in
  * the tables, so it stops the game. */
 static void check_layouts(void)

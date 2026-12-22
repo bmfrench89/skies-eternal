@@ -630,10 +630,33 @@ int skies_quick_diving(void);
 int skies_quick_moonfish(void);
 
 /* --cigar (src/features/scripting/cigar.c, docs/restorations.md): Gilder's introduction
- * with the cigar Legends cut, and his parrot's (src/features/restorations/parrot_cigar.c).
+ * with the cigar Legends cut, and the cigars of his parrot, Dyne, a man in Nasrad and two merchants
+ * (src/features/restorations/restored_models.c).
  * Off by default; enable before the game starts. */
 void skies_cigar_enable(void);
 int skies_cigar(void);
+
+/* --dreamcast-scenes (src/features/scripting/dreamcast_scenes.c, docs/restorations.md): the
+ * blood on Ramirez's hand before the last battle and the Nasr merchant's greeting, which
+ * Legends cut. Off by default; enable before the game starts. */
+void skies_dreamcast_scenes_enable(void);
+int skies_dreamcast_scenes(void);
+
+/* --dreamcast-dancer (src/features/restorations/restored_models.c, docs/restorations.md): the
+ * dancer Belleza plays in see-through trousers, as on the Dreamcast. Off by default; enable
+ * before the game starts. */
+void skies_dreamcast_dancer_enable(void);
+
+/* --dreamcast-victory-pose (src/features/restorations/smoking_pose.c, docs/restorations.md):
+ * Gilder's smoking victory pose, from the folder --dreamcast-textures names, in about half the
+ * battles won with someone hurt. Off by default; enable before the game starts.
+ * --victory-pose <cigar|parrot> has it in every battle or in none; 0 for another word. */
+void skies_smoking_pose_enable(const char *textures_folder);
+int skies_smoking_pose_force(const char *pose);
+/* A battle is being set up: tosses for its pose. */
+void skies_smoking_pose_battle(void);
+/* The disc path a file is to be read from: `path`, or this battle's own version of it. */
+const char *skies_smoking_pose_path(const char *path);
 
 /* --dreamcast-fog (src/features/restorations/dreamcast_fog.c, docs/restorations.md): the scene
  * fog Legends turns off, drawn as the Dreamcast draws it where GX can match it. Off by default;
@@ -703,7 +726,25 @@ void skies_touch_prepare(void);
 void skies_touch_event(const union SDL_Event *event);
 int skies_touch_pad(struct PADStatus *pad);
 int skies_touch_fast_forward_held(void);
+int skies_touch_shown(void); /* whether the pad is on the screen now */
 void skies_touch_draw(void);
+
+/* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md "Battle
+ * buttons"): --battle-buttons gives each command on a field battle's wheel its own button,
+ * drawn on its gear. PADRead calls _pad; battle_command_menu_task asks _command;
+ * battle_wheel_menu_task turns by _spin_frame and reports the wheel to _wheel; main.c calls
+ * _prepare, and vi.c _event and _draw, as for the touch controls. */
+void skies_battle_buttons_enable(void);
+int skies_battle_buttons(void);
+void skies_battle_buttons_pad(const struct PADStatus *pad);
+int skies_battle_buttons_command(int ready, unsigned int *held_word, unsigned int *pressed, unsigned int *repeat);
+void skies_battle_buttons_spin(int steps);
+int skies_battle_buttons_spin_frame(void);
+void skies_battle_buttons_wheel(const float *x, const float *y, const signed char *ready, int selection, float shift);
+void skies_battle_buttons_extras(int back, int colour);
+void skies_battle_buttons_prepare(void);
+void skies_battle_buttons_event(const union SDL_Event *event);
+void skies_battle_buttons_draw(void);
 
 /* Fast-forward (src/features/fastforward/fast_forward.cpp, docs/fast-forward.md): the
  * game's ticks faster than the console's, the sound at real time. --fast-forward <n> while

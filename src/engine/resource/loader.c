@@ -17,6 +17,8 @@ typedef struct EntryStateSnapshot {
     s32 initial;
 } EntryStateSnapshot;
 
+/* skies: a disc path, or this battle's own version of it (src/features/restorations/smoking_pose.c) */
+extern const char *skies_smoking_pose_path(const char *path);
 extern char loader_state_message[];
 extern char loader_step_message[];
 extern char loader_load_message[];
@@ -219,7 +221,7 @@ SkiesLoader *loader_open_stepped(const char *path)
         boot_report_fatal_error(loader_source_name, 0x425, 0);
         return 0;
     }
-    handle = fn_8023A4B0(path);
+    handle = fn_8023A4B0(skies_smoking_pose_path(path)); /* skies: --dreamcast-victory-pose */
     if (handle == -1 || fn_8023A7A4(handle, loader->file) != 1) {
         arena_free_list0_clone(loader);
         return 0;
@@ -285,7 +287,7 @@ SkiesLoader *loader_open_sync(char *path)
         boot_report_fatal_error(loader_source_name, 0x399, 0);
         return 0;
     }
-    entry = fn_8023A4B0(path);
+    entry = fn_8023A4B0(skies_smoking_pose_path(path)); /* skies: --dreamcast-victory-pose */
     if (entry == -1 || fn_8023A7A4(entry, loader->file) != 1) {
         arena_free_list0_clone(loader);
         return 0;

@@ -1,8 +1,8 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * dcaudio --textures (textures.h): the textures the game asks for, copied from the player's
- * Dreamcast discs undecoded.
+ * dcaudio --textures (textures.h): the textures and files the game asks for, copied from the
+ * player's Dreamcast discs undecoded.
  *
  * The Dreamcast game keeps its textures where the GameCube's does, in the archive at the
  * end of every model file, with the same names, but little-endian and not compressed:
@@ -22,6 +22,9 @@
  *                                     with its folder, in lower case, the member in an
  *                                     archive (%08x of its key, or its name; empty for a
  *                                     model file on its own), and the texture's name
+ *   'F' u16 length, text, u32 size, bytes
+ *                                     a whole file the list asks for, "bchara/ma0050.std",
+ *                                     from the first disc that has it
  *   'E'                               the end (a file without it was cut short)
  *
  * A picture many files hold is written once. The decoding is the game's
@@ -41,6 +44,13 @@ typedef struct {
     uint32_t texels; /* only a picture with more is copied */
 } Name;
 
+#define MAX_FILES 16
+
+typedef struct {
+    char path[64]; /* as short_path gives it */
+    int copied;
+} Wanted;
+
 typedef struct {
     uint64_t hash;
     uint32_t size;
@@ -52,6 +62,8 @@ typedef struct {
     FILE *out;
     Name *names;
     size_t name_count;
+    Wanted files[MAX_FILES];
+    int file_count;
     Seen *seen; /* open addressing, `seen_room` a power of two */
     size_t seen_room, seen_count;
     uint32_t uses;
@@ -82,6 +94,10 @@ static int read_names(Copy *copy, const char *path) {
         Name name;
         unsigned texels = 0;
         memset(&name, 0, sizeof name);
+        if (copy->file_count < MAX_FILES && sscanf(line, "file %63s", copy->files[copy->file_count].path) == 1) {
+            lower(copy->files[copy->file_count++].path);
+            continue;
+        }
         if (sscanf(line, "%32s %u", name.name, &texels) != 2)
             continue;
         name.texels = texels;
@@ -250,6 +266,28 @@ static void file_textures(Copy *copy, const char *path, const uint8_t *data, siz
     }
 }
 
+/* The file whole, when the list asks for it and no disc before this one had it. */
+static void whole_file(Copy *copy, const char *path, const uint8_t *data, uint32_t size) {
+    for (int i = 0; i < copy->file_count; i++) {
+        const uint8_t length[2] = {(uint8_t)strlen(path), 0};
+        if (copy->files[i].copied || strcmp(copy->files[i].path, path) != 0)
+            continue;
+        copy->files[i].copied = 1;
+        put(copy, "F", 1);
+        put(copy, length, 2);
+        put(copy, path, length[0]);
+        put32(copy, size);
+        put(copy, data, size);
+    }
+}
+
+static int is_wanted_file(const Copy *copy, const char *path) {
+    for (int i = 0; i < copy->file_count; i++)
+        if (!copy->files[i].copied && strcmp(copy->files[i].path, path) == 0)
+            return 1;
+    return 0;
+}
+
 int dc_textures_copy(Disc *const *discs, int disc_count, const char *list, const char *out, char *err,
                      size_t err_size) {
     Copy copy;
@@ -279,18 +317,20 @@ int dc_textures_copy(Disc *const *discs, int disc_count, const char *list, const
             char path[256];
             uint8_t *data;
             short_path(file->path, path, sizeof path);
-            if (!is_model_file(path))
+            if (!is_model_file(path) && !is_wanted_file(&copy, path))
                 continue;
             data = disc_read_file(discs[d], file, err, err_size);
             if (data == NULL)
                 goto end;
-            file_textures(&copy, path, data, file->size);
+            whole_file(&copy, path, data, (uint32_t)file->size);
+            if (is_model_file(path))
+                file_textures(&copy, path, data, file->size);
             free(data);
             if (copy.failed) {
                 snprintf(err, err_size, "can't write %s: is the disk full?", out);
                 goto end;
             }
-            if (++done % 25 == 0 || done == total) {
+            if (is_model_file(path) && (++done % 25 == 0 || done == total)) {
                 printf("done %d/%d %s\n", done, total, path);
                 fflush(stdout);
             }

@@ -4,6 +4,7 @@
 #include <aurora/main.h>
 
 #include "platform.h"
+#include "../features/language/disc_import.h"
 #include "../features/language/language.h"
 #include "../features/language/voices.h"
 
@@ -30,7 +31,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
@@ -54,6 +55,7 @@ static const char usage[] =
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
     "                  [--map-objects <dir>] [--extract-maps <dir>] [--verify-maps <dir>] [--files <dir>]\n"
     "                  [--language <en|fr|es|de> [--eu-disc <path>]] [--voices <en|ja> --jp-disc <path>]\n"
+    "                  [--import-discs <dir> [--eu-disc <path>] [--jp-disc <path>]]\n"
     "                  [--launcher [--launcher-record <file>] [--play] | --no-launcher]\n\n"
     "--launcher opens the launcher even with --disc given: the flags given stay as they are\n"
     "(shown locked) and the launcher adds the rest from its saved settings; --launcher-record\n"
@@ -100,10 +102,17 @@ static const char usage[] =
     "each fish's gift still given. All four are off by default; docs/quick-move.md has the\n"
     "details.\n\n"
     "--cigar gives Gilder back the cigar (and its smoke) of his introduction, which the\n"
-    "GameCube release cut, and his parrot the one in its beak; it needs no Dreamcast disc.\n"
+    "GameCube release cut, and his parrot, Dyne, a man in Nasrad and two merchants theirs;\n"
+    "it needs no Dreamcast disc. --dreamcast-dancer makes the trousers of Belleza's dancer costume\n"
+    "see-through again; no Dreamcast disc. --dreamcast-scenes puts back what was cut from two\n"
+    "scenes: the blood in one near the story's end, and a Nasr merchant's greeting.\n"
     "--dreamcast-fog fogs the scenes Legends left without fog as the Dreamcast does (the\n"
     "opening's night flight, burning Nasr, Alfonso's escape and others); no Dreamcast disc.\n"
-    "Both are off without them; the launcher's switches for them start on.\n"
+    "All four are off without them; the launcher's switches for them start on.\n"
+    "--dreamcast-victory-pose has Gilder smoke his cigar after about half the battles won with\n"
+    "someone hurt, as on the Dreamcast, and leaves the parrot the others; it needs\n"
+    "--dreamcast-textures and an import that has the pose. --victory-pose <cigar|parrot> has the\n"
+    "one or the other every time.\n"
     "--no-text-fixes leaves the US English text's typo in Gilder's name (\"Giler\") as the\n"
     "disc has it; the fix is on by default. docs/restorations.md.\n\n"
     "--fast-forward <2|3|4> runs the game that many times as fast while L1 (LB) or Tab is\n"
@@ -123,6 +132,11 @@ static const char usage[] =
     "--touch-opacity <percent> (10 to 100) change how it looks, and --touch-style diamond\n"
     "puts A, B, X and Y in a diamond (bottom A) in place of the GameCube's arrangement; the\n"
     "launcher's Arrange the touch controls moves them (touch_layout.txt). docs/controls.md.\n\n"
+    "--battle-buttons gives each command of a battle on foot its own button, shown on the\n"
+    "command wheel: A the one the wheel shows (Attack at first), B Guard, X Items, Y Magic,\n"
+    "Z S-Move, the D-pad's up Focus and down Run; left goes back a member, right changes\n"
+    "the weapon's colour, Start shows everyone's status. The stick still turns the wheel.\n"
+    "Off by default; docs/controls.md.\n\n"
     "--camera-control lets the right stick's up and down tilt the camera on foot, and the\n"
     "D-pad's up and down zoom it (the D-pad then no longer walks him), from the area's own\n"
     "view; L + R puts both back as it swings the camera behind him. =inverted tilts the\n"
@@ -322,13 +336,16 @@ static const char usage[] =
     "in place of the disc's files of the same paths: models written by tools/models, or any\n"
     "other file. Each mod's files/ folder in the scripts folder's mods/ does the same, and\n"
     "--files comes last, so it wins (docs/modding/files.md).\n\n"
-    "--language <code> plays in another language: fr, es or de take their dialogue from the\n"
+    "--language <code> plays in another language: fr, es or de take their text from the\n"
     "European disc, which --eu-disc <path> names (Skies of Arcadia Legends, GEAP8P); the US\n"
-    "disc stays the one the game runs from. en, the default, is the US disc alone. Field\n"
-    "dialogue only for now; menus stay English (docs/language.md, decision 0046).\n\n"
+    "disc stays the one the game runs from. ja takes it from the Japanese disc (--jp-disc).\n"
+    "en, the default, is the US disc alone (docs/language.md, decision 0046).\n\n"
     "--voices ja plays the Japanese voice actors' lines, whatever the text's language, from the\n"
     "Japanese disc, which --jp-disc <path> names (Eternal Arcadia Legends, GEAJ8P); en, the\n"
-    "default, keeps the English cast (docs/language.md).";
+    "default, keeps the English cast (docs/language.md).\n\n"
+    "--import-discs <dir> copies what the port uses of the discs --eu-disc and --jp-disc name\n"
+    "into <dir>/european.skiesdisc and <dir>/japanese.skiesdisc, checks the copies, then exits.\n"
+    "Give those files to --eu-disc and --jp-disc and the full images are no longer needed.";
 
 static const char font_missing[] =
     "Skies Eternal could not load the GameCube system font, not even the one built into "
@@ -453,6 +470,13 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--import-dreamcast-textures") != NULL) {
         /* No window and no game: two discs read and a folder written. */
         return skies_import_dreamcast_textures(argument(argc, argv, "--import-dreamcast-textures"), argc, argv) ? 0 : 1;
+    }
+    if (argument(argc, argv, "--import-discs") != NULL) {
+        /* No window and no game: what the port uses of each second disc, copied and compared. */
+        return skies_import_discs(argument(argc, argv, "--import-discs"), argument(argc, argv, "--eu-disc"),
+                                  argument(argc, argv, "--jp-disc"))
+                   ? 0
+                   : 1;
     }
     /* No --disc (a double-click, or Android, which has no command line) or --launcher:
      * the launcher opens in the game's window and makes the command line the rest of main
@@ -726,6 +750,18 @@ int main(int argc, char *argv[]) {
     if (flag(argc, argv, "--cigar")) {
         skies_cigar_enable();
     }
+    if (flag(argc, argv, "--dreamcast-scenes")) {
+        skies_dreamcast_scenes_enable();
+    }
+    if (flag(argc, argv, "--dreamcast-dancer")) {
+        skies_dreamcast_dancer_enable();
+    }
+    if (flag(argc, argv, "--dreamcast-victory-pose")) {
+        skies_smoking_pose_enable(argument(argc, argv, "--dreamcast-textures"));
+    }
+    if (argument(argc, argv, "--victory-pose") != NULL && !skies_smoking_pose_force(argument(argc, argv, "--victory-pose"))) {
+        return fail(usage);
+    }
     if (flag(argc, argv, "--dreamcast-fog")) {
         skies_dreamcast_fog_enable();
     }
@@ -759,6 +795,10 @@ int main(int argc, char *argv[]) {
          !skies_touch_opacity_set(atoi(argument(argc, argv, "--touch-opacity")))) ||
         (argument(argc, argv, "--touch-style") != NULL && !skies_touch_style_set(argument(argc, argv, "--touch-style")))) {
         return fail(usage);
+    }
+    /* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md), off by default. */
+    if (flag(argc, argv, "--battle-buttons")) {
+        skies_battle_buttons_enable();
     }
     /* Camera control (src/features/camera/camera_control.c, docs/camera-control.md), off
      * by default so the camera is the console's. */
@@ -1006,6 +1046,11 @@ int main(int argc, char *argv[]) {
     if (background) {
         skies_background_apply();
     }
+    if (skies_disc_import_version(disc) != 0) {
+        aurora_shutdown();
+        return fail("The disc chosen to play from is an imported one, which holds only the files the game borrows. "
+                    "Choose a full disc image (--disc); an import goes in --eu-disc or --jp-disc.");
+    }
     if (!aurora_dvd_open(disc)) {
         char message[1024];
         snprintf(message, sizeof(message), "Could not open the disc image \"%s\".", disc);
@@ -1061,6 +1106,7 @@ int main(int argc, char *argv[]) {
     skies_dialogue_log_prepare();
     /* The touch controls' letters, likewise. */
     skies_touch_prepare();
+    skies_battle_buttons_prepare();
     if (argument(argc, argv, "--check-converters") != NULL) {
         /* Decision 0014's harness: no game, just the converters over the disc. */
         int written = skies_check_converters(argument(argc, argv, "--check-converters"));

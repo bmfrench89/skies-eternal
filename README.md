@@ -27,7 +27,9 @@ experiments.
   and CleanRip). Requests for game files are closed without reply.
 - **Optional: more of your own discs.** The European disc adds French, German and Spanish
   text, and the Japanese *Eternal Arcadia Legends* adds Japanese text and the Japanese
-  voices. Your Dreamcast discs bring the Dreamcast soundtrack and textures.
+  voices. Your Dreamcast discs bring the Dreamcast soundtrack and textures. The launcher
+  imports what it needs from each of these once, and then the full images can go elsewhere;
+  only the disc you play from has to stay.
 - **Optional: the GameCube's Western system font**, `font_western.bin`. The game draws a
   little of its text with the font built into the console itself, which is in the
   GameCube's boot ROM rather than on the disc. Without it, the port uses a free
@@ -105,8 +107,14 @@ itself got, and they get more with each release. All are off by default.
   eyes, and the opening's soft clouds.
 - **The Dreamcast's fog** in the opening's night flight and the other scenes where Legends
   turned it off, from your GameCube disc alone. On from the start.
-- **Gilder's cigar:** the GameCube version cut his cigar, its smoke and the parrot's, but
-  left them on the disc. They're back from the start, with no Dreamcast disc needed.
+- **The cigars** the GameCube version cut: Gilder's with its smoke, his parrot's, Dyne's,
+  one man's in Nasrad and two merchants'. They're back from the start, with no Dreamcast disc needed.
+- **Belleza's dancer costume** has its sheer trousers back, also from the start.
+- **Two scenes as they were:** the blood in one near the story's end, and a Nasr merchant's
+  "Salaam!" with its gesture. Also from the start.
+- **Gilder's smoking victory pose**, from your own Japanese Dreamcast discs: win a battle with
+  someone hurt, and he may light a cigar off his pistol instead of calling his parrot. Both
+  poses are in the game, by a coin toss.
 - **The Dreamcast soundtrack** (see Sound).
 
 ### Quality of life
@@ -124,6 +132,9 @@ itself got, and they get more with each release. All are off by default.
   easier, or change the experience, magic experience and gold they give.
 - **A cheats menu** (L + R + Start) for all of that mid-game, and to give items and gold,
   set what you hold, and change, level up and heal the party, behind a warning.
+- **A button for every battle command**, if you like: attack, guard, items, magic and S-move
+  are one press each, with Focus and Run on the D-pad, and every command shows its name and
+  the button that picks it. Off by default.
 - **Fast-forward** while L1 (LB) or Tab is held, and **battle speed** up to 4x, with the
   music at its own tempo.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark

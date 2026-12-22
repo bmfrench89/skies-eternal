@@ -75,6 +75,8 @@ static int voice_file(const char *path) {
     return skies_disc_same_text(path, "/sound/", 7) && strchr(name, '/') == NULL && !title_music(name);
 }
 
+int skies_voices_borrows(const char *path) { return voice_file(path); }
+
 void skies_voices_files(SkiesLanguageFileVisitor visit, void *context) {
     int lent;
     if (!japanese) {

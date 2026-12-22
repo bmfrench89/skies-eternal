@@ -25,6 +25,11 @@
 #include "slot_state_input.h"
 
 extern const char *skies_language_text_at(unsigned int address, const char *us);
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
+extern int skies_battle_buttons(void);
+extern int skies_battle_buttons_command(int ready, unsigned int *held, unsigned int *pressed, unsigned int *repeat);
+extern void skies_battle_buttons_spin(int steps);
+extern void skies_battle_buttons_extras(int back, int colour);
 
 typedef float f32;
 typedef unsigned int u32;
@@ -5330,6 +5335,9 @@ s32 battle_menu_readiness_score(void) {
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
+ *
+ * With --battle-buttons (port only, off by default; docs/controls.md) each command also has
+ * a button of its own, and B, X and Y's own jobs here move to the D-pad and Start.
  */
 
 static inline ItemRecord *item_record(int identifier_wide)
@@ -5345,6 +5353,8 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
     s8 pending;
     u8 *character;
     Menu *menu;
+    u32 held, pressed, repeat; /* skies: the pad's words, once --battle-buttons has read them */
+    int skies_command;
 
     switch (task->state) {
     case 0:
@@ -5452,48 +5462,68 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         menu->command = 0;
         menu->hint = 0;
         menu->active = 1;
-        if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].held & 8) {
+        held = ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].held;
+        pressed = ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed;
+        repeat = ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].repeat;
+        /* skies: --battle-buttons: a command's own button is the wheel turned to it and A. */
+        skies_command = skies_battle_buttons_command(menu->selected >= 0, &held, &pressed, &repeat);
+        if (skies_command >= 0) {
+            if (menu->availability[skies_command] == 0) {
+                sound_effect_play(0, 1, 3);
+                break;
+            }
+            skies_battle_buttons_spin(skies_command - menu->selected);
+            menu->selected = skies_command;
+            pressed = 0x100;
+        }
+        if (skies_battle_buttons()) {
+            s32 skies_stones = moon_stones_owned_mask() & 0x3F;
+            for (i = battle_turn_slot - 1; i >= 0 && (battle_members[i]->status & 0x6D00) != 0; i--) {
+            }
+            skies_battle_buttons_extras(i >= 0, (skies_stones & (skies_stones - 1)) != 0);
+        }
+        if (held & 8) {
             if (menu->selected != 6) menu->hint = 2;
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].held & 4) {
+        } else if (held & 4) {
             if (menu->selected != 0) menu->hint = 1;
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].held & 1) {
+        } else if (held & 1) {
             if (menu->selected != 6) menu->hint = 2;
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].held & 2) {
+        } else if (held & 2) {
             if (menu->selected != 0) menu->hint = 2;
         }
         if (menu->selected < 0) break;
-        if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].repeat & 8) {
+        if (repeat & 8) {
             if (menu->selected != 6) {
                 sound_effect_play(0, 1, 15);
                 ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 2;
             }
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].repeat & 4) {
+        } else if (repeat & 4) {
             if (menu->selected != 0) {
                 sound_effect_play(0, 1, 15);
                 ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 1;
             }
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].repeat & 1) {
+        } else if (repeat & 1) {
             if (menu->selected != 6) {
                 sound_effect_play(0, 1, 15);
                 ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 2;
             }
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].repeat & 2) {
+        } else if (repeat & 2) {
             if (menu->selected != 0) {
                 sound_effect_play(0, 1, 15);
                 ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 1;
             }
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed & 0x100) {
+        } else if (pressed & 0x100) {
             if (menu->availability[menu->selected] != 0) {
                 battle_menu_dispatch_mode(menu->selected);
                 sound_effect_play(0, 1, 2);
             } else {
                 sound_effect_play(0, 1, 3);
             }
-        } else if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed & 0x200) {
+        } else if (pressed & 0x200) {
             i = battle_turn_slot;
             for (;;) {
                 if (i <= 0) return;
@@ -5504,12 +5534,12 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
             task->state = 4;
             sound_effect_play(0, 1, 15);
         } else {
-            if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed & 0x400) {
+            if (pressed & 0x400) {
                 task->panel[0] = 1;
                 task->state = 6;
                 sound_effect_play(0, 1, 6);
             }
-            if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed & 0x800) {
+            if (pressed & 0x800) {
                 s32 mask = moon_stones_owned_mask();
                 battle_command_menu_mask = mask;
                 if (mask != 0) {

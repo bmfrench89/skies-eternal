@@ -42,6 +42,7 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_mask_png.c
   src/features/controls/controls.c
   src/features/launcher/dc_import.cpp
+  src/features/launcher/second_disc_import.cpp
   src/features/launcher/launcher.cpp
   src/features/launcher/launcher_model.cpp
   src/features/launcher/launcher_ui.cpp
@@ -67,6 +68,8 @@ add_library(skies_runtime OBJECT
   src/features/cheats/cheat_editor.cpp
   src/features/cheats/game_edit.c
   src/features/photo/photo_mode.cpp
+  src/features/controls/battle_buttons.c
+  src/features/controls/battle_buttons_draw.cpp
   src/features/controls/touch_controls.cpp
   src/features/controls/touch_layout.cpp
   src/features/graphics/shader_notice.cpp
@@ -120,6 +123,7 @@ add_library(skies_runtime OBJECT
   src/features/modfiles/mod_files.c
   src/features/modfiles/bundled_mods.c
   src/features/language/disc_source.c
+  src/features/language/disc_import.c
   src/features/language/language.c
   src/features/language/word_pictures.c
   src/features/language/shift_jis.c
@@ -139,7 +143,9 @@ add_library(skies_runtime OBJECT
   src/features/graphics/texture_pack.cpp
   src/features/restorations/dreamcast_fog.c
   src/features/restorations/dreamcast_textures.cpp
-  src/features/restorations/parrot_cigar.c
+  src/features/restorations/pose_files.c
+  src/features/restorations/restored_models.c
+  src/features/restorations/smoking_pose.c
   src/devtools/trace.c
   src/devtools/events.c
   src/devtools/sense.c

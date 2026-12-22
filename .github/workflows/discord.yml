@@ -6,10 +6,9 @@ name: Discord
 # one gets a short post with the download link. Discord takes at most 2,000 characters, so
 # a longer post stops the job before anything is sent.
 #
-# The channel's webhook URL is the repository secret DISCORD_RELEASE_WEBHOOK. Anyone who
-# has it can post to that channel, so it lives only in the secret, never in the tree or a
-# log. Run by hand (Actions > Discord > Run workflow) with a version, it posts that
-# version's announcement again: to post one that was missed, or to try a new webhook.
+# The two channel webhooks live only in repository secrets. Each channel has its own
+# job, so a delivery failure in one does not stop the other. Run by hand with a
+# version and destination to post an announcement again (or recover a missed post).
 on:
   release:
     types: [published]
@@ -19,15 +18,31 @@ on:
         description: The version to announce (1.4.1)
         type: string
         required: true
+      destination:
+        description: Which channel(s) to announce in
+        type: choice
+        options:
+          - both
+          - announcements
+          - general
+        default: both
 
 permissions:
   contents: read
 
 jobs:
   post:
-    name: Post the announcement
+    name: "Post to #${{ matrix.channel }}"
     # The private repository makes no releases and has no webhook.
     if: github.repository_owner == 'itsendymion'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: announcements
+            secret: DISCORD_RELEASE_WEBHOOK
+          - channel: general
+            secret: DISCORD_RELEASE_GENERAL_WEBHOOK
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.release.tag_name || format('v{0}', inputs.version) }}
@@ -35,11 +50,13 @@ jobs:
       # The default branch rather than the tag, so a post added or fixed after tagging is
       # the one that goes out.
       - uses: actions/checkout@v4
+        if: github.event_name == 'release' || inputs.destination == 'both' || inputs.destination == matrix.channel
         with:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/discord
           sparse-checkout-cone-mode: false
       - name: Make the post
+        if: github.event_name == 'release' || inputs.destination == 'both' || inputs.destination == matrix.channel
         run: |
           version="${TAG#v}"
           file=".github/discord/$version.md"
@@ -61,11 +78,13 @@ jobs:
           jq -Rs '{content: ., allowed_mentions: {parse: []}}' post.md > payload.json
           cat post.md
       - name: Post it
+        if: github.event_name == 'release' || inputs.destination == 'both' || inputs.destination == matrix.channel
         env:
-          WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          WEBHOOK: ${{ secrets[matrix.secret] }}
+          SECRET_NAME: ${{ matrix.secret }}
         run: |
           if [ -z "$WEBHOOK" ]; then
-            echo "::error::The repository secret DISCORD_RELEASE_WEBHOOK isn't set."
+            echo "::error::The repository secret $SECRET_NAME isn't set."
             exit 1
           fi
           curl --fail-with-body --silent --show-error --retry 3 \

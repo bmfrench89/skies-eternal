@@ -7,7 +7,7 @@ provide yet.
 ## Link stubs
 
 - **9** functions trap when called.
-- **2035** retail data symbols live in the retail image (658,660 bytes), and **494** are laid out on their own (160,300 bytes); the retail data loader fills both from the disc.
+- **1944** retail data symbols live in the retail image (658,660 bytes), and **494** are laid out on their own (160,300 bytes); the retail data loader fills both from the disc.
 - **2** names outside `symbols.txt` are zeroed storage.
 
 ## Trapping functions

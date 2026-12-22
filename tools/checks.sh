@@ -80,8 +80,16 @@ step "Fast cores: when a heavy scene's threads go to them and come back (src/hos
 cmake --build --preset units-only --target fast_cores_tests >/dev/null
 build/units-only/fast_cores_tests
 
+step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
+cmake --build --preset units-only --target battle_buttons_tests >/dev/null
+build/units-only/battle_buttons_tests
+
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests
+
+step "The smoking victory pose's files, made from made-up ones of both games (docs/restorations.md)"
+cmake --build --preset units-only --target pose_files_tests >/dev/null
+build/units-only/pose_files_tests
 
 printf '\nAll configuration checks passed.\n'

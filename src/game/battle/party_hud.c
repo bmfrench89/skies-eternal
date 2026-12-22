@@ -498,6 +498,11 @@ extern void arena_allocate_filled(void *out, s32 size, s32 value_wide);
 extern s32 battle_selected_command_state(void);
 extern int battle_party_panel_drawing(void); /* skies: --live-battles hud (battle_access.c) */
 extern int skies_live_battle_gauge_phase(int phase); /* skies: --live-battles hud (src/features/live_battle) */
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
+extern int skies_battle_buttons(void);
+extern void skies_battle_buttons_spin(int steps);
+extern int skies_battle_buttons_spin_frame(void);
+extern void skies_battle_buttons_wheel(const float *x, const float *y, const signed char *ready, int selection, float shift);
 extern BattleGaugeHudTaskMessage *battle_log_message_step(void);
 extern void sprite_arena_release(void *handle);
 extern void *sprite_copy_draw_context_head(void *resource);
@@ -1730,6 +1735,55 @@ void battle_wheel_menu_create_task(void* menu) {
 /* battle_wheel_menu_task: GC/1.3, -opt nocse,nodeadstore, fp_contract via pragma.
  * Exact size 0x14FC, 0 differ. */
 
+/*
+ * battle_wheel_spin (port; --battle-buttons): turns the wheel to a command chosen by its own
+ * button, any number of places on, in the frames one place takes.
+ * In: the wheel's texts; steps, the places to turn in all (back, when negative): a third of
+ *   the turn is made here, as battle_wheel_menu_task's own turn makes a third of a place.
+ * Side effects: moves the seven gears about the wheel's middle, and turns their icons and the
+ *   ring with them.
+ */
+static void battle_wheel_spin(Text **texts, int steps)
+{
+    Mtx44 matrix;
+    Vec3f point;
+    Vec3f rotated;
+    Vec3f axis;
+    s32 i;
+
+    axis.x = 0.0f;
+    axis.y = 0.0f;
+    axis.z = 1.0f;
+    battle_wheel_angle += 60.0f * (f32)steps;
+    for (i = 0; i < 7; i++) {
+        point.x = (19.0f + texts[i]->x_14) - 102.0f;
+        point.y = (19.0f + texts[i]->y_18) - 381.0f;
+        point.z = 0.0f;
+        render_matrix_set_identity(matrix);
+        render_matrix_rotate_about_axis(matrix, &axis, steps * 0x71C);
+        render_matrix_transform_point(matrix, &point, &rotated);
+        texts[i]->x_14 = 102.0f + (rotated.x - 19.0f);
+        texts[i]->y_18 = 381.0f + (rotated.y - 19.0f);
+        battle_wheel_angles[i] = (f32)(s32)(182.04445f * (battle_wheel_angle - 180.0f * (f32)(i + 1)));
+    }
+    battle_wheel_tilt = (battle_wheel_angle / 6.0f) / 2.0f;
+    battle_wheel_tilt_turn = (f32)(s32)(182.04445f * ((-15.0f * battle_wheel_tilt) / 15.0f));
+}
+
+/* The port's --battle-buttons draws each command's button on its gear: where they are now. */
+static void battle_wheel_report(Text **texts, Menu *menu)
+{
+    f32 x[7];
+    f32 y[7];
+    s32 i;
+
+    for (i = 0; i < 7; i++) {
+        x[i] = 19.0f + texts[i]->x_14;
+        y[i] = 19.0f + texts[i]->y_18;
+    }
+    skies_battle_buttons_wheel(x, y, menu->flags_00, menu->selection_05, skies_widescreen_pin_shift(0.0f, 200.0f));
+}
+
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
 
 /*
@@ -1740,7 +1794,8 @@ void battle_wheel_menu_create_task(void* menu) {
  * Out: nothing.
  * Side effects: loads, animates, draws and frees the wheel, as above. With
  *   --widescreen it is drawn at the wide frame's left side (skies_widescreen_pin;
- *   port only, off by default).
+ *   port only, off by default). With --battle-buttons it also turns several places at once
+ *   and reports its gears (port only, off by default).
  * Confirmed: the opening replay's first battle (frames 9049-9440) at 4:3, 16:9 and
  *   21:9; docs/widescreen.md "Edge pinning".
  */
@@ -1795,6 +1850,7 @@ void battle_wheel_menu_task(Screen *screen)
         screen->texts_28[21] = LOAD_TEXT(0x1E);
         title_text_radial_layout(screen->texts_28, MENU->count_04, battle_wheel_angles);
         battle_wheel_turn_direction = 0;
+        skies_battle_buttons_spin(0); /* skies: laid out afresh */
         battle_wheel_turn_frames = 0;
         battle_wheel_turn_from = 0;
         battle_wheel_menu_mode = MENU->mode_08;
@@ -1859,6 +1915,7 @@ void battle_wheel_menu_task(Screen *screen)
             }
             menu = *screen->menu_24;
             if (battle_wheel_menu_mode != menu->mode_08) {
+                skies_battle_buttons_spin(0); /* skies: laid out afresh for the next member */
                 battle_wheel_angle = 0.0f;
                 battle_wheel_tilt = 0.0f;
                 screen->phase_19 = 3;
@@ -1909,6 +1966,12 @@ void battle_wheel_menu_task(Screen *screen)
                 break;
             }
 
+            { /* skies: --battle-buttons, a command chosen by its own button */
+                const int skies_steps = skies_battle_buttons_spin_frame();
+                if (skies_steps != 0) {
+                    battle_wheel_spin(screen->texts_28, skies_steps);
+                }
+            }
             if (battle_wheel_turn_direction != 0) {
                 battle_wheel_turn_frames--;
                 axis.x = 0.0f;
@@ -2105,6 +2168,9 @@ void battle_wheel_menu_task(Screen *screen)
                 battle_wheel_blink = 0.0f;
             }
             battle_wheel_menu_mode = MENU->mode_08;
+            if (skies_battle_buttons()) {
+                battle_wheel_report(screen->texts_28, MENU); /* skies: --battle-buttons */
+            }
         }
         if (current_battle_phase == 4) {
             battle_wheel_title_state = 0;

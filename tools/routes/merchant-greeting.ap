@@ -1,0 +1,24 @@
+# With load-save.txt and merchant-greeting.cheat: from the building's door to the merchant (Vyse
+# can get no closer than z -377), his greeting (~3054), Buy or sell (the shop, ~3630 to ~4040),
+# then Leave, his goodbye (~4430), and control again (~4890).
+at 2700
+walkto 0 -370 5
+face 32768
+wait 20
+press A
+wait 400
+press A
+wait 150
+press A
+wait 400
+press B
+wait 300
+press DOWN
+wait 30
+press DOWN
+wait 30
+press A
+wait 400
+press A
+wait 300
+walkto 0 -300 8

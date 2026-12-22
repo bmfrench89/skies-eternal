@@ -52,19 +52,22 @@ float ui_scale_for(float width, float height, float content_scale);
  * window's backing scale) and drawn at 1/scale so they stay sharp on a Retina screen. */
 Fonts add_fonts(ImFontAtlas *atlas, const FontFiles &files, float scale);
 
-/* What the Dreamcast discs are imported for, each with a panel under its option's row. */
-enum class Import { Music, Textures };
+/* The imports, each with a panel under its option's row: the Dreamcast discs' music and
+ * textures, and what the game uses of the European and Japanese discs. */
+enum class Import { Music, Textures, European, Japanese };
 
-/* A Dreamcast import as the screen shows it (dc_import.h). */
+/* An import as the screen shows it (dc_import.h, second_disc_import.h). For the European and
+ * Japanese discs only the phase, how far it is, the message and `available` count. */
 struct DiscImport {
   enum class Phase { Idle, Running, Done, Failed };
   Phase phase = Phase::Idle;
   int done = 0, total = 0;        /* renders finished, and all of them (songs and stems); for the
-                                   * textures, how far along it is out of 1000 */
+                                   * others, how far along it is out of 1000 */
   std::string song;               /* the last one finished, "m0231_0"; what it is doing */
   double seconds = 0.0;           /* since it started */
   std::string message;            /* Done: what came aboard; Failed: why */
-  bool available = false;         /* dcaudio is beside the game */
+  bool available = false;         /* dcaudio is beside the game; for the European and Japanese discs,
+                                   * the row's disc is an image that can be imported */
   bool can_choose = true;         /* a file dialog can give the discs (not on Android) */
   std::string hint;               /* where to put the discs, when no dialog can */
   std::vector<std::string> discs; /* Dreamcast discs found where the game looks */
@@ -112,7 +115,7 @@ public:
   virtual std::string shown_path(const std::string &path) { return path; }
   /* Shader pipelines still compiling (shown as the crew caulking the hull). */
   virtual unsigned shaders_queued() = 0;
-  /* The Dreamcast imports: one's state, starting it (from the discs found, or with
+  /* The imports: one's state, starting it (from the discs found, or with
    * `choose` from discs the player picks in a file dialog), and stopping it. */
   virtual DiscImport import_state(Import what) = 0;
   virtual void start_import(Import what, bool choose) = 0;

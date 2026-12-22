@@ -61,6 +61,13 @@ top (its move and target), and a red line to its target while the follow camera 
   every area find them where they stand. When an action starts, the game's own
   placement puts each model on its cell's centre.
 
+A walker used to stand still for a tick in five and then take a double step, and to jump back up to
+8 units for a tick after setting off. The walk motion has a target of its own (the character's state
++0x110 and +0x118), which the mode never moved, and `battle_actor_move_finished` kept stepping the model
+to it. `battle_slot_place` now moves it with the model (2026-12-22): no stall or jump was left in the
+same run. The enemies' and allies' walks change with it, so a session with live battles recorded before
+then plays out differently.
+
 ## Light hits (stage A2)
 
 Endymion chose light hits after the first cut (2026-11-16; the design's "Light hits" and

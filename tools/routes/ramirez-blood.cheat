@@ -1,0 +1,25 @@
+# Ramirez before the last battle (me131i.sct, me131il18) from a loaded late save, with
+# ramirez-blood.txt. See blackbeard-story.cheat for what the writes are. The scene starts when
+# the map left is 131g (variable 15 is 1317) and flags 237 (seen) and 78A (a scene is running)
+# are clear. Flags 40B, 40C and 40D pick the battle the scene ends in (l18cut13): with none set
+# it ends on a black screen, so 40B is set and the others cleared. Values are hexadecimal.
+2400 8 0x80305cf0 4D
+2400 8 0x80305cf1 45
+2400 8 0x80305cf2 31
+2400 8 0x80305cf3 33
+2400 8 0x80305cf4 31
+2400 8 0x80305cf5 49
+2400 8 0x80305cf6 2E
+2400 8 0x80305cf7 73
+2400 8 0x80305cf8 63
+2400 8 0x80305cf9 74
+2400 8 0x80305cfa 00
+2400 32 0x80347488 7F7FFFFF
+2400 32 0x803475D4 1
+2399-2420 32 0x80310b80 &~800000
+2399-2420 32 0x80310c2c &~400
+2399-2480 32 0x8030E420 525
+2399-2420 8 0x80310A22 0
+2400 32 0x80311AEC F
+2399-2420 32 0x80310BBC &~3000
+2399-2420 32 0x80310BBC |800

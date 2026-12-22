@@ -238,6 +238,7 @@ extern void render_matrix_push(void);
 extern void render_set_blend_side(s32 stage, s32 mode);
 /* skies: --live-battles (src/features/live_battle/live_battle.c); with it off they do nothing */
 extern void skies_live_battle_set_up(void);
+extern void skies_smoking_pose_battle(void);
 extern int skies_live_battle_phase(void);
 
 void battle_game_over_prompt(void);
@@ -723,6 +724,7 @@ void battle_mode_state_machine(void) {
         draw_context_reset_stacks();
         battle_resource_tables_reset();
         battle_field_state_reset();
+        skies_smoking_pose_battle(); /* skies: --dreamcast-victory-pose (src/features/restorations) */
         pad_rows_reset();
         text_reset_display_state();
         task_run_scheduler_pass();

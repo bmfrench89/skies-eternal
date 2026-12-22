@@ -348,7 +348,9 @@ int battle_slot_position(int slot, float *x, float *z) {
 /* Puts a slot's model at x, z facing `yaw`, and its board placement with it, so that
  * whatever the battle later starts from the placement (an action's first motion copies
  * it into the model, battle_character_motion_task's state 3) starts where the model
- * stands. The grid of who stands where (battle_character_mark_grid_cells) follows the
+ * stands. The walk motion has a target of its own, which battle_actor_move_finished steps
+ * the model to each time the motion comes round: it goes with the place too, or the walker is
+ * set back to where the last classic move ended. The grid of who stands where (battle_character_mark_grid_cells) follows the
  * model on the next frame by itself. */
 void battle_slot_place(int slot, float x, float z, int yaw) {
     BattleObject *object = character(slot);
@@ -363,6 +365,10 @@ void battle_slot_place(int slot, float x, float z, int yaw) {
         character_position(object)[0] = x;
         character_position(object)[2] = z;
         *character_yaw(object) = yaw & 0xFFFF;
+        if (object->state != 0) {
+            object->state->move_target[0] = x;
+            object->state->move_target[2] = z;
+        }
     }
 }
 

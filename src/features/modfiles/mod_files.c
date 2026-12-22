@@ -26,6 +26,7 @@
 #include "scripting.h"
 #include "../language/language.h"
 #include "../language/voices.h"
+#include "../restorations/smoking_pose.h"
 
 #include <stddef.h>
 #include <stdint.h> /* before aurora/dvd.h, whose callbacks use int64_t */
@@ -155,7 +156,7 @@ static void add(Gathering *gathering, const char *disc_path, size_t size, const 
     item->mod = gathering->mod;
 }
 
-/* A file the chosen language lends (skies_language_files). */
+/* A file the port lends: the chosen language's, the voices', the victory pose's. */
 static void gather_lent(void *context, const char *disc_path, size_t size, const SkiesOverlaySource *ops,
                         void *source) {
     add(context, disc_path, size, ops, source);
@@ -249,6 +250,7 @@ int skies_mod_files_load(void) {
     char path[1300];
     static char language_label[48];
     static char voices_label[48];
+    static const char pose_label[] = "victory pose";
     int count = 0, replaced = 0, added = 0, lent = 0, mod_errors, i;
     s32 base = aurora_dvd_base_entry_count();
 
@@ -278,6 +280,12 @@ int skies_mod_files_load(void) {
             return 0;
         }
     }
+    /* Gilder's smoking victory pose, unless something above has a version of what it is made
+     * from. */
+    for (i = 0; i < gathering.count && !skies_smoking_pose_uses(gathering.items[i].disc_path); i++) {
+    }
+    gathering.mod = pose_label;
+    skies_smoking_pose_files(i < gathering.count, gather_lent, &gathering);
     /* A file under --files that cannot be used stops the game; one in a mod is skipped. */
     if (gathering.count == 0) {
         free(gathering.items);
@@ -305,8 +313,9 @@ int skies_mod_files_load(void) {
             skies_log(SKIES_LOG_ERROR, MODULE, "%s: %s could not be put on the disc", item->mod, item->disc_path + 1);
             gathering.errors++;
             mod_errors += item->mod != files_label;
-        } else if (item->mod == language_label || item->mod == voices_label) {
-            lent++; /* skies_language_files and skies_voices_files say how many */
+        } else if (item->mod == language_label || item->mod == voices_label ||
+                   item->mod == pose_label) {
+            lent++; /* each says how many */
         } else if (entries[i] < base) {
             skies_log(SKIES_LOG_INFO, MODULE, "%s: %s in place of the disc's", item->mod, item->disc_path + 1);
             replaced++;
@@ -316,7 +325,7 @@ int skies_mod_files_load(void) {
             added++;
         }
     }
-    skies_log(SKIES_LOG_INFO, MODULE, "%d disc files replaced and %d added by mods; %d from the language and voices", replaced,
+    skies_log(SKIES_LOG_INFO, MODULE, "%d disc files replaced and %d added by mods; %d lent by the port", replaced,
               added, lent);
     /* Aurora copies the paths; the sources stay with it (userData) for the rest of the run. */
     free(files);

@@ -315,13 +315,13 @@ int skies_language_open(void) {
     return 1;
 }
 
-/* `swap`'s file on the language's disc: its %c the language's letter, its %d its script byte. */
-static void swap_source(const Swap *swap, char *out, size_t size) {
+/* `swap`'s file on `language`'s disc: its %c the language's letter, its %d its script byte. */
+static void swap_source(const Language *language, const Swap *swap, char *out, size_t size) {
     const char *in = swap->from;
     size_t n = 0;
     while (*in != 0 && n + 1 < size) {
         if (in[0] == '%' && (in[1] == 'c' || in[1] == 'd')) {
-            out[n++] = in[1] == 'c' ? (char)chosen->letter : (char)('0' + chosen->script_value);
+            out[n++] = in[1] == 'c' ? (char)language->letter : (char)('0' + language->script_value);
             in += 2;
         } else {
             out[n++] = *in++;
@@ -360,7 +360,7 @@ void skies_language_files(SkiesLanguageFileVisitor visit, void *context) {
         lent = skies_disc_files(disc, chosen->lends, visit, context);
     }
     for (swap = chosen->swaps; swap != NULL && swap->as != NULL; swap++) {
-        swap_source(swap, from, sizeof(from));
+        swap_source(chosen, swap, from, sizeof(from));
         if (skies_disc_lend(disc, from, swap->as, visit, context)) {
             pictures++;
         } else {
@@ -370,4 +370,39 @@ void skies_language_files(SkiesLanguageFileVisitor visit, void *context) {
     }
     skies_log(SKIES_LOG_INFO, MODULE, "%s: %d files and %d pictures with words from %s", chosen->name, lent, pictures,
               skies_disc_name(chosen->disc_id));
+}
+
+static int ends_with(const char *path, const char *end) {
+    const size_t n = strlen(path), m = strlen(end);
+    return n > m && skies_disc_same_text(path + n - m, end, m + 1);
+}
+
+int skies_language_borrows(const char *id, const char *path) {
+    char from[256];
+    int i;
+    for (i = 0; i < LANGUAGE_COUNT; i++) {
+        const Language *language = &languages[i];
+        const Swap *swap;
+        if (language->disc_id == NULL || strcmp(language->disc_id, id) != 0) {
+            continue;
+        }
+        if (language->lends(path)) {
+            return 1;
+        }
+        for (swap = language->swaps; swap != NULL && swap->as != NULL; swap++) {
+            swap_source(language, swap, from, sizeof(from));
+            if (skies_disc_same_text(path, from, sizeof(from))) {
+                return 1;
+            }
+        }
+    }
+    /* The European string tables (region_text.c), and the Japanese scripts, whose text is
+     * spliced into the US ones (skies_field_script_language). */
+    if (strcmp(id, SKIES_DISC_EU) == 0 && strchr(path + 1, '/') == NULL && ends_with(path, ".sot")) {
+        return 1;
+    }
+    if (strcmp(id, SKIES_DISC_JP) == 0 && skies_disc_same_text(path, "/field/", 7) && ends_with(path, ".sct")) {
+        return 1;
+    }
+    return skies_language_picture_file(path);
 }

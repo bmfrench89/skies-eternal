@@ -111,11 +111,22 @@ frame, and recognises a model by the texture its polygon list binds first.
   (`assets/title/intro/pieces.png`), at that letter's place in our two-line layout. The
   card keeps the glyph's own material commands and is drawn under its matrix, so the
   motion, the ghost copies and the fades are the game's. The layout sits in the glyphs'
-  model space, as wide as the glyph row and level with the glyph S. Each banner model
+  model space, as wide as the glyph row, with its middle as high on
+  the screen as the Legends logo's (`kLayoutRaise`, below). Each banner model
   draws "Eternal" with the wing, cut at the share of the width the banner model has
   reached. The cut is soft: the last 6% of the card's width before it fades out in 8
   steps (each its own strip, after a copy of the material command with the diffuse
   alpha scaled), so the wing doesn't appear behind a straight vertical edge.
+- **Height.** The layout was level with the glyph S until 2026-12-22, when a player found
+  the logo a bit low. The Legends logo is one line and a banner; ours is two lines and
+  "Eternal", so with the S's level it reached further down. In the captures of frame 1089
+  (Dolphin) and 1090 (port) the Legends logo spans 37.8% to 68.7% of the picture's height
+  and ours spanned 38.3% to 76.5%: its middle was 4.2% of the height (20 of 480 lines)
+  lower. `kLayoutRaise` raises the layout by that much, 0.104 of its own height. The
+  cards, trails, flashes and the flat logo all follow the layout.
+  Confirmed by captures at 4:3 and widescreen (2026-12-22): at 1090 both middles are at
+  53.1%; in the final hold (1160) ours is at 53.6% against 52.8% (58.0% before), the rest
+  being the flat logo's drop shadow. The letters, trails and flash stay in line.
 - **Letters in flight.** A piece runs on past its cut into its neighbours' art (see the
   cutting below), which put together makes the logo. But ARCADIA's glyphs share one blue
   backing and touch, so every cut runs through blue and white strokes, and a card flying

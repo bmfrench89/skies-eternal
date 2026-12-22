@@ -41,7 +41,8 @@ banks the program renders in 83 s.
 
 `--textures NAMES --disc ... --out FILE` copies textures instead of rendering music
 (`textures.c`): NAMES has a line for each texture, its name and a number of texels, and
-every picture of that name with more texels goes into FILE as it is on the disc. The game
+every picture of that name with more texels goes into FILE as it is on the disc. A line
+`file bchara/ma0050.std` copies that file whole. The game
 decodes them and matches them to the GameCube's
 ([docs/restorations.md](../../docs/restorations.md)).
 

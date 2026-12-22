@@ -210,6 +210,7 @@ int skies_vi_poll_events(void) {
             }
             skies_photo_event(&event->sdl);
             skies_touch_event(&event->sdl);
+            skies_battle_buttons_event(&event->sdl);
             break;
         default:
             break;
@@ -1163,6 +1164,7 @@ static void end_tick_frame(void) {
     if (!tick_hidden) {
         skies_photo_screenshot_point(); /* F12: the frame about to be shown */
     }
+    skies_battle_buttons_draw();
     skies_touch_draw();
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
@@ -1228,6 +1230,7 @@ static Uint64 show_picture(float motion, float looks) {
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
         skies_photo_screenshot_point(); /* F12 */
     }
+    skies_battle_buttons_draw();
     skies_touch_draw();
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();

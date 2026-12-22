@@ -514,6 +514,37 @@ void row_text(const Option &option, const State &state, const Fonts &fonts, floa
   ImGui::PopFont();
 }
 
+/* A running import's bar, with Cancel beside it. */
+void import_bar(Import what, const DiscImport &import, Host &host, const Fonts &fonts, float width, ImU32 moon) {
+  ImGui::PushFont(fonts.body);
+  const float cancel_w = ImGui::CalcTextSize("Cancel").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+  ImGui::PopFont();
+  const float bar_w = std::max(U(80.0f), width - cancel_w - U(12.0f));
+  const float bar_h = U(14.0f);
+  ImVec2 p = ImGui::GetCursorScreenPos();
+  p.y += U(8.0f);
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  const float fraction = import.total > 0 ? std::clamp((float)import.done / (float)import.total, 0.0f, 1.0f) : 0.0f;
+  dl->AddRectFilled(p, ImVec2(p.x + bar_w, p.y + bar_h), rgba(40, 62, 100), bar_h * 0.5f);
+  if (fraction > 0.0f) {
+    dl->AddRectFilled(p, ImVec2(p.x + std::max(bar_h, bar_w * fraction), p.y + bar_h), with_alpha(moon, 0.9f),
+                      bar_h * 0.5f);
+  }
+  /* A glint running along the filled part, so the bar shows life between songs. */
+  const float glint = (float)std::fmod(ImGui::GetTime() * 0.6, 1.0) * std::max(bar_h, bar_w * fraction);
+  dl->AddCircleFilled(ImVec2(p.x + glint, p.y + bar_h * 0.5f), bar_h * 0.35f, rgba(255, 255, 255, 0.35f), 16);
+  ImGui::Dummy(ImVec2(bar_w, U(30.0f)));
+  ImGui::SameLine(0.0f, U(12.0f));
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
+  if (ImGui::Button("Cancel", U(0.0f, 30.0f))) {
+    host.cancel_import(what);
+  }
+  ImGui::PopStyleColor(2);
+  ImGui::PopFont();
+}
+
 /* A Dreamcast import (dc_import.h), under its option's row: a button that makes the music or
  * the textures from the player's own Dreamcast discs, then a progress bar while it runs. */
 void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU32 moon) {
@@ -535,34 +566,7 @@ void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU3
     ImGui::PushStyleColor(ImGuiCol_Text, kCream);
     ImGui::TextUnformatted(line);
     ImGui::PopStyleColor();
-    /* The bar, and Cancel beside it. */
-    ImGui::PushFont(fonts.body);
-    const float cancel_w = ImGui::CalcTextSize("Cancel").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    ImGui::PopFont();
-    const float bar_w = std::max(U(80.0f), width - cancel_w - U(12.0f));
-    const float bar_h = U(14.0f);
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    p.y += U(8.0f);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    const float fraction = import.total > 0 ? std::clamp((float)import.done / (float)import.total, 0.0f, 1.0f) : 0.0f;
-    dl->AddRectFilled(p, ImVec2(p.x + bar_w, p.y + bar_h), rgba(40, 62, 100), bar_h * 0.5f);
-    if (fraction > 0.0f) {
-      dl->AddRectFilled(p, ImVec2(p.x + std::max(bar_h, bar_w * fraction), p.y + bar_h), with_alpha(moon, 0.9f),
-                        bar_h * 0.5f);
-    }
-    /* A glint running along the filled part, so the bar shows life between songs. */
-    const float glint = (float)std::fmod(ImGui::GetTime() * 0.6, 1.0) * std::max(bar_h, bar_w * fraction);
-    dl->AddCircleFilled(ImVec2(p.x + glint, p.y + bar_h * 0.5f), bar_h * 0.35f, rgba(255, 255, 255, 0.35f), 16);
-    ImGui::Dummy(ImVec2(bar_w, U(30.0f)));
-    ImGui::SameLine(0.0f, U(12.0f));
-    ImGui::PushFont(fonts.body);
-    ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
-    if (ImGui::Button("Cancel", U(0.0f, 30.0f))) {
-      host.cancel_import(what);
-    }
-    ImGui::PopStyleColor(2);
-    ImGui::PopFont();
+    import_bar(what, import, host, fonts, width, moon);
     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
     if (textures) {
       std::snprintf(line, sizeof line, "The launcher stays open while it works.");
@@ -662,6 +666,57 @@ void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU3
   ImGui::PopID();
 }
 
+/* Importing the European or Japanese disc (second_disc_import.h), under its row: offered while
+ * the row holds a disc image, and gone once it holds the import, but for what it said. */
+void second_disc_panel(Import what, Host &host, const Fonts &fonts, float width, ImU32 moon) {
+  const DiscImport import = host.import_state(what);
+  const bool european = what == Import::European;
+  const bool running = import.phase == DiscImport::Phase::Running;
+  if (!running && !import.available && import.message.empty()) {
+    return;
+  }
+  ImGui::PushID("disc_import");
+  ImGui::Dummy(U(0.0f, 4.0f));
+  ImGui::PushFont(fonts.small);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  if (running) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+    ImGui::TextUnformatted(import.done < 500 ? "Copying what the game uses..." : "Checking the copy against the disc...");
+    ImGui::PopStyleColor();
+    import_bar(what, import, host, fonts, width, moon);
+  } else {
+    if (!import.message.empty()) {
+      ImGui::PushStyleColor(ImGuiCol_Text, import.phase == DiscImport::Phase::Done     ? kGood
+                                           : import.phase == DiscImport::Phase::Failed ? kBad
+                                                                                       : kDim);
+      ImGui::TextUnformatted(import.message.c_str());
+      ImGui::PopStyleColor();
+    }
+    if (import.available) {
+      ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+      ImGui::TextUnformatted(european ? "Short of space? The game uses only a small part of this disc. Import it once "
+                                        "and the full image isn't needed to play."
+                                      : "Short of space? The game uses only the voices and text of this disc. Import "
+                                        "it once and the full image isn't needed to play.");
+      ImGui::PopStyleColor();
+    }
+  }
+  ImGui::PopTextWrapPos();
+  ImGui::PopFont();
+  if (!running && import.available) {
+    ImGui::PushFont(fonts.body);
+    ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, moon);
+    if (ImGui::Button("Import what the game needs", U(0.0f, 30.0f))) {
+      host.start_import(what, false);
+    }
+    ImGui::PopStyleColor(3);
+    ImGui::PopFont();
+  }
+  ImGui::PopID();
+}
+
 void option_row(const Option &option, State &state, Host &host, const Fonts &fonts, float width) {
   ImGui::PushID(option.id);
   bool is_locked = locked(option, state.base);
@@ -757,6 +812,10 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
       import_panel(Import::Music, host, fonts, width, moon);
     } else if (std::string(option.id) == "dreamcast_textures") {
       import_panel(Import::Textures, host, fonts, width, moon);
+    } else if (std::string(option.id) == "eu_disc") {
+      second_disc_panel(Import::European, host, fonts, width, moon);
+    } else if (std::string(option.id) == "jp_disc") {
+      second_disc_panel(Import::Japanese, host, fonts, width, moon);
     }
   }
   ImGui::EndDisabled();
@@ -1463,6 +1522,11 @@ bool can_sail(const State &state, Host &host, std::string *why) {
   }
   if (host.import_state(Import::Music).phase == DiscImport::Phase::Running) {
     *why = "The Dreamcast music is still coming aboard: let it finish, or cancel it under Sound.";
+    return false;
+  }
+  if (host.import_state(Import::European).phase == DiscImport::Phase::Running ||
+      host.import_state(Import::Japanese).phase == DiscImport::Phase::Running) {
+    *why = "A disc is still being imported: let it finish, or cancel it under Disc & Setup.";
     return false;
   }
   if (locked(*disc, state.base)) {

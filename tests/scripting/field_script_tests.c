@@ -12,6 +12,7 @@
 #include "field_files.h"
 #include "field_script.h"
 #include "cigar.h"
+#include "dreamcast_scenes.h"
 #include "moonfish.h"
 #include "scripting.h"
 
@@ -644,6 +645,53 @@ static void test_cigar(void) {
     fs_buffer_free(&none);
 }
 
+/* --dreamcast-scenes (dreamcast_scenes.c), on made-up scenes with the lines it looks for. */
+static void test_dreamcast_scenes(void) {
+    const char *ramirez =
+        "function l18cut10()\n  go.notify_record_actors(10012)\n  go.notify_record_actors(10013)\n  wait(1)\nend\n\n"
+        "function l18cut11()\n  queue_type9_tag1({10012})\n  return\nend\n\n"
+        "function l18cut13()\n  queue_type9_tag2({10012})\n  queue_type9_tag2({10013})\n"
+        "  activate_members(10012)\n  activate_members(10013)\n  return\nend\n";
+    FsBuffer out = {0};
+    char error[400] = "";
+    CHECK(skies_ramirez_patch(ramirez, strlen(ramirez), &out, error, sizeof(error)), "ramirez: %s", error);
+    fs_buffer_add(&out, "", 1);
+    CHECK(strstr(out.data, "  go.notify_record_actors(10010)\n  go.notify_record_actors(10011)\n"
+                           "  go.notify_record_actors(10012)\n  go.notify_record_actors(10013)\n"
+                           "  queue_type9_tag1({10010})\n  wait(1)\n") != NULL,
+          "ramirez: the blood does not start in the tenth cut:\n%s", out.data);
+    CHECK(strstr(out.data, "  queue_type9_tag2({10011})\n  queue_type9_tag2({10012})\n  queue_type9_tag2({10013})\n"
+                           "  activate_members(10011)\n  activate_members(10012)\n") != NULL,
+          "ramirez: the blood is not put away at the end:\n%s", out.data);
+
+    const char *merchant =
+        "function M04010()\n  post_type6_tag12(3013, 10, none, 1.6700001)\n  post_type6_tag12(var.v10, 1, none, 1)\n"
+        "  camera_effect2(3013, 10, 0)\n  say(text.M07130000, unset)\n  camera_effect_end(0)\n  return\nend\n";
+    const char *english = "\\h(\x81\x73Nasr\x7FMerchant\x81\x74)Ah,\x7Fwelcome,\x7Fwelcome!\\nWares?\\e";
+    const char *changed = "\\h(\x81\x73Nasr\x7FMerchant\x81\x74)Salaam!\x7FWelcome,\x7Fwelcome!\\nWares?\\e";
+    const char *another = "\\h(\x81\x73Marchand\x81\x74)Bienvenue!\\e";
+    FsMessages messages = {0};
+    fs_messages_add(&messages, "M07130000", "M07130000", (const uint8_t *)english, strlen(english), fs_default_frame, 2);
+    CHECK(skies_merchant_patch(merchant, strlen(merchant), &messages, &out, error, sizeof(error)), "merchant: %s",
+          error);
+    fs_buffer_add(&out, "", 1);
+    CHECK(strncmp(out.data, "function M04010()\n  post_type6_tag12(var.v10, 1, none, 1)\n  camera_effect2(3013, 10, 0)\n"
+                            "  post_type6_tag20(3013, 50, ", 100) == 0,
+          "merchant: he should greet first:\n%s", out.data);
+    CHECK(messages.items[0].length == strlen(changed) && memcmp(messages.items[0].text, changed, strlen(changed)) == 0,
+          "merchant: the word is not Salaam");
+    fs_messages_free(&messages);
+
+    messages = (FsMessages){0};
+    fs_messages_add(&messages, "M07130000", "M07130000", (const uint8_t *)another, strlen(another), fs_default_frame, 2);
+    CHECK(skies_merchant_patch(merchant, strlen(merchant), &messages, &out, error, sizeof(error)) &&
+              messages.items[0].length == strlen(another) &&
+              memcmp(messages.items[0].text, another, strlen(another)) == 0,
+          "merchant: another language's text should stay");
+    fs_messages_free(&messages);
+    fs_buffer_free(&out);
+}
+
 static void test_speakers(void) {
     char name[64];
     const char *with = "\\h(\x81\x73Old\x7FMan\x81\x74)Hi.";
@@ -668,6 +716,7 @@ int main(int argc, char **argv) {
     test_errors();
     test_moonfish();
     test_cigar();
+    test_dreamcast_scenes();
     skies_script_close(state);
     if (failures != 0) {
         printf("%d field script test%s failed\n", failures, failures == 1 ? "" : "s");

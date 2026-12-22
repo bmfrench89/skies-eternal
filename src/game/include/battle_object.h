@@ -125,7 +125,9 @@ struct BattleState {
     unsigned int flags_EC;
     unsigned int flags_F0;
     unsigned int flags_F4;
-    unsigned char bytes_F8[0x24];
+    unsigned char bytes_F8[0xC];
+    float move_step[3];                 /* what a move adds to the place a tick (battle_actor_move_finished) */
+    float move_target[3];               /* and the place it stops at: x and z are read there, not y */
     float yaw;                          /* degrees, stepped toward yaw_target by yaw_step (battle_cut_lead_task) */
     float yaw_target;
     float yaw_step;
@@ -238,6 +240,8 @@ _Static_assert(__builtin_offsetof(BattleState, drawn_record_index) == 0xEA, "sta
 _Static_assert(__builtin_offsetof(BattleState, flags_EC) == 0xEC, "state +0xEC");
 _Static_assert(__builtin_offsetof(BattleState, flags_F0) == 0xF0, "state +0xF0");
 _Static_assert(__builtin_offsetof(BattleState, flags_F4) == 0xF4, "state +0xF4");
+_Static_assert(__builtin_offsetof(BattleState, move_step) == 0x104, "state +0x104");
+_Static_assert(__builtin_offsetof(BattleState, move_target) == 0x110, "state +0x110");
 _Static_assert(__builtin_offsetof(BattleState, yaw) == 0x11C, "state +0x11C");
 _Static_assert(__builtin_offsetof(BattleState, yaw_target) == 0x120, "state +0x120");
 _Static_assert(__builtin_offsetof(BattleState, yaw_step) == 0x124, "state +0x124");

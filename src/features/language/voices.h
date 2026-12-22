@@ -22,6 +22,9 @@ void skies_voices_open(void);
 /* The voice files lent, for the DVD overlay (mod_files.c); nothing for English. */
 void skies_voices_files(SkiesLanguageFileVisitor visit, void *context);
 
+/* Whether the Japanese voices take the Japanese disc's file at `path` ("/sound/141_l.dsp"). */
+int skies_voices_borrows(const char *path);
+
 /* The voices playing: "en" or "ja". */
 const char *skies_voices_code(void);
 

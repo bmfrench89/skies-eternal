@@ -17,6 +17,7 @@ HARNESS = r"""
 #include "language.h"
 #include "platform.h"
 #include <assert.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,13 @@ SkiesDisc *skies_disc_get(const char *id) {
 unsigned char *skies_aklz_unpack(const unsigned char *data, size_t length, size_t *out) {
     (void)data; (void)length; (void)out;
     return NULL;
+}
+int skies_disc_same_text(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i])) return 0;
+        if (a[i] == 0) return 1;
+    }
+    return 1;
 }
 void skies_log(SkiesLogLevel level, const char *module, const char *format, ...) {
     (void)level; (void)module; (void)format;
@@ -71,7 +79,12 @@ unsigned char *skies_disc_read(SkiesDisc *disc, const char *path, size_t *length
                                   {"xxx_2ts105023", 0x840, 0xB2}, {"ts105023", 0x2000, 0xBF}};
     size_t keep[8];
     unsigned char *file = NULL;
+    char from_root[64];
     assert(disc != NULL);
+    /* An imported disc keeps every file a picture is read from (disc_import.h). */
+    snprintf(from_root, sizeof(from_root), "/%s", path);
+    assert(skies_language_picture_file(from_root));
+    assert(!skies_language_picture_file("/bchara/mz003.mld") && !skies_language_picture_file("/field/a002a.mld"));
     reads++;
     memcpy(keep, at, sizeof(at));
     if (strcmp(path, "bchara/mb007.mld") == 0) file = model(tag, 2, 0, length);

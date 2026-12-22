@@ -50,8 +50,11 @@ flags; with every option at its first value, the game plays as the console did.
 | | Which Dreamcast textures: Both, Originals, Full size (with Dreamcast textures) | `--dreamcast-textures-use originals,faces,clouds` or `full-size,faces,clouds` |
 | | Dreamcast faces: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-faces` |
 | | Dreamcast intro clouds: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-clouds` |
+| | Gilder's smoking victory pose (with Dreamcast textures; on by default) | `--dreamcast-victory-pose` |
 | | Dreamcast fog (starts on) | `--dreamcast-fog` |
-| | Gilder's cigar (starts on) | `--cigar` |
+| | Cigars (starts on) | `--cigar` |
+| | Belleza's dancer costume (starts on) | `--dreamcast-dancer` |
+| | Dreamcast scenes (starts on) | `--dreamcast-scenes` |
 | | Text fixes: On, Off (on by default) | `--no-text-fixes` |
 | | Title logo: Eternal, Legends | `--legacy-title-logo` |
 | Gameplay (red) | Save anywhere | `--save-anywhere` |
@@ -70,6 +73,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | Fast-forward while held (L1/LB or Tab): Off, 2x, 3x, 4x | `--fast-forward <n>` |
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
 | | Skip spells with Start | `--skip-spells` |
+| | A button for every battle command | `--battle-buttons` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
 | | Field of view: As the game has it, 110%, 120%, 130% | `--field-of-view <percent>` |
 | | Photo mode: On, Off (on by default) | `--no-photo-mode` |
@@ -152,7 +156,7 @@ before tagging, and the Release workflow starts the draft release's notes from i
 
 ## What it remembers
 
-The choices are saved when the ship sets sail, in `launcher.ini` in the port's own folder
+The choices are saved when the ship sets sail (a finished import at once), in `launcher.ini` in the port's own folder
 (`~/Library/Application Support/Skies Eternal/` on the Mac, beside `scripts/`; a game
 launcher's `RECOMPLAUNCHER_DATA` folder when one sets it), one
 `id = value` line each; `id.use = off` turns a path off without forgetting it. Changing
@@ -206,6 +210,16 @@ The Dreamcast textures row under Graphics has the same panel, for `dctextures`
 ([restorations.md](restorations.md)). It also reads the GameCube disc chosen in Disc &
 Setup, so that has to be chosen first, and its bar counts how far the whole import is.
 
+Once imported, neither the music nor the textures need the Dreamcast discs again.
+
+## The European and Japanese discs' import
+
+Under each of those rows, while it holds a full disc image, **Import what the game needs** copies
+the files the game borrows into the `discs` folder of the port's own folder and points the row at
+the copy ([language.md](language.md#importing-a-disc), `second_disc_import.cpp`). Set Sail waits
+while it runs. An import made by an older version that lacks files this one reads says so under its
+row, and an import chosen as the disc to play from is refused.
+
 ## With flags
 
 `--launcher` with other flags: those flags stay as given and their options show locked
@@ -226,6 +240,7 @@ launcher's command line, so the launcher shows once a session.
 | `src/features/launcher/launcher_ui.cpp` | the screen: the sky, ship and islands drawn with ImGui's draw lists, the decks, the toggles and Set Sail; draws only |
 | `src/features/launcher/launcher.cpp` | aurora's frame loop, SDL's file and folder dialogs, finding the font, checking the disc opens, handing argv back to `main` |
 | `src/features/launcher/dc_import.cpp` | the Dreamcast music import: finding dcaudio and the discs, running it and reading its progress, putting its folder in place |
+| `src/features/launcher/second_disc_import.cpp` | the European and Japanese discs' import, on a thread of its own |
 | `src/features/launcher/release_notes.cpp` | What's new's notes: versions and the bit of Markdown the notes use |
 | `assets/launcher/` | Fredoka and IM FELL English SC (SIL Open Font License), compiled in |
 

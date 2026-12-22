@@ -399,6 +399,7 @@ u32 fn_8024084C(GamePADStatus *game) {
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
+    skies_battle_buttons_pad(&host[0]); /* --battle-buttons (src/features/controls/battle_buttons.c) */
     to_game(game, host);
     return result;
 }

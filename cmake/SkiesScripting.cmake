@@ -33,7 +33,9 @@ add_library(skies_scripting STATIC
   src/features/scripting/ship_api.c
   src/features/scripting/field_files.c
   src/features/scripting/moonfish.c
+  src/features/scripting/script_edits.c
   src/features/scripting/cigar.c
+  src/features/scripting/dreamcast_scenes.c
   src/formats/enemy_program.c
   src/formats/field_script.c
   src/formats/field_compile.c
@@ -89,6 +91,11 @@ target_compile_definitions(map_objects_tests PRIVATE
 add_executable(fast_cores_tests tests/host/fast_cores_tests.c)
 target_include_directories(fast_cores_tests PRIVATE src/host)
 
+# Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
+add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)
+target_include_directories(battle_buttons_tests PRIVATE src/host src/features/controls extern/aurora/include)
+target_compile_definitions(battle_buttons_tests PRIVATE TARGET_PC)
+
 # Made-up programs, scripts and records only: nothing from a disc. (After skies_tables:
 # the enemies' stats go through the tables codec.)
 add_executable(scripting_tests tests/scripting/scripting_tests.c)
@@ -102,6 +109,10 @@ target_compile_definitions(scripting_tests PRIVATE
 add_executable(texture_images_tests tests/formats/texture_images_tests.cpp src/formats/texture_images.cpp)
 target_include_directories(texture_images_tests PRIVATE src/formats)
 target_compile_features(texture_images_tests PRIVATE cxx_std_20)
+
+# The files of Gilder's smoking victory pose (docs/restorations.md), from made-up ones.
+add_executable(pose_files_tests tests/formats/pose_files_tests.c src/features/restorations/pose_files.c
+  src/host/disc_layout.c)
 
 # The battle effect files as Lua tables (decision 0028, docs/effect-scripts.md): the
 # reader and builder of the retail bytes, the writer and compiler of the Lua, and their

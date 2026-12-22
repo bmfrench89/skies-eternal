@@ -31,6 +31,38 @@ on the US disc; ten short sessions cover the other languages (the development no
 languages and discs"). Beyond those they are tested where a run reaches them; reports of text
 that looks wrong, overflows its box or stops a scene are welcome on the Discord.
 
+## Importing a disc
+
+The European and Japanese discs only lend files, and few of them, so a player can import each
+once and put the full image away. In the launcher, **Import what the game needs** under the
+disc's row; without a window:
+
+```sh
+skies-eternal --import-discs ~/skies-discs --eu-disc eu.rvz --jp-disc jp.iso
+skies-eternal --disc us.rvz --eu-disc ~/skies-discs/european.skiesdisc --language fr
+```
+
+`src/features/language/disc_import.c` copies the files any language or the voices take from
+that disc, whichever is chosen now (`skies_language_borrows`, `skies_voices_borrows`), its
+`main.dol` and its header into `<name>.skiesdisc` (in the launcher's case, in the `discs` folder
+of the port's own folder). The file is a plain GameCube image with a short file table, so the
+code that reads the original reads it unchanged. The copy is read back through nod and compared
+with the original, byte for byte, before it takes its name, since the player may delete the
+original on the strength of it. The port itself never deletes a disc image.
+Measured on the Mac (2026-12-22): 580 files and 158 MB from the European disc, 2,312 files and
+321 MB from the Japanese one, 1.3 s for both; the 13 replay sessions in other languages over the
+US disc are identical from the imports and from the full images, as are 376 s of Japanese voices.
+
+`tools/language/made_up_disc.py` makes disc images with nothing of the game in them and checks
+what `--import-discs` keeps of them, to try the import on a system with no disc at hand.
+
+The disc the game runs from can't be imported: nearly all of it is the game (1,418 of the US
+image's 1,460 MB are files). An import chosen as that disc is refused, by a mark in the header's
+unused bytes (0x200), which also holds `SKIES_DISC_IMPORT_VERSION`. **When the port starts to read
+another file of a second disc, add it to `skies_language_borrows` or `skies_voices_borrows` and
+raise the version**: older imports then say in the launcher and the log that they need importing
+again. The Dreamcast discs are read only by their own imports ([launcher.md](launcher.md)).
+
 ## Voices
 
 The voices are a setting of their own, apart from the text: `--voices ja` plays the Japanese
