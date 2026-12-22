@@ -854,7 +854,7 @@ extern "C" void skies_photo_hold(int kept) {
         return;
     }
     skies_photo_show_everything = 0;
-    if (!kept || !skies_frame_rate_frees_unchanged()) {
+    if (!kept || !skies_frame_rate_replayable()) {
         if (++tries >= kTriesMax) {
             skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: no tick could be kept in %d tries; photo mode gives up",
                       frame, kTriesMax);

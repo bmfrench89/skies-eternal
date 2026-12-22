@@ -58,6 +58,14 @@ class Numbers(unittest.TestCase):
             F.literal_bits("1f")
 
 
+class PaddedFloats(unittest.TestCase):
+    def test_eight_byte_floats_are_floats(self):
+        padded = F.padded_floats()
+        self.assertIn("lbl_80348238", padded)
+        constants = F.sdata2_constants()
+        self.assertTrue(all(constants[label][1] == "float" for label in padded))
+
+
 class Alignment(unittest.TestCase):
     def test_changed_runs(self):
         old = "extern const f32 lbl_80348000;\nf32 f(f32 x)\n{\n    return x - lbl_80348000;\n}\n"

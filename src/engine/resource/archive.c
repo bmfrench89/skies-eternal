@@ -13,7 +13,7 @@ typedef signed short s16;
 typedef signed int s32;
 typedef unsigned int u32;
 struct ResourceState;
-struct Fn801CC1B4Owner;
+struct FileRequestQueueReadOwner;
 
 typedef struct ArchiveEntry {
     char name[0x14];
@@ -39,14 +39,14 @@ _Static_assert(sizeof(ArchiveEntry) == 0x20, "directory records are 0x20 bytes")
 _Static_assert(sizeof(OffsetEntry) == 0x20, "directory records are 0x20 bytes from +0x08");
 
 extern int file_request_is_complete(struct ResourceState *state);
-extern struct Fn801CC1B4Owner *file_request_queue_read(const char *path);
+extern struct FileRequestQueueReadOwner *file_request_queue_read(const char *path);
 extern void *file_load_whole(const char *path);
 
 s32 archive_total_size(Archive *archive);
-s32 archive_member_size(s32 *archive, s32 arg1);
-void *archive_member_data(void *arg0, s32 arg1);
+s32 archive_member_size(s32 *archive, s32 index);
+void *archive_member_data(void *archive, s32 index);
 int archive_read_completed(struct ResourceState *state);
-struct Fn801CC1B4Owner *archive_queue_read(const char *path);
+struct FileRequestQueueReadOwner *archive_queue_read(const char *path);
 void *archive_load_whole(const char *path);
 
 /* --- 0x801E48A8: total byte size of a .mll archive --- */
@@ -103,11 +103,11 @@ s32 archive_total_size(Archive *archive)
 /* --- 0x801E4974: the size of an archive member --- */
 
 /*
- * Returns the data size of archive directory record arg1 (0x20-byte records
+ * Returns the data size of archive directory record index (0x20-byte records
  * from +0x08, size at record +0x18).
  */
-s32 archive_member_size(s32 *archive, s32 arg1) {
-    return archive[arg1 * 8 + 8];
+s32 archive_member_size(s32 *archive, s32 index) {
+    return archive[index * 8 + 8];
 }
 
 /* --- 0x801E4984: the address of an archive member's data --- */
@@ -117,18 +117,18 @@ s32 archive_member_size(s32 *archive, s32 arg1) {
  * cast the sum back, truncating the host address.
  * Port rule: preserve retail ABI and data assumptions.
  *
- * Returns the archive's address plus the data offset of directory record `arg1`
+ * Returns the archive's address plus the data offset of directory record `index`
  * (0x20-byte records from +0x08, the offset at record +0x14).
  */
 
 /*
- * Returns a pointer to the data of archive directory record arg1
+ * Returns a pointer to the data of archive directory record index
  * (archive + record offset at +0x14).
  */
-void *archive_member_data(void *arg0, s32 arg1) {
-    OffsetEntry *entry = (OffsetEntry *)arg0;
-    s32 offset = entry[arg1].offset;
-    return (char *)arg0 + offset;
+void *archive_member_data(void *archive, s32 index) {
+    OffsetEntry *entry = (OffsetEntry *)archive;
+    s32 offset = entry[index].offset;
+    return (char *)archive + offset;
 }
 
 /* --- 0x801E4998: whether an archive's read has completed (forwarder) --- */
@@ -139,7 +139,7 @@ int archive_read_completed(struct ResourceState *state) {
 
 /* --- 0x801E49B8: queue the read of an archive (forwarder) --- */
 
-struct Fn801CC1B4Owner *archive_queue_read(const char *path) {
+struct FileRequestQueueReadOwner *archive_queue_read(const char *path) {
     return file_request_queue_read(path);
 }
 

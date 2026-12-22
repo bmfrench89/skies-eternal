@@ -281,90 +281,89 @@ extern SharedObject *ship_route_warp_loader;
 extern s32 ship_route_record_count;
 extern ShipScriptedCameraRoot *ship_scene_camera;
 extern f32 ship_battle_clock;
-extern u16 lbl_8034A240;
-extern u32 lbl_8034A244;
-extern u32 lbl_8034A248;
-extern u8 lbl_8034A24C;
-extern u16 lbl_8034A250;
-extern u8 lbl_8034A252;
-extern u32 lbl_8034A254;
-extern u32 lbl_8034A258;
-extern u32 lbl_8034A25C;
-extern u32 lbl_8034A260;
-extern u32 lbl_8034A264;
-extern u16 lbl_8034A268;
-extern u32 lbl_8034A26C;
-extern u16 lbl_8034A270;
-extern u8 lbl_8034A272;
-extern u32 lbl_8034A274;
-extern u16 lbl_8034A278;
-extern u32 lbl_8034A27C;
-extern u16 lbl_8034A280;
-extern u16 lbl_8034A284;
-extern u32 lbl_8034A288;
-extern u16 lbl_8034A28C;
-extern u8 lbl_8034A28E;
-extern u32 lbl_8034A290;
-extern u16 lbl_8034A294;
-extern u8 lbl_8034A296;
-extern u32 lbl_8034A298;
-extern u16 lbl_8034A29C;
-extern u8 lbl_8034A29E;
-extern u16 lbl_8034A2A0;
-extern u8 lbl_8034A2A2;
-extern u32 lbl_8034A2A4;
-extern u16 lbl_8034A2A8;
-extern u16 lbl_8034A2AC;
-extern u8 lbl_8034A2AE;
-extern u32 lbl_8034A2BC;
-extern u8 lbl_8034A2C0;
-extern u32 lbl_8034A2C4;
-extern u16 lbl_8034A2C8;
-extern u32 lbl_8034A2CC;
-extern u16 lbl_8034A2D0;
-extern u32 lbl_8034A2D4;
-extern u32 lbl_8034A2D8;
-extern u32 lbl_8034A2DC;
-extern u32 lbl_8034A2E0;
-extern u16 lbl_8034A2E4;
-extern u16 lbl_8034A2E8;
-extern u16 lbl_8034A2EC;
-extern u16 lbl_8034A2F0;
-extern u16 lbl_8034A2F4;
-extern u8 lbl_8034A2F6;
-extern u16 lbl_8034A2F8;
-extern u16 lbl_8034A2FC;
-extern u8 lbl_8034A2FE;
-extern u32 lbl_8034A300;
-extern u16 lbl_8034A304;
-extern u32 lbl_8034A308;
-extern u16 lbl_8034A30C;
-extern u32 lbl_8034A310;
-extern u16 lbl_8034A314;
-extern u8 lbl_8034A316;
-extern u16 lbl_8034A318;
-extern u8 lbl_8034A31A;
-extern u16 lbl_8034A31C;
-extern u8 lbl_8034A31E;
-extern u16 lbl_8034A320;
-extern u16 lbl_8034A324;
-extern u16 lbl_8034A328;
-extern u8 lbl_8034A32A;
-extern u32 lbl_8034A32C;
-extern u32 lbl_8034A330;
-extern u32 lbl_8034A334;
-extern u16 lbl_8034A338;
-extern u8 lbl_8034A33A;
-extern u32 lbl_8034A33C;
-extern u32 lbl_8034A340;
-extern u32 lbl_8034A344;
+extern u16 ship_selector_last_kinds;
+extern u32 ship_selector_last_row0;
+extern u32 ship_selector_last_row1;
+extern u8 ship_selector_last_row1_rest;
+extern u16 ship_selector_mode3_b_kinds;
+extern u8 ship_selector_mode3_b_kinds_rest;
+extern u32 ship_selector_mode3_b_row0;
+extern u32 ship_selector_mode3_b_row1;
+extern u32 ship_selector_mode3_b_row2;
+extern u32 ship_selector_mode4_b_kinds;
+extern u32 ship_selector_mode4_b_row0;
+extern u16 ship_selector_mode4_b_row0_rest;
+extern u32 ship_selector_mode4_b_row1;
+extern u16 ship_selector_mode4_b_row1_rest;
+extern u8 ship_selector_mode4_b_row1_rest2;
+extern u32 ship_selector_mode4_b_row2;
+extern u16 ship_selector_mode4_b_row2_rest;
+extern u32 ship_selector_mode4_b_row3;
+extern u16 ship_selector_mode4_b_row3_rest;
+extern u16 ship_selector_type2_kinds;
+extern u32 ship_selector_type2_row0;
+extern u16 ship_selector_type2_row0_rest;
+extern u8 ship_selector_type2_row0_rest2;
+extern u32 ship_selector_type2_row1;
+extern u16 ship_selector_type2_row1_rest;
+extern u8 ship_selector_type2_row1_rest2;
+extern u32 ship_selector_mode4_a_kinds;
+extern u16 ship_selector_mode4_a_row0;
+extern u8 ship_selector_mode4_a_row0_rest;
+extern u16 ship_selector_mode4_a_row1;
+extern u8 ship_selector_mode4_a_row1_rest;
+extern u32 ship_selector_mode4_a_row2;
+extern u16 ship_selector_mode4_a_row2_rest;
+extern u16 ship_selector_mode4_a_row3;
+extern u8 ship_selector_mode4_a_row3_rest;
+extern u32 ship_selector_five_row_kinds;
+extern u8 ship_selector_five_row_last_kind;
+extern u32 ship_selector_five_row1;
+extern u16 ship_selector_five_row1_rest;
+extern u32 ship_selector_five_row2;
+extern u16 ship_selector_five_row2_rest;
+extern u32 ship_selector_five_row3;
+extern u32 ship_selector_five_row3_rest;
+extern u32 ship_selector_five_row4;
+extern u32 ship_selector_five_row4_rest;
+extern u16 ship_selector_mode2_b_kinds;
+extern u16 ship_selector_mode2_b_row0;
+extern u16 ship_selector_mode2_b_row1;
+extern u16 ship_selector_mode1_b_kinds;
+extern u16 ship_selector_mode1_b_row0;
+extern u8 ship_selector_mode1_b_row0_rest;
+extern u16 ship_selector_mode1_b_row1;
+extern u16 ship_selector_type3_kinds;
+extern u8 ship_selector_type3_kinds_rest;
+extern u32 ship_selector_type3_row0;
+extern u16 ship_selector_type3_row0_rest;
+extern u32 ship_selector_type3_row1;
+extern u16 ship_selector_type3_row1_rest;
+extern u32 ship_selector_type3_row2;
+extern u16 ship_selector_mode3_a_kinds;
+extern u8 ship_selector_mode3_a_kinds_rest;
+extern u16 ship_selector_mode3_a_row1;
+extern u8 ship_selector_mode3_a_row1_rest;
+extern u16 ship_selector_mode3_a_row2;
+extern u8 ship_selector_mode3_a_row2_rest;
+extern u16 ship_selector_mode2_a_kinds;
+extern u16 ship_selector_mode2_a_row1;
+extern u16 ship_selector_type20_b_kinds;
+extern u8 ship_selector_type20_b_kinds_rest;
+extern u32 ship_selector_type20_b_row0;
+extern u32 ship_selector_type20_b_row1;
+extern u32 ship_selector_type20_b_row2;
+extern u16 ship_selector_type20_a_kinds;
+extern u8 ship_selector_type20_a_kinds_rest;
+extern u32 ship_selector_type20_a_row0;
+extern u32 ship_selector_type20_a_row1;
+extern u32 ship_selector_type20_a_row2;
 extern u32 lbl_8034A348;
 extern u16 lbl_8034A34C;
-extern const f32 lbl_8034A370;
-extern u8 lbl_8034D468;
-extern u8 lbl_8034D46C;
-extern u8 lbl_8034D470;
-extern u8 lbl_8034D474;
+extern u8 ship_selector_mode3_a_row0;
+extern u8 ship_selector_mode2_a_row0;
+extern u8 ship_selector_first_kinds;
+extern u8 ship_selector_first_row0;
 
 extern void warp_head_parse_buffer(RouteWarpMenuState *state);
 extern void route_task_release(RouteTask *task);
@@ -373,12 +372,12 @@ extern void script_actor_step(void *handle);
 extern void actor_script_state_free(void *handle);
 extern void actor_script_state_create(ShipObjectLifecycleStepState *state);
 extern int stepped_loader_state(SharedObject *object);
-extern void stepped_loader_set_result(SharedObject *object, void *arg0, void *arg1);
+extern void stepped_loader_set_result(SharedObject *object, void *slot, void *arg1);
 extern void stepped_loader_release_forward(SharedObject *object);
 extern SharedObject *stepped_loader_open_forward(const char *descriptor);
 extern void angle_pitch_and_yaw_of_vector(s32 rotation[3], Vec3f *vector);
 extern void words_copy_block(void *destination, const void *source, s32 size);
-extern u16 motion_sample_camera(ShipScriptedCameraAnim *anim, f32 frame, Vec3f *eye, Vec3f *target, s32 *arg4, s32 *arg5);
+extern u16 motion_sample_camera(ShipScriptedCameraAnim *anim, f32 frame, Vec3f *eye, Vec3f *target, s32 *track7_out, s32 *track8_out);
 extern void sound_track_load_and_wait(SharedDescriptor *descriptor, void *first, void *second);
 extern void sound_track_release_until(int index);
 extern void sound_bank_load_and_wait(const char *path);
@@ -432,8 +431,8 @@ int ship_selector_init_first(void *object)
     u8 value[16];
     u8 *bytes = (u8 *)object;
 
-    value[4] = lbl_8034D470;
-    value[0] = lbl_8034D474;
+    value[4] = ship_selector_first_kinds;
+    value[0] = ship_selector_first_row0;
     *(u32 *)(value + 8) = lbl_8034A348;
     *(u16 *)(value + 12) = lbl_8034A34C;
 
@@ -475,11 +474,11 @@ int ship_selector_descriptor_init_type20_a(void *object)
     ShipSelectorDescriptorInitType20ATemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_338 = lbl_8034A338;
-    value.value_33A = lbl_8034A33A;
-    value.value_33C = lbl_8034A33C;
-    value.value_340 = lbl_8034A340;
-    value.value_344 = lbl_8034A344;
+    value.value_338 = ship_selector_type20_a_kinds;
+    value.value_33A = ship_selector_type20_a_kinds_rest;
+    value.value_33C = ship_selector_type20_a_row0;
+    value.value_340 = ship_selector_type20_a_row1;
+    value.value_344 = ship_selector_type20_a_row2;
 
     bytes[0x00] = ((u8 *)&value.value_338)[0];
     bytes[0x0E] = ((u8 *)&value.value_338)[1];
@@ -524,11 +523,11 @@ int ship_selector_descriptor_init_type20_b(void *object)
     ShipSelectorDescriptorInitType20ATemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_338 = lbl_8034A328;
-    value.value_33A = lbl_8034A32A;
-    value.value_33C = lbl_8034A32C;
-    value.value_340 = lbl_8034A330;
-    value.value_344 = lbl_8034A334;
+    value.value_338 = ship_selector_type20_b_kinds;
+    value.value_33A = ship_selector_type20_b_kinds_rest;
+    value.value_33C = ship_selector_type20_b_row0;
+    value.value_340 = ship_selector_type20_b_row1;
+    value.value_344 = ship_selector_type20_b_row2;
 
     bytes[0x00] = ((u8 *)&value.value_338)[0];
     bytes[0x0E] = ((u8 *)&value.value_338)[1];
@@ -574,9 +573,9 @@ int ship_selector_descriptor_init_mode2_a(void *object)
     u8 value[16];
     u8 *bytes = (u8 *)object;
 
-    *(u16 *)(value + 8) = lbl_8034A320;
-    value[0] = lbl_8034D46C;
-    *(u16 *)(value + 4) = lbl_8034A324;
+    *(u16 *)(value + 8) = ship_selector_mode2_a_kinds;
+    value[0] = ship_selector_mode2_a_row0;
+    *(u16 *)(value + 4) = ship_selector_mode2_a_row1;
 
     bytes[0x00] = value[8];
     bytes[0x0E] = value[9];
@@ -609,13 +608,13 @@ int ship_selector_descriptor_init_mode3_a(void *object)
     ShipSelectorDescriptorInitMode3ATemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_314 = lbl_8034A314;
-    value.value_316 = lbl_8034A316;
-    value.value_D468 = lbl_8034D468;
-    value.value_318 = lbl_8034A318;
-    value.value_31A = lbl_8034A31A;
-    value.value_31C = lbl_8034A31C;
-    value.value_31E = lbl_8034A31E;
+    value.value_314 = ship_selector_mode3_a_kinds;
+    value.value_316 = ship_selector_mode3_a_kinds_rest;
+    value.value_D468 = ship_selector_mode3_a_row0;
+    value.value_318 = ship_selector_mode3_a_row1;
+    value.value_31A = ship_selector_mode3_a_row1_rest;
+    value.value_31C = ship_selector_mode3_a_row2;
+    value.value_31E = ship_selector_mode3_a_row2_rest;
 
     bytes[0x00] = ((u8 *)&value.value_314)[0];
     bytes[0x0E] = ((u8 *)&value.value_314)[1];
@@ -655,13 +654,13 @@ int ship_selector_descriptor_init_type3(void *object)
     f32 value_35C = 31.0f;
     u8 *bytes = (u8 *)object;
 
-    *(u16 *)(value + 4) = lbl_8034A2FC;
-    value[6] = lbl_8034A2FE;
-    *(u32 *)(value + 16) = lbl_8034A300;
-    *(u16 *)(value + 20) = lbl_8034A304;
-    *(u32 *)(value + 8) = lbl_8034A308;
-    *(u16 *)(value + 12) = lbl_8034A30C;
-    *(u32 *)(value + 0) = lbl_8034A310;
+    *(u16 *)(value + 4) = ship_selector_type3_kinds;
+    value[6] = ship_selector_type3_kinds_rest;
+    *(u32 *)(value + 16) = ship_selector_type3_row0;
+    *(u16 *)(value + 20) = ship_selector_type3_row0_rest;
+    *(u32 *)(value + 8) = ship_selector_type3_row1;
+    *(u16 *)(value + 12) = ship_selector_type3_row1_rest;
+    *(u32 *)(value + 0) = ship_selector_type3_row2;
 
     bytes[0x00] = value[4];
     bytes[0x0E] = value[5];
@@ -709,10 +708,10 @@ int ship_selector_descriptor_init_mode_b(void *object)
     ShipSelectorDescriptorInitModeBTemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_2F0 = lbl_8034A2F0;
-    value.value_2F4 = lbl_8034A2F4;
-    value.value_2F6 = lbl_8034A2F6;
-    value.value_2F8 = lbl_8034A2F8;
+    value.value_2F0 = ship_selector_mode1_b_kinds;
+    value.value_2F4 = ship_selector_mode1_b_row0;
+    value.value_2F6 = ship_selector_mode1_b_row0_rest;
+    value.value_2F8 = ship_selector_mode1_b_row1;
 
     bytes[0x00] = ((u8 *)&value.value_2F0)[0];
     bytes[0x0E] = ((u8 *)&value.value_2F0)[1];
@@ -749,9 +748,9 @@ int ship_selector_descriptor_init_mode2_b(void *object)
     ShipSelectorDescriptorInitMode2BTemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_2E4 = lbl_8034A2E4;
-    value.value_2E8 = lbl_8034A2E8;
-    value.value_2EC = lbl_8034A2EC;
+    value.value_2E4 = ship_selector_mode2_b_kinds;
+    value.value_2E8 = ship_selector_mode2_b_row0;
+    value.value_2EC = ship_selector_mode2_b_row1;
 
     bytes[0x00] = ((u8 *)&value.value_2E4)[0];
     bytes[0x0E] = ((u8 *)&value.value_2E4)[1];
@@ -795,19 +794,19 @@ u8 ship_selector_config_init_five_rows(void *object)
     u8 *bytes = (u8 *)object;
     OutputRow *rows = (OutputRow *)object;
 
-    kinds.packed.word = lbl_8034A2BC;
-    kinds.packed.last = lbl_8034A2C0;
+    kinds.packed.word = ship_selector_five_row_kinds;
+    kinds.packed.last = ship_selector_five_row_last_kind;
     row0.packed.words[0] = ship_selector_row_template.packed.words[0];
     row0.packed.words[1] = ship_selector_row_template.packed.words[1];
     row0.packed.last = ship_selector_row_template.packed.last;
-    row1.packed.word = lbl_8034A2C4;
-    row1.packed.last = lbl_8034A2C8;
-    row2.packed.word = lbl_8034A2CC;
-    row2.packed.last = lbl_8034A2D0;
-    row3.words[0] = lbl_8034A2D4;
-    row3.words[1] = lbl_8034A2D8;
-    row4.words[0] = lbl_8034A2DC;
-    row4.words[1] = lbl_8034A2E0;
+    row1.packed.word = ship_selector_five_row1;
+    row1.packed.last = ship_selector_five_row1_rest;
+    row2.packed.word = ship_selector_five_row2;
+    row2.packed.last = ship_selector_five_row2_rest;
+    row3.words[0] = ship_selector_five_row3;
+    row3.words[1] = ship_selector_five_row3_rest;
+    row4.words[0] = ship_selector_five_row4;
+    row4.words[1] = ship_selector_five_row4_rest;
     for (i = 0; i < 5; i++) {
         rows[i].kind = kinds.bytes[i];
     }
@@ -879,7 +878,7 @@ int ship_selector_config_init_two_rows(ShipSelectorConfigInitTwoRowsObject *obje
     object->value_C4 = 1.0f;
     /* Retail overwrites the shared C0/C4 defaults immediately. */
     object->value_C0 = 1.5f;
-    object->value_C4 = lbl_8034A370;
+    object->value_C4 = -0.5f;
     return 2;
 }
 
@@ -903,15 +902,15 @@ int ship_selector_descriptor_init_mode4_a(void *object)
     f32 value_35C = 31.0f;
     u8 *bytes = (u8 *)object;
 
-    value.value_298 = lbl_8034A298;
-    value.value_29C = lbl_8034A29C;
-    value.value_29E = lbl_8034A29E;
-    value.value_2A0 = lbl_8034A2A0;
-    value.value_2A2 = lbl_8034A2A2;
-    value.value_2A4 = lbl_8034A2A4;
-    value.value_2A8 = lbl_8034A2A8;
-    value.value_2AC = lbl_8034A2AC;
-    value.value_2AE = lbl_8034A2AE;
+    value.value_298 = ship_selector_mode4_a_kinds;
+    value.value_29C = ship_selector_mode4_a_row0;
+    value.value_29E = ship_selector_mode4_a_row0_rest;
+    value.value_2A0 = ship_selector_mode4_a_row1;
+    value.value_2A2 = ship_selector_mode4_a_row1_rest;
+    value.value_2A4 = ship_selector_mode4_a_row2;
+    value.value_2A8 = ship_selector_mode4_a_row2_rest;
+    value.value_2AC = ship_selector_mode4_a_row3;
+    value.value_2AE = ship_selector_mode4_a_row3_rest;
 
     bytes[0x00] = ((u8 *)&value.value_298)[0];
     bytes[0x0E] = ((u8 *)&value.value_298)[1];
@@ -959,13 +958,13 @@ int ship_selector_descriptor_init_type2(void *object)
     f32 value_35C = 31.0f;
     u8 *bytes = (u8 *)object;
 
-    value.value_284 = lbl_8034A284;
-    value.value_288 = lbl_8034A288;
-    value.value_28C = lbl_8034A28C;
-    value.value_28E = lbl_8034A28E;
-    value.value_290 = lbl_8034A290;
-    value.value_294 = lbl_8034A294;
-    value.value_296 = lbl_8034A296;
+    value.value_284 = ship_selector_type2_kinds;
+    value.value_288 = ship_selector_type2_row0;
+    value.value_28C = ship_selector_type2_row0_rest;
+    value.value_28E = ship_selector_type2_row0_rest2;
+    value.value_290 = ship_selector_type2_row1;
+    value.value_294 = ship_selector_type2_row1_rest;
+    value.value_296 = ship_selector_type2_row1_rest2;
 
     bytes[0x00] = ((u8 *)&value.value_284)[0];
     bytes[0x0E] = ((u8 *)&value.value_284)[1];
@@ -988,7 +987,7 @@ int ship_selector_descriptor_init_type2(void *object)
     *(f32 *)(bytes + 0xB4) = 40.0f;
     *(f32 *)(bytes + 0xBC) = 41.0f;
     *(f32 *)(bytes + 0xC0) = 1.5f;
-    *(f32 *)(bytes + 0xC4) = lbl_8034A370;
+    *(f32 *)(bytes + 0xC4) = -0.5f;
     return 2;
 }
 
@@ -1009,16 +1008,16 @@ int ship_selector_descriptor_init_mode4_b(void *object)
     ShipSelectorDescriptorInitMode4BTemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_260 = lbl_8034A260;
-    value.value_264 = lbl_8034A264;
-    value.value_268 = lbl_8034A268;
-    value.value_26C = lbl_8034A26C;
-    value.value_270 = lbl_8034A270;
-    value.value_272 = lbl_8034A272;
-    value.value_274 = lbl_8034A274;
-    value.value_278 = lbl_8034A278;
-    value.value_27C = lbl_8034A27C;
-    value.value_280 = lbl_8034A280;
+    value.value_260 = ship_selector_mode4_b_kinds;
+    value.value_264 = ship_selector_mode4_b_row0;
+    value.value_268 = ship_selector_mode4_b_row0_rest;
+    value.value_26C = ship_selector_mode4_b_row1;
+    value.value_270 = ship_selector_mode4_b_row1_rest;
+    value.value_272 = ship_selector_mode4_b_row1_rest2;
+    value.value_274 = ship_selector_mode4_b_row2;
+    value.value_278 = ship_selector_mode4_b_row2_rest;
+    value.value_27C = ship_selector_mode4_b_row3;
+    value.value_280 = ship_selector_mode4_b_row3_rest;
 
     bytes[0x00] = ((u8 *)&value.value_260)[0];
     bytes[0x0E] = ((u8 *)&value.value_260)[1];
@@ -1075,11 +1074,11 @@ int ship_selector_descriptor_init_mode3_b(void *object)
     ShipSelectorDescriptorInitMode3BTemp value;
     u8 *bytes = (u8 *)object;
 
-    value.value_250 = lbl_8034A250;
-    value.value_252 = lbl_8034A252;
-    value.value_254 = lbl_8034A254;
-    value.value_258 = lbl_8034A258;
-    value.value_25C = lbl_8034A25C;
+    value.value_250 = ship_selector_mode3_b_kinds;
+    value.value_252 = ship_selector_mode3_b_kinds_rest;
+    value.value_254 = ship_selector_mode3_b_row0;
+    value.value_258 = ship_selector_mode3_b_row1;
+    value.value_25C = ship_selector_mode3_b_row2;
 
     bytes[0x00] = ((u8 *)&value.value_250)[0];
     bytes[0x0E] = ((u8 *)&value.value_250)[1];
@@ -1114,10 +1113,10 @@ int ship_selector_init_last(void *object)
     f32 value_35C = 31.0f;
     u8 *bytes = (u8 *)object;
 
-    value.value_240 = lbl_8034A240;
-    value.value_244 = lbl_8034A244;
-    value.value_248 = lbl_8034A248;
-    value.value_24C = lbl_8034A24C;
+    value.value_240 = ship_selector_last_kinds;
+    value.value_244 = ship_selector_last_row0;
+    value.value_248 = ship_selector_last_row1;
+    value.value_24C = ship_selector_last_row1_rest;
 
     bytes[0x00] = ((u8 *)&value.value_240)[0];
     bytes[0x0E] = ((u8 *)&value.value_240)[1];
@@ -1295,8 +1294,8 @@ void ship_scripted_camera(ShipScriptedCameraTask *self)
     Vec3f sampled_target;
     Vec3f target;
     Vec3f delta;
-    s32 arg5;
-    s32 arg4;
+    s32 track8_value;
+    s32 track7_value;
 
     switch (self->state_19) {
     case 0:
@@ -1333,7 +1332,7 @@ void ship_scripted_camera(ShipScriptedCameraTask *self)
         } else if (phase < 0.0f) {
             phase += anim->frame_count_04;
         }
-        motion_sample_camera(anim, phase, &sampled_eye, &sampled_target, &arg4, &arg5);
+        motion_sample_camera(anim, phase, &sampled_eye, &sampled_target, &track7_value, &track8_value);
         if (self->camera_24->anchor_00 != 0) {
             render_matrix_set_identity(matrix);
             render_matrix_rotate_yxz(matrix, ((ShipScriptedCameraObject *)HOST(self->camera_24->anchor_00))->data_24->rotation_44[0],

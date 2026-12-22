@@ -611,8 +611,6 @@ extern s32 player_ship_placed;
 extern FieldActor *player_actor;
 extern RouteTask *field_route_task;
 extern f32 view_near;
-extern const f32 lbl_80349460;
-extern const f32 lbl_803494B8;
 
 extern f32 world_wrapped_distance_falloff(s32, s32, f32, f32);
 extern void effect_quad_draw(s32 mode, void *render);
@@ -1159,10 +1157,10 @@ void path_follower_bobbing_task(RouteTask *task)
 
                 if (0.2f < velocity) {
                     route->field_15C = -0.25f;
-                } else if (lbl_80349460 > velocity) {
+                } else if (-0.2f > velocity) {
                     route->field_15C = zero;
                 } else if (zero < velocity) {
-                    route->field_15C = lbl_80349460;
+                    route->field_15C = -0.2f;
                 } else if (zero > velocity) {
                     route->field_15C = zero;
                 }
@@ -1326,10 +1324,10 @@ void bobbing_follower_lead_task(RouteTask *task)
 
                 if (0.2f < velocity) {
                     route->field_15C = -0.25f;
-                } else if (lbl_80349460 > velocity) {
+                } else if (-0.2f > velocity) {
                     route->field_15C = zero;
                 } else if (zero < velocity) {
-                    route->field_15C = lbl_80349460;
+                    route->field_15C = -0.2f;
                 } else if (zero > velocity) {
                     route->field_15C = zero;
                 }
@@ -1701,7 +1699,7 @@ void footprint_quad_task(FootprintQuadTaskTask *task) {
         }
 
         fog_near = view_near;
-        fog_far = lbl_803494B8;
+        fog_far = -1200.0f;
         view_set_near_far(fog_near, fog_far);
         render_set_depth_test(1, 3, 0);
         effect_quad_draw(0, (void *)&payload->resource_04);
@@ -1793,7 +1791,7 @@ null_record:
 
 /* --- 0x800D5210: run an object's command stream through a handler table --- */
 
-static inline s16 *fn_800D5210_next(s16 *cursor, s32 remaining)
+static inline s16 *object_commands_dispatch_next(s16 *cursor, s32 remaining)
 {
     s16 *next = 0;
 
@@ -1858,7 +1856,7 @@ s32 object_commands_dispatch(ObjectCommandsDispatchOwner *owner, ObjectCommandsD
                     i--;
                     entry++;
                 } while (i > 0);
-                cursor = fn_800D5210_next(cursor, remaining);
+                cursor = object_commands_dispatch_next(cursor, remaining);
                 remaining -= variant + 1;
                 if (remaining <= 0) {
                     break;
@@ -1949,7 +1947,7 @@ void fld_fogch_task(FldFogchTaskObject *object) {
 
 /* --- 0x800D5584: animated-texture actor setup --- */
 
-#define RESOURCE_800D5584(state) ((AnimatedTextureActorSetupResource *)HOST((state)->resource_1AC))
+#define ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state) ((AnimatedTextureActorSetupResource *)HOST((state)->resource_1AC))
 
 #define INNER(state) ((AnimatedTextureActorSetupInner *)HOST(((AnimatedTextureActorSetupObject *)HOST((state)->object_1C8))->inner_10))
 
@@ -2022,31 +2020,31 @@ void animated_texture_actor_setup(AnimatedTextureActorSetupState *state) {
         texcoord_clear_tree_flags(HOST(state->field_E4));
         state->resource_1AC = GUEST(arena_allocate_tracked(sizeof(AnimatedTextureActorSetupResource)));
         if (state->resource_1AC != 0) {
-            RESOURCE_800D5584(state)->parser_00 = 0;
+            ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->parser_00 = 0;
             if (inner->count_00 > 0xA) {
                 state->parser_mode_1FC = (s16)inner->field_2C;
                 state->value_202 = 1;
-                RESOURCE_800D5584(state)->width_1C = (s16)inner->field_24;
-                RESOURCE_800D5584(state)->height_1E = (s16)inner->field_28;
-                if (RESOURCE_800D5584(state)->width_1C > 0 &&
-                    RESOURCE_800D5584(state)->height_1E > 0) {
+                ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->width_1C = (s16)inner->field_24;
+                ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->height_1E = (s16)inner->field_28;
+                if (ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->width_1C > 0 &&
+                    ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->height_1E > 0) {
                     if (object != 0) {
-                        texture_slot_init_buffers(RESOURCE_800D5584(state), HOST(state->field_E4),
+                        texture_slot_init_buffers(ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state), HOST(state->field_E4),
                                     HOST(state->field_100), HOST(object->field_20));
                     } else {
-                        texture_slot_init_buffers(RESOURCE_800D5584(state), HOST(state->field_E4),
+                        texture_slot_init_buffers(ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state), HOST(state->field_E4),
                                     HOST(state->field_100), HOST(state->field_100));
                     }
                 }
             }
             state->model_1B0 = 0;
-            if (RESOURCE_800D5584(state)->parser_00 != 0 &&
-                RESOURCE_800D5584(state)->ready_14 != 0) {
-                state->model_1B0 = GUEST(texture_slot_allocate_placeholder(RESOURCE_800D5584(state)));
+            if (ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->parser_00 != 0 &&
+                ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)->ready_14 != 0) {
+                state->model_1B0 = GUEST(texture_slot_allocate_placeholder(ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state)));
             }
             if (state->model_1B0 == 0) {
-                texture_slot_free_buffers(RESOURCE_800D5584(state));
-                arena_free_list0_clone(RESOURCE_800D5584(state));
+                texture_slot_free_buffers(ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state));
+                arena_free_list0_clone(ANIMATED_TEXTURE_ACTOR_SETUP_RESOURCE(state));
                 state->resource_1AC = 0;
             }
         }
@@ -2095,7 +2093,7 @@ void animated_texture_actor_setup(AnimatedTextureActorSetupState *state) {
 
 /* --- 0x800D57E8: animated-texture actor task --- */
 
-#define RESOURCE_800D57E8(owner) ((AnimatedTextureActorTaskResource*)HOST((owner)->resource_1AC))
+#define ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner) ((AnimatedTextureActorTaskResource*)HOST((owner)->resource_1AC))
 
 #define TABLE(owner) ((AnimatedTextureActorTaskTable*)HOST((owner)->table_25C))
 
@@ -2178,12 +2176,12 @@ active:
     }
     route_object_draw_scroll_slot(owner);
     if (owner->resource_1AC != 0 && owner->value_202 != 0) {
-        RESOURCE_800D57E8(owner)->field_1A = -1;
+        ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner)->field_1A = -1;
         if (owner->parser_mode_1FC == 0) {
-            texcoord_scroll_u_tree(RESOURCE_800D57E8(owner)->parser_00,
+            texcoord_scroll_u_tree(ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner)->parser_00,
                         owner->value_202);
         } else {
-            texcoord_scroll_v_tree(RESOURCE_800D57E8(owner)->parser_00,
+            texcoord_scroll_v_tree(ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner)->parser_00,
                         owner->value_202);
         }
     }
@@ -2221,9 +2219,9 @@ done:
 
 cleanup:
     if (owner->resource_1AC != 0) {
-        texture_cache_release_list(RESOURCE_800D57E8(owner)->model_10, 0);
-        texture_slot_free_buffers(RESOURCE_800D57E8(owner));
-        arena_free_list0_clone(RESOURCE_800D57E8(owner));
+        texture_cache_release_list(ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner)->model_10, 0);
+        texture_slot_free_buffers(ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner));
+        arena_free_list0_clone(ANIMATED_TEXTURE_ACTOR_TASK_RESOURCE(owner));
         owner->resource_1AC = 0;
     }
     if (owner->model_1B0 != 0) {

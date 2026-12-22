@@ -38,7 +38,7 @@ static const char usage[] =
     "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
     "                  [--check-converters <file>] [--pace] [--pace-after-replay] [--pace-from <frame>] [--record-pad <file>] [--replay-pad <file>]\n"
     "                  [--trace-pos <file>] [--trace-action <file>] [--trace-events <file>] [--autopilot <file>]\n"
-    "                  [--route <file> [--route-log <file>]] [--trace-frame-time <file>]\n"
+    "                  [--route <file> [--route-log <file>] [--explore-log <file>]] [--trace-frame-time <file>]\n"
     "                  [--easy-battles | --invincible | --invincible-from <frame> | --easy-until <frame> | --sparring-from <frame> | --sturdy-from <frame>] [--retail-card-pacing] [--trace-seeds <file>] [--trace-area <file>]\n"
     "                  [--trace-coverage <file>] [--trace-fn <names> [--trace-fn-log <file>] [--trace-fn-frames <a-b>]\n"
     "                  [--trace-fn-bytes <n>] [--trace-fn-max <n>]] [--knock-out <name[=value],...>]\n"
@@ -48,7 +48,7 @@ static const char usage[] =
     "                   [--no-dreamcast-faces] [--no-dreamcast-clouds]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n|display> | --fps-lead <n|display>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>] [--cutscene-bars listed|all|none] [--no-letterbox]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
-    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--show-fps]\n"
+    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--no-display-sync] [--show-fps]\n"
     "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
@@ -103,6 +103,7 @@ static const char usage[] =
     "GameCube release cut, and his parrot the one in its beak; it needs no Dreamcast disc.\n"
     "--dreamcast-fog fogs the scenes Legends left without fog as the Dreamcast does (the\n"
     "opening's night flight, burning Nasr, Alfonso's escape and others); no Dreamcast disc.\n"
+    "Both are off without them; the launcher's switches for them start on.\n"
     "--no-text-fixes leaves the US English text's typo in Gilder's name (\"Giler\") as the\n"
     "disc has it; the fix is on by default. docs/restorations.md.\n\n"
     "--fast-forward <2|3|4> runs the game that many times as fast while L1 (LB) or Tab is\n"
@@ -193,7 +194,8 @@ static const char usage[] =
     "--route <file> plays a route of goals (walk, interact, exit, choose...) by reading the\n"
     "game's state rather than counting frames, advancing dialogue and fighting battles on\n"
     "its own, and writes each goal's frame to --route-log <file> (default route-log.txt);\n"
-    "it stops the game when the route ends or a goal fails (docs/routes.md).\n\n"
+    "it stops the game when the route ends or a goal fails (docs/routes.md). Its explore goal\n"
+    "picks targets from the map's own data and logs them to --explore-log <file> (docs/bot.md).\n\n"
     "--cel-shade gives 3D models a cartoon look the console never had: ink outlines around\n"
     "them and along their creases, and light in flat bands instead of smooth shading.\n"
     "--cel-shade=lines or =bands turns on only one half (docs/cel-shading.md).\n\n"
@@ -240,8 +242,9 @@ static const char usage[] =
     "panels at the sides of a centred area of that shape in a wider window (default 21:9,\n"
     "so a 32:9 screen keeps them in its middle 21:9; full: any window's edges; 4:3 keeps\n"
     "them all centred). Some scenes were built only as far as the 4:3 camera saw;\n"
-    "--cutscene-bars listed (the default) shows those shots at 4:3 with black side bars,\n"
-    "all does it for every shot a cutscene's camera takes, none never does.\n"
+    "--cutscene-bars listed (the default) zooms those shots in just far enough that the\n"
+    "wide picture stops where the set does; all shows every shot a cutscene's camera takes\n"
+    "at 4:3 with black side bars instead; none leaves them all wide.\n"
     "--no-letterbox hides the black bars some cutscenes draw above and below the picture\n"
     "(the attract intro's), so it fills the wide window.\n\n"
     "--texture-filter sharp samples the 3D world's textures nearest (crisp texels), smooth\n"
@@ -252,6 +255,11 @@ static const char usage[] =
     "--renderer picks aurora's graphics API (d3d12, d3d11, vulkan, opengl, opengles; auto\n"
     "by default). --vsync waits for the display's refresh, --no-vsync doesn't (on the Mac\n"
     "presenting waits by default). --show-fps counts the pictures shown each second.\n"
+    "--no-display-sync keeps the console's 59.94 fields a second; by default, where the\n"
+    "system times its display's refreshes (Android, the Mac, Windows) and they come within\n"
+    "0.5% of a whole number a tick, the game ticks on them, 0.17% faster on a\n"
+    "60 Hz screen, so no picture is held a refresh longer every ten seconds\n"
+    "(docs/display-sync.md).\n"
     "--fps display shows as many pictures as the display refreshes, in whole steps of\n"
     "about 30 (docs/graphics-options.md).\n\n"
     "--fullscreen starts full screen, borderless at the display's resolution; --windowed\n"
@@ -582,6 +590,7 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--autopilot") != NULL && !skies_autopilot_open(argument(argc, argv, "--autopilot"))) {
         return 1;
     }
+    skies_explore_set_log(argument(argc, argv, "--explore-log"));
     if (argument(argc, argv, "--route") != NULL &&
         !skies_pilot_open(argument(argc, argv, "--route"), argument(argc, argv, "--route-log"))) {
         return 1;
@@ -592,6 +601,9 @@ int main(int argc, char *argv[]) {
     }
     if (flag(argc, argv, "--pace")) {
         skies_pace_enable();
+    }
+    if (flag(argc, argv, "--no-display-sync")) {
+        skies_display_sync_set(0); /* the console's field clock (docs/display-sync.md) */
     }
     if (flag(argc, argv, "--retail-disc-polls")) {
         skies_retail_disc_polls_enable();

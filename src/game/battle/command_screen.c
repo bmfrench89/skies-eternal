@@ -782,11 +782,11 @@ extern SkiesTask *battle_character_tasks[];
 extern BattleStageState battle_stage_state;
 extern BattleCameraGlobals battle_camera_globals;
 extern BattleGlobals battle_state;
-extern u8 lbl_8030A6D4[];
-extern u32 lbl_803472F4;
+extern u8 pad_inputs[];
+extern u32 battle_debug_flags;
 extern u8 acting_battle_slot;
 extern s32 battle_mode_state;
-extern void *lbl_80347394;
+extern void *battle_debug_root;
 extern s32 screen_fading;
 extern f32 fade_level;
 
@@ -807,21 +807,21 @@ extern void *battle_character_resolve_partner(void *);
 extern void battle_character_aim_at_last_node(void *, void *, void *);
 extern void battle_object_local_to_world(Vec3f *input, Vec3f *output, SkiesTask *object);
 extern BattleCommandGatherRingTaskObject *battle_character_find_by_id_or_first(s8 index);
-extern void battle_two_pass_model_draw(void *owner, void *arg1, f32 scale);
+extern void battle_two_pass_model_draw(void *owner, void *motion, f32 scale);
 extern s32 battle_two_pass_enabled(void);
 extern void battle_two_pass_enable(void);
 extern void battle_deferred_queue_append(void (*callback)(void), void *argument, s32 flags);
-extern void battle_ninja_tree_write_material_word_forward(void *owner, u32 color, s32 arg2, s32 arg3);
+extern void battle_ninja_tree_write_material_word_forward(void *owner, u32 color, s32 first, s32 second);
 extern void battle_effect_set_draw_mask(int, BattleAttachedEffectTweakedTaskTask *);
 extern void battle_object_bind_texture_list(void *);
 extern void battle_effect_draw_quad(int, Payload *, s16, float, void *, s16, int);
 extern void battle_draw_fullscreen_fade(void);
 extern void battle_model_reference_draw_attached(Payload *, int, void *, void *, void *, int, float);
-extern void battle_model_dispatch_op2_scalar(void *owner, void *arg1, f32 scale, s32 mode);
-extern void battle_model_dispatch_animation(void *owner, void *arg1, f32 scale, s32 mode);
-extern void battle_model_dispatch_op2_scalar_alt(void *owner, void *arg1, f32 scale, s32 mode);
-extern void battle_model_dispatch_op3_scalar(void *owner, void *arg1, void *arg2, f32 scale, s32 mode);
-extern void battle_model_dispatch_op3_scalar_alt(void *owner, void *arg1, void *arg2, f32 scale, s32 mode);
+extern void battle_model_dispatch_op2_scalar(void *owner, void *motion, f32 scale, s32 mode);
+extern void battle_model_dispatch_animation(void *owner, void *motion, f32 scale, s32 mode);
+extern void battle_model_dispatch_op2_scalar_alt(void *owner, void *motion_link, f32 scale, s32 mode);
+extern void battle_model_dispatch_op3_scalar(void *owner, void *motion, void *shape_motion, f32 scale, s32 mode);
+extern void battle_model_dispatch_op3_scalar_alt(void *owner, void *motion_link, void *link_shape_motion, f32 scale, s32 mode);
 extern void battle_render_set_secondary_mode(u32);
 extern int battle_command_task_abort_check(BattleCommandExtCharaTaskConfig *config, u8 *state);
 extern int battle_effect_flags_to_render_mode(u32);
@@ -888,7 +888,7 @@ extern void *memset(void *dst, s32 value, u32 size);
 void battle_command_all_fade_out_task(BattleCommandAllFadeOutTaskTask *task);
 void battle_command_sys_camera2_task(BattleCommandSysCamera2TaskTask *task);
 void battle_camera_mode1_orbit_from_params(BattleCameraMode1OrbitFromParamsTask *task);
-void battle_camera_mode0_place_from_params(BattleCameraMode0PlaceFromParamsObject *arg0);
+void battle_camera_mode0_place_from_params(BattleCameraMode0PlaceFromParamsObject *params);
 void battle_command_ext_chara_task(BattleCommandExtCharaTaskTask *task);
 void battle_ext_chara_deferred_draw(BattleExtCharaDeferredDrawTask *task);
 void battle_command_screen_eff_task(BattleCommandScreenEffTaskTask *task);
@@ -911,7 +911,7 @@ void battle_command_freeze_node_channels_task(BattleCommandFreezeNodeChannelsTas
  * the development notes); Decision 0008; Decision 0010.
  *
  * Counts frames: at the params' start frame (+0x14) fades the screen out
- * (fade_restart_with_idle_dimmer, fade_start_to_black) and, when a main battle task exists (lbl_80347394),
+ * (fade_restart_with_idle_dimmer, fade_start_to_black) and, when a main battle task exists (battle_debug_root),
  * fades it back in at their end frame (+0x16); the task ends by decrementing the
  * pending count.
  */
@@ -926,7 +926,7 @@ void battle_command_all_fade_out_task(BattleCommandAllFadeOutTaskTask *task) {
             fade_start_to_black(7.5f);
             screen_fading = 1;
             fade_level = 0.0f;
-            if (lbl_80347394 == 0) {
+            if (battle_debug_root == 0) {
                 task->state_19 = 0xFA;
             } else {
                 task->state_19 = 2;
@@ -999,13 +999,13 @@ void battle_command_sys_camera2_task(BattleCommandSysCamera2TaskTask *task)
 
     switch (task->state_19) {
     case 0:
-        if (((*(SkiesTask * *)&lbl_80347394) != 0 &&
-             (((BattleCommandSysCamera2TaskGlobalObjectPayload *)TASK_SLOT0(*(SkiesTask * *)&lbl_80347394))->flags_3C & 0x80) != 0) ||
-            (lbl_803472F4 & 0x40000000) != 0) {
+        if (((*(SkiesTask * *)&battle_debug_root) != 0 &&
+             (((BattleCommandSysCamera2TaskGlobalObjectPayload *)TASK_SLOT0(*(SkiesTask * *)&battle_debug_root))->flags_3C & 0x80) != 0) ||
+            (battle_debug_flags & 0x40000000) != 0) {
             task->state_19 = 3;
             return;
         }
-        if ((source->flags_10 & 0x80000000) != 0 && (*(SkiesTask * *)&lbl_80347394) == 0) {
+        if ((source->flags_10 & 0x80000000) != 0 && (*(SkiesTask * *)&battle_debug_root) == 0) {
             battle_mld_add_reference(1);
         }
         task->state_19 = 2;
@@ -1021,7 +1021,7 @@ void battle_command_sys_camera2_task(BattleCommandSysCamera2TaskTask *task)
     case 2:
     state2:
         if (payload->count_70 >= source->value_14 &&
-            (source->flags_10 & 0x80000000) != 0 && (*(SkiesTask * *)&lbl_80347394) == 0) {
+            (source->flags_10 & 0x80000000) != 0 && (*(SkiesTask * *)&battle_debug_root) == 0) {
             u32 flags = battle_camera_globals.flags;
             flags |= 0x40000000;
             battle_camera_globals.flags = flags;
@@ -1057,7 +1057,7 @@ void battle_command_sys_camera2_task(BattleCommandSysCamera2TaskTask *task)
         handle = HOST(*(GuestPtr *)payload->data_7C);
         battle_effect_attachment_matrix_free(2, (SkiesTask *)HOST(payload->target_78), source->value_64, &handle);
         battle_camera_release_body(1, payload);
-        if ((source->flags_10 & 0x80000000) != 0 && (*(SkiesTask * *)&lbl_80347394) == 0) {
+        if ((source->flags_10 & 0x80000000) != 0 && (*(SkiesTask * *)&battle_debug_root) == 0) {
             battle_mld_file_id_release(1);
         }
         task->flags_18 |= 0x40;
@@ -1200,13 +1200,13 @@ void battle_camera_mode1_orbit_from_params(BattleCameraMode1OrbitFromParamsTask 
  * flag 0x80000; then builds the view (direction_angles_from_a_to_b).
  */
 
-void battle_camera_mode0_place_from_params(BattleCameraMode0PlaceFromParamsObject *arg0)
+void battle_camera_mode0_place_from_params(BattleCameraMode0PlaceFromParamsObject *params)
 {
     BattleCameraMode0PlaceFromParamsState *state;
     u32 flags;
     const Vec3f *previous;
     const Vec3f *current;
-    BattleCameraMode0PlaceFromParamsObject *object = arg0;
+    BattleCameraMode0PlaceFromParamsObject *object = params;
 
     switch (object->state_72) {
     case 0:
@@ -1944,7 +1944,7 @@ void battle_command_set_pose_task(Task *task)
 
 /* --- 0x8005E9D4: per-frame handler of a model or billboard effect attached to a battle actor, with per-model render tweaks --- */
 
-#define config_8005E9D4 ((BattleAttachedEffectTaskConfig *)HOST(state->config_68))
+#define battle_attached_effect_tweaked_task_config ((BattleAttachedEffectTaskConfig *)HOST(state->config_68))
 
 /*
  * Departure from the decomp: the
@@ -1952,10 +1952,10 @@ void battle_command_set_pose_task(Task *task)
  * and handle words (+0x00, +0x08, +0x0C, +0x10) are guest addresses in the retail
  * model reference, its 0x70-byte work record (allocated by battle_command_putmodel_minus_start) is the host
  * pointer at +0x50 and its retail tail is at host +0x58: the model id there (+0x50,
- * the config_8005E9D4's +0x08 word) is 32 bits, not a pointer, and battle_mld_add_reference/battle_mld_file_id_release
+ * the battle_attached_effect_tweaked_task_config's +0x08 word) is 32 bits, not a pointer, and battle_mld_add_reference/battle_mld_file_id_release
  * take it as an id. The handle is a host registry node (BattleResourceNode): its
  * model file is at host +0x08 and its flags (retail +0x3C) at host +0x50. The work
- * record keeps retail layout, so its owner, attachment matrix, node and config_8005E9D4
+ * record keeps retail layout, so its owner, attachment matrix, node and battle_attached_effect_tweaked_task_config
  * words (+0x04, +0x08, +0x28, +0x68) are guest addresses, and the animation record
  * embedded at +0x2C starts with battle_model_record_read_chunk_value's 32-bit guest address; battle_effect_attachment_matrix_create,
  * battle_effect_attachment_matrix_free and battle_object_operation_return_one write host pointers, so they go through a host local.
@@ -1965,14 +1965,14 @@ void battle_command_set_pose_task(Task *task)
  * Port rule: preserve retail ABI and data assumptions (see
  * the development notes); Decision 0008; Decision 0010.
  *
- * State 0 references the config_8005E9D4's model, records its id in the payload and, for a
+ * State 0 references the battle_attached_effect_tweaked_task_config's model, records its id in the payload and, for a
  * colour-held model (flag 0x8000), saves the resource's colour word. State 1, from
  * the start frame, attaches a matrix to the owner (battle_effect_attachment_matrix_create), sets the rotation,
- * fade, scale counts and animation (battle_model_record_read_chunk_value) from the config_8005E9D4 and finds the
- * model's first node for the colour pair; two models get config_8005E9D4 flag 0x2000. State
+ * fade, scale counts and animation (battle_model_record_read_chunk_value) from the battle_attached_effect_tweaked_task_config and finds the
+ * model's first node for the colour pair; two models get battle_attached_effect_tweaked_task_config flag 0x2000. State
  * 3 steps the animation (battle_key_animation_step_one_stream) or follows the owner per the attach mode,
  * fades in and out (ending after the fade-out), moves, rotates and scales the
- * effect by the config_8005E9D4's deltas and draws it as a billboard (battle_effect_draw_quad) or a
+ * effect by the battle_attached_effect_tweaked_task_config's deltas and draws it as a billboard (battle_effect_draw_quad) or a
  * model (battle_model_reference_draw_attached), with per-model output, blend and height tweaks. States
  * 0xF9/0xFA restore the colour word and node flag, release the model, detach the
  * matrix, free the work record and kill the task.
@@ -1990,72 +1990,72 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
 
     switch (task->state_19) {
     case 0:
-        battle_mld_add_reference(*(u32 *)((u8 *)config_8005E9D4 + 8));
-        if ((config_8005E9D4->flags_010 & 0x00008000) != 0 &&
-            (config_8005E9D4->flags_010 & 0x04000000) == 0 &&
+        battle_mld_add_reference(*(u32 *)((u8 *)battle_attached_effect_tweaked_task_config + 8));
+        if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x00008000) != 0 &&
+            (battle_attached_effect_tweaked_task_config->flags_010 & 0x04000000) == 0 &&
             payload->object_00 != 0) {
             state->field_6C = *(u32 *)((u8 *)HOST(*(GuestPtr *)HOST(payload->value_08)) + 8);
         }
         task->state_19 = 1;
         task->payload_24->resource_50 =
-            *(u32 *)((u8 *)config_8005E9D4 + 8);
+            *(u32 *)((u8 *)battle_attached_effect_tweaked_task_config + 8);
         task->payload_24->marker_54 = -1;
         /* fall through */
     case 1:
-        if (state->frame_00 >= config_8005E9D4->start_014) {
+        if (state->frame_00 >= battle_attached_effect_tweaked_task_config->start_014) {
             pointer = HOST(state->value_08);
-            battle_effect_attachment_matrix_create(config_8005E9D4->flags_010, HOST(state->owner_04),
-                    config_8005E9D4->parameter_01E, &pointer);
+            battle_effect_attachment_matrix_create(battle_attached_effect_tweaked_task_config->flags_010, HOST(state->owner_04),
+                    battle_attached_effect_tweaked_task_config->parameter_01E, &pointer);
             state->value_08 = GUEST(pointer);
         {
             float factor = 182.04445f;
-            payload->words_28[0] = (int)(factor * config_8005E9D4->initial_02C.x);
-            payload->words_28[1] = (int)(factor * config_8005E9D4->initial_02C.y);
-            payload->words_28[2] = (int)(factor * config_8005E9D4->initial_02C.z);
+            payload->words_28[0] = (int)(factor * battle_attached_effect_tweaked_task_config->initial_02C.x);
+            payload->words_28[1] = (int)(factor * battle_attached_effect_tweaked_task_config->initial_02C.y);
+            payload->words_28[2] = (int)(factor * battle_attached_effect_tweaked_task_config->initial_02C.z);
         }
-        if (state->frame_00 >= config_8005E9D4->active_018) {
-            if (config_8005E9D4->fade_in_01A != 0) {
+        if (state->frame_00 >= battle_attached_effect_tweaked_task_config->active_018) {
+            if (battle_attached_effect_tweaked_task_config->fade_in_01A != 0) {
                 state->progress_0C = -1.0f +
-                    1.0f / (float)config_8005E9D4->fade_in_01A;
+                    1.0f / (float)battle_attached_effect_tweaked_task_config->fade_in_01A;
             } else {
                 state->progress_0C = -1.0f;
             }
         } else {
             state->progress_0C = -1.0f;
         }
-        battle_vector_copy(&config_8005E9D4->initial_vector_060, &payload->vector_34);
-        state->vector_count_18 = config_8005E9D4->vector_count_05E;
-        state->second_count_1A = config_8005E9D4->second_count_07A;
+        battle_vector_copy(&battle_attached_effect_tweaked_task_config->initial_vector_060, &payload->vector_34);
+        state->vector_count_18 = battle_attached_effect_tweaked_task_config->vector_count_05E;
+        state->second_count_1A = battle_attached_effect_tweaked_task_config->second_count_07A;
         battle_model_record_read_chunk_value(((BattleResourceNode *)HOST(payload->nested_10))->model_08,
                     &payload->auxiliary_0C, 0, payload->value_16);
         *(GuestPtr *)&state->auxiliary_snapshot_2C[0] = payload->auxiliary_0C;
-        state->phase_step_40 = config_8005E9D4->phase_step_080;
-        if (config_8005E9D4->pair_07C[0] != 0 || config_8005E9D4->pair_07C[1] != 0) {
+        state->phase_step_40 = battle_attached_effect_tweaked_task_config->phase_step_080;
+        if (battle_attached_effect_tweaked_task_config->pair_07C[0] != 0 || battle_attached_effect_tweaked_task_config->pair_07C[1] != 0) {
             pointer = HOST(state->handle_28);
             battle_object_operation_return_one(HOST(payload->object_00), &pointer);
             state->handle_28 = GUEST(pointer);
             chunk_edit_set_texture_flags_file(HOST(payload->object_00), 0);
         }
-        battle_vector_copy(&config_8005E9D4->base_020, &state->current_1C);
-        if (config_8005E9D4->active_end_08A >= config_8005E9D4->active_reset_08C) {
-            config_8005E9D4->active_reset_08C = config_8005E9D4->end_016;
+        battle_vector_copy(&battle_attached_effect_tweaked_task_config->base_020, &state->current_1C);
+        if (battle_attached_effect_tweaked_task_config->active_end_08A >= battle_attached_effect_tweaked_task_config->active_reset_08C) {
+            battle_attached_effect_tweaked_task_config->active_reset_08C = battle_attached_effect_tweaked_task_config->end_016;
         }
             task->state_19 = 3;
         }
         switch ((int)payload->resource_50) {
         case 0x1972B:
         case 0x1970F:
-            config_8005E9D4->field_006 |= 0x2000;
+            battle_attached_effect_tweaked_task_config->field_006 |= 0x2000;
             break;
         }
         break;
 
     case 3: {
         battle_vector_copy(&state->current_1C, &state->working_54);
-        if ((config_8005E9D4->flags_010 & 0x04000000) != 0 || payload->object_00 == 0) {
+        if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x04000000) != 0 || payload->object_00 == 0) {
             if (payload->auxiliary_0C != 0) {
                 if (battle_key_animation_step_one_stream(&state->auxiliary_snapshot_2C) == 1 &&
-                    (config_8005E9D4->flags_010 & 0x08000000) == 0) {
+                    (battle_attached_effect_tweaked_task_config->flags_010 & 0x08000000) == 0) {
                     state->reset_value_44 = 0.0f;
                     state->reset_38 = 0;
                 }
@@ -2064,18 +2064,18 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
             }
         }
 
-        if (state->frame_00 >= config_8005E9D4->active_018 &&
+        if (state->frame_00 >= battle_attached_effect_tweaked_task_config->active_018 &&
             state->progress_0C < 0.0f &&
-            state->frame_00 < config_8005E9D4->end_016) {
-            state->progress_0C += 1.0f / (float)config_8005E9D4->fade_in_01A;
+            state->frame_00 < battle_attached_effect_tweaked_task_config->end_016) {
+            state->progress_0C += 1.0f / (float)battle_attached_effect_tweaked_task_config->fade_in_01A;
             if (state->progress_0C > 0.0f) {
                 state->progress_0C = 0.0f;
             }
         }
-        if (state->frame_00 >= config_8005E9D4->end_016 &&
-            config_8005E9D4->start_014 < config_8005E9D4->end_016) {
-            if (config_8005E9D4->fade_out_01C != 0) {
-                state->progress_0C -= 1.0f / (float)config_8005E9D4->fade_out_01C;
+        if (state->frame_00 >= battle_attached_effect_tweaked_task_config->end_016 &&
+            battle_attached_effect_tweaked_task_config->start_014 < battle_attached_effect_tweaked_task_config->end_016) {
+            if (battle_attached_effect_tweaked_task_config->fade_out_01C != 0) {
+                state->progress_0C -= 1.0f / (float)battle_attached_effect_tweaked_task_config->fade_out_01C;
                 if (state->progress_0C <= -1.0f) {
                     state->progress_0C = -1.0f;
                     task->state_19 = 0xFA;
@@ -2086,7 +2086,7 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
         }
 
         if (state->value_08 == 0) {
-            switch (config_8005E9D4->flags_010 & 0xF) {
+            switch (battle_attached_effect_tweaked_task_config->flags_010 & 0xF) {
             case 3:
                 battle_character_aim_at_last_node(&state->current_1C, &payload->vector_1C,
                             HOST(state->owner_04));
@@ -2104,33 +2104,33 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
         }
         battle_vector_copy(&state->working_54, &state->current_1C);
 
-        if ((config_8005E9D4->flags_010 & 0xF) != 3 &&
-            state->frame_00 >= config_8005E9D4->active_end_08A &&
-            state->frame_00 < config_8005E9D4->active_reset_08C) {
-            state->current_1C.x += config_8005E9D4->velocity_038.x;
-            state->current_1C.y += config_8005E9D4->velocity_038.y;
-            state->current_1C.z += config_8005E9D4->velocity_038.z;
+        if ((battle_attached_effect_tweaked_task_config->flags_010 & 0xF) != 3 &&
+            state->frame_00 >= battle_attached_effect_tweaked_task_config->active_end_08A &&
+            state->frame_00 < battle_attached_effect_tweaked_task_config->active_reset_08C) {
+            state->current_1C.x += battle_attached_effect_tweaked_task_config->velocity_038.x;
+            state->current_1C.y += battle_attached_effect_tweaked_task_config->velocity_038.y;
+            state->current_1C.z += battle_attached_effect_tweaked_task_config->velocity_038.z;
         }
-        if (config_8005E9D4->word_start_084 == config_8005E9D4->word_end_086 ||
-            (config_8005E9D4->word_end_086 > state->frame_00 &&
-             config_8005E9D4->word_start_084 <= state->frame_00)) {
+        if (battle_attached_effect_tweaked_task_config->word_start_084 == battle_attached_effect_tweaked_task_config->word_end_086 ||
+            (battle_attached_effect_tweaked_task_config->word_end_086 > state->frame_00 &&
+             battle_attached_effect_tweaked_task_config->word_start_084 <= state->frame_00)) {
             float factor = 182.04445f;
-            payload->words_28[0] += (int)(factor * config_8005E9D4->word_delta_044.x);
-            payload->words_28[1] += (int)(factor * config_8005E9D4->word_delta_044.y);
-            payload->words_28[2] += (int)(factor * config_8005E9D4->word_delta_044.z);
+            payload->words_28[0] += (int)(factor * battle_attached_effect_tweaked_task_config->word_delta_044.x);
+            payload->words_28[1] += (int)(factor * battle_attached_effect_tweaked_task_config->word_delta_044.y);
+            payload->words_28[2] += (int)(factor * battle_attached_effect_tweaked_task_config->word_delta_044.z);
         }
         if (state->vector_count_18 > 0 &&
-            state->frame_00 >= config_8005E9D4->vector_start_05C) {
-            payload->vector_34.x += config_8005E9D4->vector_delta_050.x;
-            payload->vector_34.y += config_8005E9D4->vector_delta_050.y;
-            payload->vector_34.z += config_8005E9D4->vector_delta_050.z;
+            state->frame_00 >= battle_attached_effect_tweaked_task_config->vector_start_05C) {
+            payload->vector_34.x += battle_attached_effect_tweaked_task_config->vector_delta_050.x;
+            payload->vector_34.y += battle_attached_effect_tweaked_task_config->vector_delta_050.y;
+            payload->vector_34.z += battle_attached_effect_tweaked_task_config->vector_delta_050.z;
             state->vector_count_18--;
         }
         if (state->second_count_1A > 0 &&
-            state->frame_00 >= config_8005E9D4->second_start_078) {
-            payload->vector_34.x += config_8005E9D4->second_delta_06C.x;
-            payload->vector_34.y += config_8005E9D4->second_delta_06C.y;
-            payload->vector_34.z += config_8005E9D4->second_delta_06C.z;
+            state->frame_00 >= battle_attached_effect_tweaked_task_config->second_start_078) {
+            payload->vector_34.x += battle_attached_effect_tweaked_task_config->second_delta_06C.x;
+            payload->vector_34.y += battle_attached_effect_tweaked_task_config->second_delta_06C.y;
+            payload->vector_34.z += battle_attached_effect_tweaked_task_config->second_delta_06C.z;
             state->second_count_1A--;
         }
         if (payload->vector_34.x < 0.0f) payload->vector_34.x = 0.0f;
@@ -2140,11 +2140,11 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
         state->computed_10 = -1;
         if (payload->auxiliary_0C != 0 &&
             (((BattleResourceNode *)HOST(payload->nested_10))->flags_50 & 0x40000000) == 0) {
-            float phase = state->phase_14 + config_8005E9D4->phase_step_080;
+            float phase = state->phase_14 + battle_attached_effect_tweaked_task_config->phase_step_080;
             state->phase_14 = phase;
             if (state->phase_14 >=
                 (float)((Auxiliary *)HOST(payload->auxiliary_0C))->count_04 - 1.0f) {
-                if ((config_8005E9D4->flags_010 & 0x08000000) != 0) {
+                if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x08000000) != 0) {
                     state->phase_14 =
                         (float)((Auxiliary *)HOST(payload->auxiliary_0C))->count_04 - 1.0f;
                 } else {
@@ -2152,31 +2152,31 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
                 }
             }
         }
-        if (config_8005E9D4->pair_07C[0] != 0 || config_8005E9D4->pair_07C[1] != 0) {
+        if (battle_attached_effect_tweaked_task_config->pair_07C[0] != 0 || battle_attached_effect_tweaked_task_config->pair_07C[1] != 0) {
             s16 values[2];
             if (state->latch_64 != 0 ||
                 (((BattleResourceNode *)HOST(payload->nested_10))->flags_50 & 0x80000000) == 0) {
-                if (state->latch_64 == 0 && (config_8005E9D4->flags_010 & 0x20) != 0) {
+                if (state->latch_64 == 0 && (battle_attached_effect_tweaked_task_config->flags_010 & 0x20) != 0) {
                     state->latch_64 = 1;
                     ((BattleResourceNode *)HOST(payload->nested_10))->flags_50 |= 0x80000000;
                 }
-                values[0] = config_8005E9D4->pair_07C[0];
-                values[1] = config_8005E9D4->pair_07C[1];
+                values[0] = battle_attached_effect_tweaked_task_config->pair_07C[0];
+                values[1] = battle_attached_effect_tweaked_task_config->pair_07C[1];
                 chunk_edit_first_drawable_chunk(HOST(state->handle_28), values, 0);
             }
         }
 
         battle_effect_set_draw_mask(1, task);
-        if ((config_8005E9D4->flags_010 & 0x04000000) != 0 || payload->object_00 == 0) {
+        if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x04000000) != 0 || payload->object_00 == 0) {
             int special = 0;
             int mode;
 
-            if ((config_8005E9D4->flags_010 & 0x20000000) != 0) special = 1;
+            if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x20000000) != 0) special = 1;
             if (state->computed_10 < 0) state->computed_10 = 0;
-            mode = battle_effect_flags_to_render_mode(config_8005E9D4->flags_010);
+            mode = battle_effect_flags_to_render_mode(battle_attached_effect_tweaked_task_config->flags_010);
             battle_effect_draw_quad(special, payload, state->computed_10,
                         state->progress_0C, HOST(state->value_08),
-                        config_8005E9D4->render_value_088, mode);
+                        battle_attached_effect_tweaked_task_config->render_value_088, mode);
         } else {
             RenderContext context;
             GuestPtr result;
@@ -2184,7 +2184,7 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
 
             draw_context_init_default(&context);
             saved_output = payload->output_44;
-            battle_effect_render_context_init(&context, state->progress_0C, config_8005E9D4->flags_010,
+            battle_effect_render_context_init(&context, state->progress_0C, battle_attached_effect_tweaked_task_config->flags_010,
                         &payload->output_44);
             switch ((u32)payload->resource_50) {
             case 0x198FC:
@@ -2241,7 +2241,7 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
                         }
                     }
                 }
-                if ((config_8005E9D4->flags_010 & 0x8000) != 0) {
+                if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x8000) != 0) {
                     battle_ma_model_copy_texture_word(HOST(payload->value_08));
                 }
                 battle_object_bind_texture_list(HOST(payload->value_08));
@@ -2249,7 +2249,7 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
                 battle_model_record_read_chunk_value(((BattleResourceNode *)HOST(payload->nested_10))->model_08,
                             &result, 1, payload->value_16);
                 render_flag = 0;
-                if ((config_8005E9D4->flags_010 & 0x2000) != 0) render_flag = 1;
+                if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x2000) != 0) render_flag = 1;
                 battle_model_reference_draw_attached(payload, state->computed_10, HOST(state->value_08),
                             HOST(payload->auxiliary_0C), HOST(result), render_flag,
                             state->phase_14);
@@ -2267,8 +2267,8 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
 
     case 0xF9:
     case 0xFA:
-        if ((config_8005E9D4->flags_010 & 0x00008000) != 0 &&
-            (config_8005E9D4->flags_010 & 0x04000000) == 0 &&
+        if ((battle_attached_effect_tweaked_task_config->flags_010 & 0x00008000) != 0 &&
+            (battle_attached_effect_tweaked_task_config->flags_010 & 0x04000000) == 0 &&
             payload->object_00 != 0) {
             *(u32 *)((u8 *)HOST(*(GuestPtr *)HOST(payload->value_08)) + 8) = state->field_6C;
         }
@@ -2277,10 +2277,10 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
             ((BattleResourceNode *)HOST(payload->nested_10))->flags_50 =
                 (flags << 1) >> 1;
         }
-        battle_mld_file_id_release(*(u32 *)((u8 *)config_8005E9D4 + 8));
+        battle_mld_file_id_release(*(u32 *)((u8 *)battle_attached_effect_tweaked_task_config + 8));
         pointer = HOST(state->value_08);
-        battle_effect_attachment_matrix_free(config_8005E9D4->flags_010, HOST(state->owner_04),
-                    config_8005E9D4->parameter_01E, &pointer);
+        battle_effect_attachment_matrix_free(battle_attached_effect_tweaked_task_config->flags_010, HOST(state->owner_04),
+                    battle_attached_effect_tweaked_task_config->parameter_01E, &pointer);
         arena_free_list0_clone(state);
         task->flags_18 |= 0x40;
         battle_state.pending_command_tasks--;
@@ -2291,7 +2291,7 @@ void battle_attached_effect_tweaked_task(BattleAttachedEffectTweakedTaskTask *ta
     }
 
     state->frame_00++;
-    battle_command_task_abort_check(config_8005E9D4, &task->state_19);
+    battle_command_task_abort_check(battle_attached_effect_tweaked_task_config, &task->state_19);
     }
 }
 
@@ -2358,8 +2358,8 @@ void battle_command_copy_pose_and_texture_task(BattleCommandCopyPoseAndTextureTa
         ((struct BattleCommandCopyPoseAndTextureTaskTableContainer *)TASK_SLOT0((SkiesTask *)HOST(state->outer_10)))->mode_44 = 4;
         /* fall through */
     case 2:
-        if (lbl_80347394 != 0) {
-            if ((*(u32 *)(lbl_8030A6D4 + 0x78) & 0x20) != 0) {
+        if (battle_debug_root != 0) {
+            if ((*(u32 *)(pad_inputs + 0x78) & 0x20) != 0) {
                 outer->state_19 = 250;
             }
         } else if (battle_slot_status_bits(table->index_00.unsigned_value, 0x10) == 0) {

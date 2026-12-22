@@ -266,9 +266,9 @@ typedef struct CallbackNode {
     CallbackPayload *payload_24;
 } CallbackNode;
 
-typedef struct CallbackPayload_80064C00 CallbackPayload_80064C00;
+typedef struct BattleCommandInitPosTaskCallbackPayload BattleCommandInitPosTaskCallbackPayload;
 
-typedef struct CallbackNode_80064C00 CallbackNode_80064C00;
+typedef struct BattleCommandInitPosTaskCallbackNode BattleCommandInitPosTaskCallbackNode;
 
 typedef struct SharedTransform SharedTransform;
 
@@ -597,15 +597,15 @@ typedef struct BattleEffectCharacterCreateRecord {
     f32 value_14;
 } BattleEffectCharacterCreateRecord;
 
-typedef BattleStdCall Fn80067CA4Source;
+typedef BattleStdCall BattleEffectCharacterCreateSource;
 
-typedef BattleStdRecord Fn80067CA4Context;
+typedef BattleStdRecord BattleEffectCharacterCreateContext;
 
-typedef BattleState Fn80067CA4State;
+typedef BattleState BattleEffectCharacterCreateState;
 
-typedef BattleObject Fn80067CA4Inner;
+typedef BattleObject BattleEffectCharacterCreateInner;
 
-typedef SkiesTask Fn80067CA4Object;
+typedef SkiesTask BattleEffectCharacterCreateObject;
 
 typedef struct BattleCharacterLoadRecordsFromRegistryEntry {
     s16 type_00;
@@ -790,8 +790,8 @@ typedef struct BattleActionEffect1eOrStatusRollObject {
 } BattleActionEffect1eOrStatusRollObject;
 
 typedef enum BattleActionEffectCodesFrom12Bool {
-    BOOL_8006A1F4_FALSE,
-    BOOL_8006A1F4_TRUE
+    BATTLE_ACTION_EFFECT_CODES_FROM_12_BOOL_FALSE,
+    BATTLE_ACTION_EFFECT_CODES_FROM_12_BOOL_TRUE
 } BattleActionEffectCodesFrom12Bool;
 
 typedef struct BattleActionDamageWithPendingEffectState {
@@ -946,20 +946,20 @@ extern int skies_rule_prophecy_power(void);
 extern void *battle_character_tasks[];
 extern BattleGlobals battle_state;
 extern BattleCutRecord *battle_cut_record;
-extern u32 lbl_803472F4;
+extern u32 battle_debug_flags;
 extern s16 battle_turn_wait_bits;
 extern s16 battle_slot_wait_bits;
 extern BattleParty *party_spirit;
-extern void *lbl_80347394;
+extern void *battle_debug_root;
 extern void *battle_resource_registry;
 extern void *task_layer4;
-extern const char lbl_80348998[];
-extern const char lbl_803489A0[];
-extern const char lbl_803489A8[];
-extern char lbl_803489B0;
+extern const char battle_character_load_records_from_registry_format[];
+extern const char battle_registry_name_suffix[];
+extern const char battle_cupil_models_register_format[];
+extern char battle_cupil_name;
 
 extern f64 __fabs(f64 value);
-extern void battle_match_dispatch_entry_table(const BattleCutObjectTaskArg* arg0, void* arg1);
+extern void battle_match_dispatch_entry_table(const BattleCutObjectTaskArg* owner, void* entries);
 extern s16 battle_match_dispatch_temporary_selectors(BattleCutPartnerTaskObject *object, s32 kind, s32 flag, void *data);
 extern void battle_match_set_group_filter(u16 mode);
 extern s32 battle_resource_register_id(void *entries, s32 key, s32 payload);
@@ -983,8 +983,8 @@ extern void battle_character_finish_history_entry(BattleState *record);
 extern void battle_character_last_node_position(void *object, f32 *out);
 extern s16 battle_record_find_entry_30032(BattleCutLeadTaskObject *object, void *data);
 extern void *battle_character_resolve_partner(SkiesTask *source);
-extern void battle_character_copy_rotation(void *arg0, s8 arg1);
-extern void battle_character_local_position_to_world(void *arg0, s8 arg1);
+extern void battle_character_copy_rotation(void *output, s8 index_wide);
+extern void battle_character_local_position_to_world(void *output, s8 index_wide);
 extern s8 battle_actor_move_finished(BattleCutLeadTaskObject *object);
 extern void battle_actor_start_motion(BattleCutPartnerTaskObject *object, s16 slot);
 extern s8 battle_actor_choose_record_for_motion(BattleCutPartnerTaskObject *object, s32 kind, s16 *slot, s32 value);
@@ -1012,7 +1012,7 @@ extern s32 float_step_toward_limit(f32 *current, f32 limit, f32 delta);
 extern void vec3_scaled_gap_reduce(f32 *first, f32 *second, f32 *output);
 extern void battle_vector_copy_words(Rotation *,Rotation *);
 extern void battle_point_rotate_degrees(Vec3f *input, f32 *output, s32 *rotation);
-extern int arena_allocate_filled(void **arg0, s32 arg1, u8 arg2);
+extern int arena_allocate_filled(void **out, s32 size, u8 value_wide);
 extern s32 battle_resources_ready(void);
 extern void *battle_record_table_find_named_payload(const char *path);
 extern s32 battle_registry_resources_loaded(void);
@@ -1021,7 +1021,7 @@ extern int battle_resource_has_single_reference(BattleResourceNode *node);
 extern s32 battle_heading_to_point(void *object, f32 x, f32 y);
 extern void battle_vector_copy(f32 *src, f32 *dst);
 extern f32 battle_distance_3d(Vec3f *a, Vec3f *b);
-extern void ninja_records_allocate_from_object(void *arg0, void **records);
+extern void ninja_records_allocate_from_object(void *source, void **records);
 extern BattleResourceNode *battle_model_reference_fill(void *path, const char *suffix, BattleModelRef *buffer, s16 id, u8 mode);
 extern s32 battle_actor_pending_bit31_done(BattleCutPartnerTaskObject *object);
 extern void battle_character_restart_looping_motion(SkiesTask *object);
@@ -1029,10 +1029,10 @@ extern int battle_character_start_action_motion(SkiesTask *context, int action, 
 extern void battle_member_init_enemy(SkiesBattleMember *record, void *config);
 extern void *battle_enemy_config_lookup(u8 index);
 extern s32 battle_slot_is_able(int index);
-extern void battle_stage_node_create_kind5(s16* arg0);
-extern void battle_stage_node_create_kind4(s16* arg0);
-extern void battle_stage_lights_start_from_record(s16* arg0);
-extern void battle_stage_load_entry_records(s16* arg0);
+extern void battle_stage_node_create_kind5(s16* task);
+extern void battle_stage_node_create_kind4(s16* task);
+extern void battle_stage_lights_start_from_record(s16* task);
+extern void battle_stage_load_entry_records(s16* header);
 extern void battle_board_restore_footprint(int index);
 extern void battle_board_place_ship_randomly(s32 slot);
 extern void battle_board_create_grid_piece(s16 slot);
@@ -1041,7 +1041,7 @@ extern void arena_free_list0_clone(void *matrix);
 extern void *arena_allocate_tracked(u32 size);
 extern s8 party_work_out_vyse_title(void);
 extern s32 flags_count_set_of_22(void);
-extern Fn80067CA4Object *task_set_task(void *pool, void (*callback)(void *));
+extern BattleEffectCharacterCreateObject *task_set_task(void *pool, void (*callback)(void *));
 extern int fn_8025CB24(char *destination, const char *format, ...);
 extern s32 fn_8025EF88(const char *arg0, const char *arg1);
 extern char *fn_8025F0B0(char *destination, const char *source);
@@ -1060,10 +1060,10 @@ extern void render_matrix_translate(void *matrix, f32 x, f32 y, f32 z);
 extern int render_matrix_pop(void);
 extern int render_matrix_push(void);
 extern int render_texture_select_list(void *);
-extern void simple_light2_set_gains(f32 arg0, f32 arg1);
+extern void simple_light2_set_gains(f32 x, f32 y);
 extern void *memcpy(void *dst, const void *src, u32 size);
 
-void battle_command_fp_fade_task(BattleCommandFpFadeTaskArg *arg0);
+void battle_command_fp_fade_task(BattleCommandFpFadeTaskArg *task);
 void battle_command_task_shared_countdown(BattleCommandTaskSharedCountdownTask *task);
 void battle_cut_publish_mode_task(BattleCutPublishModeTaskTask *task);
 void battle_command_nomdamage_task(BattleCommandNomdamageTaskTask *task);
@@ -1073,7 +1073,7 @@ void battle_command_fp_float_task(BattleCommandFpFloatTaskTask *task);
 void battle_cut_sweep_camera_task(BattleCutSweepCameraTaskNode *node);
 void battle_cut_carry_actor_task(BattleCutCarryActorTaskNode *node);
 void battle_command_pub_ang_task(CallbackNode *node);
-void battle_command_init_pos_task(CallbackNode_80064C00 *node);
+void battle_command_init_pos_task(BattleCommandInitPosTaskCallbackNode *node);
 void battle_command_set_ang2_task(BattleCommandSetAng2TaskCallbackNode *node);
 void battle_command_set_ang1_task(BattleCommandSetAng2TaskCallbackNode *node);
 void battle_command_bound_task(BattleCommandBoundTaskCallbackNode *node);
@@ -1081,17 +1081,17 @@ void battle_command_set_pos_task(BattleCommandSetPosTaskCallbackNode *node);
 int battle_main_always_ready(void);
 void battle_cut_camera_sync_yaw(SkiesTask *node, SkiesTask *source);
 void battle_target_classify_record_flags(void);
-void battle_cut_copy_texture_entry(int arg0_wide);
-void battle_cut_advance_animation_frame(SkiesTask* arg0, int index_wide);
+void battle_cut_copy_texture_entry(int entry_index_wide);
+void battle_cut_advance_animation_frame(SkiesTask* task, int index_wide);
 void battle_cut_draw_character(SkiesTask *object, int index_wide);
-void battle_cut_object_task(const BattleCutObjectTaskArg* arg0);
+void battle_cut_object_task(const BattleCutObjectTaskArg* task);
 void battle_cut_partner_task(BattleCutPartnerTaskObject *object);
 void battle_cut_lead_task(BattleCutLeadTaskObject *object);
 s32 battle_character_install_action_callback(BattleObject *outer, int type_wide, int alternate_wide, int probe_only_wide);
 s32 battle_cut_pick_next_action(SkiesTask *source);
 void battle_cut_character_task(Fn6782CArg *task);
-void battle_effect_character_create(Fn80067CA4Context *context);
-void battle_record_dispatch_key_pair(s16* arg0);
+void battle_effect_character_create(BattleEffectCharacterCreateContext *context);
+void battle_record_dispatch_key_pair(s16* record);
 void battle_character_load_records_from_registry(s8 *path, const char *suffix);
 s16 battle_cupil_models_register(SkiesTask *owner, s32 index);
 int battle_target_is_special_model(int target);
@@ -1102,51 +1102,51 @@ s32 battle_action_validate_target(int source_wide, int target_wide);
 void battle_action_timed_result_500(int unused0, int raw_index, int unused2, int unused3_wide);
 void battle_action_effect_with_weapon_level(int entry_wide, int index_wide, int mode, int value_wide);
 void battle_action_result_set_effect(void* context, int index_wide, void* unused, int value_wide);
-void battle_action_handler_mode_2a(int arg0, int index_wide, int arg2, int value_wide);
-void battle_action_handler_mode_27(int arg0, int index_wide, int arg2, int value_wide);
-void battle_action_handler_mode_49(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_handler_mode_48(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_handler_mode_47(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_status_roll_then_damage_6950(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_handler_mode_45(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_handler_mode_44(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_summon_and_dismiss_others(int source_wide, int target_wide, int arg2, int value_wide);
+void battle_action_handler_mode_2a(int source, int index_wide, int kind, int value_wide);
+void battle_action_handler_mode_27(int source, int index_wide, int kind, int value_wide);
+void battle_action_handler_mode_49(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_handler_mode_48(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_handler_mode_47(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_status_roll_then_damage_6950(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_handler_mode_45(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_handler_mode_44(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_summon_and_dismiss_others(int source_wide, int target_wide, int kind, int value_wide);
 void battle_action_hold_target(int slot_wide, int index_wide, int unused2, int value_wide);
-void battle_action_roll_then_source_all_hp(s32 index, int other_index_wide, s32 arg2, s32 value);
-void battle_action_damage_then_source_all_hp(int index_wide, void *arg1, void *arg2);
+void battle_action_roll_then_source_all_hp(s32 index, int other_index_wide, s32 kind, s32 value);
+void battle_action_damage_then_source_all_hp(int index_wide, void *target, void *kind);
 void battle_action_full_restore_amounts(int unused0, int index_wide, int unused2, int value_wide);
 void battle_action_item_parameters(int source_wide, int target_wide, s32 kind, int mode_wide);
 void battle_action_byte_gap_amount(int unused0, int index_wide, int unused2, int value_wide);
 void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int flag_wide, int value_wide);
 void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_wide);
-void battle_action_damage_on_roll_bits(s32 arg0, int index_wide, s32 arg2);
+void battle_action_damage_on_roll_bits(s32 source, int index_wide, s32 kind);
 void battle_action_damage_value_0(void* object, int first, int second);
 void battle_action_status_roll(int source_wide, int target_wide, s32 kind, int value_wide);
 void battle_action_restore_all_hp(int unused0, int index_wide, int unused2, int value_wide);
 void battle_action_rolled_result_both(int source_wide, int target_wide, int unused2, int value_wide);
 void battle_action_lookup_amount_doubled(int lookup_wide, int index_wide, int unused2, int value_wide);
-void battle_action_effect_unless_6100(int arg0, int index_wide, int arg2, int value_wide);
+void battle_action_effect_unless_6100(int source, int index_wide, int kind, int value_wide);
 void battle_action_restore_all_spirit(int unused0, int index_wide, int unused2, int value_wide);
 void battle_action_power_lookup_kind4(int source_wide, int target_wide, s32 kind, int mode_wide);
 void battle_action_power_lookup(int source_wide, int target_wide, s32 kind, int mode_wide);
-void battle_action_effect_1e_or_status_roll(u32 arg0, int index_wide, u32 arg2, int code_wide);
+void battle_action_effect_1e_or_status_roll(u32 source, int index_wide, u32 kind, int code_wide);
 void battle_action_revive_full_hp(int unused0, int index_wide, int unused2, int value_wide);
-void battle_action_revive_roll_half_hp(int arg0, int index_wide, int arg2, int value_wide);
-void battle_action_effect_codes_from_12(int arg0, int index_wide, int arg2, int value_wide);
-void battle_action_damage_with_pending_effect(int arg0, int index_wide, int arg2, int value_wide);
-void battle_action_effect_unless_2100(int arg0, int index_wide, int arg2, int value_wide);
+void battle_action_revive_roll_half_hp(int source, int index_wide, int kind, int value_wide);
+void battle_action_effect_codes_from_12(int source_slot, int index_wide, int kind, int value_wide);
+void battle_action_damage_with_pending_effect(int source, int index_wide, int kind, int value_wide);
+void battle_action_effect_unless_2100(int source, int index_wide, int kind, int value_wide);
 void battle_action_roll_three_status_effects(int source_wide, int target_wide, s32 kind, int flag_wide);
-void battle_action_status_roll_unless_7150(void *context, int index_wide, void *arg2, void *arg3);
-void battle_action_status_roll_unless_6350(void *context, int index_wide, void *arg2, void *arg3);
-void battle_action_status_roll_link_value_a( int sourceIndex, int index_wide, int arg2, int value_wide);
-void battle_action_status_roll_link_value_b( int sourceIndex, int index_wide, int arg2, int value_wide);
-void battle_action_status_roll_link_value_c( int sourceIndex, int index_wide, int arg2, int value_wide);
-void battle_action_status_roll_then_damage_2150(s32 arg0, int index_wide, s32 arg2, s32 arg3);
-void battle_action_status_roll_unless_2150(void *context, int index_wide, void *arg2, void *arg3);
-void battle_action_linked_effect_or_damage(s32 arg0, int index_wide, s32 arg2, int value_wide);
-void battle_action_run_and_flag_hit(void *context, int index_wide, void *arg2, void *arg3);
-void battle_action_status_roll_then_damage_61d0(s32 arg0, int index_wide, s32 arg2, s32 value);
-void battle_action_status_roll_unless_61d0(void *context, int index_wide, void *arg2, void *arg3);
+void battle_action_status_roll_unless_7150(void *context, int index_wide, void *kind, void *mode);
+void battle_action_status_roll_unless_6350(void *context, int index_wide, void *kind, void *mode);
+void battle_action_status_roll_link_value_a( int sourceIndex, int index_wide, int kind, int value_wide);
+void battle_action_status_roll_link_value_b( int sourceIndex, int index_wide, int kind, int value_wide);
+void battle_action_status_roll_link_value_c( int sourceIndex, int index_wide, int kind, int value_wide);
+void battle_action_status_roll_then_damage_2150(s32 source, int index_wide, s32 kind, s32 mode);
+void battle_action_status_roll_unless_2150(void *context, int index_wide, void *kind, void *mode);
+void battle_action_linked_effect_or_damage(s32 source_slot, int index_wide, s32 kind, int value_wide);
+void battle_action_run_and_flag_hit(void *context, int index_wide, void *kind, void *mode);
+void battle_action_status_roll_then_damage_61d0(s32 source, int index_wide, s32 kind, s32 value);
+void battle_action_status_roll_unless_61d0(void *context, int index_wide, void *kind, void *mode);
 void battle_action_restore_all_hp_twin(int unused0, int index_wide, int unused2, int value_wide);
 void battle_action_resolve_power(int source_wide, int target_wide, s32 kind, int flag_wide);
 void battle_action_damage(int source_wide, int target_wide, s32 kind, int value_wide);
@@ -1171,20 +1171,20 @@ void battle_action_handler_noop(void);
  * The task ends by decrementing the pending count at battle_state + 0x1C4.
  */
 
-void battle_command_fp_fade_task(BattleCommandFpFadeTaskArg *arg0) {
+void battle_command_fp_fade_task(BattleCommandFpFadeTaskArg *task) {
     BattleCommandFpFadeTaskWork *work;
     BattleCommandFpFadeTaskAction *action;
     BattleState *flags;
 
     if ((*(BattleCutRecord * *)&battle_cut_record) == 0) {
-        arg0->state = 0xFA;
+        task->state = 0xFA;
     } else {
-        work = arg0->work;
+        work = task->work;
         action = (BattleCommandFpFadeTaskAction *)HOST(work->action);
         flags = ((BattleObject *)TASK_SLOT0(battle_character_find_by_id_or_first((s8)(*(BattleCutRecord * *)&battle_cut_record)->index_92)))->state;
     }
 
-    switch (arg0->state) {
+    switch (task->state) {
         case 0:
             switch (action->mode) {
             case 0:
@@ -1203,10 +1203,10 @@ after_high_flag:
 
             if (action->timer_limit != 0) {
                 work->timer = 0;
-                arg0->state = 1;
+                task->state = 1;
             } else {
                 work->timer = 0;
-                arg0->state = 3;
+                task->state = 3;
             }
             break;
 
@@ -1214,13 +1214,13 @@ after_high_flag:
             if ((battle_state.command_flags & 0x80) && !(battle_state.command_flags & 0x10)) {
                 if (action->timer_limit > work->timer + 30) {
                     work->timer = 30;
-                    arg0->state = 2;
+                    task->state = 2;
                 }
             }
 
             if (work->timer >= action->timer_limit - 1) {
                 work->timer = 0;
-                arg0->state = 3;
+                task->state = 3;
             }
             work->timer++;
             break;
@@ -1228,7 +1228,7 @@ after_high_flag:
         case 2:
             work->timer--;
             if (work->timer == 0) {
-                arg0->state = 3;
+                task->state = 3;
             }
             break;
 
@@ -1254,7 +1254,7 @@ after_high_flag:
             }
 
             if (work->timer >= action->duration) {
-                arg0->state = 4;
+                task->state = 4;
             }
             work->timer++;
             break;
@@ -1263,10 +1263,10 @@ after_high_flag:
             if (action->mode == 1) {
                 flags->flags_F0 = flags->flags_F0 << 1 >> 1;
             }
-            arg0->state = 0xFA;
+            task->state = 0xFA;
             /* fallthrough */
         case 0xFA:
-            arg0->flags |= 0x40;
+            task->flags |= 0x40;
             battle_state.pending_command_tasks--;
             break;
     }
@@ -2541,10 +2541,10 @@ void battle_command_pub_ang_task(CallbackNode *node)
  * it at once.
  */
 
-void battle_command_init_pos_task(CallbackNode_80064C00 *node)
+void battle_command_init_pos_task(BattleCommandInitPosTaskCallbackNode *node)
 {
-    CallbackPayload_80064C00 *payload =
-        (CallbackPayload_80064C00 *)((SkiesTask *)node)->slots[0];
+    BattleCommandInitPosTaskCallbackPayload *payload =
+        (BattleCommandInitPosTaskCallbackPayload *)((SkiesTask *)node)->slots[0];
 
     switch (*((u8 *)node + 0x19)) {
     case 0:
@@ -3044,7 +3044,7 @@ void battle_target_classify_record_flags(void) {
  * Port rule: preserve retail ABI and data assumptions (see
  * the development notes); Decision 0008; Decision 0010.
  *
- * Looks up the "tw01000x" name selected by `arg0` in the secondary texture list
+ * Looks up the "tw01000x" name selected by `entry_index` in the secondary texture list
  * (battle_texture_find_by_prefix) and copies that entry's +0x08 word (the texture) into the first
  * entry of the object's own list. With no match the index is -1, read out of bounds
  * as retail does.
@@ -3054,16 +3054,16 @@ void battle_target_classify_record_flags(void) {
  */
 
 /*
- * Look up the "tw01000x" entry selected by `arg0` in the slot's source
+ * Look up the "tw01000x" entry selected by `entry_index` in the slot's source
  * list and copy its +0x08 word into the destination's first entry.
  */
-void battle_cut_copy_texture_entry(int arg0_wide) {
-    s16 arg0 = (s16)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_cut_copy_texture_entry(int entry_index_wide) {
+    s16 entry_index = (s16)entry_index_wide; /* skies: narrowed on entry, as on PowerPC */
     char* base = battle_cut_texture_prefixes;
     BattleCutCopyTextureEntrySlot* slot = ((BattleCutCopyTextureEntrySlot *)TASK_SLOT0((SkiesTask *)HOST((*(BattleCutRecord* *)&battle_cut_record)->root_00)));
     s16 index;
 
-    switch (arg0) {
+    switch (entry_index) {
         /* Prefixes at battle_cut_texture_prefixes + 0x100..0x13C: "tw010003", "tw010000", "tw010001", "tw010004", "tw010002", "tw010005". */
         case 0:
             index = battle_texture_find_by_prefix((BattleCutCopyTextureEntryHandle *)HOST(slot->source), base + 0x100);
@@ -3114,9 +3114,9 @@ void battle_cut_copy_texture_entry(int arg0_wide) {
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-void battle_cut_advance_animation_frame(SkiesTask* arg0, int index_wide) {
+void battle_cut_advance_animation_frame(SkiesTask* task, int index_wide) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    BattleCutAdvanceAnimationFrameObject* object = ((BattleCutAdvanceAnimationFrameInner *)TASK_SLOT0(arg0))->object;
+    BattleCutAdvanceAnimationFrameObject* object = ((BattleCutAdvanceAnimationFrameInner *)TASK_SLOT0(task))->object;
     f32 step = ((BattleCutAdvanceAnimationFrameEntry *)HOST(object->entries))[index].step;
 
     if ((*(BattleCutRecord* *)&battle_cut_record)->flags_7C & 0x08000000) {
@@ -3397,8 +3397,8 @@ void battle_cut_draw_character(SkiesTask *object, int index_wide)
  * 0x40000) -> 4 -> 7, counts down in state 9, and draws each frame
  * through battle_cut_draw_character.
  */
-void battle_cut_object_task(const BattleCutObjectTaskArg* arg0) {
-    BattleCutObjectTaskPayload* payload = arg0->field_24->field_4c;
+void battle_cut_object_task(const BattleCutObjectTaskArg* task) {
+    BattleCutObjectTaskPayload* payload = task->field_24->field_4c;
 
     switch (payload->state) {
         case 0:
@@ -3408,8 +3408,8 @@ void battle_cut_object_task(const BattleCutObjectTaskArg* arg0) {
             payload->state = 2;
             break;
         case 2:
-            battle_character_restart_looping_motion(arg0);
-            battle_match_dispatch_entry_table(arg0, ((BattleResourceNode *)HOST(arg0->field_24->field_10))->table_38);
+            battle_character_restart_looping_motion(task);
+            battle_match_dispatch_entry_table(task, ((BattleResourceNode *)HOST(task->field_24->field_10))->table_38);
             payload->state = 3;
             break;
         case 3:
@@ -3436,7 +3436,7 @@ void battle_cut_object_task(const BattleCutObjectTaskArg* arg0) {
     if (payload->field_138 != 0) {
         payload->field_138--;
     }
-    ((void (*)(const BattleCutObjectTaskArg *, s16))battle_cut_draw_character)(arg0, payload->field_E4);
+    ((void (*)(const BattleCutObjectTaskArg *, s16))battle_cut_draw_character)(task, payload->field_E4);
 }
 
 /* --- 0x80066028: per-frame handler of the camera-cut partner character --- */
@@ -3480,7 +3480,7 @@ void battle_cut_partner_task(BattleCutPartnerTaskObject *object)
         battle_match_dispatch_entry_table(object, ((BattleResourceNode *)HOST(object->field_24->field_10))->table_38);
         result = battle_match_dispatch_temporary_selectors(object, 0x1E, 0, ((BattleResourceNode *)HOST(object->field_24->field_10))->table_38);
         battle_character_seed_motion_scalars(object);
-        if (lbl_80347394 != 0) {
+        if (battle_debug_root != 0) {
             payload->state_12 = 2;
             break;
         }
@@ -3539,7 +3539,7 @@ void battle_cut_partner_task(BattleCutPartnerTaskObject *object)
 
 /*
  * Departure from the decomp: the battle object keeps its model reference in retail layout
- * (battle_object.h, not included here since the unit names its own BattleState_800662BC):
+ * (battle_object.h, not included here since the unit names its own BattleCutLeadTaskBattleState):
  * its handle (+0x10, a host registry node whose resource entry table, retail +0x30,
  * is at host +0x38 in battle_resource.h) is a guest address, so its state stays the
  * host pointer at +0x50 where the decomp's pointer would move it to +0x58.
@@ -3615,7 +3615,7 @@ void battle_cut_lead_task(BattleCutLeadTaskObject *object)
                 in_range = 0;
                 break;
             }
-            if (in_range && lbl_80347394 == 0) {
+            if (in_range && battle_debug_root == 0) {
                 if (battle_slots[other_state->secondary_04].kind_08) {
                     (*(BattleCutRecord * *)&battle_cut_record)->flags_7C_s32 |= 0x80000000;
                 } else {
@@ -4070,7 +4070,7 @@ void battle_cut_lead_task(BattleCutLeadTaskObject *object)
         break;
     }
 
-    if ((lbl_803472F4 & 0x10000000) && eligible) {
+    if ((battle_debug_flags & 0x10000000) && eligible) {
         battle_resources_ready();
     }
 }
@@ -4362,7 +4362,7 @@ transition_type_selected:
         return 0;
     }
 
-    if (lbl_80347394 == 0) {
+    if (battle_debug_root == 0) {
         switch (current->event) {
         case 0x1A:
         case 0x1B:
@@ -4520,10 +4520,10 @@ void battle_cut_character_task(Fn6782CArg *task) {
     case 1: {
         int index = 0;
         s16 kind;
-        if (lbl_80347394 == 0) {
+        if (battle_debug_root == 0) {
             for (;;) {
                 if (battle_slot_characters[index] == 2) {
-                    kind = battle_members[index]->field_100;
+                    kind = battle_members[index]->weapon_element;
                     (*(BattleCutRecord * *)&battle_cut_record)->index = index;
                     break;
                 }
@@ -4552,9 +4552,9 @@ void battle_cut_character_task(Fn6782CArg *task) {
         BattleObject *source_outer;
         BattleState *source_record;
         void (*callback)(Fn6782CArg *);
-        if (lbl_80347394 == 0) {
+        if (battle_debug_root == 0) {
             battle_target_classify_record_flags();
-            ((void (*)(s16))battle_cut_copy_texture_entry)(battle_members[(*(BattleCutRecord * *)&battle_cut_record)->index]->field_100);
+            ((void (*)(s16))battle_cut_copy_texture_entry)(battle_members[(*(BattleCutRecord * *)&battle_cut_record)->index]->weapon_element);
         }
         battle_cut_pick_next_action(task);
         if (record->event == 7) {
@@ -4611,7 +4611,7 @@ void battle_cut_character_task(Fn6782CArg *task) {
  * Finds the first usable record (battle_record_table_first_type0, spinning on none as retail does),
  * creates a task with the effect_character_kind_callbacks callback for the record's kind, allocates the
  * object, copies the source's 0x4C-byte model reference and allocates the state with
- * the records and the record's two values. With lbl_80347394 clear the object is
+ * the records and the record's two values. With battle_debug_root clear the object is
  * registry entry 12; otherwise it takes the first free entry of the twelve. Either
  * way the state's slot is that index and its counter 0.
  */
@@ -4619,38 +4619,38 @@ void battle_cut_character_task(Fn6782CArg *task) {
 /* The .std record (retail, battle_resource.h): +0x04 the {node, model reference}
  * pair and +0x0C the records, both guest addresses. */
 
-void battle_effect_character_create(Fn80067CA4Context *context)
+void battle_effect_character_create(BattleEffectCharacterCreateContext *context)
 {
     BattleEffectCharacterCreateRecord *records;
-    Fn80067CA4Object *object;
-    Fn80067CA4Inner *inner;
-    Fn80067CA4Source *source;
-    Fn80067CA4State *state;
+    BattleEffectCharacterCreateObject *object;
+    BattleEffectCharacterCreateInner *inner;
+    BattleEffectCharacterCreateSource *source;
+    BattleEffectCharacterCreateState *state;
     s16 index;
     s8 i;
 
     records = (BattleEffectCharacterCreateRecord *)HOST(context->records_0C);
-    source = (Fn80067CA4Source *)HOST(context->call_04);
+    source = (BattleEffectCharacterCreateSource *)HOST(context->call_04);
     index = battle_record_table_first_type0(records);
     while (index < 0) {
     }
     object = task_set_task(task_layer4, effect_character_kind_callbacks[records[index].kind_04]);
-    ((void (*)(void *, s32, s32))arena_allocate_filled)(&object->slots[0], sizeof(Fn80067CA4Inner), 0);
-    inner = (Fn80067CA4Inner *)object->slots[0];
+    ((void (*)(void *, s32, s32))arena_allocate_filled)(&object->slots[0], sizeof(BattleEffectCharacterCreateInner), 0);
+    inner = (BattleEffectCharacterCreateInner *)object->slots[0];
     *(BattleModelRef *)&inner->ref = *(BattleModelRef *)source->lookup_08;
     ((void (*)(void *, s32, s32))arena_allocate_filled)(&inner->state, 0x29C, 0);
     state = inner->state;
     state->records = GUEST(records);
     state->value_128 = records[index].value_14;
     state->value_12C = records[index].value_10;
-    if (lbl_80347394 == 0) {
-        ((Fn80067CA4Object * *)&battle_character_tasks)[12] = object;
+    if (battle_debug_root == 0) {
+        ((BattleEffectCharacterCreateObject * *)&battle_character_tasks)[12] = object;
         state->slot = 12;
         state->id_02 = 0;
     } else {
         for (i = 0; i < 12; i++) {
-            if (((Fn80067CA4Object * *)&battle_character_tasks)[i] == 0) {
-                ((Fn80067CA4Object * *)&battle_character_tasks)[i] = object;
+            if (((BattleEffectCharacterCreateObject * *)&battle_character_tasks)[i] == 0) {
+                ((BattleEffectCharacterCreateObject * *)&battle_character_tasks)[i] = object;
                 state->slot = i;
                 state->id_02 = 0;
                 break;
@@ -4671,28 +4671,28 @@ void battle_effect_character_create(Fn80067CA4Context *context)
  * Side effects: as the handlers.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_record_dispatch_key_pair(s16* arg0) {
-    s16 first = arg0[0];
-    s16 second = arg0[1];
+void battle_record_dispatch_key_pair(s16* record) {
+    s16 first = record[0];
+    s16 second = record[1];
 
     if (first >= 0) {
         switch ((second << 16) | first) {
         case 0:
-            battle_stage_load_entry_records(arg0);
+            battle_stage_load_entry_records(record);
             break;
         case 1:
-            battle_stage_lights_start_from_record(arg0);
+            battle_stage_lights_start_from_record(record);
             break;
         case 2:
-            battle_stage_node_create_kind4(arg0);
+            battle_stage_node_create_kind4(record);
             break;
         case 3:
-            battle_stage_node_create_kind5(arg0);
+            battle_stage_node_create_kind5(record);
             break;
         case 4:
             break;
         case 0x10000:
-            battle_effect_character_create(arg0);
+            battle_effect_character_create(record);
             break;
         }
     }
@@ -4747,7 +4747,7 @@ void battle_character_load_records_from_registry(s8 *path, const char *suffix)
         fn_8025F120(short_name, suffix);
         battle_string_strip_extension(short_name);
 
-        fn_8025CB24(file_path, lbl_80348998, short_name);
+        fn_8025CB24(file_path, battle_character_load_records_from_registry_format, short_name);
         image = battle_record_table_find_named_payload(file_path);
         object = image;
         record = arena_allocate_tracked(0x20);
@@ -4769,7 +4769,7 @@ void battle_character_load_records_from_registry(s8 *path, const char *suffix)
         battle_resource_attach_dispatch_pair(call, record);
         battle_record_dispatch_key_pair(record);
         node->table_38 = record;
-        fn_8025F0B0(short_name, lbl_803489A0);
+        fn_8025F0B0(short_name, battle_registry_name_suffix);
         battle_resource_load_character_table(short_name, &node->table_38);
     } else {
         battle_resource_attach_dispatch_pair(call, node->table_38);
@@ -4806,11 +4806,11 @@ s16 battle_cupil_models_register(SkiesTask *owner, s32 index)
     battle_resource_register_id(battle_resource_registry, resolved, resolved);
     ((s32 *)TASK_SLOT0(owner))[index + 1] = resolved;
     index++;
-    fn_8025CB24(name, lbl_80348998, base);
+    fn_8025CB24(name, battle_character_load_records_from_registry_format, base);
     battle_registry_register_name(battle_resource_registry, name, resolved);
     ((s32 *)TASK_SLOT0(owner))[index + 1] = resolved;
     index++;
-    fn_8025CB24(name, lbl_803489A8, base);
+    fn_8025CB24(name, battle_cupil_models_register_format, base);
     battle_registry_register_name(battle_resource_registry, name, resolved);
     ((s32 *)TASK_SLOT0(owner))[index + 1] = resolved;
     index++;
@@ -4827,7 +4827,7 @@ s16 battle_cupil_models_register(SkiesTask *owner, s32 index)
  * `int battle_target_is_special_model(int target)`, as its caller declares it.
  * Port rule: preserve retail ABI and data assumptions.
  *
- * Names the current model (battle_cupil_model_name); unless it is the special name lbl_803489B0,
+ * Names the current model (battle_cupil_model_name); unless it is the special name battle_cupil_name,
  * parses it (battle_parse_save_command_name) and returns whether its value equals target; returns 0 for
  * the special name.
  */
@@ -4838,7 +4838,7 @@ int battle_target_is_special_model(int target)
     char name[0x28];
 
     battle_cupil_model_name(name);
-    if (fn_8025EF88(name, ((char *)&lbl_803489B0)) != 0) {
+    if (fn_8025EF88(name, ((char *)&battle_cupil_name)) != 0) {
         battle_parse_save_command_name(name, &resolved);
         return target == resolved;
     }
@@ -4882,7 +4882,7 @@ void battle_cupil_model_name(char *name)
     }
 
     if (selected != -1) {
-        s16 source_model = battle_members[selected]->field_B6;
+        s16 source_model = battle_members[selected]->weapon;
         s16 model_index = source_model;
         model_index -= 22;
 
@@ -4892,13 +4892,13 @@ void battle_cupil_model_name(char *name)
             fn_8025CB24(detail, strings + 0x160, source_model);
             /* "Pet number error:" / "press B on controller 3 to resume"; debug_error_screen_stub is an empty stub in retail. */
             debug_error_screen_stub(strings + 0x174, detail,
-                        strings + 0x188, &lbl_803489B0);
+                        strings + 0x188, &battle_cupil_name);
         }
 
         /* "MA%03d.MLD". */
         fn_8025CB24(name, strings + 0x1A4, model_index);
     } else {
-        fn_8025CB24(name, &lbl_803489B0);
+        fn_8025CB24(name, &battle_cupil_name);
     }
 }
 
@@ -4918,7 +4918,7 @@ int battle_cupil_model_index(int object_index_wide)
 { s16 object_index = (s16)object_index_wide; /* skies: narrowed on entry, as on PowerPC */
     char detail[0x100];
     char *strings = battle_cut_texture_prefixes;
-    s16 source_model = battle_members[object_index]->field_B6;
+    s16 source_model = battle_members[object_index]->weapon;
     int model_index;
 
     model_index = source_model - 22;
@@ -4927,7 +4927,7 @@ int battle_cupil_model_index(int object_index_wide)
         model_index = 10;
         fn_8025CB24(detail, strings + 0x160, source_model);
         debug_error_screen_stub(strings + 0x174, detail,
-                    strings + 0x188, &lbl_803489B0);
+                    strings + 0x188, &battle_cupil_name);
     }
 
     return model_index;
@@ -5151,7 +5151,7 @@ void battle_action_result_set_effect(void* context, int index_wide, void* unused
  * the damage marker and store `value` as the effect, or -1 when the
  * target record's flags contain 0x6100.
  */
-void battle_action_handler_mode_2a(int arg0, int index_wide, int arg2, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_2a(int source, int index_wide, int kind, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     int slot = index;
 
     ((BattleActionHandlerMode2aInner *)TASK_SLOT0(((SkiesTask* *)&battle_piece_tasks)[slot]))->word = -1;
@@ -5170,7 +5170,7 @@ void battle_action_handler_mode_2a(int arg0, int index_wide, int arg2, int value
  * Battle action handler for mode 0x27 (battle_action_handlers entry 39): store
  * `value` as the effect and set the target's hit flag and status state.
  */
-void battle_action_handler_mode_27(int arg0, int index_wide, int arg2, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_27(int source, int index_wide, int kind, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     int slot = index;
     BattleActionHandlerMode27Inner* inner = ((BattleActionHandlerMode27Inner *)TASK_SLOT0(((SkiesTask* *)&battle_piece_tasks)[slot]));
 
@@ -5187,7 +5187,7 @@ void battle_action_handler_mode_27(int arg0, int index_wide, int arg2, int value
  * target record's flags hit mask 0x7150, roll the status effect; then roll
  * the damage and clear the effect fields when the hit is lethal.
  */
-void battle_action_handler_mode_49(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_49(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **table = ((SkiesTask * *)&battle_piece_tasks);
     SkiesBattleMember **records = battle_members;
@@ -5201,12 +5201,12 @@ void battle_action_handler_mode_49(s32 arg0, int index_wide, s32 arg2, s32 arg3)
         inner->field_3C = -1;
     } else {
         /* Status-effect roll; writes value_44 / damage_3C of the result record. */
-        battle_action_status_roll(arg0, index, arg2, arg3);
+        battle_action_status_roll(source, index, kind, mode);
         inner->field_46 = inner->field_44;
     }
 
     /* Damage roll; writes damage_3C. */
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     /* Lethal hit (hp +0x14 minus damage): cancel the effect fields. */
     if ((records[slot]->hp - ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
@@ -5224,7 +5224,7 @@ void battle_action_handler_mode_49(s32 arg0, int index_wide, s32 arg2, s32 arg3)
  * target record's flags hit mask 0x7150, roll the status effect; then roll
  * the damage and clear the effect fields when the hit is lethal.
  */
-void battle_action_handler_mode_48(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_48(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **table = ((SkiesTask * *)&battle_piece_tasks);
     SkiesBattleMember **records = battle_members;
@@ -5238,12 +5238,12 @@ void battle_action_handler_mode_48(s32 arg0, int index_wide, s32 arg2, s32 arg3)
         inner->field_3C = -1;
     } else {
         /* Status-effect roll; writes value_44 / damage_3C of the result record. */
-        battle_action_status_roll(arg0, index, arg2, arg3);
+        battle_action_status_roll(source, index, kind, mode);
         inner->field_46 = inner->field_44;
     }
 
     /* Damage roll; writes damage_3C. */
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     /* Lethal hit (hp +0x14 minus damage): cancel the effect fields. */
     if ((records[slot]->hp - ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
@@ -5261,7 +5261,7 @@ void battle_action_handler_mode_48(s32 arg0, int index_wide, s32 arg2, s32 arg3)
  * target record's flags hit mask 0x6350, roll the status effect; then roll
  * the damage and clear the effect fields when the hit is lethal.
  */
-void battle_action_handler_mode_47(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_47(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **table = ((SkiesTask * *)&battle_piece_tasks);
     SkiesBattleMember **records = battle_members;
@@ -5275,12 +5275,12 @@ void battle_action_handler_mode_47(s32 arg0, int index_wide, s32 arg2, s32 arg3)
         inner->field_3C = -1;
     } else {
         /* Status-effect roll; writes value_44 / damage_3C of the result record. */
-        battle_action_status_roll(arg0, index, arg2, arg3);
+        battle_action_status_roll(source, index, kind, mode);
         inner->field_46 = inner->field_44;
     }
 
     /* Damage roll; writes damage_3C. */
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     /* Lethal hit (hp +0x14 minus damage): cancel the effect fields. */
     if ((records[slot]->hp - ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
@@ -5307,7 +5307,7 @@ void battle_action_handler_mode_47(s32 arg0, int index_wide, s32 arg2, s32 arg3)
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_then_damage_6950(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_status_roll_then_damage_6950(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask * const *table = ((SkiesTask * *)&battle_piece_tasks);
     SkiesBattleMember * const *records = battle_members;
@@ -5319,11 +5319,11 @@ void battle_action_status_roll_then_damage_6950(s32 arg0, int index_wide, s32 ar
         inner->field_44 = -1;
         inner->field_3C = -1;
     } else {
-        battle_action_status_roll(arg0, index, arg2, arg3);
+        battle_action_status_roll(source, index, kind, mode);
         inner->field_46 = inner->field_44;
     }
 
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     if ((records[slot]->hp - ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
         inner->field_44 = 0;
@@ -5340,7 +5340,7 @@ void battle_action_status_roll_then_damage_6950(s32 arg0, int index_wide, s32 ar
  * target record's flags hit mask 0x6950, roll the status effect; then roll
  * the damage and clear the effect fields when the hit is lethal.
  */
-void battle_action_handler_mode_45(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_45(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **table = ((SkiesTask * *)&battle_piece_tasks);
     SkiesBattleMember **records = battle_members;
@@ -5354,12 +5354,12 @@ void battle_action_handler_mode_45(s32 arg0, int index_wide, s32 arg2, s32 arg3)
         inner->field_3C = -1;
     } else {
         /* Status-effect roll; writes value_44 / damage_3C of the result record. */
-        battle_action_status_roll(arg0, index, arg2, arg3);
+        battle_action_status_roll(source, index, kind, mode);
         inner->field_46 = inner->field_44;
     }
 
     /* Damage roll; writes damage_3C. */
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     /* Lethal hit (hp +0x14 minus damage): cancel the effect fields. */
     if ((records[slot]->hp - ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
@@ -5377,16 +5377,16 @@ void battle_action_handler_mode_45(s32 arg0, int index_wide, s32 arg2, s32 arg3)
  * the status effect and the damage without a record-flag mask, then
  * clear the effect fields when the hit is lethal.
  */
-void battle_action_handler_mode_44(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_handler_mode_44(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **table = ((SkiesTask * *)&battle_piece_tasks);
     BattleActionHandlerMode49Inner *inner = ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]));
 
     /* Status-effect roll; writes value_44 / damage_3C of the result record. */
-    battle_action_status_roll(arg0, index, arg2, arg3);
+    battle_action_status_roll(source, index, kind, mode);
     inner->field_46 = inner->field_44;
     /* Damage roll; writes damage_3C. */
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     /* Lethal hit (hp +0x14 minus damage): cancel the effect fields. */
     if ((battle_members[slot]->hp - ((BattleActionHandlerMode49Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
@@ -5413,13 +5413,13 @@ void battle_action_handler_mode_44(s32 arg0, int index_wide, s32 arg2, s32 arg3)
  * Side effects: writes the slot tables, battle_turn_wait_bits and the board.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_summon_and_dismiss_others(int source_wide, int target_wide, int arg2, int value_wide)
+void battle_action_summon_and_dismiss_others(int source_wide, int target_wide, int kind, int value_wide)
 { s16 source = (s16)source_wide; s16 target = (s16)target_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     int index;
     EnemyMove *resource;
     s16 resource_value;
 
-    battle_summon_enemy(source, target, arg2, value);
+    battle_summon_enemy(source, target, kind, value);
     if (((BattleActionSummonAndDismissOthersState *)TASK_SLOT0(battle_piece_tasks[target]))->value == -1) {
         return;
     }
@@ -5504,9 +5504,9 @@ void battle_action_hold_target(int slot_wide, int index_wide, int unused2, int v
  * Side effects: writes the result records.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_roll_then_source_all_hp(s32 index, int other_index_wide, s32 arg2, s32 value) {
+void battle_action_roll_then_source_all_hp(s32 index, int other_index_wide, s32 kind, s32 value) {
     s16 other_index = (s16)other_index_wide; /* skies: narrowed on entry, as on PowerPC */
-    ((void (*)(s32, s16, s32, s32))battle_action_status_roll_then_damage_61d0)(index, other_index, arg2, value);
+    ((void (*)(s32, s16, s32, s32))battle_action_status_roll_then_damage_61d0)(index, other_index, kind, value);
 
     *(s16 *)(*(u8 **)(((u8 * *)&battle_piece_tasks)[(s16)index] + 0x28) + 0x44) = 0;
     *(s32 *)(*(u8 **)(((u8 * *)&battle_piece_tasks)[(s16)index] + 0x28) + 0x3C) =
@@ -5544,9 +5544,9 @@ void battle_action_roll_then_source_all_hp(s32 index, int other_index_wide, s32 
  * Side effects: writes the result records.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_damage_then_source_all_hp(int index_wide, void *arg1, void *arg2) {
+void battle_action_damage_then_source_all_hp(int index_wide, void *target, void *kind) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    ((void (*)(s16, void *, void *, int))battle_action_damage)(index, arg1, arg2, 0);
+    ((void (*)(s16, void *, void *, int))battle_action_damage)(index, target, kind, 0);
 
     *(s16 *)(*(u8 **)(((u8 * *)&battle_piece_tasks)[index] + 0x28) + 0x44) = 0;
     *(s32 *)(*(u8 **)(((u8 * *)&battle_piece_tasks)[index] + 0x28) + 0x3C) =
@@ -5573,7 +5573,7 @@ void battle_action_full_restore_amounts(int unused0, int index_wide, int unused2
     ((BattleActionFullRestoreAmountsMiddle *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->delta0 =
         (s16)(battle_members[index]->hp_max - battle_members[index]->hp);
     ((BattleActionFullRestoreAmountsMiddle *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->delta1 =
-        (s16)(battle_members[index]->field_FF - battle_members[index]->field_FE);
+        (s16)(battle_members[index]->max_mp - battle_members[index]->mp);
     ((BattleActionFullRestoreAmountsMiddle *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->value = value;
     (void)unused0;
     (void)unused2;
@@ -5645,7 +5645,7 @@ void battle_action_item_parameters(int source_wide, int target_wide, s32 kind, i
 void battle_action_byte_gap_amount(int unused0, int index_wide, int unused2, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     ((BattleActionByteGapAmountMiddle *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->delta =
-        (s16)(battle_members[index]->field_FF - battle_members[index]->field_FE);
+        (s16)(battle_members[index]->max_mp - battle_members[index]->mp);
     ((BattleActionByteGapAmountMiddle *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->value = value;
     (void)unused0;
     (void)unused2;
@@ -5836,17 +5836,17 @@ static inline void invalidate_state(s32 index) {
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_damage_on_roll_bits(s32 arg0, int index_wide, s32 arg2) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_damage_on_roll_bits(s32 source, int index_wide, s32 kind) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 flags = flags_count_set_of_22();
 
     if (index <= 3) {
         if (flags & 0xFF00) {
-            battle_action_resolve_power(arg0, index, arg2, 0x1F);
+            battle_action_resolve_power(source, index, kind, 0x1F);
         } else {
             invalidate_state(index);
         }
     } else if (flags & 0xFF) {
-        battle_action_damage(arg0, index, arg2, 0);
+        battle_action_damage(source, index, kind, 0);
     } else {
         invalidate_state(index);
     }
@@ -6123,7 +6123,7 @@ void battle_action_lookup_amount_doubled(int lookup_wide, int index_wide, int un
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_effect_unless_6100(int arg0, int index_wide, int arg2, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_effect_unless_6100(int source, int index_wide, int kind, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     int slot = index;
 
     ((BattleActionEffectWithWeaponLevelInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[slot]))->word = -1;
@@ -6282,7 +6282,7 @@ void battle_action_power_lookup(int source_wide, int target_wide, s32 kind, int 
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_effect_1e_or_status_roll(u32 arg0, int index_wide, u32 arg2, int code_wide)
+void battle_action_effect_1e_or_status_roll(u32 source, int index_wide, u32 kind, int code_wide)
 { s16 index = (s16)index_wide; s8 code = (s8)code_wide; /* skies: narrowed on entry, as on PowerPC */
     ((BattleActionEffect1eOrStatusRollObject *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->field_3C = -1;
 
@@ -6291,7 +6291,7 @@ void battle_action_effect_1e_or_status_roll(u32 arg0, int index_wide, u32 arg2, 
     } else if (code == 0x1E) {
         ((BattleActionEffect1eOrStatusRollObject *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->field_44 = code;
     } else {
-        battle_action_status_roll(arg0, index, arg2, code);
+        battle_action_status_roll(source, index, kind, code);
     }
 }
 
@@ -6342,7 +6342,7 @@ void battle_action_revive_full_hp(int unused0, int index_wide, int unused2, int 
  * Side effects: writes the result and slot records.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_revive_roll_half_hp(int arg0, int index_wide, int arg2, int value_wide)
+void battle_action_revive_roll_half_hp(int source, int index_wide, int kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleActionLookupAmountDoubledState *state;
 
@@ -6353,7 +6353,7 @@ void battle_action_revive_roll_half_hp(int arg0, int index_wide, int arg2, int v
         return;
     }
 
-    battle_action_status_roll(arg0, index, arg2, value);
+    battle_action_status_roll(source, index, kind, value);
     state = ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]));
 
     if (state->value != -1) {
@@ -6379,7 +6379,7 @@ void battle_action_revive_roll_half_hp(int arg0, int index_wide, int arg2, int v
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_effect_codes_from_12(int arg0, int index_wide, int arg2, int value_wide)
+void battle_action_effect_codes_from_12(int source_slot, int index_wide, int kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     SkiesBattleMember *source = battle_members[index];
 
@@ -6398,7 +6398,7 @@ void battle_action_effect_codes_from_12(int arg0, int index_wide, int arg2, int 
                 }
                 break;
             default:
-                battle_action_status_roll(arg0, index, arg2, value);
+                battle_action_status_roll(source_slot, index, kind, value);
                 return;
             }
         }
@@ -6423,7 +6423,7 @@ void battle_action_effect_codes_from_12(int arg0, int index_wide, int arg2, int 
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_damage_with_pending_effect(int arg0, int index_wide, int arg2, int value_wide)
+void battle_action_damage_with_pending_effect(int source, int index_wide, int kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleActionDamageWithPendingEffectState *state = ((BattleActionDamageWithPendingEffectState *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]));
 
@@ -6434,7 +6434,7 @@ void battle_action_damage_with_pending_effect(int arg0, int index_wide, int arg2
         state->pending = value;
     }
 
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
 
     if (battle_members[index]->hp -
             ((BattleActionDamageWithPendingEffectState *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->position <= 0) {
@@ -6459,7 +6459,7 @@ void battle_action_damage_with_pending_effect(int arg0, int index_wide, int arg2
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_effect_unless_2100(int arg0, int index_wide, int arg2, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_effect_unless_2100(int source, int index_wide, int kind, int value_wide) { short index = (short)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     int slot = index;
 
     ((BattleActionEffectUnless2100Inner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[slot]))->word_3C = -1;
@@ -6472,7 +6472,7 @@ void battle_action_effect_unless_2100(int arg0, int index_wide, int arg2, int va
 
 /* --- 0x8006A3E4: battle action: roll the three status effects of an attack --- */
 
-static inline void fn_8006A3E4_stat(s16 *stat, BattleActionRollThreeStatusEffectsActor *actor, s32 index)
+static inline void battle_action_roll_three_status_effects_stat(s16 *stat, BattleActionRollThreeStatusEffectsActor *actor, s32 index)
 {
     if (index < 0x10) {
         *stat = actor->stats_80[index];
@@ -6518,8 +6518,8 @@ void battle_action_roll_three_status_effects(int source_wide, int target_wide, s
             s32 index = battle_command_records[source].value;
             EnemyMove *resource = enemy_moves + index;
 
-            fn_8006A3E4_stat(&attack, attacker, resource->source_stat);
-            fn_8006A3E4_stat(&defense, defender, resource->target_stat);
+            battle_action_roll_three_status_effects_stat(&attack, attacker, resource->source_stat);
+            battle_action_roll_three_status_effects_stat(&defense, defender, resource->target_stat);
             element = (s8)resource->status_chance;
         }
         break;
@@ -6536,8 +6536,8 @@ void battle_action_roll_three_status_effects(int source_wide, int target_wide, s
         s16 index = battle_command_records[source].value + 0x24;
         EnemyMove *resource = enemy_moves + index;
 
-        fn_8006A3E4_stat(&attack, attacker, resource->source_stat);
-        fn_8006A3E4_stat(&defense, defender, resource->target_stat);
+        battle_action_roll_three_status_effects_stat(&attack, attacker, resource->source_stat);
+        battle_action_roll_three_status_effects_stat(&defense, defender, resource->target_stat);
         element = (s8)resource->status_chance;
         break;
     }
@@ -6607,7 +6607,7 @@ static inline unsigned char *object_state(void *object) {
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_unless_7150(void *context, int index_wide, void *arg2, void *arg3) {
+void battle_action_status_roll_unless_7150(void *context, int index_wide, void *kind, void *mode) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     unsigned char *data = (unsigned char *)((void * *)&battle_members)[index];
 
@@ -6618,7 +6618,7 @@ void battle_action_status_roll_unless_7150(void *context, int index_wide, void *
         state = object_state(((void * *)&battle_piece_tasks)[index]);
         *(int *)(state + 0x3C) = -1;
     } else {
-        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, arg2, arg3);
+        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, kind, mode);
     }
 }
 
@@ -6651,7 +6651,7 @@ void battle_action_status_roll_unless_7150(void *context, int index_wide, void *
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_unless_6350(void *context, int index_wide, void *arg2, void *arg3) {
+void battle_action_status_roll_unless_6350(void *context, int index_wide, void *kind, void *mode) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     unsigned char *data = (unsigned char *)((void * *)&battle_members)[index];
 
@@ -6662,7 +6662,7 @@ void battle_action_status_roll_unless_6350(void *context, int index_wide, void *
         state = object_state(((void * *)&battle_piece_tasks)[index]);
         *(int *)(state + 0x3C) = -1;
     } else {
-        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, arg2, arg3);
+        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, kind, mode);
     }
 }
 
@@ -6683,7 +6683,7 @@ void battle_action_status_roll_unless_6350(void *context, int index_wide, void *
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
 void battle_action_status_roll_link_value_a(
-    int sourceIndex, int index_wide, int arg2, int value_wide)
+    int sourceIndex, int index_wide, int kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     SkiesBattleMember *source = battle_members[index];
 
@@ -6691,7 +6691,7 @@ void battle_action_status_roll_link_value_a(
         ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->value = -1;
         ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->position = -1;
     } else {
-        battle_action_status_roll(sourceIndex, index, arg2, value);
+        battle_action_status_roll(sourceIndex, index, kind, value);
     }
 
     if (value == ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->value) {
@@ -6717,7 +6717,7 @@ void battle_action_status_roll_link_value_a(
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
 void battle_action_status_roll_link_value_b(
-    int sourceIndex, int index_wide, int arg2, int value_wide)
+    int sourceIndex, int index_wide, int kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     SkiesBattleMember *source = battle_members[index];
 
@@ -6725,7 +6725,7 @@ void battle_action_status_roll_link_value_b(
         ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->value = -1;
         ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->position = -1;
     } else {
-        battle_action_status_roll(sourceIndex, index, arg2, value);
+        battle_action_status_roll(sourceIndex, index, kind, value);
     }
 
     if (value == ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->value) {
@@ -6751,7 +6751,7 @@ void battle_action_status_roll_link_value_b(
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
 void battle_action_status_roll_link_value_c(
-    int sourceIndex, int index_wide, int arg2, int value_wide)
+    int sourceIndex, int index_wide, int kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     SkiesBattleMember *source = battle_members[index];
 
@@ -6759,7 +6759,7 @@ void battle_action_status_roll_link_value_c(
         ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->value = -1;
         ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->position = -1;
     } else {
-        battle_action_status_roll(sourceIndex, index, arg2, value);
+        battle_action_status_roll(sourceIndex, index, kind, value);
     }
 
     if (value == ((BattleActionLookupAmountDoubledState *)TASK_SLOT0(battle_piece_tasks[index]))->value) {
@@ -6782,7 +6782,7 @@ void battle_action_status_roll_link_value_c(
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_then_damage_2150(s32 arg0, int index_wide, s32 arg2, s32 arg3) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_action_status_roll_then_damage_2150(s32 source, int index_wide, s32 kind, s32 mode) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **table = ((SkiesTask * *)&battle_piece_tasks);
     SkiesBattleMember **records = battle_members;
@@ -6792,11 +6792,11 @@ void battle_action_status_roll_then_damage_2150(s32 arg0, int index_wide, s32 ar
         inner->field_44 = -1;
         inner->field_3C = -1;
     } else {
-        battle_action_status_roll(arg0, index, arg2, arg3);
+        battle_action_status_roll(source, index, kind, mode);
         inner->field_46 = inner->field_44;
     }
 
-    battle_action_damage(arg0, index, arg2, 0);
+    battle_action_damage(source, index, kind, 0);
     if ((records[slot]->hp - ((BattleActionStatusRollThenDamage2150Inner *)TASK_SLOT0(table[slot]))->field_3C) <= 0) {
         inner->field_44 = 0;
         inner->field_46 = -1;
@@ -6834,7 +6834,7 @@ void battle_action_status_roll_then_damage_2150(s32 arg0, int index_wide, s32 ar
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_unless_2150(void *context, int index_wide, void *arg2, void *arg3) {
+void battle_action_status_roll_unless_2150(void *context, int index_wide, void *kind, void *mode) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     unsigned char *data = (unsigned char *)((void * *)&battle_members)[index];
 
@@ -6845,7 +6845,7 @@ void battle_action_status_roll_unless_2150(void *context, int index_wide, void *
         state = object_state(((void * *)&battle_piece_tasks)[index]);
         *(int *)(state + 0x3C) = -1;
     } else {
-        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, arg2, arg3);
+        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, kind, mode);
     }
 }
 
@@ -6864,7 +6864,7 @@ void battle_action_status_roll_unless_2150(void *context, int index_wide, void *
  * Side effects: writes the result and slot records.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_linked_effect_or_damage(s32 arg0, int index_wide, s32 arg2, int value_wide)
+void battle_action_linked_effect_or_damage(s32 source_slot, int index_wide, s32 kind, int value_wide)
 { s16 index = (s16)index_wide; s8 value = (s8)value_wide; /* skies: narrowed on entry, as on PowerPC */
     SkiesBattleMember *source;
     s32 slot = index;
@@ -6878,7 +6878,7 @@ void battle_action_linked_effect_or_damage(s32 arg0, int index_wide, s32 arg2, i
         battle_slots[slot].kind_08 = 5;
     } else {
         value = 0;
-        battle_action_damage(arg0, index, arg2, value);
+        battle_action_damage(source_slot, index, kind, value);
         state->value = -1;
     }
 }
@@ -6899,11 +6899,11 @@ void battle_action_linked_effect_or_damage(s32 arg0, int index_wide, s32 arg2, i
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-void battle_action_run_and_flag_hit(void *context, int index_wide, void *arg2, void *arg3) {
+void battle_action_run_and_flag_hit(void *context, int index_wide, void *kind, void *mode) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 *state;
 
-    ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, arg2, arg3);
+    ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, kind, mode);
 
     state = *(u8 **)(((u8 * *)&battle_piece_tasks)[index] + 0x28);
     if (*(s16 *)(state + 0x44) != -1) {
@@ -6927,7 +6927,7 @@ void battle_action_run_and_flag_hit(void *context, int index_wide, void *arg2, v
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_then_damage_61d0(s32 arg0, int index_wide, s32 arg2, s32 value)
+void battle_action_status_roll_then_damage_61d0(s32 source, int index_wide, s32 kind, s32 value)
 { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 slot = index;
     SkiesTask **objects = ((SkiesTask * *)&battle_piece_tasks);
@@ -6939,14 +6939,14 @@ void battle_action_status_roll_then_damage_61d0(s32 arg0, int index_wide, s32 ar
         state->position = -1;
         value = 0;
     } else {
-        battle_action_status_roll(arg0, index, arg2, value);
+        battle_action_status_roll(source, index, kind, value);
         state->pending = state->value;
         if (state->value == -1) {
             value = 0;
         }
     }
 
-    battle_action_damage(arg0, index, arg2, value);
+    battle_action_damage(source, index, kind, value);
 
     if (sources[slot]->hp - ((BattleActionStatusRollThenDamage61d0State *)TASK_SLOT0(objects[slot]))->position <= 0) {
         state->value = 0;
@@ -6985,7 +6985,7 @@ void battle_action_status_roll_then_damage_61d0(s32 arg0, int index_wide, s32 ar
  * Side effects: writes the result record.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_action_status_roll_unless_61d0(void *context, int index_wide, void *arg2, void *arg3) {
+void battle_action_status_roll_unless_61d0(void *context, int index_wide, void *kind, void *mode) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     unsigned char *data = (unsigned char *)((void * *)&battle_members)[index];
 
@@ -6996,7 +6996,7 @@ void battle_action_status_roll_unless_61d0(void *context, int index_wide, void *
         state = object_state(((void * *)&battle_piece_tasks)[index]);
         *(int *)(state + 0x3C) = -1;
     } else {
-        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, arg2, arg3);
+        ((void (*)(void *, s16, void *, void *))battle_action_status_roll)(context, index, kind, mode);
     }
 }
 
@@ -7159,7 +7159,7 @@ void battle_action_damage(int source_wide, int target_wide, s32 kind, int value_
             style = ((s8 *)&game_progress)[source + 0x328];
             element = weapon->element;
             if (element < 0 || element > 5) {
-                element = battle_members[source]->field_100;
+                element = battle_members[source]->weapon_element;
             }
             if (weapon->kind == 0) {
                 sum = attacker->stats[1];
@@ -7210,7 +7210,7 @@ void battle_action_damage(int source_wide, int target_wide, s32 kind, int value_
         strength = item->power;
         element = item->value_1E;
         if (element < 0 || element > 5) {
-            element = battle_members[source]->field_100;
+            element = battle_members[source]->weapon_element;
         }
         if (item->value_1F != 0) {
             stat = defender->extras[2];

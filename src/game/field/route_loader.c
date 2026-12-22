@@ -28,7 +28,7 @@ typedef struct RouteRecord {
 
 typedef struct Record { u32 field_0; u32 field_4; u32 field_8; } Record;
 
-typedef struct Fn800DE440Record Fn800DE440Record;
+typedef struct GateRecordForObjectRecord GateRecordForObjectRecord;
 
 typedef struct GateRecordForObjectController {
     char pad_00[0x04];
@@ -209,17 +209,17 @@ typedef struct RouteGateTaskTask {
     RouteGateTaskRoute *route_24;
 } RouteGateTaskTask;
 
-typedef void (*Fn800DF74CHandler)(RouteGateTaskRoute *route);
+typedef void (*RouteGateTaskHandler)(RouteGateTaskRoute *route);
 
-typedef s32 (*Fn800DF74CQuery)(RouteGateTaskRoute *route);
+typedef s32 (*RouteGateTaskQuery)(RouteGateTaskRoute *route);
 
 typedef struct RouteGateTaskCallbacks {
-    Fn800DF74CHandler init_00;
-    Fn800DF74CHandler arrive_04;
-    Fn800DF74CHandler start_08;
-    Fn800DF74CHandler finish_0C;
-    Fn800DF74CHandler leave_10;
-    Fn800DF74CQuery ready_14;
+    RouteGateTaskHandler init_00;
+    RouteGateTaskHandler arrive_04;
+    RouteGateTaskHandler start_08;
+    RouteGateTaskHandler finish_0C;
+    RouteGateTaskHandler leave_10;
+    RouteGateTaskQuery ready_14;
 } RouteGateTaskCallbacks;
 
 typedef struct {
@@ -404,16 +404,16 @@ _Static_assert(__builtin_offsetof(RouteGateTaskTask, state_19) == 0x19, "task st
 _Static_assert(__builtin_offsetof(RouteGateTaskTask, value_20) == 0x20, "task priority is +0x20 (task.h)");
 _Static_assert(__builtin_offsetof(RouteGateTaskTask, route_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern unsigned char lbl_802B1700[];
-extern unsigned char lbl_802B1718[];
-extern s8 lbl_802B1730[];
-extern char lbl_802B174C[];
+extern unsigned char housein1_gate_name[];
+extern unsigned char housein2_gate_name[];
+extern s8 route_file_suffix_letters[];
+extern char route_file_name_format[];
 extern NameContext party_route;
 extern char *field_directory;
 extern s32 main_frame_count;
 extern f32 lbl_80349698;
 
-extern Fn800DE440Record *field_record_find_lowest(int kind, int id);
+extern GateRecordForObjectRecord *field_record_find_lowest(int kind, int id);
 extern RouteLoaderMachineRecord *field_record_find_matching(int (*predicate)(const RouteLoaderMachineRecord *, const RouteLoaderMachineRecord *), void *key);
 extern int field_record_remove(u32 kind, u32 id, u32 value);
 extern int field_message_post(u32 field0, u32 field4, u32 field8, u32 fieldC);
@@ -423,10 +423,10 @@ extern void route_file_drop_node(int id, void *target);
 extern int light_area_file_register(int id, void *value);
 extern void object_param_block_set_defaults(s32 mode, RouteGateTaskRoute *route);
 extern void menu_release_route_task(void *task);
-extern f32 route_table_value_fraction_twin(FieldActor *arg0, int arg1);
+extern f32 route_table_value_fraction_twin(FieldActor *route, int index);
 extern void collision_callback_id_is_one(void);
 extern int route_entry_condition_mode(FieldActor *);
-extern int controller_table_has_index(FieldActor *arg0, int arg1);
+extern int controller_table_has_index(FieldActor *route, int value);
 extern s32 route_parameter_count_at_least(FieldActor *root, u32 threshold);
 extern int route_has_controller(FieldActor *object);
 extern f32 fade_value_add_clamped(f32 value, f32 delta);
@@ -458,30 +458,30 @@ int unit_value_step_to_end(f32 *value, f32 delta);
 void gate_record_decode(RouteRecord *record, s8 *enabled, s8 *value, s8 *secondary_value);
 int gate_records_same_group_other_id(const Record *first, const Record *second);
 int gate_records_same(const Record *first, const Record *second);
-Fn800DE440Record *gate_record_for_object(FieldActor *object);
-int gate_id_block(u32 arg0);
-int route_id_tens_digit(u32 arg0);
-int gate_id_hundreds(u32 arg0);
+GateRecordForObjectRecord *gate_record_for_object(FieldActor *object);
+int gate_id_block(u32 gate_id);
+int route_id_tens_digit(u32 route_id);
+int gate_id_hundreds(u32 gate_id);
 u16 route_loader_next_state(FieldActor *root);
 void route_loader_machine(Task *task);
 void route_loader_task(RouteLoaderTaskTask *task);
 void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks);
-u32 route_gate_ready_callback(WordPredicateRecord *arg0);
-void route_gate_leave_slot4(FloatResetRecord *arg0);
-void gate_callback_finish(FieldActor *arg0);
-void gate_callback_start(GateCallbackStartRecord *arg0);
-void gate_callback_arrive(FieldActor *arg0);
-void gate_callback_init(FieldActor *arg0);
-void housein2_handler_task(void *arg0);
+u32 route_gate_ready_callback(WordPredicateRecord *route);
+void route_gate_leave_slot4(FloatResetRecord *route);
+void gate_callback_finish(FieldActor *route);
+void gate_callback_start(GateCallbackStartRecord *route);
+void gate_callback_arrive(FieldActor *route);
+void gate_callback_init(FieldActor *route);
+void housein2_handler_task(void *task);
 s32 door_turn_step(DoorTurnStepObject *object);
-void route_gate_leave_callback(RouteGateLeaveCallbackRecord *arg0);
-void door_turn_begin_return(DoorTurnBeginReturnRecord *arg0);
-void route_gate_start_callback(RouteGateStartCallbackRecord *arg0);
+void route_gate_leave_callback(RouteGateLeaveCallbackRecord *route);
+void door_turn_begin_return(DoorTurnBeginReturnRecord *route);
+void route_gate_start_callback(RouteGateStartCallbackRecord *route);
 void door_turn_begin_open(DoorTurnBeginOpenObject *object);
 void route_gate_init_callback(ClearTarget *target);
-void housein1_handler_task(void *arg0);
+void housein1_handler_task(void *task);
 int route_threshold_compare(int mode, int value, int threshold);
-int route_threshold_compare_own(FieldActor *arg0, int threshold);
+int route_threshold_compare_own(FieldActor *route, int threshold);
 int route_gate_id_valid(u32 value);
 void gate_threshold_task(GateThresholdTaskTask *task);
 
@@ -645,9 +645,9 @@ int gate_records_same(const Record *first, const Record *second)
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-Fn800DE440Record *gate_record_for_object(FieldActor *object) {
+GateRecordForObjectRecord *gate_record_for_object(FieldActor *object) {
     int id;
-    Fn800DE440Record *result;
+    GateRecordForObjectRecord *result;
     int in_range;
     u32 value;
 
@@ -697,16 +697,16 @@ Fn800DE440Record *gate_record_for_object(FieldActor *object) {
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-int gate_id_block(u32 arg0) {
+int gate_id_block(u32 gate_id) {
     int result = -1;
     int in_range = 0;
 
-    if (arg0 >= 0x4E20 && arg0 < 0x6FB7) {
+    if (gate_id >= 0x4E20 && gate_id < 0x6FB7) {
         in_range = 1;
     }
 
     if (in_range != 0) {
-        result = arg0 >= 0x59D8;
+        result = gate_id >= 0x59D8;
     }
 
     return result;
@@ -715,19 +715,19 @@ int gate_id_block(u32 arg0) {
 /* --- 0x800DE598: returns the tens digit of a route id in [20000, 28599), else -1 --- */
 
 /* Returns the tens digit of a route id in [20000, 28599), else -1. */
-int route_id_tens_digit(u32 arg0) {
+int route_id_tens_digit(u32 route_id) {
     int in_range;
     int result;
 
     result = -1;
     in_range = 0;
 
-    if (arg0 >= 0x4E20 && arg0 < 0x6FB7) {
+    if (route_id >= 0x4E20 && route_id < 0x6FB7) {
         in_range = 1;
     }
 
     if (in_range != 0) {
-        result = (arg0 % 100) / 10;
+        result = (route_id % 100) / 10;
     }
 
     return result;
@@ -747,26 +747,26 @@ int route_id_tens_digit(u32 arg0) {
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-int gate_id_hundreds(u32 arg0) {
+int gate_id_hundreds(u32 gate_id) {
     int in_range;
     int result;
 
     result = -1;
     in_range = 0;
 
-    if (arg0 >= 0x4E20 && arg0 < 0x6FB7) {
+    if (gate_id >= 0x4E20 && gate_id < 0x6FB7) {
         in_range = 1;
     }
 
     if (in_range != 0) {
         u32 value;
 
-        if (arg0 < 0x59D8) {
-            value = arg0 - 0x4E20;
-        } else if (arg0 < 0x6590) {
-            value = arg0 - 0x59D8;
+        if (gate_id < 0x59D8) {
+            value = gate_id - 0x4E20;
+        } else if (gate_id < 0x6590) {
+            value = gate_id - 0x59D8;
         } else {
-            value = arg0 - 0x6590;
+            value = gate_id - 0x6590;
         }
 
         result = (value % 10000) / 100;
@@ -796,7 +796,7 @@ int gate_id_hundreds(u32 arg0) {
  * does.
  */
 
-static inline void fn_800DE664_set_payload(FieldActor *root, RouteLoaderNextStatePayload *payload) {
+static inline void route_loader_next_state_set_payload(FieldActor *root, RouteLoaderNextStatePayload *payload) {
     if (root != 0) {
         root->draw_268 = GUEST(payload);
         if (payload != 0) {
@@ -812,7 +812,7 @@ static inline void fn_800DE664_set_payload(FieldActor *root, RouteLoaderNextStat
     }
 }
 
-static inline void fn_800DE664_clear_payload(FieldActor *root, RouteLoaderNextStatePayload *payload) {
+static inline void route_loader_next_state_clear_payload(FieldActor *root, RouteLoaderNextStatePayload *payload) {
     if (root != 0) {
         root->draw_268 = 0;
     }
@@ -821,7 +821,7 @@ static inline void fn_800DE664_clear_payload(FieldActor *root, RouteLoaderNextSt
     }
 }
 
-static inline void fn_800DE664_update_values(FieldActor *root, RouteLoaderNextStateRecord *record) {
+static inline void route_loader_next_state_update_values(FieldActor *root, RouteLoaderNextStateRecord *record) {
     if (root != 0) {
         if (record != 0) {
             gate_record_decode(record, &root->enabled_1EC_u8, &root->threshold_u8, &root->branch_u8);
@@ -851,47 +851,47 @@ u16 route_loader_next_state(FieldActor *root) {
             if (payload != 0) {
                 switch (type) {
                 case 0:
-                    fn_800DE664_update_values(root, record);
-                    fn_800DE664_set_payload(root, payload);
+                    route_loader_next_state_update_values(root, record);
+                    route_loader_next_state_set_payload(root, payload);
                     result = 7;
                     break;
                 case 1:
-                    fn_800DE664_update_values(root, record);
-                    fn_800DE664_set_payload(root, payload);
+                    route_loader_next_state_update_values(root, record);
+                    route_loader_next_state_set_payload(root, payload);
                     result = 10;
                     break;
                 case 2:
                     if (root->parent_payload_260 == 0) {
-                        fn_800DE664_set_payload(root, payload);
+                        route_loader_next_state_set_payload(root, payload);
                         result = 2;
                     } else {
-                        fn_800DE664_clear_payload(root, payload);
+                        route_loader_next_state_clear_payload(root, payload);
                     }
                     break;
                 case 3:
-                    fn_800DE664_clear_payload(root, payload);
+                    route_loader_next_state_clear_payload(root, payload);
                     if (root->parent_payload_260 == 0) {
                         result = 4;
                     }
                     break;
                 case 4:
-                    fn_800DE664_clear_payload(root, payload);
-                    fn_800DE664_update_values(root, record);
+                    route_loader_next_state_clear_payload(root, payload);
+                    route_loader_next_state_update_values(root, record);
                     break;
                 case 5:
                     if (root->external_task_264 == 0) {
                         if (root->parent_payload_260 != 0) {
-                            fn_800DE664_set_payload(root, payload);
+                            route_loader_next_state_set_payload(root, payload);
                             result = 6;
                         } else {
-                            fn_800DE664_clear_payload(root, payload);
+                            route_loader_next_state_clear_payload(root, payload);
                         }
                     } else {
-                        fn_800DE664_clear_payload(root, payload);
+                        route_loader_next_state_clear_payload(root, payload);
                     }
                     break;
                 default:
-                    fn_800DE664_update_values(root, record);
+                    route_loader_next_state_update_values(root, record);
                     break;
                 }
             }
@@ -1073,7 +1073,7 @@ static inline s32 filename_suffix(u32 id) {
     if ((s32)id < 0 || id >= 27) {
         return 0;
     }
-    return lbl_802B1730[id];
+    return route_file_suffix_letters[id];
 }
 
 static inline char *format_name(char *buffer, u32 id, s32 number, s32 letter) {
@@ -1084,7 +1084,7 @@ static inline char *format_name(char *buffer, u32 id, s32 number, s32 letter) {
         if (!suffix) {
             name = NULL;
         } else {
-            fn_8025CB24(buffer, lbl_802B174C, field_directory, number, letter, suffix);
+            fn_8025CB24(buffer, route_file_name_format, field_directory, number, letter, suffix);
         }
     }
     return name;
@@ -1495,7 +1495,7 @@ done:
  * (gate_id_hundreds hundreds, route_id_tens_digit digit, gate_id_block direction) behind the
  * route_has_controller guard, as in gate_threshold_task. */
 
-static inline s32 fn_800DF74C_has_id(RouteGateTaskRoute *route)
+static inline s32 route_gate_task_has_id(RouteGateTaskRoute *route)
 {
     s32 result;
     u32 id;
@@ -1542,12 +1542,12 @@ static inline s32 route_hundreds(RouteGateTaskRoute *route)
     return result;
 }
 
-static inline RouteGateTaskRecord *fn_800DF74C_record(RouteGateTaskRoute *route, s32 kind)
+static inline RouteGateTaskRecord *route_gate_task_record(RouteGateTaskRoute *route, s32 kind)
 {
     RouteGateTaskRecord *record;
 
     record = 0;
-    if (fn_800DF74C_has_id(route) != 0 && route_parameter_count_at_least(route, 9) != 0) {
+    if (route_gate_task_has_id(route) != 0 && route_parameter_count_at_least(route, 9) != 0) {
         record = field_record_find_lowest(kind, route_hundreds(route));
     }
     return record;
@@ -1599,7 +1599,7 @@ static inline s32 route_direction(RouteGateTaskRoute *route)
     return result;
 }
 
-static inline s32 fn_800DF74C_reached(RouteGateTaskRoute *route, s32 threshold)
+static inline s32 route_gate_task_reached(RouteGateTaskRoute *route, s32 threshold)
 {
     s32 digit;
     s32 direction;
@@ -1616,7 +1616,7 @@ static inline s32 fn_800DF74C_reached(RouteGateTaskRoute *route, s32 threshold)
     return result;
 }
 
-static inline s32 fn_800DF74C_on_target(RouteGateTaskRoute *route)
+static inline s32 route_gate_task_on_target(RouteGateTaskRoute *route)
 {
     s32 result;
 
@@ -1627,14 +1627,14 @@ static inline s32 fn_800DF74C_on_target(RouteGateTaskRoute *route)
     return result;
 }
 
-static inline void fn_800DF74C_set_step(RouteGateTaskRoute *route, f32 step)
+static inline void route_gate_task_set_step(RouteGateTaskRoute *route, f32 step)
 {
     if (route != 0) {
         route->step_250 = step;
     }
 }
 
-static inline void fn_800DF74C_release(RouteGateTaskRoute *route, s8 *link)
+static inline void route_gate_task_release(RouteGateTaskRoute *route, s8 *link)
 {
     if (route != 0) {
         route->link_23C = 0;
@@ -1644,7 +1644,7 @@ static inline void fn_800DF74C_release(RouteGateTaskRoute *route, s8 *link)
     }
 }
 
-static inline void fn_800DF74C_attach(RouteGateTaskRoute *route, s8 *link)
+static inline void route_gate_task_attach(RouteGateTaskRoute *route, s8 *link)
 {
     if (route != 0) {
         route->link_23C = GUEST(link);
@@ -1652,11 +1652,11 @@ static inline void fn_800DF74C_attach(RouteGateTaskRoute *route, s8 *link)
             *link = 1;
         }
     } else {
-        fn_800DF74C_release(route, link);
+        route_gate_task_release(route, link);
     }
 }
 
-static inline void fn_800DF74C_try_attach(RouteGateTaskRoute *route, RouteGateTaskRecord *record)
+static inline void route_gate_task_try_attach(RouteGateTaskRoute *route, RouteGateTaskRecord *record)
 {
     s8 *link;
     s32 busy;
@@ -1667,14 +1667,14 @@ static inline void fn_800DF74C_try_attach(RouteGateTaskRoute *route, RouteGateTa
         switch (busy) {
         case 0:
             if (route->link_23C == 0 && *link == 0) {
-                fn_800DF74C_attach(route, link);
+                route_gate_task_attach(route, link);
             }
             break;
         }
     }
 }
 
-static inline void fn_800DF74C_draw(RouteGateTaskRoute *route)
+static inline void route_gate_task_draw(RouteGateTaskRoute *route)
 {
     RouteGateTaskContext context;
 
@@ -1690,7 +1690,7 @@ static inline void fn_800DF74C_draw(RouteGateTaskRoute *route)
     }
 }
 
-static inline void fn_800DF74C_cleanup(RouteGateTaskTask *task)
+static inline void route_gate_task_cleanup(RouteGateTaskTask *task)
 {
     RouteGateTaskResource *resource;
 
@@ -1703,7 +1703,7 @@ static inline void fn_800DF74C_cleanup(RouteGateTaskTask *task)
     }
 }
 
-static inline RouteGateTaskRoute *fn_800DF74C_task_route(RouteGateTaskTask *task)
+static inline RouteGateTaskRoute *route_gate_task_task_route(RouteGateTaskTask *task)
 {
     RouteGateTaskRoute *route;
 
@@ -1722,7 +1722,7 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
     if (task == 0) {
         return;
     }
-    route = fn_800DF74C_task_route(task);
+    route = route_gate_task_task_route(task);
     if (route == 0) {
         return;
     }
@@ -1735,7 +1735,7 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
         return;
     }
 
-    record = fn_800DF74C_record(route, 7);
+    record = route_gate_task_record(route, 7);
     if (route != 0 && record != 0) {
         gate_record_decode(record, &route->enabled_1EC, &route->threshold_1ED, &route->target_1EE);
     }
@@ -1760,11 +1760,11 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
     case 1:
         if (route->enabled_1EC != 0) {
             s32 threshold = route->threshold_1ED;
-            if (fn_800DF74C_reached(route, threshold) == 0) {
+            if (route_gate_task_reached(route, threshold) == 0) {
                 task->state_19 = 6;
             } else {
-                fn_800DF74C_set_step(route, -0.04f);
-                if (fn_800DF74C_on_target(route) != 0) {
+                route_gate_task_set_step(route, -0.04f);
+                if (route_gate_task_on_target(route) != 0) {
                     callbacks->arrive_04(route);
                     task->state_19 = 3;
                 } else {
@@ -1773,13 +1773,13 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
             }
             collision_list_unlink(DESCRIPTOR(route));
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 2:
         if (unit_value_step_to_end(&route->progress_1C, route->step_250) != 0) {
             task->state_19 = 4;
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 3:
         ready = callbacks->ready_14(route);
@@ -1789,19 +1789,19 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
         if (unit_value_step_to_end(&route->progress_1C, route->step_250) != 0 && ready != 0) {
             task->state_19 = 4;
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 4:
         if (route->enabled_1EC != 0) {
             s32 threshold = route->threshold_1ED;
-            if (fn_800DF74C_reached(route, threshold) != 0) {
+            if (route_gate_task_reached(route, threshold) != 0) {
                 break;
             }
         }
-        fn_800DF74C_set_step(route, 0.04f);
+        route_gate_task_set_step(route, 0.04f);
         callbacks->leave_10(route);
         if (route->enabled_1EC == 0) {
-            if (fn_800DF74C_on_target(route) != 0) {
+            if (route_gate_task_on_target(route) != 0) {
                 task->state_19 = 8;
             } else {
                 task->state_19 = 7;
@@ -1814,29 +1814,29 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
         if (unit_value_step_to_end(&route->progress_1C, route->step_250) != 0) {
             task->state_19 = 6;
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 6:
         if (route->enabled_1EC == 0) {
-            fn_800DF74C_set_step(route, 0.04f);
+            route_gate_task_set_step(route, 0.04f);
             callbacks->leave_10(route);
             task->state_19 = 7;
         } else {
             s32 threshold = route->threshold_1ED;
-            if (fn_800DF74C_reached(route, threshold) != 0) {
-                fn_800DF74C_set_step(route, -0.04f);
+            if (route_gate_task_reached(route, threshold) != 0) {
+                route_gate_task_set_step(route, -0.04f);
                 callbacks->leave_10(route);
                 task->state_19 = 2;
             }
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 7:
         if (unit_value_step_to_end(&route->progress_1C, route->step_250) != 0) {
             collision_sorted_node_insert(DESCRIPTOR(route));
             task->state_19 = 1;
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 8:
         callbacks->start_08(route);
@@ -1844,16 +1844,16 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
         task->state_19 = 9;
     case 9:
         if (route->link_23C == 0) {
-            record = fn_800DF74C_record(route, 10);
+            record = route_gate_task_record(route, 10);
             if (route != 0 && record != 0) {
-                fn_800DF74C_try_attach(route, record);
+                route_gate_task_try_attach(route, record);
             }
         }
         route->timer_180 = route->timer_180 > 0 ? route->timer_180 - 1 : route->timer_180;
         if (unit_value_step_to_end(&route->progress_1C, route->step_250) != 0 && route->timer_180 <= 0) {
             task->state_19 = 10;
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 10:
         callbacks->finish_0C(route);
@@ -1863,15 +1863,15 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
             collision_sorted_node_insert(DESCRIPTOR(route));
             callbacks->leave_10(route);
             if (route != 0) {
-                fn_800DF74C_release(route, (s8 *)HOST(route->link_23C));
+                route_gate_task_release(route, (s8 *)HOST(route->link_23C));
             }
             task->state_19 = 1;
         }
-        fn_800DF74C_draw(route);
+        route_gate_task_draw(route);
         break;
     case 13:
     case 0xFF:
-        fn_800DF74C_cleanup(task);
+        route_gate_task_cleanup(task);
         break;
     case 0xFE:
         break;
@@ -1880,10 +1880,10 @@ void route_gate_task(void *id, RouteGateTaskCallbacks *callbacks)
 
 /* --- 0x800E043C: route gate callback slot 5 "ready" --- */
 
-/* Route gate callback slot 5 "ready" (lbl_802B1718, route_gate_task):
+/* Route gate callback slot 5 "ready" (housein2_gate_name, route_gate_task):
  * returns 1 when the completion word +0x198 is set. */
-u32 route_gate_ready_callback(WordPredicateRecord *arg0) {
-    u32 value = arg0->field_198;
+u32 route_gate_ready_callback(WordPredicateRecord *route) {
+    u32 value = route->field_198;
     return (-value | value) >> 31;
 }
 
@@ -1891,15 +1891,15 @@ u32 route_gate_ready_callback(WordPredicateRecord *arg0) {
 
 /* Route gate callback slot 4 "leave": zeroes +0x18C/+0x190 and sets the
  * completion word. */
-void route_gate_leave_slot4(FloatResetRecord *arg0) {
+void route_gate_leave_slot4(FloatResetRecord *route) {
     f32 value;
-    if (arg0 == 0) {
+    if (route == 0) {
         return;
     }
     value = lbl_80349698;
-    arg0->field_18c = value;
-    arg0->field_190 = value;
-    arg0->field_198 = 1;
+    route->field_18c = value;
+    route->field_190 = value;
+    route->field_198 = 1;
 }
 
 /* --- 0x800E0470: gate callback 3: play the motion backwards --- */
@@ -1916,21 +1916,21 @@ void route_gate_leave_slot4(FloatResetRecord *arg0) {
  * Side effects: writes the object.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void gate_callback_finish(FieldActor *arg0) {
+void gate_callback_finish(FieldActor *route) {
     f32 value;
 
-    if (arg0 == 0) {
+    if (route == 0) {
         return;
     }
 
     value = 1.0f;
 
-    if (route_parameter_count_at_least(arg0, 0xA) != 0) {
-        value = route_table_value_fraction_twin(arg0, 9);
+    if (route_parameter_count_at_least(route, 0xA) != 0) {
+        value = route_table_value_fraction_twin(route, 9);
     }
 
-    arg0->step_190 = -value;
-    arg0->mode_198_u32 = 0;
+    route->step_190 = -value;
+    route->mode_198_u32 = 0;
 }
 
 /* --- 0x800E04E0: gate callback 2: jump to the motion's last frame --- */
@@ -1946,24 +1946,24 @@ void gate_callback_finish(FieldActor *arg0) {
  * Side effects: writes the object.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void gate_callback_start(GateCallbackStartRecord *arg0) {
+void gate_callback_start(GateCallbackStartRecord *route) {
     f32 value;
     InnerRecord *inner;
 
-    if (arg0 == 0) {
+    if (route == 0) {
         return;
     }
 
-    inner = ((InnerRecord *)skies_host_address(arg0->field_e8));
+    inner = ((InnerRecord *)skies_host_address(route->field_e8));
     if (inner != 0) {
         value = (f32)inner->field_4 - 1.0f;
     } else {
         value = lbl_80349698;
     }
 
-    arg0->field_18c = value;
-    arg0->field_190 = lbl_80349698;
-    arg0->field_198 = 1;
+    route->field_18c = value;
+    route->field_190 = lbl_80349698;
+    route->field_198 = 1;
 }
 
 /* --- 0x800E0540: gate callback 1: play the motion forwards --- */
@@ -1979,21 +1979,21 @@ void gate_callback_start(GateCallbackStartRecord *arg0) {
  * Side effects: writes the object.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void gate_callback_arrive(FieldActor *arg0) {
+void gate_callback_arrive(FieldActor *route) {
     f32 value;
 
-    if (arg0 == 0) {
+    if (route == 0) {
         return;
     }
 
     value = 1.0f;
 
-    if (route_parameter_count_at_least(arg0, 0xA) != 0) {
-        value = route_table_value_fraction_twin(arg0, 9);
+    if (route_parameter_count_at_least(route, 0xA) != 0) {
+        value = route_table_value_fraction_twin(route, 9);
     }
 
-    arg0->step_190 = value;
-    arg0->mode_198_u32 = 0;
+    route->step_190 = value;
+    route->mode_198_u32 = 0;
 }
 
 /* --- 0x800E05AC: gate callback 0: reset the motion --- */
@@ -2009,34 +2009,34 @@ void gate_callback_arrive(FieldActor *arg0) {
  * Side effects: writes the object.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void gate_callback_init(FieldActor *arg0) {
+void gate_callback_init(FieldActor *route) {
     f32 value;
 
-    if (arg0 == 0) {
+    if (route == 0) {
         return;
     }
 
     value = lbl_80349698;
-    arg0->frame = value;
-    arg0->step_190 = value;
-    arg0->mode_198_u32 = 0;
+    route->frame = value;
+    route->step_190 = value;
+    route->mode_198_u32 = 0;
 
-    if (controller_table_has_index(arg0, 1) != 0) {
-        arg0->secondary_EC = ((GateCallbackInitNested *)skies_host_address(((GateCallbackInitParent *)skies_host_address(arg0->input))->field_1c))->field_8;
+    if (controller_table_has_index(route, 1) != 0) {
+        route->secondary_EC = ((GateCallbackInitNested *)skies_host_address(((GateCallbackInitParent *)skies_host_address(route->input))->field_1c))->field_8;
     }
 }
 
 /* --- 0x800E060C: "housein2" handler --- */
 
 /* "housein2" handler (lbl_802E2888): runs the route gate task route_gate_task
-   with callback table lbl_802B1718 {init, arrive, start, finish, leave, ready}. */
-void housein2_handler_task(void *arg0) {
-    route_gate_task(arg0, lbl_802B1718);
+   with callback table housein2_gate_name {init, arrive, start, finish, leave, ready}. */
+void housein2_handler_task(void *task) {
+    route_gate_task(task, housein2_gate_name);
 }
 
 /* --- 0x800E0634: turn a door toward its goal angle --- */
 
-static inline s32 fn_800E0634_reached(f32 rate, int value_wide, s32 target)
+static inline s32 door_turn_step_reached(f32 rate, int value_wide, s32 target)
 { s16 value = (s16)value_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 done = 0;
 
@@ -2046,7 +2046,7 @@ static inline s32 fn_800E0634_reached(f32 rate, int value_wide, s32 target)
     return done;
 }
 
-static inline void fn_800E0634_set(DoorTurnStepObject *object, s32 value)
+static inline void door_turn_step_set(DoorTurnStepObject *object, s32 value)
 {
     if (object != 0) {
         object->target_114 = value;
@@ -2057,7 +2057,7 @@ static inline void fn_800E0634_set(DoorTurnStepObject *object, s32 value)
     }
 }
 
-static inline s32 fn_800E0634_turn(DoorTurnStepObject *object, f32 rate, s32 target)
+static inline s32 door_turn_step_turn(DoorTurnStepObject *object, f32 rate, s32 target)
 {
     s32 done = 0;
     s16 target16 = (s16)target;
@@ -2065,15 +2065,15 @@ static inline s32 fn_800E0634_turn(DoorTurnStepObject *object, f32 rate, s32 tar
 
     if (object == 0) {
         done = 1;
-    } else if (fn_800E0634_reached(rate, (s16)object->target_114, target16)) {
+    } else if (door_turn_step_reached(rate, (s16)object->target_114, target16)) {
         done = 1;
     } else {
         next = object->target_114 + (s16)(s32)(182.04445f * rate);
-        if (fn_800E0634_reached(rate, (s16)next, target16)) {
+        if (door_turn_step_reached(rate, (s16)next, target16)) {
             next = target;
             done = 1;
         }
-        fn_800E0634_set(object, next);
+        door_turn_step_set(object, next);
     }
     return done;
 }
@@ -2093,32 +2093,32 @@ s32 door_turn_step(DoorTurnStepObject *object)
     f32 rate = object->rate_164;
     s32 target = (s32)(182.04445f * object->goal_254);
 
-    return fn_800E0634_turn(object, rate, target);
+    return door_turn_step_turn(object, rate, target);
 }
 
 /* --- 0x800E07AC: route gate "leave" callback --- */
 
-/* Route gate "leave" callback (lbl_802B1700 slot 4): clears the yaw offset,
+/* Route gate "leave" callback (housein1_gate_name slot 4): clears the yaw offset,
    resets the yaw +0x48 to the controller's base angle and zeroes the rate
    +0x164 and target +0x254. */
-void route_gate_leave_callback(RouteGateLeaveCallbackRecord *arg0) {
+void route_gate_leave_callback(RouteGateLeaveCallbackRecord *route) {
     f32 value;
 
-    if (arg0 != 0) {
-        if (arg0 != 0) {
-            arg0->field_114 = 0;
-            arg0->field_48 = arg0->field_114;
+    if (route != 0) {
+        if (route != 0) {
+            route->field_114 = 0;
+            route->field_48 = route->field_114;
 
-            if (route_has_controller(arg0) != 0) {
+            if (route_has_controller(route) != 0) {
                 /* 182.04445 = 65536/360: degrees to 16-bit angle units. */
-                value = 182.04445f * ((RouteGateLeaveCallbackController *)skies_host_address(arg0->field_1c8))->field_54;
-                arg0->field_48 += (s32)value;
+                value = 182.04445f * ((RouteGateLeaveCallbackController *)skies_host_address(route->field_1c8))->field_54;
+                route->field_48 += (s32)value;
             }
         }
 
         value = lbl_80349698;
-        arg0->field_164 = value;
-        arg0->field_254 = value;
+        route->field_164 = value;
+        route->field_254 = value;
     }
 }
 
@@ -2133,15 +2133,15 @@ void route_gate_leave_callback(RouteGateLeaveCallbackRecord *arg0) {
  * Side effects: writes the object.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void door_turn_begin_return(DoorTurnBeginReturnRecord *arg0) {
-    if (arg0 != 0) {
-        if (route_parameter_count_at_least(arg0, 0xB) != 0) {
-            if ((&arg0->field_164 != 0) && (&arg0->field_254 != 0)) {
-                arg0->field_254 = lbl_80349698;
-                arg0->field_164 = (f32)((DoorTurnBeginReturnInner *)skies_host_address(((DoorTurnBeginReturnParent *)skies_host_address(arg0->field_1c8))->field_10))->field_28 / 30.0f;
+void door_turn_begin_return(DoorTurnBeginReturnRecord *route) {
+    if (route != 0) {
+        if (route_parameter_count_at_least(route, 0xB) != 0) {
+            if ((&route->field_164 != 0) && (&route->field_254 != 0)) {
+                route->field_254 = lbl_80349698;
+                route->field_164 = (f32)((DoorTurnBeginReturnInner *)skies_host_address(((DoorTurnBeginReturnParent *)skies_host_address(route->field_1c8))->field_10))->field_28 / 30.0f;
 
-                if ((short)arg0->field_114 > 0) {
-                    arg0->field_164 = -arg0->field_164;
+                if ((short)route->field_114 > 0) {
+                    route->field_164 = -route->field_164;
                 }
             }
         }
@@ -2150,27 +2150,27 @@ void door_turn_begin_return(DoorTurnBeginReturnRecord *arg0) {
 
 /* --- 0x800E08C8: route gate "start" callback --- */
 
-/* Route gate "start" callback (lbl_802B1700 slot 2): sets the yaw offset
+/* Route gate "start" callback (housein1_gate_name slot 2): sets the yaw offset
    +0x114 from the kind-11 record's +0x2C (degrees) and the yaw +0x48 to
    offset plus the controller's base angle. */
-void route_gate_start_callback(RouteGateStartCallbackRecord *arg0) {
+void route_gate_start_callback(RouteGateStartCallbackRecord *route) {
     f32 value;
 
-    if (arg0 != 0) {
+    if (route != 0) {
         value = lbl_80349698;
 
         /* The record's first word must be at least 11. */
-        if (route_parameter_count_at_least(arg0, 0xB) != 0) {
-            value = (f32)((struct RouteGateStartCallbackNested *)skies_host_address(((DoorTurnBeginReturnParent *)((RouteGateLeaveCallbackController *)skies_host_address(arg0->field_1c8)))->field_10))->field_2c;
+        if (route_parameter_count_at_least(route, 0xB) != 0) {
+            value = (f32)((struct RouteGateStartCallbackNested *)skies_host_address(((DoorTurnBeginReturnParent *)((RouteGateLeaveCallbackController *)skies_host_address(route->field_1c8)))->field_10))->field_2c;
         }
 
-        if (arg0 != 0) {
+        if (route != 0) {
             /* 182.04445 = 65536/360: degrees to 16-bit angle units. */
-            arg0->field_114 = (s32)(182.04445f * value);
-            arg0->field_48 = arg0->field_114;
+            route->field_114 = (s32)(182.04445f * value);
+            route->field_48 = route->field_114;
 
-            if (route_has_controller(arg0) != 0) {
-                arg0->field_48 += (s32)(182.04445f * ((RouteGateLeaveCallbackController *)skies_host_address(arg0->field_1c8))->field_54);
+            if (route_has_controller(route) != 0) {
+                route->field_48 += (s32)(182.04445f * ((RouteGateLeaveCallbackController *)skies_host_address(route->field_1c8))->field_54);
             }
         }
     }
@@ -2207,7 +2207,7 @@ void door_turn_begin_open(DoorTurnBeginOpenObject *object)
 
 /* --- 0x800E0A8C: route gate "init" callback --- */
 
-/* Route gate "init" callback (lbl_802B1700 slot 0): zeroes the words at
+/* Route gate "init" callback (housein1_gate_name slot 0): zeroes the words at
    +0x110, +0x114 and +0x118. */
 void route_gate_init_callback(ClearTarget *target) {
     if (target != 0) {
@@ -2220,10 +2220,10 @@ void route_gate_init_callback(ClearTarget *target) {
 /* --- 0x800E0AA8: "housein1" handler --- */
 
 /* "housein1" handler (lbl_802E2888): runs the route gate task route_gate_task
-   with callback table lbl_802B1700 (route_gate_init_callback, door_turn_begin_open, route_gate_start_callback,
+   with callback table housein1_gate_name (route_gate_init_callback, door_turn_begin_open, route_gate_start_callback,
    door_turn_begin_return, route_gate_leave_callback, door_turn_step). */
-void housein1_handler_task(void *arg0) {
-    route_gate_task(arg0, lbl_802B1700);
+void housein1_handler_task(void *task) {
+    route_gate_task(task, housein1_gate_name);
 }
 
 /* --- 0x800E0AD0: route threshold compare --- */
@@ -2247,7 +2247,7 @@ int route_threshold_compare(int mode, int value, int threshold) {
 
 /* Applies the route_threshold_compare threshold compare to the route's own id
    (controller +0x04): tens digit against threshold, strict above id 23000. */
-int route_threshold_compare_own(FieldActor *arg0, int threshold) {
+int route_threshold_compare_own(FieldActor *route, int threshold) {
     int digit;
     int direction;
     int inRange;
@@ -2255,10 +2255,10 @@ int route_threshold_compare_own(FieldActor *arg0, int threshold) {
     u32 value;
 
     digit = -1;
-    if (route_has_controller(arg0) != 0) {
+    if (route_has_controller(route) != 0) {
         digit = -1;
         inRange = 0;
-        value = ((RouteThresholdCompareOwnController *)skies_host_address(arg0->input))->field_04;
+        value = ((RouteThresholdCompareOwnController *)skies_host_address(route->input))->field_04;
         /* Route-gate ids are 20000..28598. */
         if (value >= 0x4e20U && value < 0x6fb7U) {
             inRange = 1;
@@ -2270,10 +2270,10 @@ int route_threshold_compare_own(FieldActor *arg0, int threshold) {
     }
 
     direction = -1;
-    if (route_has_controller(arg0) != 0) {
+    if (route_has_controller(route) != 0) {
         direction = -1;
         inRange = 0;
-        value = ((RouteThresholdCompareOwnController *)skies_host_address(arg0->input))->field_04;
+        value = ((RouteThresholdCompareOwnController *)skies_host_address(route->input))->field_04;
         if (value >= 0x4e20U && value < 0x6fb7U) {
             inRange = 1;
         }
@@ -2316,47 +2316,47 @@ static inline int id_in_range(u32 value) {
     }
     return result;
 }
-static inline int id_direction_800E0C58(u32 arg0) {
+static inline int gate_threshold_task_id_direction(u32 gate_id) {
     int result = -1;
     int in_range = 0;
-    if (arg0 >= 0x4E20 && arg0 < 0x6FB7) {
+    if (gate_id >= 0x4E20 && gate_id < 0x6FB7) {
         in_range = 1;
     }
     if (in_range != 0) {
-        result = arg0 >= 0x59D8;
+        result = gate_id >= 0x59D8;
     }
     return result;
 }
-static inline int id_digit_800E0C58(u32 arg0) {
+static inline int gate_threshold_task_id_digit(u32 gate_id) {
     int in_range;
     int result;
     result = -1;
     in_range = 0;
-    if (arg0 >= 0x4E20 && arg0 < 0x6FB7) {
+    if (gate_id >= 0x4E20 && gate_id < 0x6FB7) {
         in_range = 1;
     }
     if (in_range != 0) {
-        result = (arg0 % 100) / 10;
+        result = (gate_id % 100) / 10;
     }
     return result;
 }
-static inline int id_hundreds_800E0C58(u32 arg0) {
+static inline int gate_threshold_task_id_hundreds(u32 gate_id) {
     int in_range;
     int result;
     result = -1;
     in_range = 0;
-    if (arg0 >= 0x4E20 && arg0 < 0x6FB7) {
+    if (gate_id >= 0x4E20 && gate_id < 0x6FB7) {
         in_range = 1;
     }
     if (in_range != 0) {
-        if (arg0 < 0x59D8) {
-            arg0 -= 0x4E20;
-        } else if (arg0 < 0x6590) {
-            arg0 -= 0x59D8;
+        if (gate_id < 0x59D8) {
+            gate_id -= 0x4E20;
+        } else if (gate_id < 0x6590) {
+            gate_id -= 0x59D8;
         } else {
-            arg0 -= 0x6590;
+            gate_id -= 0x6590;
         }
-        result = (arg0 % 10000) / 100;
+        result = (gate_id % 10000) / 100;
     }
     return result;
 }
@@ -2367,31 +2367,31 @@ static inline int route_has_id(FieldActor *route) {
     }
     return result;
 }
-static inline int route_hundreds_800E0C58(FieldActor *route) {
+static inline int gate_threshold_task_route_hundreds(FieldActor *route) {
     int result = -1;
     if (route_has_controller(route) != 0) {
-        result = id_hundreds_800E0C58(((GateThresholdTaskController *)skies_host_address(route->input))->id);
+        result = gate_threshold_task_id_hundreds(((GateThresholdTaskController *)skies_host_address(route->input))->id);
     }
     return result;
 }
-static inline int route_digit_800E0C58(FieldActor *route) {
+static inline int gate_threshold_task_route_digit(FieldActor *route) {
     int result = -1;
     if (route_has_controller(route) != 0) {
-        result = id_digit_800E0C58(((GateThresholdTaskController *)skies_host_address(route->input))->id);
+        result = gate_threshold_task_id_digit(((GateThresholdTaskController *)skies_host_address(route->input))->id);
     }
     return result;
 }
-static inline int route_direction_800E0C58(FieldActor *route) {
+static inline int gate_threshold_task_route_direction(FieldActor *route) {
     int result = -1;
     if (route_has_controller(route) != 0) {
-        result = id_direction_800E0C58(((GateThresholdTaskController *)skies_host_address(route->input))->id);
+        result = gate_threshold_task_id_direction(((GateThresholdTaskController *)skies_host_address(route->input))->id);
     }
     return result;
 }
 static inline void *lookup_record(FieldActor *route) {
     void *result = 0;
     if (route_has_id(route) != 0) {
-        result = field_record_find_lowest(7, route_hundreds_800E0C58(route));
+        result = field_record_find_lowest(7, gate_threshold_task_route_hundreds(route));
     }
     return result;
 }
@@ -2405,7 +2405,7 @@ static inline int threshold_compare(int mode, int value, int threshold) {
     return result;
 }
 static inline int threshold_met(FieldActor *route, int threshold) {
-    return threshold_compare(route_direction_800E0C58(route), route_digit_800E0C58(route), threshold);
+    return threshold_compare(gate_threshold_task_route_direction(route), gate_threshold_task_route_digit(route), threshold);
 }
 static inline void update_values(FieldActor *route, void *record) {
     if (route) { if (record) gate_record_decode(record,&route->enabled_1EC,&route->threshold,&route->branch); }

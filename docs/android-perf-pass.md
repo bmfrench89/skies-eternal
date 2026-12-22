@@ -113,6 +113,7 @@ finding names its frame, how far into the session, the scene and the nearest scr
 | memory growth over the session | 200 MB | 500 MB |
 | the game crashed or stopped early | | yes |
 | the replay left the recording | yes | |
+| device clocks: the session began at CPU caps the device doesn't normally have | yes | |
 
 The levels are in `perfpass.json` (`thresholds`); a device's own go under `devices`.
 `report --reanalyse` reads the raw files again after a change. The two fixes of 2026-12-17 set
@@ -174,8 +175,11 @@ fail the old run didn't have. It exits 1 if anything did.
   `perfpass.json` turns the shots off there (`care`), and the kernel log (`dmesg`: dwc3
   `request ... was not queued to ep0out`, then the PHY's 2, 100, 500 mA steps) shows the
   reset coming from the host's side.
-- It notes the device's fan mode and clock floors with each session: the Odin 3 in Standard
-  mode with the Smart fan moves its floors on its own (docs/perf.md).
+- It notes the device's fan mode, performance mode and clock floors with each session: the
+  Odin 3 in Standard mode with the Smart fan moves its floors on its own (docs/perf.md).
+- A **device clocks** warning means the session began at other CPU caps than the device's
+  normal ones (`cpu_caps_mhz` in its `devices` thresholds). Compare such a session only with
+  others at the same caps (the development notes, the Odin 2 Portal on 2026-12-21).
 
 ## Between releases
 

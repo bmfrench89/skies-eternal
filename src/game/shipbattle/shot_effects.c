@@ -221,7 +221,7 @@ typedef struct ShipShotTama01PlaceEffectState {
     void *owner_98;             /* retail +0x7C */
 } ShipShotTama01PlaceEffectState;
 
-typedef f32 Fn801222A8Matrix[4][4];
+typedef f32 ShipObjectScreenExtentMatrix[4][4];
 
 typedef struct ShipObjectScreenExtentInput {
     char pad_00[0x38];
@@ -614,7 +614,7 @@ typedef struct ShipRouteResourceTaskTask {
     FieldActor *data_24;
 } ShipRouteResourceTaskTask;
 
-typedef SkiesTask Task80123CBC;
+typedef SkiesTask ShipFieldToBattleTransitionTask;
 
 typedef struct ShipEscortTaskStream {
     s32 kind;
@@ -799,8 +799,8 @@ extern Vec3f ship_ribbon_direction;
 extern ShipEffectIdentifierClassifyState script_byte_variables;
 extern u8 party_route[];
 extern f32 projection_state[];
-extern void* lbl_80346EC0;
-extern s32 lbl_803473AC;
+extern void* ship_transition_task;
+extern s32 ship_route_finished;
 extern s32 save_at_world_map;
 extern s32 save_requested;
 extern s32 card_menu_result;
@@ -808,8 +808,6 @@ extern s32 screen_fading;
 extern s32 active_pad_index;
 extern void *task_layer6;
 extern void *task_layer0;
-extern f32 lbl_8034A168;
-extern const float lbl_8034A178;
 
 extern double __fabs(double value);
 extern void *actor_node_pose_sample_at(void *object, s32 mode, f32 *first, s32 first_mode, f32 *second, s32 *second_mode, u32 final_mode);
@@ -869,7 +867,7 @@ extern void sound_sequences_apply_levels(void);
 extern void sound_sequences_scale_master(s32 value);
 extern void task_release(void* ptr);
 extern ShipHandleSequenceTaskCreateObject *task_create_payload_after_parent(void *allocator, void *callback, s32 size);
-extern void* task_create_after_parent(void* arg0, void (*arg1)(void));
+extern void* task_create_after_parent(void* parent, void (*callback)(void));
 extern void task_set_index_limit(s32 value);
 extern void texture_cache_release_list(void *resource, s32 mode);
 extern void texture_cache_register_list(void *resource);
@@ -879,8 +877,8 @@ extern int fn_8025EF48(const char *, const char *, u32);
 extern double fn_802622D8(double value);
 extern double fn_80262840(double value);
 extern void primitive_textured_strip_3d(ShipDrawRibbonVertex *vertices, s32 count, s32 mode);
-extern void render_matrix_transform_direction(Fn801222A8Matrix matrix, const Vec3f *source, Vec3f *destination);
-extern void render_matrix_copy_current_out(Fn801222A8Matrix matrix);
+extern void render_matrix_transform_direction(ShipObjectScreenExtentMatrix matrix, const Vec3f *source, Vec3f *destination);
+extern void render_matrix_copy_current_out(ShipObjectScreenExtentMatrix matrix);
 extern void render_matrix_get_translation(f32 matrix[12], Vec3f *output);
 extern void vector_cross_product(Vec3f *first, Vec3f *second, Vec3f *out);
 extern void render_matrix_rotate_yxz(f32 matrix[12], s32 x, s32 y, s32 z);
@@ -914,7 +912,7 @@ void ship_draw_ribbon(Vec3f *points, s32 count, f32 u0, f32 v0, f32 u1, f32 v1);
 void ship_rope_trail_step(ShipRopeTrailStepData *data);
 void ship_rope_trail_init(ShipRopeTrailInitOwner *owner);
 void ship_route_resource_task(ShipRouteResourceTaskTask *task);
-void ship_field_to_battle_transition_task(Task80123CBC *task);
+void ship_field_to_battle_transition_task(ShipFieldToBattleTransitionTask *task);
 void ship_route_transition_request_fixed(void);
 void ship_route_transition_request_stored(void);
 void ship_route_transition_release(void);
@@ -1856,7 +1854,7 @@ void ship_shot_tama01_place(ShipShotTama01PlaceEffectState *state, ReferenceStat
  */
 void ship_object_screen_extent(ShipObjectScreenExtentOutput *output, ShipObjectScreenExtentInput *input)
 {
-    Fn801222A8Matrix matrix;
+    ShipObjectScreenExtentMatrix matrix;
     Vec3f projected;
     Vec3f translation;
     Vec3f *bounds = &input->bounds_38;
@@ -1867,7 +1865,7 @@ void ship_object_screen_extent(ShipObjectScreenExtentOutput *output, ShipObjectS
 
     render_matrix_copy_current_out(matrix);
     render_matrix_transform_direction(matrix, bounds, &projected);
-    ((void (*)(Fn801222A8Matrix, Vec3f *))render_matrix_get_translation)(matrix, &translation);
+    ((void (*)(ShipObjectScreenExtentMatrix, Vec3f *))render_matrix_get_translation)(matrix, &translation);
     projected.x += translation.x;
     projected.y += translation.y;
     projected.z += translation.z;
@@ -2927,7 +2925,7 @@ void ship_route_resource_task(ShipRouteResourceTaskTask *task)
     case 0xFE:
         data->slots_25C = (u32)skies_guest_address(arena_allocate_counted_list0(1, 0x744));
         ship_rope_trail_init(data);
-        lbl_803473AC = 0;
+        ship_route_finished = 0;
         data->marker_26C = 1;
         actor_script_state_create(task);
         inner = ((ShipRouteResourceTaskInner *)skies_host_address(((ShipRouteResourceTaskSubsystem *)skies_host_address(data->input))->inner_10));
@@ -2942,10 +2940,10 @@ void ship_route_resource_task(ShipRouteResourceTaskTask *task)
         task->state_19 = 2;
         break;
     case 2:
-        if (lbl_803473AC == 1) {
+        if (ship_route_finished == 1) {
             task->state_19 = 0x96;
             ship_rope_trail_reset(data);
-            lbl_803473AC = 0;
+            ship_route_finished = 0;
         }
         switch (actor_poll_sync_record(data)) {
         case 1:
@@ -2983,7 +2981,7 @@ void ship_route_resource_task(ShipRouteResourceTaskTask *task)
         break;
     }
     case 0x96:
-        lbl_803473AC = 0;
+        ship_route_finished = 0;
         ship_rope_trail_reset(data);
         ship_rope_trail_step(data);
         if (actor_poll_sync_record(data) == 2) {
@@ -2991,10 +2989,10 @@ void ship_route_resource_task(ShipRouteResourceTaskTask *task)
         }
         break;
     case 0x97:
-        if (lbl_803473AC == 0) {
+        if (ship_route_finished == 0) {
             task->state_19 = 2;
         }
-        lbl_803473AC = 0;
+        ship_route_finished = 0;
         ship_rope_trail_reset(data);
         ship_rope_trail_step(data);
         if (actor_poll_sync_record(data) == 2) {
@@ -3024,7 +3022,7 @@ void ship_route_resource_task(ShipRouteResourceTaskTask *task)
  * request and returns to 1. State 0xFF sets the kill flag.
  */
 
-void ship_field_to_battle_transition_task(Task80123CBC *task)
+void ship_field_to_battle_transition_task(ShipFieldToBattleTransitionTask *task)
 {
     s32 handle;
     s32 result;
@@ -3045,7 +3043,7 @@ void ship_field_to_battle_transition_task(Task80123CBC *task)
         task->state = 1;
     case 1:
         if (save_requested == 1) {
-            fade_start_to_black(lbl_8034A168);
+            fade_start_to_black(3.0f);
             task->state = 2;
         }
         break;
@@ -3071,7 +3069,7 @@ void ship_field_to_battle_transition_task(Task80123CBC *task)
         break;
     case 4:
         if (card_menu_result == 1) {
-            fade_start_from_black(lbl_8034A168);
+            fade_start_from_black(3.0f);
             task->state = 5;
         }
         camera_capture_target();
@@ -3131,13 +3129,13 @@ void ship_route_transition_request_stored(void) {
 /* Releases the route transition task created by ship_route_transition_task_create (task_release)
    and clears its global. */
 void ship_route_transition_release(void) {
-    void* ptr = lbl_80346EC0;
+    void* ptr = ship_transition_task;
 
     if (ptr != 0) {
         task_release(ptr);
     }
 
-    lbl_80346EC0 = 0;
+    ship_transition_task = 0;
 }
 
 /* --- 0x80123EE4: create the route transition task --- */
@@ -3147,7 +3145,7 @@ void ship_route_transition_release(void) {
 /*
  * ship_route_transition_task_create: create the route transition task.
  *
- * Game: clears the request flags and creates the ship_field_to_battle_transition_task task into lbl_80346EC0.
+ * Game: clears the request flags and creates the ship_field_to_battle_transition_task task into ship_transition_task.
  * In: none.
  * Out: none.
  * Side effects: creates a task.
@@ -3156,8 +3154,8 @@ void ship_route_transition_release(void) {
 void ship_route_transition_task_create(void) {
     save_requested = 0;
     save_at_world_map = 0;
-    lbl_80346EC0 = task_create_after_parent(task_layer0, ship_field_to_battle_transition_task);
-    TASK_SLOT0((SkiesTask*)lbl_80346EC0) = arena_allocate_tracked(0x20);
+    ship_transition_task = task_create_after_parent(task_layer0, ship_field_to_battle_transition_task);
+    TASK_SLOT0((SkiesTask*)ship_transition_task) = arena_allocate_tracked(0x20);
 }
 
 /* --- 0x80123F30: escort ship task callback (follows its leader --- */
@@ -3295,7 +3293,7 @@ void ship_actor_task_work_block(Task *task)
         ship_lane_table_sample((u8 *)state + 0x38, 1, 0.0f);
         ship_lane_table_sample(work, 1, 1.0f);
         ship_lane_table_sample(work + 0x24, 1, 0.0f);
-        ship_lane_table_sample(work + 0x48, 1, lbl_8034A178);
+        ship_lane_table_sample(work + 0x48, 1, -1.0f);
         difference.x = *(float *)(work + 0x24) - *(float *)(work + 0x48);
         difference.y = *(float *)(work + 0x28) - *(float *)(work + 0x4C);
         difference.z = *(float *)(work + 0x2C) - *(float *)(work + 0x50);

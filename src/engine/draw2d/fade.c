@@ -53,7 +53,7 @@ extern void draw_context_copy_current(void *state);
 extern void draw_context_pop(int arg);
 extern int draw_context_push(const void *state);
 extern f32 screen_depth_map_range(f32 depth);
-extern void *task_create_after_parent(void *arg0, void (*arg1)(void));
+extern void *task_create_after_parent(void *parent, void (*callback)(void));
 extern void primitive_coloured_strip_2d(ColouredVertex *vertices, int count, int blend);
 
 void idle_dimmer_reset_counter(void);

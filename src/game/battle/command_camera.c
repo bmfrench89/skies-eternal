@@ -51,7 +51,7 @@ typedef struct Task {
     BattleCameraBody *body;
 } Task;
 
-typedef BattleVec3 Fn8005174CVec3;
+typedef BattleVec3 BattleCameraChooseOrbitSpeedVec3;
 
 typedef struct BattleCameraChooseOrbitSpeedOwner {
     u8 pad_00[0x24];
@@ -60,20 +60,20 @@ typedef struct BattleCameraChooseOrbitSpeedOwner {
 
 typedef struct BattleCameraChooseOrbitSpeedBody {
     u8 pad_00[0x2C];
-    Fn8005174CVec3 direction_2C;
-    Fn8005174CVec3 rotation_38;
+    BattleCameraChooseOrbitSpeedVec3 direction_2C;
+    BattleCameraChooseOrbitSpeedVec3 rotation_38;
     u8 pad_44[0x30];
     GuestPtr owner_74;
     u8 pad_78[0x10];
     f32 amplitude_88;
-    Fn8005174CVec3 first_8C;
-    Fn8005174CVec3 second_98;
+    BattleCameraChooseOrbitSpeedVec3 first_8C;
+    BattleCameraChooseOrbitSpeedVec3 second_98;
     u8 pad_A4[0x30];
     f32 angle_D4;
     f32 speed_D8;
     f32 acceleration_DC;
     u8 pad_E0[0x14];
-    Fn8005174CVec3 goal_F4;
+    BattleCameraChooseOrbitSpeedVec3 goal_F4;
 } BattleCameraChooseOrbitSpeedBody;
 
 typedef struct Angles {
@@ -91,9 +91,9 @@ typedef struct BattleCameraActionSetupState {
 
 typedef struct BattleCameraActionSetupObject {
     char pad_00[0x20];
-    Fn8005174CVec3 field_20;
-    Fn8005174CVec3 field_2C;
-    Fn8005174CVec3 field_38;
+    BattleCameraChooseOrbitSpeedVec3 field_20;
+    BattleCameraChooseOrbitSpeedVec3 field_2C;
+    BattleCameraChooseOrbitSpeedVec3 field_38;
     char pad_44[0x24];
     u32 flags_68;
     char pad_6C[8];
@@ -102,13 +102,13 @@ typedef struct BattleCameraActionSetupObject {
     s8 indices_7C[8];
     f32 field_84;
     f32 field_88;
-    Fn8005174CVec3 first_8C;
-    Fn8005174CVec3 second_98;
+    BattleCameraChooseOrbitSpeedVec3 first_8C;
+    BattleCameraChooseOrbitSpeedVec3 second_98;
     char pad_A4[0x30];
     f32 field_D4;
     f32 field_D8;
     char pad_DC[0x0C];
-    Fn8005174CVec3 field_E8;
+    BattleCameraChooseOrbitSpeedVec3 field_E8;
     char pad_F4[0x80];
     s16 field_174;
     GuestPtr state_178;
@@ -186,9 +186,9 @@ typedef struct BattleCameraActionFramePairSideOtherState {
 
 typedef struct BattleCameraActionFramePairSideObject {
     u8 pad_00[0x20];
-    Fn8005174CVec3 position_20;
-    Fn8005174CVec3 direction_2C;
-    Fn8005174CVec3 endpoint_38;
+    BattleCameraChooseOrbitSpeedVec3 position_20;
+    BattleCameraChooseOrbitSpeedVec3 direction_2C;
+    BattleCameraChooseOrbitSpeedVec3 endpoint_38;
     u8 pad_44[0x2C];
     s16 frame_70;
     u8 pad_72[2];
@@ -245,12 +245,12 @@ typedef struct BattleCameraActionTrackToPartnerResource {
     u8 pad_01[3];
     s8 kind_04;
     u8 pad_05[0x10B];
-    Fn8005174CVec3 angles_110;
+    BattleCameraChooseOrbitSpeedVec3 angles_110;
 } BattleCameraActionTrackToPartnerResource;
 
 typedef struct BattleCameraActionTrackToPartnerInner {
     u8 pad_00[0x1C];
-    Fn8005174CVec3 position_1C;
+    BattleCameraChooseOrbitSpeedVec3 position_1C;
     u8 pad_28[0x04];
     u32 angle_2C;
     u8 pad_30[0x1C];
@@ -380,11 +380,11 @@ typedef struct BattleCommandCharashadowTaskParams {
     u32 resource_10;            /* attach flags / render flags */
     s16 ids_14[3];
     u8 pad_1A[2];
-    Fn8005174CVec3 points_1C[3]; /* +0x20 is the staggered height */
+    BattleCameraChooseOrbitSpeedVec3 points_1C[3]; /* +0x20 is the staggered height */
     s16 kind_40;
     u8 pad_42[2];
     f32 depth_44;
-    Fn8005174CVec3 scale_48;     /* +0x50 (scale_48.z) is the depth scale */
+    BattleCameraChooseOrbitSpeedVec3 scale_48;     /* +0x50 (scale_48.z) is the depth scale */
 } BattleCommandCharashadowTaskParams;
 
 typedef struct BattleCommandCharashadowTaskWork {
@@ -403,9 +403,9 @@ typedef struct BattleCommandCharashadowTaskObject {
     u32 word_0C;
     GuestPtr handle_10;
     u8 pad_14[8];
-    Fn8005174CVec3 position_1C;
+    BattleCameraChooseOrbitSpeedVec3 position_1C;
     s32 angle_28[3];
-    Fn8005174CVec3 scale_34;
+    BattleCameraChooseOrbitSpeedVec3 scale_34;
     u32 word_40;
     u8 output_44;
     u8 pad_45[7];
@@ -567,9 +567,9 @@ _Static_assert(__builtin_offsetof(BattleCommandCharaBreakTaskTask, middle_24) ==
 extern u8 battle_charashadow_counts[];
 extern BattleCameraGlobals battle_camera_globals;
 extern BattleGlobals battle_state;
-extern u8 lbl_8030A6D4[];
-extern u32 lbl_803472F4;
-extern void *lbl_80347394;
+extern u8 pad_inputs[];
+extern u32 battle_debug_flags;
+extern void *battle_debug_root;
 
 extern void battle_match_dispatch_list_nodes(SkiesTask *object, int x, int y, void *field_0C, void *field_180);
 extern int battle_match_list_predicate(void *, int, int, int, int, int, void *);
@@ -577,29 +577,29 @@ extern void battle_match_dispatch_entries_temporary(BattleCommandSetPauseExTaskO
 extern void battle_characters_set_fade_near_eye(int, int);
 extern void battle_characters_unfade_all(int);
 extern void battle_character_unfade(int, int);
-extern f32 battle_camera_nearest_candidate_radius(Fn8005174CVec3 *position, s16 index, Fn8005174CVec3 *object_position, s8 *result);
+extern f32 battle_camera_nearest_candidate_radius(BattleCameraChooseOrbitSpeedVec3 *position, s16 index, BattleCameraChooseOrbitSpeedVec3 *object_position, s8 *result);
 extern void battle_camera_copy_state_64(f32 *);
 extern void battle_camera_copy_target(f32 *);
 extern void battle_camera_copy_eye(f32 *);
-extern void battle_camera_vector_step_and_forward(Fn8005174CVec3 *current, Fn8005174CVec3 *delta, void *context, f32 y, f32 z);
-extern f32 battle_camera_extent_selector_1(Fn8005174CVec3 *destination, f32 *magnitude);
-extern f32 battle_camera_extent_selector_0(Fn8005174CVec3 *destination, f32 *magnitude);
+extern void battle_camera_vector_step_and_forward(BattleCameraChooseOrbitSpeedVec3 *current, BattleCameraChooseOrbitSpeedVec3 *delta, void *context, f32 y, f32 z);
+extern f32 battle_camera_extent_selector_1(BattleCameraChooseOrbitSpeedVec3 *destination, f32 *magnitude);
+extern f32 battle_camera_extent_selector_0(BattleCameraChooseOrbitSpeedVec3 *destination, f32 *magnitude);
 extern void battle_camera_release_body(int, BattleCameraBody *);
 extern void battle_camera_install_body(int, BattleCameraBody *);
-extern void battle_area_query_lanes(SkiesTask *context, s8 *indices, s16 count, s16 arg3);
-extern void battle_pair_distance_transform(int first_index, int second_index, Fn8005174CVec3 *first_output, Fn8005174CVec3 *second_output);
+extern void battle_area_query_lanes(SkiesTask *context, s8 *indices, s16 count, s16 mode_wide);
+extern void battle_pair_distance_transform(int first_index, int second_index, BattleCameraChooseOrbitSpeedVec3 *first_output, BattleCameraChooseOrbitSpeedVec3 *second_output);
 extern int battle_character_exists(int value);
 extern void battle_grid9_clear_value(u8 index);
 extern void battle_character_finish_history_entry(BattleCommandAreaEffectTaskState *state);
-extern void battle_character_last_node_position(void *, Fn8005174CVec3 *);
+extern void battle_character_last_node_position(void *, BattleCameraChooseOrbitSpeedVec3 *);
 /* skies: the definition's unused `source` pointer is passed (0), so the floats reach the registers Windows x64 reads them from (the development notes, "Windows x64 numbers argument registers by position") */
-extern void battle_character_scaled_position(Fn8005174CVec3 *, int, void *, f32, f32);
+extern void battle_character_scaled_position(BattleCameraChooseOrbitSpeedVec3 *, int, void *, f32, f32);
 extern s16 battle_selection_pair_resolved(s16 *, s16 *);
 extern u8 battle_grid_collect_rectangle(SkiesTask *object, s16 *values, s8 x, s8 y, void *origin, s8 enabled);
-extern void *battle_character_record_history_value(void *arg0);
+extern void *battle_character_record_history_value(void *obj);
 extern BattleCameraChooseOrbitSpeedOwner *battle_character_resolve_partner(BattleCameraChooseOrbitSpeedOwner *owner);
-extern void battle_object_local_to_world(void *arg0, void *arg1, void *arg2);
-extern void battle_character_local_position_to_world(Fn8005174CVec3 *output, s8 index);
+extern void battle_object_local_to_world(void *input, void *output, void *object);
+extern void battle_character_local_position_to_world(BattleCameraChooseOrbitSpeedVec3 *output, s8 index);
 extern void battle_object_prepare_update(SkiesTask *object, s16 x, s16 y, s32 one);
 extern int battle_name_classify_six_pairs(void *name);
 extern BattleCameraHighestOfCandidatesObject *battle_character_find_by_id_or_first(int index);
@@ -615,22 +615,22 @@ extern BattleCameraActionStartTaskTask *battle_task_node_create_counted(void *ha
 extern void battle_effect_render_context_init(BattleCommandCharashadowTaskRender *render, f32 amount, u32 flags, u8 *output);
 extern void battle_effect_attachment_matrix_free(u32 flags, void *owner, u32 index, void **handle);
 extern void battle_effect_attachment_matrix_create(u32 flags, void *owner, u32 index, void **handle);
-extern void matrix_translate_then_rotate(Matrix *, Fn8005174CVec3 *, Fn8005174CVec3 *, int);
+extern void matrix_translate_then_rotate(Matrix *, BattleCameraChooseOrbitSpeedVec3 *, BattleCameraChooseOrbitSpeedVec3 *, int);
 extern void battle_random_camera_angle(f32 *value);
 extern void battle_vector_subtract(Vec3 *, Vec3 *, Vec3 *);
 extern f32 u16_scale_to_float_wrapped(u16 value);
-extern int vec3_step_toward_target(Fn8005174CVec3 *current, Fn8005174CVec3 *target, Fn8005174CVec3 *delta);
-extern void vec3_scaled_gap_reduce(Fn8005174CVec3 *first, Fn8005174CVec3 *second, Fn8005174CVec3 *output);
+extern int vec3_step_toward_target(BattleCameraChooseOrbitSpeedVec3 *current, BattleCameraChooseOrbitSpeedVec3 *target, BattleCameraChooseOrbitSpeedVec3 *delta);
+extern void vec3_scaled_gap_reduce(BattleCameraChooseOrbitSpeedVec3 *first, BattleCameraChooseOrbitSpeedVec3 *second, BattleCameraChooseOrbitSpeedVec3 *output);
 extern void battle_vector_copy_words(Vec3 *, Vec3 *);
-extern void battle_point_transform_optional(Fn8005174CVec3 *, Fn8005174CVec3 *, Matrix *);
+extern void battle_point_transform_optional(BattleCameraChooseOrbitSpeedVec3 *, BattleCameraChooseOrbitSpeedVec3 *, Matrix *);
 extern void battle_camera_offset_with_z_and_rotation(Vec3 *, Vec3 *, Vec3 *, float, float, float);
-extern void battle_camera_offset_from_two_points(Fn8005174CVec3 *, Fn8005174CVec3 *, Fn8005174CVec3 *, f32, f32);
+extern void battle_camera_offset_from_two_points(BattleCameraChooseOrbitSpeedVec3 *, BattleCameraChooseOrbitSpeedVec3 *, BattleCameraChooseOrbitSpeedVec3 *, f32, f32);
 extern void arena_allocate_filled(void *result, s32 size, s32 alignment);
 extern int battle_resources_ready(void);
 extern void battle_mld_file_id_release(int);
 extern void battle_mld_add_reference(int);
 extern void battle_vector_add(Vec3 *, Vec3 *);
-extern void battle_vector_copy(Fn8005174CVec3 *source, Fn8005174CVec3 *destination);
+extern void battle_vector_copy(BattleCameraChooseOrbitSpeedVec3 *source, BattleCameraChooseOrbitSpeedVec3 *destination);
 extern float battle_distance_3d(Vec3 *, Vec3 *);
 extern void direction_angles_from_a_to_b(Vec3 *, Vec3 *, Vec3 *);
 extern s32 battle_character_start_action_motion(BattleCommandSetPauseExTaskObject *object, s16 action, s16 slot);
@@ -643,7 +643,7 @@ extern void arena_free_list0_clone(void *);
 extern void *arena_allocate_tracked(s32 size);
 extern int capture_find_or_setup_texture(int value);
 extern int game_rand(void);
-extern void curve_cubic_bezier(f32, Fn8005174CVec3 *, Fn8005174CVec3 *, int);
+extern void curve_cubic_bezier(f32, BattleCameraChooseOrbitSpeedVec3 *, BattleCameraChooseOrbitSpeedVec3 *, int);
 extern float angle_sine_16bit(int);
 extern void render_matrix_invert(Matrix *);
 extern void render_texture_select_list(void *resource);
@@ -651,8 +651,8 @@ extern void render_texture_select_list(void *resource);
 void battle_command_system_camera_task(Task *task);
 void battle_camera_choose_orbit_speed(BattleCameraChooseOrbitSpeedBody *body);
 void battle_camera_action_setup(BattleCameraActionSetupObject *object);
-f32 battle_camera_highest_of_candidates(BattleCameraHighestOfCandidatesObject *object, s8 *indices, Fn8005174CVec3 *output);
-f32 battle_camera_farthest_pair_of_candidates(SkiesTask *object, s8 *indices, Fn8005174CVec3 *first_output, Fn8005174CVec3 *second_output);
+f32 battle_camera_highest_of_candidates(BattleCameraHighestOfCandidatesObject *object, s8 *indices, BattleCameraChooseOrbitSpeedVec3 *output);
+f32 battle_camera_farthest_pair_of_candidates(SkiesTask *object, s8 *indices, BattleCameraChooseOrbitSpeedVec3 *first_output, BattleCameraChooseOrbitSpeedVec3 *second_output);
 void battle_camera_action_swing_around_point(BattleCameraBody *object);
 void battle_camera_action_swing_to_actor_point(u8 *object);
 void battle_camera_action_glide_to_target(BattleCameraBody *body);
@@ -670,7 +670,7 @@ void battle_command_set_pause_task(BattleCommandSetPauseExTaskTask *task);
 void battle_command_chara_break_task(BattleCommandCharaBreakTaskTask *task);
 void battle_camera_capture_current_and_previous(Vec3* current, Vec3* previous, SkiesTask* source, float value);
 int capture_texture_setup_retry(void);
-void battle_command_offset_move_task(u8 *arg0);
+void battle_command_offset_move_task(u8 *task);
 
 /* --- 0x80051264: per-frame handler of the "SYSTEM CAMERA" camera/actor action task --- */
 
@@ -704,13 +704,13 @@ void battle_command_system_camera_task(Task *task) {
     switch (task->state) {
     case 0:
         /* Debug controls cancel the task (state 3). */
-        if (((*(SkiesTask * *)&lbl_80347394) && (((ActorBody *)TASK_SLOT0(*(SkiesTask * *)&lbl_80347394))->flags3C & 0x80)) ||
-            (lbl_803472F4 & 0x40000000U)) {
+        if (((*(SkiesTask * *)&battle_debug_root) && (((ActorBody *)TASK_SLOT0(*(SkiesTask * *)&battle_debug_root))->flags3C & 0x80)) ||
+            (battle_debug_flags & 0x40000000U)) {
             task->state = 3;
             return;
         }
         battle_camera_action_setup(body);
-        if ((((Action *)HOST(body->action))->flags & 0x80000000U) && !(*(SkiesTask * *)&lbl_80347394))
+        if ((((Action *)HOST(body->action))->flags & 0x80000000U) && !(*(SkiesTask * *)&battle_debug_root))
             battle_mld_add_reference(1);
         task->state = 1;
         /* fall through */
@@ -724,18 +724,18 @@ void battle_command_system_camera_task(Task *task) {
         }
         if (((Action *)HOST(body->action))->mode == 17) {
             task->state = 2;
-            body->value_110 = ((Action *)HOST(body->action))->mode;
+            body->saved_mode = ((Action *)HOST(body->action))->mode;
         } else if (actor->flagsF0 & 0x10000000U) {
             task->state = 2;
             switch (((Action *)HOST(body->action))->mode) {
             case 0:
                 /* Mode 0 becomes mode 14 half the time. */
-                if (game_rand() % 2 == 0 && !(*(SkiesTask * *)&lbl_80347394))
+                if (game_rand() % 2 == 0 && !(*(SkiesTask * *)&battle_debug_root))
                     ((Action *)HOST(body->action))->mode = 14;
-                body->value_110 = 0;
+                body->saved_mode = 0;
                 break;
             default:
-                body->value_110 = ((Action *)HOST(body->action))->mode;
+                body->saved_mode = ((Action *)HOST(body->action))->mode;
                 break;
             }
         } else
@@ -796,11 +796,11 @@ void battle_command_system_camera_task(Task *task) {
             case 1: {
                 float distance = battle_distance_3d(&body->vector_8C, &body->vector_98);
                 battle_camera_offset_with_z_and_rotation(&body->vector_20, &body->vector_8C, &body->vector_98, 0.0f,
-                            body->value_D8, 0.5f * (body->value_88 - distance));
+                            body->value_D8, 0.5f * (body->distance - distance));
                 body->value_D8 += body->value_DC;
                 /* Vertical bob: lbl_80348754 = 182.04445 (degrees to binary angle). */
                 body->vector_20.y +=
-                    body->value_88 * angle_sine_16bit((int)(182.04445f * body->value_D4)) +
+                    body->distance * angle_sine_16bit((int)(182.04445f * body->angle_degrees)) +
                     30.0f;
                 if (body->vector_20.y < 3.75f)
                     body->vector_20.y = 3.75f;
@@ -817,9 +817,9 @@ void battle_command_system_camera_task(Task *task) {
     case 249:
     case 250:
         /* Teardown: restore the command record's mode. */
-        ((Action *)HOST(body->action))->mode = body->value_110;
+        ((Action *)HOST(body->action))->mode = body->saved_mode;
         battle_camera_release_body(1, body);
-        if ((((Action *)HOST(body->action))->flags & 0x80000000U) && !(*(SkiesTask * *)&lbl_80347394))
+        if ((((Action *)HOST(body->action))->flags & 0x80000000U) && !(*(SkiesTask * *)&battle_debug_root))
             battle_mld_file_id_release(1);
         switch (((Action *)HOST(body->action))->mode) {
         case 17:
@@ -876,7 +876,7 @@ void battle_command_system_camera_task(Task *task) {
  * the best-scoring speed and places the camera with it.
  */
 
-static inline void fn_8005174C_place(BattleCameraChooseOrbitSpeedBody *body)
+static inline void battle_camera_choose_orbit_speed_place(BattleCameraChooseOrbitSpeedBody *body)
 {
     f32 distance = battle_distance_3d(&body->first_8C, &body->second_98);
 
@@ -912,7 +912,7 @@ void battle_camera_choose_orbit_speed(BattleCameraChooseOrbitSpeedBody *body)
     other_id = other->middle_24->state->slot;
     for (i = 0; i < 12; i++) {
         body->speed_D8 = speed;
-        fn_8005174C_place(body);
+        battle_camera_choose_orbit_speed_place(body);
         score = battle_camera_nearest_candidate_radius(&owner->middle_24->ref.position, owner_id, &body->goal_F4, &result);
         score += battle_camera_nearest_candidate_radius(&other->middle_24->ref.position, other_id, &body->goal_F4, &result);
         if (score >= best) {
@@ -922,7 +922,7 @@ void battle_camera_choose_orbit_speed(BattleCameraChooseOrbitSpeedBody *body)
         speed += 10.0f;
     }
     body->speed_D8 = best_speed;
-    fn_8005174C_place(body);
+    battle_camera_choose_orbit_speed_place(body);
 }
 #pragma STDC FP_CONTRACT OFF
 
@@ -983,7 +983,7 @@ void battle_camera_action_setup(BattleCameraActionSetupObject *object)
     switch (((BattleCameraActionSetupState *)HOST(object->state_178))->mode_22) {
     case 1: case 4: case 5: {
         Angles angles;
-        Fn8005174CVec3 first;
+        BattleCameraChooseOrbitSpeedVec3 first;
         vec3_scaled_gap_reduce(&object->first_8C, &object->second_98, &object->field_38);
         battle_vector_copy(&object->second_98, &first);
         first.y = object->field_E8.y;
@@ -1029,7 +1029,7 @@ void battle_camera_action_setup(BattleCameraActionSetupObject *object)
 
     switch (((BattleCameraActionSetupState *)HOST(object->state_178))->mode_22) {
     case 1: case 4: case 5: {
-        Fn8005174CVec3 first, second;
+        BattleCameraChooseOrbitSpeedVec3 first, second;
         battle_vector_copy(&object->first_8C, &first);
         first.y = inner_state->height;
         battle_vector_copy(&object->second_98, &second);
@@ -1039,7 +1039,7 @@ void battle_camera_action_setup(BattleCameraActionSetupObject *object)
         break;
     }
     case 0: {
-        Fn8005174CVec3 first, second;
+        BattleCameraChooseOrbitSpeedVec3 first, second;
         battle_vector_copy(&object->first_8C, &first);
         first.y = inner_state->height;
         battle_vector_copy(&object->second_98, &second);
@@ -1079,7 +1079,7 @@ void battle_camera_action_setup(BattleCameraActionSetupObject *object)
  * Side effects: writes the outputs.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-f32 battle_camera_highest_of_candidates(BattleCameraHighestOfCandidatesObject *object, s8 *indices, Fn8005174CVec3 *output)
+f32 battle_camera_highest_of_candidates(BattleCameraHighestOfCandidatesObject *object, s8 *indices, BattleCameraChooseOrbitSpeedVec3 *output)
 {
     BattleObject *middle = object->middle_24;
     BattleState *state = middle->state;
@@ -1128,14 +1128,14 @@ f32 battle_camera_highest_of_candidates(BattleCameraHighestOfCandidatesObject *o
  * Confirmed: read from the decompiled source; not traced in a run
  */
 f32 battle_camera_farthest_pair_of_candidates(SkiesTask *object, s8 *indices,
-                Fn8005174CVec3 *first_output, Fn8005174CVec3 *second_output)
+                BattleCameraChooseOrbitSpeedVec3 *first_output, BattleCameraChooseOrbitSpeedVec3 *second_output)
 {
     BattleCameraFarthestPairOfCandidatesInner *inner = ((BattleCameraFarthestPairOfCandidatesInner *)TASK_SLOT0(object));
     s16 i;
     BattleCameraFarthestPairOfCandidatesState *state = inner->state_4C;
     f32 maximum = 0.0f;
-    Fn8005174CVec3 first;
-    Fn8005174CVec3 second;
+    BattleCameraChooseOrbitSpeedVec3 first;
+    BattleCameraChooseOrbitSpeedVec3 second;
 
     i = 0;
     while (i < 8) {
@@ -1190,9 +1190,9 @@ void battle_camera_action_swing_around_point(BattleCameraBody *object) {
 
         battle_camera_install_body(1, object);
         if (((BattleCameraActionSwingAroundPointState *)HOST(object->action))->flags_10 & 0x00000800) {
-            battle_camera_extent_selector_1(&object->vector_38, &object->value_88);
+            battle_camera_extent_selector_1(&object->vector_38, &object->distance);
         } else {
-            battle_camera_extent_selector_0(&object->vector_38, &object->value_88);
+            battle_camera_extent_selector_0(&object->vector_38, &object->distance);
         }
         object->phase = 2;
 
@@ -1209,7 +1209,7 @@ void battle_camera_action_swing_around_point(BattleCameraBody *object) {
         }
     case 2:
         battle_camera_vector_step_and_forward(&object->vector_20, &object->vector_38, &object->vector_2C,
-                    object->value_88, object->value_D8);
+                    object->distance, object->value_D8);
         if (((BattleCameraActionSwingAroundPointState *)HOST(object->action))->flags_10 & 0x20000000) {
             object->value_D8 += 1.0f;
         }
@@ -1258,12 +1258,12 @@ void battle_camera_action_swing_to_actor_point(u8 *object) {
         battle_camera_copy_eye((f32 *)(object + 0x20));
         battle_camera_copy_target((f32 *)(object + 0x38));
         battle_camera_copy_state_64((f32 *)(object + 0x2C));
-        battle_vector_copy((Fn8005174CVec3 *)(object + 0x20), (Fn8005174CVec3 *)(object + 0x8C));
-        battle_vector_copy((Fn8005174CVec3 *)(object + 0x20), (Fn8005174CVec3 *)(object + 0x114));
-        battle_character_scaled_position((Fn8005174CVec3 *)(object + 0x98),
+        battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x8C));
+        battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x114));
+        battle_character_scaled_position((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x98),
                     *(signed char *)BATTLE_OBJECT_STATE(((SkiesTask *)context)->slots[0]), 0,
                     0.0f, 0.0f);
-        battle_character_last_node_position(context, (Fn8005174CVec3 *)(object + 0x100));
+        battle_character_last_node_position(context, (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x100));
 
         {
             u8 *point = object;
@@ -1286,18 +1286,18 @@ void battle_camera_action_swing_to_actor_point(u8 *object) {
         }
 
         *(s16 *)(object + 0x10E) = 1;
-        battle_vector_copy((Fn8005174CVec3 *)(object + 0x98), (Fn8005174CVec3 *)(object + 0x138));
-        battle_camera_offset_from_two_points((Fn8005174CVec3 *)(object + 0x120), (Fn8005174CVec3 *)(object + 0x8C),
-                    (Fn8005174CVec3 *)(object + 0x98), 0.0f, 60.0f);
-        battle_camera_offset_from_two_points((Fn8005174CVec3 *)(object + 0x12C), (Fn8005174CVec3 *)(object + 0x8C),
-                    (Fn8005174CVec3 *)(object + 0x98), 0.0f, 120.0f);
-        battle_vector_copy((Fn8005174CVec3 *)(object + 0x38), (Fn8005174CVec3 *)(object + 0x8C));
-        battle_vector_copy((Fn8005174CVec3 *)(object + 0x38), (Fn8005174CVec3 *)(object + 0x144));
-        battle_vector_copy((Fn8005174CVec3 *)(object + 0x100), (Fn8005174CVec3 *)(object + 0x168));
-        battle_camera_offset_from_two_points((Fn8005174CVec3 *)(object + 0x150), (Fn8005174CVec3 *)(object + 0x8C),
-                    (Fn8005174CVec3 *)(object + 0x100), 0.0f, 60.0f);
-        battle_camera_offset_from_two_points((Fn8005174CVec3 *)(object + 0x15C), (Fn8005174CVec3 *)(object + 0x8C),
-                    (Fn8005174CVec3 *)(object + 0x100), 0.0f, 120.0f);
+        battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x98), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x138));
+        battle_camera_offset_from_two_points((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x120), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x8C),
+                    (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x98), 0.0f, 60.0f);
+        battle_camera_offset_from_two_points((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x12C), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x8C),
+                    (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x98), 0.0f, 120.0f);
+        battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x8C));
+        battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x144));
+        battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x100), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x168));
+        battle_camera_offset_from_two_points((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x150), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x8C),
+                    (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x100), 0.0f, 60.0f);
+        battle_camera_offset_from_two_points((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x15C), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x8C),
+                    (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x100), 0.0f, 120.0f);
         *(s16 *)(object + 0x10C) = 15;
         *(s16 *)(((u8 *)HOST(*(GuestPtr *)(object + 0x178))) + 0x20) = 15;
     state_zero_finish:
@@ -1313,9 +1313,9 @@ void battle_camera_action_swing_to_actor_point(u8 *object) {
 
     case 1:
         if (*(s16 *)(object + 0x10C) != 0) {
-            curve_cubic_bezier(*(f32 *)(object + 0xD8), (Fn8005174CVec3 *)(object + 0x144), (Fn8005174CVec3 *)(object + 0x38),
+            curve_cubic_bezier(*(f32 *)(object + 0xD8), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x144), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38),
                         0);
-            curve_cubic_bezier(*(f32 *)(object + 0xD8), (Fn8005174CVec3 *)(object + 0x114), (Fn8005174CVec3 *)(object + 0x20),
+            curve_cubic_bezier(*(f32 *)(object + 0xD8), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x114), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20),
                         0);
             *(f32 *)(object + 0xD8) += 0.06666667f;
             *(s16 *)(object + 0x10C) -= 1;
@@ -1324,40 +1324,40 @@ void battle_camera_action_swing_to_actor_point(u8 *object) {
 
         {
             Matrix local;
-            Fn8005174CVec3 result;
+            BattleCameraChooseOrbitSpeedVec3 result;
             u8 *resource_owner = (u8 *)((SkiesTask *)context)->slots[0];
 
-            matrix_translate_then_rotate(&local, (Fn8005174CVec3 *)(resource_owner + 0x1C),
-                        (Fn8005174CVec3 *)(resource_owner + 0x28), 0);
+            matrix_translate_then_rotate(&local, (BattleCameraChooseOrbitSpeedVec3 *)(resource_owner + 0x1C),
+                        (BattleCameraChooseOrbitSpeedVec3 *)(resource_owner + 0x28), 0);
             render_matrix_invert(&local);
-            battle_point_transform_optional((Fn8005174CVec3 *)(object + 0x20), &result, &local);
+            battle_point_transform_optional((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20), &result, &local);
             if (result.x >= 0.0f) {
                 *(f32 *)(object + 0xDC) = -2.0f;
             } else {
                 *(f32 *)(object + 0xDC) = 2.0f;
             }
-            battle_vector_copy((Fn8005174CVec3 *)(object + 0x98), (Fn8005174CVec3 *)(object + 0x20));
-            battle_vector_copy((Fn8005174CVec3 *)(object + 0x100), (Fn8005174CVec3 *)(object + 0x38));
+            battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x98), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20));
+            battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x100), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38));
             *(f32 *)(object + 0xD8) = 0.0f;
             *(u32 *)(resource + 0xF0) &= ~0x02000000U;
             *(s16 *)(object + 0x10E) = 3;
         }
 
     state_one_finish:
-        direction_angles_from_a_to_b((Fn8005174CVec3 *)(object + 0x2C), (Fn8005174CVec3 *)(object + 0x38),
-                    (Fn8005174CVec3 *)(object + 0x20));
+        direction_angles_from_a_to_b((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x2C), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38),
+                    (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20));
         battle_status_window_reset_forward();
         goto dispatch_end;
 
     case 2:
         battle_status_window_reset_forward();
         if (*(s16 *)(object + 0x10C) != 0) {
-            battle_character_scaled_position((Fn8005174CVec3 *)(object + 0x20),
+            battle_character_scaled_position((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20),
                         *(signed char *)BATTLE_OBJECT_STATE(((SkiesTask *)context)->slots[0]), 0,
                         *(f32 *)(object + 0xD8), 0.0f);
-            battle_character_last_node_position(context, (Fn8005174CVec3 *)(object + 0x38));
-            direction_angles_from_a_to_b((Fn8005174CVec3 *)(object + 0x2C), (Fn8005174CVec3 *)(object + 0x38),
-                        (Fn8005174CVec3 *)(object + 0x20));
+            battle_character_last_node_position(context, (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38));
+            direction_angles_from_a_to_b((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x2C), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38),
+                        (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20));
             *(s16 *)(object + 0x10C) -= 1;
             goto dispatch_end;
         }
@@ -1365,12 +1365,12 @@ void battle_camera_action_swing_to_actor_point(u8 *object) {
         *(s16 *)(object + 0x10E) = 3;
 
     case 3:
-        battle_character_scaled_position((Fn8005174CVec3 *)(object + 0x20),
+        battle_character_scaled_position((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20),
                     *(signed char *)BATTLE_OBJECT_STATE(((SkiesTask *)context)->slots[0]), 0,
                     *(f32 *)(object + 0xD8), 0.0f);
-        battle_character_last_node_position(context, (Fn8005174CVec3 *)(object + 0x38));
-        direction_angles_from_a_to_b((Fn8005174CVec3 *)(object + 0x2C), (Fn8005174CVec3 *)(object + 0x38),
-                    (Fn8005174CVec3 *)(object + 0x20));
+        battle_character_last_node_position(context, (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38));
+        direction_angles_from_a_to_b((BattleCameraChooseOrbitSpeedVec3 *)(object + 0x2C), (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x38),
+                    (BattleCameraChooseOrbitSpeedVec3 *)(object + 0x20));
         goto dispatch_end;
     }
 
@@ -1531,11 +1531,11 @@ void battle_camera_action_glide_to_target(BattleCameraBody *body) {
 
 void battle_camera_action_frame_pair_side(BattleCameraActionFramePairSideObject *object) {
     BattleState *data = ((BattleObject *)TASK_SLOT0((SkiesTask *)HOST(object->owner_74)))->state;
-    Fn8005174CVec3 first;
-    Fn8005174CVec3 second;
-    Fn8005174CVec3 delta;
-    Fn8005174CVec3 first_result;
-    Fn8005174CVec3 second_result;
+    BattleCameraChooseOrbitSpeedVec3 first;
+    BattleCameraChooseOrbitSpeedVec3 second;
+    BattleCameraChooseOrbitSpeedVec3 delta;
+    BattleCameraChooseOrbitSpeedVec3 first_result;
+    BattleCameraChooseOrbitSpeedVec3 second_result;
     f32 distance;
     f32 first_height;
     f32 second_height;
@@ -1572,7 +1572,7 @@ void battle_camera_action_frame_pair_side(BattleCameraActionFramePairSideObject 
     case 2: {
 
         battle_character_local_position_to_world(&first, object->first_174.kind);
-        ((void (*)(u8, u8, Fn8005174CVec3 *, Fn8005174CVec3 *))battle_pair_distance_transform)(object->first_174.raw, object->second_175.raw, &first, &second);
+        ((void (*)(u8, u8, BattleCameraChooseOrbitSpeedVec3 *, BattleCameraChooseOrbitSpeedVec3 *))battle_pair_distance_transform)(object->first_174.raw, object->second_175.raw, &first, &second);
         distance = battle_distance_3d(&first.x, &second.x);
         battle_camera_offset_with_z_and_rotation(&object->position_20, &first, &second, 0.0f,
                     object->random_D8, 0.4f * distance + 15.0f);
@@ -1588,7 +1588,7 @@ void battle_camera_action_frame_pair_side(BattleCameraActionFramePairSideObject 
                 SkiesTask *owner = battle_character_find_by_id_or_first((u8)result1);
                 BattleState *other = ((BattleObject *)TASK_SLOT0(owner))->state;
 
-                battle_vector_copy((Fn8005174CVec3 *)((u8 *)((BattleObject *)TASK_SLOT0(owner)) + 0x1C), &first_result);
+                battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)((u8 *)((BattleObject *)TASK_SLOT0(owner)) + 0x1C), &first_result);
                 first_height = other->height;
                 first_result.y = first_height;
             } else {
@@ -1603,7 +1603,7 @@ void battle_camera_action_frame_pair_side(BattleCameraActionFramePairSideObject 
                 SkiesTask *owner = battle_character_find_by_id_or_first((u8)result2);
                 BattleState *other = ((BattleObject *)TASK_SLOT0(owner))->state;
 
-                battle_vector_copy((Fn8005174CVec3 *)((u8 *)((BattleObject *)TASK_SLOT0(owner)) + 0x1C), &second_result);
+                battle_vector_copy((BattleCameraChooseOrbitSpeedVec3 *)((u8 *)((BattleObject *)TASK_SLOT0(owner)) + 0x1C), &second_result);
                 second_height = other->height;
                 second_result.y = second_height;
             } else {
@@ -1683,11 +1683,11 @@ void battle_camera_action_orbit_then_cut(BattleCameraBody *object) {
             f32 distance = battle_distance_3d(&object->vector_8C.x, &object->vector_98.x);
             battle_camera_offset_with_z_and_rotation(&object->vector_F4, &object->vector_8C, &object->vector_98,
                         0.0f, object->value_D8,
-                        0.5f * (object->value_88 - distance));
+                        0.5f * (object->distance - distance));
         }
         object->value_D8 += object->value_DC;
         object->vector_F4.y +=
-            object->value_88 * angle_sine_16bit((int)(182.04445f * object->value_D4)) +
+            object->distance * angle_sine_16bit((int)(182.04445f * object->angle_degrees)) +
             30.0f;
         if (object->vector_F4.y < 3.75f) {
             object->vector_F4.y = 3.75f;
@@ -1831,7 +1831,7 @@ void battle_camera_action_track_to_partner(BattleCameraBody *work)
         battle_vector_copy(&root->inner_24->position_1C, &work->vector_38);
         battle_character_last_node_position(resolved, &work->vector_100);
         battle_vector_subtract(&work->vector_38, &work->vector_100,
-                    (Fn8005174CVec3 *)&work->vector_B0.x);
+                    (BattleCameraChooseOrbitSpeedVec3 *)&work->vector_B0.x);
         if (((BattleCameraActionTrackToPartnerState *)HOST(work->action))->count_20 != 0) {
             work->vector_B0.x /= ((BattleCameraActionTrackToPartnerState *)HOST(work->action))->count_20;
             work->vector_B0.y /= ((BattleCameraActionTrackToPartnerState *)HOST(work->action))->count_20;
@@ -1852,13 +1852,13 @@ void battle_camera_action_track_to_partner(BattleCameraBody *work)
         if (work->countdown_10C != 0) {
             battle_vector_copy(&root->inner_24->position_1C, &work->vector_38);
             battle_vector_subtract(&work->vector_38, &work->vector_100,
-                        (Fn8005174CVec3 *)&work->vector_B0.x);
+                        (BattleCameraChooseOrbitSpeedVec3 *)&work->vector_B0.x);
             work->vector_B0.x /= ((BattleCameraActionTrackToPartnerState *)HOST(work->action))->count_20;
             work->vector_B0.y /= ((BattleCameraActionTrackToPartnerState *)HOST(work->action))->count_20;
             work->vector_B0.z /= ((BattleCameraActionTrackToPartnerState *)HOST(work->action))->count_20;
             work->countdown_10C--;
         } else if (vec3_step_toward_target(&work->vector_38, &work->vector_100,
-                               (Fn8005174CVec3 *)&work->vector_B0.x)) {
+                               (BattleCameraChooseOrbitSpeedVec3 *)&work->vector_B0.x)) {
             work->phase = 2;
         }
         battle_character_scaled_position(&work->vector_20, resource->kind_00, 0,
@@ -2042,7 +2042,7 @@ void battle_camera_action_look_at(BattleCameraBody *object) {
  * the partner, and saves the body to the camera globals (+0x88).
  */
 
-static inline BattleCameraBody *fn_80053C48_saved(BattleCameraBody *object)
+static inline BattleCameraBody *battle_camera_action_orbit_resume_saved(BattleCameraBody *object)
 {
     s16 id;
 
@@ -2082,7 +2082,7 @@ void battle_camera_action_orbit_resume(BattleCameraBody *object)
         if (object->frame_70 < ((BattleCameraActionOrbitResumeState *)HOST(object->action))->start_18) {
             break;
         }
-        saved = fn_80053C48_saved(object);
+        saved = battle_camera_action_orbit_resume_saved(object);
         if (saved != 0) {
             object->value_D8 = saved->value_D8;
         } else {
@@ -2282,8 +2282,8 @@ f32 battle_camera_height_offset(BattleCameraHeightOffsetTask *task)
 {
     BattleObject *inner = ((BattleCameraHeightOffsetObject *)HOST(task->context_74))->inner_24;
     Angles angles;
-    Fn8005174CVec3 first;
-    Fn8005174CVec3 second;
+    BattleCameraChooseOrbitSpeedVec3 first;
+    BattleCameraChooseOrbitSpeedVec3 second;
     f32 distance;
     f32 angle;
     BattleState *object_state;
@@ -2477,7 +2477,7 @@ advance_done:
  * matrices, or the first point and the actor), turned toward the second, its depth
  * scale p+0x50 * distance / 15 (battle_model_reference_draw_attached inside a battle_effect_render_context_init render state, the
  * output byte +0x44 restored); then the effect ends when the debug object is up and
- * lbl_8030A6D4 +0x48 has bits 0x1000 and 0x20, and goes to state 5 when the actor has
+ * pad_inputs +0x48 has bits 0x1000 and 0x20, and goes to state 5 when the actor has
  * flag 0x100 and its model has no level (battle_name_classify_six_pairs < 0). State 0xFA releases the
  * matrices as they were made, frees the work record and sets task flag 0x40; the
  * pending count is not touched (battle_command_charashadow_start raises and lowers it at once).
@@ -2508,7 +2508,7 @@ static void draw_effect(BattleCommandCharashadowTaskObject *obj, BattleCommandCh
 }
 
 /* Kinds 1 and 2: turn toward the second point and scale the depth by the distance. */
-static void place_between(BattleCommandCharashadowTaskObject *obj, BattleCommandCharashadowTaskParams *p, Fn8005174CVec3 *points)
+static void place_between(BattleCommandCharashadowTaskObject *obj, BattleCommandCharashadowTaskParams *p, BattleCameraChooseOrbitSpeedVec3 *points)
 {
     direction_angles_from_a_to_b(obj->angle_28, &points[1], &points[0]);
     obj->scale_34.z = p->scale_48.z * battle_distance_3d(&points[0], &points[1]) / 15.0f;
@@ -2579,7 +2579,7 @@ void battle_command_charashadow_task(BattleCommandCharashadowTaskTask *task)
     case 5: {
         f32 d;
         int layer;
-        Fn8005174CVec3 points[3];
+        BattleCameraChooseOrbitSpeedVec3 points[3];
 
         d = (w->depth_00 <= ad->limit_164) ? w->depth_00 : ad->limit_164;
         if (!(ad->limit_208 >= d)) {
@@ -2638,8 +2638,8 @@ void battle_command_charashadow_task(BattleCommandCharashadowTaskTask *task)
             deferred_sort_by_distance();
         }
 
-        if (lbl_80347394 != 0 && (*(u32 *)(lbl_8030A6D4 + 0x48) & 0x1000) != 0 &&
-            (*(u32 *)(lbl_8030A6D4 + 0x48) & 0x20) != 0) {
+        if (battle_debug_root != 0 && (*(u32 *)(pad_inputs + 0x48) & 0x1000) != 0 &&
+            (*(u32 *)(pad_inputs + 0x48) & 0x20) != 0) {
             task->state_19 = 0xFA;
         }
         if ((ad->flags_EC & 0x100) != 0 &&
@@ -2922,10 +2922,10 @@ void battle_command_chara_break_task(BattleCommandCharaBreakTaskTask *task) {
                 task->state_19 = 4;
                 current->value_164 = -1.0f;
             } else {
-                if (work->value_08 > -1.0f) {
-                    work->value_08 += work->step;
+                if (work->progress > -1.0f) {
+                    work->progress += work->step;
                 }
-                current->value_164 = work->value_08;
+                current->value_164 = work->progress;
                 goto tick;
             }
         }
@@ -2938,7 +2938,7 @@ void battle_command_chara_break_task(BattleCommandCharaBreakTaskTask *task) {
     case 0xFA:
         if (battle_character_id_exists(work->index)) {
             BattleCommandCharaBreakTaskEntity *owner = ((struct BattleCommandCharaBreakTaskMiddle *)TASK_SLOT0((SkiesTask *)HOST(work->target)))->entity_4C;
-            if (lbl_80347394 != 0) {
+            if (battle_debug_root != 0) {
                 owner->value_164 = 0.0f;
                 owner->flags_EC &= ~0x20000000;
             }
@@ -3047,14 +3047,14 @@ int capture_texture_setup_retry(void) {
  * config offset transformed through it (saving the old position); at
  * the end frame, restore it and finish.
  */
-void battle_command_offset_move_task(u8 *arg0) {
+void battle_command_offset_move_task(u8 *task) {
     u8 *work;
     u8 temp[0x10];
     u8 *obj;
     u8 *flags;
 
-    work = SLOT0(arg0);
-    switch (arg0[0x19]) {
+    work = SLOT0(task);
+    switch (task[0x19]) {
         case 0:
             if (*(u16 *)(work + 0x0) != *(s16 *)(*(u8 **)(work + 0x20) + 0x14)) {
                 break;
@@ -3069,7 +3069,7 @@ void battle_command_offset_move_task(u8 *arg0) {
             obj = SLOT0(*(u8 **)(work + 0x8));
             flags = *(u8 **)(obj + 0x50);
             *(u32 *)(flags + 0xF0) |= 0x40000000;
-            arg0[0x19] = 1;
+            task[0x19] = 1;
             /* fallthrough */
         case 1:
             /* End frame reached: restore the position. */
@@ -3079,16 +3079,16 @@ void battle_command_offset_move_task(u8 *arg0) {
                 obj = SLOT0(*(u8 **)(work + 0x8));
                 flags = *(u8 **)(obj + 0x50);
                 *(u32 *)(flags + 0xF0) &= ~0x40000000;
-                arg0[0x19] = 0xFA;
+                task[0x19] = 0xFA;
             }
             break;
         case 0xF9:
         case 0xFA:
-            arg0[0x18] |= 0x40;
+            task[0x18] |= 0x40;
             *(u32 *)(((u8 *)&battle_state) + 0x1C4) -= 1;
             return;
     }
 
     *(u16 *)(work + 0x0) += 1;
-    battle_command_task_abort_check(*(void **)(work + 0x20), arg0 + 0x19);
+    battle_command_task_abort_check(*(void **)(work + 0x20), task + 0x19);
 }

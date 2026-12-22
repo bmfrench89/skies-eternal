@@ -36,6 +36,10 @@ Where it reports a function whose arguments are only loaded in another order or 
 by another route (a callee declared once where two files declared it differently),
 `--asm --optimised` settles it: such a function is identical there.
 
+A commit that renames helpers private to a source (which config/names.json does not list)
+takes the second snapshot with `--renamed FILE`, a JSON object {old name: new name}: the
+compiled code is put back under the old names before it is hashed, so only a real change shows.
+
 It reads only source and config, so it runs without a disc. Snapshots hold hashes of
 compiled code; keep them under build/.
 """
@@ -271,6 +275,25 @@ def asm_functions(asm: str) -> dict[str, str]:
     return result
 
 
+def _old_names(text: str) -> str:
+    """The compiled code under address names, and under the names `--renamed` says were there before."""
+    text = names.to_addresses(text)
+    path = os.environ.get("SAMECODE_RENAMED")
+    if not path:
+        return text
+    if path not in _RENAMED:
+        table = json.loads(Path(path).read_text(encoding="utf-8"))
+        back = {new: old for old, new in table.items()}
+        if len(back) != len(table):
+            raise SystemExit(f"error: {path} gives two names one new name")
+        _RENAMED[path] = back
+    back = _RENAMED[path]
+    return re.sub(r"(?<!\w)[A-Za-z_]\w*", lambda match: back.get(match.group(0), match.group(0)), text)
+
+
+_RENAMED: dict[str, dict[str, str]] = {}
+
+
 def _compile_asm(job: tuple[str, list[str]]) -> tuple[str, dict[str, str], dict[str, str], str]:
     source, command = job
     source, ir_functions, globals_, error = _compile(job)
@@ -281,7 +304,7 @@ def _compile_asm(job: tuple[str, list[str]]) -> tuple[str, dict[str, str], dict[
                             errors="replace")
     if result.returncode != 0:
         return source, {}, {}, result.stderr[-2000:]
-    functions = asm_functions(names.to_addresses(result.stdout))
+    functions = asm_functions(_old_names(result.stdout))
     for name in functions:
         counts = VOLATILE_RE.findall(ir_functions.get(name, ""))
         functions[name] += f"volatile: {counts.count('load')} reads, {counts.count('store')} writes\n"
@@ -298,7 +321,7 @@ def _compile(job: tuple[str, list[str]]) -> tuple[str, dict[str, str], dict[str,
         return source, {}, {}, result.stderr[-2000:]
     # Under address names, so that naming a function or a global (config/names.json) compares as
     # the same code.
-    functions, globals_ = functions_of(names.to_addresses(result.stdout))
+    functions, globals_ = functions_of(_old_names(result.stdout))
     return source, functions, globals_, ""
 
 
@@ -391,6 +414,8 @@ def main() -> int:
                       help="with --asm: compare optimised machine code (for the functions --asm reported)")
     take.add_argument("--asm", action="store_true",
                       help="compare unoptimised machine code: for a merge that also settles declarations")
+    take.add_argument("--renamed", type=Path, metavar="FILE",
+                      help="JSON {old name: new name} of renamed private helpers, undone before hashing")
     check = commands.add_parser("compare", help="report what differs between two snapshots")
     check.add_argument("before", type=Path)
     check.add_argument("after", type=Path)
@@ -401,6 +426,8 @@ def main() -> int:
             parser.error("--optimised needs --asm")
         os.environ["SAMECODE_OPTIMISED"] = "1"
     if args.command == "snapshot":
+        if args.renamed:
+            os.environ["SAMECODE_RENAMED"] = str(args.renamed.resolve())
         return snapshot(args.build, args.out, args.jobs, args.keep_ir, args.asm)
     return compare(args.before, args.after, args.diff)
 

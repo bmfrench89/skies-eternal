@@ -152,9 +152,9 @@ void debug_text_print_formatted(s32 position, const char *format, ...)
 
 /* --- 0x80290E98: set the text colour --- */
 
-void debug_text_set_colour(u32 arg0) {
-    u32 value = arg0 >> 24;
-    value = __rlwimi(value, arg0, 8, 0, 23);
+void debug_text_set_colour(u32 argb) {
+    u32 value = argb >> 24;
+    value = __rlwimi(value, argb, 8, 0, 23);
     debug_text_colour = value;
 }
 

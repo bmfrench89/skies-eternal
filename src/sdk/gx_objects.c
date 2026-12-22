@@ -350,6 +350,11 @@ static int handed_from(const void *data, size_t size, u32 mark) {
 
 int skies_gx_handed(const void *data, size_t size) { return handed_from(data, size, pending_mark); }
 
+/* A mark for skies_gx_handed_from: what aurora may still read, or is handed from here on. */
+unsigned int skies_gx_hand_mark(void) { return pending_mark; }
+
+int skies_gx_handed_from(const void *data, size_t size, unsigned int mark) { return handed_from(data, size, mark); }
+
 int skies_gx_handed_since_hold(const void *data, size_t size) { return handed_from(data, size, hold_mark); }
 
 static void hand_bound_textures(void);

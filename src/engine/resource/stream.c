@@ -46,7 +46,7 @@ extern void *block_copy_bytes(void *, const void *, u32);
 
 s32 stream_file_read_step(void *destination, u32 size);
 void stream_file_poll_transfer(void);
-s32 stream_file_read_cache_chunk(s32 arg0);
+s32 stream_file_read_cache_chunk(s32 sector);
 s32 stream_file_read_waiting(void *destination, u32 size);
 void stream_file_close(void);
 s32 stream_file_open(char *file_name);
@@ -202,17 +202,17 @@ void stream_file_poll_transfer(void) {
 
 /* --- 0x80008000: read the cache chunk that holds a sector --- */
 
-s32 stream_file_read_cache_chunk(s32 arg0) {
+s32 stream_file_read_cache_chunk(s32 sector) {
     s32 chunk;
     s32 quotient;
     s32 start;
 
-    if (arg0 >= stream_file_sector_count || arg0 < 0) {
+    if (sector >= stream_file_sector_count || sector < 0) {
         return -1;
     }
 
     chunk = stream_cache_chunk_sectors;
-    quotient = arg0 / chunk;
+    quotient = sector / chunk;
     start = quotient * chunk;
     if (start == stream_cache_first_sector) {
         goto done;
@@ -220,7 +220,7 @@ s32 stream_file_read_cache_chunk(s32 arg0) {
 
     stream_cache_first_sector = start;
     if (stream_file_sector_count > start + chunk) {
-        stream_file_sector = arg0;
+        stream_file_sector = sector;
         stream_cache_sector_count = chunk;
         stream_cache_bytes = chunk << 11;
         if (fn_8023AB88(stream_file_info, stream_cache_buffer,
@@ -229,7 +229,7 @@ s32 stream_file_read_cache_chunk(s32 arg0) {
             return -1;
         }
     } else {
-        stream_file_sector = arg0;
+        stream_file_sector = sector;
         stream_cache_sector_count = stream_file_sector_count - start;
         stream_cache_bytes = stream_file_size - (start << 11);
         if (fn_8023AB88(stream_file_info, stream_cache_buffer,

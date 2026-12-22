@@ -53,10 +53,10 @@ void task_run_deferred_queue(void);
 /* --- 0x80226060: release a task --- */
 
 typedef struct TaskReleaseObject TaskReleaseObject;
-typedef void (*Fn80226060Callback)(TaskReleaseObject *object);
+typedef void (*TaskReleaseCallback)(TaskReleaseObject *object);
 
 struct TaskReleaseObject {
-    Fn80226060Callback callback_00;
+    TaskReleaseCallback callback_00;
     u8 pad_04[0x10];
     u8 flags_18;
     u8 field_19;
@@ -65,7 +65,7 @@ struct TaskReleaseObject {
 int task_release(TaskReleaseObject *object)
 {
     int released = 0;
-    Fn80226060Callback callback;
+    TaskReleaseCallback callback;
 
     if (object != 0) {
         if ((object->flags_18 & 8) != 0) {
@@ -92,10 +92,10 @@ finish:
 
 /* --- 0x802260E8: call a task's callback --- */
 
-typedef void (*Fn802260E8Callback)(void *);
+typedef void (*TaskCallCallbackCallback)(void *);
 
 typedef struct TaskCallCallbackObject {
-    Fn802260E8Callback callback;
+    TaskCallCallbackCallback callback;
 } TaskCallCallbackObject;
 
 void task_call_callback(TaskCallCallbackObject *object) {
@@ -445,7 +445,7 @@ void task_create_roots(void** callbacks) {
  * killed tasks are unlinked and freed.
  */
 
-typedef void (*Fn8022642CCallback)(SkiesTask *);
+typedef void (*TaskRunSchedulerPassCallback)(SkiesTask *);
 
 /* Detaches the children of `dead` before it is freed, keeping the 0x20 flag a child
  * would inherit from the freed parent's last flags. */
@@ -532,7 +532,7 @@ void task_run_scheduler_pass(void) {
 
                     cursor->flags |= 0x08;
                     outer = skies_frame_rate_task(cursor);
-                    ((Fn8022642CCallback)cursor->callback)(cursor);
+                    ((TaskRunSchedulerPassCallback)cursor->callback)(cursor);
                     skies_frame_rate_task(outer);
                 }
             }
@@ -837,8 +837,8 @@ SkiesTask *task_set_task(SkiesTask *parent, void *callback) {
  * Sets the scheduler index limit: task_run_scheduler_pass runs only tasks whose root
  * index is <= this value (0x7FFFFFFF runs all).
  */
-void task_set_index_limit(int arg0) {
-    task_index_limit = arg0;
+void task_set_index_limit(int index_limit) {
+    task_index_limit = index_limit;
 }
 
 /* --- 0x80226984: run the deferred queue --- */

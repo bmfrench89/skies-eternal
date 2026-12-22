@@ -1614,13 +1614,13 @@ extern Vec3f battle_orbit_direction;
 extern u8 battle_fragment_vertex_strides[];
 extern SkiesTask *battle_character_tasks[];
 extern BattleGlobals battle_state;
-extern u32 lbl_803472F4;
-extern SkiesTask *lbl_80347394;
+extern u32 battle_debug_flags;
+extern SkiesTask *battle_debug_root;
 
 extern void battle_stage_set_flag_1000000(int enable);
 extern int battle_ma_model_find_first(SkiesTask **out);
 extern u32 battle_palette_colour(u8,int,ColorBytes*);
-extern int battle_character_attachment_task(void *arg0, SkiesTask **out, s16 arg2);
+extern int battle_character_attachment_task(void *obj, SkiesTask **out, s16 mode);
 extern s16 battle_texture_find_tk_or_tx(Table *table);
 extern void battle_characters_clear_control_flag(void);
 extern s32 battle_grid_character_at(Vec3f *position, s8 mode);
@@ -1663,7 +1663,7 @@ extern void battle_object_submit_glow(void *state);
 extern void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *position, Vec3f *direction, f32 unused, f32 angle, f32 scale);
 extern void battle_point_transform_optional(void *source, void *destination, void *handle);
 extern void battle_camera_project_distance_signed(Vec3f *, BattleDrawWavyLineState *, f32 *, f32, f32);
-extern void arena_allocate_filled(void *arg0, int arg1, int arg2);
+extern void arena_allocate_filled(void *out, int size, int value_wide);
 extern void battle_model_record_read_chunk_value(void *object, void *destination, int mode, int value);
 extern void battle_mld_file_id_release(u32 model);
 extern void battle_mld_add_reference(u32 model);
@@ -1730,7 +1730,7 @@ void battle_fragments_set_scatter_directions(BattleFragmentsSetScatterDirections
 void battle_fragments_free(BattleFragmentsSetScatterDirectionsContainer *container);
 int battle_ninja_count_texture_chunks(void *object);
 s16 battle_fragments_fill_from_strips(Output *output, void *source, s32 *index);
-void battle_fragments_fill_from_tree(void *arg0, BattleFragmentsFillFromTreeNode *node, void *arg2);
+void battle_fragments_fill_from_tree(void *output, BattleFragmentsFillFromTreeNode *node, void *index);
 s32 battle_fragments_build_from_model(BattleFragmentsBuildFromModelNode *node, void *source, Vec3f *position, u32 *rotation, Vec3f *scale, void *callback);
 void battle_fragments_count_in_tree(BattleFragmentsCountInTreeSource *source, BattleFragmentsBuildFromModelNode *node);
 s32 battle_fragments_count_strip_triangles(s16 *input);
@@ -1762,7 +1762,7 @@ void battle_effect_broadcast_to_related(void *first, void *second, SkiesTask *no
 
 /* --- 0x80046704: per-frame handler of a full-screen scrolling texture overlay --- */
 
-#define CONFIG_80046704(state) ((BattleScrollingOverlayTaskConfig *)HOST((state)->config_14))
+#define BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state) ((BattleScrollingOverlayTaskConfig *)HOST((state)->config_14))
 
 /*
  * Departure from the decomp: the payload is a host battle object
@@ -1792,17 +1792,17 @@ void battle_scrolling_overlay_task(BattleScrollingOverlayTaskTask *task)
 
     switch (task->phase_19) {
     case 0:
-        battle_mld_add_reference(CONFIG_80046704(state)->model_08);
+        battle_mld_add_reference(BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->model_08);
         task->phase_19 = 1;
-        task->payload_24->model_50 = CONFIG_80046704(state)->model_08;
+        task->payload_24->model_50 = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->model_08;
         task->payload_24->marker_54 = -1;
     case 1:
-        if (state->frame_00 < CONFIG_80046704(state)->start_14) {
+        if (state->frame_00 < BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->start_14) {
             break;
         }
-        if (state->frame_00 >= CONFIG_80046704(state)->fade_in_start_18) {
-            if (CONFIG_80046704(state)->fade_in_1A != 0) {
-                state->opacity_08 = -1.0f + 1.0f / (f32)CONFIG_80046704(state)->fade_in_1A;
+        if (state->frame_00 >= BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_in_start_18) {
+            if (BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_in_1A != 0) {
+                state->opacity_08 = -1.0f + 1.0f / (f32)BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_in_1A;
             } else {
                 state->opacity_08 = -1.0f;
             }
@@ -1811,18 +1811,18 @@ void battle_scrolling_overlay_task(BattleScrollingOverlayTaskTask *task)
         }
         task->phase_19 = 2;
     case 2:
-        if (state->frame_00 >= CONFIG_80046704(state)->fade_in_start_18 &&
+        if (state->frame_00 >= BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_in_start_18 &&
             state->opacity_08 < 0.0f &&
-            state->frame_00 < CONFIG_80046704(state)->end_16) {
-            state->opacity_08 += 1.0f / (f32)CONFIG_80046704(state)->fade_in_1A;
+            state->frame_00 < BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->end_16) {
+            state->opacity_08 += 1.0f / (f32)BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_in_1A;
             if (state->opacity_08 > 0.0f) {
                 state->opacity_08 = 0.0f;
             }
         }
-        if (state->frame_00 >= CONFIG_80046704(state)->end_16 &&
-            CONFIG_80046704(state)->start_14 < CONFIG_80046704(state)->end_16) {
-            if (CONFIG_80046704(state)->fade_out_1C != 0) {
-                state->opacity_08 -= 1.0f / (f32)CONFIG_80046704(state)->fade_out_1C;
+        if (state->frame_00 >= BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->end_16 &&
+            BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->start_14 < BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->end_16) {
+            if (BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_out_1C != 0) {
+                state->opacity_08 -= 1.0f / (f32)BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->fade_out_1C;
                 if (state->opacity_08 <= -1.0f) {
                     state->opacity_08 = -1.0f;
                     task->phase_19 = 0xFA;
@@ -1831,11 +1831,11 @@ void battle_scrolling_overlay_task(BattleScrollingOverlayTaskTask *task)
                 task->phase_19 = 0xFA;
             }
         }
-        state->transform_0C = battle_effect_keyframe_value(state->counter_02, (u8 *)CONFIG_80046704(state) + 0x1E,
-                                          CONFIG_80046704(state)->transform_start_11E,
-                                          CONFIG_80046704(state)->transform_end_120);
+        state->transform_0C = battle_effect_keyframe_value(state->counter_02, (u8 *)BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state) + 0x1E,
+                                          BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->transform_start_11E,
+                                          BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->transform_end_120);
         draw_context_init_default(&render);
-        if (CONFIG_80046704(state)->flags_10 & 0x20000000) {
+        if (BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->flags_10 & 0x20000000) {
             render.values[7] = 8;
             render.values[8] = 10;
         }
@@ -1844,7 +1844,7 @@ void battle_scrolling_overlay_task(BattleScrollingOverlayTaskTask *task)
             quad.y0 = 0;
             quad.x1 = 0x280;
             quad.y1 = 0x1E0;
-            if (CONFIG_80046704(state)->flags_10 & 0x200000) {
+            if (BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->flags_10 & 0x200000) {
                 quad.resource = 0;
                 state->transform_0C = 0;
             } else {
@@ -1855,23 +1855,23 @@ void battle_scrolling_overlay_task(BattleScrollingOverlayTaskTask *task)
             }
             quad.texture = state->transform_0C;
             quad.color0[0] = (s32)(255.0f * state->opacity_08) + 0xFF;
-            quad.color0[1] = CONFIG_80046704(state)->red_128;
-            quad.color0[2] = CONFIG_80046704(state)->green_127;
-            quad.color0[3] = CONFIG_80046704(state)->blue_126;
+            quad.color0[1] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->red_128;
+            quad.color0[2] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->green_127;
+            quad.color0[3] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->blue_126;
             quad.color1[0] = (s32)(255.0f * state->opacity_08) + 0xFF;
-            quad.color1[1] = CONFIG_80046704(state)->red_128;
-            quad.color1[2] = CONFIG_80046704(state)->green_127;
-            quad.color1[3] = CONFIG_80046704(state)->blue_126;
+            quad.color1[1] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->red_128;
+            quad.color1[2] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->green_127;
+            quad.color1[3] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->blue_126;
             quad.color2[0] = (s32)(255.0f * state->opacity_08) + 0xFF;
-            quad.color2[1] = CONFIG_80046704(state)->red_128;
-            quad.color2[2] = CONFIG_80046704(state)->green_127;
-            quad.color2[3] = CONFIG_80046704(state)->blue_126;
+            quad.color2[1] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->red_128;
+            quad.color2[2] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->green_127;
+            quad.color2[3] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->blue_126;
             quad.color3[0] = (s32)(255.0f * state->opacity_08) + 0xFF;
-            quad.color3[1] = CONFIG_80046704(state)->red_128;
-            quad.color3[2] = CONFIG_80046704(state)->green_127;
-            quad.color3[3] = CONFIG_80046704(state)->blue_126;
-            state->offset_x_0E += CONFIG_80046704(state)->scroll_x_122;
-            state->offset_y_10 += CONFIG_80046704(state)->scroll_y_124;
+            quad.color3[1] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->red_128;
+            quad.color3[2] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->green_127;
+            quad.color3[3] = BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->blue_126;
+            state->offset_x_0E += BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->scroll_x_122;
+            state->offset_y_10 += BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->scroll_y_124;
             if (state->offset_x_0E < -0xFF) {
                 state->offset_x_0E = 0xFF;
             }
@@ -1910,14 +1910,14 @@ void battle_scrolling_overlay_task(BattleScrollingOverlayTaskTask *task)
         break;
     case 0xF9:
     case 0xFA:
-        battle_mld_file_id_release(CONFIG_80046704(state)->model_08);
+        battle_mld_file_id_release(BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state)->model_08);
         arena_free_list0_clone(state);
         task->flags_18 |= 0x40;
         battle_state.pending_command_tasks--;
         return;
     }
     state->frame_00++;
-    battle_command_task_abort_check(CONFIG_80046704(state), &task->phase_19);
+    battle_command_task_abort_check(BATTLE_SCROLLING_OVERLAY_TASK_CONFIG(state), &task->phase_19);
 }
 
 /* --- 0x80046BB0: parses a save-command name --- */
@@ -2741,7 +2741,7 @@ s16 battle_fragments_fill_from_strips(Output *output, void *source, s32 *index)
  * under this transform and into the sibling under the parent's, then pops.
  */
 
-void battle_fragments_fill_from_tree(void *arg0, BattleFragmentsFillFromTreeNode *node, void *arg2)
+void battle_fragments_fill_from_tree(void *output, BattleFragmentsFillFromTreeNode *node, void *index)
 {
     render_matrix_push();
     light_bank1_to_view_space();
@@ -2751,14 +2751,14 @@ void battle_fragments_fill_from_tree(void *arg0, BattleFragmentsFillFromTreeNode
     render_matrix_scale(0, node->x2, node->y2, node->z2);
 
     if (node->child_04 != 0) {
-        battle_fragments_fill_from_strips(arg0, node, arg2);
+        battle_fragments_fill_from_strips(output, node, index);
     }
     if (node->child_2C != 0) {
-        battle_fragments_fill_from_tree(arg0, (BattleFragmentsFillFromTreeNode *)HOST(node->child_2C), arg2);
+        battle_fragments_fill_from_tree(output, (BattleFragmentsFillFromTreeNode *)HOST(node->child_2C), index);
     }
     if (node->child_30 != 0) {
         render_matrix_pop();
-        battle_fragments_fill_from_tree(arg0, (BattleFragmentsFillFromTreeNode *)HOST(node->child_30), arg2);
+        battle_fragments_fill_from_tree(output, (BattleFragmentsFillFromTreeNode *)HOST(node->child_30), index);
         render_matrix_push();
         light_bank1_to_view_space();
         light_bank2_to_view_space();
@@ -3244,7 +3244,7 @@ void matrix_translate_then_rotate(void *matrix, Vec3f *translation, MatrixTransl
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline void fn_80048E58_spawn(BattleTrailTaskSpawnFromRecordTask *task, BattleTrailTaskSpawnFromRecordBlock *block, u32 value, void *data, int limit_wide)
+static inline void battle_trail_task_spawn_from_record_spawn(BattleTrailTaskSpawnFromRecordTask *task, BattleTrailTaskSpawnFromRecordBlock *block, u32 value, void *data, int limit_wide)
 {
     s16 limit = (s16)limit_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleTrailTaskSpawnFromRecordTask *child;
@@ -3296,9 +3296,9 @@ void battle_trail_task_spawn_from_record(BattleTrailTaskSpawnFromRecordTask *tas
         block.position_14.x = 0.0f;
         block.position_14.y = 0.0f;
         block.position_14.z = 0.0f;
-        fn_80048E58_spawn(task, &block, record->value_04, HOST(record->data_0C), record->limit_AA);
+        battle_trail_task_spawn_from_record_spawn(task, &block, record->value_04, HOST(record->data_0C), record->limit_AA);
     } else {
-        fn_80048E58_spawn(task, &block, record->value_04, HOST(record->data_08), record->limit_AA);
+        battle_trail_task_spawn_from_record_spawn(task, &block, record->value_04, HOST(record->data_08), record->limit_AA);
     }
 }
 
@@ -3604,7 +3604,7 @@ void battle_beam_effect_task(BattleBeamEffectTaskTask *task)
 
 /* --- 0x800498F0: per-frame handler of a full-screen texture flash --- */
 
-#define CONFIG_800498F0(state) ((BattleTextureFlashTaskConfig *)HOST((state)->config_14))
+#define BATTLE_TEXTURE_FLASH_TASK_CONFIG(state) ((BattleTextureFlashTaskConfig *)HOST((state)->config_14))
 
 /*
  * Departure from the decomp: the payload is a host battle object (battle_object.h): its
@@ -3640,20 +3640,20 @@ void battle_texture_flash_task(BattleTextureFlashTaskTask *task)
     if (copy != 0) {
         config = copy;
     } else {
-        config = CONFIG_800498F0(state);
+        config = BATTLE_TEXTURE_FLASH_TASK_CONFIG(state);
     }
 
     switch (task->phase_19) {
     case 0:
-        battle_mld_add_reference(CONFIG_800498F0(state)->model_08);
-        task->payload_24->model_50 = CONFIG_800498F0(state)->model_08;
+        battle_mld_add_reference(BATTLE_TEXTURE_FLASH_TASK_CONFIG(state)->model_08);
+        task->payload_24->model_50 = BATTLE_TEXTURE_FLASH_TASK_CONFIG(state)->model_08;
         task->payload_24->marker_54 = -1;
-        if (CONFIG_800498F0(state)->flags_10 & 0x8000) {
+        if (BATTLE_TEXTURE_FLASH_TASK_CONFIG(state)->flags_10 & 0x8000) {
             BattleTextureFlashTaskConfig *block;
 
             arena_allocate_filled(&block, 0x128, 0);
             state->copy_18 = GUEST(block);
-            *block = *CONFIG_800498F0(state);
+            *block = *BATTLE_TEXTURE_FLASH_TASK_CONFIG(state);
         }
         task->phase_19 = 1;
     case 1:
@@ -4750,7 +4750,7 @@ void battle_trail_copy_task(BattleTrailCopyTaskNode *node) {
 /* skies: --trace-area (src/devtools/trace.c). */
 extern void skies_trace_area_probe(int owner, int found, int probes, float x, float z);
 
-#define OWNER_8004B7C4(payload) ((SkiesTask *)HOST((payload)->owner_04))
+#define BATTLE_TARGET_SWEEP_TASK_OWNER(payload) ((SkiesTask *)HOST((payload)->owner_04))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -4786,7 +4786,7 @@ static inline void activate_selected(BattleTargetSweepTaskPayload *payload,
         BattleState *state;
 
         object = battle_character_find_by_id_or_first(
-            ((BattleObject *)TASK_SLOT0(OWNER_8004B7C4(payload)))->state->byte_5A);
+            ((BattleObject *)TASK_SLOT0(BATTLE_TARGET_SWEEP_TASK_OWNER(payload)))->state->byte_5A);
         state = ((BattleObject *)TASK_SLOT0(object))->state;
         state->flags_F0 |= 0x00400000U;
         state->flags_EC |= 1U;
@@ -4796,7 +4796,7 @@ static inline void activate_selected(BattleTargetSweepTaskPayload *payload,
         }
     } else {
         controlled->flags_EC |= 0x80U;
-        battle_object_prepare_update(OWNER_8004B7C4(payload), payload->argument_1A,
+        battle_object_prepare_update(BATTLE_TARGET_SWEEP_TASK_OWNER(payload), payload->argument_1A,
                     payload->argument_1C, helper_flag);
         controlled->flags_EC &= ~0x80U;
     }
@@ -4808,14 +4808,14 @@ static inline void accept_index(BattleTargetSweepTaskTask *task, BattleTargetSwe
 {
     payload->occupied_0C[(s8)index] = 1;
     controlled->byte_5A = index;
-    if (battle_actor_state_byte_equals(index, OWNER_8004B7C4(payload)) != 0) {
+    if (battle_actor_state_byte_equals(index, BATTLE_TARGET_SWEEP_TASK_OWNER(payload)) != 0) {
         if ((payload->flags_58 & 0x4000U) == 0) {
             task->state_19 = 0xFA;
         }
         activate_selected(payload, controlled, helper_flag);
         payload->triggered_20 = 1;
     } else if ((payload->flags_58 & 0x2000U) != 0 &&
-               battle_characters_on_opposite_sides(index, OWNER_8004B7C4(payload)) != 0) {
+               battle_characters_on_opposite_sides(index, BATTLE_TARGET_SWEEP_TASK_OWNER(payload)) != 0) {
         activate_selected(payload, controlled, helper_flag);
     }
 }
@@ -4831,7 +4831,7 @@ void battle_target_sweep_task(BattleTargetSweepTaskTask *task)
     s32 search_count;
 
     payload = task->payload_24;
-    controlled = ((BattleObject *)TASK_SLOT0(OWNER_8004B7C4(payload)))->state;
+    controlled = ((BattleObject *)TASK_SLOT0(BATTLE_TARGET_SWEEP_TASK_OWNER(payload)))->state;
     helper_flag = 0;
     search_count = 1;
 
@@ -4844,7 +4844,7 @@ void battle_target_sweep_task(BattleTargetSweepTaskTask *task)
         controlled->flags_EC |= 0x00080000U;
         controlled->flags_EC |= 0x00040000U;
         battle_characters_clear_control_flag();
-        battle_actor_effective_mode(OWNER_8004B7C4(payload), &payload->argument_1A,
+        battle_actor_effective_mode(BATTLE_TARGET_SWEEP_TASK_OWNER(payload), &payload->argument_1A,
                     &payload->argument_1C);
         task->state_19 = 1;
         /* fall through */
@@ -4896,13 +4896,13 @@ void battle_target_sweep_task(BattleTargetSweepTaskTask *task)
             if (payload->transform_08 != 0) {
                 battle_point_transform_optional(&probe, &transformed, HOST(payload->transform_08));
             } else {
-                battle_object_local_to_world(&probe, &transformed, OWNER_8004B7C4(payload));
+                battle_object_local_to_world(&probe, &transformed, BATTLE_TARGET_SWEEP_TASK_OWNER(payload));
             }
             index = battle_grid_character_at(&transformed, 0);
 
-            if ((lbl_80347394 != 0 &&
-                 (((VisibilityState *)TASK_SLOT0(lbl_80347394))->flags_3C & 0x40U) != 0) ||
-                (lbl_803472F4 & 0x20000000U) != 0) {
+            if ((battle_debug_root != 0 &&
+                 (((VisibilityState *)TASK_SLOT0(battle_debug_root))->flags_3C & 0x40U) != 0) ||
+                (battle_debug_flags & 0x20000000U) != 0) {
                 battle_draw_axis_marker(&transformed, 0, 2);
             }
 
@@ -4916,7 +4916,7 @@ void battle_target_sweep_task(BattleTargetSweepTaskTask *task)
                 if (payload->transform_08 != 0) {
                     battle_point_transform_optional(&retry, &transformed, HOST(payload->transform_08));
                 } else {
-                    battle_object_local_to_world(&retry, &transformed, OWNER_8004B7C4(payload));
+                    battle_object_local_to_world(&retry, &transformed, BATTLE_TARGET_SWEEP_TASK_OWNER(payload));
                 }
                 index = battle_grid_character_at(&transformed, 0);
             }
@@ -5438,7 +5438,7 @@ void battle_shatter_task(BattleShatterTaskNode *node)
 
 /* --- 0x8004D378: per-frame handler of a four-point textured quad effect --- */
 
-#define OWNER_8004D378(item) ((BattleFourPointQuadTaskOwner *)HOST((item)->owner_50))
+#define BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item) ((BattleFourPointQuadTaskOwner *)HOST((item)->owner_50))
 
 /*
  * Departure from the decomp: the payload is a host battle object (battle_object.h): its
@@ -5470,20 +5470,20 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
 
     switch (node->state_19) {
     case 0:
-        battle_mld_add_reference(OWNER_8004D378(item)->resource_08);
+        battle_mld_add_reference(BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->resource_08);
         node->state_19 = 1;
-        node->payload_24->resource_50 = OWNER_8004D378(item)->resource_08;
+        node->payload_24->resource_50 = BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->resource_08;
         node->payload_24->marker_54 = -1;
         /* fall through */
     case 1:
-        if (item->frame < OWNER_8004D378(item)->value_14) {
+        if (item->frame < BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_14) {
             goto advance;
         }
-        if (item->frame >= OWNER_8004D378(item)->value_18) {
-            if (OWNER_8004D378(item)->value_1A != 0) {
+        if (item->frame >= BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_18) {
+            if (BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_1A != 0) {
                 item->progress = -1.0f +
                                  (1.0f /
-                                  (float)OWNER_8004D378(item)->value_1A);
+                                  (float)BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_1A);
             } else {
                 item->progress = -1.0f;
             }
@@ -5492,21 +5492,21 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
         }
 
         battle_preset_copy_eight(item->values_10, 0);
-        battle_vector_copy((void *)((u8 *)OWNER_8004D378(item) + 0x20),
+        battle_vector_copy((void *)((u8 *)BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item) + 0x20),
                     (void *)((u8 *)payload + 0x34));
 
-        item->value_04 = OWNER_8004D378(item)->value_3A;
-        switch ((int)(OWNER_8004D378(item)->flags_10 & 0xF)) {
+        item->value_04 = BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_3A;
+        switch ((int)(BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->flags_10 & 0xF)) {
         case 1:
             for (index = 0; index < 4; index++) {
-                battle_vector_copy((void *)((u8 *)OWNER_8004D378(item) +
+                battle_vector_copy((void *)((u8 *)BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item) +
                                     0x3C + index * 0x0C),
                             (void *)((u8 *)item + 0x20 + index * 0x0C));
             }
             break;
         default:
             for (index = 0; index < 4; index++) {
-                battle_object_local_to_world((void *)((u8 *)OWNER_8004D378(item) +
+                battle_object_local_to_world((void *)((u8 *)BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item) +
                                     0x3C + index * 0x0C),
                             (void *)((u8 *)item + 0x20 + index * 0x0C),
                             HOST(item->context_08));
@@ -5516,22 +5516,22 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
         node->state_19 = 3;
         /* fall through */
     case 3:
-        if (item->frame >= OWNER_8004D378(item)->value_18 &&
+        if (item->frame >= BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_18 &&
             item->progress < 0.0f &&
-            item->frame < OWNER_8004D378(item)->value_16) {
+            item->frame < BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_16) {
             item->progress += 1.0f /
-                              (float)OWNER_8004D378(item)->value_1A;
+                              (float)BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_1A;
             if (item->progress > 0.0f) {
                 item->progress = 0.0f;
             }
         }
 
-        if (item->frame >= OWNER_8004D378(item)->value_16 &&
-            OWNER_8004D378(item)->value_14 < OWNER_8004D378(item)->value_16 &&
-            (OWNER_8004D378(item)->flags_10 & 0x10000) == 0) {
-            if (OWNER_8004D378(item)->value_1C != 0) {
+        if (item->frame >= BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_16 &&
+            BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_14 < BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_16 &&
+            (BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->flags_10 & 0x10000) == 0) {
+            if (BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_1C != 0) {
                 item->progress -= 1.0f /
-                                  (float)OWNER_8004D378(item)->value_1C;
+                                  (float)BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_1C;
                 if (item->progress <= -1.0f) {
                     item->progress = -1.0f;
                     node->state_19 = 250;
@@ -5542,23 +5542,23 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
         }
 
         if (item->value_04 > 0 &&
-            item->frame >= OWNER_8004D378(item)->value_38) {
-            payload->vector_34.x += OWNER_8004D378(item)->value_2C;
-            payload->vector_34.y += OWNER_8004D378(item)->value_30;
-            payload->vector_34.z += OWNER_8004D378(item)->value_34;
+            item->frame >= BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_38) {
+            payload->vector_34.x += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_2C;
+            payload->vector_34.y += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_30;
+            payload->vector_34.z += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_34;
             item->value_04--;
         }
 
-        if (OWNER_8004D378(item)->value_7C != 0 ||
-            OWNER_8004D378(item)->value_7E != 0) {
-            item->values_10[0] += OWNER_8004D378(item)->value_7C;
-            item->values_10[1] += OWNER_8004D378(item)->value_7E;
-            item->values_10[2] += OWNER_8004D378(item)->value_7C;
-            item->values_10[3] += OWNER_8004D378(item)->value_7E;
-            item->values_10[4] += OWNER_8004D378(item)->value_7C;
-            item->values_10[5] += OWNER_8004D378(item)->value_7E;
-            item->values_10[6] += OWNER_8004D378(item)->value_7C;
-            item->values_10[7] += OWNER_8004D378(item)->value_7E;
+        if (BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7C != 0 ||
+            BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7E != 0) {
+            item->values_10[0] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7C;
+            item->values_10[1] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7E;
+            item->values_10[2] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7C;
+            item->values_10[3] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7E;
+            item->values_10[4] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7C;
+            item->values_10[5] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7E;
+            item->values_10[6] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7C;
+            item->values_10[7] += BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->value_7E;
         }
 
         {
@@ -5567,12 +5567,12 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
             } context;
 
             draw_context_init_default(&context);
-            if ((OWNER_8004D378(item)->flags_10 & 0x20000000) != 0) {
+            if ((BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->flags_10 & 0x20000000) != 0) {
                 context.words[7] = 8;
                 context.words[8] = 10;
             }
             if (draw_context_push(&context) != 0) {
-                battle_draw_faded_quad(OWNER_8004D378(item),
+                battle_draw_faded_quad(BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item),
                             (void *)((u8 *)payload + 0x34),
                             HOST(payload->context_08),
                             (void *)((u8 *)item + 0x10),
@@ -5585,7 +5585,7 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
         break;
     case 249:
     case 250:
-        battle_mld_file_id_release(OWNER_8004D378(item)->resource_08);
+        battle_mld_file_id_release(BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item)->resource_08);
         arena_free_list0_clone(item);
         node->flags_18 |= 0x40;
         battle_state.pending_command_tasks--;
@@ -5596,7 +5596,7 @@ void battle_four_point_quad_task(BattleFourPointQuadTaskNode *node)
 
 advance:
     item->frame++;
-    battle_command_task_abort_check(OWNER_8004D378(item), &node->state_19);
+    battle_command_task_abort_check(BATTLE_FOUR_POINT_QUAD_TASK_OWNER(item), &node->state_19);
 }
 
 /* --- 0x8004D828: per-frame handler of the "CHARA COLOR" command task --- */
@@ -5725,7 +5725,7 @@ void battle_command_chara_color_task(BattleCommandCharaColorTaskNode *node)
 
 /* --- 0x8004DB90: copy an effect's texture into a character's alternate texture list --- */
 
-#define OWNER_8004DB90(record) ((BattleEffectCopyTextureToCharacterOwner *)HOST((record)->owner_04))
+#define BATTLE_EFFECT_COPY_TEXTURE_TO_CHARACTER_OWNER(record) ((BattleEffectCopyTextureToCharacterOwner *)HOST((record)->owner_04))
 
 #define LIST(slot) ((BattleEffectCopyTextureToCharacterList *)HOST(slot))
 
@@ -5768,9 +5768,9 @@ void battle_effect_copy_texture_to_character(BattleEffectCopyTextureToCharacterN
 
     switch (node->state_19) {
     case 0:
-        battle_mld_add_reference(OWNER_8004DB90(record)->resource_08);
+        battle_mld_add_reference(BATTLE_EFFECT_COPY_TEXTURE_TO_CHARACTER_OWNER(record)->resource_08);
         node->state_19 = 1;
-        node->payload_24->resource_50 = OWNER_8004DB90(record)->resource_08;
+        node->payload_24->resource_50 = BATTLE_EFFECT_COPY_TEXTURE_TO_CHARACTER_OWNER(record)->resource_08;
         node->payload_24->marker_54 = -1;
         /* fall through */
     case 1:
@@ -5794,7 +5794,7 @@ void battle_effect_copy_texture_to_character(BattleEffectCopyTextureToCharacterN
         break;
     case 249:
     case 250:
-        battle_mld_file_id_release(OWNER_8004DB90(record)->resource_08);
+        battle_mld_file_id_release(BATTLE_EFFECT_COPY_TEXTURE_TO_CHARACTER_OWNER(record)->resource_08);
         arena_free_list0_clone(record);
         node->flags_18 |= 0x40;
         battle_state.pending_command_tasks--;
@@ -5803,7 +5803,7 @@ void battle_effect_copy_texture_to_character(BattleEffectCopyTextureToCharacterN
         break;
     }
 
-    battle_command_task_abort_check(OWNER_8004DB90(record), &node->state_19);
+    battle_command_task_abort_check(BATTLE_EFFECT_COPY_TEXTURE_TO_CHARACTER_OWNER(record), &node->state_19);
 }
 
 /* --- 0x8004DD54: broadcast an effect to the characters related to a node --- */

@@ -199,7 +199,7 @@ typedef struct ScriptCommandPostObjectDestination {
     u8 pad_30[4];
 } ScriptCommandPostObjectDestination;
 
-typedef struct Fn802110E8Object Fn802110E8Object;
+typedef struct ScriptCommandPostObjectUnlinkedObject ScriptCommandPostObjectUnlinkedObject;
 
 typedef struct ScriptCommandParseRecord {
     s32 active;
@@ -218,13 +218,13 @@ typedef struct ScriptCommandParseRecord {
     u32 field_30;
 } ScriptCommandParseRecord;
 
-typedef s16 (*Fn80211298Decoder)(s32 mode, ScriptCommandParseRecord *record);
+typedef s16 (*ScriptCommandParseDecoder)(s32 mode, ScriptCommandParseRecord *record);
 
 typedef struct ScriptCommandParseDescriptor {
     s32 flags;
     u16 field_04;
     u16 field_06;
-    Fn80211298Decoder decode;
+    ScriptCommandParseDecoder decode;
 } ScriptCommandParseDescriptor;
 
 typedef struct Entry { s32 value_0; GuestPtr payload_4; } Entry;
@@ -298,14 +298,15 @@ _Static_assert(sizeof(ScriptCommandParseRecord) == 0x34, "a task record is 0x34 
 _Static_assert(sizeof(Entry) == 8, "a lazy entry is 8 bytes");
 _Static_assert(sizeof(ScriptRumbleAdvanceState) == 0xC4C, "the rumble target is field_script_state+0xC48");
 
-extern char lbl_802D6670[];
-extern char lbl_802D6694[];
-extern char lbl_802D66B0[];
-extern char lbl_802D66E4[];
+extern char script_slot_object_post_message1[];
+extern char script_slot_object_post_message2[];
+extern char script_record_free_message[];
+extern char script_task_destruct_message[];
 extern ScptTaskCallbackEntry script_opcode_table[];
 extern FieldScriptState field_script_state;
+extern void skies_widescreen_script_command(unsigned int opcode, const void *start, const void *end); /* src/features/graphics/widescreen.c */
 extern ScptEntity *player_actor;
-extern const char lbl_8034C2D4[];
+extern const char script_entry_select_number_format[];
 
 extern int field_record_remove(u32 kind, u32 id, u32 value);
 extern int field_message_post(u32 type, u32 identifier, u32 taggedId, u32 object);
@@ -349,7 +350,7 @@ void script_task_destruct_by_id(u32 identifier);
 void script_tasks_destroy_kind(u32 identifier, s32 kind);
 int script_task_record_insert(ScriptTaskRecordInsertRecord *source);
 void script_command_post_object(ScriptCommandPostObjectDestination *destination, u32 type, u32 identifier, u32 tag, u32 instance, ScriptCommandPostObjectObject *object);
-void script_command_post_object_unlinked(ScriptCommandPostObjectDestination *destination, u32 type, u32 identifier, u32 tag, u32 instance, Fn802110E8Object *object);
+void script_command_post_object_unlinked(ScriptCommandPostObjectDestination *destination, u32 type, u32 identifier, u32 tag, u32 instance, ScriptCommandPostObjectUnlinkedObject *object);
 int script_task_uses_callback(u32 callbackIndex);
 s32 script_command_parse(GuestPtr *cursor, s32 continueParsing);
 s32 script_call_queue_deferred(s32 value, void *payload);
@@ -498,7 +499,7 @@ void *script_entry_select_name(const char *name)
  * Port rule: preserve retail ABI and data assumptions; decision 0008.
  *
  * Once per scene (the guard word at +0x1874) it formats the value with
- * lbl_8034C2D4, looks that name up in the entry table by exact name and length and,
+ * script_entry_select_number_format, looks that name up in the entry table by exact name and length and,
  * when found, makes the entry's code the current cursor at +0x04 and returns it;
  * otherwise, or when already done, it returns 0.
  */
@@ -528,7 +529,7 @@ void *script_entry_select_number(u32 value)
         return 0;
     }
 
-    fn_8025CB24(name, lbl_8034C2D4, value);
+    fn_8025CB24(name, script_entry_select_number_format, value);
     (*(FieldScriptState *)&field_script_state).initialized_s32 = 1;
     result = FindEntry(name);
     if (result == 0) {
@@ -551,7 +552,7 @@ void *script_entry_select_number(u32 value)
  * (guest.h) instead of pointers that would move every later field on a 64-bit host.
  * Port rule: preserve retail ABI and data assumptions; decision 0008.
  *
- * Formats the value with lbl_8034C2D4 and looks that name up in the entry table
+ * Formats the value with script_entry_select_number_format and looks that name up in the entry table
  * by exact name and length. It returns 0 when there is none, otherwise it decodes the
  * entry's first operand (script_eval_expression) and returns 1 unless that is the sentinel
  * lbl_8034C2C8.
@@ -564,7 +565,7 @@ s32 script_entry_test_number(u32 value)
     f32 decoded;
     s32 result;
 
-    fn_8025CB24(name, lbl_8034C2D4, value);
+    fn_8025CB24(name, script_entry_select_number_format, value);
     cursor = FindEntry(name);
     if (cursor == 0) {
         return 0;
@@ -673,7 +674,7 @@ ScriptSlotObjectPostObject *script_slot_object_post(ScriptObjectPostTag0dDestina
         slot = script_slot_reserve(identifier);
         if (slot != -1) {
             if (slot > 0x100) {
-                debug_print_compiled_out(lbl_802D6670, identifier);
+                debug_print_compiled_out(script_slot_object_post_message1, identifier);
             }
             object->slot = (u16)slot;
             taggedId = (u16)field_script_state.next_id | 0x00020000;
@@ -705,7 +706,7 @@ ScriptSlotObjectPostObject *script_slot_object_post(ScriptObjectPostTag0dDestina
                 destination->object_0C = GUEST(object);
                 field_script_state.next_id++;
             } else {
-                debug_print_compiled_out(lbl_802D6694);
+                debug_print_compiled_out(script_slot_object_post_message2);
             }
         }
     }
@@ -733,7 +734,7 @@ ScriptSlotObjectPostObject *script_slot_object_post(ScriptObjectPostTag0dDestina
  * owner's link target when every pointer is non-null. It then releases the record:
  * clears its type/value pair through field_record_remove when either is set, clears the
  * active flag, frees the object (arena_free_list0) and decrements the active count when it
- * is at least 1. Indices from 0x100 up only log lbl_802D66B0, as in retail.
+ * is at least 1. Indices from 0x100 up only log script_record_free_message, as in retail.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -760,7 +761,7 @@ static inline void DestructRecord(int index_wide)
             (*(FieldScriptState *)&field_script_state).mode_0A--;
         }
     } else {
-        debug_print_compiled_out(lbl_802D66B0, index);
+        debug_print_compiled_out(script_record_free_message, index);
     }
 }
 
@@ -795,11 +796,11 @@ void script_task_destruct_detach(s32 index, ScptEntity *owner)
  * Sends message 8 to the record's callback (script_opcode_table[callbackIndex].handler)
  * and stops unless it answers 1. For a mode-1 record it resolves the entity
  * (player_actor for identifier 0xFFFF, else the field_index_spawned_object lookup, logging
- * lbl_802D66E4 when that fails) and clears its link target's state when every pointer
+ * script_task_destruct_message when that fails) and clears its link target's state when every pointer
  * is non-null. It then releases the record: clears its type/value pair through
  * field_record_remove when either is set, clears the active flag, frees the object
  * (arena_free_list0) and decrements the active count when it is at least 1. Indices from
- * 0x100 up only log lbl_802D66B0, as in retail.
+ * 0x100 up only log script_record_free_message, as in retail.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -825,7 +826,7 @@ void script_task_destruct(s32 index)
             if (lookup != 0) {
                 entity = lookup->entity;
             } else {
-                debug_print_compiled_out(lbl_802D66E4,
+                debug_print_compiled_out(script_task_destruct_message,
                             ((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index].identifier);
             }
         }
@@ -887,14 +888,14 @@ void script_tasks_destroy_bulk(void *unused)
  * the 0x180 records and releases each one of type 6 or 9 whose u16 identifier
  * matches: clears its type/value pair through field_record_remove when either is set, clears
  * the active flag, frees the object (arena_free_list0) and decrements the active count
- * when it is at least 1. Indices from 0x100 up only log lbl_802D66B0, as in retail.
+ * when it is at least 1. Indices from 0x100 up only log script_record_free_message, as in retail.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
 /* "scptDestruct": release one script record slot. */
-static inline void DestructRecord_80210D7C(int index_wide)
+static inline void ScriptTaskDestructByIdDestructRecord(int index_wide)
 {
     u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     if (index < 0x100) {
@@ -914,7 +915,7 @@ static inline void DestructRecord_80210D7C(int index_wide)
             (*(FieldScriptState *)&field_script_state).mode_0A--;
         }
     } else {
-        debug_print_compiled_out(lbl_802D66B0, index);
+        debug_print_compiled_out(script_record_free_message, index);
     }
 }
 
@@ -932,7 +933,7 @@ void script_task_destruct_by_id(u32 identifier)
 
             if ((record->type == 6 || record->type == 9) &&
                 (u16)identifier == (u16)record->identifier) {
-                DestructRecord_80210D7C(index);
+                ScriptTaskDestructByIdDestructRecord(index);
             }
             index++;
             byteOffset += sizeof(ScriptTaskDestructByIdRecord);
@@ -1098,7 +1099,7 @@ void script_command_post_object(ScriptCommandPostObjectDestination *destination,
 
 void script_command_post_object_unlinked(ScriptCommandPostObjectDestination *destination, u32 type,
                  u32 identifier, u32 tag, u32 instance,
-                 Fn802110E8Object *object)
+                 ScriptCommandPostObjectUnlinkedObject *object)
 {
     destination->object_0C = 0;
     instance = (tag << 16) | (u16)instance;
@@ -1158,6 +1159,8 @@ int script_task_uses_callback(u32 callbackIndex)
  * answer of 1 inserts the record into the first free slot (index at +0x14, back-link
  * in the linked object, active count). A continued command parses the next one
  * unless continueParsing is set. It always returns 1.
+ * Port: after the decoder, --cutscene-bars hears of the command and the words it parsed
+ * (skies_widescreen_script_command), which start a cutscene shot when it moves the camera.
  */
 
 static inline void InsertRecord(ScriptCommandParseRecord *source)
@@ -1215,6 +1218,9 @@ s32 script_command_parse(GuestPtr *cursor, s32 continueParsing)
     record.flags |= ((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type].flags;
     record.field_12 = ((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type].field_04;
     decoded = ((ScriptCommandParseDescriptor *)&script_opcode_table)[record.type].decode(1, &record);
+    /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a camera command starts a
+     * cutscene shot, known by the script and the words the command parsed. */
+    skies_widescreen_script_command(record.type, position, HOST(record.cursor));
     *cursor = record.cursor;
 
     if (decoded == 1) {

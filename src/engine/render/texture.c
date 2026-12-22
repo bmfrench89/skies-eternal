@@ -86,21 +86,21 @@ void render_texture_clear_released_record(TextureRecord *state);
 int render_texture_find_record_by_key_and_mode(u32 owner, u32 key);
 int render_texture_take_free_record(TextureRecord **out_record, TextureSlot **out_slot);
 int render_texture_find_record_by_key(u32 owner);
-int render_texture_copy_whole_image(TextureImage *image, void *arg1);
-int render_texture_copy_image_at_offset(TextureImage *image, void *arg1, u32 arg2, u32 arg3);
-int render_texture_build_new_record(TextureRecord *arg0, TextureHeader *arg1);
+int render_texture_copy_whole_image(TextureImage *image, void *source);
+int render_texture_copy_image_at_offset(TextureImage *image, void *source, u32 offset, u32 size);
+int render_texture_build_new_record(TextureRecord *texture_record, TextureHeader *header);
 s32 render_texture_acquire_record(u32 owner, u32 mode, int kind_wide, s32 *out_index);
 void render_texture_clear_error(void);
 void render_texture_release_all_slots(void);
 void render_texture_install_slot_table(TextureSlot *slots, s32 count);
 void render_texture_install_record_table(TextureRecord *records, s32 count);
 int render_texture_report_allocation_failure(void);
-int render_texture_copy_and_flush(void *arg0, void *arg1, u32 arg2, int arg3);
-int render_texture_allocate_image(void *arg0, u32 size, void **out);
-int render_texture_copy_out(void *arg0, TextureImage *arg1);
-int render_texture_free_image(TextureImage *arg0);
+int render_texture_copy_and_flush(void *destination, void *source, u32 size, int unused3);
+int render_texture_allocate_image(void *unused0, u32 size, void **out);
+int render_texture_copy_out(void *destination, TextureImage *image);
+int render_texture_free_image(TextureImage *image);
 s32 render_texture_replace_mip_level(TextureImage *state, const void *source, s32 divisor);
-u32 render_texture_memory_in_use(u32 *arg0, u32 *arg1);
+u32 render_texture_memory_in_use(u32 *bytes_out, u32 *count_out);
 void render_texture_init_gx_object(TextureImage *texture, u32 unit);
 typedef signed short s16;
 
@@ -527,13 +527,13 @@ done:
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008.
  *
- * Resolves entry `index` of the current list to its cache slot and copies `arg3`
- * bytes from `source` to the slot's image plus `arg2` (render_texture_copy_image_at_offset). A result of 7
+ * Resolves entry `index` of the current list to its cache slot and copies `size`
+ * bytes from `source` to the slot's image plus `offset` (render_texture_copy_image_at_offset). A result of 7
  * sets error 8, of 4 error 4; any failure records the index and returns -1;
  * otherwise 1.
  */
 
-s32 render_texture_upload_part(s32 index, void *source, u32 arg2, u32 arg3) {
+s32 render_texture_upload_part(s32 index, void *source, u32 offset, u32 size) {
     TextureName *entries;
     TextureRecord *container;
     TextureSlot *state;
@@ -543,7 +543,7 @@ s32 render_texture_upload_part(s32 index, void *source, u32 arg2, u32 arg3) {
     entries = HOST(((TextureList *)skies_texture_list)->names_00);
     container = HOST(entries[index].record_08);
     state = HOST(container->slot_0C);
-    result = render_texture_copy_image_at_offset(&state->image_04, source, arg2, arg3);
+    result = render_texture_copy_image_at_offset(&state->image_04, source, offset, size);
     if (result == 0) {
         goto return_one;
     }
@@ -592,10 +592,10 @@ done:
  * Stores the descriptor at +0x0, the flags at +0x4 and the id at +0x8.
  */
 
-void render_texture_fill_name(TextureName *arg0, void *arg1, s32 arg2, s32 arg3) {
-    arg0->name_00 = GUEST(arg1);
-    arg0->flags_04 = arg3;
-    arg0->record_08 = arg2;
+void render_texture_fill_name(TextureName *name_record, void *name, s32 texture_record, s32 flags) {
+    name_record->name_00 = GUEST(name);
+    name_record->flags_04 = flags;
+    name_record->record_08 = texture_record;
 }
 
 /* --- 0x80297DB4: fill a texture descriptor --- */
@@ -612,11 +612,11 @@ void render_texture_fill_name(TextureName *arg0, void *arg1, s32 arg2, s32 arg3)
  * +0x10 and +0x14.
  */
 
-void render_texture_fill_descriptor(TextureDescriptor *arg0, void *arg1, s32 arg2, s32 arg3, s32 arg4) {
-    arg0->field_0 = GUEST(arg1);
-    arg0->field_10 = arg3;
-    arg0->field_14 = arg4;
-    arg0->field_4 = arg2;
+void render_texture_fill_descriptor(TextureDescriptor *descriptor, void *image, s32 format, s32 width, s32 height) {
+    descriptor->image = GUEST(image);
+    descriptor->width = width;
+    descriptor->height = height;
+    descriptor->format = format;
 }
 
 /* --- 0x80297DC8: bind the texture cached under a key --- */
@@ -649,8 +649,8 @@ void render_texture_fill_descriptor(TextureDescriptor *arg0, void *arg1, s32 arg
  *   key, size and format of the world-map panel's atlas to find in Dolphin's texture dump
  *   (the development notes, "A frame copied into part of a texture").
  */
-s32 render_texture_bind_by_key(u32 arg0) {
-    s32 index = render_texture_find_record_by_key(arg0);
+s32 render_texture_bind_by_key(u32 texture_key) {
+    s32 index = render_texture_find_record_by_key(texture_key);
     TextureRecord *entry;
     TextureSlot *value;
     u32 current;
@@ -1048,12 +1048,12 @@ void render_texture_install_record_table(TextureRecord *records, s32 count)
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008.
  *
- * Copies the texture's buffer size of bytes from `arg1` to its image and flushes them
+ * Copies the texture's buffer size of bytes from `source` to its image and flushes them
  * (render_texture_copy_and_flush). Returns 0.
  */
 
-int render_texture_copy_whole_image(TextureImage *image, void *arg1) {
-    render_texture_copy_and_flush(HOST(image->data_1C), arg1, image->size_14, 0);
+int render_texture_copy_whole_image(TextureImage *image, void *source) {
+    render_texture_copy_and_flush(HOST(image->data_1C), source, image->size_14, 0);
     return 0;
 }
 
@@ -1068,23 +1068,23 @@ int render_texture_copy_whole_image(TextureImage *image, void *arg1) {
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008.
  *
- * Copies `arg3` bytes from `arg1` to the image plus `arg2` and flushes them
+ * Copies `size` bytes from `source` to the image plus `offset` and flushes them
  * (render_texture_copy_and_flush). Returns 0.
  */
 
-int render_texture_copy_image_at_offset(TextureImage *image, void *arg1, u32 arg2, u32 arg3) {
-    u8 *destination = (u8 *)HOST(image->data_1C) + arg2;
-    render_texture_copy_and_flush(destination, arg1, arg3, 0);
+int render_texture_copy_image_at_offset(TextureImage *image, void *source, u32 offset, u32 size) {
+    u8 *destination = (u8 *)HOST(image->data_1C) + offset;
+    render_texture_copy_and_flush(destination, source, size, 0);
     return 0;
 }
 
 /* --- 0x80298700: free the image of a record's slot --- */
 
-int render_texture_free_slot_image(TextureRecord *arg0) {
+int render_texture_free_slot_image(TextureRecord *texture_record) {
     int ret;
     int result;
 
-    result = render_texture_free_image(&((TextureSlot *)skies_host_address(arg0->slot_0C))->image_04);
+    result = render_texture_free_image(&((TextureSlot *)skies_host_address(texture_record->slot_0C))->image_04);
     ret = 1;
     if (result != 0) {
         ret = -1;
@@ -1108,8 +1108,8 @@ int render_texture_free_slot_image(TextureRecord *arg0) {
  * allocates its image (render_texture_setup_and_allocate). A failure sets error 6 and returns -1; else 1.
  */
 
-int render_texture_build_new_record(TextureRecord *arg0, TextureHeader *arg1) {
-    if (render_texture_setup_and_allocate(&((TextureSlot *)HOST(arg0->slot_0C))->image_04, arg1->width_04, arg1->height_06, arg1->format_00) != 0) {
+int render_texture_build_new_record(TextureRecord *texture_record, TextureHeader *header) {
+    if (render_texture_setup_and_allocate(&((TextureSlot *)HOST(texture_record->slot_0C))->image_04, header->width_04, header->height_06, header->format_00) != 0) {
         texture_cache_error.error_08 = 6;
         return -1;
     }
@@ -1445,16 +1445,16 @@ u8 *render_texture_get_error(void) {
 
 /* --- 0x80298E78: texture memory figures --- */
 
-u32 render_texture_memory_figures(u32 arg0) {
+u32 render_texture_memory_figures(u32 figure) {
     u32 value0;
     u32 value1;
 
-    if (arg0 == 2) {
+    if (figure == 2) {
         return texture_memory_at_setup;
     }
 
     render_texture_memory_in_use(&value0, &value1);
-    if (arg0 == 0) {
+    if (figure == 0) {
         return value0;
     }
     return value1;
@@ -1600,7 +1600,7 @@ void render_texture_install_tables(TextureRecord *records, s32 record_count, Tex
 
 /* --- 0x802990BC: copy a square 16-bit image into twiddled order --- */
 
-static inline u32 fn_802990BC_spread(u32 value)
+static inline u32 render_texture_twiddle_16bit_spread(u32 value)
 {
     return (value & 1) | ((value & 2) << 1) | ((value & 4) << 2) | ((value & 8) << 3) |
            ((value & 0x10) << 4) | ((value & 0x20) << 5) | ((value & 0x40) << 6) |
@@ -1615,10 +1615,10 @@ void render_texture_twiddle_16bit(u16 *destination, s16 *source, s32 size)
     u32 spreadY;
 
     for (y = 0; y < size; y++) {
-        spreadY = fn_802990BC_spread(y) | ((y & 0x200) << 9);
+        spreadY = render_texture_twiddle_16bit_spread(y) | ((y & 0x200) << 9);
         line = &source[y * size];
         for (x = 0; x < size; x++) {
-            destination[spreadY | ((fn_802990BC_spread(x) | ((x & 0x200) << 9)) << 1)] = line[x];
+            destination[spreadY | ((render_texture_twiddle_16bit_spread(x) | ((x & 0x200) << 9)) << 1)] = line[x];
         }
     }
     DCFlushRange(destination, size);
@@ -1638,13 +1638,13 @@ int render_texture_report_allocation_failure(void) {
  * and the cache flush.
  * Port rule: preserve retail ABI and data assumptions.
  *
- * Copies `arg2` bytes from `arg1` to `arg0` (block_copy_bytes), flushes them from the data
+ * Copies `size` bytes from `source` to `destination` (block_copy_bytes), flushes them from the data
  * cache and returns 0.
  */
 
-int render_texture_copy_and_flush(void *arg0, void *arg1, u32 arg2, int arg3) {
-    block_copy_bytes(arg0, arg1, arg2);
-    DCFlushRange(arg0, arg2);
+int render_texture_copy_and_flush(void *destination, void *source, u32 size, int unused3) {
+    block_copy_bytes(destination, source, size);
+    DCFlushRange(destination, size);
     return 0;
 }
 
@@ -1662,7 +1662,7 @@ int render_texture_copy_and_flush(void *arg0, void *arg1, u32 arg2, int arg3) {
  * or 3 when the heap has no room.
  */
 
-int render_texture_allocate_image(void *arg0, u32 size, void **out) {
+int render_texture_allocate_image(void *unused0, u32 size, void **out) {
     int result;
 
     *out = heap_allocate_zeroed((int)(__INTPTR_TYPE__)texture_heap, size);
@@ -1683,15 +1683,15 @@ int render_texture_allocate_image(void *arg0, u32 size, void **out) {
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008.
  *
- * Copies the texture's buffer size of bytes from its image to `arg0`, flushes them
+ * Copies the texture's buffer size of bytes from its image to `destination`, flushes them
  * and returns 0.
  */
 
-int render_texture_copy_out(void *arg0, TextureImage *arg1) {
-    TextureImage *obj = arg1;
+int render_texture_copy_out(void *destination, TextureImage *image) {
+    TextureImage *obj = image;
 
-    block_copy_bytes(arg0, HOST(obj->data_1C), obj->size_14);
-    DCFlushRange(arg0, obj->size_14);
+    block_copy_bytes(destination, HOST(obj->data_1C), obj->size_14);
+    DCFlushRange(destination, obj->size_14);
     return 0;
 }
 
@@ -1710,8 +1710,8 @@ int render_texture_copy_out(void *arg0, TextureImage *arg1) {
  * Frees the image to the texture heap texture_heap and returns 0.
  */
 
-int render_texture_free_image(TextureImage *arg0) {
-    TextureImage *obj = arg0;
+int render_texture_free_image(TextureImage *image) {
+    TextureImage *obj = image;
 
     heap_free((int)(__INTPTR_TYPE__)texture_heap, HOST(obj->data_1C));
     return 0;
@@ -1772,11 +1772,11 @@ s32 render_texture_replace_mip_level(TextureImage *state, const void *source, s3
 
 /* --- 0x80299744: texture memory in use and free (reports zero) --- */
 
-u32 render_texture_memory_in_use(u32 *arg0, u32 *arg1) {
+u32 render_texture_memory_in_use(u32 *bytes_out, u32 *count_out) {
     u32 zero = 0;
 
-    *arg0 = zero;
-    *arg1 = zero;
+    *bytes_out = zero;
+    *count_out = zero;
     return zero;
 }
 

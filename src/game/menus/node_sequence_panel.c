@@ -16,8 +16,8 @@ typedef signed char s8;
 typedef unsigned int u32;
 typedef float f32;
 typedef unsigned short u16;
-struct Fn801E2EE4Node;
-struct Fn801E3010Node;
+struct TextQueueAtPositionNode;
+struct TextAddDebugLineNode;
 
 typedef struct SequencePanelDrawGaugeInner {
     u8 pad_00[0xC];
@@ -92,29 +92,28 @@ _Static_assert(sizeof(SequencePanelInitHeaderObject) == 0x0C, "the sequence reco
 _Static_assert(sizeof(SequencePanelRunNodeSub) == 0x0C, "the kind's record is 0x0C bytes (field_menu_create_nodes_89_8c_97_9a)");
 _Static_assert(sizeof(Sub) == 0x0C, "the kind's record is 0x0C bytes (field_menu_create_nodes_89_8c_97_9a)");
 
-extern char lbl_802B48C0[];
-extern char lbl_802B48CC[];
-extern SequencePanelDrawGaugeRow lbl_802EBB94[];
-extern s16 lbl_802EBC90[][8];
-extern void *lbl_802EBCB0[];
-extern s16 lbl_802EBCC0[];
-extern void *lbl_803073F0[];
+extern char sequence_panel_draw_item_page_text1[];
+extern char sequence_panel_draw_item_page_text2[];
+extern SequencePanelDrawGaugeRow sequence_gauge_rows[];
+extern s16 sequence_gauge_offsets[][8];
+extern void *sequence_counter_labels[];
+extern s16 sequence_counter_offsets[];
+extern void *sequence_counter_values[];
 extern unsigned char lbl_8030741C[];
-extern SequencePanelDrawGaugeRecord lbl_803081CC[];
-extern s8 lbl_803467D8;
+extern SequencePanelDrawGaugeRecord card_channel_records[];
+extern s8 sequence_panel_pulse_direction;
 extern void* field_menu_sprites0;
-extern void* lbl_803470EC;
+extern void* field_menu_sprites;
 extern void *field_menu_sprites2;
 extern void* field_menu_sprites3;
 extern SkiesTask *field_menu_root;
-extern s32 lbl_80347120;
-extern f32 lbl_80347158;
+extern s32 sequence_gauge_row_choice;
+extern f32 sequence_panel_pulse;
 extern s32 active_pad_index;
 extern int reset_in_progress;
-extern const float lbl_8034B568;
-extern char lbl_8034B57C[];
-extern char lbl_8034B588[];
-extern char lbl_8034B598[];
+extern char sequence_panel_draw_item_page_number_format[];
+extern char sequence_panel_draw_counters_number_format[];
+extern char sequence_counter_format[];
 
 extern s32 vm_exploration_count_stub(void);
 extern u16 field_menu_gold_found(void);
@@ -124,11 +123,11 @@ extern void menu_node_free_record(MenuPayload *payload);
 extern void menu_draw_state_set_layer_entry(MenuDraw*, int, u32, int, int, int);
 extern void menu_draw_state_allocate_layers(MenuDraw*, int, int, int);
 extern void panel_record_update_corners(PanelRecord *record);
-extern void sprite_group_draw_quads_state2_default(void *resource, u32 arg1, u32 arg2, s32 mode, f32 value0, f32 value1, f32 value2, f32 value3);
-extern void sprite_group_emit_menu_fourth(void *resource, u32 depth, u32 arg2, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_draw_quads_state2_default(void *resource, u32 state_flags, u32 arg2, s32 mode, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_emit_menu_fourth(void *resource, u32 depth, u32 state_mode, f32 value0, f32 value1, f32 value2, f32 value3);
 extern void* sprite_file_find_group(void*, int);
 extern void arena_free_list0_clone(void*);
-extern struct Fn801E2EE4Node *text_queue_at_position(s16 x, s16 y, const char *text);
+extern struct TextQueueAtPositionNode *text_queue_at_position(s16 x, s16 y, const char *text);
 extern void text_add_debug_line(s16, s16, void *, ...);
 extern void text_style_set_depth(f32);
 extern f32 text_style_get_depth(void);
@@ -139,8 +138,8 @@ extern void *item_data_row(s16);
 
 void* sequence_panel_digit_group(int selection_wide);
 void* sequence_panel_digit_group_second(int selection_wide);
-void sequence_panel_node_set_words(s32 *arg0, s32 arg1, s32 arg2);
-void sequence_panel_gauge_node_task(SkiesTask *arg0);
+void sequence_panel_node_set_words(s32 *record, s32 first_word, s32 second_word);
+void sequence_panel_gauge_node_task(SkiesTask *task);
 void sequence_panel_draw_gauge(MenuPayload *task);
 void sequence_panel_setup_gauge_state(MenuDraw* state);
 void sequence_panel_init_header(SequencePanelInitHeaderObject *object, int value);
@@ -159,7 +158,7 @@ void sequence_panel_setup_state_by_mode(MenuDraw* state, int mode);
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Returns group 4 .. 13 of lbl_803470EC for digits 0 .. 9, the first for any other.
+ * Returns group 4 .. 13 of field_menu_sprites for digits 0 .. 9, the first for any other.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -170,29 +169,29 @@ void* sequence_panel_digit_group(int selection_wide)
     s16 selection = (s16)selection_wide; /* skies: narrowed on entry, as on PowerPC */
     switch (selection) {
     case 0:
-        return sprite_file_find_group(lbl_803470EC, 4);
+        return sprite_file_find_group(field_menu_sprites, 4);
     case 1:
-        return sprite_file_find_group(lbl_803470EC, 5);
+        return sprite_file_find_group(field_menu_sprites, 5);
     case 2:
-        return sprite_file_find_group(lbl_803470EC, 6);
+        return sprite_file_find_group(field_menu_sprites, 6);
     case 3:
-        return sprite_file_find_group(lbl_803470EC, 7);
+        return sprite_file_find_group(field_menu_sprites, 7);
     case 4:
-        return sprite_file_find_group(lbl_803470EC, 8);
+        return sprite_file_find_group(field_menu_sprites, 8);
     case 5:
-        return sprite_file_find_group(lbl_803470EC, 9);
+        return sprite_file_find_group(field_menu_sprites, 9);
     case 6:
-        return sprite_file_find_group(lbl_803470EC, 10);
+        return sprite_file_find_group(field_menu_sprites, 10);
     case 7:
-        return sprite_file_find_group(lbl_803470EC, 11);
+        return sprite_file_find_group(field_menu_sprites, 11);
     case 8:
-        return sprite_file_find_group(lbl_803470EC, 12);
+        return sprite_file_find_group(field_menu_sprites, 12);
     case 9:
-        return sprite_file_find_group(lbl_803470EC, 13);
+        return sprite_file_find_group(field_menu_sprites, 13);
     case -1:
-        return sprite_file_find_group(lbl_803470EC, 4);
+        return sprite_file_find_group(field_menu_sprites, 4);
     default:
-        return sprite_file_find_group(lbl_803470EC, 4);
+        return sprite_file_find_group(field_menu_sprites, 4);
     }
 }
 
@@ -249,14 +248,14 @@ void* sequence_panel_digit_group_second(int selection_wide)
  * sequence_panel_node_set_words: set the two words of a sequence panel node.
  *
  * Game: stores the two words of a sequence panel node's record.
- * In: arg0 (the record), arg1, arg2.
+ * In: record (the record), first_word, second_word.
  * Out: none.
  * Side effects: writes the field(s).
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void sequence_panel_node_set_words(s32 *arg0, s32 arg1, s32 arg2) {
-    arg0[0] = arg1;
-    arg0[1] = arg2;
+void sequence_panel_node_set_words(s32 *record, s32 first_word, s32 second_word) {
+    record[0] = first_word;
+    record[1] = second_word;
 }
 
 /* --- 0x8019ADA0: run a sequence panel gauge node --- */
@@ -272,8 +271,8 @@ void sequence_panel_node_set_words(s32 *arg0, s32 arg1, s32 arg2) {
  *   0xFF, which frees the record and sets task flag 0x40.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void sequence_panel_gauge_node_task(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void sequence_panel_gauge_node_task(SkiesTask *task) {
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
 
     if (reset_in_progress != 0) {
@@ -323,9 +322,9 @@ void sequence_panel_gauge_node_task(SkiesTask *arg0) {
  *
  * Fetches sprites 0x50/0x51 of field_menu_sprites3 and, by panel state 0/1, sprite 0x69 of
  * field_menu_sprites2 and 0x4F of field_menu_sprites3 in either order, places them at the payload
- * origin (+0x2C/+0x30) plus the state's offsets in lbl_802EBC90, sizes the gauge (sprite
+ * origin (+0x2C/+0x30) plus the state's offsets in sequence_gauge_offsets, sizes the gauge (sprite
  * 0x51's two entries) to 200 * ratio + lbl_8034B53C with a colour by record kind (kind 9
- * pulses lbl_80347158), and draws the state's highlighted sprite with sprite_group_draw_quads_state2_default and the
+ * pulses sequence_panel_pulse), and draws the state's highlighted sprite with sprite_group_draw_quads_state2_default and the
  * others with sprite_group_emit_menu_fourth, each 10 depth units apart.
  */
 
@@ -363,20 +362,20 @@ void sequence_panel_draw_gauge(MenuPayload *task)
         /* porting rules: retail leaves handles[2..3] unset; draw nothing. */
         return;
     }
-    sx = x + lbl_802EBC90[*state][0];
-    sy = y + lbl_802EBC90[*state][1];
+    sx = x + sequence_gauge_offsets[*state][0];
+    sy = y + sequence_gauge_offsets[*state][1];
     handles[0]->x_14 = sx;
     handles[0]->y_18 = sy;
-    sx = x + lbl_802EBC90[*state][2];
-    sy = y + lbl_802EBC90[*state][3];
+    sx = x + sequence_gauge_offsets[*state][2];
+    sy = y + sequence_gauge_offsets[*state][3];
     handles[1]->x_14 = sx;
     handles[1]->y_18 = sy;
-    if (lbl_80347120 == 0) {
-        row = lbl_802EBB94[active_pad_index].first;
+    if (sequence_gauge_row_choice == 0) {
+        row = sequence_gauge_rows[active_pad_index].first;
     } else {
-        row = lbl_802EBB94[active_pad_index].second;
+        row = sequence_gauge_rows[active_pad_index].second;
     }
-    record = &lbl_803081CC[row];
+    record = &card_channel_records[row];
     /* Empty then-arm: retail reuses the 0x30/0x28 conversion slots (frame 0x60). */
     if (record->total_10 == 0) {
     } else {
@@ -391,12 +390,12 @@ void sequence_panel_draw_gauge(MenuPayload *task)
         color = 0xFFFF8000;
         break;
     case 9:
-        lbl_80347158 = 0.06666667f * (f32)lbl_803467D8 + lbl_80347158;
-        if (lbl_80347158 < 0.0f || 1.0 < lbl_80347158) {
-            lbl_803467D8 *= -1;
-            lbl_80347158 += 0.06666667f * (f32)lbl_803467D8;
+        sequence_panel_pulse = 0.06666667f * (f32)sequence_panel_pulse_direction + sequence_panel_pulse;
+        if (sequence_panel_pulse < 0.0f || 1.0 < sequence_panel_pulse) {
+            sequence_panel_pulse_direction *= -1;
+            sequence_panel_pulse += 0.06666667f * (f32)sequence_panel_pulse_direction;
         }
-        ratio = lbl_80347158;
+        ratio = sequence_panel_pulse;
         color = 0xFFFF80FF;
         break;
     default:
@@ -408,19 +407,19 @@ void sequence_panel_draw_gauge(MenuPayload *task)
     INNER(handles[1])->width_40 = width;
     INNER(handles[1])->color_14 = color;
     INNER(handles[1])->color_48 = color;
-    sx = x + lbl_802EBC90[*state][4];
-    sy = y + lbl_802EBC90[*state][5];
+    sx = x + sequence_gauge_offsets[*state][4];
+    sy = y + sequence_gauge_offsets[*state][5];
     handles[2]->x_14 = sx;
     handles[2]->y_18 = sy;
-    sx = x + lbl_802EBC90[*state][6];
-    sy = y + lbl_802EBC90[*state][7];
+    sx = x + sequence_gauge_offsets[*state][6];
+    sy = y + sequence_gauge_offsets[*state][7];
     handles[3]->x_14 = sx;
     handles[3]->y_18 = sy;
     for (i = 0; i < 4; i++) {
         if (*state + 2 == i) {
-            sprite_group_draw_quads_state2_default(handles[i], task->draw.render_flags, task->draw.mode, 1, 10.0f * (f32)(i + 1) + task->draw.depth, task->draw.auxiliary_04, 1.0f, task->draw.field_18 + task->draw.field_1C);
+            sprite_group_draw_quads_state2_default(handles[i], task->draw.render_flags, task->draw.mode, 1, 10.0f * (f32)(i + 1) + task->draw.depth, task->draw.auxiliary_04, 1.0f, task->draw.alpha + task->draw.alpha_offset);
         } else {
-            sprite_group_emit_menu_fourth(handles[i], task->draw.render_flags, task->draw.mode, 10.0f * (f32)(i + 1) + task->draw.depth, task->draw.auxiliary_04, 1.0f, task->draw.field_18 + task->draw.field_1C);
+            sprite_group_emit_menu_fourth(handles[i], task->draw.render_flags, task->draw.mode, 10.0f * (f32)(i + 1) + task->draw.depth, task->draw.auxiliary_04, 1.0f, task->draw.alpha + task->draw.alpha_offset);
         }
     }
 }
@@ -451,9 +450,9 @@ void sequence_panel_draw_gauge(MenuPayload *task)
  */
 
 void sequence_panel_setup_gauge_state(MenuDraw* state) {
-    state->depth=lbl_8034B568; state->auxiliary_04=0.0f;
+    state->depth=-5440.0f; state->auxiliary_04=0.0f;
     state->field_10=1.0f; state->field_14=0.0f;
-    state->field_18=1.0f; state->field_1C=0.0f;
+    state->alpha=1.0f; state->alpha_offset=0.0f;
     state->mode=0; state->render_flags=0;
     menu_draw_state_allocate_layers(state,1,0,1);
     *WORDS(state->third.groups)=GUEST(sprite_file_find_group(field_menu_sprites0,2));
@@ -614,24 +613,24 @@ void sequence_panel_draw_item_page(MenuPayload *self) {
             if (i >= count) break;
             if (i == count - 1) {
                 row = y + 12 + (i - start) * 24;
-                text_queue_at_position(x + 2, row, skies_language_string(lbl_802B48C0)); /* skies: language */
-                text_add_debug_line(x + 0xB4, row, lbl_8034B57C, field_menu_gold_found());
+                text_queue_at_position(x + 2, row, skies_language_string(sequence_panel_draw_item_page_text1)); /* skies: language */
+                text_add_debug_line(x + 0xB4, row, sequence_panel_draw_item_page_number_format, field_menu_gold_found());
                 draw_icon(self, x + 0xFE, row);
             } else {
                 s16 code = sequence->items_02[i].code_02;
                 void *name = item_data_row(sequence->items_02[i].id_00);
                 row = y + 12 + (i - start) * 24;
                 text_queue_at_position(x + 2, row, name);
-                text_add_debug_line(x + 0xA8, row, lbl_8034B588, code);
+                text_add_debug_line(x + 0xA8, row, sequence_panel_draw_counters_number_format, code);
             }
         }
     } else {
-        text_queue_at_position(x + 2, y + 12, skies_language_string(lbl_802B48CC)); /* skies: language */
-        text_queue_at_position(x + 2, y + 36, skies_language_string(lbl_802B48C0)); /* skies: language */
-        text_add_debug_line(x + 0xB4, y + 36, lbl_8034B57C, field_menu_gold_found());
+        text_queue_at_position(x + 2, y + 12, skies_language_string(sequence_panel_draw_item_page_text2)); /* skies: language */
+        text_queue_at_position(x + 2, y + 36, skies_language_string(sequence_panel_draw_item_page_text1)); /* skies: language */
+        text_add_debug_line(x + 0xB4, y + 36, sequence_panel_draw_item_page_number_format, field_menu_gold_found());
         draw_icon(self, x + 0xFE, y + 36);
     }
-    text_add_debug_line(x + 0x90, y + 0x12D, lbl_8034B588, vm_exploration_count_stub());
+    text_add_debug_line(x + 0x90, y + 0x12D, sequence_panel_draw_counters_number_format, vm_exploration_count_stub());
     draw_icon(self, x + 0xFE, y + 0x12D);
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
@@ -642,8 +641,8 @@ void sequence_panel_draw_item_page(MenuPayload *self) {
 /*
  * sequence_panel_draw_counters: draw the sequence panel's three counters.
  *
- * Game: three label and number rows: labels 0, 1 and 3 of lbl_802EBCB0 with the three words of
- *   lbl_803073F0, at the offsets of lbl_802EBCC0.
+ * Game: three label and number rows: labels 0, 1 and 3 of sequence_counter_labels with the three words of
+ *   sequence_counter_values, at the offsets of sequence_counter_offsets.
  * In: self (position at +0 and scale).
  * Out: none.
  * Side effects: queues the text, saving and restoring the text depth and colour.
@@ -665,21 +664,21 @@ void sequence_panel_draw_counters(SequencePanelDrawCountersObject *self) {
     x = (s16)x;
     y = (s16)y;
 
-    text_queue_at_position((s16)(x + lbl_802EBCC0[0]),
-                (s16)(y + lbl_802EBCC0[1]), lbl_802EBCB0[0]);
-    ((void (*)(int, int, void *, ...))text_add_debug_line)((s16)(x + lbl_802EBCC0[0] + 0xA8),
-                (s16)(y + lbl_802EBCC0[1]), lbl_8034B598,
-                lbl_803073F0[0]);
-    text_queue_at_position((s16)(x + lbl_802EBCC0[2]),
-                (s16)(y + lbl_802EBCC0[3]), lbl_802EBCB0[1]);
-    ((void (*)(int, int, void *, ...))text_add_debug_line)((s16)(x + lbl_802EBCC0[2] + 0x90),
-                (s16)(y + lbl_802EBCC0[3]), lbl_8034B588,
-                lbl_803073F0[1]);
-    text_queue_at_position((s16)(x + lbl_802EBCC0[6]),
-                (s16)(y + lbl_802EBCC0[7]), lbl_802EBCB0[3]);
-    ((void (*)(int, int, void *, ...))text_add_debug_line)((s16)(x + lbl_802EBCC0[6] + 0xA8),
-                (s16)(y + lbl_802EBCC0[7]), lbl_8034B588,
-                lbl_803073F0[2]);
+    text_queue_at_position((s16)(x + sequence_counter_offsets[0]),
+                (s16)(y + sequence_counter_offsets[1]), sequence_counter_labels[0]);
+    ((void (*)(int, int, void *, ...))text_add_debug_line)((s16)(x + sequence_counter_offsets[0] + 0xA8),
+                (s16)(y + sequence_counter_offsets[1]), sequence_counter_format,
+                sequence_counter_values[0]);
+    text_queue_at_position((s16)(x + sequence_counter_offsets[2]),
+                (s16)(y + sequence_counter_offsets[3]), sequence_counter_labels[1]);
+    ((void (*)(int, int, void *, ...))text_add_debug_line)((s16)(x + sequence_counter_offsets[2] + 0x90),
+                (s16)(y + sequence_counter_offsets[3]), sequence_panel_draw_counters_number_format,
+                sequence_counter_values[1]);
+    text_queue_at_position((s16)(x + sequence_counter_offsets[6]),
+                (s16)(y + sequence_counter_offsets[7]), sequence_counter_labels[3]);
+    ((void (*)(int, int, void *, ...))text_add_debug_line)((s16)(x + sequence_counter_offsets[6] + 0xA8),
+                (s16)(y + sequence_counter_offsets[7]), sequence_panel_draw_counters_number_format,
+                sequence_counter_values[2]);
 
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
@@ -717,19 +716,19 @@ void sequence_panel_draw_counters_alt(SequencePanelDrawCountersObject *self) {
     x = pos_x;
     y = pos_y;
 
-    text_queue_at_position(x + lbl_802EBCC0[0],
-                y + lbl_802EBCC0[1], ((const char * *)&lbl_802EBCB0)[0]);
-    ((struct Fn801E3010Node * (*)(int, int, const char *, ...))text_add_debug_line)(x + lbl_802EBCC0[0] + 0xA8,
-                y + lbl_802EBCC0[1], lbl_8034B598,
+    text_queue_at_position(x + sequence_counter_offsets[0],
+                y + sequence_counter_offsets[1], ((const char * *)&sequence_counter_labels)[0]);
+    ((struct TextAddDebugLineNode * (*)(int, int, const char *, ...))text_add_debug_line)(x + sequence_counter_offsets[0] + 0xA8,
+                y + sequence_counter_offsets[1], sequence_counter_format,
                 (*(SequencePanelDrawCountersAltStatus *)&lbl_8030741C).count_25);
-    text_queue_at_position(x + lbl_802EBCC0[2],
-                y + lbl_802EBCC0[3], ((const char * *)&lbl_802EBCB0)[1]);
-    ((struct Fn801E3010Node * (*)(int, int, const char *, ...))text_add_debug_line)(x + lbl_802EBCC0[2] + 0x90,
-                y + lbl_802EBCC0[3], lbl_8034B588, unset);
-    text_queue_at_position(x + lbl_802EBCC0[4],
-                y + lbl_802EBCC0[5], ((const char * *)&lbl_802EBCB0)[2]);
-    ((struct Fn801E3010Node * (*)(int, int, const char *, ...))text_add_debug_line)(x + lbl_802EBCC0[4] + 0x90,
-                y + lbl_802EBCC0[5], lbl_8034B588,
+    text_queue_at_position(x + sequence_counter_offsets[2],
+                y + sequence_counter_offsets[3], ((const char * *)&sequence_counter_labels)[1]);
+    ((struct TextAddDebugLineNode * (*)(int, int, const char *, ...))text_add_debug_line)(x + sequence_counter_offsets[2] + 0x90,
+                y + sequence_counter_offsets[3], sequence_panel_draw_counters_number_format, unset);
+    text_queue_at_position(x + sequence_counter_offsets[4],
+                y + sequence_counter_offsets[5], ((const char * *)&sequence_counter_labels)[2]);
+    ((struct TextAddDebugLineNode * (*)(int, int, const char *, ...))text_add_debug_line)(x + sequence_counter_offsets[4] + 0x90,
+                y + sequence_counter_offsets[5], sequence_panel_draw_counters_number_format,
                 (s32)(*(SequencePanelDrawCountersAltStatus *)&lbl_8030741C).value_28);
 
     text_colour_stack_pop(1);
@@ -763,8 +762,8 @@ void sequence_panel_setup_state_by_mode(MenuDraw* state, int mode) {
     state->auxiliary_04 = 0.0f;
     state->field_10 = 1.0f;
     state->field_14 = 0.0f;
-    state->field_18 = 1.0f;
-    state->field_1C = 0.0f;
+    state->alpha = 1.0f;
+    state->alpha_offset = 0.0f;
     state->mode = 0;
     state->render_flags = 0;
 

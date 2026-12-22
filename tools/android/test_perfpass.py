@@ -128,6 +128,18 @@ class Analysis(unittest.TestCase):
         self.assertNotIn("replay drift", {f["kind"] for f in r["findings"]})
         self.assertTrue(perfpass.play_again(r))
 
+    def test_clocks_the_device_does_not_normally_have(self):
+        def session(gold_cap, slow_samples):
+            return [{"kind": "slow", "cpu_cap_mhz": [gold_cap, 3187],
+                     "cpu_mhz": [2000, 1843 if i < slow_samples else 3187]} for i in range(100)]
+        limits = {"cpu_caps_mhz": [2707, 3187]}
+        # An idle fastest core alone is a light scene, not a changed device.
+        self.assertEqual(perfpass.clock_findings(session(2707, 95), limits), ({"fastest_core_slow_share": 0.95}, []))
+        _, findings = perfpass.clock_findings(session(2803, 5), limits)
+        self.assertEqual([(f["kind"], f["severity"]) for f in findings], [("device clocks", "warn")])
+        self.assertIn("2803/3187 MHz, where this device normally has 2707/3187", findings[0]["what"])
+        self.assertEqual(perfpass.clock_findings(session(2803, 5), {})[1], [])  # a device not described
+
     def test_another_app_in_front(self):
         made_up_session(self.folder)
         with open(self.folder / "samples.jsonl", "a") as f:
@@ -212,6 +224,30 @@ class Pieces(unittest.TestCase):
             shell("sleep 5", timeout=1)
         with self.assertRaises(RuntimeError):
             shell("echo again")  # ended, so the link is reopened
+        shell.close()
+
+    def test_a_fast_forward_keeps_the_timeline_in_step(self):
+        # 3,000 frames of 7 ms that the trace leaves out, then 300 of 33 ms, an anchor each 150.
+        times, t = {1: BOOT}, BOOT
+        for f in range(2, 3301):
+            t += 0.007 if f <= 3000 else 0.033
+            times[f] = t
+        traced = {f: (33.0, 33.0) for f in range(3001, 3301)}
+        line = perfpass.Timeline(traced, [(f, times[f]) for f in [1] + list(range(150, 3301, 150))], 3300)
+        self.assertEqual(line.times[1:], sorted(line.times[1:]))
+        for f in (700, 2999, 3000, 3001, 3075, 3299):
+            self.assertAlmostEqual(line.time_of(f), times[f], places=2)
+            self.assertLessEqual(abs(line.frame_at(times[f] + 0.001) - f), 1)
+
+    def test_no_stderr_from_inside_a_pipeline(self):
+        class Local:
+            def cmd(self, *args):
+                return ["sh"]
+
+        shell = perfpass.Shell(Local())
+        # Like dumpsys piped into grep -m1: the first command of the pipeline writes to stderr.
+        self.assertEqual(shell("echo 'Broken pipe' >&2 | grep -m1 x; true"), "")
+        self.assertEqual(shell("[ -d / ] && echo up").split(), ["up"])
         shell.close()
 
     def test_push_tree_makes_folders_over_the_shell(self):

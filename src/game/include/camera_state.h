@@ -1,7 +1,7 @@
 /*
  * The field camera's state, field_camera_state (0x330 bytes of .bss), at its retail layout.
  * Its units disagree about the record (config/retail_data.json lists conflicts with
- * Fn8009578CGate, Fn8009766CState and Fn80097350State): field_camera_task_create clears +0x108 and
+ * CameraLookModeEnterGate, FieldCameraTaskCreateState and CameraSetEnabledState): field_camera_task_create clears +0x108 and
  * +0x128 as 32-bit words and the mode handlers index it by retail offsets, while the
  * camera task field_camera_task, its initialiser camera_state_init and several handlers declare
  * pointers there, which on the host move every later field and run past the 0x330

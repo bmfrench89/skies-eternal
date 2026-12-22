@@ -73,16 +73,16 @@ extern void fn_80251B38(u32 value);
  *   twice as retail does. With alpha testing asked for (and the renderer mode word render_state_current
  *   +0x2A not 1) alpha is texture times vertex alpha with the alpha-test compare set; otherwise
  *   alpha is constant with the opaque compare set.
- * In: arg0 (alpha testing).
+ * In: alpha_test (alpha testing).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners,
  *   the depth compare location and the alpha compare.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_lit_textured_five_stage(int arg0) {
+void tev_setup_lit_textured_five_stage(int alpha_test) {
     if (render_state_current.mode2A == 1) {
-        arg0 = 0;
+        alpha_test = 0;
     }
 
     fn_80251778(5);
@@ -103,7 +103,7 @@ void tev_setup_lit_textured_five_stage(int arg0) {
     fn_80251138(4, 2, 15, 15, 0);
     fn_802511C0(4, 0, 0, 0, 1, 0);
 
-    if (arg0) {
+    if (alpha_test) {
         fn_8025117C(0, 7, 4, 5, 7);
         fn_8025117C(1, 7, 7, 7, 0);
         fn_80251228(1, 0, 0, 0, 1, 0);
@@ -177,20 +177,20 @@ void tev_setup_dual_sample_lit(void) {
 /*
  * tev_setup_untextured_doubled: set the combiner for untextured strips, colour doubled.
  *
- * Game: one stage: vertex colour doubled; alpha is the vertex alpha when arg0 is set, else
+ * Game: one stage: vertex colour doubled; alpha is the vertex alpha when use_vertex_alpha is set, else
  *   constant. The lit chunk walkers use it.
- * In: arg0 (use vertex alpha).
+ * In: use_vertex_alpha (use vertex alpha).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_untextured_doubled(int arg0) {
+void tev_setup_untextured_doubled(int use_vertex_alpha) {
     fn_802515A0(0, 0xff, 0xff, 4);
     fn_80251778(1);
     fn_80251138(0, 10, 15, 15, 15);
     fn_802511C0(0, 0, 0, 1, 1, 0);
-    if (arg0) {
+    if (use_vertex_alpha) {
         fn_8025117C(0, 5, 7, 7, 7);
     } else {
         fn_8025117C(0, 6, 7, 7, 7);
@@ -236,20 +236,20 @@ void tev_setup_dual_sample(void) {
 /*
  * tev_setup_untextured: set the combiner for untextured strips.
  *
- * Game: one stage: vertex colour as is; alpha is the vertex alpha when arg0 is set, else constant.
+ * Game: one stage: vertex colour as is; alpha is the vertex alpha when use_vertex_alpha is set, else constant.
  *   The plain chunk walkers and the shadow volumes use it.
- * In: arg0 (use vertex alpha).
+ * In: use_vertex_alpha (use vertex alpha).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_untextured(int arg0) {
+void tev_setup_untextured(int use_vertex_alpha) {
     fn_802515A0(0, 0xff, 0xff, 4);
     fn_80251778(1);
     fn_80251138(0, 10, 15, 15, 15);
     fn_802511C0(0, 0, 0, 0, 1, 0);
-    if (arg0) {
+    if (use_vertex_alpha) {
         fn_8025117C(0, 5, 7, 7, 7);
     } else {
         fn_8025117C(0, 6, 7, 7, 7);
@@ -266,16 +266,16 @@ void tev_setup_untextured(int arg0) {
  *   highlight). With alpha testing asked for (and the renderer mode word render_state_current +0x2A not
  *   1) alpha is texture times vertex alpha with the alpha-test compare set; otherwise alpha is
  *   constant with the opaque compare set.
- * In: arg0 (alpha testing).
+ * In: alpha_test (alpha testing).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners,
  *   the depth compare location and the alpha compare.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_textured_plus_second_colour(int arg0) {
+void tev_setup_textured_plus_second_colour(int alpha_test) {
     if (render_state_current.mode2A == 1) {
-        arg0 = 0;
+        alpha_test = 0;
     }
 
     fn_80251778(2);
@@ -285,7 +285,7 @@ void tev_setup_textured_plus_second_colour(int arg0) {
     fn_802511C0(0, 0, 0, 0, 1, 0);
     fn_80251138(1, 10, 15, 15, 0);
     fn_802511C0(1, 0, 0, 0, 1, 0);
-    if (arg0) {
+    if (alpha_test) {
         fn_8025117C(0, 7, 4, 5, 7);
         fn_80251B38(z_compare_before_texture & 0xFF);
         fn_802514C8(alpha_compare_0, alpha_ref_0, alpha_compare_op,
@@ -307,25 +307,25 @@ void tev_setup_textured_plus_second_colour(int arg0) {
  * tev_setup_dual_sample_lit_textured: set the combiner for two samples of texture 1, vertex colour and texture 0.
  *
  * Game: four stages: the two samples of texture map 1, times the vertex colour doubled, times
- *   texture map 0. arg1 chooses where the three texture coordinates come from: 0 the vertex's
+ *   texture map 0. coordinate_layout chooses where the three texture coordinates come from: 0 the vertex's
  *   coordinates 1, 2 and 0, otherwise coordinates 0 and 1 and a third generated from the normal
  *   (matrix 30). With alpha testing asked for (and the renderer mode word render_state_current +0x2A not
  *   1) alpha is texture times vertex alpha with the alpha-test compare set; otherwise alpha is
  *   constant with the opaque compare set.
- * In: arg0 (alpha testing), arg1 (the coordinate layout).
+ * In: alpha_test (alpha testing), coordinate_layout (the coordinate layout).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners,
  *   three texture coordinate generators, the swap table and the alpha compare.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_dual_sample_lit_textured(int arg0, int arg1) {
+void tev_setup_dual_sample_lit_textured(int alpha_test, int coordinate_layout) {
     if (render_state_current.mode2A == 1) {
-        arg0 = 0;
+        alpha_test = 0;
     }
 
     fn_8024DD6C(3);
-    if (arg1 == 0) {
+    if (coordinate_layout == 0) {
         fn_8024DA9C(0, 1, 5, 60, 0, 125);
         fn_8024DA9C(1, 1, 6, 60, 0, 125);
         fn_8024DA9C(2, 1, 4, 60, 0, 125);
@@ -352,7 +352,7 @@ void tev_setup_dual_sample_lit_textured(int arg0, int arg1) {
     fn_80251138(3, 15, 8, 0, 15);
     fn_802511C0(3, 0, 0, 0, 1, 0);
 
-    if (arg0) {
+    if (alpha_test) {
         fn_80251B38(z_compare_before_texture & 0xFF);
         fn_802514C8(alpha_compare_0, alpha_ref_0, alpha_compare_op,
                     alpha_compare_1, alpha_ref_1);
@@ -381,23 +381,23 @@ void tev_setup_dual_sample_lit_textured(int arg0, int arg1) {
  *   testing asked for (and the renderer mode word render_state_current +0x2A not 1) alpha is texture
  *   times vertex alpha with the alpha-test compare set; otherwise alpha is constant with the
  *   opaque compare set.
- * In: arg0 (alpha testing).
+ * In: alpha_test (alpha testing).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners,
  *   the depth compare location and the alpha compare.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_textured_doubled(int arg0) {
+void tev_setup_textured_doubled(int alpha_test) {
     if (render_state_current.mode2A == 1) {
-        arg0 = 0;
+        alpha_test = 0;
     }
 
     fn_80251778(1);
     fn_802515A0(0, 0, 0, 4);
     fn_80251138(0, 15, 8, 10, 15);
     fn_802511C0(0, 0, 0, 1, 1, 0);
-    if (arg0) {
+    if (alpha_test) {
         fn_8025117C(0, 7, 4, 5, 7);
         fn_80251B38(z_compare_before_texture & 0xff);
         fn_802514C8(alpha_compare_0, alpha_ref_0, alpha_compare_op,
@@ -416,23 +416,23 @@ void tev_setup_textured_doubled(int arg0) {
 /*
  * tev_setup_dual_sample_textured: set the combiner for two samples of texture 1 times texture 0.
  *
- * Game: three stages: the two samples of texture map 1 added, times texture map 0. arg1 chooses
+ * Game: three stages: the two samples of texture map 1 added, times texture map 0. coordinate_layout chooses
  *   the coordinate layout as in tev_setup_dual_sample_lit_textured. With alpha testing asked for (and the renderer mode
  *   word render_state_current +0x2A not 1) alpha is texture times vertex alpha with the alpha-test
  *   compare set; otherwise alpha is constant with the opaque compare set.
- * In: arg0 (alpha testing), arg1 (the coordinate layout).
+ * In: alpha_test (alpha testing), coordinate_layout (the coordinate layout).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners,
  *   three texture coordinate generators, the swap table and the alpha compare.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_dual_sample_textured(int arg0, int arg1) {
+void tev_setup_dual_sample_textured(int alpha_test, int coordinate_layout) {
     if (render_state_current.mode2A == 1) {
-        arg0 = 0;
+        alpha_test = 0;
     }
 
-    if (arg1 == 0) {
+    if (coordinate_layout == 0) {
         fn_8024DA9C(0, 1, 5, 60, 0, 125);
         fn_8024DA9C(1, 1, 6, 60, 0, 125);
         fn_8024DA9C(2, 1, 4, 60, 0, 125);
@@ -456,7 +456,7 @@ void tev_setup_dual_sample_textured(int arg0, int arg1) {
     fn_80251138(2, 15, 8, 0, 15);
     fn_802511C0(2, 0, 0, 0, 1, 0);
 
-    if (arg0) {
+    if (alpha_test) {
         fn_80251B38(z_compare_before_texture & 0xff);
         fn_802514C8(alpha_compare_0, alpha_ref_0, alpha_compare_op,
                     alpha_compare_1, alpha_ref_1);
@@ -482,23 +482,23 @@ void tev_setup_dual_sample_textured(int arg0, int arg1) {
  * Game: one stage: texture times vertex colour. With alpha testing asked for (and the renderer
  *   mode word render_state_current +0x2A not 1) alpha is texture times vertex alpha with the alpha-test
  *   compare set; otherwise alpha is constant with the opaque compare set.
- * In: arg0 (alpha testing).
+ * In: alpha_test (alpha testing).
  * Out: none.
  * Side effects: sets the number of TEV stages, their orders and their colour and alpha combiners,
  *   the depth compare location and the alpha compare.
  * Confirmed: read from the code and the decompiled source; not traced in a run; the GX
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
-void tev_setup_textured(int arg0) {
+void tev_setup_textured(int alpha_test) {
     if (render_state_current.mode2A == 1) {
-        arg0 = 0;
+        alpha_test = 0;
     }
 
     fn_80251778(1);
     fn_802515A0(0, 0, 0, 4);
     fn_80251138(0, 15, 8, 10, 15);
     fn_802511C0(0, 0, 0, 0, 1, 0);
-    if (arg0) {
+    if (alpha_test) {
         fn_8025117C(0, 7, 4, 5, 7);
         fn_80251B38(z_compare_before_texture & 0xFF);
         fn_802514C8(alpha_compare_0, alpha_ref_0, alpha_compare_op,

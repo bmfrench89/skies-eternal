@@ -863,10 +863,10 @@ extern SkiesTask *battle_character_tasks[];
 extern BattleStageState battle_stage_state;
 extern RegistrySlot battle_light_registry[];
 extern int battle_attachment_saved_mode;
-extern u32 lbl_80347204;
+extern u32 attachment_model_loading;
 extern int battle_initiative;
 extern BattleParty *party_spirit;
-extern SkiesTask *lbl_80347394;
+extern SkiesTask *battle_debug_root;
 
 extern s16 battle_action_id_range_group(int value);
 extern int battle_resource_register_id(void *entries, int key, void *payload);
@@ -905,7 +905,7 @@ extern void arena_free_list0_clone(void *resource);
 extern void *arena_allocate_tracked(int);
 extern s8 party_work_out_vyse_title(void);
 extern void chunk_edit_write_material_words(BattleNinjaTreeApplyColourNode *object, int value, int channel, int mode, int layer, int unused);
-extern int chunk_edit_find_next_chunk(int kind, BattleNinjaTreeApplyColourNode *object, void **current, void **next, int first, int arg5, int arg6);
+extern int chunk_edit_find_next_chunk(int kind, BattleNinjaTreeApplyColourNode *object, void **current, void **next, int first, int lo_wide, int hi_wide);
 extern void chunk_edit_copy_vertex_positions(void *target, void *payload);
 extern void chunk_edit_measure_vertex_distances(void *target, void *payload);
 extern void *chunk_edit_first_drawable_forward(void *target, void *payload, int mode);
@@ -935,13 +935,13 @@ void battle_stage_draw_collision_faded(E968Task *task);
 void battle_stage_draw_fixed_mode(E664Task *task);
 void* battle_stage_task_kind_callback(int index_wide);
 void battle_render_mode_from_scene(void);
-void battle_ma_model_copy_texture_word(BattleMaModelCopyTextureWordArg *arg0);
+void battle_ma_model_copy_texture_word(BattleMaModelCopyTextureWordArg *copy);
 int battle_ma_model_find_first(Entry **out);
 void battle_ninja_tree_apply_colour(BattleNinjaTreeApplyColourNode *root, int mask, void *value, int mode, int flags);
 void ninja_tree_apply_value_forward(void *root, int mask, void *value, int mode, int flags);
 u32 battle_palette_colour(int index_wide, int alternate_wide, ColorBytes *out);
 s32 battle_active_status_value(int index_wide);
-void battle_model_apply_palette_colour(void *arg0, void *arg1);
+void battle_model_apply_palette_colour(void *object_tree, void *palette);
 s8 battle_e99_resources_register(void *entries, const char *name, int unused_wide, int kind_wide, s32 payload);
 s8 battle_active_byte_value_normalised(int index_wide);
 int battle_character_attachment_task(Outer *obj, void **out, int mode);
@@ -1802,9 +1802,9 @@ void battle_stage_vector_stream_task(BattleStageVectorStreamTaskState *state) {
 
 /* --- 0x8000E258: per-frame draw of a faded stage object --- */
 
-#define OBJECT_8000E258(inner) ((BattleStageDrawFadedSubObject *)HOST((inner)->object))
+#define BATTLE_STAGE_DRAW_FADED_OBJECT(inner) ((BattleStageDrawFadedSubObject *)HOST((inner)->object))
 
-#define CHILD_8000E258(inner) ((BattleStageDrawFadedSubObject *)HOST(OBJECT_8000E258(inner)->field_2C))
+#define BATTLE_STAGE_DRAW_FADED_CHILD(inner) ((BattleStageDrawFadedSubObject *)HOST(BATTLE_STAGE_DRAW_FADED_OBJECT(inner)->field_2C))
 
 /*
  * Departure from the decomp: the object is the host battle object shape (battle_object.h): its model and
@@ -1876,9 +1876,9 @@ void battle_stage_draw_faded(BattleStageDrawFadedState *state)
             Vec3f *view = &world;
             battle_object_operation_return_one(HOST(inner->object), &target);
             mode = 4;
-            world.x = CHILD_8000E258(inner)->x + (inner->x + OBJECT_8000E258(inner)->x);
-            world.y = CHILD_8000E258(inner)->y + (inner->y + OBJECT_8000E258(inner)->y);
-            world.z = CHILD_8000E258(inner)->z + (inner->z + OBJECT_8000E258(inner)->z);
+            world.x = BATTLE_STAGE_DRAW_FADED_CHILD(inner)->x + (inner->x + BATTLE_STAGE_DRAW_FADED_OBJECT(inner)->x);
+            world.y = BATTLE_STAGE_DRAW_FADED_CHILD(inner)->y + (inner->y + BATTLE_STAGE_DRAW_FADED_OBJECT(inner)->y);
+            world.z = BATTLE_STAGE_DRAW_FADED_CHILD(inner)->z + (inner->z + BATTLE_STAGE_DRAW_FADED_OBJECT(inner)->z);
             position.x = target->x + view->x;
             position.y = target->y + view->y;
             position.z = target->z + view->z;
@@ -2065,9 +2065,9 @@ done:
 
 /* --- 0x8000E968: per-frame draw of a collision-faded stage object --- */
 
-#define OBJECT_8000E968(inner) ((E968Object *)HOST((inner)->object))
+#define BATTLE_STAGE_DRAW_COLLISION_FADED_OBJECT(inner) ((E968Object *)HOST((inner)->object))
 
-#define CHILD_8000E968(inner) ((E968Position *)HOST(OBJECT_8000E968(inner)->parent_2C))
+#define BATTLE_STAGE_DRAW_COLLISION_FADED_CHILD(inner) ((E968Position *)HOST(BATTLE_STAGE_DRAW_COLLISION_FADED_OBJECT(inner)->parent_2C))
 
 /*
  * Departure from the decomp: the object is the host battle object shape (battle_object.h): its
@@ -2177,10 +2177,10 @@ void battle_stage_draw_collision_faded(E968Task *task)
         /* Retail stores world to the stack but schedules the node loads across those
          * stores: world is read through a non-escaping view (standing allowance). */
         view = &world;
-        battle_object_operation_return_one(OBJECT_8000E968(inner), &node);
-        world.x = CHILD_8000E968(inner)->x_08 + (inner->x_1C + OBJECT_8000E968(inner)->x_08);
-        world.y = CHILD_8000E968(inner)->y_0C + (inner->y_20 + OBJECT_8000E968(inner)->y_0C);
-        world.z = CHILD_8000E968(inner)->z_10 + (inner->z_24 + OBJECT_8000E968(inner)->z_10);
+        battle_object_operation_return_one(BATTLE_STAGE_DRAW_COLLISION_FADED_OBJECT(inner), &node);
+        world.x = BATTLE_STAGE_DRAW_COLLISION_FADED_CHILD(inner)->x_08 + (inner->x_1C + BATTLE_STAGE_DRAW_COLLISION_FADED_OBJECT(inner)->x_08);
+        world.y = BATTLE_STAGE_DRAW_COLLISION_FADED_CHILD(inner)->y_0C + (inner->y_20 + BATTLE_STAGE_DRAW_COLLISION_FADED_OBJECT(inner)->y_0C);
+        world.z = BATTLE_STAGE_DRAW_COLLISION_FADED_CHILD(inner)->z_10 + (inner->z_24 + BATTLE_STAGE_DRAW_COLLISION_FADED_OBJECT(inner)->z_10);
         target.x = node->x_08 + view->x;
         target.y = node->y_0C + view->y;
         target.z = node->z_10 + view->z;
@@ -2422,7 +2422,7 @@ void battle_render_mode_from_scene(void) {
  * nothing is written.
  */
 
-void battle_ma_model_copy_texture_word(BattleMaModelCopyTextureWordArg *arg0) {
+void battle_ma_model_copy_texture_word(BattleMaModelCopyTextureWordArg *copy) {
     BattleMaModelCopyTextureWordLoopState state;
     int found;
 
@@ -2440,7 +2440,7 @@ void battle_ma_model_copy_texture_word(BattleMaModelCopyTextureWordArg *arg0) {
 
 done:
     if (found != 0) {
-        ((BattleMaModelCopyTextureWordCopySourceInner *)HOST(arg0->dest))->value =
+        ((BattleMaModelCopyTextureWordCopySourceInner *)HOST(copy->dest))->value =
             ((BattleMaModelCopyTextureWordCopySourceInner *)HOST(((BattleMaModelCopyTextureWordCopySource *)HOST(
                 state.found_entry->middle->copy_source))->inner))->value;
     }
@@ -2576,7 +2576,7 @@ u32 battle_palette_colour(int index_wide, int alternate_wide, ColorBytes *out) {
 /*
  * battle_active_status_value: read the active object's status value, or a table fallback.
  *
- * Game: with an active root (lbl_80347394) returns the signed low byte of its +0x5C halfword;
+ * Game: with an active root (battle_debug_root) returns the signed low byte of its +0x5C halfword;
  *   otherwise the indexed table entry.
  * In: as the decompiled source.
  * Out: the value.
@@ -2586,17 +2586,17 @@ u32 battle_palette_colour(int index_wide, int alternate_wide, ColorBytes *out) {
 s32 battle_active_status_value(int index_wide) { s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 value;
 
-    if (lbl_80347394 != 0) {
-        value = ((BattleActiveStatusValueData *)TASK_SLOT0(lbl_80347394))->value_5C;
+    if (battle_debug_root != 0) {
+        value = ((BattleActiveStatusValueData *)TASK_SLOT0(battle_debug_root))->value_5C;
         return value;
     }
-    return (u8)battle_members[index]->field_100; /* retail reads this byte unsigned here */
+    return (u8)battle_members[index]->weapon_element; /* retail reads this byte unsigned here */
 }
 
 /* --- 0x8000F8A4: apply a palette colour to a model --- */
 
-/* Applies primary palette colour `arg1` (a signed index) to the nodes of
-   model hierarchy `arg0` that carry mask 0x40. */
+/* Applies primary palette colour `palette` (a signed index) to the nodes of
+   model hierarchy `object_tree` that carry mask 0x40. */
 /*
  * battle_model_apply_palette_colour: apply a palette colour to a model.
  *
@@ -2607,9 +2607,9 @@ s32 battle_active_status_value(int index_wide) { s8 index = (s8)index_wide; /* s
  * Side effects: writes the model.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void battle_model_apply_palette_colour(void *arg0, void *arg1) {
-    void *value = ((void * (*)(void *, int, int))battle_palette_colour)(arg1, 0, 0);
-    ninja_tree_apply_value_forward(arg0, 0x40, value, -1, 0);
+void battle_model_apply_palette_colour(void *object_tree, void *palette) {
+    void *value = ((void * (*)(void *, int, int))battle_palette_colour)(palette, 0, 0);
+    ninja_tree_apply_value_forward(object_tree, 0x40, value, -1, 0);
 }
 
 /* --- 0x8000F8F8: register the E99 effect resources of a group --- */
@@ -2693,8 +2693,8 @@ fail:
 s8 battle_active_byte_value_normalised(int index_wide) { s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 value;
 
-    if ((*(SkiesTask * *)&lbl_80347394) == 0) {
-    value = battle_members[index]->field_B6;
+    if ((*(SkiesTask * *)&battle_debug_root) == 0) {
+    value = battle_members[index]->weapon;
     if (value < 0 || value >= 0x10) {
         if (value >= 0x10 && value < 0x20) {
             value = value - 0x10;
@@ -2724,7 +2724,7 @@ s8 battle_active_byte_value_normalised(int index_wide) { s8 index = (s8)index_wi
     return value;
     }
 
-    value = ((BattleActiveByteValueNormalisedData *)TASK_SLOT0(*(SkiesTask * *)&lbl_80347394))->value_5A;
+    value = ((BattleActiveByteValueNormalisedData *)TASK_SLOT0(*(SkiesTask * *)&battle_debug_root))->value_5A;
     return value;
 }
 
@@ -2858,9 +2858,9 @@ static inline int enabled(State *state, Actor *actor) {
 }
 static inline s8 color(int index_wide) {
   s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
-  if ((*(Selected * *)&lbl_80347394))
-    return (s8)((SelectedPayload *)TASK_SLOT0(*(Selected * *)&lbl_80347394))->color;
-  return battle_members[index]->field_100;
+  if ((*(Selected * *)&battle_debug_root))
+    return (s8)((SelectedPayload *)TASK_SLOT0(*(Selected * *)&battle_debug_root))->color;
+  return battle_members[index]->weapon_element;
 }
 
 void battle_attachment_model_task(Task *task) {
@@ -2912,7 +2912,7 @@ void battle_attachment_model_task(Task *task) {
       u8 opacity;
       draw_context_init_default(&context);
       battle_attachment_saved_mode = 0;
-      if (battle_members[actor->index]->field_B6 == 29) {
+      if (battle_members[actor->index]->weapon == 29) {
         battle_attachment_saved_mode = ((u32 (*)(void))battle_render_get_secondary_mode)();
         battle_render_set_secondary_mode(0x40000000u);
       }
@@ -2969,9 +2969,9 @@ void battle_attachment_model_task(Task *task) {
       else
         fn_8025CB24(name, formats + 0xCC, owner_id);
       battle_parse_save_command_name(name, &resource);
-      lbl_80347204 = 1;
+      attachment_model_loading = 1;
       battle_model_reference_load_by_id(resource, &replacement);
-      lbl_80347204 = 0;
+      attachment_model_loading = 0;
       payload->model = replacement;
       battle_vector_copy(&state->position, &payload->model.position);
       payload->model.rotation[0] = (int)(182.04445f * state->rotation.x);
@@ -3172,5 +3172,5 @@ void battle_slot_advance_accumulator(int index_wide) { s16 index = (s16)index_wi
     }
 
     record = battle_members[index];
-    record->field_B4 += record->rank;
+    record->counter_chance += record->rank;
 }

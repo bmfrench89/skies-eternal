@@ -46,13 +46,12 @@ typedef struct ItemPlacementRunSelectionSlot {
     u8 pad_48[0x30];
 } ItemPlacementRunSelectionSlot;
 
-extern ItemPlacementRunSelectionSearch lbl_80306F70;
+extern ItemPlacementRunSelectionSearch placement_search;
 extern ItemPlacementRunSelectionSlot menu_page_records[];
 extern void *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern int lbl_80347110;
-extern void *lbl_80347154;
-extern const f32 lbl_8034AFF8;
+extern int field_menu_screen;
+extern void *menu_pad_index;
 
 extern s32 named_route_load(s32 index);
 extern void named_route_unload(s32 index);
@@ -101,7 +100,7 @@ s32 item_placement_run_selection(void);
 /* Table word k (node k - 4). */
 static inline void finish(void) {
     *(int *)(MENU_BYTES + 0x2F4 + field_menu_list_mode_const_10() * 4) = 1;
-    lbl_80347110 = field_menu_list_mode_const_10();
+    field_menu_screen = field_menu_list_mode_const_10();
     field_menu_select_screen_record(field_menu_list_mode_const_10());
     named_route_unload(field_menu_list_mode_is_1());
 }
@@ -139,7 +138,7 @@ int confirmation_panel_run_phases(void) {
     case 2:
         if (!field_menu_any_node_box_busy())
             *(u32 *)(global + 0x338) = 3;
-        else if (menu_input_fires(lbl_80347154, 2) || menu_input_fires(lbl_80347154, 1)) {
+        else if (menu_input_fires(menu_pad_index, 2) || menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x338) = 3;
         }
@@ -163,7 +162,7 @@ int confirmation_panel_run_phases(void) {
     case 18:
         if (!field_menu_any_node_box_busy())
             finish();
-        else if (menu_input_fires(lbl_80347154, 2) || menu_input_fires(lbl_80347154, 1)) {
+        else if (menu_input_fires(menu_pad_index, 2) || menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             finish();
         }
@@ -175,7 +174,7 @@ int confirmation_panel_run_phases(void) {
     case 19:
         if (!field_menu_any_node_box_busy())
             finish();
-        else if (menu_input_fires(lbl_80347154, 2) || menu_input_fires(lbl_80347154, 1)) {
+        else if (menu_input_fires(menu_pad_index, 2) || menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             finish();
         }
@@ -199,7 +198,7 @@ int confirmation_panel_run_phases(void) {
  *
  * In root mode 6 queues markers 0x45/0x46 beside the record of the node field_menu_list_node_8e_or_90
  * names (when field_menu_list_has_two_found allows), searches the next or previous slot (inputs 0x10/0x11;
- * a hit animates the record, saves the search in lbl_80306F70 and enters mode 3),
+ * a hit animates the record, saves the search in placement_search and enters mode 3),
  * confirms (input 2, returning 1) or cancels (input 1, returning -1). Mode 3 waits and
  * commits the saved search into the configuration slot (named_route_unload, named_route_start_load); mode 4
  * animates the record back once named_route_load agrees; mode 5 waits and returns to mode 6.
@@ -207,19 +206,19 @@ int confirmation_panel_run_phases(void) {
 
 /* Commits the saved search into the current slot and names its item. field_menu_format_model_name
    writes no name for a mode other than 0/1; the name is then empty. */
-static inline void fn_80179BA4_commit(ItemPlacementRunSelectionSlot *slot)
+static inline void item_placement_run_selection_commit(ItemPlacementRunSelectionSlot *slot)
 {
     u8 name[0x20];
 
     name[0] = 0;
     named_route_unload(field_menu_list_mode_is_1());
-    slot->row_44 = lbl_80306F70.row_00;
-    slot->column_04 = lbl_80306F70.column_04;
-    field_menu_format_model_name(name, lbl_80306F70.result_index_10);
+    slot->row_44 = placement_search.row_00;
+    slot->column_04 = placement_search.column_04;
+    field_menu_format_model_name(name, placement_search.result_index_10);
     named_route_start_load(name, field_menu_list_mode_is_1());
 }
 
-static inline void fn_80179BA4_search(ItemPlacementRunSelectionSearch *search, ItemPlacementRunSelectionSlot *slot, s32 direction)
+static inline void item_placement_run_selection_search(ItemPlacementRunSelectionSearch *search, ItemPlacementRunSelectionSlot *slot, s32 direction)
 {
     search->row_00 = slot->row_44;
     search->column_04 = slot->column_04;
@@ -260,18 +259,18 @@ s32 item_placement_run_selection(void)
             sprite->origin_y_18 = -16.0f + entry->y_28;
             field_sprite_group_queue(sprite, 0, -3850.0f, 1.0f, *(f32 *)(global + 0x350));
             sprite = sprite_file_find_group(field_menu_sprites2, 0x46);
-            sprite->origin_x_14 = lbl_8034AFF8 + entry->x_24;
+            sprite->origin_x_14 = 568.0f + entry->x_24;
             sprite->origin_y_18 = -16.0f + entry->y_28;
             field_sprite_group_queue(sprite, 0, -3850.0f, 1.0f, *(f32 *)(global + 0x350));
         }
-        if (menu_input_fires(lbl_80347154, 0x10) != 0) {
-            fn_80179BA4_search(&search, slot, 1);
-        } else if (menu_input_fires(lbl_80347154, 0x11) != 0) {
-            fn_80179BA4_search(&search, slot, -1);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 0x10) != 0) {
+            item_placement_run_selection_search(&search, slot, 1);
+        } else if (menu_input_fires(menu_pad_index, 0x11) != 0) {
+            item_placement_run_selection_search(&search, slot, -1);
+        } else if (menu_input_fires(menu_pad_index, 2) != 0) {
             field_menu_resolve_resource_slot(2);
             return 1;
-        } else if (menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 1) != 0) {
             return -1;
         } else {
             goto done;
@@ -281,11 +280,11 @@ s32 item_placement_run_selection(void)
         if (((s32 (*)(void))field_menu_any_node_box_busy)() == 0) {
             state->mode = 4;
             current = &menu_page_records[field_menu_list_mode_const_10()];
-            fn_80179BA4_commit(current);
-        } else if (menu_input_fires(lbl_80347154, 0x11) != 0 || menu_input_fires(lbl_80347154, 0x10) != 0) {
+            item_placement_run_selection_commit(current);
+        } else if (menu_input_fires(menu_pad_index, 0x11) != 0 || menu_input_fires(menu_pad_index, 0x10) != 0) {
             ((void (*)(void))field_menu_release_node_boxes)();
             current = &menu_page_records[field_menu_list_mode_const_10()];
-            fn_80179BA4_commit(current);
+            item_placement_run_selection_commit(current);
             state->mode = 4;
         }
         goto done;
@@ -300,7 +299,7 @@ s32 item_placement_run_selection(void)
     case 5:
         if (((s32 (*)(void))field_menu_any_node_box_busy)() == 0) {
             state->mode = 6;
-        } else if (menu_input_fires(lbl_80347154, 0x11) != 0 || menu_input_fires(lbl_80347154, 0x10) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 0x11) != 0 || menu_input_fires(menu_pad_index, 0x10) != 0) {
             ((void (*)(void))field_menu_release_node_boxes)();
             state->mode = 6;
         }
@@ -313,12 +312,12 @@ s32 item_placement_run_selection(void)
         ((void (*)(void *, s32, s32, f32, f32))panel_record_start_two_axis)(record, 6, 4, 656.0f, 123.0f);
         panel_record_set_animation_state(record, 0xF, 1);
         state->mode = 3;
-        lbl_80306F70.row_00 = search.row_00;
-        lbl_80306F70.column_04 = search.column_04;
-        lbl_80306F70.direction_08 = search.direction_08;
-        lbl_80306F70.result_index_10 = search.result_index_10;
-        lbl_80306F70.mode_0C = search.mode_0C;
-        lbl_80306F70.found_14 = search.found_14;
+        placement_search.row_00 = search.row_00;
+        placement_search.column_04 = search.column_04;
+        placement_search.direction_08 = search.direction_08;
+        placement_search.result_index_10 = search.result_index_10;
+        placement_search.mode_0C = search.mode_0C;
+        placement_search.found_14 = search.found_14;
     }
 done:
     return 0;

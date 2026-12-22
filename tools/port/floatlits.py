@@ -180,7 +180,8 @@ def shortest_literal(bits: int, kind: str) -> str | None:
 
 def sdata2_constants() -> dict[str, tuple[int, str]]:
     """label -> (address, 'float' or 'double') for every .sdata2 symbol symbols.txt
-    calls a 4-byte float or an 8-byte double."""
+    calls a float or an 8-byte double. A float of size 8 is a 4-byte float and the padding
+    before an aligned double (`padded_floats` has them; the padding must be zero in the DOL)."""
     out = {}
     pat = re.compile(r"^(lbl_[0-9A-F]{8}) = \.sdata2:0x([0-9A-F]{8}); // (.*)$")
     for line in SYMBOLS.read_text().splitlines():
@@ -189,7 +190,7 @@ def sdata2_constants() -> dict[str, tuple[int, str]]:
             continue
         attrs = dict(a.split(":", 1) for a in m.group(3).split() if ":" in a)
         size = int(attrs.get("size", "0"), 16)
-        kind = {("float", 4): "float", ("double", 8): "double"}.get((attrs.get("data"), size))
+        kind = {("float", 4): "float", ("float", 8): "float", ("double", 8): "double"}.get((attrs.get("data"), size))
         if kind:
             out[m.group(1)] = (int(m.group(2), 16), kind)
     return out
@@ -204,6 +205,20 @@ def sdata2_extents() -> list[tuple[int, int, str]]:
         if m:
             out.append((int(m.group(2), 16), int(m.group(3), 16), m.group(1)))
     return sorted(out)
+
+
+def padded_floats() -> set[str]:
+    """The labels of the 8-byte .sdata2 symbols symbols.txt calls a float."""
+    constants = sdata2_constants()
+    return {label for _, size, label in sdata2_extents()
+            if size == 8 and constants.get(label, (0, ""))[1] == "float"}
+
+
+def nonzero_padding(path: Path, labels: set[str]) -> set[str]:
+    """Those of `labels` whose second word is not zero in the DOL: not a padded float."""
+    from layoutcheck import dol_reader, read_dol
+    read = dol_reader(read_dol(path))
+    return {label for label in labels if read(int(label[4:], 16) + 4, 4) not in (None, bytes(4))}
 
 
 def find_dol(arg: str | None) -> Path:
@@ -358,6 +373,7 @@ class Survey:
         self.declared_arrays = []          # (label, reach in bytes or None for unknown)
         self._scan()
         self.bits = dol_values(dol_path, self.constants) if dol_path else {}
+        self.not_padded = nonzero_padding(dol_path, padded_floats()) if dol_path else set()
 
     def _scan(self):
         for p, toks in self.toks.items():
@@ -455,6 +471,8 @@ class Survey:
             return f"kept: {self.keep[label]}"
         if self.reasons.get(label):
             return "; ".join(sorted(self.reasons[label]))
+        if label in self.not_padded:
+            return "an 8-byte symbol whose second word is not padding"
         if self.bits:
             if label not in self.bits:
                 return "not in the DOL"
@@ -687,7 +705,8 @@ def compile_ir(entry: dict, source_text: str, optimised: bool = False) -> str:
     r = subprocess.run(cmd, input=source_text, capture_output=True, text=True,
                        cwd=entry.get("directory"))
     if r.returncode:
-        raise SystemExit(f"{src}: {r.stderr[:2000]}")
+        # Not SystemExit: fold compiles in a Pool, and a worker that exits leaves the map waiting.
+        raise RuntimeError(f"{src}: {r.stderr[:2000]}")
     return r.stdout
 
 
@@ -712,6 +731,16 @@ POISON_RE = re.compile(r"\b(store|ret|call)\b.*\bpoison\b")
 
 
 def fold_one(job) -> list[str]:
+    """A source that does not compile counts as a difference. The old text is compiled against
+    today's headers, so that happens when a commit also removed a label from a header the old
+    text reads: compare that source by hand with the declaration put back."""
+    try:
+        return fold_compare(job)
+    except RuntimeError as e:
+        return [f"{job[0]}: not compared, it does not compile: {e}"]
+
+
+def fold_compare(job) -> list[str]:
     path, entry, base = job
     old_text = git_show(base, path) or ""
     new_text = (ROOT / path).read_text(errors="surrogateescape")

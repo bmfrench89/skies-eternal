@@ -71,9 +71,6 @@ static const BoxTopology box_topology = {
     {{0, 1, 2, 3, 0}}
 };
 
-extern const f32 lbl_8034D040;
-extern const f32 lbl_8034D080;
-
 extern double __fabs(double value);
 extern s32 geometry_boxes_overlap_aligned(const Vec3f *, const Vec3f *, const Vec3f *, const Vec3f *);
 extern f32 math_signed_reciprocal_sqrt(double value);
@@ -1359,7 +1356,7 @@ f32 geometry_parallel_planes_distance(const Plane *first, const Plane *second, V
         out->z = first->normal.z * scale + first->point.z;
     }
 
-    return lbl_8034D040;
+    return 0.0f;
 }
 #pragma STDC FP_CONTRACT OFF
 
@@ -1671,7 +1668,7 @@ int geometry_directions_parallel(const f32 *a, const f32 *b) {
     f32 cosine = (dot * dot) / (length_a * length_b);
 
     cosine = __fabs(cosine);
-    return cosine > lbl_8034D080;
+    return cosine > 0.975f;
 }
 #pragma STDC FP_CONTRACT OFF
 

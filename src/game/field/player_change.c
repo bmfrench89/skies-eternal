@@ -111,7 +111,7 @@ typedef struct PoseFindFreeSpotAlongAxisPose {
     u8 pad_14[0x10];
 } PoseFindFreeSpotAlongAxisPose;
 
-typedef f32 Fn801169D4Matrix[4][4];
+typedef f32 PoseFindFreeSpotAlongAxisMatrix[4][4];
 
 typedef struct Position {
     Vec3f position;
@@ -663,13 +663,13 @@ _Static_assert(__builtin_offsetof(FollowerPlaceBesideShipConfig, tables_14) == 0
 _Static_assert(__builtin_offsetof(ObjPlayerActTaskGroup, list_14) == 0x14, "record model list is retail +0x14");
 _Static_assert(__builtin_offsetof(ObjPlayerActTaskTask, route_24) == 0x28, "task slot 0 is host +0x28 (task.h)");
 
-extern const char lbl_802B3158[];
-extern const char lbl_802B3178[];
-extern char lbl_802B31A8[];
-extern char lbl_802B31B8[];
+extern const char player_change_execute_message1[];
+extern const char player_change_execute_message2[];
+extern char player_model_path[];
+extern char fld_rain_message[];
 extern int ship_special_volume_types[8];
 extern void (*player_action_handlers[])(PlayerActUpdateRoute *);
-extern StageClassFromTableRoutePair lbl_802E4FB8[];
+extern StageClassFromTableRoutePair follower_stages[];
 extern f32 player_step_effects[];
 extern PlayerChangeExecuteEntry player_variant_records[];
 extern f32 stick_history[];
@@ -730,7 +730,7 @@ extern f32 player_resume_x;
 extern s32 fade_overlay_shown;
 extern s32 screen_fading;
 extern s32 object_draw_cull_off;
-extern s32 lbl_8034753C;
+extern s32 route_fog_draw_unlit;
 extern s32 field_after_battle;
 extern const f32 lbl_80349E30;
 
@@ -749,14 +749,14 @@ extern void route_task_release(ObjPlayerActTaskTask *task);
 extern PlayerChangeExecuteShip *field_record_spawned_object(u32 id);
 extern void *field_data_request(char *path, int value);
 extern void fading_model_task(void);
-extern s32 point_sector_from_facing_origin(void *arg0, void *arg1, void *arg2);
+extern s32 point_sector_from_facing_origin(void *origin, void *angles, void *point);
 extern void player_variant_footprint(s32 index);
 extern s32 player_variant_index(void);
 /* skies: --quick-diving (src/features/quickmove/quick_move.c, docs/quick-move.md): scales
  * the movement globals for the diving suit; with it off it changes nothing */
 extern void skies_quick_diving_variant(s32 index);
 extern s32 script_actor_step(FieldActor *route);
-extern void script_handler_install(PlayerChangeExecuteRoute *state, s32 arg1, void (*callback)(void));
+extern void script_handler_install(PlayerChangeExecuteRoute *state, s32 route, void (*callback)(void));
 extern void actor_script_state_free(PlayerChangeExecuteRoute *state);
 extern void actor_script_state_create(void *task);
 extern void task_flag_finished_set(Owner *);
@@ -767,7 +767,7 @@ extern void draw_context_init_default(Context *);
 extern void idle_dimmer_reset_counter(void);
 extern float screen_depth_map_range(float);
 extern void debug_print_compiled_out(const char *fmt, ...);
-extern s32 words_blocks_equal(Vec3f *arg0, Vec3f *arg1, s32 size);
+extern s32 words_blocks_equal(Vec3f *a, Vec3f *b, s32 size);
 extern void words_copy_block(void* dst, void* src, int size);
 extern void arena_free_list0(void *);
 extern void arena_free_list0_clone(void *resource);
@@ -775,7 +775,7 @@ extern void *arena_allocate_tracked(s32 size);
 extern void route_object_draw_blended(FieldActor *);
 extern void route_object_draw_with_textures(FieldActor *);
 extern void route_object_draw_deferred_fog(FollowerPlaceBesideShipActor *actor);
-extern void actor_note_selected_change(s32 arg0, PlayerChangeExecuteRoute *state);
+extern void actor_note_selected_change(s32 selector, PlayerChangeExecuteRoute *state);
 extern void script_entry_select_number(u32);
 extern int script_entry_test_number(u32);
 extern void sound_effect_play(s32, s32, s32);
@@ -786,29 +786,29 @@ extern CollisionResource *collision_list_notify_next(CollisionResource *source, 
 extern CollisionResource *collision_list_touch_notify(CollisionResource *source);
 extern void resource_carry_point_resolved(void* dst, void* src, void* value);
 extern int ground_floor_position(void *position, GroundFloorPositionUnlessBarredCollision *collision);
-extern void *ground_probe_state_new(s32 arg0, s32 arg1, s32 arg2);
+extern void *ground_probe_state_new(s32 first, s32 second, s32 third);
 extern void ground_probe_state_init(s32 first, int second, PlayerApplyRouteCommandRouteRecord *record);
 extern void texture_cache_release_list(void *model, s32 mode);
 extern void texture_cache_register_list(void *model);
-extern s32 camera_yaw_between_points(Vec3f *arg0, Vec3f *arg1);
+extern s32 camera_yaw_between_points(Vec3f *first, Vec3f *second);
 extern s32 camera_pitch_between_points(void *view, Vec3f *point);
 extern int game_rand(void);
 extern double fn_802629B0(double arg0, double arg1);
 extern float geometry_points_distance(float *, float *);
 extern void primitive_coloured_strip_2d(ColouredVertex *, int, int);
-extern void render_matrix_transform_point(void *matrix, Vec3f *arg1, Vec3f *arg2);
-extern void render_matrix_transform_direction(Fn801169D4Matrix matrix, const Vec3f *input, Vec3f *output);
-extern void render_matrix_rotate_zyx(void *matrix, s32 arg1, u32 arg2, s32 arg3);
-extern void render_matrix_rotate_y(Fn801169D4Matrix matrix, s32 angle);
-extern void render_matrix_scale(Fn801169D4Matrix matrix, f32 x, f32 y, f32 z);
-extern f32 vector_length(Vec3f *arg0);
+extern void render_matrix_transform_point(void *matrix, Vec3f *input, Vec3f *output);
+extern void render_matrix_transform_direction(PoseFindFreeSpotAlongAxisMatrix matrix, const Vec3f *input, Vec3f *output);
+extern void render_matrix_rotate_zyx(void *matrix, s32 x, u32 y, s32 z);
+extern void render_matrix_rotate_y(PoseFindFreeSpotAlongAxisMatrix matrix, s32 angle);
+extern void render_matrix_scale(PoseFindFreeSpotAlongAxisMatrix matrix, f32 x, f32 y, f32 z);
+extern f32 vector_length(Vec3f *vector);
 extern void render_matrix_set_identity(void *matrix);
 extern f32 vector_normalise(Vec3f *vector);
 
-void player_change_execute(s32 arg0);
+void player_change_execute(s32 member);
 void player_change_post(int value);
 void player_pose_carry_and_snapshot(PlayerPoseCarryAndSnapshotObj* arg);
-f32 player_stick_move_pitched(FieldActor *arg0, Vec3f *previous);
+f32 player_stick_move_pitched(FieldActor *actor, Vec3f *previous);
 void stick_vector_smooth(const Vec3f *in, Vec3f *out);
 int ground_floor_position_unless_barred(void *position, GroundFloorPositionUnlessBarredCollision *collision);
 s32 pose_find_free_spot_along_axis(s32 axis, PoseFindFreeSpotAlongAxisPose *pose, void *owner, f32 limit, f32 step);
@@ -830,16 +830,16 @@ void player_apply_route_command(FieldActor *object);
 void route_command_reset(void);
 void route_command_publish_kind1(s32 value, float a, float b, float c, float d);
 void route_command_publish_kind2(s32 value, float a, float b, float c, float d, float e, float f);
-void player_footstep_sounds(PlayerFootstepSoundsObject *arg0);
-s32 field_ship_spawn_wake(FieldShipSpawnWakeObject *arg0);
-void player_object_draw(FieldActor *arg0);
-void player_object_draw_with_follower(FieldActor *arg0);
+void player_footstep_sounds(PlayerFootstepSoundsObject *player);
+s32 field_ship_spawn_wake(FieldShipSpawnWakeObject *ship);
+void player_object_draw(FieldActor *actor);
+void player_object_draw_with_follower(FieldActor *actor);
 void follower_place_beside_ship(FollowerPlaceBesideShipActor *actor);
 void stage_class_from_table(void);
 void follower_sample_offset(FollowerSampleOffsetOutput *output, FieldActor *transform, FollowerSampleOffsetAnimation *animation, f32 frame);
-void player_route_object_setup(PlayerRouteObjectSetupObject *arg0);
-void player_look_mode_fade(PlayerLookModeFadeObject *arg0);
-void player_act_update(PlayerActUpdateTask *arg0);
+void player_route_object_setup(PlayerRouteObjectSetupObject *player);
+void player_look_mode_fade(PlayerLookModeFadeObject *player);
+void player_act_update(PlayerActUpdateTask *task);
 void player_change_take_motion(PlayerChangeTakeMotionTask *task, PlayerChangeTakeMotionRoute *source);
 void obj_player_act_task(ObjPlayerActTaskTask *task);
 void *player_model_request(void);
@@ -882,7 +882,7 @@ f32 bspline_basis(f32 t, s32 index, s32 last, s32 order, s32 first);
  *   then sets the movement globals (speed scale player_walk_motion_rate, walk and run thresholds, motion
  *   rate) from the variant's entry of player_variant_records. The diving suit in Mt. Kazai's flooded
  *   halls is variant 50500 (index 4), whose entry halves them (docs/game/moving-around.md).
- * In: arg0, the requested object id; the variant player_change_id.
+ * In: member, the requested object id; the variant player_change_id.
  * Out: nothing.
  * Side effects: rewrites the player object, its route data and the movement globals. With
  *   --quick-diving, doubles the diving suit's movement globals after they are set
@@ -891,7 +891,7 @@ f32 bspline_basis(f32 t, s32 index, s32 last, s32 order, s32 first);
  *   4324, 8329, ...), and with --quick-diving the autopilot crossed 8380 to the hall's end in
  *   1,289 walking frames against 2,514, on the same path (docs/quick-move.md).
  */
-void player_change_execute(s32 arg0) {
+void player_change_execute(s32 member) {
     PlayerChangeExecuteRoute *state;
     PlayerChangeExecuteRoute *route;
     PlayerChangeExecuteShip *ship;
@@ -905,24 +905,24 @@ void player_change_execute(s32 arg0) {
 
     actor_script_state_free(player_actor);
 
-    if (arg0 == 0x7FFFFFFF) {
+    if (member == 0x7FFFFFFF) {
         goto restore;
     }
 
-    id = (u16)arg0;
+    id = (u16)member;
     if (id == player_actor->field_17A) {
         goto restore;
     }
 
     /* "Player Change Error 2 Times !!"; player_change_saved_model is the saved +0xE4 word. */
     if (player_change_saved_model != 0) {
-        debug_print_compiled_out(lbl_802B3158);
+        debug_print_compiled_out(player_change_execute_message1);
     }
 
     ship = field_record_spawned_object(id);
     if (ship == 0) {
         /* "Can't Search Player Sub Task(plchg)"; retail still dereferences ship. */
-        debug_print_compiled_out(lbl_802B3178);
+        debug_print_compiled_out(player_change_execute_message2);
     }
 
     state = player_actor;
@@ -1053,7 +1053,7 @@ void player_pose_carry_and_snapshot(PlayerPoseCarryAndSnapshotObj* arg) {
  * Side effects: writes the position, velocity and facing.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-f32 player_stick_move_pitched(FieldActor *arg0, Vec3f *previous) {
+f32 player_stick_move_pitched(FieldActor *actor, Vec3f *previous) {
     u8 matrix[0x40];
     Vec3f transformed;
     Vec3f delta;
@@ -1065,7 +1065,7 @@ f32 player_stick_move_pitched(FieldActor *arg0, Vec3f *previous) {
     s32 controller_x;
     s32 rotation;
 
-    if (arg0->mode_188 == 1) {
+    if (actor->mode_188 == 1) {
         return 0.0f;
     }
 
@@ -1084,37 +1084,37 @@ f32 player_stick_move_pitched(FieldActor *arg0, Vec3f *previous) {
     transformed.z *= player_stick_speed_scale;
     result = vector_length(&transformed);
 
-    y_delta = previous->y - arg0->position.y;
+    y_delta = previous->y - actor->position.y;
     if (y_delta < 0.0f) {
         angle = y_delta * 2.0f;
     } else {
         angle = y_delta * 1.2f;
     }
 
-    delta.x = previous->x - arg0->position.x;
+    delta.x = previous->x - actor->position.x;
     delta.y = 0.0f;
-    delta.z = previous->z - arg0->position.z;
+    delta.z = previous->z - actor->position.z;
     distance = vector_length(&delta);
     angle = (f32)fn_802629B0(angle, distance);
 
     render_matrix_set_identity(matrix);
     rotation = (s32)(10430.381f * angle);
-    render_matrix_rotate_zyx(matrix, -rotation, live_camera.field_20, 0);
+    render_matrix_rotate_zyx(matrix, -rotation, live_camera.rotation_y, 0);
     render_matrix_transform_point(matrix, &transformed, &delta);
 
-    arg0->position.x += delta.x;
-    arg0->position.y += delta.y;
-    arg0->position.z += delta.z;
-    arg0->velocity.x = delta.x;
-    arg0->velocity.y = delta.y;
-    arg0->velocity.z = delta.z;
+    actor->position.x += delta.x;
+    actor->position.y += delta.y;
+    actor->position.z += delta.z;
+    actor->velocity.x = delta.x;
+    actor->velocity.y = delta.y;
+    actor->velocity.z = delta.z;
 
-    if (words_blocks_equal(&arg0->position, &arg0->target, 0x24) != 1) {
-        arg0->position.x = -arg0->position.x;
-        arg0->target.x = -arg0->target.x;
-        arg0->angle = camera_yaw_between_points(&arg0->target, &arg0->position) + 0x4000;
-        arg0->position.x = -arg0->position.x;
-        arg0->target.x = -arg0->target.x;
+    if (words_blocks_equal(&actor->position, &actor->target, 0x24) != 1) {
+        actor->position.x = -actor->position.x;
+        actor->target.x = -actor->target.x;
+        actor->angle = camera_yaw_between_points(&actor->target, &actor->position) + 0x4000;
+        actor->position.x = -actor->position.x;
+        actor->target.x = -actor->target.x;
     }
 
     return result;
@@ -1202,7 +1202,7 @@ int ground_floor_position_unless_barred(void *position, GroundFloorPositionUnles
  */
 s32 pose_find_free_spot_along_axis(s32 axis, PoseFindFreeSpotAlongAxisPose *pose, void *owner, f32 limit, f32 step)
 {
-    Fn801169D4Matrix matrix;
+    PoseFindFreeSpotAlongAxisMatrix matrix;
     PoseFindFreeSpotAlongAxisPose probe;
     Vec3f offset;
     Vec3f moved;
@@ -1223,12 +1223,12 @@ s32 pose_find_free_spot_along_axis(s32 axis, PoseFindFreeSpotAlongAxisPose *pose
     words_copy_block(&probe, pose, 0x24);
     y = 0.0f;
     for (t = step; t <= limit; t += step) {
-        ((void (*)(Fn801169D4Matrix))render_matrix_set_identity)(matrix);
+        ((void (*)(PoseFindFreeSpotAlongAxisMatrix))render_matrix_set_identity)(matrix);
         render_matrix_rotate_y(matrix, pose->angle_10);
         offset.x = x * t;
         offset.y = y * t;
         offset.z = z * t;
-        ((void (*)(Fn801169D4Matrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &offset, &moved);
+        ((void (*)(PoseFindFreeSpotAlongAxisMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &offset, &moved);
         probe.position_00.x = pose->position_00.x + moved.x;
         probe.position_00.y = pose->position_00.y + moved.y;
         probe.position_00.z = pose->position_00.z + moved.z;
@@ -1424,7 +1424,7 @@ s32 player_floor_test_dispatch(PlayerFloorTestDispatchObject *arg) {
 s32 pose_find_free_spot_on_arc(Vec3f *center, PoseFindFreeSpotAlongAxisPose *pose,
                 f32 start_angle, f32 end_angle, f32 step, void *owner)
 {
-    Fn801169D4Matrix matrix;
+    PoseFindFreeSpotAlongAxisMatrix matrix;
     PoseFindFreeSpotAlongAxisPose probe;
     Vec3f offset;
     f32 current;
@@ -1444,9 +1444,9 @@ s32 pose_find_free_spot_on_arc(Vec3f *center, PoseFindFreeSpotAlongAxisPose *pos
     current += angle;
     end_angle += angle;
     while ((f32)__fabs(end_angle - current) >= (f32)__fabs(step)) {
-        ((void (*)(Fn801169D4Matrix))render_matrix_set_identity)(matrix);
+        ((void (*)(PoseFindFreeSpotAlongAxisMatrix))render_matrix_set_identity)(matrix);
         render_matrix_rotate_y(matrix, (s32)((65536.0f / 360.0f) * current));
-        ((void (*)(Fn801169D4Matrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &offset, &probe.position_00);
+        ((void (*)(PoseFindFreeSpotAlongAxisMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &offset, &probe.position_00);
         probe.position_00.x += center->x;
         probe.position_00.y += center->y;
         probe.position_00.z += center->z;
@@ -1674,7 +1674,7 @@ s32 player_action_class(void)
     state = (*(FieldActor * *)&player_actor);
 
     if (state != 0) {
-        value = state->field_170;
+        value = state->animation;
         if ((value >= 1 && value <= 4) ||
             (value >= 0x16 && value <= 0x19)) {
             result = 0;
@@ -2205,9 +2205,9 @@ void player_apply_route_command(FieldActor *object) {
             (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[4] = 3.4028235e38f;
             (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[5] = 3.4028235e38f;
             (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).limit_04 = saved_ground;
-            object->goal_110 = object->field_44_s32 = saved_rotation[0];
+            object->goal_110 = object->angle_x_s32 = saved_rotation[0];
             object->prev_angle = object->angle = saved_rotation[1];
-            object->goal_118 = object->field_4C_s32 = saved_rotation[2];
+            object->goal_118 = object->angle_z_s32 = saved_rotation[2];
         }
     }
 
@@ -2235,7 +2235,7 @@ void player_apply_route_command(FieldActor *object) {
     if (3.4028235e38f != (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[3]) {
         converted = (s32)(182.04445f * (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[3]);
         object->goal_110 = converted;
-        object->field_44_s32 = converted;
+        object->angle_x_s32 = converted;
         (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[3] = 3.4028235e38f;
     }
 
@@ -2249,12 +2249,12 @@ void player_apply_route_command(FieldActor *object) {
     if (3.4028235e38f != (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[5]) {
         converted = (s32)(182.04445f * (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[5]);
         object->goal_118 = converted;
-        object->field_4C_s32 = converted;
+        object->angle_z_s32 = converted;
         (*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).values_08[5] = 3.4028235e38f;
     }
 
     if ((*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).kind_00 != 1) {
-        object->field_170 = 0x16;
+        object->animation = 0x16;
         object->requested_animation_172 = 0;
     }
 
@@ -2343,13 +2343,13 @@ void route_command_publish_kind2(s32 value, float a, float b, float c, float d, 
  * Side effects: plays a sound.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void player_footstep_sounds(PlayerFootstepSoundsObject *arg0) {
+void player_footstep_sounds(PlayerFootstepSoundsObject *player) {
     PlayerFootstepSoundsObject *obj;
     u16 state;
     f32 *thresholds;
     s32 i;
 
-    obj = arg0;
+    obj = player;
     state = obj->state_170;
     if ((state == 2) || (state == 0x17)) {
         /* Key frames {19, 3} in retail. */
@@ -2404,7 +2404,7 @@ void player_footstep_sounds(PlayerFootstepSoundsObject *arg0) {
  * the table's offset and colour. Returns the collision mode.
  */
 
-s32 field_ship_spawn_wake(FieldShipSpawnWakeObject *arg0) {
+s32 field_ship_spawn_wake(FieldShipSpawnWakeObject *ship) {
     FieldShipSpawnWakeObject *obj;
     u16 index;
     u16 state;
@@ -2418,7 +2418,7 @@ s32 field_ship_spawn_wake(FieldShipSpawnWakeObject *arg0) {
     s32 outer;
     s32 inner;
 
-    obj = arg0;
+    obj = ship;
     index = (((PlayerFootstepSoundsObjectInner *)HOST(obj->field_1b8))->flags_24 >> 4) & 0xF;
     if (index != 1) {
         return index;
@@ -2524,26 +2524,26 @@ s32 field_ship_spawn_wake(FieldShipSpawnWakeObject *arg0) {
  * Side effects: draws.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void player_object_draw(FieldActor *arg0) {
+void player_object_draw(FieldActor *actor) {
     s32 saved;
     f32 field_190;
     f32 field_1a8;
 
     saved = object_draw_cull_off;
     object_draw_cull_off = 1;
-    field_190 = arg0->step_190;
-    field_1a8 = arg0->blend_step;
+    field_190 = actor->step_190;
+    field_1a8 = actor->blend_step;
     if (player_input_diverted != 0) {
-        arg0->step_190 = 0.0f;
-        arg0->blend_step = 0.0f;
+        actor->step_190 = 0.0f;
+        actor->blend_step = 0.0f;
     }
-    if (arg0->done_19C == 0) {
-        route_object_draw_blended(arg0);
+    if (actor->done_19C == 0) {
+        route_object_draw_blended(actor);
     } else {
-        route_object_draw_with_textures(arg0);
+        route_object_draw_with_textures(actor);
     }
-    arg0->step_190 = field_190;
-    arg0->blend_step = field_1a8;
+    actor->step_190 = field_190;
+    actor->blend_step = field_1a8;
     object_draw_cull_off = saved;
 }
 
@@ -2558,27 +2558,27 @@ void player_object_draw(FieldActor *arg0) {
  * Side effects: draws; moves the follower.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void player_object_draw_with_follower(FieldActor *arg0) {
+void player_object_draw_with_follower(FieldActor *actor) {
     s32 saved;
     f32 field_1a8;
     f32 field_190;
 
-    follower_place_beside_ship(arg0);
+    follower_place_beside_ship(actor);
     saved = object_draw_cull_off;
     object_draw_cull_off = 1;
-    field_190 = arg0->step_190;
-    field_1a8 = arg0->blend_step;
+    field_190 = actor->step_190;
+    field_1a8 = actor->blend_step;
     if (player_input_diverted != 0) {
-        arg0->step_190 = 0.0f;
-        arg0->blend_step = 0.0f;
+        actor->step_190 = 0.0f;
+        actor->blend_step = 0.0f;
     }
-    if (arg0->done_19C == 0) {
-        route_object_draw_blended(arg0);
+    if (actor->done_19C == 0) {
+        route_object_draw_blended(actor);
     } else {
-        route_object_draw_with_textures(arg0);
+        route_object_draw_with_textures(actor);
     }
-    arg0->step_190 = field_190;
-    arg0->blend_step = field_1a8;
+    actor->step_190 = field_190;
+    actor->blend_step = field_1a8;
     object_draw_cull_off = saved;
     player_climbing_flag = 0;
 }
@@ -2608,7 +2608,7 @@ void player_object_draw_with_follower(FieldActor *arg0) {
  * holds the whole placement (porting rules: "a port must use a 0x24-byte buffer").
  */
 
-static inline s32 fn_80118AA4_moving(FollowerPlaceBesideShipMover *mover)
+static inline s32 follower_place_beside_ship_moving(FollowerPlaceBesideShipMover *mover)
 {
     s32 moving = 0;
 
@@ -2668,7 +2668,7 @@ void follower_place_beside_ship(FollowerPlaceBesideShipActor *actor)
     spin_x = actor->spin_C0[0];
     spin_y = actor->spin_C0[1];
     spin_z = actor->spin_C0[2];
-    if (actor->mover_1D8 != 0 && fn_80118AA4_moving((FollowerPlaceBesideShipMover *)HOST(actor->mover_1D8))) {
+    if (actor->mover_1D8 != 0 && follower_place_beside_ship_moving((FollowerPlaceBesideShipMover *)HOST(actor->mover_1D8))) {
         actor->placement.position.x += velocity_x;
         actor->placement.position.y += actor->velocity_B4.y;
         actor->placement.position.z += actor->velocity_B4.z;
@@ -2717,7 +2717,7 @@ void follower_place_beside_ship(FollowerPlaceBesideShipActor *actor)
     actor->flag_16C = 1;
     actor->flag_16E = 0;
     if (follower_stage_class == 1) {
-        lbl_8034753C = 1;
+        route_fog_draw_unlit = 1;
     }
     {
         FollowerPlaceBesideShipPlacement placed;
@@ -2896,7 +2896,7 @@ void follower_place_beside_ship(FollowerPlaceBesideShipActor *actor)
  * stage_class_from_table: classify the stage against a table of 24.
  *
  * Game: sets follower_stage_class to 2 when the stage and letter equal the reference pair (follower_excluded_route),
- *   1 when they are in the table (lbl_802E4FB8), else 0.
+ *   1 when they are in the table (follower_stages), else 0.
  * In: none.
  * Out: none.
  * Side effects: writes follower_stage_class.
@@ -2922,8 +2922,8 @@ void stage_class_from_table(void) {
     }
 
     for (i = 0; i < 24; i++) {
-        if ((route_id == lbl_802E4FB8[i].route_id) &&
-            (route_letter == lbl_802E4FB8[i].route_letter)) {
+        if ((route_id == follower_stages[i].route_id) &&
+            (route_letter == follower_stages[i].route_letter)) {
             follower_stage_class = 1;
             return;
         }
@@ -2967,12 +2967,12 @@ void follower_sample_offset(FollowerSampleOffsetOutput *output,
     tracks = (FollowerSampleOffsetTrackSet *)HOST(animation->tracks_00);
     if (tracks->position_00 != 0) {
         Vec3f position;
-        Fn801169D4Matrix matrix;
+        PoseFindFreeSpotAlongAxisMatrix matrix;
 
         motion_sampler_position_channel(&position, 1);
-        ((void (*)(Fn801169D4Matrix))render_matrix_set_identity)(matrix);
-        ((void (*)(Fn801169D4Matrix, s32, s32, s32))render_matrix_rotate_zyx)(matrix, transform->field_44_s32,
-                    transform->angle, transform->field_4C_s32);
+        ((void (*)(PoseFindFreeSpotAlongAxisMatrix))render_matrix_set_identity)(matrix);
+        ((void (*)(PoseFindFreeSpotAlongAxisMatrix, s32, s32, s32))render_matrix_rotate_zyx)(matrix, transform->angle_x_s32,
+                    transform->angle, transform->angle_z_s32);
         render_matrix_scale(matrix, transform->scale.x,
                     transform->scale.y, transform->scale.z);
         render_matrix_transform_direction(matrix, &position, &output->position);
@@ -2999,7 +2999,7 @@ void follower_sample_offset(FollowerSampleOffsetOutput *output,
  * Game: sets up the player in a scene: his start position and heading, footprint and collision
  *   state, and the movement globals from his variant's entry of player_variant_records (the diving suit's
  *   halves them).
- * In: arg0, the player's route object; the start position player_resume_x/84/80 and heading
+ * In: player, the player's route object; the start position player_resume_x/84/80 and heading
  *   player_resume_heading (unused when x is the sentinel lbl_80349E90); player_resume_route_id (handed to
  *   ground_probe_state_init with the new collision state); the variant player_change_id.
  * Out: nothing.
@@ -3010,8 +3010,8 @@ void follower_sample_offset(FollowerSampleOffsetOutput *output,
  *   scene script (PR #48; the development notes, "Wrong turns"). The variant table
  *   read from the disc (docs/game/moving-around.md).
  */
-void player_route_object_setup(PlayerRouteObjectSetupObject *arg0) {
-    arg0->field_1c4 = skies_guest_address(arena_allocate_tracked(0x18));
+void player_route_object_setup(PlayerRouteObjectSetupObject *player) {
+    player->field_1c4 = skies_guest_address(arena_allocate_tracked(0x18));
 
     player_walk_motion_rate = ((PlayerRouteObjectSetupEntry *)&player_variant_records)[player_variant_index()].field_a0;
     player_stick_speed_scale = ((PlayerRouteObjectSetupEntry *)&player_variant_records)[player_variant_index()].field_94;
@@ -3021,31 +3021,31 @@ void player_route_object_setup(PlayerRouteObjectSetupObject *arg0) {
     skies_quick_diving_variant(player_variant_index()); /* skies: --quick-diving (src/features/quickmove) */
     player_turn_rate = 4.0f;
     ladder_motion_rate = 1.0f;
-    arg0->state_170 = 1;
-    arg0->state_172 = 0;
+    player->state_170 = 1;
+    player->state_172 = 0;
     player_input_diverted = 0;
-    actor_note_selected_change(1, arg0);
-    arg0->field_1a8 = 0.2f;
-    object_param_block_set_defaults(1, arg0);
+    actor_note_selected_change(1, player);
+    player->field_1a8 = 0.2f;
+    object_param_block_set_defaults(1, player);
 
-    arg0->field_04 = 0;
+    player->field_04 = 0;
     player_still_frames = 0;
-    arg0->field_4c = 0;
-    arg0->field_44 = 0;
+    player->field_4c = 0;
+    player->field_44 = 0;
 
     if (3.4028235e38f != player_resume_x) {
-        arg0->field_38 = player_resume_x;
-        arg0->field_3c = player_resume_y;
-        arg0->field_40 = player_resume_z;
-        arg0->field_48 = (s32)(0.005493164f * player_resume_heading);
+        player->field_38 = player_resume_x;
+        player->field_3c = player_resume_y;
+        player->field_40 = player_resume_z;
+        player->field_48 = (s32)(0.005493164f * player_resume_heading);
     }
 
     player_variant_footprint(player_variant_index());
-    arg0->field_1b8 = skies_guest_address(ground_probe_state_new(0xFFFF, 0xFFFF, 0));
+    player->field_1b8 = skies_guest_address(ground_probe_state_new(0xFFFF, 0xFFFF, 0));
 
     if (((u32)player_resume_route_id + 0x80010000) != 0xFFFF &&
         (3.4028235e38f != player_resume_x)) {
-        ground_probe_state_init(0xFFFF, player_resume_route_id, ((void *)skies_host_address(arg0->field_1b8)));
+        ground_probe_state_init(0xFFFF, player_resume_route_id, ((void *)skies_host_address(player->field_1b8)));
     }
 
     (*(s32 *)&player_change_request) = 0;
@@ -3067,18 +3067,18 @@ void player_route_object_setup(PlayerRouteObjectSetupObject *arg0) {
  * Side effects: writes the fade (+0x1C) and the look mode words.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void player_look_mode_fade(PlayerLookModeFadeObject *arg0) {
+void player_look_mode_fade(PlayerLookModeFadeObject *player) {
     f32 value;
     s32 state;
 
     if (encounter_gate != 0) {
-        value = camera_reference_distance_squared(arg0, ((PlayerLookModeFadeEntry *)&player_variant_records)[player_variant_index()].field_2C);
+        value = camera_reference_distance_squared(player, ((PlayerLookModeFadeEntry *)&player_variant_records)[player_variant_index()].field_2C);
         state = encounter_gate;
         if (state == 1) {
             if (value < 36.0f) {
-                arg0->field_1C = -1.0f;
+                player->field_1C = -1.0f;
             } else {
-                arg0->field_1C = 0.0f;
+                player->field_1C = 0.0f;
             }
         } else if (state >= 2) {
             if (value >= 36.0f) {
@@ -3090,12 +3090,12 @@ void player_look_mode_fade(PlayerLookModeFadeObject *arg0) {
                 goto set_state;
             }
         clear_state:
-            arg0->field_1C = 0.0f;
+            player->field_1C = 0.0f;
             player_input_diverted = 0;
             encounter_gate = 0;
             return;
         set_state:
-            arg0->field_1C = -1.0f;
+            player->field_1C = -1.0f;
         }
     }
 }
@@ -3113,7 +3113,7 @@ void player_look_mode_fade(PlayerLookModeFadeObject *arg0) {
  * Side effects: writes the player; many globals.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void player_act_update(PlayerActUpdateTask *arg0) {
+void player_act_update(PlayerActUpdateTask *task) {
     PlayerActUpdateGate gate;
     u32 result;
     s8 code;
@@ -3123,7 +3123,7 @@ void player_act_update(PlayerActUpdateTask *arg0) {
         return;
     }
 
-    route = arg0->route_24;
+    route = task->route_24;
     player_apply_route_command(route);
     if (player_action_class() != 0) {
         player_input_diverted = 0;
@@ -3374,12 +3374,12 @@ void obj_player_act_task(ObjPlayerActTaskTask *task) {
         player_change_execute(player_change_request);
         player_act_update(task);
 
-        field_persistent_state.field_38 = task->route_24->position.x;
-        field_persistent_state.field_3C = task->route_24->position.y;
-        field_persistent_state.field_40 = task->route_24->position.z;
-        field_persistent_state.field_44 = task->route_24->field_44;
-        field_persistent_state.field_48 = task->route_24->angle_u32;
-        field_persistent_state.field_4C = task->route_24->field_4C;
+        field_persistent_state.player_x = task->route_24->position.x;
+        field_persistent_state.player_y = task->route_24->position.y;
+        field_persistent_state.player_z = task->route_24->position.z;
+        field_persistent_state.player_angle_x = task->route_24->angle_x;
+        field_persistent_state.player_angle_y = task->route_24->angle_u32;
+        field_persistent_state.player_angle_z = task->route_24->angle_z;
 
         if (encounter_gate == -1) {
             encounter_gate = 0;
@@ -3424,12 +3424,12 @@ void obj_player_act_task(ObjPlayerActTaskTask *task) {
  * Port rule: preserve retail ABI and data assumptions;
  * "Retail bugs the port must handle" (player_model_request).
  *
- * Requests "/player.mld" (lbl_802B31A8) through field_data_request with id 0x7FFF (no
+ * Requests "/player.mld" (player_model_path) through field_data_request with id 0x7FFF (no
  * ground pool) and returns the request owner's handle.
  */
 
 void *player_model_request(void) {
-    return field_data_request(lbl_802B31A8, 0x7FFF);
+    return field_data_request(player_model_path, 0x7FFF);
 }
 
 /* --- 0x8011A2D4: fldRain: a rain zone's dark screen quad and lightning --- */
@@ -3490,7 +3490,7 @@ void fld_rain_task(Task *task) {
     switch ((int)task->state) {
     case 0:
         /* "fldRain Option Num Error": needs 10 option values. */
-        if (params->id<10) debug_print_compiled_out(lbl_802B31B8);
+        if (params->id<10) debug_print_compiled_out(fld_rain_message);
         vertices[0].position.x=0.0f;
         vertices[0].position.y=0.0f;
         vertices[1].position.x=0.0f;
@@ -3629,7 +3629,7 @@ void point_difference(Vec3f *out, const Vec3f *left, const Vec3f *right) {
 
 /* --- 0x8011A994: B-spline basis function --- */
 
-static inline f32 fn_8011A994_knot(s32 index, s32 last, s32 first) {
+static inline f32 bspline_basis_knot(s32 index, s32 last, s32 first) {
     f32 value;
 
     if (index < first) {
@@ -3662,12 +3662,12 @@ f32 bspline_basis(f32 t, s32 index, s32 last, s32 order, s32 first) {
     s32 next;
 
     if (order == 1) {
-        if (fn_8011A994_knot(index, last, first) <= t && t < fn_8011A994_knot(index + 1, last, first)) {
+        if (bspline_basis_knot(index, last, first) <= t && t < bspline_basis_knot(index + 1, last, first)) {
             return 1.0f;
         }
         if (t == (f32)(last - first + 2)) {
-            if (fn_8011A994_knot(index, last, first) <= t &&
-                t <= fn_8011A994_knot(index + 1, last, first)) {
+            if (bspline_basis_knot(index, last, first) <= t &&
+                t <= bspline_basis_knot(index + 1, last, first)) {
                 return 1.0f;
             }
         }
@@ -3675,21 +3675,21 @@ f32 bspline_basis(f32 t, s32 index, s32 last, s32 order, s32 first) {
     }
 
     next = index + order;
-    scale = fn_8011A994_knot(next - 1, last, first) - fn_8011A994_knot(index, last, first);
+    scale = bspline_basis_knot(next - 1, last, first) - bspline_basis_knot(index, last, first);
     if (scale == 0.0f) {
         term1 = 0.0f;
     } else {
         weight = 1.0f / scale;
-        left = fn_8011A994_knot(index, last, first);
+        left = bspline_basis_knot(index, last, first);
         product = (t - left) * bspline_basis(t, index, last, order - 1, first);
         term1 = product * weight;
     }
-    scale = fn_8011A994_knot(next, last, first) - fn_8011A994_knot(index + 1, last, first);
+    scale = bspline_basis_knot(next, last, first) - bspline_basis_knot(index + 1, last, first);
     if (scale == 0.0f) {
         term2 = 0.0f;
     } else {
         weight = 1.0f / scale;
-        right = fn_8011A994_knot(next, last, first);
+        right = bspline_basis_knot(next, last, first);
         product = (right - t) * bspline_basis(t, index + 1, last, order - 1, first);
         term2 = product * weight;
     }

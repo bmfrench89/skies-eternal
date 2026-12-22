@@ -300,7 +300,7 @@ _Static_assert(__builtin_offsetof(RouteRecord, value_190) == 0x190, "actor +0x19
 _Static_assert(sizeof(RouteRecord) <= 0x270, "the actor payload is 0x270 bytes");
 _Static_assert(__builtin_offsetof(RouteObject, option_1C8) == 0x1C8, "actor record slot is retail +0x1C8");
 
-extern char lbl_802B3058[];
+extern char fld_moon2_message[];
 extern FldMoon2TaskMoonRender field_moon_render_state;
 extern RouteWarpMenuState party_route;
 extern f32 fog_near;
@@ -308,9 +308,8 @@ extern f32 fog_far;
 extern s32 player_ship_placed;
 extern FieldActor* player_actor;
 extern f32 view_near;
-extern f32 lbl_80349C70;
 
-extern void effect_quad_draw(s32 arg0, FldMoon2TaskMoonRender* render);
+extern void effect_quad_draw(s32 mode, FldMoon2TaskMoonRender* render);
 extern void effect_quad_init(FldMoon2TaskMoonRender* render);
 extern void actor_node_pose_sample(Owner *, int, Vec3f *, Rotation *);
 extern void matrix_rotation_angles_yxz(int, Rotation *);
@@ -327,7 +326,7 @@ extern Owner *actor_find_by_id(unsigned int id);
 extern void actor_apply_animation_offset(FieldActor* record);
 extern void clip_planes_pop(void);
 extern void clip_planes_push(void);
-extern void draw_context_pop(s32 arg0);
+extern void draw_context_pop(s32 destination);
 extern void draw_context_push(FldMoon2TaskRenderContext* context);
 extern void draw_context_init_default(FldMoon2TaskRenderContext* context);
 extern void debug_print_compiled_out(char* format, ...);
@@ -349,8 +348,8 @@ extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
 extern void render_matrix_current_rotate_euler(Rotation *, int);
 extern void render_matrix_current_translate(Vec3f *);
-extern void render_set_depth_test(s32 arg0, s32 arg1, s32 arg2);
-extern void view_set_near_far(f32 arg0, f32 arg1);
+extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
+extern void view_set_near_far(f32 near, f32 far);
 
 void modifi2_handler_task(Modifi2HandlerTaskRouteTask* task);
 void modifi_handler_task(ModifiHandlerTaskRouteTask* task);
@@ -387,7 +386,7 @@ void modifi2_handler_task(Modifi2HandlerTaskRouteTask* task) {
         initRecord = task->record_24;
         zero = 0.0f;
         initRecord->requested_animation_172 = 0;
-        initRecord->field_170 = 0;
+        initRecord->animation = 0;
         initRecord->step_190 = zero;
         initRecord->frame = zero;
         task->state_19 = 1;
@@ -516,7 +515,7 @@ void fld_moon2_task(FldMoon2TaskRouteTask* task) {
     case 0:
         /* Needs 7 option values: logs "fldMoon2 Option Num Error". */
         if (option->option_00 < 7) {
-            debug_print_compiled_out(lbl_802B3058);
+            debug_print_compiled_out(fld_moon2_message);
         }
         texture_cache_register_list(((void *)skies_host_address(((FldMoon2TaskRouteGroup *)skies_host_address(route->group_1C8))->model_20)));
         effect_quad_init(render);
@@ -577,7 +576,7 @@ void fld_moon2_task(FldMoon2TaskRouteTask* task) {
 
         /* Push the projection pair and set (-1.1, -2200). */
         clip_planes_push();
-        view_set_near_far(-1.1f, lbl_80349C70);
+        view_set_near_far(-1.1f, -2200.0f);
         draw_context_init_default(&context);
         if (option->mode_1C != 0) {
             context.kind_1C = 8;
@@ -642,7 +641,7 @@ s32 motscpt_callback13(MotscptCallback13Obj *obj, MotscptCallback13Record *src) 
 
 /* --- 0x8010AC00: place an actor's attached model --- */
 
-#define PAIR_8010AC00(owner) ((Pair *)HOST((owner)->pair))
+#define ATTACHED_MODEL_PLACE_PAIR(owner) ((Pair *)HOST((owner)->pair))
 
 /*
  * Departure from the decomp: the actor
@@ -738,16 +737,16 @@ void attached_model_place(Owner *owner)
         matrix_rotation_angles_yxz(0, &rotation);
         render_matrix_pop();
     }
-    copy_vector((Vec3f *)HOST(PAIR_8010AC00(owner)->position), &position);
-    copy_vector((Vec3f *)HOST(PAIR_8010AC00(owner)->rotation), &rotation.vector);
-    collision_list_update_world(PAIR_8010AC00(owner));
+    copy_vector((Vec3f *)HOST(ATTACHED_MODEL_PLACE_PAIR(owner)->position), &position);
+    copy_vector((Vec3f *)HOST(ATTACHED_MODEL_PLACE_PAIR(owner)->rotation), &rotation.vector);
+    collision_list_update_world(ATTACHED_MODEL_PLACE_PAIR(owner));
     copy_vector(&owner->position, saved_position_view);
     copy_vector(&owner->rotation.vector, saved_rotation_view);
 }
 
 /* --- 0x8010AE90: route task for an attached model --- */
 
-#define PAIR_8010AE90(record) ((AttachedModelRouteTaskPair *)HOST((record)->pair_1BC))
+#define ATTACHED_MODEL_ROUTE_TASK_PAIR(record) ((AttachedModelRouteTaskPair *)HOST((record)->pair_1BC))
 
 /*
  * Departure from the decomp: the
@@ -807,8 +806,8 @@ void attached_model_route_task(AttachedModelRouteTaskTask *task) {
         initRecord->value_190 = zero;
         initRecord->value_18C = zero;
         if (record->pair_1BC != 0) {
-            PAIR_8010AE90(record)->position_24 = GUEST(&record->vector_b4);
-            PAIR_8010AE90(record)->rotation_28 = GUEST(&record->vector_c0);
+            ATTACHED_MODEL_ROUTE_TASK_PAIR(record)->position_24 = GUEST(&record->vector_b4);
+            ATTACHED_MODEL_ROUTE_TASK_PAIR(record)->rotation_28 = GUEST(&record->vector_c0);
         }
         x = record->position_38.x;
         y = record->position_38.y;

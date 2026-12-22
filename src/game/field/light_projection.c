@@ -281,7 +281,7 @@ extern s32 sky_fish_drawn_count;
 extern s32 player_ship_placed;
 extern u16 floor_encounter_zone;
 extern Actor *player_actor;
-extern const s8 lbl_80348D28[8];
+extern const s8 field_ambience_sequences[8];
 
 extern void world_position_to_cell(const Vec3f *input, Vec3i *output);
 extern int effect_value_track_step(LightEffectTaskObject *object);
@@ -333,7 +333,7 @@ void light_effect_record_create(u8 *object);
 void light_effect_task(LightEffectTaskTask *task);
 void sliding_object_task(SlidingObjectTaskTask *task);
 void route_callback_task(RouteCallbackTaskTask *task);
-int route_callback_bit14(void *arg0, u8 *arg1);
+int route_callback_bit14(void *unused0, u8 *record);
 void field_ambience_task(AmbientTask *task);
 void ambience_handler_none(void);
 
@@ -852,8 +852,8 @@ void route_callback_task(RouteCallbackTaskTask *task)
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-int route_callback_bit14(void *arg0, u8 *arg1) {
-    return (*(u16 *)(arg1 + 0x10) >> 14) & 1;
+int route_callback_bit14(void *unused0, u8 *record) {
+    return (*(u16 *)(record + 0x10) >> 14) & 1;
 }
 
 /* --- 0x8009C518: field ambience task, world-map music layers --- */
@@ -1050,7 +1050,7 @@ void field_ambience_task(AmbientTask *task)
             sound_category_distances[i - 2] = MIN(80, 80 - sound_category_distances[i - 2] / 2);
             if (sound_category_distances[i - 2] > -30) {
                 if (state->handle[i] == 0) {
-                    state->handle[i] = sound_effect_play(8, 5, lbl_80348D28[i - 2]);
+                    state->handle[i] = sound_effect_play(8, 5, field_ambience_sequences[i - 2]);
                 }
                 if (state->handle[i] != 0) {
                     sound_handle_fade_volume(state->handle[i], sound_category_distances[i - 2], 0);

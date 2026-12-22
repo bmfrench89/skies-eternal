@@ -340,11 +340,10 @@ _Static_assert(__builtin_offsetof(MotionTask, state_19) == 0x19, "task state is 
 _Static_assert(__builtin_offsetof(MotionTask, initial_count_20) == 0x20, "task priority is +0x20 (task.h)");
 _Static_assert(__builtin_offsetof(MotionTask, motion_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern const Vec3f lbl_802B15A0;
+extern const Vec3f door_motion_origin;
 extern s8 field_stage_path[];
 extern SharedState script_byte_variables;
 extern FieldActor *player_actor;
-extern f32 lbl_80349520;
 
 extern void route_task_release_models(MotionTask *task);
 extern void object_textures_register(MotionState *state);
@@ -413,7 +412,7 @@ int field_mode11_not_two(void);
  * again); rank 2 waits for its rank to clear (state 6).
  */
 
-enum { FN800D6618_COMMAND_MODE = 2 };
+enum { TRIGGER_OBJECT_STEP_COMMAND_MODE = 2 };
 
 void trigger_object_step(TriggerObjectStepTask *task)
 {
@@ -491,7 +490,7 @@ void trigger_object_step(TriggerObjectStepTask *task)
             command.value_04 = 1.1754944e-38f;
             command.value_08 = state->vector_038[2];
             command.value_18 = 0.7f;
-            command.value_1C = FN800D6618_COMMAND_MODE;
+            command.value_1C = TRIGGER_OBJECT_STEP_COMMAND_MODE;
             command.value_20 = 0x7FFFFFFF;
             command.value_24 = 1.0f;
             command.value_28 = entry->identifier_04;
@@ -568,7 +567,7 @@ void trigger_object_step(TriggerObjectStepTask *task)
  * reference point from the animation's next frame.
  */
 
-static inline void *fn_800D6974_valid(void *pointer)
+static inline void *door_actor_motion_start_valid(void *pointer)
 {
     void *result = 0;
 
@@ -595,7 +594,7 @@ void door_actor_motion_start(DoorActorMotionStartState *state)
     context = (DoorActorMotionStartContext *)HOST(state->context_1C8);
     attached = (DoorActorMotionStartAttached *)HOST(state->attached_1B4);
     route = (DoorActorMotionStartRoute *)HOST(context->route_1C);
-    animation = route->count_00 > 3 ? fn_800D6974_valid(HOST(route->extra_10)) : 0;
+    animation = route->count_00 > 3 ? door_actor_motion_start_valid(HOST(route->extra_10)) : 0;
     record = (DoorActorMotionStartRecord *)HOST(context->record_10);
     if (animation != 0) {
         if (record->count_00 > 12) {
@@ -611,7 +610,7 @@ void door_actor_motion_start(DoorActorMotionStartState *state)
             value = -100;
         }
         speed = 0.01f * (f32)value;
-        animation = route->count_00 > 2 ? fn_800D6974_valid(HOST(route->animation_0C)) : 0;
+        animation = route->count_00 > 2 ? door_actor_motion_start_valid(HOST(route->animation_0C)) : 0;
     }
     attached->animation_0C = GUEST(animation);
     state->speed_24C = speed;
@@ -632,7 +631,7 @@ void door_actor_motion_start(DoorActorMotionStartState *state)
     render_matrix_set_identity(&rotation);
     render_matrix_rotate_zyx(&rotation, state->rotation_044[0], state->rotation_044[1], state->rotation_044[2]);
     render_matrix_transform_direction(&rotation, &position, &state->direction_05C);
-    origin = lbl_802B15A0;
+    origin = door_motion_origin;
     render_matrix_set_identity(&world);
     render_matrix_translate(&world, state->position_038.x, state->position_038.y, state->position_038.z);
     render_matrix_rotate_zyx(&world, state->rotation_044[0], state->rotation_044[1], state->rotation_044[2]);
@@ -729,7 +728,7 @@ void door_motion_start(DoorActorMotionStartState *state)
     render_matrix_set_identity(&rotation);
     render_matrix_rotate_zyx(&rotation, state->rotation_044[0], state->rotation_044[1], state->rotation_044[2]);
     render_matrix_transform_direction(&rotation, &position, &state->direction_05C);
-    origin = lbl_802B15A0;
+    origin = door_motion_origin;
     render_matrix_set_identity(&world);
     render_matrix_translate(&world, state->position_038.x, state->position_038.y, state->position_038.z);
     render_matrix_rotate_zyx(&world, state->rotation_044[0], state->rotation_044[1], state->rotation_044[2]);
@@ -1006,7 +1005,7 @@ void door_actor_task(MotionTask *task) {
             initial_count = 0;
         }
         if (initial_count > 0) {
-            task->initial_count_20 = lbl_80349520 + (f32) initial_count;
+            task->initial_count_20 = -10000.0f + (f32) initial_count;
         }
         break;
     case 0x1:

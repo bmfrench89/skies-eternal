@@ -26,15 +26,14 @@ typedef struct RotationTurnFixedVectorMatrix4x4 {
     float values[4][4];
 } RotationTurnFixedVectorMatrix4x4;
 
-extern char lbl_802C4698[];
+extern char matrix_stack_push_message[];
 extern const float rotation_fixed_vector[3];
-extern const Vec3f lbl_802F6694;
+extern const Vec3f rotation_turn_axis;
 extern const Vec3f rotation_turn_up_axis;
 extern Vec3f rotation_scaled_up_vector;
 extern u8 angle_undefined_flags[];
 extern u8 matrix_stack_entries[];
 extern int matrix_stack_depth;
-extern const f32 lbl_8034BEF0;
 
 extern void debug_print_compiled_out(const char *format, ...);
 extern double fn_802629B0(double x, double z);
@@ -153,7 +152,7 @@ s32 rotation_roll_of_vector(const Vec3f *source, const s32 rotation[3]) {
     }
 
     angle = (f32)fn_802629B0(transformed.x, transformed.y);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     *(unsigned int *)(angle_undefined_flags + 8) = 0;
     result = (s32)scaled;
     result = -result;
@@ -190,7 +189,7 @@ s32 direction_roll_of_vector(const Vec3f *source, const Vec3f *direction) {
     }
 
     angle = (f32)fn_802629B0(transformed.x, transformed.y);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     *(unsigned int *)(angle_undefined_flags + 8) = 0;
     result = (s32)scaled;
     result = -result;
@@ -227,7 +226,7 @@ void rotation_along_direction_with_roll(s32 rotation[3], const Vec3f *direction,
     }
 
     angle = (f32)fn_802629B0(transformed.x, transformed.y);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     *(unsigned int *)(angle_undefined_flags + 8) = 0;
     result = -(s32)scaled;
     result &= 0xFFFF;
@@ -267,7 +266,7 @@ void rotation_against_direction_with_roll(s32 rotation[3], const Vec3f *directio
     }
 
     angle = (f32)fn_802629B0(transformed.x, transformed.y);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     *(unsigned int *)(angle_undefined_flags + 8) = 0;
     result = -(s32)scaled;
     result &= 0xFFFF;
@@ -289,7 +288,7 @@ void rotation_turn_fixed_pair(Vec3f *destination_a, Vec3f *destination_b,
 
     render_matrix_set_identity(matrix);
     render_matrix_rotate_yxz(matrix, rotation[0], rotation[1], rotation[2]);
-    render_matrix_transform_direction(matrix, &lbl_802F6694, destination_a);
+    render_matrix_transform_direction(matrix, &rotation_turn_axis, destination_a);
     render_matrix_transform_direction(matrix, &rotation_turn_up_axis, destination_b);
 }
 
@@ -301,7 +300,7 @@ void rotation_turn_fixed_pair_reversed(Vec3f *destination_a, Vec3f *destination_
 
     render_matrix_set_identity(matrix);
     render_matrix_rotate_yxz(matrix, rotation[0], rotation[1], rotation[2]);
-    render_matrix_transform_direction(matrix, &lbl_802F6694, destination_a);
+    render_matrix_transform_direction(matrix, &rotation_turn_axis, destination_a);
     render_matrix_transform_direction(matrix, &rotation_turn_up_axis, destination_b);
     destination_a->x = -destination_a->x;
     destination_a->y = -destination_a->y;
@@ -331,7 +330,7 @@ int angle_yaw_of_xz(float x, float z)
     }
 
     angle = (float)fn_802629B0(x, z);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     *(unsigned int *)(angle_undefined_flags + 4) = 0;
     return (u16)((int)scaled + 0x8000);
 
@@ -354,7 +353,7 @@ int angle_pitch_of_vector(const Vec3f *vector) {
     }
 
     angle = (f32)fn_802629B0(vector->y, horizontal);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     *(unsigned int *)(angle_undefined_flags + 0) = 0;
     return (u16)(int)scaled;
 
@@ -378,7 +377,7 @@ void angle_pitch_and_yaw_of_vector(s32 rotation[3], const Vec3f *vector) {
     }
 
     angle = (f32)fn_802629B0(vector->y, horizontal);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     result = (s32)scaled;
     result &= 0xFFFF;
     rotation[0] = result;
@@ -395,7 +394,7 @@ horizontal_angle:
     }
 
     angle = (f32)fn_802629B0(vector->x, vector->z);
-    scaled = lbl_8034BEF0 * angle;
+    scaled = 10430.381f * angle;
     result = (s32)scaled + 0x8000;
     result &= 0xFFFF;
     rotation[1] = result;
@@ -433,7 +432,7 @@ void matrix_stack_push(const void *source)
     memcpy(((u8 (*)[0x40])&matrix_stack_entries)[matrix_stack_depth], source, 0x40);
     matrix_stack_depth++;
     if (matrix_stack_depth > 0x80) {
-        debug_print_compiled_out(lbl_802C4698);
+        debug_print_compiled_out(matrix_stack_push_message);
     }
 }
 

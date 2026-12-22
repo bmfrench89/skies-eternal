@@ -10,7 +10,7 @@
 #define SKIES_FIELD_CAMERA_GATE_H
 
 typedef struct FieldCameraGate {
-    short value_00;
+    short kind;
     short flags_02;
     unsigned char pad_04[0x104];
     int field_108;
@@ -19,7 +19,7 @@ typedef struct FieldCameraGate {
     unsigned char tail_12C[0x204];
 } FieldCameraGate;
 
-_Static_assert(__builtin_offsetof(FieldCameraGate, value_00) == 0x0, "FieldCameraGate +0x0");
+_Static_assert(__builtin_offsetof(FieldCameraGate, kind) == 0x0, "FieldCameraGate +0x0");
 _Static_assert(__builtin_offsetof(FieldCameraGate, flags_02) == 0x2, "FieldCameraGate +0x2");
 _Static_assert(__builtin_offsetof(FieldCameraGate, field_108) == 0x108, "FieldCameraGate +0x108");
 _Static_assert(__builtin_offsetof(FieldCameraGate, field_128) == 0x128, "FieldCameraGate +0x128");

@@ -173,7 +173,7 @@ typedef struct LobbedProjectileTaskRoute {
     s32 ier_180;
     s32 done_184;
     u8 pad_188[0x40];
-    unsigned int resource_1C8 /* guest address: Fn800CDA38Resource * */;
+    unsigned int resource_1C8 /* guest address: LobbedProjectileTaskResource * */;
     u8 pad_1CC[0x30];
     s16 count_1FC;
     s16 field_1FE;
@@ -231,7 +231,6 @@ typedef struct RouteController {
 } RouteController;
 
 extern u8 uv_manager[];
-extern const f32 lbl_803492F0;
 
 extern void route_task_release_models(LobbedFragmentTaskTask *task);
 extern int object_textures_register(FieldActor *route);
@@ -305,7 +304,7 @@ void lobbed_fragment_setup(FieldActor *route) {
     route->speed_11C.y = (1.0f - route->scale.y) / 30.0f;
     route->speed_11C.z = (1.0f - route->scale.z) / 30.0f;
 
-    route->field_4C_s32 =
+    route->angle_z_s32 =
         (s32)(((f32)game_rand() * 3.0517578e-5f) * 65536.0f);
 
     if (0.0f < route->velocity.y) {
@@ -331,7 +330,7 @@ void lobbed_fragment_setup(FieldActor *route) {
         route->direction_y = -0.2f;
         route->field_70 =
             (s32)(((f32)game_rand() * 3.0517578e-5f) * 8192.0f);
-        if (0x8000 < route->field_4C_s32) {
+        if (0x8000 < route->angle_z_s32) {
             route->field_70 = -route->field_70;
         }
     }
@@ -390,7 +389,7 @@ void lobbed_fragment_task(LobbedFragmentTaskTask *task) {
             route->scale.x += route->speed_11C.x;
             route->scale.y += route->speed_11C.y;
             route->scale.z += route->speed_11C.z;
-            route->field_4C += route->field_70_u32;
+            route->angle_z += route->field_70_u32;
             route->timer--;
         } else {
             task->status_19 = 3;
@@ -611,7 +610,7 @@ void lobbed_projectile_task(LobbedProjectileTaskTask *task)
             } else {
                 route->ier_180--;
                 if (route->ier_180 == 0) {
-                    i = (s32)(lbl_803492F0 * (3.0517578e-5f * (f32)game_rand()));
+                    i = (s32)(2.0f * (3.0517578e-5f * (f32)game_rand()));
                     i++;
                     do {
                         child = route_task_spawn_with_object(task, lobbed_fragment_task, route->id_178, ((RouteBackref *)skies_host_address(route->resource_1C8)));

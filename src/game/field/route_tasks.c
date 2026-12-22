@@ -748,9 +748,9 @@ typedef struct DelayedSoundTaskInner {
     char pad000[0x180];
     int counter180;
     char pad184[0x88];
-    unsigned int arg20C;
-    int arg210;
-    int arg214;
+    unsigned int sound_priority_20C;
+    int sound_index_210;
+    int sound_sequence_214;
 } DelayedSoundTaskInner;
 
 typedef struct DelayedSoundTaskObject {
@@ -1102,8 +1102,8 @@ _Static_assert(sizeof(struct Record) <= 0x270, "the actor payload is 0x270 bytes
 _Static_assert(__builtin_offsetof(struct RouteIdleWanderTaskTask, state_19) == 0x19, "task state is +0x19 (task.h)");
 _Static_assert(__builtin_offsetof(struct RouteIdleWanderTaskTask, record_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 _Static_assert(__builtin_offsetof(DelayedSoundTaskInner, counter180) == 0x180, "actor +0x180 keeps its retail offset");
-_Static_assert(__builtin_offsetof(DelayedSoundTaskInner, arg20C) == 0x20C, "actor +0x20C keeps its retail offset");
-_Static_assert(__builtin_offsetof(DelayedSoundTaskInner, arg214) == 0x214, "actor +0x214 keeps its retail offset");
+_Static_assert(__builtin_offsetof(DelayedSoundTaskInner, sound_priority_20C) == 0x20C, "actor +0x20C keeps its retail offset");
+_Static_assert(__builtin_offsetof(DelayedSoundTaskInner, sound_sequence_214) == 0x214, "actor +0x214 keeps its retail offset");
 _Static_assert(sizeof(DelayedSoundTaskInner) <= 0x270, "the actor payload is 0x270 bytes");
 _Static_assert(__builtin_offsetof(DelayedSoundTaskObject, state19) == 0x19, "task state is +0x19 (task.h)");
 _Static_assert(__builtin_offsetof(DelayedSoundTaskObject, inner24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
@@ -1149,11 +1149,10 @@ _Static_assert(__builtin_offsetof(RouteFollowingTaskRouteTask, state_19) == 0x19
 _Static_assert(__builtin_offsetof(RouteFollowingTaskRouteTask, value_20) == 0x20, "task priority is +0x20 (task.h)");
 _Static_assert(__builtin_offsetof(RouteFollowingTaskRouteTask, route_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern const char lbl_802B2460[];
+extern const char motion_sequence_message[];
 extern LiveCamera live_camera;
 extern FallingObjectTaskRoute *player_actor;
 extern void *uv_manager;
-extern const f32 lbl_80349BB0;
 
 extern s32 __abs(s32 value);
 extern double __fabs(double value);
@@ -1200,7 +1199,7 @@ extern s32 texture_slot_release(void *heap, void *allocation);
 extern void *texture_slot_acquire(void *, void *, void *, void *, void *);
 extern void arena_free_list0(FallingObjectTaskCollision *collision);
 extern s32 arena_stage_block_was_allocated(void);
-extern void route_object_draw_animated_model(RisingParticleMoveDrawRouteObject *route, int arg1, int arg2);
+extern void route_object_draw_animated_model(RisingParticleMoveDrawRouteObject *route, int frame_index, int motion);
 extern void route_object_draw_with_textures(FieldActor* route);
 extern void route_update_detailed_draw_and_animate(FieldActor* route);
 extern void route_update_detailed_draw_and_advance(FieldActor* route);
@@ -1240,7 +1239,7 @@ void route_random_point_near_home(RouteRandomPointNearHomeRouteObject *route, Ve
 RouteSpawnerSpawnFallingChildTask *route_spawner_spawn_falling_child(RouteSpawnerSpawnFallingChildTask *task, s32 index, s32 count);
 void route_falling_child_task(RouteFallingChildTaskTask *task);
 void route_spawner_task(RouteSpawnerTaskTask *task);
-f32 vector_fraction_along(Vec3f *arg0, Vec3f *arg1);
+f32 vector_fraction_along(Vec3f *vector, Vec3f *direction);
 void player_scrubbed_motion_task(PlayerScrubbedMotionTaskRouteTask *task);
 void vertical_loop_mover_task(VerticalLoopMoverTaskRouteTask *task);
 void route_parameter_get(RouteParameterGetTask *task);
@@ -1369,7 +1368,7 @@ state_0:
 state_1:
     {
         actor_record_position(route, &route->position.x);
-        actor_record_rotation_angles(route, &route->field_44_s32);
+        actor_record_rotation_angles(route, &route->angle_x_s32);
         {
             f32 step = 0.0f;
 
@@ -1397,9 +1396,9 @@ state_2:
         route->position.z += route_table_value_fraction(route, 0xD);
     }
     if (route != 0) {
-        route->field_44_s32 += (s32)(182.04445f * route_table_value_fraction(route, 0xE));
+        route->angle_x_s32 += (s32)(182.04445f * route_table_value_fraction(route, 0xE));
         route->angle += (s32)(182.04445f * route_table_value_fraction(route, 0xF));
-        route->field_4C_s32 += (s32)(182.04445f * route_table_value_fraction(route, 0x10));
+        route->angle_z_s32 += (s32)(182.04445f * route_table_value_fraction(route, 0x10));
     }
     value = route->timer;
     if (value > 0) {
@@ -1486,7 +1485,7 @@ void falling_object_bounce_velocity(FallingObjectBounceVelocityRouteObject *rout
 
 /* --- 0x801022FC: set up a falling object --- */
 
-static inline s32 fn_801022FC_heading(FieldActor *route)
+static inline s32 falling_object_setup_heading(FieldActor *route)
 {
     s32 angle = 0;
 
@@ -1528,7 +1527,7 @@ void falling_object_setup(FieldActor *route)
         value = 12.5f;
     }
     route->fade_in_rate_250 = value;
-    route->angle_68 = fn_801022FC_heading(route);
+    route->angle_68 = falling_object_setup_heading(route);
     value = 0.0f;
     if (route_parameter_count_at_least(route, 0xF) != 0) {
         value = route_table_value_fraction(route, 0xC);
@@ -1908,7 +1907,7 @@ void route_random_point_near_home(RouteRandomPointNearHomeRouteObject *route, Ve
 
 /* --- 0x801032C8: spawn one falling child of a spawner --- */
 
-static inline f32 fn_801032C8_depth(RouteSpawnerSpawnFallingChildRoute *route)
+static inline f32 route_spawner_spawn_falling_child_depth(RouteSpawnerSpawnFallingChildRoute *route)
 {
     f32 depth = 0.0f;
 
@@ -1918,7 +1917,7 @@ static inline f32 fn_801032C8_depth(RouteSpawnerSpawnFallingChildRoute *route)
     return depth;
 }
 
-static inline f32 fn_801032C8_height(RouteSpawnerSpawnFallingChildRoute *route)
+static inline f32 route_spawner_spawn_falling_child_height(RouteSpawnerSpawnFallingChildRoute *route)
 {
     f32 base;
     f32 height;
@@ -1929,13 +1928,13 @@ static inline f32 fn_801032C8_height(RouteSpawnerSpawnFallingChildRoute *route)
             height = route->y_3C;
         } else {
             base = ((RouteSpawnerSpawnFallingChildController *)skies_host_address(route->controller_1C8))->y_48;
-            height = base - fn_801032C8_depth(route);
+            height = base - route_spawner_spawn_falling_child_depth(route);
         }
     }
     return height;
 }
 
-static inline void fn_801032C8_reset(RouteSpawnerSpawnFallingChildRoute *route)
+static inline void route_spawner_spawn_falling_child_reset(RouteSpawnerSpawnFallingChildRoute *route)
 {
     f32 value;
 
@@ -1954,7 +1953,7 @@ static inline void fn_801032C8_reset(RouteSpawnerSpawnFallingChildRoute *route)
     }
     route->velocity_60 = value;
     route_random_point_near_home(route, (u8 *)route + 0x38);
-    route->height_24C = fn_801032C8_height(route);
+    route->height_24C = route_spawner_spawn_falling_child_height(route);
 }
 
 /*
@@ -1987,7 +1986,7 @@ RouteSpawnerSpawnFallingChildTask *route_spawner_spawn_falling_child(RouteSpawne
                 ((RouteSpawnerSpawnFallingChildRoute *)child->record_24)->slot_22C = index;
                 route = child->record_24;
                 if (route != 0) {
-                    fn_801032C8_reset(route);
+                    route_spawner_spawn_falling_child_reset(route);
                 }
             }
         }
@@ -2267,19 +2266,19 @@ void route_spawner_task(RouteSpawnerTaskTask *task)
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-f32 vector_fraction_along(Vec3f *arg0, Vec3f *arg1) {
+f32 vector_fraction_along(Vec3f *vector, Vec3f *direction) {
     f32 result = 0.0f;
     f32 length;
     Vec3f second;
     Vec3f first;
 
-    if (arg0 != 0 && arg1 != 0) {
-        first.x = arg0->x;
-        first.y = arg0->y;
-        first.z = arg0->z;
-        second.x = arg1->x;
-        second.y = arg1->y;
-        second.z = arg1->z;
+    if (vector != 0 && direction != 0) {
+        first.x = vector->x;
+        first.y = vector->y;
+        first.z = vector->z;
+        second.x = direction->x;
+        second.y = direction->y;
+        second.z = direction->z;
         length = vector_length(&second);
 
         if (0.0f != length) {
@@ -3057,9 +3056,9 @@ void rising_particle_axis_velocity(RisingParticleAxisVelocityRouteObject *route,
 
 /* --- 0x80104D64: start a rising route particle --- */
 
-#define CONTROLLER_80104D64(route) ((RisingParticleStartController *)HOST((route)->controller_1C8))
+#define RISING_PARTICLE_START_CONTROLLER(route) ((RisingParticleStartController *)HOST((route)->controller_1C8))
 
-#define SPEC_80104D64(route) ((RisingParticleStartSpec *)HOST(CONTROLLER_80104D64(route)->spec_10))
+#define RISING_PARTICLE_START_SPEC(route) ((RisingParticleStartSpec *)HOST(RISING_PARTICLE_START_CONTROLLER(route)->spec_10))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -3080,7 +3079,7 @@ void rising_particle_axis_velocity(RisingParticleAxisVelocityRouteObject *route,
  * (rising_particle_axis_velocity), and jitters its start position.
  */
 
-static inline void fn_80104D64_start(RisingParticleStartRoute *route)
+static inline void rising_particle_start_start(RisingParticleStartRoute *route)
 {
     f32 value;
     f32 clamped;
@@ -3093,22 +3092,22 @@ static inline void fn_80104D64_start(RisingParticleStartRoute *route)
     object_param_block_set_defaults(0, route);
     value = 0.0f;
     if (route_parameter_count_at_least(route, 0xE) != 0) {
-        value = -1.0f + (f32)SPEC_80104D64(route)->rate_34 / 100.0f;
+        value = -1.0f + (f32)RISING_PARTICLE_START_SPEC(route)->rate_34 / 100.0f;
         clamped = value > 0.0f ? 0.0f : value;
         value = clamped < -1.0f ? -1.0f : clamped;
     }
     route->rate_1C = value;
     value = -1.0f;
     if (route_parameter_count_at_least(route, 0xE) != 0) {
-        value = -(f32)SPEC_80104D64(route)->fall_38 / 100.0f;
+        value = -(f32)RISING_PARTICLE_START_SPEC(route)->fall_38 / 100.0f;
         value = value > -0.01f ? -0.01f : value;
     }
     route->fall_250 = value;
     if (&route->offset_11C != 0 && route_has_controller(route) != 0 && route_parameter_count_at_least(route, 0xE) != 0) {
-        scale = (f32)SPEC_80104D64(route)->scale_30 / 100.0f;
-        route->offset_11C = scale * CONTROLLER_80104D64(route)->direction_5C;
-        route->offset_120 = scale * CONTROLLER_80104D64(route)->direction_60;
-        route->offset_124 = scale * CONTROLLER_80104D64(route)->direction_64;
+        scale = (f32)RISING_PARTICLE_START_SPEC(route)->scale_30 / 100.0f;
+        route->offset_11C = scale * RISING_PARTICLE_START_CONTROLLER(route)->direction_5C;
+        route->offset_120 = scale * RISING_PARTICLE_START_CONTROLLER(route)->direction_60;
+        route->offset_124 = scale * RISING_PARTICLE_START_CONTROLLER(route)->direction_64;
     }
     rising_particle_axis_velocity(route, route->delta_5C);
     route->state_74 = 5;
@@ -3128,17 +3127,17 @@ void rising_particle_start(RisingParticleStartRoute *route)
         route->count_21D = ((RouteCounter *)HOST(route->resource_100))->count_04;
     }
     if (route_controller_record20_active(route) != 0) {
-        route->resource_100 = CONTROLLER_80104D64(route)->resource_20;
+        route->resource_100 = RISING_PARTICLE_START_CONTROLLER(route)->resource_20;
         count = route->count_21D;
         if (count != 0) {
-            span = ((RouteCounter *)HOST(CONTROLLER_80104D64(route)->resource_20))->count_04 / count;
+            span = ((RouteCounter *)HOST(RISING_PARTICLE_START_CONTROLLER(route)->resource_20))->count_04 / count;
             route->phase_21E = count * (route->index_21C % span);
         }
     }
     if (route_record100_active(route) != 0) {
         texture_cache_register_list(HOST(route->resource_100));
     }
-    fn_80104D64_start(route);
+    rising_particle_start_start(route);
     route->y_3C += 0.3f * (3.0517578e-5f * (f32)game_rand()) - 0.15f;
     route->x_38 += 0.5f * (f32)(route->index_21C & 1) - 0.25f;
     route->z_40 += 0.5f * (f32)(route->index_21C & 1) - 0.25f;
@@ -3278,11 +3277,11 @@ void gate_fade_state_step(FieldActor *object) {
     }
 
     record = gate_record_for_object(object);
-    gate_record_decode(record, &object->enabled_1EF, &object->value_1F0, &object->secondary);
+    gate_record_decode(record, &object->enabled_1EF, &object->gate_threshold, &object->secondary);
 
     switch (object->phase) {
     case 0:
-        if (object->enabled_1EF != 0 && route_threshold_compare_own(object, object->value_1F0) != 0) {
+        if (object->enabled_1EF != 0 && route_threshold_compare_own(object, object->gate_threshold) != 0) {
             object->phase = 1;
         }
         break;
@@ -3292,7 +3291,7 @@ void gate_fade_state_step(FieldActor *object) {
         }
         break;
     case 2:
-        if (object->enabled_1EF == 0 || route_threshold_compare_own(object, object->value_1F0) == 0) {
+        if (object->enabled_1EF == 0 || route_threshold_compare_own(object, object->gate_threshold) == 0) {
             object->phase = 3;
         }
         break;
@@ -3518,11 +3517,11 @@ finish:
 
 /* --- 0x80105800: route patrol task, looping-motion form --- */
 
-#define CONTAINER_80105800(record) ((Route5800Container *)HOST((record)->container_1C8))
+#define ROUTE_PATROL_TASK_CONTAINER(record) ((Route5800Container *)HOST((record)->container_1C8))
 
-#define DATA_80105800(record) ((Route5800Data *)HOST(CONTAINER_80105800(record)->data_10))
+#define ROUTE_PATROL_TASK_DATA(record) ((Route5800Data *)HOST(ROUTE_PATROL_TASK_CONTAINER(record)->data_10))
 
-#define ANIMATION_80105800(record) ((Route5800Animation *)HOST((record)->animation_1B0))
+#define ROUTE_PATROL_TASK_ANIMATION(record) ((Route5800Animation *)HOST((record)->animation_1B0))
 
 /*
  * Departure from the decomp: the route (the task's 0x270-byte actor payload) keeps its retail layout, so its
@@ -3553,7 +3552,7 @@ static inline u32 route_step(Route5800Record *record)
     u32 step = 0;
     if (route_parameter_count_at_least(record, 0x15) != 0) {
         step = 0;
-        if (route_parameter_count_above(record, 0x13) != 0) step = DATA_80105800(record)->step_50;
+        if (route_parameter_count_above(record, 0x13) != 0) step = ROUTE_PATROL_TASK_DATA(record)->step_50;
     }
     return step;
 }
@@ -3562,7 +3561,7 @@ static inline s32 route_kind(Route5800Record *record)
     s32 kind = 0;
     if (route_parameter_count_at_least(record, 0x15) != 0) {
         kind = 0;
-        switch (DATA_80105800(record)->kind_28) {
+        switch (ROUTE_PATROL_TASK_DATA(record)->kind_28) {
         case 0:
             break;
         case 1:
@@ -3584,16 +3583,16 @@ static inline s32 route_kind(Route5800Record *record)
 static inline s32 route_duration(Route5800Record *record)
 {
     s32 duration = 0;
-    if (route_parameter_count_at_least(record, 0x15) != 0) duration = DATA_80105800(record)->duration_2C;
+    if (route_parameter_count_at_least(record, 0x15) != 0) duration = ROUTE_PATROL_TASK_DATA(record)->duration_2C;
     return duration;
 }
 static inline s32 route_repeat(Route5800Record *record)
 {
     s32 duration = 0;
-    if (route_parameter_count_at_least(record, 0x15) != 0) duration = DATA_80105800(record)->repeat_30;
+    if (route_parameter_count_at_least(record, 0x15) != 0) duration = ROUTE_PATROL_TASK_DATA(record)->repeat_30;
     return duration;
 }
-static inline f32 route_speed_80105800(Route5800Record *record)
+static inline f32 route_patrol_task_route_speed(Route5800Record *record)
 {
     f32 speed = 0.0f;
     if (route_parameter_count_at_least(record, 0x15) != 0) speed = route_table_value_fraction_twin(record, 8);
@@ -3603,7 +3602,7 @@ static inline s32 route_advance(Route5800Record *record)
 {
     s32 advance = 0;
     if (route_parameter_count_at_least(record, 0x15) != 0) {
-        if (DATA_80105800(record)->advance_34 != 0) advance = 1;
+        if (ROUTE_PATROL_TASK_DATA(record)->advance_34 != 0) advance = 1;
     }
     return advance;
 }
@@ -3630,7 +3629,7 @@ static inline void route_restart(Route5800Record *record)
         record->value_18C = 0.0f;
         record->value_198 = 0;
         route_object_restart_frame_animation(record, 0);
-        record->value_190 = route_speed_80105800(record);
+        record->value_190 = route_patrol_task_route_speed(record);
         record->timer_180 = route_repeat(record);
     }
 }
@@ -3639,7 +3638,7 @@ static inline void *route_resource(Route5800Record *record)
     void *resource = 0;
     if (record != 0) {
         if (route_controller_record20_active(record) != 0) {
-            resource = HOST(CONTAINER_80105800(record)->resource_20);
+            resource = HOST(ROUTE_PATROL_TASK_CONTAINER(record)->resource_20);
         } else {
             resource = HOST(record->resource_100);
         }
@@ -3652,7 +3651,7 @@ static inline void route_point(Route5800Record *record, Route5800Point *point)
         if (route_parameter_count_above(record, 0x11) != 0 && route_parameter_count_above(record, 0x12) != 0) {
             Route5800Data *data;
 
-            data = DATA_80105800(record);
+            data = ROUTE_PATROL_TASK_DATA(record);
             point->x = data->point_x_48;
             point->y = data->point_y_4C;
         } else {
@@ -3692,21 +3691,21 @@ void route_patrol_task(Route5800Task *task)
             if (route_parameter_count_at_least(record, 0x15) != 0) {
                 parameter = 0;
                 if (route_parameter_count_above(record, 0x14) != 0) {
-                    parameter = DATA_80105800(record)->frame_00 - 0x14;
+                    parameter = ROUTE_PATROL_TASK_DATA(record)->frame_00 - 0x14;
                 }
             }
             step = 0;
             if (route_parameter_count_at_least(record, 0x15) != 0) {
                 step = 0;
                 if (route_parameter_count_above(record, 0x13) != 0) {
-                    step = DATA_80105800(record)->step_50;
+                    step = ROUTE_PATROL_TASK_DATA(record)->step_50;
                 }
             }
             table = 0;
             if (route_parameter_count_at_least(record, 0x15) != 0) {
                 table = 0;
                 if (route_parameter_count_above(record, 0x14) != 0) {
-                    table = &DATA_80105800(record)->table_54;
+                    table = &ROUTE_PATROL_TASK_DATA(record)->table_54;
                 }
             }
             result = route_object_start_texture_animation(record, &point, parameter, step, table,
@@ -3745,8 +3744,8 @@ void route_patrol_task(Route5800Task *task)
         actor_script_state_free(record);
         if (record != 0) {
             if (record->animation_1B0 != 0) {
-                ANIMATION_80105800(record)->value_04 = 0;
-                texture_slot_free_allocation(ANIMATION_80105800(record));
+                ROUTE_PATROL_TASK_ANIMATION(record)->value_04 = 0;
+                texture_slot_free_allocation(ROUTE_PATROL_TASK_ANIMATION(record));
                 record->animation_1B0 = 0;
             }
             if (record->resource_1AC != 0) {
@@ -3769,11 +3768,11 @@ void route_patrol_task(Route5800Task *task)
 
 /* --- 0x80105DD0: route wander task with a resumable motion --- */
 
-#define CONTAINER_80105DD0(record) ((Route5800Container *)HOST((record)->container_1C8))
+#define ROUTE_WANDER_RESUMABLE_TASK_CONTAINER(record) ((Route5800Container *)HOST((record)->container_1C8))
 
-#define DATA_80105DD0(record) ((Data *)HOST(CONTAINER_80105DD0(record)->data_10))
+#define ROUTE_WANDER_RESUMABLE_TASK_DATA(record) ((Data *)HOST(ROUTE_WANDER_RESUMABLE_TASK_CONTAINER(record)->data_10))
 
-#define ANIMATION_80105DD0(record) ((Animation *)HOST((record)->animation_1B0))
+#define ROUTE_WANDER_RESUMABLE_TASK_ANIMATION(record) ((Animation *)HOST((record)->animation_1B0))
 
 /*
  * Departure from the decomp: the route (the task's 0x270-byte actor payload) keeps its retail layout, so its
@@ -3856,7 +3855,7 @@ state_0:
 
         if (record != 0) {
             if (route_controller_record20_active(record) != 0) {
-                active_resource = HOST(CONTAINER_80105DD0(record)->resource_20);
+                active_resource = HOST(ROUTE_WANDER_RESUMABLE_TASK_CONTAINER(record)->resource_20);
             } else {
                 active_resource = HOST(record->resource_100);
             }
@@ -3872,7 +3871,7 @@ state_0:
         if (&point != 0) {
             if (route_parameter_count_above(record, 0x0B) != 0 &&
                 route_parameter_count_above(record, 0x0C) != 0) {
-                data = DATA_80105DD0(record);
+                data = ROUTE_WANDER_RESUMABLE_TASK_DATA(record);
                 point.x = data->point_x_30;
                 point.y = data->point_y_34;
             } else {
@@ -3884,21 +3883,21 @@ state_0:
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             frame = 0;
             if (route_parameter_count_above(record, 0x0E) != 0) {
-                frame = DATA_80105DD0(record)->frame_00 - 0x0E;
+                frame = ROUTE_WANDER_RESUMABLE_TASK_DATA(record)->frame_00 - 0x0E;
             }
         }
         step = 0;
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             step = 0;
             if (route_parameter_count_above(record, 0x0D) != 0) {
-                step = DATA_80105DD0(record)->step_38;
+                step = ROUTE_WANDER_RESUMABLE_TASK_DATA(record)->step_38;
             }
         }
         route_table = 0;
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             route_table = 0;
             if (route_parameter_count_above(record, 0x0E) != 0) {
-                route_table = &DATA_80105DD0(record)->table_3C;
+                route_table = &ROUTE_WANDER_RESUMABLE_TASK_DATA(record)->table_3C;
             }
         }
         result = route_object_start_texture_animation(record, &point, frame, step, route_table,
@@ -3922,7 +3921,7 @@ state_0:
         kind = 0;
 
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
-            data = DATA_80105DD0(record);
+            data = ROUTE_WANDER_RESUMABLE_TASK_DATA(record);
             kind = 0;
             switch (data->kind_28) {
             case 0: break;
@@ -3942,7 +3941,7 @@ state_1:
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             route_value = 0;
             if (route_parameter_count_above(record, 0x0A) != 0) {
-                duration = DATA_80105DD0(record)->duration_2C;
+                duration = ROUTE_WANDER_RESUMABLE_TASK_DATA(record)->duration_2C;
                 route_value = duration < 0 ? 0 : duration;
             }
         }
@@ -3988,14 +3987,14 @@ state_4:
     if (record != 0) {
         record->value_250 = record->value_18C;
         if (record->animation_1B0 != 0) {
-            record->value_1FC = ANIMATION_80105DD0(record)->value_0C;
+            record->value_1FC = ROUTE_WANDER_RESUMABLE_TASK_ANIMATION(record)->value_0C;
         }
     }
     route_update_detailed_draw_and_animate(record);
-    if (ANIMATION_80105DD0(record)->state_08 == 0 && record->value_198 == 1) {
+    if (ROUTE_WANDER_RESUMABLE_TASK_ANIMATION(record)->state_08 == 0 && record->value_198 == 1) {
         record->value_198 = 0;
     }
-    if (ANIMATION_80105DD0(record)->state_08 != 1) goto done;
+    if (ROUTE_WANDER_RESUMABLE_TASK_ANIMATION(record)->state_08 != 1) goto done;
     if (record != 0) {
         record->value_18C = record->value_250;
         route_object_restart_frame_animation(record, record->value_1FC);
@@ -4017,7 +4016,7 @@ state_6:
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             route_value = 0;
             if (route_parameter_count_above(record, 0x0A) != 0) {
-                duration = DATA_80105DD0(record)->duration_2C;
+                duration = ROUTE_WANDER_RESUMABLE_TASK_DATA(record)->duration_2C;
                 route_value = duration < 0 ? 0 : duration;
             }
         }
@@ -4048,8 +4047,8 @@ cleanup:
     actor_script_state_free(record);
     if (record != 0) {
         if (record->animation_1B0 != 0) {
-            ANIMATION_80105DD0(record)->value_04 = 0;
-            texture_slot_free_allocation(ANIMATION_80105DD0(record));
+            ROUTE_WANDER_RESUMABLE_TASK_ANIMATION(record)->value_04 = 0;
+            texture_slot_free_allocation(ROUTE_WANDER_RESUMABLE_TASK_ANIMATION(record));
             record->animation_1B0 = 0;
         }
         if (record->resource_1AC != 0) {
@@ -4072,11 +4071,11 @@ done:
 
 /* --- 0x80106428: route idle/wander task --- */
 
-#define CONTAINER_80106428(record) ((Route5800Container *)HOST((record)->container_1C8))
+#define ROUTE_IDLE_WANDER_TASK_CONTAINER(record) ((Route5800Container *)HOST((record)->container_1C8))
 
-#define DATA_80106428(record) ((Data *)HOST(CONTAINER_80106428(record)->data_10))
+#define ROUTE_IDLE_WANDER_TASK_DATA(record) ((Data *)HOST(ROUTE_IDLE_WANDER_TASK_CONTAINER(record)->data_10))
 
-#define ANIMATION_80106428(record) ((Route5800Animation *)HOST((record)->animation_1B0))
+#define ROUTE_IDLE_WANDER_TASK_ANIMATION(record) ((Route5800Animation *)HOST((record)->animation_1B0))
 
 /*
  * Departure from the decomp: the route (the
@@ -4149,7 +4148,7 @@ state_0:
     new_resource = 0;
     if (record != 0) {
         if (route_controller_record20_active(record) != 0) {
-            new_resource = HOST(CONTAINER_80106428(record)->resource_20);
+            new_resource = HOST(ROUTE_IDLE_WANDER_TASK_CONTAINER(record)->resource_20);
         } else {
             new_resource = HOST(record->resource_100);
         }
@@ -4164,7 +4163,7 @@ state_0:
             if (route_parameter_count_above(record, 0x0B) != 0 && route_parameter_count_above(record, 0x0C) != 0) {
                 Data *point_data;
 
-                point_data = DATA_80106428(record);
+                point_data = ROUTE_IDLE_WANDER_TASK_DATA(record);
                 point.x = point_data->point_x_30;
                 point.y = point_data->point_y_34;
             } else {
@@ -4176,21 +4175,21 @@ state_0:
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             parameter = 0;
             if (route_parameter_count_above(record, 0x0E) != 0) {
-                parameter = DATA_80106428(record)->frame_00 - 0x0E;
+                parameter = ROUTE_IDLE_WANDER_TASK_DATA(record)->frame_00 - 0x0E;
             }
         }
         step = 0;
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             step = 0;
             if (route_parameter_count_above(record, 0x0D) != 0) {
-                step = DATA_80106428(record)->step_38;
+                step = ROUTE_IDLE_WANDER_TASK_DATA(record)->step_38;
             }
         }
         table = 0;
         if (route_parameter_count_at_least(record, 0x0F) != 0) {
             table = 0;
             if (route_parameter_count_above(record, 0x0E) != 0) {
-                table = (u8 *)DATA_80106428(record) + 0x3C;
+                table = (u8 *)ROUTE_IDLE_WANDER_TASK_DATA(record) + 0x3C;
             }
         }
         result = route_object_start_texture_animation(record, &point, parameter, step, table,
@@ -4211,7 +4210,7 @@ state_0:
     parameter = 0;
     if (route_parameter_count_at_least(record, 0x0F) != 0) {
         parameter = 0;
-        switch (DATA_80106428(record)->kind_28) {
+        switch (ROUTE_IDLE_WANDER_TASK_DATA(record)->kind_28) {
         case 0:
             break;
         case 1:
@@ -4235,7 +4234,7 @@ state_1:
     if (route_parameter_count_at_least(record, 0x0F) != 0) {
         random = 0;
         if (route_parameter_count_above(record, 0x0A) != 0) {
-            duration = DATA_80106428(record)->duration_2C;
+            duration = ROUTE_IDLE_WANDER_TASK_DATA(record)->duration_2C;
             random = duration < 0 ? 0 : duration;
         }
     }
@@ -4278,7 +4277,7 @@ state_3:
 state_4:
     if (script_actor_step(record) == 0) {
         route_update_detailed_draw_and_animate(record);
-        if (ANIMATION_80106428(record)->state_08 == 1) {
+        if (ROUTE_IDLE_WANDER_TASK_ANIMATION(record)->state_08 == 1) {
             task->state_19 = 1;
         }
     }
@@ -4288,8 +4287,8 @@ cleanup:
     actor_script_state_free(record);
     if (record != 0) {
         if (record->animation_1B0 != 0) {
-            ANIMATION_80106428(record)->value_04 = 0;
-            texture_slot_free_allocation(ANIMATION_80106428(record));
+            ROUTE_IDLE_WANDER_TASK_ANIMATION(record)->value_04 = 0;
+            texture_slot_free_allocation(ROUTE_IDLE_WANDER_TASK_ANIMATION(record));
             record->animation_1B0 = 0;
         }
         if (record->resource_1AC != 0) {
@@ -4339,7 +4338,7 @@ void delayed_sound_task(DelayedSoundTaskObject *object) {
             if (count > 0) count--;
             inner->counter180 = count;
         } else {
-            ((void (*)(int, s8, s8))sound_effect_play)((int)inner->arg20C, (s8)inner->arg210, (s8)inner->arg214);
+            ((void (*)(int, s8, s8))sound_effect_play)((int)inner->sound_priority_20C, (s8)inner->sound_index_210, (s8)inner->sound_sequence_214);
             task_flag_finished_set(object);
         }
         break;
@@ -4350,9 +4349,9 @@ void delayed_sound_task(DelayedSoundTaskObject *object) {
 
 /* --- 0x8010699C: route idle/wander task --- */
 
-#define CONTROLLER_8010699C(route) ((RouteIdleWanderTaskTwinRouteController *)HOST((route)->controller_1C8))
+#define ROUTE_IDLE_WANDER_TASK_TWIN_CONTROLLER(route) ((RouteIdleWanderTaskTwinRouteController *)HOST((route)->controller_1C8))
 
-#define PARAMS_8010699C(route) ((RouteDescriptor *)HOST(CONTROLLER_8010699C(route)->record_10))
+#define ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route) ((RouteDescriptor *)HOST(ROUTE_IDLE_WANDER_TASK_TWIN_CONTROLLER(route)->record_10))
 
 /*
  * Departure from the decomp: the actor (the
@@ -4422,7 +4421,7 @@ state_0:
     new_resource = 0;
     if (route != 0) {
         if (route_controller_record20_active(route) != 0) {
-            new_resource = HOST(CONTROLLER_8010699C(route)->field_20);
+            new_resource = HOST(ROUTE_IDLE_WANDER_TASK_TWIN_CONTROLLER(route)->field_20);
         } else {
             new_resource = HOST(route->resource_100);
         }
@@ -4439,7 +4438,7 @@ state_0:
                 route_parameter_count_above(route, 0x10) != 0) {
                 RouteDescriptor *point_descriptor;
 
-                point_descriptor = PARAMS_8010699C(route);
+                point_descriptor = ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route);
                 point.x = point_descriptor->field_40;
                 point.y = point_descriptor->field_44;
             } else {
@@ -4452,21 +4451,21 @@ state_0:
         if (route_parameter_count_at_least(route, 0x13) != 0) {
             parameter = 0;
             if (route_parameter_count_above(route, 0x12) != 0) {
-                parameter = PARAMS_8010699C(route)->field_00 - 0x12;
+                parameter = ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route)->field_00 - 0x12;
             }
         }
         step = 0;
         if (route_parameter_count_at_least(route, 0x13) != 0) {
             step = 0;
             if (route_parameter_count_above(route, 0x11) != 0) {
-                step = PARAMS_8010699C(route)->field_48;
+                step = ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route)->field_48;
             }
         }
         table = 0;
         if (route_parameter_count_at_least(route, 0x13) != 0) {
             table = 0;
             if (route_parameter_count_above(route, 0x12) != 0) {
-                table = (u8 *)PARAMS_8010699C(route) + 0x4C;
+                table = (u8 *)ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route) + 0x4C;
             }
         }
         result = route_object_start_texture_animation(route, &point, parameter, step, table,
@@ -4493,7 +4492,7 @@ state_1_prepare:
     mode = 0;
     if (route_parameter_count_at_least(route, 0x13) != 0) {
         mode = 0;
-        switch (PARAMS_8010699C(route)->field_28) {
+        switch (ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route)->field_28) {
         case 0:
             break;
         case 1:
@@ -4528,7 +4527,7 @@ state_1_common:
         if (route_parameter_count_at_least(route, 0x13) != 0) {
             parameter = 0;
             if (route_parameter_count_above(route, 0x0A) != 0) {
-                duration = PARAMS_8010699C(route)->field_2C;
+                duration = ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route)->field_2C;
                 parameter = duration < 0 ? 0 : duration;
             }
         }
@@ -4570,7 +4569,7 @@ state_3:
             s32 state_table;
             s32 state_other;
 
-            descriptor = PARAMS_8010699C(route);
+            descriptor = ROUTE_IDLE_WANDER_TASK_TWIN_PARAMS(route);
             state_frame = descriptor->field_30;
             state_step = descriptor->field_34;
             state_table = descriptor->field_38;
@@ -4625,9 +4624,9 @@ done:
 
 /* --- 0x80106EE0: route idle/wander task, short parameter form --- */
 
-#define RECORD_80106EE0(route) ((RouteIdleWanderTaskShortRouteRecord *)HOST((route)->record_1C8))
+#define ROUTE_IDLE_WANDER_TASK_SHORT_RECORD(route) ((RouteIdleWanderTaskShortRouteRecord *)HOST((route)->record_1C8))
 
-#define DATA_80106EE0(route) ((RouteIdleWanderTaskShortRouteData *)HOST(RECORD_80106EE0(route)->data_10))
+#define ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route) ((RouteIdleWanderTaskShortRouteData *)HOST(ROUTE_IDLE_WANDER_TASK_SHORT_RECORD(route)->data_10))
 
 /*
  * Departure from the decomp: the actor (the task's 0x270-byte payload) keeps its retail layout, so its
@@ -4694,7 +4693,7 @@ state_0:
         new_resource = 0;
         if (route != 0) {
             if (route_controller_record20_active(route) != 0) {
-                new_resource = HOST(RECORD_80106EE0(route)->value_20);
+                new_resource = HOST(ROUTE_IDLE_WANDER_TASK_SHORT_RECORD(route)->value_20);
             } else {
                 new_resource = HOST(route->resource_100);
             }
@@ -4711,7 +4710,7 @@ state_0:
                 route_parameter_count_above(route, 0xC) != 0) {
                     RouteIdleWanderTaskShortRouteData *point_data;
 
-                    point_data = DATA_80106EE0(route);
+                    point_data = ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route);
                     point.x = point_data->point_x_30;
                     point.y = point_data->point_y_34;
                 } else {
@@ -4723,21 +4722,21 @@ state_0:
             if (route_parameter_count_at_least(route, 0xF) != 0) {
                 parameter = 0;
                 if (route_parameter_count_above(route, 0xE) != 0) {
-                    parameter = DATA_80106EE0(route)->value_00 - 0xE;
+                    parameter = ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route)->value_00 - 0xE;
                 }
             }
             step = 0;
             if (route_parameter_count_at_least(route, 0xF) != 0) {
                 step = 0;
                 if (route_parameter_count_above(route, 0xD) != 0) {
-                    step = DATA_80106EE0(route)->value_38;
+                    step = ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route)->value_38;
                 }
             }
             table = 0;
             if (route_parameter_count_at_least(route, 0xF) != 0) {
                 table = 0;
                 if (route_parameter_count_above(route, 0xE) != 0) {
-                    table = (u8 *)DATA_80106EE0(route) + 0x3C;
+                    table = (u8 *)ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route) + 0x3C;
                 }
             }
             result = route_object_start_texture_animation(route, &point, parameter, step,
@@ -4764,7 +4763,7 @@ state_1_prepare:
         parameter = 0;
         if (route_parameter_count_at_least(route, 0xF) != 0) {
             parameter = 0;
-            switch (DATA_80106EE0(route)->mode_28) {
+            switch (ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route)->mode_28) {
             case 0:
                 break;
             case 1:
@@ -4799,7 +4798,7 @@ state_1_common:
             if (route_parameter_count_at_least(route, 0xF) != 0) {
                 random = 0;
                 if (route_parameter_count_above(route, 0xA) != 0) {
-                    duration = DATA_80106EE0(route)->value_2C;
+                    duration = ROUTE_IDLE_WANDER_TASK_SHORT_DATA(route)->value_2C;
                     random = duration < 0 ? 0 : duration;
                 }
             }
@@ -4857,9 +4856,9 @@ done:
 
 /* --- 0x801073B4: route-following task --- */
 
-#define RECORD_801073B4(route) ((Route5800Container *)HOST((route)->record_1C8))
+#define ROUTE_FOLLOWING_TASK_RECORD(route) ((Route5800Container *)HOST((route)->record_1C8))
 
-#define DATA_801073B4(route) ((RouteData *)HOST(RECORD_801073B4(route)->data_10))
+#define ROUTE_FOLLOWING_TASK_DATA(route) ((RouteData *)HOST(ROUTE_FOLLOWING_TASK_RECORD(route)->data_10))
 
 /*
  * Departure from the decomp: the actor (the
@@ -4890,7 +4889,7 @@ static inline void GetRoutePoint(Route *route, Route5800Point *point)
     if (point != 0) {
         if (route_parameter_count_above(route, 0xA) != 0 &&
             route_parameter_count_above(route, 0xB) != 0) {
-            data = DATA_801073B4(route);
+            data = ROUTE_FOLLOWING_TASK_DATA(route);
             point->x = (s16)data->point_x_2C;
             point->y = (s16)data->point_y_30;
         } else {
@@ -4929,7 +4928,7 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
         new_resource = 0;
         if (route != 0) {
             if (route_controller_record20_active(route) != 0) {
-                new_resource = HOST(RECORD_801073B4(route)->resource_20);
+                new_resource = HOST(ROUTE_FOLLOWING_TASK_RECORD(route)->resource_20);
             } else {
                 new_resource = HOST(route->resource_100);
             }
@@ -4947,21 +4946,21 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
             if (route_parameter_count_at_least(route, 0xE) != 0) {
                 frame = 0;
                 if (route_parameter_count_above(route, 0xD) != 0) {
-                    frame = DATA_801073B4(route)->kind_00 - 0xD;
+                    frame = ROUTE_FOLLOWING_TASK_DATA(route)->kind_00 - 0xD;
                 }
             }
             step = 0;
             if (route_parameter_count_at_least(route, 0xE) != 0) {
                 step = 0;
                 if (route_parameter_count_above(route, 0xC) != 0) {
-                    step = DATA_801073B4(route)->step_34;
+                    step = ROUTE_FOLLOWING_TASK_DATA(route)->step_34;
                 }
             }
             table = 0;
             if (route_parameter_count_at_least(route, 0xE) != 0) {
                 table = 0;
                 if (route_parameter_count_above(route, 0xD) != 0) {
-                    table = &DATA_801073B4(route)->table_38;
+                    table = &ROUTE_FOLLOWING_TASK_DATA(route)->table_38;
                 }
             }
             result = route_object_start_texture_animation(route, &point, frame, step, table, resource);
@@ -4976,7 +4975,7 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
         if (route_parameter_count_at_least(route, 0xE) != 0) {
             step = 0;
             if (route_parameter_count_above(route, 0xC) != 0) {
-                step = DATA_801073B4(route)->step_34;
+                step = ROUTE_FOLLOWING_TASK_DATA(route)->step_34;
             }
         }
         if (step == 0) {
@@ -4993,7 +4992,7 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
         mode = 0;
         if (route_parameter_count_at_least(route, 0xE) != 0) {
             mode = 0;
-            switch (DATA_801073B4(route)->mode_28) {
+            switch (ROUTE_FOLLOWING_TASK_DATA(route)->mode_28) {
             case 0: break;
             case 1: mode = 2; break;
             case 2: mode = 3; break;
@@ -5008,7 +5007,7 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
             s32 parameter;
 
             fade_layer_object_shown(route);
-            data = DATA_801073B4(route);
+            data = ROUTE_FOLLOWING_TASK_DATA(route);
             parameter = data->kind_00 > 3 ? data->value_10 : 0;
             if (parameter == 0) {
                 Vec3f position;
@@ -5025,10 +5024,10 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
                 height_base = -240.0f;
                 task->value_20 = height_base - (f32)(parameter - 0x100);
             } else if (parameter > 0) {
-                task->value_20 = lbl_80349BB0;
+                task->value_20 = -200.0f;
             }
 
-            data = DATA_801073B4(route);
+            data = ROUTE_FOLLOWING_TASK_DATA(route);
             if (!((data->kind_00 > 4 ? data->flags_14 : 0) & 8)) {
                 render_set_depth_test(1, 3, 0);
             }
@@ -5037,7 +5036,7 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
             if (route_parameter_count_at_least(route, 0xE) != 0) {
                 step = 0;
                 if (route_parameter_count_above(route, 0xC) != 0) {
-                    step = DATA_801073B4(route)->step_34;
+                    step = ROUTE_FOLLOWING_TASK_DATA(route)->step_34;
                 }
             }
             if (step == 0) {
@@ -5045,7 +5044,7 @@ void route_following_task(RouteFollowingTaskRouteTask *task)
             } else {
                 route_update_detailed_draw_and_animate(route);
             }
-            data = DATA_801073B4(route);
+            data = ROUTE_FOLLOWING_TASK_DATA(route);
             if (!((data->kind_00 > 4 ? data->flags_14 : 0) & 8)) {
                 render_set_depth_test(1, 3, 1);
             }
@@ -5509,7 +5508,7 @@ void motion_sequence_task(MotionSequenceTaskRouteTask* task) {
         motion_sequence_poll_sync(task);
         break;
     case 5:
-        debug_print_compiled_out(lbl_802B2460, route->field_17A);
+        debug_print_compiled_out(motion_sequence_message, route->field_17A);
         break;
     default:
         {

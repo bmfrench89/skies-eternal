@@ -446,8 +446,8 @@ typedef struct SceneState {
 _Static_assert(__builtin_offsetof(SonarMapTaskStepHandle, resource_04) == 0x04, "the model file's records word is +0x04 (model_data.h)");
 _Static_assert(__builtin_offsetof(SonarMapTaskStepResource, table_20) == 0x20, "a record's texture list is +0x20 (model_data.h)");
 
-extern EsahaitiTaskConfig lbl_802B1B50;
-extern char lbl_802B1CC0[];
+extern EsahaitiTaskConfig esahaiti_tables;
+extern char sonar_map_setup_path[];
 extern f32 sonar_map_column_edges[8];
 extern f32 sonar_map_row_bounds[9];
 extern s16 sonar_map_sprite_rects[][4];
@@ -461,7 +461,7 @@ extern SonarMapLockModeHud script_byte_variables;
 extern u32 event_flag_bits[];
 extern s32 scene_exit_fade_frames;
 extern void *sonar_pulse_sound;
-extern void *lbl_80346DE4;
+extern void *sonar_lock_sound_handle;
 extern u16 sonar_map_open;
 extern SonarMapTaskStepHandle *sonar_map_model;
 extern void *sonar_map_sprite_data;
@@ -473,13 +473,12 @@ extern FieldActor *player_actor;
 extern void *task_layer4;
 extern s32 reset_in_progress;
 extern u32 esahaiti_proximity_initialized;
-extern const f32 lbl_80349818;
-extern const char lbl_80349834[];
-extern const char lbl_8034983C[];
-extern const char lbl_80349884[6];
-extern const char lbl_8034988C[6];
-extern const char lbl_80349894[6];
-extern const char lbl_8034989C[7];
+extern const char sonar_map_lock_entry_name[];
+extern const char sonar_map_commit_entry_name[];
+extern const char sonar_map_entry_name1[6];
+extern const char sonar_map_entry_name2[6];
+extern const char sonar_map_entry_name3[6];
+extern const char sonar_map_entry_name4[7];
 
 extern void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth);
 extern void field_mode_request_leave_flagged(void);
@@ -574,9 +573,9 @@ void esahaiti_task(EsahaitiTaskTask *task) {
     state = task->state_19;
     /* Tables at +0x14C/+0x158/+0x164 lie in lbl_802B1B70: rumble duration steps {1,2,3,3,0},
        period {10,30,40,40,0}, level {5,3,2,1,0}. */
-    table0 = lbl_802B1B50.table0;
-    table1 = lbl_802B1B50.table1;
-    table2 = lbl_802B1B50.table2;
+    table0 = esahaiti_tables.table0;
+    table1 = esahaiti_tables.table1;
+    table2 = esahaiti_tables.table2;
     owner = task->owner_24;
 
     switch (state) {
@@ -647,7 +646,7 @@ void esahaiti_task(EsahaitiTaskTask *task) {
 
 /* --- 0x800EAE2C: alert level of an "esahaiti" spot by distance --- */
 
-static inline void fn_800EAE2C_alarm(EsahaitiProximityStepRoute *route, s32 limit, s32 modulo, s32 bonus) {
+static inline void esahaiti_proximity_step_alarm(EsahaitiProximityStepRoute *route, s32 limit, s32 modulo, s32 bonus) {
     if (route->timer_202 > limit - route->delay_206 && field_script_state.paused == 0 &&
         player_script_held == 0) {
         route->handle_23C = sound_effect_play(0, 1, 0x26);
@@ -752,13 +751,13 @@ s32 esahaiti_proximity_step(EsahaitiProximityStepObject *object, EsahaitiProximi
         }
     } else if (distance < 4.0f * scale) {
         ((u8 *)&game_progress)[0xB4D] = 2;
-        fn_800EAE2C_alarm(route, 0x32, 0x19, 0x14);
+        esahaiti_proximity_step_alarm(route, 0x32, 0x19, 0x14);
     } else if (distance < 7.0f * scale) {
         ((u8 *)&game_progress)[0xB4D] = 3;
-        fn_800EAE2C_alarm(route, 0x46, 0x23, 0x28);
+        esahaiti_proximity_step_alarm(route, 0x46, 0x23, 0x28);
     } else if (distance < 10.0f * scale) {
         ((u8 *)&game_progress)[0xB4D] = 4;
-        fn_800EAE2C_alarm(route, 0x5A, 0x2D, 0x3C);
+        esahaiti_proximity_step_alarm(route, 0x5A, 0x2D, 0x3C);
     } else {
         return 0;
     }
@@ -796,7 +795,7 @@ void scripted_scene_exit_task(ScriptedSceneExitTaskTask *task)
         if (script_actor_step(object) == 0) {
             controller_choose_active_pad();
             if ((pad_record_table[0]->pressed & 0x100) || (pad_record_table[0]->pressed & 0x1000) || disc_error_read_latch() != 0) {
-                fade_start_to_black(lbl_80349818);
+                fade_start_to_black(10.0f);
                 audio_stream_stop_request(10);
                 task->state_19 = 2;
                 fade_wipe_drawing = 0;
@@ -884,7 +883,7 @@ s32 selection_screen_dispatch(s32 value) {
 
 /* --- 0x800EB754: step the sonar map screen's task --- */
 
-#define MODEL_TEXTURES_800EB754(model) HOST(((SonarMapTaskStepResource *)HOST((model)->resource_04))->table_20)
+#define SONAR_MAP_TASK_STEP_MODEL_TEXTURES(model) HOST(((SonarMapTaskStepResource *)HOST((model)->resource_04))->table_20)
 
 /*
  * Departure from the decomp: the model
@@ -907,7 +906,7 @@ s32 selection_screen_dispatch(s32 value) {
 
 /* The texture list of a model file's first record. */
 
-static inline void fn_800EB754_reset(void)
+static inline void sonar_map_task_step_reset(void)
 {
     s16 i;
     s16 j;
@@ -949,9 +948,9 @@ void sonar_map_task_step(void)
         break;
     case 3:
         (*(SonarMapTaskStepState * *)&sonar_map_data)->active_0A = 0;
-        fn_800EB754_reset();
+        sonar_map_task_step_reset();
         if (sonar_map_model != 0) {
-            texture_cache_release_list(MODEL_TEXTURES_800EB754(sonar_map_model), 1);
+            texture_cache_release_list(SONAR_MAP_TASK_STEP_MODEL_TEXTURES(sonar_map_model), 1);
             arena_free_list0_clone(sonar_map_model);
             sonar_map_model = 0;
         }
@@ -1007,7 +1006,7 @@ static inline void commit_mode(int selected_wide)
 { s16 selected = (s16)selected_wide; /* skies: narrowed on entry, as on PowerPC */
     (*(SonarMapLockModeState * *)&sonar_map_data)->active_0A = 1;
     sonar_map_task->state_19 = 2;
-    script_entry_select_name(lbl_8034983C);
+    script_entry_select_name(sonar_map_commit_entry_name);
     if (selected == -1) {
         (*(SonarMapLockModeState * *)&sonar_map_data)->mode_0C = 3;
     } else {
@@ -1041,7 +1040,7 @@ s32 sonar_map_lock_mode(void)
                     ((void (*)(SonarMapLockModeObject *, s32, s32, f32, f32))stepped_values_start_one)(&(*(SonarMapLockModeState * *)&sonar_map_data)->items_1D38[(*(SonarMapLockModeSelection *)&sonar_map_grid).count_14], 0xF,
                                 0, 1.0f, 0.0f);
                     sonar_map_mark_around_cursor();
-                    script_entry_select_name(lbl_80349834);
+                    script_entry_select_name(sonar_map_lock_entry_name);
                 }
             }
         } else if (pad_record_table[0]->pressed & 0x100) {
@@ -1084,7 +1083,7 @@ s32 sonar_map_lock_mode(void)
     if ((*(SonarMapLockModeState * *)&sonar_map_data)->timer_1C96 >= 0) {
         if ((*(SonarMapLockModeState * *)&sonar_map_data)->timer_1C96 == 0) {
             (*(SonarMapLockModeState * *)&sonar_map_data)->timer_1C96 = -1;
-            lbl_80346DE4 = ((void * (*)(s32, int, int))sound_effect_play)(0xE, 5, 3);
+            sonar_lock_sound_handle = ((void * (*)(s32, int, int))sound_effect_play)(0xE, 5, 3);
         } else {
             (*(SonarMapLockModeState * *)&sonar_map_data)->timer_1C96--;
         }
@@ -1094,7 +1093,7 @@ s32 sonar_map_lock_mode(void)
 
 /* --- 0x800EBD20: set up the sonar map --- */
 
-#define MODEL_TEXTURES_800EBD20(model) HOST(((SonarMapTaskStepResource *)HOST((model)->resource_04))->table_20)
+#define SONAR_MAP_SETUP_MODEL_TEXTURES(model) HOST(((SonarMapTaskStepResource *)HOST((model)->resource_04))->table_20)
 
 /*
  * Departure from the decomp: the model file
@@ -1105,7 +1104,7 @@ s32 sonar_map_lock_mode(void)
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Loads /field/sonar.mld (lbl_802B1CC0) into sonar_map_model and registers its first
+ * Loads /field/sonar.mld (sonar_map_setup_path) into sonar_map_model and registers its first
  * record's textures (texture_cache_register_list). In mode 0 it rebuilds the 8x9 grid from the event
  * flags and the three story markers and starts the vector tween; mode 1 only starts the
  * tween. Both then enter mode 2, reset the cursor fields, start the scalar tween and
@@ -1139,8 +1138,8 @@ void sonar_map_setup(void)
     s16 j;
     u32 story;
 
-    sonar_map_model = model_load_with_textures(lbl_802B1CC0);
-    texture_cache_register_list(MODEL_TEXTURES_800EBD20(sonar_map_model));
+    sonar_map_model = model_load_with_textures(sonar_map_setup_path);
+    texture_cache_register_list(SONAR_MAP_SETUP_MODEL_TEXTURES(sonar_map_model));
     if ((*(SonarMapSetupState * *)&sonar_map_data)->mode_00 == 0) {
         memset(&(*(SonarMapSetupGrid *)&sonar_map_grid), 0, sizeof(SonarMapSetupGrid));
         for (i = 0; i < 8; i++) {
@@ -1361,7 +1360,7 @@ s16 sonar_map_cursor_from_position(SonarMapCursorFromPositionInput *input)
 
 /* --- 0x800EC488: lay out the sonar map screen's sprites --- */
 
-#define MODEL_TEXTURES_800EC488(model) HOST(((SonarMapTaskStepResource *)HOST((model)->resource_04))->table_20)
+#define SONAR_MAP_LAYOUT_SPRITES_MODEL_TEXTURES(model) HOST(((SonarMapTaskStepResource *)HOST((model)->resource_04))->table_20)
 
 /*
  * Departure from the decomp: the
@@ -1387,25 +1386,25 @@ s16 sonar_map_cursor_from_position(SonarMapCursorFromPositionInput *input)
 
 /* The texture list of a model file's first record. */
 
-static inline void fn_800EC488_uv(SonarMapLayoutSpritesSprite *sprite, s16 *rect)
+static inline void sonar_map_layout_sprites_uv(SonarMapLayoutSpritesSprite *sprite, s16 *rect)
 {
     plain_sprite_set_rectangle(sprite, rect[0], rect[1], rect[2], rect[3]);
 }
 
 /* Picks the cell icon from its flags (2, 1, 4, otherwise the plain icon),
    colours flag-0x40 cells 0xFFFF0000; returns 0 for an empty cell. */
-static inline s32 fn_800EC488_cell_icon(SonarMapLayoutSpritesSprite *sprite, int flags_wide)
+static inline s32 sonar_map_layout_sprites_cell_icon(SonarMapLayoutSpritesSprite *sprite, int flags_wide)
 {
     s8 flags = (s8)flags_wide; /* skies: narrowed on entry, as on PowerPC */
     if (flags != 0) {
         if (flags & 2) {
-            fn_800EC488_uv(sprite, sonar_map_sprite_rects[5]);
+            sonar_map_layout_sprites_uv(sprite, sonar_map_sprite_rects[5]);
         } else if (flags & 1) {
-            fn_800EC488_uv(sprite, sonar_map_sprite_rects[6]);
+            sonar_map_layout_sprites_uv(sprite, sonar_map_sprite_rects[6]);
         } else if (flags & 4) {
-            fn_800EC488_uv(sprite, sonar_map_sprite_rects[3]);
+            sonar_map_layout_sprites_uv(sprite, sonar_map_sprite_rects[3]);
         } else {
-            fn_800EC488_uv(sprite, sonar_map_sprite_rects[2]);
+            sonar_map_layout_sprites_uv(sprite, sonar_map_sprite_rects[2]);
         }
         if (flags & 0x40) {
             sprite->color_24 = 0xFFFF0000;
@@ -1417,10 +1416,10 @@ static inline s32 fn_800EC488_cell_icon(SonarMapLayoutSpritesSprite *sprite, int
 
 /* Positions a sprite relative to the map origin tween and binds the map
    texture table. */
-static inline void fn_800EC488_place(SonarMapLayoutSpritesSprite *sprite, f32 x, f32 y)
+static inline void sonar_map_layout_sprites_place(SonarMapLayoutSpritesSprite *sprite, f32 x, f32 y)
 {
     plain_sprite_set_offset(sprite, x + (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->vector_1C98.x_34, y + (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->vector_1C98.y_38);
-    plain_sprite_draw(MODEL_TEXTURES_800EC488(sonar_map_model), sprite);
+    plain_sprite_draw(SONAR_MAP_LAYOUT_SPRITES_MODEL_TEXTURES(sonar_map_model), sprite);
 }
 
 /* Sonar map draw (companion of the set-up sonar_map_setup): places the frame and
@@ -1435,15 +1434,15 @@ void sonar_map_layout_sprites(void)
     s16 i;
     s16 vertical;
 
-    fn_800EC488_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->frame_000, 448.0f, 256.0f);
+    sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->frame_000, 448.0f, 256.0f);
     if ((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).value_14 == 0) {
         (*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->panel_3DC.color_24 = 0xFFFF0000;
     }
-    fn_800EC488_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->panel_3DC, 485.0f, 434.0f);
+    sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->panel_3DC, 485.0f, 434.0f);
 
     for (i = 0; i < 10; i++) {
         (*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->labels_428[i].value_1C = (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->items_1D38[i].x_34;
-        fn_800EC488_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->labels_428[i], (f32)(i * 8 + 0x20B), 437.0f);
+        sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->labels_428[i], (f32)(i * 8 + 0x20B), 437.0f);
     }
 
     for (i = 0; i < 10; i++) {
@@ -1455,21 +1454,21 @@ void sonar_map_layout_sprites(void)
         sprite = &(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->items_0E4[i];
         sprite->x_44 += (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->vector_1C98.x_34;
         sprite->y_48 += (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->vector_1C98.y_38;
-        plain_sprite_draw(MODEL_TEXTURES_800EC488(sonar_map_model), sprite);
+        plain_sprite_draw(SONAR_MAP_LAYOUT_SPRITES_MODEL_TEXTURES(sonar_map_model), sprite);
     }
 
     for (i = 0; i < 8; i++) {
         for (vertical = 0; vertical < 9; vertical++) {
             if (sonar_map_blocked_cells[i][vertical] != 0x80) {
-                if (fn_800EC488_cell_icon(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cells_720[i][vertical],
+                if (sonar_map_layout_sprites_cell_icon(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cells_720[i][vertical],
                                           (*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).cells_2C[i][vertical]) == 1) {
                     (*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cells_720[i][vertical].value_1C =
                         (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->cells_2058[i][vertical].x_34;
-                    fn_800EC488_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cells_720[i][vertical], (f32)(i * 18 + 0x1DC),
+                    sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cells_720[i][vertical], (f32)(i * 18 + 0x1DC),
                                       (f32)(vertical * 18 + 0x10E));
                 }
                 if ((*(SonarMapLayoutSpritesState * *)&sonar_map_data)->slots_4C38[i][vertical].active_00 != 0) {
-                    fn_800EC488_place(&(*(SonarMapLayoutSpritesState * *)&sonar_map_data)->overlays_36D8[i][vertical], (f32)(i * 18 + 0x1DC),
+                    sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesState * *)&sonar_map_data)->overlays_36D8[i][vertical], (f32)(i * 18 + 0x1DC),
                                       (f32)(vertical * 18 + 0x10E));
                 }
             }
@@ -1477,10 +1476,10 @@ void sonar_map_layout_sprites(void)
     }
 
     (*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cursor_04C.value_0C = 0xFFFF - (*(FieldActor * *)&player_actor)->angle % 0xFFFF;
-    fn_800EC488_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cursor_04C, (f32)((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).horizontal_04 * 18 + 0x1DC),
+    sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->cursor_04C, (f32)((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).horizontal_04 * 18 + 0x1DC),
                       (f32)((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).vertical_06 * 18 + 0x10E));
     (*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->marker_098.value_1C = (*(SonarMapLayoutSpritesState * *)&sonar_map_data)->scalar_1CE8.x_34;
-    fn_800EC488_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->marker_098, (f32)((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).horizontal_04 * 18 + 0x1C8),
+    sonar_map_layout_sprites_place(&(*(SonarMapLayoutSpritesSprites * *)&sonar_map_sprite_data)->marker_098, (f32)((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).horizontal_04 * 18 + 0x1C8),
                       (f32)((*(SonarMapLayoutSpritesGrid *)&sonar_map_grid).vertical_06 * 18 + 0xFA));
 }
 
@@ -1583,7 +1582,7 @@ void sonar_map_mode_dispatch(void)
         ((*(u32 *)(((u8 *)&event_flag_bits) + 0xCC)) & 0x80000000U) == 0) {
         switch ((*(SonarMapData * *)&sonar_map_data)->cursor_0C) {
         case 0:
-            script_entry_select_name(lbl_80349884);
+            script_entry_select_name(sonar_map_entry_name1);
             if ((*(SonarMapData * *)&sonar_map_data) != 0 && (*(SonarMapModeDispatchSelection *)&sonar_map_grid).active_00 != 0) {
                 (*(SonarMapModeDispatchSelection *)&sonar_map_grid).saved_74 = (*(SonarMapData * *)&sonar_map_data)->active;
                 sonar_map_task->state_19 = 3;
@@ -1593,17 +1592,17 @@ void sonar_map_mode_dispatch(void)
             MarkSelection();
             break;
         case 1:
-            script_entry_select_name(lbl_8034988C);
+            script_entry_select_name(sonar_map_entry_name2);
             (*(SonarMapData * *)&sonar_map_data)->cursor_0C = -1;
             MarkSelection();
             break;
         case 2:
-            script_entry_select_name(lbl_80349894);
+            script_entry_select_name(sonar_map_entry_name3);
             (*(SonarMapData * *)&sonar_map_data)->cursor_0C = -1;
             MarkSelection();
             break;
         case 3:
-            script_entry_select_name(lbl_8034989C);
+            script_entry_select_name(sonar_map_entry_name4);
             if ((*(SonarMapData * *)&sonar_map_data) != 0 && (*(SonarMapModeDispatchSelection *)&sonar_map_grid).active_00 != 0) {
                 (*(SonarMapModeDispatchSelection *)&sonar_map_grid).saved_74 = (*(SonarMapData * *)&sonar_map_data)->active;
                 sonar_map_task->state_19 = 3;

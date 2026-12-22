@@ -54,9 +54,9 @@ typedef struct {
     s32 field_44;
 } FieldMenuBuildCurrentQueryEntry;
 
-typedef struct Fn80195658Node Fn80195658Node;
+typedef struct FieldMenuReleaseNodeBoxesAndModesNode FieldMenuReleaseNodeBoxesAndModesNode;
 
-typedef struct Fn80195960Node Fn80195960Node;
+typedef struct FieldMenuAnyNodeBoxBusyNode FieldMenuAnyNodeBoxBusyNode;
 
 typedef struct {
     s8 field_0;
@@ -169,38 +169,38 @@ _Static_assert(__builtin_offsetof(MenuDrawDigitGlyphGlyph, material_04) == 0x04,
 _Static_assert(__builtin_offsetof(MenuDrawDigitGlyphGlyph, x_14) == 0x14, "a sprite group's origin is retail +0x14 (sprite.h)");
 
 extern s8 ship_cannon_records[];
-extern Func lbl_802EBBB4[];
-extern FieldMenuFillStatRowEntry lbl_803072E8[];
+extern Func field_menu_screen_handlers[];
+extern FieldMenuFillStatRowEntry item_stat_rows[];
 extern u8 menu_page_records[];
 extern FieldMenuDrawBackdropParty party_derived_stats;
 extern char script_byte_variables[];
-extern s8 lbl_803467C8;
-extern s8 lbl_803467C9;
+extern s8 menu_page_pulse_direction;
+extern s8 field_menu_pulse_direction;
 extern void *field_menu_sprites0;
-extern void *lbl_803470EC;
+extern void *field_menu_sprites;
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern void *field_menu_sprites3;
 extern u8 *field_menu_root;
-extern s32 lbl_80347110;
-extern f32 lbl_80347118;
-extern s16 lbl_8034711C;
-extern s16 lbl_8034711E;
-extern char lbl_80347134;
-extern s32 lbl_8034713C;
-extern s32 lbl_80347140;
+extern s32 field_menu_screen;
+extern f32 field_menu_pulse;
+extern s16 menu_marker_offset;
+extern s16 menu_marker_tick;
+extern char rumble_sample_packet;
+extern s32 rumble_sample_frames;
+extern s32 rumble_sample_pad;
 extern s32 player_control_locked;
 
 extern void field_sprite_group_queue(const void *source, s32 value, f32 first, f32 second, f32 third);
 extern void label_node_callback(void);
-extern void label_node_setup_style(void *draw, s32 arg1);
-extern void party_panel_setup_typed_state(void *arg0, u8 flag, f32 value, s8 index);
+extern void label_node_setup_style(void *draw, s32 mode);
+extern void party_panel_setup_typed_state(void *state, u8 flag, f32 value, s8 index);
 extern void party_panel_node_callback(void);
-extern void party_panel_init_member_record(void *arg0, u8 flag, f32 value);
-extern void mode_label_node_init(void *inner, s32 arg1, s32 arg2, f32 arg3);
+extern void party_panel_init_member_record(void *state, u8 flag, f32 value);
+extern void mode_label_node_init(void *inner, s32 first, s32 variant, f32 value);
 extern void mode_label_node_task(void);
-extern void party_panel_setup_state_by_variant(void *draw, s8 arg1, f32 arg2);
+extern void party_panel_setup_state_by_variant(void *draw, s8 variant_wide, f32 value);
 extern void item_panel_run_type_66_node(void);
-extern void item_panel_setup_one_group_state(void *arg0);
+extern void item_panel_setup_one_group_state(void *state);
 extern void skill_table_copy_pairs(void *state, FieldMenuCreateNode82Pair *source);
 extern void item_panel_run_list_node(void);
 extern void item_panel_setup_grouped_state(void *state);
@@ -208,11 +208,11 @@ extern void menu_output_record_init(void *output, s8 value, s8 index, s8 active,
 extern void item_panel_run_node(void);
 extern void command_row_setup_three_layer_state(void *state, f32 value);
 extern void command_row_setup_two_layer_state(void *state);
-extern void command_row_bind_selection_record(void *arg0, void *arg1);
+extern void command_row_bind_selection_record(void *state, void *object);
 extern void command_row_marker_node_task(void);
-extern void command_row_setup_marker_state(void *arg0);
+extern void command_row_setup_marker_state(void *state);
 extern void command_row_list_cursor_callback(void);
-extern void command_list_setup_one_layer_state(void *arg0);
+extern void command_list_setup_one_layer_state(void *state);
 extern void command_list_node_callback(void);
 extern void command_list_setup_two_entry_state_by_kind(void *kind, void *state, s8 slot, f32 value);
 extern void command_list_setup_two_entry_state(void *context, void *state, f32 value, s8 layout_variant);
@@ -221,34 +221,34 @@ extern void command_list_setup_one_entry_state(void *unused, void *state, f32 va
 extern void command_list_setup_two_layer_state(void *state, f32 value);
 extern void command_list_entry_init(void *descriptor, s32 byte02, s8 byte01, s8 byte00, s8 variant);
 extern void help_text_node_callback(void);
-extern void help_text_setup_two_layer_state(void *arg0);
-extern void option_row_node_set_index(s32 *arg0, s8 arg1);
+extern void help_text_setup_two_layer_state(void *state);
+extern void option_row_node_set_index(s32 *record, s8 node_index_wide);
 extern void option_row_node_task(void);
-extern void option_row_setup_two_layer_state(void *arg0, s8 arg1);
+extern void option_row_setup_two_layer_state(void *state, s8 variant_wide);
 extern void status_panel_node_task(void);
 extern void status_panel_setup_state_by_group(void *payload, s8 group, s8 slot, f32 value);
-extern void status_panel_setup_state_by_mode(void *arg0, int row, s8 column, f32 value);
-extern void status_panel_setup_seven_slot_state(void *arg0, f32 arg1);
-extern void status_panel_fill_member_record(void *arg0, s8 member, s8 arg2, s8 arg3, s8 arg4);
+extern void status_panel_setup_state_by_mode(void *owner, int row, s8 column, f32 value);
+extern void status_panel_setup_seven_slot_state(void *owner, f32 value);
+extern void status_panel_fill_member_record(void *panel, s8 member, s8 flag_a_wide, s8 flag_b_wide, s8 kind_wide);
 extern void status_panel_list_cursor_callback(void);
-extern void ship_status_setup_one_group_state(void *arg0);
-extern void panel_label_node_set_word2(s32 *arg0, s32 arg1);
-extern void panel_label_node_set_index(s32 *arg0, s32 arg1);
-extern void panel_label_node_set_word1(s32 *arg0, s32 arg1);
+extern void ship_status_setup_one_group_state(void *state);
+extern void panel_label_node_set_word2(s32 *record, s32 value);
+extern void panel_label_node_set_index(s32 *record, s32 value);
+extern void panel_label_node_set_word1(s32 *record, s32 value);
 extern void panel_label_node_run(void);
-extern void menu_node_install_state_channels(void *arg0);
+extern void menu_node_install_state_channels(void *object);
 extern void status_equipment_node_init(void *, int, int);
 extern void status_equipment_panel_run(void);
 extern void ship_status_setup_state_by_mode(void *, unsigned int);
-extern void ship_status_setup_line_state(void *arg0);
+extern void ship_status_setup_line_state(void *state);
 extern MenuDrawDigitGlyphGlyph *sequence_panel_digit_group(s16 selection);
 extern MenuDrawDigitGlyphGlyph *sequence_panel_digit_group_second(s16 selection);
-extern void sequence_panel_node_set_words(void *arg0, s32 arg1, s32 arg2);
+extern void sequence_panel_node_set_words(void *record, s32 first_word, s32 second_word);
 extern void sequence_panel_gauge_node_task(void);
-extern void sequence_panel_setup_gauge_state(void *arg0);
-extern void sequence_panel_init_header(void *arg0, s32 arg1);
+extern void sequence_panel_setup_gauge_state(void *state);
+extern void sequence_panel_init_header(void *object, s32 value);
 extern void sequence_panel_run_node(void);
-extern void sequence_panel_setup_state_by_mode(void *arg0, s32 arg1);
+extern void sequence_panel_setup_state_by_mode(void *state, s32 mode);
 extern void panel_record_finish_animation(PanelRecord *record);
 extern void panel_record_step(PanelRecord *record);
 extern int panel_record_is_animating(PanelRecord *record);
@@ -256,13 +256,13 @@ extern void draw_context_reapply_full(void);
 extern void draw_context_pop(int mode);
 extern int draw_context_push(const MenuNodeDrawSpriteLayersContext *context);
 extern void draw_context_init_default(MenuNodeDrawSpriteLayersContext *context);
-extern void sprite_group_draw_quads_default(void *text, u32 render_flags, u32 mode, int arg3, f32 y, f32 x, f32 depth, f32 width);
-extern void sprite_group_draw_quads_state2_default(FieldMenuDrawBackdropResource *resource, u32 arg0, u32 arg1, s32 flag, f32 depth, f32 z, f32 scale_x, f32 scale_y);
+extern void sprite_group_draw_quads_default(void *text, u32 render_flags, u32 mode, int flags, f32 y, f32 x, f32 depth, f32 width);
+extern void sprite_group_draw_quads_state2_default(FieldMenuDrawBackdropResource *resource, u32 state_flags, u32 mode, s32 flag, f32 depth, f32 z, f32 scale_x, f32 scale_y);
 extern void sprite_group_emit_menu(void *group, u32 state_flags, u32 state_mode, f32 depth, f32 angle, f32 rgb, f32 alpha);
 extern void sprite_group_emit_menu_fourth(FieldMenuDrawBackdropResource *resource, void *scale, void *amount, f32 depth, f32 z, f32 scale_x, f32 scale_y);
 extern void *sprite_file_find_group(FieldMenuSprites2 *table, u32 index);
-extern void rumble_stop_and_clear(s32 arg0);
-extern void rumble_apply_packet(s32 arg0, void *arg1);
+extern void rumble_stop_and_clear(s32 channel);
+extern void rumble_apply_packet(s32 channel, void *input);
 extern void arena_free_list0_clone(void *resource);
 extern void *arena_allocate_tracked(s32 size);
 extern void text_queue_at_position(s32 x, s32 y, const char *text);
@@ -271,32 +271,32 @@ extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(u32 color);
 extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
-extern short inventory_item_value_by_kind(int arg0, int kind);
+extern short inventory_item_value_by_kind(int item_id, int kind);
 extern void inventory_query_equipment(FieldMenuApplyQueryRowToStatsRequest *request);
 extern void inventory_query_items(FieldMenuBuildCurrentQueryOut *);
 extern void inventory_query_arts(FieldMenuBuildCurrentQueryOut *);
 extern void inventory_query_special_arts(FieldMenuBuildCurrentQueryOut *);
 extern int party_member_has_learned(void *, int);
-extern s32 equipment_check_usable(s32 arg0, s16 arg1);
-extern void *item_data_row(s16 arg0);
-extern s8 item_category(s16 arg0);
-extern SkiesTask *task_set_task(void *arg0, void (*arg1)(void));
+extern s32 equipment_check_usable(s32 member, s16 id);
+extern void *item_data_row(s16 value_wide);
+extern s8 item_category(s16 value_wide);
+extern SkiesTask *task_set_task(void *parent, void (*callback)(void));
 extern s32 play_time_read(void);
 
-void field_menu_draw_selection_marker(void *arg0);
-int status_column_value_kind6(int arg0_wide);
-int status_column_value_kind4(int arg0_wide);
-int status_column_value_kind3(int arg0_wide);
-int status_column_value_kind2(int arg0_wide);
-int field_menu_classify_ship_item(int arg0);
-void field_menu_tint_icon_by_member(int arg0_wide, unsigned char *icon);
+void field_menu_draw_selection_marker(void *marker);
+int status_column_value_kind6(int index_wide);
+int status_column_value_kind4(int index_wide);
+int status_column_value_kind3(int index_wide);
+int status_column_value_kind2(int index_wide);
+int field_menu_classify_ship_item(int item_id);
+void field_menu_tint_icon_by_member(int member_wide, unsigned char *icon);
 s8 field_menu_count_set_bits(int enabled);
 int transition_screen_always_false(void);
 int field_menu_ship_target_available(void);
 void equipment_page_compare_hook_stub(void);
 void field_menu_apply_query_row_to_stats(void);
 void field_menu_set_help_text(void *value);
-int field_menu_refresh_query(FieldMenuRefreshQueryEntry *arg0);
+int field_menu_refresh_query(FieldMenuRefreshQueryEntry *entries);
 void *field_menu_build_current_query(FieldMenuBuildCurrentQueryOut *out);
 void field_menu_release_node_boxes_and_modes(void);
 int character_screen_magic_row_state(int recordIndex);
@@ -307,12 +307,12 @@ void field_menu_release_node_boxes(void);
 int field_menu_any_node_box_busy(void);
 void field_menu_select_screen_record(int index);
 void field_menu_clear_page_records(void);
-void menu_record_set_five_flags(u32 *arg0, int arg1_wide, int arg2_wide, int arg3_wide, int arg4_wide, int arg5_wide);
+void menu_record_set_five_flags(u32 *flags, int first_wide, int second_wide, int third_wide, int fourth_wide, int fifth_wide);
 void selection_screen_commit_stub(void);
-void field_menu_fill_stat_row(int arg0_wide, s32 arg1, int arg2_wide);
-int inventory_query_page_count(int arg0_wide, int arg1_wide, int mode, int arg3_wide);
-int inventory_query_row_count(int arg0_wide, int arg1_wide, int mode, int arg3_wide);
-void inventory_query_run(InventoryQueryEntry *entry, int arg1_wide, int arg2, int selected, int mode);
+void field_menu_fill_stat_row(int slot_wide, s32 item_id, int state_wide);
+int inventory_query_page_count(int member_wide, int category_wide, int mode, int page_wide);
+int inventory_query_row_count(int member_wide, int category_wide, int mode, int page_wide);
+void inventory_query_run(InventoryQueryEntry *entry, int member_wide, int category, int selected, int mode);
 void field_menu_active_state(void);
 void field_menu_screen_handler0(void);
 void field_menu_draw_backdrop(void);
@@ -321,17 +321,17 @@ void field_menu_build_node_set(void);
 void field_menu_create_node_32(void);
 void field_menu_create_nodes_95_96(void);
 void field_menu_create_nodes_6a_6b(void);
-void field_menu_create_nodes_68_69(s32 arg0);
+void field_menu_create_nodes_68_69(s32 member);
 void field_menu_create_node_5f(void);
 void field_menu_create_node_60(void);
 void field_menu_build_party_panel_grid(s32 owner);
-void field_menu_create_nodes_5d_5e(s32 arg0);
-void field_menu_create_nodes_5a_5c(s32 arg0);
+void field_menu_create_nodes_5d_5e(s32 member);
+void field_menu_create_nodes_5a_5c(s32 member);
 void field_menu_create_node_61_67(int kind_wide);
-void field_menu_create_nodes_41_47(s32 arg0);
-void field_menu_create_nodes_48_4e(s32 arg0);
-void field_menu_create_nodes_3a_40(s32 arg0);
-void field_menu_create_nodes_33_39(s32 arg0);
+void field_menu_create_nodes_41_47(s32 member);
+void field_menu_create_nodes_48_4e(s32 member);
+void field_menu_create_nodes_3a_40(s32 member);
+void field_menu_create_nodes_33_39(s32 member);
 void field_menu_create_nodes_91_94(void);
 void field_menu_create_nodes_89_8c_97_9a(void);
 void field_menu_create_nodes_87_88_8d_90(void);
@@ -342,7 +342,7 @@ void field_menu_create_counter_nodes(void);
 void field_menu_create_nodes_1a_1d(void);
 void field_menu_create_nodes_1f_22(void);
 void field_menu_create_member_status_panels(void);
-void field_menu_create_nodes_4f_55(s32 arg0);
+void field_menu_create_nodes_4f_55(s32 member);
 void field_menu_create_nodes_78_79(void);
 void field_menu_create_nodes_7a_81(void);
 void field_menu_create_nodes_6c_77(void);
@@ -369,19 +369,19 @@ void menu_draw_digit_glyph(MenuDrawDigitGlyphGlyph *glyph, s32 digit, int column
  *
  * Game: the three-part marker the status panels draw beside the selected row: sprite groups 0x5E
  *   and 0x60 fixed, and 0x5F sliding down over 13 steps of a 60-frame cycle.
- * In: arg0 (a record with its position at +0x2C/+0x30). Reads the sprite file field_menu_sprites2.
+ * In: marker (a record with its position at +0x2C/+0x30). Reads the sprite file field_menu_sprites2.
  * Out: none.
- * Side effects: advances the shared counters lbl_8034711E and lbl_8034711C and queues the three
+ * Side effects: advances the shared counters menu_marker_tick and menu_marker_offset and queues the three
  *   sprite groups (field_sprite_group_queue).
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-void field_menu_draw_selection_marker(void *arg0)
+void field_menu_draw_selection_marker(void *marker)
 {
     void *effect;
     u8 *object;
 
-    object = (u8 *)arg0;
+    object = (u8 *)marker;
 
     effect = sprite_file_find_group(field_menu_sprites2, 0x5E);
     *(f32 *)((u8 *)effect + 0x14) =
@@ -390,20 +390,20 @@ void field_menu_draw_selection_marker(void *arg0)
         *(f32 *)(object + 0x30) - 11.0f;
     field_sprite_group_queue(effect, 0, -4000.0f, 1.0f, 1.0f);
 
-    lbl_8034711E++;
-    if (lbl_8034711E >= 0x3C) {
-        lbl_8034711E = 0;
+    menu_marker_tick++;
+    if (menu_marker_tick >= 0x3C) {
+        menu_marker_tick = 0;
     }
 
-    lbl_8034711C = lbl_8034711E / 4;
-    if (lbl_8034711C <= 0xC) {
+    menu_marker_offset = menu_marker_tick / 4;
+    if (menu_marker_offset <= 0xC) {
         f32 y;
 
         effect = sprite_file_find_group(field_menu_sprites2, 0x5F);
         *(f32 *)((u8 *)effect + 0x14) =
             83.0f + *(f32 *)(object + 0x2C);
         y = *(f32 *)(object + 0x30) - 11.0f;
-        *(f32 *)((u8 *)effect + 0x18) = y + lbl_8034711C;
+        *(f32 *)((u8 *)effect + 0x18) = y + menu_marker_offset;
         field_sprite_group_queue(effect, 0, -3990.0f, 1.0f, 1.0f);
     }
 
@@ -423,18 +423,18 @@ void field_menu_draw_selection_marker(void *arg0)
  *
  * Game: one number of the status screen's equipment row: the value of kind 6 that
  *   inventory_item_value_by_kind gives for a piece.
- * In: arg0 (the item id).
+ * In: index (the item id).
  * Out: the value, or 0 for id -1.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-int status_column_value_kind6(int arg0_wide) { short arg0 = (short)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    if (arg0 == -1) {
+int status_column_value_kind6(int index_wide) { short index = (short)index_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (index == -1) {
         return 0;
     }
 
-    return (short)inventory_item_value_by_kind(arg0, 6);
+    return (short)inventory_item_value_by_kind(index, 6);
 }
 
 /* --- 0x8019510C: status column value: equipment value kind 4 --- */
@@ -445,18 +445,18 @@ int status_column_value_kind6(int arg0_wide) { short arg0 = (short)arg0_wide; /*
  *
  * Game: one number of the status screen's equipment row: the value of kind 4 that
  *   inventory_item_value_by_kind gives for a piece.
- * In: arg0 (the item id).
+ * In: index (the item id).
  * Out: the value, or 0 for id -1.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-int status_column_value_kind4(int arg0_wide) { short arg0 = (short)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    if (arg0 == -1) {
+int status_column_value_kind4(int index_wide) { short index = (short)index_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (index == -1) {
         return 0;
     }
 
-    return (short)inventory_item_value_by_kind(arg0, 4);
+    return (short)inventory_item_value_by_kind(index, 4);
 }
 
 /* --- 0x80195148: status column value: equipment value kind 3 --- */
@@ -467,18 +467,18 @@ int status_column_value_kind4(int arg0_wide) { short arg0 = (short)arg0_wide; /*
  *
  * Game: one number of the status screen's equipment row: the value of kind 3 that
  *   inventory_item_value_by_kind gives for a piece.
- * In: arg0 (the item id).
+ * In: index (the item id).
  * Out: the value, or 0 for id -1.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-int status_column_value_kind3(int arg0_wide) { short arg0 = (short)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    if (arg0 == -1) {
+int status_column_value_kind3(int index_wide) { short index = (short)index_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (index == -1) {
         return 0;
     }
 
-    return (short)inventory_item_value_by_kind(arg0, 3);
+    return (short)inventory_item_value_by_kind(index, 3);
 }
 
 /* --- 0x80195184: status column value: equipment value kind 2 --- */
@@ -489,18 +489,18 @@ int status_column_value_kind3(int arg0_wide) { short arg0 = (short)arg0_wide; /*
  *
  * Game: one number of the status screen's equipment row: the value of kind 2 that
  *   inventory_item_value_by_kind gives for a piece.
- * In: arg0 (the item id).
+ * In: index (the item id).
  * Out: the value, or 0 for id -1.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-int status_column_value_kind2(int arg0_wide) { short arg0 = (short)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    if (arg0 == -1) {
+int status_column_value_kind2(int index_wide) { short index = (short)index_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (index == -1) {
         return 0;
     }
 
-    return (short)inventory_item_value_by_kind(arg0, 2);
+    return (short)inventory_item_value_by_kind(index, 2);
 }
 
 /* --- 0x801951C0: classifies a ship item id --- */
@@ -510,13 +510,13 @@ int status_column_value_kind2(int arg0_wide) { short arg0 = (short)arg0_wide; /*
  * (0 main cannon, 1 secondary cannon, 2 torpedo, 3 special); ids 0x1B8..0x1DF
  * return -1; anything else -2.
  */
-int field_menu_classify_ship_item(int arg0) {
-    if (arg0 >= 0x190 && arg0 <= 0x1B7) {
-        /* Byte +0x12 of 0x24-byte record (arg0 - 0x190): 0x190 * 0x24 - 0x12 = 0x382E. */
-        return ship_cannon_records[(arg0 * 0x24) - 0x382E];
+int field_menu_classify_ship_item(int item_id) {
+    if (item_id >= 0x190 && item_id <= 0x1B7) {
+        /* Byte +0x12 of 0x24-byte record (item_id - 0x190): 0x190 * 0x24 - 0x12 = 0x382E. */
+        return ship_cannon_records[(item_id * 0x24) - 0x382E];
     }
 
-    if (arg0 >= 0x1B8 && arg0 <= 0x1DF) {
+    if (item_id >= 0x1B8 && item_id <= 0x1DF) {
         return -1;
     }
 
@@ -537,7 +537,7 @@ int field_menu_classify_ship_item(int arg0) {
  * "Recovered 2026-09-27 (batch 11)" (field_menu_tint_icon_by_member: the member index is unchecked, kept);
  * Decision 0008.
  *
- * Tints icon arg1 (colour word at arg1->+4->+0x14) by party member arg0's
+ * Tints icon icon (colour word at icon->+4->+0x14) by party member member's
  * colour byte (+0xF): green, red, purple, blue, yellow, silver (0xAARRGGBB).
  * Other values leave the tint unchanged.
  *
@@ -545,9 +545,9 @@ int field_menu_classify_ship_item(int arg0) {
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-void field_menu_tint_icon_by_member(int arg0_wide, unsigned char *icon) {
-    s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    s8 state = *(s8 *)(((unsigned char *)&game_progress) + (arg0 * 0x5C) + 0xF);
+void field_menu_tint_icon_by_member(int member_wide, unsigned char *icon) {
+    s8 member = (s8)member_wide; /* skies: narrowed on entry, as on PowerPC */
+    s8 state = *(s8 *)(((unsigned char *)&game_progress) + (member * 0x5C) + 0xF);
 
     switch (state) {
     case 0:
@@ -571,9 +571,9 @@ void field_menu_tint_icon_by_member(int arg0_wide, unsigned char *icon) {
     }
 }
 
-/* --- 0x801952D0: returns the number of set bits in arg0 (popcount over bits 0..31) --- */
+/* --- 0x801952D0: returns the number of set bits in enabled (popcount over bits 0..31) --- */
 
-/* Returns the number of set bits in arg0 (popcount over bits 0..31). */
+/* Returns the number of set bits in enabled (popcount over bits 0..31). */
 s8 field_menu_count_set_bits(int enabled) {
     s8 count = 0;
     int i;
@@ -736,14 +736,14 @@ void field_menu_set_help_text(void *value) {
  * Rebuilds the query record (field_menu_build_current_query) and returns the signed status byte
  * +0x10 of the currently selected 0x14-byte entry.
  */
-int field_menu_refresh_query(FieldMenuRefreshQueryEntry *arg0) {
+int field_menu_refresh_query(FieldMenuRefreshQueryEntry *entries) {
     MenuPageRecord **holder = (MenuPageRecord **)(*(SkiesTask * *)&field_menu_root)->slots[0];
     MenuPageRecord *page = *holder;
 
-    field_menu_build_current_query(arg0);
+    field_menu_build_current_query(entries);
 
     /* The selected entry is read after the query rebuild. */
-    return arg0[page->lists[0].selected].field_10;
+    return entries[page->lists[0].selected].field_10;
 }
 
 /* --- 0x80195540: build the query for the field menu's current list --- */
@@ -838,7 +838,7 @@ void *field_menu_build_current_query(FieldMenuBuildCurrentQueryOut *out) {
  * nodes, then sets each registered node's payload mode word to 0.
  */
 
-static inline u8 *NodePayload(Fn80195658Node *node)
+static inline u8 *NodePayload(FieldMenuReleaseNodeBoxesAndModesNode *node)
 {
     return MENU_PAYLOAD_BYTES(node);
 }
@@ -848,7 +848,7 @@ static inline void ReleaseResources(void)
     int i;
 
     for (i = 0; i < 0x9D; i++) {
-        Fn80195658Node *node = (Fn80195658Node *)HOST(MENU_WORD(i + 4));
+        FieldMenuReleaseNodeBoxesAndModesNode *node = (FieldMenuReleaseNodeBoxesAndModesNode *)HOST(MENU_WORD(i + 4));
 
         if (node != 0) {
             panel_record_finish_animation(NodePayload(node) + 8);
@@ -863,7 +863,7 @@ void field_menu_release_node_boxes_and_modes(void)
     ReleaseResources();
 
     for (i = 0; i < 0x9D; i++) {
-        Fn80195658Node *node = (Fn80195658Node *)HOST(MENU_WORD(i + 4));
+        FieldMenuReleaseNodeBoxesAndModesNode *node = (FieldMenuReleaseNodeBoxesAndModesNode *)HOST(MENU_WORD(i + 4));
 
         if (node != 0) {
             *(int *)NodePayload(node) = 0;
@@ -1101,7 +1101,7 @@ void field_menu_release_node_boxes(void) {
  * the 157 registered nodes, else 0.
  */
 
-static inline void *NodePayload_80195960(Fn80195960Node *node)
+static inline void *FieldMenuAnyNodeBoxBusyNodePayload(FieldMenuAnyNodeBoxBusyNode *node)
 {
     return MENU_PAYLOAD_BYTES(node);
 }
@@ -1111,10 +1111,10 @@ int field_menu_any_node_box_busy(void)
     int index;
 
     for (index = 0; index < 157; index++) {
-        Fn80195960Node *node = (Fn80195960Node *)HOST(MENU_WORD(index + 4));
+        FieldMenuAnyNodeBoxBusyNode *node = (FieldMenuAnyNodeBoxBusyNode *)HOST(MENU_WORD(index + 4));
 
         if (node != 0 &&
-            panel_record_is_animating((u8 *)NodePayload_80195960(node) + 8) == 1) {
+            panel_record_is_animating((u8 *)FieldMenuAnyNodeBoxBusyNodePayload(node) + 8) == 1) {
             return 1;
         }
     }
@@ -1177,7 +1177,7 @@ void field_menu_clear_page_records(void) {
 
 /* --- 0x80195A68: set a menu record's five option bits --- */
 
-/* Sets bits 0x1/0x2/0x4/0x8/0x10 of *arg0 when the matching flag argument
+/* Sets bits 0x1/0x2/0x4/0x8/0x10 of *flags when the matching flag argument
  * is exactly 1 and clears them otherwise; higher bits are preserved.
  */
 /*
@@ -1185,37 +1185,37 @@ void field_menu_clear_page_records(void) {
  *
  * Game: the default flag state a screen gives a record: bits 1, 2, 4, 8 and 0x10 from five yes/no
  *   arguments.
- * In: arg0 (the flag word), five bytes (1 sets the bit, anything else clears it).
+ * In: flags (the flag word), five bytes (1 sets the bit, anything else clears it).
  * Out: none.
  * Side effects: writes the five bits; the others are kept.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-void menu_record_set_five_flags(u32 *arg0, int arg1_wide, int arg2_wide, int arg3_wide, int arg4_wide, int arg5_wide) { s8 arg1 = (s8)arg1_wide; s8 arg2 = (s8)arg2_wide; s8 arg3 = (s8)arg3_wide; s8 arg4 = (s8)arg4_wide; s8 arg5 = (s8)arg5_wide; /* skies: narrowed on entry, as on PowerPC */
-    if (arg1 == 1) {
-        arg0[0] |= 0x1;
+void menu_record_set_five_flags(u32 *flags, int first_wide, int second_wide, int third_wide, int fourth_wide, int fifth_wide) { s8 first = (s8)first_wide; s8 second = (s8)second_wide; s8 third = (s8)third_wide; s8 fourth = (s8)fourth_wide; s8 fifth = (s8)fifth_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (first == 1) {
+        flags[0] |= 0x1;
     } else {
-        arg0[0] &= ~0x1;
+        flags[0] &= ~0x1;
     }
-    if (arg2 == 1) {
-        arg0[0] |= 0x2;
+    if (second == 1) {
+        flags[0] |= 0x2;
     } else {
-        arg0[0] &= ~0x2;
+        flags[0] &= ~0x2;
     }
-    if (arg3 == 1) {
-        arg0[0] |= 0x4;
+    if (third == 1) {
+        flags[0] |= 0x4;
     } else {
-        arg0[0] &= ~0x4;
+        flags[0] &= ~0x4;
     }
-    if (arg4 == 1) {
-        arg0[0] |= 0x8;
+    if (fourth == 1) {
+        flags[0] |= 0x8;
     } else {
-        arg0[0] &= ~0x8;
+        flags[0] &= ~0x8;
     }
-    if (arg5 == 1) {
-        arg0[0] |= 0x10;
+    if (fifth == 1) {
+        flags[0] |= 0x10;
     } else {
-        arg0[0] &= ~0x10;
+        flags[0] &= ~0x10;
     }
 }
 
@@ -1238,7 +1238,7 @@ void menu_record_set_five_flags(u32 *arg0, int arg1_wide, int arg2_wide, int arg
 void selection_screen_commit_stub(void) {
 }
 
-/* --- 0x80195B38: fill a stat-row descriptor of lbl_803072E8 --- */
+/* --- 0x80195B38: fill a stat-row descriptor of item_stat_rows --- */
 
 /*
  * Departure from the decomp: the rows (6 x 0x2C bytes of .bss) keep their retail layout, so the item word +0x08 holds
@@ -1248,7 +1248,7 @@ void selection_screen_commit_stub(void) {
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008 and Decision 0012.
  *
- * Fills row `arg0`: the slot byte, the item's category (item_category), the item id, its
+ * Fills row `slot`: the slot byte, the item's category (item_category), the item id, its
  * record, the bit mask of the six members who can use it (equipment_check_usable) and seven stat
  * values (inventory_item_value_by_kind).
  *
@@ -1256,33 +1256,33 @@ void selection_screen_commit_stub(void) {
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-void field_menu_fill_stat_row(int arg0_wide, s32 arg1, int arg2_wide) {
-    s8 arg0 = (s8)arg0_wide; s8 arg2 = (s8)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+void field_menu_fill_stat_row(int slot_wide, s32 item_id, int state_wide) {
+    s8 slot = (s8)slot_wide; s8 state = (s8)state_wide; /* skies: narrowed on entry, as on PowerPC */
     u32 *flags;
-    FieldMenuFillStatRowEntry *entry = &lbl_803072E8[arg0];
+    FieldMenuFillStatRowEntry *entry = &item_stat_rows[slot];
     s32 i;
     s32 bit = 1;
 
-    entry->field_0 = arg2;
-    lbl_803072E8[arg0].field_1 = item_category((s16)arg1);
-    lbl_803072E8[arg0].field_4 = arg1;
-    lbl_803072E8[arg0].field_8 = GUEST(item_data_row((s16)arg1));
-    lbl_803072E8[arg0].flags = 0;
+    entry->field_0 = state;
+    item_stat_rows[slot].field_1 = item_category((s16)item_id);
+    item_stat_rows[slot].field_4 = item_id;
+    item_stat_rows[slot].field_8 = GUEST(item_data_row((s16)item_id));
+    item_stat_rows[slot].flags = 0;
     flags = &entry->flags;
 
     for (i = 0; i < 6; i++) {
-        if (equipment_check_usable(i, (s16)arg1) != 0) {
+        if (equipment_check_usable(i, (s16)item_id) != 0) {
             *flags |= bit << i;
         }
     }
 
-    lbl_803072E8[arg0].field_10 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x10);
-    lbl_803072E8[arg0].field_14 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x11);
-    lbl_803072E8[arg0].field_18 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x01);
-    lbl_803072E8[arg0].field_1C = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x12);
-    lbl_803072E8[arg0].field_20 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x13);
-    lbl_803072E8[arg0].field_24 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x14);
-    lbl_803072E8[arg0].field_28 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)arg1, 0x04);
+    item_stat_rows[slot].field_10 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x10);
+    item_stat_rows[slot].field_14 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x11);
+    item_stat_rows[slot].field_18 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x01);
+    item_stat_rows[slot].field_1C = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x12);
+    item_stat_rows[slot].field_20 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x13);
+    item_stat_rows[slot].field_24 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x14);
+    item_stat_rows[slot].field_28 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x04);
 }
 
 /* --- 0x80195CD0: the page count of a menu list query --- */
@@ -1300,14 +1300,14 @@ void field_menu_fill_stat_row(int arg0_wide, s32 arg1, int arg2_wide) {
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-int inventory_query_page_count(int arg0_wide, int arg1_wide, int mode, int arg3_wide) { s8 arg0 = (s8)arg0_wide; s8 arg1 = (s8)arg1_wide; u8 arg3 = (u8)arg3_wide; /* skies: narrowed on entry, as on PowerPC */
+int inventory_query_page_count(int member_wide, int category_wide, int mode, int page_wide) { s8 member = (s8)member_wide; s8 category = (s8)category_wide; u8 page = (u8)page_wide; /* skies: narrowed on entry, as on PowerPC */
     InventoryQueryPageCountEntry entry;
     int ret = 1;
 
-    entry.field_0 = arg0;
-    entry.field_4 = arg1;
+    entry.field_0 = member;
+    entry.field_4 = category;
     /* +0x08: requested page */
-    entry.field_8 = arg3;
+    entry.field_8 = page;
     mode = (s8)mode;
 
     if (mode == 2) {
@@ -1371,15 +1371,15 @@ done:
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-int inventory_query_row_count(int arg0_wide, int arg1_wide, int mode, int arg3_wide) { s8 arg0 = (s8)arg0_wide; s8 arg1 = (s8)arg1_wide; u8 arg3 = (u8)arg3_wide; /* skies: narrowed on entry, as on PowerPC */
+int inventory_query_row_count(int member_wide, int category_wide, int mode, int page_wide) { s8 member = (s8)member_wide; s8 category = (s8)category_wide; u8 page = (u8)page_wide; /* skies: narrowed on entry, as on PowerPC */
     /* entries[0] is the query header; entries[1..6] overlay the six
        0x14-byte result rows at +0x10 (field_8 = row +0x0C entry word) */
     InventoryQueryRowCountEntry entries[7];
     int ret = 0;
 
-    entries[0].field_0 = arg0;
-    entries[0].field_4 = arg1;
-    *(u8 *)&entries[0].field_8 = arg3;
+    entries[0].field_0 = member;
+    entries[0].field_4 = category;
+    *(u8 *)&entries[0].field_8 = page;
     mode = (s8)mode;
 
     if (mode == 2) {
@@ -1457,9 +1457,9 @@ done:
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-void inventory_query_run(InventoryQueryEntry *entry, int arg1_wide, int arg2, int selected, int mode) { s8 arg1 = (s8)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
-    entry->field_00 = arg1;
-    entry->result = arg2;
+void inventory_query_run(InventoryQueryEntry *entry, int member_wide, int category, int selected, int mode) { s8 member = (s8)member_wide; /* skies: narrowed on entry, as on PowerPC */
+    entry->field_00 = member;
+    entry->result = category;
     entry->field_08 = (u8)selected;
     mode = (s8)mode;
 
@@ -1506,26 +1506,26 @@ done:;
 /* --- 0x80195F24: field-menu active state (field_menu_screen_task state 2) --- */
 
 /* Field-menu active state (field_menu_screen_task state 2): draws the backdrop, runs
- * the current screen handler from lbl_802EBBB4 and counts down a pending
- * packet sent to handle lbl_80347140, closing it when the count expires.
+ * the current screen handler from field_menu_screen_handlers and counts down a pending
+ * packet sent to handle rumble_sample_pad, closing it when the count expires.
  */
 void field_menu_active_state(void) {
     field_menu_draw_backdrop();
     /* 20 screen handlers + null terminator; index unchecked */
-    lbl_802EBBB4[lbl_80347110]();
+    field_menu_screen_handlers[field_menu_screen]();
 
-    if (lbl_8034713C != 0) {
-        rumble_apply_packet(lbl_80347140, &lbl_80347134);
-        lbl_8034713C--;
-        if (lbl_8034713C <= 0) {
-            rumble_stop_and_clear(lbl_80347140);
+    if (rumble_sample_frames != 0) {
+        rumble_apply_packet(rumble_sample_pad, &rumble_sample_packet);
+        rumble_sample_frames--;
+        if (rumble_sample_frames <= 0) {
+            rumble_stop_and_clear(rumble_sample_pad);
         }
     }
 }
 
 /* --- 0x80195F90: field-menu screen handler 0 --- */
 
-/* Field-menu screen handler 0 (lbl_802EBBB4[0]): sets shared flag
+/* Field-menu screen handler 0 (field_menu_screen_handlers[0]): sets shared flag
  * player_control_locked.
  */
 void field_menu_screen_handler0(void) {
@@ -1557,12 +1557,12 @@ void field_menu_screen_handler0(void) {
  * field_menu_draw_backdrop: draw the field menu's backdrop, clock and pulses.
  * Game: the field menu's (the Start-button menu's) parchment, gold, play time and count.
  * In: none. Reads the menu's sprite resources (field_menu_sprites0 the tile, field_menu_sprites2 the
- *   backdrop, lbl_803470EC and field_menu_sprites3 the fixed groups), the gold
+ *   backdrop, field_menu_sprites and field_menu_sprites3 the fixed groups), the gold
  *   (game_progress +0x34C), the play time (play_time_read) and party_derived_stats +0x2D0.
  * Out: nothing.
- * Side effects: as above; advances the pulse (lbl_80347118, lbl_803467C9) and the menu
+ * Side effects: as above; advances the pulse (field_menu_pulse, field_menu_pulse_direction) and the menu
  *   root record's +0x74, sets the screen table's fades. The backdrop is the tiles,
- *   field_menu_sprites2's group 0 (a full-screen quad), lbl_803470EC's groups 0 to 3 (border
+ *   field_menu_sprites2's group 0 (a full-screen quad), field_menu_sprites's groups 0 to 3 (border
  *   rows and corners, ruled lines, the 256x256 compass, the side borders and corners)
  *   and field_menu_sprites3's group 0xF (24x480 side borders); the labels and numbers follow.
  *   With --widescreen the tiles and the backdrop's border rows stretch across the wide
@@ -1599,56 +1599,56 @@ void field_menu_draw_backdrop(void)
     }
     skies_widescreen_backdrop(2);
     sprite_group_draw_quads_state2_default(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)((*(void * *)&field_menu_sprites2), 0), 0, 1, 1, -10399.95f, 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0), 0, 0, -10399.9f, 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 1), 0, 0, -10399.9f, 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 2), 0, 0, -10399.9f, 0.0f, 1.0f, 1.0f);
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 3), 0, 0, -10300.0f, 0.0f, 1.0f, 1.0f);
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0), 0, 0, -10399.9f, 0.0f, 1.0f, 1.0f);
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 1), 0, 0, -10399.9f, 0.0f, 1.0f, 1.0f);
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 2), 0, 0, -10399.9f, 0.0f, 1.0f, 1.0f);
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 3), 0, 0, -10300.0f, 0.0f, 1.0f, 1.0f);
     sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites3, 0xF), 0, 0, -10199.9f, 0.0f, 1.0f, 1.0f);
     skies_widescreen_backdrop(0);
 
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE))->color_14 = 0xFF201008;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE), 0, 0, -10199.85f, 0.0f, 1.0f, 1.0f);
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE))->color_14 = 0xFFC8C8C8;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE)->x_14 += 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE)->y_18 += 1.0f;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE), 0, 0, -10199.8f, 0.0f, 1.0f, 1.0f);
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE)->x_14 -= 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xE)->y_18 -= 1.0f;
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE))->color_14 = 0xFF201008;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE), 0, 0, -10199.85f, 0.0f, 1.0f, 1.0f);
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE))->color_14 = 0xFFC8C8C8;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE)->x_14 += 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE)->y_18 += 1.0f;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE), 0, 0, -10199.8f, 0.0f, 1.0f, 1.0f);
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE)->x_14 -= 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xE)->y_18 -= 1.0f;
 
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11))->color_14 = 0xFF201008;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11), 0, 0, -10199.85f, 0.0f, 1.0f, 1.0f);
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11))->color_14 = 0xFFC8C8C8;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11)->x_14 += 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11)->y_18 += 1.0f;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11), 0, 0, -10199.8f, 0.0f, 1.0f, 1.0f);
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11)->x_14 -= 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x11)->y_18 -= 1.0f;
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11))->color_14 = 0xFF201008;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11), 0, 0, -10199.85f, 0.0f, 1.0f, 1.0f);
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11))->color_14 = 0xFFC8C8C8;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11)->x_14 += 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11)->y_18 += 1.0f;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11), 0, 0, -10199.8f, 0.0f, 1.0f, 1.0f);
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11)->x_14 -= 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x11)->y_18 -= 1.0f;
 
-    lbl_80347118 += 0.06666667f * (f32)lbl_803467C9;
-    if (lbl_80347118 < 0.0f || 1.0f < lbl_80347118) {
-        lbl_803467C9 *= -1;
-        lbl_80347118 += 0.06666667f * (f32)lbl_803467C9;
+    field_menu_pulse += 0.06666667f * (f32)field_menu_pulse_direction;
+    if (field_menu_pulse < 0.0f || 1.0f < field_menu_pulse) {
+        field_menu_pulse_direction *= -1;
+        field_menu_pulse += 0.06666667f * (f32)field_menu_pulse_direction;
     }
 
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10))->color_14 = 0xFF201008;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10), 0, 0, -10199.85f, 0.0f, 1.0f, lbl_80347118);
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10))->color_14 = 0xFFC8C8C8;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10)->x_14 += 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10)->y_18 += 1.0f;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10), 0, 0, -10199.8f, 0.0f, 1.0f, lbl_80347118);
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10)->x_14 -= 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0x10)->y_18 -= 1.0f;
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10))->color_14 = 0xFF201008;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10), 0, 0, -10199.85f, 0.0f, 1.0f, field_menu_pulse);
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10))->color_14 = 0xFFC8C8C8;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10)->x_14 += 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10)->y_18 += 1.0f;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10), 0, 0, -10199.8f, 0.0f, 1.0f, field_menu_pulse);
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10)->x_14 -= 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0x10)->y_18 -= 1.0f;
 
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF))->color_14 = 0xFF201008;
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF))->color_48 = 0xFF201008;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF), 0, 0, -10199.85f, 0.0f, 1.0f, 1.0f);
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF))->color_14 = 0xFFC8C8C8;
-    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF))->color_48 = 0xFFC8C8C8;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF)->x_14 += 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF)->y_18 += 1.0f;
-    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF), 0, 0, -10199.8f, 0.0f, 1.0f, 1.0f);
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF)->x_14 -= 1.0f;
-    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(lbl_803470EC, 0xF)->y_18 -= 1.0f;
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF))->color_14 = 0xFF201008;
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF))->color_48 = 0xFF201008;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF), 0, 0, -10199.85f, 0.0f, 1.0f, 1.0f);
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF))->color_14 = 0xFFC8C8C8;
+    COLORS(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF))->color_48 = 0xFFC8C8C8;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF)->x_14 += 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF)->y_18 += 1.0f;
+    sprite_group_emit_menu_fourth(((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF), 0, 0, -10199.8f, 0.0f, 1.0f, 1.0f);
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF)->x_14 -= 1.0f;
+    ((FieldMenuDrawBackdropResource * (*)(void *, u32))sprite_file_find_group)(field_menu_sprites, 0xF)->y_18 -= 1.0f;
 
     value = game->gold;
     time = play_time_read();
@@ -1671,11 +1671,11 @@ void field_menu_draw_backdrop(void)
     ((void (*)(s32, u32, s8, f32, f32, f32))menu_draw_eight_digit_number)((s32)(s16)party->value_2D0, 0xFF201008, 1, 589.0f, 411.0f, -10199.85f);
     ((void (*)(s32, u32, s8, f32, f32, f32))menu_draw_eight_digit_number)((s32)(s16)party->value_2D0, 0xFFC8C8C8, 1, 588.0f, 410.0f, -10199.8f);
 
-    MENU_PAGE()->pulse += (f32)lbl_803467C8 / 15.0f;
+    MENU_PAGE()->pulse += (f32)menu_page_pulse_direction / 15.0f;
     if (MENU_PAGE()->pulse < 0.0f ||
         1.0f < MENU_PAGE()->pulse) {
-        lbl_803467C8 *= -1;
-        MENU_PAGE()->pulse += (f32)lbl_803467C8 / 15.0f;
+        menu_page_pulse_direction *= -1;
+        MENU_PAGE()->pulse += (f32)menu_page_pulse_direction / 15.0f;
     }
 
     (*(FieldMenuDrawBackdropState *)&menu_screen_table).fade_34C = (*(FieldMenuDrawBackdropState *)&menu_screen_table).fade_350 = (*(FieldMenuDrawBackdropState *)&menu_screen_table).fade_354 =
@@ -2082,7 +2082,7 @@ void field_menu_create_nodes_6a_6b(void) {
  * the node in the screen table and records its id at payload +0x04.
  */
 
-void field_menu_create_nodes_68_69(s32 arg0) {
+void field_menu_create_nodes_68_69(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -2095,7 +2095,7 @@ void field_menu_create_nodes_68_69(s32 arg0) {
         payload->shown = 0;
         inner = arena_allocate_tracked(0xB4);
         payload->kind_data = GUEST(inner);
-        status_panel_fill_member_record(inner, arg0, 0, 0, (s8)(i + 2));
+        status_panel_fill_member_record(inner, member, 0, 0, (s8)(i + 2));
         status_panel_setup_seven_slot_state(payload, 0.0f);
 
         payload->panel.target_x = 0.0f;
@@ -2379,7 +2379,7 @@ void field_menu_build_party_panel_grid(s32 owner)
  * the node in the screen table and records its id at payload +0x04.
  */
 
-void field_menu_create_nodes_5d_5e(s32 arg0) {
+void field_menu_create_nodes_5d_5e(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -2396,7 +2396,7 @@ void field_menu_create_nodes_5d_5e(s32 arg0) {
         payload->kind_data = GUEST(inner);
         state = &payload->draw;
 
-        descriptor.field_0 = (s8)arg0;
+        descriptor.field_0 = (s8)member;
         descriptor.field_4 = 1;
         descriptor.field_8 = 0;
         inventory_query_equipment(&descriptor);
@@ -2458,7 +2458,7 @@ void field_menu_create_nodes_5d_5e(s32 arg0) {
  * the node in the screen table and records its id at payload +0x04.
  */
 
-void field_menu_create_nodes_5a_5c(s32 arg0) {
+void field_menu_create_nodes_5a_5c(s32 member) {
     CharacterRecord *stats;
     s32 i;
     SkiesTask *node;
@@ -2469,7 +2469,7 @@ void field_menu_create_nodes_5a_5c(s32 arg0) {
     f32 y;
 
     for (i = 0; i < 3; i++) {
-        stats = &((CharacterRecord *)&game_progress)[(s8)arg0];
+        stats = &((CharacterRecord *)&game_progress)[(s8)member];
         node = task_set_task(field_menu_root, item_panel_run_node);
         TASK_SLOT0(node) = arena_allocate_tracked(0xC0);
         payload = MENU_PAYLOAD(node);
@@ -2611,7 +2611,7 @@ void field_menu_create_node_61_67(int kind_wide) {
  * payload +0x04.
  */
 
-void field_menu_create_nodes_41_47(s32 arg0) {
+void field_menu_create_nodes_41_47(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -2625,7 +2625,7 @@ void field_menu_create_nodes_41_47(s32 arg0) {
         payload->shown = 0;
         inner = arena_allocate_tracked(0x64);
         payload->kind_data = GUEST(inner);
-        command_list_entry_init(inner, arg0, (s8)(i - 1), 3, 0);
+        command_list_entry_init(inner, member, (s8)(i - 1), 3, 0);
         state = &MENU_PAYLOAD(node)->draw;
         if (i == 0) {
             command_list_setup_two_layer_state(state, 0.0f);
@@ -2681,7 +2681,7 @@ void field_menu_create_nodes_41_47(s32 arg0) {
  * and records its id at payload +0x04.
  */
 
-void field_menu_create_nodes_48_4e(s32 arg0) {
+void field_menu_create_nodes_48_4e(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -2695,12 +2695,12 @@ void field_menu_create_nodes_48_4e(s32 arg0) {
         payload->shown = 0;
         inner = arena_allocate_tracked(0x64);
         payload->kind_data = GUEST(inner);
-        ((void (*)(void *, s8, s8, s8, s8))command_list_entry_init)(inner, arg0, (s8)(i - 1), 2, 0);
+        ((void (*)(void *, s8, s8, s8, s8))command_list_entry_init)(inner, member, (s8)(i - 1), 2, 0);
         state = &MENU_PAYLOAD(node)->draw;
         if (i == 0) {
             command_list_setup_two_layer_state(state, 0.0f);
         } else if (i == 1) {
-            command_list_setup_two_entry_state_variant(inner, state, -0.5f, arg0,
+            command_list_setup_two_entry_state_variant(inner, state, -0.5f, member,
                         (s8)(i - 1));
         } else {
             command_list_setup_two_entry_state(inner, state, -0.5f, (s8)(i - 1));
@@ -2754,7 +2754,7 @@ void field_menu_create_nodes_48_4e(s32 arg0) {
  * payload +0x04.
  */
 
-void field_menu_create_nodes_3a_40(s32 arg0) {
+void field_menu_create_nodes_3a_40(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -2768,7 +2768,7 @@ void field_menu_create_nodes_3a_40(s32 arg0) {
         payload->shown = 0;
         inner = arena_allocate_tracked(0x64);
         payload->kind_data = GUEST(inner);
-        command_list_entry_init(inner, arg0, (s8)(i - 1), 1, 0);
+        command_list_entry_init(inner, member, (s8)(i - 1), 1, 0);
         state = &MENU_PAYLOAD(node)->draw;
         if (i == 0) {
             command_list_setup_two_layer_state(state, 0.0f);
@@ -2824,7 +2824,7 @@ void field_menu_create_nodes_3a_40(s32 arg0) {
  * payload +0x04.
  */
 
-void field_menu_create_nodes_33_39(s32 arg0) {
+void field_menu_create_nodes_33_39(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -2838,7 +2838,7 @@ void field_menu_create_nodes_33_39(s32 arg0) {
         payload->shown = 0;
         inner = arena_allocate_tracked(0x64);
         payload->kind_data = GUEST(inner);
-        command_list_entry_init(inner, arg0, (s8)(i - 1), 0, 0);
+        command_list_entry_init(inner, member, (s8)(i - 1), 0, 0);
         state = &MENU_PAYLOAD(node)->draw;
         if (i == 0) {
             command_list_setup_two_layer_state(state, 0.0f);
@@ -3733,7 +3733,7 @@ void field_menu_create_member_status_panels(void) {
  * preceding index. Published as ids 0x4F + i.
  */
 
-void field_menu_create_nodes_4f_55(s32 arg0) {
+void field_menu_create_nodes_4f_55(s32 member) {
     s32 i;
     SkiesTask *node;
     MenuPayload *payload;
@@ -3779,7 +3779,7 @@ void field_menu_create_nodes_4f_55(s32 arg0) {
         *(GuestPtr *)(MENU_BYTES + 0x14C + i * 4) = GUEST(node);
         MENU_PAYLOAD(node)->id = i + 0x4F;
     }
-    (void)arg0;
+    (void)member;
 }
 #pragma STDC FP_CONTRACT OFF
 
@@ -4253,22 +4253,22 @@ void menu_node_draw_sprite_layers(MenuPayload *menu)
     if (menu->draw.group != 0) {
         ((MenuNodeDrawSpriteLayersText *)HOST(menu->draw.group))->x_14 = menu->panel.bottom_right_x;
         ((MenuNodeDrawSpriteLayersText *)HOST(menu->draw.group))->y_18 = menu->panel.bottom_right_y;
-        sprite_group_draw_quads_default(HOST(menu->draw.group), menu->draw.render_flags, menu->draw.mode, 1, menu->draw.depth - 0.05f, menu->draw.auxiliary_04, depth, menu->draw.field_18 + menu->draw.field_1C);
+        sprite_group_draw_quads_default(HOST(menu->draw.group), menu->draw.render_flags, menu->draw.mode, 1, menu->draw.depth - 0.05f, menu->draw.auxiliary_04, depth, menu->draw.alpha + menu->draw.alpha_offset);
     }
     for (i = 0; i < menu->draw.third.count; i++) {
         GROUP(menu->draw.third.groups, i)->x_14 = menu->panel.top_right_x + OFFSETS(menu->draw.third.offsets)[i * 2];
         GROUP(menu->draw.third.groups, i)->y_18 = menu->panel.top_right_y + OFFSETS(menu->draw.third.offsets)[i * 2 + 1];
-        sprite_group_draw_quads_default(GROUP(menu->draw.third.groups, i), menu->draw.render_flags, menu->draw.mode, 0, 10.0f * (f32)i + menu->draw.depth, menu->draw.auxiliary_04, depth, menu->draw.field_18 + menu->draw.field_1C);
+        sprite_group_draw_quads_default(GROUP(menu->draw.third.groups, i), menu->draw.render_flags, menu->draw.mode, 0, 10.0f * (f32)i + menu->draw.depth, menu->draw.auxiliary_04, depth, menu->draw.alpha + menu->draw.alpha_offset);
     }
     for (i = 0; i < menu->draw.first.count; i++) {
         GROUP(menu->draw.first.groups, i)->x_14 = menu->panel.top_right_x + OFFSETS(menu->draw.first.offsets)[i * 2];
         GROUP(menu->draw.first.groups, i)->y_18 = menu->panel.top_right_y + OFFSETS(menu->draw.first.offsets)[i * 2 + 1];
-        sprite_group_draw_quads_default(GROUP(menu->draw.first.groups, i), menu->draw.render_flags, menu->draw.mode, 1, 10.0f * (f32)i + (10.0f * (f32)menu->draw.third.count + menu->draw.depth), menu->draw.auxiliary_04, depth, menu->draw.field_18 + menu->draw.field_1C);
+        sprite_group_draw_quads_default(GROUP(menu->draw.first.groups, i), menu->draw.render_flags, menu->draw.mode, 1, 10.0f * (f32)i + (10.0f * (f32)menu->draw.third.count + menu->draw.depth), menu->draw.auxiliary_04, depth, menu->draw.alpha + menu->draw.alpha_offset);
     }
     for (i = 0; i < menu->draw.second.count; i++) {
         GROUP(menu->draw.second.groups, i)->x_14 = menu->panel.top_right_x + OFFSETS(menu->draw.second.offsets)[i * 2];
         GROUP(menu->draw.second.groups, i)->y_18 = menu->panel.top_right_y + OFFSETS(menu->draw.second.offsets)[i * 2 + 1];
-        sprite_group_emit_menu(GROUP(menu->draw.second.groups, i), menu->draw.render_flags, menu->draw.mode, 10.0f * (f32)i + (10.0f * (f32)(menu->draw.third.count + menu->draw.first.count) + menu->draw.depth), menu->draw.auxiliary_04, depth, menu->draw.field_18 + menu->draw.field_1C);
+        sprite_group_emit_menu(GROUP(menu->draw.second.groups, i), menu->draw.render_flags, menu->draw.mode, 10.0f * (f32)i + (10.0f * (f32)(menu->draw.third.count + menu->draw.first.count) + menu->draw.depth), menu->draw.auxiliary_04, depth, menu->draw.alpha + menu->draw.alpha_offset);
     }
     draw_context_pop(0);
     draw_context_reapply_full();

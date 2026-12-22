@@ -165,7 +165,7 @@ _Static_assert(__builtin_offsetof(Object, path_11C) == 0x11C, "the second path i
 _Static_assert(__builtin_offsetof(Object, frame_step_124) == 0x124, "the camera state keeps its retail offsets");
 _Static_assert(sizeof(Object) <= 0x330, "the camera state is 0x330 bytes");
 
-extern Vec3f lbl_802B13D0;
+extern Vec3f camera_kind9_up;
 extern u16 worldmap_camera_view_steps[];
 extern s32 worldmap_view_angle_offsets[];
 extern s32 angle_undefined_flags[];
@@ -174,8 +174,6 @@ extern f32 ship_ground_height;
 extern s32 worldmap_camera_view;
 extern s32 player_script_held;
 extern u8 *player_actor;
-extern const float lbl_803490B0;
-extern const float lbl_803490C8;
 
 extern void camera_rotation_from_points(s32 rotation[3], Vec3f *first, Vec3f *second);
 extern float camera_points_distance(Vec3f *first, Vec3f *second);
@@ -487,7 +485,7 @@ void camera_kind9_update(CameraKind9UpdateCamera *camera)
     Vec3f target_delta;
     Vec3f normal;
     s32 rotation[3];
-    Vec3f up = lbl_802B13D0;
+    Vec3f up = camera_kind9_up;
     f32 eye_distance;
     f32 target_distance;
     f32 angle_span;
@@ -1582,7 +1580,7 @@ void camera_kind2_setup(u8 *object, u8 *config)
         if ((*(s16 *)(config + 2) & 0x10) == 0) {
             *(float *)(object + 0x60) = 0.0f;
             *(float *)(object + 0x58) = 0.0f;
-            *(float *)(object + 0x5C) = player_variant_camera_value() - lbl_803490B0;
+            *(float *)(object + 0x5C) = player_variant_camera_value() - 2.0f;
         }
 
         if ((*(s16 *)(config + 2) & 8) == 0) {
@@ -1819,7 +1817,7 @@ void worldmap_flying_camera(u8 *object)
  * through camera_motion_state_init.
  */
 
-static inline s32 fn_800C5940_find_kind(const u8 *config) {
+static inline s32 camera_kind13_setup_find_kind(const u8 *config) {
     u32 value;
     const u16 *entry;
     s8 kind;
@@ -1863,13 +1861,13 @@ void camera_kind13_setup(u8 *object, u8 *config) {
         if (*(s16 *)(config + 2) & 0x100) {
             *(float *)(object + 0xCC) = *(float *)(config + 0x54);
         } else {
-            *(float *)(object + 0xCC) = lbl_803490C8;
+            *(float *)(object + 0xCC) = 15.0f;
         }
 
         if ((*(s16 *)(config + 2) & 0x1000) == 0) {
             *(s16 *)(object + 0xE6) = 4;
         } else {
-            *(s16 *)(object + 0xE6) = fn_800C5940_find_kind(config);
+            *(s16 *)(object + 0xE6) = camera_kind13_setup_find_kind(config);
         }
     }
 

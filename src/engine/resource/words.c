@@ -14,7 +14,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 
 void string_to_lower(char *str);
-void words_swap_blocks(u32* arg0, u32* arg1, s32 arg2);
+void words_swap_blocks(u32* block_a, u32* block_b, s32 size);
 int words_blocks_equal(const s8 *a, const s8 *b, u32 count);
 void* words_copy_block(u8* d, u8* s, u32 count);
 void* words_clear_block(void* destination, int size);
@@ -43,17 +43,17 @@ void string_to_lower(char *str) {
  * Swaps size / 4 words between two buffers (party_swap_with_stored_copy exchanges the
  * live party block with its saved copy). Runs at least once: size must be >= 4.
  */
-void words_swap_blocks(u32* arg0, u32* arg1, s32 arg2) {
+void words_swap_blocks(u32* block_a, u32* block_b, s32 size) {
     u32 temp;
-    s32 count = arg2 / 4;
+    s32 count = size / 4;
 
     do {
-        temp = *arg0;
+        temp = *block_a;
         count--;
-        *arg0 = *arg1;
-        arg0++;
-        *arg1 = temp;
-        arg1++;
+        *block_a = *block_b;
+        block_a++;
+        *block_b = temp;
+        block_b++;
     } while (count != 0);
 }
 

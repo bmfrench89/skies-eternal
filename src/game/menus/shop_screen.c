@@ -380,34 +380,32 @@ _Static_assert(__builtin_offsetof(ShopScreenThreeChoiceMenuData, resource_20C) =
 _Static_assert(__builtin_offsetof(InputState, second_22) == 0x22, "the save data keeps retail layout");
 _Static_assert(__builtin_offsetof(ShopAnyChildVisualActiveState, tasks_1F8) == 0x1F8, "the state's task words start at +0x1F8");
 
-extern char lbl_802C39A0[];
-extern char lbl_802C39B8[];
-extern u32 lbl_802C3A68[];
-extern ResourcePair lbl_802C3AB0[];
-extern char lbl_802C3AE8[];
-extern char lbl_802C3B14[];
-extern const char lbl_802C3B44[];
+extern char wanted_list_load_archive_path[];
+extern char shop_screen_task_step_path[];
+extern u32 menu_input_buttons[];
+extern ResourcePair panel_slide_sounds[];
+extern char shop_copy_party_member_message[];
+extern char shop_preview_ship_part_message[];
+extern const char shop_preview_member_equipment_message[];
 extern ShipSlotPartStatusShipPart ship_cannon_records[];
 extern ShipSlotPartStatusGear ship_accessory_records[];
 extern DiscoveryListBuildSortedEntry discovery_entries[];
 extern unsigned char lbl_802EE634[];
-extern u16 lbl_8030A2F4[];
+extern u16 menu_repeat_timers[];
 extern u8 party_derived_stats[];
 extern u32 event_flag_bits[];
-extern void *lbl_803471A8;
-extern void *lbl_803471AC;
-extern void *lbl_803471B0;
-extern WantedListReleaseResourcesModel *lbl_803471B4;
+extern void *wanted_list_sprites2;
+extern void *wanted_list_sprites;
+extern void *wanted_list_archive;
+extern WantedListReleaseResourcesModel *wanted_list_sprite_model;
 extern SkiesTask *shop_screen_task;
-extern void *lbl_803471C0;
-extern u16 lbl_803473BC;
-extern u8 lbl_803473BE;
-extern u8 lbl_803473BF;
+extern void *shop_voice_handle;
+extern u16 shop_number;
+extern u8 discovery_price_stage;
+extern u8 shop_kind;
 extern u32 shop_screen_open;
 extern s32 screen_fading;
 extern const u8 lbl_8034BAC0[];
-extern const f32 lbl_8034BB80;
-extern const f32 lbl_8034BBA0;
 
 extern void shop_buy_and_equip_menu(ShopScreenTaskStepRecord *owner);
 extern void *shop_create_backdrop_task(void *owner);
@@ -433,13 +431,13 @@ extern void menu_restore_field_view(void);
 extern void menu_save_field_view(void);
 extern void fade_start_from_black(f32 value);
 extern void fade_start_to_black(f32 value);
-extern void sprite_file_release_table(void *arg0);
-extern void sprite_file_index(void *arg0, void *arg1);
-extern WantedListReleaseResourcesModel *model_load_register_textures(void *arg0);
+extern void sprite_file_release_table(void *state);
+extern void sprite_file_index(void *resource, void *file);
+extern WantedListReleaseResourcesModel *model_load_register_textures(void *resource);
 extern void debug_print_compiled_out(const char *format, ...);
 extern void words_copy_block(void *dst, void *src, s32 size);
 extern DiscoveryArchive *arena_allocate_or_move_list0(DiscoveryArchive *archive, s32 size);
-extern void arena_free_list0_clone(void *arg0);
+extern void arena_free_list0_clone(void *value);
 extern void *arena_allocate_counted_flagged_list0(s32 heap, s32 size);
 extern void *arena_allocate_tracked(s32 size);
 extern s32 archive_total_size(DiscoveryArchive *archive);
@@ -464,7 +462,7 @@ extern void *sound_effect_play(int first, int enabled, int second);
 extern void ship_stats_selectors_apply_shared(void);
 extern SkiesTask *task_create_after_parent( void *owner, void (*callback)(SkiesTask *) );
 extern void task_set_index_limit(s32 value);
-extern void texture_cache_release_list(void *arg0, s32 arg1);
+extern void texture_cache_release_list(void *table, s32 force);
 extern void texture_cache_register_list(void *model);
 
 void wanted_list_release_resources(void);
@@ -512,17 +510,17 @@ void shop_release_child_visuals(SkiesTask *owner);
 
 /* --- 0x801BD5A4: release the wanted-list resources --- */
 
-#define MODEL_TEXTURES_801BD5A4(model) HOST(((WantedListReleaseResourcesRecord *)HOST(((WantedListReleaseResourcesModel *)(model))->records_04))->textures_20)
+#define WANTED_LIST_RELEASE_RESOURCES_MODEL_TEXTURES(model) HOST(((WantedListReleaseResourcesRecord *)HOST(((WantedListReleaseResourcesModel *)(model))->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the model file
- * lbl_803471B4 (model_load_register_textures) keeps its retail layout with guest addresses (model_data.h),
+ * wanted_list_sprite_model (model_load_register_textures) keeps its retail layout with guest addresses (model_data.h),
  * so its records word (+0x04) and the first record's texture list (+0x20) are read
  * through HOST(); the decomp's view read 8 bytes at host +0x08 and +0x20.
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Releases and frees the two sprite resources (lbl_803471A8, lbl_803471AC), releases
+ * Releases and frees the two sprite resources (wanted_list_sprites2, wanted_list_sprites), releases
  * the model file's textures (texture_cache_release_list, mode 0) and frees it, and frees the archive,
  * clearing each one that was set.
  */
@@ -537,47 +535,47 @@ void shop_release_child_visuals(SkiesTask *owner);
  * resource and the trimmed archive loaded by wanted_list_load_archive.
  */
 void wanted_list_release_resources(void) {
-    if (lbl_803471A8 != 0) {
-        sprite_file_release_table(lbl_803471A8);
-        arena_free_list0_clone(lbl_803471A8);
-        lbl_803471A8 = 0;
+    if (wanted_list_sprites2 != 0) {
+        sprite_file_release_table(wanted_list_sprites2);
+        arena_free_list0_clone(wanted_list_sprites2);
+        wanted_list_sprites2 = 0;
     }
 
-    if (lbl_803471AC != 0) {
-        sprite_file_release_table(lbl_803471AC);
-        arena_free_list0_clone(lbl_803471AC);
-        lbl_803471AC = 0;
+    if (wanted_list_sprites != 0) {
+        sprite_file_release_table(wanted_list_sprites);
+        arena_free_list0_clone(wanted_list_sprites);
+        wanted_list_sprites = 0;
     }
 
-    if (lbl_803471B4 != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_801BD5A4(lbl_803471B4), 0);
-        arena_free_list0_clone(lbl_803471B4);
-        lbl_803471B4 = 0;
+    if (wanted_list_sprite_model != 0) {
+        texture_cache_release_list(WANTED_LIST_RELEASE_RESOURCES_MODEL_TEXTURES(wanted_list_sprite_model), 0);
+        arena_free_list0_clone(wanted_list_sprite_model);
+        wanted_list_sprite_model = 0;
     }
 
-    if (lbl_803471B0 != 0) {
-        arena_free_list0_clone(lbl_803471B0);
-        lbl_803471B0 = 0;
+    if (wanted_list_archive != 0) {
+        arena_free_list0_clone(wanted_list_archive);
+        wanted_list_archive = 0;
     }
 }
 
 /* --- 0x801BD644: load the wanted-list archive --- */
 
-#define MODEL_TEXTURES_801BD644(model) HOST(((WantedListReleaseResourcesRecord *)HOST(((WantedListReleaseResourcesModel *)(model))->records_04))->textures_20)
+#define WANTED_LIST_LOAD_ARCHIVE_MODEL_TEXTURES(model) HOST(((WantedListReleaseResourcesRecord *)HOST(((WantedListReleaseResourcesModel *)(model))->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the model file
- * lbl_803471B4 (model_load_register_textures) keeps its retail layout with guest addresses (model_data.h),
+ * wanted_list_sprite_model (model_load_register_textures) keeps its retail layout with guest addresses (model_data.h),
  * so its records word (+0x04) and the first record's texture list (+0x20) are read
  * through HOST(); the decomp's view read 8 bytes at host +0x08 and +0x20. Archive entry 0
  * is kept as a pointer, where the decomp passed it through an s32, truncating it.
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Opens "/field/wanted.mll" (lbl_803471B0), copies its entry 2 into a new block,
+ * Opens "/field/wanted.mll" (wanted_list_archive), copies its entry 2 into a new block,
  * shrinks the archive by that size, registers and relocates the copy as a model file
- * (lbl_803471B4), registers its first record's textures and indexes archive entries 0
- * and 1 into new 0x14-byte sprite resources (lbl_803471AC, lbl_803471A8).
+ * (wanted_list_sprite_model), registers its first record's textures and indexes archive entries 0
+ * and 1 into new 0x14-byte sprite resources (wanted_list_sprites, wanted_list_sprites2).
  */
 
 /* A model file's first record (model_data.h): the texture list at +0x20. */
@@ -597,34 +595,34 @@ void wanted_list_load_archive(void) {
     s32 first;
     s32 end;
 
-    archive = archive_load_whole(lbl_802C39A0);
-    (*(DiscoveryArchive * *)&lbl_803471B0) = archive;
+    archive = archive_load_whole(wanted_list_load_archive_path);
+    (*(DiscoveryArchive * *)&wanted_list_archive) = archive;
 
     /* size of entry 2 */
     first = archive_member_size(archive, 2);
-    end = archive_total_size((*(DiscoveryArchive * *)&lbl_803471B0));
+    end = archive_total_size((*(DiscoveryArchive * *)&wanted_list_archive));
 
     copy = arena_allocate_tracked(first);
-    entry = archive_member_data((*(DiscoveryArchive * *)&lbl_803471B0), 2);
+    entry = archive_member_data((*(DiscoveryArchive * *)&wanted_list_archive), 2);
     words_copy_block(copy, entry, first);
 
-    (*(DiscoveryArchive * *)&lbl_803471B0) = arena_allocate_or_move_list0((*(DiscoveryArchive * *)&lbl_803471B0), end - first);
+    (*(DiscoveryArchive * *)&wanted_list_archive) = arena_allocate_or_move_list0((*(DiscoveryArchive * *)&wanted_list_archive), end - first);
 
-    lbl_803471B4 = model_load_register_textures(copy);
-    texture_cache_register_list(MODEL_TEXTURES_801BD644(lbl_803471B4));
+    wanted_list_sprite_model = model_load_register_textures(copy);
+    texture_cache_register_list(WANTED_LIST_LOAD_ARCHIVE_MODEL_TEXTURES(wanted_list_sprite_model));
 
-    lbl_803471AC = arena_allocate_tracked(0x14);
-    first_entry = archive_member_data((*(DiscoveryArchive * *)&lbl_803471B0), 0);
-    sprite_file_index(lbl_803471AC, first_entry);
+    wanted_list_sprites = arena_allocate_tracked(0x14);
+    first_entry = archive_member_data((*(DiscoveryArchive * *)&wanted_list_archive), 0);
+    sprite_file_index(wanted_list_sprites, first_entry);
 
-    lbl_803471A8 = arena_allocate_tracked(0x14);
-    entry = archive_member_data((*(DiscoveryArchive * *)&lbl_803471B0), 1);
-    sprite_file_index(lbl_803471A8, entry);
+    wanted_list_sprites2 = arena_allocate_tracked(0x14);
+    entry = archive_member_data((*(DiscoveryArchive * *)&wanted_list_archive), 1);
+    sprite_file_index(wanted_list_sprites2, entry);
 }
 
 /* --- 0x801BD748: build the sorted discovery list --- */
 
-static inline s32 fn_801BD748_flag(u32 bit)
+static inline s32 discovery_list_build_sorted_flag(u32 bit)
 {
     u32 set;
 
@@ -633,12 +631,12 @@ static inline s32 fn_801BD748_flag(u32 bit)
     return set;
 }
 
-static inline s8 fn_801BD748_stage(int index_wide)
+static inline s8 discovery_list_build_sorted_stage_local(int index_wide)
 { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 level;
     s32 stage;
 
-    level = lbl_803473BE;
+    level = discovery_price_stage;
     if (index == -1) {
         return -1;
     }
@@ -672,14 +670,14 @@ s32 discovery_list_build_sorted(DiscoveryListBuildSortedOwner *owner, DiscoveryL
     }
     count = i = 0;
     for (; i < 0x58; i++) {
-        if (fn_801BD748_flag(0xC62 + i)) {
+        if (discovery_list_build_sorted_flag(0xC62 + i)) {
             continue;
         }
-        if (fn_801BD748_flag(0xB54 + i) != 1) {
+        if (discovery_list_build_sorted_flag(0xB54 + i) != 1) {
             continue;
         }
         list[count].index_02 = i;
-        list[count].stage_00 = fn_801BD748_stage(i);
+        list[count].stage_00 = discovery_list_build_sorted_stage_local(i);
         list[count].order_04 = discovery_entries[i].order_24;
         count++;
     }
@@ -708,7 +706,7 @@ s32 discovery_list_build_sorted(DiscoveryListBuildSortedOwner *owner, DiscoveryL
 
 /* --- 0x801BDAC8: build the sorted discovery list (stage mode) --- */
 
-static inline s32 fn_801BDAC8_flag(u32 bit)
+static inline s32 discovery_list_build_sorted_stage_flag(u32 bit)
 {
     u32 set;
 
@@ -717,12 +715,12 @@ static inline s32 fn_801BDAC8_flag(u32 bit)
     return set;
 }
 
-static inline s8 fn_801BDAC8_stage(int index_wide)
+static inline s8 discovery_list_build_sorted_stage_stage(int index_wide)
 { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 level;
     s32 stage;
 
-    level = lbl_803473BE;
+    level = discovery_price_stage;
     if (index == -1) {
         return -1;
     }
@@ -756,13 +754,13 @@ void discovery_list_build_sorted_stage(DiscoveryListBuildSortedStageOwner *owner
         list[i].flag_01 = owner->buffer_2C->items_08[i].flag_01 = 0;
         list[i].order_04 = owner->buffer_2C->items_08[i].order_04 = 0;
     }
-    owner->buffer_2C->level_00 = lbl_803473BC;
+    owner->buffer_2C->level_00 = shop_number;
     total = 0;
     count = 0;
     owner->buffer_2C->count_06 = owner->buffer_2C->rows_04 = i = 0;
     for (; i < 0x58; i++) {
-        if ((fn_801BDAC8_stage(i) == 0 && fn_801BDAC8_flag(0xC62 + i)) || fn_801BDAC8_stage(i) == 2 ||
-            fn_801BDAC8_stage(i) == 1) {
+        if ((discovery_list_build_sorted_stage_stage(i) == 0 && discovery_list_build_sorted_stage_flag(0xC62 + i)) || discovery_list_build_sorted_stage_stage(i) == 2 ||
+            discovery_list_build_sorted_stage_stage(i) == 1) {
             list[count].index_02 = i;
             list[count].order_04 = discovery_entries[i].order_24;
             count++;
@@ -795,7 +793,7 @@ void discovery_list_build_sorted_stage(DiscoveryListBuildSortedStageOwner *owner
 
 /* --- 0x801BDEF4: the text of a discovery entry for its state --- */
 
-static inline s32 fn_801BDEF4_flag(u32 bit)
+static inline s32 discovery_entry_text_flag(u32 bit)
 {
     u32 set;
 
@@ -804,12 +802,12 @@ static inline s32 fn_801BDEF4_flag(u32 bit)
     return set;
 }
 
-static inline s8 fn_801BDEF4_stage(int index_wide)
+static inline s8 discovery_entry_text_stage(int index_wide)
 { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 level;
     s32 stage;
 
-    level = lbl_803473BE;
+    level = discovery_price_stage;
     if (index == -1) {
         return -1;
     }
@@ -830,7 +828,7 @@ static inline s8 fn_801BDEF4_stage(int index_wide)
  *
  * Game: which of a discovery record's five texts a list shows: with the entry's flag 0xBAE + index
  *   (or, for kind 0, 0xC62 + index) set it is the first text of the kind; otherwise the text for
- *   the entry's rank against the level byte lbl_803473BE: -1 for index -1 or a level of 0x18 and
+ *   the entry's rank against the level byte discovery_price_stage: -1 for index -1 or a level of 0x18 and
  *   above, 2 once the level reaches the record's byte +0x0E, 1 once it reaches +0x0F, else 0.
  * In: index (a record of discovery_entries), kind (0 or not: two families of texts, +0x10/+0x14 and
  *   +0x18/+0x1C/+0x20).
@@ -842,13 +840,13 @@ static inline s8 fn_801BDEF4_stage(int index_wide)
 s32 discovery_entry_text(int index_wide, int kind_wide)
 { u16 index = (u16)index_wide; u16 kind = (u16)kind_wide; /* skies: narrowed on entry, as on PowerPC */
     if (kind == 0) {
-        if (fn_801BDEF4_flag(0xBAE + index)) {
+        if (discovery_entry_text_flag(0xBAE + index)) {
             return ((DiscoveryEntryTextEntry *)&discovery_entries)[index].text_10;
         }
-        if (fn_801BDEF4_flag(0xC62 + index)) {
+        if (discovery_entry_text_flag(0xC62 + index)) {
             return ((DiscoveryEntryTextEntry *)&discovery_entries)[index].text_10;
         }
-        switch (fn_801BDEF4_stage(index)) {
+        switch (discovery_entry_text_stage(index)) {
         case 0:
         case 1:
             return ((DiscoveryEntryTextEntry *)&discovery_entries)[index].text_14;
@@ -856,10 +854,10 @@ s32 discovery_entry_text(int index_wide, int kind_wide)
             return ((DiscoveryEntryTextEntry *)&discovery_entries)[index].text_10;
         }
     } else {
-        if (fn_801BDEF4_flag(0xBAE + index)) {
+        if (discovery_entry_text_flag(0xBAE + index)) {
             return ((DiscoveryEntryTextEntry *)&discovery_entries)[index].text_18;
         }
-        switch (fn_801BDEF4_stage(index)) {
+        switch (discovery_entry_text_stage(index)) {
         case 0:
             return ((DiscoveryEntryTextEntry *)&discovery_entries)[index].text_20;
         case 1:
@@ -883,7 +881,7 @@ s32 discovery_entry_text(int index_wide, int kind_wide)
  * decision 0008.
  *
  * Returns the entry's +0x04 text when event flag 0xBAE + id or 0xC62 + id is set;
- * otherwise, by the rank for the current level (lbl_803473BE against the thresholds
+ * otherwise, by the rank for the current level (discovery_price_stage against the thresholds
  * +0x0E/+0x0F, -1 from level 0x18 or for id -1), +0x00 for rank 0 and +0x08 for ranks
  * 1 and 2, or 0.
  *
@@ -891,16 +889,16 @@ s32 discovery_entry_text(int index_wide, int kind_wide)
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline s32 fn_801BE17C_flag(u32 bit)
+static inline s32 discovery_choose_description_flag(u32 bit)
 {
     s32 active = event_flag_bits[bit >> 5] & (1 << (bit & 0x1F));
     return (u32)(-active | active) >> 31;
 }
 
-static inline s32 fn_801BE17C_rank(int id_wide)
+static inline s32 discovery_choose_description_rank(int id_wide)
 {
     s16 id = (s16)id_wide; /* skies: narrowed on entry, as on PowerPC */
-    u8 level = lbl_803473BE;
+    u8 level = discovery_price_stage;
     s8 result;
 
     if (id == -1) {
@@ -922,13 +920,13 @@ void *discovery_choose_description(s32 id)
     u16 index = (u16)id;
     s8 rank;
 
-    if (fn_801BE17C_flag(index + 0xBAE)) {
+    if (discovery_choose_description_flag(index + 0xBAE)) {
         return HOST(((DiscoveryChooseDescriptionEntry *)&discovery_entries)[index].unlocked_04);
     }
-    if (fn_801BE17C_flag(index + 0xC62)) {
+    if (discovery_choose_description_flag(index + 0xC62)) {
         return HOST(((DiscoveryChooseDescriptionEntry *)&discovery_entries)[index].unlocked_04);
     }
-    rank = fn_801BE17C_rank((s16)id);
+    rank = discovery_choose_description_rank((s16)id);
     switch (rank) {
     case 0:
         return HOST(((DiscoveryChooseDescriptionEntry *)&discovery_entries)[(u16)id].base_00);
@@ -942,15 +940,15 @@ void *discovery_choose_description(s32 id)
 
 /* --- 0x801BE2F0: fill a discovery list item's rank and price state --- */
 
-static inline s32 fn_801BE2F0_flag(u32 bit)
+static inline s32 discovery_item_fill_rank_flag(u32 bit)
 {
     s32 active = event_flag_bits[bit >> 5] & (1 << (bit & 0x1F));
     return (u32)(-active | active) >> 31;
 }
 
-static inline s32 fn_801BE2F0_rank(int id_wide)
+static inline s32 discovery_item_fill_rank_rank(int id_wide)
 { s16 id = (s16)id_wide; /* skies: narrowed on entry, as on PowerPC */
-    u8 level = lbl_803473BE;
+    u8 level = discovery_price_stage;
     s8 result;
 
     if (id == -1) {
@@ -985,7 +983,7 @@ void discovery_item_fill_rank(DiscoveryItemFillRankItem *item, int mode_wide)
     s8 rank;
     u32 required;
 
-    rank = fn_801BE2F0_rank(item->id_02);
+    rank = discovery_item_fill_rank_rank(item->id_02);
     item->rank_00 = rank;
     if (mode == 0) {
         switch (rank) {
@@ -998,7 +996,7 @@ void discovery_item_fill_rank(DiscoveryItemFillRankItem *item, int mode_wide)
         case 2:
             required = ((DiscoveryItemFillRankEntry *)&discovery_entries)[item->id_02].cost_10;
         check:
-            if (fn_801BE2F0_flag(item->id_02 + 0xC08) || fn_801BE2F0_flag(item->id_02 + 0xC62)) {
+            if (discovery_item_fill_rank_flag(item->id_02 + 0xC08) || discovery_item_fill_rank_flag(item->id_02 + 0xC62)) {
                 item->available_01 = 1;
                 return;
             }
@@ -1016,24 +1014,24 @@ void discovery_item_fill_rank(DiscoveryItemFillRankItem *item, int mode_wide)
 
 /* --- 0x801BE468: refresh the discovery flags for the current level --- */
 
-static inline s32 fn_801BE468_flag(u32 bit)
+static inline s32 discovery_flags_refresh_flag(u32 bit)
 {
     u32 mask = 1 << (bit & 0x1F);
     s32 active = mask & event_flag_bits[bit >> 5];
     return (u32)(-active | active) >> 31;
 }
 
-static inline void fn_801BE468_set(u32 bit)
+static inline void discovery_flags_refresh_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
-static inline void fn_801BE468_clear(u32 bit)
+static inline void discovery_flags_refresh_clear(u32 bit)
 {
     event_flag_bits[bit >> 5] &= ~(1 << (bit & 0x1F));
 }
 
-static inline s32 fn_801BE468_rank(int id_wide, int level_wide)
+static inline s32 discovery_flags_refresh_rank(int id_wide, int level_wide)
 { s16 id = (s16)id_wide; u8 level = (u8)level_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 rank;
     DiscoveryFlagsRefreshEntry *entry;
@@ -1054,19 +1052,19 @@ static inline s32 fn_801BE468_rank(int id_wide, int level_wide)
     return rank;
 }
 
-static inline void fn_801BE468_release(int level_wide)
+static inline void discovery_flags_refresh_release(int level_wide)
 { u8 level = (u8)level_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 i;
     s8 rank;
     u32 bit;
 
     for (i = 0; i < 0x58; i++) {
-        rank = fn_801BE468_rank((s16)i, level);
+        rank = discovery_flags_refresh_rank((s16)i, level);
         if (rank == 2) {
             bit = i + 0x8A2;
-            if (fn_801BE468_flag(bit)) {
-                fn_801BE468_clear(i + 0xC08);
-                fn_801BE468_clear(bit);
+            if (discovery_flags_refresh_flag(bit)) {
+                discovery_flags_refresh_clear(i + 0xC08);
+                discovery_flags_refresh_clear(bit);
             }
         }
     }
@@ -1079,7 +1077,7 @@ static inline void fn_801BE468_release(int level_wide)
  *   clears that flag and 0xC08 + i; then, unless bit 0x00400000 of flag word 0x20 is set, sets or
  *   clears 0xBAE + i by whether the level byte has reached the record's halfword +0x0C, for
  *   entries whose 0xC62 + i is clear.
- * In: none. Reads lbl_803473BE and the 88 records of discovery_entries.
+ * In: none. Reads discovery_price_stage and the 88 records of discovery_entries.
  * Out: none.
  * Side effects: writes game flags 0x8A2, 0xC08 and 0xBAE + i.
  * Confirmed: read from the code and the decompiled source; not traced
@@ -1087,21 +1085,21 @@ static inline void fn_801BE468_release(int level_wide)
  */
 void discovery_flags_refresh(void)
 {
-    u8 level = lbl_803473BE;
+    u8 level = discovery_price_stage;
     s32 i;
     u16 required;
 
-    fn_801BE468_release(level);
+    discovery_flags_refresh_release(level);
     if (event_flag_bits[0x20] & 0x00400000) {
         return;
     }
     for (i = 0; i < 0x58; i++) {
         required = ((DiscoveryFlagsRefreshEntry *)&discovery_entries)[i].required_0C;
-        if (!fn_801BE468_flag(i + 0xC62)) {
+        if (!discovery_flags_refresh_flag(i + 0xC62)) {
             if (level >= required) {
-                fn_801BE468_set(i + 0xBAE);
+                discovery_flags_refresh_set(i + 0xBAE);
             } else {
-                fn_801BE468_clear(i + 0xBAE);
+                discovery_flags_refresh_clear(i + 0xBAE);
             }
         }
     }
@@ -1111,7 +1109,7 @@ void discovery_flags_refresh(void)
 
 static inline s32 row_level_rank(int index_wide)
 { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    u8 level = lbl_803473BE;
+    u8 level = discovery_price_stage;
     s8 result;
 
     if (index == -1) {
@@ -1132,7 +1130,7 @@ static inline s32 row_level_rank(int index_wide)
 /*
  * discovery_rank_for_level: a discovery entry's rank for the current level.
  *
- * Game: the entry's rank against the level byte lbl_803473BE: -1 for index -1 or a level of 0x18
+ * Game: the entry's rank against the level byte discovery_price_stage: -1 for index -1 or a level of 0x18
  *   and above, 2 once the level reaches the record's byte +0x0E, 1 once it reaches +0x0F, else 0.
  * In: index.
  * Out: the rank.
@@ -1162,7 +1160,7 @@ s32 discovery_rank_for_level(int index_wide)
  *
  * States 0-3 fade out, wait for the loader, limit the scheduler to the task's index,
  * load the shop resources (menu_resource_root_load) and create the +0x1F4 child (shop_create_backdrop_task); state
- * 4 creates the children for the shop kind lbl_803473BF (0 and 1; 2 goes to state 12);
+ * 4 creates the children for the shop kind shop_kind (0 and 1; 2 goes to state 12);
  * states 5-11 run the sub-screens; 12 and 13 release the 19 children, end the +0x1F4
  * child, release the shop resources and lift the scheduler limit; 0xFF ends the task
  * and clears shop_screen_task and shop_screen_open.
@@ -1191,7 +1189,7 @@ void shop_screen_task_step(ShopScreenTaskStepRecord *self) {
         self->state19 = 3;
         break;
     case 3:
-        menu_resource_root_load(lbl_802C39B8);
+        menu_resource_root_load(shop_screen_task_step_path);
         menu_texture_table_set();
         self->field_1c = 0;
         ((ShopScreenTaskStepData *)self->field_24)->field_12c = 0;
@@ -1206,7 +1204,7 @@ void shop_screen_task_step(ShopScreenTaskStepRecord *self) {
         if (screen_fading != 0) {
             break;
         }
-        switch (lbl_803473BF) {
+        switch (shop_kind) {
         case 0:
             self->state19 = 5;
             ((ShopScreenTaskStepData *)self->field_24)->field_1f8 = GUEST(shop_create_detail_window(self));
@@ -1225,7 +1223,7 @@ void shop_screen_task_step(ShopScreenTaskStepRecord *self) {
             ((ShopScreenTaskStepData *)self->field_24)->field_204 = GUEST(shop_description_window_create(self, 3, 148.0f));
             ((ShopScreenTaskStepData *)self->field_24)->field_208 = GUEST(shop_description_window_create(self, 4, 212.0f));
             ((ShopScreenTaskStepData *)self->field_24)->field_20c = GUEST(shop_description_window_create(self, 5, 276.0f));
-            ((ShopScreenTaskStepData *)self->field_24)->field_210 = GUEST(shop_description_window_create(self, 2, lbl_8034BB80));
+            ((ShopScreenTaskStepData *)self->field_24)->field_210 = GUEST(shop_description_window_create(self, 2, 340.0f));
             ((ShopScreenTaskStepData *)self->field_24)->field_01 = 0;
             ((ShopScreenTaskStepData *)self->field_24)->field_02 = 0;
             ((ShopScreenTaskStepData *)self->field_24)->field_06 = 0x50;
@@ -1237,9 +1235,9 @@ void shop_screen_task_step(ShopScreenTaskStepRecord *self) {
         }
         break;
     case 5:
-        if (lbl_803473BF == 0) {
+        if (shop_kind == 0) {
             shop_screen_three_choice_menu(self);
-        } else if (lbl_803473BF == 1) {
+        } else if (shop_kind == 1) {
             shop_screen_four_choice_menu(self);
         }
         break;
@@ -1303,9 +1301,9 @@ void shop_screen_task_step(ShopScreenTaskStepRecord *self) {
  */
 void menu_root_create_mode1(void *owner, s32 value, int mode_wide) { u8 mode = (u8)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     if (mode <= 0x17) {
-        lbl_803473BE = mode;
+        discovery_price_stage = mode;
     } else {
-        lbl_803473BE = 0;
+        discovery_price_stage = 0;
     }
 
     /* lbl_8034BAC0 = 4; unsigned compare, negatives also become 0 */
@@ -1343,16 +1341,16 @@ SkiesTask *shop_screen_create_task(void *owner, s32 first, s32 value, s32 third)
     }
 
     SHOP_STATE(shop_screen_task)->unknown_128 = (u8)third;
-    lbl_803473BF = (u8)first;
-    lbl_803473BC = (u16)value;
+    shop_kind = (u8)first;
+    shop_number = (u16)value;
     return (*(SkiesTask * *)&shop_screen_task);
 }
 
 /* --- 0x801BECA8: the shop screen's four-choice menu --- */
 
-#define RESOURCE_801BECA8(data_801BECA8, member) (((ShopScreenFourChoiceMenuResourceWrap *)HOST((data_801BECA8)->member))->resource_28)
+#define SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, member) (((ShopScreenFourChoiceMenuResourceWrap *)HOST((shop_screen_four_choice_menu_data)->member))->resource_28)
 
-#define data_801BECA8 (owner->data_24)
+#define shop_screen_four_choice_menu_data (owner->data_24)
 
 /*
  * Departure from the decomp: the screen
@@ -1361,7 +1359,7 @@ SkiesTask *shop_screen_create_task(void *owner, s32 first, s32 value, s32 third)
  * tasks live in MEM1), read through HOST(); the decomp's view declared 8-byte pointers
  * from host +0x1F8. A child is a task with the host header (task.h), whose visual is
  * slot 1 (retail +0x28, host +0x30); the decomp's view read host +0x28, slot 0.
- * porting rules: "ABI and data_801BECA8 assumptions to preserve now";
+ * porting rules: "ABI and shop_screen_four_choice_menu_data assumptions to preserve now";
  * Decision 0008; Decision 0009; Decision 0012.
  *
  * Opens the menu's children with their tweens, moves the selection over the four
@@ -1375,33 +1373,33 @@ void shop_screen_four_choice_menu(ShopScreenFourChoiceMenuOwner *owner)
 {
     u16 command;
 
-    switch (data_801BECA8->state_02) {
+    switch (shop_screen_four_choice_menu_data->state_02) {
     case 0:
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_1F8), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1F8), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 2);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 4);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 6);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 8);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 10);
-        data_801BECA8->state_02 = 1;
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 2);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 4);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 6);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 8);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 10);
+        shop_screen_four_choice_menu_data->state_02 = 1;
         break;
 
     case 1:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_210)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210)) != 0) {
             goto case_1_waiting;
         }
 case_1_ready:
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1F8), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 21, 0);
-        data_801BECA8->state_02 = 2;
-        data_801BECA8->selection_01 = 0;
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 21, 0);
+        shop_screen_four_choice_menu_data->state_02 = 2;
+        shop_screen_four_choice_menu_data->selection_01 = 0;
         break;
 case_1_waiting:
         if ((pad_record_table[0]->pressed & 0x100) == 0) {
@@ -1411,37 +1409,37 @@ case_1_waiting:
         goto case_1_ready;
 
     case 2:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_204)) == 0 &&
-            panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_208)) == 0 &&
-            panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_20C)) == 0 &&
-            panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_210)) == 0) {
-            data_801BECA8->state_02 = 3;
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204)) == 0 &&
+            panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208)) == 0 &&
+            panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C)) == 0 &&
+            panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210)) == 0) {
+            shop_screen_four_choice_menu_data->state_02 = 3;
             break;
         }
         if ((pad_record_table[0]->held & 8) != 0 &&
             (pad_record_table[0]->held & 4) != 0) {
             shop_release_child_visuals(owner);
-            data_801BECA8->state_02 = 3;
+            shop_screen_four_choice_menu_data->state_02 = 3;
         }
         break;
 
     case 3:
         if (menu_input_fires(0, 1) != 0) {
-            data_801BECA8->state_02 = 10;
+            shop_screen_four_choice_menu_data->state_02 = 10;
             menu_sound_play(5);
             break;
         }
         if (menu_input_fires(0, 4) != 0) {
-            if (data_801BECA8->selection_01 == 0) {
-                data_801BECA8->selection_01 = 4;
+            if (shop_screen_four_choice_menu_data->selection_01 == 0) {
+                shop_screen_four_choice_menu_data->selection_01 = 4;
             }
-            data_801BECA8->selection_01--;
+            shop_screen_four_choice_menu_data->selection_01--;
             goto selection_changed;
         }
         if (menu_input_fires(0, 5) != 0) {
-            data_801BECA8->selection_01++;
-            if (data_801BECA8->selection_01 == 4) {
-                data_801BECA8->selection_01 = 0;
+            shop_screen_four_choice_menu_data->selection_01++;
+            if (shop_screen_four_choice_menu_data->selection_01 == 4) {
+                shop_screen_four_choice_menu_data->selection_01 = 0;
             }
             goto selection_changed;
         }
@@ -1450,25 +1448,25 @@ case_1_waiting:
 selection_changed:
         menu_sound_play(4);
         command = 20;
-        if (data_801BECA8->selection_01 == 0) {
+        if (shop_screen_four_choice_menu_data->selection_01 == 0) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), command, 0);
         command = 20;
-        if (data_801BECA8->selection_01 == 1) {
+        if (shop_screen_four_choice_menu_data->selection_01 == 1) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), command, 0);
         command = 20;
-        if (data_801BECA8->selection_01 == 2) {
+        if (shop_screen_four_choice_menu_data->selection_01 == 2) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), command, 0);
         command = 20;
-        if (data_801BECA8->selection_01 == 3) {
+        if (shop_screen_four_choice_menu_data->selection_01 == 3) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), command, 0);
         break;
 
 confirm_selection:
@@ -1477,215 +1475,215 @@ confirm_selection:
         }
         shop_release_child_visuals(owner);
         menu_sound_play_replacing(2);
-        switch (data_801BECA8->selection_01) {
+        switch (shop_screen_four_choice_menu_data->selection_01) {
         case 0:
-            panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 4, 164.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 0);
-            panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, -1, 100.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, -1, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 1);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 2);
-            data_801BECA8->field_03 = 0;
-            data_801BECA8->state_02 = 4;
+            panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 4, 164.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 0);
+            panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, -1, 100.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, -1, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 1);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 2);
+            shop_screen_four_choice_menu_data->field_03 = 0;
+            shop_screen_four_choice_menu_data->state_02 = 4;
             break;
         case 1:
-            panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 4, 164.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 0);
-            panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, -1, 100.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, -1, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 1);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 2);
-            data_801BECA8->field_03 = 0;
-            data_801BECA8->state_02 = 6;
+            panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 4, 164.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 0);
+            panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, -1, 100.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, -1, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 1);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 2);
+            shop_screen_four_choice_menu_data->field_03 = 0;
+            shop_screen_four_choice_menu_data->state_02 = 6;
             break;
         case 2:
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, -1, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 0);
-            panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, -1, 100.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 1);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 2);
-            data_801BECA8->field_03 = 0;
-            data_801BECA8->state_02 = 8;
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, -1, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 0);
+            panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, -1, 100.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 1);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 2);
+            shop_screen_four_choice_menu_data->field_03 = 0;
+            shop_screen_four_choice_menu_data->state_02 = 8;
             break;
         case 3:
-            data_801BECA8->state_02 = 10;
+            shop_screen_four_choice_menu_data->state_02 = 10;
             break;
         }
         break;
 
     case 8:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_1FC)) == 0) {
-            data_801BECA8->state_02 = 9;
-            RESOURCE_801BECA8(data_801BECA8, resource_20C)->active_40 = 0;
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 20, 0);
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC)) == 0) {
+            shop_screen_four_choice_menu_data->state_02 = 9;
+            SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C)->active_40 = 0;
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 20, 0);
         }
         break;
 
     case 9:
         owner->outer_state_19 = 10;
-        data_801BECA8->state_02 = 17;
+        shop_screen_four_choice_menu_data->state_02 = 17;
         break;
 
     case 4:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_1FC)) == 0) {
-            data_801BECA8->state_02 = 5;
-            RESOURCE_801BECA8(data_801BECA8, resource_204)->active_40 = 0;
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 20, 0);
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC)) == 0) {
+            shop_screen_four_choice_menu_data->state_02 = 5;
+            SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204)->active_40 = 0;
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 20, 0);
         }
         break;
 
     case 5:
         owner->outer_state_19 = 8;
-        data_801BECA8->state_02 = 13;
+        shop_screen_four_choice_menu_data->state_02 = 13;
         break;
 
     case 6:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_1FC)) == 0) {
-            data_801BECA8->state_02 = 7;
-            RESOURCE_801BECA8(data_801BECA8, resource_208)->active_40 = 0;
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 20, 0);
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC)) == 0) {
+            shop_screen_four_choice_menu_data->state_02 = 7;
+            SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208)->active_40 = 0;
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 20, 0);
         }
         break;
 
     case 7:
         owner->outer_state_19 = 9;
-        data_801BECA8->state_02 = 15;
+        shop_screen_four_choice_menu_data->state_02 = 15;
         break;
 
     case 10:
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1F8), 21, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 21, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 20, 0);
-        data_801BECA8->state_02 = 11;
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8), 21, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 21, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 20, 0);
+        shop_screen_four_choice_menu_data->state_02 = 11;
         break;
 
     case 11:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_1F8)) == 0) {
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_1F8), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1F8), 15, 0);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 2);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 4);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 6);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 8);
-            panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 10);
-            data_801BECA8->state_02 = 12;
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8)) == 0) {
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1F8), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 2);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 4);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 6);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 8);
+            panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 10);
+            shop_screen_four_choice_menu_data->state_02 = 12;
         } else if (menu_input_fires(0, 1) != 0) {
             shop_release_child_visuals(owner);
-            data_801BECA8->state_02 = 12;
+            shop_screen_four_choice_menu_data->state_02 = 12;
         }
         break;
 
     case 12:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_210)) == 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210)) == 0) {
             owner->outer_state_19 = 12;
         }
         break;
 
     case 17:
-        RESOURCE_801BECA8(data_801BECA8, resource_20C)->active_40 = 1;
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 21, 0);
-        data_801BECA8->state_02 = 18;
+        SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C)->active_40 = 1;
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 21, 0);
+        shop_screen_four_choice_menu_data->state_02 = 18;
         /* fall through */
     case 18:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_20C)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C)) != 0) {
             break;
         }
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 0);
-        panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, -1, 276.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, -1, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 1);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 2);
-        data_801BECA8->state_02 = 19;
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 0);
+        panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, -1, 276.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, -1, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 1);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 2);
+        shop_screen_four_choice_menu_data->state_02 = 19;
         break;
 
     case 13:
-        RESOURCE_801BECA8(data_801BECA8, resource_204)->active_40 = 1;
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 21, 0);
-        data_801BECA8->state_02 = 14;
+        SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204)->active_40 = 1;
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 21, 0);
+        shop_screen_four_choice_menu_data->state_02 = 14;
         /* fall through */
     case 14:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_204)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204)) != 0) {
             break;
         }
-        panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 5, 100.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 0);
-        panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, -1, 148.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, -1, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 1);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 2);
-        data_801BECA8->state_02 = 19;
+        panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 5, 100.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 0);
+        panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, -1, 148.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, -1, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 1);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 2);
+        shop_screen_four_choice_menu_data->state_02 = 19;
         break;
 
     case 15:
-        RESOURCE_801BECA8(data_801BECA8, resource_208)->active_40 = 1;
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 21, 0);
-        data_801BECA8->state_02 = 16;
+        SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208)->active_40 = 1;
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 21, 0);
+        shop_screen_four_choice_menu_data->state_02 = 16;
         /* fall through */
     case 16:
-        if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_208)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208)) != 0) {
             break;
         }
-        panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 6, 5, 100.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_1FC), 15, 0);
-        panel_record_start_y_move(RESOURCE_801BECA8(data_801BECA8, resource_208), 6, -1, lbl_8034BBA0);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_208), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_204), 6, -1, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_204), 15, 0);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_20C), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_20C), 15, 1);
-        panel_record_start_transition(RESOURCE_801BECA8(data_801BECA8, resource_210), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BECA8(data_801BECA8, resource_210), 15, 2);
-        data_801BECA8->state_02 = 19;
+        panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 6, 5, 100.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_1FC), 15, 0);
+        panel_record_start_y_move(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 6, -1, 212.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 6, -1, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_204), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_20C), 15, 1);
+        panel_record_start_transition(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_210), 15, 2);
+        shop_screen_four_choice_menu_data->state_02 = 19;
         break;
 
     case 19:
         if (menu_input_fires(0, 1) != 0) {
             shop_release_child_visuals(owner);
-            data_801BECA8->state_02 = 3;
-        } else if (panel_record_is_animating(RESOURCE_801BECA8(data_801BECA8, resource_208)) == 0) {
-            data_801BECA8->state_02 = 3;
+            shop_screen_four_choice_menu_data->state_02 = 3;
+        } else if (panel_record_is_animating(SHOP_SCREEN_FOUR_CHOICE_MENU_RESOURCE(shop_screen_four_choice_menu_data, resource_208)) == 0) {
+            shop_screen_four_choice_menu_data->state_02 = 3;
         }
         break;
     }
 }
 
-#undef data_801BECA8
+#undef shop_screen_four_choice_menu_data
 
 /* --- 0x801BFC84: the shop screen's three-choice menu --- */
 
-#define RESOURCE_801BFC84(data_801BFC84, member) (((ShopScreenFourChoiceMenuResourceWrap *)HOST((data_801BFC84)->member))->resource_28)
+#define SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, member) (((ShopScreenFourChoiceMenuResourceWrap *)HOST((shop_screen_three_choice_menu_data)->member))->resource_28)
 
-#define data_801BFC84 (owner->data_24)
+#define shop_screen_three_choice_menu_data (owner->data_24)
 
 /*
  * Departure from the decomp: the screen
@@ -1694,7 +1692,7 @@ confirm_selection:
  * tasks live in MEM1), read through HOST(); the decomp's view declared 8-byte pointers
  * from host +0x1F8. A child is a task with the host header (task.h), whose visual is
  * slot 1 (retail +0x28, host +0x30); the decomp's view read host +0x28, slot 0.
- * porting rules: "ABI and data_801BFC84 assumptions to preserve now";
+ * porting rules: "ABI and shop_screen_three_choice_menu_data assumptions to preserve now";
  * Decision 0008; Decision 0009; Decision 0012.
  *
  * Opens the menu's children with their tweens, moves the selection over the three
@@ -1708,31 +1706,31 @@ void shop_screen_three_choice_menu(ShopScreenThreeChoiceMenuOwner *owner)
 {
     u16 command;
 
-    switch (data_801BFC84->state_02) {
+    switch (shop_screen_three_choice_menu_data->state_02) {
     case 0:
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_1F8), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1F8), 15, 0);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 15, 2);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_204), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 15, 4);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_208), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 15, 6);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_20C), 6, 4, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 15, 8);
-        data_801BFC84->state_02 = 1;
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 15, 2);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 15, 4);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 15, 6);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 15, 8);
+        shop_screen_three_choice_menu_data->state_02 = 1;
         break;
 
     case 1:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_20C)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C)) != 0) {
             goto case_1_waiting;
         }
 case_1_ready:
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1F8), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 21, 0);
-        data_801BFC84->state_02 = 2;
-        data_801BFC84->selection_01 = 0;
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 21, 0);
+        shop_screen_three_choice_menu_data->state_02 = 2;
+        shop_screen_three_choice_menu_data->selection_01 = 0;
         break;
 case_1_waiting:
         if ((pad_record_table[0]->pressed & 0x100) == 0) {
@@ -1742,36 +1740,36 @@ case_1_waiting:
         goto case_1_ready;
 
     case 2:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_204)) == 0 &&
-            panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_208)) == 0 &&
-            panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_20C)) == 0) {
-            data_801BFC84->state_02 = 3;
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204)) == 0 &&
+            panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208)) == 0 &&
+            panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C)) == 0) {
+            shop_screen_three_choice_menu_data->state_02 = 3;
             break;
         }
         if ((pad_record_table[0]->held & 8) != 0 &&
             (pad_record_table[0]->held & 4) != 0) {
             shop_release_child_visuals(owner);
-            data_801BFC84->state_02 = 3;
+            shop_screen_three_choice_menu_data->state_02 = 3;
         }
         break;
 
     case 3:
         if (menu_input_fires(0, 1) != 0) {
-            data_801BFC84->state_02 = 10;
+            shop_screen_three_choice_menu_data->state_02 = 10;
             menu_sound_play(5);
             break;
         }
         if (menu_input_fires(0, 4) != 0) {
-            if (data_801BFC84->selection_01 == 0) {
-                data_801BFC84->selection_01 = 3;
+            if (shop_screen_three_choice_menu_data->selection_01 == 0) {
+                shop_screen_three_choice_menu_data->selection_01 = 3;
             }
-            data_801BFC84->selection_01--;
+            shop_screen_three_choice_menu_data->selection_01--;
             goto selection_changed;
         }
         if (menu_input_fires(0, 5) != 0) {
-            data_801BFC84->selection_01++;
-            if (data_801BFC84->selection_01 == 3) {
-                data_801BFC84->selection_01 = 0;
+            shop_screen_three_choice_menu_data->selection_01++;
+            if (shop_screen_three_choice_menu_data->selection_01 == 3) {
+                shop_screen_three_choice_menu_data->selection_01 = 0;
             }
             goto selection_changed;
         }
@@ -1780,20 +1778,20 @@ case_1_waiting:
 selection_changed:
         menu_sound_play(4);
         command = 20;
-        if (data_801BFC84->selection_01 == 0) {
+        if (shop_screen_three_choice_menu_data->selection_01 == 0) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), command, 0);
         command = 20;
-        if (data_801BFC84->selection_01 == 1) {
+        if (shop_screen_three_choice_menu_data->selection_01 == 1) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), command, 0);
         command = 20;
-        if (data_801BFC84->selection_01 == 2) {
+        if (shop_screen_three_choice_menu_data->selection_01 == 2) {
             command = 21;
         }
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), command, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), command, 0);
         break;
 
 confirm_selection:
@@ -1802,69 +1800,69 @@ confirm_selection:
         }
         shop_release_child_visuals(owner);
         menu_sound_play_replacing(2);
-        switch (data_801BFC84->selection_01) {
+        switch (shop_screen_three_choice_menu_data->selection_01) {
         case 0:
-            panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 6, 4, 164.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 15, 0);
-            panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_204), 6, -1, 100.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 15, 0);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_208), 6, -1, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 15, 0);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_20C), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 15, 2);
-            data_801BFC84->field_03 = 0;
-            data_801BFC84->state_02 = 4;
+            panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 6, 4, 164.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 15, 0);
+            panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 6, -1, 100.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 6, -1, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 15, 2);
+            shop_screen_three_choice_menu_data->field_03 = 0;
+            shop_screen_three_choice_menu_data->state_02 = 4;
             break;
         case 1:
-            panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 6, 4, 164.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 15, 0);
-            panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_208), 6, -1, 100.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 15, 0);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_204), 6, -1, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 15, 0);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_20C), 6, 4, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 15, 2);
-            data_801BFC84->field_03 = 0;
-            data_801BFC84->state_02 = 6;
+            panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 6, 4, 164.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 15, 0);
+            panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 6, -1, 100.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 6, -1, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 6, 4, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 15, 2);
+            shop_screen_three_choice_menu_data->field_03 = 0;
+            shop_screen_three_choice_menu_data->state_02 = 6;
             break;
         case 2:
-            data_801BFC84->state_02 = 10;
+            shop_screen_three_choice_menu_data->state_02 = 10;
             break;
         }
         break;
 
     case 4:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_1FC)) == 0) {
-            data_801BFC84->state_02 = 5;
-            RESOURCE_801BFC84(data_801BFC84, resource_204)->active_40 = 0;
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 20, 0);
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC)) == 0) {
+            shop_screen_three_choice_menu_data->state_02 = 5;
+            SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204)->active_40 = 0;
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 20, 0);
         }
         break;
 
     case 5:
-        if (lbl_803473BF == 0) {
+        if (shop_kind == 0) {
             owner->outer_state_19 = 6;
         } else {
             owner->outer_state_19 = 8;
         }
-        data_801BFC84->state_02 = 13;
+        shop_screen_three_choice_menu_data->state_02 = 13;
         break;
 
     case 6:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_1FC)) == 0) {
-            data_801BFC84->state_02 = 7;
-            RESOURCE_801BFC84(data_801BFC84, resource_208)->active_40 = 0;
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 20, 0);
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC)) == 0) {
+            shop_screen_three_choice_menu_data->state_02 = 7;
+            SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208)->active_40 = 0;
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 20, 0);
         }
         break;
 
     case 7:
-        if (lbl_803473BF == 0) {
+        if (shop_kind == 0) {
             owner->outer_state_19 = 7;
         } else {
             owner->outer_state_19 = 9;
         }
-        data_801BFC84->state_02 = 15;
+        shop_screen_three_choice_menu_data->state_02 = 15;
         break;
 
     case 8:
@@ -1872,77 +1870,77 @@ confirm_selection:
         break;
 
     case 10:
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1F8), 21, 0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 21, 0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 20, 0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 20, 0);
-        data_801BFC84->state_02 = 11;
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8), 21, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 21, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 20, 0);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 20, 0);
+        shop_screen_three_choice_menu_data->state_02 = 11;
         break;
 
     case 11:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_1F8)) == 0) {
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_1F8), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1F8), 15, 0);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 15, 2);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_204), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 15, 4);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_208), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 15, 6);
-            panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_20C), 6, 5, -260.0f);
-            panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 15, 8);
-            data_801BFC84->state_02 = 12;
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8)) == 0) {
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1F8), 15, 0);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 15, 2);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 15, 4);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 15, 6);
+            panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 6, 5, -260.0f);
+            panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 15, 8);
+            shop_screen_three_choice_menu_data->state_02 = 12;
         } else if (menu_input_fires(0, 1) != 0) {
             shop_release_child_visuals(owner);
-            data_801BFC84->state_02 = 12;
+            shop_screen_three_choice_menu_data->state_02 = 12;
         }
         break;
 
     case 12:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_20C)) == 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C)) == 0) {
             owner->outer_state_19 = 12;
         }
         break;
 
     case 13:
-        RESOURCE_801BFC84(data_801BFC84, resource_204)->active_40 = 1;
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 21, 0);
-        data_801BFC84->state_02 = 14;
+        SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204)->active_40 = 1;
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 21, 0);
+        shop_screen_three_choice_menu_data->state_02 = 14;
         /* fall through */
     case 14:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_204)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204)) != 0) {
             break;
         }
-        panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 6, 5, 100.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 15, 0);
-        panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_204), 6, -1, 148.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 15, 0);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_208), 6, -1, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 15, 0);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_20C), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 15, 2);
-        data_801BFC84->state_02 = 19;
+        panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 6, 5, 100.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 15, 0);
+        panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 6, -1, 148.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 6, -1, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 15, 2);
+        shop_screen_three_choice_menu_data->state_02 = 19;
         break;
 
     case 15:
-        RESOURCE_801BFC84(data_801BFC84, resource_208)->active_40 = 1;
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 21, 0);
-        data_801BFC84->state_02 = 16;
+        SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208)->active_40 = 1;
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 21, 0);
+        shop_screen_three_choice_menu_data->state_02 = 16;
         /* fall through */
     case 16:
-        if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_208)) != 0) {
+        if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208)) != 0) {
             break;
         }
-        panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 6, 5, 100.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_1FC), 15, 0);
-        panel_record_start_y_move(RESOURCE_801BFC84(data_801BFC84, resource_208), 6, -1, lbl_8034BBA0);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_208), 15, 0);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_204), 6, -1, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_204), 15, 0);
-        panel_record_start_transition(RESOURCE_801BFC84(data_801BFC84, resource_20C), 6, 5, -8.0f);
-        panel_record_set_animation_state(RESOURCE_801BFC84(data_801BFC84, resource_20C), 15, 2);
-        data_801BFC84->state_02 = 19;
+        panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 6, 5, 100.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_1FC), 15, 0);
+        panel_record_start_y_move(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 6, -1, 212.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 6, -1, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_204), 15, 0);
+        panel_record_start_transition(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 6, 5, -8.0f);
+        panel_record_set_animation_state(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_20C), 15, 2);
+        shop_screen_three_choice_menu_data->state_02 = 19;
         break;
 
     case 17:
@@ -1952,15 +1950,15 @@ confirm_selection:
     case 19:
         if (menu_input_fires(0, 1) != 0) {
             shop_release_child_visuals(owner);
-            data_801BFC84->state_02 = 3;
-        } else if (panel_record_is_animating(RESOURCE_801BFC84(data_801BFC84, resource_208)) == 0) {
-            data_801BFC84->state_02 = 3;
+            shop_screen_three_choice_menu_data->state_02 = 3;
+        } else if (panel_record_is_animating(SHOP_SCREEN_THREE_CHOICE_MENU_RESOURCE(shop_screen_three_choice_menu_data, resource_208)) == 0) {
+            shop_screen_three_choice_menu_data->state_02 = 3;
         }
         break;
     }
 }
 
-#undef data_801BFC84
+#undef shop_screen_three_choice_menu_data
 
 /* --- 0x801C0814: set a counter's step from its value --- */
 
@@ -2012,11 +2010,11 @@ void shop_counter_set_step(SkiesTask *object)
 /*
  * menu_sound_play_replacing: play a menu voice line, stopping the one before.
  *
- * Game: the shops and menus play short sounds from a 27-entry table (lbl_802C3AB0: bank and
+ * Game: the shops and menus play short sounds from a 27-entry table (panel_slide_sounds: bank and
  *   number); this keeps one at a time.
  * In: index (0 to 26; -1 or out of range plays nothing).
  * Out: none.
- * Side effects: stops the sound whose handle is in lbl_803471C0 (sound_request_stop_by_id), plays
+ * Side effects: stops the sound whose handle is in shop_voice_handle (sound_request_stop_by_id), plays
  *   the new one (sound_effect_play) and stores its handle.
  * Confirmed: read from the code and the decompiled source; not traced
  *   in a run
@@ -2024,21 +2022,21 @@ void shop_counter_set_step(SkiesTask *object)
 void menu_sound_play_replacing(int index_wide) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     void *resource;
 
-    if (lbl_803471C0 != 0) {
-        if (lbl_803471C0 != 0) {
-            sound_request_stop_by_id(lbl_803471C0);
+    if (shop_voice_handle != 0) {
+        if (shop_voice_handle != 0) {
+            sound_request_stop_by_id(shop_voice_handle);
         }
-        lbl_803471C0 = 0;
+        shop_voice_handle = 0;
     }
 
     if (index >= 27 || index == -1) {
         resource = 0;
     } else {
-        resource = sound_effect_play(lbl_802C3AB0[index].first, 1,
-                               (s8)lbl_802C3AB0[index].second);
+        resource = sound_effect_play(panel_slide_sounds[index].first, 1,
+                               (s8)panel_slide_sounds[index].second);
     }
 
-    lbl_803471C0 = resource;
+    shop_voice_handle = resource;
 }
 
 /* --- 0x801C0944: play a menu sound from the table --- */
@@ -2046,7 +2044,7 @@ void menu_sound_play_replacing(int index_wide) { s16 index = (s16)index_wide; /*
 /*
  * menu_sound_play: play a menu sound from the table.
  *
- * Game: plays one of the 27 menu sounds of lbl_802C3AB0 without tracking it.
+ * Game: plays one of the 27 menu sounds of panel_slide_sounds without tracking it.
  * In: index (0 to 26).
  * Out: the sound handle, or null for -1 or out of range.
  * Side effects: sound_effect_play.
@@ -2059,8 +2057,8 @@ void *menu_sound_play(int index_wide) { s16 index = (s16)index_wide; /* skies: n
     if (index >= 27 || index == -1) {
         resource = 0;
     } else {
-        resource = sound_effect_play(lbl_802C3AB0[index].first, 1,
-                               (s8)lbl_802C3AB0[index].second);
+        resource = sound_effect_play(panel_slide_sounds[index].first, 1,
+                               (s8)panel_slide_sounds[index].second);
     }
 
     return resource;
@@ -2074,30 +2072,30 @@ void *menu_sound_play(int index_wide) { s16 index = (s16)index_wide; /* skies: n
  * Game: called when a menu screen starts so that no held button carries over.
  * In: none.
  * Out: none.
- * Side effects: zeroes the 18 halfwords of lbl_8030A2F4.
+ * Side effects: zeroes the 18 halfwords of menu_repeat_timers.
  * Confirmed: read from the code and the decompiled source; not traced
  *   in a run
  */
 void menu_input_repeat_reset(void)
 {
-    lbl_8030A2F4[0] = 0;
-    lbl_8030A2F4[1] = 0;
-    lbl_8030A2F4[2] = 0;
-    lbl_8030A2F4[3] = 0;
-    lbl_8030A2F4[4] = 0;
-    lbl_8030A2F4[5] = 0;
-    lbl_8030A2F4[6] = 0;
-    lbl_8030A2F4[7] = 0;
-    lbl_8030A2F4[8] = 0;
-    lbl_8030A2F4[9] = 0;
-    lbl_8030A2F4[10] = 0;
-    lbl_8030A2F4[11] = 0;
-    lbl_8030A2F4[12] = 0;
-    lbl_8030A2F4[13] = 0;
-    lbl_8030A2F4[14] = 0;
-    lbl_8030A2F4[15] = 0;
-    lbl_8030A2F4[16] = 0;
-    lbl_8030A2F4[17] = 0;
+    menu_repeat_timers[0] = 0;
+    menu_repeat_timers[1] = 0;
+    menu_repeat_timers[2] = 0;
+    menu_repeat_timers[3] = 0;
+    menu_repeat_timers[4] = 0;
+    menu_repeat_timers[5] = 0;
+    menu_repeat_timers[6] = 0;
+    menu_repeat_timers[7] = 0;
+    menu_repeat_timers[8] = 0;
+    menu_repeat_timers[9] = 0;
+    menu_repeat_timers[10] = 0;
+    menu_repeat_timers[11] = 0;
+    menu_repeat_timers[12] = 0;
+    menu_repeat_timers[13] = 0;
+    menu_repeat_timers[14] = 0;
+    menu_repeat_timers[15] = 0;
+    menu_repeat_timers[16] = 0;
+    menu_repeat_timers[17] = 0;
 }
 
 /* --- 0x801C09F8: whether a menu input fires this frame, with auto-repeat --- */
@@ -2107,10 +2105,10 @@ void menu_input_repeat_reset(void)
  *
  * Game: how held directions repeat in the menus: an input fires on the frame it is first pressed,
  *   then after 10 frames, then every 2.
- * In: controller, input (0 to 17, an index into the button masks lbl_802C3A68). Reads the
+ * In: controller, input (0 to 17, an index into the button masks menu_input_buttons). Reads the
  *   controller record (pad_record_table).
  * Out: 1 when the input fires, else 0.
- * Side effects: updates the input's counter in lbl_8030A2F4.
+ * Side effects: updates the input's counter in menu_repeat_timers.
  * Confirmed: read from the code and the decompiled source; not traced
  *   in a run
  */
@@ -2134,21 +2132,21 @@ int menu_input_fires(int controller, int input) {
     case 15:
     case 16:
     case 17:
-        if ((pad_record_table[controller]->held & lbl_802C3A68[input]) != 0) {
-            if ((pad_record_table[controller]->pressed & lbl_802C3A68[input]) != 0) {
-                lbl_8030A2F4[input] = 10;
+        if ((pad_record_table[controller]->held & menu_input_buttons[input]) != 0) {
+            if ((pad_record_table[controller]->pressed & menu_input_buttons[input]) != 0) {
+                menu_repeat_timers[input] = 10;
                 return 1;
             } else {
-                if (lbl_8030A2F4[input] != 0) {
-                    lbl_8030A2F4[input]--;
+                if (menu_repeat_timers[input] != 0) {
+                    menu_repeat_timers[input]--;
                     return 0;
                 }
 
-                lbl_8030A2F4[input] = 2;
+                menu_repeat_timers[input] = 2;
                 return 1;
             }
         } else {
-            lbl_8030A2F4[input] = 0;
+            menu_repeat_timers[input] = 0;
         }
         break;
     default:
@@ -2575,7 +2573,7 @@ void shop_copy_party_member(int index_wide)
     u8 *growth;
 
     if (index >= 4) {
-        debug_print_compiled_out(lbl_802C3AE8, index);
+        debug_print_compiled_out(shop_copy_party_member_message, index);
     }
     member = ((u8 *)&game_progress)[0x328 + index];
     SHOP_STATE(shop_screen_task)->party_38[index].member_04 = member;
@@ -2677,7 +2675,7 @@ int ship_cannon_slot_kind(int id)
 
 /* --- 0x801C1728: preview a ship part against the one fitted --- */
 
-static inline s32 fn_801C1728_kind(s32 id)
+static inline s32 shop_preview_ship_part_kind(s32 id)
 {
     if ((s16)id == -1) {
         return -1;
@@ -2685,7 +2683,7 @@ static inline s32 fn_801C1728_kind(s32 id)
     return item_category(id);
 }
 
-static inline void fn_801C1728_common(ShopPreviewShipPartStats *stats)
+static inline void shop_preview_ship_part_common(ShopPreviewShipPartStats *stats)
 {
     stats->values_06[4] = SHOP_STATE(shop_screen_task)->value_112;
     stats->values_06[1] = SHOP_STATE(shop_screen_task)->value_CE;
@@ -2694,25 +2692,25 @@ static inline void fn_801C1728_common(ShopPreviewShipPartStats *stats)
     stats->values_06[8] = SHOP_STATE(shop_screen_task)->value_116;
 }
 
-static inline void fn_801C1728_weapon_stats(ShopPreviewShipPartStats *stats, int slot_wide)
+static inline void shop_preview_ship_part_weapon_stats(ShopPreviewShipPartStats *stats, int slot_wide)
 { u8 slot = (u8)slot_wide; /* skies: narrowed on entry, as on PowerPC */
     stats->values_06[0] = SHOP_STATE(shop_screen_task)->parts_D8[slot].value_04;
     stats->values_06[3] = SHOP_STATE(shop_screen_task)->parts_D8[slot].value_06;
     stats->values_06[6] = SHOP_STATE(shop_screen_task)->parts_D8[slot].value_08;
     stats->values_06[5] = SHOP_STATE(shop_screen_task)->parts_D8[slot].value_09;
-    fn_801C1728_common(stats);
+    shop_preview_ship_part_common(stats);
 }
 
-static inline void fn_801C1728_accessory_stats(ShopPreviewShipPartStats *stats)
+static inline void shop_preview_ship_part_accessory_stats(ShopPreviewShipPartStats *stats)
 {
     stats->values_06[5] = 0;
     stats->values_06[6] = 0;
     stats->values_06[3] = 0;
     stats->values_06[0] = 0;
-    fn_801C1728_common(stats);
+    shop_preview_ship_part_common(stats);
 }
 
-static inline u32 fn_801C1728_color(int value_wide, int other_wide)
+static inline u32 shop_preview_ship_part_color(int value_wide, int other_wide)
 { s16 value = (s16)value_wide; s16 other = (s16)other_wide; /* skies: narrowed on entry, as on PowerPC */
     u32 color;
 
@@ -2726,12 +2724,12 @@ static inline u32 fn_801C1728_color(int value_wide, int other_wide)
     return color;
 }
 
-static inline s16 fn_801C1728_weapon_id(int index_wide)
+static inline s16 shop_preview_ship_part_weapon_id(int index_wide)
 { u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     return SHOP_STATE(shop_screen_task)->parts_D8[index].id_00;
 }
 
-static inline s16 fn_801C1728_accessory_id(int index_wide)
+static inline s16 shop_preview_ship_part_accessory_id(int index_wide)
 { u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     return SHOP_STATE(shop_screen_task)->accessories_10A[index];
 }
@@ -2757,33 +2755,33 @@ void shop_preview_ship_part(s32 id, int slot_wide)
     ShopPreviewShipPartWork *work;
 
     if (slot >= 4) {
-        debug_print_compiled_out(lbl_802C3B14, slot);
+        debug_print_compiled_out(shop_preview_ship_part_message, slot);
     }
     index = slot;
     work = &((ShopPreviewShipPartMenu *)shop_screen_task->slots[1])->works_270[index];
-    switch (fn_801C1728_kind(id)) {
+    switch (shop_preview_ship_part_kind(id)) {
     case 5:
-        previous = fn_801C1728_weapon_id(index);
-        shop_fill_ship_part_stats(&work->scratch_78, fn_801C1728_weapon_id(index));
-        fn_801C1728_weapon_stats(&work->current_00, slot);
+        previous = shop_preview_ship_part_weapon_id(index);
+        shop_fill_ship_part_stats(&work->scratch_78, shop_preview_ship_part_weapon_id(index));
+        shop_preview_ship_part_weapon_stats(&work->current_00, slot);
         (*(ShopPreviewShipPartParty *)&game_progress).weapons_1580[index] = id;
         ship_stats_selectors_apply_shared();
         shop_copy_ship();
         shop_fill_ship_part_stats(&work->scratch_90, id);
-        fn_801C1728_weapon_stats(&work->next_3C, slot);
+        shop_preview_ship_part_weapon_stats(&work->next_3C, slot);
         (*(ShopPreviewShipPartParty *)&game_progress).weapons_1580[index] = previous;
         ship_stats_selectors_apply_shared();
         shop_copy_ship();
         break;
     case 6:
-        previous = fn_801C1728_accessory_id(index);
-        shop_fill_ship_part_stats(&work->scratch_78, fn_801C1728_accessory_id(index));
-        fn_801C1728_accessory_stats(&work->current_00);
+        previous = shop_preview_ship_part_accessory_id(index);
+        shop_fill_ship_part_stats(&work->scratch_78, shop_preview_ship_part_accessory_id(index));
+        shop_preview_ship_part_accessory_stats(&work->current_00);
         (*(ShopPreviewShipPartParty *)&game_progress).accessories_158A[index] = id;
         ship_stats_selectors_apply_shared();
         shop_copy_ship();
         shop_fill_ship_part_stats(&work->scratch_90, id);
-        fn_801C1728_accessory_stats(&work->next_3C);
+        shop_preview_ship_part_accessory_stats(&work->next_3C);
         (*(ShopPreviewShipPartParty *)&game_progress).accessories_158A[index] = previous;
         ship_stats_selectors_apply_shared();
         shop_copy_ship();
@@ -2793,24 +2791,24 @@ void shop_preview_ship_part(s32 id, int slot_wide)
         shop_fill_ship_part_stats(&work->scratch_90, -1);
         break;
     }
-    work->current_colors_18[0] = fn_801C1728_color(work->current_00.values_06[0], work->next_3C.values_06[0]);
-    work->current_colors_18[1] = fn_801C1728_color(work->current_00.values_06[1], work->next_3C.values_06[1]);
-    work->current_colors_18[2] = fn_801C1728_color(work->current_00.values_06[2], work->next_3C.values_06[2]);
-    work->current_colors_18[3] = fn_801C1728_color(work->current_00.values_06[3], work->next_3C.values_06[3]);
-    work->current_colors_18[4] = fn_801C1728_color(work->current_00.values_06[4], work->next_3C.values_06[4]);
-    work->current_colors_18[5] = fn_801C1728_color(work->next_3C.values_06[5], work->current_00.values_06[5]);
-    work->current_colors_18[6] = fn_801C1728_color(work->current_00.values_06[6], work->next_3C.values_06[6]);
-    work->current_colors_18[7] = fn_801C1728_color(work->current_00.values_06[7], work->next_3C.values_06[7]);
-    work->current_colors_18[8] = fn_801C1728_color(work->current_00.values_06[8], work->next_3C.values_06[8]);
-    work->next_colors_54[0] = fn_801C1728_color(work->next_3C.values_06[0], work->current_00.values_06[0]);
-    work->next_colors_54[1] = fn_801C1728_color(work->next_3C.values_06[1], work->current_00.values_06[1]);
-    work->next_colors_54[2] = fn_801C1728_color(work->next_3C.values_06[2], work->current_00.values_06[2]);
-    work->next_colors_54[3] = fn_801C1728_color(work->next_3C.values_06[3], work->current_00.values_06[3]);
-    work->next_colors_54[4] = fn_801C1728_color(work->next_3C.values_06[4], work->current_00.values_06[4]);
-    work->next_colors_54[5] = fn_801C1728_color(work->current_00.values_06[5], work->next_3C.values_06[5]);
-    work->next_colors_54[6] = fn_801C1728_color(work->next_3C.values_06[6], work->current_00.values_06[6]);
-    work->next_colors_54[7] = fn_801C1728_color(work->next_3C.values_06[7], work->current_00.values_06[7]);
-    work->next_colors_54[8] = fn_801C1728_color(work->next_3C.values_06[8], work->current_00.values_06[8]);
+    work->current_colors_18[0] = shop_preview_ship_part_color(work->current_00.values_06[0], work->next_3C.values_06[0]);
+    work->current_colors_18[1] = shop_preview_ship_part_color(work->current_00.values_06[1], work->next_3C.values_06[1]);
+    work->current_colors_18[2] = shop_preview_ship_part_color(work->current_00.values_06[2], work->next_3C.values_06[2]);
+    work->current_colors_18[3] = shop_preview_ship_part_color(work->current_00.values_06[3], work->next_3C.values_06[3]);
+    work->current_colors_18[4] = shop_preview_ship_part_color(work->current_00.values_06[4], work->next_3C.values_06[4]);
+    work->current_colors_18[5] = shop_preview_ship_part_color(work->next_3C.values_06[5], work->current_00.values_06[5]);
+    work->current_colors_18[6] = shop_preview_ship_part_color(work->current_00.values_06[6], work->next_3C.values_06[6]);
+    work->current_colors_18[7] = shop_preview_ship_part_color(work->current_00.values_06[7], work->next_3C.values_06[7]);
+    work->current_colors_18[8] = shop_preview_ship_part_color(work->current_00.values_06[8], work->next_3C.values_06[8]);
+    work->next_colors_54[0] = shop_preview_ship_part_color(work->next_3C.values_06[0], work->current_00.values_06[0]);
+    work->next_colors_54[1] = shop_preview_ship_part_color(work->next_3C.values_06[1], work->current_00.values_06[1]);
+    work->next_colors_54[2] = shop_preview_ship_part_color(work->next_3C.values_06[2], work->current_00.values_06[2]);
+    work->next_colors_54[3] = shop_preview_ship_part_color(work->next_3C.values_06[3], work->current_00.values_06[3]);
+    work->next_colors_54[4] = shop_preview_ship_part_color(work->next_3C.values_06[4], work->current_00.values_06[4]);
+    work->next_colors_54[5] = shop_preview_ship_part_color(work->current_00.values_06[5], work->next_3C.values_06[5]);
+    work->next_colors_54[6] = shop_preview_ship_part_color(work->next_3C.values_06[6], work->current_00.values_06[6]);
+    work->next_colors_54[7] = shop_preview_ship_part_color(work->next_3C.values_06[7], work->current_00.values_06[7]);
+    work->next_colors_54[8] = shop_preview_ship_part_color(work->next_3C.values_06[8], work->current_00.values_06[8]);
 }
 
 /* --- 0x801C1E48: copy the ship into the shop state --- */
@@ -2944,7 +2942,7 @@ void shop_preview_member_equipment(s32 object_id, s32 raw_index)
     s32 category;
 
     if ((u16)raw_index >= 4) {
-        debug_print_compiled_out(lbl_802C3B44, (u16)raw_index);
+        debug_print_compiled_out(shop_preview_member_equipment_message, (u16)raw_index);
     }
 
     index = (u16)raw_index;
@@ -3043,7 +3041,7 @@ void shop_row_set_weapon_element(int index_wide, int value_wide) { u8 index = (u
 u8 shop_row_weapon_element(int index_wide) { u8 index = (u8)index_wide; /* skies: narrowed on entry, as on PowerPC */
     CharacterRecord *record = (CharacterRecord *)((u8 *)((CharacterRecord *)&game_progress) +
         ((u16)SHOP_STATE(shop_screen_task)->party_38[index].member_04 * 0x5C));
-    return record->value_0F;
+    return record->weapon_element;
 }
 
 /* --- 0x801C2CBC: an item's data row, or the blank row for no item --- */

@@ -83,7 +83,7 @@ extern u8 battle_round_counter;
 extern s32 battle_initiative;
 extern s32 battle_mode_state;
 extern s16 battle_turn_wait_bits;
-extern s16 lbl_80347376;
+extern s16 battle_step_wait_bits;
 extern s16 battle_slot_wait_bits;
 
 extern int battle_slot_is_able(int index_wide);
@@ -102,8 +102,8 @@ extern void battle_id_table_add(int id_wide);
 extern void battle_command_weapon_attack(void *object);
 extern void battle_slot_task_targeted_interaction(void *object);
 extern void battle_slot_apply_command_to_target(int index_wide);
-extern void battle_slot_apply_pending_effect(int index_wide, int arg1_wide);
-extern void battle_effect_apply_to_slot(int index, int arg1, int target_value);
+extern void battle_slot_apply_pending_effect(int index_wide, int hit_kind_wide);
+extern void battle_effect_apply_to_slot(int index, int hit_kind_wide, int target_value);
 extern s32 battle_board_restore_footprint(s32 slot);
 
 /* Piece task callbacks, for traces. */
@@ -264,7 +264,7 @@ int battle_slot_character(int slot) {
 
 /* The counterattack chance battle_slot_try_status_on_target rolls against (member +0xB4). */
 int battle_slot_counter_chance(int slot) {
-    return member(slot) != 0 ? member(slot)->field_B4 : 0;
+    return member(slot) != 0 ? member(slot)->counter_chance : 0;
 }
 
 unsigned int battle_slot_flags(int slot) {
@@ -616,7 +616,7 @@ void battle_round_begin(void) {
         }
         if (m->base_flags_20 & 0x40000) {
             m->status |= 0x40000;
-            m->state = m->field_10A;
+            m->state = m->base_state;
         }
         if (m->base_flags_20 & 0x20000) m->status |= 0x20000;
     }
@@ -669,7 +669,7 @@ void battle_action_prepare(int slot) {
         }
         break;
     case 1:
-        m->field_FE++;
+        m->mp++;
         break;
     }
 }
@@ -716,14 +716,14 @@ int battle_piece_task_state(int slot, void **callback) {
 }
 
 /* The waits of phases 3 and 5 (for traces): battle_turn_wait_bits (slots whose turn waits, a bit
- * each), lbl_80347376 and battle_slot_wait_bits, and the acting piece's result flags (+0x04 of its
+ * each), battle_step_wait_bits and battle_slot_wait_bits, and the acting piece's result flags (+0x04 of its
  * state, which phases 3 and 4 read). */
 void battle_waits(int *slots_waiting, int *wait_76, int *wait_78, int *acting_flags) {
     s8 acting = (s8)acting_battle_slot;
     BattlePiece *p = piece(acting);
 
     *slots_waiting = battle_turn_wait_bits & 0xFFFF;
-    *wait_76 = lbl_80347376;
+    *wait_76 = battle_step_wait_bits;
     *wait_78 = battle_slot_wait_bits;
     *acting_flags = p != 0 ? (int)p->flags_04 : -1;
 }
@@ -927,7 +927,7 @@ int battle_slot_release_hold(int slot) {
 }
 
 /* The fields of an attached effect's 0x1C0-byte record (battle_attached_effect_model_task,
- * retail layout; effect_render.c's Fn80044B24State) that the light hits read. */
+ * retail layout; effect_render.c's BattleAttachedEffectModelTaskStateView) that the light hits read. */
 typedef struct AccessAttachedEffect {
     s16 frame_00;
     s16 count_02;
@@ -1028,7 +1028,7 @@ void battle_light_swing(int attacker, int target, int second) {
     if (!battle_slot_present(attacker) || !valid(target)) {
         return;
     }
-    battle_slots[attacker].value_04 = (u8)target;
+    battle_slots[attacker].target = (u8)target;
     battle_slot_state_change(attacker, second ? 6 : 5);
 }
 
@@ -1167,7 +1167,7 @@ void battle_command_clear_counter(int slot) {
 
 void battle_slot_set_counter_chance(int slot, int chance) {
     if (valid(slot) && battle_members[slot] != 0) {
-        battle_members[slot]->field_B4 = chance;
+        battle_members[slot]->counter_chance = chance;
     }
 }
 
@@ -1202,8 +1202,8 @@ int battle_slot_retire(int slot) {
     battle_slot_characters[slot] = -2;
     battle_turn_wait_bits &= ~(1 << slot);
     for (i = 0; i < BATTLE_SLOTS; i++) {
-        if (battle_slots[i].value_04 == slot) {
-            battle_slots[i].value_04 = (u8)i;
+        if (battle_slots[i].target == slot) {
+            battle_slots[i].target = (u8)i;
         }
         if (battle_slots[i].value_0D == slot) {
             battle_slots[i].value_0D = (u8)i;
@@ -1305,9 +1305,9 @@ static void hud_panel_fill(void) {
         row->level = *(s8 *)(((u8 *)&game_progress) + character * 92 + 0xB);
         row->hp = (s16)m->hp;
         row->hp_max = (s16)m->hp_max;
-        row->mp = (s16)(s8)m->field_FE;
-        row->mp_max = (s16)(s8)m->field_FF;
-        row->choice = m->field_100;
+        row->mp = (s16)(s8)m->mp;
+        row->mp_max = (s16)(s8)m->max_mp;
+        row->choice = m->weapon_element;
         flags = m->status;
         if (flags & 0x80) status += 1;
         if (flags & 0x100) status += 2;

@@ -21,8 +21,8 @@ typedef unsigned short u16;
 typedef float f32;
 
 typedef enum MoonberryScreenRunResult {
-    FN8017F644_RESULT_DONE = -1,
-    FN8017F644_RESULT_INVALID = 0x7FFFFFFF
+    MOONBERRY_SCREEN_RUN_RESULT_DONE = -1,
+    MOONBERRY_SCREEN_RUN_RESULT_INVALID = 0x7FFFFFFF
 } MoonberryScreenRunResult;
 
 typedef struct MoonberryScreenInputPayload {
@@ -171,8 +171,8 @@ extern char lbl_802E9640[];
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, int value, float first, float second, float third);
 extern void command_list_entry_init(void *descriptor, s8 kind, s8 column, s8 mode, s8 flag);
@@ -184,7 +184,7 @@ extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
 extern void menu_record_set_five_flags(u32 *flags, int first, int second, int third, int fourth, int fifth);
-extern void inventory_query_run(MoonberryScreenInputEntry *entry, int kind, s32 arg2, s32 selected, s32 mode);
+extern void inventory_query_run(MoonberryScreenInputEntry *entry, int kind, s32 category, s32 selected, s32 mode);
 extern void panel_record_set_position(PanelRecord *record, f32 x, f32 y);
 extern void panel_record_set_target(PanelRecord *record, f32 x, f32 y);
 extern s32 menu_mask_next_enabled(u32 mask, s32 step, s32 value, s32 minimum, s32 maximum);
@@ -236,7 +236,7 @@ int field_menu_selected_member_query_byte(void);
  * slide (field_menu_any_node_box_busy, or skips it on input 2 or 1 with field_menu_release_node_boxes) and goes to 3; 3 runs
  * the input (moonberry_screen_input) and the markers (moonberry_screen_place_markers), going to 24 on -1; 24 hides node
  * 0x64 (mode word 0), slides out (moonberry_screen_slide_records_out) and goes to 19, which returns to screen 3
- * (lbl_80347110, state word +0x300 cleared, field_menu_select_screen_record) once the slide ends.
+ * (field_menu_screen, state word +0x300 cleared, field_menu_select_screen_record) once the slide ends.
  */
 
 int moonberry_screen_run(void)
@@ -267,8 +267,8 @@ int moonberry_screen_run(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x31C) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x31C) = 3;
         }
@@ -277,10 +277,10 @@ int moonberry_screen_run(void)
         result = ((MoonberryScreenRunResult (*)(void))moonberry_screen_input)();
         moonberry_screen_place_markers();
         switch (result) {
-        case FN8017F644_RESULT_DONE:
+        case MOONBERRY_SCREEN_RUN_RESULT_DONE:
             *(u32 *)(global + 0x31C) = 0x18;
             break;
-        case FN8017F644_RESULT_INVALID:
+        case MOONBERRY_SCREEN_RUN_RESULT_INVALID:
         default:
             break;
         }
@@ -293,13 +293,13 @@ int moonberry_screen_run(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x300) = 0;
-            lbl_80347110 = 3;
+            field_menu_screen = 3;
             field_menu_select_screen_record(3);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x300) = 0;
-            lbl_80347110 = 3;
+            field_menu_screen = 3;
             field_menu_select_screen_record(3);
         }
         break;
@@ -385,9 +385,9 @@ void moonberry_screen_place_markers(void)
 
 /* --- 0x8017F9D8: run the Moonberry exchange screen's input --- */
 
-#define NODE_8017F9D8(address) ((MoonberryScreenInputNode *)HOST(address))
+#define MOONBERRY_SCREEN_INPUT_NODE(address) ((MoonberryScreenInputNode *)HOST(address))
 
-#define TEXT_8017F9D8(id) ((MoonberryScreenInputText *)HOST(NODE_8017F9D8(menu_screen_table.nodes_10[id])->payload_24->text_BC))
+#define MOONBERRY_SCREEN_INPUT_TEXT(id) ((MoonberryScreenInputText *)HOST(MOONBERRY_SCREEN_INPUT_NODE(menu_screen_table.nodes_10[id])->payload_24->text_BC))
 
 #define MOONBERRIES GUEST(skies_language_string(lbl_802E9640)) /* skies: language */
 
@@ -429,7 +429,7 @@ void moonberry_screen_place_markers(void)
 
 static inline void add_stock(CharacterRecord *item, s32 count)
 {
-    item->value_16 += count;
+    item->moonberries += count;
 }
 
 static inline MenuPageRecord *menu_state(void)
@@ -464,14 +464,14 @@ s32 moonberry_screen_input(void)
     }
 
     table = &menu_screen_table;
-    NODE_8017F9D8(table->nodes_10[0x64])->payload_24->flag_00 = 1;
+    MOONBERRY_SCREEN_INPUT_NODE(table->nodes_10[0x64])->payload_24->flag_00 = 1;
     current_state = menu_state();
     inventory_query_run(&current, (s8)selectors[(*(MoonberryScreenInputConfig *)&menu_page_records).index_7C], 0, 0, 2);
     field_menu_set_help_text(HOST((u32)current.rows_10[current_state->lists[0].selected].value_10));
 
     switch (state->mode) {
     case 6:
-        NODE_8017F9D8(table->nodes_10[0x64])->payload_24->flag_00 = 0;
+        MOONBERRY_SCREEN_INPUT_NODE(table->nodes_10[0x64])->payload_24->flag_00 = 0;
         moonberry_screen_run_exchange_slide();
         goto done;
     case 3:
@@ -481,7 +481,7 @@ s32 moonberry_screen_input(void)
         moonberry_screen_step_count_slide(1);
         goto done;
     case 5:
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
             state->mode = 4;
             if (state->lists[1].selected != 0) {
                 field_menu_resolve_resource_slot(5);
@@ -489,11 +489,11 @@ s32 moonberry_screen_input(void)
             }
             goto buy;
         }
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
             state->mode = 4;
             goto done;
         }
-        if (menu_input_fires(lbl_80347154, 4) != 0) {
+        if (menu_input_fires(menu_pad_index, 4) != 0) {
             if (state->lists[1].selected == 0) {
                 goto done;
             }
@@ -501,7 +501,7 @@ s32 moonberry_screen_input(void)
             state->lists[1].previous = 1;
             goto toggle;
         }
-        if (menu_input_fires(lbl_80347154, 5) != 0) {
+        if (menu_input_fires(menu_pad_index, 5) != 0) {
             if (state->lists[1].selected == 1) {
                 goto done;
             }
@@ -515,7 +515,7 @@ s32 moonberry_screen_input(void)
     }
 
 handle_input:
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected++;
         if (state->lists[0].selected >= count) {
@@ -524,7 +524,7 @@ handle_input:
         goto update_first;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected--;
         if (state->lists[0].selected < 0) {
@@ -536,19 +536,19 @@ handle_input:
         goto update_first;
     }
 
-    if (menu_input_fires(lbl_80347154, 0x10) != 0) {
+    if (menu_input_fires(menu_pad_index, 0x10) != 0) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, 1, state->lists[2].selected, 0, 7);
         goto complete;
     }
 
-    if (menu_input_fires(lbl_80347154, 0x11) != 0) {
+    if (menu_input_fires(menu_pad_index, 0x11) != 0) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, -1, state->lists[2].selected, 0, 7);
         goto complete;
     }
 
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         inventory_query_run(&check, (s8)selectors[(*(MoonberryScreenInputConfig *)&menu_page_records).index_7C], 0, 0, 2);
         if (state->lists[0].selected == check.field_0C) {
             s32 have;
@@ -561,7 +561,7 @@ handle_input:
                     MoonberryScreenInputEntry needed;
                     MoonberryScreenInputText *text;
 
-                    text = TEXT_8017F9D8(0x6A);
+                    text = MOONBERRY_SCREEN_INPUT_TEXT(0x6A);
                     text->label_00 = MOONBERRIES;
                     text->caption_08 = BERRIES_NEEDED;
                     text->value_04 = moonberry_owned_count();
@@ -574,7 +574,7 @@ handle_input:
                     MoonberryScreenInputText *text;
                     s32 left_count;
 
-                    text = TEXT_8017F9D8(0x6B);
+                    text = MOONBERRY_SCREEN_INPUT_TEXT(0x6B);
                     text->label_00 = MOONBERRIES_LEFT;
                     text->caption_08 = 0;
                     inventory_query_run(&left, (s8)selectors[(*(MoonberryScreenInputConfig *)&menu_page_records).index_7C], 0, 0, 2);
@@ -587,8 +587,8 @@ handle_input:
                 state = menu_state();
                 state->lists[1].selected = 0;
                 state->lists[1].previous = 1;
-                panel_record_reset_to_lower(NODE_8017F9D8(menu_screen_table.nodes_10[0x9B])->payload_24->record_08);
-                panel_record_reset_to_lower(NODE_8017F9D8(menu_screen_table.nodes_10[0x9C])->payload_24->record_08);
+                panel_record_reset_to_lower(MOONBERRY_SCREEN_INPUT_NODE(menu_screen_table.nodes_10[0x9B])->payload_24->record_08);
+                panel_record_reset_to_lower(MOONBERRY_SCREEN_INPUT_NODE(menu_screen_table.nodes_10[0x9C])->payload_24->record_08);
                 field_menu_resolve_resource_slot(2);
             } else {
                 field_menu_resolve_resource_slot(3);
@@ -599,7 +599,7 @@ handle_input:
         goto done;
     }
 
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         return -1;
     }
     goto done;
@@ -620,7 +620,7 @@ buy:
         moonberry_remove((s8)sold.field_0B);
         inventory_query_run(&bought, (s8)selectors[(*(MoonberryScreenInputConfig *)&menu_page_records).index_7C], 0, 0, 2);
         add_stock(&((CharacterRecord *)&game_progress)[kind], bought.field_0B);
-        text = TEXT_8017F9D8(0x6A);
+        text = MOONBERRY_SCREEN_INPUT_TEXT(0x6A);
         text->label_00 = MOONBERRIES;
         text->caption_08 = BERRIES_NEEDED;
         text->value_04 = moonberry_owned_count();
@@ -637,11 +637,11 @@ toggle:
         s16 *ui_record;
 
         index = state->lists[1].selected + 0x9B;
-        ui_record = (s16 *)NODE_8017F9D8(menu_screen_table.nodes_10[index])->payload_24->record_08;
+        ui_record = (s16 *)MOONBERRY_SCREEN_INPUT_NODE(menu_screen_table.nodes_10[index])->payload_24->record_08;
         ((void (*)(s16 *, s16, s16))panel_record_set_animation_state)(ui_record, 0x15, 0);
         field_menu_resolve_resource_slot(4);
         index = state->lists[1].previous + 0x9B;
-        ui_record = (s16 *)NODE_8017F9D8(menu_screen_table.nodes_10[index])->payload_24->record_08;
+        ui_record = (s16 *)MOONBERRY_SCREEN_INPUT_NODE(menu_screen_table.nodes_10[index])->payload_24->record_08;
         ((void (*)(s16 *, s16, s16))panel_record_set_animation_state)(ui_record, 0x14, 0);
     }
     goto done;
@@ -683,7 +683,7 @@ void moonberry_screen_step_count_slide(int mode_wide)
     case 1:
         if (field_menu_any_node_box_busy() == 0) {
             (state->step)++;
-        } else if (menu_input_fires(lbl_80347154, 17) || menu_input_fires(lbl_80347154, 16)) {
+        } else if (menu_input_fires(menu_pad_index, 17) || menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
             (state->step)++;
         }
@@ -776,71 +776,71 @@ void moonberry_screen_slide_count_records(int unused_wide, int selector_wide)
  * clears the phase and sets the state's mode +0x6C to 2. Each step advances the phase.
  */
 
-static inline MenuPageRecord *Fn801802ACState(void) {
+static inline MenuPageRecord *MoonberryScreenRunExchangeSlideState(void) {
     MenuPageRecord **holder = (MenuPageRecord **)field_menu_root->slots[0];
     return *holder;
 }
 
-static inline int Fn801802ACPhase(MenuPageRecord *state) {
+static inline int MoonberryScreenRunExchangeSlidePhase(MenuPageRecord *state) {
     return state->step;
 }
 
-static inline s8 Fn801802ACSelector(MenuPageRecord *state) {
+static inline s8 MoonberryScreenRunExchangeSlideSelector(MenuPageRecord *state) {
     return (s8)state->lists[4].selected;
 }
 
-static inline void Fn801802ACSetPhase(MenuPageRecord *state, int value) {
+static inline void MoonberryScreenRunExchangeSlideSetPhase(MenuPageRecord *state, int value) {
     state->step = value;
 }
 
-static inline void Fn801802ACSetCompanion(MenuPageRecord *state, int value) {
+static inline void MoonberryScreenRunExchangeSlideSetCompanion(MenuPageRecord *state, int value) {
     state->mode = value;
 }
 
 void moonberry_screen_run_exchange_slide(void) {
-    MenuPageRecord *state = Fn801802ACState();
+    MenuPageRecord *state = MoonberryScreenRunExchangeSlideState();
 
-    switch (Fn801802ACPhase(state)) {
+    switch (MoonberryScreenRunExchangeSlidePhase(state)) {
     case 0:
-        ((void (*)(s8, int))moonberry_screen_slide_list)(Fn801802ACSelector(state), 1);
-        Fn801802ACSetPhase(state, Fn801802ACPhase(state) + 1);
+        ((void (*)(s8, int))moonberry_screen_slide_list)(MoonberryScreenRunExchangeSlideSelector(state), 1);
+        MoonberryScreenRunExchangeSlideSetPhase(state, MoonberryScreenRunExchangeSlidePhase(state) + 1);
         break;
     case 1:
         if (field_menu_any_node_box_busy() == 0) {
             moonberry_screen_refresh_for_member();
-            Fn801802ACSetPhase(state, Fn801802ACPhase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            MoonberryScreenRunExchangeSlideSetPhase(state, MoonberryScreenRunExchangeSlidePhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
             moonberry_screen_refresh_for_member();
-            Fn801802ACSetPhase(state, Fn801802ACPhase(state) + 1);
+            MoonberryScreenRunExchangeSlideSetPhase(state, MoonberryScreenRunExchangeSlidePhase(state) + 1);
         }
         break;
     case 2:
-        ((void (*)(s8, int))moonberry_screen_slide_list)(Fn801802ACSelector(state), 0);
-        Fn801802ACSetPhase(state, Fn801802ACPhase(state) + 1);
+        ((void (*)(s8, int))moonberry_screen_slide_list)(MoonberryScreenRunExchangeSlideSelector(state), 0);
+        MoonberryScreenRunExchangeSlideSetPhase(state, MoonberryScreenRunExchangeSlidePhase(state) + 1);
         break;
     case 3:
         if (field_menu_any_node_box_busy() == 0) {
-            Fn801802ACSetPhase(state, Fn801802ACPhase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            MoonberryScreenRunExchangeSlideSetPhase(state, MoonberryScreenRunExchangeSlidePhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
-            Fn801802ACSetPhase(state, Fn801802ACPhase(state) + 1);
+            MoonberryScreenRunExchangeSlideSetPhase(state, MoonberryScreenRunExchangeSlidePhase(state) + 1);
         }
         break;
     case 4:
-        Fn801802ACSetPhase(state, 0);
-        Fn801802ACSetCompanion(state, 2);
+        MoonberryScreenRunExchangeSlideSetPhase(state, 0);
+        MoonberryScreenRunExchangeSlideSetCompanion(state, 2);
         break;
     }
 }
 
 /* --- 0x80180414: refresh the Moonberry exchange screen for the selected member --- */
 
-#define NODE_80180414(id) ((MoonberryScreenRefreshForMemberNode *)HOST(menu_screen_table.nodes_10[id]))
+#define MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(id) ((MoonberryScreenRefreshForMemberNode *)HOST(menu_screen_table.nodes_10[id]))
 
-#define INNER_80180414(id) HOST(*(GuestPtr *)(NODE_80180414(id)->payload_24 + 0xBC))
+#define MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_INNER(id) HOST(*(GuestPtr *)(MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(id)->payload_24 + 0xBC))
 
 /*
  * Departure from the decomp: the screen table menu_screen_table keeps its retail layout
@@ -872,10 +872,10 @@ void moonberry_screen_run_exchange_slide(void) {
 
 static inline void *node_record(s32 index)
 {
-    return NODE_80180414(index)->payload_24 + 8;
+    return MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(index)->payload_24 + 8;
 }
 
-static inline void fn_80180414_fill_needed(MoonberryScreenInputText *text, u8 *selectors)
+static inline void moonberry_screen_refresh_for_member_fill_needed(MoonberryScreenInputText *text, u8 *selectors)
 {
     MoonberryScreenRefreshForMemberEntry record;
 
@@ -887,7 +887,7 @@ static inline void fn_80180414_fill_needed(MoonberryScreenInputText *text, u8 *s
     text->flag_14 = 0;
 }
 
-static inline void fn_80180414_fill_left(GuestPtr *slot, u8 *selectors)
+static inline void moonberry_screen_refresh_for_member_fill_left(GuestPtr *slot, u8 *selectors)
 {
     MoonberryScreenRefreshForMemberEntry record;
     s32 have;
@@ -917,32 +917,32 @@ void moonberry_screen_refresh_for_member(void)
     config->index_7C = state->lists[2].selected;
     selectors = ((u8 *)&game_progress) + 0x328;
     kind = *(s8 *)&selectors[state->lists[2].selected];
-    record = NODE_80180414(state->lists[2].selected)->payload_24 + 8;
+    record = MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(state->lists[2].selected)->payload_24 + 8;
     panel_record_set_target(record, -348.0f, 61.0f);
     panel_record_set_position(record, -348.0f, 61.0f);
     panel_record_reset_to_upper(record);
     for (i = 0; i < 7; i++) {
         slot = i + 0x48;
-        record = NODE_80180414(slot)->payload_24 + 8;
+        record = MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(slot)->payload_24 + 8;
         panel_record_set_target(record, 668.0f, 204.0f);
         panel_record_set_position(record, 668.0f, 204.0f);
     }
     moonberry_screen_fill_list();
     moonberry_screen_show_nodes();
     for (i = 0; i < 7; i++) {
-        command_list_entry_init(INNER_80180414(i + 0x48), kind, (s8)(i - 1), 2, 0);
+        command_list_entry_init(MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_INNER(i + 0x48), kind, (s8)(i - 1), 2, 0);
     }
     inventory_query_run(&entry, (s8)selectors[config->index_7C], 0, state->lists[4].selected, 2);
     field_menu_set_help_text(HOST((u32)entry.rows_20[state->lists[0].selected].value_00));
 
-    fn_80180414_fill_needed(INNER_80180414(0x6A), selectors);
-    fn_80180414_fill_left((GuestPtr *)(NODE_80180414(0x6B)->payload_24 + 0xBC), selectors);
+    moonberry_screen_refresh_for_member_fill_needed(MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_INNER(0x6A), selectors);
+    moonberry_screen_refresh_for_member_fill_left((GuestPtr *)(MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(0x6B)->payload_24 + 0xBC), selectors);
 
     state = MENU_PAGE();
     state->lists[1].selected = 0;
     state->lists[1].previous = 1;
-    panel_record_reset_to_lower(NODE_80180414(0x9B)->payload_24 + 8);
-    panel_record_reset_to_lower(NODE_80180414(0x9C)->payload_24 + 8);
+    panel_record_reset_to_lower(MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(0x9B)->payload_24 + 8);
+    panel_record_reset_to_lower(MOONBERRY_SCREEN_REFRESH_FOR_MEMBER_NODE(0x9C)->payload_24 + 8);
 }
 
 /* --- 0x80180694: slide the Moonberry screen's list in or out --- */
@@ -1158,7 +1158,7 @@ void moonberry_screen_place_records(void)
 
 /* --- 0x80180CCC: show the Moonberry exchange screen's nodes --- */
 
-#define NODE_80180CCC(k) ((MoonberryScreenRefreshForMemberNode *)HOST(MENU_WORD(k)))
+#define MOONBERRY_SCREEN_SHOW_NODES_NODE(k) ((MoonberryScreenRefreshForMemberNode *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen table menu_screen_table keeps its retail layout (menu_payload.h), so word k (node
@@ -1184,25 +1184,25 @@ void moonberry_screen_show_nodes(void)
     state = MENU_PAGE();
     field_menu_release_node_boxes_and_modes();
 
-    *(u32 *)NODE_80180CCC((*(MoonberryScreenShowNodesConfig *)&menu_page_records).index_7C + 4)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE((*(MoonberryScreenShowNodesConfig *)&menu_page_records).index_7C + 4)->payload_24 = 1;
     for (i = 0; i < menu_screen_table.count_0C; i++) {
-        *(u32 *)NODE_80180CCC(i + 4)->payload_24 = 1;
+        *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(i + 4)->payload_24 = 1;
     }
 
-    *(u32 *)NODE_80180CCC(0x25)->payload_24 = 1;
-    *(u32 *)NODE_80180CCC(0x6E)->payload_24 = 1;
-    *(u32 *)NODE_80180CCC(0x9F)->payload_24 = 1;
-    *(u32 *)NODE_80180CCC(0xA0)->payload_24 = 1;
-    *(u32 *)NODE_80180CCC(0x4C)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x25)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x6E)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x9F)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0xA0)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x4C)->payload_24 = 1;
 
     for (i = 0; i < 6; i++) {
         if ((state->lists[1].enabled & (1u << i)) != 0) {
-            *(u32 *)NODE_80180CCC(0x4D + i)->payload_24 = 1;
+            *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x4D + i)->payload_24 = 1;
         }
     }
 
-    *(u32 *)NODE_80180CCC(0x64)->payload_24 = 1;
-    *(u32 *)NODE_80180CCC(0x68)->payload_24 = 0;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x64)->payload_24 = 1;
+    *(u32 *)MOONBERRY_SCREEN_SHOW_NODES_NODE(0x68)->payload_24 = 0;
 }
 
 /* --- 0x80180EA0: fill the Moonberry exchange list --- */
@@ -1236,7 +1236,7 @@ void moonberry_screen_show_nodes(void)
 
 /* The unit's .data string pool: "Moonberries", "Moonberries Left", "Berries Needed". */
 
-static inline void fn_80180EA0_rows(s32 selector)
+static inline void moonberry_screen_fill_list_rows(s32 selector)
 {
     s32 i;
 
@@ -1245,7 +1245,7 @@ static inline void fn_80180EA0_rows(s32 selector)
     }
 }
 
-static inline void fn_80180EA0_labels(s8 *table, MoonberryScreenFillListRow *config)
+static inline void moonberry_screen_fill_list_labels(s8 *table, MoonberryScreenFillListRow *config)
 {
     MoonberryScreenFillListQuery query2;
     MoonberryScreenFillListQuery query1;
@@ -1287,9 +1287,9 @@ void moonberry_screen_fill_list(void)
     state = MENU_PAGE();
     config = ((MoonberryScreenFillListRow *)&menu_page_records);
     table = &((s8 *)&game_progress)[0x328];
-    fn_80180EA0_rows(table[config[1].value_04]);
+    moonberry_screen_fill_list_rows(table[config[1].value_04]);
 
-    fn_80180EA0_labels(table, config);
+    moonberry_screen_fill_list_labels(table, config);
 
     {
         MenuPageRecord *current = MENU_PAGE();

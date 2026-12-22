@@ -312,6 +312,46 @@ void skies_background_apply(void) {
 #endif
 }
 
+/*
+ * skies_at_exit (port).
+ * Game: none.
+ * In: handler, what to run when the session ends through skies_exit.
+ * Out: none.
+ * Side effects: registers it with atexit; on Android, where skies_exit skips atexit's handlers,
+ *   keeps it in a list that skies_exit runs instead, newest first as atexit does.
+ * Confirmed: Odin 2 Portal, 2026-12-22: the audio trace's summary and --dump-audio's length
+ *   survive a scripted end and a task removal.
+ */
+#ifdef __ANDROID__
+static void (*exit_handlers[8])(void);
+static unsigned int exit_handler_count;
+#endif
+
+void skies_at_exit(void (*handler)(void)) {
+#ifdef __ANDROID__
+    if (exit_handler_count < sizeof(exit_handlers) / sizeof(exit_handlers[0])) {
+        exit_handlers[exit_handler_count++] = handler;
+    }
+#else
+    atexit(handler);
+#endif
+}
+
+/*
+ * skies_exit (port).
+ * Game: none.
+ * In: status, the process's exit status.
+ * Out: does not return.
+ * Side effects: writes what is still pending (the console, coverage, captures), closes the disc,
+ *   shuts aurora down and ends the process. On Android it runs skies_at_exit's handlers and
+ *   flushes stdio itself, then _exit: exit() would destroy the libraries' global mutexes while
+ *   Android's own threads (hwuiTask, VsyncReceiver) and the refresh clock still take them, and
+ *   the process aborted on "pthread_mutex_lock called on a destroyed mutex" (187 of 262 logged
+ *   Odin runs, the development notes).
+ * Confirmed: Odin 2 Portal, 2026-12-22: 0 of 22 exits crashed (13 --frames ends, 7 task
+ *   removals, 2 game overs) against 4 of 8 with exit(); a save made just before is kept.
+ *   Odin 3 Portal, the same day: 0 of 15 against 6 of 6.
+ */
 void skies_exit(int status) {
     if (status == 0) {
         aurora_complete_frame(); /* a frame aurora is still reading: its trace line and captures */
@@ -321,7 +361,15 @@ void skies_exit(int status) {
     skies_capture_finish();
     aurora_dvd_close();
     aurora_shutdown();
+#ifdef __ANDROID__
+    while (exit_handler_count > 0) {
+        exit_handlers[--exit_handler_count]();
+    }
+    fflush(NULL);
+    _exit(status);
+#else
     exit(status);
+#endif
 }
 
 /*

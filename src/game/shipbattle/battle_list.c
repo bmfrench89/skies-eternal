@@ -200,7 +200,7 @@ typedef struct ShipRankPanelFlagSetSelectionPayload {
     s8 active;
 } ShipRankPanelFlagSetSelectionPayload;
 
-typedef void (*Fn80130378Callback)(void);
+typedef void (*ShipRankPanelCreateTaskCallback)(void);
 
 typedef struct ShipRankPanelTaskState {
     u8 pad0[0x18];
@@ -235,9 +235,8 @@ extern unsigned char *ship_name_caption;
 extern unsigned char *ship_party_panel;
 extern SkiesTask *ship_rank_panel;
 extern void *task_layer4;
-extern const char lbl_8034A4FC[4];
-extern const char lbl_8034A500[4];
-extern const f32 lbl_8034A548;
+extern const char ship_battle_list_draw_rows_text[4];
+extern const char ship_battle_list_draw_rows_number_format[4];
 
 extern void ship_draw_sprite_group_context_f4(ShipListCursorPairDrawEvent *);
 extern void ship_draw_sprite_group_context_f0(ShipListCursorPairDrawEvent *);
@@ -248,26 +247,26 @@ extern void ship_rank_panel_payload_init(void *);
 extern void ship_draw_right_aligned_number(NumberDisplay *, s32);
 extern void *sprite_file_find_group(void *, int);
 extern void *arena_allocate_tracked(int size);
-extern void text_queue_at_position(int arg0, int arg1, const char *arg2);
+extern void text_queue_at_position(int x, int y, const char *text);
 extern void text_add_debug_line(s16 x, s16 y, const char *format, ...);
 extern void text_style_set_depth(f32 value);
 extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 value);
 extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
-extern SkiesTask *task_set_task(void *arg0, void (*arg1)(void *));
+extern SkiesTask *task_set_task(void *parent, void (*callback)(void *));
 
 void ship_list_cursor_pair_draw(void);
 void ship_battle_list_draw_rows(void);
 void ship_battle_list_draw_commands(void);
 void ship_battle_list_load_resources(void);
 void ship_battle_list_reset_payload(void);
-void ship_name_caption_set_side(int arg0);
+void ship_name_caption_set_side(int side);
 void ship_name_caption_set_text(const char *text);
 void ship_name_caption_set_hidden(int active);
 void ship_name_caption_request_shutdown(void);
 void ship_name_caption_create_task(void);
-void ship_name_caption_task(ShipNameCaptionTaskState *arg0);
+void ship_name_caption_task(ShipNameCaptionTaskState *task);
 void ship_name_caption_draw_frame(void);
 void ship_party_slot_set_value(int index_wide, void *value);
 void ship_party_slot_set_category(int index_wide, int value_wide);
@@ -276,13 +275,13 @@ void ship_party_slot_set_label(int index_wide, void *value);
 void ship_party_panel_set_hidden(int value_wide);
 void ship_party_panel_request_shutdown(void);
 void ship_party_panel_create(void);
-void ship_party_panel_task(ShipPartyPanelTaskObject *arg0);
-void ship_party_slot_marker_draw(int arg0_wide);
-void ship_party_slot_object_place(int arg0_wide);
+void ship_party_panel_task(ShipPartyPanelTaskObject *task);
+void ship_party_slot_marker_draw(int slot_index_wide);
+void ship_party_slot_object_place(int slot_index_wide);
 s32 ship_rank_panel_in_modes_13_16(void);
-void ship_rank_panel_set_row_count(int arg0_wide);
+void ship_rank_panel_set_row_count(int count_wide);
 void ship_rank_panel_recolour_and_publish(void);
-void ship_rank_panel_cache_words(u32 *arg0);
+void ship_rank_panel_cache_words(u32 *words);
 void ship_rank_panel_set_selection_block(const u32 *source);
 void ship_rank_panel_set_selection(int selection_wide);
 u32 ship_rank_panel_flag_set(void);
@@ -290,7 +289,7 @@ void ship_rank_panel_set_mode(int value_wide);
 void ship_rank_panel_set_byte0(int value_wide);
 void ship_rank_panel_request_finish(void);
 void ship_rank_panel_create_task(void);
-void ship_rank_panel_task(ShipRankPanelTaskState *arg0);
+void ship_rank_panel_task(ShipRankPanelTaskState *task);
 
 /* --- 0x8012E6EC: draw the two bouncing cursor assets --- */
 
@@ -482,9 +481,9 @@ void ship_battle_list_draw_rows(void) {
             ((void (*)(s16, s16, const char *))text_queue_at_position)(0x144, y, entry);
             if (textId != -1) {
                 if (textId == -2) {
-                    ((void (*)(s16, s16, const char *))text_queue_at_position)(0x21C, y, lbl_8034A4FC);
+                    ((void (*)(s16, s16, const char *))text_queue_at_position)(0x21C, y, ship_battle_list_draw_rows_text);
                 } else {
-                    text_add_debug_line(0x21C, y, lbl_8034A500, textId);
+                    text_add_debug_line(0x21C, y, ship_battle_list_draw_rows_number_format, textId);
                 }
             }
         }
@@ -740,9 +739,9 @@ void ship_battle_list_reset_payload(void) {
  * in ship_name_caption_task.
  */
 
-void ship_name_caption_set_side(int arg0) {
+void ship_name_caption_set_side(int side) {
     unsigned char *inner = (unsigned char *)((SkiesTask *)ship_name_caption)->slots[0];
-    inner[2] = arg0;
+    inner[2] = side;
 }
 
 /* --- 0x8012F468: set the name caption's text --- */
@@ -831,8 +830,8 @@ void ship_name_caption_create_task(void) {
  * or below by the side byte; state 2 goes to 0xFF, which sets the kill flag.
  */
 
-void ship_name_caption_task(ShipNameCaptionTaskState *arg0) {
-    int state = arg0->state_19;
+void ship_name_caption_task(ShipNameCaptionTaskState *task) {
+    int state = task->state_19;
 
     switch (state) {
     case 0:
@@ -841,7 +840,7 @@ void ship_name_caption_task(ShipNameCaptionTaskState *arg0) {
         (*(ShipNameCaptionTaskState * *)&ship_name_caption)->field_28->field_00 = sprite_file_find_group(ship_hud_sprites2, 0x35);
         (*(ShipNameCaptionTaskState * *)&ship_name_caption)->field_24->text_08 = 0;
         (*(ShipNameCaptionTaskState * *)&ship_name_caption)->field_24->side_02 = 0;
-        arg0->state_19 = 1;
+        task->state_19 = 1;
         break;
     case 1:
         if ((signed char)(*(ShipNameCaptionTaskState * *)&ship_name_caption)->field_24->hidden_00 == 0) {
@@ -853,21 +852,15 @@ void ship_name_caption_task(ShipNameCaptionTaskState *arg0) {
         }
         break;
     case 2:
-        arg0->state_19 = 0xFF;
+        task->state_19 = 0xFF;
         break;
     case 0xFF:
-        arg0->flags_18 |= 0x40;
+        task->flags_18 |= 0x40;
         break;
     }
 }
 
 /* --- 0x8012F61C: draw the name caption's frame --- */
-
-static const f32 lbl_8034A520 = 1.0f;
-
-static const f32 lbl_8034A51C = -1.1f;
-
-static const f32 lbl_8034A518 = 16.0f;
 
 /*
  * Departure from the decomp: the frame is a
@@ -888,14 +881,14 @@ void ship_name_caption_draw_frame(void) {
     arg.list = (*(ShipNameCaptionDrawFrameState * *)&ship_name_caption)->field_28->field_00;
     value = (*(ShipNameCaptionDrawFrameState * *)&ship_name_caption)->field_24->field_02 == 1;
 
-    ((ShipNameCaptionDrawFrameResource *)arg.list)->field_14 = lbl_8034A518;
+    ((ShipNameCaptionDrawFrameResource *)arg.list)->field_14 = 16.0f;
     ((ShipNameCaptionDrawFrameResource *)arg.list)->field_18 = (f32)(value * -100 + 0x182);
-    arg.field_04 = lbl_8034A51C;
-    arg.field_08 = lbl_8034A520;
+    arg.field_04 = -1.1f;
+    arg.field_08 = 1.0f;
     arg.flags = 0;
     arg.mode = 0;
-    arg.field_14 = lbl_8034A520;
-    arg.field_18 = lbl_8034A520;
+    arg.field_14 = 1.0f;
+    arg.field_18 = 1.0f;
     ship_draw_sprite_group_context_f0(&arg);
 }
 
@@ -1123,7 +1116,7 @@ void ship_party_panel_create(void) {
  * Game: the captions along the bottom of a ship battle, two columns of four slots:
  *   each character's action ("Awaiting Orders", a weapon) with its cursor, and its
  *   badge with a value (damage, SP).
- * In: arg0, the task.
+ * In: task, the task.
  * Out: nothing.
  * Side effects: as above. With --widescreen the left column's slots are drawn at the
  *   wide frame's left side and the right column's at its right, text included
@@ -1132,7 +1125,7 @@ void ship_party_panel_create(void) {
  *   and 21:9; docs/widescreen.md "Edge pinning".
  */
 
-static inline void fn_8012F958_update(ShipPartyPanelTaskObject *arg0)
+static inline void ship_party_panel_task_update(ShipPartyPanelTaskObject *task)
 {
     int skies_pin; /* skies: --widescreen edge pin */
     s8 slot;
@@ -1142,12 +1135,12 @@ static inline void fn_8012F958_update(ShipPartyPanelTaskObject *arg0)
     s32 offset;
     s32 i;
 
-    switch (arg0->state) {
+    switch (task->state) {
         case 0:
         case 0xFE:
             (*(ShipPartyPanelTaskState * *)&ship_party_panel)->field_28 = arena_allocate_tracked(sizeof(ShipPartyPanelTaskAsset));
             (*(ShipPartyPanelTaskState * *)&ship_party_panel)->field_28->field_0 = sprite_file_find_group(ship_hud_sprites0, 0x23);
-            arg0->state = 1;
+            task->state = 1;
             break;
         case 1:
             if ((*(ShipPartyPanelTaskState * *)&ship_party_panel)->field_24[0] == 0) {
@@ -1183,24 +1176,24 @@ static inline void fn_8012F958_update(ShipPartyPanelTaskObject *arg0)
             }
             break;
         case 2:
-            arg0->state = 0xFF;
+            task->state = 0xFF;
             break;
         case 0xFF:
-            arg0->flags |= 0x40;
+            task->flags |= 0x40;
             /* Departure: retail leaves ship_party_panel on the task it is about to free, and the end
              * of a battle asks for the shutdown twice (ship_gauge_windows_shutdown, then
              * ship_hud_tasks_shutdown), so the second request wrote the state into freed memory.
              * ship_party_panel_request_shutdown does nothing without a task. */
-            if (ship_party_panel == (unsigned char *)arg0) {
+            if (ship_party_panel == (unsigned char *)task) {
                 ship_party_panel = 0;
             }
             break;
     }
 }
 
-void ship_party_panel_task(ShipPartyPanelTaskObject *arg0)
+void ship_party_panel_task(ShipPartyPanelTaskObject *task)
 {
-    fn_8012F958_update(arg0);
+    ship_party_panel_task_update(task);
 }
 
 /* --- 0x8012FB10: draw one party slot's marker --- */
@@ -1217,7 +1210,7 @@ void ship_party_panel_task(ShipPartyPanelTaskObject *arg0)
  * Confirmed: Dolphin and the port in French with each word's category forced ("MANQUÉ", "DISPARU"),
  *   and a damage number in the Blackbeard battle (2026-12-15).
  */
-void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void ship_party_slot_marker_draw(int slot_index_wide) { s8 slot_index = (s8)slot_index_wide; /* skies: narrowed on entry, as on PowerPC */
     s16 x;
     u32 index;
     s16 y;
@@ -1228,12 +1221,12 @@ void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* sk
     ShipListCursorPairDrawEvent draw;
     NumberDisplay text;
 
-    if (arg0 >= 0 && arg0 < 4) {
+    if (slot_index >= 0 && slot_index < 4) {
         x = 0x90;
-        y = 0x1A3 - (arg0 << 5);
+        y = 0x1A3 - (slot_index << 5);
     } else {
         x = 0x23E;
-        y = 0x1A3 - ((arg0 - 4) << 5);
+        y = 0x1A3 - ((slot_index - 4) << 5);
     }
 
     draw.list = sprite_file_find_group(ship_hud_sprites0, 0x24);
@@ -1248,7 +1241,7 @@ void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* sk
     ship_draw_sprite_group_context_f4(&draw);
 
     draw.list = 0;
-    index = arg0;
+    index = slot_index;
     category = ((ShipPartySlotMarkerDrawInfo *)TASK_SLOT0(*(SkiesTask * *)&ship_party_panel))->category_0A[index];
     switch (category) {
     case 0:
@@ -1268,14 +1261,14 @@ void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* sk
     }
 
     if (draw.list != 0) {
-        if (arg0 >= 0 && arg0 < 4) {
+        if (slot_index >= 0 && slot_index < 4) {
             /* skies: language: the European executable (0x8013038C) moves the left column's
              * words left, for its own pictures of them (decision 0049). */
             x = skies_language_european() ? 0x96 : 0xA1;
-            y = 0x1A7 - (arg0 << 5);
+            y = 0x1A7 - (slot_index << 5);
         } else {
             x = 0x24F;
-            y = 0x1A7 - ((arg0 - 4) << 5);
+            y = 0x1A7 - ((slot_index - 4) << 5);
         }
         ((ShipBattleListDrawRowsObject *)draw.list)->field14 = (f32)x;
         ((ShipBattleListDrawRowsObject *)draw.list)->field18 = (f32)y;
@@ -1301,12 +1294,12 @@ void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* sk
             offset = 0x2C;
         }
 
-        if (arg0 >= 0 && arg0 < 4) {
+        if (slot_index >= 0 && slot_index < 4) {
             text_x = 0x96;
-            text_y = 0x1A7 - (arg0 << 5);
+            text_y = 0x1A7 - (slot_index << 5);
         } else {
             text_x = 0x244;
-            text_y = 0x1A7 - ((arg0 - 4) << 5);
+            text_y = 0x1A7 - ((slot_index - 4) << 5);
         }
         text.x_00 = text_x + offset;
         text.y_02 = text_y;
@@ -1328,25 +1321,25 @@ void ship_party_slot_marker_draw(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* sk
  * Side effects: draws.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_party_slot_object_place(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void ship_party_slot_object_place(int slot_index_wide) { s8 slot_index = (s8)slot_index_wide; /* skies: narrowed on entry, as on PowerPC */
     s16 x;
     s16 y;
     ShipPartySlotObjectPlaceRecord *record;
     ShipListCursorPairDrawEvent arg;
 
-    if (arg0 >= 0 && arg0 < 4) {
+    if (slot_index >= 0 && slot_index < 4) {
         x = 3;
-        y = 0x1A5 - (arg0 << 5);
+        y = 0x1A5 - (slot_index << 5);
     } else {
         x = 0x1AC;
-        y = 0x1A5 - ((arg0 - 4) << 5);
+        y = 0x1A5 - ((slot_index - 4) << 5);
     }
 
     record = (*(ShipPartySlotObjectPlaceState * *)&ship_party_panel)->field28;
     arg.list = record->field00;
     ((ShipBattleListDrawRowsObject *)arg.list)->field14 = (f32)x;
     ((ShipBattleListDrawRowsObject *)arg.list)->field18 = (f32)y;
-    arg.field04 = lbl_8034A548;
+    arg.field04 = -1.3f;
     arg.field08 = 1.0f;
     arg.flags = 0;
     arg.mode = 0;
@@ -1414,11 +1407,11 @@ failed:
 
 /* Stores the panel's row count (payload +0x94) and loads its four
  * resources, from ship_hud_sprites2 for three rows, else from ship_hud_sprites3. */
-void ship_rank_panel_set_row_count(int arg0_wide) {
-    s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    (*(ShipRankPanelSetRowCountState * *)&ship_rank_panel)->field_24[0x94] = arg0;
+void ship_rank_panel_set_row_count(int count_wide) {
+    s8 count = (s8)count_wide; /* skies: narrowed on entry, as on PowerPC */
+    (*(ShipRankPanelSetRowCountState * *)&ship_rank_panel)->field_24[0x94] = count;
 
-    if (arg0 == 3) {
+    if (count == 3) {
         (*(ShipRankPanelSetRowCountState * *)&ship_rank_panel)->field_28[0x00 / 4] = sprite_file_find_group(ship_hud_sprites2, 0x64);
         (*(ShipRankPanelSetRowCountState * *)&ship_rank_panel)->field_28[0x10 / 4] = sprite_file_find_group(ship_hud_sprites2, 0x68);
         (*(ShipRankPanelSetRowCountState * *)&ship_rank_panel)->field_28[0x18 / 4] = sprite_file_find_group(ship_hud_sprites2, 0x84);
@@ -1468,19 +1461,19 @@ void ship_rank_panel_recolour_and_publish(void) {
  * Side effects: writes the payload.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_rank_panel_cache_words(u32 *arg0) {
+void ship_rank_panel_cache_words(u32 *words) {
     s32 start;
     s32 i;
     s32 dst_offset;
 
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xC8) = arg0[0];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xCC) = arg0[1];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xD0) = arg0[2];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xD4) = arg0[3];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xD8) = arg0[4];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xDC) = arg0[5];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xE0) = arg0[6];
-    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xE4) = arg0[7];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xC8) = words[0];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xCC) = words[1];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xD0) = words[2];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xD4) = words[3];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xD8) = words[4];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xDC) = words[5];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xE0) = words[6];
+    *(u32 *)(((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel)) + 0xE4) = words[7];
 
     start = ((s8 *)TASK_SLOT0(*(SkiesTask * *)&ship_rank_panel))[0x94];
     i = start;
@@ -1592,7 +1585,7 @@ void ship_rank_panel_request_finish(void) {
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
 void ship_rank_panel_create_task(void) {
-    ship_rank_panel = ((SkiesTask * (*)(void *, Fn80130378Callback))task_set_task)(task_layer4, ship_rank_panel_task);
+    ship_rank_panel = ((SkiesTask * (*)(void *, ShipRankPanelCreateTaskCallback))task_set_task)(task_layer4, ship_rank_panel_task);
     /* stored before the task pointer is null-tested (retail order) */
     TASK_SLOT0(ship_rank_panel) = arena_allocate_tracked(0xE8);
 
@@ -1621,10 +1614,10 @@ void ship_rank_panel_create_task(void) {
 /* Panel task callback: states 0/0xFE load the seven panel resources and the
    2x4 rank icon table ship_rank_icons; state 1 runs ship_rank_panel_run each frame;
    state 2 -> 0xFF; 0xFF sets the task end flag. */
-void ship_rank_panel_task(ShipRankPanelTaskState *arg0) {
+void ship_rank_panel_task(ShipRankPanelTaskState *task) {
     void *item;
 
-    switch (arg0->mode) {
+    switch (task->mode) {
     case 0:
     case 0xFE:
         /* seven resource handles from table ship_hud_sprites2 */
@@ -1657,20 +1650,20 @@ void ship_rank_panel_task(ShipRankPanelTaskState *arg0) {
         ship_rank_icons[5] = sprite_file_find_group(ship_hud_sprites3, 0x85);
         ship_rank_icons[6] = sprite_file_find_group(ship_hud_sprites3, 0x86);
         ship_rank_icons[7] = sprite_file_find_group(ship_hud_sprites3, 0x87);
-        arg0->mode = 1;
+        task->mode = 1;
         break;
     case 1:
         /* ship_rank_panel_run always returns 1, so only ship_rank_panel_request_finish ends state 1 */
         if (ship_rank_panel_run() == 0) {
-            arg0->mode = 2;
+            task->mode = 2;
         }
         break;
     case 2:
-        arg0->mode = 0xFF;
+        task->mode = 0xFF;
         break;
     case 0xFF:
         /* task end flag */
-        arg0->flags |= 0x40;
+        task->flags |= 0x40;
         break;
     }
 }

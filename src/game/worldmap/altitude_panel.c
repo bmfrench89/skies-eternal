@@ -48,7 +48,7 @@ typedef struct CameraAnglePanelStepNode {
     CameraAnglePanelStepState *state_24;
 } CameraAnglePanelStepNode;
 
-extern unsigned char lbl_802E7160[];
+extern unsigned char sky_hud_sprite_data[];
 extern s32 camera_angle_panel_spin_step;
 extern unsigned char *altitude_panel_node;
 extern s32 camera_angle_panel_spin_angle;
@@ -84,7 +84,7 @@ s32 camera_angle_panel_step(void);
  * Decision 0009 (task header).
  *
  * Allocates the array and fills it, by the record's variant byte (0..3), with the
- * three sprite groups of that variant in the sky HUD data after lbl_802E7160.
+ * three sprite groups of that variant in the sky HUD data after sky_hud_sprite_data.
  */
 
 /*
@@ -94,12 +94,12 @@ s32 camera_angle_panel_step(void);
  * In: none; the panel task altitude_panel_node (its record in slot 0, variant byte 0..3).
  * Out: nothing.
  * Side effects: allocates the three-pointer group array into slot 1 and fills it with that
- *   variant's groups from the sky HUD data after lbl_802E7160.
+ *   variant's groups from the sky HUD data after sky_hud_sprite_data.
  * Confirmed: crashed as the world map opened (frame 34300) storing the array over slot 0 and
  *   reading slot 0 at +0x24; fixed in PR #46.
  */
 void altitude_panel_sprite_groups(void) {
-    unsigned char *base = lbl_802E7160;
+    unsigned char *base = sky_hud_sprite_data;
     signed char kind;
     void **groups;
 

@@ -86,6 +86,9 @@ int skies_steam_deck(void);
 
 /* Ends the session from inside the game: shuts aurora down and exits. */
 SKIES_NORETURN void skies_exit(int status);
+/* Runs handler as the session ends: use it instead of atexit, whose handlers skies_exit skips
+ * on Android (log.c). */
+void skies_at_exit(void (*handler)(void));
 
 /* The game's soft reset (a game over): restarts the process with the arguments main
  * recorded, less those tied to the first session's frames (log.c). */
@@ -287,6 +290,8 @@ int skies_autopilot_open(const char *path);
 /* --route (src/devtools/pilot.c, docs/routes.md): follows a route of goals by reading the
  * game's state. skies_pilot_pad fills the pad and returns 1 while it is driving. */
 int skies_pilot_open(const char *path, const char *log_path);
+/* --explore-log: where the explorer (src/devtools/explore.c) writes its picks; NULL keeps explore-log.txt. */
+void skies_explore_set_log(const char *path);
 /* events.c, as the player starts a script entry: the route log takes its waiting digests. */
 void skies_pilot_entry_starts(void);
 /* --trace-events (src/devtools/events.c, docs/routes.md): the game's events, one a line.
@@ -734,6 +739,19 @@ unsigned int skies_game_speed_now(void);
 unsigned int skies_pace_lag_ms(void);
 /* --fast: the AI ends its buffers on the virtual clock divided by speed (audio.c). */
 void skies_ai_speed(unsigned int speed);
+/* Display sync (docs/display-sync.md): the game's fields made a share of the display's
+ * refresh when the two are within half a percent. vi.c turns it on unless --no-display-sync
+ * (skies_display_sync_set); display_clock.c times the refreshes; the AI's buffers on the
+ * host's clock last period_ns (audio.c) and the output plays at rate (audio_output.c). */
+void skies_display_sync_set(int on);
+int skies_display_clock_start(void);
+int skies_display_clock(double *period_ns, unsigned long long *vsync_ns);
+unsigned int skies_display_clock_restarts(void);
+int skies_display_clock_deadline(double *deadline_ns, double *present_ns);
+void skies_display_clock_stats(char *text, size_t size);
+void skies_ai_host_period(unsigned int period_ns);
+void skies_audio_output_rate(float rate);
+void skies_audio_output_state(float *queued_ms, float *ratio);
 /* --fps: fast-forward is on; every tick is shown as it is (frame_rate.c). */
 void skies_frame_rate_fast_forward(int on);
 /* --record-pad notes a change of speed; --replay-pad's recorded speed while it plays
@@ -911,14 +929,15 @@ void skies_widescreen_clip(int mode);
 int skies_widescreen_hud_aspect(const char *text);
 void skies_widescreen_scissor_set(void);
 void skies_widescreen_backdrop(int mode);
-/* Cutscene bars (--cutscene-bars, docs/widescreen.md): shots whose set ends at the old
- * 4:3 edge are shown at 4:3 with black side bars (widescreen_bars.cpp paints them). */
+/* Cutscene shots (--cutscene-bars, docs/widescreen.md): listed shots whose set ends near
+ * the old 4:3 edge are zoomed in until it is out of the wide frame; "all" shows every shot
+ * at 4:3 with black side bars instead (widescreen_bars.cpp paints them). */
 int skies_widescreen_cutscene_bars(const char *text);
 /* --no-letterbox: the black bars some cutscenes draw over the picture's top and bottom are
  * left out (skies_widescreen_letterbox_bar, from fullscreen_quad_effect_task). */
 void skies_widescreen_hide_letterbox(void);
 void skies_widescreen_script(const char *path);
-void skies_widescreen_camera_shot(float x, float y, float z);
+void skies_widescreen_script_command(unsigned int opcode, const void *start, const void *end);
 int skies_widescreen_bars_wanted(void);
 void skies_widescreen_bars(void);
 /* HUD edge pinning (src/features/graphics/widescreen.c, skies_widescreen_pin). */
@@ -991,6 +1010,10 @@ void skies_gx_drained(void);
 unsigned int skies_gx_drains(void);
 void skies_gx_drain_for_reuse(void);
 int skies_gx_handed(const void *data, size_t size);
+/* Whether a range was handed to aurora since skies_gx_hand_mark gave the mark, or could still be
+ * read then (--fps's copies of freed blocks, src/features/graphics/frame_rate.c). */
+unsigned int skies_gx_hand_mark(void);
+int skies_gx_handed_from(const void *data, size_t size, unsigned int mark);
 /* While gx_draw.c holds commands back from aurora (late array copies): whether a range was
  * handed since the hold began; the hold's start; a wait for the commands before it; and the
  * hold itself (src/sdk/gx_objects.c, src/sdk/gx_draw.c). */
@@ -1008,19 +1031,23 @@ void skies_gx_arrays_freeing(const void *block, size_t size);
  * (src/sdk/gx_objects.c). */
 void skies_gx_check_rewrites(void);
 void skies_gx_rewrites_freeing(const void *block, size_t size);
-int skies_frame_rate_frees_unchanged(void);
+int skies_frame_rate_replayable(void);
 void skies_frame_rate_note_copy_disp(void);
 int skies_frame_rate_copied(void);
 void skies_frame_rate_tick_begin(void);
 int skies_frame_rate_tick_close(void);
 void skies_frame_rate_hidden_frame(unsigned long long ns);
 void skies_frame_rate_picture(int shown, unsigned long long ns);
+void skies_frame_rate_presented(unsigned int frame, int picture);
 /* Whether in-between pictures are blended by the display slot they fill (SKIES_FPS=slots; on by
  * default where Android took the rate request); and an in-between picture's lateness past its
  * slot, with the slots skipped before it, for the governor (src/host/vi.c). */
 int skies_frame_rate_slots(void);
 void skies_frame_rate_picture_slot(unsigned long long late_ns, int skipped);
 void skies_frame_rate_tick_end(int replayed);
+/* A tick's pictures are done, and their work took this long: on Android a heavy scene's busiest
+ * threads go to the fast cores (src/host/fast_cores.c). Nothing elsewhere. */
+void skies_fast_cores_tick(unsigned long long work_ns);
 /* Photo mode's tick (src/features/photo/photo_mode.cpp): kept for replays with or without the
  * option; the tick's last view marked, with its far plane; the tick's tasks, one by one;
  * whether views, tasks and frees are being noted. */

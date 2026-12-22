@@ -53,7 +53,7 @@ extern void render_matrix_rotate_zyx(void *matrix, s32 x, s32 y, s32 z);
 extern void render_matrix_translate(void *matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_set_identity(void *matrix);
 
-u16 motion_sample_camera(CameraMotion *anim, f32 frame, void *arg2, Vec3f *arg3, s32 *arg4, s32 *arg5);
+u16 motion_sample_camera(CameraMotion *anim, f32 frame, void *eye_out, Vec3f *target_out, s32 *track7_out, s32 *track8_out);
 u32 motion_sample_first_node(Animation *anim, void *position, void *rotation, void *scale, f32 frame);
 u16 motion_drive_targets_from_path(RoutePath *object, void *first, f32 frame, void *second);
 void motion_first_node_difference(Vec3f *out, f32 first_frame, void *anim, f32 second_frame);
@@ -85,7 +85,7 @@ void motion_first_node_difference(Vec3f *out, f32 first_frame, void *anim, f32 s
  * Game: drives scripted cameras from a Ninja camera motion; the ship battle's camera
  *   (ship_scripted_camera state 2) places its eye and target from it.
  * In: anim, the motion (retail layout {node data, u32 frame count, u16 channels, u16
- *   flags}, guest addresses); frame; arg2, the eye out; arg3, the target out; arg4, arg5,
+ *   flags}, guest addresses); frame; eye_out; target_out; track7_out, track8_out,
  *   the two s32 tracks (channels 7 and 8).
  * Out: the number of channels in the motion's mask.
  * Side effects: publishes the motion (motion_sampler_select) and interpolates the eye
@@ -95,7 +95,7 @@ void motion_first_node_difference(Vec3f *out, f32 first_frame, void *anim, f32 s
  *   inside a hull; after the converter fix the camera matched Dolphin (PR #93;
  *   the development notes "A camera motion left in the disc's byte order").
  */
-u16 motion_sample_camera(CameraMotion *anim, f32 frame, void *arg2, Vec3f *arg3, s32 *arg4, s32 *arg5) {
+u16 motion_sample_camera(CameraMotion *anim, f32 frame, void *eye_out, Vec3f *target_out, s32 *track7_out, s32 *track8_out) {
     const u32 *track_ptrs = 0;
     const u32 *track_counts = 0;
     u16 flags;
@@ -130,25 +130,25 @@ u16 motion_sample_camera(CameraMotion *anim, f32 frame, void *arg2, Vec3f *arg3,
             }
             switch (channel) {
             case 0:
-                motion_sampler_position_channel(arg2, active_flag);
+                motion_sampler_position_channel(eye_out, active_flag);
                 break;
             case 6:
                 if (table != 0) {
                     const Vec3f *src = (const Vec3f *)(table + ((u32)index << 4) + 4);
 
-                    arg3->x = src->x;
-                    arg3->y = src->y;
-                    arg3->z = src->z;
+                    target_out->x = src->x;
+                    target_out->y = src->y;
+                    target_out->z = src->z;
                 }
                 break;
             case 7:
                 if (table != 0) {
-                    *arg4 = *(const s32 *)(table + ((u32)index << 3) + 4);
+                    *track7_out = *(const s32 *)(table + ((u32)index << 3) + 4);
                 }
                 break;
             case 8:
                 if (table != 0) {
-                    *arg5 = *(const s32 *)(table + ((u32)index << 3) + 4);
+                    *track8_out = *(const s32 *)(table + ((u32)index << 3) + 4);
                 }
                 break;
             }

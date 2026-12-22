@@ -300,3 +300,53 @@ and off. Kept only where the Odin 3 shows a gain, except the first, which is abo
 | Leave out BP, XF and CP register writes and matrix loads that repeat what is held since the last display list or raw write (aurora's command writer) | RNG, captures and cards identical; pictures identical bit for bit to the build without it, but for the two s35-sail frames that differ run to run; the draw hash differs because draws the repeats had split now merge. In the opening about 90% of BP, 98% of XF register and 95% of matrix loads repeated | pairs against item 5's build: −0.9% and +0.2% with merge on; +0.3% and −0.1% off (two pairs left out: one with a first-run pipeline compile, one with a run 50% slow) | −1.4% and −0.3% with merge on; −0.5% and −1.2% off: within the ±2 to 4% that pairs of item 3 showed | no: within noise, for a large change to aurora |
 | No alpha test where a clear pixel changes nothing: a pipeline that blends by source alpha, writes no depth and whose test drops only alpha 0 gets a shader without the test, its alpha-0 pixels blended at exactly 0 (aurora's pipeline.cpp, shader.cpp) | RNG and cards identical, draw hashes identical. Pictures not bit for bit: first written, a few pixels moved 1 to 5 levels in 7 sessions (alpha under half a level, dropped by the test, blended untested); with alpha 0 made exact, still 1 to 11 pixels by 1 to 5 levels at 5 captures (opening 21500, ja-battle 8680, s35 12200 and 31000, s35-sail 12200), where two runs of one build agree | warmed-up pairs against item 3's build: +0.4% with merge on, +0.3% off; the first series −0.0% and −0.4% off (its merge-on pairs spoiled by a first-run compile and a throttled run) | +0.4% with merge on; −0.2%, +0.4% and +0.2% off | no: no gain on the Odin 3, whose GPU here waits on the CPU (77 to 87% busy), and not exact |
 
+## The Odin 3's fast cores (2026-12-22)
+
+The Odin 3's Snapdragon 8 Elite has six cores that may reach 2.23 GHz and two that
+may reach 3.51 GHz. `simpleperf` over session 39's heaviest shot (a cutscene of 7,000 draws a tick from
+tick 35,349, `--fps 60 --widescreen`) had not one sample of the game's on the two fast ones, in three
+profiles of three (nor in a fourth without the first cause below), while the tick took 27 ms and the governor dropped to one picture. Two causes:
+
+- aurora held every thread to the cores that share the last level of cache with the one its first
+  thread started on. That is every core on most phones (the Odin 2's share an L3), but the 8 Elite's
+  clusters share none, so it was the slower six, in ten launches of ten. On Android a domain that
+  leaves out a core is no longer applied (aurora 6c52484).
+- Without it Android still left the threads there (3 runs of 6 dropped to one picture): its scheduler
+  moves a thread up at 95% of a slower core, and the game's thread, which waits for its next tick,
+  was at 76%.
+
+So `src/host/fast_cores.c` asks: after two ticks running of 18 ms of work or more, the game's thread
+and aurora's FIFO processor (which it waits for as it closes the tick's stream) are kept to the fast
+cores, until the work has been 14 ms or less for 60 ticks. A scene that turns heavy again within five
+seconds doubles that wait. They are not kept there throughout, because an easy scene lets those cores
+clock down and the same tick then took longer (11.9 ms against 9.4). It needs at least two fast cores a
+fifth faster than the rest, so nothing changes on the Odin 2, which has one. `SKIES_FAST_CORES=0` and
+`=1` give either way throughout.
+
+By itself, without the skip, on main of 2026-12-22 (f0c0f4aa, one run): 21.6 ms in the heavy shot, 10.0
+in the easy stretch, two pictures in every tick from 34,300 to 36,300.
+
+The same profile had 1.6 ms a tick, over three threads, in the stubs through which a shared library
+calls its own functions; libmain.so is now linked with `-Bsymbolic-functions`.
+
+Work for a tick's pictures, in ms, on the Odin 3 with the off-screen skip of
+a development branch in every build. The first two rows are the means of three alternated
+runs each; the others are one pair.
+
+| Stretch | Before | Stubs and pin only | With the switch |
+| --- | --- | --- | --- |
+| Session 39, ticks 35,349 to 35,400, at 60 | 26.8, dropped to 30 in 3 runs of 3 | 26.1, dropped in 1 of 3 | 21.6, never dropped |
+| Session 39, ticks 36,000 to 36,100 (easy), at 60 | 9.5 | 9.2 | 9.2 |
+| Session 40, ticks 12,500 to 14,100, at 60 | 21.3 | | 17.8 |
+| Opening, ticks 6,500 to 7,300, at 60 | 18.8 | | 17.3 |
+| The Valuan deck in it, ticks 6,986 to 7,048 | 24.3 | | 20.7 |
+| Session 39's heavy shot at 120 | 28.3, with 2.3 pictures a tick | | 25.5, with 3.4 |
+
+At 120 the heavy shot used to take the pictures down to one a tick for the rest of the run (720
+ticks); it now goes to three for 300 ticks and back to four.
+
+Ten minutes of session 39 from tick 34,300 at 60, one run each: neither was throttled, the fast cores
+ended at 41 C before and 38 C with the switch (one reading of 49 C with it), and 600 ticks were held at
+30 pictures a second before, 1 with it. Single ticks over 33.4 ms: 9 before, 25 with it, none past
+37.5 ms. Power from USB was about the same
+(3.2 to 3.4 W); the battery's own figures did not move while it was plugged in and say nothing.

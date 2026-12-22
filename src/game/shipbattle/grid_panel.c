@@ -121,10 +121,10 @@ extern void *task_layer4;
 extern u32 sprite_group_draw_unblended;
 
 extern void ship_draw_sprite_group_context_f0(DrawArg *arg);
-extern void ship_third_panel_task(void *arg0);
+extern void ship_third_panel_task(void *task);
 extern Resource *sprite_file_find_group(void *bank, int id);
 extern void *arena_allocate_tracked(int size);
-extern SkiesTask *task_set_task(void *arg0, void (*arg1)(void *));
+extern SkiesTask *task_set_task(void *parent, void (*callback)(void *));
 
 void ship_grid_panel_draw_choice_icons(void);
 void ship_grid_panel_draw_cells(void);
@@ -523,7 +523,7 @@ void ship_third_panel_request_finish(void) {
    initially hidden (byte 0 = 1). */
 void ship_third_panel_create_task(void) {
     (*(SkiesTask * *)&ship_third_panel) = task_set_task(task_layer4, ship_third_panel_task);
-    TASK_SLOT0(*(SkiesTask * *)&ship_third_panel) = arena_allocate_tracked(0xB0); /* sizeof(Fn80132458Record) on the host */
+    TASK_SLOT0(*(SkiesTask * *)&ship_third_panel) = arena_allocate_tracked(0xB0); /* sizeof(ShipThirdPanelTaskRecordView) on the host */
 
     if ((*(SkiesTask * *)&ship_third_panel) != 0) {
         ((unsigned char *)TASK_SLOT0(*(SkiesTask * *)&ship_third_panel))[0] = 1;

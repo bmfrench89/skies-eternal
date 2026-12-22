@@ -248,8 +248,8 @@ extern SkiesBattleMember *battle_members[];
 extern SkiesTask *battle_character_tasks[];
 extern BattleGlobals battle_state;
 extern s16 battle_slot_wait_bits;
-extern char lbl_80348260[];
-extern char lbl_80348264[];
+extern char battle_secondary_texture_prefix_a[];
+extern char battle_secondary_texture_prefix_b[];
 
 extern s16 battle_action_id_range_group(s16 value);
 extern void battle_match_dispatch_list_nodes(void *actor, s32 first, s32 second, void *third, void *list);
@@ -262,12 +262,12 @@ extern int battle_point_xz_within_67_5(Vec3f *);
 extern void battle_actor_route_dispatch(BattleCharacterTurnStartTaskObject *object);
 extern int battle_characters_on_opposite_sides(int, SkiesTask *);
 extern s32 battle_record_find_entry_30032(BattleCharacterTurnStartTaskObject *object, void *path);
-extern void battle_character_angle_and_scaled_vector(Vec3f *transform, Vec3f *arg1, BattlePairDistanceTransformObject *arg2, Vec3f *position);
+extern void battle_character_angle_and_scaled_vector(Vec3f *transform, Vec3f *output, BattlePairDistanceTransformObject *object, Vec3f *position);
 extern void battle_object_local_to_world(Vec3f *input, Vec3f *output, void *object);
 extern void battle_character_copy_position(Vec3f *destination, int tile);
 extern s32 battle_actor_move_finished(BattleCharacterTurnStartTaskObject *object);
 extern s32 battle_actor_choose_record_for_motion(BattleCharacterTurnStartTaskObject *object, s16 kind, s16 *out, s16 value);
-extern s16 battle_actor_find_record_with_callback(BattleObject *inner, int arg1, int arg2, int arg3);
+extern s16 battle_actor_find_record_with_callback(BattleObject *inner, int kind_wide, int value_wide, int flag_wide);
 extern s32 battle_actor_id_is_current(s16 id);
 extern s8 battle_name_classify_six_pairs(const char *value);
 extern void battle_character_switch_event_by_id(s8 index, s16 event, int argument);
@@ -285,7 +285,7 @@ extern void battle_spread_to_xz_direction(Vec3f *out, f32 value);
 extern void arena_allocate_filled(void *out, int size, int value);
 extern s32 battle_registry_resources_loaded(void);
 extern void battle_vector_copy(Vec3f *source, Vec3f *destination);
-extern f32 battle_distance_3d(f32 *arg0, f32 *arg1);
+extern f32 battle_distance_3d(f32 *from, f32 *to);
 extern void battle_chain_sum_first_children(s16, Node *, float *);
 extern s32 battle_character_restart_looping_motion(BattleCharacterTurnStartTaskObject *object);
 extern s32 battle_slot_is_able(u8 index);
@@ -301,7 +301,7 @@ void keyframe_ring_sample_by_angle(Vec3f *keys, int count_wide, Vec3f *out, f32 
 void *battle_member_find_secondary_texture(int index_wide, s16 *result_out);
 s16 battle_texture_find_by_prefix(BattleTextureFindByPrefixTable *table, signed char *text);
 s16 battle_texture_find_tk_or_tx(BattleTextureFindTkOrTxList *list);
-int battle_area_query_dispatch(void *owner, int value_wide, int arg2_wide, int arg3_wide, int arg4_wide, int mode_wide, float spread);
+int battle_area_query_dispatch(void *owner, int value_wide, int lane_wide, int column_wide, int row_wide, int mode_wide, float spread);
 int battle_area_query_triangle(void *object, s8 *targets, int debug_wide, f32 spread);
 void battle_area_query_lanes(SkiesTask *object, s8 *output, int width_wide, int mode_wide);
 s32 battle_grid_scan_for_tile_at_side(SkiesTask *object, int side_wide, int wanted_wide, int width_wide, int height_wide);
@@ -391,8 +391,8 @@ void keyframe_ring_sample_by_angle(Vec3f *keys, int count_wide, Vec3f *out, f32 
  * the development notes); Decision 0008; Decision 0009 (task header); Decision 0010.
  *
  * Looks up member `index` (member 0 when it is missing) and, when its battle object
- * has a secondary texture list, finds the first entry named by lbl_80348260, else
- * by lbl_80348264 (battle_texture_find_by_prefix); on a match stores the index in *result_out and
+ * has a secondary texture list, finds the first entry named by battle_secondary_texture_prefix_a, else
+ * by battle_secondary_texture_prefix_b (battle_texture_find_by_prefix); on a match stores the index in *result_out and
  * returns the list, otherwise returns 0.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
@@ -415,10 +415,10 @@ void *battle_member_find_secondary_texture(int index_wide, s16 *result_out)
         return 0;
     }
 
-    result = battle_texture_find_by_prefix(source, lbl_80348260);
+    result = battle_texture_find_by_prefix(source, battle_secondary_texture_prefix_a);
     if (result < 0) {
         source = HOST(((BattleObject *)((SkiesTask *)object)->slots[0])->ref.secondary_48);
-        result = battle_texture_find_by_prefix(source, lbl_80348264);
+        result = battle_texture_find_by_prefix(source, battle_secondary_texture_prefix_b);
     }
 
     if (result >= 0) {
@@ -523,8 +523,8 @@ s16 battle_texture_find_tk_or_tx(BattleTextureFindTkOrTxList *list)
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_area_query_dispatch(void *owner, int value_wide, int arg2_wide, int arg3_wide, int arg4_wide, int mode_wide, float spread)
-{ s16 value = (s16)value_wide; s16 arg2 = (s16)arg2_wide; s16 arg3 = (s16)arg3_wide; s16 arg4 = (s16)arg4_wide; s16 mode = (s16)mode_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_area_query_dispatch(void *owner, int value_wide, int lane_wide, int column_wide, int row_wide, int mode_wide, float spread)
+{ s16 value = (s16)value_wide; s16 lane = (s16)lane_wide; s16 column = (s16)column_wide; s16 row = (s16)row_wide; s16 mode = (s16)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 values[14];
     s8 index;
 
@@ -534,12 +534,12 @@ int battle_area_query_dispatch(void *owner, int value_wide, int arg2_wide, int a
 
     switch (mode) {
     case 0:
-        battle_area_query_lanes(owner, values, arg2, 2);
+        battle_area_query_lanes(owner, values, lane, 2);
         break;
     case 1:
-        return battle_grid_scan_for_tile_at_side(owner, 0, value, arg3, arg4);
+        return battle_grid_scan_for_tile_at_side(owner, 0, value, column, row);
     case 2:
-        return battle_grid_scan_for_tile_at_side(owner, 1, value, arg3, arg4);
+        return battle_grid_scan_for_tile_at_side(owner, 1, value, column, row);
     case 3:
         battle_area_query_triangle(owner, values, 0, spread);
         break;

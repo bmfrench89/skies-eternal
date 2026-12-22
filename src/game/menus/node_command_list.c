@@ -117,27 +117,26 @@ _Static_assert(sizeof(HelpTextNodeCallbackChild) == 0x08, "the kind's record is 
 _Static_assert(sizeof(OptionRowDrawEntry) == 0x14, "an option entry is 0x14 retail bytes");
 
 extern OptionRowDrawEntry settings_options[];
-extern char lbl_802EBB34[];
-extern char lbl_802EBB48[];
+extern char command_list_help_text1[];
+extern char command_list_help_text2[];
 /* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
 extern const char *skies_language_string(const char *us);
-extern char lbl_802EBB54[];
-extern char lbl_802EBB68[];
-extern char lbl_802EBB7C[];
+extern char command_list_help_text3[];
+extern char command_list_help_text4[];
+extern char command_list_help_text5[];
 extern u32 menu_page_records[];
-extern const f32 lbl_803467B8[2];
+extern const f32 command_list_depth_offset[2];
 extern void* field_menu_sprites0; extern void* field_menu_sprites2;
 extern void *field_menu_sprites2;
 extern void* field_menu_sprites3;
 extern SkiesTask *field_menu_root;
 extern s32 reset_in_progress;
-extern const char lbl_8034B330[];
-extern const float lbl_8034B348;
+extern const char command_list_draw_items_number_format[];
 
-extern s32 field_menu_option_display_byte(s8 arg0);
+extern s32 field_menu_option_display_byte(s8 index_wide);
 extern s32 field_menu_classify_ship_item(s32 id);
 extern void field_menu_tint_icon_by_member(s8 member, u8 *icon);
-extern void inventory_query_run(CommandListEntryFillQuery *entry, int selector, int arg2, int selected, int mode);
+extern void inventory_query_run(CommandListEntryFillQuery *entry, int selector, int category, int selected, int mode);
 extern void menu_node_draw_sprite_layers(MenuPayload *menu);
 extern void node_panel_record_step(PanelRecord *record);
 extern void menu_node_free_record(void *payload);
@@ -154,7 +153,7 @@ extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
 
 void command_list_setup_one_layer_state(MenuDraw* state);
-void command_list_node_callback(SkiesTask *arg0);
+void command_list_node_callback(SkiesTask *task);
 void command_list_draw_items(void *payload);
 void command_list_setup_two_entry_state_by_kind(Kind* kind, State* state, int slot_wide, float value);
 void command_list_setup_two_entry_state(void* unused, CommandListSetupTwoEntryStateState* state, float value);
@@ -162,20 +161,20 @@ void command_list_setup_two_entry_state_variant(void* context, CommandListSetupT
 void command_list_setup_one_entry_state(void *unused, CommandListSetupOneEntryStateObject *object, float value);
 void command_list_setup_two_layer_state(State* state, float value);
 void command_list_entry_init(Descriptor* descriptor, int byte_02_wide, int byte_01_wide, int byte_00_wide, int variant_wide);
-void command_list_entry_fill(CommandListEntryFillDescriptor *descriptor, void *work, int arg1_wide, int arg2, int mode_wide, int arg3);
+void command_list_entry_fill(CommandListEntryFillDescriptor *descriptor, void *work, int member_wide, int category, int mode_wide, int selected);
 int weapon_wielder_element_colour(int selector, u32 *out);
-void help_text_node_callback(SkiesTask *arg0);
+void help_text_node_callback(SkiesTask *task);
 void help_text_setup_two_layer_state(State* state);
-void option_row_node_set_index(s32 *arg0, int arg1_wide);
-void option_row_node_task(SkiesTask *arg0);
-void option_row_draw(MenuPayload *arg0);
+void option_row_node_set_index(s32 *record, int node_index_wide);
+void option_row_node_task(SkiesTask *task);
+void option_row_draw(MenuPayload *node_payload);
 void option_row_setup_two_layer_state(State* state, int variant_wide);
 
 /* --- 0x8018873C: set up a one-layer menu draw state --- */
 
 #define WORDS(address) ((u32 *)HOST(address))
 
-#define PAIRS_8018873C(address) ((MenuPair *)HOST(address))
+#define COMMAND_LIST_SETUP_ONE_LAYER_STATE_PAIRS(address) ((MenuPair *)HOST(address))
 
 #define GROUP(table, index) GUEST(sprite_file_find_group(table, index))
 
@@ -201,16 +200,16 @@ void command_list_setup_one_layer_state(MenuDraw* state) {
     state->auxiliary_04 = 0.0f;
     state->field_10 = 1.0f;
     state->field_14 = 1.0f;
-    state->field_18 = 1.0f;
-    state->field_1C = 0.0f;
+    state->alpha = 1.0f;
+    state->alpha_offset = 0.0f;
     state->mode = 1;
     state->render_flags = 0;
 
     value = GROUP(field_menu_sprites3, 0x4D);
     menu_draw_state_allocate_layers(state, 0, 1, 0);
     *WORDS(state->second.groups) = value;
-    PAIRS_8018873C(state->second.offsets)->x = 16.0f;
-    PAIRS_8018873C(state->second.offsets)->y = 12.0f;
+    COMMAND_LIST_SETUP_ONE_LAYER_STATE_PAIRS(state->second.offsets)->x = 16.0f;
+    COMMAND_LIST_SETUP_ONE_LAYER_STATE_PAIRS(state->second.offsets)->y = 12.0f;
     state->group = 0;
 }
 
@@ -235,14 +234,14 @@ void command_list_setup_one_layer_state(MenuDraw* state) {
  * becomes 0xFF; 0xFF frees the payload and sets flag 0x40.
  */
 
-void command_list_node_callback(SkiesTask *arg0) {
+void command_list_node_callback(SkiesTask *task) {
     char *text;
     s32 slot;
     MenuPayload *payload;
     f32 saved;
     s16 x;
     s16 y;
-    SkiesTask *self = arg0;
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
     Child *child;
 
@@ -266,23 +265,23 @@ void command_list_node_callback(SkiesTask *arg0) {
                 switch (child->kind_00) {
                 case 1:
                     slot = 0x3a;
-                    text = (char *)skies_language_string(lbl_802EBB54); /* skies: language */
+                    text = (char *)skies_language_string(command_list_help_text3); /* skies: language */
                     break;
                 case 0:
                     slot = 0x33;
-                    text = (char *)skies_language_string(lbl_802EBB48); /* skies: language */
+                    text = (char *)skies_language_string(command_list_help_text2); /* skies: language */
                     break;
                 case 3:
                     slot = 0x41;
-                    text = lbl_802EBB34;
+                    text = command_list_help_text1;
                     break;
                 case 2:
                     slot = 0x48;
-                    text = (char *)skies_language_string(lbl_802EBB68); /* skies: language */
+                    text = (char *)skies_language_string(command_list_help_text4); /* skies: language */
                     break;
                 case 4:
                     slot = 0x4f;
-                    text = (char *)skies_language_string(lbl_802EBB7C); /* skies: language */
+                    text = (char *)skies_language_string(command_list_help_text5); /* skies: language */
                     break;
                 }
                 if (slot != MENU_PAYLOAD(self)->id) {
@@ -341,7 +340,7 @@ void command_list_node_callback(SkiesTask *arg0) {
  * highlighted, else 0x40201008 and 0.25; the icon is chosen by mode, sub-mode,
  * element and field_menu_classify_ship_item as the note lists (an element icon's tint comes from
  * field_menu_tint_icon_by_member, -1, or weapon_wielder_element_colour), placed at (x0 + 16, y), drawn with sprite_group_draw_quads_state2_default at
- * depth +0x74 + lbl_803467B8[0] and its tint reset to -1; the label goes to
+ * depth +0x74 + command_list_depth_offset[0] and its tint reset to -1; the label goes to
  * (x0 + 0x34, y). For modes 0..4 the count column at x0 + 0x104 shows icon 0x4F for
  * -1, nothing for -2, else "%2d". Retail converts the origin through the GQR5 s16
  * fast cast (psq_st), which truncates toward zero and saturates. For a list mode
@@ -363,32 +362,32 @@ static s32 s16sat(f32 value)
     return (s16)value;
 }
 
-static SpriteGroup *fn_80188A18_icon(u32 index)
+static SpriteGroup *command_list_draw_items_icon(u32 index)
 {
     return (SpriteGroup *)sprite_file_find_group(field_menu_sprites2, index);
 }
 
-static void fn_80188A18_tint(SpriteGroup *icon, u32 color)
+static void command_list_draw_items_tint(SpriteGroup *icon, u32 color)
 {
     ((SpriteEntry *)HOST(icon->entries_04))->color_14 = color;
 }
 
 /* The icon of a weapon-type result (list modes 0/3 sub-mode 4, and mode 4). */
-static SpriteGroup *fn_80188A18_weapon(s32 type, s32 id, u32 fallback)
+static SpriteGroup *command_list_draw_items_weapon(s32 type, s32 id, u32 fallback)
 {
     switch (type) {
     case 0:
-        return fn_80188A18_icon(0x3D);
+        return command_list_draw_items_icon(0x3D);
     case 1:
-        return fn_80188A18_icon(0x3E);
+        return command_list_draw_items_icon(0x3E);
     case 2:
-        return fn_80188A18_icon(0x3F);
+        return command_list_draw_items_icon(0x3F);
     case 3:
-        return fn_80188A18_icon(id == 0x1AF ? 100 : 0x40);
+        return command_list_draw_items_icon(id == 0x1AF ? 100 : 0x40);
     case -1:
-        return fn_80188A18_icon(0x42);
+        return command_list_draw_items_icon(0x42);
     default:
-        return fn_80188A18_icon(fallback);
+        return command_list_draw_items_icon(fallback);
     }
 }
 
@@ -425,7 +424,7 @@ void command_list_draw_items(void *payload)
 
     x0 = s16sat(menu->panel.top_right_x);
     y = s16sat(menu->panel.top_right_y) + 0xC;
-    depth = menu->draw.depth + lbl_803467B8[0];
+    depth = menu->draw.depth + command_list_depth_offset[0];
     saved = text_style_get_depth();
     text_style_set_depth(menu->draw.depth);
 
@@ -452,22 +451,22 @@ void command_list_draw_items(void *payload)
         case 1:
             switch (list->sub_mode) {
             case 1:
-                icon = fn_80188A18_icon(0x35);
+                icon = command_list_draw_items_icon(0x35);
                 break;
             case 2:
-                icon = fn_80188A18_icon(0x37);
+                icon = command_list_draw_items_icon(0x37);
                 break;
             case 3:
-                icon = fn_80188A18_icon(0x36);
+                icon = command_list_draw_items_icon(0x36);
                 break;
             case 4:
-                icon = fn_80188A18_icon(0x38);
+                icon = command_list_draw_items_icon(0x38);
                 break;
             case 5:
-                icon = fn_80188A18_icon(0x39);
+                icon = command_list_draw_items_icon(0x39);
                 break;
             default:
-                icon = fn_80188A18_icon(0x34);
+                icon = command_list_draw_items_icon(0x34);
                 break;
             }
             break;
@@ -478,77 +477,77 @@ void command_list_draw_items(void *payload)
             case 1:
                 switch (item->element_07) {
                 case 1:
-                    icon = fn_80188A18_icon(0x2C);
+                    icon = command_list_draw_items_icon(0x2C);
                     break;
                 case 2:
-                    icon = fn_80188A18_icon(0x2D);
+                    icon = command_list_draw_items_icon(0x2D);
                     break;
                 case 3:
-                    icon = fn_80188A18_icon(0x2E);
+                    icon = command_list_draw_items_icon(0x2E);
                     break;
                 case 4:
-                    icon = fn_80188A18_icon(0x2F);
+                    icon = command_list_draw_items_icon(0x2F);
                     break;
                 case 5:
-                    icon = fn_80188A18_icon(0x30);
+                    icon = command_list_draw_items_icon(0x30);
                     break;
                 default:
-                    icon = fn_80188A18_icon(0x2B);
+                    icon = command_list_draw_items_icon(0x2B);
                     break;
                 }
                 if (item->count_05 == -1) {
                     field_menu_tint_icon_by_member(item->element_07, (u8 *)icon);
                 } else if (item->count_05 == -2) {
-                    fn_80188A18_tint(icon, 0xFFFFFFFFu);
+                    command_list_draw_items_tint(icon, 0xFFFFFFFFu);
                 } else if (weapon_wielder_element_colour(item->id_08, &value) == 0) {
-                    fn_80188A18_tint(icon, 0xFFFFFFFFu);
+                    command_list_draw_items_tint(icon, 0xFFFFFFFFu);
                 } else {
-                    fn_80188A18_tint(icon, value);
+                    command_list_draw_items_tint(icon, value);
                 }
                 break;
             case 2:
-                icon = fn_80188A18_icon(0x31);
+                icon = command_list_draw_items_icon(0x31);
                 break;
             case 3:
-                icon = fn_80188A18_icon(0x33);
+                icon = command_list_draw_items_icon(0x33);
                 break;
             case 4:
                 switch (field_menu_classify_ship_item(item->id_08)) {
                 case 1:
-                    icon = fn_80188A18_icon(0x3E);
+                    icon = command_list_draw_items_icon(0x3E);
                     break;
                 case 0:
-                    icon = fn_80188A18_icon(0x3D);
+                    icon = command_list_draw_items_icon(0x3D);
                     break;
                 case 2:
-                    icon = fn_80188A18_icon(0x3F);
+                    icon = command_list_draw_items_icon(0x3F);
                     break;
                 case 3:
-                    icon = fn_80188A18_icon(item->id_08 == 0x1AF ? 100 : 0x40);
+                    icon = command_list_draw_items_icon(item->id_08 == 0x1AF ? 100 : 0x40);
                     break;
                 case -1:
-                    icon = fn_80188A18_icon(0x42);
+                    icon = command_list_draw_items_icon(0x42);
                     break;
                 default:
-                    icon = fn_80188A18_icon(0x41);
+                    icon = command_list_draw_items_icon(0x41);
                     break;
                 }
                 break;
             case 5:
-                icon = fn_80188A18_icon(0x3C);
+                icon = command_list_draw_items_icon(0x3C);
                 break;
             default:
-                icon = fn_80188A18_icon(0x32);
+                icon = command_list_draw_items_icon(0x32);
                 break;
             }
             break;
 
         case 2:
-            icon = fn_80188A18_icon(list->sub_mode == 1 ? 0x3B : 0x3A);
+            icon = command_list_draw_items_icon(list->sub_mode == 1 ? 0x3B : 0x3A);
             break;
 
         case 4:
-            icon = fn_80188A18_weapon(field_menu_classify_ship_item(item->id_08), item->id_08, 0x42);
+            icon = command_list_draw_items_weapon(field_menu_classify_ship_item(item->id_08), item->id_08, 0x42);
             break;
 
         default:
@@ -560,19 +559,19 @@ void command_list_draw_items(void *payload)
             icon->origin_y_18 = (f32)y;
             sprite_group_draw_quads_state2_default(icon, menu->draw.render_flags, menu->draw.mode, 1, depth, menu->draw.auxiliary_04, 1.0f,
                         alpha);
-            fn_80188A18_tint(icon, 0xFFFFFFFFu);
+            command_list_draw_items_tint(icon, 0xFFFFFFFFu);
         }
         ((void * (*)(s32, s32, const char *))text_queue_at_position)((s16)(x0 + 0x34), (s16)y, (const char *)HOST(item->label_0C));
 
         if (list->mode >= 0 && list->mode < 5) {
             if (item->count_05 == -1) {
-                icon = fn_80188A18_icon(0x4F);
+                icon = command_list_draw_items_icon(0x4F);
                 icon->origin_x_14 = (f32)(x0 + 0x104);
                 icon->origin_y_18 = (f32)y;
                 sprite_group_draw_quads_state2_default(icon, menu->draw.render_flags, menu->draw.mode, 1, menu->draw.depth, menu->draw.auxiliary_04,
                             1.0f, alpha);
             } else if (item->count_05 != -2) {
-                text_add_debug_line((s16)(x0 + 0x104), (s16)y, lbl_8034B330, (s32)item->count_05);
+                text_add_debug_line((s16)(x0 + 0x104), (s16)y, command_list_draw_items_number_format, (s32)item->count_05);
             }
         }
         text_colour_stack_pop(1);
@@ -583,7 +582,7 @@ void command_list_draw_items(void *payload)
 
 /* --- 0x80189214: set up a two-entry menu draw state by kind and slot --- */
 
-#define PAIRS_80189214(address) ((MenuPair *)HOST(address))
+#define COMMAND_LIST_SETUP_TWO_ENTRY_STATE_BY_KIND_PAIRS(address) ((MenuPair *)HOST(address))
 
 /*
  * Departure from the decomp: the draw state at payload +0x74 keeps its retail 0x48-byte layout
@@ -688,17 +687,17 @@ void command_list_setup_two_entry_state_by_kind(Kind* kind, State* state, int sl
 
     menu_draw_state_allocate_layers(state, 2, 0, 0);
     WORDS(state->field_20)[0] = first_payload;
-    PAIRS_80189214(state->field_24)[0].x = 0.0f;
-    PAIRS_80189214(state->field_24)[0].y = -26.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_BY_KIND_PAIRS(state->field_24)[0].x = 0.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_BY_KIND_PAIRS(state->field_24)[0].y = -26.0f;
     WORDS(state->field_20)[1] = second_payload;
-    PAIRS_80189214(state->field_24)[1].x = (float)(slot * 0x30 + 0x14);
-    PAIRS_80189214(state->field_24)[1].y = -26.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_BY_KIND_PAIRS(state->field_24)[1].x = (float)(slot * 0x30 + 0x14);
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_BY_KIND_PAIRS(state->field_24)[1].y = -26.0f;
     state->field_44 = 0;
 }
 
 /* --- 0x801895C0: set up a two-entry menu draw state --- */
 
-#define PAIRS_801895C0(address) ((MenuPair *)HOST(address))
+#define COMMAND_LIST_SETUP_TWO_ENTRY_STATE_PAIRS(address) ((MenuPair *)HOST(address))
 
 /*
  * Departure from the decomp: the
@@ -722,17 +721,17 @@ void command_list_setup_two_entry_state(void* unused, CommandListSetupTwoEntrySt
     state->field_08=0; state->field_0C=0;
     menu_draw_state_allocate_layers(state,2,0,0);
     WORDS(state->field_20)[0]=GROUP(field_menu_sprites2,0x22);
-    PAIRS_801895C0(state->field_24)[0].x=0.0f;
-    PAIRS_801895C0(state->field_24)[0].y=-26.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_PAIRS(state->field_24)[0].x=0.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_PAIRS(state->field_24)[0].y=-26.0f;
     WORDS(state->field_20)[1]=GROUP(field_menu_sprites2,0x3B);
-    PAIRS_801895C0(state->field_24)[1].x=68.0f;
-    PAIRS_801895C0(state->field_24)[1].y=-26.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_PAIRS(state->field_24)[1].x=68.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_PAIRS(state->field_24)[1].y=-26.0f;
     state->field_44=0;
 }
 
 /* --- 0x8018968C: set up a two-entry menu draw state for a layout variant --- */
 
-#define PAIRS_8018968C(address) ((MenuPair *)HOST(address))
+#define COMMAND_LIST_SETUP_TWO_ENTRY_STATE_VARIANT_PAIRS(address) ((MenuPair *)HOST(address))
 
 /*
  * Departure from the decomp: the draw state at payload +0x74 keeps its retail 0x48-byte layout
@@ -767,11 +766,11 @@ void command_list_setup_two_entry_state_variant(void* context, CommandListSetupT
     menu_draw_state_allocate_layers(state, 2, 0, 0);
 
     WORDS(state->field_20)[0] = GROUP(field_menu_sprites2, 0x21);
-    PAIRS_8018968C(state->field_24)[0].x = 0.0f;
-    PAIRS_8018968C(state->field_24)[0].y = -26.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_VARIANT_PAIRS(state->field_24)[0].x = 0.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_VARIANT_PAIRS(state->field_24)[0].y = -26.0f;
     WORDS(state->field_20)[1] = GROUP(field_menu_sprites2, 0x3A);
-    PAIRS_8018968C(state->field_24)[1].x = (float)(layout_variant * 0x30 + 0x14);
-    PAIRS_8018968C(state->field_24)[1].y = -26.0f;
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_VARIANT_PAIRS(state->field_24)[1].x = (float)(layout_variant * 0x30 + 0x14);
+    COMMAND_LIST_SETUP_TWO_ENTRY_STATE_VARIANT_PAIRS(state->field_24)[1].y = -26.0f;
     state->field_44 = 0;
 }
 
@@ -816,7 +815,7 @@ void command_list_setup_one_entry_state(void *unused, CommandListSetupOneEntrySt
 
 /* --- 0x80189834: set up a two-layer menu draw state --- */
 
-#define PAIRS_80189834(address) ((MenuPair *)HOST(address))
+#define COMMAND_LIST_SETUP_TWO_LAYER_STATE_PAIRS(address) ((MenuPair *)HOST(address))
 
 /*
  * Departure from the decomp: the
@@ -840,9 +839,9 @@ void command_list_setup_two_layer_state(State* state, float value) {
     state->field_08=0; state->field_0C=0;
     menu_draw_state_allocate_layers(state,1,0,1);
     *WORDS(state->field_20)=GROUP(field_menu_sprites2,0x1F);
-    PAIRS_80189834(state->field_24)->x=0.0f; PAIRS_80189834(state->field_24)->y=lbl_8034B348;
+    COMMAND_LIST_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->x=0.0f; COMMAND_LIST_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->y=160.0f;
     *WORDS(state->field_2C)=GROUP(field_menu_sprites0,3);
-    PAIRS_80189834(state->field_30)->x=0.0f; PAIRS_80189834(state->field_30)->y=0.0f;
+    COMMAND_LIST_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->x=0.0f; COMMAND_LIST_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->y=0.0f;
     state->field_44=GROUP(field_menu_sprites2,5);
 }
 
@@ -885,14 +884,14 @@ void command_list_entry_init(Descriptor* descriptor, int byte_02_wide, int byte_
  * Game: runs the inventory query for the entry and, when it returns the id asked for, copies what
  *   the list draws (flags, counts, two words and a 16-bit value for each of the query's records)
  *   into the entry.
- * In: descriptor, work (unused), arg1 (the member), arg2 (the id), mode (unused), arg3.
+ * In: descriptor, work (unused), member (the member), category (the id), mode (unused), selected.
  * Out: none.
  * Side effects: runs inventory_query_run; writes the entry and its found byte (+3).
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void command_list_entry_fill(CommandListEntryFillDescriptor *descriptor, void *work, int arg1_wide,
-                 int arg2, int mode_wide, int arg3)
-{ s8 arg1 = (s8)arg1_wide; u8 mode = (u8)mode_wide; /* skies: narrowed on entry, as on PowerPC */
+void command_list_entry_fill(CommandListEntryFillDescriptor *descriptor, void *work, int member_wide,
+                 int category, int mode_wide, int selected)
+{ s8 member = (s8)member_wide; u8 mode = (u8)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     CommandListEntryFillQuery query;
     u8 *source;
     u8 *destination;
@@ -900,8 +899,8 @@ void command_list_entry_fill(CommandListEntryFillDescriptor *descriptor, void *w
     (void)work;
     (void)mode;
 
-    inventory_query_run(&query, arg1, arg2, arg3, descriptor->bytes[0]);
-    if (arg2 != *(int *)(query.bytes + 4)) {
+    inventory_query_run(&query, member, category, selected, descriptor->bytes[0]);
+    if (category != *(int *)(query.bytes + 4)) {
         descriptor->bytes[3] = 0;
         return;
     }
@@ -961,7 +960,7 @@ int weapon_wielder_element_colour(int selector, u32 *out)
         CharacterRecord *record = (CharacterRecord *)(((u8 *)&game_progress) + index * 0x5C);
 
         if (selector == record->weapon) {
-            switch (record->value_0F) {
+            switch (record->weapon_element) {
             case 0:
                 *out = 0xFF20FF0A;
                 break;
@@ -1009,13 +1008,13 @@ int weapon_wielder_element_colour(int selector, u32 *out)
  * 0x40.
  */
 
-void help_text_node_callback(SkiesTask *arg0) {
+void help_text_node_callback(SkiesTask *task) {
     HelpTextNodeCallbackChild *child;
     f32 saved;
     s16 y;
     s16 x;
     MenuPayload *payload;
-    SkiesTask *self = arg0;
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
 
     if (reset_in_progress != 0) {
@@ -1058,7 +1057,7 @@ void help_text_node_callback(SkiesTask *arg0) {
 
 /* --- 0x80189CF0: set up a two-layer menu draw state --- */
 
-#define PAIRS_80189CF0(address) ((MenuPair *)HOST(address))
+#define HELP_TEXT_SETUP_TWO_LAYER_STATE_PAIRS(address) ((MenuPair *)HOST(address))
 
 /*
  * Departure from the decomp: the
@@ -1082,9 +1081,9 @@ void help_text_setup_two_layer_state(State* state) {
     state->field_08=0; state->field_0C=0;
     menu_draw_state_allocate_layers(state,1,0,1);
     *WORDS(state->field_20)=GROUP(field_menu_sprites2,0x27);
-    PAIRS_80189CF0(state->field_24)->x=0.0f; PAIRS_80189CF0(state->field_24)->y=0.0f;
+    HELP_TEXT_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->x=0.0f; HELP_TEXT_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->y=0.0f;
     *WORDS(state->field_2C)=GROUP(field_menu_sprites0,4);
-    PAIRS_80189CF0(state->field_30)->x=0.0f; PAIRS_80189CF0(state->field_30)->y=0.0f;
+    HELP_TEXT_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->x=0.0f; HELP_TEXT_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->y=0.0f;
     state->field_44=0;
 }
 
@@ -1095,13 +1094,13 @@ void help_text_setup_two_layer_state(State* state) {
  * option_row_node_set_index: set an option row node's index.
  *
  * Game: stores the node index in an option row node's record.
- * In: arg0 (the record), arg1 (the index, as a signed byte).
+ * In: record (the record), node_index (the index, as a signed byte).
  * Out: none.
  * Side effects: writes the field(s).
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void option_row_node_set_index(s32 *arg0, int arg1_wide) { s8 arg1 = (s8)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
-    *arg0 = arg1;
+void option_row_node_set_index(s32 *record, int node_index_wide) { s8 node_index = (s8)node_index_wide; /* skies: narrowed on entry, as on PowerPC */
+    *record = node_index;
 }
 
 /* --- 0x80189DBC: run an option row node --- */
@@ -1117,8 +1116,8 @@ void option_row_node_set_index(s32 *arg0, int arg1_wide) { s8 arg1 = (s8)arg1_wi
  *   which frees the record and sets task flag 0x40.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void option_row_node_task(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void option_row_node_task(SkiesTask *task) {
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
 
     if (reset_in_progress != 0) {
@@ -1167,8 +1166,8 @@ void option_row_node_task(SkiesTask *arg0) {
  * restores the depth.
  */
 
-void option_row_draw(MenuPayload *arg0) {
-    MenuPayload *payload = arg0;
+void option_row_draw(MenuPayload *node_payload) {
+    MenuPayload *payload = node_payload;
     s16 y;
     s16 x;
     OptionRowDrawSub *sub = (OptionRowDrawSub *)HOST(payload->kind_data);
@@ -1206,7 +1205,7 @@ void option_row_draw(MenuPayload *arg0) {
 
 /* --- 0x8018A07C: set up a two-layer menu draw state for a variant --- */
 
-#define PAIRS_8018A07C(address) ((MenuPair *)HOST(address))
+#define OPTION_ROW_SETUP_TWO_LAYER_STATE_PAIRS(address) ((MenuPair *)HOST(address))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -1240,11 +1239,11 @@ void option_row_setup_two_layer_state(State* state, int variant_wide)
     menu_draw_state_allocate_layers(state, 1, 0, 1);
 
     *WORDS(state->field_20) = GROUP(field_menu_sprites2, 0x5C);
-    PAIRS_8018A07C(state->field_24)->x = 0.0f;
-    PAIRS_8018A07C(state->field_24)->y = 0.0f;
+    OPTION_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->x = 0.0f;
+    OPTION_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->y = 0.0f;
     *WORDS(state->field_2C) = GROUP((*(void* *)&field_menu_sprites0), 0x0A);
-    PAIRS_8018A07C(state->field_30)->x = 0.0f;
-    PAIRS_8018A07C(state->field_30)->y = 0.0f;
+    OPTION_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->x = 0.0f;
+    OPTION_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->y = 0.0f;
     state->field_44 = GROUP(field_menu_sprites2, 0x5B);
 }
 #pragma STDC FP_CONTRACT OFF

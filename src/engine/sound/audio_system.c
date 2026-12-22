@@ -42,7 +42,7 @@ typedef struct AudioSystemStartChorus {
 _Static_assert(sizeof(AudioSystemStartReverb) == 0x1E0, "reverb keeps its retail size");
 _Static_assert(sizeof(AudioSystemStartChorus) == 0x9C, "chorus keeps its retail size");
 
-extern char lbl_802D6730[];
+extern char audio_system_start_path[];
 extern u8 audio_stream_right_names[];
 extern AudioStreamPool audio_stream_pool;
 extern AudioSystemStartChorus chorus_aux;
@@ -237,7 +237,7 @@ void audio_system_start(void)
     }
     sound_effect_last_this_frame = 0;
     sound_initialised = 1;
-    sound_track_load_stream(lbl_802D6730, 0);
+    sound_track_load_stream(audio_system_start_path, 0);
     while (sound_bank_complete_load() != 0) {
         if (disc_error_message_for_status() != -1) {
             disc_error_show_until_recovered();

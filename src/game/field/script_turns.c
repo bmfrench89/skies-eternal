@@ -16,7 +16,7 @@ typedef signed char s8;
 
 typedef struct ActorPathMoveGoalAndMotionOwner {
     u8 pad_00[0x8];
-    unsigned int inner_08 /* guest address: Fn80166138Inner * */;
+    unsigned int inner_08 /* guest address: ActorPathMoveGoalAndMotionInner * */;
     u8 pad_0C[0xE];
     s16 index_1A;
 } ActorPathMoveGoalAndMotionOwner;
@@ -127,7 +127,7 @@ int actor_path_has_points_left(FieldActor *owner, ActorPathHasPointsLeftCandidat
 
 /* --- 0x80166138: move toward the velocity goal and switch motion --- */
 
-static inline s32 fn_80166138HasCandidate(ActorPathMoveGoalAndMotionOwner *owner,
+static inline s32 actor_path_move_goal_and_motion_HasCandidate(ActorPathMoveGoalAndMotionOwner *owner,
                                            ActorPathMoveGoalAndMotionCandidate *candidate) {
     if (owner != 0 && candidate != 0 && candidate->entries_20 != 0 &&
         candidate->count_1C != 0 && candidate->count_1C > owner->index_1A) {
@@ -152,9 +152,9 @@ s32 actor_path_move_goal_and_motion(ActorPathMoveGoalAndMotionSelf *self, ActorP
     FieldActor *inner = ((FieldActor *)skies_host_address(owner->inner_08));
     s32 result = script_cmd_move_velocity_goal(self, candidate);
 
-    if (fn_80166138HasCandidate(((ActorPathMoveGoalAndMotionOwner *)skies_host_address(self->owner_1D8)), candidate)) {
+    if (actor_path_move_goal_and_motion_HasCandidate(((ActorPathMoveGoalAndMotionOwner *)skies_host_address(self->owner_1D8)), candidate)) {
         ActorPathMoveGoalAndMotionEntry *entry = candidate->entries_20 + owner->index_1A;
-        if (inner->field_170 != inner->requested_animation_172 && entry->mode_2C != 1 &&
+        if (inner->animation != inner->requested_animation_172 && entry->mode_2C != 1 &&
             inner->mode_198 != 0) {
             actor_switch_motion(inner->requested_animation_172, inner, 1.0f);
         }
@@ -180,7 +180,7 @@ s32 actor_path_move_goal_and_motion(ActorPathMoveGoalAndMotionSelf *self, ActorP
  * Decision 0008 and Decision 0009 (actor layout).
  */
 
-static inline s32 fn_80166220_step(ScriptCmdTurnToGoalOwner *owner, u32 axis)
+static inline s32 script_cmd_turn_to_goal_step(ScriptCmdTurnToGoalOwner *owner, u32 axis)
 {
     s16 delta;
 
@@ -195,7 +195,7 @@ static inline s32 fn_80166220_step(ScriptCmdTurnToGoalOwner *owner, u32 axis)
     return 0;
 }
 
-static inline void fn_80166220_sync(ScriptCmdTurnToGoalOwner *owner)
+static inline void script_cmd_turn_to_goal_sync(ScriptCmdTurnToGoalOwner *owner)
 {
     ScriptCmdTurnToGoalLink *link;
     Vec3f *position;
@@ -223,19 +223,19 @@ static inline void fn_80166220_sync(ScriptCmdTurnToGoalOwner *owner)
     collision_list_update_world(LINK(owner));
 }
 
-static inline s32 fn_80166220_step_all(ScriptCmdTurnToGoalOwner *owner, s32 result)
+static inline s32 script_cmd_turn_to_goal_step_all(ScriptCmdTurnToGoalOwner *owner, s32 result)
 {
     s32 i;
 
     if (owner != 0) {
         for (i = 0; i < 3; i++) {
-            result = fn_80166220_step(owner, i) && result;
+            result = script_cmd_turn_to_goal_step(owner, i) && result;
         }
     }
     return result;
 }
 
-static inline s32 fn_80166220_rotate(ScriptCmdTurnToGoalOwner *owner, f32 phase)
+static inline s32 script_cmd_turn_to_goal_rotate(ScriptCmdTurnToGoalOwner *owner, f32 phase)
 {
     s32 result = 1;
 
@@ -245,12 +245,12 @@ static inline s32 fn_80166220_rotate(ScriptCmdTurnToGoalOwner *owner, f32 phase)
 
         saved_x = owner->angle_44[0];
         saved_z = owner->angle_44[2];
-        result = fn_80166220_step_all(owner, result);
+        result = script_cmd_turn_to_goal_step_all(owner, result);
         if (party_route.route_id_04 != 0x1C || party_route.kind_08 != 'b') {
             owner->angle_44[0] = saved_x;
             owner->angle_44[2] = saved_z;
         }
-        fn_80166220_sync(owner);
+        script_cmd_turn_to_goal_sync(owner);
         if (result != 0) {
             owner->phase_190 = phase;
         }
@@ -270,7 +270,7 @@ s32 script_cmd_turn_to_goal(ScriptCmdTurnToGoalRoot *root, ScriptCmdTurnToGoalEv
     result = 1;
     owner = (ScriptCmdTurnToGoalOwner *)HOST(child->owner_08);
     if (owner != 0) {
-        result = fn_80166220_rotate(owner, child->phase_20);
+        result = script_cmd_turn_to_goal_rotate(owner, child->phase_20);
         result = result != 0;
         if (root->child_1D8 != 0 && event != 0 && event->records_20 != 0 && event->count_1C != 0 &&
             event->count_1C > (u32)((ScriptCmdTurnToGoalChild *)HOST(root->child_1D8))->index_1A) {

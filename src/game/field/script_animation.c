@@ -1184,11 +1184,11 @@ _Static_assert(__builtin_offsetof(ScriptCmdMoveKeyedTrackChild, fallback_animati
 _Static_assert(__builtin_offsetof(ScriptCmdMoveKeyedTrackChild, mode_178) == 0x178, "script state +0x178 keeps its retail offset");
 _Static_assert(sizeof(ScriptCmdMoveKeyedTrackChild) <= 0x320, "the script state is 0x320 bytes");
 
-extern const Vec3f lbl_802B4310;
-extern const PoseLinkStartIntVec lbl_802B431C;
-extern const PoseLinkStartIntVec lbl_802B4328;
-extern Vec3f lbl_802B4334;
-extern Vec3f lbl_802B4340;
+extern const Vec3f script_picture_render_base;
+extern const PoseLinkStartIntVec keyed_path_rotation_step;
+extern const PoseLinkStartIntVec timed_path_rotation_step;
+extern Vec3f rotation_angles_axis_a;
+extern Vec3f rotation_angles_axis_b;
 extern ActorStartPathMoveGlobal party_route;
 
 extern double __fabs(double value);
@@ -1359,8 +1359,8 @@ u32 pose_link_active(PoseLinkActiveRoot* root) {
 #pragma STDC FP_CONTRACT ON /* skies: on */
 void matrix_to_rotation_angles(void *matrix_in, PoseLinkStartIntVec *out)
 {
-    Vec3f axis_a = lbl_802B4334;
-    Vec3f axis_b = lbl_802B4340;
+    Vec3f axis_a = rotation_angles_axis_a;
+    Vec3f axis_b = rotation_angles_axis_b;
     Vec3f tmp;
     Vec3f vec_a;
     Vec3f vec_b;
@@ -1877,7 +1877,7 @@ void actor_start_path_move(ActorStartPathMoveObject *object, ActorStartPathMoveC
     }
 
     if (actor_path_has_points_left(state, candidate) == 0) {
-        angle_step_minimum(state, &state->field_44, 1, &context->target_20);
+        angle_step_minimum(state, &state->angle_x, 1, &context->target_20);
         return;
     }
 
@@ -1896,14 +1896,14 @@ void actor_start_path_move(ActorStartPathMoveObject *object, ActorStartPathMoveC
     }
 
     if (party_route.value_04 != 0x1C || party_route.value_08 != 0x62) {
-        state->goal_110_u32 = state->field_44;
-        state->goal_118_u32 = state->field_4C;
+        state->goal_110_u32 = state->angle_x;
+        state->goal_118_u32 = state->angle_z;
         state->field_70_u32 = 0;
         state->angle_68_u32 = 0;
     }
 
     scale = math_signed_sqrt(entry->duration_18);
-    value = rotation_max_difference_steps(&state->field_44,
+    value = rotation_max_difference_steps(&state->angle_x,
                         (Vec3f *)&state->goal_110_u32);
     value = (s32)((f32)value / scale);
     angle_step_minimum(state,
@@ -2320,7 +2320,7 @@ s32 script_cmd_move_timed_path(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveTi
             }
         }
 
-        rotation_step = lbl_802B4328;
+        rotation_step = timed_path_rotation_step;
         duration = (s32)track->samples_20[sample_index].duration_18;
         if (duration == 0) {
             duration = 1;
@@ -2433,7 +2433,7 @@ s32 script_cmd_move_timed_path(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveTi
 
 /* --- 0x801611BC: script command: play a target animation with an eased blend --- */
 
-#define ROUTE_801611BC(word) ((ActorRouteAnimationRateRoute *)HOST(word))
+#define SCRIPT_CMD_ANIMATE_EASED_ROUTE(word) ((ActorRouteAnimationRateRoute *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte
@@ -2517,22 +2517,22 @@ s32 script_cmd_animate_eased(ScriptCmdMoveTimedPathRoot *root, ScriptCmdAnimateE
         if (event->id_1C == 0x7FFFFFFF) {
             owner->value_18C = 0.0f;
         } else if (event->id_1C == 0x7FFFFFFE) {
-            owner->value_18C = (f32)ROUTE_801611BC(owner->transition_current_E8)->value_04 - 1.0f;
+            owner->value_18C = (f32)SCRIPT_CMD_ANIMATE_EASED_ROUTE(owner->transition_current_E8)->value_04 - 1.0f;
         }
         if (0.0f < owner->value_190) {
             {
-                f32 limit = (f32)ROUTE_801611BC(owner->transition_current_E8)->value_04 -
+                f32 limit = (f32)SCRIPT_CMD_ANIMATE_EASED_ROUTE(owner->transition_current_E8)->value_04 -
                             1.001f;
                 if (owner->value_18C >= limit) {
                     owner->value_190 = 0.0f;
                     owner->value_18C =
-                        (f32)ROUTE_801611BC(owner->transition_current_E8)->value_04 -
+                        (f32)SCRIPT_CMD_ANIMATE_EASED_ROUTE(owner->transition_current_E8)->value_04 -
                         1.0f;
                     return 0;
                 }
             }
             {
-                f32 limit = (f32)ROUTE_801611BC(owner->transition_current_E8)->value_04 -
+                f32 limit = (f32)SCRIPT_CMD_ANIMATE_EASED_ROUTE(owner->transition_current_E8)->value_04 -
                             1.0f;
                 if (owner->value_18C + owner->value_190 > limit) {
                     event->id_1C = 0x7FFFFFFE;
@@ -2706,7 +2706,7 @@ s32 script_cmd_move_keyed_path(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveKe
             }
         }
 
-        rotation_step = lbl_802B431C;
+        rotation_step = keyed_path_rotation_step;
         duration = (s32)track->samples_20[sample_index].duration_18;
         if (duration == 0) {
             duration = 1;
@@ -2825,7 +2825,7 @@ s32 script_cmd_move_keyed_path(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveKe
 
 /* --- 0x80161C20: script command: play a target animation --- */
 
-#define RESOURCE_80161C20(word) ((ScriptCmdAnimateResource *)HOST(word))
+#define SCRIPT_CMD_ANIMATE_RESOURCE(word) ((ScriptCmdAnimateResource *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte
@@ -2899,18 +2899,18 @@ s32 script_cmd_animate(ScriptCmdAnimateRoot *root, ScriptCmdAnimateEvent *event)
         if (index == 0x7FFFFFFF) {
             state->phase_18C = 0.0f;
         } else if (index == 0x7FFFFFFE) {
-            state->phase_18C = (f32)RESOURCE_80161C20(state->current_E8)->value_04 - 1.0f;
+            state->phase_18C = (f32)SCRIPT_CMD_ANIMATE_RESOURCE(state->current_E8)->value_04 - 1.0f;
         }
 
         if (0.0f < state->speed_190) {
             if (state->phase_18C >=
-                (f32)RESOURCE_80161C20(state->current_E8)->value_04 - 1.001f) {
+                (f32)SCRIPT_CMD_ANIMATE_RESOURCE(state->current_E8)->value_04 - 1.001f) {
                 state->speed_190 = 0.0f;
-                state->phase_18C = (f32)RESOURCE_80161C20(state->current_E8)->value_04 - 1.0f;
+                state->phase_18C = (f32)SCRIPT_CMD_ANIMATE_RESOURCE(state->current_E8)->value_04 - 1.0f;
                 return 0;
             }
             if (state->phase_18C + state->speed_190 >
-                (f32)RESOURCE_80161C20(state->current_E8)->value_04 - 1.0f) {
+                (f32)SCRIPT_CMD_ANIMATE_RESOURCE(state->current_E8)->value_04 - 1.0f) {
                 event->index_1C = 0x7FFFFFFE;
             }
         } else {
@@ -2997,7 +2997,7 @@ s32 script_cmd_pose_link_end(ScriptCmdPoseLinkEndRoot *root, ScriptCmdPoseLinkEn
  * Decision 0008 and Decision 0009 (actor layout).
  */
 
-static inline f32 fn_80161FDCConvert(f32 value) {
+static inline f32 script_cmd_pose_link_start_Convert(f32 value) {
     s32 intermediate = (s32)value;
     return (f32)intermediate;
 }
@@ -3032,7 +3032,7 @@ s32 script_cmd_pose_link_start(ScriptCmdPoseLinkStartRoot *root, ScriptCmdPoseLi
         if (3.4028235e38f == event_reg->angle_2C) {
             angle = 0.0f;
         } else {
-            angle = fn_80161FDCConvert(182.04445f * event_reg->angle_2C);
+            angle = script_cmd_pose_link_start_Convert(182.04445f * event_reg->angle_2C);
         }
         child->angle_190 = (s32)angle;
     }
@@ -3041,7 +3041,7 @@ s32 script_cmd_pose_link_start(ScriptCmdPoseLinkStartRoot *root, ScriptCmdPoseLi
         if (3.4028235e38f == event_reg->angle_30) {
             angle = 0.0f;
         } else {
-            angle = fn_80161FDCConvert(182.04445f * event_reg->angle_30);
+            angle = script_cmd_pose_link_start_Convert(182.04445f * event_reg->angle_30);
         }
         child->angle_194 = (s32)angle;
     }
@@ -3050,7 +3050,7 @@ s32 script_cmd_pose_link_start(ScriptCmdPoseLinkStartRoot *root, ScriptCmdPoseLi
         if (3.4028235e38f == event_reg->angle_34) {
             angle = 0.0f;
         } else {
-            angle = fn_80161FDCConvert(182.04445f * event_reg->angle_34);
+            angle = script_cmd_pose_link_start_Convert(182.04445f * event_reg->angle_34);
         }
         child->angle_198 = (s32)angle;
     }
@@ -3062,7 +3062,7 @@ s32 script_cmd_pose_link_start(ScriptCmdPoseLinkStartRoot *root, ScriptCmdPoseLi
 
 /* --- 0x801621D4: script command: jump along an arc --- */
 
-#define ROUTE_801621D4(word) ((Route *)HOST(word))
+#define SCRIPT_CMD_JUMP_ARC_ROUTE(word) ((Route *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) and its script state (actor
@@ -3360,17 +3360,17 @@ s32 script_cmd_jump_arc(ScriptCmdMoveTimedPathRoot *root, Event *event)
             owner->phase_18C = 0.0f;
         } else if (index == 0x7FFFFFFE) {
             owner->phase_18C =
-                (f32)ROUTE_801621D4(owner->current_E8)->count_04 - 1.0f;
+                (f32)SCRIPT_CMD_JUMP_ARC_ROUTE(owner->current_E8)->count_04 - 1.0f;
         }
         if (0.0f < owner->speed_190) {
             if (owner->phase_18C >=
-                (f32)ROUTE_801621D4(owner->current_E8)->count_04 - 1.001f) {
+                (f32)SCRIPT_CMD_JUMP_ARC_ROUTE(owner->current_E8)->count_04 - 1.001f) {
                 owner->speed_190 = 0.0f;
                 owner->state_168 = 3;
                 break;
             }
             if (owner->phase_18C + owner->speed_190 >
-                (f32)ROUTE_801621D4(owner->current_E8)->count_04 - 1.0f) {
+                (f32)SCRIPT_CMD_JUMP_ARC_ROUTE(owner->current_E8)->count_04 - 1.0f) {
                 event->config_38->route_1C = 0x7FFFFFFE;
             }
         } else {
@@ -3523,17 +3523,17 @@ s32 script_cmd_jump_arc(ScriptCmdMoveTimedPathRoot *root, Event *event)
             owner->phase_18C = 0.0f;
         } else if (event->config_38->route_1C == 0x7FFFFFFE) {
             owner->phase_18C =
-                (f32)ROUTE_801621D4(owner->current_E8)->count_04 - 1.0f;
+                (f32)SCRIPT_CMD_JUMP_ARC_ROUTE(owner->current_E8)->count_04 - 1.0f;
         }
         if (0.0f < owner->speed_190) {
             if (owner->phase_18C >=
-                (f32)ROUTE_801621D4(owner->current_E8)->count_04 - 1.001f) {
+                (f32)SCRIPT_CMD_JUMP_ARC_ROUTE(owner->current_E8)->count_04 - 1.001f) {
                 owner->speed_190 = 0.0f;
                 owner->state_168 = 7;
                 break;
             }
             if (owner->phase_18C + owner->speed_190 >
-                (f32)ROUTE_801621D4(owner->current_E8)->count_04 - 1.0f) {
+                (f32)SCRIPT_CMD_JUMP_ARC_ROUTE(owner->current_E8)->count_04 - 1.0f) {
                 event->config_38->route_1C = 0x7FFFFFFE;
             }
         } else {
@@ -3565,7 +3565,7 @@ s32 script_cmd_jump_arc(ScriptCmdMoveTimedPathRoot *root, Event *event)
 
 /* --- 0x80162F24: script command: move the target along a path while animating --- */
 
-#define ANIMATION_80162F24(word) ((ScriptCmdMovePathAnimatingAnimation *)HOST(word))
+#define SCRIPT_CMD_MOVE_PATH_ANIMATING_ANIMATION(word) ((ScriptCmdMovePathAnimatingAnimation *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) and its script state (actor
@@ -3581,7 +3581,7 @@ s32 script_cmd_jump_arc(ScriptCmdMoveTimedPathRoot *root, Event *event)
  * Decision 0008 and Decision 0009 (actor layout).
  */
 
-static inline s32 fn_80162F24_child_busy(ScriptCmdMovePathAnimatingChild *child)
+static inline s32 script_cmd_move_path_animating_child_busy(ScriptCmdMovePathAnimatingChild *child)
 {
     return (child->mode_178 == 1 || child->mode_178 == 3) != 0;
 }
@@ -3606,7 +3606,7 @@ s32 script_cmd_move_path_animating(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMo
 
     owner = (ScriptCmdMovePathAnimatingOwner *)HOST(((ScriptCmdMovePathAnimatingChild *)HOST(root->child_1D8))->owner_008);
     child = (ScriptCmdMovePathAnimatingChild *)HOST(root->child_1D8);
-    active = child == 0 ? 0 : fn_80162F24_child_busy(child);
+    active = child == 0 ? 0 : script_cmd_move_path_animating_child_busy(child);
     if (active != 0) {
         return 0;
     }
@@ -3687,7 +3687,7 @@ s32 script_cmd_move_path_animating(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMo
             if (child->loop_090 == 0) {
                 owner->speed_190 = 0.0f;
             } else {
-                actor_switch_animation(ANIMATION_80162F24(child->loop_090), owner, owner->speed_190, 5.0f);
+                actor_switch_animation(SCRIPT_CMD_MOVE_PATH_ANIMATING_ANIMATION(child->loop_090), owner, owner->speed_190, 5.0f);
             }
             actor_copy_motion_state(root, owner);
             return 0;
@@ -3786,14 +3786,14 @@ s32 script_cmd_move_path_animating(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMo
         owner->saved_position_24C.z = owner->position_038.z;
         if (track->samples_20[index].hold_2C == 0) {
             if (0.0f < owner->speed_190) {
-                if (owner->frame_18C >= (f32)ANIMATION_80162F24(owner->animation_0E8)->frame_count_04 - 1.001f) {
+                if (owner->frame_18C >= (f32)SCRIPT_CMD_MOVE_PATH_ANIMATING_ANIMATION(owner->animation_0E8)->frame_count_04 - 1.001f) {
                     if (child->loop_090 == 0) {
                         owner->speed_190 = 0.0f;
                     } else {
                         owner->animation_0E8 = child->loop_090;
                     }
                 } else if (owner->frame_18C + owner->speed_190 >
-                           (f32)ANIMATION_80162F24(owner->animation_0E8)->frame_count_04 - 1.0f) {
+                           (f32)SCRIPT_CMD_MOVE_PATH_ANIMATING_ANIMATION(owner->animation_0E8)->frame_count_04 - 1.0f) {
                     track->samples_20[index].selector_1C = 0x7FFFFFFE;
                 }
             } else if (owner->frame_18C < (f32)__fabs(owner->speed_190)) {
@@ -3816,7 +3816,7 @@ s32 script_cmd_move_path_animating(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMo
 
 /* --- 0x80163680: script command: move the target along a path, animation by sample --- */
 
-#define ANIMATION_80163680(word) ((ScriptCmdMovePathAnimatingAnimation *)HOST(word))
+#define SCRIPT_CMD_MOVE_PATH_SAMPLED_ANIMATION(word) ((ScriptCmdMovePathAnimatingAnimation *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) and its script state (actor
@@ -3832,7 +3832,7 @@ s32 script_cmd_move_path_animating(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMo
  * Decision 0008 and Decision 0009 (actor layout).
  */
 
-static inline void fn_80163680_start_segment(ScriptCmdMovePathAnimatingOwner *owner, ScriptCmdMovePathAnimatingTrack *track, s32 index)
+static inline void script_cmd_move_path_sampled_start_segment(ScriptCmdMovePathAnimatingOwner *owner, ScriptCmdMovePathAnimatingTrack *track, s32 index)
 {
     f32 divisor;
     u32 selector;
@@ -3871,7 +3871,7 @@ static inline void fn_80163680_start_segment(ScriptCmdMovePathAnimatingOwner *ow
     }
 }
 
-static inline s32 fn_80163680_child_busy(ScriptCmdMovePathAnimatingChild *child)
+static inline s32 script_cmd_move_path_sampled_child_busy(ScriptCmdMovePathAnimatingChild *child)
 {
     return (child->mode_178 == 1 || child->mode_178 == 3) != 0;
 }
@@ -3892,7 +3892,7 @@ s32 script_cmd_move_path_sampled(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMove
 
     owner = (ScriptCmdMovePathAnimatingOwner *)HOST(((ScriptCmdMovePathAnimatingChild *)HOST(root->child_1D8))->owner_008);
     child = (ScriptCmdMovePathAnimatingChild *)HOST(root->child_1D8);
-    active = child == 0 ? 0 : fn_80163680_child_busy(child);
+    active = child == 0 ? 0 : script_cmd_move_path_sampled_child_busy(child);
     if (active != 0) {
         return 0;
     }
@@ -3901,7 +3901,7 @@ s32 script_cmd_move_path_sampled(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMove
     case 0:
         child->sample_01C = 0;
         child->frame_01A = 0;
-        fn_80163680_start_segment(owner, track, 0);
+        script_cmd_move_path_sampled_start_segment(owner, track, 0);
         event = track->samples_20[0].event_28;
         if (event != 0x7FFFFFFF && event != 0xFFFFFFFF) {
             actor_snap_to_named_floor(owner, event);
@@ -3936,13 +3936,13 @@ s32 script_cmd_move_path_sampled(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMove
             if (child->loop_090 == 0) {
                 owner->speed_190 = 0.0f;
             } else {
-                actor_switch_animation(ANIMATION_80163680(child->loop_090), owner, owner->speed_190, 5.0f);
+                actor_switch_animation(SCRIPT_CMD_MOVE_PATH_SAMPLED_ANIMATION(child->loop_090), owner, owner->speed_190, 5.0f);
             }
             actor_copy_motion_state(root, owner);
             return 0;
         }
         if (index != child->sample_01C) {
-            fn_80163680_start_segment(owner, track, index);
+            script_cmd_move_path_sampled_start_segment(owner, track, index);
             event = track->samples_20[index].event_28;
             if (event != 0x7FFFFFFF && event != 0xFFFFFFFF) {
                 actor_snap_to_named_floor(owner, event);
@@ -4004,14 +4004,14 @@ s32 script_cmd_move_path_sampled(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMove
         owner->saved_position_24C.z = owner->position_038.z;
         if (track->samples_20[index].hold_2C == 0) {
             if (0.0f < owner->speed_190) {
-                if (owner->frame_18C >= (f32)ANIMATION_80163680(owner->animation_0E8)->frame_count_04 - 1.001f) {
+                if (owner->frame_18C >= (f32)SCRIPT_CMD_MOVE_PATH_SAMPLED_ANIMATION(owner->animation_0E8)->frame_count_04 - 1.001f) {
                     if (child->loop_090 == 0) {
                         owner->speed_190 = 0.0f;
                     } else {
                         owner->animation_0E8 = child->loop_090;
                     }
                 } else if (owner->frame_18C + owner->speed_190 >
-                           (f32)ANIMATION_80163680(owner->animation_0E8)->frame_count_04 - 1.0f) {
+                           (f32)SCRIPT_CMD_MOVE_PATH_SAMPLED_ANIMATION(owner->animation_0E8)->frame_count_04 - 1.0f) {
                     track->samples_20[index].selector_1C = 0x7FFFFFFE;
                 }
             } else if (owner->frame_18C < (f32)__fabs(owner->speed_190)) {
@@ -4034,7 +4034,7 @@ s32 script_cmd_move_path_sampled(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMove
 
 /* --- 0x80163D8C: script command: move the target along a curve while animating --- */
 
-#define ROUTE_80163D8C(word) ((ScriptCmdMoveCurveAnimatingRoute *)HOST(word))
+#define SCRIPT_CMD_MOVE_CURVE_ANIMATING_ROUTE(word) ((ScriptCmdMoveCurveAnimatingRoute *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) and its script state (actor
@@ -4056,7 +4056,7 @@ s32 script_cmd_move_path_sampled(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMove
 /* The script handlers allocate and fill the entries at the retail 0x30 stride
  * (script_cmd_load_route_path); the gate word is only tested against zero. */
 
-static inline s32 fn_80163D8CSetInitialRoute(ScriptCmdMoveCurveAnimatingState *state, ScriptCmdMoveCurveAnimatingCandidate *candidate)
+static inline s32 script_cmd_move_curve_animating_SetInitialRoute(ScriptCmdMoveCurveAnimatingState *state, ScriptCmdMoveCurveAnimatingCandidate *candidate)
 {
     ScriptCmdMoveCurveAnimatingEntry *entry;
     s32 initial_kind;
@@ -4105,7 +4105,7 @@ static inline s32 fn_80163D8CSetInitialRoute(ScriptCmdMoveCurveAnimatingState *s
     return initial_kind;
 }
 
-static inline void fn_80163D8CSetIndexedRoute(ScriptCmdMoveCurveAnimatingState *state, ScriptCmdMoveCurveAnimatingCandidate *candidate,
+static inline void script_cmd_move_curve_animating_SetIndexedRoute(ScriptCmdMoveCurveAnimatingState *state, ScriptCmdMoveCurveAnimatingCandidate *candidate,
                                               s32 index)
 {
     ScriptCmdMoveCurveAnimatingEntry *entry;
@@ -4153,7 +4153,7 @@ static inline void fn_80163D8CSetIndexedRoute(ScriptCmdMoveCurveAnimatingState *
     }
 }
 
-static inline void fn_80163D8CGround(ScriptCmdMoveCurveAnimatingState *state, f32 fallback, ScriptCmdMoveCurveAnimatingGroundQuery *query)
+static inline void script_cmd_move_curve_animating_Ground(ScriptCmdMoveCurveAnimatingState *state, f32 fallback, ScriptCmdMoveCurveAnimatingGroundQuery *query)
 {
     if (state->collision_1B8 != 0) {
         if (ground_floor_position(&state->position_038, HOST(state->collision_1B8)) == 0) {
@@ -4173,7 +4173,7 @@ static inline void fn_80163D8CGround(ScriptCmdMoveCurveAnimatingState *state, f3
     }
 }
 
-static inline s32 fn_80163D8C_owner_busy(ScriptCmdMoveCurveAnimatingOwner *owner)
+static inline s32 script_cmd_move_curve_animating_owner_busy(ScriptCmdMoveCurveAnimatingOwner *owner)
 {
     return (owner->state_178 == 1 || owner->state_178 == 3) != 0;
 }
@@ -4198,7 +4198,7 @@ s32 script_cmd_move_curve_animating(ScriptCmdMoveCurveAnimatingSelf *self, Scrip
 
     state = (ScriptCmdMoveCurveAnimatingState *)HOST(((ScriptCmdMoveCurveAnimatingOwner *)HOST(self->owner_1D8))->state_008);
     owner = (ScriptCmdMoveCurveAnimatingOwner *)HOST(self->owner_1D8);
-    active = owner == 0 ? 0 : fn_80163D8C_owner_busy(owner);
+    active = owner == 0 ? 0 : script_cmd_move_curve_animating_owner_busy(owner);
     if (active != 0) {
         return 0;
     }
@@ -4336,7 +4336,7 @@ s32 script_cmd_move_curve_animating(ScriptCmdMoveCurveAnimatingSelf *self, Scrip
         entry = &candidate->entries_20[index];
 
         if (entry->position_00.y == 1.1754943508222875e-38f && entry->collision_28 != -1) {
-            fn_80163D8CGround(state, previous_y, &movement_query);
+            script_cmd_move_curve_animating_Ground(state, previous_y, &movement_query);
         }
 
         if (owner->time_01A != 0) {
@@ -4377,14 +4377,14 @@ s32 script_cmd_move_curve_animating(ScriptCmdMoveCurveAnimatingSelf *self, Scrip
         entry = &candidate->entries_20[index];
         if (entry->gate_2C == 0) {
             if (0.0f < state->route_step_190) {
-                if (state->route_position_18C >= (f32)ROUTE_80163D8C(state->route_0E8)->count_04 - 1.001f) {
+                if (state->route_position_18C >= (f32)SCRIPT_CMD_MOVE_CURVE_ANIMATING_ROUTE(state->route_0E8)->count_04 - 1.001f) {
                     if (owner->fallback_090 == 0) {
                         state->route_step_190 = 0.0f;
                     } else {
                         state->route_0E8 = owner->fallback_090;
                     }
                 } else if (state->route_position_18C + state->route_step_190 >
-                           (f32)ROUTE_80163D8C(state->route_0E8)->count_04 - 1.0f) {
+                           (f32)SCRIPT_CMD_MOVE_CURVE_ANIMATING_ROUTE(state->route_0E8)->count_04 - 1.0f) {
                     entry->selector_1C = 0x7FFFFFFE;
                 }
             } else if (state->route_position_18C < (f32)__fabs(state->route_step_190)) {
@@ -4665,7 +4665,7 @@ s32 script_cmd_turn_animating(ScriptCmdMoveCurveAnimatingSelf *root_arg, ScriptC
 
 /* --- 0x801649BC: script command: play a target animation that moves its collision volumes --- */
 
-#define RESOURCE_801649BC(word) ((ScriptCmdAnimateResource *)HOST(word))
+#define SCRIPT_CMD_ANIMATE_VOLUMES_RESOURCE(word) ((ScriptCmdAnimateResource *)HOST(word))
 
 #define TARGET(owner) ((ScriptCmdAnimateVolumesTarget *)HOST((owner)->target_1bc))
 
@@ -4686,7 +4686,7 @@ s32 script_cmd_turn_animating(ScriptCmdMoveCurveAnimatingSelf *root_arg, ScriptC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline void fn_801649BC_render(ScriptCmdAnimateVolumesOwner *owner, int flags_wide, Vec3f *position,
+static inline void script_cmd_animate_volumes_render(ScriptCmdAnimateVolumesOwner *owner, int flags_wide, Vec3f *position,
                                       PoseLinkStartIntVec *rotation)
 {
     u16 flags = (u16)flags_wide; /* skies: narrowed on entry, as on PowerPC */
@@ -4704,7 +4704,7 @@ static inline void fn_801649BC_render(ScriptCmdAnimateVolumesOwner *owner, int f
     saved_rx = owner->rotation_44.x;
     saved_ry = owner->rotation_44.y;
     saved_rz = owner->rotation_44.z;
-    base = lbl_802B4310;
+    base = script_picture_render_base;
     render_matrix_push();
     light_bank1_to_view_space();
     light_bank2_to_view_space();
@@ -4799,24 +4799,24 @@ s32 script_cmd_animate_volumes(ScriptCmdPoseLinkStartRoot *root, ScriptCmdAnimat
         if (id == 0x7FFFFFFF) {
             owner->value_18c = 0.0f;
         } else if (id == 0x7FFFFFFE) {
-            owner->value_18c = (f32)RESOURCE_801649BC(owner->resource_e8)->value_04 - 1.0f;
+            owner->value_18c = (f32)SCRIPT_CMD_ANIMATE_VOLUMES_RESOURCE(owner->resource_e8)->value_04 - 1.0f;
         }
 
         result = motion_sample_first_node(HOST(owner->resource_e8), &position, &rotation, &extra, owner->value_18c);
         if (owner->target_1bc != 0) {
-            fn_801649BC_render(owner, result, &position, &rotation);
+            script_cmd_animate_volumes_render(owner, result, &position, &rotation);
         }
 
         if (0.0f < owner->value_190) {
             if (owner->value_18c >=
-                (f32)RESOURCE_801649BC(owner->resource_e8)->value_04 - 1.001f) {
+                (f32)SCRIPT_CMD_ANIMATE_VOLUMES_RESOURCE(owner->resource_e8)->value_04 - 1.001f) {
                 owner->value_190 = 0.0f;
                 owner->value_18c =
-                    (f32)RESOURCE_801649BC(owner->resource_e8)->value_04 - 1.0f;
+                    (f32)SCRIPT_CMD_ANIMATE_VOLUMES_RESOURCE(owner->resource_e8)->value_04 - 1.0f;
                 return 0;
             }
             if (owner->value_18c + owner->value_190 >
-                (f32)RESOURCE_801649BC(owner->resource_e8)->value_04 - 1.0f) {
+                (f32)SCRIPT_CMD_ANIMATE_VOLUMES_RESOURCE(owner->resource_e8)->value_04 - 1.0f) {
                 event->value_1C = 0x7FFFFFFE;
             }
         } else {
@@ -4843,7 +4843,7 @@ s32 script_cmd_animate_volumes(ScriptCmdPoseLinkStartRoot *root, ScriptCmdAnimat
 
 /* --- 0x80164E40: script command: play a target animation to its end --- */
 
-#define RESOURCE_80164E40(word) ((ScriptCmdAnimateResource *)HOST(word))
+#define SCRIPT_CMD_ANIMATE_TO_END_RESOURCE(word) ((ScriptCmdAnimateResource *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte
@@ -4907,19 +4907,19 @@ s32 script_cmd_animate_to_end(ScriptCmdPoseLinkStartRoot *root, ScriptCmdAnimate
         if (id == 0x7FFFFFFF) {
             owner->value_18c = 0.0f;
         } else if (id == 0x7FFFFFFE) {
-            owner->value_18c = (f32)RESOURCE_80164E40(owner->resource_e8)->value_04 - 1.0f;
+            owner->value_18c = (f32)SCRIPT_CMD_ANIMATE_TO_END_RESOURCE(owner->resource_e8)->value_04 - 1.0f;
         }
 
         if (0.0f < owner->value_190) {
             if (owner->value_18c >=
-                (f32)RESOURCE_80164E40(owner->resource_e8)->value_04 - 1.001f) {
+                (f32)SCRIPT_CMD_ANIMATE_TO_END_RESOURCE(owner->resource_e8)->value_04 - 1.001f) {
                 owner->value_190 = 0.0f;
                 owner->value_18c =
-                    (f32)RESOURCE_80164E40(owner->resource_e8)->value_04 - 1.0f;
+                    (f32)SCRIPT_CMD_ANIMATE_TO_END_RESOURCE(owner->resource_e8)->value_04 - 1.0f;
                 return 0;
             }
             if (owner->value_18c + owner->value_190 >
-                (f32)RESOURCE_80164E40(owner->resource_e8)->value_04 - 1.0f) {
+                (f32)SCRIPT_CMD_ANIMATE_TO_END_RESOURCE(owner->resource_e8)->value_04 - 1.0f) {
                 event->value_1C = 0x7FFFFFFE;
             }
         } else {
@@ -5129,7 +5129,7 @@ fallback:
 
 /* --- 0x801654BC: script command: move the target along a keyed track while animating --- */
 
-#define ANIMATION_801654BC(word) ((ScriptCmdMoveKeyedTrackAnimation *)HOST(word))
+#define SCRIPT_CMD_MOVE_KEYED_TRACK_ANIMATION(word) ((ScriptCmdMoveKeyedTrackAnimation *)HOST(word))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) and its script state
@@ -5146,7 +5146,7 @@ fallback:
  * Decision 0008 and Decision 0009 (actor layout).
  */
 
-static inline s32 fn_801654BC_child_busy(ScriptCmdMoveKeyedTrackChild *child)
+static inline s32 script_cmd_move_keyed_track_child_busy(ScriptCmdMoveKeyedTrackChild *child)
 {
     return (child->mode_178 == 1 || child->mode_178 == 3) != 0;
 }
@@ -5166,7 +5166,7 @@ s32 script_cmd_move_keyed_track(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveK
 
     owner = (ScriptCmdMoveKeyedTrackOwner *)HOST(((ScriptCmdMoveKeyedTrackChild *)HOST(root->child_1D8))->owner_008);
     child = (ScriptCmdMoveKeyedTrackChild *)HOST(root->child_1D8);
-    active = child == 0 ? 0 : fn_801654BC_child_busy(child);
+    active = child == 0 ? 0 : script_cmd_move_keyed_track_child_busy(child);
     if (active != 0) {
         return 0;
     }
@@ -5402,13 +5402,13 @@ s32 script_cmd_move_keyed_track(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveK
             } else if (track->samples_20[sample_index].route_1C ==
                        0x7FFFFFFEU) {
                 owner->animation_frame_18C =
-                    (f32)ANIMATION_801654BC(owner->animation_E8)->frame_count_04 - 1.0f;
+                    (f32)SCRIPT_CMD_MOVE_KEYED_TRACK_ANIMATION(owner->animation_E8)->frame_count_04 - 1.0f;
             }
 
             if (track->samples_20[sample_index].flags_2C == 0) {
                 if (0.0f < owner->animation_step_190) {
                     if (owner->animation_frame_18C >=
-                        (f32)ANIMATION_801654BC(owner->animation_E8)->frame_count_04 - 1.001f) {
+                        (f32)SCRIPT_CMD_MOVE_KEYED_TRACK_ANIMATION(owner->animation_E8)->frame_count_04 - 1.001f) {
                         if (child->fallback_animation_090 == 0) {
                             owner->animation_step_190 = 0.0f;
                         } else {
@@ -5416,7 +5416,7 @@ s32 script_cmd_move_keyed_track(ScriptCmdMoveTimedPathRoot *root, ScriptCmdMoveK
                         }
                     } else if (owner->animation_frame_18C +
                                    owner->animation_step_190 >
-                               (f32)ANIMATION_801654BC(owner->animation_E8)->frame_count_04 -
+                               (f32)SCRIPT_CMD_MOVE_KEYED_TRACK_ANIMATION(owner->animation_E8)->frame_count_04 -
                                    1.0f) {
                         track->samples_20[sample_index].route_1C =
                             0x7FFFFFFEU;
@@ -5632,4 +5632,4 @@ SplinePathBuildState *spline_path_build_twin(s32 count,
 #pragma STDC FP_CONTRACT DEFAULT /* retail: #pragma fp_contract reset (decision 0013) */
 #pragma STDC FP_CONTRACT OFF
 
-__declspec(section ".rodata") const PoseLinkStartIntVec lbl_802B431C = {0, 0, 0};
+__declspec(section ".rodata") const PoseLinkStartIntVec keyed_path_rotation_step = {0, 0, 0};

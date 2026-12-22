@@ -296,7 +296,7 @@ void *aram_cache_read_back(s32 index)
 
 /* --- 0x8022AE04: whether a cached resource is present --- */
 
-static inline s32 fn_8022AE04_checksum_ok(void)
+static inline s32 aram_cache_has_resource_checksum_ok(void)
 {
     u32 sum;
     s32 valid;
@@ -317,7 +317,7 @@ s32 aram_cache_has_resource(s32 index)
 {
     s32 present = 0;
 
-    if (fn_8022AE04_checksum_ok()) {
+    if (aram_cache_has_resource_checksum_ok()) {
         present = ((AramCacheHasResourceEntry *)aram_cache_directory)[index].valid_00;
     }
     return present;

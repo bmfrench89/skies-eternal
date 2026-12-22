@@ -25,6 +25,12 @@
         not the tick itself, or when the pictures stop moving between the ticks (they
         repeat one tick) or stray outside them past the block's limits. The label gets
         -fps<RATE> (or -lead<RATE>).
+    regress.py --sessions FILE list|record ...
+        Another list of sessions in sessions.json's form: the map tour's
+        (tools/bot/maptour.py writes one from the play folder's cards).
+    regress.py record --small-captures WIDTH [...]
+        Also keeps each capture as a JPEG WIDTH pixels wide under small/, for contact
+        sheets, when the PNGs are deleted.
     regress.py compare [--exact | --state-only] [--ignore-gx] LABEL_A LABEL_B
         Fails unless every session ran in both, every RNG trace is byte-identical,
         every GX trace identical (when both records have one), every capture
@@ -108,6 +114,15 @@ def load_sessions() -> list[dict]:
     return json.loads(SESSIONS.read_text())["sessions"]
 
 
+def use_sessions(path: str | None) -> None:
+    """--sessions: read the sessions from another file (the map tour's, docs/bot.md)."""
+    global SESSIONS
+    if path:
+        SESSIONS = Path(path).resolve()
+        if not SESSIONS.is_file():
+            sys.exit(f"regress.py: no sessions file at {SESSIONS}")
+
+
 def inputs(session: dict) -> list[Path]:
     """Every file the session needs, so a missing one skips it with a clear message."""
     paths = [disc_of(session), FONT]
@@ -115,8 +130,9 @@ def inputs(session: dict) -> list[Path]:
         if session.get(key):
             paths.append(expand(session[key]))
     paths += [expand(c) for c in session.get("cheat", [])]
-    # A second disc an argument names (--eu-disc {eu_disc}).
-    paths += [expand(a) for a in session.get("args", []) if "{eu_disc}" in a or "{jp_disc}" in a]
+    # A second disc an argument names (--eu-disc {eu_disc}), or a file in the play folder
+    # (the map tour's --import-card {play}/...).
+    paths += [expand(a) for a in session.get("args", []) if "{eu_disc}" in a or "{jp_disc}" in a or "{play}" in a]
     return paths
 
 
@@ -158,6 +174,18 @@ def pixel_hash_and_thumbnail(png: Path):
     h, w = pixels.shape[0] // BLOCK * BLOCK, pixels.shape[1] // BLOCK * BLOCK
     cells = pixels[:h, :w].reshape(h // BLOCK, BLOCK, w // BLOCK, BLOCK, 3).mean(axis=(1, 3))
     return digest.hexdigest(), cells.astype(numpy.float32)
+
+
+def save_small(pngs: dict, folder: Path, width: int) -> None:
+    """--small-captures: each capture as a JPEG `width` pixels wide, for contact sheets
+    (a full capture is about 7 MB)."""
+    from PIL import Image
+    folder.mkdir(exist_ok=True)
+    for key, png in pngs.items():
+        with Image.open(png) as image:
+            image = image.convert("RGB")
+            height = max(1, round(image.height * width / image.width))
+            image.resize((width, height), Image.BILINEAR).save(folder / f"{key}.jpg", quality=85)
 
 
 def card_hash(gci: Path) -> str:
@@ -467,6 +495,8 @@ def record_one(session: dict, binary: Path, root: Path, label: str, keep: bool, 
         hashes[key], thumbnails[key] = pixel_hash_and_thumbnail(pngs[key])
     numpy.savez_compressed(out / "thumbnails.npz", **thumbnails)
     fps_result = fps_check(fps, pngs, hashes, thumbnails, text, stalled) if fps else None
+    if options.small_captures:
+        save_small(pngs, out / "small", options.small_captures)
     if not keep:
         shutil.rmtree(captures)
     cards = {}
@@ -705,6 +735,7 @@ def cmd_list(_args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--sessions", help="another sessions file in sessions.json's form (the map tour's)")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list").set_defaults(run=cmd_list)
     record = sub.add_parser("record")
@@ -720,6 +751,8 @@ def main() -> int:
     record.add_argument("--trace-fn", help="log these functions' calls to each session's trace-fn.txt "
                                            "(function trace build; --trace-fn-frames and the rest via --extra-args)")
     record.add_argument("--knock-out", help="skip these functions (function trace build; NAME[=VALUE],...)")
+    record.add_argument("--small-captures", type=int, metavar="WIDTH",
+                        help="also keep each capture as a JPEG this wide under small/ (contact sheets)")
     record.add_argument("--fps", type=int, metavar="RATE",
                         help="high frame rate: the sessions with an fps block, with --fps RATE")
     record.add_argument("--fps-lead", type=int, metavar="RATE", help="the same with --fps-lead RATE")
@@ -735,6 +768,7 @@ def main() -> int:
                               "for a looks-only option such as --day-night")
     compare.set_defaults(run=cmd_compare)
     args = parser.parse_args()
+    use_sessions(args.sessions)
     return args.run(args)
 
 

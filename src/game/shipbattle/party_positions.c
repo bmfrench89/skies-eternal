@@ -281,7 +281,7 @@ typedef struct ShipScriptStoreAssociationEntry {
     s32 words[4];
 } ShipScriptStoreAssociationEntry;
 
-typedef void (*Fn801559BCHandler)(s32 count, u32 *values);
+typedef void (*ShipScriptFloatCommandDispatchHandler)(s32 count, u32 *values);
 
 typedef struct ShipScriptFloatCommandDispatchRecord {
     u32 words[128];
@@ -344,7 +344,7 @@ extern char ship_se_preparing_message[];
 extern char ship_pcm_handle_error[];
 extern char ship_multi_se_prepare_miss[];
 extern const ShipCombinationStartPool ship_combination_pool;
-extern Fn801559BCHandler ship_script_float_handlers[4];
+extern ShipScriptFloatCommandDispatchHandler ship_script_float_handlers[4];
 extern ShipRoute ship_live_route_table[];
 extern ShipRoute ship_route_table[];
 extern FieldScriptState field_script_state;
@@ -462,18 +462,18 @@ void ship_script_configure_basic_camera(void *block);
 void ship_script_float_command_dispatch(u8 *cursor);
 void ship_script_float_command_empty(void);
 void ship_record20_clear(void *dest);
-void *ship_pcm_stream_take_and_start(int arg0);
-int ship_pcm_stream_prepare(int arg0);
+void *ship_pcm_stream_take_and_start(int stream_number);
+int ship_pcm_stream_prepare(int stream_number);
 int ship_pcm_stream_release_current(void);
 void ship_sound_hook_shutdown_empty(void);
 void ship_pcm_stream_slot_reset(void);
 void ship_multi_se_stop(void);
-void *ship_multi_se_start(int arg0, int arg1);
-void ship_sound_bank_select(int arg0, int arg1);
+void *ship_multi_se_start(int effect, int sequence);
+void ship_sound_bank_select(int group, int number);
 void ship_sound_bank_free_state(void);
 void ship_sound_bank_allocate_state(void);
 void ship_effect_slot_stop_sound(unsigned int handle);
-u8 *ship_sound_event_post(int arg0_wide, int arg1_wide, int arg2);
+u8 *ship_sound_event_post(int index_wide, int kind_wide, int priority);
 void ship_route_segment_release(void);
 void ship_route_owners_init(void);
 void ship_route_refresh_frame(void);
@@ -482,7 +482,7 @@ void ship_owners_reset_work_blocks(void);
 void ship_lane_building(void);
 void ship_battle_start_hook_empty(void);
 void ship_owner_update_frame(void);
-void ship_owner_bind_matrices(int index, void *arg1, void *arg2);
+void ship_owner_bind_matrices(int index, void *matrix_a, void *matrix_b);
 
 /* --- 0x801541D8: average the four party actors' positions --- */
 
@@ -1682,16 +1682,16 @@ void ship_record20_clear(void *dest) {
     memset(dest, 0, 0x14);
 }
 
-/* --- 0x80155AB4: takes the prepared PCM stream for sound `arg0` from the one-entry ring and starts it --- */
+/* --- 0x80155AB4: takes the prepared PCM stream for sound `stream_number` from the one-entry ring and starts it --- */
 
-/* Takes the prepared PCM stream for sound `arg0` from the one-entry ring and
+/* Takes the prepared PCM stream for sound `stream_number` from the one-entry ring and
  * starts it; returns its handle, or 0 on a sequence mismatch. */
-void *ship_pcm_stream_take_and_start(int arg0) {
+void *ship_pcm_stream_take_and_start(int stream_number) {
     ShipPcmStreamTakeAndStartEntry *entry = &ship_pcm_streams[ship_pcm_stream_take_index];
 
-    if (entry->field_0 != arg0) {
+    if (entry->field_0 != stream_number) {
         /* "SE preparation sequence miss %d" */
-        ship_diagnostic_format(ship_se_prepare_miss_message, arg0);
+        ship_diagnostic_format(ship_se_prepare_miss_message, stream_number);
         return 0;
     }
 
@@ -1699,7 +1699,7 @@ void *ship_pcm_stream_take_and_start(int arg0) {
         /* audio_stream_always_ready always returns 1 in retail: dead path */
         if (audio_stream_always_ready(entry->field_4) == 0) {
             sound_request_stop_by_id(entry->field_4);
-            ship_diagnostic_format(ship_se_preparing_message, arg0);
+            ship_diagnostic_format(ship_se_preparing_message, stream_number);
             return 0;
         }
         audio_stream_start_by_handle(entry->field_4);
@@ -1716,9 +1716,9 @@ void *ship_pcm_stream_take_and_start(int arg0) {
 
 /* --- 0x80155B78: prepare a PCM sound stream by file number --- */
 
-/* Prepares the PCM stream "/SOUND/f71000NNs.p04" (NN = arg0 % 100) in the
+/* Prepares the PCM stream "/SOUND/f71000NNs.p04" (NN = stream_number % 100) in the
  * one-entry ring, replacing any previous handle. Returns 1 on success. */
-int ship_pcm_stream_prepare(int arg0) {
+int ship_pcm_stream_prepare(int stream_number) {
     ShipPcmStreamPrepareSoundPath path;
     ShipPcmStreamTakeAndStartEntry *entry = &ship_pcm_streams[ship_pcm_stream_prepare_index];
 
@@ -1734,11 +1734,11 @@ int ship_pcm_stream_prepare(int arg0) {
         entry->field_4 = 0;
     }
 
-    entry->field_0 = arg0;
+    entry->field_0 = stream_number;
 
     /* overwrite the two digits after "/SOUND/f71000" */
-    ((char *)&path)[13] = ((arg0 % 100) / 10) + '0';
-    ((char *)&path)[14] = (arg0 % 10) + '0';
+    ((char *)&path)[13] = ((stream_number % 100) / 10) + '0';
+    ((char *)&path)[14] = (stream_number % 10) + '0';
 
     entry->field_4 = audio_stream_request_mode1_large(2, 0x5622, 2, 0, 0, 0, &path);
     if (entry->field_4 == 0) {
@@ -1818,37 +1818,37 @@ void ship_pcm_stream_slot_reset(void) {
 /* Stops and clears the multi-SE handle (ship_multi_se_state->field_C). */
 void ship_multi_se_stop(void) {
     ShipMultiSeState *state = (*(ShipMultiSeState * *)&ship_multi_se_state);
-    void *field_C = state->field_C;
+    void *field_C = state->sound;
 
     if (field_C != 0) {
         sound_request_stop_by_id(field_C);
-        state->field_C = 0;
+        state->sound = 0;
     }
 }
 
-/* --- 0x80155DB4: starts multi-SE `arg1` from bank `arg0` once the bank has finished loading --- */
+/* --- 0x80155DB4: starts multi-SE `sequence` from bank `effect` once the bank has finished loading --- */
 
-/* Starts multi-SE `arg1` from bank `arg0` once the bank has finished
+/* Starts multi-SE `sequence` from bank `effect` once the bank has finished
  * loading. Returns the handle, or 0 on a bank mismatch or while loading. */
-void *ship_multi_se_start(int arg0, int arg1) {
+void *ship_multi_se_start(int effect, int sequence) {
     ShipMultiSeState *state = ship_multi_se_state;
 
-    if (state->field_00 != arg0) {
+    if (state->group != effect) {
         /* "MLT SE preparation miss Bank=%d No=%d" */
-        ship_diagnostic_record(ship_multi_se_prepare_miss, arg0, arg1);
+        ship_diagnostic_record(ship_multi_se_prepare_miss, effect, sequence);
         return 0;
     }
 
-    if (state->field_08 != 0) {
+    if (state->loading != 0) {
         if (sound_track_none_loading(&state->field_10_18) != 0) {
-            state->field_08 = 0;
+            state->loading = 0;
         } else {
             return 0;
         }
     }
 
-    state->field_C = sound_effect_play_kind15((s8)arg0, (s8)arg1);
-    return state->field_C;
+    state->sound = sound_effect_play_kind15((s8)effect, (s8)sequence);
+    return state->sound;
 }
 
 /* --- 0x80155E60: select the ship battle sound bank and start loading it --- */
@@ -1866,23 +1866,23 @@ void *ship_multi_se_start(int arg0, int arg1) {
  * Side effects: loads a bank.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void ship_sound_bank_select(int arg0, int arg1) {
+void ship_sound_bank_select(int group, int number) {
     ShipSoundBankSelectSoundPath path = ship_sound_bank_path;
     ShipMultiSeState *state = ship_multi_se_state;
 
-    if (state->field_00 != arg0 || state->field_04 != arg1) {
-        state->field_00 = arg0;
-        state->field_04 = arg1;
+    if (state->group != group || state->number != number) {
+        state->group = group;
+        state->number = number;
 
         /* Template "/SOUND/F3000012.mlt": byte 8 = group digit, 13..14 = number % 100. */
-        path.bytes[8] = arg0 + '0';
-        path.bytes[13] = ((arg1 % 100) / 10) + '0';
-        path.bytes[14] = (arg1 % 10) + '0';
+        path.bytes[8] = group + '0';
+        path.bytes[13] = ((number % 100) / 10) + '0';
+        path.bytes[14] = (number % 10) + '0';
 
         sound_track_start_loading(&path);
         fn_8025F120(state->field_10_18, &path);
         /* Load pending; ship_multi_se_start waits for it before playing. */
-        state->field_08 = 1;
+        state->loading = 1;
     }
 }
 
@@ -1917,9 +1917,9 @@ void ship_sound_bank_allocate_state(void) {
     ((void * (*)(void *, int, skies_size_t))memset)(ship_multi_se_state, 0, 0x90);
 
     state = ship_multi_se_state;
-    state->field_04 = -1;
-    state->field_00 = -1;
-    state->field_08 = 0;
+    state->number = -1;
+    state->group = -1;
+    state->loading = 0;
 }
 
 /* --- 0x80155FD0: stops an effect slot's sound handle through sound_handle_stop --- */
@@ -1938,7 +1938,7 @@ void ship_effect_slot_stop_sound(unsigned int handle) {
  *
  * Game: reorders two selector bytes and an id for sound_effect_play; the ship battle's
  *   effect spawners keep the handle to place the sound (positional_emitter_start).
- * In: arg0, the track index; arg1, the sequence; arg2, the priority.
+ * In: index, the track index; kind, the sequence; priority, the priority.
  * Out: sound_effect_play's handle: the slot's id + 0x100, or 0 when refused.
  * Side effects: as sound_effect_play.
  * Confirmed: retail tail-calls sound_effect_play, so its r3 is the result, and ship_actors.c
@@ -1947,8 +1947,8 @@ void ship_effect_slot_stop_sound(unsigned int handle) {
  *   trace build (the development notes, "Host runtime and aurora"; 2026-11-16). Read from
  *   code; not traced in a run.
  */
-u8 *ship_sound_event_post(int arg0_wide, int arg1_wide, int arg2) { s8 arg0 = (s8)arg0_wide; s8 arg1 = (s8)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
-    return sound_effect_play(arg2, arg0, arg1);
+u8 *ship_sound_event_post(int index_wide, int kind_wide, int priority) { s8 index = (s8)index_wide; s8 kind = (s8)kind_wide; /* skies: narrowed on entry, as on PowerPC */
+    return sound_effect_play(priority, index, kind);
 }
 
 /* --- 0x80156024: release the route's resources at the end of a segment --- */
@@ -2361,7 +2361,7 @@ SkiesRouteOwner *route_owners[2];
  * Binds two 4x4 matrices to owner `index`, first saving the previously bound
  * matrices (or the new ones on first use) into the owner's copies at +0x1C/+0x5C.
  */
-void ship_owner_bind_matrices(int index, void *arg1, void *arg2) {
+void ship_owner_bind_matrices(int index, void *matrix_a, void *matrix_b) {
     SkiesRouteOwner *state = route_owners[index];
     void *old = state->matrix_a;
 
@@ -2370,13 +2370,13 @@ void ship_owner_bind_matrices(int index, void *arg1, void *arg2) {
         state = route_owners[index];
         memcpy(state->saved_b, state->matrix_b, 0x40);
     } else {
-        memcpy(state->saved_a, arg1, 0x40);
+        memcpy(state->saved_a, matrix_a, 0x40);
         state = route_owners[index];
-        memcpy(state->saved_b, arg2, 0x40);
+        memcpy(state->saved_b, matrix_b, 0x40);
     }
 
     state = route_owners[index];
-    state->matrix_a = arg1;
+    state->matrix_a = matrix_a;
     state = route_owners[index];
-    state->matrix_b = arg2;
+    state->matrix_b = matrix_b;
 }

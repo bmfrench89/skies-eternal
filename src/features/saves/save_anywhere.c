@@ -51,7 +51,7 @@ typedef struct PadRecord {
 extern PadRecord *pad_record_table[6];
 
 /* The scene's save task (ship_route_transition_task_create; host layout {task, word}); state at +0x19. */
-extern uint8_t *lbl_80346EC0;
+extern uint8_t *ship_transition_task;
 
 extern int32_t main_mode; /* main mode: 6 field, 7 battle */
 extern int32_t save_requested; /* save requested */
@@ -79,7 +79,7 @@ static const char *refusal(void) {
     if (main_mode != MODE_FIELD) {
         return "not in the field or on the world map";
     }
-    if (lbl_80346EC0 == NULL || lbl_80346EC0[0x19] != 1 || save_requested != 0) {
+    if (ship_transition_task == NULL || ship_transition_task[0x19] != 1 || save_requested != 0) {
         return "the scene's save task is busy";
     }
     if (reset_in_progress != 0 || card_write_in_progress != 0) {

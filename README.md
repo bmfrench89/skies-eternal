@@ -67,7 +67,8 @@ press **Set Sail!**. It remembers everything for next time.
   connected, with a C-stick for the camera, a diamond layout for the face buttons if you
   prefer, and an editor to move, resize or hide every control.
 - **Display options:** resolution from 1x to 4x the GameCube's, anisotropic and texture
-  filtering, 4x anti-aliasing, V-Sync, an FPS counter and, on Windows, Linux and Android, a
+  filtering, 4x anti-aliasing, V-Sync, timing that follows your screen's refresh (Android,
+  macOS and Windows), an FPS counter and, on Windows, Linux and Android, a
   choice of graphics API. A 4:3 game keeps its shape in a wide window, with black bars at
   the sides.
 - **Saves** are memory card files in Dolphin's own format, so they copy either way.
@@ -80,8 +81,8 @@ itself got, and they get more with each release. All are off by default.
 
 - **Widescreen:** the 3D scene shows more at the sides, the battle and world map HUD moves
   to the screen edges, and menus keep their 4:3 shape in the middle. Any shape wider than
-  4:3 works, 21:9 included. Cutscene shots whose sets stop at the 4:3 edges play at 4:3,
-  and the intro's letterbox can be hidden.
+  4:3 works, 21:9 included. Cutscene shots whose sets stop at the 4:3 edges turn or zoom
+  slightly to stay on the set, or can play at 4:3, and the intro's letterbox can be hidden.
 - **Bloom** (Subtle, Glowing, Dreamy): a glow around Moon Stones, spells, lamps and fire.
   Menus and text never glow.
 - **Cel shading** (Storybook, Ink only, Bands only): ink outlines and light in flat bands.
@@ -102,9 +103,9 @@ itself got, and they get more with each release. All are off by default.
   battle effects, at their full size, the faces it compressed into blocky lashes and grey
   eyes, and the opening's soft clouds.
 - **The Dreamcast's fog** in the opening's night flight and the other scenes where Legends
-  turned it off, from your GameCube disc alone.
+  turned it off, from your GameCube disc alone. On from the start.
 - **Gilder's cigar:** the GameCube version cut his cigar, its smoke and the parrot's, but
-  left them on the disc. One switch puts them back, with no Dreamcast disc needed.
+  left them on the disc. They're back from the start, with no Dreamcast disc needed.
 - **The Dreamcast soundtrack** (see Sound).
 
 ### Quality of life

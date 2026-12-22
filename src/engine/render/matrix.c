@@ -30,10 +30,6 @@ extern s32 render_matrix_capacity;
 extern s32 render_matrix_depth;
 extern s32 loaded_position_matrix;              /* 5: the current matrix changed */
 extern unsigned char identity_matrix[];  /* the matrix a new stack starts with */
-extern f32 lbl_8034D178;
-extern const f32 lbl_8034D180;
-extern f32 lbl_8034D1F0;
-extern f32 lbl_8034D1F8;
 
 extern void fn_80238B00(void *matrix);
 extern void fn_80238B2C(void *source, void *destination);
@@ -84,8 +80,8 @@ void render_matrix_transform_points(const void *matrix, const void *input, void 
 
 /* --- 0x80291BE4: transform a direction --- */
 
-void render_matrix_transform_direction(void *matrix, void *arg1, void *arg2) {
-    fn_80239194(matrix != 0 ? matrix : matrix_stack_top, arg1, arg2);
+void render_matrix_transform_direction(void *matrix, void *source, void *destination) {
+    fn_80239194(matrix != 0 ? matrix : matrix_stack_top, source, destination);
 }
 
 /* --- 0x80291C14: transform directions --- */
@@ -161,7 +157,7 @@ s32 render_matrix_invert(Matrix34 *matrix) {
     }
 
     if (fn_80238C7C(selected, selected) == 0) {
-        f32 zero = lbl_8034D178;
+        f32 zero = 3.4e38f;
         selected->value[0][0] = zero;
         selected->value[1][0] = zero;
         selected->value[2][0] = zero;
@@ -201,15 +197,15 @@ void vector_cross_product(const void *first, const void *second, void *output)
 
 /* --- 0x80291E18: pop several matrices --- */
 
-s32 render_matrix_pop_several(s32 arg0) {
-    s32 count = render_matrix_depth - arg0;
+s32 render_matrix_pop_several(s32 levels) {
+    s32 count = render_matrix_depth - levels;
 
     if ((u32)count < 1U) {
         return 0;
     }
 
     render_matrix_depth = count;
-    matrix_stack_top = (void *)((char *)matrix_stack_top - (arg0 * 0x30));
+    matrix_stack_top = (void *)((char *)matrix_stack_top - (levels * 0x30));
     loaded_position_matrix = 5;
     return 1;
 }
@@ -253,7 +249,7 @@ void render_matrix_project_to_screen(Matrix34 *matrix, const Vec3f *input, Vec2f
                  selected->value[2][2] * input->z +
                  selected->value[2][3];
 
-    reciprocal = lbl_8034D180 / denominator;
+    reciprocal = -1.0f / denominator;
     output->x = projection_state.scale_x * x * reciprocal + projection_state.center_x;
     output->y = projection_state.scale_y * y * reciprocal + projection_state.center_y;
 }
@@ -537,18 +533,18 @@ void render_matrix_clear_rotation(f32 (*matrix)[4]) {
 
 /* --- 0x8029261C: clear the translation --- */
 
-void render_matrix_clear_translation(f32 *arg0) {
+void render_matrix_clear_translation(f32 *matrix) {
     f32 *selected;
     f32 value;
 
-    if (arg0 != 0) {
-        selected = arg0;
+    if (matrix != 0) {
+        selected = matrix;
     } else {
         selected = (f32 *)matrix_stack_top;
         loaded_position_matrix = 5;
     }
 
-    value = lbl_8034D1F0;
+    value = 0.0f;
     selected[11] = value;
     selected[7] = value;
     selected[3] = value;
@@ -559,7 +555,7 @@ void render_matrix_clear_translation(f32 *arg0) {
 f32 vector_normalise(f32 *vec) {
     f32 length = fn_80239424(vec);
 
-    if (lbl_8034D1F8 != length) {
+    if (0.0f != length) {
         fn_802393C8(vec, vec);
     }
 
@@ -614,8 +610,8 @@ void quaternion_from_euler_other_order(s32 *angles, f32 *out) {
 
 /* --- 0x802928F4: transform a direction by the current matrix --- */
 
-void render_matrix_current_transform_direction(void *arg1, void *arg2) {
-    fn_80239194(matrix_stack_top, arg1, arg2);
+void render_matrix_current_transform_direction(void *source, void *destination) {
+    fn_80239194(matrix_stack_top, source, destination);
 }
 
 /* --- 0x80292924: pop --- */

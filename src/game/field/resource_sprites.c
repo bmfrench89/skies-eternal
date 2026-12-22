@@ -79,7 +79,7 @@ _Static_assert(__builtin_offsetof(ResourceSlotsReleaseModelsNested, resource_20)
 _Static_assert(__builtin_offsetof(ResourceSlotLoadModelResource, owner_04) == 0x04, "the model file's records word is +0x04 (model_data.h)");
 _Static_assert(__builtin_offsetof(ResourceSlotLoadModelModel, model_20) == 0x20, "a record's texture list is +0x20 (model_data.h)");
 
-extern const char lbl_802B4360[];
+extern const char resource_slot_load_model_format[];
 extern signed char script_byte_variables[];
 extern SpriteGroupDrawSlot3UnkHolder* resource_slot0;
 extern SpriteGroupDrawSlot3UnkHolder* resource_slot1;
@@ -378,7 +378,7 @@ void sailing_panels_load_model_for_ship(void) {
 
 /* --- 0x8016AD08: release the four resource slots' models --- */
 
-#define MODEL_TEXTURES_8016AD08(model) HOST(((ResourceSlotsReleaseModelsNested *)HOST((model)->nested_04))->resource_20)
+#define RESOURCE_SLOTS_RELEASE_MODELS_MODEL_TEXTURES(model) HOST(((ResourceSlotsReleaseModelsNested *)HOST((model)->nested_04))->resource_20)
 
 /*
  * Departure from the decomp: the model files resource_slot0 .. resource_slot3 (resource_slot_load_model) keep their retail layout
@@ -401,22 +401,22 @@ void sailing_panels_load_model_for_ship(void) {
 
 void resource_slots_release_models(void) {
     if ((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot0) != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8016AD08((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot0)), 1);
+        texture_cache_release_list(RESOURCE_SLOTS_RELEASE_MODELS_MODEL_TEXTURES((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot0)), 1);
         arena_free_list0_clone((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot0));
         (*(ResourceSlotsReleaseModelsOwner * *)&resource_slot0) = 0;
     }
     if ((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot1) != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8016AD08((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot1)), 1);
+        texture_cache_release_list(RESOURCE_SLOTS_RELEASE_MODELS_MODEL_TEXTURES((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot1)), 1);
         arena_free_list0_clone((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot1));
         (*(ResourceSlotsReleaseModelsOwner * *)&resource_slot1) = 0;
     }
     if ((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot2) != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8016AD08((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot2)), 1);
+        texture_cache_release_list(RESOURCE_SLOTS_RELEASE_MODELS_MODEL_TEXTURES((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot2)), 1);
         arena_free_list0_clone((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot2));
         (*(ResourceSlotsReleaseModelsOwner * *)&resource_slot2) = 0;
     }
     if ((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot3) != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8016AD08((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot3)), 1);
+        texture_cache_release_list(RESOURCE_SLOTS_RELEASE_MODELS_MODEL_TEXTURES((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot3)), 1);
         arena_free_list0_clone((*(ResourceSlotsReleaseModelsOwner * *)&resource_slot3));
         (*(ResourceSlotsReleaseModelsOwner * *)&resource_slot3) = 0;
     }
@@ -424,7 +424,7 @@ void resource_slots_release_models(void) {
 
 /* --- 0x8016ADD4: load the model of one of four resource slots --- */
 
-#define MODEL_TEXTURES_8016ADD4(model) HOST(((ResourceSlotLoadModelModel *)HOST((model)->owner_04))->model_20)
+#define RESOURCE_SLOT_LOAD_MODEL_MODEL_TEXTURES(model) HOST(((ResourceSlotLoadModelModel *)HOST((model)->owner_04))->model_20)
 
 /*
  * Departure from the decomp: the model file model_load_with_textures returns keeps its retail layout with guest
@@ -434,7 +434,7 @@ void resource_slots_release_models(void) {
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Formats the name lbl_802B4360 with the mode (2 for mode 3); modes 0-3 load it into
+ * Formats the name resource_slot_load_model_format with the mode (2 for mode 3); modes 0-3 load it into
  * resource_slot0, resource_slot1, resource_slot2 or resource_slot3 and register its first
  * record's textures (texture_cache_register_list). Other modes only format the name.
  *
@@ -452,24 +452,24 @@ void resource_slot_load_model(int mode_wide) {
     signed char mode = (signed char)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     char name[0x20];
 
-    fn_8025CB24(name, lbl_802B4360, (mode == 3) ? 2 : mode);
+    fn_8025CB24(name, resource_slot_load_model_format, (mode == 3) ? 2 : mode);
 
     switch (mode) {
     case 0:
         (*(ResourceSlotLoadModelResource * *)&resource_slot0) = model_load_with_textures(name);
-        texture_cache_register_list(MODEL_TEXTURES_8016ADD4((*(ResourceSlotLoadModelResource * *)&resource_slot0)));
+        texture_cache_register_list(RESOURCE_SLOT_LOAD_MODEL_MODEL_TEXTURES((*(ResourceSlotLoadModelResource * *)&resource_slot0)));
         break;
     case 1:
         (*(ResourceSlotLoadModelResource * *)&resource_slot1) = model_load_with_textures(name);
-        texture_cache_register_list(MODEL_TEXTURES_8016ADD4((*(ResourceSlotLoadModelResource * *)&resource_slot1)));
+        texture_cache_register_list(RESOURCE_SLOT_LOAD_MODEL_MODEL_TEXTURES((*(ResourceSlotLoadModelResource * *)&resource_slot1)));
         break;
     case 2:
         (*(ResourceSlotLoadModelResource * *)&resource_slot2) = model_load_with_textures(name);
-        texture_cache_register_list(MODEL_TEXTURES_8016ADD4((*(ResourceSlotLoadModelResource * *)&resource_slot2)));
+        texture_cache_register_list(RESOURCE_SLOT_LOAD_MODEL_MODEL_TEXTURES((*(ResourceSlotLoadModelResource * *)&resource_slot2)));
         break;
     case 3:
         (*(ResourceSlotLoadModelResource * *)&resource_slot3) = model_load_with_textures(name);
-        texture_cache_register_list(MODEL_TEXTURES_8016ADD4((*(ResourceSlotLoadModelResource * *)&resource_slot3)));
+        texture_cache_register_list(RESOURCE_SLOT_LOAD_MODEL_MODEL_TEXTURES((*(ResourceSlotLoadModelResource * *)&resource_slot3)));
         break;
     }
 }

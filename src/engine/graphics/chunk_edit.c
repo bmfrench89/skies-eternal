@@ -140,8 +140,8 @@ _Static_assert(__builtin_offsetof(ChunkEditMeasureVertexDistancesPath, mode_24) 
 _Static_assert(__builtin_offsetof(ChunkEditTestVertexBandsObject, y_lower) == 0x30 && __builtin_offsetof(ChunkEditTestVertexBandsObject, z_limit) == 0x3C, "the path record keeps retail offsets");
 
 extern u8 vertex_chunk_stride_words[];
-extern const u8 lbl_8034C750;
-extern const u8 lbl_8034C760;
+extern const u8 model_file_magic;
+extern const u8 model_file_magic_other;
 
 extern void *arena_allocate_tracked(int size);
 extern void fn_80232E94(void *start, u32 length);
@@ -564,7 +564,7 @@ s32 chunk_edit_find_next_chunk(int kind_wide, NinjaModel *input, s16 **out, s16 
 
 void chunk_edit_set_texture_flags_file(void *object, int mode) {
     if ((*(u32 *)object & 0x80000000) == 0) {
-        if (fn_8025EF48(object, &lbl_8034C750, 4) == 0) {
+        if (fn_8025EF48(object, &model_file_magic, 4) == 0) {
             object = (u8 *)object + 8;
         } else {
             return;
@@ -633,7 +633,7 @@ void chunk_edit_write_material_file_forward(void* object, int index, int enabled
 
 void chunk_edit_write_material_file(void *object, int index, int enabled) {
     if ((*(u32 *)object & 0x80000000) == 0) {
-        if (fn_8025EF48(object, &lbl_8034C750, 4) == 0) {
+        if (fn_8025EF48(object, &model_file_magic, 4) == 0) {
             object = (u8 *)object + 8;
         } else {
             return;
@@ -810,7 +810,7 @@ void chunk_edit_strip_header_bits(void *object, int value, int mode_wide)
 
 void chunk_edit_set_texture_flag_file(void *object, int size) {
     if ((*(u32 *)object & 0x80000000) == 0) {
-        if (fn_8025EF48(object, &lbl_8034C750, 4) == 0) {
+        if (fn_8025EF48(object, &model_file_magic, 4) == 0) {
             object = (u8 *)object + 8;
         } else {
             return;
@@ -1288,9 +1288,9 @@ void *chunk_edit_first_drawable_chunk(u8 *target, u8 *payload, u8 *result) {
     u8 *cursor;
     u8 *object = target;
 
-    if (fn_8025EF48(object, &lbl_8034C750, 4) == 0) {
+    if (fn_8025EF48(object, &model_file_magic, 4) == 0) {
         object = object + 8;
-    } else if (fn_8025EF48(object, &lbl_8034C760, 4) == 0) {
+    } else if (fn_8025EF48(object, &model_file_magic_other, 4) == 0) {
         return result;
     }
 

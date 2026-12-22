@@ -22,8 +22,8 @@ typedef struct ShipEquipmentRemoveFromInventoryState {
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, u32 value, f32 first, f32 second, f32 third);
 extern void transition_screen_show_state0_records(void);
@@ -32,7 +32,7 @@ extern void field_menu_set_help_text(void *value);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
-extern void menu_record_set_five_flags(u32 *flags, signed char arg1, signed char arg2, signed char arg3, signed char arg4, signed char arg5);
+extern void menu_record_set_five_flags(u32 *flags, signed char first_wide, signed char second_wide, signed char third_wide, signed char fourth_wide, signed char fifth_wide);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
 extern void panel_record_set_target(PanelRecord *record, float x, float y);
 extern u32 menu_mask_next_enabled(u32 mask, int direction, int current, int unused, int limit);
@@ -136,8 +136,8 @@ int two_tab_list_run(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x320) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x320) = 3;
         }
@@ -164,13 +164,13 @@ int two_tab_list_run(void)
     case 0x12:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x324) = 0;
-            lbl_80347110 = 0x0C;
+            field_menu_screen = 0x0C;
             field_menu_select_screen_record(0x0C);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x324) = 0;
-            lbl_80347110 = 0x0C;
+            field_menu_screen = 0x0C;
             field_menu_select_screen_record(0x0C);
         }
         break;
@@ -183,13 +183,13 @@ int two_tab_list_run(void)
     case 0x13:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2F8) = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2F8) = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
         }
         break;
@@ -318,30 +318,30 @@ int two_tab_list_input(void)
         field_menu_set_help_text(0);
     }
 
-    if (menu_input_fires(lbl_80347154, 5)) {
+    if (menu_input_fires(menu_pad_index, 5)) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, 1, state->lists[0].selected, 0, 7);
         goto row_changed;
-    } else if (menu_input_fires(lbl_80347154, 4)) {
+    } else if (menu_input_fires(menu_pad_index, 4)) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, -1, state->lists[0].selected, 0, 7);
         goto row_changed;
-    } else if (menu_input_fires(lbl_80347154, 7)) {
+    } else if (menu_input_fires(menu_pad_index, 7)) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, 1, state->lists[2].selected, 0, 7);
         *(int *)(config + 0x208) = state->lists[2].previous;
         *(int *)(config + 0x204) = state->lists[2].selected;
         goto tab_changed;
-    } else if (menu_input_fires(lbl_80347154, 6)) {
+    } else if (menu_input_fires(menu_pad_index, 6)) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, -1, state->lists[2].selected, 0, 7);
         *(int *)(config + 0x208) = state->lists[2].previous;
         *(int *)(config + 0x204) = state->lists[2].selected;
         goto tab_changed;
-    } else if (menu_input_fires(lbl_80347154, 2)) {
+    } else if (menu_input_fires(menu_pad_index, 2)) {
         field_menu_resolve_resource_slot(2);
         return 1;
-    } else if (menu_input_fires(lbl_80347154, 1)) {
+    } else if (menu_input_fires(menu_pad_index, 1)) {
         return -1;
     }
     goto done;

@@ -20,6 +20,7 @@ attract intro's letterbox is drawn were the one finding taken from it (credited 
 | Cutscene letterbox: Shown, Hidden | `--no-letterbox` (with `--widescreen`) | `src/features/graphics/widescreen.c` |
 | Renderer (not on the Mac) | `--renderer <name>` | `src/features/graphics/render_options.cpp`, `src/app/main.c` |
 | V-Sync | `--vsync`, `--no-vsync` | `src/app/main.c` |
+| Sync to display | `--no-display-sync` | `src/host/vi.c`, `src/host/display_clock.c` |
 | Show FPS | `--show-fps` | `src/features/graphics/render_options.cpp` |
 
 The game-side code is in `src/features/graphics/render_options.cpp`; the renderer changes
@@ -151,6 +152,14 @@ fast pan tore in full screen; off there is `--no-vsync`. Elsewhere aurora presen
 mailbox mode and the VI layer paces the frames, which doesn't tear where the driver
 supports mailbox, so V-Sync is off by default and `--vsync` turns it on. `--fast` (the
 scripted runs) never waits.
+
+## Sync to display
+
+On by default. Where the system times its display's refreshes (Android, the Mac, Windows) and a
+whole number of them fits one of the game's ticks within 0.5%, the game ticks on them
+instead of the GameCube's 59.94 fields a second: 0.17% faster on a 60 Hz screen, the sound
+with it, and no picture held a refresh longer every ten seconds. Off (`--no-display-sync`)
+keeps the console's clock. [display-sync.md](display-sync.md) has the details.
 
 ## Show FPS
 

@@ -934,7 +934,7 @@ _Static_assert(sizeof(FieldCameraTaskState) <= 0x330, "the camera state is 0x330
 _Static_assert(__builtin_offsetof(FieldCameraTaskObject, flags_18) == 0x18, "the task flags stay at +0x18 (task.h)");
 _Static_assert(__builtin_offsetof(FieldCameraTaskObject, state_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern char lbl_802B0D8C[];
+extern char camera_basis_rebuild_message[];
 extern CameraMarkerSphereTemplate camera_marker_sphere_template;
 extern void (*field_camera_kind_updates[])(FieldCameraTaskState *);
 extern void (*camera_kind_setup_handlers[])(CameraApplyViewRequestState *, CameraApplyViewRequestInput *);
@@ -1004,15 +1004,15 @@ extern void camera_kind2_update(void);
 extern void camera_kind2_setup(void);
 extern void worldmap_flying_camera(void);
 extern void camera_kind13_setup(void);
-extern void fade_layer_set_mode(int arg0);
+extern void fade_layer_set_mode(int mode);
 extern s32 sound_bank_mode_get(void);
 extern u8 field_pick_battle_bank(void);
 extern CameraGazePointGazeResource *field_record_spawned_object(u32 id);
 extern f32 player_variant_camera_value(void);
 extern s32 actor_has_script_target(CameraGazePointGazeObject *object);
-extern void draw_context_pop(s32 arg0);
-extern void draw_context_push(void *arg0);
-extern void draw_context_fill_defaults(s32 arg0, void *arg1);
+extern void draw_context_pop(s32 destination);
+extern void draw_context_push(void *source);
+extern void draw_context_fill_defaults(s32 mode, void *record);
 extern void triangle_edge_segment(CameraProbeMarchSegment *segment, s32 index, void *points);
 extern s32 triangle_move_crossing_with_slide(Vec3f *point, Vec3f *target, CameraProbeMarchContext *context, CameraProbeMarchCollision *collision);
 extern void debug_print_compiled_out(char *format, ...);
@@ -1022,7 +1022,7 @@ extern void rotation_along_direction_with_roll(s32 rotation[3], const Vec3f *dir
 extern void rotation_turn_fixed_pair(f32 *a, f32 *b, const s32 *rotation);
 extern void rotation_turn_fixed_pair_reversed(Vec3f *out0, Vec3f *out1, Vec3f *rotation);
 extern s32 angle_yaw_of_xz(f32 x, f32 z);
-extern void angle_pitch_and_yaw_of_vector(void *arg0, Vec3f *delta);
+extern void angle_pitch_and_yaw_of_vector(void *rotation, Vec3f *delta);
 extern void arena_free_list0_clone(void *resource);
 extern void *arena_allocate_tracked(u32 size);
 extern s32 party_is_healthy(void);
@@ -1041,8 +1041,8 @@ extern s32 ground_heights_above_below(u32 selector, CameraProbeSampleHeightsResu
 extern s32 ground_heights_below(s32 selector, CollisionQuery *query, s32 count);
 extern s32 ground_floor_position(Vec3f *position, CameraProbeMarchCollision *collision);
 extern u8 *collision_resource_find(u16 first, u16 second);
-extern FieldCameraTaskCreateNode *task_create_after_parent(void *arg0, void (*arg1)(void));
-extern void camera_reset_view_from_eye(void *arg0);
+extern FieldCameraTaskCreateNode *task_create_after_parent(void *parent, void (*callback)(void));
+extern void camera_reset_view_from_eye(void *object);
 extern int camera_negated_turn_angle(const int *, const Vec3f *);
 extern int camera_rotation_from_basis(int *, const Vec3f *, const Vec3f *, const Vec3f *);
 extern int camera_submit_request(Vec3f *, void *, const void *);
@@ -1053,9 +1053,9 @@ extern s32 fn_8023CD10(StreamFile *file_info);
 extern void fn_8025CB24(char *buffer, const char *format, ...);
 extern f64 fn_802629B0(double y, f64 x);
 extern void light_bank1_to_view_space(void);
-extern void chunk_cpu_draw_tree_effect(void *arg0);
+extern void chunk_cpu_draw_tree_effect(void *object_tree);
 extern void light_bank2_to_view_space(void);
-extern void render_camera_set_defaults(void *arg0);
+extern void render_camera_set_defaults(void *camera);
 extern f32 geometry_parallel_planes_distance(const Ray *first, const Ray *second, Vec3f *out);
 extern f32 angle_cosine_16bit(s32 angle);
 extern float math_round_away_from_zero(float value);
@@ -1067,19 +1067,19 @@ extern void render_matrix_transform_direction(Matrix4x4 matrix, Vec3f *in, Vec3f
 extern void vector_cross_product(Vec3f *from, Vec3f *up, Vec3f *out);
 extern void render_matrix_rotate_about_axis(Matrix4x4 matrix, Vec3f *axis, s32 angle);
 extern void render_matrix_rotate_yxz(void *matrix, s32 x, s32 y, s32 z);
-extern void render_matrix_scale(s32 matrix, f32 arg1, f32 arg2, f32 arg3);
+extern void render_matrix_scale(s32 matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_translate(void *matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_set_identity(void *matrix);
 extern f32 vector_normalise(Vec3f *vector);
 extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
-extern void render_texture_select_list(void *arg0);
+extern void render_texture_select_list(void *resource);
 
 s32 camera_input_step(s32 mode);
 void camera_player_hook_stub(void);
-f32 camera_reference_distance_squared(void *arg0, f32 t);
-void camera_rotation_from_points(void *rotation, Vec3f *arg1, Vec3f *arg2);
-f32 camera_points_distance(f32 *arg1, f32 *arg0);
+f32 camera_reference_distance_squared(void *source, f32 t);
+void camera_rotation_from_points(void *rotation, Vec3f *point_a, Vec3f *point_b);
+f32 camera_points_distance(f32 *point_a, f32 *point_b);
 void camera_follower_ease_toward(Vec3f *target, Follower *follower);
 s32 angle_ease_toward(s32 target, s32 current, float step);
 s32 angle_step_toward_scaled(s32 value, s32 current, s32 minimum, s32 maximum);
@@ -1108,13 +1108,13 @@ void camera_tracked_actor_pose(Vec3f *position, Vec3f *rotation);
 void camera_reference_copy(Vec3f *vec, u32 *out);
 void camera_free_look_step(CameraFreeLookStepCamera *camera);
 void camera_free_look_publish(Vec3f *src, void *value);
-void camera_kind12_setup(CameraKind12SetupObject *obj, CameraKind12SetupFlags *arg1);
+void camera_kind12_setup(CameraKind12SetupObject *obj, CameraKind12SetupFlags *request);
 int camera_look_mode_leave(void);
 s32 camera_look_mode_enter(void);
 void camera_follow_step(CameraFollowStepCamera *camera);
 void camera_follow_setup(MotionState *state, MotionInput *input);
-void camera_update_set_mode7(u8 *arg0);
-void camera_kind0_setup(CameraKind0SetupParent *arg0);
+void camera_update_set_mode7(u8 *camera);
+void camera_kind0_setup(CameraKind0SetupParent *camera_task);
 void camera_apply_view_request(CameraApplyViewRequestState *state, CameraApplyViewRequestInput *input);
 void camera_state_init(CameraStateInitObject *object, CameraStateInitState *state);
 void camera_motion_state_init(CameraMotionStateInitMotionState* state, int first_wide, int second_wide);
@@ -1146,8 +1146,8 @@ void camera_request_set_flag0(int enabled_wide);
 void camera_set_enabled(int enabled);
 void camera_basis_rebuild(CameraBasisRebuildState *state);
 void camera_basis_to_rotation(CameraBasisToRotationState *state);
-s32 camera_resource_callback(void *arg0, HalfwordRecord *arg1);
-s32 angle_difference_wrapped(s32 arg0, s32 arg1);
+s32 camera_resource_callback(void *unused0, HalfwordRecord *record);
+s32 angle_difference_wrapped(s32 angle_a, s32 angle_b);
 s32 camera_kind_current(void);
 void camera_task_request_shutdown(void);
 s32 field_camera_task_create(void);
@@ -1243,12 +1243,12 @@ void camera_player_hook_stub(void) {
  *
  * Game: takes the actor's position and rotation (camera_actor_pose), moves t along its facing and
  *   measures to the reference position live_camera.
- * In: arg0 (the actor), t.
+ * In: source (the actor), t.
  * Out: the squared distance.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-f32 camera_reference_distance_squared(void *arg0, f32 t) {
+f32 camera_reference_distance_squared(void *source, f32 t) {
     Vec3f position;
     Vec3f rotation;
     Vec3f diff;
@@ -1260,7 +1260,7 @@ f32 camera_reference_distance_squared(void *arg0, f32 t) {
     f32 x2;
     f32 z2;
 
-    camera_actor_pose(arg0, &position, &rotation);
+    camera_actor_pose(source, &position, &rotation);
     rotation_turn_fixed_pair_reversed(&diff, &delta, &rotation);
 
     x = (*(LiveCamera *)&live_camera).position.x - ((delta.x * t) + position.x);
@@ -1277,15 +1277,15 @@ f32 camera_reference_distance_squared(void *arg0, f32 t) {
 }
 #pragma STDC FP_CONTRACT DEFAULT /* skies: reset */
 
-/* --- 0x80090F9C: converts the direction arg1 - arg2 into a three-word rotation in arg0 --- */
+/* --- 0x80090F9C: converts the direction point_a - point_b into a three-word rotation in rotation --- */
 
-/* Converts the direction arg1 - arg2 into a three-word rotation in arg0. */
-void camera_rotation_from_points(void *rotation, Vec3f *arg1, Vec3f *arg2) {
+/* Converts the direction point_a - point_b into a three-word rotation in rotation. */
+void camera_rotation_from_points(void *rotation, Vec3f *point_a, Vec3f *point_b) {
     Vec3f delta;
 
-    delta.x = arg1->x - arg2->x;
-    delta.y = arg1->y - arg2->y;
-    delta.z = arg1->z - arg2->z;
+    delta.x = point_a->x - point_b->x;
+    delta.y = point_a->y - point_b->y;
+    delta.z = point_a->z - point_b->z;
     angle_pitch_and_yaw_of_vector(rotation, &delta);
 }
 
@@ -1294,10 +1294,10 @@ void camera_rotation_from_points(void *rotation, Vec3f *arg1, Vec3f *arg2) {
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
 /* Distance between two points (same as battle_distance_3d). */
-f32 camera_points_distance(f32 *arg1, f32 *arg0) {
-    f32 x = arg1[0] - arg0[0];
-    f32 y = arg1[1] - arg0[1];
-    f32 z = arg1[2] - arg0[2];
+f32 camera_points_distance(f32 *point_a, f32 *point_b) {
+    f32 x = point_a[0] - point_b[0];
+    f32 y = point_a[1] - point_b[1];
+    f32 z = point_a[2] - point_b[2];
 
     return math_signed_sqrt((x * x) + (y * y) + (z * z));
 }
@@ -1443,7 +1443,7 @@ s32 angle_step_toward_scaled(s32 value, s32 current, s32 minimum, s32 maximum) {
 
 /* --- 0x800912FC: whether a node can stand at a position --- */
 
-#define POSITION_800912FC(object) ((Vec3f *)HOST((object)->position_18))
+#define CAMERA_NODE_CAN_STAND_POSITION(object) ((Vec3f *)HOST((object)->position_18))
 
 /*
  * Departure from the decomp: the node is a collision volume list, which keeps its retail layout (collision_list_update_world,
@@ -1501,9 +1501,9 @@ s32 camera_node_can_stand(Vec3f *position, CollisionObject *object) {
         return 0;
     }
 
-    POSITION_800912FC(object)->x = position->x;
-    POSITION_800912FC(object)->y = current_y;
-    POSITION_800912FC(object)->z = position->z;
+    CAMERA_NODE_CAN_STAND_POSITION(object)->x = position->x;
+    CAMERA_NODE_CAN_STAND_POSITION(object)->y = current_y;
+    CAMERA_NODE_CAN_STAND_POSITION(object)->z = position->z;
     collision_list_update_world(object);
     {
         s32 blocked;
@@ -1836,9 +1836,9 @@ void camera_probe_sample_heights(s32 count, Vec3f *position,
 
 /* --- 0x80091CBC: step the camera probe toward a target through the collision surfaces --- */
 
-#define POSITION_80091CBC(resource) ((Vec3f *)HOST((resource)->position))
+#define CAMERA_PROBE_STEP_TOWARD_POSITION(resource) ((Vec3f *)HOST((resource)->position))
 
-#define MARKER_80091CBC(object) ((CollisionResource *)HOST((object)->resource_128))
+#define CAMERA_PROBE_STEP_TOWARD_MARKER(object) ((CollisionResource *)HOST((object)->resource_128))
 
 /*
  * Departure from the decomp: the camera's collision probe is a collision volume
@@ -1954,12 +1954,12 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
         object->hits_1C8[0].position.x = object->position_F0.x + current.x;
         object->hits_1C8[0].position.y = object->position_F0.y + current.y;
         object->hits_1C8[0].position.z = object->position_F0.z + current.z;
-        POSITION_80091CBC(MARKER_80091CBC(object))->x = object->hits_1C8[0].position.x;
-        POSITION_80091CBC(MARKER_80091CBC(object))->y = object->hits_1C8[0].position.y;
-        POSITION_80091CBC(MARKER_80091CBC(object))->z = object->hits_1C8[0].position.z;
+        CAMERA_PROBE_STEP_TOWARD_POSITION(CAMERA_PROBE_STEP_TOWARD_MARKER(object))->x = object->hits_1C8[0].position.x;
+        CAMERA_PROBE_STEP_TOWARD_POSITION(CAMERA_PROBE_STEP_TOWARD_MARKER(object))->y = object->hits_1C8[0].position.y;
+        CAMERA_PROBE_STEP_TOWARD_POSITION(CAMERA_PROBE_STEP_TOWARD_MARKER(object))->z = object->hits_1C8[0].position.z;
         ground_heights_above_below(0, &object->hits_1C8[0], 1);
         if (camera_probe_height_valid(&object->hits_1C8[0]) == 0 ||
-            resource_blocked(MARKER_80091CBC(object))) {
+            resource_blocked(CAMERA_PROBE_STEP_TOWARD_MARKER(object))) {
             radius = horizontal;
         }
     } else {
@@ -1977,13 +1977,13 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
     velocity.z = object->position_F0.z;
     camera_probe_sample_heights(6, &velocity, &current, object->hits_1C8);
 
-    resource = MARKER_80091CBC(object);
+    resource = CAMERA_PROBE_STEP_TOWARD_MARKER(object);
     hit = &object->hits_1C8[0];
     sample = 1;
     do {
-        POSITION_80091CBC(resource)->x = hit[1].position.x;
-        POSITION_80091CBC(resource)->y = hit[1].position.y;
-        POSITION_80091CBC(resource)->z = hit[1].position.z;
+        CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->x = hit[1].position.x;
+        CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->y = hit[1].position.y;
+        CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->z = hit[1].position.z;
         collision_list_update_world(resource);
         value = collides(0x1A00, resource);
         if (hit[1].upper_valid == 0 || value != 0) {
@@ -1993,9 +1993,9 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
         hit++;
     } while (sample < 6);
 
-    POSITION_80091CBC(resource)->x = hit->position.x;
-    POSITION_80091CBC(resource)->y = hit->position.y;
-    POSITION_80091CBC(resource)->z = hit->position.z;
+    CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->x = hit->position.x;
+    CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->y = hit->position.y;
+    CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->z = hit->position.z;
     collision_list_update_world(resource);
     value = collides(0x1800, resource);
     step_length = radius * (f32)sample;
@@ -2005,8 +2005,8 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
             f32 distance_squared;
             volume_push_out(&path_a, HOST(collision_match_context.left_node_10),
                        HOST(collision_match_context.right_node_1C));
-            delta_x = POSITION_80091CBC(resource)->x + path_a.x - object->position_F0.x;
-            delta_z = POSITION_80091CBC(resource)->z + path_a.z - object->position_F0.z;
+            delta_x = CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->x + path_a.x - object->position_F0.x;
+            delta_z = CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->z + path_a.z - object->position_F0.z;
             distance_squared = delta_x * delta_x + delta_z * delta_z;
             if (distance_squared < step_length * step_length) {
                 f32 actual = math_signed_sqrt(distance_squared);
@@ -2030,9 +2030,9 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
         if (value != 0 && sample > 1) {
         do {
             hit--;
-            POSITION_80091CBC(resource)->x = hit->position.x;
-            POSITION_80091CBC(resource)->y = hit->position.y;
-            POSITION_80091CBC(resource)->z = hit->position.z;
+            CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->x = hit->position.x;
+            CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->y = hit->position.y;
+            CAMERA_PROBE_STEP_TOWARD_POSITION(resource)->z = hit->position.z;
             collision_list_update_world(resource);
             value = collides(0x1800, resource);
             sample--;
@@ -2246,9 +2246,9 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
 
 /* --- 0x80092878: resolve the camera probe against the collision surfaces --- */
 
-#define POSITION_80092878(resource) ((Vec3f *)HOST((resource)->position))
+#define CAMERA_PROBE_RESOLVE_POSITION(resource) ((Vec3f *)HOST((resource)->position))
 
-#define MARKER_80092878(object) ((CollisionResource *)HOST((object)->resource_128))
+#define CAMERA_PROBE_RESOLVE_MARKER(object) ((CollisionResource *)HOST((object)->resource_128))
 
 /*
  * Departure from the decomp: the camera's collision probe is a collision volume list
@@ -2276,7 +2276,7 @@ f32 camera_probe_step_toward(s32 rotation[3], s32 yaw_delta, const Vec3f *target
 
 /* angle_ease_toward's angle approach (same camera unit), inlined. */
 
-static inline u32 collides_80092878(CollisionResource *resource)
+static inline u32 camera_probe_resolve_collides(CollisionResource *resource)
 {
     u32 result = ((CollisionResource * (*)(s32, CollisionResource *))collision_list_find_touching_mask)(0x1800, resource) != 0;
 
@@ -2338,13 +2338,13 @@ f32 camera_probe_resolve(s32 rotation[3], s32 yaw_delta, const Vec3f *target,
     velocity.z = object->position_F0.z;
     camera_probe_sample_heights(6, &velocity, &current, object->hits_1C8);
 
-    resource = MARKER_80092878(object);
+    resource = CAMERA_PROBE_RESOLVE_MARKER(object);
     hit = &object->hits_1C8[5];
-    POSITION_80092878(resource)->x = hit->position.x;
-    POSITION_80092878(resource)->y = hit->position.y;
-    POSITION_80092878(resource)->z = hit->position.z;
+    CAMERA_PROBE_RESOLVE_POSITION(resource)->x = hit->position.x;
+    CAMERA_PROBE_RESOLVE_POSITION(resource)->y = hit->position.y;
+    CAMERA_PROBE_RESOLVE_POSITION(resource)->z = hit->position.z;
     collision_list_update_world(resource);
-    value = collides_80092878(resource);
+    value = camera_probe_resolve_collides(resource);
 
     if (hit->upper_valid == 0 || value != 0) {
         if (hit->upper_valid != 0 && value != 0) {
@@ -2352,9 +2352,9 @@ f32 camera_probe_resolve(s32 rotation[3], s32 yaw_delta, const Vec3f *target,
             volume_push_out(&path_a, HOST(collision_match_context.left_node_10),
                        HOST(collision_match_context.right_node_1C));
             horizontal =
-                POSITION_80092878(resource)->x + path_a.x - object->position_F0.x;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->x + path_a.x - object->position_F0.x;
             distance_squared =
-                POSITION_80092878(resource)->z + path_a.z - object->position_F0.z;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->z + path_a.z - object->position_F0.z;
             distance_squared = horizontal * horizontal +
                                distance_squared * distance_squared;
             if (distance_squared < radius * radius) {
@@ -2373,11 +2373,11 @@ f32 camera_probe_resolve(s32 rotation[3], s32 yaw_delta, const Vec3f *target,
                     object->position_F0.z + 6.0f * current.z;
                 ground_heights_above_below(0, hit, 1);
                 hit->upper_valid = camera_probe_height_valid(hit);
-                POSITION_80092878(resource)->x = hit->position.x;
-                POSITION_80092878(resource)->y = hit->position.y;
-                POSITION_80092878(resource)->z = hit->position.z;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->x = hit->position.x;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->y = hit->position.y;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->z = hit->position.z;
                 collision_list_update_world(resource);
-                value = collides_80092878(resource);
+                value = camera_probe_resolve_collides(resource);
             }
         } else if (radius > horizontal) {
             current.y /= step_length;
@@ -2401,22 +2401,22 @@ f32 camera_probe_resolve(s32 rotation[3], s32 yaw_delta, const Vec3f *target,
                 radius = horizontal;
                 step_length = horizontal / 6.0f;
             }
-            POSITION_80092878(resource)->x = hit->position.x;
-            POSITION_80092878(resource)->y = hit->position.y;
-            POSITION_80092878(resource)->z = hit->position.z;
+            CAMERA_PROBE_RESOLVE_POSITION(resource)->x = hit->position.x;
+            CAMERA_PROBE_RESOLVE_POSITION(resource)->y = hit->position.y;
+            CAMERA_PROBE_RESOLVE_POSITION(resource)->z = hit->position.z;
             collision_list_update_world(resource);
-            value = collides_80092878(resource);
+            value = camera_probe_resolve_collides(resource);
         }
 
         if (hit->upper_valid == 0 || value != 0) {
             sample = 5;
             do {
                 hit--;
-                POSITION_80092878(resource)->x = hit->position.x;
-                POSITION_80092878(resource)->y = hit->position.y;
-                POSITION_80092878(resource)->z = hit->position.z;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->x = hit->position.x;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->y = hit->position.y;
+                CAMERA_PROBE_RESOLVE_POSITION(resource)->z = hit->position.z;
                 collision_list_update_world(resource);
-                value = collides_80092878(resource);
+                value = camera_probe_resolve_collides(resource);
                 sample--;
             } while (sample > 0 &&
                      (hit->upper_valid == 0 || value != 0));
@@ -2687,7 +2687,7 @@ f32 camera_probe_resolve(s32 rotation[3], s32 yaw_delta, const Vec3f *target,
 
 /* --- 0x80093668: steer the camera around colliding objects beside its path --- */
 
-#define POSITION_80093668(resource) ((Vec3f *)HOST((resource)->position_18))
+#define CAMERA_STEER_AROUND_OBJECTS_POSITION(resource) ((Vec3f *)HOST((resource)->position_18))
 
 #define COLLISION_CONTEXT ((CollisionMatchContext *)((u8 *)&collision_match_context))
 
@@ -2721,7 +2721,7 @@ static inline s32 abs_angle(s32 angle)
     return angle;
 }
 
-static inline int collides_80093668(CollisionObject *resource)
+static inline int camera_steer_around_objects_collides(CollisionObject *resource)
 {
     u32 hit = collision_list_find_touching_mask(0x1800, resource) != 0;
 
@@ -2768,24 +2768,24 @@ s32 camera_steer_around_objects(s32 unused, s32 transform, const Vec3f *point, C
     index = 2;
     best_distance = 0;
     best_angle = 0;
-    POSITION_80093668(resource)->y = target_y;
+    CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->y = target_y;
     do {
         sample->first.x = target_x + side.x;
         sample->first.z = target_z + side.z;
         sample->second.x = target_x - side.x;
         sample->second.z = target_z - side.z;
-        POSITION_80093668(resource)->x = sample->first.x;
-        POSITION_80093668(resource)->z = sample->first.z;
+        CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->x = sample->first.x;
+        CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->z = sample->first.z;
         collision_list_update_world(resource);
-        if (collides_80093668(resource)) {
+        if (camera_steer_around_objects_collides(resource)) {
             s32 angle0;
             s32 angle1;
             s32 distance;
             f32 offset_z;
             f32 offset_x;
 
-            offset_x = object->position_f0.x - POSITION_80093668(resource)->x;
-            offset_z = object->position_f0.z - POSITION_80093668(resource)->z;
+            offset_x = object->position_f0.x - CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->x;
+            offset_z = object->position_f0.z - CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->z;
             angle0 = angle_yaw_of_xz(offset_x, offset_z);
             volume_push_out(&adjustment, HOST(COLLISION_CONTEXT->left_node_10), HOST(COLLISION_CONTEXT->right_node_1C));
             offset_x -= adjustment.x;
@@ -2799,18 +2799,18 @@ s32 camera_steer_around_objects(s32 unused, s32 transform, const Vec3f *point, C
             }
         }
 
-        POSITION_80093668(resource)->x = sample->second.x;
-        POSITION_80093668(resource)->z = sample->second.z;
+        CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->x = sample->second.x;
+        CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->z = sample->second.z;
         collision_list_update_world(resource);
-        if (collides_80093668(resource)) {
+        if (camera_steer_around_objects_collides(resource)) {
             s32 angle0;
             s32 angle1;
             s32 distance;
             f32 offset_z;
             f32 offset_x;
 
-            offset_x = object->position_f0.x - POSITION_80093668(resource)->x;
-            offset_z = object->position_f0.z - POSITION_80093668(resource)->z;
+            offset_x = object->position_f0.x - CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->x;
+            offset_z = object->position_f0.z - CAMERA_STEER_AROUND_OBJECTS_POSITION(resource)->z;
             angle0 = angle_yaw_of_xz(offset_x, offset_z);
             volume_push_out(&adjustment, HOST(COLLISION_CONTEXT->left_node_10), HOST(COLLISION_CONTEXT->right_node_1C));
             offset_x -= adjustment.x;
@@ -3087,7 +3087,7 @@ s32 camera_probe_resolve_pairs(s32 rotation, s32 angle, const Vec3f *point, Came
 
 /* --- 0x80094144: find a clear camera heading toward a target --- */
 
-#define POSITION_80094144(query) ((Vec3f *)HOST((query)->position))
+#define CAMERA_FIND_CLEAR_HEADING_POSITION(query) ((Vec3f *)HOST((query)->position))
 
 /*
  * Departure from the decomp: the camera's collision query is a collision volume list (collision_list_new_sphere), which
@@ -3110,7 +3110,7 @@ s32 camera_probe_resolve_pairs(s32 rotation, s32 angle, const Vec3f *point, Came
 
 /* Non-zero test of the query hit, written as an explicit truth value: retail keeps the `hit | -hit` operand
    order of a source-level expression (CodeWarrior's own `!= 0` / `?:` lowering emits `-hit | hit`). */
-static inline int collides_80094144(Query *query)
+static inline int camera_find_clear_heading_collides(Query *query)
 {
     u32 hit = collision_list_find_touching_mask(0x1800, query) != 0;
 
@@ -3164,16 +3164,16 @@ int camera_find_clear_heading(int heading, int step, Vec3f *target, Camera *came
         probe[3].x = x - side.x;
         probe[3].y = y;
         probe[3].z = z - side.z;
-        POSITION_80094144(query)->x = probe[0].x;
-        POSITION_80094144(query)->y = probe[0].y;
-        POSITION_80094144(query)->z = probe[0].z;
+        CAMERA_FIND_CLEAR_HEADING_POSITION(query)->x = probe[0].x;
+        CAMERA_FIND_CLEAR_HEADING_POSITION(query)->y = probe[0].y;
+        CAMERA_FIND_CLEAR_HEADING_POSITION(query)->z = probe[0].z;
         collision_list_update_world(query);
-        if (collides_80094144(query))
+        if (camera_find_clear_heading_collides(query))
             mask |= bit;
-        POSITION_80094144(query)->x = probe[3].x;
-        POSITION_80094144(query)->z = probe[3].z;
+        CAMERA_FIND_CLEAR_HEADING_POSITION(query)->x = probe[3].x;
+        CAMERA_FIND_CLEAR_HEADING_POSITION(query)->z = probe[3].z;
         collision_list_update_world(query);
-        if (collides_80094144(query))
+        if (camera_find_clear_heading_collides(query))
             mask |= bit << 1;
         count--;
         bit <<= 2;
@@ -3208,7 +3208,7 @@ int camera_find_clear_heading(int heading, int step, Vec3f *target, Camera *came
 /* --- 0x80094410: probe both sides of the path at two points ahead --- */
 
 #pragma STDC FP_CONTRACT ON /* skies: on */
-static inline float dot_xz_80094410(float a, float b, float c, float d)
+static inline float camera_probe_path_sides_dot_xz(float a, float b, float c, float d)
 {
     return a * b + c * d;
 }
@@ -3325,7 +3325,7 @@ int camera_probe_path_sides(int selector, int angle, Vec3f *destination, Owner *
                     float to_hit_x;
 
                     to_hit_x = (hit_x = hit.x) - current.x;
-                    if (0.0f >= dot_xz_80094410(current.x - query[0].position.x, to_hit_x,
+                    if (0.0f >= camera_probe_path_sides_dot_xz(current.x - query[0].position.x, to_hit_x,
                                        current.z - query[0].position.z, hit.z - current.z)) {
                         angle = angle_yaw_of_xz(owner->position.x - hit_x, owner->position.z - hit.z);
                         angle = (int)(u16)(angle + (0x8000 - (u16)selector)) - 0x8000;
@@ -3348,7 +3348,7 @@ int camera_probe_path_sides(int selector, int angle, Vec3f *destination, Owner *
 
 /* --- 0x80094800: step the follow camera's heading --- */
 
-static inline s32 fn_80094800_angle_delta(s32 base, s32 angle)
+static inline s32 camera_follow_heading_step_angle_delta(s32 base, s32 angle)
 {
     return (s32)(u16)(base + (0x8000 - (u16)angle)) - 0x8000;
 }
@@ -3379,14 +3379,14 @@ void camera_follow_heading_step(CameraFollowHeadingStepCamera *camera)
     angle_pitch_and_yaw_of_vector(rotation, &direction);
     step = 0;
     if (camera->request_10C != 0) {
-        delta = fn_80094800_angle_delta(camera->heading_074, angle_yaw_of_xz(camera->view_0F0.x - camera->anchor_x_04C, camera->view_0F0.z - camera->anchor_z_054));
+        delta = camera_follow_heading_step_angle_delta(camera->heading_074, angle_yaw_of_xz(camera->view_0F0.x - camera->anchor_x_04C, camera->view_0F0.z - camera->anchor_z_054));
         if (delta < 0) {
             delta = (s32)(0U - (u32)delta);
         }
         if (delta < 0x1000) {
             request = camera->request_10C;
             if (request == 0x10000) {
-                delta = fn_80094800_angle_delta(camera->yaw_03C, rotation[1]);
+                delta = camera_follow_heading_step_angle_delta(camera->yaw_03C, rotation[1]);
                 step = delta;
                 if (delta > 0x200) {
                     step = 0x200;
@@ -3422,8 +3422,8 @@ void camera_follow_heading_step(CameraFollowHeadingStepCamera *camera)
 
 /* --- 0x800949BC: turn the follow camera and resolve it against walls --- */
 
-static inline s32 angle_difference(s32 arg0, s32 arg1) {
-    return (s32)(u16)(arg0 + (0x8000 - (u16)arg1)) - 0x8000;
+static inline s32 angle_difference(s32 angle_a, s32 angle_b) {
+    return (s32)(u16)(angle_a + (0x8000 - (u16)angle_b)) - 0x8000;
 }
 
 /*
@@ -3584,7 +3584,7 @@ done:
 
 /* --- 0x80094CEC: step the follow camera's heading with the full resolve --- */
 
-static inline s32 fn_80094CEC_angle_delta(s32 base, s32 angle)
+static inline s32 camera_follow_heading_resolve_angle_delta(s32 base, s32 angle)
 {
     return (s32)(u16)(base + (0x8000 - (u16)angle)) - 0x8000;
 }
@@ -3614,14 +3614,14 @@ void camera_follow_heading_resolve(CameraFollowHeadingStepCamera *camera)
     angle_pitch_and_yaw_of_vector(rotation, &direction);
     step = 0;
     if (camera->request_10C != 0) {
-        delta = fn_80094CEC_angle_delta(camera->heading_074, angle_yaw_of_xz(camera->view_0F0.x - camera->anchor_x_04C, camera->view_0F0.z - camera->anchor_z_054));
+        delta = camera_follow_heading_resolve_angle_delta(camera->heading_074, angle_yaw_of_xz(camera->view_0F0.x - camera->anchor_x_04C, camera->view_0F0.z - camera->anchor_z_054));
         if (delta < 0) {
             delta = (s32)(0U - (u32)delta);
         }
         if (delta < 0x1000) {
             request = camera->request_10C;
             if (request == 0x10000) {
-                delta = fn_80094CEC_angle_delta(camera->yaw_03C, rotation[1]);
+                delta = camera_follow_heading_resolve_angle_delta(camera->yaw_03C, rotation[1]);
                 step = delta;
                 if (delta > 0x200) {
                     step = 0x200;
@@ -3659,7 +3659,7 @@ void camera_follow_heading_resolve(CameraFollowHeadingStepCamera *camera)
  * clears flag 0x4000 of the main resource.
  */
 
-static inline s32 fn_80094E50_angle_delta(s32 base, s32 angle)
+static inline s32 camera_follow_dispatch_angle_delta(s32 base, s32 angle)
 {
     return (s32)(u16)(base + (0x8000 - (u16)angle)) - 0x8000;
 }
@@ -3696,7 +3696,7 @@ void camera_follow_dispatch(CameraFollowDispatchCamera *camera)
     direction.y = ey - camera->focus_064.y;
     direction.z = ez - camera->focus_064.z;
     angle_pitch_and_yaw_of_vector(rotation, &direction);
-    delta = fn_80094E50_angle_delta(camera->yaw_03C, rotation[1]);
+    delta = camera_follow_dispatch_angle_delta(camera->yaw_03C, rotation[1]);
     rotation[0] = delta;
     if (camera->limit_0D4 > distance) {
         magnitude = delta;
@@ -3929,9 +3929,9 @@ void camera_reference_copy(Vec3f *vec, u32 *out) {
     vec->x = (*(LiveCamera *)&live_camera).position.x;
     vec->y = (*(LiveCamera *)&live_camera).position.y;
     vec->z = (*(LiveCamera *)&live_camera).position.z;
-    out[0] = (*(LiveCamera *)&live_camera).x_1C & 0xFFFF;
-    out[1] = (*(LiveCamera *)&live_camera).field_20 & 0xFFFF;
-    out[2] = (*(LiveCamera *)&live_camera).c_24 & 0xFFFF;
+    out[0] = (*(LiveCamera *)&live_camera).rotation_x & 0xFFFF;
+    out[1] = (*(LiveCamera *)&live_camera).rotation_y & 0xFFFF;
+    out[2] = (*(LiveCamera *)&live_camera).rotation_z & 0xFFFF;
 }
 
 /* --- 0x800953E4: step the free-look camera --- */
@@ -4016,7 +4016,7 @@ void camera_free_look_publish(Vec3f *src, void *value) {
  */
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
-void camera_kind12_setup(CameraKind12SetupObject *obj, CameraKind12SetupFlags *arg1) {
+void camera_kind12_setup(CameraKind12SetupObject *obj, CameraKind12SetupFlags *request) {
     CameraKind12SetupChild *child = (CameraKind12SetupChild *)HOST(obj->child);
     s16 state;
 
@@ -4025,7 +4025,7 @@ void camera_kind12_setup(CameraKind12SetupObject *obj, CameraKind12SetupFlags *a
         child->flags = flags | (s16)0x8000;
     }
 
-    if ((arg1->flags & 4) == 0) {
+    if ((request->flags & 4) == 0) {
         f32 control_x;
         f32 control_y;
         control_x = 0.0f;
@@ -4075,7 +4075,7 @@ int camera_look_mode_leave(void) {
     int result = 0;
 
     if (field_camera_init_state == 2) {
-        if (field_camera_state.value_00 == 12) {
+        if (field_camera_state.kind == 12) {
             (*(FieldCameraState *)&camera_request).mode = 15;
             (*(FieldCameraState *)&camera_request).flags_02 = 0;
             result = 1;
@@ -4108,7 +4108,7 @@ s32 camera_look_mode_enter(void) {
     s32 rotation[3];
 
     if (field_camera_init_state == 2) {
-        if ((*(FieldCameraGate *)&field_camera_state).value_00 == 1 || (*(FieldCameraGate *)&field_camera_state).value_00 == 9) {
+        if ((*(FieldCameraGate *)&field_camera_state).kind == 1 || (*(FieldCameraGate *)&field_camera_state).kind == 9) {
             if (((*(CameraLookModeEnterFlags *)&event_flag_bits).flags_84 & 0x80000000) == 0 && ((*(FieldCameraGate *)&field_camera_state).flags_02 & 8) == 0 &&
                 encounter_scheduler_state == 0 && actor_has_script_target((*(CameraLookModeEnterRoute * *)&player_actor)) == 0 && player_script_held == 0) {
                 (*(FieldCameraState *)&camera_request).mode = 0xC;
@@ -4174,7 +4174,7 @@ s32 camera_look_mode_enter(void) {
  */
 
 /* Follows the tracked object and returns the squared distance the camera target moved. */
-static inline f32 fn_80095910_track(CameraFollowStepCamera *camera, s32 *rotation)
+static inline f32 camera_follow_step_track(CameraFollowStepCamera *camera, s32 *rotation)
 {
     f32 dy;
     f32 dx;
@@ -4192,7 +4192,7 @@ static inline f32 fn_80095910_track(CameraFollowStepCamera *camera, s32 *rotatio
 }
 
 /* Keeps a point at least 12 units from the tracked object horizontally by raising it. */
-static inline void fn_80095910_lift(CameraFollowStepCamera *camera, Vec3f *point)
+static inline void camera_follow_step_lift(CameraFollowStepCamera *camera, Vec3f *point)
 {
     f32 dy;
     f32 dx;
@@ -4242,9 +4242,9 @@ void camera_follow_step(CameraFollowStepCamera *camera)
             camera->x_7C = (*(LiveCamera *)&live_camera).position.x;
             camera->y_80 = (*(LiveCamera *)&live_camera).position.y;
             camera->z_84 = (*(LiveCamera *)&live_camera).position.z;
-            camera->value_88 = (u16)(*(LiveCamera *)&live_camera).x_1C;
-            camera->value_8C = (u16)(*(LiveCamera *)&live_camera).field_20;
-            camera->value_90 = (u16)(*(LiveCamera *)&live_camera).c_24;
+            camera->value_88 = (u16)(*(LiveCamera *)&live_camera).rotation_x;
+            camera->value_8C = (u16)(*(LiveCamera *)&live_camera).rotation_y;
+            camera->value_90 = (u16)(*(LiveCamera *)&live_camera).rotation_z;
             camera->field_04 = 4;
             camera->field_06 = 6;
             camera->speed_DC = 0.5f;
@@ -4267,7 +4267,7 @@ void camera_follow_step(CameraFollowStepCamera *camera)
     reset = 0;
     switch (camera->mode_08) {
     case 0:
-        if (0.010000001f > fn_80095910_track(camera, rotation)) {
+        if (0.010000001f > camera_follow_step_track(camera, rotation)) {
         } else {
             reset = 1;
             camera_follow_dispatch(camera);
@@ -4278,7 +4278,7 @@ void camera_follow_step(CameraFollowStepCamera *camera)
         camera->mode_08 = 2;
         /* fallthrough */
     case 2:
-        if (0.010000001f > fn_80095910_track(camera, rotation)) {
+        if (0.010000001f > camera_follow_step_track(camera, rotation)) {
             saved_limit = camera->follow_limit_B8;
             camera->follow_limit_B8 = 0.0f;
             camera_follower_ease_toward(&camera->position_0C, &camera->follow_AC);
@@ -4309,11 +4309,11 @@ void camera_follow_step(CameraFollowStepCamera *camera)
     camera->focus_64.x = camera->base_F0.x + offset.x;
     camera->focus_64.y = camera->base_F0.y + offset.y;
     camera->focus_64.z = camera->base_F0.z + offset.z;
-    fn_80095910_lift(camera, &camera->focus_64);
+    camera_follow_step_lift(camera, &camera->focus_64);
     camera->eye_4C.x = camera->eye_4C.x + (camera->focus_64.x - camera->eye_4C.x) / 5.0f;
     camera->eye_4C.y = camera->eye_4C.y + (camera->focus_64.y - camera->eye_4C.y) / 5.0f;
     camera->eye_4C.z = camera->eye_4C.z + (camera->focus_64.z - camera->eye_4C.z) / 5.0f;
-    fn_80095910_lift(camera, &camera->eye_4C);
+    camera_follow_step_lift(camera, &camera->eye_4C);
     query.position.x = camera->eye_4C.x;
     query.position.y = camera->eye_4C.y;
     query.position.z = camera->eye_4C.z;
@@ -4414,9 +4414,9 @@ void camera_follow_setup(MotionState *state, MotionInput *input)
     state->current_4C.x = (*(LiveCamera *)&live_camera).position.x;
     state->current_4C.y = (*(LiveCamera *)&live_camera).position.y;
     state->current_4C.z = (*(LiveCamera *)&live_camera).position.z;
-    state->rotation_40[0] = (*(LiveCamera *)&live_camera).x_1C & 0xffff;
-    state->rotation_40[1] = (*(LiveCamera *)&live_camera).field_20 & 0xffff;
-    state->rotation_40[2] = (*(LiveCamera *)&live_camera).c_24 & 0xffff;
+    state->rotation_40[0] = (*(LiveCamera *)&live_camera).rotation_x & 0xffff;
+    state->rotation_40[1] = (*(LiveCamera *)&live_camera).rotation_y & 0xffff;
+    state->rotation_40[2] = (*(LiveCamera *)&live_camera).rotation_z & 0xffff;
 
     focus_y = state->position_ac.y + state->velocity_30.y;
     focus_x = state->position_ac.x;
@@ -4511,13 +4511,13 @@ finish:
  * camera_update_set_mode7: camera update entry: set motion mode 7.
  *
  * Game: entries 0, 14 and 15 of the per-kind update table field_camera_kind_updates.
- * In: arg0 (the camera state).
+ * In: camera (the camera state).
  * Out: none.
  * Side effects: writes the word at +0x12C.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void camera_update_set_mode7(u8 *arg0) {
-    *(u16 *)(arg0 + 0x12c) = 7;
+void camera_update_set_mode7(u8 *camera) {
+    *(u16 *)(camera + 0x12c) = 7;
 }
 
 /* --- 0x8009623C: setup handler for camera kinds 0 and 14 --- */
@@ -4535,14 +4535,14 @@ void camera_update_set_mode7(u8 *arg0) {
 
 /* Setup-table entry (camera_kind_setup_handlers[0/14]): flags the target resource
    (0x8000) and sets motion mode word 7. */
-void camera_kind0_setup(CameraKind0SetupParent *arg0) {
-    CameraKind12SetupChild *child = (CameraKind12SetupChild *)HOST(arg0->child);
+void camera_kind0_setup(CameraKind0SetupParent *camera_task) {
+    CameraKind12SetupChild *child = (CameraKind12SetupChild *)HOST(camera_task->child);
 
     if (child != 0) {
         s16 flags = child->flags;
         child->flags = flags | 0x8000;
     }
-    arg0->state = 7;
+    camera_task->state = 7;
 }
 
 /* --- 0x80096260: applies a pending view request (camera_request) to the camera state --- */
@@ -4574,15 +4574,15 @@ void camera_apply_view_request(CameraApplyViewRequestState *state, CameraApplyVi
     state->vec_4C.x = live_camera.position.x;
     state->vec_4C.y = live_camera.position.y;
     state->vec_4C.z = live_camera.position.z;
-    state->field_40 = live_camera.x_1C & 0xFFFF;
-    state->field_44 = live_camera.field_20 & 0xFFFF;
-    state->field_48 = live_camera.c_24 & 0xFFFF;
+    state->field_40 = live_camera.rotation_x & 0xFFFF;
+    state->field_44 = live_camera.rotation_y & 0xFFFF;
+    state->field_48 = live_camera.rotation_z & 0xFFFF;
     state->vec_7C.x = live_camera.position.x;
     state->vec_7C.y = live_camera.position.y;
     state->vec_7C.z = live_camera.position.z;
-    state->field_88 = live_camera.x_1C & 0xFFFF;
-    state->field_8C = live_camera.field_20 & 0xFFFF;
-    state->field_90 = live_camera.c_24 & 0xFFFF;
+    state->field_88 = live_camera.rotation_x & 0xFFFF;
+    state->field_8C = live_camera.rotation_y & 0xFFFF;
+    state->field_90 = live_camera.rotation_z & 0xFFFF;
 
     /* Kinds 15 and above fall back to kind 0. */
     if ((s8)input->kind >= 0xF) {
@@ -4595,9 +4595,9 @@ void camera_apply_view_request(CameraApplyViewRequestState *state, CameraApplyVi
         state->vec_64.x = live_camera.position.x;
         state->vec_64.y = live_camera.position.y;
         state->vec_64.z = live_camera.position.z;
-        state->field_70 = live_camera.x_1C & 0xFFFF;
-        state->field_74 = live_camera.field_20 & 0xFFFF;
-        state->field_78 = live_camera.c_24 & 0xFFFF;
+        state->field_70 = live_camera.rotation_x & 0xFFFF;
+        state->field_74 = live_camera.rotation_y & 0xFFFF;
+        state->field_78 = live_camera.rotation_z & 0xFFFF;
 
         if (player_actor != 0) {
             camera_actor_pose(player_actor, &state->vec_0C, &rotation);
@@ -4669,23 +4669,11 @@ void camera_apply_view_request(CameraApplyViewRequestState *state, CameraApplyVi
 
 /* --- 0x80096570: initialise the camera state --- */
 
-static void (*lbl_802E0044_80096570[16])(void) = {
-    camera_kind0_setup, camera_follow_setup, camera_kind2_setup, camera_kind3_setup, camera_kind4_setup, camera_kind5_setup,
-    camera_kind6_setup, camera_kind7_setup, camera_kind8_setup, camera_kind9_setup, camera_kind10_setup, camera_kind11_setup,
-    camera_kind12_setup, camera_kind13_setup, camera_kind0_setup, 0,
-};
-
-static void (*lbl_802E0004_80096570[16])(void) = {
-    camera_update_set_mode7, camera_follow_step, camera_kind2_update, camera_kind3_update, camera_kind4_update, camera_kind5_update,
-    camera_kind6_update, camera_kind7_update_paths, camera_kind8_update, camera_kind9_update, camera_kind10_update, camera_kind11_update,
-    camera_free_look_step, worldmap_flying_camera, camera_update_set_mode7, camera_update_set_mode7,
-};
-
 static CameraCapsuleTemplate camera_capsule_template = { { 0.0f, -20.0f, 0.0f }, 0.0f, 5.0f, 0.0f, 5.0f };
 
 #define RESOURCE(state) ((CameraStateInitResource *)HOST((state)->resource_108))
 
-#define MARKER_80096570(state) ((CameraStateInitResource *)HOST((state)->marker_128))
+#define CAMERA_STATE_INIT_MARKER(state) ((CameraStateInitResource *)HOST((state)->marker_128))
 
 /*
  * Departure from the decomp (camera_marker_sphere_template and camera_request are extern): the
@@ -4723,8 +4711,8 @@ void camera_state_init(CameraStateInitObject *object, CameraStateInitState *stat
     s16 mode;
 
     state->marker_128 = GUEST(collision_list_new_sphere(&camera_marker_sphere_template));
-    MARKER_80096570(state)->mode_10 = 0x2800;
-    MARKER_80096570(state)->kind_12 = 2;
+    CAMERA_STATE_INIT_MARKER(state)->mode_10 = 0x2800;
+    CAMERA_STATE_INIT_MARKER(state)->kind_12 = 2;
     state->resource_108 = GUEST(collision_list_new_capsule(&camera_capsule_template));
     RESOURCE(state)->mode_10 = 0x2800;
     RESOURCE(state)->kind_12 = 2;
@@ -4822,7 +4810,7 @@ void camera_motion_state_init(CameraMotionStateInitMotionState* state, int first
 /* Effective flags: GC/1.3 defaults + -opt nopropagation (required). */
 
 /* Same algorithm as angle_step_toward_scaled with a fixed 0x1000 range: step a 16-bit angle toward target. */
-static inline int approach_angle_80096814(int current, int step, int target) {
+static inline int camera_state_update_approach_angle(int current, int step, int target) {
     int offset = 0x8000 - (u16)current;
     u16 wrapped = target + offset;
     int delta = wrapped - 0x8000;
@@ -4865,8 +4853,8 @@ static inline void follow_rotation(CameraStateUpdateCamera *camera) {
     int rotation[3];
     int reached = vector_step_toward(&camera->position, &camera->target_position, camera->speed, 8.0f);
     camera->result = camera_rotation_from_basis(rotation, &camera->target, &camera->position, &camera->basis);
-    camera->rotation[0] = approach_angle_80096814(camera->rotation[0], camera->turn_speed, rotation[0]);
-    camera->rotation[1] = approach_angle_80096814(camera->rotation[1], camera->turn_speed, rotation[1]);
+    camera->rotation[0] = camera_state_update_approach_angle(camera->rotation[0], camera->turn_speed, rotation[0]);
+    camera->rotation[1] = camera_state_update_approach_angle(camera->rotation[1], camera->turn_speed, rotation[1]);
     if (reached != 0 && rotation[0] == camera->rotation[0] && rotation[1] == camera->rotation[1]) {
         camera->state = camera->next_state;
     }
@@ -4883,8 +4871,8 @@ void camera_state_update(CameraStateUpdateCamera *camera) {
         camera->position.z = camera->target_position.z;
         break;
     case 2:
-        camera->rotation[0] = approach_angle_80096814(camera->rotation[0], camera->turn_speed, camera->target_rotation[0]);
-        camera->rotation[1] = approach_angle_80096814(camera->rotation[1], camera->turn_speed, camera->target_rotation[1]);
+        camera->rotation[0] = camera_state_update_approach_angle(camera->rotation[0], camera->turn_speed, camera->target_rotation[0]);
+        camera->rotation[1] = camera_state_update_approach_angle(camera->rotation[1], camera->turn_speed, camera->target_rotation[1]);
         if (vector_step_toward(&camera->position, &camera->target_position, camera->speed, 8.0f) != 0 &&
             camera->rotation[0] == camera->target_rotation[0] && camera->rotation[1] == camera->target_rotation[1]) {
             camera->state = camera->next_state;
@@ -4967,9 +4955,9 @@ void field_camera_task(FieldCameraTaskObject *object) {
             state->vec_7C.x = live_camera.position.x;
             state->vec_7C.y = live_camera.position.y;
             state->vec_7C.z = live_camera.position.z;
-            state->field_88 = live_camera.x_1C & 0xFFFF;
-            state->field_8C = live_camera.field_20 & 0xFFFF;
-            state->field_90 = live_camera.c_24 & 0xFFFF;
+            state->field_88 = live_camera.rotation_x & 0xFFFF;
+            state->field_8C = live_camera.rotation_y & 0xFFFF;
+            state->field_90 = live_camera.rotation_z & 0xFFFF;
             state->field_12C = 7;
             camera_submit_request(&state->vec_7C, &state->field_88, &state->field_12C);
             break;
@@ -4985,9 +4973,9 @@ void field_camera_task(FieldCameraTaskObject *object) {
             state->vec_7C.x = live_camera.position.x;
             state->vec_7C.y = live_camera.position.y;
             state->vec_7C.z = live_camera.position.z;
-            state->field_88 = live_camera.x_1C & 0xFFFF;
-            state->field_8C = live_camera.field_20 & 0xFFFF;
-            state->field_90 = live_camera.c_24 & 0xFFFF;
+            state->field_88 = live_camera.rotation_x & 0xFFFF;
+            state->field_8C = live_camera.rotation_y & 0xFFFF;
+            state->field_90 = live_camera.rotation_z & 0xFFFF;
             camera_submit_request(&state->vec_7C, &state->field_88, &state->field_12C);
             object->state_19 = 1;
         }
@@ -5199,7 +5187,7 @@ void camera_request_set_scalar4c(f32 scalar) {
 void camera_request_set_angle(int value_wide) { s16 value = (s16)value_wide; /* skies: narrowed on entry, as on PowerPC */
     s16 flags = (*(FieldCameraState *)&camera_request).flags_02;
 
-    (*(FieldCameraState *)&camera_request).value_5A = value;
+    (*(FieldCameraState *)&camera_request).angle = value;
     (*(FieldCameraState *)&camera_request).flags_02 = (u16)flags | 0x400;
 }
 
@@ -5554,7 +5542,7 @@ void camera_basis_rebuild(CameraBasisRebuildState *state) {
 
     if ((s8)state->saved_kind >= 0xF) {
         /* "ERROR(retC): NO RETURN CAMERA MODE"; empty diagnostic, execution continues. */
-        debug_print_compiled_out(lbl_802B0D8C);
+        debug_print_compiled_out(camera_basis_rebuild_message);
     }
 
     state->kind = (s8)state->saved_kind;
@@ -5646,8 +5634,8 @@ void camera_basis_to_rotation(CameraBasisToRotationState *state) {
 
 /* Callback of the camera's main resource (camera_state_init): true when the
  * record's halfword +0x12 equals 1. The first argument is unused. */
-s32 camera_resource_callback(void *arg0, HalfwordRecord *arg1) {
-    return arg1->field_12 == 1;
+s32 camera_resource_callback(void *unused0, HalfwordRecord *record) {
+    return record->field_12 == 1;
 }
 
 /* --- 0x8009761C: signed difference of two 16-bit angles --- */
@@ -5656,14 +5644,14 @@ s32 camera_resource_callback(void *arg0, HalfwordRecord *arg1) {
  * angle_difference_wrapped: signed difference of two 16-bit angles.
  *
  * Game: the shortest way from the second angle to the first, in -0x8000..0x7FFF.
- * In: arg0, arg1 (angles).
+ * In: angle_a, angle_b (angles).
  * Out: the difference.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 angle_difference_wrapped(s32 arg0, s32 arg1) {
-    s32 value = 0x8000 - (u16)arg1;
-    value = arg0 + value;
+s32 angle_difference_wrapped(s32 angle_a, s32 angle_b) {
+    s32 value = 0x8000 - (u16)angle_b;
+    value = angle_a + value;
     value = (u16)value;
     return value - 0x8000;
 }
@@ -5678,7 +5666,7 @@ s32 camera_kind_current(void) {
 
     if (state == 2) {
         FieldCameraGate *record = &field_camera_state;
-        result = record->value_00;
+        result = record->kind;
     }
     return (s8)result;
 }
@@ -5774,7 +5762,7 @@ void camera_request_reset_and_rearm(void) {
 /* Matching-only emission-order aid: the objects are laid out in address
  * order although this function touches the second file first; the selector
  * drops this helper's text. */
-void *fn_80097720_state(s32 which)
+void *encounter_sound_loader_state(s32 which)
 {
     switch (which) {
     case 0:
@@ -5864,7 +5852,7 @@ s32 encounter_sound_loader(void)
 /* Matching-only emission-order aid: the objects are laid out in address
  * order although this function touches the path buffer first; the selector
  * drops this helper's text. */
-void *fn_80097A1C_state(s32 which)
+void *encounter_sound_load_start_state(s32 which)
 {
     switch (which) {
     case 0:
@@ -5878,7 +5866,7 @@ void *fn_80097A1C_state(s32 which)
     }
 }
 
-static inline void fn_80097a1c_body(void)
+static inline void encounter_sound_load_start_body(void)
 {
     u32 kind;
 
@@ -5917,7 +5905,7 @@ static inline void fn_80097a1c_body(void)
  */
 void encounter_sound_load_start(void)
 {
-    fn_80097a1c_body();
+    encounter_sound_load_start_body();
 }
 
 /* --- 0x80097AFC: restarts the encounter_transition_step state machine (state encounter_transition_state) and clears effect_transition_stage --- */
@@ -5931,7 +5919,7 @@ void encounter_transition_restart(void) {
 
 /* --- 0x80097B0C: step the battle transition after a field encounter (template draw left out) --- */
 
-#define FN_80097B0C_POLYGON_UNITS (0x256C / 2)
+#define ENCOUNTER_TRANSITION_STEP_POLYGON_UNITS (0x256C / 2)
 
 /*
  * Departure from the decomp: the first step also puts the template's polygon
@@ -5962,9 +5950,9 @@ void encounter_transition_restart(void) {
 
 /* effect_template_polygons's extent in symbols.txt (0x256C bytes), in units: the walk stays in it. */
 
-static int fn_80097B0C_converted;
+static int encounter_transition_step_converted;
 
-static u16 fn_80097B0C_unit(u16 *unit)
+static u16 encounter_transition_step_unit(u16 *unit)
 {
     *unit = (u16)(*unit >> 8 | *unit << 8);
     return *unit;
@@ -5972,7 +5960,7 @@ static u16 fn_80097B0C_unit(u16 *unit)
 
 /* Strips 0x40..0x42: each strip's count and each vertex's index; the texture
  * coordinates of 0x41/0x42 and the extra units (header bits 14-15) stay as they are. */
-static void fn_80097B0C_strips(u32 op, u32 header, u16 *cursor, u16 *end)
+static void encounter_transition_step_strips(u32 op, u32 header, u16 *cursor, u16 *end)
 {
     u32 strip_count = header & 0x3FFF;
     u32 units = 1 + ((header >> 14) & 3) + (op == 0x40 ? 0 : 2);
@@ -5981,12 +5969,12 @@ static void fn_80097B0C_strips(u32 op, u32 header, u16 *cursor, u16 *end)
     s32 vertex;
 
     for (strip = 0; strip < strip_count && cursor < end; strip++) {
-        count = (s16)fn_80097B0C_unit(cursor++);
+        count = (s16)encounter_transition_step_unit(cursor++);
         if (count < 0) {
             count = -count;
         }
         for (vertex = 0; vertex < count && cursor < end; vertex++) {
-            fn_80097B0C_unit(cursor);
+            encounter_transition_step_unit(cursor);
             cursor += units;
         }
     }
@@ -5996,10 +5984,10 @@ static void fn_80097B0C_strips(u32 op, u32 header, u16 *cursor, u16 *end)
  * chunk_cpu_walk_strips_effect: ops below 8 are one unit; 8..0xF two, then the next unit, when it has
  * 0x18 set, and 7 more are skipped; 0x10..0x3F a count and that many units; 0x40 and
  * up a length, then `length` units starting with the strip header; 0xFF ends it. */
-static void fn_80097B0C_polygons_to_host(u16 *cursor, u16 *end)
+static void encounter_transition_step_polygons_to_host(u16 *cursor, u16 *end)
 {
     while (cursor < end) {
-        u32 word = fn_80097B0C_unit(cursor++);
+        u32 word = encounter_transition_step_unit(cursor++);
         u32 op;
 
         if (word == 0xFF) {
@@ -6013,18 +6001,18 @@ static void fn_80097B0C_polygons_to_host(u16 *cursor, u16 *end)
             if (cursor + 2 > end) {
                 return;
             }
-            fn_80097B0C_unit(cursor++);
+            encounter_transition_step_unit(cursor++);
             if (((cursor[0] >> 8 | cursor[0] << 8) & 0x18) != 0) {
-                fn_80097B0C_unit(cursor);
+                encounter_transition_step_unit(cursor);
                 cursor += 8;
             }
             continue;
         }
         if (op < 0x40) {
-            s32 count = (s16)fn_80097B0C_unit(cursor++);
+            s32 count = (s16)encounter_transition_step_unit(cursor++);
 
             while (count-- > 0 && cursor < end) {
-                fn_80097B0C_unit(cursor++);
+                encounter_transition_step_unit(cursor++);
             }
             continue;
         }
@@ -6032,34 +6020,34 @@ static void fn_80097B0C_polygons_to_host(u16 *cursor, u16 *end)
             return;
         }
         {
-            u32 length = fn_80097B0C_unit(&cursor[0]);
-            u32 header = fn_80097B0C_unit(&cursor[1]);
+            u32 length = encounter_transition_step_unit(&cursor[0]);
+            u32 header = encounter_transition_step_unit(&cursor[1]);
             u16 *next = cursor + length + 1;
 
             if (op <= 0x42) {
-                fn_80097B0C_strips(op, header, cursor + 2, next < end ? next : end);
+                encounter_transition_step_strips(op, header, cursor + 2, next < end ? next : end);
             }
             cursor = next;
         }
     }
 }
 
-static void fn_80097B0C_template_to_host(void)
+static void encounter_transition_step_template_to_host(void)
 {
     EncounterTransitionStepObject *object = (EncounterTransitionStepObject *)effect_template_object;
     EncounterTransitionStepModel *model;
     u16 *polygons;
 
-    if (fn_80097B0C_converted) {
+    if (encounter_transition_step_converted) {
         return;
     }
-    fn_80097B0C_converted = 1;
+    encounter_transition_step_converted = 1;
     model = (EncounterTransitionStepModel *)HOST(object->model_04);
     if (model == 0 || model->polygons_04 == 0) {
         return;
     }
     polygons = (u16 *)HOST(model->polygons_04);
-    fn_80097B0C_polygons_to_host(polygons, polygons + FN_80097B0C_POLYGON_UNITS);
+    encounter_transition_step_polygons_to_host(polygons, polygons + ENCOUNTER_TRANSITION_STEP_POLYGON_UNITS);
 }
 
 /*
@@ -6095,7 +6083,7 @@ s32 encounter_transition_step(s32 selection) {
     {
         f32 reset_float;
 
-        fn_80097B0C_template_to_host();
+        encounter_transition_step_template_to_host();
         render_camera_set_defaults(encounter_transition_camera);
         draw_context_fill_defaults(1, encounter_transition_draw_context);
         reset_float = 1.0f;

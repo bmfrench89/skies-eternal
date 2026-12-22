@@ -32,9 +32,8 @@ typedef struct ThreeSlotPageShowNodesConfig {
 extern u8 menu_page_records[];
 extern void *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
-extern const float lbl_8034AEC0;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, int value, f32 first, f32 second, f32 third);
 extern void menu_output_record_init(void *output, s8 value, s8 index, s8 active, f32 amount);
@@ -45,7 +44,7 @@ extern void field_menu_set_status_panel_selection(s8 value);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
-extern void menu_record_set_five_flags(u32 *flags, s8 arg1, s8 arg2, s8 arg3, s8 arg4, s8 arg5);
+extern void menu_record_set_five_flags(u32 *flags, s8 first_wide, s8 second_wide, s8 third_wide, s8 fourth_wide, s8 fifth_wide);
 extern void field_menu_fill_stat_row(s8 slot, s32 value, s8 state);
 extern void panel_record_set_position(PanelRecord *record, f32 x, f32 y);
 extern void panel_record_set_target(PanelRecord *record, f32 x, f32 y);
@@ -182,8 +181,8 @@ int three_slot_page_run_phases(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x314) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x314) = 3;
         }
@@ -220,13 +219,13 @@ int three_slot_page_run_phases(void)
     case 18:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x318) = 0;
-            lbl_80347110 = 9;
+            field_menu_screen = 9;
             field_menu_select_screen_record(9);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x318) = 0;
-            lbl_80347110 = 9;
+            field_menu_screen = 9;
             field_menu_select_screen_record(9);
         }
         break;
@@ -237,13 +236,13 @@ int three_slot_page_run_phases(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x300) = 0;
-            lbl_80347110 = 3;
+            field_menu_screen = 3;
             field_menu_select_screen_record(3);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x300) = 0;
-            lbl_80347110 = 3;
+            field_menu_screen = 3;
             field_menu_select_screen_record(3);
         }
         break;
@@ -254,7 +253,7 @@ int three_slot_page_run_phases(void)
 
 /* --- 0x80174A18: three-slot selection page input --- */
 
-#define TABLE_ENTRY_80174A18(id) ((SkiesTask *)MENU_NODE(id))
+#define THREE_SLOT_PAGE_INPUT_TABLE_ENTRY(id) ((SkiesTask *)MENU_NODE(id))
 
 /*
  * Departure from the decomp: the screen
@@ -311,31 +310,31 @@ int three_slot_page_input(void)
         three_slot_page_member_window_transition();
         break;
     default:
-        if (menu_input_fires(lbl_80347154, 5) != 0) {
+        if (menu_input_fires(menu_pad_index, 5) != 0) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected += 1;
             if (state->lists[0].selected >= 3) {
                 state->lists[0].selected = 0;
             }
-        } else if (menu_input_fires(lbl_80347154, 4) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 4) != 0) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected -= 1;
             if (state->lists[0].selected < 0) {
                 state->lists[0].selected = 2;
             }
         } else {
-            if (menu_input_fires(lbl_80347154, 2) != 0) {
+            if (menu_input_fires(menu_pad_index, 2) != 0) {
                 field_menu_resolve_resource_slot(2);
                 return 1;
             }
-            if (menu_input_fires(lbl_80347154, 1) != 0) {
+            if (menu_input_fires(menu_pad_index, 1) != 0) {
                 field_menu_resolve_resource_slot(5);
                 return -1;
             }
-            if (menu_input_fires(lbl_80347154, 0x11) != 0) {
+            if (menu_input_fires(menu_pad_index, 0x11) != 0) {
                 state->lists[2].previous = state->lists[2].selected;
                 state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, -1, state->lists[2].selected, 0, 7);
-            } else if (menu_input_fires(lbl_80347154, 0x10) != 0) {
+            } else if (menu_input_fires(menu_pad_index, 0x10) != 0) {
                 state->lists[2].previous = state->lists[2].selected;
                 state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, 1, state->lists[2].selected, 0, 7);
             } else {
@@ -344,11 +343,11 @@ int three_slot_page_input(void)
             goto set_companion;
         }
         index = state->lists[0].selected + 0x5A;
-        ui_record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_80174A18(index))) + 8;
+        ui_record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_INPUT_TABLE_ENTRY(index))) + 8;
         ((void (*)(void *, int, int))panel_record_set_animation_state)(ui_record, 0x15, 0);
         field_menu_resolve_resource_slot(4);
         index = state->lists[0].previous + 0x5A;
-        ui_record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_80174A18(index))) + 8;
+        ui_record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_INPUT_TABLE_ENTRY(index))) + 8;
         ((void (*)(void *, int, int))panel_record_set_animation_state)(ui_record, 0x14, 0);
         break;
     set_companion:
@@ -372,63 +371,63 @@ int three_slot_page_input(void)
  * (mode 0), waits again and hands back with +0x6C = 2.
  */
 
-static inline MenuPageRecord *Fn80174CB0State(void) {
+static inline MenuPageRecord *ThreeSlotPageMemberWindowTransitionState(void) {
     SkiesTask *root = (SkiesTask *)(*(void * *)&field_menu_root);
     MenuPageRecord **holder = (MenuPageRecord **)root->slots[0];
     return *holder;
 }
 
-static inline int Fn80174CB0Phase(MenuPageRecord *state) {
+static inline int ThreeSlotPageMemberWindowTransitionPhase(MenuPageRecord *state) {
     return state->step;
 }
 
-static inline int Fn80174CB0Selector(MenuPageRecord *state) {
+static inline int ThreeSlotPageMemberWindowTransitionSelector(MenuPageRecord *state) {
     return state->lists[4].selected;
 }
 
-static inline void Fn80174CB0SetPhase(MenuPageRecord *state, int value) {
+static inline void ThreeSlotPageMemberWindowTransitionSetPhase(MenuPageRecord *state, int value) {
     state->step = value;
 }
 
-static inline void Fn80174CB0SetCompanion(MenuPageRecord *state, int value) {
+static inline void ThreeSlotPageMemberWindowTransitionSetCompanion(MenuPageRecord *state, int value) {
     state->mode = value;
 }
 
 void three_slot_page_member_window_transition(void) {
-    MenuPageRecord *state = Fn80174CB0State();
+    MenuPageRecord *state = ThreeSlotPageMemberWindowTransitionState();
 
-    switch (Fn80174CB0Phase(state)) {
+    switch (ThreeSlotPageMemberWindowTransitionPhase(state)) {
     case 0:
-        ((void (*)(s8, int))three_slot_page_slide_member_window)((s8)Fn80174CB0Selector(state), 1);
-        Fn80174CB0SetPhase(state, Fn80174CB0Phase(state) + 1);
+        ((void (*)(s8, int))three_slot_page_slide_member_window)((s8)ThreeSlotPageMemberWindowTransitionSelector(state), 1);
+        ThreeSlotPageMemberWindowTransitionSetPhase(state, ThreeSlotPageMemberWindowTransitionPhase(state) + 1);
         break;
     case 1:
         if (field_menu_any_node_box_busy() == 0) {
             three_slot_page_setup_stat_column();
-            Fn80174CB0SetPhase(state, Fn80174CB0Phase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            ThreeSlotPageMemberWindowTransitionSetPhase(state, ThreeSlotPageMemberWindowTransitionPhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
             three_slot_page_setup_stat_column();
-            Fn80174CB0SetPhase(state, Fn80174CB0Phase(state) + 1);
+            ThreeSlotPageMemberWindowTransitionSetPhase(state, ThreeSlotPageMemberWindowTransitionPhase(state) + 1);
         }
         break;
     case 2:
-        ((void (*)(s8, int))three_slot_page_slide_member_window)((s8)Fn80174CB0Selector(state), 0);
-        Fn80174CB0SetPhase(state, Fn80174CB0Phase(state) + 1);
+        ((void (*)(s8, int))three_slot_page_slide_member_window)((s8)ThreeSlotPageMemberWindowTransitionSelector(state), 0);
+        ThreeSlotPageMemberWindowTransitionSetPhase(state, ThreeSlotPageMemberWindowTransitionPhase(state) + 1);
         break;
     case 3:
         if (field_menu_any_node_box_busy() == 0) {
-            Fn80174CB0SetPhase(state, Fn80174CB0Phase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            ThreeSlotPageMemberWindowTransitionSetPhase(state, ThreeSlotPageMemberWindowTransitionPhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
-            Fn80174CB0SetPhase(state, Fn80174CB0Phase(state) + 1);
+            ThreeSlotPageMemberWindowTransitionSetPhase(state, ThreeSlotPageMemberWindowTransitionPhase(state) + 1);
         }
         break;
     case 4:
-        Fn80174CB0SetPhase(state, 0);
-        Fn80174CB0SetCompanion(state, 2);
+        ThreeSlotPageMemberWindowTransitionSetPhase(state, 0);
+        ThreeSlotPageMemberWindowTransitionSetCompanion(state, 2);
         break;
     }
 }
@@ -488,7 +487,7 @@ void three_slot_page_setup_stat_column(void)
 
 /* --- 0x80174F40: slide the member window page --- */
 
-#define TABLE_ENTRY_80174F40(id) ((SkiesTask *)MENU_NODE(id))
+#define THREE_SLOT_PAGE_SLIDE_MEMBER_WINDOW_TABLE_ENTRY(id) ((SkiesTask *)MENU_NODE(id))
 
 /*
  * Departure from the decomp: the screen
@@ -528,7 +527,7 @@ void three_slot_page_slide_member_window(int value_wide, int mode_wide)
 
     switch (mode) {
     case 0:
-        record = (float *)(((u8 *)TASK_SLOT0(TABLE_ENTRY_80174F40(state->lists[2].selected))) + 8);
+        record = (float *)(((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SLIDE_MEMBER_WINDOW_TABLE_ENTRY(state->lists[2].selected))) + 8);
         first = -8.0f;
         second = 61.0f;
         third = 24.0f;
@@ -538,7 +537,7 @@ void three_slot_page_slide_member_window(int value_wide, int mode_wide)
         animation_mode = 4;
         break;
     case 1:
-        record = (float *)(((u8 *)TASK_SLOT0(TABLE_ENTRY_80174F40(state->lists[2].previous))) + 8);
+        record = (float *)(((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SLIDE_MEMBER_WINDOW_TABLE_ENTRY(state->lists[2].previous))) + 8);
         first = -348.0f;
         second = 61.0f;
         third = 632.0f;
@@ -553,7 +552,7 @@ void three_slot_page_slide_member_window(int value_wide, int mode_wide)
     panel_record_start_two_axis(record, 6, -1, first, second);
     ((void (*)(void *, int, unsigned short))panel_record_set_animation_state)(record, 0xF, 0);
 
-    record = (float *)(((u8 *)TASK_SLOT0(TABLE_ENTRY_80174F40(0x68))) + 8);
+    record = (float *)(((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SLIDE_MEMBER_WINDOW_TABLE_ENTRY(0x68))) + 8);
     panel_record_finish_animation(record);
     panel_record_start_two_axis(record, 6, -1, first, sixth);
     ((void (*)(void *, int, unsigned short))panel_record_set_animation_state)(record, 0xF, 1);
@@ -567,7 +566,7 @@ void three_slot_page_slide_member_window(int value_wide, int mode_wide)
         ((void (*)(void *, int, unsigned short))panel_record_set_animation_state)(record, 0xF, (unsigned short)i);
     }
 
-    record = (float *)(((u8 *)TASK_SLOT0(TABLE_ENTRY_80174F40(0x60))) + 8);
+    record = (float *)(((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SLIDE_MEMBER_WINDOW_TABLE_ENTRY(0x60))) + 8);
     panel_record_finish_animation(record);
     panel_record_start_two_axis(record, 6, -1, third, fourth);
     ((void (*)(void *, int, unsigned short))panel_record_set_animation_state)(record, 0xF, 0);
@@ -575,7 +574,7 @@ void three_slot_page_slide_member_window(int value_wide, int mode_wide)
 
 /* --- 0x8017519C: close the three-slot selection page --- */
 
-#define TABLE_NODE_8017519C(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define THREE_SLOT_PAGE_CLOSE_TABLE_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the
@@ -596,29 +595,29 @@ void three_slot_page_close(void)
     int index;
     u8 *record;
 
-    record = ((u8 *)TASK_SLOT0(TABLE_NODE_8017519C(0x26))) + 8;
-    panel_record_start_two_axis(record, 6, -1, -348.0f, lbl_8034AEC0);
+    record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_CLOSE_TABLE_NODE(0x26))) + 8;
+    panel_record_start_two_axis(record, 6, -1, -348.0f, 125.0f);
     panel_record_set_animation_state((u16 *)record, 0xF, 0);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_NODE_8017519C(0x6C))) + 8;
+    record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_CLOSE_TABLE_NODE(0x6C))) + 8;
     panel_record_start_two_axis(record, 6, -1, -348.0f, 194.0f);
     panel_record_set_animation_state((u16 *)record, 0xF, 1);
 
     for (index = 0; index < 3; index++) {
-        record = ((u8 *)TASK_SLOT0(TABLE_NODE_8017519C(0x5E + index))) + 8;
+        record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_CLOSE_TABLE_NODE(0x5E + index))) + 8;
         panel_record_start_two_axis(record, 6, 5, 668.0f,
                     (float)(index * 0x58 + 0x3D));
         panel_record_set_animation_state((u16 *)record, 0xF, index);
     }
 
-    record = ((u8 *)TASK_SLOT0(TABLE_NODE_8017519C(0x64))) + 8;
+    record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_CLOSE_TABLE_NODE(0x64))) + 8;
     panel_record_start_two_axis(record, 6, -1, 632.0f, 480.0f);
     panel_record_set_animation_state((u16 *)record, 0xF, 0);
 }
 
 /* --- 0x801752F4: close the three slot windows --- */
 
-#define TABLE_NODE_801752F4(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define THREE_SLOT_PAGE_CLOSE_WINDOWS_TABLE_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen
@@ -639,14 +638,14 @@ void three_slot_page_close_windows(void)
     u8 *record;
 
     for (i = 0; i < 3; i++) {
-        record = ((u8 *)TASK_SLOT0(TABLE_NODE_801752F4(0x5E + i))) + 8;
+        record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_CLOSE_WINDOWS_TABLE_NODE(0x5E + i))) + 8;
 
         panel_record_start_two_axis(record, 6, 5, 668.0f,
                     (f32)(i * 0x58 + 0x3D));
         panel_record_set_animation_state((u16 *)record, 0xF, i);
     }
 
-    record = ((u8 *)TASK_SLOT0(TABLE_NODE_801752F4(0x64))) + 8;
+    record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_CLOSE_WINDOWS_TABLE_NODE(0x64))) + 8;
     panel_record_start_two_axis(record, 6, -1, 632.0f, 480.0f);
     panel_record_set_animation_state((u16 *)record, 0xF, 0);
 }
@@ -698,7 +697,7 @@ void three_slot_page_open_windows(void)
 
 /* --- 0x80175520: place the three-slot page windows --- */
 
-#define TABLE_NODE_80175520(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define THREE_SLOT_PAGE_PLACE_WINDOWS_TABLE_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the
@@ -722,7 +721,7 @@ void three_slot_page_place_windows(void)
     f32 position;
 
     for (i = 0; i < 3; i++) {
-        record = ((u8 *)TASK_SLOT0(TABLE_NODE_80175520(0x5E + i))) + 8;
+        record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_PLACE_WINDOWS_TABLE_NODE(0x5E + i))) + 8;
         position = (f32)(i * 0x58 + 0x3D);
         panel_record_reset_to_lower(record);
         panel_record_set_target(record, 668.0f, position);
@@ -730,21 +729,21 @@ void three_slot_page_place_windows(void)
     }
 
     for (i = 0; i < 2; i++) {
-        record = ((u8 *)TASK_SLOT0(TABLE_NODE_80175520(0x6C + i))) + 8;
+        record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_PLACE_WINDOWS_TABLE_NODE(0x6C + i))) + 8;
         position = (f32)(i * 0x40 + 0xC2);
         panel_record_reset_to_lower(record);
         panel_record_set_target(record, -348.0f, position);
         panel_record_set_position(record, -348.0f, position);
     }
 
-    record = ((u8 *)TASK_SLOT0(TABLE_NODE_80175520(0x64))) + 8;
+    record = ((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_PLACE_WINDOWS_TABLE_NODE(0x64))) + 8;
     panel_record_set_target(record, 632.0f, 480.0f);
     panel_record_set_position(record, 632.0f, 480.0f);
 }
 
 /* --- 0x8017567C: show the three-slot page nodes --- */
 
-#define TABLE_NODE_8017567C(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen
@@ -768,16 +767,16 @@ void three_slot_page_show_nodes(void)
 
     field_menu_release_node_boxes_and_modes();
 
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(*(u32 *)(menu_page_records + 0x7C) + 4))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(*(u32 *)(menu_page_records + 0x7C) + 4))) = 1;
     for (i = 0; i < (s8)*(u8 *)(MENU_BYTES + 0x0C); i++) {
-        *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(i + 4))) = 1;
+        *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(i + 4))) = 1;
     }
 
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(config->index_16C + 0x23))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(0x6C))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(0x6D))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(0x5E))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(0x5F))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(0x60))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(TABLE_NODE_8017567C(0x64))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(config->index_16C + 0x23))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(0x6C))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(0x6D))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(0x5E))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(0x5F))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(0x60))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(THREE_SLOT_PAGE_SHOW_NODES_TABLE_NODE(0x64))) = 1;
 }

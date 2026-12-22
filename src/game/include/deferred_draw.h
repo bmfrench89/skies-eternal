@@ -53,7 +53,7 @@ extern void *deferred_cursor;          /* arena cursor: base + used */
 extern SortNode *deferred_node_pool;      /* the node pool */
 extern void *deferred_arena_base;          /* arena base */
 
-void deferred_arena_advance(int arg0);
+void deferred_arena_advance(int size);
 int deferred_arena_free_bytes(void);
 void *deferred_arena_cursor(void);
 void deferred_register_list(signed int slot, float key);
@@ -61,17 +61,17 @@ void deferred_file_last_list(signed int category, float value);
 void deferred_open_recording_mode3(void);
 void deferred_sort_by_distance(void);
 void deferred_sort_as_nearest(void);
-void deferred_open_recording(void *arg0, signed int arg1, signed int arg2);
+void deferred_open_recording(void *header, signed int size, signed int mode);
 void deferred_replay_sorted(void);
 void deferred_frame_reset(void);
 void deferred_reset_arena(void);
 int deferred_enable_sorting(void);
 void deferred_free_arena(void);
 void deferred_reset_alpha_threshold(void);
-void deferred_set_alpha_threshold(int arg0_wide);
+void deferred_set_alpha_threshold(int threshold_wide);
 void deferred_setup_arena(void);
 void deferred_replay_field_lists(void);
-void deferred_record_model(GuestPtr arg0, float *vector);
+void deferred_record_model(GuestPtr handle, float *vector);
 void deferred_forget_model_lists(void);
 void deferred_forget_model_lists_copy(void);
 

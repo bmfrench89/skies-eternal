@@ -12,7 +12,7 @@
  * words: it is recomputed in the order the image is written in.
  *
  * The image (retail offsets), with the units that give each width:
- *   +0x0000 "EA_LEGEND v1.01" (lbl_802EBDD0), bytes
+ *   +0x0000 "EA_LEGEND v1.01" (save_image_signature), bytes
  *   +0x0010 game_progress, 0x16A0 bytes (save_build_image_from_game):
  *           six 0x5C-byte character records (battle_phase_victory_results, party_member_derive_numbers, party_member_reset_from_growth,
  *           party_member_record, party_member_set_accessory..party_member_set_weapon, ship_battle_apply_result): +0x10..+0x22 halfwords,
@@ -33,7 +33,7 @@
  *   +0x30C8 script_byte_variables, 0x120 bytes (every unit reads it as bytes)
  *   +0x31E8 the location (halfword), +0x31EA script_byte_variables[0x32] (halfword), +0x31EC the
  *           play time in seconds (word) (card_menu_build_save_image, card_menu_probe_then_slot_choice)
- *   +0x31F2 the first ten bytes of lbl_80308198: a halfword and eight bytes (save_buffer_prepare_write)
+ *   +0x31F2 the first ten bytes of save_header_selection: a halfword and eight bytes (save_buffer_prepare_write)
  *   +0x31FC the checksum
  */
 

@@ -20,9 +20,9 @@ typedef float f32;
 typedef unsigned short u16;
 typedef double f64;
 
-#define FN_801F01E4_EXP_WORDS (6 * 99)
-#define FN_801F01E4_GRADES_OFFSET 0x948
-#define FN_801F01E4_GRADE_HALVES (6 * 6 * 6)
+#define GROWTH_TABLES_LOAD_EXP_WORDS (6 * 99)
+#define GROWTH_TABLES_LOAD_GRADES_OFFSET 0x948
+#define GROWTH_TABLES_LOAD_GRADE_HALVES (6 * 6 * 6)
 
 typedef struct PartyStoreResetState {
     s8 slots[5];
@@ -133,7 +133,7 @@ typedef struct InventoryQueryArtsResult {
     s16 selector_06;
     s16 level_08;
     s16 value_0A;
-    GuestPtr entry_0C; /* const Fn801F224CEntry * */
+    GuestPtr entry_0C; /* const InventoryQueryArtsEntry * */
     GuestPtr metadata_10; /* the description text */
 } InventoryQueryArtsResult;
 
@@ -276,8 +276,8 @@ typedef int (*CompareFunction)(const void *, const void *);
 
 typedef struct Entry { int id; int offset; } Entry;
 
-_Static_assert(FN_801F01E4_EXP_WORDS * 4 == FN_801F01E4_GRADES_OFFSET, "the grades follow the experience table");
-_Static_assert(FN_801F01E4_GRADES_OFFSET + FN_801F01E4_GRADE_HALVES * 2 == 0xAF8, "the byte pairs follow the grades");
+_Static_assert(GROWTH_TABLES_LOAD_EXP_WORDS * 4 == GROWTH_TABLES_LOAD_GRADES_OFFSET, "the grades follow the experience table");
+_Static_assert(GROWTH_TABLES_LOAD_GRADES_OFFSET + GROWTH_TABLES_LOAD_GRADE_HALVES * 2 == 0xAF8, "the byte pairs follow the grades");
 _Static_assert(sizeof(ListSlot) == 0x14, "a query row is 0x14 retail bytes");
 _Static_assert(sizeof(ItemList) == 0x88, "the query is 0x88 retail bytes");
 _Static_assert(sizeof(InventoryQueryArtsResult) == 0x14, "a query row is 0x14 retail bytes");
@@ -293,12 +293,12 @@ extern EquipmentCheckUsableGear accessory_records[];
 extern u16 key_item_records[];
 extern char vyse_titles[];
 extern s8 level_pairs[][2];
-extern CupilChangeFormRow lbl_802C9628[];
-extern s8 lbl_802D4600[];
-extern IndexTable lbl_802D4618;
-extern IndexTable lbl_802D4628;
+extern CupilChangeFormRow cupil_form_rows[];
+extern s8 flag_group_classes[];
+extern IndexTable inventory_list_lengths;
+extern IndexTable inventory_list_offsets;
 extern PartyAddMemberEntry party_catch_up_table[];
-extern char lbl_802D468C[];
+extern char script_record_missing_message[];
 extern EquipmentCheckUsableShipPart ship_cannon_records[];
 extern EquipmentCheckUsableGear ship_accessory_records[];
 extern const PartyUseFromMenuRow ship_item_records[];
@@ -316,7 +316,7 @@ extern u8 party_route[];
 extern u8 growth_file[];
 extern void *encounter_data;
 extern void *growth_tables;
-extern const char lbl_8034C138[8];
+extern const char special_art_unlearned_name[8];
 
 extern void *file_load_whole(char *name);
 extern void skies_tables_apply_file(const char *name, unsigned char *data, unsigned int length); /* skies: --tables */
@@ -330,13 +330,13 @@ extern void party_refresh_summary(void);
 extern void party_member_reset_from_growth(s32 index);
 extern void inventory_take_item(int value);
 extern s8 inventory_count_in_list(int identifier, s32 query);
-extern void inventory_add_to_list(s32 arg0, s32 mode);
+extern void inventory_add_to_list(s32 item_id_wide, s32 mode);
 extern void inventory_take_category2(int value);
 extern void inventory_add_category2(int value);
 extern void inventory_take_category1(int value);
 extern void inventory_add_category1(int value);
-extern void inventory_take_category0(int arg0);
-extern void inventory_add_category0(s32 arg0);
+extern void inventory_take_category0(int value_wide);
+extern void inventory_add_category0(s32 value_wide);
 extern s32 script_cmd_16_stub(void);
 extern s32 ship_stats_selectors_apply_shared(void);
 extern void ship_stats_entry_state_reset(void);
@@ -349,15 +349,15 @@ void growth_tables_load(void);
 s32 party_use_from_menu(s32 slot, s32 first, s32 kind, s32 value, s32 all);
 s32 ship_item_apply_effect(s32 value, s32 kind);
 s32 party_member_record(s32 index, s32 value, int kind_wide);
-void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+void party_member_apply_item_restore(s32 unused0, s32 member, s32 magic_index, s32 unused3);
 void inventory_query_equipment(Result *result);
 void inventory_query_equipment_rows(u8 *out, s16 *ids, s32 count, s32 mode);
 void inventory_query_items(Result *result);
 void inventory_query_item_rows(ItemList *list, Holding *items, int count, int category);
 void inventory_query_arts(InventoryQueryArtsMenu *menu);
-s32 inventory_query_compare_priority(EffectTargetPriority *arg0, EffectTargetPriority *arg1);
+s32 inventory_query_compare_priority(EffectTargetPriority *left, EffectTargetPriority *right);
 void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu);
-char *party_title_name_record(int arg0);
+char *party_title_name_record(int unused0);
 void* party_member_magic_exp_to_next(s32 slot, s32 index);
 void* party_member_exp_to_next_level(s32 slot);
 void cupil_change_form(s32 command);
@@ -374,10 +374,10 @@ s32 party_add_member(s32 member);
 s32 party_add_member_with_defaults(s32 value);
 s32 party_member_has_learned(u8* base, int index_wide);
 s32 equipment_check_usable(s32 member, s32 id);
-s32 inventory_owned_count(s32 arg0);
-s32 item_price_scale(s32 arg0);
-s32 item_base_price(s32 arg0);
-u32 item_description_text(s32 arg0);
+s32 inventory_owned_count(s32 item_id);
+s32 item_price_scale(s32 item_id);
+s32 item_base_price(s32 item_id);
+u32 item_description_text(s32 item_id);
 s16 item_category_first_id(int value_wide);
 s8 item_category_list_length(int value_wide);
 void *item_data_row(int value_wide);
@@ -389,7 +389,7 @@ void party_member_set_armor(s32 index, int value_wide);
 void party_member_set_weapon(s32 index, int value_wide);
 void inventory_sort_category(int index, u32 flags);
 s32 inventory_compare_first_key(s16 *first, s16 *second);
-s32 inventory_compare_second_key(s16 *arg0, s16 *arg1);
+s32 inventory_compare_second_key(s16 *left, s16 *right);
 s32 flags_count_set_of_22(void);
 void moonberry_remove(int count_wide);
 s32 moonberry_owned_count(void);
@@ -475,12 +475,12 @@ void party_store_reset(PartyStoreResetState *state) {
 
 /* skies: the experience words and the grade halfwords to host order, byte by byte
  * (growth_file is declared as bytes). */
-static void fn_801F01E4_to_host(u8 *table) {
+static void growth_tables_load_to_host(u8 *table) {
     u8 *entry;
     u8 byte;
     s32 i;
 
-    for (i = 0; i < FN_801F01E4_EXP_WORDS; i++) {
+    for (i = 0; i < GROWTH_TABLES_LOAD_EXP_WORDS; i++) {
         entry = table + i * 4;
         byte = entry[0];
         entry[0] = entry[3];
@@ -489,8 +489,8 @@ static void fn_801F01E4_to_host(u8 *table) {
         entry[1] = entry[2];
         entry[2] = byte;
     }
-    for (i = 0; i < FN_801F01E4_GRADE_HALVES; i++) {
-        entry = table + FN_801F01E4_GRADES_OFFSET + i * 2;
+    for (i = 0; i < GROWTH_TABLES_LOAD_GRADE_HALVES; i++) {
+        entry = table + GROWTH_TABLES_LOAD_GRADES_OFFSET + i * 2;
         byte = entry[0];
         entry[0] = entry[1];
         entry[1] = byte;
@@ -523,7 +523,7 @@ void growth_tables_load(void) {
     /* skies: --tables (decision 0025) writes its changed growth tables over the disc's
      * bytes here, before they are converted; without it this does nothing. */
     skies_tables_apply_file(growth_file_name, (unsigned char *)growth_file, 0xB74);
-    fn_801F01E4_to_host(growth_file);
+    growth_tables_load_to_host(growth_file);
     growth_tables = growth_file;
     arena_free_list0_clone(allocation);
 
@@ -846,10 +846,10 @@ s32 party_member_record(s32 index, s32 value, int kind_wide)
         break;
     case 60:
         target->max_mp += row->power;
-        target->value_28 += row->power;
+        target->max_mp_exact += row->power;
         if (target->max_mp > 99) {
             target->max_mp = 99;
-            target->value_28 = 99.0f;
+            target->max_mp_exact = 99.0f;
         }
         roll_bonus(value);
         break;
@@ -891,14 +891,14 @@ s32 party_member_record(s32 index, s32 value, int kind_wide)
     return 1;
 }
 
-/* --- 0x801F11C8: applies item arg2's restore effect to member arg1 --- */
+/* --- 0x801F11C8: applies item magic_index's restore effect to member member --- */
 
 /*
- * Applies item arg2's restore effect to member arg1: code 0x1F adds the
+ * Applies item magic_index's restore effect to member member: code 0x1F adds the
  * item amount up to the maximum, anything else restores to the maximum.
  * Member 6 uses a separate s32 value capped by party_derived_stats + 0x2DC.
  */
-void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
+void party_member_apply_item_restore(s32 unused0, s32 member, s32 magic_index, s32 unused3) {
     s8 *entry;
     u8 *base;
     u8 *limit_base;
@@ -906,9 +906,9 @@ void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     s32 value;
     s32 limit;
 
-    entry = (s8 *)&magic_records[arg2];
+    entry = (s8 *)&magic_records[magic_index];
 
-    if (arg1 == 6) {
+    if (member == 6) {
         base = ((u8 *)&game_progress);
         limit_base = party_derived_stats;
         if (entry[0x15] == 0x1F) {
@@ -927,7 +927,7 @@ void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
     }
 
     base = ((u8 *)&game_progress);
-    slot = base + (arg1 * 0x5C);
+    slot = base + (member * 0x5C);
     if (entry[0x15] == 0x1F) {
         value = *(s16 *)(slot + 0x18) + *(s16 *)(entry + 0x1C);
         *(s16 *)(slot + 0x18) = value;
@@ -942,7 +942,7 @@ void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
 
 /* --- 0x801F1280: start an equipment query for the field menu --- */
 
-#define DEFINE_AVAILABILITY_801F1280(name, field, count)                         \
+#define INVENTORY_QUERY_EQUIPMENT_DEFINE_AVAILABILITY(name, field, count)                         \
     static inline int name(int owner) {                               \
         int i;                                                        \
         for (i = 0; i < count; i++)                                    \
@@ -952,18 +952,18 @@ void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2, s32 arg3) {
         return 0;                                                     \
     }
 
-#define BUILD_GROUP_801F1280(name, field, count)                                \
+#define INVENTORY_QUERY_EQUIPMENT_BUILD_GROUP(name, field, count)                                \
     if (!name(owner)) {                                               \
         result->type = -1;                                            \
     } else                                                            \
         inventory_query_equipment_rows(result, (*(Store *)&game_progress).field, count, type)
 
 /* The category is the fourth argument to the row builder. */
-DEFINE_AVAILABILITY_801F1280(has_group_1, group1, 80)
-DEFINE_AVAILABILITY_801F1280(has_group_2, group2, 80)
-DEFINE_AVAILABILITY_801F1280(has_group_3, group3, 80)
-DEFINE_AVAILABILITY_801F1280(has_group_6, group6, 40)
-DEFINE_AVAILABILITY_801F1280(has_group_7, group7, 40)
+INVENTORY_QUERY_EQUIPMENT_DEFINE_AVAILABILITY(has_group_1, group1, 80)
+INVENTORY_QUERY_EQUIPMENT_DEFINE_AVAILABILITY(has_group_2, group2, 80)
+INVENTORY_QUERY_EQUIPMENT_DEFINE_AVAILABILITY(has_group_3, group3, 80)
+INVENTORY_QUERY_EQUIPMENT_DEFINE_AVAILABILITY(has_group_6, group6, 40)
+INVENTORY_QUERY_EQUIPMENT_DEFINE_AVAILABILITY(has_group_7, group7, 40)
 /*
  * inventory_query_equipment: start an equipment query for the field menu.
  *
@@ -990,19 +990,19 @@ void inventory_query_equipment(Result *result) {
     }
     switch (type) {
     case 1:
-        BUILD_GROUP_801F1280(has_group_1, group1, 80);
+        INVENTORY_QUERY_EQUIPMENT_BUILD_GROUP(has_group_1, group1, 80);
         break;
     case 2:
-        BUILD_GROUP_801F1280(has_group_2, group2, 80);
+        INVENTORY_QUERY_EQUIPMENT_BUILD_GROUP(has_group_2, group2, 80);
         break;
     case 3:
-        BUILD_GROUP_801F1280(has_group_3, group3, 80);
+        INVENTORY_QUERY_EQUIPMENT_BUILD_GROUP(has_group_3, group3, 80);
         break;
     case 6:
-        BUILD_GROUP_801F1280(has_group_6, group6, 40);
+        INVENTORY_QUERY_EQUIPMENT_BUILD_GROUP(has_group_6, group6, 40);
         break;
     case 7:
-        BUILD_GROUP_801F1280(has_group_7, group7, 40);
+        INVENTORY_QUERY_EQUIPMENT_BUILD_GROUP(has_group_7, group7, 40);
         break;
     }
 }
@@ -1113,7 +1113,7 @@ void inventory_query_equipment_rows(u8 *out, s16 *ids, s32 count, s32 mode) {
 
 /* --- 0x801F1774: start an item query for the field menu --- */
 
-#define DEFINE_AVAILABILITY_801F1774(name, field, count)                                        \
+#define INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(name, field, count)                                        \
     static inline int name(void) {                                                     \
         int i;                                                                         \
         for (i = 0; i < count; i++)                                                    \
@@ -1122,7 +1122,7 @@ void inventory_query_equipment_rows(u8 *out, s16 *ids, s32 count, s32 mode) {
         return 0;                                                                      \
     }
 
-#define BUILD_GROUP_801F1774(name, field, count)                                                \
+#define INVENTORY_QUERY_ITEMS_BUILD_GROUP(name, field, count)                                                \
     if (!name()) {                                                                     \
         result->type = -1;                                                             \
     } else                                                                             \
@@ -1130,12 +1130,12 @@ void inventory_query_equipment_rows(u8 *out, s16 *ids, s32 count, s32 mode) {
 
 /* Group 4 spans the adjacent 30-, 40-, and 40-entry inventory lists. */
 /* The category is the fourth argument, retained in r6 through each scan. */
-DEFINE_AVAILABILITY_801F1774(has_group_0_801F1774, group0, 80)
-DEFINE_AVAILABILITY_801F1774(has_group_1_801F1774, group1, 80)
-DEFINE_AVAILABILITY_801F1774(has_group_2_801F1774, group2, 80)
-DEFINE_AVAILABILITY_801F1774(has_group_3_801F1774, group3, 80)
-DEFINE_AVAILABILITY_801F1774(has_group_4_801F1774, group4, 110)
-DEFINE_AVAILABILITY_801F1774(has_group_5_801F1774, group5, 80)
+INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(inventory_query_items_has_group_0, group0, 80)
+INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(inventory_query_items_has_group_1, group1, 80)
+INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(inventory_query_items_has_group_2, group2, 80)
+INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(inventory_query_items_has_group_3, group3, 80)
+INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(inventory_query_items_has_group_4, group4, 110)
+INVENTORY_QUERY_ITEMS_DEFINE_AVAILABILITY(inventory_query_items_has_group_5, group5, 80)
 /*
  * inventory_query_items: start an item query for the field menu.
  *
@@ -1160,22 +1160,22 @@ void inventory_query_items(Result *result) {
     }
     switch (type) {
     case 0:
-        BUILD_GROUP_801F1774(has_group_0_801F1774, group0, 80);
+        INVENTORY_QUERY_ITEMS_BUILD_GROUP(inventory_query_items_has_group_0, group0, 80);
         break;
     case 1:
-        BUILD_GROUP_801F1774(has_group_1_801F1774, group1, 80);
+        INVENTORY_QUERY_ITEMS_BUILD_GROUP(inventory_query_items_has_group_1, group1, 80);
         break;
     case 2:
-        BUILD_GROUP_801F1774(has_group_2_801F1774, group2, 80);
+        INVENTORY_QUERY_ITEMS_BUILD_GROUP(inventory_query_items_has_group_2, group2, 80);
         break;
     case 3:
-        BUILD_GROUP_801F1774(has_group_3_801F1774, group3, 80);
+        INVENTORY_QUERY_ITEMS_BUILD_GROUP(inventory_query_items_has_group_3, group3, 80);
         break;
     case 4:
-        BUILD_GROUP_801F1774(has_group_4_801F1774, group4, 110);
+        INVENTORY_QUERY_ITEMS_BUILD_GROUP(inventory_query_items_has_group_4, group4, 110);
         break;
     case 5:
-        BUILD_GROUP_801F1774(has_group_5_801F1774, group5, 80);
+        INVENTORY_QUERY_ITEMS_BUILD_GROUP(inventory_query_items_has_group_5, group5, 80);
         break;
     }
 }
@@ -1323,7 +1323,7 @@ void inventory_query_item_rows(ItemList *list, Holding *items, int count, int ca
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline s32 fn_801F224C_owns(u8 *record, int index_wide)
+static inline s32 inventory_query_arts_owns(u8 *record, int index_wide)
 {
     s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 mask = 1;
@@ -1334,12 +1334,12 @@ static inline s32 fn_801F224C_owns(u8 *record, int index_wide)
     return 0;
 }
 
-static inline s32 fn_801F224C_has_category(u8 *record, s32 category)
+static inline s32 inventory_query_arts_has_category(u8 *record, s32 category)
 {
     s32 i;
 
     for (i = 0; i < 36; i++) {
-        if (fn_801F224C_owns(record, (s8)i) && category == magic_records[i].element) {
+        if (inventory_query_arts_owns(record, (s8)i) && category == magic_records[i].element) {
             return 1;
         }
     }
@@ -1368,14 +1368,14 @@ void inventory_query_arts(InventoryQueryArtsMenu *menu)
         menu->results_10[k].metadata_10 = 0;
     }
 
-    found = fn_801F224C_has_category(record, category);
+    found = inventory_query_arts_has_category(record, category);
 
     if (!found) {
         menu->category_04 = -1;
         menu->active_09 = 0;
     } else {
         for (index = count = 0; index < 36; index++) {
-            if (fn_801F224C_owns(record, (s8)index)) {
+            if (inventory_query_arts_owns(record, (s8)index)) {
                 kind = magic_records[index].element;
                 if (kind == category && count < 6) {
                     result = &menu->results_10[count];
@@ -1410,9 +1410,9 @@ void inventory_query_arts(InventoryQueryArtsMenu *menu)
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 inventory_query_compare_priority(EffectTargetPriority *arg0, EffectTargetPriority *arg1) {
-    s32 rhs = arg1->priority;
-    s32 lhs = arg0->priority;
+s32 inventory_query_compare_priority(EffectTargetPriority *left, EffectTargetPriority *right) {
+    s32 rhs = right->priority;
+    s32 lhs = left->priority;
 
     return lhs - rhs;
 }
@@ -1423,7 +1423,7 @@ s32 inventory_query_compare_priority(EffectTargetPriority *arg0, EffectTargetPri
  * Departure from the decomp: the query rows
  * keep their retail 0x14-byte layout, the stride game_qsort sorts them at (the callers'
  * 0x88-byte buffers hold six), so the name word +0x0C (an magic_records row's name or
- * lbl_8034C138, retail data) and the text word +0x10 are guest addresses; the decomp's
+ * special_art_unlearned_name, retail data) and the text word +0x10 are guest addresses; the decomp's
  * pointer made the rows 0x18 bytes, overflowing the buffers. The texts are entries of
  * magic_descriptions, which the host lays out as 8-byte pointers (config/retail_data.json),
  * read by element.
@@ -1440,7 +1440,7 @@ s32 inventory_query_compare_priority(EffectTargetPriority *arg0, EffectTargetPri
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline s32 fn_801F2518_owns(s8 *learned, int index_wide)
+static inline s32 inventory_query_special_arts_owns(s8 *learned, int index_wide)
 {
     s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 mask = 1;
@@ -1484,7 +1484,7 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
             menu->category_04 = -1;
             return;
         }
-        if (!fn_801F2518_owns((s8 *)record->learned, 0x3C) && !fn_801F2518_owns((s8 *)record->learned, 0x3D)) {
+        if (!inventory_query_special_arts_owns((s8 *)record->learned, 0x3C) && !inventory_query_special_arts_owns((s8 *)record->learned, 0x3D)) {
             menu->category_04 = -1;
             return;
         }
@@ -1501,13 +1501,13 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
             menu->results_10[count].cost_04 = entry->target;
             menu->results_10[count].level_08 = entry->effect;
             menu->results_10[count].value_0A = (*(GrowthTables * *)&growth_tables)->pairs[i][1];
-            if (fn_801F2518_owns((s8 *)record->learned, (s8)i)) {
+            if (inventory_query_special_arts_owns((s8 *)record->learned, (s8)i)) {
                 menu->results_10[count].enabled_00 = 1;
                 menu->results_10[count].name_0C = GUEST(entry->name);
                 menu->results_10[count].metadata_10 = GUEST(magic_descriptions[i]);
             } else if (menu->category_04 == 0) {
                 menu->results_10[count].enabled_00 = 0;
-                menu->results_10[count].name_0C = GUEST(lbl_8034C138);
+                menu->results_10[count].name_0C = GUEST(special_art_unlearned_name);
                 menu->results_10[count].metadata_10 = GUEST(magic_descriptions[i]);
             }
             count++;
@@ -1518,8 +1518,8 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
     menu->best_gap_0B = 99;
     for (k = 0; k < 6; k++) {
         if (menu->results_10[k].selector_06 != -1) {
-            if (!fn_801F2518_owns((s8 *)record->learned, (s8)menu->results_10[k].selector_06) && menu->category_04 == 0) {
-                gap = menu->results_10[k].value_0A - record->value_16;
+            if (!inventory_query_special_arts_owns((s8 *)record->learned, (s8)menu->results_10[k].selector_06) && menu->category_04 == 0) {
+                gap = menu->results_10[k].value_0A - record->moonberries;
                 if (gap < menu->best_gap_0B) {
                     menu->best_0C = k;
                     menu->best_gap_0B = gap;
@@ -1541,7 +1541,7 @@ void inventory_query_special_arts(InventoryQuerySpecialArtsMenu *menu)
  * Returns the 0x22-byte title-name record for the current title rank
  * (party_work_out_vyse_title); the argument is ignored.
  */
-char *party_title_name_record(int arg0) {
+char *party_title_name_record(int unused0) {
     return (char *)skies_language_string((char *)vyse_titles + (party_work_out_vyse_title() * 0x22)); /* skies: language */
 }
 
@@ -1603,13 +1603,13 @@ static inline void select_next(s32 command)
     s8 candidate;
 
     game_progress.value_B4F = 0;
-    current = game_progress.value_32E;
-    if (game_progress.value_32F >= 3 && game_progress.value_330 >= 0x1E) {
+    current = game_progress.cupil_weapon;
+    if (game_progress.abirik_chams >= 3 && game_progress.chams >= 0x1E) {
         game_progress.value_B4F = 2;
         next = 0x2F;
     } else if (command == 0x103) {
-        row = &lbl_802C9628[current - 0x20];
-        if (row->need <= game_progress.value_330) {
+        row = &cupil_form_rows[current - 0x20];
+        if (row->need <= game_progress.chams) {
             candidate = row->up;
             if (candidate != -1) {
                 next = candidate + 0x20;
@@ -1617,7 +1617,7 @@ static inline void select_next(s32 command)
             }
         }
     } else {
-        row = &lbl_802C9628[current - 0x20];
+        row = &cupil_form_rows[current - 0x20];
         candidate = row->down;
         if (candidate != -1) {
             next = candidate + 0x20;
@@ -1625,13 +1625,13 @@ static inline void select_next(s32 command)
         }
     }
     if (next != -1) {
-        game_progress.value_32E = next;
+        game_progress.cupil_weapon = next;
         inventory_take_category0(current);
         inventory_add_category0(next);
         game_progress.characters[2].weapon = next;
     }
     game_progress.value_B50 &= ~0x40;
-    if (lbl_802C9628[next - 0x20].up != lbl_802C9628[next - 0x20].down) {
+    if (cupil_form_rows[next - 0x20].up != cupil_form_rows[next - 0x20].down) {
         game_progress.value_B50 |= 0x40;
     }
 }
@@ -1644,7 +1644,7 @@ static inline void select_next(s32 command)
  *   follows the 'down' link; with three Abirik Chams and thirty Chams eaten it takes the final
  *   form (weapon 0x2F).
  * In: command (the item id eaten). Reads the current form (weapon id 0x20 to 0x2F at game_progress
- *   +0x32E), the Abirik count (+0x32F), the Cham count (+0x330) and the link rows lbl_802C9628
+ *   +0x32E), the Abirik count (+0x32F), the Cham count (+0x330) and the link rows cupil_form_rows
  *   (need, up, pad, down).
  * Out: none.
  * Side effects: on a change: stores the new form, swaps the weapon in the inventory
@@ -1878,7 +1878,7 @@ static inline void relearn(s32 selector)
         s8 threshold = state[1];
         state += 2;
 
-        if (state_selector == selector && threshold <= record->value_16) {
+        if (state_selector == selector && threshold <= record->moonberries) {
             record->learned[index / 8] |= 1 << (index % 8);
         }
         index++;
@@ -1931,13 +1931,13 @@ void party_member_rebuild_growth(s32 slot)
 
 /* --- 0x801F3148: adds every counted entry of one save-data category --- */
 
-static inline void fn_801F3148_set(u32 bit)
+static inline void save_data_sum_category_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
 /* Adds every counted entry of one save-data category. */
-static inline void fn_801F3148_add(s8 *save, s32 offset, s32 entries, void (*add)(s16))
+static inline void save_data_sum_category_add(s8 *save, s32 offset, s32 entries, void (*add)(s16))
 {
     s32 i;
     s8 *table;
@@ -1958,7 +1958,7 @@ static inline void fn_801F3148_add(s8 *save, s32 offset, s32 entries, void (*add
     }
 }
 
-static inline void fn_801F3148_add_first(s8 *save, s32 offset, s32 entries, void (*add)(s16))
+static inline void save_data_sum_category_add_first(s8 *save, s32 offset, s32 entries, void (*add)(s16))
 {
     s32 n;
     s16 id;
@@ -1979,7 +1979,7 @@ static inline void fn_801F3148_add_first(s8 *save, s32 offset, s32 entries, void
     }
 }
 
-static inline void fn_801F3148_add_mode(s8 *save, s32 offset, s32 entries, s32 mode)
+static inline void save_data_sum_category_add_mode(s8 *save, s32 offset, s32 entries, s32 mode)
 {
     s32 i;
     s8 *table;
@@ -2034,13 +2034,13 @@ void save_data_sum_category(void)
             }
         }
     }
-    fn_801F3148_add_first(save, 0x16C, 0x50, inventory_add_category1);
-    fn_801F3148_add(save, 0x2AC, 0x50, inventory_add_category2);
-    fn_801F3148_add_mode(save, 0x3EC, 0x50, 3);
-    fn_801F3148_add_mode(save, 0x52C, 0x50, 4);
-    fn_801F3148_add_mode(save, 0x6E4, 0x28, 5);
-    fn_801F3148_add_mode(save, 0x784, 0x28, 6);
-    fn_801F3148_add_mode(save, 0x66C, 0x1E, 7);
+    save_data_sum_category_add_first(save, 0x16C, 0x50, inventory_add_category1);
+    save_data_sum_category_add(save, 0x2AC, 0x50, inventory_add_category2);
+    save_data_sum_category_add_mode(save, 0x3EC, 0x50, 3);
+    save_data_sum_category_add_mode(save, 0x52C, 0x50, 4);
+    save_data_sum_category_add_mode(save, 0x6E4, 0x28, 5);
+    save_data_sum_category_add_mode(save, 0x784, 0x28, 6);
+    save_data_sum_category_add_mode(save, 0x66C, 0x1E, 7);
 
     for (i = 0; i < 4; i++) {
         member = save[i];
@@ -2050,7 +2050,7 @@ void save_data_sum_category(void)
                     if (member == 2) {
                         ((s8 *)&game_progress)[0xB50] |= 4;
                     }
-                    fn_801F3148_set(member + 0x408);
+                    save_data_sum_category_set(member + 0x408);
                     party_derived_stats[0x2D4]++;
                     party[slot] = member;
                     break;
@@ -2081,12 +2081,12 @@ void save_data_sum_category(void)
 /* words_swap_blocks swaps `size` bytes (as words) between the two buffers; both are
    written, despite the `const` on the second. */
 
-static inline void fn_801F35A0_set(u32 bit)
+static inline void party_swap_with_stored_copy_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
-static inline void fn_801F35A0_clear(u32 bit)
+static inline void party_swap_with_stored_copy_clear(u32 bit)
 {
     event_flag_bits[bit >> 5] &= ~(1 << (bit & 0x1F));
 }
@@ -2123,7 +2123,7 @@ void party_swap_with_stored_copy(void)
     for (i = 0; i < 4; i++) {
         member = party[i];
         if (member != -1) {
-            fn_801F35A0_clear(member + 0x408);
+            party_swap_with_stored_copy_clear(member + 0x408);
             if (member == 2) {
                 ((s8 *)&game_progress)[0xB50] &= ~4;
             }
@@ -2135,7 +2135,7 @@ void party_swap_with_stored_copy(void)
         member = party[i];
         if (member != -1) {
             party_derived_stats[0x2D4]++;
-            fn_801F35A0_set(member + 0x408);
+            party_swap_with_stored_copy_set(member + 0x408);
             if (member == 2) {
                 ((s8 *)&game_progress)[0xB50] |= 4;
             }
@@ -2146,12 +2146,12 @@ void party_swap_with_stored_copy(void)
 
 /* --- 0x801F3844: remove a member from the party with their equipment --- */
 
-static inline void fn_801F3844_set(u32 bit)
+static inline void party_remove_member_with_equipment_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
-static inline void fn_801F3844_clear(u32 bit)
+static inline void party_remove_member_with_equipment_clear(u32 bit)
 {
     event_flag_bits[bit >> 5] &= ~(1 << (bit & 0x1F));
 }
@@ -2173,8 +2173,8 @@ s32 party_remove_member_with_equipment(s32 member)
     u8 *stats;
     s32 i;
 
-    fn_801F3844_clear(member + 0x408);
-    fn_801F3844_set(member + 0x402);
+    party_remove_member_with_equipment_clear(member + 0x408);
+    party_remove_member_with_equipment_set(member + 0x402);
     stats = ((u8 *)&game_progress) + member * 0x5C;
     for (i = 0; i < 4; i++) {
         if ((s8)((u8 *)&game_progress)[0x328 + i] == member) {
@@ -2198,12 +2198,12 @@ s32 party_remove_member_with_equipment(s32 member)
 
 /* --- 0x801F39EC: remove a member from the party, leaving their armor and accessory --- */
 
-static inline void fn_801F39EC_set(u32 bit)
+static inline void party_remove_member_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
-static inline void fn_801F39EC_clear(u32 bit)
+static inline void party_remove_member_clear(u32 bit)
 {
     event_flag_bits[bit >> 5] &= ~(1 << (bit & 0x1F));
 }
@@ -2224,8 +2224,8 @@ s32 party_remove_member(s32 member)
     u8 *stats;
     s32 i;
 
-    fn_801F39EC_clear(member + 0x408);
-    fn_801F39EC_set(member + 0x402);
+    party_remove_member_clear(member + 0x408);
+    party_remove_member_set(member + 0x402);
     stats = ((u8 *)&game_progress) + member * 0x5C;
     for (i = 0; i < 4; i++) {
         if ((s8)((u8 *)&game_progress)[0x328 + i] == member) {
@@ -2298,12 +2298,12 @@ s32 party_insert_member(s32 member)
 
 /* --- 0x801F3CB0: add a member to the party with the equipment they have --- */
 
-static inline void fn_801F3CB0_set(u32 bit)
+static inline void party_add_member_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
-static inline void fn_801F3CB0_apply(void)
+static inline void party_add_member_apply(void)
 {
     s32 k;
     s32 j;
@@ -2340,8 +2340,8 @@ s32 party_add_member(s32 member)
 {
     u8 *stats;
 
-    fn_801F3CB0_set(member + 0x408);
-    fn_801F3CB0_set(member + 0x402);
+    party_add_member_set(member + 0x408);
+    party_add_member_set(member + 0x402);
     stats = ((u8 *)&game_progress) + member * 0x5C;
     inventory_add_category0(*(s16 *)(stats + 0x10));
     if (*(s16 *)(stats + 0x12) != -1) {
@@ -2355,7 +2355,7 @@ s32 party_add_member(s32 member)
             ((u8 *)&game_progress)[0xB50] |= 4;
         }
         if (member == 5 && *(s32 *)(party_route + 4) == 0x11) {
-            fn_801F3CB0_apply();
+            party_add_member_apply();
         }
         party_refresh_summary();
         return 1;
@@ -2547,26 +2547,26 @@ s32 equipment_check_usable(s32 member, s32 id)
 /* --- 0x801F452C: how many of an item the party owns --- */
 
 /*
- * Returns the owned count of `arg0`: scans the inventory list of its id
+ * Returns the owned count of `item_id`: scans the inventory list of its id
  * bucket (item_category) in game_progress for the key; 0 when absent.
  */
 /*
  * inventory_owned_count: how many of an item the party owns.
  *
  * Game: the number shown beside an item in the shop and the menus.
- * In: arg0 (the item id). Scans the id's category list in game_progress.
+ * In: item_id (the item id). Scans the id's category list in game_progress.
  * Out: the count, or 0 when the item is not in the list.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 inventory_owned_count(s32 arg0) {
+s32 inventory_owned_count(s32 item_id) {
     InventoryOwnedCountEntry *entries;
     InventoryOwnedCountEntry *cursor;
     s32 count;
     s32 i;
 
-    count = item_category_list_length(arg0); /* list length of the bucket (80, 40 or 30) */
-    switch (((u32 (*)(s32))item_category)(arg0)) {
+    count = item_category_list_length(item_id); /* list length of the bucket (80, 40 or 30) */
+    switch (((u32 (*)(s32))item_category)(item_id)) {
     case 0:
         entries = (InventoryOwnedCountEntry *)(((u8 *)&game_progress) + 0x354);
         break;
@@ -2596,7 +2596,7 @@ s32 inventory_owned_count(s32 arg0) {
     cursor = entries;
     i = 0;
     do {
-        if ((s16)arg0 == cursor->key) {
+        if ((s16)item_id == cursor->key) {
             return entries[i].value;
         }
         i++;
@@ -2618,29 +2618,29 @@ s32 inventory_owned_count(s32 arg0) {
  *
  * Game: the percent applied to an item's base price (item_base_price) when it is sold or bought
  *   back.
- * In: arg0 (the item id). Reads one byte of the id's data row.
+ * In: item_id (the item id). Reads one byte of the id's data row.
  * Out: the scale, 0 to 255.
  * Side effects: none.
  * Confirmed: read from the code; the shop's sell and buy-back lists call it
  */
-s32 item_price_scale(s32 arg0) {
-    switch (((u32 (*)(s32))item_category)(arg0)) {
+s32 item_price_scale(s32 item_id) {
+    switch (((u32 (*)(s32))item_category)(item_id)) {
     case 0:
-        return ((u8 *)&weapon_records)[((s16)arg0 * 0x20) + 0x12];
+        return ((u8 *)&weapon_records)[((s16)item_id * 0x20) + 0x12];
     case 1:
-        return ((u8 *)&armor_records)[((s16)arg0 * 0x28) - 0xC6E]; /* row id - 0x50, byte +0x12 */
+        return ((u8 *)&armor_records)[((s16)item_id * 0x28) - 0xC6E]; /* row id - 0x50, byte +0x12 */
     case 2:
-        return ((u8 *)&accessory_records)[((s16)arg0 * 0x28) - 0x18EE];
+        return ((u8 *)&accessory_records)[((s16)item_id * 0x28) - 0x18EE];
     case 3:
-        return item_records[(s16)arg0 - 0xF0].sell_percent;
+        return item_records[(s16)item_id - 0xF0].sell_percent;
     case 4:
-        return ((u8 *)&key_item_records)[((s16)arg0 * 0x16) - 0x1B6F];
+        return ((u8 *)&key_item_records)[((s16)item_id * 0x16) - 0x1B6F];
     case 5:
-        return ((u8 *)&ship_cannon_records)[((s16)arg0 * 0x24) - 0x3820];
+        return ((u8 *)&ship_cannon_records)[((s16)item_id * 0x24) - 0x3820];
     case 6:
-        return ((u8 *)&ship_accessory_records)[((s16)arg0 * 0x28) - 0x449C];
+        return ((u8 *)&ship_accessory_records)[((s16)item_id * 0x28) - 0x449C];
     case 7:
-        return ((u8 *)&ship_item_records)[((s16)arg0 * 0x24) - 0x4368];
+        return ((u8 *)&ship_item_records)[((s16)item_id * 0x24) - 0x4368];
     }
 
     return 0;
@@ -2652,24 +2652,24 @@ s32 item_price_scale(s32 arg0) {
  * Returns the id's 16-bit base price from its bucket's metadata row
  * (u16-indexed; constants fold in the bucket's first id and the field).
  */
-s32 item_base_price(s32 arg0) {
-    switch (((unsigned int (*)(s32))item_category)(arg0)) {
+s32 item_base_price(s32 item_id) {
+    switch (((unsigned int (*)(s32))item_category)(item_id)) {
     case 0:
-        return ((u16 *)&weapon_records)[((s16)arg0 * 0x10) + 0xB];
+        return ((u16 *)&weapon_records)[((s16)item_id * 0x10) + 0xB];
     case 1:
-        return ((u16 *)&armor_records)[((s16)arg0 * 0x14) - 0x635]; /* row id - 0x50, halfword at +0x16 */
+        return ((u16 *)&armor_records)[((s16)item_id * 0x14) - 0x635]; /* row id - 0x50, halfword at +0x16 */
     case 2:
-        return ((u16 *)&accessory_records)[((s16)arg0 * 0x14) - 0xC75];
+        return ((u16 *)&accessory_records)[((s16)item_id * 0x14) - 0xC75];
     case 3:
-        return item_records[(s16)arg0 - 0xF0].price;
+        return item_records[(s16)item_id - 0xF0].price;
     case 4:
-        return key_item_records[((s16)arg0 * 0xB) - 0xDB6];
+        return key_item_records[((s16)item_id * 0xB) - 0xDB6];
     case 5:
-        return ((u16 *)&ship_cannon_records)[((s16)arg0 * 0x12) - 0x1C11];
+        return ((u16 *)&ship_cannon_records)[((s16)item_id * 0x12) - 0x1C11];
     case 6:
-        return ((u16 *)&ship_accessory_records)[((s16)arg0 * 0x14) - 0x224F];
+        return ((u16 *)&ship_accessory_records)[((s16)item_id * 0x14) - 0x224F];
     case 7:
-        return ((u16 *)&ship_item_records)[((s16)arg0 * 0x12) - 0x21B5];
+        return ((u16 *)&ship_item_records)[((s16)item_id * 0x12) - 0x21B5];
     }
 
     return 0;
@@ -2696,27 +2696,27 @@ s32 item_base_price(s32 arg0) {
  * and returns its entry for the id, or 0 for a category outside 0..7.
  */
 
-u32 item_description_text(s32 arg0)
+u32 item_description_text(s32 item_id)
 {
-    if ((s16)arg0 == -1) {
+    if ((s16)item_id == -1) {
         return 0;
     }
 
-    switch (((s32 (*)(s16))item_category)((s16)arg0)) {
+    switch (((s32 (*)(s16))item_category)((s16)item_id)) {
     case 0:
-        return GUEST(weapon_descriptions[(s16)arg0]);
+        return GUEST(weapon_descriptions[(s16)item_id]);
     case 1:
-        return GUEST(armor_descriptions[(s16)arg0 - 0x50]);
+        return GUEST(armor_descriptions[(s16)item_id - 0x50]);
     case 2:
-        return GUEST(accessory_descriptions[(s16)arg0 - 0xA0]);
+        return GUEST(accessory_descriptions[(s16)item_id - 0xA0]);
     case 3:
     case 4:
-        return GUEST(item_descriptions[(s16)arg0 - 0xF0]);
+        return GUEST(item_descriptions[(s16)item_id - 0xF0]);
     case 5:
     case 6:
-        return GUEST(ship_part_descriptions[(s16)arg0 - 0x190]);
+        return GUEST(ship_part_descriptions[(s16)item_id - 0x190]);
     case 7:
-        return GUEST(ship_item_descriptions[(s16)arg0 - 0x1E0]);
+        return GUEST(ship_item_descriptions[(s16)item_id - 0x1E0]);
     }
 
     return 0;
@@ -3050,7 +3050,7 @@ void party_member_set_weapon(s32 index, int value_wide) { s16 value = (s16)value
 
 /* --- 0x801F4EA0: sort an inventory category --- */
 
-static inline void fn_801f4ea0_body(int index, u32 flags)
+static inline void inventory_sort_category_body(int index, u32 flags)
 {
     IndexTable offsets;
     IndexTable counts;
@@ -3058,8 +3058,8 @@ static inline void fn_801f4ea0_body(int index, u32 flags)
     int offset;
     int count;
     unsigned char *base;
-    counts = lbl_802D4618;
-    offsets = lbl_802D4628;
+    counts = inventory_list_lengths;
+    offsets = inventory_list_offsets;
     compare = (CompareFunction)inventory_compare_first_key;
     if (flags & 1) {
         compare = (CompareFunction)inventory_compare_second_key;
@@ -3077,14 +3077,14 @@ static inline void fn_801f4ea0_body(int index, u32 flags)
  * Game: the field menu's sort: orders one category's list by one of two sort keys of the item
  *   rows, empty entries last.
  * In: index (the category, 0 to 7; not checked), flags (bit 0 chooses the second key). Reads the
- *   list lengths lbl_802D4618 and offsets lbl_802D4628.
+ *   list lengths inventory_list_lengths and offsets inventory_list_offsets.
  * Out: none.
  * Side effects: sorts the list in game_progress in place with game_qsort.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void inventory_sort_category(int index, u32 flags)
 {
-    fn_801f4ea0_body(index, flags);
+    inventory_sort_category_body(index, flags);
 }
 
 /* --- 0x801F4F54: compare two inventory entries by the first sort key --- */
@@ -3167,14 +3167,14 @@ s32 inventory_compare_first_key(s16 *first, s16 *second)
  * Side effects: none.
  * Confirmed: read from the code; what the key means in the item data is not worked out
  */
-s32 inventory_compare_second_key(s16 *arg0, s16 *arg1) {
+s32 inventory_compare_second_key(s16 *left, s16 *right) {
     u8 result0;
     u8 result1;
     s16 value0;
     s16 value1;
 
-    value0 = *arg0;
-    value1 = *arg1;
+    value0 = *left;
+    value1 = *right;
     if ((value0 == -1) && (value1 == -1)) {
         return 0;
     }
@@ -3227,7 +3227,7 @@ s32 inventory_compare_second_key(s16 *arg0, s16 *arg1) {
 
 /*
  * Counts the set flags among 22 selectors (flag_425_test: bit 0x425 + i of
- * event_flag_bits): +1 for class 0 and +0x100 for class 1 (lbl_802D4600).
+ * event_flag_bits): +1 for class 0 and +0x100 for class 1 (flag_group_classes).
  */
 s32 flags_count_set_of_22(void) {
     s8 i;
@@ -3235,7 +3235,7 @@ s32 flags_count_set_of_22(void) {
 
     for (i = 0; i < 0x16; i++) {
         if (flag_425_test(i) != 0) {
-            if (lbl_802D4600[i] == 0) {
+            if (flag_group_classes[i] == 0) {
                 result += 1;
             } else {
                 result += 0x100;
@@ -3273,7 +3273,7 @@ static inline u8 *find_record(Entry *table, int id)
     for (i = 0; i < 84; i++, table++) {
         if (table->id == id) return base + table->offset;
     }
-    debug_print_compiled_out(lbl_802D468C);
+    debug_print_compiled_out(script_record_missing_message);
     return 0;
 }
 /*

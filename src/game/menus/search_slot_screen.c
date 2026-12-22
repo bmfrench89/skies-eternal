@@ -18,12 +18,11 @@ typedef struct SearchSlotScreenStepRecord {
     f32 y_18;
 } SearchSlotScreenStepRecord;
 
-extern int lbl_803470C0;
+extern int search_slot_step_direction;
 extern u8 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
-extern const float lbl_8034AE78;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern s32 named_route_load(s32 index);
 extern s32 named_route_start_load(const char *name, s8 index);
@@ -40,7 +39,7 @@ extern void field_menu_release_node_boxes_and_modes(void);
 extern void field_menu_release_node_boxes(void);
 extern s32 field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(s32 value);
-extern void menu_record_set_five_flags(u32 *flags, s8 arg1, s8 arg2, s8 arg3, s8 arg4, s8 arg5);
+extern void menu_record_set_five_flags(u32 *flags, s8 first_wide, s8 second_wide, s8 third_wide, s8 fourth_wide, s8 fifth_wide);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
 extern void panel_record_set_target(PanelRecord *record, float x, float y);
 extern int menu_mask_next_enabled(u32 mask, int step, int value, int minimum, int maximum);
@@ -76,7 +75,7 @@ void search_slot_screen_place_windows(void);
  * named_route_start_load toward screen 0x11, or closes toward screen 0x0F.
  */
 
-static inline void fn_801739B8_open(void)
+static inline void search_slot_screen_step_open(void)
 {
     GuestPtr *nodes;
     PanelRecord *record;
@@ -95,13 +94,13 @@ static inline void fn_801739B8_open(void)
     panel_record_set_animation_state(record, 0xF, 0);
 }
 
-static inline void fn_801739B8_setup(void)
+static inline void search_slot_screen_step_setup(void)
 {
     u32 *flags;
     s32 color;
     s32 mask;
 
-    fn_801739B8_open();
+    search_slot_screen_step_open();
     flags = ((u32 *)MENU_PAGE());
     switch (field_menu_two_state_mode_word()) {
     case 0:
@@ -138,19 +137,19 @@ s32 search_slot_screen_step(void)
 
     switch (*(u32 *)(global + 0x334)) {
     case 0:
-        fn_801739B8_open();
+        search_slot_screen_step_open();
         search_slot_screen_reset();
         *(u32 *)(global + 0x334) = 2;
         break;
     case 1:
-        fn_801739B8_setup();
+        search_slot_screen_step_setup();
         *(u32 *)(global + 0x334) = 2;
         break;
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x334) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x334) = 3;
         }
@@ -188,10 +187,10 @@ s32 search_slot_screen_step(void)
     case 0x12:
         if (field_menu_any_node_box_busy() == 0 && field_menu_list_mode_is_1() == named_route_load(field_menu_list_mode_is_1())) {
             *(u32 *)(MENU_BYTES + 0x338) = 0;
-            lbl_80347110 = 0x11;
+            field_menu_screen = 0x11;
             field_menu_select_screen_record(0x11);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
         }
         break;
@@ -210,13 +209,13 @@ s32 search_slot_screen_step(void)
     case 0x13:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x330) = 1;
-            lbl_80347110 = 0xF;
+            field_menu_screen = 0xF;
             field_menu_select_screen_record(0xF);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x330) = 1;
-            lbl_80347110 = 0xF;
+            field_menu_screen = 0xF;
             field_menu_select_screen_record(0xF);
         }
         break;
@@ -239,7 +238,7 @@ s32 search_slot_screen_step(void)
  * Decision 0008 and Decision 0012.
  *
  * Hides node 0x67's payload; in mode 3 and 4 it scrolls the slot page (+0x44, previous
- * in +0x48) by lbl_803470C0 behind the slot window's transition; in mode 6 it shows node
+ * in +0x48) by search_slot_step_direction behind the slot window's transition; in mode 6 it shows node
  * 0x67, moves the selection (+0x04) on the shoulder inputs, the page on the side inputs
  * (starting a page scroll at the page edges), and confirms (returns 1 when field_menu_list_entry_found
  * accepts) or cancels (returns -1); returns 0 otherwise.
@@ -257,7 +256,7 @@ int search_slot_screen_step_navigation(void) {
         if (field_menu_any_node_box_busy() == 0) {
             record->lists[4].previous = record->lists[4].selected;
             record->lists[4].selected = menu_mask_next_enabled(record->lists[4].enabled,
-                                           lbl_803470C0,
+                                           search_slot_step_direction,
                                            record->lists[4].selected, 0, 0x10);
             {
                 void *ui_record =
@@ -266,12 +265,12 @@ int search_slot_screen_step_navigation(void) {
                 panel_record_set_animation_state(ui_record, 0xF, 0);
             }
             record->mode = 4;
-        } else if (menu_input_fires(lbl_80347154, 7) != 0 ||
-                   menu_input_fires(lbl_80347154, 6) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 7) != 0 ||
+                   menu_input_fires(menu_pad_index, 6) != 0) {
             field_menu_release_node_boxes();
             record->lists[4].previous = record->lists[4].selected;
             record->lists[4].selected = menu_mask_next_enabled(record->lists[4].enabled,
-                                           lbl_803470C0,
+                                           search_slot_step_direction,
                                            record->lists[4].selected, 0, 0x10);
             {
                 void *ui_record =
@@ -286,8 +285,8 @@ int search_slot_screen_step_navigation(void) {
     case 4:
         if (field_menu_any_node_box_busy() == 0) {
             record->mode = 6;
-        } else if (menu_input_fires(lbl_80347154, 7) != 0 ||
-                   menu_input_fires(lbl_80347154, 6) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 7) != 0 ||
+                   menu_input_fires(menu_pad_index, 6) != 0) {
             field_menu_release_node_boxes();
             record->mode = 6;
         }
@@ -296,23 +295,23 @@ int search_slot_screen_step_navigation(void) {
     case 6:
         *((u32 *)TASK_SLOT0(TASK_1AC)) = 1;
 
-        if (menu_input_fires(lbl_80347154, 5) != 0) {
+        if (menu_input_fires(menu_pad_index, 5) != 0) {
             record->lists[0].previous = record->lists[0].selected;
             record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, 1,
                                            record->lists[0].selected, 0, 0x10);
             goto dispatch_zero;
         }
 
-        if (menu_input_fires(lbl_80347154, 4) != 0) {
+        if (menu_input_fires(menu_pad_index, 4) != 0) {
             record->lists[0].previous = record->lists[0].selected;
             record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, -1,
                                            record->lists[0].selected, 0, 0x10);
             goto dispatch_zero;
         }
 
-        if (menu_input_fires(lbl_80347154, 7) != 0) {
+        if (menu_input_fires(menu_pad_index, 7) != 0) {
             if ((record->lists[4].selected & 1) == 1 || record->lists[4].selected == 10) {
-                lbl_803470C0 = 1;
+                search_slot_step_direction = 1;
                 record->mode = 3;
                 /* Retail reuses the record's variable for the list window's panel record. */
                 record = (MenuPageRecord *)
@@ -331,9 +330,9 @@ int search_slot_screen_step_navigation(void) {
             break;
         }
 
-        if (menu_input_fires(lbl_80347154, 6) != 0) {
+        if (menu_input_fires(menu_pad_index, 6) != 0) {
             if ((record->lists[4].selected & 1) == 0) {
-                lbl_803470C0 = -1;
+                search_slot_step_direction = -1;
                 record->mode = 3;
                 /* Retail reuses the record's variable for the list window's panel record. */
                 record = (MenuPageRecord *)
@@ -352,14 +351,14 @@ int search_slot_screen_step_navigation(void) {
             break;
         }
 
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
             if (field_menu_list_entry_found(record->lists[4].selected, record->lists[0].selected,
                             field_menu_list_columns()) != 0) {
                 field_menu_resolve_resource_slot(2);
                 return 1;
             }
             field_menu_resolve_resource_slot(3);
-        } else if (menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 1) != 0) {
             return -1;
         }
         break;
@@ -446,6 +445,6 @@ void search_slot_screen_place_windows(void)
 
     node = TABLE_NODE(0x6B);
     payload = (float *)(((u8 *)TASK_SLOT0(node)) + 8);
-    panel_record_set_target(payload, 48.0f, lbl_8034AE78);
-    panel_record_set_position(payload, 48.0f, lbl_8034AE78);
+    panel_record_set_target(payload, 48.0f, 131.0f);
+    panel_record_set_position(payload, 48.0f, 131.0f);
 }

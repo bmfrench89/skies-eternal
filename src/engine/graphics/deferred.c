@@ -41,7 +41,7 @@ typedef struct SortListEnds {
 _Static_assert(sizeof(SortListEnds) == 0x30, "three 0x10-byte sort nodes");
 
 extern GuestPtr deferred_list_heads[];
-extern f32 lbl_80308CE0[];
+extern f32 deferred_model_color[];
 extern void *deferred_field_lists[];
 extern u8 event_flag_bits[];
 extern const f32 route127b_filter_tint;
@@ -53,7 +53,7 @@ extern int main_mode;
 extern int reset_in_progress;
 extern int deferred_heap;
 extern u8 *video_next_framebuffer;
-extern char lbl_8034BD54;
+extern char deferred_debug_text;
 
 extern void heap_free(int heap_index, void *ptr);
 extern void *heap_allocate_zeroed(int heap_index, u32 size);
@@ -66,10 +66,10 @@ extern void fn_8024DE74(void);
 extern void light_bank1_to_view_space(void);
 extern void cull_set_near_far(u32 value, f32 x, f32 y);
 extern void light_bank2_to_view_space(void);
-extern int debug_text_print_formatted(int arg0, char *arg1, ...);
+extern int debug_text_print_formatted(int position, char *format, ...);
 extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
-extern void display_list_play_block(void *arg0);
+extern void display_list_play_block(void *header);
 extern u32 display_list_close_recording(void);
 extern void display_list_open_recording(void *destination, u32 length, int mode);
 extern void display_list_open_first_recording(void *destination, u32 length, int mode);
@@ -77,7 +77,7 @@ extern void screen_filter_apply(f32 x, f32 y, f32 z);
 extern void screen_filter_clear_and_copy(void);
 extern void screen_filter_set_buffers(u8 *start, u8 *end, s32 mode);
 extern void screen_filter_set_inverted(s32 mode);
-extern void shadow_volume_draw_tree(void *arg0);
+extern void shadow_volume_draw_tree(void *object);
 extern void *memset(void *dest, int value, u32 size);
 
 
@@ -94,10 +94,10 @@ extern void *memset(void *dest, int value, u32 size);
  * was recorded at the cursor: advances the used total and the cursor and
  * raises the high-water mark. No check against the arena size.
  */
-void deferred_arena_advance(int arg0) {
+void deferred_arena_advance(int size) {
     if (deferred_arena_exists != 0) {
         /* used total; the cursor is base + total */
-        int cursor = (int)deferred_arena_used + arg0;
+        int cursor = (int)deferred_arena_used + size;
 
         deferred_arena_used = cursor;
         deferred_cursor = (char *)deferred_arena_base + cursor;
@@ -342,29 +342,29 @@ void deferred_sort_as_nearest(void) {
  */
 
 /*
- * Opens a GX display-list recording ("NGDL") at `arg0` in the deferred
+ * Opens a GX display-list recording ("NGDL") at `header` in the deferred
  * arena. The first recording since the arena reset invalidates the whole
- * arena size (deferred_arena_size); later ones use `arg1`. A null or aborted
+ * arena size (deferred_arena_size); later ones use `size`. A null or aborted
  * buffer only publishes the mode. Same as scene_render_layered_pass's stream helper.
  */
-void deferred_open_recording(void *arg0, s32 arg1, s32 arg2) {
+void deferred_open_recording(void *header, s32 size, s32 mode) {
     /* abort flag: record nothing */
     if (reset_in_progress != 0) {
-        arg0 = 0;
+        header = 0;
     }
 
-    if (arg0 != 0) {
+    if (header != 0) {
         fn_8024DE18();
         /* first recording since deferred_reset_arena reset the arena */
         if (deferred_list_recorded == 0) {
-            display_list_open_first_recording(arg0, deferred_arena_size, arg2);
+            display_list_open_first_recording(header, deferred_arena_size, mode);
             deferred_list_recorded = 1;
         } else {
-            display_list_open_recording(arg0, arg1, arg2);
+            display_list_open_recording(header, size, mode);
         }
         fn_8024DE74();
     } else {
-        display_list_open_first_recording(arg0, arg1, arg2);
+        display_list_open_first_recording(header, size, mode);
     }
 }
 
@@ -512,7 +512,7 @@ void deferred_reset_arena(void) {
     deferred_depth_key_mode = 0;
     deferred_list_recorded = 0;
     deferred_forget_model_lists();
-    debug_text_print_formatted(0x2D, &lbl_8034BD54);
+    debug_text_print_formatted(0x2D, &deferred_debug_text);
 }
 
 /* --- 0x801D13C0: switch deferred sorting on when the arena exists --- */
@@ -557,8 +557,8 @@ void deferred_reset_alpha_threshold(void) {
 /* --- 0x801D142C: set the alpha threshold --- */
 
 /* Sets the alpha threshold byte used by the 0x8000-flag draw path. */
-void deferred_set_alpha_threshold(int arg0_wide) { unsigned char arg0 = (unsigned char)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    draw_alpha_threshold = arg0;
+void deferred_set_alpha_threshold(int threshold_wide) { unsigned char threshold = (unsigned char)threshold_wide; /* skies: narrowed on entry, as on PowerPC */
+    draw_alpha_threshold = threshold;
 }
 
 /* --- 0x801D1434: set up the deferred display-list arena --- */
@@ -697,10 +697,10 @@ void deferred_record_model(GuestPtr handle, f32 *vector) {
             deferred_field_lists[deferred_field_list_count] = list;
             deferred_arena_advance(size);
             deferred_field_list_count += 1;
-            lbl_80308CE0[0] = vector[0];
-            lbl_80308CE0[1] = vector[1];
-            lbl_80308CE0[2] = vector[2];
-            lbl_80308CE0[3] = vector[3];
+            deferred_model_color[0] = vector[0];
+            deferred_model_color[1] = vector[1];
+            deferred_model_color[2] = vector[2];
+            deferred_model_color[3] = vector[3];
         }
     }
 
@@ -718,7 +718,7 @@ void deferred_record_model(GuestPtr handle, f32 *vector) {
  * In: nothing.
  * Out: nothing.
  * Side effects: lbl_80347270 and the list count deferred_field_list_count to 0, the 0x40 list
- *   pointers deferred_field_lists to null, the colour vector lbl_80308CE0 (four floats) to
+ *   pointers deferred_field_lists to null, the colour vector deferred_model_color (four floats) to
  *   lbl_8034BD74.
  * Departure from the decomp: retail clears 0x100 bytes, the size of 0x40 4-byte
  *   pointers; with 8-byte pointers that left the upper 0x20 entries as they were
@@ -735,7 +735,7 @@ void deferred_forget_model_lists(void) {
     deferred_field_list_count = 0;
     memset(deferred_field_lists, 0, MODEL_LIST_BYTES);
 
-    cursor = lbl_80308CE0;
+    cursor = deferred_model_color;
     while (count != 0) {
         *cursor++ = 0.0f;
         --count;
@@ -758,7 +758,7 @@ void deferred_forget_model_lists_copy(void)
     deferred_field_list_count = 0;
     memset(deferred_field_lists, 0, MODEL_LIST_BYTES);
 
-    cursor = lbl_80308CE0;
+    cursor = deferred_model_color;
     while (count != 0) {
         *cursor++ = 0.0f;
         --count;

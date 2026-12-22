@@ -85,6 +85,10 @@ target_link_libraries(map_objects_tests PRIVATE skies_scripting)
 target_compile_definitions(map_objects_tests PRIVATE
   SKIES_MAP_TEST_FOLDER="${CMAKE_CURRENT_BINARY_DIR}/map_objects_test_folder")
 
+# When a heavy scene's threads go to a phone's fast cores (src/host/fast_cores.h).
+add_executable(fast_cores_tests tests/host/fast_cores_tests.c)
+target_include_directories(fast_cores_tests PRIVATE src/host)
+
 # Made-up programs, scripts and records only: nothing from a disc. (After skies_tables:
 # the enemies' stats go through the tables codec.)
 add_executable(scripting_tests tests/scripting/scripting_tests.c)

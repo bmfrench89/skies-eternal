@@ -170,22 +170,22 @@ _Static_assert(sizeof(Entry) == 0xC, "texture name records are 12 bytes");
 _Static_assert(sizeof(Resource) == 8, "texture lists are 8 bytes");
 _Static_assert(__builtin_offsetof(Dimensions, width) == 0x10, "the slot's width is at +0x10");
 
-extern void arena_free_list0_clone(void *arg0);
+extern void arena_free_list0_clone(void *value);
 extern void *arena_allocate_counted_flagged_list0(s32 heap, s32 size);
 extern void *arena_allocate_tracked(s32 size);
 extern void model_draw_with_staged_command(u32 kind, u32 handle);
 extern void model_draw_with_motions(s32 kind, u32 handle, f32 amount, void *value0, void *value1);
-extern void *texcoord_table_build(void *arg0);
-extern void texcoord_table_free(void *arg0);
+extern void *texcoord_table_build(void *object_tree);
+extern void texcoord_table_free(void *handle);
 extern void texcoord_table_apply(void *resource, int x_wide, int y_wide);
 extern void fn_8024DA8C(void);
 extern void render_texture_select_list(void *resource);
 
-void texture_slot_free_allocation(void *arg0);
+void texture_slot_free_allocation(void *allocation);
 void *texture_slot_allocate_placeholder(void);
-s32 texture_slot_release(void *arg0, void *arg1);
+s32 texture_slot_release(void *slot_table, void *slot_handle);
 void *texture_slot_acquire(ScrollSlotsFields *manager, void *key, ScrollTextureList *resource, ScrollTextureList *other, GridStep *point);
-s32 texture_slot_compare_lists(TextureList *arg0, TextureList *arg1);
+s32 texture_slot_compare_lists(TextureList *textures, TextureList *other);
 void texture_slot_manager_destroy(ScrollSlots *manager);
 s32 texture_slot_manager_create(ScrollSlots *manager, s32 count);
 void texture_slot_free_buffers(ScrollSlotBuffers *slot);
@@ -199,9 +199,9 @@ void texture_slot_draw_model(s32 kind, ScrollHandleFields *slot, int index_wide)
  * Releases an arena allocation (arena_free_list0_clone) when non-null; twin of
  * sprite_arena_release.
  */
-void texture_slot_free_allocation(void *arg0) {
-    if (arg0 != 0) {
-        arena_free_list0_clone(arg0);
+void texture_slot_free_allocation(void *allocation) {
+    if (allocation != 0) {
+        arena_free_list0_clone(allocation);
     }
 }
 
@@ -217,15 +217,15 @@ void *texture_slot_allocate_placeholder(void) {
 
 /* --- 0x801DD9AC: release a texture-scroll slot --- */
 
-s32 texture_slot_release(void *arg0, void *arg1) {
+s32 texture_slot_release(void *slot_table, void *slot_handle) {
     ScrollSlots *manager;
     void **handle;
     ScrollSlot *slot;
     ScrollSlot *base;
     s32 result;
 
-    manager = (ScrollSlots *)arg0;
-    handle = (void **)arg1;
+    manager = (ScrollSlots *)slot_table;
+    handle = (void **)slot_handle;
     result = -1;
     slot = (ScrollSlot *)((char *)handle - 4);
     base = manager->slots_00;
@@ -361,7 +361,7 @@ void *texture_slot_acquire(ScrollSlotsFields *manager, void *key, ScrollTextureL
  *
  * Game: tells whether two models' texture lists name the same loaded textures (used by
  *   the field's effect and model set-up; callers not traced further).
- * In: arg0, arg1, the texture lists (retail layout: {entries, count}, 12-byte entries,
+ * In: textures, other, the texture lists (retail layout: {entries, count}, 12-byte entries,
  *   each +0x08 word the guest address of its cache record).
  * Out: 1 when both have the same count and every entry pair has an equal, non-zero
  *   record word (two empty lists match); else 0.
@@ -370,18 +370,18 @@ void *texture_slot_acquire(ScrollSlotsFields *manager, void *key, ScrollTextureL
  *   declared the links as pointers and was fixed with texture_slot_sample_grid (PR #45;
  *   the development notes "A Ninja texture list keeps retail layout wherever it goes").
  */
-s32 texture_slot_compare_lists(TextureList *arg0, TextureList *arg1) {
+s32 texture_slot_compare_lists(TextureList *textures, TextureList *other) {
     u32 count;
     TextureName *left;
     TextureName *right;
     u32 value;
     s32 result;
 
-    count = arg0->count_04;
-    if (count == arg1->count_04) {
-        left = HOST(arg0->entries_00);
+    count = textures->count_04;
+    if (count == other->count_04) {
+        left = HOST(textures->entries_00);
         result = 1;
-        right = HOST(arg1->entries_00);
+        right = HOST(other->entries_00);
         while ((s32)count > 0) {
             value = left->field_08;
             if ((value == 0) || (value != right->field_08)) {
@@ -501,16 +501,16 @@ void texture_slot_free_buffers(ScrollSlotBuffers *slot) {
  * Side effects: allocates the table and the grid.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void texture_slot_init_buffers(ScrollSlotBuffers *slot, void *key, void *resource, void *arg3) {
+void texture_slot_init_buffers(ScrollSlotBuffers *slot, void *key, void *resource, void *model) {
     slot->handle_00 = 0;
     slot->key_04 = key;
     slot->resource_08 = resource;
-    slot->field_10 = arg3;
+    slot->field_10 = model;
     slot->resource_14 = 0;
     slot->field_1A = -1;
     slot->field_0C = 0;
     slot->handle_00 = texcoord_table_build((char *)key + 8);
-    slot->resource_14 = texture_slot_sample_grid(&slot->field_18, arg3, slot->field_1C, slot->field_1E);
+    slot->resource_14 = texture_slot_sample_grid(&slot->field_18, model, slot->field_1C, slot->field_1E);
 }
 
 /* --- 0x801DDF48: texture sample grid --- */

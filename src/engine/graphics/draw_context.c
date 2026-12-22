@@ -60,7 +60,6 @@ extern s32 field_fog_enabled;
 extern u32 forced_strip_set_mask;
 extern u32 forced_strip_keep_mask;
 extern u32 chunk_draw_flags;
-extern const float lbl_8034BCD8;
 
 extern void fog_turn_off_twin(void);
 extern void fade_layer_apply_fog(void);
@@ -135,7 +134,7 @@ void clip_planes_set(f32 x, f32 y) {
  * otherwise fog_turn_off_twin.
  */
 void draw_context_choose_layer_path(void) {
-    if (draw_context_stack[draw_context_depth].word_24 == 1 && field_fog_enabled == 1) {
+    if (draw_context_stack[draw_context_depth].fog == 1 && field_fog_enabled == 1) {
         fade_layer_apply_fog();
     } else {
         fog_turn_off_twin();
@@ -161,7 +160,7 @@ void draw_context_reapply_full(void)
     render_set_blend_side(0, draw_context_current.blend_source);
     render_set_blend_side(1, draw_context_current.blend_destination);
     chunk_cpu_set_four_values(&COLOUR(&draw_context_current));
-    if (draw_context_current.word_24 == 1 && field_fog_enabled == 1) {
+    if (draw_context_current.fog == 1 && field_fog_enabled == 1) {
         fade_layer_apply_fog();
     } else {
         fog_turn_off_twin();
@@ -198,12 +197,12 @@ void draw_context_apply(DrawContext *state)
         COLOUR(&draw_context_current) = COLOUR(state);
         chunk_cpu_set_four_values(&COLOUR(state));
     }
-    if (state->word_24 != 0 && field_fog_enabled != 0) {
+    if (state->fog != 0 && field_fog_enabled != 0) {
         fade_layer_apply_fog();
-        draw_context_current.word_24 = 1;
+        draw_context_current.fog = 1;
     } else {
         fog_turn_off_twin();
-        draw_context_current.word_24 = 0;
+        draw_context_current.fog = 0;
     }
 }
 
@@ -273,13 +272,13 @@ void draw_context_fill_defaults(int mode, DrawContext *record) {
 
     record->identifier = -1;
     record->value = 0;
-    record->alpha = lbl_8034BCD8;
-    record->red = lbl_8034BCD8;
-    record->green = lbl_8034BCD8;
-    record->blue = lbl_8034BCD8;
+    record->alpha = 0.0f;
+    record->red = 0.0f;
+    record->green = 0.0f;
+    record->blue = 0.0f;
     record->blend_source = 8;
     record->blend_destination = 6;
-    record->word_24 = 0;
+    record->fog = 0;
 }
 
 /* --- 0x801CADAC: reset both stacks and apply the default context --- */
@@ -293,7 +292,7 @@ void draw_context_reset_stacks(void) {
     render_set_blend_side(0, draw_context_stack[0].blend_source);
     render_set_blend_side(1, draw_context_stack[0].blend_destination);
     chunk_cpu_set_four_values(&COLOUR(&draw_context_stack[0]));
-    if (draw_context_stack[0].word_24 == 1 && field_fog_enabled == 1) {
+    if (draw_context_stack[0].fog == 1 && field_fog_enabled == 1) {
         fade_layer_apply_fog();
     } else {
         fog_turn_off_twin();

@@ -83,7 +83,7 @@ typedef struct SkiesBattleMember {
     short field_0A;                     /* +0x00A */
     short field_0C;                     /* +0x00C */
     short field_0E;                     /* +0x00E */
-    unsigned int field_10;              /* +0x010 */
+    unsigned int round_flags;              /* +0x010 */
     int hp;                             /* +0x014 the current HP (the config's hp) */
     int hp_max;                         /* +0x018 the maximum HP */
     unsigned int status;                /* +0x01C the status word (the AI tests' status bits) */
@@ -101,8 +101,8 @@ typedef struct SkiesBattleMember {
     unsigned char height;               /* +0x0AD grid cells (the config's +0x16) */
     short flags;                        /* +0x0AE the config's flags (+0x1A) */
     float scale;                        /* +0x0B0 */
-    short field_B4;                     /* +0x0B4 */
-    short field_B6;                     /* +0x0B6 */
+    short counter_chance;                     /* +0x0B4 */
+    short weapon;                     /* +0x0B6 */
     unsigned char flag_B8;              /* +0x0B8 */
     unsigned char flag_B9;              /* +0x0B9 */
     short base_rank;                    /* +0x0BA */
@@ -110,17 +110,17 @@ typedef struct SkiesBattleMember {
     short base_resistances[16];         /* +0x0C8 */
     short base_stats[5];                /* +0x0E8 */
     short base_extras[6];               /* +0x0F2 */
-    signed char field_FE;               /* +0x0FE */
-    signed char field_FF;               /* +0x0FF */
-    signed char field_100;              /* +0x100 */
+    signed char mp;               /* +0x0FE */
+    signed char max_mp;               /* +0x0FF */
+    signed char weapon_element;              /* +0x100 */
     unsigned char pad_101;
-    short field_102;                    /* +0x102 */
-    short field_104;                    /* +0x104 */
-    unsigned char field_106;            /* +0x106 */
+    short armor;                    /* +0x102 */
+    short accessory;                    /* +0x104 */
+    unsigned char knock_outs;            /* +0x106 */
     unsigned char pad_107;
-    short field_108;                    /* +0x108 */
-    short field_10A;                    /* +0x10A */
-    short field_10C;                    /* +0x10C */
+    short enemies_defeated;                    /* +0x108 */
+    short base_state;                    /* +0x10A */
+    short spirit_bonus;                    /* +0x10C */
     unsigned char pad_10E[2];
     GuestPtr config;                    /* +0x110 an enemy's SkiesEnemyConfig or a party member's base record (guest address) */
 } SkiesBattleMember;

@@ -19,7 +19,7 @@ typedef signed int s32;
 typedef signed short s16;
 typedef signed char s8;
 
-typedef struct Fn801A68C4Resource Fn801A68C4Resource;
+typedef struct CardMenuBuildSaveImageResource CardMenuBuildSaveImageResource;
 
 typedef struct Draw {
   SpriteGroup *list;
@@ -524,7 +524,7 @@ typedef struct CardMenuBuildSaveImageInner {
 typedef struct CardMenuBuildSaveImageOwner {
     char pad_00[0x24];
     CardMenuBuildSaveImageInner *inner_24;
-    Fn801A68C4Resource *resource_28;
+    CardMenuBuildSaveImageResource *resource_28;
 } CardMenuBuildSaveImageOwner;
 
 _Static_assert(__builtin_offsetof(Object, flags) == 0x18, "task flags are at host +0x18 (task.h)");
@@ -558,7 +558,7 @@ _Static_assert(__builtin_offsetof(CardMenuLoadLocationFileInner, resource_204) =
 _Static_assert(__builtin_offsetof(CardMenuLoadLocationFileOwner, inner_24) == __builtin_offsetof(SkiesTask, slots[0]),
                "the payload is task slot 0 (task.h)");
 
-extern char lbl_802B4A00[];
+extern char save_text_window_sprites[];
 /* --save-files (src/features/saves/save_files.c, decision 0032). */
 extern int skies_save_files;
 extern const char *skies_save_files_page_label(void);
@@ -566,43 +566,43 @@ extern unsigned int skies_save_files_number(unsigned int slot);
 typedef struct SaveDisplayDrawSlotRowTextVec2f { f32 x; f32 y; } SaveDisplayDrawSlotRowTextVec2f;
 extern void menu_sprites_draw_placed_glyph(void *owners, void *entries, int index, f32 from_x, f32 to_x, f32 dx,
                                            f32 dy, f32 dz, SaveDisplayDrawSlotRowTextVec2f *offset);
-extern char lbl_802B4A28[];
-extern char lbl_802B4B4C[];
-extern char lbl_802B4B88[];
-extern char lbl_802B4B9C[];
-extern char lbl_802B4C14[];
-extern SaveDisplayFrameTaskResourceEntry lbl_802B4DB8[];
-extern GuestPtr lbl_802B6810[];
-extern const SaveDisplayDrawBlinkingCursorTriangle lbl_802B68DC;
-extern const SaveDisplaySlotRowCreateEntry lbl_802B690C[];
-extern u16 lbl_802B69B4[];
-extern char lbl_802B69C0[];
-extern char lbl_802B69D4[];
-extern void *lbl_802B9428[];
-extern char lbl_802EBE08[];
-extern u8 lbl_802EBEA4[][2];
+extern char save_three_item_box_sprites[];
+extern char save_titled_box_title_sprites[];
+extern char save_titled_box_frame_sprite[];
+extern char save_slot_row_sprites[];
+extern char save_file_number_sprites[];
+extern SaveDisplayFrameTaskResourceEntry save_frame_sprite_lists[];
+extern GuestPtr card_menu_help_texts[];
+extern const SaveDisplayDrawBlinkingCursorTriangle save_cursor_triangle;
+extern const SaveDisplaySlotRowCreateEntry save_slot_row_layouts[];
+extern u16 save_slot_status_sprites[];
+extern char card_menu_load_location_file_path[];
+extern char save_menu_load_shared_resources_path[];
+extern void *save_place_names[];
+extern char save_slot_messages[];
+extern u8 save_help_messages[][2];
 extern s8 script_byte_variables[];
-extern const char lbl_803467E8[];
-extern const char lbl_803467F0[];
-extern const char lbl_803467F8[];
-extern const char lbl_80346800[];
-extern const char lbl_80346808[];
-extern const char lbl_8034680C[];
+extern const char save_box_help_text0[];
+extern const char save_box_help_text1[];
+extern const char save_choice_text_upper[];
+extern const char save_choice_text_lower[];
+extern const char save_title_text_upper[];
+extern const char save_title_text_lower[];
 /* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
 extern const char *skies_language_string(const char *us);
 extern int reset_in_progress;
 
 extern int worldmap_region_code_at_player(void *resource);
 extern int memory_card_probe_status(int selector);
-extern Fn801A68C4Resource *save_build_image_from_game(void);
+extern CardMenuBuildSaveImageResource *save_build_image_from_game(void);
 extern void panel_record_finish_animation(PanelRecord *record);
 extern void panel_record_step(SaveDisplayFrameTaskPayload28 *payload);
 extern int panel_record_is_animating(SaveDisplaySlotRowCreatePayload28 *payload);
-extern void panel_record_update_corners(SaveDisplayDrawTitledBoxPayload28 *arg0);
+extern void panel_record_update_corners(SaveDisplayDrawTitledBoxPayload28 *record);
 extern void panel_record_reset_to_lower(SaveDisplayCreateTitledBoxTaskPayload28 *payload);
 extern void menu_draw_number_sprites_at(void *resource, s32 group, s32 value, f32 x, f32 y, f32 z, f32 scale);
 extern void menu_sprites_draw_list_at_origin(Draw *);
-extern void menu_sprites_draw_placed_list(void *renderer, void *arg1, s32 arg2, f32 arg3, f32 arg4, f32 arg5, void *arg6, int arg7);
+extern void menu_sprites_draw_placed_list(void *renderer, void *entries, s32 unused, f32 dx, f32 dy, f32 dz, void *offset, int index_wide);
 extern s32 menu_sprites_draw_run(void *entries, void *items, s32 count, f32 *origin, f32 z, f32 scale_x, f32 scale_y);
 extern void menu_sprites_draw_models_at(void *resource, void *group, s32 count, f32 x, f32 y, f32 z, f32 scale, f32 color);
 extern void menu_sprites_draw_list_scaled_rotated(SaveDisplayFrameTaskEvent *event);
@@ -653,7 +653,7 @@ void card_menu_build_save_image(CardMenuBuildSaveImageOwner *owner);
 void save_menu_release_shared_resources(void* object);
 void save_menu_load_shared_resources(void);
 int memory_card_map_status(int value);
-u8 save_menu_help_message_index(s32 arg0, s32 arg1);
+u8 save_menu_help_message_index(s32 column, s32 row_index);
 
 /* --- 0x801A4B40: tiled menu backdrop task --- */
 
@@ -669,7 +669,7 @@ u8 save_menu_help_message_index(s32 arg0, s32 arg1);
  * Game: the parchment behind the save and load screens, drawn every frame while one is
  *   open.
  * In: object: the task (phase; its parent's flags, and the tint at its payload +0x18).
- *   Reads the menu resource root (lbl_803082D0): slot 6's sprite group 0 (one 64x64
+ *   Reads the menu resource root (menu_resource_root): slot 6's sprite group 0 (one 64x64
  *   paper tile), slot 5 and slot 7's groups 0 to 3 (the borders, corners and ruled
  *   lines), slot 8's group 0.
  * Out: nothing.
@@ -694,11 +694,11 @@ void save_display_backdrop_task(Object *object) {
     float depth = -9990.0f;
     Draw draw;
     int y, x;
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[6], 0);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[6], 0);
     draw.z = -9990.0f;
     draw.alpha = 1.0f;
     draw.rgb = *(float *)((u8 *)object->parent->payload + 0x18);
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[3];
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[3];
     draw.flags = 0;
     draw.color_source = 0;
     /* --widescreen: the tiles stretch across the wide frame, the overlays follow it
@@ -715,27 +715,27 @@ void save_display_backdrop_task(Object *object) {
       }
     }
     skies_widescreen_backdrop(2);
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[5], 0);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[5], 0);
     draw.z = -9980.0f;
     draw.flags = 3;
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[3];
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[3];
     menu_sprites_draw_list_at_origin(&draw);
     draw.flags = 1;
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[2];
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 0);
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[2];
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 0);
     draw.z = -9970.0f;
     menu_sprites_draw_list_at_origin(&draw);
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 3);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 3);
     draw.z = -9960.0f;
     menu_sprites_draw_list_at_origin(&draw);
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 1);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 1);
     draw.z = -9950.0f;
     menu_sprites_draw_list_at_origin(&draw);
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 2);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 2);
     draw.z = -9940.0f;
     menu_sprites_draw_list_at_origin(&draw);
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[2];
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[8], 0);
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[2];
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[8], 0);
     menu_sprites_draw_list_at_origin(&draw);
     skies_widescreen_backdrop(0);
     if (object->parent->flags & 0x40)
@@ -850,19 +850,9 @@ SaveDisplayCreateTaskObject *save_display_create_task(void *owner) {
 
 /* --- 0x801A4FFC: menu frame task callback --- */
 
-static const f32 lbl_8034B6FC_801A4FFC = -32.5f;
-
-static const f32 lbl_8034B6F8_801A4FFC = 19.0f;
-
-static const f32 lbl_8034B6F4_801A4FFC = 52.0f;
-
-static const f32 lbl_8034B6F0_801A4FFC = 30.0f;
-
-static const f32 lbl_8034B6B4_801A4FFC = 1.0f;
-
 /*
  * Departure from the decomp: the
- * resource root lbl_803082D0 is ten host pointers (resource_root.h), so the texture list
+ * resource root menu_resource_root is ten host pointers (resource_root.h), so the texture list
  * is root word 2 and the sprite resource root word 8, where the decomp's padded view
  * read host +0x08 (word 1) and host +0x20 (word 4). The frame's entry list passed to
  * menu_sprites_draw_run is the root's retail address + 8, as every other caller passes it
@@ -870,7 +860,7 @@ static const f32 lbl_8034B6B4_801A4FFC = 1.0f;
  * menu_sprites_draw_run is declared with its own parameter list, in its order (entries, items,
  * count, origin, z, scales); the decomp's list put the origin last, which only the
  * PowerPC and the System V / AAPCS64 split of integer and float registers forgive.
- * The item lists lbl_802B4DB8 keep retail layout in the retail image, two {item list,
+ * The item lists save_frame_sprite_lists keep retail layout in the retail image, two {item list,
  * count} pairs of 32-bit words whose list words are retail addresses, which are guest
  * addresses (config/data_layouts.json); the decomp's `{ void *; void *; }` read them as
  * 8-byte host pointers. They are read as GuestPtr and u32 and converted with HOST().
@@ -881,7 +871,7 @@ static const f32 lbl_8034B6B4_801A4FFC = 1.0f;
  * Decision 0008; Decision 0009.
  *
  * States 0/1 set the frame's +0x1C to 30 x the parent's +0x1C (back to state 0 once
- * that reaches 1), refresh its layout (panel_record_step), draw its item list (lbl_802B4DB8
+ * that reaches 1), refresh its layout (panel_record_step), draw its item list (save_frame_sprite_lists
  * by the frame's mode) and draw sprite 0x1D at the frame's offset with that scale,
  * coloured 0xFF0080FF (flags 9) when the mode is not 0 (menu_sprites_draw_list_scaled_rotated); state 0xFF
  * sets the kill flag.
@@ -908,20 +898,20 @@ void save_display_frame_task(SaveDisplayFrameTaskObject *self) {
     case 0:
     case 1:
         self->payload_28->field_1c =
-            lbl_8034B6F0_801A4FFC * ((SaveDisplayFrameTaskParentPayload *)TASK_SLOT0(parent))->field_1c;
-        if (((SaveDisplayFrameTaskParentPayload *)TASK_SLOT0(parent))->field_1c >= lbl_8034B6B4_801A4FFC) {
+            30.0f * ((SaveDisplayFrameTaskParentPayload *)TASK_SLOT0(parent))->field_1c;
+        if (((SaveDisplayFrameTaskParentPayload *)TASK_SLOT0(parent))->field_1c >= 1.0f) {
             self->state_19 = 0;
         }
 
         panel_record_step(self->payload_28);
         menu_sprites_draw_run(
             RESOURCE_ROOT_AT(0x08),
-            HOST(lbl_802B4DB8[self->payload_28->field_54].field_00),
-            (s32)lbl_802B4DB8[self->payload_28->field_54].field_04,
+            HOST(save_frame_sprite_lists[self->payload_28->field_54].field_00),
+            (s32)save_frame_sprite_lists[self->payload_28->field_54].field_04,
             &self->payload_28->field_04,
             self->payload_28->field_00,
             self->payload_28->field_34,
-            lbl_8034B6B4_801A4FFC);
+            1.0f);
 
         if (self->payload_28->field_54 != 0) {
             event.field_08 = 0xff0080ff;
@@ -932,13 +922,13 @@ void save_display_frame_task(SaveDisplayFrameTaskObject *self) {
         }
         event.resource = sprite_file_find_group(RESOURCE_ROOT_WORD(0x20), 0x1d);
         event.owner = RESOURCE_ROOT_WORD(0x08);
-        event.field_0c = lbl_8034B6F4_801A4FFC + self->payload_28->field_04;
-        event.field_10 = lbl_8034B6F8_801A4FFC + self->payload_28->field_08;
-        event.field_14 = lbl_8034B6FC_801A4FFC + self->payload_28->field_00;
-        event.field_18 = lbl_8034B6B4_801A4FFC;
-        event.field_1c = lbl_8034B6B4_801A4FFC;
+        event.field_0c = 52.0f + self->payload_28->field_04;
+        event.field_10 = 19.0f + self->payload_28->field_08;
+        event.field_14 = -32.5f + self->payload_28->field_00;
+        event.field_18 = 1.0f;
+        event.field_1c = 1.0f;
         event.field_20 = self->payload_28->field_1c;
-        event.field_24 = lbl_8034B6B4_801A4FFC;
+        event.field_24 = 1.0f;
         event.field_2a = 0;
         menu_sprites_draw_list_scaled_rotated(&event);
         break;
@@ -1030,8 +1020,8 @@ void save_display_text_window_task(SaveDisplayTextWindowTaskObject *self) {
         skies_pin = skies_widescreen_pin_span(SAVE_BOX_SPAN_LEFT, SAVE_BOX_SPAN_RIGHT);
         payload = self->payload_28;
         ((void (*)(void *, void *, void *, void *, f32, f32, f32))menu_sprites_draw_run)(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B4A00,
+            ((char *)&menu_resource_root) + 8,
+            save_text_window_sprites,
             (void *)2,
             &payload->field_04,
             payload->field_00,
@@ -1064,7 +1054,7 @@ void save_display_text_window_task(SaveDisplayTextWindowTaskObject *self) {
 /*
  * save_display_slot_row_create: create a save slot row.
  *
- * Game: opens one row of the save file list, placed from row "value" of lbl_802B690C.
+ * Game: opens one row of the save file list, placed from row "value" of save_slot_row_layouts.
  * In: owner (the card menu task), value (the row).
  * Out: the new task.
  * Side effects: creates a task after the parent running save_display_draw_six_item_row, allocates
@@ -1079,10 +1069,10 @@ SaveDisplaySlotRowCreateTask *save_display_slot_row_create(void *owner, int valu
     task->payload_24->field_00 = 0;
     task->payload_28->field_40 = 0;
     task->payload_28->field_54 = value;
-    task->payload_28->field_00 = lbl_802B690C[value].field_10;
-    task->payload_28->field_0c = task->payload_28->field_04 = lbl_802B690C[value].field_00;
-    task->payload_28->field_10 = task->payload_28->field_08 = lbl_802B690C[value].field_04;
-    task->payload_28->field_34 = lbl_802B690C[value].field_14;
+    task->payload_28->field_00 = save_slot_row_layouts[value].field_10;
+    task->payload_28->field_0c = task->payload_28->field_04 = save_slot_row_layouts[value].field_00;
+    task->payload_28->field_10 = task->payload_28->field_08 = save_slot_row_layouts[value].field_04;
+    task->payload_28->field_34 = save_slot_row_layouts[value].field_14;
     return task;
 }
 
@@ -1098,7 +1088,7 @@ SaveDisplaySlotRowCreateTask *save_display_slot_row_create(void *owner, int valu
  * Decision 0009.
  *
  * States 0/0xFE (unless the menu's mode is 1) refresh the row's layout (panel_record_step)
- * and, while its +0x08 is inside the visible band, draw the six items lbl_802B4B9C at
+ * and, while its +0x08 is inside the visible band, draw the six items save_slot_row_sprites at
  * full brightness when panel_record_is_animating is 0 and the row's selector matches the parent's
  * +0x07, dimmed otherwise, scaled by the parent's +0x18, then the row's text
  * (save_display_draw_slot_row_text); state 0xFF sets the kill flag.
@@ -1137,8 +1127,8 @@ void save_display_draw_six_item_row(SaveDisplayDrawSixItemRowObject *self) {
             }
 
             menu_sprites_draw_run(
-                ((char *)&lbl_803082D0) + 8,
-                lbl_802B4B9C,
+                ((char *)&menu_resource_root) + 8,
+                save_slot_row_sprites,
                 6,
                 &self->payload_28->field_04,
                 self->payload_28->field_00,
@@ -1163,7 +1153,7 @@ void save_display_draw_six_item_row(SaveDisplayDrawSixItemRowObject *self) {
 /*
  * --save-files (decision 0032): a row's file number past the card's seven (#08 to #98).
  * Retail's numbers are sprite groups 3 to 13 of the menu's sprite file (kind 3, the rows
- * of lbl_802B4C14, #01 to #11), each three quads cut from one digit sheet: '#' at x 0,
+ * of save_file_number_sprites, #01 to #11), each three quads cut from one digit sheet: '#' at x 0,
  * the tens at x 16 and the units at x 32. The quads of any number are among them, so
  * the number is drawn quad by quad from those groups (menu_sprites_draw_placed_glyph),
  * in retail's place and colour: '#' from #01, the tens from the units of #0t (#01's 0
@@ -1176,20 +1166,20 @@ static int save_files_units_row(int digit)
 
 static void save_files_draw_row_number(SaveDisplayDrawSlotRowTextObject *self, int number)
 {
-    void *owners = ((char *)&lbl_803082D0) + 8;
+    void *owners = ((char *)&menu_resource_root) + 8;
     f32 depth = self->payload_28->field_00;
     f32 shade = self->payload_28->field_34 * ((SaveDisplayFadeTaskParentPayload *)TASK_SLOT0(self->parent))->field_18;
     SaveDisplayDrawSlotRowTextVec2f *at = (SaveDisplayDrawSlotRowTextVec2f *)&self->payload_28->field_04;
     int tens = number / 10;
 
-    menu_sprites_draw_placed_glyph(owners, lbl_802B4C14, 0, 0.0f, 0.0f, depth, shade, 1.0f, at);
+    menu_sprites_draw_placed_glyph(owners, save_file_number_sprites, 0, 0.0f, 0.0f, depth, shade, 1.0f, at);
     if (tens == 0) {
-        menu_sprites_draw_placed_glyph(owners, lbl_802B4C14, 0, 16.0f, 16.0f, depth, shade, 1.0f, at);
+        menu_sprites_draw_placed_glyph(owners, save_file_number_sprites, 0, 16.0f, 16.0f, depth, shade, 1.0f, at);
     } else {
-        menu_sprites_draw_placed_glyph(owners, lbl_802B4C14, save_files_units_row(tens), 32.0f, 16.0f, depth,
+        menu_sprites_draw_placed_glyph(owners, save_file_number_sprites, save_files_units_row(tens), 32.0f, 16.0f, depth,
                                        shade, 1.0f, at);
     }
-    menu_sprites_draw_placed_glyph(owners, lbl_802B4C14, save_files_units_row(number % 10), 32.0f, 32.0f, depth,
+    menu_sprites_draw_placed_glyph(owners, save_file_number_sprites, save_files_units_row(number % 10), 32.0f, 32.0f, depth,
                                    shade, 1.0f, at);
 }
 
@@ -1199,9 +1189,9 @@ static void save_files_draw_row_number(SaveDisplayDrawSlotRowTextObject *self, i
  * Game: one row of the save file list: its box, then by the slot's status word (0x2C bytes per
  *   slot from the menu record +0x20) "New file" or a no-data line (0, by whether the menu is
  *   saving or loading), the file's details (1, save_display_draw_slot_status), or one of the
- *   error lines of lbl_802EBE08 (2, 3, 4; the corrupt file line among them).
+ *   error lines of save_slot_messages (2, 3, 4; the corrupt file line among them).
  *   The row's number (#01 to #07) is sprite group 3 + row of the sprite file (kind 3, through
- *   lbl_802B4C14). With --save-files (decision 0032), past the first page it is the file's own
+ *   save_file_number_sprites). With --save-files (decision 0032), past the first page it is the file's own
  *   number, #08 to #98, built from the same glyphs (save_files_draw_row_number).
  * In: self (the row task).
  * Out: none.
@@ -1210,7 +1200,7 @@ static void save_files_draw_row_number(SaveDisplayDrawSlotRowTextObject *self, i
  *   pages, captures in docs/saves.md; otherwise read from the code and the decompiled source
  */
 void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
-    char *messages = lbl_802EBE08;
+    char *messages = save_slot_messages;
     s32 *entry;
     SkiesTask *parent = self->parent;
     SaveDisplayFadeTaskParentPayload *parent_payload;
@@ -1225,8 +1215,8 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
         save_files_draw_row_number(self, skies_save_files_number(self->payload_28->field_54) + 1);
     } else {
     menu_sprites_draw_placed_list(
-        ((char *)&lbl_803082D0) + 8,
-        lbl_802B4C14,
+        ((char *)&menu_resource_root) + 8,
+        save_file_number_sprites,
         1,
         self->payload_28->field_00,
         self->payload_28->field_34 * parent_payload->field_18,
@@ -1284,7 +1274,7 @@ void save_display_draw_slot_row_text(SaveDisplayDrawSlotRowTextObject *self) {
 
 /*
  * Departure from the decomp: the resource
- * root lbl_803082D0 is ten host pointers (resource_root.h), so the words the decomp
+ * root menu_resource_root is ten host pointers (resource_root.h), so the words the decomp
  * read at raw retail offsets are root slots: the frame's sprite resource is word 8
  * (+0x20), its texture list word 2 (+0x08), the markers' texture list word 3 (+0x0C)
  * and their sprite resource word 5 (+0x14). On the host the raw offsets read inside
@@ -1306,7 +1296,7 @@ void save_display_draw_slot_status(SaveDisplayDrawSlotStatusObject *object, Save
     text_queue_at_position(
         (s32)(8.0f + object->payload_28->field_04),
         (s32)(27.0f + object->payload_28->field_08),
-        lbl_802B9428[status->icon_index]);
+        save_place_names[status->icon_index]);
 
     payload = object->payload_28;
 
@@ -1381,7 +1371,7 @@ void save_display_draw_slot_status(SaveDisplayDrawSlotStatusObject *object, Save
             if (marker != -1) {
                 event.list = sprite_file_find_group(
                     RESOURCE_ROOT_WORD(0x14),
-                    lbl_802B69B4[marker]);
+                    save_slot_status_sprites[marker]);
                 menu_sprites_draw_list_at(&event, position);
 
                 event.z -= 0.1f;
@@ -1412,14 +1402,14 @@ SaveDisplayCreateTitledBoxTaskObject *save_display_create_titled_box_task(void *
         object->payload_28->field_0c = -240.0f;
         object->payload_28->field_08 = 228.0f;
         object->payload_28->field_10 = 228.0f;
-        object->payload_28->field_4c = (void *)skies_language_string(lbl_80346808); /* skies: language */
+        object->payload_28->field_4c = (void *)skies_language_string(save_title_text_upper); /* skies: language */
     } else {
         object->payload_28->field_00 = -4300.0f;
         object->payload_28->field_04 = -240.0f;
         object->payload_28->field_0c = -240.0f;
         object->payload_28->field_08 = 292.0f;
         object->payload_28->field_10 = 292.0f;
-        object->payload_28->field_4c = (void *)skies_language_string(lbl_8034680C); /* skies: language */
+        object->payload_28->field_4c = (void *)skies_language_string(save_title_text_lower); /* skies: language */
     }
 
     object->payload_28->field_34 = 1.0f;
@@ -1449,8 +1439,8 @@ SaveDisplayCreateTitledBoxTaskObject *save_display_create_titled_box_task(void *
  *   payload_28: its x at +0x04; the title scale at the parent's +0x24 -> +0x18).
  * Out: nothing.
  * Side effects: states 0/0xFE (unless the menu's mode is 1) refresh the box's layout
- *   (panel_record_step, panel_record_update_corners), draw the frame item lbl_802B4B88 and the three title
- *   items lbl_802B4B4C scaled by the parent's +0x18, then the box's help text; state
+ *   (panel_record_step, panel_record_update_corners), draw the frame item save_titled_box_frame_sprite and the three title
+ *   items save_titled_box_title_sprites scaled by the parent's +0x18, then the box's help text; state
  *   0xFF sets the kill flag. With --widescreen the box is drawn at the wide frame's left
  *   side (skies_widescreen_pin), cut at its edge as at 4:3; while it waits at x -240, its
  *   art reaching onto the screen moves out with the backdrop's pinned border
@@ -1489,8 +1479,8 @@ void save_display_draw_titled_box(SaveDisplayDrawTitledBoxRecord *self) {
         skies_widescreen_offside(self->payload_28->field_04 == -240.0f);
         payload = self->payload_28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B4B88,
+            ((char *)&menu_resource_root) + 8,
+            save_titled_box_frame_sprite,
             1,
             &payload->field_2c,
             payload->field_00,
@@ -1499,8 +1489,8 @@ void save_display_draw_titled_box(SaveDisplayDrawTitledBoxRecord *self) {
 
         payload = self->payload_28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B4B4C,
+            ((char *)&menu_resource_root) + 8,
+            save_titled_box_title_sprites,
             3,
             &payload->field_24,
             payload->field_00,
@@ -1545,14 +1535,14 @@ SaveDisplayCreateChoiceBoxTaskObject *save_display_create_choice_box_task(void *
         object->payload_28->field_0c = -340.0f;
         object->payload_28->field_08 = 100.0f;
         object->payload_28->field_10 = 100.0f;
-        object->payload_28->field_4c = (void *)skies_language_string(lbl_803467F8); /* skies: language */
+        object->payload_28->field_4c = (void *)skies_language_string(save_choice_text_upper); /* skies: language */
     } else {
         object->payload_28->field_00 = -4150.0f;
         object->payload_28->field_04 = -340.0f;
         object->payload_28->field_0c = -340.0f;
         object->payload_28->field_08 = 164.0f;
         object->payload_28->field_10 = 164.0f;
-        object->payload_28->field_4c = (void *)skies_language_string(lbl_80346800); /* skies: language */
+        object->payload_28->field_4c = (void *)skies_language_string(save_choice_text_lower); /* skies: language */
     }
 
     object->payload_28->field_34 = 1.0f;
@@ -1564,7 +1554,7 @@ SaveDisplayCreateChoiceBoxTaskObject *save_display_create_choice_box_task(void *
 
 /*
  * Departure from the decomp: the
- * choice table at lbl_802B4A00 + 0x12C (the tail of lbl_802B4B04) keeps retail layout
+ * choice table at save_text_window_sprites + 0x12C (the tail of lbl_802B4B04) keeps retail layout
  * in the retail image, four {item list, count} pairs of 32-bit words whose list words
  * are retail addresses, which are guest addresses (config/data_layouts.json); the
  * decomp's `DrawChoice { void *; void *; }` read them as 8-byte host pointers. They
@@ -1607,7 +1597,7 @@ void save_display_draw_choice_box(SaveDisplayDrawChoiceBoxRecord *self) {
     f32 x;
     f32 y;
     f32 saved;
-    char *resources = lbl_802B4A00;
+    char *resources = save_text_window_sprites;
     void *renderer;
     DrawChoice (*choices)[2];
     f32 *position;
@@ -1630,7 +1620,7 @@ void save_display_draw_choice_box(SaveDisplayDrawChoiceBoxRecord *self) {
             break; /* skies: --save-files, no slot B button (decision 0032) */
         }
         if (payload->width > -320.0f) {
-            renderer = ((char *)&lbl_803082D0) + 8;
+            renderer = ((char *)&menu_resource_root) + 8;
             menu_sprites_draw_run(renderer, resources + 0xA0, 1, &payload->field_2c, payload->field_00, 1.0f,
                         1.0f);
 
@@ -1713,9 +1703,9 @@ SaveDisplayCreateThreeItemTaskObject *save_display_create_three_item_task(void *
     object->payload_28->field_54 = selector;
 
     if (selector == 0) {
-        object->payload_28->field_4c = (void *)skies_language_string(lbl_803467E8); /* skies: language */
+        object->payload_28->field_4c = (void *)skies_language_string(save_box_help_text0); /* skies: language */
     } else {
-        object->payload_28->field_4c = lbl_803467F0;
+        object->payload_28->field_4c = save_box_help_text1;
     }
 
     return object;
@@ -1733,7 +1723,7 @@ SaveDisplayCreateThreeItemTaskObject *save_display_create_three_item_task(void *
  * Decision 0009.
  *
  * States 0/0xFE (unless the menu's mode is 1) refresh the box's layout (panel_record_step),
- * draw the three items lbl_802B4A28 scaled by the parent's +0x18 and the box's help
+ * draw the three items save_three_item_box_sprites scaled by the parent's +0x18 and the box's help
  * text; state 0xFF sets the kill flag.
  *
  * save_display_draw_three_item_box: the save menu's title box.
@@ -1763,8 +1753,8 @@ void save_display_draw_three_item_box(SaveDisplayDrawThreeItemBoxObject *self) {
         panel_record_step(self->payload_28);
         payload = self->payload_28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B4A28,
+            ((char *)&menu_resource_root) + 8,
+            save_three_item_box_sprites,
             3,
             &payload->field_04,
             payload->field_00,
@@ -1803,7 +1793,7 @@ void save_display_draw_three_item_box(SaveDisplayDrawThreeItemBoxObject *self) {
  * over displays 0 and 1. The window's record (its task's slot 1, retail +0x28) is the
  * 0x6C-byte record save_display_create_sibling_task allocates, whose text pointer save_display_text_window_task reads as a
  * host pointer at host +0x50 (`u8 pad_38[0x14]; void *field_4c`); the decomp stored the
- * table's 32-bit retail address at +0x4C. The message table lbl_802B6810 keeps retail
+ * table's 32-bit retail address at +0x4C. The message table card_menu_help_texts keeps retail
  * layout, 32-bit words holding retail addresses, which are guest addresses
  * (config/retail_data.json swaps it as words), so the entry is converted with HOST()
  * and stored as that host pointer. Entry 0 is 0 and stays NULL.
@@ -1811,7 +1801,7 @@ void save_display_draw_three_item_box(SaveDisplayDrawThreeItemBoxObject *self) {
  * Decision 0008 (guest addresses), Decision 0009 (task header) and Decision 0016
  * (card menu payload).
  *
- * Sets the help window's text to message lbl_802B6810[index] when the window exists.
+ * Sets the help window's text to message card_menu_help_texts[index] when the window exists.
  */
 
 /* The help window's record (save_display_create_sibling_task, save_display_text_window_task): its text at retail +0x4C. */
@@ -1822,7 +1812,7 @@ void card_menu_set_help_text(void *object, int index_wide) {
 
     if (state->displays_20C[0] != 0) {
         CardMenuSetHelpTextRecord *output = CARD_MENU_DISPLAY_VALUE(state, 0);
-        output->text_4c = HOST(lbl_802B6810[index]);
+        output->text_4c = HOST(card_menu_help_texts[index]);
     }
 }
 
@@ -1948,7 +1938,7 @@ void card_menu_close_display(CardMenuCloseDisplayOwner *owner, int index_wide) {
  * In: object (a display task, or null for nothing).
  * Out: none.
  * Side effects: increments the display's tick counter (record +0x44) and, on the visible half,
- *   queues the triangle of lbl_802B68DC moved to the panel's position. With --widescreen the
+ *   queues the triangle of save_cursor_triangle moved to the panel's position. With --widescreen the
  *   triangle moves as the message box does where it sits (save_display_box_pin; port only,
  *   off by default).
  * Confirmed: read from the code and the decompiled source; the move from captures of
@@ -1956,7 +1946,7 @@ void card_menu_close_display(CardMenuCloseDisplayOwner *owner, int index_wide) {
  */
 void save_display_draw_blinking_cursor(SaveDisplayDrawBlinkingCursorObject *object)
 {
-    SaveDisplayDrawBlinkingCursorTriangle triangle = lbl_802B68DC;
+    SaveDisplayDrawBlinkingCursorTriangle triangle = save_cursor_triangle;
 
     if (object != 0) {
         if ((++object->inner_24->ticks_44 & 8) == 0) {
@@ -2019,12 +2009,12 @@ void card_menu_free_location_file(CardMenuFreeLocationFileOwner *owner) {
  * Decision 0008 (guest addresses), Decision 0009 (task header) and Decision 0016
  * (card menu payload).
  *
- * Loads the file lbl_802B69C0 names (file_load_whole) into the payload's +0x204 and, when
+ * Loads the file card_menu_load_location_file_path names (file_load_whole) into the payload's +0x204 and, when
  * it loaded, sets the location (+0x10) to the map cell code worldmap_region_code_at_player looks up in it.
  */
 
 void card_menu_load_location_file(CardMenuLoadLocationFileOwner *owner) {
-    owner->inner_24->resource_204 = GUEST(file_load_whole(lbl_802B69C0));
+    owner->inner_24->resource_204 = GUEST(file_load_whole(card_menu_load_location_file_path));
     if (owner->inner_24->resource_204 != 0) {
         owner->inner_24->value_10 = worldmap_region_code_at_player(HOST(owner->inner_24->resource_204));
     }
@@ -2076,7 +2066,7 @@ void save_menu_release_shared_resources(void* object) {
 
 /* Loads the save-menu shared resources from "/field/save_hrs.mll". */
 void save_menu_load_shared_resources(void) {
-    menu_resource_root_load(lbl_802B69D4);
+    menu_resource_root_load(save_menu_load_shared_resources_path);
 }
 
 /* --- 0x801A6A04: map a card library result to the menu's status --- */
@@ -2117,10 +2107,10 @@ int memory_card_map_status(int value) {
 /* Maps a card status class (row 0-8) and screen column to a save-menu help
  * message index; out-of-range statuses give 0x29.
  */
-u8 save_menu_help_message_index(s32 arg0, s32 arg1) {
-    if (arg1 >= 0 && arg1 < 9) {
-        u8* row = lbl_802EBEA4[arg1];
-        return row[arg0];
+u8 save_menu_help_message_index(s32 column, s32 row_index) {
+    if (row_index >= 0 && row_index < 9) {
+        u8* row = save_help_messages[row_index];
+        return row[column];
     }
     return 0x29;
 }

@@ -2,7 +2,7 @@
  * The memory-card menu's shared payload at its retail layout (decision 0016). The menu
  * is a task (task_create_after_parent with callback card_menu_task, created by card_menu_open_to_save to save and
  * card_menu_open_to_load to load); its slot 0 (host +0x28, task.h) holds a 0x270-byte heap block
- * (arena_allocate_counted_flagged_list0(1, 0x270)) that its 33 state handlers (lbl_802EBD30) and their helpers
+ * (arena_allocate_counted_flagged_list0(1, 0x270)) that its 33 state handlers (card_menu_states) and their helpers
  * read by retail offset. The decomp's views declared 8-byte pointers from +0x204 on,
  * which moved every later field (card_menu_choose_channel read the channel results +0x25C/+0x260 at
  * host +0x264/+0x268, past the descriptor) and ran past the block. It keeps retail

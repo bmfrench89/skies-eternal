@@ -1500,7 +1500,7 @@ static const Layout command_layouts[] = {
      *   +0x1A s16 start_1A battle_command_se_request_task
      *   +0x1C s16 end_1C battle_command_se_request_task
      *   +0x1E s16 index_1E battle_command_se_request_task (cast s8)
-     *   +0x20 s16 sound_20 battle_command_se_request_task (battle_id_lookup_802de630)
+     *   +0x20 s16 sound_20 battle_command_se_request_task (battle_action_sound_id_at)
      *   +0x22 s16 priority_22 battle_command_se_request_task (sound_effect_play)
      *   +0x24 s16 sound_24 battle_command_se_request_task
      *   +0x26 s16 sound_26 battle_command_se_request_task
@@ -2409,7 +2409,7 @@ static const Layout command_layouts[] = {
 
 static const Layout stage_layouts[] = {
     /*
-     * type 0 MODEL_RECORD, 0x4C bytes (battle_stage_layout_command_buffer); consumer fn_8000C19C_load inline -> battle_stage_object_create
+     * type 0 MODEL_RECORD, 0x4C bytes (battle_stage_layout_command_buffer); consumer battle_stage_run_command_list_load inline -> battle_stage_object_create
      * Read by: battle_stage_run_command_list (struct-copies count_0C records `records_00[i] = source[i]`, stride 0x4C, count
      *   from the .sml resource `*resource_04->data_08`; i.e. it reads this payload AND following contiguous
      *   type-0 payloads), battle_stage_object_create (copies record into the 0x58 inner `p->record`, overwrites the pointer
@@ -2480,7 +2480,7 @@ static const Layout stage_layouts[] = {
      */
     {0, 0x01, 0xD0, "LIGHT_LIST", "2bhw2h23w2bhw2h23w"},
     /*
-     * type 2 PATH_WAVE, 0x44 bytes (battle_stage_layout_command_buffer); fn_8000C19C_spawn -> task kind 4 battle_stage_vector_stream_task
+     * type 2 PATH_WAVE, 0x44 bytes (battle_stage_layout_command_buffer); battle_stage_run_command_list_spawn -> task kind 4 battle_stage_vector_stream_task
      * Read by: battle_stage_run_command_list (index_00, key_02; block_04 = 16 words copied to inner payload (0x4C alloc) at
      *   +0x0C, then marker +0x04 = -1), battle_stage_vector_stream_task (Work view of that payload), chunk_edit_measure_vertex_distances (Path = work+0x0C),
      *   chunk_edit_copy_vertex_positions (Payload = work+0x0C), battle_stage_wave_vertices (Object = work+0x0C), chunk_edit_test_vertex_bands (Object = work+0x0C).
@@ -2510,7 +2510,7 @@ static const Layout stage_layouts[] = {
      */
     {0, 0x02, 0x44, "PATH_WAVE", "2h9w2bh6w"},
     /*
-     * type 3 UV_SCROLL, 0x8 bytes (battle_stage_layout_command_buffer); fn_8000C19C_pair -> task kind 5 battle_stage_delayed_motion_task
+     * type 3 UV_SCROLL, 0x8 bytes (battle_stage_layout_command_buffer); battle_stage_run_command_list_pair -> task kind 5 battle_stage_delayed_motion_task
      * Read by: battle_stage_run_command_list (index, key, copies +4/+6 to payload +4/+6), battle_stage_delayed_motion_task (passes payload+4 to
      *   chunk_edit_first_drawable_forward -> chunk_edit_first_drawable_chunk -> chunk_edit_scroll_strip_texcoords which reads offset[0], offset[1] as s16 UV deltas).
      *   +0x00 h s16 index C19C
@@ -2532,7 +2532,7 @@ static const Layout stage_layouts[] = {
      */
     {0, 0x04, 0x18, "ROTATE", "2h5w"},
     /*
-     * type 6 SCALAR_STEP, 0x10 bytes (battle_stage_layout_command_buffer); fn_8000C19C_scalar -> task kind 7 battle_stage_step_task
+     * type 6 SCALAR_STEP, 0x10 bytes (battle_stage_layout_command_buffer); battle_stage_run_command_list_scalar -> task kind 7 battle_stage_step_task
      *   +0x00 h s16 index C19C
      *   +0x02 h unread
      *   +0x04 w f32 step C19C -> payload value_00 -> DEC8 step
@@ -2542,7 +2542,7 @@ static const Layout stage_layouts[] = {
      */
     {0, 0x06, 0x10, "SCALAR_STEP", "2hw2hw"},
     /*
-     * type 7 WAVE, 0x14 bytes (battle_stage_layout_command_buffer); fn_8000C19C_vector -> task kind 8 battle_stage_sine_bob_task
+     * type 7 WAVE, 0x14 bytes (battle_stage_layout_command_buffer); battle_stage_run_command_list_vector -> task kind 8 battle_stage_sine_bob_task
      *   +0x00 h s16 index C19C
      *   +0x02 h unread
      *   +0x04 w f32 scale C19C -> payload first_00 -> DDFC scale
@@ -2552,7 +2552,7 @@ static const Layout stage_layouts[] = {
      */
     {0, 0x07, 0x14, "WAVE", "2h4w"},
     /*
-     * type 8 UV_FLIPBOOK, 0x14 bytes (battle_stage_layout_command_buffer); fn_8000C19C_five -> task kind 9 battle_effect_quad_step_atlas
+     * type 8 UV_FLIPBOOK, 0x14 bytes (battle_stage_layout_command_buffer); battle_stage_run_command_list_five -> task kind 9 battle_effect_quad_step_atlas
      * Read by: battle_stage_run_command_list (index, key, values_04[5] -> payload s16[5]), battle_effect_quad_step_atlas.
      *   +0x00 h s16 index C19C
      *   +0x02 h u16 key C19C (ninja_tree_nth_node_preorder)
@@ -2569,7 +2569,7 @@ static const Layout stage_layouts[] = {
      */
     {0, 0x08, 0x14, "UV_FLIPBOOK", "10h"},
     /*
-     * type 9 FACE_DIRECTION, 0xC bytes (battle_stage_layout_command_buffer); fn_8000C19C_single -> task kind 10 battle_stage_heading_task
+     * type 9 FACE_DIRECTION, 0xC bytes (battle_stage_layout_command_buffer); battle_stage_run_command_list_single -> task kind 10 battle_stage_heading_task
      *   +0x00 h s16 index C19C
      *   +0x02 h unread
      *   +0x04 h unread

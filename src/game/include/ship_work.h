@@ -1,5 +1,5 @@
 /*
- * The ship task's work block: ship_shp_task allocates it, names it "shp" (lbl_8034A740)
+ * The ship task's work block: ship_shp_task allocates it, names it "shp" (ship_leader_object_name)
  * and stores it in the ship's actor at +0x23C; the ship's cannons and turrets
  * (ship_two_cannon_attack_task, ship_actor_follow_leader_animated_task, ship_actor_follow_leader_swing_task, ship_actor_follow_slot_animated_task, ship_actor_follow_slot_rotated_task) find it through
  * their leader and read it. ship_shp_task keeps the host view the decomp declares: the

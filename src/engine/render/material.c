@@ -33,7 +33,7 @@ typedef struct BlendFactorTable {
     u32 values[12];
 } BlendFactorTable;
 
-extern BlendFactorTable lbl_802DAD78;
+extern BlendFactorTable blend_factor_table;
 extern unsigned char default_image[];   /* the built-in default image */
 extern SceneDiffuseOffset scene_diffuse_offset;            /* a colour added to (flag 0x20) or replacing (0x10) a material's first */
 extern TextureImage default_texture_header;      /* the default texture; its hardware object is simple_light1_gx_light0, right after its 0x20 bytes */
@@ -57,7 +57,6 @@ extern unsigned char alpha_ref_1_no_alpha;
 extern s32 loaded_position_matrix;
 extern void (*texture_lod_hook)(u32);      /* the texture LOD hook */
 extern int models_use_default_texture;
-extern const float lbl_8034D320;
 
 extern void fn_80238B60(void *first, void *second, void *output);
 extern void fn_8024FA9C(u32 value);
@@ -155,16 +154,16 @@ void material_bind_default_texture(void) {
  * Decision 0008.
  *
  * With no image it sets up a 128x128 format-14 texture over the built-in image
- * default_image; otherwise the given size and flags (render_texture_format_and_size) over `arg0`.
+ * default_image; otherwise the given size and flags (render_texture_format_and_size) over `image`.
  */
 
-void material_setup_default_texture(void *arg0, unsigned int width, unsigned int height, unsigned int flags) {
-    if (arg0 == 0) {
+void material_setup_default_texture(void *image, unsigned int width, unsigned int height, unsigned int flags) {
+    if (image == 0) {
         render_texture_format_and_size(&default_texture_header, 0x80, 0x80, 0xe);
         default_texture_header.data_1C = GUEST(default_image);
     } else {
         render_texture_format_and_size(&default_texture_header, width, height, flags);
-        default_texture_header.data_1C = GUEST(arg0);
+        default_texture_header.data_1C = GUEST(image);
     }
 }
 
@@ -209,7 +208,7 @@ void material_apply_blend_chunk(u32 value) {
     u32 selected0;
     u32 selected1;
 
-    table = lbl_802DAD78;
+    table = blend_factor_table;
     if (chunk_draw_flags & 0x8000) {
         value = material_blend_override;
     }
@@ -352,9 +351,9 @@ void material_bind_list_texture(u32 flags,u32 index)
         case 512: max_lod = 9.0f; break;
         case 1024: max_lod = 10.0f; break;
         }
-        min_lod = lbl_8034D320;
+        min_lod = 0.0f;
     } else {
-        max_lod = lbl_8034D320;
+        max_lod = 0.0f;
         min_lod = max_lod;
     }
     if (texture_lod_hook) texture_lod_hook((flags >> 8) & 15);
@@ -446,18 +445,18 @@ void material_apply_material_chunk(u32 flags, s16 *values, u8 *out0, u8 *out1, u
         }
     }
 
-    table[0] = lbl_802DAD78.values[0];
-    table[1] = lbl_802DAD78.values[1];
-    table[2] = lbl_802DAD78.values[2];
-    table[3] = lbl_802DAD78.values[3];
-    table[4] = lbl_802DAD78.values[4];
-    table[5] = lbl_802DAD78.values[5];
-    table[6] = lbl_802DAD78.values[6];
-    table[7] = lbl_802DAD78.values[7];
-    table[8] = lbl_802DAD78.values[8];
-    table[9] = lbl_802DAD78.values[9];
-    table[10] = lbl_802DAD78.values[10];
-    table[11] = lbl_802DAD78.values[11];
+    table[0] = blend_factor_table.values[0];
+    table[1] = blend_factor_table.values[1];
+    table[2] = blend_factor_table.values[2];
+    table[3] = blend_factor_table.values[3];
+    table[4] = blend_factor_table.values[4];
+    table[5] = blend_factor_table.values[5];
+    table[6] = blend_factor_table.values[6];
+    table[7] = blend_factor_table.values[7];
+    table[8] = blend_factor_table.values[8];
+    table[9] = blend_factor_table.values[9];
+    table[10] = blend_factor_table.values[10];
+    table[11] = blend_factor_table.values[11];
     selector = flags;
     if (chunk_draw_flags & 0x8000) {
         selector = material_blend_override;
@@ -481,9 +480,9 @@ void material_set_lit_channels(LightBank *bank, int unused, int selector_wide, i
     case 41:
     case 43:
         fn_8024FAE0(0, value, 0, 0,
-                    bank->active, bank->word310, bank->word314);
+                    bank->active, bank->diffuse_function, bank->attenuation_function);
         fn_8024FAE0(2, 0, 0, 0,
-                    bank->pending, bank->word31C, bank->word320);
+                    bank->pending, bank->pending_diffuse_function, bank->pending_attenuation_function);
         fn_8024FAE0(1, 0, 0, 0, 0, 0, 2);
         fn_8024FAE0(3, 0, 0, 0, 0, 0, 2);
         break;
@@ -491,9 +490,9 @@ void material_set_lit_channels(LightBank *bank, int unused, int selector_wide, i
     case 35:
     case 42:
         fn_8024FAE0(0, value, 0, 1,
-                    bank->active, bank->word310, bank->word314);
+                    bank->active, bank->diffuse_function, bank->attenuation_function);
         fn_8024FAE0(2, 0, 0, 1,
-                    bank->pending, bank->word31C, bank->word320);
+                    bank->pending, bank->pending_diffuse_function, bank->pending_attenuation_function);
         fn_8024FAE0(1, 0, 0, 0, 0, 0, 2);
         fn_8024FAE0(3, 0, 0, 0, 0, 0, 2);
         break;

@@ -20,9 +20,9 @@ typedef int s32;
 typedef unsigned short u16;
 typedef signed short s16;
 typedef signed char s8;
-struct Fn8015F1F0Root;
+struct ActorHasScriptTargetRoot;
 
-typedef struct Fn8009D6C0Owner Fn8009D6C0Owner;
+typedef struct EffectMotionStartOwner EffectMotionStartOwner;
 
 typedef struct EffectMotionStartSelection {
     s32 count;
@@ -34,7 +34,7 @@ typedef struct EffectMotionStartEntry {
     u32 duration;
 } EffectMotionStartEntry;
 
-typedef SkiesTask fn_8009D760_task;
+typedef SkiesTask effect_child_spawn_task;
 
 typedef struct EffectChildSpawnPayload {
     char pad_000[0x14];
@@ -212,7 +212,7 @@ typedef struct NinjaTreeExtentNode {
     GuestPtr child_30;
 } NinjaTreeExtentNode;
 
-typedef void (*Fn8009E578Callback)(SkiesTask *);
+typedef void (*EffectParticlesRunCallback)(SkiesTask *);
 
 typedef struct SlotList {
     void** slots;
@@ -886,7 +886,7 @@ typedef struct EffectActorTaskCreateTask {
     EffectActorTaskCreatePayload *payload_24;
 } EffectActorTaskCreateTask;
 
-typedef struct Fn800A39E0Object_800A40B0 Fn800A39E0Object_800A40B0;
+typedef struct SyncSequenceTaskObjectView SyncSequenceTaskObjectView;
 
 typedef struct EffectManagerCopyKey {
     u32 key;
@@ -1052,16 +1052,16 @@ _Static_assert(__builtin_offsetof(EffectManagerCopyTask, state_24) == 0x28, "tas
 
 /* Sixteen floats (an identity matrix the drawers copy), then the names that follow
  * them in .rodata, which two functions reach from this label. */
-extern const f32 lbl_802B0E30[];
-extern const f32 lbl_802B0E70[];
-extern const f32 lbl_802B0E88[];
-extern const u32 lbl_802B0EA0[];
-extern const u32 lbl_802B0EAC[];
-extern const Vec3f lbl_802B0EC4;
-extern u8 lbl_802B0ED0[];
-extern u8 lbl_802B0EDC[];
-extern char lbl_802B0EE8[];
-extern u8 lbl_802B0F0C[];
+extern const f32 actor_pose_constants[];
+extern const f32 rotation_zyx_basis[];
+extern const f32 rotation_yxz_basis[];
+extern const u32 effect_placement_origin[];
+extern const u32 effect_emitter_pose_origin[];
+extern const Vec3f actor_node_pose_origin;
+extern u8 marker_node_origin[];
+extern u8 found_node_origin[];
+extern char effect_child_spawn_message[];
+extern u8 slot_list_allocate_message[];
 extern f32 rotation_yxz_axes[];
 extern f32 rotation_zyx_axes[6];
 extern AttachedActorPoseCache actor_pose_cache;
@@ -1084,18 +1084,17 @@ extern s32 pose_sample_add_attachment;
 extern AttachedActorPoseObject *player_actor;
 extern s32 object_draw_cull_off;
 extern void *window_task_layer;
-extern const char lbl_80348D98[];
-extern const char lbl_80348DA0[];
-extern const char lbl_80348DA8[];
-extern const char lbl_80348DB0[];
-extern f32 lbl_80348DD8;
+extern const char special_model_name_a[];
+extern const char special_model_name_b[];
+extern const char special_model_name_c[];
+extern const char class6_model_name[];
 
 extern int __cntlzw(u32 value);
 extern double __fabs(double value);
 extern void motion_sampler_next_node(void);
-extern int motion_sampler_scale_channel(f32 *arg0, void *arg1);
-extern int motion_sampler_rotation_channel(u32 *arg0, void *arg1);
-extern int motion_sampler_position_channel(f32 *arg0, void *arg1);
+extern int motion_sampler_scale_channel(f32 *out, void *callback_index);
+extern int motion_sampler_rotation_channel(u32 *out, void *callback_index);
+extern int motion_sampler_position_channel(f32 *out, void *callback_index);
 extern void motion_sampler_select(Anim *, float);
 extern void battle_effect_quad_build(void *texture, s32 index, EffectQuadDrawFullscreenInput *input, s32 with_rotation, void *call_arg);
 extern void *field_record_model_textures(void **out, EffectActorTaskCreateInput *input, s32 index);
@@ -1112,10 +1111,10 @@ extern void *model_chunk_vertex_data_offset(int token, u8 *base);
 extern void draw_context_copy_current(EffectObjectDrawContextPushContext* context);
 extern void draw_context_pop(s32 mode);
 extern void draw_context_push(EffectObjectDrawContextPushContext* context);
-extern NinjaTreeFindMarkerColourRecord *ninja_find_chunk_in_range(void *arg0, s32 arg1, s32 arg2);
+extern NinjaTreeFindMarkerColourRecord *ninja_find_chunk_in_range(void *cursor, s32 minimum_wide, s32 maximum_wide);
 extern void effect_draw_strip_or_loop(EffectQuadDrawProjectedGeometry *geometry, s32 count, u32 mode, s32 flags, void *texture, s32 index);
 extern void effect_draw_polygon_2d(EffectQuadDrawFullscreenInput *input, s32 count, s32 has_texture, void *texture, s32 index, s32 flags, f32 value);
-extern void effect_draw_textured_strip(void *resource, s32 index, EffectQuadDrawInputRecord *records, s32 count, s32 flag, void *arg5);
+extern void effect_draw_textured_strip(void *resource, s32 index, EffectQuadDrawInputRecord *records, s32 count, s32 flag, void *flags);
 extern f32 screen_depth_map_range(f32 value);
 extern void debug_print_compiled_out(char *format, ...);
 extern void viewport_unproject_point(f32 *out, f32 x, f32 y, f32 z);
@@ -1131,7 +1130,7 @@ extern void model_draw_with_motions(s32 flags, u32 handle, f32 frame, void *reso
 extern u32 motion_sample_first_node(Anim *, Vec3f *, Angles *, Vec3f *, float);
 extern void script_task_destruct(s32 index);
 extern void direction_to_rotation();
-extern fn_8009D760_task *task_create_payload_after_parent(void *allocator, void *kind, s32 size);
+extern effect_child_spawn_task *task_create_payload_after_parent(void *allocator, void *kind, s32 size);
 extern void task_queue_by_priority(SkiesTask *node);
 extern s32 fn_8025EF88(const char *name, const char *resource);
 extern char *fn_8025F120(char *destination, const char *source);
@@ -1147,8 +1146,8 @@ extern f32 math_signed_sqrt(double value);
 extern void render_matrix_transform_point(void *matrix, Vec3f *input, Vec3f *output);
 extern void render_matrix_transform_points();
 extern void render_matrix_transform_directions();
-extern void render_matrix_copy_current_out(void *arg0);
-extern s32 render_matrix_pop_several(s32 arg0);
+extern void render_matrix_copy_current_out(void *destination);
+extern s32 render_matrix_pop_several(s32 levels);
 extern s32 render_matrix_push_copy(void *source);
 extern void render_matrix_rotate_x(void *matrix, s32 angle);
 extern void render_matrix_rotate_zyx(void *matrix, s32 x, s32 y, s32 z);
@@ -1157,7 +1156,7 @@ extern void render_matrix_rotate_z(void *matrix, s32 angle);
 extern void render_matrix_rotate_yxz(s32 matrix, u32 x, u32 y, void *z);
 extern void render_matrix_scale(void *matrix, f32 x, f32 y, f32 z);
 extern float vector_length(Vec3f *vector);
-extern void render_matrix_copy(s32 arg0, void *arg1);
+extern void render_matrix_copy(s32 destination, void *source);
 extern void render_matrix_translate(void *matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_set_identity(void *matrix);
 extern void render_matrix_clear_translation(void *matrix);
@@ -1173,9 +1172,9 @@ extern s32 skies_intro_logo_quad(void *list, s32 index, f32 *corners);
 extern void skies_intro_logo_quad_end(void);
 extern void skies_widescreen_picture(int on);
 
-void effect_motion_start(Fn8009D6C0Owner *owner, s32 index, f32 value);
-fn_8009D760_task *effect_child_spawn(fn_8009D760_task *owner, void *kind, int arg2_wide, EffectChildSpawnContext *context);
-void effect_object_draw_context_push(EffectObjectDrawContextPushArg* arg0);
+void effect_motion_start(EffectMotionStartOwner *owner, s32 index, f32 value);
+effect_child_spawn_task *effect_child_spawn(effect_child_spawn_task *owner, void *kind, int actor_id_wide, EffectChildSpawnContext *context);
+void effect_object_draw_context_push(EffectObjectDrawContextPushArg* draw_record);
 void effect_object_draw_offset(EffectObjectDrawOffsetObject *object, s32 index, u32 resource);
 void effect_object_param_flags(FieldActor *object);
 void effect_attach_record_apply(FieldActor *owner, EffectAttachRecordApplyRecord *record);
@@ -1194,9 +1193,9 @@ void slot_list_free(SlotList* list, int count);
 void slot_list_clear_slot(SlotList* list, int index);
 s32 slot_list_insert(SlotListInsertSlotList *list, SlotListInsertResource *resource, s32 capacity);
 void *slot_list_allocate(int count);
-void effect_blend_mode_apply(EffectBlendModeApplyRecord *arg0, s32 arg1, u8 *arg2);
-NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *arg0, void *arg1, u32 arg2, void **arg3);
-NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarkerColourNode *arg0, void *arg1, u32 arg2, void **arg3);
+void effect_blend_mode_apply(EffectBlendModeApplyRecord *context, s32 mode, u8 *alpha);
+NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *node, void *motion, u32 target_index, void **transform_out);
+NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarkerColourNode *node, void *motion, u32 marker_color, void **transform_out);
 Node *actor_node_pose_sample(Object *object, u32 mode, Vec3f *position_out, Angles *rotation_out);
 void *actor_node_pose_sample_at(ActorNodePoseSampleAtObject *object, s32 mode, f32 *first, s32 first_mode, f32 *second, s32 *second_mode, u32 final_mode);
 void attached_actor_pose(FieldActor *root);
@@ -1217,11 +1216,11 @@ u32 effect_param_pairs_count(u8 *owner, u32 index);
 void* object_texture_list(FieldActor* owner);
 void effect_quad_draw_fullscreen(f32 depth, EffectQuadDrawFullscreenState *self, s32 triangle, s32 flags, s32 masked);
 void effect_quad_draw_projected(f32 depth, EffectQuadDrawProjectedState *self, f32 *positions, s32 flags);
-void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions, u32 draw, s32 arg3);
-void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *arg1, void *arg2, void *arg3);
-void effect_quad_draw_offset(EffectQuadDrawOffsetInput *input, void *arg1, void *arg2);
-void effect_quad_draw_scrolling(DrawInput *self, f32 *position, u32 *angles, void *arg3, void *arg4, u32 arg5, s32 arg6);
-void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *arg2, void *arg3, u32 arg4, s32 arg5);
+void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions, u32 draw, s32 blend_mode);
+void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *position, void *angles, void *draw_flags);
+void effect_quad_draw_offset(EffectQuadDrawOffsetInput *input, void *position, void *angles);
+void effect_quad_draw_scrolling(DrawInput *self, f32 *position, u32 *angles, void *angle_z, void *unused4, u32 draw_flags, s32 additive_flag);
+void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *angle_z, void *unused3, u32 draw_flags, s32 additive_flag);
 int attached_child_state_code(AttachedChildStateCodeObject *object);
 void actor_pose_cache_clear(void);
 void switch_objects_kill_restart(SwitchObjectsKillRestartOwner *owner);
@@ -1231,7 +1230,7 @@ s32 switch_objects_advance_twin(SwitchObjectsAdvanceOwner *owner);
 void sync_sequence_task(SyncSequenceTaskObject *object);
 void sync_sequence_task_twin(SyncSequenceTaskTwinObject *object);
 int sync_sequence_destroy(unsigned int id);
-EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind, int arg2_wide, EffectActorTaskCreateInput *input);
+EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind, int actor_id_wide, EffectActorTaskCreateInput *input);
 EffectManagerCopyTask *effect_manager_copy(int source_wide, int target_wide);
 
 /* --- 0x8009D6C0: start a motion from the context's chunk list --- */
@@ -1251,23 +1250,23 @@ EffectManagerCopyTask *effect_manager_copy(int source_wide, int target_wide);
  * negative, else at 0. Without an entry clears +0xE8 and the requested value.
  */
 
-static inline GuestPtr *selected_entry(Fn8009D6C0Owner *owner) {
+static inline GuestPtr *selected_entry(EffectMotionStartOwner *owner) {
     return (GuestPtr *)((u8 *)owner + 0xE8);
 }
 
-static inline f32 *countdown(Fn8009D6C0Owner *owner) {
+static inline f32 *countdown(EffectMotionStartOwner *owner) {
     return (f32 *)((u8 *)owner + 0x18C);
 }
 
-static inline f32 *requested_value(Fn8009D6C0Owner *owner) {
+static inline f32 *requested_value(EffectMotionStartOwner *owner) {
     return (f32 *)((u8 *)owner + 0x190);
 }
 
-static inline s32 *update_state(Fn8009D6C0Owner *owner) {
+static inline s32 *update_state(EffectMotionStartOwner *owner) {
     return (s32 *)((u8 *)owner + 0x198);
 }
 
-void effect_motion_start(Fn8009D6C0Owner *owner, s32 index, f32 value) {
+void effect_motion_start(EffectMotionStartOwner *owner, s32 index, f32 value) {
     void *context = HOST(*(GuestPtr *)((u8 *)owner + 0x1C8));
     EffectMotionStartSelection *selection =
         (EffectMotionStartSelection *)HOST(*(GuestPtr *)((u8 *)context + 0x1C));
@@ -1327,7 +1326,7 @@ void effect_motion_start(Fn8009D6C0Owner *owner, s32 index, f32 value) {
  *
  * Game: effects and particles, as children of an owner: one of the four functions that make a
  *   task with a 0x270-byte actor payload.
- * In: owner (the parent task), kind (the child's task function), arg2_wide (narrowed on entry),
+ * In: owner (the parent task), kind (the child's task function), actor_id_wide (narrowed on entry),
  *   context (the field record the child is made from; its +0x38 task slot gets the child).
  * Out: the new task.
  * Side effects: allocates the task (task_create_payload_after_parent, 0x270-byte payload at host +0x80), moves it
@@ -1337,10 +1336,10 @@ void effect_motion_start(Fn8009D6C0Owner *owner, s32 index, f32 value) {
  * Confirmed: read from code; docs/game/tasks-and-actors.md "Actors" and
  *   the development notes (its calls seed the actor solve, PR #59).
  */
-fn_8009D760_task *effect_child_spawn(fn_8009D760_task *owner, void *kind, int arg2_wide, EffectChildSpawnContext *context) {
-    u16 arg2 = (u16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
-    fn_8009D760_task *task;
-    fn_8009D760_task *prev;
+effect_child_spawn_task *effect_child_spawn(effect_child_spawn_task *owner, void *kind, int actor_id_wide, EffectChildSpawnContext *context) {
+    u16 actor_id = (u16)actor_id_wide; /* skies: narrowed on entry, as on PowerPC */
+    effect_child_spawn_task *task;
+    effect_child_spawn_task *prev;
     EffectChildSpawnPayload *payload;
     EffectChildSpawnPayload *owner_payload;
     s32 zero;
@@ -1349,7 +1348,7 @@ fn_8009D760_task *effect_child_spawn(fn_8009D760_task *owner, void *kind, int ar
     if (task == 0) {
         /* "Effect: Particle task make failed."; empty diagnostic, the task is
          * dereferenced below before the null test. */
-        debug_print_compiled_out(lbl_802B0EE8);
+        debug_print_compiled_out(effect_child_spawn_message);
     }
 
     task->flags |= 1;
@@ -1360,7 +1359,7 @@ fn_8009D760_task *effect_child_spawn(fn_8009D760_task *owner, void *kind, int ar
          * child (in a parent) or the back link to the parent/previous sibling
          * (in a child). */
         owner->next = task->next;
-        task->next = (fn_8009D760_task *)owner->link;
+        task->next = (effect_child_spawn_task *)owner->link;
         owner->link = task;
         task->link = owner;
         prev = task->next;
@@ -1384,7 +1383,7 @@ fn_8009D760_task *effect_child_spawn(fn_8009D760_task *owner, void *kind, int ar
         payload->count_018 = zero;
         payload->unk_030 = 8;
         payload->unk_034 = 6;
-        payload->field_178 = arg2;
+        payload->field_178 = actor_id;
         payload->field_17A = context->field_004;
         payload->field_1BC = zero;
 
@@ -1410,7 +1409,7 @@ fn_8009D760_task *effect_child_spawn(fn_8009D760_task *owner, void *kind, int ar
  * Side effects: pushes a draw context.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void effect_object_draw_context_push(EffectObjectDrawContextPushArg* arg0) {
+void effect_object_draw_context_push(EffectObjectDrawContextPushArg* draw_record) {
     EffectObjectDrawContextPushContext context;
 
     draw_context_copy_current(&context);
@@ -1423,7 +1422,7 @@ void effect_object_draw_context_push(EffectObjectDrawContextPushArg* arg0) {
     context.flags_00 &= ~0x204;
     context.flags_00 = 0x820;
 
-    if (arg0->payload.value_1C.f == 0.0f) {
+    if (draw_record->payload.value_1C.f == 0.0f) {
         context.flags_08 &= ~0x800;
     } else {
         context.flags_08 |= 0x800;
@@ -1431,16 +1430,16 @@ void effect_object_draw_context_push(EffectObjectDrawContextPushArg* arg0) {
 
     context.flags_00 &= ~0x400;
 
-    context.payload = arg0->payload;
-    context.mask_04 &= arg0->mask_14;
+    context.payload = draw_record->payload;
+    context.mask_04 &= draw_record->mask_14;
     context.flags_08 &= ~0x6000;
-    context.flags_08 |= arg0->flags_18;
+    context.flags_08 |= draw_record->flags_18;
 
     context.flags_00 &= ~0x40;
 
-    context.word_1C = arg0->word_30;
-    context.word_20 = arg0->word_34;
-    context.word_24 = arg0->word_2C;
+    context.word_1C = draw_record->word_30;
+    context.word_20 = draw_record->word_34;
+    context.word_24 = draw_record->word_2C;
 
     draw_context_push(&context);
 }
@@ -1977,7 +1976,7 @@ void effect_particles_run(SkiesTask *first) {
     SkiesTask *node = first;
 
     while (node != 0) {
-        Fn8009E578Callback callback = (Fn8009E578Callback)node->callback;
+        EffectParticlesRunCallback callback = (EffectParticlesRunCallback)node->callback;
         SkiesTask *removed = node;
 
         if (callback != 0) {
@@ -2203,7 +2202,7 @@ s32 slot_list_insert(SlotListInsertSlotList *list, SlotListInsertResource *resou
  * Port rule: preserve retail ABI and data assumptions.
  *
  * Allocates the list from arena 1 and points its slots after the header; logs
- * lbl_802B0F0C when the allocation fails. Returns an uninitialised value when
+ * slot_list_allocate_message when the allocation fails. Returns an uninitialised value when
  * `count <= 0`, as retail does.
  */
 
@@ -2214,7 +2213,7 @@ void *slot_list_allocate(int count) {
         block = arena_allocate_counted_list0(1, (unsigned int)(count * sizeof(void *) + sizeof(SlotListAllocateList)));
         if (block == 0) {
             /* "Effect: Particle table get failed."; empty diagnostic. */
-            debug_print_compiled_out((const char *)lbl_802B0F0C);
+            debug_print_compiled_out((const char *)slot_list_allocate_message);
         }
         *(u8 **)block = block + sizeof(SlotListAllocateList);
     }
@@ -2235,52 +2234,52 @@ void *slot_list_allocate(int count) {
  * Side effects: writes the context and the byte.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void effect_blend_mode_apply(EffectBlendModeApplyRecord *arg0, s32 arg1, u8 *arg2) {
+void effect_blend_mode_apply(EffectBlendModeApplyRecord *context, s32 mode, u8 *alpha) {
     s32 first;
     u8 value;
 
-    if (arg0 == 0) {
+    if (context == 0) {
         return;
     }
-    if (arg2 == 0) {
+    if (alpha == 0) {
         return;
     }
 
-    switch (arg1) {
+    switch (mode) {
     case 0:
     default:
         first = 8;
-        arg1 = 6;
-        arg0->field_1C = first;
-        arg0->field_20 = arg1;
-        *arg2 = 0xFF;
+        mode = 6;
+        context->field_1C = first;
+        context->field_20 = mode;
+        *alpha = 0xFF;
         return;
     case 1:
-        arg1 = 8;
+        mode = 8;
         first = 6;
-        arg0->field_1C = arg1;
-        arg0->field_20 = first;
-        value = *arg2;
+        context->field_1C = mode;
+        context->field_20 = first;
+        value = *alpha;
         if (value == 0) {
-            *arg2 = 0x80;
+            *alpha = 0x80;
         /* Never true for a u8 value; retail keeps the test. */
         } else if (value > 0xFF) {
-            *arg2 = 0xFF;
+            *alpha = 0xFF;
         }
         return;
     case 2:
         first = 8;
-        arg1 = 10;
-        arg0->field_1C = first;
-        arg0->field_20 = arg1;
-        *arg2 = 0xFF;
+        mode = 10;
+        context->field_1C = first;
+        context->field_20 = mode;
+        *alpha = 0xFF;
         return;
     case 3:
         first = 11;
-        arg1 = 7;
-        arg0->field_1C = first;
-        arg0->field_20 = arg1;
-        *arg2 = 0xFF;
+        mode = 7;
+        context->field_1C = first;
+        context->field_20 = mode;
+        *alpha = 0xFF;
         return;
     }
 }
@@ -2297,21 +2296,21 @@ void effect_blend_mode_apply(EffectBlendModeApplyRecord *arg0, s32 arg1, u8 *arg
  *
  * Pre-order, accumulating each object's transform (sampled from the current motion
  * when one is active, else its rest values) into ninja_tree_node_matrix and its rotation into
- * ninja_tree_rotation_matrix; the object numbered `arg2` (counter ninja_tree_node_counter) is recorded in
+ * ninja_tree_rotation_matrix; the object numbered `target_index` (counter ninja_tree_node_counter) is recorded in
  * ninja_tree_found_node with its world position and rotation written through the record.
  */
 
 /* Pre-order walk of a node hierarchy (first child +0x2C, next sibling +0x30)
  * that accumulates each node's transform in ninja_tree_node_matrix (full) and
  * ninja_tree_rotation_matrix (rotation only). The node whose pre-order number
- * (ninja_tree_node_counter) equals `arg2` is recorded with its world position and
- * rotation in arg3[0]/arg3[1]. */
-NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *arg0, void *arg1, u32 arg2, void **arg3) {
+ * (ninja_tree_node_counter) equals `target_index` is recorded with its world position and
+ * rotation in transform_out[0]/transform_out[1]. */
+NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *node, void *motion, u32 target_index, void **transform_out) {
     f32 position[3];
     f32 angles[3];
     u32 words[3];
 
-    if (arg0 != 0) {
+    if (node != 0) {
         /* Load each parent matrix as current and push it, so it can be restored
          * after the children are visited. */
         render_matrix_copy(0, ninja_tree_node_matrix);
@@ -2328,65 +2327,65 @@ NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *arg0, void *arg1
          * 1/2/4 suppress them. */
         if (pose_sample_rest_only == 0) {
             if (pose_sample_channels & 1) {
-                if (motion_sampler_position_channel(position, arg1) == 0) {
-                    position[0] = arg0->field_08;
-                    position[1] = arg0->field_0C;
-                    position[2] = arg0->field_10;
+                if (motion_sampler_position_channel(position, motion) == 0) {
+                    position[0] = node->field_08;
+                    position[1] = node->field_0C;
+                    position[2] = node->field_10;
                 }
                 render_matrix_translate(ninja_tree_node_matrix, position[0], position[1], position[2]);
             }
 
             if (pose_sample_channels & 2) {
-                if (motion_sampler_rotation_channel(words, arg1) == 0) {
-                    words[0] = arg0->field_14;
-                    words[1] = arg0->field_18;
-                    words[2] = arg0->field_1C;
+                if (motion_sampler_rotation_channel(words, motion) == 0) {
+                    words[0] = node->field_14;
+                    words[1] = node->field_18;
+                    words[2] = node->field_1C;
                 }
                 render_matrix_rotate_zyx(ninja_tree_node_matrix, words[0], words[1], words[2]);
             }
 
             if (pose_sample_channels & 4) {
-                if (motion_sampler_scale_channel(angles, arg1) == 0) {
-                    angles[0] = arg0->field_20;
-                    angles[1] = arg0->field_24;
-                    angles[2] = arg0->field_28;
+                if (motion_sampler_scale_channel(angles, motion) == 0) {
+                    angles[0] = node->field_20;
+                    angles[1] = node->field_24;
+                    angles[2] = node->field_28;
                 }
                 render_matrix_scale(ninja_tree_node_matrix, angles[0], angles[1], angles[2]);
             }
 
             if (pose_sample_channels & 2) {
-                if (motion_sampler_rotation_channel(words, arg1) == 0) {
-                    words[0] = arg0->field_14;
-                    words[1] = arg0->field_18;
-                    words[2] = arg0->field_1C;
+                if (motion_sampler_rotation_channel(words, motion) == 0) {
+                    words[0] = node->field_14;
+                    words[1] = node->field_18;
+                    words[2] = node->field_1C;
                 }
                 render_matrix_rotate_zyx(ninja_tree_rotation_matrix, words[0], words[1], words[2]);
             }
             motion_sampler_next_node();
         } else {
-            if (!(arg0->flags & 1)) {
-                render_matrix_translate(ninja_tree_node_matrix, arg0->field_08, arg0->field_0C, arg0->field_10);
+            if (!(node->flags & 1)) {
+                render_matrix_translate(ninja_tree_node_matrix, node->field_08, node->field_0C, node->field_10);
             }
-            if (!(arg0->flags & 2)) {
-                render_matrix_rotate_zyx(ninja_tree_node_matrix, arg0->field_14, arg0->field_18, arg0->field_1C);
+            if (!(node->flags & 2)) {
+                render_matrix_rotate_zyx(ninja_tree_node_matrix, node->field_14, node->field_18, node->field_1C);
             }
-            if (!(arg0->flags & 4)) {
-                render_matrix_scale(ninja_tree_node_matrix, arg0->field_20, arg0->field_24, arg0->field_28);
+            if (!(node->flags & 4)) {
+                render_matrix_scale(ninja_tree_node_matrix, node->field_20, node->field_24, node->field_28);
             }
-            if (!(arg0->flags & 2)) {
-                render_matrix_rotate_zyx(ninja_tree_rotation_matrix, arg0->field_14, arg0->field_18, arg0->field_1C);
+            if (!(node->flags & 2)) {
+                render_matrix_rotate_zyx(ninja_tree_rotation_matrix, node->field_14, node->field_18, node->field_1C);
             }
         }
 
-        if (ninja_tree_node_counter == arg2) {
-            ninja_tree_found_node = arg0;
-            render_matrix_transform_point(ninja_tree_node_matrix, lbl_802B0EDC, arg3[0]);
-            matrix_rotation_angles_zyx(ninja_tree_rotation_matrix, arg3[1]);
+        if (ninja_tree_node_counter == target_index) {
+            ninja_tree_found_node = node;
+            render_matrix_transform_point(ninja_tree_node_matrix, found_node_origin, transform_out[0]);
+            matrix_rotation_angles_zyx(ninja_tree_rotation_matrix, transform_out[1]);
         }
 
         ninja_tree_node_counter++;
-        if (ninja_tree_found_node == 0 && arg0->field_2C != 0) {
-            ninja_tree_found_node = ninja_tree_find_nth((NinjaTreeFindNthNode *)HOST(arg0->field_2C), arg1, arg2, arg3);
+        if (ninja_tree_found_node == 0 && node->field_2C != 0) {
+            ninja_tree_found_node = ninja_tree_find_nth((NinjaTreeFindNthNode *)HOST(node->field_2C), motion, target_index, transform_out);
         }
 
         /* Pop and restore both parent matrices before visiting the next sibling. */
@@ -2395,8 +2394,8 @@ NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *arg0, void *arg1
         render_matrix_pop();
         render_matrix_copy_current_out(ninja_tree_node_matrix);
 
-        if (ninja_tree_found_node == 0 && arg0->field_30 != 0) {
-            ninja_tree_found_node = ninja_tree_find_nth((NinjaTreeFindNthNode *)HOST(arg0->field_30), arg1, arg2, arg3);
+        if (ninja_tree_found_node == 0 && node->field_30 != 0) {
+            ninja_tree_found_node = ninja_tree_find_nth((NinjaTreeFindNthNode *)HOST(node->field_30), motion, target_index, transform_out);
         }
     }
 
@@ -2420,7 +2419,7 @@ NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *arg0, void *arg1
  * Decision 0008.
  *
  * Walks the tree as ninja_tree_find_nth does; the object whose first material chunk (types
- * 0x14..0x17) carries `arg2` in the low 24 bits of its colour word is recorded in
+ * 0x14..0x17) carries `marker_color` in the low 24 bits of its colour word is recorded in
  * ninja_tree_found_node, its world position and rotation (with its first child's local
  * transform applied) written through the record.
  */
@@ -2431,10 +2430,10 @@ NinjaTreeFindNthNode *ninja_tree_find_nth(NinjaTreeFindNthNode *arg0, void *arg1
  * swapping the bytes within each half gives retail's b3 b2 b1 b0. */
 
 /* Colour-keyed version of ninja_tree_find_nth: finds the hierarchy node whose owner
- * record (opcode 0x14..0x17) carries the 24-bit marker colour `arg2`
+ * record (opcode 0x14..0x17) carries the 24-bit marker colour `marker_color`
  * (0xFF0000/0xFF00/0xFF from actor_node_pose_sample) and outputs its world position and
  * rotation, including its first child's local transform. */
-NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarkerColourNode *arg0, void *arg1, u32 arg2, void **arg3) {
+NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarkerColourNode *node, void *motion, u32 marker_color, void **transform_out) {
     f32 position[3];
     u32 words[3];
     f32 angles[3];
@@ -2442,7 +2441,7 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
     NinjaTreeFindMarkerColourRecord *record;
     u32 color;
 
-    if (arg0 != 0) {
+    if (node != 0) {
         render_matrix_copy(0, ninja_tree_node_matrix);
         render_matrix_push();
         light_bank1_to_view_space();
@@ -2454,51 +2453,51 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
 
         if (pose_sample_rest_only == 0) {
             if (pose_sample_channels & 1) {
-                if (motion_sampler_position_channel(position, arg1) == 0) {
-                    position[0] = arg0->field_08;
-                    position[1] = arg0->field_0C;
-                    position[2] = arg0->field_10;
+                if (motion_sampler_position_channel(position, motion) == 0) {
+                    position[0] = node->field_08;
+                    position[1] = node->field_0C;
+                    position[2] = node->field_10;
                 }
                 render_matrix_translate(ninja_tree_node_matrix, position[0], position[1], position[2]);
             }
 
             if (pose_sample_channels & 2) {
-                if (motion_sampler_rotation_channel(words, arg1) == 0) {
-                    words[0] = arg0->field_14;
-                    words[1] = arg0->field_18;
-                    words[2] = arg0->field_1C;
+                if (motion_sampler_rotation_channel(words, motion) == 0) {
+                    words[0] = node->field_14;
+                    words[1] = node->field_18;
+                    words[2] = node->field_1C;
                 }
                 render_matrix_rotate_zyx(ninja_tree_node_matrix, words[0], words[1], words[2]);
                 render_matrix_rotate_zyx(ninja_tree_rotation_matrix, words[0], words[1], words[2]);
             }
 
             if (pose_sample_channels & 4) {
-                if (motion_sampler_scale_channel(angles, arg1) == 0) {
-                    angles[0] = arg0->field_20;
-                    angles[1] = arg0->field_24;
-                    angles[2] = arg0->field_28;
+                if (motion_sampler_scale_channel(angles, motion) == 0) {
+                    angles[0] = node->field_20;
+                    angles[1] = node->field_24;
+                    angles[2] = node->field_28;
                 }
                 render_matrix_scale(ninja_tree_node_matrix, angles[0], angles[1], angles[2]);
             }
             motion_sampler_next_node();
         } else {
-            if (!(arg0->flags & 1)) {
-                render_matrix_translate(ninja_tree_node_matrix, arg0->field_08, arg0->field_0C, arg0->field_10);
+            if (!(node->flags & 1)) {
+                render_matrix_translate(ninja_tree_node_matrix, node->field_08, node->field_0C, node->field_10);
             }
-            if (!(arg0->flags & 2)) {
-                render_matrix_rotate_zyx(ninja_tree_node_matrix, arg0->field_14, arg0->field_18, arg0->field_1C);
+            if (!(node->flags & 2)) {
+                render_matrix_rotate_zyx(ninja_tree_node_matrix, node->field_14, node->field_18, node->field_1C);
             }
-            if (!(arg0->flags & 4)) {
-                render_matrix_scale(ninja_tree_node_matrix, arg0->field_20, arg0->field_24, arg0->field_28);
+            if (!(node->flags & 4)) {
+                render_matrix_scale(ninja_tree_node_matrix, node->field_20, node->field_24, node->field_28);
             }
-            if (!(arg0->flags & 2)) {
-                render_matrix_rotate_zyx(ninja_tree_rotation_matrix, arg0->field_14, arg0->field_18, arg0->field_1C);
+            if (!(node->flags & 2)) {
+                render_matrix_rotate_zyx(ninja_tree_rotation_matrix, node->field_14, node->field_18, node->field_1C);
             }
         }
 
-        if (arg0->field_04 != 0) {
+        if (node->field_04 != 0) {
             /* Colour words are stored little-endian; SWAP_U32 converts them. */
-            record = ninja_find_chunk_in_range(HOST(((NinjaTreeFindMarkerColourOwner *)HOST(arg0->field_04))->field_04), 0x14, 0x17);
+            record = ninja_find_chunk_in_range(HOST(((NinjaTreeFindMarkerColourOwner *)HOST(node->field_04))->field_04), 0x14, 0x17);
             if (record != 0) {
                 color = 0;
                 switch ((u8)record->type) {
@@ -2514,13 +2513,13 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
                     break;
                 }
 
-                if (color == arg2) {
-                    (*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) = arg0;
-                    child = (NinjaTreeFindMarkerColourNode *)HOST(arg0->field_2C);
+                if (color == marker_color) {
+                    (*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) = node;
+                    child = (NinjaTreeFindMarkerColourNode *)HOST(node->field_2C);
                     if (child != 0) {
                         if (pose_sample_rest_only == 0) {
                             if (pose_sample_channels & 1) {
-                                if (motion_sampler_position_channel(position, arg1) == 0) {
+                                if (motion_sampler_position_channel(position, motion) == 0) {
                                     position[0] = child->field_08;
                                     position[1] = child->field_0C;
                                     position[2] = child->field_10;
@@ -2529,7 +2528,7 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
                             }
 
                             if (pose_sample_channels & 2) {
-                                if (motion_sampler_rotation_channel(words, arg1) == 0) {
+                                if (motion_sampler_rotation_channel(words, motion) == 0) {
                                     words[0] = child->field_14;
                                     words[1] = child->field_18;
                                     words[2] = child->field_1C;
@@ -2539,7 +2538,7 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
                             }
 
                             if (pose_sample_channels & 4) {
-                                if (motion_sampler_scale_channel(angles, arg1) == 0) {
+                                if (motion_sampler_scale_channel(angles, motion) == 0) {
                                     angles[0] = child->field_20;
                                     angles[1] = child->field_24;
                                     angles[2] = child->field_28;
@@ -2562,14 +2561,14 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
                         }
                     }
 
-                    render_matrix_transform_point(ninja_tree_node_matrix, lbl_802B0ED0, arg3[0]);
-                    matrix_rotation_angles_zyx(ninja_tree_rotation_matrix, arg3[1]);
+                    render_matrix_transform_point(ninja_tree_node_matrix, marker_node_origin, transform_out[0]);
+                    matrix_rotation_angles_zyx(ninja_tree_rotation_matrix, transform_out[1]);
                 }
             }
         }
 
-        if ((*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) == 0 && arg0->field_2C != 0) {
-            (*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) = ninja_tree_find_marker_colour((NinjaTreeFindMarkerColourNode *)HOST(arg0->field_2C), arg1, arg2, arg3);
+        if ((*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) == 0 && node->field_2C != 0) {
+            (*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) = ninja_tree_find_marker_colour((NinjaTreeFindMarkerColourNode *)HOST(node->field_2C), motion, marker_color, transform_out);
         }
 
         render_matrix_pop();
@@ -2577,8 +2576,8 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
         render_matrix_pop();
         render_matrix_copy_current_out(ninja_tree_node_matrix);
 
-        if ((*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) == 0 && arg0->field_30 != 0) {
-            (*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) = ninja_tree_find_marker_colour((NinjaTreeFindMarkerColourNode *)HOST(arg0->field_30), arg1, arg2, arg3);
+        if ((*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) == 0 && node->field_30 != 0) {
+            (*(NinjaTreeFindMarkerColourNode * *)&ninja_tree_found_node) = ninja_tree_find_marker_colour((NinjaTreeFindMarkerColourNode *)HOST(node->field_30), motion, marker_color, transform_out);
         }
     }
 
@@ -2589,7 +2588,7 @@ NinjaTreeFindMarkerColourNode *ninja_tree_find_marker_colour(NinjaTreeFindMarker
 
 #define ANIM(word) ((Anim *)HOST(word))
 
-#define TABLE_8009F22C(object) ((ResourceTable *)HOST(((ActorNodePoseSampleResource *)HOST((object)->resource))->table))
+#define ACTOR_NODE_POSE_SAMPLE_TABLE(object) ((ResourceTable *)HOST(((ActorNodePoseSampleResource *)HOST((object)->resource))->table))
 
 #define HOLDER(object) ((AttachmentHolder *)HOST((object)->attachment_holder))
 
@@ -2749,7 +2748,7 @@ Node *actor_node_pose_sample(Object *object, u32 mode, Vec3f *position_out, Angl
             pose_sample_rest_only = 0;
             motion_sampler_select(ANIM(object->animation), object->frame);
             pose_sample_channels = ANIM(object->animation)->channels;
-            if (TABLE_8009F22C(object)->field48 == 0 && mode != 4)
+            if (ACTOR_NODE_POSE_SAMPLE_TABLE(object)->field48 == 0 && mode != 4)
                 mode = 3;
             break;
         case 3:
@@ -2759,7 +2758,7 @@ Node *actor_node_pose_sample(Object *object, u32 mode, Vec3f *position_out, Angl
                 if (linked != 0 && !(linked->flags & 0x40)) {
                     restore = object;
                     selected = linked->object;
-                    if (TABLE_8009F22C(object)->field4C != 0)
+                    if (ACTOR_NODE_POSE_SAMPLE_TABLE(object)->field4C != 0)
                         pose_sample_add_attachment = 1;
                     else
                         pose_sample_add_attachment = 0;
@@ -2767,7 +2766,7 @@ Node *actor_node_pose_sample(Object *object, u32 mode, Vec3f *position_out, Angl
             }
             motion_sampler_select(ANIM(selected->animation), selected->frame);
             pose_sample_channels = ANIM(selected->animation)->channels;
-            if (TABLE_8009F22C(object)->field4C == 0 && mode != 4)
+            if (ACTOR_NODE_POSE_SAMPLE_TABLE(object)->field4C == 0 && mode != 4)
                 mode = 3;
             break;
         case 4:
@@ -2775,14 +2774,14 @@ Node *actor_node_pose_sample(Object *object, u32 mode, Vec3f *position_out, Angl
             if (attachment != 0) {
                 selected = attachment->object;
                 restore = selected;
-                if (mode != 4 && TABLE_8009F22C(object)->field4C == 0)
+                if (mode != 4 && ACTOR_NODE_POSE_SAMPLE_TABLE(object)->field4C == 0)
                     pose_sample_add_attachment = 0;
                 else
                     pose_sample_add_attachment = 1;
             }
             motion_sampler_select(ANIM(selected->animation), selected->frame);
             pose_sample_channels = ANIM(selected->animation)->channels;
-            if (TABLE_8009F22C(object)->field4C == 0 && mode != 4)
+            if (ACTOR_NODE_POSE_SAMPLE_TABLE(object)->field4C == 0 && mode != 4)
                 mode = 3;
             break;
         default:
@@ -2926,7 +2925,7 @@ Node *actor_node_pose_sample(Object *object, u32 mode, Vec3f *position_out, Angl
             render_matrix_current_rotate_euler(&selected->local_rotation, 0);
         }
         if (position_out != 0)
-            render_matrix_transform_point(0, &lbl_802B0EC4, position_out);
+            render_matrix_transform_point(0, &actor_node_pose_origin, position_out);
         if (rotation_out != 0)
             matrix_rotation_angles_zyx(0, rotation_out);
     } else {
@@ -2957,7 +2956,7 @@ void *actor_node_pose_sample_at(ActorNodePoseSampleAtObject *object, s32 mode, f
                   s32 first_mode, f32 *second, s32 *second_mode,
                   u32 final_mode)
 {
-    const char *table = (const char *)lbl_802B0E30;
+    const char *table = (const char *)actor_pose_constants;
 
     if (fn_8025EF88(table + 0x100,
                     (const char *)((void *)skies_host_address(object->resource_1c8)) + 0x24) == 0) {
@@ -2977,14 +2976,14 @@ void *actor_node_pose_sample_at(ActorNodePoseSampleAtObject *object, s32 mode, f
             if (fn_8025EF88(table + 0x120,
                             (const char *)((void *)skies_host_address(object->resource_1c8)) + 0x24) == 0) {
                 (*(int *)&actor_model_class) = 2;
-            } else if (fn_8025EF88(lbl_80348D98,
+            } else if (fn_8025EF88(special_model_name_a,
                                    (const char *)((void *)skies_host_address(object->resource_1c8)) + 0x24) == 0 ||
-                       fn_8025EF88(lbl_80348DA0,
+                       fn_8025EF88(special_model_name_b,
                                    (const char *)((void *)skies_host_address(object->resource_1c8)) + 0x24) == 0 ||
                        fn_8025EF88(table + 0x130,
                                    (const char *)((void *)skies_host_address(object->resource_1c8)) + 0x24) == 0) {
                 (*(int *)&actor_model_class) = 1;
-            } else if (fn_8025EF88(lbl_80348DA8,
+            } else if (fn_8025EF88(special_model_name_c,
                                    (const char *)((void *)skies_host_address(object->resource_1c8)) + 0x24) == 0) {
                 (*(int *)&actor_model_class) = 5;
             } else {
@@ -3118,8 +3117,8 @@ static inline void Classify(AttachedActorPoseObject *object, const char *table)
         } else if (fn_8025EF88(table + 0x120, name) == 0) {
             actor_model_class = 2;
         } else if (IsSpecialScene()) {
-            if (fn_8025EF88(lbl_80348D98, name) == 0 ||
-                fn_8025EF88(lbl_80348DA0, name) == 0 ||
+            if (fn_8025EF88(special_model_name_a, name) == 0 ||
+                fn_8025EF88(special_model_name_b, name) == 0 ||
                 fn_8025EF88(table + 0x130, name) == 0) {
                 actor_model_class = 1;
             } else {
@@ -3127,12 +3126,12 @@ static inline void Classify(AttachedActorPoseObject *object, const char *table)
             }
         } else if (fn_8025EF88(table + 0x13C, name) == 0) {
             actor_model_class = 1;
-        } else if (fn_8025EF88(lbl_80348DA8, name) == 0) {
+        } else if (fn_8025EF88(special_model_name_c, name) == 0) {
             actor_model_class = 5;
         } else {
             actor_model_class = 0;
         }
-    } else if (fn_8025EF88(lbl_80348DB0, name) == 0 ||
+    } else if (fn_8025EF88(class6_model_name, name) == 0 ||
                fn_8025EF88(table + 0x148, name) == 0) {
         actor_model_class = 6;
     } else if (fn_8025EF88(table + 0x100, name) == 0) {
@@ -3187,7 +3186,7 @@ static inline s32 GetStatus(FieldActor *root, AttachedActorPoseChild *child)
  */
 void attached_actor_pose(FieldActor *root)
 {
-    const char *table = (const char *)lbl_802B0E30;
+    const char *table = (const char *)actor_pose_constants;
     Vec3f position;
     Vec3f saved_position;
     Angles rotation;
@@ -3433,7 +3432,7 @@ void effect_emitter_pose_resolve(EffectEmitterPoseResolveRecord *state, void *ma
 
     descriptor = ((EffectEmitterPoseResolveDescriptor *)skies_host_address(state->descriptor));
     if (descriptor != 0 && descriptor->field_04 != 0) {
-        if ((s32)actor_has_script_target((struct Fn8015F1F0Root *)state) != 0) {
+        if ((s32)actor_has_script_target((struct ActorHasScriptTargetRoot *)state) != 0) {
             record = ((EffectEmitterPoseResolveRecord *)skies_host_address(descriptor->field_08));
         } else {
             record = (EffectEmitterPoseResolveRecord *)state;
@@ -3452,7 +3451,7 @@ void effect_emitter_pose_resolve(EffectEmitterPoseResolveRecord *state, void *ma
             render_matrix_current_rotate_euler(&record->rotation, 1);
             render_matrix_current_translate(&record->position_2);
             render_matrix_current_rotate_euler(&record->rotation_2, 0);
-            ((void (*)(s32, const void *, void *))render_matrix_transform_point)(0, lbl_802B0EAC, source);
+            ((void (*)(s32, const void *, void *))render_matrix_transform_point)(0, effect_emitter_pose_origin, source);
             ((void (*)(s32, void *))matrix_rotation_angles_zyx)(0, transformed);
         } else {
             render_matrix_current_translate(&record->position);
@@ -3528,7 +3527,7 @@ void effect_object_resolve_placement(EffectObjectResolvePlacementRecord *state) 
 
     descriptor = (EffectObjectResolvePlacementDescriptor *)HOST(state->descriptor);
     if (descriptor != 0 && (node = (SkiesTask *)HOST(descriptor->field_04)) != 0) {
-        if ((s32)actor_has_script_target((struct Fn8015F1F0Root *)state) != 0) {
+        if ((s32)actor_has_script_target((struct ActorHasScriptTargetRoot *)state) != 0) {
             record = (EffectObjectResolvePlacementRecord *)HOST(descriptor->field_08);
         } else {
             record = (EffectObjectResolvePlacementRecord *)state;
@@ -3546,7 +3545,7 @@ void effect_object_resolve_placement(EffectObjectResolvePlacementRecord *state) 
             render_matrix_current_rotate_euler(&record->rotation, 1);
             render_matrix_current_translate(&record->position_2);
             render_matrix_current_rotate_euler(&record->rotation_2, 0);
-            ((void (*)(s32, const void *, void *))render_matrix_transform_point)(0, lbl_802B0EA0, state->source.value);
+            ((void (*)(s32, const void *, void *))render_matrix_transform_point)(0, effect_placement_origin, state->source.value);
             ((void (*)(s32, void *))matrix_rotation_angles_zyx)(0, state->transformed.value);
             render_matrix_pop();
         } else {
@@ -3793,7 +3792,7 @@ void matrix_rotation_angles_yxz(void *matrix, s32 rotation[3])
         render_matrix_copy_current_out(state);
     }
     render_matrix_clear_translation(state);
-    render_matrix_transform_directions(state, lbl_802B0E88, rotation_yxz_axes, 2);
+    render_matrix_transform_directions(state, rotation_yxz_basis, rotation_yxz_axes, 2);
 
     x = rotation_yxz_second_axis[0];
     if (__fabs(x) < 9.999999974752427e-7) {
@@ -3818,7 +3817,7 @@ void matrix_rotation_angles_yxz(void *matrix, s32 rotation[3])
         rotation[1] = result;
     }
 
-    block_copy_bytes(scratch, lbl_802B0E30, 0x40);
+    block_copy_bytes(scratch, actor_pose_constants, 0x40);
     render_matrix_rotate_y(scratch, rotation[1]);
     render_matrix_transform_points(scratch, rotation_yxz_axes, transformed, 2);
     *(Vec6 *)rotation_yxz_axes = *(Vec6 *)transformed;
@@ -3827,7 +3826,7 @@ void matrix_rotation_angles_yxz(void *matrix, s32 rotation[3])
     scaled = 10430.381f * scaled;
     rotation[0] = (s32)scaled;
 
-    block_copy_bytes(scratch, lbl_802B0E30, 0x40);
+    block_copy_bytes(scratch, actor_pose_constants, 0x40);
     render_matrix_rotate_x(scratch, rotation[0]);
     render_matrix_transform_points(scratch, rotation_yxz_axes, transformed, 2);
     *(Vec6 *)rotation_yxz_axes = *(Vec6 *)transformed;
@@ -3872,7 +3871,7 @@ void matrix_rotation_angles_zyx(void *matrix, s32 rotation[3]) {
         render_matrix_copy_current_out(state);
     }
     render_matrix_clear_translation(state);
-    render_matrix_transform_directions(state, lbl_802B0E70, rotation_zyx_axes, 2);
+    render_matrix_transform_directions(state, rotation_zyx_basis, rotation_zyx_axes, 2);
 
     x = rotation_zyx_first_axis[0];
     if (__fabs(x) < 9.999999974752427e-7) {
@@ -3897,7 +3896,7 @@ void matrix_rotation_angles_zyx(void *matrix, s32 rotation[3]) {
         rotation[2] = result;
     }
 
-    block_copy_bytes(scratch, lbl_802B0E30, 0x40);
+    block_copy_bytes(scratch, actor_pose_constants, 0x40);
     render_matrix_rotate_z(scratch, rotation[2]);
     render_matrix_transform_points(scratch, rotation_zyx_axes, transformed, 2);
     *(Vec6 *)rotation_zyx_axes = *(Vec6 *)transformed;
@@ -3906,7 +3905,7 @@ void matrix_rotation_angles_zyx(void *matrix, s32 rotation[3]) {
     scaled = 10430.381f * scaled;
     rotation[1] = (s32)scaled;
 
-    block_copy_bytes(scratch, lbl_802B0E30, 0x40);
+    block_copy_bytes(scratch, actor_pose_constants, 0x40);
     render_matrix_rotate_y(scratch, rotation[1]);
     render_matrix_transform_points(scratch, rotation_zyx_axes, transformed, 2);
     *(Vec6 *)rotation_zyx_axes = *(Vec6 *)transformed;
@@ -3938,11 +3937,11 @@ void camera_angles_copy_masked(void *unused, u32 *out, u32 flags) {
     u8 byte_flags = flags;
 
     if (flags & 1) {
-        out[0] = live_camera.x_1C;
+        out[0] = live_camera.rotation_x;
     }
 
     if (byte_flags & 2) {
-        out[1] = live_camera.field_20;
+        out[1] = live_camera.rotation_y;
     }
 
     if (byte_flags & 4) {
@@ -4081,7 +4080,7 @@ u32 effect_param_pairs_count(u8 *owner, u32 index) {
 
 /* --- 0x800A1B50: an object's texture list --- */
 
-#define ENTRY_800A1B50(child) ((ObjectTextureListEntry*)HOST((child)->entry))
+#define OBJECT_TEXTURE_LIST_ENTRY(child) ((ObjectTextureListEntry*)HOST((child)->entry))
 
 /*
  * Departure from the decomp: the object (a
@@ -4102,8 +4101,8 @@ void* object_texture_list(FieldActor* owner) {
     if (owner != 0) {
         ObjectTextureListChild* child = (ObjectTextureListChild*)HOST(owner->input);
 
-        result = child != 0 && child->entry != 0 && ENTRY_800A1B50(child)->field_4 != 0
-                     ? (void*)ENTRY_800A1B50(child)
+        result = child != 0 && child->entry != 0 && OBJECT_TEXTURE_LIST_ENTRY(child)->field_4 != 0
+                     ? (void*)OBJECT_TEXTURE_LIST_ENTRY(child)
                      : HOST(owner->resource_100);
     }
 
@@ -4410,7 +4409,7 @@ void effect_quad_draw_projected(f32 depth, EffectQuadDrawProjectedState *self, f
  *   segments opaque yellow, until this unit stored packed words (third round of the colour
  *   hunt; the development notes).
  */
-void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions, u32 draw, s32 arg3) {
+void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions, u32 draw, s32 blend_mode) {
     EffectQuadDrawFullscreenInput input;
     EffectQuadDrawFullscreenInput *descriptor;
     u32 colors[4];
@@ -4504,7 +4503,7 @@ void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions,
     }
 
     call_arg = 0x00084000;
-    if (arg3 == 1) {
+    if (blend_mode == 1) {
         call_arg = draw | 0x00080000;
     }
 
@@ -4546,7 +4545,7 @@ void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions,
  *   (the development notes), with the opening's clouds drawing yellow as the
  *   symptom of that round.
  */
-void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *arg1, void *arg2, void *arg3) {
+void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *position, void *angles, void *draw_flags) {
     f32 x;
     f32 y;
     u8 first_color;
@@ -4580,8 +4579,8 @@ void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *arg1, void *a
     render_matrix_push();
     light_bank1_to_view_space();
     light_bank2_to_view_space();
-    render_matrix_current_translate(arg1);
-    render_matrix_current_rotate_euler(arg2, 1);
+    render_matrix_current_translate(position);
+    render_matrix_current_rotate_euler(angles, 1);
 
     if (((EffectQuadDrawInputResource *)HOST(input->resource_1c)) != 0) {
         s16 index = input->index_08;
@@ -4622,7 +4621,7 @@ void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *arg1, void *a
             records[1].color = color.word;
             records[0].color = color.word;
         }
-        effect_draw_textured_strip(((EffectQuadDrawInputResource *)HOST(input->resource_1c)), index, records, 4, 1, arg3);
+        effect_draw_textured_strip(((EffectQuadDrawInputResource *)HOST(input->resource_1c)), index, records, 4, 1, draw_flags);
     }
     render_matrix_pop();
 }
@@ -4653,7 +4652,7 @@ void effect_quad_draw_input(EffectQuadDrawInputInput *input, void *arg1, void *a
  * Confirmed: read from code; fixed in PR #23, the first round of the colour hunt;
  *   the development notes.
  */
-void effect_quad_draw_offset(EffectQuadDrawOffsetInput *input, void *arg1, void *arg2)
+void effect_quad_draw_offset(EffectQuadDrawOffsetInput *input, void *position, void *angles)
 {
     f32 x;
     f32 y;
@@ -4690,8 +4689,8 @@ void effect_quad_draw_offset(EffectQuadDrawOffsetInput *input, void *arg1, void 
     render_matrix_push();
     light_bank1_to_view_space();
     light_bank2_to_view_space();
-    render_matrix_current_translate(arg1);
-    render_matrix_current_rotate_euler(arg2, 1);
+    render_matrix_current_translate(position);
+    render_matrix_current_rotate_euler(angles, 1);
 
     if (((EffectQuadDrawInputResource *)HOST(input->resource_1c)) != 0) {
         index = input->index_08;
@@ -4885,7 +4884,7 @@ void effect_quad_draw_offset(EffectQuadDrawOffsetInput *input, void *arg1, void 
  * Decision 0008 and Decision 0009.
  */
 
-static inline void fn_800A2D2C_swap(EffectQuadDrawFullscreenInput *descriptor, s32 a, s32 b)
+static inline void effect_quad_draw_scrolling_swap(EffectQuadDrawFullscreenInput *descriptor, s32 a, s32 b)
 {
     EffectQuadDrawScrollingPair saved = ((EffectQuadDrawScrollingPair *)descriptor->rotations)[a];
 
@@ -4893,7 +4892,7 @@ static inline void fn_800A2D2C_swap(EffectQuadDrawFullscreenInput *descriptor, s
     ((EffectQuadDrawScrollingPair *)descriptor->rotations)[b] = saved;
 }
 
-static inline void fn_800A2D2C_rotate(EffectQuadDrawFullscreenInput *descriptor, s32 a, s32 b, s32 c, s32 d)
+static inline void effect_quad_draw_scrolling_rotate(EffectQuadDrawFullscreenInput *descriptor, s32 a, s32 b, s32 c, s32 d)
 {
     EffectQuadDrawScrollingPair saved = ((EffectQuadDrawScrollingPair *)descriptor->rotations)[a];
 
@@ -4918,7 +4917,7 @@ static inline void fn_800A2D2C_rotate(EffectQuadDrawFullscreenInput *descriptor,
  * Confirmed: read from code; fixed in PR #23, the first round of the colour hunt;
  *   the development notes.
  */
-void effect_quad_draw_scrolling(DrawInput *self, f32 *position, u32 *angles, void *arg3, void *arg4, u32 arg5, s32 arg6) {
+void effect_quad_draw_scrolling(DrawInput *self, f32 *position, u32 *angles, void *angle_z, void *unused4, u32 draw_flags, s32 additive_flag) {
     EffectQuadDrawFullscreenInput input;
     EffectQuadDrawScrollingPair saved;
     f32 vertices[12];
@@ -5062,11 +5061,11 @@ void effect_quad_draw_scrolling(DrawInput *self, f32 *position, u32 *angles, voi
 
     render_matrix_push_copy(0);
     ((void (*)(s32, f32, f32, f32))render_matrix_translate)(0, position[0], position[1], position[2]);
-    render_matrix_rotate_yxz(0, angles[0], angles[1], arg3);
+    render_matrix_rotate_yxz(0, angles[0], angles[1], angle_z);
 
     call_arg = 0x00085000;
-    if (arg6 == 1) {
-        call_arg = arg5 | 0x00080000;
+    if (additive_flag == 1) {
+        call_arg = draw_flags | 0x00080000;
     }
 
     if (HOST(self->texture) != 0) {
@@ -5100,7 +5099,7 @@ void effect_quad_draw_scrolling(DrawInput *self, f32 *position, u32 *angles, voi
  * Confirmed: read from code; a plain decomp unit that kept the colour bug after PR #23, found
  *   in the third round of the colour hunt; the development notes.
  */
-void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *arg2, void *arg3, u32 arg4, s32 arg5) {
+void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *angle_z, void *unused3, u32 draw_flags, s32 additive_flag) {
     EffectQuadDrawFullscreenInput input;
     f32 vertices[12];
     u32 colors[4];
@@ -5124,8 +5123,8 @@ void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *arg2, vo
     descriptor->colors = (u8 *)colors;
     descriptor->rotations = rotations;
     descriptor->count = 4;
-    angle_a = (*(LiveCamera *)&live_camera).x_1C;
-    angle_b = (*(LiveCamera *)&live_camera).field_20;
+    angle_a = (*(LiveCamera *)&live_camera).rotation_x;
+    angle_b = (*(LiveCamera *)&live_camera).rotation_y;
 
     if (self->offset_x < -256) {
         self->offset_x = 255;
@@ -5206,11 +5205,11 @@ void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *arg2, vo
     light_bank1_to_view_space();
     light_bank2_to_view_space();
     ((void (*)(s32, f32, f32, f32))render_matrix_translate)(0, position[0], position[1], position[2]);
-    render_matrix_rotate_yxz(0, angle_a, angle_b, arg2);
+    render_matrix_rotate_yxz(0, angle_a, angle_b, angle_z);
 
     call_arg = 0x00084000;
-    if (arg5 == 1) {
-        call_arg = arg4 | 0x00080000;
+    if (additive_flag == 1) {
+        call_arg = draw_flags | 0x00080000;
     }
 
     if (self->texture_1C_20 != 0) {
@@ -5531,7 +5530,7 @@ s32 switch_objects_advance_twin(SwitchObjectsAdvanceOwner *owner) {
 
 /* --- 0x800A39E0: sequence task with a kind-9 sync record --- */
 
-#define GROUP_800A39E0(child) ((SyncSequenceTaskGroup *)HOST((child)->group_1C8))
+#define SYNC_SEQUENCE_TASK_GROUP(child) ((SyncSequenceTaskGroup *)HOST((child)->group_1C8))
 
 /*
  * Departure from the decomp: the field message queue field_message_queue keeps its retail 0x10-byte records of four u32
@@ -5564,7 +5563,7 @@ static inline void initialize_sequence_bounds(SyncSequenceTaskChild *child) {
 
     max = 0;
     child->index_1FC = 0;
-    list = (SyncSequenceTaskList *)HOST(GROUP_800A39E0(child)->list_10);
+    list = (SyncSequenceTaskList *)HOST(SYNC_SEQUENCE_TASK_GROUP(child)->list_10);
     entry = list->entries;
     limit = list->count - 1;
     i = 1;
@@ -5593,7 +5592,7 @@ void sync_sequence_task(SyncSequenceTaskObject *object) {
         SyncSequenceTaskRecordPayload *payload;
         s32 state;
 
-        record = field_record_find_lowest(9, GROUP_800A39E0(child)->value_04 & 0xFFFF);
+        record = field_record_find_lowest(9, SYNC_SEQUENCE_TASK_GROUP(child)->value_04 & 0xFFFF);
         if (record != 0) {
             payload = (SyncSequenceTaskRecordPayload *)HOST(record->payload_0C);
             payload->mode_00 = 2;
@@ -5671,7 +5670,7 @@ void sync_sequence_task(SyncSequenceTaskObject *object) {
 
 /* --- 0x800A3C68: sequence task with a kind-9 sync record --- */
 
-#define GROUP_800A3C68(child) ((SyncSequenceTaskGroup *)HOST((child)->group_1C8))
+#define SYNC_SEQUENCE_TASK_TWIN_GROUP(child) ((SyncSequenceTaskGroup *)HOST((child)->group_1C8))
 
 /*
  * Departure from the decomp: the field message queue field_message_queue keeps its retail 0x10-byte records of four u32
@@ -5695,7 +5694,7 @@ void sync_sequence_task(SyncSequenceTaskObject *object) {
  * follows actor_poll_sync_record's status; the remaining states release.
  */
 
-static inline void initialize_sequence_bounds_800A3C68(SyncSequenceTaskTwinChild *child) {
+static inline void sync_sequence_task_twin_initialize_sequence_bounds(SyncSequenceTaskTwinChild *child) {
     SyncSequenceTaskList *list;
     SyncSequenceTaskEntry *entry;
     u32 max;
@@ -5704,7 +5703,7 @@ static inline void initialize_sequence_bounds_800A3C68(SyncSequenceTaskTwinChild
 
     max = 0;
     child->index_1FC = 0;
-    list = (SyncSequenceTaskList *)HOST(GROUP_800A3C68(child)->list_10);
+    list = (SyncSequenceTaskList *)HOST(SYNC_SEQUENCE_TASK_TWIN_GROUP(child)->list_10);
     entry = list->entries;
     limit = list->count - 1;
     i = 1;
@@ -5722,7 +5721,7 @@ void sync_sequence_task_twin(SyncSequenceTaskTwinObject *object) {
     SyncSequenceTaskTwinChild *child = self->child_24;
     switch (self->state_19) {
     case 0: {
-        initialize_sequence_bounds_800A3C68(self->child_24);
+        sync_sequence_task_twin_initialize_sequence_bounds(self->child_24);
         actor_script_state_create(self);
         child->payload_26C = 1;
         self->state_19 = 1;
@@ -5733,7 +5732,7 @@ void sync_sequence_task_twin(SyncSequenceTaskTwinObject *object) {
         SyncSequenceTaskRecordPayload *payload;
         s32 state;
 
-        record = field_record_find_lowest(9, GROUP_800A3C68(child)->value_04 & 0xFFFF);
+        record = field_record_find_lowest(9, SYNC_SEQUENCE_TASK_TWIN_GROUP(child)->value_04 & 0xFFFF);
         if (record != 0) {
             payload = (SyncSequenceTaskRecordPayload *)HOST(record->payload_0C);
             payload->mode_00 = 2;
@@ -5813,7 +5812,7 @@ int sync_sequence_destroy(unsigned int id) {
 
 /* --- 0x800A3ED4: create an effect actor task --- */
 
-#define TABLE_800A3ED4(input) ((EffectActorTaskCreateTable *)HOST((input)->table_1C))
+#define EFFECT_ACTOR_TASK_CREATE_TABLE(input) ((EffectActorTaskCreateTable *)HOST((input)->table_1C))
 
 /*
  * Departure from the decomp: the task header is the host SkiesTask (task.h), so the embedded 0x270-byte
@@ -5842,7 +5841,7 @@ int sync_sequence_destroy(unsigned int id) {
  *
  * Game: effect objects of the field (one of the four actor spawners; an effect manager's
  *   children come through here, as effect_manager_copy shows).
- * In: allocator (the parent), kind (the task function), arg2_wide (narrowed on entry), input (a
+ * In: allocator (the parent), kind (the task function), actor_id_wide (narrowed on entry), input (a
  *   field record: position, angles, scale, id, parameter list +0x10, chunk list +0x1C).
  * Out: the new task. Hangs if the allocation fails.
  * Side effects: allocates a task with a 0x270-byte actor payload and fills it: position, angles
@@ -5851,8 +5850,8 @@ int sync_sequence_destroy(unsigned int id) {
  * Confirmed: read from code; docs/game/tasks-and-actors.md "Actors" and
  *   the development notes (PR #59).
  */
-EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind, int arg2_wide, EffectActorTaskCreateInput *input) {
-    u16 arg2 = (u16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind, int actor_id_wide, EffectActorTaskCreateInput *input) {
+    u16 actor_id = (u16)actor_id_wide; /* skies: narrowed on entry, as on PowerPC */
     EffectActorTaskCreateTask *task;
     EffectActorTaskCreatePayload *payload;
     EffectActorTaskCreateList *list;
@@ -5876,7 +5875,7 @@ EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind,
     task->payload_24 = (EffectActorTaskCreatePayload *)SKIES_TASK_PAYLOAD(task);
     speed = 0.2f;
     payload = task->payload_24;
-    scale = lbl_80348DD8;
+    scale = 182.04445f;
 
     payload->unk_30 = 8;
     payload->unk_34 = 6;
@@ -5885,7 +5884,7 @@ EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind,
     payload->speed_1A8 = speed;
     payload->input_1C8 = GUEST(input);
     input->task_38 = GUEST(task);
-    payload->arg_178 = arg2;
+    payload->arg_178 = actor_id;
     payload->id_17A = input->id_04;
     payload->id_00 = input->id_04;
     x = input->x_44;
@@ -5935,10 +5934,10 @@ EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind,
 
         payload->field_E4 = GUEST(field_record_model_textures(&textures, input, 0));
         payload->backref_100 = GUEST(textures);
-        if (TABLE_800A3ED4(input)->count_00 != 0) {
-            payload->table_0_E8 = TABLE_800A3ED4(input)->field_04;
-            if (TABLE_800A3ED4(input)->count_00 > 1) {
-                payload->table_1_EC = TABLE_800A3ED4(input)->field_08;
+        if (EFFECT_ACTOR_TASK_CREATE_TABLE(input)->count_00 != 0) {
+            payload->table_0_E8 = EFFECT_ACTOR_TASK_CREATE_TABLE(input)->field_04;
+            if (EFFECT_ACTOR_TASK_CREATE_TABLE(input)->count_00 > 1) {
+                payload->table_1_EC = EFFECT_ACTOR_TASK_CREATE_TABLE(input)->field_08;
             }
         }
     }
@@ -5948,7 +5947,7 @@ EffectActorTaskCreateTask *effect_actor_task_create(void *allocator, void *kind,
 
 /* --- 0x800A40B0: copy an effect manager --- */
 
-#define ENTRY_800A40B0(state) ((EffectManagerCopyEntry *)HOST((state)->entry_1C8))
+#define EFFECT_MANAGER_COPY_ENTRY(state) ((EffectManagerCopyEntry *)HOST((state)->entry_1C8))
 
 /*
  * Departure from the decomp (its audited nonmatching source, port/nonmatching): the effect objects (0x270-byte actor payloads) keep their
@@ -6036,7 +6035,7 @@ EffectManagerCopyTask *effect_manager_copy(int source_wide, int target_wide)
     offset = task_offset(source, target);
     slot = effect_copy_child_tasks;
     copied = 0;
-    keys = (EffectManagerCopyKeyList *)HOST(ENTRY_800A40B0(state)->list_10);
+    keys = (EffectManagerCopyKeyList *)HOST(EFFECT_MANAGER_COPY_ENTRY(state)->list_10);
     count = keys->count;
     key = keys->entries;
     for (i = 1; i < count - 1; key++, i += 2) {
@@ -6051,7 +6050,7 @@ EffectManagerCopyTask *effect_manager_copy(int source_wide, int target_wide)
     first = &list->first_14;
     list->entries_04 = GUEST(first);
     list->pad_08 = list->pad_0C = list->pad_10 = 0;
-    words_copy_block((u8 *)first, (u8 *)ENTRY_800A40B0(state), 0x68);
+    words_copy_block((u8 *)first, (u8 *)EFFECT_MANAGER_COPY_ENTRY(state), 0x68);
     slot = effect_copy_child_tasks;
     walk = first + 1;
     first->id_04 = state->id_17A + offset;
@@ -6060,7 +6059,7 @@ EffectManagerCopyTask *effect_manager_copy(int source_wide, int target_wide)
     for (i = 1; i < count; i += 2) {
         child = *slot++;
         if (child != 0 && child->state_24->active_26C == 1) {
-            source_entry = ENTRY_800A40B0(child->state_24);
+            source_entry = EFFECT_MANAGER_COPY_ENTRY(child->state_24);
             words_copy_block((u8 *)walk, (u8 *)source_entry, 0x68);
             walk->id_04 = source_entry->id_04 + offset;
             walk->task_38 = GUEST(child->callback_00);

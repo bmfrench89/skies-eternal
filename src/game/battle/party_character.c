@@ -141,9 +141,9 @@ extern unsigned char *battle_status_text_task_ptr;
 extern s32 current_battle_phase;
 extern void *battle_resource_registry;
 extern void* task_layer4;
-extern void *lbl_80347628;
+extern void *battle_menu_sprites;
 
-extern s32 battle_action_collect_candidates(SkiesTask *object, void *entries, s16 arg2, s16 arg3);
+extern s32 battle_action_collect_candidates(SkiesTask *object, void *entries, s16 action_wide, s16 slot_wide);
 extern s32 battle_slot_status_bits(s8 player_id, s32 mask);
 extern u32 battle_route_key_classify(s16 type, s16 alternate);
 extern f32 battle_character_height_above_position(s8 slot, f32 *scratch);
@@ -158,26 +158,26 @@ extern void battle_actor_substitute_action(s16 *type, s16 *alternate, SkiesTask 
 extern void battle_character_remove_from_registry(void *object);
 extern s16 battle_selector_result_code(u32 type, u32 *flags);
 extern s32 battle_actor_resolve_mode_change(BattlePartyCharacterFrameTaskTask *task);
-extern void battle_status_panel_task(void* arg0);
+extern void battle_status_panel_task(void* task);
 extern void battle_resources_finish_cleanup(void);
 extern void battle_start_character_file_loader(void);
 extern void ninja_records_allocate_from_object(void *source, void **records_out);
 extern void sprite_arena_release(SpriteGroup *sprite);
 extern SpriteGroup *sprite_copy_draw_context_head(SpriteGroup *source);
-extern void sprite_group_emit_battle_menu(SpriteGroup *sprite, s32 arg5, s32 arg6, f32 depth, f32 arg2, f32 scale, f32 alpha);
+extern void sprite_group_emit_battle_menu(SpriteGroup *sprite, s32 state_flags, s32 state_mode, f32 depth, f32 value1, f32 scale, f32 alpha);
 extern SpriteGroup *sprite_file_find_group(void *table, s32 index);
 extern void arena_free_list0_clone(void *value);
 extern void* arena_allocate_tracked(int size);
-extern SkiesTask* task_set_task(void* arg0, void (*arg1)(void*));
+extern SkiesTask* task_set_task(void* parent, void (*callback)(void*));
 
 void battle_party_character_frame_task(BattlePartyCharacterFrameTaskTask *task);
 s32 battle_actor_choose_and_queue_command(SkiesTask *object);
 void battle_enemy_character_frame_task(BattleEnemyCharacterFrameTaskTask *task);
 void battle_menu_icon_request_release(void);
-void battle_menu_icon_create_task(void* arg0);
+void battle_menu_icon_create_task(void* icon_owner);
 void battle_menu_icon_task(BattleMenuIconTaskState *state);
 void battle_status_text_request_release(void);
-void battle_status_text_create_task(void* arg0);
+void battle_status_text_create_task(void* panel);
 
 /* --- 0x80021FCC: per-frame handler of a party battle character --- */
 
@@ -522,7 +522,7 @@ s32 battle_actor_choose_and_queue_command(SkiesTask *object)
                 actor->saved_event = actor->event;
             }
             if (actor->owner_1DC != 0) {
-                actor->secondary_04_unsigned = battle_slots[actor->slot].value_04;
+                actor->secondary_04_unsigned = battle_slots[actor->slot].target;
                 battle_actor_derive_request_bits(object);
             }
             switch (type) {
@@ -600,7 +600,7 @@ s32 battle_actor_choose_and_queue_command(SkiesTask *object)
  */
 
 /* Index of the task's slot, or of the first free slot, in the task table. */
-static inline s8 find_slot_80022850(BattleEnemyCharacterFrameTaskTask *task, s8 *index)
+static inline s8 battle_enemy_character_frame_task_find_slot(BattleEnemyCharacterFrameTaskTask *task, s8 *index)
 {
     BattleEnemyCharacterFrameTaskTask **walker = ((BattleEnemyCharacterFrameTaskTask * *)&battle_character_tasks) + *index;
 
@@ -616,7 +616,7 @@ static inline s8 find_slot_80022850(BattleEnemyCharacterFrameTaskTask *task, s8 
 }
 
 /* Enter the placement state and return the reloaded owner. */
-static inline BattleEnemyCharacterFrameTaskOwner *prepare_slot_80022850(BattleEnemyCharacterFrameTaskTask *task, s8 *index)
+static inline BattleEnemyCharacterFrameTaskOwner *battle_enemy_character_frame_task_prepare_slot(BattleEnemyCharacterFrameTaskTask *task, s8 *index)
 {
     BattleEnemyCharacterFrameTaskOwner *current;
     BattleEnemyCharacterFrameTaskState *place;
@@ -626,7 +626,7 @@ static inline BattleEnemyCharacterFrameTaskOwner *prepare_slot_80022850(BattleEn
     current = task->owner_24;
     place = current->state_4C;
     if (place->field_1DC == 0) {
-        *index = find_slot_80022850(task, index);
+        *index = battle_enemy_character_frame_task_find_slot(task, index);
         if (place->slot_00 != *index && place->slot_00 < 12) {
             place->slot_00 = *index;
         }
@@ -649,7 +649,7 @@ void battle_enemy_character_frame_task(BattleEnemyCharacterFrameTaskTask *task)
 
     switch (task->state_19) {
     case 0:
-        current = prepare_slot_80022850(task, &i);
+        current = battle_enemy_character_frame_task_prepare_slot(task, &i);
         row = i / 3;
         column = i % 3;
         current->x_1C = 3.0f * (15.0f * (f32)column);
@@ -706,15 +706,15 @@ void battle_menu_icon_request_release(void) {
  * the development notes); Decision 0009 (task header).
  *
  * Creates the menu icon task (battle_menu_icon_task) under task_layer4 in battle_menu_icon_task_ptr with a
- * one-pointer payload at slot 0 holding arg0 (the menu data).
+ * one-pointer payload at slot 0 holding icon_owner (the menu data).
  */
 
 /* Creates the menu icon task (battle_menu_icon_task) under task_layer4 with a
-   one-pointer payload at +0x24 holding arg0 (the menu data). */
-void battle_menu_icon_create_task(void* arg0) {
+   one-pointer payload at +0x24 holding icon_owner (the menu data). */
+void battle_menu_icon_create_task(void* icon_owner) {
     (*(SkiesTask* *)&battle_menu_icon_task_ptr) = task_set_task(task_layer4, battle_menu_icon_task);
     TASK_SLOT0(*(SkiesTask* *)&battle_menu_icon_task_ptr) = arena_allocate_tracked(sizeof(void *));
-    *(void**)((void *)TASK_SLOT0(*(SkiesTask* *)&battle_menu_icon_task_ptr)) = arg0;
+    *(void**)((void *)TASK_SLOT0(*(SkiesTask* *)&battle_menu_icon_task_ptr)) = icon_owner;
 }
 
 /* --- 0x80022B04: battle menu icon task --- */
@@ -746,33 +746,33 @@ void battle_menu_icon_task(BattleMenuIconTaskState *state) {
         battle_menu_icon_blink = 0.0f;
         state->sprites = arena_allocate_tracked(14 * sizeof(*state->sprites));
 
-        resource = sprite_file_find_group(lbl_80347628, 0x5F);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x5F);
         state->sprites[0] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x60);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x60);
         state->sprites[1] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x62);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x62);
         state->sprites[3] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x63);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x63);
         state->sprites[4] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x61);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x61);
         state->sprites[2] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x64);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x64);
         state->sprites[5] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x65);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x65);
         state->sprites[6] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x60);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x60);
         state->sprites[7] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x62);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x62);
         state->sprites[9] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x63);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x63);
         state->sprites[10] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x61);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x61);
         state->sprites[8] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x64);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x64);
         state->sprites[11] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x65);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x65);
         state->sprites[12] = sprite_copy_draw_context_head(resource);
-        resource = sprite_file_find_group(lbl_80347628, 0x66);
+        resource = sprite_file_find_group(battle_menu_sprites, 0x66);
         state->sprites[13] = sprite_copy_draw_context_head(resource);
 
         state->state = 1;
@@ -804,7 +804,7 @@ void battle_menu_icon_task(BattleMenuIconTaskState *state) {
         }
 
         y += 0.0001f;
-        state->sprites[13]->origin_x_14 = (f32)(state->menu_24[0]->selected_01 * 0x18) + sprite_file_find_group(lbl_80347628, 0x66)->origin_x_14;
+        state->sprites[13]->origin_x_14 = (f32)(state->menu_24[0]->selected_01 * 0x18) + sprite_file_find_group(battle_menu_sprites, 0x66)->origin_x_14;
         sprite_group_emit_battle_menu(state->sprites[13], 0, 1, y, 0.0f, 1.0f, battle_menu_icon_blink);
         break;
     case 2:
@@ -838,13 +838,13 @@ void battle_status_text_request_release(void) {
  * the development notes); Decision 0009 (task header).
  *
  * Creates the party status text task (battle_status_panel_task) under task_layer4 in battle_status_text_task_ptr
- * with a one-pointer payload at slot 0 holding arg0 (the status panel).
+ * with a one-pointer payload at slot 0 holding panel (the status panel).
  */
 
 /* Creates the party status text task (battle_status_panel_task) under task_layer4 with
-   a one-pointer payload at +0x24 holding arg0 (the status panel). */
-void battle_status_text_create_task(void* arg0) {
+   a one-pointer payload at +0x24 holding panel (the status panel). */
+void battle_status_text_create_task(void* panel) {
     (*(SkiesTask* *)&battle_status_text_task_ptr) = task_set_task(task_layer4, battle_status_panel_task);
     TASK_SLOT0(*(SkiesTask* *)&battle_status_text_task_ptr) = arena_allocate_tracked(sizeof(void *));
-    *(void**)((void *)TASK_SLOT0(*(SkiesTask* *)&battle_status_text_task_ptr)) = arg0;
+    *(void**)((void *)TASK_SLOT0(*(SkiesTask* *)&battle_status_text_task_ptr)) = panel;
 }

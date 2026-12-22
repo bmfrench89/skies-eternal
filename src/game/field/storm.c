@@ -391,7 +391,7 @@ typedef struct RenderObject {
     u16 id_12;
     s16 flags_14;
     u8 pad_16[2];
-    unsigned int position_18 /* guest address: Fn800D9BA0Vec3f * */;
+    unsigned int position_18 /* guest address: WorldCellMarkerTaskVec3f * */;
     u8 pad_1C[4];
     unsigned int rotation_20 /* guest address: WorldCellMarkerTaskVec3i * */;
 } RenderObject;
@@ -562,8 +562,8 @@ _Static_assert(sizeof(ScreenPictureActorTaskObject) <= 0x270, "the actor payload
 _Static_assert(__builtin_offsetof(ScreenPictureActorTaskTask, state_19) == 0x19, "task state is +0x19 (task.h)");
 _Static_assert(__builtin_offsetof(ScreenPictureActorTaskTask, object_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern const FloatTemplate lbl_802B1640;
-extern const FloatTemplate lbl_802B16A0;
+extern const FloatTemplate discovery_box_corners;
+extern const FloatTemplate fld_hakken2_box_corners;
 extern u8 field_script_state[];
 extern u32 event_flag_bits[];
 extern f32 fog_near;
@@ -577,8 +577,6 @@ extern u16 ship_slide_surface_flags;
 extern s32 player_input_diverted;
 extern FieldActor *player_actor;
 extern f32 view_near;
-extern const f32 lbl_80349660;
-extern const f32 lbl_80349690;
 
 extern void texcoord_scroll_tree(void *, s32, s32);
 extern void grid_cell_centre(const Vec3f *input, Vec3f *output);
@@ -586,7 +584,7 @@ extern void world_cell_centre_position(const WorldCellMarkerTaskVec3i *input, Ve
 extern s32 grid_cell_steps(const Vec3f *, WorldCellMarkerTaskVec3i *);
 extern void radial_mesh_task(WorldCellDomeTaskTask *task);
 extern void radial_mesh_set_output_value(WorldCellDomeTaskRoute *route, void *value);
-extern void radial_mesh_node_start_change(void *object, s32 id, s32 arg2, s32 arg3, f32 value);
+extern void radial_mesh_node_start_change(void *object, s32 id, s32 amount, s32 value_word, f32 value);
 extern s32 route_marker_proximity_label(WorldCellMarkerTaskRoute *route);
 extern void route_task_release(WorldCellMarkerTaskTask *task);
 extern void route_following_task(WrappedDistanceFadeTaskObject *object);
@@ -812,7 +810,7 @@ void world_cell_dome_task(WorldCellDomeTaskTask *task) {
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-static inline s32 fn_800DA010_ring_first(s32 ring)
+static inline s32 world_dome_ripple_spawn_ring_first(s32 ring)
 {
     s32 i;
     s32 sum;
@@ -827,7 +825,7 @@ static inline s32 fn_800DA010_ring_first(s32 ring)
     return sum;
 }
 
-static inline s32 fn_800DA010_ring_last(s32 ring)
+static inline s32 world_dome_ripple_spawn_ring_last(s32 ring)
 {
     s32 i;
     s32 sum;
@@ -924,9 +922,9 @@ void world_dome_ripple_spawn(void *owner)
         steps = (s32)((f32)(angle + 0x10000) / 65536.0f * (f32)span);
     }
 
-    cell = fn_800DA010_ring_first(ring);
+    cell = world_dome_ripple_spawn_ring_first(ring);
     while (steps > 0) {
-        cell = (cell == fn_800DA010_ring_last(ring)) ? fn_800DA010_ring_first(ring) : cell + 1;
+        cell = (cell == world_dome_ripple_spawn_ring_last(ring)) ? world_dome_ripple_spawn_ring_first(ring) : cell + 1;
         steps--;
     }
 
@@ -942,7 +940,7 @@ void world_dome_ripple_spawn(void *owner)
 
 /* --- 0x800DA564: task of a ripple spreading over the dome --- */
 
-static inline s32 fn_800DA564_contains(WorldDomeRippleTaskPayload *payload, s32 value)
+static inline s32 world_dome_ripple_task_contains(WorldDomeRippleTaskPayload *payload, s32 value)
 {
     s32 n = payload->count_A0;
 
@@ -991,7 +989,7 @@ void world_dome_ripple_task(WorldDomeRippleTaskTask *task)
         for (k = 0; k < count; k++) {
             storm_hex_cell_number(payload->list_0C[k], results);
             for (j = 0; j < 6; j++) {
-                if (!fn_800DA564_contains(payload, results[j])) {
+                if (!world_dome_ripple_task_contains(payload, results[j])) {
                     radial_mesh_node_start_change(payload->owner_00->object_24, results[j], 2, 0xD, 0.25f * (f32)payload->countdown_08);
                     payload->list_0C[payload->count_A0++] = results[j];
                 }
@@ -1016,7 +1014,7 @@ void world_dome_ripple_task(WorldDomeRippleTaskTask *task)
  * Hexagonal cell numbering: cell 0 is the centre and ring r (r >= 1) holds cells
  * ring_first(r) .. ring_last(r), 6r cells numbered around the ring.
  */
-static inline s32 fn_800DA744_ring_first(s32 ring)
+static inline s32 storm_hex_cell_number_ring_first(s32 ring)
 {
     s32 i;
     s32 sum;
@@ -1031,7 +1029,7 @@ static inline s32 fn_800DA744_ring_first(s32 ring)
     return sum;
 }
 
-static inline s32 fn_800DA744_ring_last(s32 ring)
+static inline s32 storm_hex_cell_number_ring_last(s32 ring)
 {
     s32 i;
     s32 sum;
@@ -1046,14 +1044,14 @@ static inline s32 fn_800DA744_ring_last(s32 ring)
     return sum;
 }
 
-static inline s32 fn_800DA744_ring_next(s32 cell, s32 ring)
+static inline s32 storm_hex_cell_number_ring_next(s32 cell, s32 ring)
 {
-    return (cell == fn_800DA744_ring_last(ring)) ? fn_800DA744_ring_first(ring) : cell + 1;
+    return (cell == storm_hex_cell_number_ring_last(ring)) ? storm_hex_cell_number_ring_first(ring) : cell + 1;
 }
 
-static inline s32 fn_800DA744_ring_prev(s32 cell, s32 ring)
+static inline s32 storm_hex_cell_number_ring_prev(s32 cell, s32 ring)
 {
-    return (cell == fn_800DA744_ring_first(ring)) ? fn_800DA744_ring_last(ring) : cell - 1;
+    return (cell == storm_hex_cell_number_ring_first(ring)) ? storm_hex_cell_number_ring_last(ring) : cell - 1;
 }
 
 /*
@@ -1088,22 +1086,22 @@ void storm_hex_cell_number(s32 cell, s32 *neighbors)
         ring++;
         step += 6;
     }
-    index = cell - fn_800DA744_ring_first(ring);
+    index = cell - storm_hex_cell_number_ring_first(ring);
     count = ring * 6;
     if ((index * 6) % count != 0) {
-        neighbors[0] = (index * ((ring - 1) * 6)) / count + fn_800DA744_ring_first(ring - 1);
-        neighbors[1] = fn_800DA744_ring_next(neighbors[0], ring - 1);
-        neighbors[2] = fn_800DA744_ring_next(cell, ring);
-        neighbors[3] = fn_800DA744_ring_prev(cell, ring);
-        neighbors[4] = (index * ((ring + 1) * 6)) / count + fn_800DA744_ring_first(ring + 1);
-        neighbors[5] = fn_800DA744_ring_next(neighbors[4], ring + 1);
+        neighbors[0] = (index * ((ring - 1) * 6)) / count + storm_hex_cell_number_ring_first(ring - 1);
+        neighbors[1] = storm_hex_cell_number_ring_next(neighbors[0], ring - 1);
+        neighbors[2] = storm_hex_cell_number_ring_next(cell, ring);
+        neighbors[3] = storm_hex_cell_number_ring_prev(cell, ring);
+        neighbors[4] = (index * ((ring + 1) * 6)) / count + storm_hex_cell_number_ring_first(ring + 1);
+        neighbors[5] = storm_hex_cell_number_ring_next(neighbors[4], ring + 1);
     } else {
-        neighbors[0] = (index * ((ring - 1) * 6)) / count + fn_800DA744_ring_first(ring - 1);
-        neighbors[1] = fn_800DA744_ring_next(cell, ring);
-        neighbors[2] = fn_800DA744_ring_prev(cell, ring);
-        neighbors[3] = (index * ((ring + 1) * 6)) / count + fn_800DA744_ring_first(ring + 1);
-        neighbors[4] = fn_800DA744_ring_next(neighbors[3], ring + 1);
-        neighbors[5] = fn_800DA744_ring_prev(neighbors[3], ring + 1);
+        neighbors[0] = (index * ((ring - 1) * 6)) / count + storm_hex_cell_number_ring_first(ring - 1);
+        neighbors[1] = storm_hex_cell_number_ring_next(cell, ring);
+        neighbors[2] = storm_hex_cell_number_ring_prev(cell, ring);
+        neighbors[3] = (index * ((ring + 1) * 6)) / count + storm_hex_cell_number_ring_first(ring + 1);
+        neighbors[4] = storm_hex_cell_number_ring_next(neighbors[3], ring + 1);
+        neighbors[5] = storm_hex_cell_number_ring_prev(neighbors[3], ring + 1);
     }
 }
 
@@ -1562,7 +1560,7 @@ void model_tree_set_positions(ModelTreeSetPositionsNode *node, ModelTreeSetPosit
 /* Retail: 1.0 a channel (look_hooks.h). */
 unsigned int skies_aster_wall_ambient = 0xFFFFFF;
 
-#define INNER_800DC828(route) ((FldAsterWallTaskInner *)HOST(((FldAsterWallTaskMotion *)HOST((route)->field_1C8))->inner))
+#define FLD_ASTER_WALL_TASK_INNER(route) ((FldAsterWallTaskInner *)HOST(((FldAsterWallTaskMotion *)HOST((route)->field_1C8))->inner))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -1694,8 +1692,8 @@ void fld_aster_wall_task(FldAsterWallTaskTask *task) {
                         1.0f * (f32)(skies_aster_wall_ambient & 0xFF) / 255.0f);
         }
         material_set_draw_parameters(6, 128, 0, 6, 128, 1);
-        if (INNER_800DC828(route)->state > 0) {
-            value = INNER_800DC828(route)->value_04;
+        if (FLD_ASTER_WALL_TASK_INNER(route)->state > 0) {
+            value = FLD_ASTER_WALL_TASK_INNER(route)->value_04;
         } else {
             value = 0;
         }
@@ -1703,8 +1701,8 @@ void fld_aster_wall_task(FldAsterWallTaskTask *task) {
         if (route->field_E8 == 0) {
             route_object_draw_plain_wrapped(route);
         } else {
-            if (INNER_800DC828(route)->state > 1) {
-                value = INNER_800DC828(route)->value_08;
+            if (FLD_ASTER_WALL_TASK_INNER(route)->state > 1) {
+                value = FLD_ASTER_WALL_TASK_INNER(route)->value_08;
             } else {
                 value = 0;
             }
@@ -1728,9 +1726,9 @@ done:
 
 /* --- 0x800DCB78: fldStorm1 cloud wall --- */
 
-#define MOTION_800DCB78(route) ((FldStorm1WallTaskMotion *)HOST((route)->motion_1C8))
+#define FLD_STORM1_WALL_TASK_MOTION(route) ((FldStorm1WallTaskMotion *)HOST((route)->motion_1C8))
 
-#define INNER_800DCB78(route) ((FldAsterWallTaskInner *)HOST(MOTION_800DCB78(route)->inner))
+#define FLD_STORM1_WALL_TASK_INNER(route) ((FldAsterWallTaskInner *)HOST(FLD_STORM1_WALL_TASK_MOTION(route)->inner))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -1815,7 +1813,7 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
         route->z_10C = route->z_40;
         texcoord_translate_tree(HOST(route->field_E4), (s16)(world_ambience_frame_count * 3), 0, 0);
         route->flags_176 = 0x2001;
-        *(s32 *)((u8 *)HOST(MOTION_800DCB78(route)->init_object) + 0x14) |= 1;
+        *(s32 *)((u8 *)HOST(FLD_STORM1_WALL_TASK_MOTION(route)->init_object) + 0x14) |= 1;
         route->field_2C = 0;
         task->field_20 = -300.0f;
         task->state_19 = 1;
@@ -1833,8 +1831,8 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
         scene_light_save_set();
         scene_light_set_first_ambient(1.0f, 1.0f, 1.0f);
         texcoord_translate_tree(HOST(route->field_E4), 3, 0, 0);
-        if (INNER_800DCB78(route)->state > 0) {
-            value = INNER_800DCB78(route)->value_04;
+        if (FLD_STORM1_WALL_TASK_INNER(route)->state > 0) {
+            value = FLD_STORM1_WALL_TASK_INNER(route)->value_04;
         } else {
             value = 0;
         }
@@ -1848,8 +1846,8 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
                 render_flags_set_word(handle);
             }
         } else {
-            if (INNER_800DCB78(route)->state > 1) {
-                value = INNER_800DCB78(route)->value_08;
+            if (FLD_STORM1_WALL_TASK_INNER(route)->state > 1) {
+                value = FLD_STORM1_WALL_TASK_INNER(route)->value_08;
             } else {
                 value = 0;
             }
@@ -1876,7 +1874,7 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
 
 /* --- 0x800DCF18: fldHakken2 discovery box --- */
 
-/* Route_800DCF18 script "fldHakken2" (lbl_802E2888): places a discovery box object
+/* FldHakken2BoxTaskRoute script "fldHakken2" (lbl_802E2888): places a discovery box object
  * sized by params width/height, skips to state 2 when the discovery flag
  * 0xB54 + index is already set, and flags discovery_box_inside_flags bit 0 while the
  * player ship is inside the box. */
@@ -1902,7 +1900,7 @@ void fld_hakken2_box_task(FldHakken2BoxTaskTask *task)
     switch (task->state_19) {
     case 0:
         /* 8 vertices of a +-1 cube: x/z scaled by width, y by height */
-        shape = lbl_802B16A0;
+        shape = fld_hakken2_box_corners;
         shape.values[0] *= params->width_30;
         shape.values[1] *= params->height_34;
         shape.values[2] *= params->width_30;
@@ -1942,9 +1940,9 @@ void fld_hakken2_box_task(FldHakken2BoxTaskTask *task)
         ((Vec3f *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->position_18))->x = route->position.x;
         ((Vec3f *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->position_18))->y = route->position.y;
         ((Vec3f *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->position_18))->z = route->position.z;
-        ((WorldCellMarkerTaskVec3i *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->rotation_20))->x = route->field_44_s32;
+        ((WorldCellMarkerTaskVec3i *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->rotation_20))->x = route->angle_x_s32;
         ((WorldCellMarkerTaskVec3i *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->rotation_20))->y = route->angle;
-        ((WorldCellMarkerTaskVec3i *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->rotation_20))->z = route->field_4C_s32;
+        ((WorldCellMarkerTaskVec3i *)skies_host_address(((RenderObject *)skies_host_address(route->resource_1C0))->rotation_20))->z = route->angle_z_s32;
         collision_list_update_world(((RenderObject *)skies_host_address(route->resource_1C0)));
         actor_script_state_create(task);
         script_handler_install(route, 0xD, object_take_entry_position);
@@ -2015,7 +2013,7 @@ bit_set:
 
 /* --- 0x800DD5B4: the grid-following discovery box route script task --- */
 
-#define MOTION_800DD5B4(route) ((DiscoveryBoxGridTaskMotion *)HOST((route)->motion_1C8))
+#define DISCOVERY_BOX_GRID_TASK_MOTION(route) ((DiscoveryBoxGridTaskMotion *)HOST((route)->motion_1C8))
 
 #define RENDER(route) ((DiscoveryBoxGridTaskRenderObject *)HOST((route)->render_1C0))
 
@@ -2052,7 +2050,7 @@ void discovery_box_grid_task(FldHakken2BoxTaskTask *task)
     u32 bit_index;
 
     route = task->route_24;
-    params = (MotionParams *)HOST(MOTION_800DD5B4(route)->params_10);
+    params = (MotionParams *)HOST(DISCOVERY_BOX_GRID_TASK_MOTION(route)->params_10);
     coords.x = *((u8 *)route + 0x16A);
     coords.y = 0;
     coords.z = *((u8 *)route + 0x16B);
@@ -2076,7 +2074,7 @@ void discovery_box_grid_task(FldHakken2BoxTaskTask *task)
     switch (task->state_19) {
     case 0:
         *((s8 *)route + 0x1EC) = 1;
-        shape = lbl_802B1640;
+        shape = discovery_box_corners;
         shape.values[0] *= params->width_30;
         shape.values[1] *= params->height_34;
         shape.values[2] *= params->width_30;
@@ -2105,7 +2103,7 @@ void discovery_box_grid_task(FldHakken2BoxTaskTask *task)
         route->render_1C0 = GUEST(((DiscoveryBoxGridTaskRenderObject * (*)(f32 *))collision_list_new_box)(shape.values));
         RENDER(route)->kind_10 = 0xC0;
         RENDER(route)->id_12 = 0x2E;
-        RENDER(route)->value_08 = MOTION_800DD5B4(route)->value_04;
+        RENDER(route)->value_08 = DISCOVERY_BOX_GRID_TASK_MOTION(route)->value_04;
         ((Vec3f *)HOST(RENDER(route)->position_18))->x = route->x_38;
         ((Vec3f *)HOST(RENDER(route)->position_18))->y = route->y_3C;
         ((Vec3f *)HOST(RENDER(route)->position_18))->z = route->z_40;
@@ -2130,11 +2128,11 @@ void discovery_box_grid_task(FldHakken2BoxTaskTask *task)
         route->flags_176 |= 0x1000;
 
         {
-            s32 *values = (s32 *)HOST(MOTION_800DD5B4(route)->params_10);
+            s32 *values = (s32 *)HOST(DISCOVERY_BOX_GRID_TASK_MOTION(route)->params_10);
             s32 value;
             if (values[0] > 3) value = values[4];
             else value = 0;
-            if (value >= 0) *(f32 *)((u8 *)task + 0x20) = lbl_80349660;
+            if (value >= 0) *(f32 *)((u8 *)task + 0x20) = -60000.0f;
         }
         bit_index = params->bit_index_38 + 0xB54;
         is_set = event_flag_bits[bit_index >> 5] &
@@ -2383,7 +2381,7 @@ void screen_picture_actor_task(ScreenPictureActorTaskTask *task)
         x = object->x_38;
         screen_rectangle_draw_textured((s32)x, (s32)y, (s32)(256.0f + x), (s32)(256.0f + y), HOST(object->handle_100), 0, object->timer_1C, object->z_40);
         object->timer_1C -= 0.06666667f;
-        if (object->timer_1C < lbl_80349690) {
+        if (object->timer_1C < -1.0f) {
             task->state_19 = 3;
         }
         break;

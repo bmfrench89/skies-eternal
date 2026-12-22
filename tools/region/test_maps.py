@@ -87,7 +87,8 @@ def unread(strings: list[tuple[int, str]]) -> list[tuple[str, str]]:
             readers.append(code)
     missing = []
     for address, label in strings:
-        spellings = [READ_FROM.get(label, label), *(n for n, a in names.items() if label == f"lbl_{a:08X}")]
+        labels = {label, READ_FROM.get(label, label)}
+        spellings = [READ_FROM.get(label, label), *(n for n, a in names.items() if f"lbl_{a:08X}" in labels)]
         if address not in asked and not any(re.search(rf"\b{n}\b", code) for code in readers for n in spellings):
             missing.append((hex(address), label))
     return missing

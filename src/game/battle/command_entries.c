@@ -276,7 +276,7 @@ typedef struct BattleEffectQuadBuildSource {
     s16 *texcoords_08;
 } BattleEffectQuadBuildSource;
 
-typedef BattleResourceEntry Fn8003598CEntry;
+typedef BattleResourceEntry BattleResourceAppendTableEntry;
 
 typedef struct Entry {
     s16 id;
@@ -306,22 +306,22 @@ typedef struct Records16CountThroughSentinelEntry {
     unsigned char payload[0xE];
 } Records16CountThroughSentinelEntry;
 
-typedef void (*Fn80036794Callback)(void);
+typedef void (*BattleCommandTableFindHandlerCallback)(void);
 
 typedef struct BattleCommandTableFindHandlerEntry {
     s16 field_00; /* command index */
     s16 field_02; /* command group (3 or 5 in the known tables) */
     char pad_04[0x24];
-    Fn80036794Callback callback_28;
+    BattleCommandTableFindHandlerCallback callback_28;
 } BattleCommandTableFindHandlerEntry;
 
-typedef int (*Fn800367E8Callback)(void *first, void *second);
+typedef int (*BattleMatchDispatchGroup3HandlerCallback)(void *first, void *second);
 
 typedef struct BattleMatchDispatchGroup3HandlerEntry {
     s16 field_00;
     s16 field_02;
     char pad_04[0x24];
-    Fn800367E8Callback callback_28;
+    BattleMatchDispatchGroup3HandlerCallback callback_28;
 } BattleMatchDispatchGroup3HandlerEntry;
 
 typedef struct Resource {
@@ -606,13 +606,13 @@ typedef struct BattleCommandSampleStartNode {
     BattleCameraBody *payload_24;
 } BattleCommandSampleStartNode;
 
-typedef s32 (*Fn8003732CCallback)(void*, void*);
+typedef s32 (*BattleCommandDispatchGroup5Callback)(void*, void*);
 
 typedef struct BattleCommandDispatchGroup5Entry {
     s16 field_00;
     s16 field_02;
     char pad_04[0x24];
-    Fn8003732CCallback callback_28;
+    BattleCommandDispatchGroup5Callback callback_28;
 } BattleCommandDispatchGroup5Entry;
 
 typedef struct BattleFieldTransitionStartInner {
@@ -746,7 +746,7 @@ extern s32 battle_two_pass_enabled(void);
 extern void battle_slots_reset_from_snapshot(void);
 extern Node *battle_task_node_create(void (*callback)(void));
 extern BattleCommandFpFadeFpStartNode *battle_task_node_create_counted(void (*callback)(void));
-extern void battle_resource_id_format_name(int arg0, void* arg1);
+extern void battle_resource_id_format_name(int value, void* destination);
 extern int battle_command_params_apply_to_actor(void *resource, void *value);
 extern void battle_effect_render_context_init(BattleDrawFullscreenFadeContext *context, float alpha, u32 flags, void *config);
 extern u8 battle_parse_save_command_name(char *name, s32 *key);
@@ -771,13 +771,13 @@ extern void battle_command_set_ang1_task(void);
 extern void battle_command_bound_task(void);
 extern void battle_command_set_pos_task(void);
 extern BattleFieldTransitionStartHeader *battle_descriptor_registry_entry(s16 index);
-extern void battle_resource_directory_prefix(void* arg0, void* arg1);
+extern void battle_resource_directory_prefix(void* prefix_out, void* name);
 extern s32 battle_resources_ready(void);
 extern void *battle_record_table_find_named_payload(char *name);
 extern void battle_vector_copy(Vec3f *,Vec3f *);
 extern void direction_angles_from_a_to_b(Angles *,Vec3f *,Vec3f *);
-extern void ninja_records_copy_first_word(void* arg0, void* arg1, s16 arg2, int arg3);
-extern void battle_model_reference_fill(void* path, void* arg1, void* arg2, int arg3, int arg4);
+extern void ninja_records_copy_first_word(void* src, void* dst, s16 count, int selector_wide);
+extern void battle_model_reference_fill(void* path, void* name, void* out, int id_wide, int mode_wide);
 extern void draw_context_pop(s32);
 extern s32 draw_context_push(BattleDrawFullscreenFadeContext *);
 extern void draw_context_init_default(BattleDrawFullscreenFadeContext *);
@@ -792,14 +792,14 @@ extern void effect_draw_depth_textured_strip(void *resource, int texture, Battle
 extern void effect_draw_depth_coloured_strip(BattleDrawScreenQuadAtDepthColorVertex *vertices, s32 count, s32 mode, s32 flags);
 extern void effect_draw_coloured_strip(BattleDrawScreenQuadAtDepthColorVertex *points, s32 count, s32 flag, s32 flags);
 extern void effect_draw_textured_strip(void *resource, int index, BattleDrawQuadRecordRecord *records, int count, int flag, int flags);
-extern void render_command_run_08000000(void *arg0, void *arg1, float value, void *arg2, void *global);
-extern void render_command_run_04000000(void *arg0, void *arg1, float value, void *arg2, void *global);
-extern void render_command_run_02000000(void *arg0, void *arg1, float value, void *arg2, void *global);
-extern void render_command_run_01000000(void *arg0, void *arg1, float value, void *arg2, void *global);
-extern void render_command_run_00800000(void *arg0, void *arg1, void *flags, float scale);
-extern void render_command_run_00400000(void *arg0, void *arg1, float scale, void *flags);
-extern void render_command_run_00200000(void *arg0, void *arg1, float scale, void *flags);
-extern void render_command_run_00100000(void *arg0, void *arg1, float scale, void *flags);
+extern void render_command_run_08000000(void *object_tree, void *motion_link, float value, void *link_shape_motion, void *global);
+extern void render_command_run_04000000(void *object_tree, void *motion_link, float value, void *pair, void *global);
+extern void render_command_run_02000000(void *object_tree, void *motion_link, float value, void *link_shape_motion, void *global);
+extern void render_command_run_01000000(void *object_tree, void *motion_link, float value, void *link_shape_motion, void *global);
+extern void render_command_run_00800000(void *first, void *second, void *flags, float scale);
+extern void render_command_run_00400000(void *object_tree, void *motion_link, float scale, void *flags);
+extern void render_command_run_00200000(void *object_tree, void *motion_link, float scale, void *flags);
+extern void render_command_run_00100000(void *object_tree, void *motion_link, float scale, void *flags);
 extern void render_command_run_00080000(void *handle, void *value0, void *value1, f32 amount, void *global);
 extern void render_command_run_00040000(void *handle, void *value0, void *value1, f32 amount, void *global);
 extern void render_command_run_00020000(void *handle, void *value0, void *value1, f32 amount, void *global);
@@ -817,7 +817,7 @@ extern f32 screen_depth_map_range(f32 value);
 extern void viewport_unproject_point(f32 *out, f32 x, f32 y, f32 z);
 extern void arena_free_list0_clone(void *allocation);
 extern void *arena_allocate_counted_flagged_list0(u32 size, int kind);
-extern Fn8003598CEntry *arena_allocate_tracked(s32 size);
+extern BattleResourceAppendTableEntry *arena_allocate_tracked(s32 size);
 extern BattleFieldTransitionStartTask *task_set_task(void *pool, void (*callback)(void));
 extern void light_bank1_to_view_space(void);
 extern void primitive_draw_lines_3d(Vec3f *vertices, int count);
@@ -861,13 +861,13 @@ void battle_command_screen_effect(Input *object);
 void battle_model_reference_draw_attached(BattleModelReferenceDrawAttachedPacket *packet, int index_wide, void *matrix, void *value0, void *value1, s32 apply_matrix, f32 amount);
 void battle_model_reference_draw_with_motion(BattleModelReferenceDrawBlendedObject *object, int index_wide, void *matrix, void *value0, f32 amount);
 void battle_texture_list_copy_entry(BattleModelReferenceDrawBlendedTable *dst, int dst_index_wide, BattleModelReferenceDrawBlendedTable *src, int src_index_wide);
-void battle_model_dispatch_op1(void *arg0, int mode);
-void battle_model_dispatch_op2(void *arg0, void *arg1, int mode, float scale);
-void battle_model_dispatch_op2_scalar(void *owner, void *arg1, float value, int mode);
-void battle_model_dispatch_animation(void *arg0, void *arg1, float value, int mode);
-void battle_model_dispatch_op2_scalar_alt(void *arg0, void *arg1, float value, int mode);
-void battle_model_dispatch_op3_scalar(void *owner, void *arg1, void *arg2, float value, int mode);
-void battle_model_dispatch_op3_scalar_alt(void *owner, void *arg1, void *arg2, float value, int mode);
+void battle_model_dispatch_op1(void *object_tree, int mode);
+void battle_model_dispatch_op2(void *object_tree, void *motion_link, int mode, float scale);
+void battle_model_dispatch_op2_scalar(void *owner, void *motion, float value, int mode);
+void battle_model_dispatch_animation(void *object_tree, void *motion, float value, int mode);
+void battle_model_dispatch_op2_scalar_alt(void *object_tree, void *motion_link, float value, int mode);
+void battle_model_dispatch_op3_scalar(void *owner, void *motion, void *shape_motion, float value, int mode);
+void battle_model_dispatch_op3_scalar_alt(void *owner, void *motion_link, void *link_shape_motion, float value, int mode);
 void battle_texture_list_select_clamped(BattleTextureListSelectClampedEntryTable *table, int index_wide);
 void battle_effect_quad_build(void *resource, int index_wide, BattleEffectQuadBuildSource *source, s32 textured, s32 flags);
 void battle_draw_source_quad(void *resource, int index_wide, BattleEffectQuadBuildSource *source, s32 textured);
@@ -876,15 +876,15 @@ void battle_render_set_submit_flags(int value);
 int battle_render_get_secondary_mode(void);
 void battle_render_set_secondary_mode(int value);
 void battle_resource_release_payloads(BattleResourceEntry *entries);
-Fn8003598CEntry *battle_resource_append_table(Fn8003598CEntry *first, Fn8003598CEntry *second);
-Fn8003598CEntry* battle_resource_unpack_file(Fn8003598CEntry* input);
+BattleResourceAppendTableEntry *battle_resource_append_table(BattleResourceAppendTableEntry *first, BattleResourceAppendTableEntry *second);
+BattleResourceAppendTableEntry* battle_resource_unpack_file(BattleResourceAppendTableEntry* input);
 void battle_resource_load_character_table(char *name, Entry **output);
-void battle_resource_load_table_file(const char *path, Fn8003598CEntry **out, u32 flags);
+void battle_resource_load_table_file(const char *path, BattleResourceAppendTableEntry **out, u32 flags);
 s32 battle_command_allocate_payload(BattleCommandAllocatePayloadRecord *self);
 int battle_entry_status_or_create(void *entry);
 s16 records16_count_through_sentinel(Records16CountThroughSentinelEntry* entries);
-int battle_model_reference_load_by_id(int arg0, void* arg1);
-void battle_actor_apply_record_selection(void* arg0, int arg1);
+int battle_model_reference_load_by_id(int resource_id, void* reference_out);
+void battle_actor_apply_record_selection(void* owner, int selection);
 int battle_table_first_null_slot(void);
 void battle_command_callback_empty(void);
 void battle_command_sys_camera2_hook(void);
@@ -975,7 +975,7 @@ void battle_command_damage_set_hook(void);
 void battle_command_set_command_hook(void);
 void battle_command_set_pause_hook(void);
 void battle_command_set_pause_ex_hook(void);
-Fn80036794Callback battle_command_table_find_handler(u32 key, BattleCommandTableFindHandlerEntry* entries, int terminator_wide);
+BattleCommandTableFindHandlerCallback battle_command_table_find_handler(u32 key, BattleCommandTableFindHandlerEntry* entries, int terminator_wide);
 int battle_match_dispatch_group3_handler(u32 key, void *first, void *second);
 int battle_command_nomdamage_fp_start(Resource *resource, SkiesTask *context);
 int battle_command_fp_fade_fp_start(Resource *resource, SkiesTask *context);
@@ -1012,7 +1012,7 @@ void battle_command_set_ang1_fp_hook(void);
 void battle_command_bound_fp_hook(void);
 void battle_command_set_pos_fp_hook(void);
 void battle_command_sample_hook(void);
-s32 battle_command_dispatch_group5(u32 key, void* arg1, void* arg2);
+s32 battle_command_dispatch_group5(u32 key, void* entry, void* context);
 s32 battle_command_allocate_payload_second(BattleCommandAllocatePayloadRecord* self);
 void battle_field_transition_start(SkiesTask *object);
 void battle_field_transition_task(BattleFieldTransitionTaskTask *task);
@@ -2248,19 +2248,19 @@ void battle_texture_list_copy_entry(BattleModelReferenceDrawBlendedTable *dst, i
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_op1(void *arg0, int mode) {
+void battle_model_dispatch_op1(void *object_tree, int mode) {
     switch ((u8)mode) {
     case 2:
-        render_command_run_00000040(arg0, battle_secondary_render_flags);
+        render_command_run_00000040(object_tree, battle_secondary_render_flags);
         break;
     case 4:
-        render_command_run_00000080(arg0, battle_secondary_render_flags);
+        render_command_run_00000080(object_tree, battle_secondary_render_flags);
         break;
     case 1:
-        render_command_run_00000010(arg0, battle_secondary_render_flags);
+        render_command_run_00000010(object_tree, battle_secondary_render_flags);
         break;
     case 0:
-        render_command_run_00000020(arg0, battle_secondary_render_flags);
+        render_command_run_00000020(object_tree, battle_secondary_render_flags);
         break;
     }
 }
@@ -2277,19 +2277,19 @@ void battle_model_dispatch_op1(void *arg0, int mode) {
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_op2(void *arg0, void *arg1, int mode, float scale) {
+void battle_model_dispatch_op2(void *object_tree, void *motion_link, int mode, float scale) {
     switch ((u8)mode) {
     case 2:
-        render_command_run_00400000(arg0, arg1, scale, battle_secondary_render_flags);
+        render_command_run_00400000(object_tree, motion_link, scale, battle_secondary_render_flags);
         break;
     case 4:
-        render_command_run_00800000(arg0, arg1, battle_secondary_render_flags, scale);
+        render_command_run_00800000(object_tree, motion_link, battle_secondary_render_flags, scale);
         break;
     case 1:
-        render_command_run_00100000(arg0, arg1, scale, battle_secondary_render_flags);
+        render_command_run_00100000(object_tree, motion_link, scale, battle_secondary_render_flags);
         break;
     case 0:
-        render_command_run_00200000(arg0, arg1, scale, battle_secondary_render_flags);
+        render_command_run_00200000(object_tree, motion_link, scale, battle_secondary_render_flags);
         break;
     }
 }
@@ -2306,19 +2306,19 @@ void battle_model_dispatch_op2(void *arg0, void *arg1, int mode, float scale) {
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_op2_scalar(void *owner, void *arg1, float value, int mode) {
+void battle_model_dispatch_op2_scalar(void *owner, void *motion, float value, int mode) {
     switch ((u8)mode) {
     case 2:
-        ((void (*)(void *, void *, float, void *))render_command_run_00400000)(owner, arg1, value, battle_secondary_render_flags);
+        ((void (*)(void *, void *, float, void *))render_command_run_00400000)(owner, motion, value, battle_secondary_render_flags);
         break;
     case 4:
-        ((void (*)(void *, void *, void *, float))render_command_run_00800000)(owner, arg1, battle_secondary_render_flags, value);
+        ((void (*)(void *, void *, void *, float))render_command_run_00800000)(owner, motion, battle_secondary_render_flags, value);
         break;
     case 1:
-        ((void (*)(void *, void *, float, void *))render_command_run_00100000)(owner, arg1, value, battle_secondary_render_flags);
+        ((void (*)(void *, void *, float, void *))render_command_run_00100000)(owner, motion, value, battle_secondary_render_flags);
         break;
     case 0:
-        ((void (*)(void *, void *, float, void *))render_command_run_00200000)(owner, arg1, value, battle_secondary_render_flags);
+        ((void (*)(void *, void *, float, void *))render_command_run_00200000)(owner, motion, value, battle_secondary_render_flags);
         break;
     }
 }
@@ -2335,10 +2335,10 @@ void battle_model_dispatch_op2_scalar(void *owner, void *arg1, float value, int 
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_animation(void *arg0, void *arg1, float value, int mode) {
-    void *object = arg0;
+void battle_model_dispatch_animation(void *object_tree, void *motion, float value, int mode) {
+    void *object = object_tree;
     int kind = mode;
-    void *resource = arg1;
+    void *resource = motion;
     float frame = value;
 
     motion_set_unwrapped_blend(0);
@@ -2373,19 +2373,19 @@ void battle_model_dispatch_animation(void *arg0, void *arg1, float value, int mo
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_op2_scalar_alt(void *arg0, void *arg1, float value, int mode) {
+void battle_model_dispatch_op2_scalar_alt(void *object_tree, void *motion_link, float value, int mode) {
     switch ((u8)mode) {
     case 2:
-        render_command_run_00004000(arg0, arg1, value, battle_secondary_render_flags);
+        render_command_run_00004000(object_tree, motion_link, value, battle_secondary_render_flags);
         break;
     case 4:
-        render_command_run_00008000(arg0, arg1, value, battle_secondary_render_flags);
+        render_command_run_00008000(object_tree, motion_link, value, battle_secondary_render_flags);
         break;
     case 1:
-        render_command_run_00001000(arg0, arg1, value, battle_secondary_render_flags);
+        render_command_run_00001000(object_tree, motion_link, value, battle_secondary_render_flags);
         break;
     case 0:
-        render_command_run_00002000(arg0, arg1, value, battle_secondary_render_flags);
+        render_command_run_00002000(object_tree, motion_link, value, battle_secondary_render_flags);
         break;
     }
 }
@@ -2402,19 +2402,19 @@ void battle_model_dispatch_op2_scalar_alt(void *arg0, void *arg1, float value, i
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_op3_scalar(void *owner, void *arg1, void *arg2, float value, int mode) {
+void battle_model_dispatch_op3_scalar(void *owner, void *motion, void *shape_motion, float value, int mode) {
     switch ((u8)mode) {
     case 2:
-        render_command_run_00040000(owner, arg1, arg2, value, battle_secondary_render_flags);
+        render_command_run_00040000(owner, motion, shape_motion, value, battle_secondary_render_flags);
         break;
     case 4:
-        render_command_run_00080000(owner, arg1, arg2, value, battle_secondary_render_flags);
+        render_command_run_00080000(owner, motion, shape_motion, value, battle_secondary_render_flags);
         break;
     case 1:
-        render_command_run_00010000(owner, arg1, arg2, value, battle_secondary_render_flags);
+        render_command_run_00010000(owner, motion, shape_motion, value, battle_secondary_render_flags);
         break;
     case 0:
-        render_command_run_00020000(owner, arg1, arg2, value, battle_secondary_render_flags);
+        render_command_run_00020000(owner, motion, shape_motion, value, battle_secondary_render_flags);
         break;
     }
 }
@@ -2431,19 +2431,19 @@ void battle_model_dispatch_op3_scalar(void *owner, void *arg1, void *arg2, float
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_model_dispatch_op3_scalar_alt(void *owner, void *arg1, void *arg2, float value, int mode) {
+void battle_model_dispatch_op3_scalar_alt(void *owner, void *motion_link, void *link_shape_motion, float value, int mode) {
     switch ((u8)mode) {
     case 2:
-        render_command_run_04000000(owner, arg1, value, arg2, battle_secondary_render_flags);
+        render_command_run_04000000(owner, motion_link, value, link_shape_motion, battle_secondary_render_flags);
         break;
     case 4:
-        render_command_run_08000000(owner, arg1, value, arg2, battle_secondary_render_flags);
+        render_command_run_08000000(owner, motion_link, value, link_shape_motion, battle_secondary_render_flags);
         break;
     case 1:
-        render_command_run_01000000(owner, arg1, value, arg2, battle_secondary_render_flags);
+        render_command_run_01000000(owner, motion_link, value, link_shape_motion, battle_secondary_render_flags);
         break;
     case 0:
-        render_command_run_02000000(owner, arg1, value, arg2, battle_secondary_render_flags);
+        render_command_run_02000000(owner, motion_link, value, link_shape_motion, battle_secondary_render_flags);
         break;
     }
 }
@@ -2651,18 +2651,18 @@ void battle_resource_release_payloads(BattleResourceEntry *entries)
  * battle_command_allocate_payload_second) and copying its bytes from the source. Returns the result.
  */
 
-Fn8003598CEntry *battle_resource_append_table(Fn8003598CEntry *first, Fn8003598CEntry *second)
+BattleResourceAppendTableEntry *battle_resource_append_table(BattleResourceAppendTableEntry *first, BattleResourceAppendTableEntry *second)
 {
     s16 second_count;
-    Fn8003598CEntry *result;
+    BattleResourceAppendTableEntry *result;
     s16 i;
     s16 first_count;
-    Fn8003598CEntry *source;
-    Fn8003598CEntry *target;
+    BattleResourceAppendTableEntry *source;
+    BattleResourceAppendTableEntry *target;
     s16 j;
     s32 found;
     s32 n;
-    Fn8003598CEntry *walker;
+    BattleResourceAppendTableEntry *walker;
 
     for (n = 0, walker = second;; walker++, n++) {
         if (walker->id_00 < 0) {
@@ -2677,7 +2677,7 @@ Fn8003598CEntry *battle_resource_append_table(Fn8003598CEntry *first, Fn8003598C
         }
     }
 
-    result = arena_allocate_tracked((second_count + first_count - 1) * sizeof(Fn8003598CEntry));
+    result = arena_allocate_tracked((second_count + first_count - 1) * sizeof(BattleResourceAppendTableEntry));
 
     for (i = 0; i < first_count - 1; i++) {
         result[i] = first[i];
@@ -2715,19 +2715,19 @@ Fn8003598CEntry *battle_resource_append_table(Fn8003598CEntry *first, Fn8003598C
  * Skips the 0x10-byte header, counts the entries up to and including the terminator,
  * allocates count + 1 entries and fills entries 1..count: each is copied, its payload
  * allocated by key (battle_command_allocate_payload, then battle_command_allocate_payload_second) and its bytes copied from the file.
- * Fn8003598CEntry 0 is left for the record header battle_resource_load_character_table copies in (as retail). Frees the
+ * BattleResourceAppendTableEntry 0 is left for the record header battle_resource_load_character_table copies in (as retail). Frees the
  * file and returns the table.
  */
 
-Fn8003598CEntry* battle_resource_unpack_file(Fn8003598CEntry* input)
+BattleResourceAppendTableEntry* battle_resource_unpack_file(BattleResourceAppendTableEntry* input)
 {
-    Fn8003598CEntry header;
+    BattleResourceAppendTableEntry header;
     s16 index;
-    Fn8003598CEntry* out;
+    BattleResourceAppendTableEntry* out;
     s16 count;
-    Fn8003598CEntry* dst;
-    Fn8003598CEntry* src;
-    Fn8003598CEntry* original;
+    BattleResourceAppendTableEntry* dst;
+    BattleResourceAppendTableEntry* src;
+    BattleResourceAppendTableEntry* original;
     int copied;
 
     skies_battle_std_to_host(input, battle_block_length(input));
@@ -2738,7 +2738,7 @@ Fn8003598CEntry* battle_resource_unpack_file(Fn8003598CEntry* input)
 
     {
         s16 scanned = 0;
-        Fn8003598CEntry* entry = input;
+        BattleResourceAppendTableEntry* entry = input;
 
         for (;;) {
             if (entry->id_00 < 0) {
@@ -2934,15 +2934,15 @@ void battle_resource_load_character_table(char *name, Entry **output)
  * loaded block is freed and the result stored in *out.
  */
 
-static inline Fn8003598CEntry *fn_80035FC0_merge(Fn8003598CEntry *old, Fn8003598CEntry *table)
+static inline BattleResourceAppendTableEntry *battle_resource_load_table_file_merge(BattleResourceAppendTableEntry *old, BattleResourceAppendTableEntry *table)
 {
-    Fn8003598CEntry *cursor;
+    BattleResourceAppendTableEntry *cursor;
     s16 count;
     s32 found;
-    Fn8003598CEntry *merged;
+    BattleResourceAppendTableEntry *merged;
     s16 i;
-    Fn8003598CEntry *entry;
-    Fn8003598CEntry *slot;
+    BattleResourceAppendTableEntry *entry;
+    BattleResourceAppendTableEntry *slot;
     s32 n;
 
     n = 0;
@@ -2990,10 +2990,10 @@ static inline Fn8003598CEntry *fn_80035FC0_merge(Fn8003598CEntry *old, Fn8003598
     return merged;
 }
 
-void battle_resource_load_table_file(const char *path, Fn8003598CEntry **out, u32 flags)
+void battle_resource_load_table_file(const char *path, BattleResourceAppendTableEntry **out, u32 flags)
 {
-    Fn8003598CEntry *table;
-    Fn8003598CEntry *old;
+    BattleResourceAppendTableEntry *table;
+    BattleResourceAppendTableEntry *old;
     void *file;
     BattleResourceLoadTableFileHeader header;
     u32 size;
@@ -3009,7 +3009,7 @@ void battle_resource_load_table_file(const char *path, Fn8003598CEntry **out, u3
     stepped_loader_release_forward(file);
     skies_battle_entries_to_host(table, size);
     if (flags & 1) {
-        *out = fn_80035FC0_merge(old, table);
+        *out = battle_resource_load_table_file_merge(old, table);
     } else {
         *out = battle_resource_append_table(old, table);
     }
@@ -3368,29 +3368,29 @@ s16 records16_count_through_sentinel(Records16CountThroughSentinelEntry* entries
  * Port rule: preserve retail ABI and data assumptions (see
  * the development notes); Decision 0010.
  *
- * Formats the model file name for id arg0 ("E%02d%03d%02d.MLD" or "M%c%03d.MLD",
+ * Formats the model file name for id resource_id ("E%02d%03d%02d.MLD" or "M%c%03d.MLD",
  * battle_resource_id_format_name), picks "/BCHARA/" or "/BEFF/" from it (battle_resource_directory_prefix) and fills the
  * caller's 0x4C-byte model reference through battle_model_reference_fill in mode 1. Always returns
  * 1.
  */
 
-/* Loads the model with numeric ID arg0 into the caller's output record
-   arg1: formats "E%02d%03d%02d.MLD"/"M%c%03d.MLD", picks "/BCHARA/" or
+/* Loads the model with numeric ID resource_id into the caller's output record
+   reference_out: formats "E%02d%03d%02d.MLD"/"M%c%03d.MLD", picks "/BCHARA/" or
    "/BEFF/" and resolves it through battle_model_reference_fill. Always returns 1. */
-int battle_model_reference_load_by_id(int arg0, void* arg1) {
+int battle_model_reference_load_by_id(int resource_id, void* reference_out) {
     u8 stack_28[0x20];
     u8 stack_08[0x20];
 
     /* Retail no-op. */
-    if (arg0 == 0) {
-        arg0 = 0;
+    if (resource_id == 0) {
+        resource_id = 0;
     }
 
     /* File name; ID 9999999 returns 0 and leaves stack_28 unwritten. */
-    battle_resource_id_format_name(arg0, stack_28);
+    battle_resource_id_format_name(resource_id, stack_28);
     /* Directory chosen from the name. */
     battle_resource_directory_prefix(stack_08, stack_28);
-    battle_model_reference_fill(stack_08, stack_28, arg1, 0, 1);
+    battle_model_reference_fill(stack_08, stack_28, reference_out, 0, 1);
     return 1;
 }
 
@@ -3410,21 +3410,21 @@ int battle_model_reference_load_by_id(int arg0, void* arg1) {
  * See the comment above the function.
  */
 
-/* Applies (arg1 >= 0) or clears (arg1 == -1) an actor's record-word
+/* Applies (selection >= 0) or clears (selection == -1) an actor's record-word
    selection through ninja_records_copy_first_word and mirrors it in state flag 0x02000000. */
-void battle_actor_apply_record_selection(void* arg0, int arg1) {
+void battle_actor_apply_record_selection(void* owner, int selection) {
     u8* inner;
     u8* object;
 
-    inner = (u8*)((SkiesTask*)arg0)->slots[0];
+    inner = (u8*)((SkiesTask*)owner)->slots[0];
     object = (u8*)BATTLE_OBJECT_STATE(inner);
     ninja_records_copy_first_word(
         ((BattleResourceNode*)HOST(((BattleObject*)inner)->ref.resource_node))->records_30,
         HOST(((BattleState*)object)->model),
         *(s16*)(inner + 0x14),
-        arg1);
+        selection);
 
-    if ((s16)arg1 == -1) {
+    if ((s16)selection == -1) {
         *(u32*)(object + 0xEC) &= ~0x02000000U;
     } else {
         *(u32*)(object + 0xEC) |= 0x02000000U;
@@ -4110,7 +4110,7 @@ void battle_command_set_pause_ex_hook(void) {
  * Side effects: none.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-Fn80036794Callback battle_command_table_find_handler(u32 key, BattleCommandTableFindHandlerEntry* entries, int terminator_wide) { s16 terminator = (s16)terminator_wide; /* skies: narrowed on entry, as on PowerPC */
+BattleCommandTableFindHandlerCallback battle_command_table_find_handler(u32 key, BattleCommandTableFindHandlerEntry* entries, int terminator_wide) { s16 terminator = (s16)terminator_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleCommandTableFindHandlerEntry* current;
     s16 first;
     int index;
@@ -4153,7 +4153,7 @@ Fn80036794Callback battle_command_table_find_handler(u32 key, BattleCommandTable
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline Fn800367E8Callback find_callback(u32 key, BattleMatchDispatchGroup3HandlerEntry *entries, int terminator_wide)
+static inline BattleMatchDispatchGroup3HandlerCallback find_callback(u32 key, BattleMatchDispatchGroup3HandlerEntry *entries, int terminator_wide)
 {
     s16 terminator = (s16)terminator_wide; /* skies: narrowed on entry, as on PowerPC */
     s16 first;
@@ -4183,7 +4183,7 @@ static inline Fn800367E8Callback find_callback(u32 key, BattleMatchDispatchGroup
 int battle_match_dispatch_group3_handler(u32 key, void *first, void *second)
 {
     int result = 0;
-    Fn800367E8Callback callback;
+    BattleMatchDispatchGroup3HandlerCallback callback;
 
     callback = find_callback(key, effect_commands_group3, 0x5B);
     if (callback != 0) {
@@ -4956,10 +4956,10 @@ void battle_command_sample_hook(void) {
 
 #define DISPATCH_CASE(value)                                                   \
     case value: {                                                              \
-        Fn8003732CCallback callback = ((Fn8003732CCallback (*)(u32, BattleCommandDispatchGroup5Entry *, int))battle_command_table_find_handler)(key, effect_commands_group5, 0x13);    \
+        BattleCommandDispatchGroup5Callback callback = ((BattleCommandDispatchGroup5Callback (*)(u32, BattleCommandDispatchGroup5Entry *, int))battle_command_table_find_handler)(key, effect_commands_group5, 0x13);    \
         s32 callbackResult;                                                    \
         if (callback != 0) {                                                   \
-            callbackResult = callback(arg1, arg2);                             \
+            callbackResult = callback(entry, context);                             \
         } else {                                                               \
             callbackResult = 0;                                                \
         }                                                                      \
@@ -4985,7 +4985,7 @@ void battle_command_sample_hook(void) {
  * Side effects: as the handler.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-s32 battle_command_dispatch_group5(u32 key, void* arg1, void* arg2) {
+s32 battle_command_dispatch_group5(u32 key, void* entry, void* context) {
     s32 result = 0;
 
     switch (key) {
@@ -5220,7 +5220,7 @@ void battle_field_transition_start(SkiesTask *object)
  */
 
 /* Shared clear of the four low state flags. */
-static inline void fn_80037AF0_clear_flags(void)
+static inline void battle_field_transition_task_clear_flags(void)
 {
     battle_state.command_flags &= ~0x80;
     battle_state.command_flags &= ~0x40;
@@ -5254,7 +5254,7 @@ void battle_field_transition_task(BattleFieldTransitionTaskTask *task)
         break;
     case 2:
         if (battle_state.command_flags & 0x10) {
-            fn_80037AF0_clear_flags();
+            battle_field_transition_task_clear_flags();
             battle_state.value_1C8 = 0;
             task->state_19 = 7;
         } else {
@@ -5310,7 +5310,7 @@ void battle_field_transition_task(BattleFieldTransitionTaskTask *task)
                 current_battle_phase == 1) {
                 task->state_19 = 7;
                 battle_state.value_1C8 = 0;
-                fn_80037AF0_clear_flags();
+                battle_field_transition_task_clear_flags();
             }
         }
         break;

@@ -43,6 +43,7 @@ static SDL_AudioDeviceID output_device;
 static int output_paused = 1;
 static float output_ratio = 1.0f;
 static float output_speed = 1.0f; /* the spell skip: skies_audio_output_speed */
+static float output_rate = 1.0f;  /* display sync: skies_audio_output_rate */
 
 static FILE *dump_file;
 static FILE *dump_ticks_file; /* <file>.ticks.txt: skies_audio_dump_tick */
@@ -67,7 +68,7 @@ static int queue_trace_on(void) {
     if (queue_traced < 0) {
         queue_traced = getenv("SKIES_AUDIO_TRACE") != NULL;
         if (queue_traced) {
-            atexit(queue_trace_summary);
+            skies_at_exit(queue_trace_summary);
         }
     }
     return queue_traced;
@@ -155,8 +156,8 @@ static int output_play(const short *samples, unsigned int frames) {
     }
     ratio = 1.0f + 0.002f * (float)(queued - MS_BYTES(QUEUE_TARGET_MS)) / (float)MS_BYTES(QUEUE_TARGET_MS);
     ratio = ratio < 0.998f ? 0.998f : ratio > 1.002f ? 1.002f : ratio;
-    SDL_SetAudioStreamFrequencyRatio(output_stream, ratio * output_speed);
-    output_ratio = ratio * output_speed;
+    SDL_SetAudioStreamFrequencyRatio(output_stream, ratio * output_speed * output_rate);
+    output_ratio = ratio * output_speed * output_rate;
     return 1;
 }
 
@@ -174,6 +175,28 @@ static int output_play(const short *samples, unsigned int frames) {
  */
 void skies_audio_output_speed(unsigned int speed) {
     output_speed = speed != 0 ? (float)speed : 1.0f;
+}
+
+/*
+ * skies_audio_output_rate (port; display sync, src/host/vi.c, docs/display-sync.md).
+ * Game: none. While display sync ticks the game on the display's refresh (0.17% faster than
+ *   the console on a 60 Hz screen), the AI makes its buffers that much faster too
+ *   (skies_ai_host_period, or --pace's scaled clock); the output plays them that much faster,
+ *   2.9 cents sharper, rather than leaning on the queue's own correction (which reaches only
+ *   0.2%, and would sit at its limit).
+ * In: rate, the playback rate (1 for the console's).
+ * Out: none.
+ * Side effects: scales the output stream's playback ratio (and through output_ratio the
+ *   Dreamcast music's) from the next frame. The samples made, and the WAV dump, are unchanged.
+ * Confirmed: not yet run on a device.
+ */
+void skies_audio_output_rate(float rate) { output_rate = rate > 0.9f && rate < 1.1f ? rate : 1.0f; }
+
+/* For display sync's trace: the output's queue in ms and its last playback ratio. */
+void skies_audio_output_state(float *queued_ms, float *ratio) {
+    int queued = output_stream != NULL ? SDL_GetAudioStreamQueued(output_stream) : 0;
+    *queued_ms = queued > 0 ? (float)queued / (float)MS_BYTES(1) : 0.0f;
+    *ratio = output_ratio;
 }
 
 /*
@@ -287,7 +310,7 @@ int skies_audio_dump_configure(const char *path, const char *seconds) {
     strcpy(dump_path, path);
     dump_limit = (unsigned long long)(limit * OUTPUT_RATE);
     dump_armed = 1;
-    atexit(dump_close);
+    skies_at_exit(dump_close);
     return 1;
 }
 

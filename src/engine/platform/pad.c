@@ -2,7 +2,7 @@
 /*
  * pad: the four controller rows the game reads its input from.
  *
- * A row (0x24 bytes, lbl_8030A6D4) is a controller's buttons now and last frame,
+ * A row (0x24 bytes, pad_inputs) is a controller's buttons now and last frame,
  * the buttons to report this frame with auto-repeat while one is held, and its
  * sticks. pad_rows_update updates the rows each frame from the pad state pad_record_table
  * and pad_rows_reset resets them.
@@ -31,7 +31,7 @@ typedef struct PadLoop {
     PadRow* state;
 } PadLoop;
 
-extern PadRow lbl_8030A6D4[];
+extern PadRow pad_inputs[];
 
 
 extern void *memset(void *dest, int value, skies_size_t count);
@@ -49,15 +49,15 @@ void pad_rows_empty_stub(void) {
 /* --- 0x801C78B8: reset the four controller rows --- */
 
 /*
- * Resets the four 0x24-byte input rows at lbl_8030A6D4 and sets word +0x14
+ * Resets the four 0x24-byte input rows at pad_inputs and sets word +0x14
  * of each row to 6.
  */
 void pad_rows_reset(void) {
-    memset(lbl_8030A6D4, 0, 0x90);
-    lbl_8030A6D4[0].repeat_limit = 6;
-    lbl_8030A6D4[1].repeat_limit = 6;
-    lbl_8030A6D4[2].repeat_limit = 6;
-    lbl_8030A6D4[3].repeat_limit = 6;
+    memset(pad_inputs, 0, 0x90);
+    pad_inputs[0].repeat_limit = 6;
+    pad_inputs[1].repeat_limit = 6;
+    pad_inputs[2].repeat_limit = 6;
+    pad_inputs[3].repeat_limit = 6;
 }
 
 /* --- 0x801C7904: update the four controller rows from the pad state --- */
@@ -67,7 +67,7 @@ void pad_rows_update(void) {
     s8 i;
 
     bases.input = pad_record_table;
-    bases.state = lbl_8030A6D4;
+    bases.state = pad_inputs;
     i = 0;
 
     while (i < 4) {

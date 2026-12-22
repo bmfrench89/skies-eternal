@@ -329,7 +329,7 @@ typedef struct ActorChainFindTextureNameNode {
     GuestPtr next_1D0;
 } ActorChainFindTextureNameNode;
 
-typedef struct Entry80167578 Entry80167578;
+typedef struct ActorChainChunkPayloadEntry ActorChainChunkPayloadEntry;
 
 typedef struct ActorChainChunkPayloadEntryTable {
     s32 count;
@@ -404,7 +404,6 @@ _Static_assert(sizeof(ActorApplyAnimationOffsetObject) <= 0x270, "the actor payl
 
 extern f32 actor_path_aim_step[3];
 extern void *player_actor;
-extern const f32 lbl_8034AB00;
 
 extern s32 __abs(s32 value);
 extern void follower_sample_offset(ActorApplyAnimationOffsetOutput *output, ActorApplyAnimationOffsetObject *object, void *context, f32 frame);
@@ -423,7 +422,7 @@ extern unsigned int strlen(const char *string);
 
 s32 script_cmd_move_velocity_goal(ScriptCmdMoveVelocityGoalRoot *root, ScriptCmdMoveVelocityGoalEvent *event);
 void actor_path_aim_at_entry(ActorPathAimAtEntrySelf *self, ActorPathAimAtEntryCandidate *candidate);
-void points_to_rotation_checked(Vec3f *arg0, Vec3f *position, Vec3f *arg2);
+void points_to_rotation_checked(Vec3f *from, Vec3f *position, Vec3f *rotation_out);
 s32 actor_angle_delta_unwind_step(ActorAngleDeltaUnwindStepObject *object, s32 index);
 s32 actor_angle_step_to_target(ActorAngleDeltaUnwindStepObject *object, s32 index);
 void actor_angle_turn_arm(ActorAngleTurnArmSelf* self, int value, int channel);
@@ -466,7 +465,7 @@ void actor_apply_animation_offset(ActorApplyAnimationOffsetObject *object);
  * and rotation to its volume list (collision_list_update_world).
  */
 
-static inline s32 fn_801664A4_settled2(ScriptCmdMoveVelocityGoalOwner *owner)
+static inline s32 script_cmd_move_velocity_goal_settled2(ScriptCmdMoveVelocityGoalOwner *owner)
 {
     Vec3f delta;
     Vec3f velocity;
@@ -487,7 +486,7 @@ static inline s32 fn_801664A4_settled2(ScriptCmdMoveVelocityGoalOwner *owner)
     return settled;
 }
 
-static inline s32 fn_801664A4_settled(ScriptCmdMoveVelocityGoalOwner *owner)
+static inline s32 script_cmd_move_velocity_goal_settled(ScriptCmdMoveVelocityGoalOwner *owner)
 {
     Vec3f delta;
     Vec3f velocity;
@@ -506,7 +505,7 @@ static inline s32 fn_801664A4_settled(ScriptCmdMoveVelocityGoalOwner *owner)
     return 1;
 }
 
-static inline void fn_801664A4_sync(ScriptCmdMoveVelocityGoalOwner *owner)
+static inline void script_cmd_move_velocity_goal_sync(ScriptCmdMoveVelocityGoalOwner *owner)
 {
     ScriptCmdMoveVelocityGoalLink *link;
     Vec3f *position;
@@ -576,7 +575,7 @@ s32 script_cmd_move_velocity_goal(ScriptCmdMoveVelocityGoalRoot *root, ScriptCmd
                 ground_floor_position(&owner->position_38, HOST(owner->collision_1B8));
             }
             result = 0;
-            if ((1.1754944e-38f == record->speed_04 && fn_801664A4_settled2(owner) != 0) || (1.1754944e-38f != record->speed_04 && fn_801664A4_settled(owner) != 0)) {
+            if ((1.1754944e-38f == record->speed_04 && script_cmd_move_velocity_goal_settled2(owner) != 0) || (1.1754944e-38f != record->speed_04 && script_cmd_move_velocity_goal_settled(owner) != 0)) {
                 owner->velocity_5C.z = 0.0f;
                 owner->velocity_5C.y = 0.0f;
                 owner->velocity_5C.x = 0.0f;
@@ -595,7 +594,7 @@ s32 script_cmd_move_velocity_goal(ScriptCmdMoveVelocityGoalRoot *root, ScriptCmd
                 }
                 result = more ? 1 : 3;
             }
-            fn_801664A4_sync(owner);
+            script_cmd_move_velocity_goal_sync(owner);
         }
     }
     return result;
@@ -603,7 +602,7 @@ s32 script_cmd_move_velocity_goal(ScriptCmdMoveVelocityGoalRoot *root, ScriptCmd
 
 /* --- 0x8016679C: aim an actor at its current path entry --- */
 
-static inline s32 fn_8016679CHasCandidate(ActorPathAimAtEntryOwner *owner,
+static inline s32 actor_path_aim_at_entry_HasCandidate(ActorPathAimAtEntryOwner *owner,
                                           ActorPathAimAtEntryCandidate *candidate) {
     if (owner != 0 && candidate != 0 && candidate->entries_20 != 0 &&
         candidate->count_1C != 0 && candidate->count_1C > owner->index_1A) {
@@ -626,7 +625,7 @@ static inline s32 fn_8016679CHasCandidate(ActorPathAimAtEntryOwner *owner,
 void actor_path_aim_at_entry(ActorPathAimAtEntrySelf *self, ActorPathAimAtEntryCandidate *candidate) {
     ActorPathAimAtEntryState *state = ((ActorPathAimAtEntryState *)skies_host_address(((ActorPathAimAtEntryOwner *)skies_host_address(self->owner_1D8))->state_08));
     ActorPathAimAtEntryEntry *entry;
-    s32 valid = fn_8016679CHasCandidate(((ActorPathAimAtEntryOwner *)skies_host_address(self->owner_1D8)), candidate);
+    s32 valid = actor_path_aim_at_entry_HasCandidate(((ActorPathAimAtEntryOwner *)skies_host_address(self->owner_1D8)), candidate);
 
     if (valid != 0) {
         goto valid_candidate;
@@ -704,14 +703,14 @@ done:;
  * Side effects: writes the output.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void points_to_rotation_checked(Vec3f *arg0, Vec3f *position, Vec3f *arg2) {
+void points_to_rotation_checked(Vec3f *from, Vec3f *position, Vec3f *rotation_out) {
     Vec3f delta;
 
-    if (arg0 != 0 && position != 0 && arg2 != 0) {
-        delta.x = position->x - arg0->x;
-        delta.y = position->y - arg0->y;
-        delta.z = position->z - arg0->z;
-        direction_to_rotation(&delta, arg2);
+    if (from != 0 && position != 0 && rotation_out != 0) {
+        delta.x = position->x - from->x;
+        delta.y = position->y - from->y;
+        delta.z = position->z - from->z;
+        direction_to_rotation(&delta, rotation_out);
     }
 }
 
@@ -1000,7 +999,7 @@ void angle_triple_set_steps(AngleTripleSetStepsState *state, int value) {
 
 /* --- 0x80166EC4: step an actor's angles toward their targets and publish its transform --- */
 
-#define CHILD_80166EC4(owner) ((ActorStepAnglesPublishChild *)HOST((owner)->child_1BC))
+#define ACTOR_STEP_ANGLES_PUBLISH_CHILD(owner) ((ActorStepAnglesPublishChild *)HOST((owner)->child_1BC))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its
@@ -1032,7 +1031,7 @@ static inline void publish_transform(ActorStepAnglesPublishOwner *owner)
         return;
     }
 
-    child = CHILD_80166EC4(owner);
+    child = ACTOR_STEP_ANGLES_PUBLISH_CHILD(owner);
     position = (Vec3f *)HOST(child->position_18);
     x = owner->position_38.x;
     y = owner->position_38.y;
@@ -1041,10 +1040,10 @@ static inline void publish_transform(ActorStepAnglesPublishOwner *owner)
     position->y = y;
     position->x = x;
 
-    ((u32 *)HOST(CHILD_80166EC4(owner)->values_20))[0] = owner->value_44;
-    ((u32 *)HOST(CHILD_80166EC4(owner)->values_20))[1] = owner->value_48;
-    ((u32 *)HOST(CHILD_80166EC4(owner)->values_20))[2] = owner->value_4C;
-    collision_list_update_world(CHILD_80166EC4(owner));
+    ((u32 *)HOST(ACTOR_STEP_ANGLES_PUBLISH_CHILD(owner)->values_20))[0] = owner->value_44;
+    ((u32 *)HOST(ACTOR_STEP_ANGLES_PUBLISH_CHILD(owner)->values_20))[1] = owner->value_48;
+    ((u32 *)HOST(ACTOR_STEP_ANGLES_PUBLISH_CHILD(owner)->values_20))[2] = owner->value_4C;
+    collision_list_update_world(ACTOR_STEP_ANGLES_PUBLISH_CHILD(owner));
 }
 
 static inline int update_axis(u8 *state, unsigned int axis) {
@@ -1137,13 +1136,13 @@ void angle_step_minimum(AngleStepMinimumState *state, int *target, int value, f3
         if (previous_speed != 0) {
             *previous_speed = state->speed_190;
         }
-        state->speed_190 = state->speed_190 * lbl_8034AB00;
+        state->speed_190 = state->speed_190 * 0.5f;
     }
 }
 
 /* --- 0x801671C0: sync an actor's collision volume list to its position and rotation --- */
 
-#define CHILD_801671C0(owner) ((ActorStepAnglesPublishChild *)HOST((owner)->child_1BC))
+#define ACTOR_SYNC_COLLISION_LIST_CHILD(owner) ((ActorStepAnglesPublishChild *)HOST((owner)->child_1BC))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its retail
@@ -1170,7 +1169,7 @@ void actor_sync_collision_list(ActorStepAnglesPublishOwner *owner)
         return;
     }
 
-    child = CHILD_801671C0(owner);
+    child = ACTOR_SYNC_COLLISION_LIST_CHILD(owner);
     position = (Vec3f *)HOST(child->position_18);
     x = owner->position_38.x;
     y = owner->position_38.y;
@@ -1179,10 +1178,10 @@ void actor_sync_collision_list(ActorStepAnglesPublishOwner *owner)
     position->y = y;
     position->x = x;
 
-    ((u32 *)HOST(CHILD_801671C0(owner)->values_20))[0] = owner->value_44;
-    ((u32 *)HOST(CHILD_801671C0(owner)->values_20))[1] = owner->value_48;
-    ((u32 *)HOST(CHILD_801671C0(owner)->values_20))[2] = owner->value_4C;
-    collision_list_update_world(CHILD_801671C0(owner));
+    ((u32 *)HOST(ACTOR_SYNC_COLLISION_LIST_CHILD(owner)->values_20))[0] = owner->value_44;
+    ((u32 *)HOST(ACTOR_SYNC_COLLISION_LIST_CHILD(owner)->values_20))[1] = owner->value_48;
+    ((u32 *)HOST(ACTOR_SYNC_COLLISION_LIST_CHILD(owner)->values_20))[2] = owner->value_4C;
+    collision_list_update_world(ACTOR_SYNC_COLLISION_LIST_CHILD(owner));
 }
 
 /* --- 0x80167244: find the Ninja object whose material carries a key --- */
@@ -1347,7 +1346,7 @@ ActorChainFindEntryVec *actor_chain_find_entry(ActorChainFindEntryNode *root, u3
 
 /* --- 0x8016748C: find a texture name in an actor chain's texture lists --- */
 
-#define TABLE_8016748C(node) ((ActorChainFindTextureNameTable *)HOST((node)->table_100))
+#define ACTOR_CHAIN_FIND_TEXTURE_NAME_TABLE(node) ((ActorChainFindTextureNameTable *)HOST((node)->table_100))
 
 #define NAME(entry) ((const char *)HOST((entry)->name))
 
@@ -1375,16 +1374,16 @@ ActorChainFindTextureNameEntry *actor_chain_find_texture_name(ActorChainFindText
     ActorChainFindTextureNameNode *node;
     ActorChainFindTextureNameEntry *entry;
 
-    for (index = 0; index < TABLE_8016748C(root)->count; index++) {
-        entry = &((ActorChainFindTextureNameEntry *)HOST(TABLE_8016748C(root)->entries))[index];
+    for (index = 0; index < ACTOR_CHAIN_FIND_TEXTURE_NAME_TABLE(root)->count; index++) {
+        entry = &((ActorChainFindTextureNameEntry *)HOST(ACTOR_CHAIN_FIND_TEXTURE_NAME_TABLE(root)->entries))[index];
         if (fn_8025EF48(NAME(entry), KEY(key), strlen(NAME(entry))) == 0) {
             return entry;
         }
     }
 
     for (node = (ActorChainFindTextureNameNode *)HOST(root->next_1D0); node != 0; node = (ActorChainFindTextureNameNode *)HOST(node->next_1D0)) {
-        for (index = 0; index < TABLE_8016748C(node)->count; index++) {
-            entry = &((ActorChainFindTextureNameEntry *)HOST(TABLE_8016748C(node)->entries))[index];
+        for (index = 0; index < ACTOR_CHAIN_FIND_TEXTURE_NAME_TABLE(node)->count; index++) {
+            entry = &((ActorChainFindTextureNameEntry *)HOST(ACTOR_CHAIN_FIND_TEXTURE_NAME_TABLE(node)->entries))[index];
             if (fn_8025EF48(NAME(entry), KEY(key), strlen(NAME(entry))) == 0) {
                 return entry;
             }
@@ -1396,7 +1395,7 @@ ActorChainFindTextureNameEntry *actor_chain_find_texture_name(ActorChainFindText
 
 /* --- 0x80167578: find an indexed model chunk along an actor chain, return its payload --- */
 
-#define TABLE_80167578(node) ((ActorChainChunkPayloadEntryTable *)HOST(((ActorChainChunkPayloadEntryOwner *)HOST((node)->owner_1C8))->table_014))
+#define ACTOR_CHAIN_CHUNK_PAYLOAD_TABLE(node) ((ActorChainChunkPayloadEntryTable *)HOST(((ActorChainChunkPayloadEntryOwner *)HOST((node)->owner_1C8))->table_014))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its retail layout, so its field record
@@ -1414,12 +1413,12 @@ void *actor_chain_chunk_payload(ActorChainFindEntryNode *root, s32 index)
 {
     ActorChainFindEntryNode *node;
     ActorChainChunkPayloadEntryTable *table;
-    Entry80167578 *entry;
+    ActorChainChunkPayloadEntry *entry;
 
-    table = TABLE_80167578(root);
+    table = ACTOR_CHAIN_CHUNK_PAYLOAD_TABLE(root);
     if (table->count > index) {
         table = (ActorChainChunkPayloadEntryTable *)((u8 *)table + index * 4);
-        entry = (Entry80167578 *)HOST(table->entries[0]);
+        entry = (ActorChainChunkPayloadEntry *)HOST(table->entries[0]);
     } else {
         entry = 0;
     }
@@ -1428,10 +1427,10 @@ void *actor_chain_chunk_payload(ActorChainFindEntryNode *root, s32 index)
     }
 
     for (node = (ActorChainFindEntryNode *)HOST(root->next_1D0); node != 0; node = (ActorChainFindEntryNode *)HOST(node->next_1D0)) {
-        table = TABLE_80167578(node);
+        table = ACTOR_CHAIN_CHUNK_PAYLOAD_TABLE(node);
         if (table->count > index) {
             table = (ActorChainChunkPayloadEntryTable *)((u8 *)table + index * 4);
-            entry = (Entry80167578 *)HOST(table->entries[0]);
+            entry = (ActorChainChunkPayloadEntry *)HOST(table->entries[0]);
         } else {
             entry = 0;
         }
@@ -1445,7 +1444,7 @@ void *actor_chain_chunk_payload(ActorChainFindEntryNode *root, s32 index)
 
 /* --- 0x80167604: find an indexed model chunk along an actor chain, return its first word --- */
 
-#define TABLE_80167604(node) ((ActorChainChunkPayloadEntryTable *)HOST(((ActorChainChunkPayloadEntryOwner *)HOST((node)->owner_1C8))->table_014))
+#define ACTOR_CHAIN_CHUNK_FIRST_WORD_TABLE(node) ((ActorChainChunkPayloadEntryTable *)HOST(((ActorChainChunkPayloadEntryOwner *)HOST((node)->owner_1C8))->table_014))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its retail layout, so its field record
@@ -1466,7 +1465,7 @@ void *actor_chain_chunk_first_word(ActorChainFindEntryNode *root, s32 index)
     ActorChainChunkPayloadEntryTable *table;
     ActorChainChunkFirstWordEntry *entry;
 
-    table = TABLE_80167604(root);
+    table = ACTOR_CHAIN_CHUNK_FIRST_WORD_TABLE(root);
     if (table->count > index) {
         table = (ActorChainChunkPayloadEntryTable *)((u8 *)table + index * 4);
         entry = (ActorChainChunkFirstWordEntry *)HOST(table->entries[0]);
@@ -1478,7 +1477,7 @@ void *actor_chain_chunk_first_word(ActorChainFindEntryNode *root, s32 index)
     }
 
     for (node = (ActorChainFindEntryNode *)HOST(root->next_1D0); node != 0; node = (ActorChainFindEntryNode *)HOST(node->next_1D0)) {
-        table = TABLE_80167604(node);
+        table = ACTOR_CHAIN_CHUNK_FIRST_WORD_TABLE(node);
         if (table->count > index) {
             table = (ActorChainChunkPayloadEntryTable *)((u8 *)table + index * 4);
             entry = (ActorChainChunkFirstWordEntry *)HOST(table->entries[0]);

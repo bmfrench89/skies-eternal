@@ -88,8 +88,8 @@ _Static_assert(sizeof(ImageDescriptor) == 0x44, "texture descriptor is 0x44 byte
 
 /* src/host/log.c; level 3 is SKIES_LOG_ERROR (platform.h). */
 extern void skies_log(int level, const char *module, const char *format, ...);
-extern const char lbl_802D966C[];
-extern const char lbl_802D9678[];
+extern const char texture_list_skip_name[];
+extern const char texture_list_replacement_name[];
 extern TextureRecord *texture_cache_records;
 extern s32 text_heap;
 extern s32 texture_cache_found_index;
@@ -97,9 +97,9 @@ extern s32 texture_serial;
 extern s32 loaded_texture_count;
 extern LoadedTexture *loaded_texture_list;
 extern s32 render_texture_live_count;
-extern const char lbl_8034C5E0[5];
-extern const char lbl_8034C5E8[5];
-extern const char lbl_8034C5F0[5];
+extern const char texture_name_suffix[5];
+extern const char texture_file_magic[5];
+extern const char texture_file_inner_magic[5];
 
 extern void heap_free(s32 heap_index, void *allocation);
 extern void *heap_allocate_zeroed(s32 heap_index, u32 size);
@@ -127,13 +127,13 @@ extern s32 render_texture_take_free_record(TextureRecord **record, TextureSlot *
 extern s32 render_texture_free_slot_image(TextureRecord *state);
 extern s32 render_texture_build_new_record(TextureRecord *record, TextureHeader *args);
 
-TextureRecord *texture_cache_create_empty(u32 id, int arg1_wide, int arg2_wide, int arg3_wide);
+TextureRecord *texture_cache_create_empty(u32 id, int format_wide, int width_wide, int height_wide);
 s32 texture_cache_release_archive(ArchiveHeader *list, s32 force);
 s32 texture_cache_release_list(TextureList *table, s32 force);
 s32 texture_cache_register_list(TextureList *table);
 s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive);
 extern void skies_language_word_pictures(void *archive);
-s32 texture_cache_register_gvr(TextureName *arg0, s32 arg1, ImageChunk *arg2);
+s32 texture_cache_register_gvr(TextureName *name_record, s32 owner, ImageChunk *file_data);
 s32 texture_cache_next_serial(void);
 void *texture_cache_find_record(u32 id);
 void texture_cache_reset_and_free_list(void);
@@ -162,11 +162,11 @@ void texture_cache_clear_record(TextureRecord *state);
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-TextureRecord *texture_cache_create_empty(u32 id, int arg1_wide, int arg2_wide, int arg3_wide) {
+TextureRecord *texture_cache_create_empty(u32 id, int format_wide, int width_wide, int height_wide) {
     /* skies: narrowed on entry, as on PowerPC */
-    u16 arg1 = (u16)arg1_wide;
-    u16 arg2 = (u16)arg2_wide;
-    u16 arg3 = (u16)arg3_wide;
+    u16 format = (u16)format_wide;
+    u16 width = (u16)width_wide;
+    u16 height = (u16)height_wide;
     TextureRecord *record;
     TextureSlot *slot;
     TextureHeader args;
@@ -192,9 +192,9 @@ TextureRecord *texture_cache_create_empty(u32 id, int arg1_wide, int arg2_wide, 
     }
 
     record->slot_0C = GUEST(slot);
-    args.format_00 = arg1;
-    args.width_04 = arg2;
-    args.height_06 = arg3;
+    args.format_00 = format;
+    args.width_04 = width;
+    args.height_06 = height;
     if (render_texture_build_new_record(record, &args) == -1) {
         texture_cache_clear_record(record);
         return 0;
@@ -339,7 +339,7 @@ s32 texture_cache_release_archive(ArchiveHeader *list, s32 force) {
  * result -1. Returns 1 otherwise.
  */
 
-static inline s32 fn_802275A4_unlink(s8 *name)
+static inline s32 texture_cache_release_list_unlink(s8 *name)
 {
     LoadedTexture *node;
     LoadedTexture **link;
@@ -406,13 +406,13 @@ s32 texture_cache_release_list(TextureList *table, s32 force)
                         resource->references_10--;
                         ((TextureSlot *)HOST(resource->slot_0C))->references_44--;
                     } else {
-                        if (fn_802275A4_unlink(name) == 1) {
+                        if (texture_cache_release_list_unlink(name) == 1) {
                             loaded_texture_count--;
                         }
                         removed = 1;
                     }
                 } else {
-                    if (fn_802275A4_unlink(name) == 1) {
+                    if (texture_cache_release_list_unlink(name) == 1) {
                         resource->references_10 = 1;
                         ((TextureSlot *)HOST(resource->slot_0C))->references_44 = 1;
                         loaded_texture_count--;
@@ -462,7 +462,7 @@ s32 texture_cache_release_list(TextureList *table, s32 force)
  * is released. Returns 1 unless a registration failed (-1).
  */
 
-static inline LoadedTexture *fn_80227810_find_by_name(char *name)
+static inline LoadedTexture *texture_cache_register_list_find_by_name(char *name)
 {
     LoadedTexture *node;
 
@@ -479,7 +479,7 @@ static inline LoadedTexture *fn_80227810_find_by_name(char *name)
     return 0;
 }
 
-static inline LoadedTexture *fn_80227810_find_by_fields(TextureName *entry)
+static inline LoadedTexture *texture_cache_register_list_find_by_fields(TextureName *entry)
 {
     LoadedTexture *node;
 
@@ -497,7 +497,7 @@ static inline LoadedTexture *fn_80227810_find_by_fields(TextureName *entry)
     return 0;
 }
 
-static inline s32 fn_80227810_load_entry(TextureName *entry, TextureFile *owner, s32 id)
+static inline s32 texture_cache_register_list_load_entry(TextureName *entry, TextureFile *owner, s32 id)
 {
     u8 *buffer;
     u32 size;
@@ -506,8 +506,8 @@ static inline s32 fn_80227810_load_entry(TextureName *entry, TextureFile *owner,
     size = owner->size_54;
     buffer = arena_allocate_tracked(size);
     file_load_into_buffer_waiting(owner, buffer, size);
-    if (fn_8025EF48((char *)buffer, lbl_8034C5E8, 4) == 0) {
-        if (fn_8025EF48((char *)buffer + 0x10, lbl_8034C5F0, 4) == 0) {
+    if (fn_8025EF48((char *)buffer, texture_file_magic, 4) == 0) {
+        if (fn_8025EF48((char *)buffer + 0x10, texture_file_inner_magic, 4) == 0) {
             data = buffer + 0x10;
         } else {
             data = buffer + 0x0C;
@@ -555,7 +555,7 @@ s32 texture_cache_register_list(TextureList *table)
     saved = &image.entry_20;
     result = 1;
     for (i = 0; i < table->count_04; entry++, i++) {
-        node = fn_80227810_find_by_name(HOST(entry->name_00));
+        node = texture_cache_register_list_find_by_name(HOST(entry->name_00));
         if (node != 0) {
             entry->flags_04 = node->entry_20.flags_04;
             entry->record_08 = node->entry_20.record_08;
@@ -563,18 +563,18 @@ s32 texture_cache_register_list(TextureList *table)
             resource->references_10++;
             ((TextureSlot *)HOST(resource->slot_0C))->references_44++;
         } else {
-            node = fn_80227810_find_by_fields(entry);
+            node = texture_cache_register_list_find_by_fields(entry);
             if (node == 0) {
                 file_path_join_or_split(HOST(entry->name_00), 0, image.name_00);
                 string_to_lower(image.name_00);
-                tail = fn_8025ED74(image.name_00, lbl_8034C5E0);
+                tail = fn_8025ED74(image.name_00, texture_name_suffix);
                 if (tail == 0) {
                     for (tail = image.name_00; *tail != '\0'; tail++) {
                     }
-                    fn_8025F120(tail, lbl_8034C5E0);
+                    fn_8025F120(tail, texture_name_suffix);
                 }
-                if (fn_8025ED74(image.name_00, lbl_802D966C) != 0) {
-                    fn_8025F120(image.name_00, lbl_802D9678);
+                if (fn_8025ED74(image.name_00, texture_list_skip_name) != 0) {
+                    fn_8025F120(image.name_00, texture_list_replacement_name);
                 }
                 owner = file_open_forward(image.name_00);
                 if (entry->flags_04 != 0) {
@@ -585,7 +585,7 @@ s32 texture_cache_register_list(TextureList *table)
                 }
                 *tail = '\0';
                 source = entry->name_00;
-                status = fn_80227810_load_entry(entry, owner, id);
+                status = texture_cache_register_list_load_entry(entry, owner, id);
                 if (status == -1) {
                     result = -1;
                 }
@@ -710,8 +710,8 @@ s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive)
     }
     data = name + offset;
     size = entries[i].size_28;
-    if (fn_8025EF48(data, ((const s8 *)&lbl_8034C5E8), 4) == 0) {
-        if (fn_8025EF48(data + 0x10, ((const s8 *)&lbl_8034C5F0), 4) == 0) {
+    if (fn_8025EF48(data, ((const s8 *)&texture_file_magic), 4) == 0) {
+        if (fn_8025EF48(data + 0x10, ((const s8 *)&texture_file_inner_magic), 4) == 0) {
             data += 0x10;
         } else {
             data += 0xC;
@@ -784,8 +784,8 @@ static inline s32 image_offset(s8 *base)
     return -1;
 }
 
-s32 texture_cache_register_gvr(TextureName *arg0, s32 arg1,
-                ImageChunk *arg2) {
+s32 texture_cache_register_gvr(TextureName *name_record, s32 owner,
+                ImageChunk *file_data) {
     TextureList registration;
     ImageDescriptor *descriptor;
     ImageDescriptor *list;
@@ -795,9 +795,9 @@ s32 texture_cache_register_gvr(TextureName *arg0, s32 arg1,
 
     /* The tags are bytes, so the image's start is known before anything numeric is
      * read: convert its headers here. */
-    back = image_offset((s8 *)arg2->field_10);
+    back = image_offset((s8 *)file_data->field_10);
     if (back >= 0) {
-        skies_texture_image_to_host((s8 *)arg2->field_10 - back);
+        skies_texture_image_to_host((s8 *)file_data->field_10 - back);
     }
 
     descriptor = heap_allocate_zeroed(text_heap, sizeof(ImageDescriptor));
@@ -805,21 +805,21 @@ s32 texture_cache_register_gvr(TextureName *arg0, s32 arg1,
         debug_print_compiled_out("texture_cache_register_gvr: no heap for a texture descriptor");
         return -1;
     }
-    render_texture_fill_descriptor(descriptor, arg2->field_10,
-                arg2->field_08, arg2->field_0c, arg2->field_0e);
-    render_texture_fill_name(arg0, descriptor, arg1, 0x40800000);
-    list = HOST(arg0->name_00);
+    render_texture_fill_descriptor(descriptor, file_data->field_10,
+                file_data->field_08, file_data->field_0c, file_data->field_0e);
+    render_texture_fill_name(name_record, descriptor, owner, 0x40800000);
+    list = HOST(name_record->name_00);
     base = HOST(list->field_00);
     if (back >= 0) {
         list->field_00 = GUEST(base - back);
     }
 
-    registration.names_00 = GUEST(arg0);
+    registration.names_00 = GUEST(name_record);
     registration.count_04 = 1;
     result = texture_list_load_all(&registration);
     if (result == -1) {
-        render_texture_release_by_key((u32)arg1);
-        arg0->record_08 = 0;
+        render_texture_release_by_key((u32)owner);
+        name_record->record_08 = 0;
     }
     heap_free(text_heap, descriptor);
     return result;

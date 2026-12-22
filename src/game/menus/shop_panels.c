@@ -1649,67 +1649,66 @@ _Static_assert(sizeof(ShopCreateDetailWindowMessages) == 0x20, "a message record
 _Static_assert(__builtin_offsetof(ShopLabelWindowTaskPayload28, field_56) == 0x56, "the selected item is the panel's +0x56");
 _Static_assert(__builtin_offsetof(ShopDrawEquipmentDetailTextTask, payload28) == 0x30, "the panel record is task slot 1 (task.h)");
 
-extern char lbl_802B6A18[];
-extern char lbl_802B6A64[];
-extern const u16 lbl_802B6AF0[];
-extern const u16 lbl_802B6B00[];
-extern char lbl_802B6B0C[];
-extern char lbl_802B6B5C[];
-extern char lbl_802B6D8C[];
-extern ShopDescriptionWindowTaskPair lbl_802B6DA0[];
-extern char lbl_802B6DD0[];
-extern char lbl_802B6DF8[];
-extern char lbl_802B6E48[];
-extern char lbl_802B6EE8[];
-extern MenuPanelDrawAnchorMarkerEntry lbl_802B73A4[];
-extern char lbl_802B7720[];
-extern char lbl_802B77AC[];
-extern ShopDrawTitledModeBoxTableEntry lbl_802B79E4[];
-extern ShopEquipmentComparisonTaskTableEntry lbl_802B7B64[];
-extern ShopEquipmentComparisonTaskTableEntry lbl_802B7B94[];
-extern char lbl_802B7BC4[];
-extern char lbl_802B7C00[];
-extern char lbl_802B7C14[];
-extern const s16 lbl_802B8EBC[][4];
-extern const s16 lbl_802B8ECC[][4];
+extern char shop_panel_constants[];
+extern char shop_list_cursor_sprite[];
+extern const u16 item_category_icon_sprites[];
+extern const u16 weapon_icon_sprites[];
+extern char shop_label_window_sprites[];
+extern char shop_gold_window_sprites[];
+extern char shop_description_window_sprite[];
+extern ShopDescriptionWindowTaskPair shop_description_sprite_lists[];
+extern char shop_text_window_sprites[];
+extern char shop_price_panel_sprites[];
+extern char discovery_list_window_sprites[];
+extern char wanted_list_window_sprites[];
+extern MenuPanelDrawAnchorMarkerEntry menu_anchor_marker_lists[];
+extern char shop_item_count_sprites[];
+extern char shop_mode_box_title_sprite[];
+extern ShopDrawTitledModeBoxTableEntry shop_mode_box_sprite_lists[];
+extern ShopEquipmentComparisonTaskTableEntry equipment_comparison_sprites_a[];
+extern ShopEquipmentComparisonTaskTableEntry equipment_comparison_sprites_b[];
+extern char discovery_detail_sprites[];
+extern char discovery_detail_second_sprite[];
+extern char shop_icon_window_sprites[];
+extern const s16 ship_part_stat_offsets[][4];
+extern const s16 ship_item_stat_offsets[][4];
 extern const f32 lbl_802B8EDC[];
-extern const Position lbl_802B8F20[];
-extern const f32 lbl_802B8F40[];
-extern const f32 lbl_802B8F58[];
-extern char lbl_802B8F70[];
+extern const Position shop_mode_box_positions[];
+extern const f32 equipment_comparison_first_rows[];
+extern const f32 equipment_comparison_second_rows[];
+extern char wanted_unnamed_text[];
 #include "language_text.h"
-extern char lbl_802B8F80[];
-extern char lbl_802B8F94[];
+extern char shop_panel_draw_indexed_variant_text[];
+extern char wanted_blank_name_text[];
 extern const Item0 weapon_records[];
 extern const Item5 ship_cannon_records[];
-extern ShopSelectionPanelCreateTable lbl_802EBF60;
-extern char *lbl_802EBF7C[];
-extern void *lbl_802EBFBC[];
-extern ShopPanelDrawIndexedVariantPair lbl_802EBFDC[];
-extern ShopDescriptionWindowTaskDataEntry lbl_802EC01C[];
-extern void *lbl_802EC04C[];
+extern ShopSelectionPanelCreateTable selection_panel_record;
+extern char *wanted_names[];
+extern void *wanted_poster_numbers[];
+extern ShopPanelDrawIndexedVariantPair indexed_variant_texts[];
+extern ShopDescriptionWindowTaskDataEntry shop_mode_buttons[];
+extern void *shop_panel_texts[];
 extern ShopCreateDetailWindowEntry shop_records[];
-extern ShopCreateDetailWindowMessages lbl_802ED218[];
+extern ShopCreateDetailWindowMessages exchange_messages[];
 extern DiscoveryDetailCreateWindowTaskEntry discovery_entries[];
 extern char party_derived_stats[];
 extern s8 script_byte_variables[];
 extern MenuDrawEightEntryColumnFlags event_flag_bits;
-extern void *lbl_80346810[];
-extern u32 lbl_80347198;
+extern void *shop_label_texts[];
+extern u32 shop_detail_item;
 extern SkiesTask *shop_screen_task;
-extern u16 lbl_803473BC;
-extern u8 lbl_803473BF;
+extern u16 shop_number;
+extern u8 shop_kind;
 extern int reset_in_progress;
-extern const u16 lbl_8034B808[4];
-extern char lbl_8034B86C[5];
-extern char lbl_8034B914[2];
-extern char lbl_8034B918[2];
-extern char lbl_8034B944[];
-extern char lbl_8034B94C[];
-extern char lbl_8034B954[];
-extern char lbl_8034B984[];
-extern char lbl_8034BA24[7];
-extern const f32 lbl_8034BA30;
+extern const u16 cannon_icon_sprites[4];
+extern char equipment_detail_label1[5];
+extern char stat_decrease_mark[2];
+extern char stat_increase_mark[2];
+extern char member_panel_level_text[];
+extern char member_panel_hp_text[];
+extern char member_panel_mp_text[];
+extern char shop_draw_item_list_page_text[];
+extern char equipment_detail_label2[7];
 
 extern u32 item_sell_price(s32 id);
 extern s32 shop_transaction_cursor_item(void *root);
@@ -1739,10 +1738,10 @@ extern void panel_record_reset_to_upper(ShopCreateDetailWindowPayload28 *payload
 extern void panel_record_empty_stub(ShopLabelWindowTaskRecord *self);
 extern void menu_draw_mode_number(s32 value, u32 format, f32 x, f32 y);
 extern void menu_draw_number_sprites(f32 rgb, f32 *origin, u32 flags, int count_wide, u32 value);
-extern void menu_draw_sprite_with_texture_table(f32 arg0, f32 arg1, f32 arg2);
+extern void menu_draw_sprite_with_texture_table(f32 first, f32 second, f32 value);
 extern void menu_sprites_draw_list_at_origin(Draw *);
-extern void menu_sprites_draw_placed_list(void *renderer, void *arg1, s32 arg2, f32 arg3, f32 arg4, f32 arg5, void *arg6, int arg7);
-extern void menu_sprites_draw_run( void *renderer, void *arg1, void *arg2, void *arg6, f32 arg3, f32 arg4, f32 arg5);
+extern void menu_sprites_draw_placed_list(void *renderer, void *entries, s32 unused, f32 dx, f32 dy, f32 dz, void *offset, int index_wide);
+extern void menu_sprites_draw_run( void *renderer, void *items, void *count, void *origin, f32 z, f32 scale_x, f32 scale_y);
 extern void menu_sprites_draw_list_state(void *,void *,int,float,float,float,float,float);
 extern void menu_sprites_draw_list_at_state(Draw *, float *);
 extern SpriteGroup *sprite_file_find_group(void *, int);
@@ -1753,7 +1752,7 @@ extern void *text_queue_at_position(s32 x, s32 y, const char *text);
 extern void text_style_set_depth(f32 saved);
 extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 color);
-extern void text_colour_stack_pop(s32 arg0);
+extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
 extern s32 equipment_check_usable(s32 member, s16 id);
 extern s32 inventory_owned_count(s32 id);
@@ -1768,7 +1767,7 @@ extern void primitive_coloured_strip_2d(const MenuDrawCursorTriangleVertex *vert
 extern f32 angle_cosine_16bit(s32 angle);
 extern f32 angle_sine_16bit(int value);
 
-SkiesTask *shop_create_backdrop_task(void *arg0);
+SkiesTask *shop_create_backdrop_task(void *parent);
 void shop_backdrop_task(Object *object);
 void shop_label_window_task(ShopLabelWindowTaskRecord *self);
 ShopLabelWindowCreateTask *shop_label_window_create(void *owner);
@@ -1830,11 +1829,11 @@ ShopDescriptionWindowCreateRecord *shop_description_window_create(void *owner, i
 void shop_detail_window_task(ShopTextWindowTaskTask *self);
 ShopCreateDetailWindowRecord *shop_create_detail_window(void *owner);
 void shop_gold_window_task(ShopGoldWindowTaskRecord *self);
-ShopGoldWindowTaskRecord *shop_gold_window_create(void *arg0);
+ShopGoldWindowTaskRecord *shop_gold_window_create(void *parent);
 void menu_draw_item_icon(Context *context, float *xy, int id, int mode, int dx, int dy, float alpha);
 void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task);
 void shop_panel_draw_indexed_variant(int x_wide, int y_wide, int index_wide);
-void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 arg2, s32 arg3, int index_wide);
+void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 bounty_x, s32 bounty_y, int index_wide);
 void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu);
 
 /* --- 0x801AB9D0: creates the tiled backdrop task (callback shop_backdrop_task) with a 6-byte payload --- */
@@ -1842,8 +1841,8 @@ void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu);
 /* Creates the tiled backdrop task (callback shop_backdrop_task) with a 6-byte
  * payload.
  */
-SkiesTask *shop_create_backdrop_task(void *arg0) {
-    SkiesTask *obj = task_create_at_head(arg0, shop_backdrop_task);
+SkiesTask *shop_create_backdrop_task(void *parent) {
+    SkiesTask *obj = task_create_at_head(parent, shop_backdrop_task);
 
     TASK_SLOT0(obj) = arena_allocate_counted_flagged_list0(1, 6);
     ((ShopCreateBackdropTaskChild *)TASK_SLOT0(obj))->field_04 = *(s16 *)(party_derived_stats + 0x2D0);
@@ -1871,7 +1870,7 @@ SkiesTask *shop_create_backdrop_task(void *arg0) {
  * Game: the parchment behind the shop (and the menus built on it), drawn every frame
  *   while the menu is open.
  * In: object: the task (phase, flags; its parent's flags). Reads the menu resource
- *   root (lbl_803082D0): slot 6's sprite group 0 (one 64x64 paper tile), slot 5 and
+ *   root (menu_resource_root): slot 6's sprite group 0 (one 64x64 paper tile), slot 5 and
  *   slot 7's groups 0 to 3 (the borders, corners and ruled lines), slot 8's group 13.
  * Out: nothing.
  * Side effects: draws the tile 80 times in a 10x8 grid from (0, 0) at 64-pixel steps
@@ -1895,10 +1894,10 @@ void shop_backdrop_task(Object *object) {
     float depth = -10100.0f;
     Draw draw;
     int y, x;
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[6], 0);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[6], 0);
     draw.z = -10100.0f;
     draw.rgb = draw.alpha = 1.0f;
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[3];
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[3];
     draw.flags = 1;
     draw.color_source = 0;
     /* --widescreen: the tiles stretch across the wide frame, the overlays follow it
@@ -1915,32 +1914,32 @@ void shop_backdrop_task(Object *object) {
       }
     }
     skies_widescreen_backdrop(2);
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[5], 0);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[5], 0);
     depth += 0.05f;
     draw.z = depth;
     draw.flags = 3;
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[3];
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[3];
     menu_sprites_draw_list_at_origin(&draw);
     draw.flags = 1;
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[2];
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 0);
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[2];
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 0);
     depth += 0.05f;
     draw.z = depth;
     menu_sprites_draw_list_at_origin(&draw);
-    depth += 0.05f * (float)sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 0)->count_08;
+    depth += 0.05f * (float)sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 0)->count_08;
     draw.z = depth;
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 3);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 3);
     menu_sprites_draw_list_at_origin(&draw);
-    depth += 0.05f * (float)sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 3)->count_08;
+    depth += 0.05f * (float)sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 3)->count_08;
     draw.z = depth;
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 1);
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 1);
     menu_sprites_draw_list_at_origin(&draw);
     draw.z = depth +
-             0.05f * (float)sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 1)->count_08;
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[7], 2);
+             0.05f * (float)sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 1)->count_08;
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[7], 2);
     menu_sprites_draw_list_at_origin(&draw);
-    draw.resource = (*(ResourceRoot *)&lbl_803082D0).slots[2];
-    draw.list = sprite_file_find_group((*(ResourceRoot *)&lbl_803082D0).slots[8], 13);
+    draw.resource = (*(ResourceRoot *)&menu_resource_root).slots[2];
+    draw.list = sprite_file_find_group((*(ResourceRoot *)&menu_resource_root).slots[8], 13);
     menu_sprites_draw_list_at_origin(&draw);
     skies_widescreen_backdrop(0);
     if (object->parent->flags & 0x40)
@@ -1959,7 +1958,7 @@ void shop_backdrop_task(Object *object) {
 /*
  * shop_label_window_task: draw a shop label window.
  *
- * Game: a small shop window holding one label, chosen by the panel's selector from lbl_80346810.
+ * Game: a small shop window holding one label, chosen by the panel's selector from shop_label_texts.
  * In: self (the window task: mode record at +0x24, panel record at +0x28). States 0 and 0xFE draw
  *   unless the mode is 1; state 0xFF ends the task.
  * Out: none.
@@ -1986,8 +1985,8 @@ void shop_label_window_task(ShopLabelWindowTaskRecord *self) {
 
         panel_record_step(self->payload28);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6B0C,
+            ((char *)&menu_resource_root) + 8,
+            shop_label_window_sprites,
             (void *)4,
             &self->payload28->field_04,
             self->payload28->field_00,
@@ -2000,7 +1999,7 @@ void shop_label_window_task(ShopLabelWindowTaskRecord *self) {
         text_style_set_colour(0xff201008);
         x = (s32)(24.0f + self->payload28->field_04);
         y = (s32)(20.0f + self->payload28->field_08);
-        text_queue_at_position(x, y, lbl_80346810[self->payload28->field_56]);
+        text_queue_at_position(x, y, shop_label_texts[self->payload28->field_56]);
         text_colour_stack_pop(1);
         text_style_set_depth(saved);
         break;
@@ -2073,8 +2072,8 @@ void shop_icon_window_task(ShopIconWindowTaskTask *self) {
 
         panel_record_step(self->payload_28);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B7C14,
+            ((char *)&menu_resource_root) + 8,
+            shop_icon_window_sprites,
             (void *)4,
             &self->payload_28->field_04,
             self->payload_28->field_00,
@@ -2167,8 +2166,8 @@ void discovery_detail_window_task(DiscoveryDetailWindowTaskTask *self) {
 
         payload = self->payload_28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B7BC4,
+            ((char *)&menu_resource_root) + 8,
+            discovery_detail_sprites,
             (void *)3,
             &payload->field_24,
             payload->field_00,
@@ -2177,8 +2176,8 @@ void discovery_detail_window_task(DiscoveryDetailWindowTaskTask *self) {
 
         payload = self->payload_28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B7C00,
+            ((char *)&menu_resource_root) + 8,
+            discovery_detail_second_sprite,
             (void *)1,
             &payload->field_2c,
             payload->field_00,
@@ -2299,17 +2298,17 @@ void shop_wanted_list_window_task(ShopWantedListWindowTaskTask *self) {
         }
 
         panel_record_step(self->payload_28);
-        renderer = ((char *)&lbl_803082D0) + 8;
+        renderer = ((char *)&menu_resource_root) + 8;
         menu_sprites_draw_run(
             renderer,
-            lbl_802B6EE8,
+            wanted_list_window_sprites,
             (void *)4,
             &self->payload_28->field_04,
             self->payload_28->field_00,
             1.0f,
             1.0f);
 
-        lbl_80347198 = self->payload_30->field_1a;
+        shop_detail_item = self->payload_30->field_1a;
         self->payload_30->field_0c = (f32)(self->payload_30->field_1a * 0x18);
 
         payload = self->payload_28;
@@ -2328,7 +2327,7 @@ void shop_wanted_list_window_task(ShopWantedListWindowTaskTask *self) {
 
                 menu_sprites_draw_placed_list(
                     renderer,
-                    lbl_802B6A64,
+                    shop_list_cursor_sprite,
                     1,
                     payload->field_00,
                     sine,
@@ -2370,10 +2369,10 @@ void discovery_list_window_task(DiscoveryListWindowTaskTask *self) {
         }
 
         panel_record_step(self->payload_28);
-        renderer = ((char *)&lbl_803082D0) + 8;
+        renderer = ((char *)&menu_resource_root) + 8;
         menu_sprites_draw_run(
             renderer,
-            lbl_802B6E48,
+            discovery_list_window_sprites,
             (void *)4,
             &self->payload_28->field_04,
             self->payload_28->field_00,
@@ -2398,7 +2397,7 @@ void discovery_list_window_task(DiscoveryListWindowTaskTask *self) {
 
                 menu_sprites_draw_placed_list(
                     renderer,
-                    lbl_802B6A64,
+                    shop_list_cursor_sprite,
                     1,
                     payload->field_00,
                     sine,
@@ -2444,7 +2443,7 @@ void discovery_list_window_task(DiscoveryListWindowTaskTask *self) {
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008 and Decision 0009 (task header).
  *
- * Prints the empty-list message (lbl_802EC04C[12]) when the list is empty; otherwise the
+ * Prints the empty-list message (shop_panel_texts[12]) when the list is empty; otherwise the
  * six rows of the current page: with mode word +0x08 clear, each discovery's text from
  * discovery_choose_description (dimmed in 0x40201008 when flagged or of kind 3) and its
  * discovery_entry_text(index, 0) number; with it set, the table's +0x04 text and
@@ -2463,7 +2462,7 @@ void discovery_list_window_task(DiscoveryListWindowTaskTask *self) {
  *   addresses).
  * Out: nothing.
  * Side effects: text draws only (dimmed 0x40201008 for flagged rows or kind 3); prints
- *   lbl_802EC04C[12] when the list is empty.
+ *   shop_panel_texts[12] when the list is empty.
  * Confirmed: read from code. Its slot 2 read at host +0x38 is the reference the decomp units
  *   discovery_list_window_task, shop_paged_item_list_task, discovery_list_build_sorted and discovery_list_build_sorted_stage were wrong against until the task
  *   header views (PR #54, the development notes).
@@ -2477,7 +2476,7 @@ void discovery_list_draw_page(DiscoveryListDrawPageTask *self)
         if (((DiscoveryListDrawPageState *)shop_screen_task->slots[2])->count_06 == 0) {
             text_style_set_colour(0xff201008);
             text_queue_at_position((s32)(40.0f + self->payload_28->x_04),
-                        (s32)(12.0f + self->payload_28->y_08), lbl_802EC04C[11]);
+                        (s32)(12.0f + self->payload_28->y_08), shop_panel_texts[11]);
         } else {
             for (i = 0; i < 6; i++) {
                 index = ((DiscoveryListDrawPageState *)shop_screen_task->slots[2])->slots_08[i + self->payload_30->page_18 * 6].index_02;
@@ -2501,7 +2500,7 @@ void discovery_list_draw_page(DiscoveryListDrawPageTask *self)
         if (((DiscoveryListDrawPageState *)shop_screen_task->slots[2])->count_06 == 0) {
             text_style_set_colour(0xff201008);
             text_queue_at_position((s32)(40.0f + self->payload_28->x_04),
-                        (s32)(12.0f + self->payload_28->y_08), lbl_802EC04C[12]);
+                        (s32)(12.0f + self->payload_28->y_08), shop_panel_texts[12]);
         } else {
             text_style_set_colour(0xff201008);
             for (i = 0; i < 6; i++) {
@@ -2643,9 +2642,9 @@ void shop_equipment_comparison_task(ShopEquipmentComparisonTaskObject *self) {
 
         payload = self->payload_28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B7B64[payload->field_54].field_00,
-            lbl_802B7B64[payload->field_54].field_04,
+            ((char *)&menu_resource_root) + 8,
+            equipment_comparison_sprites_a[payload->field_54].field_00,
+            equipment_comparison_sprites_a[payload->field_54].field_04,
             &payload->field_24,
             payload->field_00,
             payload->field_34,
@@ -2653,9 +2652,9 @@ void shop_equipment_comparison_task(ShopEquipmentComparisonTaskObject *self) {
 
         payload = self->payload_2c;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B7B94[payload->field_54].field_00,
-            lbl_802B7B94[payload->field_54].field_04,
+            ((char *)&menu_resource_root) + 8,
+            equipment_comparison_sprites_b[payload->field_54].field_00,
+            equipment_comparison_sprites_b[payload->field_54].field_04,
             &payload->field_24,
             payload->field_00,
             payload->field_34,
@@ -2708,8 +2707,8 @@ ShopEquipmentComparisonCreateTask *shop_equipment_comparison_create(void *owner,
     task->payload_28->field_40 = 0;
     task->payload_28->field_04 = 648.0f;
     task->payload_28->field_0c = 648.0f;
-    task->payload_28->field_08 = lbl_802B8F40[index];
-    task->payload_28->field_10 = lbl_802B8F40[index];
+    task->payload_28->field_08 = equipment_comparison_first_rows[index];
+    task->payload_28->field_10 = equipment_comparison_first_rows[index];
     panel_record_reset_to_lower(task->payload_28);
 
     task->payload_28->field_00 = (mode == 0)
@@ -2727,8 +2726,8 @@ ShopEquipmentComparisonCreateTask *shop_equipment_comparison_create(void *owner,
     task->payload_2c->field_40 = 0;
     task->payload_2c->field_04 = 648.0f;
     task->payload_2c->field_0c = 648.0f;
-    task->payload_2c->field_08 = lbl_802B8F58[index];
-    task->payload_2c->field_10 = lbl_802B8F58[index];
+    task->payload_2c->field_08 = equipment_comparison_second_rows[index];
+    task->payload_2c->field_10 = equipment_comparison_second_rows[index];
     panel_record_reset_to_lower(task->payload_2c);
 
     task->payload_2c->field_00 = (mode == 0)
@@ -2753,17 +2752,17 @@ ShopEquipmentComparisonCreateTask *shop_equipment_comparison_create(void *owner,
 
 #define STAT_AT(x, y, value, format) menu_draw_mode_number((value), (format), (x), (y))
 
-#define menu_items_0728 ((const MenuItem *)(lbl_802B6A18 + 0x728))
+#define menu_items_0728 ((const MenuItem *)(shop_panel_constants + 0x728))
 
-#define menu_items_0750 ((const MenuItem *)(lbl_802B6A18 + 0x750))
+#define menu_items_0750 ((const MenuItem *)(shop_panel_constants + 0x750))
 
-#define menu_colors_241C ((const u32 *)(lbl_802B6A18 + 0x241C))
+#define menu_colors_241C ((const u32 *)(shop_panel_constants + 0x241C))
 
-#define stat_positions_2434 ((const Position *)(lbl_802B6A18 + 0x2434))
+#define stat_positions_2434 ((const Position *)(shop_panel_constants + 0x2434))
 
-#define stat_columns_24A4 ((const s16 (*)[4])(lbl_802B6A18 + 0x24A4))
+#define stat_columns_24A4 ((const s16 (*)[4])(shop_panel_constants + 0x24A4))
 
-#define stat_columns_24B4 ((const s16 (*)[4])(lbl_802B6A18 + 0x24B4))
+#define stat_columns_24B4 ((const s16 (*)[4])(shop_panel_constants + 0x24B4))
 
 #define SHOP_ROSTER ((ShopDrawEquipmentComparisonRoster *)shop_screen_task->slots[1])
 
@@ -2775,7 +2774,7 @@ ShopEquipmentComparisonCreateTask *shop_equipment_comparison_create(void *owner,
 
 /*
  * Departure from the decomp: the decomp unit includes a header generated from the retail image
- * (generated/menu_rodata.h) for its share of the menu pool lbl_802B6A18; the port has
+ * (generated/menu_rodata.h) for its share of the menu pool shop_panel_constants; the port has
  * no such header, so the unit was a trap. Here the pool is read in the retail image at
  * the unit's own offsets: the cursor and arrow items (+0x728, +0x750) and the stat
  * columns (+0x24A4, +0x24B4) are swapped as their declared types, the element colours
@@ -2801,7 +2800,7 @@ ShopEquipmentComparisonCreateTask *shop_equipment_comparison_create(void *owner,
 /* menu_draw_mode_number's definition takes its int parameters first (src/matching/fn_801C3AEC.c);
  * the decomp declared the floats first, which is the same call on PowerPC. */
 
-/* The menu pool lbl_802B6A18 in the retail image (the decomp's generated
+/* The menu pool shop_panel_constants in the retail image (the decomp's generated
  * menu_rodata.h copies it): the cursor items (+0x728, two) and the arrow item (+0x750),
  * halfwords and words as MenuItem declares them; the element colours (+0x241C) and the
  * stat positions (+0x2434), curated as words (config/data_layouts.json lbl_802B8E20);
@@ -2870,11 +2869,11 @@ static inline void DrawStatDiff(int ix_wide, int iy_wide, int value_wide)
     if (value != 0) {
         if (value < 0) {
             text_style_set_colour(0xffa00000);
-            TEXT_AT(ix, iy, lbl_8034B914);
+            TEXT_AT(ix, iy, stat_decrease_mark);
             NUMBER_AT(ix, iy, (u16)-value, 0xc004);
         } else {
             text_style_set_colour(0xff00a000);
-            TEXT_AT(ix, iy, lbl_8034B918);
+            TEXT_AT(ix, iy, stat_increase_mark);
             NUMBER_AT(ix, iy, value, 0xc004);
         }
     }
@@ -2947,12 +2946,12 @@ static inline void DrawCursor(ShopDrawEquipmentComparisonTask *self)
 {
     f32 arrow[2];
 
-    ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&lbl_803082D0) + 8, menu_items_0728, 2, &self->payload_28->cursor_24,
+    ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&menu_resource_root) + 8, menu_items_0728, 2, &self->payload_28->cursor_24,
                 -4550.0f, 1.0f, 1.0f);
     if (self->payload_24->timer_0c <= 24) {
         arrow[0] = self->payload_28->cursor_24;
         arrow[1] = self->payload_28->cursor_28 + self->payload_24->blink_08;
-        ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&lbl_803082D0) + 8, menu_items_0750, 1, arrow, -4550.0f, 1.0f, 1.0f);
+        ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&menu_resource_root) + 8, menu_items_0750, 1, arrow, -4550.0f, 1.0f, 1.0f);
     }
     self->payload_24->timer_0c++;
     if (self->payload_24->timer_0c >= 30) {
@@ -3003,7 +3002,7 @@ void shop_draw_equipment_comparison(ShopDrawEquipmentComparisonTask *self)
         text_style_set_colour(0xff201008);
         if (SHOP_ROSTER->members[self->payload_28->member_56].equip[0].id == -1) {
             TEXT_AT(44.0f + self->payload_2c->x_04,
-                        5.0f + self->payload_2c->y_08, ((char * *)&lbl_802EC04C)[0]);
+                        5.0f + self->payload_2c->y_08, ((char * *)&shop_panel_texts)[0]);
         } else {
             p2c = self->payload_2c;
             TEXT_AT(44.0f + p2c->x_04, 5.0f + p2c->y_08,
@@ -3050,7 +3049,7 @@ void shop_draw_equipment_comparison(ShopDrawEquipmentComparisonTask *self)
         text_style_set_colour(0xff201008);
         if (SHOP_ROSTER->members[self->payload_28->member_56].equip[1].id == -1) {
             TEXT_AT(44.0f + self->payload_2c->x_04,
-                        5.0f + self->payload_2c->y_08, ((char * *)&lbl_802EC04C)[0]);
+                        5.0f + self->payload_2c->y_08, ((char * *)&shop_panel_texts)[0]);
         } else {
             p2c = self->payload_2c;
             TEXT_AT(44.0f + p2c->x_04, 5.0f + p2c->y_08,
@@ -3160,7 +3159,7 @@ void shop_draw_equipment_comparison(ShopDrawEquipmentComparisonTask *self)
 /* --- 0x801AFAA4: draw a titled menu box with a mode list --- */
 
 /*
- * Departure from the decomp: the item lists lbl_802B79E4 keep retail layout in the retail image, two {item list,
+ * Departure from the decomp: the item lists shop_mode_box_sprite_lists keep retail layout in the retail image, two {item list,
  * count} pairs of 32-bit words whose list words are retail addresses, which are guest
  * addresses (config/data_layouts.json); the decomp's `{ void *; void *; }` read them
  * as 8-byte host pointers. They are read as GuestPtr and u32 and converted with
@@ -3171,7 +3170,7 @@ void shop_draw_equipment_comparison(ShopDrawEquipmentComparisonTask *self)
  *
  * States 0/0xFE (unless the menu's mode is 1) refresh the box's layout (panel_record_step,
  * panel_record_update_corners), draw the item list of the box's mode (+0x54) scaled by its +0x34 and
- * the frame item lbl_802B77AC, then run the box's draw callback (mode block +0x48)
+ * the frame item shop_mode_box_title_sprite, then run the box's draw callback (mode block +0x48)
  * when it has one; state 0xFF calls panel_record_empty_stub and sets the kill flag.
  */
 
@@ -3208,17 +3207,17 @@ void shop_draw_titled_mode_box(ShopDrawTitledModeBoxTask *self) {
         panel_record_update_corners(self->payload28);
 
         ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(
-            ((char *)&lbl_803082D0) + 8,
-            HOST(lbl_802B79E4[self->payload28->field_54].field_00),
-            (s32)lbl_802B79E4[self->payload28->field_54].field_04,
+            ((char *)&menu_resource_root) + 8,
+            HOST(shop_mode_box_sprite_lists[self->payload28->field_54].field_00),
+            (s32)shop_mode_box_sprite_lists[self->payload28->field_54].field_04,
             &self->payload28->field_24,
             self->payload28->field_00,
             self->payload28->field_34,
             1.0f);
 
         ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B77AC,
+            ((char *)&menu_resource_root) + 8,
+            shop_mode_box_title_sprite,
             1,
             &self->payload28->field_2c,
             self->payload28->field_00,
@@ -3249,7 +3248,7 @@ void shop_draw_titled_mode_box(ShopDrawTitledModeBoxTask *self) {
  *
  * Game: opens the box that shows a ship part's or ship item's numbers (shop_draw_ship_part_stats,
  *   or shop_draw_ship_item_stats when flag is set).
- * In: owner, index (the position row of lbl_802B8F20), flag, value (the fade).
+ * In: owner, index (the position row of shop_mode_box_positions), flag, value (the fade).
  * Out: the new task.
  * Side effects: creates a task after the parent with shop_draw_titled_mode_box as its function,
  *   allocates its records (0x58 and 0x6C bytes) and seeds the panel's position, target and depth.
@@ -3271,9 +3270,9 @@ ShopTitledModeBoxCreateRecord *shop_titled_mode_box_create(void *owner, int inde
     self->payload24->mode = 0;
     self->payload28->field_04 = -348.0f;
     self->payload28->field_0c = -348.0f;
-    self->payload28->field_08 = lbl_802B8F20[index].x;
-    self->payload28->field_10 = lbl_802B8F20[index].x;
-    self->payload28->field_00 = lbl_802B8F20[index].y;
+    self->payload28->field_08 = shop_mode_box_positions[index].x;
+    self->payload28->field_10 = shop_mode_box_positions[index].x;
+    self->payload28->field_00 = shop_mode_box_positions[index].y;
     self->payload28->field_52 = 1;
     if (flag != 0) {
         self->payload24->callback_48 = shop_draw_ship_item_stats;
@@ -3287,7 +3286,7 @@ ShopTitledModeBoxCreateRecord *shop_titled_mode_box_create(void *owner, int inde
 
 /* --- 0x801AFD34: draw a ship item's name and stats in a selection panel --- */
 
-#define PAYLOAD28_801AFD34(task) ((ShopDrawShipItemStatsPayload28 *)(task)->slots[1])
+#define SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(task) ((ShopDrawShipItemStatsPayload28 *)(task)->slots[1])
 
 /*
  * Departure from the decomp: the panel is a task with the host header (task.h), and the draw
@@ -3301,8 +3300,8 @@ ShopTitledModeBoxCreateRecord *shop_titled_mode_box_create(void *owner, int inde
  *
  * Takes the item id from the ship's item slots (game_progress + 0x158A, indexed by the
  * record's +0x56), draws its icon (menu_draw_item_icon), and its name (item_data_row_or_blank) or the
- * empty-slot text lbl_802EC04C[0], then four of its stats (shop_fill_ship_part_stats: values 1, 2, 4,
- * 7) at the columns of lbl_802B8ECC[1].
+ * empty-slot text shop_panel_texts[0], then four of its stats (shop_fill_ship_part_stats: values 1, 2, 4,
+ * 7) at the columns of ship_item_stat_offsets[1].
  *
  * The callees are declared with their definitions' parameter lists; the x column the
  * decomp passed through an s16 prototype is narrowed to s16 at the call, as the
@@ -3317,38 +3316,38 @@ ShopTitledModeBoxCreateRecord *shop_titled_mode_box_create(void *owner, int inde
 void shop_draw_ship_item_stats(SkiesTask *self) {
     ShopDrawShipItemStatsStats stats;
     ShopDrawShipItemStatsPayload28 *payload;
-    s16 id = ((s16 *)(((u8 *)&game_progress) + 0x158A))[PAYLOAD28_801AFD34(self)->member_56];
+    s16 id = ((s16 *)(((u8 *)&game_progress) + 0x158A))[SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->member_56];
     s16 x;
     s32 y;
 
     text_style_set_colour(0xff201008);
-    text_style_set_depth(-27.5f + PAYLOAD28_801AFD34(self)->field_00);
+    text_style_set_depth(-27.5f + SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->field_00);
     shop_fill_ship_part_stats(&stats, id);
-    menu_draw_item_icon(PAYLOAD28_801AFD34(self), &PAYLOAD28_801AFD34(self)->x_24, id, -1, 0x14, 6, PAYLOAD28_801AFD34(self)->alpha_34);
+    menu_draw_item_icon(SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self), &SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->x_24, id, -1, 0x14, 6, SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->alpha_34);
     if (id != -1) {
-        payload = PAYLOAD28_801AFD34(self);
+        payload = SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self);
         text_queue_at_position((s32)(50.0f + payload->x_24), (s32)(5.0f + payload->y_28), item_data_row_or_blank(id));
-        y = (s32)(31.0f + PAYLOAD28_801AFD34(self)->y_28);
-        x = (s32)(PAYLOAD28_801AFD34(self)->x_24 - 2.0f);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][0]), y, stats.values[1], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][1]), y, stats.values[2], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][2]), y, stats.values[4], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][3]), y, stats.values[7], 0xc004);
+        y = (s32)(31.0f + SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->y_28);
+        x = (s32)(SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->x_24 - 2.0f);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][0]), y, stats.values[1], 0xc004);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][1]), y, stats.values[2], 0xc004);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][2]), y, stats.values[4], 0xc004);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][3]), y, stats.values[7], 0xc004);
     } else {
-        text_queue_at_position((s32)(50.0f + PAYLOAD28_801AFD34(self)->x_24), (s32)(5.0f + PAYLOAD28_801AFD34(self)->y_28),
-                    lbl_802EC04C[0]);
-        y = (s32)(31.0f + PAYLOAD28_801AFD34(self)->y_28);
-        x = (s32)(PAYLOAD28_801AFD34(self)->x_24 - 2.0f);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][0]), y, stats.values[1], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][1]), y, stats.values[2], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][2]), y, stats.values[4], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8ECC[1][3]), y, stats.values[7], 0xc004);
+        text_queue_at_position((s32)(50.0f + SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->x_24), (s32)(5.0f + SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->y_28),
+                    shop_panel_texts[0]);
+        y = (s32)(31.0f + SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->y_28);
+        x = (s32)(SHOP_DRAW_SHIP_ITEM_STATS_PAYLOAD28(self)->x_24 - 2.0f);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][0]), y, stats.values[1], 0xc004);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][1]), y, stats.values[2], 0xc004);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][2]), y, stats.values[4], 0xc004);
+        text_queue_number((s16)(x + ship_item_stat_offsets[1][3]), y, stats.values[7], 0xc004);
     }
 }
 
 /* --- 0x801B0014: draw a ship part's name and stats in a selection panel --- */
 
-#define PAYLOAD28_801B0014(task) ((ShopDrawShipItemStatsPayload28 *)(task)->slots[1])
+#define SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(task) ((ShopDrawShipItemStatsPayload28 *)(task)->slots[1])
 
 /*
  * Departure from the decomp: the panel is a task with the host header (task.h), and the draw
@@ -3362,8 +3361,8 @@ void shop_draw_ship_item_stats(SkiesTask *self) {
  *
  * Takes the part id from the ship's part slots (game_progress + 0x1580, indexed by the
  * record's +0x56), draws its icon (menu_draw_item_icon), and its name (item_data_row_or_blank) or the
- * empty-slot text lbl_802EC04C[0], then four of its stats (shop_fill_ship_part_stats: values 0, 3, 5,
- * 6) at the columns of lbl_802B8EBC[1].
+ * empty-slot text shop_panel_texts[0], then four of its stats (shop_fill_ship_part_stats: values 0, 3, 5,
+ * 6) at the columns of ship_part_stat_offsets[1].
  *
  * The callees are declared with their definitions' parameter lists; the x column the
  * decomp passed through an s16 prototype is narrowed to s16 at the call, as the
@@ -3378,32 +3377,32 @@ void shop_draw_ship_item_stats(SkiesTask *self) {
 void shop_draw_ship_part_stats(SkiesTask *self) {
     ShopDrawShipItemStatsStats stats;
     ShopDrawShipItemStatsPayload28 *payload;
-    s16 id = ((s16 *)(((u8 *)&game_progress) + 0x1580))[PAYLOAD28_801B0014(self)->member_56];
+    s16 id = ((s16 *)(((u8 *)&game_progress) + 0x1580))[SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->member_56];
     s16 x;
     s32 y;
 
     text_style_set_colour(0xff201008);
-    text_style_set_depth(-27.5f + PAYLOAD28_801B0014(self)->field_00);
+    text_style_set_depth(-27.5f + SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->field_00);
     shop_fill_ship_part_stats(&stats, id);
-    menu_draw_item_icon(PAYLOAD28_801B0014(self), &PAYLOAD28_801B0014(self)->x_24, id, -1, 0x14, 6, PAYLOAD28_801B0014(self)->alpha_34);
+    menu_draw_item_icon(SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self), &SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->x_24, id, -1, 0x14, 6, SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->alpha_34);
     if (id != -1) {
-        payload = PAYLOAD28_801B0014(self);
+        payload = SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self);
         text_queue_at_position((s32)(50.0f + payload->x_24), (s32)(5.0f + payload->y_28), item_data_row_or_blank(id));
-        y = (s32)(31.0f + PAYLOAD28_801B0014(self)->y_28);
-        x = (s32)(PAYLOAD28_801B0014(self)->x_24 - 2.0f);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][0]), y, stats.values[0], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][1]), y, stats.values[3], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][2]), y, stats.values[5], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][3]), y, stats.values[6], 0xc001);
+        y = (s32)(31.0f + SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->y_28);
+        x = (s32)(SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->x_24 - 2.0f);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][0]), y, stats.values[0], 0xc004);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][1]), y, stats.values[3], 0xc004);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][2]), y, stats.values[5], 0xc004);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][3]), y, stats.values[6], 0xc001);
     } else {
-        text_queue_at_position((s32)(50.0f + PAYLOAD28_801B0014(self)->x_24), (s32)(5.0f + PAYLOAD28_801B0014(self)->y_28),
-                    lbl_802EC04C[0]);
-        y = (s32)(31.0f + PAYLOAD28_801B0014(self)->y_28);
-        x = (s32)(PAYLOAD28_801B0014(self)->x_24 - 2.0f);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][0]), y, stats.values[0], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][1]), y, stats.values[3], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][2]), y, stats.values[5], 0xc004);
-        text_queue_number((s16)(x + lbl_802B8EBC[1][3]), y, stats.values[6], 0xc001);
+        text_queue_at_position((s32)(50.0f + SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->x_24), (s32)(5.0f + SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->y_28),
+                    shop_panel_texts[0]);
+        y = (s32)(31.0f + SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->y_28);
+        x = (s32)(SHOP_DRAW_SHIP_PART_STATS_PAYLOAD28(self)->x_24 - 2.0f);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][0]), y, stats.values[0], 0xc004);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][1]), y, stats.values[3], 0xc004);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][2]), y, stats.values[5], 0xc004);
+        text_queue_number((s16)(x + ship_part_stat_offsets[1][3]), y, stats.values[6], 0xc001);
     }
 }
 
@@ -3411,7 +3410,7 @@ void shop_draw_ship_part_stats(SkiesTask *self) {
 
 /*
  * Departure from the decomp: the item
- * list table at lbl_802B6A18 + 0xE7C (the tail of lbl_802B7888) keeps retail layout in
+ * list table at shop_panel_constants + 0xE7C (the tail of lbl_802B7888) keeps retail layout in
  * the retail image, {item list, count} pairs of 32-bit words whose list words are
  * retail addresses, which are guest addresses (config/data_layouts.json); the decomp's
  * `ShopDrawTitledModeBoxTableEntry { void *; void *; }` read them as 8-byte host pointers at a
@@ -3450,7 +3449,7 @@ void shop_draw_selection_panel(ShopDrawSelectionPanelTask *self) {
     const int skies_pin = skies_widescreen_pin(SKIES_PIN_LEFT); /* skies: --widescreen edge pin */
     void (*callback)(ShopDrawSelectionPanelTask *);
     f32 saved;
-    char *resources = lbl_802B6A18;
+    char *resources = shop_panel_constants;
     ShopDrawTitledModeBoxTableEntry *entries;
     ShopDrawSelectionPanelPayload24 *menu;
     ShopDrawTitledModeBoxPayload28 *panel;
@@ -3465,7 +3464,7 @@ void shop_draw_selection_panel(ShopDrawSelectionPanelTask *self) {
         panel_record_step(self->payload28);
         panel_record_update_corners(self->payload28);
 
-        menu_sprites_draw_placed_list(((char *)&lbl_803082D0) + 8, resources + 0xDE4, 1,
+        menu_sprites_draw_placed_list(((char *)&menu_resource_root) + 8, resources + 0xDE4, 1,
             self->payload28->field_00, self->payload28->field_34, 1.0f,
             &self->payload28->field_24, self->payload24->selection);
 
@@ -3473,7 +3472,7 @@ void shop_draw_selection_panel(ShopDrawSelectionPanelTask *self) {
         menu = self->payload24;
         panel = self->payload28;
         ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(
-            ((char *)&lbl_803082D0) + 8,
+            ((char *)&menu_resource_root) + 8,
             HOST(entries[menu->selection].field_00),
             (s32)entries[menu->selection].field_04,
             &panel->field_24,
@@ -3482,7 +3481,7 @@ void shop_draw_selection_panel(ShopDrawSelectionPanelTask *self) {
             1.0f);
 
         ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(
-            ((char *)&lbl_803082D0) + 8,
+            ((char *)&menu_resource_root) + 8,
             resources + 0xD94,
             1,
             &self->payload28->field_2c,
@@ -3540,7 +3539,7 @@ ShopSelectionPanelCreateTask *shop_selection_panel_create(void *owner) {
     task->payload28->field_10 = 356.0f;
     task->payload28->field_00 = -4150.0f;
     task->payload28->field_52 = 1;
-    task->payload28->field_4c = lbl_802EBF60.field_18;
+    task->payload28->field_4c = selection_panel_record.field_18;
     panel_record_reset_to_lower(task->payload28);
 
     return task;
@@ -3562,7 +3561,7 @@ ShopSelectionPanelCreateTask *shop_selection_panel_create(void *owner) {
  *
  * Creates a panel task under `owner` drawn by shop_draw_selection_panel with the member text callback
  * shop_draw_member_level_hp_mp, gives it a 0x58-byte menu block and a 0x6C-byte panel block, sets the
- * panel's scale, placement (lbl_802B8F20[kind]), kind, member, portrait (the slot's
+ * panel's scale, placement (shop_mode_box_positions[kind]), kind, member, portrait (the slot's
  * member index) and name, resets its animation (panel_record_reset_to_lower) and returns it.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
@@ -3585,9 +3584,9 @@ ShopCreateMemberStatusPanelTask *shop_create_member_status_panel(void *owner, in
     task->payload24->field_00 = 0;
     task->payload28->field_04 = -348.0f;
     task->payload28->field_0c = -348.0f;
-    task->payload28->field_08 = lbl_802B8F20[kind].x;
-    task->payload28->field_10 = lbl_802B8F20[kind].x;
-    task->payload28->field_00 = lbl_802B8F20[kind].y;
+    task->payload28->field_08 = shop_mode_box_positions[kind].x;
+    task->payload28->field_10 = shop_mode_box_positions[kind].x;
+    task->payload28->field_00 = shop_mode_box_positions[kind].y;
     task->payload28->field_52 = 1;
     task->payload28->name_4c = HOST(SHOP_STATE(shop_screen_task)->party_38[member].source_00);
     panel_record_reset_to_lower(task->payload28);
@@ -3611,7 +3610,7 @@ ShopCreateMemberStatusPanelTask *shop_create_member_status_panel(void *owner, in
  *
  * As shop_create_member_status_panel, but the panel's alpha (+0x34) is `value` and the task's slot 2 is
  * cleared: creates a panel task under `owner` drawn by shop_draw_selection_panel with the member text
- * callback shop_draw_member_level_hp_mp, sets the panel's placement (lbl_802B8F20[kind]), kind, member,
+ * callback shop_draw_member_level_hp_mp, sets the panel's placement (shop_mode_box_positions[kind]), kind, member,
  * portrait (the slot's member index) and name, resets its animation (panel_record_reset_to_lower) and
  * returns it.
  *
@@ -3636,9 +3635,9 @@ ShopCreateMemberStatusPanelAlphaTask *shop_create_member_status_panel_alpha(void
     task->payload24->field_00 = 0;
     task->payload28->field_04 = -348.0f;
     task->payload28->field_0c = -348.0f;
-    task->payload28->field_08 = lbl_802B8F20[kind].x;
-    task->payload28->field_10 = lbl_802B8F20[kind].x;
-    task->payload28->field_00 = lbl_802B8F20[kind].y;
+    task->payload28->field_08 = shop_mode_box_positions[kind].x;
+    task->payload28->field_10 = shop_mode_box_positions[kind].x;
+    task->payload28->field_00 = shop_mode_box_positions[kind].y;
     task->payload28->field_52 = 1;
     task->payload28->name_4c = HOST(SHOP_STATE(shop_screen_task)->party_38[member].source_00);
     panel_record_reset_to_lower(task->payload28);
@@ -3647,7 +3646,7 @@ ShopCreateMemberStatusPanelAlphaTask *shop_create_member_status_panel_alpha(void
 
 /* --- 0x801B0838: draw a party member's level, HP and MP in a selection panel --- */
 
-#define PAYLOAD28_801B0838(task) ((ShopDrawMemberLevelHpMpPayload28 *)(task)->slots[1])
+#define SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(task) ((ShopDrawMemberLevelHpMpPayload28 *)(task)->slots[1])
 
 /*
  * Departure from the decomp: the panel is a task with the host header (task.h), and the draw
@@ -3684,27 +3683,27 @@ ShopCreateMemberStatusPanelAlphaTask *shop_create_member_status_panel_alpha(void
  */
 void shop_draw_member_level_hp_mp(SkiesTask *self) {
     text_style_set_colour(0xff201008);
-    text_queue_at_position((s32)(86.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(6.0f + PAYLOAD28_801B0838(self)->y_28),
-                PAYLOAD28_801B0838(self)->name_4c);
+    text_queue_at_position((s32)(86.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(6.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->name_4c);
     /* skies: language: the European executable (0x801B1F74) makes room for French's
      * three-letter "Niv" (decision 0049). */
-    text_queue_at_position((s32)((skies_language_script_value() == SKIES_SCRIPT_FRENCH ? 212.0f : 224.0f) + PAYLOAD28_801B0838(self)->x_24),
-                (s32)(6.0f + PAYLOAD28_801B0838(self)->y_28), lbl_8034B944);
-    text_queue_at_position((s32)(86.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
-                lbl_8034B94C);
-    text_queue_at_position((s32)(224.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
-                lbl_8034B954);
-    if (PAYLOAD28_801B0838(self)->kind_54 != 4) {
-        text_queue_number((s32)(248.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(6.0f + PAYLOAD28_801B0838(self)->y_28),
-                    SHOP_STATE(shop_screen_task)->party_38[PAYLOAD28_801B0838(self)->member_56].level_05, 0xc002);
-        text_queue_number((s32)(248.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
-                    SHOP_STATE(shop_screen_task)->party_38[PAYLOAD28_801B0838(self)->member_56].mp_06, 0xc002);
-        text_queue_number((s32)(284.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
-                    SHOP_STATE(shop_screen_task)->party_38[PAYLOAD28_801B0838(self)->member_56].mp_max_07, 0xc002);
-        text_queue_number((s32)(110.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
-                    SHOP_STATE(shop_screen_task)->party_38[PAYLOAD28_801B0838(self)->member_56].hp_10, 0xc004);
-        text_queue_number((s32)(170.0f + PAYLOAD28_801B0838(self)->x_24), (s32)(30.0f + PAYLOAD28_801B0838(self)->y_28),
-                    SHOP_STATE(shop_screen_task)->party_38[PAYLOAD28_801B0838(self)->member_56].hp_max_12, 0xc004);
+    text_queue_at_position((s32)((skies_language_script_value() == SKIES_SCRIPT_FRENCH ? 212.0f : 224.0f) + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24),
+                (s32)(6.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28), member_panel_level_text);
+    text_queue_at_position((s32)(86.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                member_panel_hp_text);
+    text_queue_at_position((s32)(224.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                member_panel_mp_text);
+    if (SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->kind_54 != 4) {
+        text_queue_number((s32)(248.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(6.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                    SHOP_STATE(shop_screen_task)->party_38[SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->member_56].level_05, 0xc002);
+        text_queue_number((s32)(248.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                    SHOP_STATE(shop_screen_task)->party_38[SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->member_56].mp_06, 0xc002);
+        text_queue_number((s32)(284.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                    SHOP_STATE(shop_screen_task)->party_38[SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->member_56].mp_max_07, 0xc002);
+        text_queue_number((s32)(110.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                    SHOP_STATE(shop_screen_task)->party_38[SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->member_56].hp_10, 0xc004);
+        text_queue_number((s32)(170.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->x_24), (s32)(30.0f + SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->y_28),
+                    SHOP_STATE(shop_screen_task)->party_38[SHOP_DRAW_MEMBER_LEVEL_HP_MP_PAYLOAD28(self)->member_56].hp_max_12, 0xc004);
     }
 }
 
@@ -3721,7 +3720,7 @@ void shop_draw_member_level_hp_mp(SkiesTask *self) {
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008; Decision 0012.
  *
- * Draws the record's text (+0x4C, which shop_selection_panel_create sets from lbl_802EBF60) at the
+ * Draws the record's text (+0x4C, which shop_selection_panel_create sets from selection_panel_record) at the
  * record's position plus (lbl_8034B96C, lbl_8034B8B0).
  *
  * The window record is its creator's view of it (shop_selection_panel_create): the text is a host
@@ -3741,16 +3740,16 @@ void shop_draw_panel_caption(SkiesTask *self) {
 
 /* --- 0x801B0B9C: draw the option-list panel --- */
 
-#define menu_items_0FDC ((const MenuItem *)(lbl_802B6A18 + 0xFDC))
+#define menu_items_0FDC ((const MenuItem *)(shop_panel_constants + 0xFDC))
 
-#define menu_lists_1108 ((const MenuPoolList *)(lbl_802B6A18 + 0x1108))
+#define menu_lists_1108 ((const MenuPoolList *)(shop_panel_constants + 0x1108))
 
-#define menu_items_1138 ((const MenuItem *)(lbl_802B6A18 + 0x1138))
+#define menu_items_1138 ((const MenuItem *)(shop_panel_constants + 0x1138))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
  * Departure from the decomp: the decomp unit includes a header generated from the retail image (generated/menu_rodata.h) for
- * its share of the menu pool lbl_802B6A18; the port has no such header, so the unit
+ * its share of the menu pool shop_panel_constants; the port has no such header, so the unit
  * was a trap. Here the pool is read in the retail image at the unit's own offsets: the
  * option lists at +0x1108 hold guest addresses (HOST()), the header and closing items
  * (+0xFDC, +0x1138) and the items the lists name are swapped as their declared types.
@@ -3761,7 +3760,7 @@ void shop_draw_panel_caption(SkiesTask *self) {
 
 /* 0x14-byte positioned menu item (menu_sprites_draw_run / menu_sprites_draw_placed_list records). */
 
-/* The menu pool lbl_802B6A18 in the retail image (the decomp's generated
+/* The menu pool shop_panel_constants in the retail image (the decomp's generated
  * menu_rodata.h copies it): the header items (+0xFDC, three, two drawn), the six
  * option lists (+0x1108, {guest address, count} words, naming the item layouts at
  * +0x1018 .. +0x1108) and the closing item (+0x1138); the item layouts are swapped as
@@ -3797,7 +3796,7 @@ void shop_draw_option_list_panel(ShopDrawOptionListPanelTask *self) {
         saved = text_style_get_depth();
         text_colour_stack_push();
         text_style_set_colour(0xff201008);
-        ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&lbl_803082D0) + 8, menu_items_0FDC, 2, &self->payload_28->field_24,
+        ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&menu_resource_root) + 8, menu_items_0FDC, 2, &self->payload_28->field_24,
                     self->payload_28->field_00, self->payload_28->field_34, 1.0f);
 
         mask = moon_stones_owned_mask();
@@ -3807,7 +3806,7 @@ void shop_draw_option_list_panel(ShopDrawOptionListPanelTask *self) {
         entry += index;
         do {
             if (mask & (1 << index)) {
-                ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&lbl_803082D0) + 8, HOST(entry->items), entry->count,
+                ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&menu_resource_root) + 8, HOST(entry->items), entry->count,
                             &self->payload_28->field_24, self->payload_28->field_00,
                             entry_row(self, self->payload_28, index),
                             self->payload_28->field_38);
@@ -3819,7 +3818,7 @@ void shop_draw_option_list_panel(ShopDrawOptionListPanelTask *self) {
         if (count == 0) {
             text_queue_at_position((s32)(24.0f + (8.0f + self->payload_28->field_24)),
                         (s32)(17.0f + self->payload_28->field_28),
-                        lbl_802EC04C[8]);
+                        shop_panel_texts[8]);
         } else if (count >= 2) {
             self->payload_38->field_08 = 3;
             self->payload_38->field_00 =
@@ -3828,7 +3827,7 @@ void shop_draw_option_list_panel(ShopDrawOptionListPanelTask *self) {
             menu_panel_draw_anchor_marker(self);
         }
 
-        ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&lbl_803082D0) + 8, menu_items_1138, 1, &self->payload_28->field_2c,
+        ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((char *)&menu_resource_root) + 8, menu_items_1138, 1, &self->payload_28->field_2c,
                     self->payload_28->field_00, 1.0f, 1.0f);
         text_colour_stack_pop(1);
         text_style_set_depth(saved);
@@ -3920,8 +3919,8 @@ void shop_item_count_line_task(ShopItemCountLineTaskTask *self) {
         text_colour_stack_push();
         text_style_set_colour(0xff201008);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B7720,
+            ((char *)&menu_resource_root) + 8,
+            shop_item_count_sprites,
             (void *)4,
             &self->payload_28->field_04,
             self->payload_28->field_00,
@@ -3946,7 +3945,7 @@ void shop_item_count_line_task(ShopItemCountLineTaskTask *self) {
         text_queue_at_position(
             (s32)(264.0f + payload->field_04),
             (s32)(20.0f + payload->field_08),
-            lbl_8034B984);
+            shop_draw_item_list_page_text);
         text_queue_number(
             (s32)(288.0f + self->payload_28->field_04),
             (s32)(20.0f + self->payload_28->field_08),
@@ -4003,11 +4002,11 @@ ShopItemCountLineCreateTask *shop_item_count_line_create(ShopItemCountLineCreate
 
 /* --- 0x801B11EC: shop screen item detail panel --- */
 
-#define menu_lists_0CE8 ((const MenuPoolList *)(lbl_802B6A18 + 0xCE8))
+#define menu_lists_0CE8 ((const MenuPoolList *)(shop_panel_constants + 0xCE8))
 
 /*
  * Departure from the decomp: the decomp unit includes a header generated from the retail image
- * (generated/menu_rodata.h) for its share of the menu pool lbl_802B6A18; the port has
+ * (generated/menu_rodata.h) for its share of the menu pool shop_panel_constants; the port has
  * no such header, so the unit was a trap. Here the pool is read in the retail image at
  * the unit's own offsets: the display modes' item lists at +0xCE8 hold guest
  * addresses (HOST()), the stat positions at +0x2434 are swapped as words by a curated
@@ -4023,7 +4022,7 @@ ShopItemCountLineCreateTask *shop_item_count_line_create(ShopItemCountLineCreate
 
 /* 0x14-byte positioned menu item (menu_sprites_draw_run / menu_sprites_draw_placed_list records). */
 
-/* The menu pool lbl_802B6A18 in the retail image (the decomp's generated
+/* The menu pool shop_panel_constants in the retail image (the decomp's generated
  * menu_rodata.h copies it): the display modes' item lists (+0xCE8, four {guest
  * address, count} words, naming the item layouts at +0xD08 .. +0xE70, halfwords and
  * words as MenuItem declares them), the stat positions (+0x2434, curated as words:
@@ -4047,7 +4046,7 @@ static inline void draw_header(Task *task, int id_wide)
     if (id != -1) {
         put_text(item_data_row(id), task->payload_28, 42.0f, 6.0f);
     }
-    put_text(lbl_8034B984, task->payload_28, 248.0f, 6.0f);
+    put_text(shop_draw_item_list_page_text, task->payload_28, 248.0f, 6.0f);
     /* The converted int goes unnarrowed (retail has no extsh here). */
     text_queue_number((s32)(20.0f + (248.0f + task->payload_28->x_04)),
                 (s32)(6.0f + task->payload_28->y_08),
@@ -4068,7 +4067,7 @@ static inline void draw_value(StateA *state, s32 i, f32 bx, f32 by)
  *   stat numbers (modes 1 and 2); mode 3 shows only the header.
  * In: task (state +0x19, flags +0x18, payload +0x24 mode byte, payload +0x28 panel record:
  *   scale +0x00, x/y +0x04/+0x08, display mode +0x52); the selected item id from the shop
- *   task shop_screen_task (shop_transaction_cursor_item); the menu pool lbl_802B6A18 (item lists +0xCE8, stat
+ *   task shop_screen_task (shop_transaction_cursor_item); the menu pool shop_panel_constants (item lists +0xCE8, stat
  *   positions +0x2434, stat columns +0x24A4/+0x24B4); reset_in_progress forces state 0xFF.
  * Out: nothing.
  * Side effects: draws text and numbers; saves and restores the text scale; state 0xFF
@@ -4108,7 +4107,7 @@ void shop_item_detail_panel(Task *task)
         saved = text_style_get_depth();
         text_colour_stack_push();
         text_style_set_colour(0xFF201008);
-        ((s32 (*)(void *, const MenuItem *, s32, void *, f32, f32, f32))menu_sprites_draw_run)(((u8 *)&lbl_803082D0) + 8,
+        ((s32 (*)(void *, const MenuItem *, s32, void *, f32, f32, f32))menu_sprites_draw_run)(((u8 *)&menu_resource_root) + 8,
                     HOST(menu_lists_0CE8[task->payload_28->display_mode_52].items),
                     menu_lists_0CE8[task->payload_28->display_mode_52].count,
                     &task->payload_28->x_04, task->payload_28->scale_00,
@@ -4226,22 +4225,16 @@ ShopItemDetailPanelCreateTask *shop_item_detail_panel_create(ShopItemDetailPanel
 
 /* --- 0x801B1B3C: draw a five-row selection panel --- */
 
-static const f32 lbl_8034B99C_801B1B3C = 0.25f;
 
-static const f32 lbl_8034B998_801B1B3C = -42.75f;
 
-static const f32 lbl_8034B8F8_801B1B3C = 0.7f;
 
-static const f32 lbl_8034B8D0_801B1B3C = 0.3f;
 
-static const f32 lbl_8034B8A4_801B1B3C = 0.0f;
 
-static const f32 lbl_8034B878_801B1B3C = 1.0f;
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
  * Departure from the decomp: the
- * item list table at lbl_802B6A18 + 0x8EC (the tail of lbl_802B72C8) keeps retail
+ * item list table at shop_panel_constants + 0x8EC (the tail of lbl_802B72C8) keeps retail
  * layout in the retail image, five {item list, count} pairs of 32-bit words whose list
  * words are retail addresses, which are guest addresses (config/data_layouts.json);
  * the decomp's `ShopDrawTitledModeBoxTableEntry { void *; void *; }` read them as 8-byte host pointers
@@ -4292,7 +4285,7 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
     f32 row_position;
     s32 index;
 
-    base = lbl_802B6A18;
+    base = shop_panel_constants;
 
     if (reset_in_progress != 0) {
         self->state_19 = 0xff;
@@ -4307,17 +4300,17 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
         }
 
         panel_record_step(self->payload_28);
-        renderer = ((char *)&lbl_803082D0) + 8;
+        renderer = ((char *)&menu_resource_root) + 8;
         ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(
             renderer,
             base + 0x7d4,
             3,
             &self->payload_28->field_04,
             self->payload_28->field_00,
-            lbl_8034B878_801B1B3C,
-            lbl_8034B878_801B1B3C);
+            1.0f,
+            1.0f);
 
-        row_position = self->payload_28->field_00 + lbl_8034B998_801B1B3C;
+        row_position = self->payload_28->field_00 + -42.75f;
         if (shop_has_items() != 0) {
             state = self->payload_30;
             entries = (const ShopDrawTitledModeBoxTableEntry *)(base + 0x8ec);
@@ -4327,10 +4320,10 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
                 (s32)entries[state->field_1c].field_04,
                 &self->payload_28->field_04,
                 row_position,
-                lbl_8034B878_801B1B3C,
-                lbl_8034B878_801B1B3C);
+                1.0f,
+                1.0f);
 
-            row_spacing = lbl_8034B99C_801B1B3C;
+            row_spacing = 0.25f;
             loop_entries = (const ShopDrawTitledModeBoxTableEntry *)(base + 0x8ec);
             row_position -= row_spacing;
             for (index = 0; index < 5; index++) {
@@ -4341,8 +4334,8 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
                         2,
                         &self->payload_28->field_04,
                         row_position,
-                        lbl_8034B8F8_801B1B3C,
-                        lbl_8034B878_801B1B3C);
+                        0.7f,
+                        1.0f);
                     row_position -= row_spacing;
                 }
                 loop_entries++;
@@ -4354,8 +4347,8 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
                 1,
                 &self->payload_28->field_04,
                 row_position,
-                lbl_8034B878_801B1B3C,
-                lbl_8034B878_801B1B3C);
+                1.0f,
+                1.0f);
         }
 
         switch (self->state_19) {
@@ -4381,13 +4374,13 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
             payload = self->payload_28;
             state = self->payload_30;
             if ((state->field_1f & 1) != 0 && state->field_1e != 0xff) {
-                f32 angle = lbl_8034B8A4_801B1B3C;
+                f32 angle = 0.0f;
                 if ((state->field_1f & 2) != 0) {
                     state->field_00 = payload->field_04 + state->field_08;
                     state->field_04 = payload->field_08 + state->field_0c;
-                    state->field_10 = lbl_8034B8D0_801B1B3C *
+                    state->field_10 = 0.3f *
                                       angle_cosine_16bit(state->field_14) +
-                                      lbl_8034B878_801B1B3C;
+                                      1.0f;
                     state->field_14 += 0x800;
                     angle = state->field_10;
                 }
@@ -4397,7 +4390,7 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
                     1,
                     payload->field_00,
                     angle,
-                    lbl_8034B878_801B1B3C,
+                    1.0f,
                     state,
                     state->field_1e);
             }
@@ -4439,7 +4432,7 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
  * (menu_draw_item_icon), dimmed when it sells for nothing, its name, its price when it has one
  * and, unless the layout hides it, the copies not in use. An empty list returns early,
  * without restoring the text state. With no items at all, draws the message
- * lbl_802EC04C[7].
+ * shop_panel_texts[7].
  */
 
 /* An item record, named by a list word (guest.h). */
@@ -4454,7 +4447,7 @@ void shop_draw_five_row_panel(ShopDrawFiveRowPanelTask *self) {
  *   count and 0x50 guest-address words, 0x144 apart; category 0..4 picks list 3, 0, 1, 2, 4).
  * Out: nothing.
  * Side effects: draws icons, names, prices and counts 24 pixels apart; with no items at all
- *   draws lbl_802EC04C[7]. Keeps the retail early return on an empty list, which skips
+ *   draws shop_panel_texts[7]. Keeps the retail early return on an empty list, which skips
  *   restoring the text state. The
  *   per-file scheduling option only reproduces retail instruction order.
  * Confirmed: read from code; the 8-byte record pointers were found by the never-run audit and
@@ -4545,7 +4538,7 @@ void shop_draw_item_list_page(ShopDrawItemListPageTask *task)
                 }
                 layout = task->layout_28;
                 if (layout->hide_56 == 0) {
-                    text_queue_at_position((s32)(336.0f + layout->x_04), (s32)(12.0f + layout->y_08 + (f32)offset), lbl_8034B984);
+                    text_queue_at_position((s32)(336.0f + layout->x_04), (s32)(12.0f + layout->y_08 + (f32)offset), shop_draw_item_list_page_text);
                     text_queue_number((s32)(360.0f + task->layout_28->x_04),
                                 (s32)(12.0f + task->layout_28->y_08 + (f32)offset), remaining, 0xC002);
                 }
@@ -4554,7 +4547,7 @@ void shop_draw_item_list_page(ShopDrawItemListPageTask *task)
     } else {
         layout = task->layout_28;
         text_queue_at_position((s32)(42.0f + (layout->x_04 + layout->offset_x_1C)),
-                    (s32)(12.0f + (layout->y_08 - layout->offset_y_20)), lbl_802EC04C[7]);
+                    (s32)(12.0f + (layout->y_08 - layout->offset_y_20)), shop_panel_texts[7]);
     }
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
@@ -4625,27 +4618,16 @@ ShopCreateItemListPanelTask *shop_create_item_list_panel(ShopCreateItemListPanel
 
 /* --- 0x801B2430: draw the shop's price panel --- */
 
-static const f32 lbl_8034B9C4_801B2430 = -31.5f;
 
-static const f32 lbl_8034B9C0_801B2430 = 34.0f;
 
-static const f32 lbl_8034B9BC_801B2430 = -32.0f;
 
-static const f32 lbl_8034B9B8_801B2430 = 7.0f;
 
-static const f32 lbl_8034B9B4_801B2430 = 97.0f;
 
-static const f32 lbl_8034B9B0_801B2430 = 32.0f;
 
-static const f32 lbl_8034B908_801B2430 = 5.0f;
 
-static const f32 lbl_8034B898_801B2430 = 20.0f;
 
-static const f32 lbl_8034B8B4_801B2430 = -27.5f;
 
-static const f32 lbl_8034B8BC_801B2430 = 84.0f;
 
-static const f32 lbl_8034B878_801B2430 = 1.0f;
 
 /*
  * Departure from the decomp: the shop
@@ -4660,8 +4642,8 @@ static const f32 lbl_8034B878_801B2430 = 1.0f;
  * Decision 0008; Decision 0012.
  *
  * States 0/0xFE (unless the menu's mode is 1) refresh the panel's layout (panel_record_step),
- * draw its four frame items (lbl_802B6DF8), the panel's text (+0x4C) and the message
- * lbl_802EC04C[5], then the price and the balance in eight digits each; state 0xFF (or
+ * draw its four frame items (shop_price_panel_sprites), the panel's text (+0x4C) and the message
+ * shop_panel_texts[5], then the price and the balance in eight digits each; state 0xFF (or
  * any state while reset_in_progress is set) calls panel_record_empty_stub and sets the kill flag.
  */
 
@@ -4698,39 +4680,39 @@ void shop_draw_price_panel(ShopDrawPricePanelTask *self) {
 
         panel_record_step(self->payload28);
         ((s32 (*)(void *, const void *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6DF8,
+            ((char *)&menu_resource_root) + 8,
+            shop_price_panel_sprites,
             4,
             &self->payload28->field_04,
             self->payload28->field_00,
-            lbl_8034B878_801B2430,
-            lbl_8034B878_801B2430);
+            1.0f,
+            1.0f);
 
         saved = text_style_get_depth();
         text_colour_stack_push();
         text_style_set_colour(0xff201008);
-        text_style_set_depth(lbl_8034B8B4_801B2430 + self->payload28->field_00);
+        text_style_set_depth(-27.5f + self->payload28->field_00);
         text_queue_at_position(
-            (s32)(lbl_8034B898_801B2430 + self->payload28->field_04),
-            (s32)(lbl_8034B908_801B2430 + self->payload28->field_08),
+            (s32)(20.0f + self->payload28->field_04),
+            (s32)(5.0f + self->payload28->field_08),
             self->payload28->field_4c);
         text_queue_at_position(
-            (s32)(lbl_8034B898_801B2430 + self->payload28->field_04),
-            (s32)(lbl_8034B9B0_801B2430 + self->payload28->field_08),
-            lbl_802EC04C[5]);
+            (s32)(20.0f + self->payload28->field_04),
+            (s32)(32.0f + self->payload28->field_08),
+            shop_panel_texts[5]);
         text_colour_stack_pop(1);
 
         vector.x = self->payload28->field_04 + self->payload28->field_1c +
-                   lbl_8034B9B4_801B2430 + lbl_8034B8BC_801B2430;
+                   97.0f + 84.0f;
         vector.y = self->payload28->field_08 - self->payload28->field_20 +
-                   lbl_8034B9B8_801B2430;
-        vector.z = self->payload28->field_00 + lbl_8034B9BC_801B2430;
+                   7.0f;
+        vector.z = self->payload28->field_00 + -32.0f;
         menu_draw_number_sprites(self->payload28->field_34, &vector.x, 0, 8,
                     SHOP_STATE(shop_screen_task)->price_11C);
 
         vector.y = self->payload28->field_08 - self->payload28->field_20 +
-                   lbl_8034B9C0_801B2430;
-        vector.z = self->payload28->field_00 + lbl_8034B9C4_801B2430;
+                   34.0f;
+        vector.z = self->payload28->field_00 + -31.5f;
         menu_draw_number_sprites(self->payload28->field_34, &vector.x, 0, 8,
                     SHOP_STATE(shop_screen_task)->balance_120);
 
@@ -4774,9 +4756,9 @@ ShopPricePanelCreateTask *shop_price_panel_create(ShopPricePanelCreateTask *pare
     task->payload28->field_08 = 206.0f;
     task->payload28->field_10 = 206.0f;
     if (selector == 0) {
-        task->payload28->field_4c = lbl_802EC04C[3];
+        task->payload28->field_4c = shop_panel_texts[3];
     } else {
-        task->payload28->field_4c = lbl_802EC04C[4];
+        task->payload28->field_4c = shop_panel_texts[4];
     }
     panel_record_reset_to_lower(task->payload28);
     return task;
@@ -4850,13 +4832,13 @@ void shop_stat_comparison_task(ShopStatComparisonTaskRecord *self) {
 
 /* --- 0x801B28D4: shop screen stat comparison page --- */
 
-#define menu_lists_0764 ((const MenuPoolList *)(lbl_802B6A18 + 0x764))
+#define menu_lists_0764 ((const MenuPoolList *)(shop_panel_constants + 0x764))
 
-#define menu_items_0784 ((const MenuItem *)(lbl_802B6A18 + 0x784))
+#define menu_items_0784 ((const MenuItem *)(shop_panel_constants + 0x784))
 
 /*
  * Departure from the decomp: the decomp unit includes a header generated from the
- * retail image (generated/menu_rodata.h) for its share of the menu pool lbl_802B6A18;
+ * retail image (generated/menu_rodata.h) for its share of the menu pool shop_panel_constants;
  * the port has no such header, so the unit was a trap and the shop's Buy screen
  * stopped on it. Here the pool is read in the retail image at the unit's own offsets:
  * the cursor lists at +0x764 hold guest addresses (HOST()), the stat positions at
@@ -4870,7 +4852,7 @@ void shop_stat_comparison_task(ShopStatComparisonTaskRecord *self) {
  * Decision 0008; Decision 0012; Decision 0013.
  */
 
-/* The menu pool lbl_802B6A18 in the retail image: the cursor lists (+0x764, four
+/* The menu pool shop_panel_constants in the retail image: the cursor lists (+0x764, four
  * {guest address, count} words), the arrow item (+0x784), the stat positions (+0x2434,
  * curated as words: config/data_layouts.json lbl_802B8E20) and the ship columns
  * (+0x24A4, +0x24B4, halfwords). */
@@ -4937,11 +4919,11 @@ static inline void draw_stat_change(int x_wide, int y_wide, int change_wide)
     if (change != 0) {
         if (change < 0) {
             text_style_set_colour(0xFFA00000);
-            text_queue_at_position(x, y, lbl_8034B914);
+            text_queue_at_position(x, y, stat_decrease_mark);
             text_queue_number(x, y, (u16)-change, 0xC004);
         } else {
             text_style_set_colour(0xFF00A000);
-            text_queue_at_position(x, y, lbl_8034B918);
+            text_queue_at_position(x, y, stat_increase_mark);
             text_queue_number(x, y, change, 0xC004);
         }
     }
@@ -5006,7 +4988,7 @@ static inline void draw_armor_stats(Stats *stats, int x_wide, int y_wide)
  *   columns instead, or a restriction label when there is no ship.
  * In: task (payload slot 0 the shop state, src/game/include/shop_state.h: party slots of 0x24 bytes
  *   with the member's name as a guest address; display mode +0x52; the per-member mode at
- *   +0x10 of the second block); the menu pool lbl_802B6A18 (cursor lists +0x764, stat
+ *   +0x10 of the second block); the menu pool shop_panel_constants (cursor lists +0x764, stat
  *   positions +0x2434, colours +0x241C, stat columns +0x24A4/+0x24B4).
  * Out: nothing.
  * Side effects: draws the page; refreshes the per-member stat cache when the item changes
@@ -5028,9 +5010,9 @@ void shop_stat_comparison_page(MenuTask *task)
     saved = text_style_get_depth();
     text_colour_stack_push();
     text_style_set_colour(0xFF201008);
-    ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((u8 *)&lbl_803082D0) + 8, HOST(menu_lists_0764[p->mode_52].items),
+    ((s32 (*)(void *, const MenuItem *, s32, f32 *, f32, f32, f32))menu_sprites_draw_run)(((u8 *)&menu_resource_root) + 8, HOST(menu_lists_0764[p->mode_52].items),
                 menu_lists_0764[p->mode_52].count, &p->x_24, p->scale_00, 1.0f, 1.0f);
-    ((void (*)(void *, const MenuItem *, s32, f32, f32, f32, f32 *, u16))menu_sprites_draw_placed_list)(((u8 *)&lbl_803082D0) + 8, menu_items_0784, 1, p->scale_00, p->alpha_34, 1.0f,
+    ((void (*)(void *, const MenuItem *, s32, f32, f32, f32, f32 *, u16))menu_sprites_draw_placed_list)(((u8 *)&menu_resource_root) + 8, menu_items_0784, 1, p->scale_00, p->alpha_34, 1.0f,
                 p->origin_2C, p->mode_52);
     text_style_set_depth(-27.5f + p->scale_00);
     text_queue_at_position(44.0f + p->x_24, 4.0f + p->y_28,
@@ -5038,7 +5020,7 @@ void shop_stat_comparison_page(MenuTask *task)
     /* skies: language: the European executable (0x801B4178) starts the "Owned" label further
      * left in every language, so Spanish's "En posesión" clears the count (decision 0049). */
     text_queue_at_position((skies_language_european() ? 66.0f : 86.0f) + p->x_24, 31.0f + p->y_28,
-                lbl_802EC04C[6]);
+                shop_panel_texts[6]);
     text_queue_number(206.0f + p->x_24, 31.0f + p->y_28,
                 ((s8 (*)(s16))inventory_owned_count)(p->id_56), 0xC002);
 
@@ -5067,7 +5049,7 @@ void shop_stat_comparison_page(MenuTask *task)
                                           60.0f + p->y_28 + i * 25);
                     } else if (shop_row_has_equipped(p->id_56, i)) {
                         text_queue_at_position(288.0f + p->x_24,
-                                    60.0f + p->y_28 + i * 25, lbl_802EC04C[2]);
+                                    60.0f + p->y_28 + i * 25, shop_panel_texts[2]);
                     } else {
                         draw_stat_changes(&((PartyStatus *)shop_screen_task->slots[1])[i], p->x_24,
                                           60.0f + p->y_28 + i * 25);
@@ -5078,7 +5060,7 @@ void shop_stat_comparison_page(MenuTask *task)
                                 60.0f + p->y_28 + i * 25,
                                 (char *)HOST(SHOP_STATE(shop_screen_task)->party_38[i].source_00));
                     text_queue_at_position(288.0f + p->x_24,
-                                60.0f + p->y_28 + i * 25, lbl_802EC04C[1]);
+                                60.0f + p->y_28 + i * 25, shop_panel_texts[1]);
                 }
                 break;
             case 1:
@@ -5093,7 +5075,7 @@ void shop_stat_comparison_page(MenuTask *task)
                                         60.0f + p->y_28 + i * 25);
                     } else if (shop_row_has_equipped(p->id_56, i)) {
                         text_queue_at_position(288.0f + p->x_24,
-                                    60.0f + p->y_28 + i * 25, lbl_802EC04C[2]);
+                                    60.0f + p->y_28 + i * 25, shop_panel_texts[2]);
                     } else {
                         draw_next_stats(&((PartyStatus *)shop_screen_task->slots[1])[i].next_68,
                                         ((PartyStatus *)shop_screen_task->slots[1])[i].colors_4C, p->x_24,
@@ -5105,7 +5087,7 @@ void shop_stat_comparison_page(MenuTask *task)
                                 60.0f + p->y_28 + i * 25,
                                 (char *)HOST(SHOP_STATE(shop_screen_task)->party_38[i].source_00));
                     text_queue_at_position(288.0f + p->x_24,
-                                60.0f + p->y_28 + i * 25, lbl_802EC04C[1]);
+                                60.0f + p->y_28 + i * 25, shop_panel_texts[1]);
                 }
                 break;
             case 2:
@@ -5121,7 +5103,7 @@ void shop_stat_comparison_page(MenuTask *task)
                                     60.0f + p->y_28 + i * 25,
                                     item_data_row_or_blank(((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id));
                         text_queue_at_position(288.0f + p->x_24,
-                                    60.0f + p->y_28 + i * 25, lbl_802EC04C[2]);
+                                    60.0f + p->y_28 + i * 25, shop_panel_texts[2]);
                     } else {
                         ((s32 (*)(Stats *, s16))shop_fill_equipment_stats)(&item, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id);
                         text_style_set_colour(0xFF201008);
@@ -5135,7 +5117,7 @@ void shop_stat_comparison_page(MenuTask *task)
                     ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id, -1, 0x12,
                                 60 + i * 25, 0.7 * p->alpha_34);
                     text_queue_at_position(288.0f + p->x_24,
-                                60.0f + p->y_28 + i * 25, lbl_802EC04C[1]);
+                                60.0f + p->y_28 + i * 25, shop_panel_texts[1]);
                 }
                 break;
             }
@@ -5148,7 +5130,7 @@ void shop_stat_comparison_page(MenuTask *task)
         ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, p->id_56, -1, 0x10, 4, p->alpha_34);
         if (is_restricted()) {
             text_queue_at_position(64.0f + p->x_24, 60.0f + p->y_28,
-                        lbl_802EC04C[10]);
+                        shop_panel_texts[10]);
         } else {
             switch (task->data_24->mode_10) {
             case 0:
@@ -5167,7 +5149,7 @@ void shop_stat_comparison_page(MenuTask *task)
         ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, p->id_56, -1, 0x10, 4, p->alpha_34);
         if (is_restricted()) {
             text_queue_at_position(64.0f + p->x_24, 60.0f + p->y_28,
-                        lbl_802EC04C[10]);
+                        shop_panel_texts[10]);
         } else {
             switch (task->data_24->mode_10) {
             case 0:
@@ -5201,9 +5183,9 @@ void shop_stat_comparison_page(MenuTask *task)
  *
  * Updates the three slots' stats for the selected id (shop_preview_ship_part), then for each of
  * the ids at halfwords 0x85..0x87 of shop_screen_task's slot 0 draws the marker text
- * lbl_802EC04C[2] when it is the selected id, else its four stats (slot 1, rows of
+ * shop_panel_texts[2] when it is the selected id, else its four stats (slot 1, rows of
  * 0xA8 bytes from +0x2E8), then its name (item_data_row) and icon (menu_draw_item_icon); an
- * empty slot draws lbl_802EC04C[0] and its stats.
+ * empty slot draws shop_panel_texts[0] and its stats.
  *
  * The callees are declared with their definitions' parameter lists; the values the
  * decomp passed through s16 prototypes are narrowed at the call, as the PowerPC caller
@@ -5229,10 +5211,10 @@ static inline void draw_values(ShopDrawComparisonSlotsPayload *p, s32 i)
     x = p->x_24;
     y = (s32)(60.0f + p->y_28 + (f32)(i * 24));
     row = (ShopDrawComparisonSlotsRow *)(((u8 *)shop_screen_task->slots[1]) + i * 0xA8 + 0x2E8);
-    text_queue_number((s16)(x + ((const s16 *)&lbl_802B8ECC)[0]), y, row->value_08, 0xC004);
-    text_queue_number((s16)(x + ((const s16 *)&lbl_802B8ECC)[1]), y, row->value_0A, 0xC004);
-    text_queue_number((s16)(x + ((const s16 *)&lbl_802B8ECC)[2]), y, row->value_0E, 0xC004);
-    text_queue_number((s16)(x + ((const s16 *)&lbl_802B8ECC)[3]), y, row->value_14, 0xC004);
+    text_queue_number((s16)(x + ((const s16 *)&ship_item_stat_offsets)[0]), y, row->value_08, 0xC004);
+    text_queue_number((s16)(x + ((const s16 *)&ship_item_stat_offsets)[1]), y, row->value_0A, 0xC004);
+    text_queue_number((s16)(x + ((const s16 *)&ship_item_stat_offsets)[2]), y, row->value_0E, 0xC004);
+    text_queue_number((s16)(x + ((const s16 *)&ship_item_stat_offsets)[3]), y, row->value_14, 0xC004);
 }
 
 void shop_draw_comparison_slots(SkiesTask *owner)
@@ -5249,7 +5231,7 @@ void shop_draw_comparison_slots(SkiesTask *owner)
         if (id != -1) {
             if (id == p->selector_56) {
                 text_style_set_colour(0x40201008);
-                text_queue_at_position((s32)(260.0f + p->x_24), (s32)(60.0f + p->y_28 + (f32)(i * 25)), lbl_802EC04C[2]);
+                text_queue_at_position((s32)(260.0f + p->x_24), (s32)(60.0f + p->y_28 + (f32)(i * 25)), shop_panel_texts[2]);
             } else {
                 text_style_set_colour(0xFF201008);
                 draw_values(p, i);
@@ -5259,7 +5241,7 @@ void shop_draw_comparison_slots(SkiesTask *owner)
             menu_draw_item_icon(p, &p->x_24, get_id(i + 0x85), -1, 16, (s16)(60 + i * 25), p->alpha_34);
         } else {
             text_style_set_colour(0xFF201008);
-            text_queue_at_position((s32)(44.0f + p->x_24), (s32)(60.0f + p->y_28 + (f32)(i * 25)), lbl_802EC04C[0]);
+            text_queue_at_position((s32)(44.0f + p->x_24), (s32)(60.0f + p->y_28 + (f32)(i * 25)), shop_panel_texts[0]);
             draw_values(p, i);
         }
     }
@@ -5268,7 +5250,7 @@ void shop_draw_comparison_slots(SkiesTask *owner)
 /* --- 0x801B46EC: draw the ship's three accessory rows --- */
 
 /* IDs occupy the first short of each ten-byte row in the current task. */
-static inline s16 get_id_801B46EC(int index)
+static inline s16 shop_draw_ship_accessory_rows_get_id(int index)
 {
     return ((s16 *)((u8 *)SHOP_STATE(shop_screen_task)))[index];
 }
@@ -5293,32 +5275,32 @@ void shop_draw_ship_accessory_rows(SkiesTask *task)
     s16 id;
 
     for (i = 0; i < 3; i++) {
-        id = get_id_801B46EC(i + 0x85);
+        id = shop_draw_ship_accessory_rows_get_id(i + 0x85);
         if (id != -1) {
             if (id == p->selector) {
                 text_style_set_colour(0x40201008);
                 text_queue_at_position((int)(260.0f + p->x),
                             (int)(60.0f + p->y + (float)(i * 25)),
-                            lbl_802EC04C[2]);
+                            shop_panel_texts[2]);
             } else {
                 text_style_set_colour(0xFF201008);
                 shop_draw_ship_part_deltas((int)p->x,
                     (int)(60.0f + p->y + (float)(i * 24)),
-                    p->selector, (u16)get_id_801B46EC(i + 0x85));
+                    p->selector, (u16)shop_draw_ship_accessory_rows_get_id(i + 0x85));
             }
             text_queue_at_position((int)(44.0f + p->x),
                         (int)(60.0f + p->y + (float)(i * 25)),
-                        item_data_row(get_id_801B46EC(i + 0x85)));
-            ((void (*)(Payload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, get_id_801B46EC(i + 0x85), -1, 16,
+                        item_data_row(shop_draw_ship_accessory_rows_get_id(i + 0x85)));
+            ((void (*)(Payload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_accessory_rows_get_id(i + 0x85), -1, 16,
                         (s16)(60 + i * 25), p->alpha);
         } else {
             text_style_set_colour(0xFF201008);
             text_queue_at_position((int)(44.0f + p->x),
                         (int)(60.0f + p->y + (float)(i * 25)),
-                        lbl_802EC04C[0]);
+                        shop_panel_texts[0]);
             shop_draw_ship_part_deltas((int)p->x,
                 (int)(60.0f + p->y + (float)(i * 24)),
-                p->selector, (u16)get_id_801B46EC(i + 0x85));
+                p->selector, (u16)shop_draw_ship_accessory_rows_get_id(i + 0x85));
         }
     }
 }
@@ -5326,17 +5308,17 @@ void shop_draw_ship_accessory_rows(SkiesTask *task)
 /* --- 0x801B49B0: draw the ship's four cannon rows with their stats --- */
 
 /* IDs occupy the first short of each ten-byte row in the current task. */
-static inline s16 get_id_801B49B0(int index)
+static inline s16 shop_draw_ship_cannon_stat_rows_get_id(int index)
 {
     return ((s16 *)((u8 *)SHOP_STATE(shop_screen_task)))[index];
 }
 
-static inline void draw_stats_801B49B0(ShopDrawShipCannonStatRowsStats *stats, int x_wide, int y)
+static inline void shop_draw_ship_cannon_stat_rows_draw_stats(ShopDrawShipCannonStatRowsStats *stats, int x_wide, int y)
 { s16 x = (s16)x_wide; /* skies: narrowed on entry, as on PowerPC */
-    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + lbl_802B8EBC[0][0]), y, stats->values[0], 0xC004);
-    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + lbl_802B8EBC[0][1]), y, stats->values[3], 0xC004);
-    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + lbl_802B8EBC[0][2]), y, stats->values[5], 0xC004);
-    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + lbl_802B8EBC[0][3]), y, stats->values[6], 0xC001);
+    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + ship_part_stat_offsets[0][0]), y, stats->values[0], 0xC004);
+    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + ship_part_stat_offsets[0][1]), y, stats->values[3], 0xC004);
+    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + ship_part_stat_offsets[0][2]), y, stats->values[5], 0xC004);
+    ((void (*)(int, int, int, int))text_queue_number)((s16)(x + ship_part_stat_offsets[0][3]), y, stats->values[6], 0xC001);
 }
 
 /*
@@ -5369,7 +5351,7 @@ void shop_draw_ship_cannon_stat_rows(SkiesTask *task)
             label = -1;
             alpha = p->alpha;
             text_style_set_colour(color);
-            draw_stats_801B49B0(&((ShopDrawShipCannonStatRowsPayload *)shop_screen_task->slots[1])->stats[i], (s16)p->x,
+            shop_draw_ship_cannon_stat_rows_draw_stats(&((ShopDrawShipCannonStatRowsPayload *)shop_screen_task->slots[1])->stats[i], (s16)p->x,
                        (int)(60.0f + p->y + (float)(i * 24)));
             break;
         case 1:
@@ -5384,15 +5366,15 @@ void shop_draw_ship_cannon_stat_rows(SkiesTask *task)
             break;
         }
         text_style_set_colour(color);
-        ((void (*)(ShopDrawShipCannonStatRowsPayload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, get_id_801B49B0(i * 5 + 0x6C), -1, 16,
+        ((void (*)(ShopDrawShipCannonStatRowsPayload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_cannon_stat_rows_get_id(i * 5 + 0x6C), -1, 16,
                     (s16)(60 + i * 25), alpha);
         text_queue_at_position((int)(44.0f + p->x),
                     (int)(60.0f + p->y + (float)(i * 25)),
-                    item_data_row(get_id_801B49B0(i * 5 + 0x6C)));
+                    item_data_row(shop_draw_ship_cannon_stat_rows_get_id(i * 5 + 0x6C)));
         if (label != -1) {
             text_queue_at_position((int)(236.0f + p->x),
                         (int)(60.0f + p->y + (float)(i * 25)),
-                        lbl_802EC04C[label]);
+                        shop_panel_texts[label]);
         }
     }
 }
@@ -5400,7 +5382,7 @@ void shop_draw_ship_cannon_stat_rows(SkiesTask *task)
 /* --- 0x801B4CF0: draw the ship's four cannon rows --- */
 
 /* IDs occupy the first short of each ten-byte row in the current task. */
-static inline s16 get_id_801B4CF0(int index)
+static inline s16 shop_draw_ship_cannon_rows_get_id(int index)
 {
     return ((s16 *)((u8 *)SHOP_STATE(shop_screen_task)))[index];
 }
@@ -5432,7 +5414,7 @@ void shop_draw_ship_cannon_rows(SkiesTask *task)
             alpha = p->alpha;
             shop_draw_ship_part_deltas((int)p->x,
                 (int)(60.0f + p->y + (float)(i * 24)),
-                p->selector, (u16)get_id_801B4CF0(i * 5 + 0x6C));
+                p->selector, (u16)shop_draw_ship_cannon_rows_get_id(i * 5 + 0x6C));
             break;
         case 1:
             color = 0x40201008;
@@ -5446,15 +5428,15 @@ void shop_draw_ship_cannon_rows(SkiesTask *task)
             break;
         }
         text_style_set_colour(color);
-        ((void (*)(Payload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, get_id_801B4CF0(i * 5 + 0x6C), -1, 16,
+        ((void (*)(Payload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_cannon_rows_get_id(i * 5 + 0x6C), -1, 16,
                     (s16)(60 + i * 25), alpha);
         text_queue_at_position((int)(44.0f + p->x),
                     (int)(60.0f + p->y + (float)(i * 25)),
-                    item_data_row(get_id_801B4CF0(i * 5 + 0x6C)));
+                    item_data_row(shop_draw_ship_cannon_rows_get_id(i * 5 + 0x6C)));
         if (label != -1) {
             text_queue_at_position((int)(236.0f + p->x),
                         (int)(60.0f + p->y + (float)(i * 25)),
-                        lbl_802EC04C[label]);
+                        shop_panel_texts[label]);
         }
     }
 }
@@ -5466,11 +5448,11 @@ static inline void draw_delta(int x_wide, s32 offset, s32 y, int delta_wide, s32
     if (delta != 0) {
         if (delta < 0) {
             text_style_set_colour(0xFFA00000);
-            ((void (*)(s16, s32, const char *))text_queue_at_position)(x + offset, y, lbl_8034B914);
+            ((void (*)(s16, s32, const char *))text_queue_at_position)(x + offset, y, stat_decrease_mark);
             ((void (*)(int, s32, s32, s32))text_queue_number)((s16)(x + offset), y, (u16)-delta, format);
         } else {
             text_style_set_colour(0xFF00A000);
-            ((void (*)(s16, s32, const char *))text_queue_at_position)(x + offset, y, lbl_8034B918);
+            ((void (*)(s16, s32, const char *))text_queue_at_position)(x + offset, y, stat_increase_mark);
             ((void (*)(int, s32, s32, s32))text_queue_number)((s16)(x + offset), y, delta, format);
         }
     }
@@ -5766,8 +5748,8 @@ static inline void draw_window_cursor(ShopPagedItemListTaskTask *self)
     ShopPagedItemListTaskWindow *window;
     ShopPagedItemListTaskCursor *cursor;
         panel_record_step(self->window_28);
-        frame = ((char *)&lbl_803082D0) + 8;
-        ((s32 (*)(void *, void *, s32, void *, f32, f32, f32))menu_sprites_draw_run)(frame, lbl_802B6E48, 4, &self->window_28->x_04,
+        frame = ((char *)&menu_resource_root) + 8;
+        ((s32 (*)(void *, void *, s32, void *, f32, f32, f32))menu_sprites_draw_run)(frame, discovery_list_window_sprites, 4, &self->window_28->x_04,
                     self->window_28->depth_00, 1.0f, 1.0f);
         cursor = self->cursor_30;
         window = self->window_28;
@@ -5781,7 +5763,7 @@ static inline void draw_window_cursor(ShopPagedItemListTaskTask *self)
                 cursor->phase_14 += 0x800;
                 scale = cursor->scale_10;
             }
-            menu_sprites_draw_placed_list(frame, lbl_802B6A64, 1, window->depth_00, scale, 1.0f,
+            menu_sprites_draw_placed_list(frame, shop_list_cursor_sprite, 1, window->depth_00, scale, 1.0f,
                         cursor, cursor->frame_1E);
         }
 }
@@ -5942,7 +5924,7 @@ void menu_panel_draw_anchor_marker(MenuPanelDrawAnchorMarkerTask *self) {
         self->payload38->field_0a = 2;
         self->payload38->field_0c = 0;
     case 2:
-        if (lbl_802B73A4[self->payload38->field_08].field_06 != 0) {
+        if (menu_anchor_marker_lists[self->payload38->field_08].field_06 != 0) {
             self->payload38->field_14 = 1.0f -
                 0.7f * angle_sine_16bit(self->payload38->field_0c);
             self->payload38->field_0c += 0x400;
@@ -5950,8 +5932,8 @@ void menu_panel_draw_anchor_marker(MenuPanelDrawAnchorMarkerTask *self) {
         }
 
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B73A4[self->payload38->field_08].field_00,
+            ((char *)&menu_resource_root) + 8,
+            menu_anchor_marker_lists[self->payload38->field_08].field_00,
             (void *)2,
             self->payload38,
             -32.5f + self->payload28->field_00,
@@ -5989,8 +5971,8 @@ void shop_equipment_detail_window_task(ShopEquipmentDetailWindowTaskTask *self) 
 
         panel_record_step(self->payload28);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6DD0,
+            ((char *)&menu_resource_root) + 8,
+            shop_text_window_sprites,
             (void *)2,
             &self->payload28->field_04,
             self->payload28->field_00,
@@ -6053,8 +6035,8 @@ void shop_text_window_task(ShopTextWindowTaskTask *self) {
         /* skies: --widescreen, the box spans the bottom (SHOP_BOX_SPAN_LEFT) */
         skies_pin = skies_widescreen_pin_span(SHOP_BOX_SPAN_LEFT, SHOP_BOX_SPAN_RIGHT);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6DD0,
+            ((char *)&menu_resource_root) + 8,
+            shop_text_window_sprites,
             (void *)2,
             &self->payload28->field_04,
             self->payload28->field_00,
@@ -6250,7 +6232,7 @@ void shop_set_description_text(void *value) {
 
 /*
  * Departure from the decomp: the
- * window table lbl_802EC01C has host layout (shop_description_window_create declares its six entries as a
+ * window table shop_mode_buttons has host layout (shop_description_window_create declares its six entries as a
  * text pointer and an f32 offset, 16 host bytes each), so the offset is read through
  * that layout. The decomp's view of two f32 read it at +0x04 with an 8-byte stride,
  * which on the host is the text pointer's high half or the next entry.
@@ -6268,7 +6250,7 @@ void shop_set_description_text(void *value) {
 /*
  * shop_description_window_task: a shop mode button.
  *
- * Game: one of the shop's mode buttons (Buy, Sell, Exit; indexes 0-5 of lbl_802EC01C) at the
+ * Game: one of the shop's mode buttons (Buy, Sell, Exit; indexes 0-5 of shop_mode_buttons) at the
  *   left: its frame, icon and label.
  * In: self (the button task: mode record at +0x24, panel record at +0x28, index at +0x56).
  * Out: nothing.
@@ -6304,9 +6286,9 @@ void shop_description_window_task(ShopDescriptionWindowTaskRecord *self) {
 
         payload = self->payload28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6DA0[payload->field_54].data,
-            lbl_802B6DA0[payload->field_54].extra,
+            ((char *)&menu_resource_root) + 8,
+            shop_description_sprite_lists[payload->field_54].data,
+            shop_description_sprite_lists[payload->field_54].extra,
             &payload->field_24,
             payload->field_00,
             payload->field_34,
@@ -6314,8 +6296,8 @@ void shop_description_window_task(ShopDescriptionWindowTaskRecord *self) {
 
         payload = self->payload28;
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6D8C,
+            ((char *)&menu_resource_root) + 8,
+            shop_description_window_sprite,
             (void *)1,
             &payload->field_2c,
             payload->field_00,
@@ -6328,7 +6310,7 @@ void shop_description_window_task(ShopDescriptionWindowTaskRecord *self) {
         text_style_set_depth(-27.5f + self->payload28->field_00);
 
         payload = self->payload28;
-        x = (s32)(payload->field_24 + lbl_802EC01C[payload->field_56].offset);
+        x = (s32)(payload->field_24 + shop_mode_buttons[payload->field_56].offset);
         y = (s32)(17.0f + payload->field_28);
         text_queue_at_position(x, y, payload->field_4c);
         text_colour_stack_pop(1);
@@ -6347,7 +6329,7 @@ void shop_description_window_task(ShopDescriptionWindowTaskRecord *self) {
 /*
  * shop_description_window_create: create a shop description window.
  *
- * Game: opens one of the shop's description windows, with its text from lbl_802EC01C.
+ * Game: opens one of the shop's description windows, with its text from shop_mode_buttons.
  * In: owner, index (which window), value (its vertical position).
  * Out: the new task.
  * Side effects: creates a task after the parent with shop_description_window_task as its function,
@@ -6374,7 +6356,7 @@ ShopDescriptionWindowCreateRecord *shop_description_window_create(void *owner, i
     self->payload28->field_1c = 0.0f;
     self->payload28->field_20 = 0.0f;
     self->payload28->field_34 = 1.0f;
-    self->payload28->field_4c = lbl_802EC01C[index].data;
+    self->payload28->field_4c = shop_mode_buttons[index].data;
     self->payload28->field_56 = index;
     panel_record_reset_to_lower(self->payload28);
 
@@ -6418,8 +6400,8 @@ void shop_detail_window_task(ShopTextWindowTaskTask *self) {
 
         panel_record_step(self->payload28);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6B0C,
+            ((char *)&menu_resource_root) + 8,
+            shop_label_window_sprites,
             (void *)4,
             &self->payload28->field_04,
             self->payload28->field_00,
@@ -6448,7 +6430,7 @@ void shop_detail_window_task(ShopTextWindowTaskTask *self) {
 
 /*
  * Departure from the decomp: the
- * exchange-shop message table lbl_802ED218 is four 0x10-byte retail records of four
+ * exchange-shop message table exchange_messages is four 0x10-byte retail records of four
  * text words each (symbols.txt: 0x40 bytes). shop_item_exchange_menu reads words 1-3 of a record
  * (its Messages: available, ranked, low); this unit reads word 0. The decomp's view
  * here, `{ void *; char[0xC]; }`, declares only word 0 as a pointer, and since it is
@@ -6463,14 +6445,14 @@ void shop_detail_window_task(ShopTextWindowTaskTask *self) {
  * Creates the window task (task_create_after_parent, callback shop_detail_window_task) with a 0x58-byte mode
  * block and a 0x6C-byte window record, seeds the record's position, scales and
  * endpoints, sets its text (+0x4C) from the shop table shop_records (normal shops) or
- * word 0 of lbl_802ED218 (exchange shops, lbl_803473BF set), resets the window
+ * word 0 of exchange_messages (exchange shops, shop_kind set), resets the window
  * (panel_record_reset_to_upper) and returns the task.
  */
 
 /* A shop record of shop_records (config/data_layouts.json: the pointer at host +0x08,
  * a 0x70-byte host stride). */
 
-/* A record of lbl_802ED218: four text pointers, as shop_item_exchange_menu's Messages. */
+/* A record of exchange_messages: four text pointers, as shop_item_exchange_menu's Messages. */
 
 ShopCreateDetailWindowRecord *shop_create_detail_window(void *owner) {
     ShopCreateDetailWindowRecord *self;
@@ -6489,10 +6471,10 @@ ShopCreateDetailWindowRecord *shop_create_detail_window(void *owner) {
     self->payload28->field_20 = 0.0f;
     self->payload28->field_34 = 1.0f;
 
-    if (lbl_803473BF == 0) {
-        self->payload28->field_4c = shop_records[lbl_803473BC].field_04;
+    if (shop_kind == 0) {
+        self->payload28->field_4c = shop_records[shop_number].field_04;
     } else {
-        self->payload28->field_4c = lbl_802ED218[lbl_803473BC].detail_00;
+        self->payload28->field_4c = exchange_messages[shop_number].detail_00;
     }
 
     panel_record_reset_to_upper(self->payload28);
@@ -6535,8 +6517,8 @@ void shop_gold_window_task(ShopGoldWindowTaskRecord *self) {
 
         panel_record_step(self->payload28);
         menu_sprites_draw_run(
-            ((char *)&lbl_803082D0) + 8,
-            lbl_802B6B5C,
+            ((char *)&menu_resource_root) + 8,
+            shop_gold_window_sprites,
             (void *)4,
             &self->payload28->field_04,
             self->payload28->field_00,
@@ -6550,7 +6532,7 @@ void shop_gold_window_task(ShopGoldWindowTaskRecord *self) {
         text_queue_at_position(
             (s32)(20.0f + self->payload28->field_04),
             (s32)(10.0f + self->payload28->field_08),
-            lbl_802EC04C[9]);
+            shop_panel_texts[9]);
         text_colour_stack_pop(1);
         text_style_set_depth(saved);
 
@@ -6574,17 +6556,17 @@ void shop_gold_window_task(ShopGoldWindowTaskRecord *self) {
  * shop_gold_window_create: create the shop's gold window.
  *
  * Game: opens the gold window when the shop screen starts.
- * In: arg0 (the parent).
+ * In: parent (the parent).
  * Out: the new task.
  * Side effects: creates a task after the parent with shop_gold_window_task as its function, allocates its
  *   records (0x58 and 0x6C bytes) and seeds the panel's position, target and depth.
  * Confirmed: read from the code and the decompiled source; not traced
  *   in a run
  */
-ShopGoldWindowTaskRecord *shop_gold_window_create(void *arg0) {
+ShopGoldWindowTaskRecord *shop_gold_window_create(void *parent) {
     ShopGoldWindowTaskRecord *self;
 
-    self = task_create_after_parent(arg0, shop_gold_window_task);
+    self = task_create_after_parent(parent, shop_gold_window_task);
     self->payload24 = arena_allocate_counted_flagged_list0(1, 0x58);
     self->payload28 = arena_allocate_counted_flagged_list0(1, 0x6c);
     self->payload24->mode = 0;
@@ -6606,7 +6588,7 @@ ShopGoldWindowTaskRecord *shop_gold_window_create(void *arg0) {
 
 /*
  * Departure from the decomp: the resource root
- * lbl_803082D0 is ten host pointers (resource_root.h), so the texture list is root
+ * menu_resource_root is ten host pointers (resource_root.h), so the texture list is root
  * word 3 and the sprite resource root word 5, where the decomp's padded view read host
  * +0x0C and +0x14 (inside words 1 and 2).
  * Port rule: preserve retail ABI and data assumptions;
@@ -6634,7 +6616,7 @@ void menu_draw_item_icon(Context *context, float *xy, int id, int mode, int dx, 
     packet.depth = -32.5f + context->depth;
     packet.mode = mode;
     packet.flags = 13;
-    packet.resource = sprite_file_find_group(RESOURCE_ROOT_WORD(0x14),lbl_802B6B00[weapon_records[(s16)id].icon]);
+    packet.resource = sprite_file_find_group(RESOURCE_ROOT_WORD(0x14),weapon_icon_sprites[weapon_records[(s16)id].icon]);
     menu_sprites_draw_list_at_state(&packet,position);
     break;
  case 5:
@@ -6646,11 +6628,11 @@ void menu_draw_item_icon(Context *context, float *xy, int id, int mode, int dx, 
     packet.depth = -32.5f + context->depth;
     packet.mode = mode;
     packet.flags = 13;
-    packet.resource = sprite_file_find_group(RESOURCE_ROOT_WORD(0x14),lbl_8034B808[ship_cannon_records[(s16)id-0x190].icon]);
+    packet.resource = sprite_file_find_group(RESOURCE_ROOT_WORD(0x14),cannon_icon_sprites[ship_cannon_records[(s16)id-0x190].icon]);
     menu_sprites_draw_list_at_state(&packet,position);
     break;
  default:
-    menu_sprites_draw_list_state(sprite_file_find_group(RESOURCE_ROOT_WORD(0x14),lbl_802B6AF0[category]),RESOURCE_ROOT_WORD(0x0C),1,xy[0] + (s16)dx,xy[1] + (s16)dy,-32.5f + context->depth,alpha,context->scale);
+    menu_sprites_draw_list_state(sprite_file_find_group(RESOURCE_ROOT_WORD(0x14),item_category_icon_sprites[category]),RESOURCE_ROOT_WORD(0x0C),1,xy[0] + (s16)dx,xy[1] + (s16)dy,-32.5f + context->depth,alpha,context->scale);
     break;
  }
 }
@@ -6661,20 +6643,20 @@ void menu_draw_item_icon(Context *context, float *xy, int id, int mode, int dx, 
 
 /*
  * Departure from the decomp: the
- * decomp reads its three tables through one view of lbl_802EBF60, `{pad[0x1C];
+ * decomp reads its three tables through one view of selection_panel_record, `{pad[0x1C];
  * strings[8]; resources[8]; attachments[8]}`, so in retail they are the words after
- * the 0x1C-byte lbl_802EBF60: lbl_802EBF7C (0x40 bytes: the strings, then the
- * resources) and lbl_802EBFBC (0x20 bytes: the attachments) (symbols.txt). On the host
- * those are three objects laid out on their own (config/retail_data.json: lbl_802EBF60
- * is 0x20 host bytes, lbl_802EBF7C sixteen host pointers, lbl_802EBFBC eight), so the
- * view read past the end of lbl_802EBF60. The tables are read from the symbols that
+ * the 0x1C-byte selection_panel_record: wanted_names (0x40 bytes: the strings, then the
+ * resources) and wanted_poster_numbers (0x20 bytes: the attachments) (symbols.txt). On the host
+ * those are three objects laid out on their own (config/retail_data.json: selection_panel_record
+ * is 0x20 host bytes, wanted_names sixteen host pointers, wanted_poster_numbers eight), so the
+ * view read past the end of selection_panel_record. The tables are read from the symbols that
  * hold them, as wanted_list_draw_poster_text and menu_draw_eight_entry_column read them.
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008; Decision 0012.
  *
- * Stores the selected item (lbl_80347198) at the panel's +0x56 and switches on its
+ * Stores the selected item (shop_detail_item) at the panel's +0x56 and switches on its
  * class byte (script_byte_variables + 0x64): class 0 draws nothing; classes 1-3 copy the item's
- * name (class 3 with index 5 copies lbl_802B8F70 instead) and draw the resource, the
+ * name (class 3 with index 5 copies wanted_unnamed_text instead) and draw the resource, the
  * name, two labels and the attachment number at fixed panel offsets.
  *
  * The task view keeps the transform's slot 1 (host +0x30; task.h). The table helpers
@@ -6682,37 +6664,37 @@ void menu_draw_item_icon(Context *context, float *xy, int id, int mode, int dx, 
  * "ABI and data assumptions to preserve now"; Decision 0013).
  */
 
-/* Retail lbl_802EBF60 + 0x1C: the item strings, then the resources (8 each). */
+/* Retail selection_panel_record + 0x1C: the item strings, then the resources (8 each). */
 
 static inline const char *table_string(int index_wide)
 { u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    return lbl_802EBF7C[index];
+    return wanted_names[index];
 }
 
 static inline void *table_resource(int index_wide)
 { u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    return lbl_802EBF7C[STRINGS_COUNT + index];
+    return wanted_names[STRINGS_COUNT + index];
 }
 
 static inline void *table_attachment(int index_wide)
 { u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    return lbl_802EBFBC[index];
+    return wanted_poster_numbers[index];
 }
 
 /*
  * shop_draw_equipment_detail_text: draws the equipment detail text panel for the selected item.
  *
- * Game: probably a Wanted List bounty's detail line: lbl_802EBF7C holds the eight
+ * Game: probably a Wanted List bounty's detail line: wanted_names holds the eight
  *   bounties' names ("Baltor the Black Bearded" ...) then their one-line descriptions,
  *   the tables wanted_list_draw_poster_text draws the guild's list from (lldb read, 2026-10-12). Not yet
  *   seen called in a run.
- * In: task (panel record in slot 1); the selected item lbl_80347198; its class byte
- *   script_byte_variables + 0x64; the tables lbl_802EBF7C (8 strings, then 8 resources) and
- *   lbl_802EBFBC (8 attachments).
+ * In: task (panel record in slot 1); the selected item shop_detail_item; its class byte
+ *   script_byte_variables + 0x64; the tables wanted_names (8 strings, then 8 resources) and
+ *   wanted_poster_numbers (8 attachments).
  * Out: nothing.
  * Side effects: stores the selected item at the panel's +0x56; draws text and the resource.
  * Confirmed: read from code; found by the never-run audit and fixed in PR #85 (docs/coverage.md):
- *   the decomp read all three tables past the end of lbl_802EBF60 on the host.
+ *   the decomp read all three tables past the end of selection_panel_record on the host.
  */
 void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
     char data[0x20];
@@ -6729,7 +6711,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
         gold_x = 44.0f;
     }
 
-    task->payload28->field_56 = lbl_80347198;
+    task->payload28->field_56 = shop_detail_item;
 
     switch (script_byte_variables[task->payload28->field_56 + 0x64]) {
     case 0:
@@ -6753,7 +6735,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
         text_queue_at_position(
             (s32)(320.0f + (label_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
-            skies_language_string(lbl_8034BA24)); /* skies: language */
+            skies_language_string(equipment_detail_label2)); /* skies: language */
 
         text_queue_number(
             (s32)(384.0f + (bounty_x + task->payload28->field_04)),
@@ -6762,9 +6744,9 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
             0xC005);
 
         text_queue_at_position(
-            (s32)(lbl_8034BA30 + (gold_x + task->payload28->field_04)),
+            (s32)(464.0f + (gold_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
-            lbl_8034B86C);
+            equipment_detail_label1);
         break;
     case 3:
         if (task->payload28->field_56 != 5) {
@@ -6772,7 +6754,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
                 data,
                 table_string((u16)task->payload28->field_56));
         } else {
-            fn_8025F120(data, (char *)skies_language_string(lbl_802B8F70)); /* skies: language */
+            fn_8025F120(data, (char *)skies_language_string(wanted_unnamed_text)); /* skies: language */
         }
 
         text_queue_at_position(
@@ -6788,7 +6770,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
         text_queue_at_position(
             (s32)(320.0f + (label_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
-            skies_language_string(lbl_8034BA24)); /* skies: language */
+            skies_language_string(equipment_detail_label2)); /* skies: language */
 
         text_queue_number(
             (s32)(384.0f + (bounty_x + task->payload28->field_04)),
@@ -6797,9 +6779,9 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
             0xC005);
 
         text_queue_at_position(
-            (s32)(lbl_8034BA30 + (gold_x + task->payload28->field_04)),
+            (s32)(464.0f + (gold_x + task->payload28->field_04)),
             (s32)(12.0f + task->payload28->field_08),
-            lbl_8034B86C);
+            equipment_detail_label1);
         break;
     }
 }
@@ -6809,7 +6791,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
 /*
  * shop_panel_draw_indexed_variant: draw an indexed entry's text by its state byte.
  *
- * Game: draws one of two texts of lbl_802EBFDC[index] by the byte script_byte_variables[0x64 + index] (1 or
+ * Game: draws one of two texts of indexed_variant_texts[index] by the byte script_byte_variables[0x64 + index] (1 or
  *   2 the first, 3 the second, else a fallback string); the mural screen's header and the shop's
  *   command list call it. What the entries are is not worked out, so the function has no name
  *   yet.
@@ -6823,7 +6805,7 @@ void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
  * shop_panel_draw_indexed_variant: draw one indexed entry in the variant its mode selects.
  *
  * Game: reads the mode byte script_byte_variables[index + 0x64]: modes 1 and 2 draw the first pointer of
- *   the entry's pair, mode 3 the second, others lbl_802B8F80; what the entries are is not yet
+ *   the entry's pair, mode 3 the second, others shop_panel_draw_indexed_variant_text; what the entries are is not yet
  *   known.
  * In: x, y, index (16-bit).
  * Out: none.
@@ -6835,13 +6817,13 @@ void shop_panel_draw_indexed_variant(int x_wide, int y_wide, int index_wide)
     switch (script_byte_variables[index + 0x64]) {
     case 1:
     case 2:
-        ((void (*)(s16, s16, void *))text_queue_at_position)(x, y, lbl_802EBFDC[index].first);
+        ((void (*)(s16, s16, void *))text_queue_at_position)(x, y, indexed_variant_texts[index].first);
         break;
     case 3:
-        ((void (*)(s16, s16, void *))text_queue_at_position)(x, y, lbl_802EBFDC[index].second);
+        ((void (*)(s16, s16, void *))text_queue_at_position)(x, y, indexed_variant_texts[index].second);
         break;
     default:
-        ((void (*)(s16, s16, void *))text_queue_at_position)(x, y, lbl_802B8F80);
+        ((void (*)(s16, s16, void *))text_queue_at_position)(x, y, shop_panel_draw_indexed_variant_text);
         break;
     }
 }
@@ -6868,42 +6850,42 @@ void shop_panel_draw_indexed_variant(int x_wide, int y_wide, int index_wide)
  *   opens the bounty's poster; this draws its header, "Baltor the Black Bearded" then
  *   "1000 Gold", or "????????" while the bounty is unknown. The list itself is drawn by
  *   menu_draw_eight_entry_column. mural_screen_draw_header calls it too.
- * In: x_wide, y_wide (narrowed) where the name goes; arg2, arg3 where the bounty goes;
+ * In: x_wide, y_wide (narrowed) where the name goes; bounty_x, bounty_y where the bounty goes;
  *   index_wide (narrowed) the bounty, 0 to 7. Reads the bounty's state byte at
  *   script_byte_variables + 0x64 + index: 0 unknown, 1 or 2 known, 3 known (Vyse's bounty, index 5,
- *   shows lbl_802B8F70, "Vize the Legend", instead); lbl_802EBF7C the names;
- *   lbl_802EBFBC the bounties in gold.
+ *   shows wanted_unnamed_text, "Vize the Legend", instead); wanted_names the names;
+ *   wanted_poster_numbers the bounties in gold.
  * Out: nothing.
  * Side effects: queues the name as text (text_queue_at_position) and the bounty as a number
  *   (text_queue_number, style 0xC005).
  * Confirmed: Endymion's pad19 (2026-10-11) aborted in __stack_chk_fail here, called from
  *   shop_draw_command_list_panel for index 0, as the poster for the list's first entry opened (Baltor,
- *   1000 Gold, in the replay's capture after the fix); an lldb read of lbl_802EBF7C gave the names and their lengths above. With
+ *   1000 Gold, in the replay's capture after the fix); an lldb read of wanted_names gave the names and their lengths above. With
  *   the 0x20-byte buffer the replay runs on.
  */
-void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 arg2, s32 arg3, int index_wide)
+void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 bounty_x, s32 bounty_y, int index_wide)
 { s16 x = (s16)x_wide; s16 y = (s16)y_wide; s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     char data[0x20]; /* skies: retail's 0x14 can't hold the longest US name (above) */
 
     switch (script_byte_variables[index + 0x64]) {
     case 0:
-        fn_8025F120(data, lbl_802B8F94);
+        fn_8025F120(data, wanted_blank_name_text);
         break;
     case 1:
     case 2:
-        fn_8025F120(data, lbl_802EBF7C[index]);
+        fn_8025F120(data, wanted_names[index]);
         break;
     case 3:
         if (index != 5) {
-            fn_8025F120(data, lbl_802EBF7C[index]);
+            fn_8025F120(data, wanted_names[index]);
         } else {
-            fn_8025F120(data, (char *)skies_language_string(lbl_802B8F70)); /* skies: language */
+            fn_8025F120(data, (char *)skies_language_string(wanted_unnamed_text)); /* skies: language */
         }
         break;
     }
 
     ((void (*)(s16, s16, char *))text_queue_at_position)(x, y, data);
-    ((void (*)(s32, s32, void *, s32))text_queue_number)(arg2, arg3, lbl_802EBFBC[index], 0xC005);
+    ((void (*)(s32, s32, void *, s32))text_queue_number)(bounty_x, bounty_y, wanted_poster_numbers[index], 0xC005);
 }
 
 /* --- 0x801B737C: draw the eight-entry menu column --- */
@@ -6918,30 +6900,30 @@ void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu)
         enabled = 0;
         switch (i) {
         case 0:
-            fn_8025F120(name, lbl_802EBF7C[i]);
+            fn_8025F120(name, wanted_names[i]);
             enabled = 1;
             break;
         case 1:
             if (event_flag_bits.flags_04 & 0x10000000) {
-                fn_8025F120(name, lbl_802EBF7C[i]);
+                fn_8025F120(name, wanted_names[i]);
                 enabled = 1;
             }
             break;
         case 2:
             if (event_flag_bits.flags_18 & 0x100) {
-                fn_8025F120(name, lbl_802EBF7C[i]);
+                fn_8025F120(name, wanted_names[i]);
                 enabled = 1;
             }
             break;
         case 3:
             if (event_flag_bits.flags_1C & 0x04000000) {
-                fn_8025F120(name, lbl_802EBF7C[i]);
+                fn_8025F120(name, wanted_names[i]);
                 enabled = 1;
             }
             break;
         case 4:
             if (event_flag_bits.flags_168 & 0x40000000) {
-                fn_8025F120(name, lbl_802EBF7C[i]);
+                fn_8025F120(name, wanted_names[i]);
                 enabled = 1;
             }
             break;
@@ -6949,21 +6931,21 @@ void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu)
             if ((event_flag_bits.flags_30 & 0x10000) || (*(MenuDrawEightEntryColumnOptions *)&script_byte_variables).level_69 > 0) {
                 enabled = 1;
                 if ((*(MenuDrawEightEntryColumnOptions *)&script_byte_variables).level_69 > 1) {
-                    fn_8025F120(name, (char *)skies_language_string(lbl_802B8F70)); /* skies: language */
+                    fn_8025F120(name, (char *)skies_language_string(wanted_unnamed_text)); /* skies: language */
                 } else {
-                    fn_8025F120(name, lbl_802EBF7C[i]);
+                    fn_8025F120(name, wanted_names[i]);
                 }
             }
             break;
         case 6:
             if (event_flag_bits.flags_170 & 0x80) {
-                fn_8025F120(name, lbl_802EBF7C[i]);
+                fn_8025F120(name, wanted_names[i]);
                 enabled = 1;
             }
             break;
         case 7:
             if (event_flag_bits.flags_30 & 0x01000000) {
-                fn_8025F120(name, lbl_802EBF7C[i]);
+                fn_8025F120(name, wanted_names[i]);
                 enabled = 1;
             }
             break;
@@ -6971,7 +6953,7 @@ void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu)
         if (enabled == 0) {
             text_style_set_colour(0x40201008);
             text_queue_at_position((s32)(16.0f + menu->position_28->x_04),
-                        (s32)((12.0f + menu->position_28->y_08) + (f32)(i * 0x18)), lbl_802B8F94);
+                        (s32)((12.0f + menu->position_28->y_08) + (f32)(i * 0x18)), wanted_blank_name_text);
             text_style_set_colour(0xFF201008);
         } else {
             text_queue_at_position((s32)(16.0f + menu->position_28->x_04),

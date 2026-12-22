@@ -308,7 +308,7 @@ typedef struct MapCellLoaderTaskTask {
 } MapCellLoaderTaskTask;
 
 typedef struct MapCellRunObjectsTask MapCellRunObjectsTask;
-typedef void (*Fn800C86ECCallback)(MapCellRunObjectsTask* task);
+typedef void (*MapCellRunObjectsCallback)(MapCellRunObjectsTask* task);
 
 typedef struct MapCellRunObjectsTask {
     SkiesTask header;
@@ -445,10 +445,10 @@ _Static_assert(__builtin_offsetof(MapCellSpawnBatchManager, mode_24) == 0x28, "t
 _Static_assert(__builtin_offsetof(MapCellSpawnBatchTask, route_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 _Static_assert(__builtin_offsetof(RouteManagerTaskTask, flags_18) == 0x18, "task flags stay at +0x18 (task.h)");
 
-extern const char lbl_802B1410[];
-extern const char lbl_802B141C[];
-extern const char lbl_802B142C[];
-extern char lbl_802B1448[];
+extern const char world_cell_path_suffix[];
+extern const char map_cell_grid_format[];
+extern const char map_cell_grid_message[];
+extern char world_map_warp_to_position_stage_name[];
 extern WorldCellFilesRequestRule world_cell_variant_rules[];
 extern FieldObjectFlashSequenceTable flash_sequence_fades[4];
 extern void *world_cell_file_requests[][7];
@@ -469,7 +469,7 @@ extern void *world_base_file_data[2];
 extern s32 world_cell_files_loaded;
 extern s32 world_cell_preload_active;
 extern s32 world_cell_object_count;
-extern f32 lbl_80346D64[2];
+extern f32 world_cell_fade_range[2];
 extern unsigned char *route_manager;
 extern s32 player_ship_placed;
 extern s32 world_map_warp_pending;
@@ -483,7 +483,7 @@ extern void *task_layer4;
 extern s32 field_after_battle;
 extern const f32 lbl_8034915C;
 extern const f32 lbl_80349160;
-extern const char lbl_803491AC[];
+extern const char map_cell_loader_format[];
 
 extern double __fabs(double value);
 extern void warp_request_stage_unparsed(char *name);
@@ -538,7 +538,7 @@ extern void actor_draw_node_tree(FieldActor *);
 extern void texcoord_translate_tree(void *, int, int, int);
 extern int task_release(MapCellGridTaskTask *task);
 extern MapCellGridTaskTask *task_create_after_parent(MapCellGridTaskTask *parent, void *callback);
-extern RouteManagerCreateState *task_set_task(void *arg0, void (*arg1)(void *));
+extern RouteManagerCreateState *task_set_task(void *parent, void (*callback)(void *));
 extern void task_queue_by_priority(MapCellRunObjectsTask* task);
 extern void texture_cache_release_archive(void *resource, s32 flag);
 extern void texture_cache_release_list(void *resource, s32 mode);
@@ -553,7 +553,7 @@ extern void view_set_near_far(float, float);
 extern void material_set_draw_parameters(int,int,int,int,int,int);
 extern u32 strlen(const char *text);
 
-void field_object_flash_sequence(void *arg0);
+void field_object_flash_sequence(void *object_task);
 void field_object_spawn_flashes(FieldObjectSpawnFlashesObject *object);
 void map_cell_follower_task(Task *task);
 void sphere_riding_object_task(SphereRidingObjectTaskTask *task);
@@ -604,9 +604,9 @@ void route_manager_task(RouteManagerTaskTask *task);
  * (route_task_release).
  */
 
-void field_object_flash_sequence(void *arg0)
+void field_object_flash_sequence(void *object_task)
 {
-    FieldObjectFlashSequenceTask *task = (FieldObjectFlashSequenceTask *)arg0;
+    FieldObjectFlashSequenceTask *task = (FieldObjectFlashSequenceTask *)object_task;
     FieldActor *route;
     s32 i;
 
@@ -1510,7 +1510,7 @@ void world_cell_files_request(void)
 
     world_base_files_pending = 0;
     if (player_footprint_points == 1 && party_route[1] == 99) {
-        fn_8025CB24(first_path, lbl_803491AC, field_directory, lbl_802B1410);
+        fn_8025CB24(first_path, map_cell_loader_format, field_directory, world_cell_path_suffix);
         world_base_file_data[0] = field_data_request(first_path, 0x7FFF);
         world_base_files_pending++;
     }
@@ -1528,13 +1528,13 @@ void world_cell_files_request(void)
             for (column = 0; column < 7; column++) {
                 char *name = world_cell_file_names[row][column];
 
-                fn_8025CB24(name, lbl_802B141C, 5 - row, column);
+                fn_8025CB24(name, map_cell_grid_format, 5 - row, column);
                 select_variant(name);
                 step.x_00 = column;
                 step.y_04 = 0;
                 step.z_08 = row;
                 if (((s8 (*)(void *, WorldCellFilesRequestStep *))map_cell_offset_classify)(origin, &step) != 'N') {
-                    fn_8025CB24(tile_path, lbl_803491AC, field_directory, name);
+                    fn_8025CB24(tile_path, map_cell_loader_format, field_directory, name);
                     world_cell_file_requests[row][column] = file_request_queue_read_with_callback(tile_path, board_tile_load_callback, 0);
                 } else {
                     world_cell_file_requests[row][column] = 0;
@@ -1654,7 +1654,7 @@ void map_cell_loader_task(MapCellLoaderTaskTask *task)
             }
         } else {
             if (result != 'N') {
-                fn_8025CB24(name, lbl_803491AC, field_directory,
+                fn_8025CB24(name, map_cell_loader_format, field_directory,
                             world_cell_file_names[payload->z_0C][payload->x_04]);
                 payload->resource_10 = GUEST(model_load_with_textures(name));
                 skies_map_objects_publish(RESOURCE(payload)); /* skies: --map-objects, before the spawns */
@@ -1690,7 +1690,7 @@ void map_cell_loader_task(MapCellLoaderTaskTask *task)
         if (model_load_background_flag() != 0) {
             break;
         }
-        fn_8025CB24(name, lbl_803491AC, field_directory,
+        fn_8025CB24(name, map_cell_loader_format, field_directory,
                     world_cell_file_names[payload->z_0C][payload->x_04]);
         payload->handle_14 = GUEST(model_load_start_background(task, name));
         payload->resource_10 = 0;
@@ -1803,7 +1803,7 @@ s32 map_cell_run_objects(MapCellRunObjectsState* state, s32 expire_negative) {
             if (expire_negative != 0 && task->header.priority < 0.0f) {
                 task_queue_by_priority(task);
             } else {
-                ((Fn800C86ECCallback)task->header.callback)(task);
+                ((MapCellRunObjectsCallback)task->header.callback)(task);
             }
 
             if ((task->header.flags & 0x40) == 0) {
@@ -1957,17 +1957,17 @@ void map_cell_clear_last_row(void)
 /* Matching-only emission-order aids: the retail unit lays the tables out in
  * this order because earlier functions of the unit touch them first; the
  * selector drops these helpers' text. */
-MapCellLoaderTaskResource *(*fn_800C8998_resources(void))[7]
+MapCellLoaderTaskResource *(*map_cell_grid_task_resources(void))[7]
 {
     return ((MapCellLoaderTaskResource * (*)[7])&world_cell_file_requests);
 }
 
-char (*fn_800C8998_names(void))[7][0x10]
+char (*map_cell_grid_task_names(void))[7][0x10]
 {
     return world_cell_file_names;
 }
 
-char (*fn_800C8998_status(void))[7]
+char (*map_cell_grid_task_status(void))[7]
 {
     return ((char (*)[7])&world_cell_load_status);
 }
@@ -1994,7 +1994,7 @@ void map_cell_grid_task(MapCellGridTaskTask *task)
     case 0:
         for (row = 0; row < 6; row++) {
             for (column = 0; column < 7; column++) {
-                fn_8025CB24(world_cell_file_names[row][column], lbl_802B141C, 5 - row, column);
+                fn_8025CB24(world_cell_file_names[row][column], map_cell_grid_format, 5 - row, column);
                 for (k = 0; ((MapCellGridTaskEntry *)&world_cell_variant_rules)[k].name_00 != 0; k++) {
                     if (fn_8025EF48(world_cell_file_names[row][column] + 4, ((MapCellGridTaskEntry *)&world_cell_variant_rules)[k].name_00, 2) == 0) {
                         world_cell_file_names[row][column][6] = script_byte_variables[((MapCellGridTaskEntry *)&world_cell_variant_rules)[k].index_04] + 'a';
@@ -2004,7 +2004,7 @@ void map_cell_grid_task(MapCellGridTaskTask *task)
                 child = task_create_after_parent(task, map_cell_loader_task);
                 ((MapCellGridTaskTask * (*)[7])&map_cell_tasks)[row][column] = child;
                 if (child == 0) {
-                    debug_print_compiled_out(lbl_802B142C);
+                    debug_print_compiled_out(map_cell_grid_message);
                 }
                 child->payload_24 = arena_allocate_counted_flagged_list0(1, 0x24);
                 child->payload_24->x_04 = column;
@@ -2013,10 +2013,10 @@ void map_cell_grid_task(MapCellGridTaskTask *task)
             }
         }
         world_cell_object_count = 0;
-        lbl_80346D64[0] = 0.0f;
-        lbl_80346D64[1] = -2000.0f;
+        world_cell_fade_range[0] = 0.0f;
+        world_cell_fade_range[1] = -2000.0f;
         route_object_fade_set_colour(-1);
-        route_object_fade_set_floats(lbl_80346D64[0], lbl_80346D64[1]);
+        route_object_fade_set_floats(world_cell_fade_range[0], world_cell_fade_range[1]);
         route_object_fade_set_mode(1);
         route_object_fade_set_active(1);
         task->state_19 = 2;
@@ -2144,7 +2144,7 @@ s32 stage_is_open_sky(void)
  */
 void world_map_warp_to_position(float x, float y, float z)
 {
-    warp_request_stage_unparsed(lbl_802B1448);
+    warp_request_stage_unparsed(world_map_warp_to_position_stage_name);
     (*(Vec3f *)&world_map_warp_position).x = x;
     lbl_8030A2DC[0] = 0;
     (*(Vec3f *)&world_map_warp_position).y = y;
@@ -2344,7 +2344,7 @@ void route_manager_create(void) {
  */
 
 /* Same body as the accepted named_route_unload; retail inlines it here. */
-static inline void fn_800C9144_release(s32 index)
+static inline void route_manager_task_release(s32 index)
 {
     void *owner;
     void *holder;
@@ -2365,13 +2365,13 @@ static inline void fn_800C9144_release(s32 index)
     }
 }
 
-static inline void fn_800C9144_release_all(void)
+static inline void route_manager_task_release_all(void)
 {
     s32 i;
 
     for (i = 0; i < 0x20; i++) {
         if (NAME_SLOTS(route_manager)[i] != 0) {
-            fn_800C9144_release(i);
+            route_manager_task_release(i);
         }
     }
 }
@@ -2390,7 +2390,7 @@ void route_manager_task(RouteManagerTaskTask *task)
         }
         break;
     case 2:
-        fn_800C9144_release_all();
+        route_manager_task_release_all();
         task->state_19 = 0xFF;
         break;
     case 0xFF:

@@ -48,8 +48,8 @@ extern u8 title_sprite_data[];
 extern u8 static_frame_table[];        /* the static frame table */
 extern char default_texture_list;        /* the default texture list */
 extern s32 sprite_group_draw_unblended;
-extern void *lbl_80347628;
-extern void *lbl_8034762C;
+extern void *battle_menu_sprites;
+extern void *party_window_sprites;
 
 extern void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth);
 extern void draw_context_reapply_full(void);
@@ -74,9 +74,9 @@ void sprite_group_draw_quads_state2(SpriteGroup *list, u32 state_flags, u32 mode
 void sprite_group_emit_shared_textures(void *group, u32 state_flags, u32 state_mode, f32 depth, f32 angle, f32 rgb, f32 alpha);
 void sprite_group_emit_menu(void *group, u32 state_flags, u32 state_mode, f32 depth, f32 angle, f32 rgb, f32 alpha);
 void sprite_group_emit_menu_second(void *group, u32 state_flags, u32 state_mode, void *unused, f32 depth, f32 angle, f32 rgb, f32 alpha);
-void sprite_group_emit_menu_fourth(void *resource, unsigned int depth, unsigned int arg2, float value0, float value1, float value2, float value3);
-void sprite_group_emit_party_window(void *resource, u32 arg1, u32 arg2, f32 value0, f32 value1, f32 value2, f32 value3);
-void sprite_group_emit_battle_menu(void *arg0, u32 arg1, u32 arg2, f32 value0, f32 value1, f32 value2, f32 value3);
+void sprite_group_emit_menu_fourth(void *resource, unsigned int depth, unsigned int state_mode, float value0, float value1, float value2, float value3);
+void sprite_group_emit_party_window(void *resource, u32 state_flags, u32 state_mode, f32 value0, f32 value1, f32 value2, f32 value3);
+void sprite_group_emit_battle_menu(void *group, u32 state_flags, u32 state_mode, f32 value0, f32 value1, f32 value2, f32 value3);
 void sprite_group_emit_to_ring(void *group, u32 state_flags, u32 state_mode, f32 scale_x, f32 scale_y, f32 depth, f32 angle, f32 rgb, f32 alpha, void *draw_arg);
 void sprite_group_emit_to_ring_state(void *group, u32 state_flags, u32 state_mode, f32 scale_x, f32 scale_y, f32 depth, f32 angle, f32 rgb, f32 alpha, void *draw_arg);
 void sprite_group_emit_to_ring_state2(void *group, u32 state_flags, u32 state_mode, f32 scale_x, f32 scale_y, f32 depth, f32 angle, f32 rgb, f32 alpha, void *draw_arg);
@@ -388,9 +388,9 @@ void sprite_group_emit_menu_second(void *group, u32 state_flags, u32 state_mode,
  * model's texture list as the draw argument.
  */
 
-void sprite_group_emit_menu_fourth(void *resource, unsigned int depth, unsigned int arg2,
+void sprite_group_emit_menu_fourth(void *resource, unsigned int depth, unsigned int state_mode,
                  float value0, float value1, float value2, float value3) {
-    sprite_group_emit_to_ring_state2(resource, depth, arg2,
+    sprite_group_emit_to_ring_state2(resource, depth, state_mode,
                 1.0f, 1.0f, value0, value1, value2, value3,
                 HOST(((SpriteModelRecord *)HOST(menu_sprite_model->records_04))->textures_20));
 }
@@ -413,9 +413,9 @@ void sprite_group_emit_menu_fourth(void *resource, unsigned int depth, unsigned 
  * (/battle/pcwindow.mld, battle_sprites_load).
  */
 
-void sprite_group_emit_party_window(void *resource, u32 arg1, u32 arg2,
+void sprite_group_emit_party_window(void *resource, u32 state_flags, u32 state_mode,
                  f32 value0, f32 value1, f32 value2, f32 value3) {
-    sprite_group_emit_to_ring_logo(resource, arg1, arg2,
+    sprite_group_emit_to_ring_logo(resource, state_flags, state_mode,
                 1.0f, 1.0f,
                 value0, value1, value2, value3,
                 HOST(((SpriteModelRecord *)HOST(party_window_sprite_model->records_04))->textures_20));
@@ -439,10 +439,10 @@ void sprite_group_emit_party_window(void *resource, u32 arg1, u32 arg2,
  * (/battle/command.mld, battle_sprites_load).
  */
 
-void sprite_group_emit_battle_menu(void *arg0, u32 arg1, u32 arg2,
+void sprite_group_emit_battle_menu(void *group, u32 state_flags, u32 state_mode,
                  f32 value0, f32 value1, f32 value2, f32 value3)
 {
-    sprite_group_emit_to_ring_logo(arg0, arg1, arg2,
+    sprite_group_emit_to_ring_logo(group, state_flags, state_mode,
                 1.0f, 1.0f,
                 value0, value1, value2, value3,
                 HOST(((SpriteModelRecord *)HOST(battle_menu_sprite_model->records_04))->textures_20));

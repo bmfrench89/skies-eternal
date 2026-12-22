@@ -29,8 +29,9 @@ flags; with every option at its first value, the game plays as the console did.
 | | Resolution: Match the window, 1x (480 lines), 2x, 3x, 4x ([graphics-options.md](graphics-options.md)) | `--resolution <n>` |
 | | Renderer: Automatic and the system's own APIs (Direct3D 12, Direct3D 11, Vulkan on Windows; Vulkan, OpenGL on Linux; Vulkan, OpenGL ES on Android); not on the Mac, which has only Metal. A change restarts the game; one that fails to start goes back to Automatic | `--renderer <name>` |
 | | V-Sync: on by default on the Mac, off elsewhere | `--vsync`, `--no-vsync` |
+| | Sync to display: on by default ([display-sync.md](display-sync.md)) | off: `--no-display-sync` |
 | | Gauges and panels reach: 21:9, 16:9, the whole screen (with Widescreen) | `--hud-aspect <w:h>` (`--hud-aspect full` for the whole screen) |
-| | Cutscenes at 4:3: Where the set runs out, Every cutscene, Never (with Widescreen; [widescreen.md](widescreen.md)) | `--cutscene-bars all\|none` |
+| | Cutscene framing: Zoom where the set runs out, Every cutscene at 4:3, Never (with Widescreen; [widescreen.md](widescreen.md)) | `--cutscene-bars all\|none` |
 | | Cutscene letterbox: Shown, Hidden (with Widescreen) | `--no-letterbox` |
 | | Smooth motion: 30, 60, 90, 120, 144, Match the display | `--fps <n>`, `--fps display` |
 | | Run ahead of the tick | `--fps-lead <n>` in place of `--fps` |
@@ -49,8 +50,8 @@ flags; with every option at its first value, the game plays as the console did.
 | | Which Dreamcast textures: Both, Originals, Full size (with Dreamcast textures) | `--dreamcast-textures-use originals,faces,clouds` or `full-size,faces,clouds` |
 | | Dreamcast faces: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-faces` |
 | | Dreamcast intro clouds: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-clouds` |
-| | Dreamcast fog | `--dreamcast-fog` |
-| | Gilder's cigar | `--cigar` |
+| | Dreamcast fog (starts on) | `--dreamcast-fog` |
+| | Gilder's cigar (starts on) | `--cigar` |
 | | Text fixes: On, Off (on by default) | `--no-text-fixes` |
 | | Title logo: Eternal, Legends | `--legacy-title-logo` |
 | Gameplay (red) | Save anywhere | `--save-anywhere` |

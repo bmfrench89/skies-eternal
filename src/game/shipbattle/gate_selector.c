@@ -778,7 +778,7 @@ extern ShipSelectorEventProbeAndToggleGlobal script_byte_variables;
 extern ShipRouteRecord *ship_route_entry;
 extern void *party_ship_id;
 extern s32 ship_route_entry_index;
-extern s32 lbl_8034753C;
+extern s32 route_fog_draw_unlit;
 
 extern u32 route_chain_list_word(FieldActor *state, s32 index);
 extern void route_task_release(ShipSelectorFollowerTaskTask *task);
@@ -858,7 +858,7 @@ void ship_selector_route_callback(ShipSelectorRouteCallbackState *state);
 void ship_path_sample_forward(ShipLaneTableSampleOutput *out, int index, float value);
 void ship_selector_spring_bank_yaw_pitch(State *state, Controller *controller);
 void ship_selector_resource_record_init(void *context, void *object);
-void ship_route_record_set_byte_07(unsigned char *arg0, int arg1_wide);
+void ship_route_record_set_byte_07(unsigned char *record, int value_wide);
 s32 ship_positions_within_10_then_sample(void *unused, float first_angle, float second_angle);
 void ship_object_copy_transform_state(const ShipObjectCopyTransformStateState *source, ShipObjectCopyTransformStateState *destination);
 void ship_menu_cursor_hold_step(void *unused, ShipMenuCursorHoldStepState *state);
@@ -995,7 +995,7 @@ void ship_selector_event_apply_mode(void *context, EventState *event) {
  *
  * With a second model in the record's list, draws the actor once with that model at
  * its animated offset (follower_sample_offset), tinted, with the event's mode applied
- * (ship_selector_event_bob_step), at frame 1 and a fixed scale with lbl_8034753C raised (route_object_draw_deferred_fog),
+ * (ship_selector_event_bob_step), at frame 1 and a fixed scale with route_fog_draw_unlit raised (route_object_draw_deferred_fog),
  * then restores the position, offsets, angles, frame, scale and model.
  */
 
@@ -1081,11 +1081,11 @@ void ship_gate_draw_probe_pose(FieldActor *actor, void *event, s32 mode)
     actor->phase_16E = 0;
     scale = actor->fade;
     actor->fade = 170.0f;
-    flag = lbl_8034753C;
-    lbl_8034753C = 1;
+    flag = route_fog_draw_unlit;
+    route_fog_draw_unlit = 1;
     route_object_draw_deferred_fog(actor);
     actor->fade = scale;
-    lbl_8034753C = flag;
+    route_fog_draw_unlit = flag;
     actor->enabled_16C = frame;
     actor->phase_16E = step;
     r_z = offset_view->z;
@@ -1461,7 +1461,7 @@ void ship_selector_update(Context *context, Bundle *bundle) {
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-static inline s32 fn_801253E8_sync(ShipMapCursorStateStepObject *object, ShipMapCursorStateStepRecord *record)
+static inline s32 ship_map_cursor_state_step_sync(ShipMapCursorStateStepObject *object, ShipMapCursorStateStepRecord *record)
 {
     s16 i;
     s32 changed;
@@ -1525,7 +1525,7 @@ void ship_map_cursor_state_step(ShipMapCursorStateStepObject *object, ShipMapCur
     case 0x1B:
         previous = (*(ShipMapCursorStateStepState *)&script_byte_variables).moved_C0;
         if (record->mode_32 != 0) {
-            if (fn_801253E8_sync(object, record) == 1) {
+            if (ship_map_cursor_state_step_sync(object, record) == 1) {
                 record->moved_17 = 1;
             }
             (*(ShipMapCursorStateStepState *)&script_byte_variables).moved_C0 = record->moved_17;
@@ -1540,7 +1540,7 @@ void ship_map_cursor_state_step(ShipMapCursorStateStepObject *object, ShipMapCur
     case 0x19:
         previous = (*(ShipMapCursorStateStepState *)&script_byte_variables).moved_C0;
         if (record->mode_32 != 0) {
-            if (fn_801253E8_sync(object, record) == 1) {
+            if (ship_map_cursor_state_step_sync(object, record) == 1) {
                 record->moved_17 = 3;
                 (*(ShipMapCursorStateStepState *)&script_byte_variables).moved_C0 = record->moved_17;
             }
@@ -1620,7 +1620,7 @@ void ship_record_publish_wrapped_coordinates(void *state, void *record) {
 
 /* --- 0x80125820: sync a record's position copies and settle --- */
 
-static inline s32 fn_80125820_differs(const ShipMapCursorStateStepBasis *current, const ShipMapCursorStateStepBasis *next)
+static inline s32 ship_record_sync_position_differs(const ShipMapCursorStateStepBasis *current, const ShipMapCursorStateStepBasis *next)
 {
     s16 i;
     f32 delta;
@@ -1634,7 +1634,7 @@ static inline s32 fn_80125820_differs(const ShipMapCursorStateStepBasis *current
     return 0;
 }
 
-static inline s32 fn_80125820_sync(ShipRecordSyncPositionObject *object, ShipRecordSyncPositionRecord *record)
+static inline s32 ship_record_sync_position_sync(ShipRecordSyncPositionObject *object, ShipRecordSyncPositionRecord *record)
 {
     s16 i;
     s32 changed;
@@ -1670,7 +1670,7 @@ void ship_record_sync_position(ShipRecordSyncPositionObject *object, ShipRecordS
         return;
     }
     if (record->moved_17 == 0 && record->active_05 == 0) {
-        if (fn_80125820_sync(object, record) != 0) {
+        if (ship_record_sync_position_sync(object, record) != 0) {
             record->moved_17 = 1;
             (*(ShipRecordSyncPositionState *)&script_byte_variables).moved_C0 = record->moved_17;
         }
@@ -1680,7 +1680,7 @@ void ship_record_sync_position(ShipRecordSyncPositionObject *object, ShipRecordS
 
         ship_lane_table_sample(&current, 1, record->angle_120);
         ship_lane_table_sample(&next, 1, angle);
-        if (fn_80125820_differs(&current, &next) == 0 &&
+        if (ship_record_sync_position_differs(&current, &next) == 0 &&
             ship_route_entry_index == record->index_20 - 1) {
             ship_object_copy_transform_state(object, record);
             record->moved_17 = 0;
@@ -2462,8 +2462,8 @@ void ship_selector_resource_record_init(void *context, void *object)
  * Side effects: writes the record.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_route_record_set_byte_07(unsigned char *arg0, int arg1_wide) { unsigned char arg1 = (unsigned char)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
-    arg0[7] = arg1;
+void ship_route_record_set_byte_07(unsigned char *record, int value_wide) { unsigned char value = (unsigned char)value_wide; /* skies: narrowed on entry, as on PowerPC */
+    record[7] = value;
 }
 
 /* --- 0x80126E24: test two positions within 10 units, then sample --- */

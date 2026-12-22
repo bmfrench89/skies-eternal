@@ -15,8 +15,6 @@ typedef struct FacePointInTriangleFace {
     s16 index[4];
 } FacePointInTriangleFace;
 
-extern const f32 lbl_8034BC28;
-
 extern void geometry_triangle_normal(const Triangle *triangle, Vec3f *normal);
 
 int triangle_plane_height_at(const Triangle *triangle, f32 *out_y, f32 x, f32 z);
@@ -40,7 +38,7 @@ int triangle_plane_height_at(const Triangle *triangle, f32 *out_y, f32 x, f32 z)
     f32 numerator;
 
     geometry_triangle_normal(triangle, &normal);
-    if (lbl_8034BC28 != normal.y) {
+    if (0.0f != normal.y) {
         numerator = x - triangle->vertices[0].x;
         numerator = normal.x * numerator;
         numerator = normal.z * (z - triangle->vertices[0].z) + numerator;
@@ -75,13 +73,13 @@ s32 face_point_in_triangle(f32 x, f32 y, const FacePointInTriangleFace *face, co
     by = b->y - x;
     bz = b->z - y;
 
-    if (lbl_8034BC28 > bz * ay - az * by) {
+    if (0.0f > bz * ay - az * by) {
         return 0;
     }
     c = &vertices[face->index[2]];
     cy = c->y - x;
     cz = c->z - y;
-    if (lbl_8034BC28 > cz * by - bz * cy) {
+    if (0.0f > cz * by - bz * cy) {
         return 0;
     }
     d = &vertices[face->index[3]];
@@ -89,10 +87,10 @@ s32 face_point_in_triangle(f32 x, f32 y, const FacePointInTriangleFace *face, co
     dz = d->z - y;
     p = cz * dy;
     q = dz * cy;
-    if (lbl_8034BC28 > q - p) {
+    if (0.0f > q - p) {
         return 0;
     }
-    return !(lbl_8034BC28 > az * dy - dz * ay);
+    return !(0.0f > az * dy - dz * ay);
 }
 
 /* --- 0x801C82C8: whether a point is inside a four-sided face --- */
@@ -128,20 +126,20 @@ int point_in_quad_xy(float x, float y, const FacePointInTriangleFace *face, cons
     bx = vertices[face->index[1]].x - x;
     by = vertices[face->index[1]].y - y;
 
-    if (lbl_8034BC28 > by * ax - ay * bx) {
+    if (0.0f > by * ax - ay * bx) {
         return 0;
     }
     cx = vertices[face->index[2]].x - x;
     cy = vertices[face->index[2]].y - y;
-    if (lbl_8034BC28 > cy * bx - by * cx) {
+    if (0.0f > cy * bx - by * cx) {
         return 0;
     }
     dx = vertices[face->index[3]].x - x;
     dy = vertices[face->index[3]].y - y;
     p = cy * dx;
     q = dy * cx;
-    if (lbl_8034BC28 > q - p) {
+    if (0.0f > q - p) {
         return 0;
     }
-    return !(lbl_8034BC28 > ay * dx - dy * ax);
+    return !(0.0f > ay * dx - dy * ax);
 }

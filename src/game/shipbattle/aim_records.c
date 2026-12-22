@@ -31,7 +31,7 @@ typedef struct ShipAimRelativeAnglesPose {
     u8 pad_18[0x0C];
 } ShipAimRelativeAnglesPose;
 
-typedef f32 Fn80156768Matrix[4][4];
+typedef f32 ShipAimRelativeAnglesMatrix[4][4];
 
 typedef struct ShipDirectionNegatedSubmitBasis {
     float field_00;
@@ -408,14 +408,14 @@ void ship_combine_channel_flags(int channel);
 void ship_board_mark_range_lanes(s32 index);
 void ship_camera_forward_pose_history(void* destination, void* source, void* context);
 void ship_diagnostic_record(char *format, int first, int second);
-void ship_diagnostic_format(char *arg0, int arg1);
+void ship_diagnostic_format(char *message, int value);
 void ship_resource_hook_loaded_empty(void);
 void ship_resource_hook_missing_empty(void);
-void ship_lane_sample_with_facing(VecAngles *arg0, int arg1, double arg2);
+void ship_lane_sample_with_facing(VecAngles *transform, int index, double progress);
 void ship_lane_table_sample(ShipLaneTableSampleOutput *out, s32 index, f32 value);
 void ship_motion_channel_retarget(u8 *base, s32 channel, s32 reference, s32 slot);
 void ship_lane_samples_for_route(ShipLaneSamplesForRouteTable *table, s32 track, s32 lane_index, FieldActor *route, s32 unused, s32 count);
-void ship_grid_store_four_bytes(int arg0, int arg1, int arg2_wide, int arg3_wide, int arg4_wide, int arg5_wide);
+void ship_grid_store_four_bytes(int row_index, int column_index, int first_wide, int second_wide, int third_wide, int fourth_wide);
 void ship_table_record_copy_to_live(int table_index, int record_index);
 s32 ship_route_animation_sample(ShipLaneTableSampleOutput *out, ShipRouteAnimationSampleState *state, f64 frame);
 void direction_to_masked_rotation(s32 rotation[3], const Vec3f *vector);
@@ -452,7 +452,7 @@ void ship_display_slot_show(int slot);
 
 void ship_aim_relative_angles(s32 target, s32 index, s32 *yaw_out, s32 *pitch_out, f32 value)
 {
-    Fn80156768Matrix matrix;
+    ShipAimRelativeAnglesMatrix matrix;
     ShipAimRelativeAnglesPose source;
     ShipAimRelativeAnglesPose destination;
     Vec3f delta;
@@ -463,9 +463,9 @@ void ship_aim_relative_angles(s32 target, s32 index, s32 *yaw_out, s32 *pitch_ou
 
     object = route_owners[index];
     ship_lane_table_sample(&source, index, value);
-    ((void (*)(Fn80156768Matrix))render_matrix_set_identity)(matrix);
-    ((void (*)(Fn80156768Matrix, s32, s32, s32))render_matrix_rotate_yxz)(matrix, source.angle_x, source.angle_y, source.angle_z);
-    ((void (*)(Fn80156768Matrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, (Vec3f *)&object->offset, &offset);
+    ((void (*)(ShipAimRelativeAnglesMatrix))render_matrix_set_identity)(matrix);
+    ((void (*)(ShipAimRelativeAnglesMatrix, s32, s32, s32))render_matrix_rotate_yxz)(matrix, source.angle_x, source.angle_y, source.angle_z);
+    ((void (*)(ShipAimRelativeAnglesMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, (Vec3f *)&object->offset, &offset);
     source.x += offset.x;
     source.y += offset.y;
     source.z += offset.z;
@@ -1064,10 +1064,10 @@ void ship_diagnostic_record(char *format, int first, int second) {
  * Formats the first ship-battle diagnostic message into ship_diagnostic_buffer;
  * later calls are ignored until ship_route_owners_init clears ship_first_diagnostic.
  */
-void ship_diagnostic_format(char *arg0, int arg1) {
+void ship_diagnostic_format(char *message, int value) {
     if (ship_first_diagnostic == 0) {
         ship_first_diagnostic = ship_diagnostic_buffer;
-        fn_8025CB24(ship_diagnostic_buffer, arg0, arg1);
+        fn_8025CB24(ship_diagnostic_buffer, message, value);
     }
 }
 
@@ -1107,23 +1107,23 @@ void ship_resource_hook_missing_empty(void) {
 
 /* --- 0x801575C8: lane sample with facing --- */
 
-void ship_lane_sample_with_facing(VecAngles *arg0, int arg1, double arg2) {
+void ship_lane_sample_with_facing(VecAngles *transform, int index, double progress) {
     ShipLaneSampleWithFacingBasis next;
     int angles[3];
     Vec3 delta;
 
-    ship_lane_table_sample(arg0, arg1, (float)arg2);
-    ship_lane_table_sample(&next, arg1, (float)(1.0 + arg2));
+    ship_lane_table_sample(transform, index, (float)progress);
+    ship_lane_table_sample(&next, index, (float)(1.0 + progress));
 
-    delta.value[0] = arg0->position[0] - next.position[0];
-    delta.value[1] = arg0->position[1] - next.position[1];
-    delta.value[2] = arg0->position[2] - next.position[2];
+    delta.value[0] = transform->position[0] - next.position[0];
+    delta.value[1] = transform->position[1] - next.position[1];
+    delta.value[2] = transform->position[2] - next.position[2];
 
     direction_to_masked_rotation(angles, &delta);
 
-    arg0->angle[0] = angles[0];
-    arg0->angle[1] = angles[1];
-    arg0->angle[2] = angles[2];
+    transform->angle[0] = angles[0];
+    transform->angle[1] = angles[1];
+    transform->angle[2] = angles[2];
 }
 
 /* --- 0x80157684: lane table sample --- */
@@ -1352,7 +1352,7 @@ void ship_lane_samples_for_route(ShipLaneSamplesForRouteTable *table, s32 track,
  * Stores four bytes for (table, record) in the 0x200-byte grid ship_channel_flags:
  * each table owns a 16-byte row, each record a byte pair in both 8-byte halves.
  */
-void ship_grid_store_four_bytes(int arg0, int arg1, int arg2_wide, int arg3_wide, int arg4_wide, int arg5_wide) { u8 arg2 = (u8)arg2_wide; u8 arg3 = (u8)arg3_wide; u8 arg4 = (u8)arg4_wide; u8 arg5 = (u8)arg5_wide; /* skies: narrowed on entry, as on PowerPC */
+void ship_grid_store_four_bytes(int row_index, int column_index, int first_wide, int second_wide, int third_wide, int fourth_wide) { u8 first = (u8)first_wide; u8 second = (u8)second_wide; u8 third = (u8)third_wide; u8 fourth = (u8)fourth_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 *base = (*(u8 * *)&ship_channel_flags);
     int row;
     int column;
@@ -1361,13 +1361,13 @@ void ship_grid_store_four_bytes(int arg0, int arg1, int arg2_wide, int arg3_wide
         return;
     }
 
-    row = arg0 << 4;
-    column = arg1 << 1;
+    row = row_index << 4;
+    column = column_index << 1;
 
-    base[row + column] = arg2;
-    (*(u8 * *)&ship_channel_flags)[row + column + 1] = arg3;
-    (*(u8 * *)&ship_channel_flags)[row + column + 8] = arg4;
-    (*(u8 * *)&ship_channel_flags)[row + column + 9] = arg5;
+    base[row + column] = first;
+    (*(u8 * *)&ship_channel_flags)[row + column + 1] = second;
+    (*(u8 * *)&ship_channel_flags)[row + column + 8] = third;
+    (*(u8 * *)&ship_channel_flags)[row + column + 9] = fourth;
 }
 
 /* --- 0x80157E54: copy one 0x58-byte record into the live table --- */

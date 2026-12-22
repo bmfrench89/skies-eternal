@@ -81,22 +81,22 @@ extern s32 transformed_vertex_kind;
 extern s32 chunk_draw_layer;
 extern s32 chunk_plain_vertex_type;
 extern u32 chunk_lit_bank2_vertex_type;
-extern s32 lbl_80347EA0;
+extern s32 strip_environment_mapped;
 extern float vertex_weight_scale;
 extern s32 bank2_strips_all_translucent;
 extern u32 frame_loaded_vertex_count;
 extern u32 frame_cpu_vertex_count;
-extern s32 lbl_80347F24;
+extern s32 open_define_chunks;
 extern int motion_tree_scan_enabled;
-extern u32 lbl_8034CF08;
-extern u32 lbl_8034CF18;
-extern u32 lbl_8034CF38;
-extern u32 lbl_8034CF50;
-extern u32 lbl_8034D488;
-extern u32 lbl_8034D48C;
-extern u32 lbl_8034D490;
-extern u32 lbl_8034D498;
-extern u32 lbl_8034D4A0;
+extern u32 cpu_lit_bank1_first_color;
+extern u32 cpu_effect_first_color;
+extern u32 cpu_plain_first_color;
+extern u32 cpu_lit_bank2_first_color;
+extern u32 cpu_lit_bank1_second_color;
+extern u32 cpu_lit_bank1_third_color;
+extern u32 cpu_effect_second_color;
+extern u32 cpu_plain_second_color;
+extern u32 cpu_lit_bank2_second_color;
 
 /* The other model drawers (chunk models drawn without a CPU transform). */
 extern s32 chunk_gpu_draw_model_simple_light1(NjChunkModel *model);
@@ -129,7 +129,7 @@ extern void material_apply_material_chunk(u32 flags, s16 *values, void *out0, vo
 extern void material_set_lit_channels(LightBank *bank, s32 type, u32 kind, s32 mode);
 extern void fn_8024DA9C(u32 stage, u32 color_operation, u32 alpha_operation, u32 arg3, u32 arg4, u32 arg5);
 extern void fn_8024DD6C(u32 value);
-extern void render_replace_current_matrix(void *arg0);
+extern void render_replace_current_matrix(void *source);
 extern void tev_setup_lit_textured_five_stage(s32 flag);
 extern void tev_setup_dual_sample_lit(s32 flag);
 extern void tev_setup_untextured_doubled(s32 flag);
@@ -146,7 +146,7 @@ extern void material_bind_default_texture(void);
 extern s32 material_uses_default_texture(void);
 extern void material_bind_list_texture(u32 flags, s32 value);
 extern void material_set_unlit_channels(s32 code, u32 kind, s32 mode);
-extern void chunk_gpu_load_material_simple_light1(u32 flags, s32 arg1, s32 arg2, u32 *second, u32 *first);
+extern void chunk_gpu_load_material_simple_light1(u32 flags, s32 unused0, s32 unused1, u32 *second, u32 *first);
 extern void vertex_transform_position_normal_pairs(u32 count, f32 *dst, const f32 *src);
 extern void strips_direct_vec3(s16 *stream, void *context, s32 value, s32 mode);
 extern void strips_direct_16_byte_positions(s16 *stream, void *context, s32 value, s32 mode);
@@ -185,9 +185,9 @@ extern void vertex_transform_position_normal_records(u32 count, f32 *dst, const 
 extern void vertex_transform_position_normal_records_copy(u32 count, f32 *dst, const f32 *src);
 extern void vertex_transform_packed_points(u32 count, void *output, const void *input);
 extern void vertex_transform_weighted(u32 count, f32 *dst, const f32 *src, u32 mode);
-extern void chunk_gpu_load_material_simple_light2(u32 flags, s32 arg1, s32 arg2, u32 *second, u32 *first);
-extern void chunk_gpu_load_material_bank1(u32 flags, s32 arg1, u32 *second, s32 arg3, u32 *first);
-extern void chunk_gpu_load_material_bank2(u32 flags, s32 arg1, u32 *second, s32 arg3, u32 *first);
+extern void chunk_gpu_load_material_simple_light2(u32 flags, s32 unused, s32 ambient, u32 *second, u32 *first);
+extern void chunk_gpu_load_material_bank1(u32 flags, s32 unused1, u32 *second, s32 unused2, u32 *first);
+extern void chunk_gpu_load_material_bank2(u32 flags, s32 unused1, u32 *second, s32 unused2, u32 *first);
 extern void display_list_note_drawn(s32 value);
 extern void chunk_scan_note_tree_features(void *state);
 extern void skies_intro_logo_drawn(void);
@@ -203,8 +203,8 @@ u32 chunk_cpu_transform_vertices_effect(u32 *cursor, void *base);
 void chunk_cpu_walk_strips_effect(s16 *stream, u32 kind, void *context);
 s32 cull_test_bounding_sphere(NjChunkModel *stream);
 extern int skies_photo_show_everything; /* photo mode (src/features/photo/photo_mode.cpp) */
-void chunk_cpu_walk_tree_without_motion(NjObject *arg0, ModelDrawer arg1);
-s32 chunk_cpu_draw_model_plain(NjChunkModel *arg0);
+void chunk_cpu_walk_tree_without_motion(NjObject *object_tree, ModelDrawer drawer);
+s32 chunk_cpu_draw_model_plain(NjChunkModel *chunk_model);
 u32 chunk_cpu_transform_vertices_plain(u32 *cursor, void *base);
 void chunk_cpu_walk_strips_plain(s16 *stream, u32 kind, void *context);
 s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream);
@@ -212,45 +212,45 @@ void chunk_cpu_walk_strips_lit_bank2(s16 *stream, u32 kind, void *context);
 
 /* --- 0x802872D4: draw a tree lit by the first bank of lights --- */
 
-void chunk_cpu_draw_tree_lit_bank1(NjObject* arg0) {
+void chunk_cpu_draw_tree_lit_bank1(NjObject* object_tree) {
     u32 flags;
 
     light_bank1.lit = 1;
 
-    if (motion_tree_scan_enabled != 0 && !(arg0->flags & 0x10000)) {
-        chunk_scan_note_tree_features(arg0);
+    if (motion_tree_scan_enabled != 0 && !(object_tree->flags & 0x10000)) {
+        chunk_scan_note_tree_features(object_tree);
     }
 
-    flags = arg0->flags;
+    flags = object_tree->flags;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                goto call_802A7680;
+                goto chunk_gpu_draw_model_bank1_call;
             default:
                 goto done;
             }
-call_802A7680:
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_bank1);
+chunk_gpu_draw_model_bank1_call:
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_bank1);
             goto done;
         } else {
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_bank1);
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_bank1);
             goto done;
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            goto call_802873BC;
+            goto chunk_cpu_draw_model_lit_bank1_call;
         default:
             goto done;
         }
-call_802873BC:
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_lit_bank1);
+chunk_cpu_draw_model_lit_bank1_call:
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_lit_bank1);
         goto done;
     } else {
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_lit_bank1);
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_lit_bank1);
     }
 done:
     return;
@@ -399,9 +399,9 @@ void chunk_cpu_walk_strips_lit_bank1(s16 *stream, u32 kind, void *context)
     u32 third;
 
     selector = kind;
-    first = lbl_8034CF08;
-    second = lbl_8034D488;
-    third = lbl_8034D48C;
+    first = cpu_lit_bank1_first_color;
+    second = cpu_lit_bank1_second_color;
+    third = cpu_lit_bank1_third_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -412,11 +412,11 @@ void chunk_cpu_walk_strips_lit_bank1(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_cpu_walk_strips_lit_bank1(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {
@@ -439,7 +439,7 @@ void chunk_cpu_walk_strips_lit_bank1(s16 *stream, u32 kind, void *context)
             bits = word;
             bits = (bits >> 8) & 0x2A;
             attr = bits;
-            lbl_80347EA0 = attr & 0x20;
+            strip_environment_mapped = attr & 0x20;
             alternate = attr & 2;
             /* Vertex-format update mode selected on the ignore-specular bit. Both arms
                choose mode 1 in this walker (the specular choice is made per strip below);
@@ -536,43 +536,43 @@ void chunk_cpu_walk_strips_lit_bank1(s16 *stream, u32 kind, void *context)
 
 /* --- 0x80287B38: draw a tree of an effect or event scene --- */
 
-void chunk_cpu_draw_tree_effect(NjObject* arg0) {
+void chunk_cpu_draw_tree_effect(NjObject* object_tree) {
     u32 flags;
 
-    if (motion_tree_scan_enabled != 0 && !(arg0->flags & 0x10000)) {
-        chunk_scan_note_tree_features(arg0);
+    if (motion_tree_scan_enabled != 0 && !(object_tree->flags & 0x10000)) {
+        chunk_scan_note_tree_features(object_tree);
     }
 
-    flags = arg0->flags;
+    flags = object_tree->flags;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                goto call_802A6184;
+                goto chunk_gpu_draw_model_simple_light2_call;
             default:
                 goto done;
             }
-call_802A6184:
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_simple_light2);
+chunk_gpu_draw_model_simple_light2_call:
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_simple_light2);
             goto done;
         } else {
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_simple_light2);
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_simple_light2);
             goto done;
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            goto call_80287C14;
+            goto chunk_cpu_draw_model_effect_call;
         default:
             goto done;
         }
-call_80287C14:
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_effect);
+chunk_cpu_draw_model_effect_call:
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_effect);
         goto done;
     } else {
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_effect);
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_effect);
     }
 done:
     return;
@@ -760,8 +760,8 @@ void chunk_cpu_walk_strips_effect(s16 *stream, u32 kind, void *context)
     EffectColor second;
 
     selector = kind;
-    first.rgba = lbl_8034CF18;
-    second.rgba = lbl_8034D490;
+    first.rgba = cpu_effect_first_color;
+    second.rgba = cpu_effect_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -772,11 +772,11 @@ void chunk_cpu_walk_strips_effect(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_cpu_walk_strips_effect(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {
@@ -797,7 +797,7 @@ void chunk_cpu_walk_strips_effect(s16 *stream, u32 kind, void *context)
                 word = (s16)(word | forced_strip_set_mask);
             }
             attr = (s16)(word >> 8);
-            lbl_80347EA0 = attr & 0x20;
+            strip_environment_mapped = attr & 0x20;
             if (attr & 1) {
                 mode = 0;
                 plain = 0;
@@ -1157,12 +1157,12 @@ s32 cull_test_bounding_sphere(NjChunkModel* stream) {
 
 /* --- 0x80288DE4: walk an object tree without a motion, drawing each model --- */
 
-void chunk_cpu_walk_tree_without_motion(NjObject *arg0, ModelDrawer arg1) {
+void chunk_cpu_walk_tree_without_motion(NjObject *object_tree, ModelDrawer drawer) {
     u32 flags;
     int callback_result;
 
     do {
-        flags = arg0->flags;
+        flags = object_tree->flags;
         callback_result = 0;
 
         if (flags & 0x800) {
@@ -1171,50 +1171,50 @@ void chunk_cpu_walk_tree_without_motion(NjObject *arg0, ModelDrawer arg1) {
 
         if ((flags & 7) == 7) {
             if (!(flags & 8)) {
-                callback_result = arg1(((void *)skies_host_address(arg0->model)));
+                callback_result = drawer(((void *)skies_host_address(object_tree->model)));
             }
 
             if (!(flags & 0x10)) {
                 if (!(flags & 0x100) || callback_result == 0) {
-                    chunk_cpu_walk_tree_without_motion(((NjObject *)skies_host_address(arg0->child)), arg1);
+                    chunk_cpu_walk_tree_without_motion(((NjObject *)skies_host_address(object_tree->child)), drawer);
                 }
             }
         } else {
             render_matrix_push();
 
             if (!(flags & 1)) {
-                render_matrix_current_translate(arg0->pos);
+                render_matrix_current_translate(object_tree->pos);
             }
 
             if (!(flags & 2)) {
                 if (flags & 0x1000) {
                     render_replace_current_matrix(object_tree_saved_matrix);
                 } else if (flags & 0x400) {
-                    render_matrix_current_rotate_axis_angle(arg0->rot.quat, arg0->quat_w);
+                    render_matrix_current_rotate_axis_angle(object_tree->rot.quat, object_tree->quat_w);
                 } else {
-                    render_matrix_current_rotate_euler(arg0->rot.angles, flags & 0x20);
+                    render_matrix_current_rotate_euler(object_tree->rot.angles, flags & 0x20);
                 }
             }
 
             if (!(flags & 4)) {
-                render_matrix_current_scale(arg0->scale);
+                render_matrix_current_scale(object_tree->scale);
             }
 
             if (!(flags & 8)) {
-                callback_result = arg1(((void *)skies_host_address(arg0->model)));
+                callback_result = drawer(((void *)skies_host_address(object_tree->model)));
             }
 
             if (!(flags & 0x10)) {
                 if (!(flags & 0x100) || callback_result == 0) {
-                    chunk_cpu_walk_tree_without_motion(((NjObject *)skies_host_address(arg0->child)), arg1);
+                    chunk_cpu_walk_tree_without_motion(((NjObject *)skies_host_address(object_tree->child)), drawer);
                 }
             }
 
             render_matrix_pop();
         }
 
-        arg0 = ((NjObject *)skies_host_address(arg0->next));
-    } while (arg0 != 0);
+        object_tree = ((NjObject *)skies_host_address(object_tree->next));
+    } while (object_tree != 0);
 }
 
 /* --- 0x80288F4C: set vertex_weight_scale --- */
@@ -1234,15 +1234,15 @@ void chunk_cpu_set_four_values(Float4* value) {
 
 /* --- 0x80288F7C: set the strip flags to force --- */
 
-void chunk_cpu_set_forced_strip_flags(s32 identifier, s32 arg1) {
+void chunk_cpu_set_forced_strip_flags(s32 identifier, s32 set_mask) {
     forced_strip_keep_mask = identifier;
-    forced_strip_set_mask = arg1;
+    forced_strip_set_mask = set_mask;
 }
 
 /* --- 0x80288F88: set the drawers' control flags --- */
 
-void chunk_cpu_set_control_flags(s32 arg0) {
-    chunk_draw_flags = arg0;
+void chunk_cpu_set_control_flags(s32 draw_flags) {
+    chunk_draw_flags = draw_flags;
 }
 
 /* --- 0x80288F90: effect system reset --- */
@@ -1273,43 +1273,43 @@ void effect_system_reset(void *buffer)
 
 /* --- 0x80288FC8: draw a tree with the plain drawer --- */
 
-void chunk_cpu_draw_tree_plain(NjObject* arg0) {
+void chunk_cpu_draw_tree_plain(NjObject* object_tree) {
     u32 flags;
 
-    if (motion_tree_scan_enabled != 0 && !(arg0->flags & 0x10000)) {
-        chunk_scan_note_tree_features(arg0);
+    if (motion_tree_scan_enabled != 0 && !(object_tree->flags & 0x10000)) {
+        chunk_scan_note_tree_features(object_tree);
     }
 
-    flags = arg0->flags;
+    flags = object_tree->flags;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                goto call_802A1160;
+                goto chunk_gpu_draw_model_simple_light1_call;
             default:
                 goto done;
             }
-call_802A1160:
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_simple_light1);
+chunk_gpu_draw_model_simple_light1_call:
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_simple_light1);
             goto done;
         } else {
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_simple_light1);
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_simple_light1);
             goto done;
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            goto call_802890A4;
+            goto chunk_cpu_draw_model_plain_call;
         default:
             goto done;
         }
-call_802890A4:
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_plain);
+chunk_cpu_draw_model_plain_call:
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_plain);
         goto done;
     } else {
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_plain);
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_plain);
     }
 done:
     return;
@@ -1339,28 +1339,28 @@ done:
  * game does changes.
  */
 
-s32 chunk_cpu_draw_model_plain(NjChunkModel* arg0) {
+s32 chunk_cpu_draw_model_plain(NjChunkModel* chunk_model) {
     void* entries;
     void* base;
 
-    if ((chunk_draw_flags & 0x100) && (arg0->radius > 0.0f)) {
-        if (cull_test_bounding_sphere(arg0) != 0) {
+    if ((chunk_draw_flags & 0x100) && (chunk_model->radius > 0.0f)) {
+        if (cull_test_bounding_sphere(chunk_model) != 0) {
             return -1;
         }
     }
 
-    if (PART_IDLE((const s16 *)HOST(arg0->plist))) {
+    if (PART_IDLE((const s16 *)HOST(chunk_model->plist))) {
         return 0;
     }
     base = transformed_vertices;
-    if (arg0->vlist != 0) {
-        chunk_plain_vertex_type = chunk_cpu_transform_vertices_plain(HOST(arg0->vlist), base);
+    if (chunk_model->vlist != 0) {
+        chunk_plain_vertex_type = chunk_cpu_transform_vertices_plain(HOST(chunk_model->vlist), base);
     }
 
-    entries = HOST(arg0->plist);
+    entries = HOST(chunk_model->plist);
     if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
         if (skies_real_clouds_enabled() || skies_cel_shade_outlines()) {
-            skies_real_clouds_sky_model(1, arg0->center, arg0->radius); /* skies: backdrops (--real-clouds, --cel-shade) */
+            skies_real_clouds_sky_model(1, chunk_model->center, chunk_model->radius); /* skies: backdrops (--real-clouds, --cel-shade) */
         }
         view_load_projection_lit_no_model();
         switch (draw_pass) {
@@ -1481,8 +1481,8 @@ void chunk_cpu_walk_strips_plain(s16 *stream, u32 kind, void *context)
     u32 second;
 
     selector = kind;
-    first = lbl_8034CF38;
-    second = lbl_8034D498;
+    first = cpu_plain_first_color;
+    second = cpu_plain_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -1493,11 +1493,11 @@ void chunk_cpu_walk_strips_plain(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_cpu_walk_strips_plain(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {
@@ -1521,7 +1521,7 @@ void chunk_cpu_walk_strips_plain(s16 *stream, u32 kind, void *context)
             bits >>= 8;
             bits &= 0x2A;
             attr = bits;
-            lbl_80347EA0 = attr & 0x20;
+            strip_environment_mapped = attr & 0x20;
             if (attr & 2) {
                 mode = 2;
                 single = 0;
@@ -1674,45 +1674,45 @@ void chunk_cpu_walk_strips_plain(s16 *stream, u32 kind, void *context)
 
 /* --- 0x8028AA60: draw a tree lit by the second bank of lights --- */
 
-void chunk_cpu_draw_tree_lit_bank2(NjObject* arg0) {
+void chunk_cpu_draw_tree_lit_bank2(NjObject* object_tree) {
     u32 flags;
 
     light_bank2.lit = 1;
 
-    if (motion_tree_scan_enabled != 0 && !(arg0->flags & 0x10000)) {
-        chunk_scan_note_tree_features(arg0);
+    if (motion_tree_scan_enabled != 0 && !(object_tree->flags & 0x10000)) {
+        chunk_scan_note_tree_features(object_tree);
     }
 
-    flags = arg0->flags;
+    flags = object_tree->flags;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                goto call_802A7FA0;
+                goto chunk_gpu_draw_model_bank2_call;
             default:
                 goto done;
             }
-call_802A7FA0:
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_bank2);
+chunk_gpu_draw_model_bank2_call:
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_bank2);
             goto done;
         } else {
-            chunk_cpu_walk_tree_without_motion(arg0, chunk_gpu_draw_model_bank2);
+            chunk_cpu_walk_tree_without_motion(object_tree, chunk_gpu_draw_model_bank2);
             goto done;
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            goto call_8028AB48;
+            goto chunk_cpu_draw_model_lit_bank2_call;
         default:
             goto done;
         }
-call_8028AB48:
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_lit_bank2);
+chunk_cpu_draw_model_lit_bank2_call:
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_lit_bank2);
         goto done;
     } else {
-        chunk_cpu_walk_tree_without_motion(arg0, chunk_cpu_draw_model_lit_bank2);
+        chunk_cpu_walk_tree_without_motion(object_tree, chunk_cpu_draw_model_lit_bank2);
     }
 done:
     return;
@@ -1856,8 +1856,8 @@ void chunk_cpu_walk_strips_lit_bank2(s16 *stream, u32 kind, void *context)
     u32 second;
 
     selector = kind;
-    first = lbl_8034CF50;
-    second = lbl_8034D4A0;
+    first = cpu_lit_bank2_first_color;
+    second = cpu_lit_bank2_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -1868,11 +1868,11 @@ void chunk_cpu_walk_strips_lit_bank2(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_cpu_walk_strips_lit_bank2(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {

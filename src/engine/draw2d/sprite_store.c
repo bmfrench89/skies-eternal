@@ -20,10 +20,10 @@ typedef struct SpriteModelPath {
     char path_00[0x14];
 } SpriteModelPath;
 
-extern SpriteModelPath lbl_802C4478;
+extern SpriteModelPath menu_sprite_model_path;
 extern s32 sprite_group_draw_unblended;
-extern void *lbl_80347628;
-extern void *lbl_8034762C;
+extern void *battle_menu_sprites;
+extern void *party_window_sprites;
 
 extern u8 *file_load_whole(const char *path);
 extern SpriteModel *model_load_from_aram_cache(int index);
@@ -95,13 +95,13 @@ void menu_sprite_model_release(void) {
  * (model_data.h), so its records word (+0x04) and the first record's texture list (+0x20)
  * are read through HOST(), as src/game/battle/fn_8000AA58.c reads them; the decomp's 8-byte
  * pointers read the records word at host +0x08 and the list as 8 bytes.
- * lbl_802C4478 is declared as the path it is ("/field/Sprite00.mld", 0x14 bytes copied
+ * menu_sprite_model_path is declared as the path it is ("/field/Sprite00.mld", 0x14 bytes copied
  * as one record): the decomp's five u32 words made the retail data loader swap it as
  * words, so the path read "eif/S/dl..." and the load failed, leaving menu_sprite_model null.
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008.
  *
- * Loads the model file lbl_802C4478 names (model_load_with_textures) into menu_sprite_model and
+ * Loads the model file menu_sprite_model_path names (model_load_with_textures) into menu_sprite_model and
  * registers its textures (texture_cache_register_list).
  */
 
@@ -112,7 +112,7 @@ void menu_sprite_model_release(void) {
  *
  * Game: loads the sprites the field menu draws with, as the menu opens from the field
  *   (field_menu_opener_task) or the world map's Map screen sets up (worldmap_screen_task).
- * In: none. Reads the path lbl_802C4478 (0x14 bytes, copied whole).
+ * In: none. Reads the path menu_sprite_model_path (0x14 bytes, copied whole).
  * Out: nothing.
  * Side effects: loads the model file (model_load_with_textures) into menu_sprite_model and registers the first
  *   record's texture list (texture_cache_register_list).
@@ -133,7 +133,7 @@ void menu_sprite_model_load(void) {
     SpriteModelPath init;
     SpriteModelPath *init_ptr = &init;
 
-    *init_ptr = lbl_802C4478;
+    *init_ptr = menu_sprite_model_path;
     if (init.path_00[0] == 0) {
         *init_ptr = us_path;
     }
@@ -153,7 +153,7 @@ void menu_sprite_model_load(void) {
  *
  * Undoes battle_sprites_load: for each of battle_menu_sprite_model and party_window_sprite_model that is loaded,
  * releases its first record's textures (texture_cache_release_list), frees the file and clears the
- * global; for each of the sprite resources lbl_80347628 and lbl_8034762C, frees its
+ * global; for each of the sprite resources battle_menu_sprites and party_window_sprites, frees its
  * table and file (sprite_file_release) and clears the global (the 0x14-byte resource itself is
  * not freed, as on retail).
  */
@@ -164,13 +164,13 @@ void battle_sprites_release(void) {
         arena_free_list0_clone(battle_menu_sprite_model);
         battle_menu_sprite_model = 0;
     }
-    if (lbl_80347628 != 0) {
-        sprite_file_release(lbl_80347628);
-        lbl_80347628 = 0;
+    if (battle_menu_sprites != 0) {
+        sprite_file_release(battle_menu_sprites);
+        battle_menu_sprites = 0;
     }
-    if (lbl_8034762C != 0) {
-        sprite_file_release(lbl_8034762C);
-        lbl_8034762C = 0;
+    if (party_window_sprites != 0) {
+        sprite_file_release(party_window_sprites);
+        party_window_sprites = 0;
     }
     if (party_window_sprite_model != 0) {
         texture_cache_release_list(HOST(((SpriteModelRecord *)HOST(party_window_sprite_model->records_04))->textures_20), 1);
@@ -192,8 +192,8 @@ void battle_sprites_release(void) {
  *
  * Loads model file 0 (/battle/command.mld) from the ARAM cache (model_load_from_aram_cache) into
  * battle_menu_sprite_model and registers its first record's textures (texture_cache_register_list); indexes ARAM
- * entries 1 (/battle/hrsbincw.bin, the menu sprites) into a new resource lbl_80347628
- * and 2 (/battle/hrsbinpcwin.bin, the party window sprites) into lbl_8034762C
+ * entries 1 (/battle/hrsbincw.bin, the menu sprites) into a new resource battle_menu_sprites
+ * and 2 (/battle/hrsbinpcwin.bin, the party window sprites) into party_window_sprites
  * (sprite_file_index_from_aram); then loads model file 3 (/battle/pcwindow.mld) into party_window_sprite_model and
  * registers its textures. The sprite draws sprite_group_emit_battle_menu and sprite_group_emit_party_window pass those two
  * texture lists.
@@ -203,11 +203,11 @@ void battle_sprites_load(void) {
     battle_menu_sprite_model = model_load_from_aram_cache(0);
     texture_cache_register_list(HOST(((SpriteModelRecord *)HOST(battle_menu_sprite_model->records_04))->textures_20));
 
-    lbl_80347628 = arena_allocate_tracked(sizeof(SpriteResource));
-    sprite_file_index_from_aram(lbl_80347628, 1);
+    battle_menu_sprites = arena_allocate_tracked(sizeof(SpriteResource));
+    sprite_file_index_from_aram(battle_menu_sprites, 1);
 
-    lbl_8034762C = arena_allocate_tracked(sizeof(SpriteResource));
-    sprite_file_index_from_aram(lbl_8034762C, 2);
+    party_window_sprites = arena_allocate_tracked(sizeof(SpriteResource));
+    sprite_file_index_from_aram(party_window_sprites, 2);
 
     party_window_sprite_model = model_load_from_aram_cache(3);
     texture_cache_register_list(HOST(((SpriteModelRecord *)HOST(party_window_sprite_model->records_04))->textures_20));

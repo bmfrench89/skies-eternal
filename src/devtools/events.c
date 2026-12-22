@@ -102,6 +102,7 @@ static FILE *events_file;
 static unsigned int entries_started, last_entry, last_entry_frame;
 static int last_answer = -1;
 static unsigned int answers;
+static unsigned int asks, last_ask; /* choices posted, and the last one's text hash */
 
 /* The dialog window's state block while the window shows (its state, dialog_window_state, in 2..7),
  * else NULL: flags +0x00, choice cursor +0x1C, count +0x20, delay +0x22. */
@@ -236,6 +237,8 @@ void skies_event_ask(const char *text) {
         line[n++] = c <= ' ' || c >= 0x7F ? '_' : (char)c;
     }
     line[n] = '\0';
+    asks++;
+    last_ask = hash;
     emit("ask %08x %s", hash, n ? line : "-");
 }
 
@@ -285,6 +288,14 @@ unsigned int skies_events_entries(unsigned int *number, unsigned int *frame) {
 /* How many warps inside one route (jump lines) there have been. */
 unsigned int skies_events_jumps(void) {
     return jumps;
+}
+
+/* How many choices have been posted, and the last one's hash (its "ask" line's). */
+unsigned int skies_events_asks(unsigned int *hash) {
+    if (hash != NULL) {
+        *hash = last_ask;
+    }
+    return asks;
 }
 
 unsigned int skies_events_answers(int *answer) {

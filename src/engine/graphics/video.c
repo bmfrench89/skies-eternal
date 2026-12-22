@@ -64,13 +64,13 @@ typedef struct CalendarTime {
     u32 microsecond;
 } CalendarTime;
 
-extern const char lbl_802C41E0[];
-extern char lbl_802C424C[];
-extern char lbl_802C428C[];
-extern const char lbl_802C42B0[];
-extern char lbl_802C43FC[];
-extern const char lbl_802C442C[];
-extern const char lbl_802C4454[];
+extern const char video_constants[];
+extern char video_fifo_message[];
+extern char video_retrace_message[];
+extern const char video_restart_message[];
+extern char video_end_frame_message[];
+extern const char video_watchdog_message1[];
+extern const char video_watchdog_message2[];
 extern GXRenderModeObj pal_render_mode;
 extern GXRenderModeObj ntsc_render_mode;
 extern GXRenderModeObj mpal_render_mode;
@@ -126,7 +126,7 @@ extern void fn_80252D88(u32 *transform_wait_input, u32 *transform_wait_output, u
 void video_show_frame(void);
 void video_give_render_mode(void);
 void video_pick_render_mode(void);
-void video_reset_fifo_pointers(u32 arg0, u32 arg1);
+void video_reset_fifo_pointers(u32 high_water_mark, u32 low_water_mark);
 void video_retrace_callback(void);
 void video_restart_gx(void);
 void video_report_hang(void);
@@ -173,7 +173,7 @@ void video_give_render_mode(void) {
 
 /*
  * Departure from the decomp:
- * the six format names it reads at lbl_802C41E0 + 0x24 (in lbl_802C41F8, which keeps
+ * the six format names it reads at video_constants + 0x24 (in lbl_802C41F8, which keeps
  * retail layout in the retail image) are 4-byte retail addresses, which are their guest
  * addresses (guest.h); the decomp's `const char *` view read 8 bytes per name. They are
  * read as GuestPtr and passed through HOST().
@@ -190,7 +190,7 @@ void video_pick_render_mode(void) {
     const char *formats[6];
     s32 format;
 
-    base = lbl_802C41E0;
+    base = video_constants;
     formats[0] = HOST(*(const GuestPtr *)(base + 0x24));
     formats[1] = HOST(*(const GuestPtr *)(base + 0x28));
     formats[2] = HOST(*(const GuestPtr *)(base + 0x2C));
@@ -226,7 +226,7 @@ void video_pick_render_mode(void) {
 
 /* --- 0x801D1D2C: reset the FIFO read and write pointers --- */
 
-void video_reset_fifo_pointers(u32 arg0, u32 arg1) {
+void video_reset_fifo_pointers(u32 high_water_mark, u32 low_water_mark) {
     char fifo[0x80];
     void* base;
     void* current;
@@ -237,12 +237,12 @@ void video_reset_fifo_pointers(u32 arg0, u32 arg1) {
     GXInitFifoBase(fifo, base, 0x10000);
     GXSetCPUFifo(fifo);
     GXSetGPFifo(fifo);
-    fn_8024C5F0(current, arg0, arg1);
+    fn_8024C5F0(current, high_water_mark, low_water_mark);
     GXSetCPUFifo(current);
     GXSetGPFifo(current);
 
     if (devkit_report_enabled != 0) {
-        OSReport(lbl_802C424C, arg0, arg1);
+        OSReport(video_fifo_message, high_water_mark, low_water_mark);
     }
 }
 
@@ -254,13 +254,13 @@ void video_retrace_callback(void) {
     CallbackState state;
     u32 token;
 
-    state.word0 = ((const CallbackState *)lbl_802C41E0)->word0;
-    state.word1 = ((const CallbackState *)lbl_802C41E0)->word1;
-    state.word2 = ((const CallbackState *)lbl_802C41E0)->word2;
-    state.word3 = ((const CallbackState *)lbl_802C41E0)->word3;
-    state.word4 = ((const CallbackState *)lbl_802C41E0)->word4;
-    state.half5 = ((const CallbackState *)lbl_802C41E0)->half5;
-    state.byte6 = ((const CallbackState *)lbl_802C41E0)->byte6;
+    state.word0 = ((const CallbackState *)video_constants)->word0;
+    state.word1 = ((const CallbackState *)video_constants)->word1;
+    state.word2 = ((const CallbackState *)video_constants)->word2;
+    state.word3 = ((const CallbackState *)video_constants)->word3;
+    state.word4 = ((const CallbackState *)video_constants)->word4;
+    state.half5 = ((const CallbackState *)video_constants)->half5;
+    state.byte6 = ((const CallbackState *)video_constants)->byte6;
     video_end_wait_retraces++;
 
     fn_8024C980(&active, &bp, &bp, &bp, &bp);
@@ -270,7 +270,7 @@ void video_retrace_callback(void) {
         gpu_stall_retrace_count++;
         if (gpu_stall_retrace_count >= 2) {
             if (devkit_report_enabled != 0) {
-                OSReport(lbl_802C428C, &state);
+                OSReport(video_retrace_message, &state);
             }
             video_report_hang();
             for (;;) {}
@@ -348,7 +348,7 @@ void video_restart_gx(void) {
     skies_fifo_u32((unsigned int)(0x84400));
 
     if (devkit_report_enabled != 0) {
-        OSReport(lbl_802C42B0);
+        OSReport(video_restart_message);
     }
 }
 
@@ -375,7 +375,7 @@ void video_report_hang(void) {
     u32 clock_diff;
     u32 rasterizer_diff;
 
-    base = lbl_802C41E0;
+    base = video_constants;
     fn_80252D88(&transform_wait_input, &transform_wait_output,
                 &rasterizer_busy, &clock_count);
     fn_80252D88(&old_transform_wait_input, &old_transform_wait_output,
@@ -438,7 +438,7 @@ void video_end_frame(void) {
         }
 
         if (devkit_report_enabled != 0) {
-            OSReport(lbl_802C43FC);
+            OSReport(video_end_frame_message);
         }
 
         reinitialized = 1;
@@ -455,7 +455,7 @@ void video_end_frame(void) {
         GXSetGPFifo(current);
 
         if (devkit_report_enabled != 0) {
-            OSReport(lbl_802C424C, 0x3C000, 0x10000);
+            OSReport(video_fifo_message, 0x3C000, 0x10000);
         }
 
     poll:
@@ -496,8 +496,8 @@ void video_install_watchdog(void) {
     skies_fifo_u32((unsigned int)(0x00084400));
 
     if (devkit_report_enabled != 0) {
-        OSReport(lbl_802C442C);
-        OSReport(lbl_802C4454);
-        OSReport(lbl_802C442C);
+        OSReport(video_watchdog_message1);
+        OSReport(video_watchdog_message2);
+        OSReport(video_watchdog_message1);
     }
 }

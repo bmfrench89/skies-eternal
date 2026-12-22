@@ -41,7 +41,7 @@ _Static_assert(__builtin_offsetof(RenderState, blend_type) == 0x22 && __builtin_
 typedef struct ProjectionState {
     float scale_x, scale_y, center_x, center_y;
     float inverse_x, inverse_y, distance;
-    float aspect_x, aspect_y, field_24, width, height;
+    float aspect_x, aspect_y, aspect, width, height;
 } ProjectionState;
 
 /* view_frustum: the frustum. The four bounds are the screen's edges; right, left,

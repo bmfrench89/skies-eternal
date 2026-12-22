@@ -15,7 +15,7 @@ typedef struct DrawContext {
     float red, green, blue;
     unsigned int blend_source;
     unsigned int blend_destination;
-    unsigned int word_24;
+    unsigned int fog;
 } DrawContext;
 
 _Static_assert(sizeof(DrawContext) == 0x28, "a render context is ten words");

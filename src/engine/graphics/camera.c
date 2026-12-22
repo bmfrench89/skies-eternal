@@ -69,13 +69,13 @@ typedef struct PlacementWork {
 /* The projection (camera_projection), handed to the renderer by view_set_projection_centre. */
 typedef struct Projection {
     u8 pad_00[0x08];
-    f32 field_08;
-    f32 field_0C;
+    f32 center_x;
+    f32 center_y;
     u8 pad_10[0x08];
     f32 scale_18;
     u8 pad_1C[0x0C];
     f32 width_28;
-    f32 field_2C;
+    f32 height;
 } Projection;
 
 /* A camera request: who asks (lower ids win) and how the camera sits about its target.
@@ -385,9 +385,9 @@ void camera_set_default_projection(void) {
 
     camera_projection.scale_18 = 500.0f;
     camera_projection.width_28 = 640.0f;
-    camera_projection.field_2C = 480.0f;
-    camera_projection.field_08 = 320.0f;
-    camera_projection.field_0C = 240.0f;
+    camera_projection.height = 480.0f;
+    camera_projection.center_x = 320.0f;
+    camera_projection.center_y = 240.0f;
 
     angle = (f32)fn_802629B0(320.0, 500.0);
     scaled = 10430.381f * angle;
@@ -1291,7 +1291,7 @@ void camera_capture_target(void)
 
 /* The camera module's saved state (retail .bss, shared with camera_capture_target's unit). */
 
-static inline void fn_8022DCC4_reset_projection(void)
+static inline void camera_reset_module_reset_projection(void)
 {
     f32 angle;
     f32 scaled;
@@ -1299,9 +1299,9 @@ static inline void fn_8022DCC4_reset_projection(void)
 
     camera_projection.scale_18 = 500.0f;
     camera_projection.width_28 = 640.0f;
-    camera_projection.field_2C = 480.0f;
-    camera_projection.field_08 = 320.0f;
-    camera_projection.field_0C = 240.0f;
+    camera_projection.height = 480.0f;
+    camera_projection.center_x = 320.0f;
+    camera_projection.center_y = 240.0f;
 
     angle = (f32)fn_802629B0(320.0, 500.0);
     scaled = 10430.381f * angle;
@@ -1316,7 +1316,7 @@ void camera_reset_module(void)
 {
     render_camera_set_defaults(&camera_view);
 
-    fn_8022DCC4_reset_projection();
+    camera_reset_module_reset_projection();
 
     if (camera_field_of_view != 60.0f) {
         camera_field_of_view = 60.0f;

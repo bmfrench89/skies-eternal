@@ -50,8 +50,8 @@ extern void skies_title_logo_bind(void);
 extern void skies_intro_logo_rebind(void);
 extern int skies_intro_logo_flat_quad(void);
 
-extern const u32 lbl_802ACBC0[4];   /* the corner order of a polygon wound one way */
-extern const u32 lbl_802ACBD0[4];   /* and the other */
+extern const u32 polygon_corner_order_a[4];   /* the corner order of a polygon wound one way */
+extern const u32 polygon_corner_order_b[4];   /* and the other */
 extern FlatVertex coloured_strip_vertices[4];
 extern SpriteVertex sprite_vertices[4];
 extern f32 scene_diffuse_offset[];         /* the material colour */
@@ -246,8 +246,8 @@ void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth)
  * Returns for more than four vertices. The edges p1 - p0 and p2 - p1 are normalised
  * (a zero length leaves an edge as it is); when the 2D cross product
  * e0.x * e1.y - e0.y * e1.x (one fmsubs over the single-rounded second product) is
- * positive the vertices go in the order of lbl_802ACBC0 ({0, 3, 1, 2}), otherwise of
- * lbl_802ACBD0 ({0, 1, 3, 2}). Each of the `count` ordered vertices becomes
+ * positive the vertices go in the order of polygon_corner_order_a ({0, 3, 1, 2}), otherwise of
+ * polygon_corner_order_b ({0, 1, 3, 2}). Each of the `count` ordered vertices becomes
  * {x, y, depth, u / 255, v / 255, colour} in the static buffer sprite_vertices, drawn by
  * primitive_textured_strip_2d, or {x, y, depth, colour} in coloured_strip_vertices, drawn by primitive_coloured_strip_2d. Retail
  * reads the texture coordinates through the GQR5 s16 fast cast (psq_l), an exact
@@ -277,8 +277,8 @@ void sprite_draw_polygon(SpritePolygon *polygon, s32 count, s32 textured, f32 de
     s32 i;
 
     for (i = 0; i < 4; i++) {
-        order_a[i] = lbl_802ACBC0[i];
-        order_b[i] = lbl_802ACBD0[i];
+        order_a[i] = polygon_corner_order_a[i];
+        order_b[i] = polygon_corner_order_b[i];
     }
     if (count > 4) {
         return;

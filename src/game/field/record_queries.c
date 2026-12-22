@@ -70,26 +70,25 @@ typedef struct RouteParameterCountAboveRouteController {
     unsigned int record_10 /* guest address: CountRecord * */;
 } RouteParameterCountAboveRouteController;
 
-typedef struct RouteController_801C60A4 RouteController_801C60A4;
+typedef struct RouteHasControllerRouteController RouteHasControllerRouteController;
 
-extern s16 lbl_80347548;
+extern s16 route_condition_switch;
 extern f32 lbl_8034BBE0;
-extern f32 lbl_8034BBF8;
 
-extern void scene_light_direction_angles(Vec3f *delta, Vec3f *arg1);
+extern void scene_light_direction_angles(Vec3f *delta, Vec3f *rotation);
 extern void route_object_draw_blended(FieldActor *route);
 extern void route_object_draw_with_textures(FieldActor *route);
 extern void collision_list_update_world(void *publisher);
-extern void render_matrix_transform_point(void *matrix, Vec3f *arg1, Vec3f *arg2);
-extern f32 vector_dot_product(Vec3f *arg0, Vec3f *arg1);
-extern void render_matrix_rotate_zyx(void *matrix, u32 arg1, u32 arg2, u32 arg3);
-extern f32 vector_length(Vec3f *arg0);
+extern void render_matrix_transform_point(void *matrix, Vec3f *input, Vec3f *output);
+extern f32 vector_dot_product(Vec3f *first, Vec3f *second);
+extern void render_matrix_rotate_zyx(void *matrix, u32 x, u32 y, u32 z);
+extern f32 vector_length(Vec3f *vector);
 extern void render_matrix_set_identity(void *matrix);
 
-s32 point_is_behind_direction_xz(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2);
-s32 points_within_xz_distance(Vec3f *arg0, Vec3f *arg1, f32 arg2);
-void record_rotation_between_points(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2);
-void record_rotate_point_by_angles(Vec3f *arg0, Vec3f *offset, u32 arg2, u32 arg3, u32 arg4);
+s32 point_is_behind_direction_xz(Vec3f *position, Vec3f *target, Vec3f *direction);
+s32 points_within_xz_distance(Vec3f *point_a, Vec3f *point_b, f32 limit);
+void record_rotation_between_points(Vec3f *from, Vec3f *to, Vec3f *rotation_out);
+void record_rotate_point_by_angles(Vec3f *point, Vec3f *offset, u32 angle_x, u32 angle_y, u32 angle_z);
 f32 points_distance_xz(const Vec3f *left, const Vec3f *right);
 f32 points_distance(const Vec3f *left, const Vec3f *right);
 void matrix_transform_point_checked(void *object, const Vec3f *value, void *context);
@@ -116,7 +115,7 @@ f32 fade_value_add_clamped(f32 value, f32 delta);
 /* --- 0x801C5758: whether a point lies behind a direction, seen from above --- */
 
 /*
- * Returns 0 when the XZ dot product of (arg1 - arg0) with arg2 is positive,
+ * Returns 0 when the XZ dot product of (target - position) with direction is positive,
  * otherwise 1 (also 1 for any null pointer).
  */
 /*
@@ -129,21 +128,21 @@ f32 fade_value_add_clamped(f32 value, f32 delta);
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 point_is_behind_direction_xz(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2) {
+s32 point_is_behind_direction_xz(Vec3f *position, Vec3f *target, Vec3f *direction) {
     s32 result;
     Vec3f delta_xz;
-    Vec3f arg2_xz;
+    Vec3f direction_xz;
 
     result = 1;
-    if (arg2 != 0 && arg0 != 0 && arg1 != 0) {
-        delta_xz.x = arg1->x - arg0->x;
+    if (direction != 0 && position != 0 && target != 0) {
+        delta_xz.x = target->x - position->x;
         delta_xz.y = lbl_8034BBE0;
-        delta_xz.z = arg1->z - arg0->z;
-        arg2_xz.x = arg2->x;
-        arg2_xz.y = lbl_8034BBE0;
-        arg2_xz.z = arg2->z;
+        delta_xz.z = target->z - position->z;
+        direction_xz.x = direction->x;
+        direction_xz.y = lbl_8034BBE0;
+        direction_xz.z = direction->z;
 
-        if (vector_dot_product(&delta_xz, &arg2_xz) > lbl_8034BBE0) {
+        if (vector_dot_product(&delta_xz, &direction_xz) > lbl_8034BBE0) {
             result = 0;
         }
     }
@@ -151,47 +150,47 @@ s32 point_is_behind_direction_xz(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2) {
     return result;
 }
 
-/* --- 0x801C57F4: returns 1 when the XZ distance between arg0 and arg1 is <= arg2 (also 1 for a null pointer) --- */
+/* --- 0x801C57F4: returns 1 when the XZ distance between point_a and point_b is <= limit (also 1 for a null pointer) --- */
 
 /*
- * Returns 1 when the XZ distance between arg0 and arg1 is <= arg2 (also 1
+ * Returns 1 when the XZ distance between point_a and point_b is <= limit (also 1
  * for a null pointer). The inner block is the inlined points_distance_xz.
  */
-s32 points_within_xz_distance(Vec3f *arg0, Vec3f *arg1, f32 arg2) {
+s32 points_within_xz_distance(Vec3f *point_a, Vec3f *point_b, f32 limit) {
     s32 result;
     f32 distance;
     Vec3f delta_xz;
 
     result = 1;
-    if (arg0 != 0 && arg1 != 0) {
+    if (point_a != 0 && point_b != 0) {
         distance = lbl_8034BBE0;
-        if (arg0 != 0 && arg1 != 0) {
-            delta_xz.x = arg0->x - arg1->x;
+        if (point_a != 0 && point_b != 0) {
+            delta_xz.x = point_a->x - point_b->x;
             delta_xz.y = distance;
-            delta_xz.z = arg0->z - arg1->z;
+            delta_xz.z = point_a->z - point_b->z;
             distance = vector_length(&delta_xz);
         }
 
-        result = distance <= arg2;
+        result = distance <= limit;
     }
 
     return result;
 }
 
-/* --- 0x801C588C: converts the 3-D direction from arg0 to arg1 into rotation words in arg2 (scene_light_direction_angles) --- */
+/* --- 0x801C588C: converts the 3-D direction from from to to into rotation words in rotation_out (scene_light_direction_angles) --- */
 
 /*
- * Converts the 3-D direction from arg0 to arg1 into rotation words in arg2
+ * Converts the 3-D direction from from to to into rotation words in rotation_out
  * (scene_light_direction_angles). No-op if any pointer is null.
  */
-void record_rotation_between_points(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2) {
+void record_rotation_between_points(Vec3f *from, Vec3f *to, Vec3f *rotation_out) {
     Vec3f delta;
 
-    if (arg0 != 0 && arg1 != 0 && arg2 != 0) {
-        delta.x = arg1->x - arg0->x;
-        delta.y = arg1->y - arg0->y;
-        delta.z = arg1->z - arg0->z;
-        scene_light_direction_angles(&delta, arg2);
+    if (from != 0 && to != 0 && rotation_out != 0) {
+        delta.x = to->x - from->x;
+        delta.y = to->y - from->y;
+        delta.z = to->z - from->z;
+        scene_light_direction_angles(&delta, rotation_out);
     }
 }
 
@@ -208,18 +207,18 @@ void record_rotation_between_points(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2) {
  * Side effects: writes the output; nothing when either pointer is null.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void record_rotate_point_by_angles(Vec3f *arg0, Vec3f *offset, u32 arg2, u32 arg3, u32 arg4) {
+void record_rotate_point_by_angles(Vec3f *point, Vec3f *offset, u32 angle_x, u32 angle_y, u32 angle_z) {
     u8 matrix[0x3C];
     Vec3f input;
 
-    if (arg0 != 0 && offset != 0) {
+    if (point != 0 && offset != 0) {
         render_matrix_set_identity(matrix);
-        render_matrix_rotate_zyx(matrix, arg2, arg3, arg4);
+        render_matrix_rotate_zyx(matrix, angle_x, angle_y, angle_z);
 
-        if (matrix != 0 && arg0 != 0 && offset != 0) {
-            input.x = arg0->x;
-            input.y = arg0->y;
-            input.z = arg0->z;
+        if (matrix != 0 && point != 0 && offset != 0) {
+            input.x = point->x;
+            input.y = point->y;
+            input.z = point->z;
             render_matrix_transform_point(matrix, &input, offset);
         }
     }
@@ -667,8 +666,8 @@ int collision_callback_id_is_one(void *unused, ValueAt12 *item) {
 
 /*
  * Evaluates a route entry's condition mode (table word +0x14, requires a
- * count of at least 8): 0 and unknown modes pass, 1 requires lbl_80347548 == 1,
- * 2 requires lbl_80347548 == 0.
+ * count of at least 8): 0 and unknown modes pass, 1 requires route_condition_switch == 1,
+ * 2 requires route_condition_switch == 0.
  */
 s32 route_entry_condition_mode(FieldActor *route) {
     s32 valid;
@@ -695,12 +694,12 @@ s32 route_entry_condition_mode(FieldActor *route) {
                 result = 1;
                 break;
             case 1:
-                if (lbl_80347548 == 1) {
+                if (route_condition_switch == 1) {
                     result = 1;
                 }
                 break;
             case 2:
-                if (lbl_80347548 == 0) {
+                if (route_condition_switch == 0) {
                     result = 1;
                 }
                 break;
@@ -949,8 +948,8 @@ f32 fade_value_add_clamped(f32 value, f32 delta) {
         return value;
     }
     /* lbl_8034BBF8 = -1.0f; lbl_8034BBE0 = 0.0f. */
-    if (value < lbl_8034BBF8) {
-        return lbl_8034BBF8;
+    if (value < -1.0f) {
+        return -1.0f;
     }
     return value;
 }

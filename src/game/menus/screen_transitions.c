@@ -25,9 +25,8 @@ typedef struct TransitionScreenInputPayload {
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
-extern const float lbl_8034B100;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, int value, f32 first, f32 second, f32 third);
 extern void field_menu_resolve_resource_slot(s32 sound);
@@ -36,12 +35,12 @@ extern void field_menu_release_node_boxes_and_modes(void);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int index);
-extern void menu_record_set_five_flags(u32 *flags, s8 arg1, s8 arg2, s8 arg3, s8 arg4, s8 arg5);
+extern void menu_record_set_five_flags(u32 *flags, s8 first_wide, s8 second_wide, s8 third_wide, s8 fourth_wide, s8 fifth_wide);
 extern void panel_record_set_brightness(PanelRecord *record, float scale);
 extern void panel_record_set_dimming(PanelRecord *record, u8 enabled);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
 extern void panel_record_set_target(PanelRecord *record, float x, float y);
-extern s32 menu_mask_next_enabled(u32 list, s32 step, s32 index, s32 arg3, s32 arg4);
+extern s32 menu_mask_next_enabled(u32 list, s32 step, s32 index, s32 unused, s32 limit);
 extern int menu_input_fires(void *manager, int value);
 extern void panel_record_finish_animation(PanelRecord *record);
 extern void panel_record_set_animation_state(PanelRecord *record, int state, u16 delay);
@@ -63,7 +62,7 @@ void transition_screen_show_records(void);
 
 /* --- 0x8017E174: show the state-0 screen's records --- */
 
-#define NODE_8017E174(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen
@@ -88,19 +87,19 @@ void transition_screen_show_state0_records(void)
 
     field_menu_release_node_boxes_and_modes();
 
-    *(u32 *)((u8 *)TASK_SLOT0(NODE_8017E174(8))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(NODE_8017E174(*(u32 *)(menu_page_records + 0x1E4) + 0x7C))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(NODE_8017E174(0x72))) = 1;
-    *(u32 *)((u8 *)TASK_SLOT0(NODE_8017E174(0x73))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(8))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(*(u32 *)(menu_page_records + 0x1E4) + 0x7C))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(0x72))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(0x73))) = 1;
 
     for (i = 0; i < 8; i++) {
-        *(u32 *)((u8 *)TASK_SLOT0(NODE_8017E174(0x7E + i))) = 1;
-        record = ((u8 *)TASK_SLOT0(NODE_8017E174(0x7E + i))) + 8;
+        *(u32 *)((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(0x7E + i))) = 1;
+        record = ((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(0x7E + i))) + 8;
         panel_record_set_dimming(record, 1);
-        panel_record_set_brightness((float *)record, lbl_8034B100);
+        panel_record_set_brightness((float *)record, 0.7f);
     }
 
-    *(u32 *)((u8 *)TASK_SLOT0(NODE_8017E174(0x64))) = 1;
+    *(u32 *)((u8 *)TASK_SLOT0(TRANSITION_SCREEN_SHOW_STATE0_RECORDS_NODE(0x64))) = 1;
 }
 
 /* --- 0x8017E260: menu screen transitions --- */
@@ -151,8 +150,8 @@ int transition_screen_run(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             ((u32 *)&menu_screen_table)[0xC1] = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             ((u32 *)&menu_screen_table)[0xC1] = 3;
         }
@@ -195,13 +194,13 @@ int transition_screen_run(void)
             break;
         }
         if (field_menu_any_node_box_busy() == 0) {
-            lbl_80347110 = next;
+            field_menu_screen = next;
             ((u32 *)&menu_screen_table)[next + 0xBD] = 0;
             field_menu_select_screen_record(next);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
-            lbl_80347110 = next;
+            field_menu_screen = next;
             ((u32 *)&menu_screen_table)[next + 0xBD] = 0;
             field_menu_select_screen_record(next);
         }
@@ -214,13 +213,13 @@ int transition_screen_run(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             ((u32 *)&menu_screen_table)[0xBE] = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             ((u32 *)&menu_screen_table)[0xBE] = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
         }
         break;
@@ -287,7 +286,7 @@ void transition_screen_place_page_markers(void)
 
 /* --- 0x8017E5FC: run the transition screen's input --- */
 
-#define NODE_8017E5FC(address) ((SkiesTask *)HOST(address))
+#define TRANSITION_SCREEN_INPUT_NODE(address) ((SkiesTask *)HOST(address))
 
 /*
  * Departure from the decomp: the screen
@@ -313,18 +312,18 @@ void transition_screen_place_page_markers(void)
 
 /* The node whose guest address a screen table word holds. */
 
-static inline void fn_8017E5FC_select(MenuPageRecord *state)
+static inline void transition_screen_input_select(MenuPageRecord *state)
 {
     s32 slot = state->lists[0].selected + 0x78;
     GuestPtr *nodes = menu_screen_table.nodes_10;
 
-    ((void (*)(void *, s32, s32))panel_record_set_animation_state)(((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(nodes[slot])))->record_08, 0x15, 0);
+    ((void (*)(void *, s32, s32))panel_record_set_animation_state)(((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(nodes[slot])))->record_08, 0x15, 0);
     field_menu_resolve_resource_slot(4);
     slot = state->lists[0].previous + 0x78;
-    ((void (*)(void *, s32, s32))panel_record_set_animation_state)(((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(nodes[slot])))->record_08, 0x14, 0);
+    ((void (*)(void *, s32, s32))panel_record_set_animation_state)(((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(nodes[slot])))->record_08, 0x14, 0);
 }
 
-static inline void fn_8017E5FC_hide_page(s32 page)
+static inline void transition_screen_input_hide_page(s32 page)
 {
     s32 i;
     GuestPtr *node;
@@ -334,21 +333,21 @@ static inline void fn_8017E5FC_hide_page(s32 page)
     case 0:
         for (i = 0; i < 5; i++) {
             node = &menu_screen_table.nodes_10[0x7A + i];
-            record = ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->record_08;
+            record = ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->record_08;
             panel_record_finish_animation(record);
             panel_record_start_two_axis(record, 6, -1, 668.0f, (f32)((i + 1) * 0x40 + 0x3D));
             ((void (*)(void *, s32, s32))panel_record_set_animation_state)(record, 10, 0);
-            ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->offset_74 -= 150.0f;
+            ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->offset_74 -= 150.0f;
         }
         break;
     case 1:
         for (i = 0; i < 3; i++) {
             node = &menu_screen_table.nodes_10[0x7F + i];
-            record = ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->record_08;
+            record = ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->record_08;
             panel_record_finish_animation(record);
             panel_record_start_two_axis(record, 6, -1, 668.0f, (f32)((i + 1) * 0x40 + 0x3D));
             ((void (*)(void *, s32, s32))panel_record_set_animation_state)(record, 10, 0);
-            ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->offset_74 -= 150.0f;
+            ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->offset_74 -= 150.0f;
         }
         break;
     }
@@ -361,7 +360,7 @@ s32 transition_screen_input(void)
     if (state->mode == 6) {
         goto done;
     }
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, 1, state->lists[0].selected, 0, 7);
         if (state->lists[0].selected != state->lists[0].previous) {
@@ -369,7 +368,7 @@ s32 transition_screen_input(void)
         }
         goto done;
     }
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, -1, state->lists[0].selected, 0, 7);
         if (state->lists[0].selected != state->lists[0].previous) {
@@ -377,28 +376,28 @@ s32 transition_screen_input(void)
         }
         goto done;
     }
-    if (menu_input_fires(lbl_80347154, 7) != 0) {
+    if (menu_input_fires(menu_pad_index, 7) != 0) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, 1, state->lists[2].selected, 0, 7);
         goto pages;
     }
-    if (menu_input_fires(lbl_80347154, 6) != 0) {
+    if (menu_input_fires(menu_pad_index, 6) != 0) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, -1, state->lists[2].selected, 0, 7);
         goto pages;
     }
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         field_menu_resolve_resource_slot(2);
         return 1;
     }
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         field_menu_resolve_resource_slot(5);
         return -1;
     }
     goto done;
 
 changed:
-    fn_8017E5FC_select(state);
+    transition_screen_input_select(state);
     goto done;
 
 pages:
@@ -411,12 +410,12 @@ pages:
 
             for (i = 0; i < 5; i++) {
                 node = &menu_screen_table.nodes_10[0x7A + i];
-                record = ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->record_08;
+                record = ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->record_08;
                 panel_record_finish_animation(record);
                 panel_record_reset_to_upper(record);
                 panel_record_start_two_axis(record, 6, -1, 328.0f, (f32)((i + 1) * 0x40 + 0x3D));
                 ((void (*)(void *, s32, s32))panel_record_set_animation_state)(record, 5, 0);
-                ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->offset_74 += 150.0f;
+                ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->offset_74 += 150.0f;
             }
         }
         break;
@@ -428,17 +427,17 @@ pages:
 
             for (i = 0; i < 3; i++) {
                 node = &menu_screen_table.nodes_10[0x7F + i];
-                record = ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->record_08;
+                record = ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->record_08;
                 panel_record_finish_animation(record);
                 panel_record_reset_to_upper(record);
                 panel_record_start_two_axis(record, 6, -1, 328.0f, (f32)((i + 1) * 0x40 + 0x3D));
                 ((void (*)(void *, s32, s32))panel_record_set_animation_state)(record, 5, 0);
-                ((TransitionScreenInputPayload *)TASK_SLOT0(NODE_8017E5FC(*node)))->offset_74 += 150.0f;
+                ((TransitionScreenInputPayload *)TASK_SLOT0(TRANSITION_SCREEN_INPUT_NODE(*node)))->offset_74 += 150.0f;
             }
         }
         break;
     }
-    fn_8017E5FC_hide_page(state->lists[2].previous);
+    transition_screen_input_hide_page(state->lists[2].previous);
     field_menu_resolve_resource_slot(4);
 done:
     return 0;

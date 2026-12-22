@@ -89,8 +89,8 @@ _Static_assert(sizeof(MemberWindowPageAnimatePayload) == 0xC0, "the menu payload
 extern u8 menu_page_records[];
 extern void *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, int value, f32 first, f32 second, f32 third);
 extern void skill_table_copy_pairs(void *state, CardScreenFillSkillTablePair *source);
@@ -155,7 +155,7 @@ void card_screen_place_shared_windows(void);
 
 /* Places markers 0x45/0x46 beside the 0x224 node. Its entry data block starts
    8 bytes into the payload, as in selection_screen_place_effect_pair/selection_editor_place_markers/equipment_page_draw_arrows. */
-static inline void fn_80171C80_place_markers(void)
+static inline void card_screen_state_step_place_markers(void)
 {
     u8 *base = MENU_BYTES;
     PanelRecord *record = &MENU_PAYLOAD(MENU_AT(0x224))->panel;
@@ -198,8 +198,8 @@ int card_screen_state_step(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x32C) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x32C) = 3;
         }
@@ -208,7 +208,7 @@ int card_screen_state_step(void)
         int result;
 
         result = card_screen_input_step();
-        fn_80171C80_place_markers();
+        card_screen_state_step_place_markers();
         switch (result) {
         case -1:
             *(u32 *)(global + 0x32C) = 0x18;
@@ -224,7 +224,7 @@ int card_screen_state_step(void)
         s8 flags[0x18];
         int slot;
 
-        fn_80171C80_place_markers();
+        card_screen_state_step_place_markers();
         state = MENU_PAGE();
         crew_snapshot_duty_states(flags);
         slot = state->lists[4].selected * 2;
@@ -247,13 +247,13 @@ int card_screen_state_step(void)
     case 18:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
         }
         break;
@@ -264,13 +264,13 @@ int card_screen_state_step(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x328) = 0;
-            lbl_80347110 = 0x0D;
+            field_menu_screen = 0x0D;
             field_menu_select_screen_record(0x0D);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x328) = 0;
-            lbl_80347110 = 0x0D;
+            field_menu_screen = 0x0D;
             field_menu_select_screen_record(0x0D);
         }
         break;
@@ -319,14 +319,14 @@ int card_screen_input_step(void)
         member_window_page_task();
         break;
     default:
-        if (menu_input_fires(lbl_80347154, 5) != 0) {
+        if (menu_input_fires(menu_pad_index, 5) != 0) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, 1, state->lists[0].selected, 0, 0x18);
             if (state->lists[0].selected != state->lists[0].previous) {
                 goto redraw;
             }
             break;
-        } else if (menu_input_fires(lbl_80347154, 4) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 4) != 0) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, -1, state->lists[0].selected, 0, 0x18);
             if (state->lists[0].selected != state->lists[0].previous) {
@@ -334,7 +334,7 @@ int card_screen_input_step(void)
             }
             break;
         } else {
-            if (menu_input_fires(lbl_80347154, 2) != 0) {
+            if (menu_input_fires(menu_pad_index, 2) != 0) {
                 record = HOST(*(GuestPtr *)(ENTRY(state->lists[0].selected + 0x85)->payload_24 + 0xBC));
                 if (flag_425_test((s8)*(s32 *)(record + 0x10)) != 0) {
                     break;
@@ -342,14 +342,14 @@ int card_screen_input_step(void)
                 field_menu_resolve_resource_slot(2);
                 return 1;
             }
-            if (menu_input_fires(lbl_80347154, 1) != 0) {
+            if (menu_input_fires(menu_pad_index, 1) != 0) {
                 field_menu_resolve_resource_slot(5);
                 return -1;
             }
-            if (menu_input_fires(lbl_80347154, 0x11) != 0) {
+            if (menu_input_fires(menu_pad_index, 0x11) != 0) {
                 state->lists[4].previous = state->lists[4].selected;
                 state->lists[4].selected = menu_mask_next_enabled(state->lists[4].enabled, -1, state->lists[4].selected, 0, 0x18);
-            } else if (menu_input_fires(lbl_80347154, 0x10) != 0) {
+            } else if (menu_input_fires(menu_pad_index, 0x10) != 0) {
                 state->lists[4].previous = state->lists[4].selected;
                 state->lists[4].selected = menu_mask_next_enabled(state->lists[4].enabled, 1, state->lists[4].selected, 0, 0x18);
             } else {
@@ -381,7 +381,7 @@ int card_screen_input_step(void)
 
 /* --- 0x801723A4: member window page task --- */
 
-#define TABLE_NODE_801723A4(k) ((MemberWindowPageTaskNode *)HOST(MENU_WORD(k)))
+#define MEMBER_WINDOW_PAGE_TASK_TABLE_NODE(k) ((MemberWindowPageTaskNode *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen table
@@ -403,14 +403,14 @@ int card_screen_input_step(void)
 
 static inline MemberWindowPageTaskView *window_view(s32 index)
 {
-    return HOST(TABLE_NODE_801723A4(index)->payload_24->view_BC);
+    return HOST(MEMBER_WINDOW_PAGE_TASK_TABLE_NODE(index)->payload_24->view_BC);
 }
 
 /* Refresh the four member windows and the current member record. */
 static inline void refresh_member(MemberWindowPageTaskPanel *panel)
 {
     MenuPageRecord *member = MENU_PAGE();
-    MemberWindowPageTaskNode *node = TABLE_NODE_801723A4(0x89);
+    MemberWindowPageTaskNode *node = MEMBER_WINDOW_PAGE_TASK_TABLE_NODE(0x89);
     MemberWindowPageTaskView *view = HOST(node->payload_24->view_BC);
     MemberWindowPageTaskConfig *config = &(*(MemberWindowPageTaskConfig *)&menu_page_records);
 
@@ -433,7 +433,7 @@ static inline void refresh_member(MemberWindowPageTaskPanel *panel)
 
 static inline void refresh_panels(void)
 {
-    MemberWindowPageTaskPanel *panel = HOST(TABLE_NODE_801723A4(0x86)->payload_24->view_BC);
+    MemberWindowPageTaskPanel *panel = HOST(MEMBER_WINDOW_PAGE_TASK_TABLE_NODE(0x86)->payload_24->view_BC);
 
     refresh_member(panel);
 }
@@ -453,7 +453,7 @@ void member_window_page_task(void)
             state->step++;
             break;
         }
-        if (menu_input_fires(lbl_80347154, 0x11) == 0 && menu_input_fires(lbl_80347154, 0x10) == 0) {
+        if (menu_input_fires(menu_pad_index, 0x11) == 0 && menu_input_fires(menu_pad_index, 0x10) == 0) {
             break;
         }
         field_menu_release_node_boxes();
@@ -469,7 +469,7 @@ void member_window_page_task(void)
             state->step++;
             break;
         }
-        if (menu_input_fires(lbl_80347154, 0x11) == 0 && menu_input_fires(lbl_80347154, 0x10) == 0) {
+        if (menu_input_fires(menu_pad_index, 0x11) == 0 && menu_input_fires(menu_pad_index, 0x10) == 0) {
             break;
         }
         field_menu_release_node_boxes();
@@ -484,7 +484,7 @@ void member_window_page_task(void)
 
 /* --- 0x801726B4: animate the member window page open/closed --- */
 
-#define TABLE_NODE_801726B4(k) ((MemberWindowPageAnimateNode *)HOST(MENU_WORD(k)))
+#define MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(k) ((MemberWindowPageAnimateNode *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen table menu_screen_table keeps its retail layout (menu_payload.h), so table word
@@ -534,14 +534,14 @@ void member_window_page_animate(int member_wide, int mode_wide)
     f32 end4;
 
     config = &(*(MemberWindowPageAnimateConfig *)&menu_page_records);
-    panel = HOST(TABLE_NODE_801726B4(0x86)->payload_24->view_BC);
+    panel = HOST(MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x86)->payload_24->view_BC);
 
     switch (mode) {
     case 0:
-        panel_record_reset_to_lower(&TABLE_NODE_801726B4(0x89)->payload_24->record_08);
-        panel_record_reset_to_lower(&TABLE_NODE_801726B4(0x87)->payload_24->record_08);
-        panel_record_reset_to_lower(&TABLE_NODE_801726B4(0x8A)->payload_24->record_08);
-        panel_record_reset_to_lower(&TABLE_NODE_801726B4(0x88)->payload_24->record_08);
+        panel_record_reset_to_lower(&MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x89)->payload_24->record_08);
+        panel_record_reset_to_lower(&MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x87)->payload_24->record_08);
+        panel_record_reset_to_lower(&MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x8A)->payload_24->record_08);
+        panel_record_reset_to_lower(&MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x88)->payload_24->record_08);
         start0 = 328.0f;
         target = 4;
         end0 = 61.0f;
@@ -569,29 +569,29 @@ void member_window_page_animate(int member_wide, int mode_wide)
         break;
     }
 
-    record = &TABLE_NODE_801726B4(0x89)->payload_24->record_08;
+    record = &MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x89)->payload_24->record_08;
     panel_record_finish_animation(record);
     ((void (*)(MemberWindowPageAnimateRecord *, u16, s16, f32, f32))panel_record_start_two_axis)(record, 6, target, start0, end0);
     panel_record_set_animation_state(record, 0xA, 1);
 
-    record = &TABLE_NODE_801726B4(0x87)->payload_24->record_08;
+    record = &MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x87)->payload_24->record_08;
     panel_record_finish_animation(record);
     ((void (*)(MemberWindowPageAnimateRecord *, u16, s16, f32, f32))panel_record_start_two_axis)(record, 6, -1, start1, end1);
     panel_record_set_animation_state(record, 0xA, 1);
 
     if (panel->mask_5C & (1 << config->member_61C)) {
-        record = &TABLE_NODE_801726B4(0x8A)->payload_24->record_08;
+        record = &MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x8A)->payload_24->record_08;
         panel_record_finish_animation(record);
         ((void (*)(MemberWindowPageAnimateRecord *, u16, s16, f32, f32))panel_record_start_two_axis)(record, 6, target, start2, end2);
         panel_record_set_animation_state(record, 0xF, 2);
 
-        record = &TABLE_NODE_801726B4(0x88)->payload_24->record_08;
+        record = &MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x88)->payload_24->record_08;
         panel_record_finish_animation(record);
         ((void (*)(MemberWindowPageAnimateRecord *, u16, s16, f32, f32))panel_record_start_two_axis)(record, 6, -1, start3, end3);
         panel_record_set_animation_state(record, 0xF, 2);
     }
 
-    record = &TABLE_NODE_801726B4(0x64)->payload_24->record_08;
+    record = &MEMBER_WINDOW_PAGE_ANIMATE_TABLE_NODE(0x64)->payload_24->record_08;
     panel_record_finish_animation(record);
     ((void (*)(MemberWindowPageAnimateRecord *, u16, s16, f32, f32))panel_record_start_two_axis)(record, 6, -1, start4, end4);
     panel_record_set_animation_state(record, 0xF, 1);
@@ -620,12 +620,12 @@ void member_window_page_animate(int member_wide, int mode_wide)
 
 /* The kind's record of a node (payload +0xBC). */
 
-static inline u8 *Fn80176D70Entry(u32 index, u32 offset)
+static inline u8 *SelectionEditorRunPhasesEntry(u32 index, u32 offset)
 {
     return (u8 *)HOST(MENU_WORD(index + offset));
 }
 
-static inline void fn_801729d0_body(void)
+static inline void card_screen_open_list_page_body(void)
 {
     MenuPageRecord *state = MENU_PAGE();
     u8 *config = menu_page_records;
@@ -653,13 +653,13 @@ static inline void fn_801729d0_body(void)
     *(s32 *)(view + 0x10) = crew_role_off_duty_member(child->lists[4].selected);
     view = KIND_RECORD((CardScreenInputStepNode *)HOST(MENU_WORD(0x88)));
     *(s32 *)(view + 0x08) = crew_role_off_duty_member(child->lists[4].selected);
-    view = KIND_RECORD((CardScreenInputStepNode *)Fn80176D70Entry((s8)state->lists[0].selected, 0x89));
+    view = KIND_RECORD((CardScreenInputStepNode *)SelectionEditorRunPhasesEntry((s8)state->lists[0].selected, 0x89));
     field_menu_set_help_text(crew_member_description((s8)*(u32 *)(view + 0x10)));
 }
 
 void card_screen_open_list_page(void)
 {
-    fn_801729d0_body();
+    card_screen_open_list_page_body();
 }
 
 /* --- 0x80172B54: fill the skill selection table --- */

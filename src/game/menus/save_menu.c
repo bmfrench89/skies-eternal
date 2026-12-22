@@ -16,14 +16,14 @@ typedef signed int s32;
 typedef float f32;
 typedef unsigned short u16;
 typedef signed short s16;
-struct Fn801A6554Owner;
+struct CardMenuAnyDisplayAnimatingOwner;
 
 typedef struct CardMenuTaskObject {
     u8 pad_00[0x19];
     u8 state_19;
 } CardMenuTaskObject;
 
-typedef void (*Fn8019E248Handler)(CardMenuTaskObject *object);
+typedef void (*CardMenuTaskHandler)(CardMenuTaskObject *object);
 
 typedef struct CardMenuStateCloseData {
     u8 field_00;
@@ -459,7 +459,7 @@ _Static_assert(__builtin_offsetof(CardMenuReturnFromSlotListObject, payload_24) 
 _Static_assert(__builtin_offsetof(CardMenuConfirmSaveOrLoadObject, state_19) == __builtin_offsetof(SkiesTask, state),
                "the task state is host +0x19");
 _Static_assert(__builtin_offsetof(CardMenuConfirmSaveOrLoadObject, payload_24) == __builtin_offsetof(SkiesTask, slots),
-               "the payload_8019F930 is task slot 0, host +0x28");
+               "the card_menu_confirm_save_or_load_payload is task slot 0, host +0x28");
 _Static_assert(__builtin_offsetof(CardMenuConfirmSaveOrLoadObject, field_28) == __builtin_offsetof(SkiesTask, slots) + 8,
                "the image is task slot 1, host +0x30");
 _Static_assert(__builtin_offsetof(CardMenuOpenQuestionActor, state) == __builtin_offsetof(SkiesTask, state),
@@ -472,7 +472,7 @@ _Static_assert(__builtin_offsetof(CardMenuProbeWhenSettledPayload, slot_25C) == 
 _Static_assert(__builtin_offsetof(CardMenuProbeWhenSettledObject, payload_24) == __builtin_offsetof(SkiesTask, slots), "the payload is task slot 0");
 _Static_assert(sizeof(SelectionRecord) == 0x2C, "a slot record is 0x2C bytes");
 _Static_assert(__builtin_offsetof(SelectionRecord, kind) == 0x20, "a slot record's kind is +0x20");
-_Static_assert(sizeof(SavedSelection) == 0x0C, "lbl_80308198 is 0x0C bytes");
+_Static_assert(sizeof(SavedSelection) == 0x0C, "save_header_selection is 0x0C bytes");
 _Static_assert(__builtin_offsetof(Payload, selection_resource) == 0x1E0, "the play time is retail +0x1E0");
 _Static_assert(__builtin_offsetof(Payload, saved) == 0x1EA, "the saved selection is retail +0x1EA");
 _Static_assert(__builtin_offsetof(Payload, resources) == 0x20C, "the task words start at retail +0x20C");
@@ -526,12 +526,12 @@ _Static_assert(__builtin_offsetof(CardMenuShowSlotRowsObject, payload_24) == __b
                "the payload is task slot 0 (task.h)");
 _Static_assert(__builtin_offsetof(CardMenuDrawModeSpritesEvent, field_0C) == 0x14, "the event's floats follow a 32-bit colour source (menu_sprites_draw_list_scaled_rotated)");
 
-extern const f32 lbl_802B4920[];
-extern const u8 lbl_802B494C[][6];
-extern Fn8019E248Handler lbl_802EBD30[];
-extern char lbl_80308178[];
-extern SavedSelection lbl_80308198;
-extern SaveMenuGlobal lbl_803081CC;
+extern const f32 card_menu_slot_row_positions[];
+extern const u8 card_menu_slot_row_moves[][6];
+extern CardMenuTaskHandler card_menu_states[];
+extern char save_file_name[];
+extern SavedSelection save_header_selection;
+extern SaveMenuGlobal card_channel_records;
 extern CardMenuStateCloseGlobal event_flag_bits;
 extern u32 card_menu_result;
 extern s32 screen_fading;
@@ -539,14 +539,13 @@ extern void *default_texture_list;
 extern s32 card_write_in_progress;
 extern int reset_in_progress;
 extern s32 lbl_803475E0;
-extern const f32 lbl_8034B688;
 
 extern void date_stamp_now(SavedSelection *selection);
 extern int date_stamp_compare(DateStamp *, DateStamp *);
 extern s32 memory_card_format_step(int index, s32 *result);
 extern void memory_card_reset_format_state(void);
 extern int memory_card_probe_status(int mode);
-extern void save_object_set_progress(CardMenuReturnFromSlotListObject *object, u32 arg0, u32 arg1);
+extern void save_object_set_progress(CardMenuReturnFromSlotListObject *object, u32 numerator, u32 denominator);
 extern void *memory_card_create_scan_task(CardMenuProbeThenScanObject *object);
 extern void save_file_name_for_index(u16 index, char *path);
 /* --save-files (src/features/saves/save_files.c, decision 0032): no card question, and
@@ -581,7 +580,7 @@ extern SkiesTask *save_display_create_choice_box_task(CardMenuBuildChannelScreen
 extern SkiesTask *save_display_create_three_item_task(CardMenuBuildChannelScreenObject *owner, u16 selector);
 extern void card_menu_set_help_text(void *object, int index);
 extern void card_menu_finish_animations(CardMenuStateWaitDisplaysState*);
-extern int card_menu_any_display_animating(struct Fn801A6554Owner *owner);
+extern int card_menu_any_display_animating(struct CardMenuAnyDisplayAnimatingOwner *owner);
 extern void card_menu_close_displays(CardMenuTaskObject *object);
 extern void card_menu_close_display(Actor *actor, int slot);
 extern void save_display_draw_blinking_cursor(void *resource);
@@ -664,7 +663,7 @@ SkiesTask *card_menu_open_to_load(SkiesTask *owner, s32 value);
  * card_menu_task: run the card menu.
  *
  * Game: the task of the save and load menu: runs the handler of its current state from
- *   lbl_802EBD30 (33 handlers, mapped in docs/saves.md). The menu-wide close flag
+ *   card_menu_states (33 handlers, mapped in docs/saves.md). The menu-wide close flag
  *   reset_in_progress forces state 0x1F (close). SKIES_CARD_MENU_TRACE=1 logs each state change
  *   (skies_card_menu_trace_state, src/features/saves/save_files.c).
  * In: object (the card menu task).
@@ -679,7 +678,7 @@ void card_menu_task(CardMenuTaskObject *object) {
     }
 
     skies_card_menu_trace_state(object->state_19); /* skies: SKIES_CARD_MENU_TRACE */
-    lbl_802EBD30[object->state_19](object);
+    card_menu_states[object->state_19](object);
 }
 
 /* --- 0x8019E294: card menu state: close --- */
@@ -693,7 +692,7 @@ void card_menu_task(CardMenuTaskObject *object) {
  * card_menu_state_close: card menu state: close.
  *
  * Game: the menu's last state: tears the menu down and tells the game how it ended. One entry of
- *   the card menu state table lbl_802EBD30.
+ *   the card menu state table card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: runs save_menu_teardown and save_menu_release_shared_resources; sets the result
@@ -766,7 +765,7 @@ void card_menu_drop_backdrop_and_close(CardMenuTaskObject *object) {
  * card_menu_state_fade_out: card menu state: fade out.
  *
  * Game: starts the fade to black and moves to the close state. One entry of the card menu state
- *   table lbl_802EBD30.
+ *   table card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: fade_start_to_black(lbl_8034B638); state 0x1F.
@@ -783,14 +782,14 @@ void card_menu_state_fade_out(CardMenuStateFadeOutObject *object) {
  * card_menu_state_wait_displays: card menu state: wait for the windows to settle.
  *
  * Game: waits until no window is animating, or the player presses the 0x200 button to skip, then
- *   moves to state 0x1E. One entry of the card menu state table lbl_802EBD30.
+ *   moves to state 0x1E. One entry of the card menu state table card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: may finish the animations at once (card_menu_finish_animations); writes the state.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void card_menu_state_wait_displays(CardMenuStateWaitDisplaysState* state) {
-    if (card_menu_any_display_animating((struct Fn801A6554Owner *)state) == 0) {
+    if (card_menu_any_display_animating((struct CardMenuAnyDisplayAnimatingOwner *)state) == 0) {
         state->state = 0x1E;
         return;
     }
@@ -814,7 +813,7 @@ void card_menu_state_wait_displays(CardMenuStateWaitDisplaysState* state) {
  * menu payload).
  *
  * Once card_menu_any_display_animating reports nothing busy, it moves display 0 (panel_record_start_two_axis, duration 6)
- * and marks it 0x0F/0; for each of the seven rows of lbl_802B494C whose display (column
+ * and marks it 0x0F/0; for each of the seven rows of card_menu_slot_row_moves whose display (column
  * 0) exists it starts a move (panel_record_start_if_target_changed) and, when that starts, marks it 0x0F with
  * the row's column 3. Displays 2 and 3 get the same with marks 4 and 2, display 4 a
  * move through panel_record_start_transition and mark 0. The menu moves to state 0x1D.
@@ -831,7 +830,7 @@ void card_menu_start_display_moves(CardMenuTaskObject *object) {
         ((void (*)(void *, u16, s16))panel_record_set_animation_state)(CARD_MENU_DISPLAY_VALUE(menu, 0), 0x0F, 0);
 
         display.index = 0;
-        table = lbl_802B494C;
+        table = card_menu_slot_row_moves;
         for (; display.index < 7; display.index++) {
             if (menu->displays_20C[table[display.index][0]] != 0 &&
                 panel_record_start_if_target_changed(
@@ -891,7 +890,7 @@ void card_menu_wait_a_or_b(CardMenuWaitAOrBObject *object)
  *
  * Game: steps the card format and reports how it ended: a success message (0x17) with the fade
  *   back in, or "no card" (0x18) or the slot's failure message (0x19 + slot). One entry of the
- *   card menu state table lbl_802EBD30.
+ *   card menu state table card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: steps memory_card_format_step; when it finishes sets the help text, plays sound
@@ -1067,13 +1066,13 @@ void card_menu_open_question_handler(CardMenuTaskObject *actor) {
 
 #define UPDATE_DISPLAY(index)                                                \
     do {                                                                     \
-        if (menu->displays_20C[((const u8 *)&lbl_802B494C)[(index) * 6]] != 0 &&            \
+        if (menu->displays_20C[((const u8 *)&card_menu_slot_row_moves)[(index) * 6]] != 0 &&            \
             panel_record_start_if_target_changed(CARD_MENU_DISPLAY_VALUE(                             \
-                            menu, ((const u8 *)&lbl_802B494C)[(index) * 6]),                \
+                            menu, ((const u8 *)&card_menu_slot_row_moves)[(index) * 6]),                \
                         6, 5, 676.0f) != 0) {                           \
             panel_record_set_animation_state(CARD_MENU_DISPLAY_VALUE(                             \
-                            menu, ((const u8 *)&lbl_802B494C)[(index) * 6]),                \
-                        0x0F, ((const u8 *)&lbl_802B494C)[(index) * 6 + 3]);                 \
+                            menu, ((const u8 *)&card_menu_slot_row_moves)[(index) * 6]),                \
+                        0x0F, ((const u8 *)&card_menu_slot_row_moves)[(index) * 6 + 3]);                 \
         }                                                                    \
     } while (0)
 
@@ -1094,7 +1093,7 @@ void card_menu_open_question_handler(CardMenuTaskObject *actor) {
  * Once card_menu_any_display_animating reports nothing busy: when the menu's channel (+0x04) has no result
  * 1 yet and memory_card_probe_status now reports 1, it records it, plays sound 3 and shows message
  * 4. It draws the blinking triangle at display 0 (save_display_draw_blinking_cursor). On A or B (0x300) it
- * starts the moves of the lbl_802B494C rows' displays, calls save_display_fade_create(object, 1)
+ * starts the moves of the card_menu_slot_row_moves rows' displays, calls save_display_fade_create(object, 1)
  * and moves display 1 (mark 0x0F/0); then, when the channel's result is 2, it plays
  * sound 2, moves the rows' displays again except the selected slot's (+0x07), clears
  * the cursor (+0x08), creates displays 5 and 6 if missing (save_display_create_titled_box_task selectors 0 and
@@ -1172,7 +1171,7 @@ void card_menu_slot_list(CardMenuTaskObject *object) {
  * card_menu_state_settle_then_choose: card menu state: settle, then ask which card.
  *
  * Game: waits for the windows to settle (or the skip button), then shows help text 5 and moves to
- *   state 8. One entry of the card menu state table lbl_802EBD30.
+ *   state 8. One entry of the card menu state table card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: sets the help text and the state.
@@ -1340,7 +1339,7 @@ void card_menu_wait_save_written(CardMenuTaskObject *object) {
  * Unless a display is still animating (card_menu_any_display_animating), it counts the payload's +0x0C down
  * and returns while it is not 0 and neither A nor B (0x300) is pressed. Then it clears
  * the counter, calls save_display_fade_create(1), moves display 1 (panel_record_start_if_target_changed), moves every slot
- * row of lbl_802B494C but the selected one (+0x07) that has a display, moves displays
+ * row of card_menu_slot_row_moves but the selected one (+0x07) that has a display, moves displays
  * 3 and 4 (panel_record_start_transition), sets each one's panel state (panel_record_set_animation_state) and goes to state
  * 0x1C.
  */
@@ -1370,7 +1369,7 @@ void card_menu_return_from_slot_list(CardMenuReturnFromSlotListObject *object) {
     panel_record_set_animation_state(CARD_MENU_DISPLAY_VALUE(object->payload_24, 1), 0x0F, 0);
 
     display.index = 0;
-    table = lbl_802B494C;
+    table = card_menu_slot_row_moves;
     for (; display.index < 7; display.index++) {
         if (display.index != object->payload_24->slot_07) {
             if (object->payload_24->displays_20C[table[display.index][0]] != 0 &&
@@ -1414,7 +1413,7 @@ void card_menu_return_from_slot_list(CardMenuReturnFromSlotListObject *object) {
  * menu payload).
  *
  * It polls the transfer on channel +0x04 (memory_card_private_state) and stores its progress from
- * lbl_803081CC[channel] +0x0C/+0x10 (save_object_set_progress). When the read is done (0) it
+ * card_channel_records[channel] +0x0C/+0x10 (save_object_set_progress). When the read is done (0) it
  * checksums the 0x31FC bytes at the allocation + 0x1440 (save_checksum_words) against the word
  * after them. On a match it restores the save (save_restore_game_from_image), sets the loaded flag
  * (+0x0A) and the counter (+0x0C = 10), moves displays 5 and 6 out, frees the
@@ -1436,9 +1435,9 @@ void card_menu_wait_read_and_restore(CardMenuReturnFromSlotListObject *object) {
 
     result = memory_card_private_state(object->payload_24->channel_04, object);
     save_object_set_progress(object,
-                *(u32 *)(((u8 *)&lbl_803081CC) +
+                *(u32 *)(((u8 *)&card_channel_records) +
                          object->payload_24->channel_04 * 0x50 + 0x0C),
-                *(u32 *)(((u8 *)&lbl_803081CC) +
+                *(u32 *)(((u8 *)&card_channel_records) +
                          object->payload_24->channel_04 * 0x50 + 0x10));
 
     if (result == 0) {
@@ -1566,7 +1565,7 @@ void card_menu_start_load_or_write(CardMenuReturnFromSlotListObject *object) {
  *
  * Game: waits for the windows to settle (or the skip button), closes displays 5 and 6, shows help
  *   text 5 (12 when loading) and moves to state 8. One entry of the card menu state table
- *   lbl_802EBD30.
+ *   card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: finishes the animations, closes two displays, sets the help text and the state.
@@ -1584,12 +1583,12 @@ void card_menu_state_close_lists_then_choose(Actor *actor) {
 
 /* --- 0x8019F930: card menu: the yes/no confirmation before a save or load --- */
 
-#define payload_8019F930 (object->payload_24)
+#define card_menu_confirm_save_or_load_payload (object->payload_24)
 
 #define DISPLAY_VALUE(k) CARD_MENU_DISPLAY_VALUE(object->payload_24, k)
 
 /*
- * Departure from the decomp: the payload_8019F930 keeps retail layout (card_menu.h), so displays 1, 5 and 6
+ * Departure from the decomp: the card_menu_confirm_save_or_load_payload keeps retail layout (card_menu.h), so displays 1, 5 and 6
  * are guest addresses at retail +0x210/+0x220/+0x224, the transfer descriptor a guest
  * address at +0x258 and the per-channel result words at +0x25C, where the decomp's view
  * of 8-byte pointers read them at host +0x210 (eight bytes, taking +0x214 as the high
@@ -1601,7 +1600,7 @@ void card_menu_state_close_lists_then_choose(Actor *actor) {
  * task view already put it.
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008 (guest addresses), Decision 0009 (task header) and Decision 0016 (card
- * menu payload_8019F930).
+ * menu card_menu_confirm_save_or_load_payload).
  *
  * Input 4 or 5 on pad 0 (menu_input_fires) toggles the cursor (+0x08) and redraws displays 5
  * and 6 (0x14/0x15). B (0x200), or A (0x100) on No (+0x08 == 1), closes the question
@@ -1638,10 +1637,10 @@ void card_menu_confirm_save_or_load(CardMenuConfirmSaveOrLoadObject *object) {
                         value, 0);
         }
         value = 0x14;
-        if (payload_8019F930->cursor_08 == 1) {
+        if (card_menu_confirm_save_or_load_payload->cursor_08 == 1) {
             value = 0x15;
         }
-        panel_record_set_animation_state(CARD_MENU_DISPLAY_VALUE(payload_8019F930, 6), value, 0);
+        panel_record_set_animation_state(CARD_MENU_DISPLAY_VALUE(card_menu_confirm_save_or_load_payload, 6), value, 0);
         menu_sound_play(4);
     } else {
         if ((pad_record_table[0]->pressed & 0x200) != 0) {
@@ -1700,11 +1699,11 @@ void card_menu_confirm_save_or_load(CardMenuConfirmSaveOrLoadObject *object) {
                     {
                         CardMenu *resource_payload = object->payload_24;
                         save_file_name_for_index(skies_save_files_number(resource_payload->slot_07),
-                                    lbl_80308178); /* skies: --save-files page */
+                                    save_file_name); /* skies: --save-files page */
                     }
                     object->payload_24->descriptor_258 = GUEST(save_buffer_prepare_write(
                         object->field_28, (u8)object->payload_24->channel_04,
-                        lbl_80308178));
+                        save_file_name));
                     memory_card_clear_transfer_counters(object->payload_24->channel_04);
                     save_display_fade_create(object, 0);
                     CARD_MENU_DISPLAY(object->payload_24, 1)->state = 1;
@@ -1883,7 +1882,7 @@ void card_menu_move_displays_by_channel(CardMenuOpenQuestionActor *actor) {
  * shows message 4 and clears the pending message (+0x26C). On A (0x100): a pending
  * message is shown and cleared and the state stays; otherwise it calls save_display_fade_create(1)
  * unless +0x18 is lbl_8034B658, moves displays 5 and 6 out when display 5 is set, moves
- * every slot row of lbl_802B494C that has a display when display 7 is set, and goes to
+ * every slot row of card_menu_slot_row_moves that has a display when display 7 is set, and goes to
  * state 0x0C.
  */
 
@@ -1928,7 +1927,7 @@ void card_menu_wait_message_until_a(CardMenuReturnFromSlotListObject *object) {
 
             if (object->payload_24->displays_20C[7] != 0) {
                 display.index = 0;
-                table = lbl_802B494C;
+                table = card_menu_slot_row_moves;
                 for (; display.index < 7; display.index++) {
                     if (object->payload_24->displays_20C[table[display.index][0]] != 0 &&
                         panel_record_start_if_target_changed(
@@ -2015,7 +2014,7 @@ void card_menu_probe_when_settled(CardMenuProbeWhenSettledObject *object) {
 
 /* --- 0x801A038C: card menu: probe the channel's card, then take a slot choice --- */
 
-#define REMOVE_EXTRA_RESOURCES_801A038C() \
+#define CARD_MENU_PROBE_THEN_SLOT_CHOICE_REMOVE_EXTRA_RESOURCES() \
     do { \
         CardMenuStartDisplayMovesDisplayLoopState remove; \
         remove.index = 0; \
@@ -2028,12 +2027,12 @@ void card_menu_probe_when_settled(CardMenuProbeWhenSettledObject *object) {
         } \
     } while (0)
 
-#define ANIMATE_TABLE_801A038C(skip_selected) \
+#define CARD_MENU_PROBE_THEN_SLOT_CHOICE_ANIMATE_TABLE(skip_selected) \
     do { \
         CardMenuStartDisplayMovesDisplayLoopState display; \
         const u8 (*table)[6]; \
         display.index = 0; \
-        table = lbl_802B494C; \
+        table = card_menu_slot_row_moves; \
         for (; display.index < 7; display.index++) { \
             if (!(skip_selected) || \
                 display.index != object->payload->record.selected) { \
@@ -2049,7 +2048,7 @@ void card_menu_probe_when_settled(CardMenuProbeWhenSettledObject *object) {
         } \
     } while (0)
 
-#define START_SELECTION_801A038C(action_value, state_value) \
+#define CARD_MENU_PROBE_THEN_SLOT_CHOICE_START_SELECTION(action_value, state_value) \
     do { \
         object->payload->record.action = (action_value); \
         card_menu_set_help_text(object, (state_value)); \
@@ -2057,7 +2056,7 @@ void card_menu_probe_when_settled(CardMenuProbeWhenSettledObject *object) {
         object->state = 0x0E; \
     } while (0)
 
-#define ENSURE_SELECTION_RESOURCES_801A038C() \
+#define CARD_MENU_PROBE_THEN_SLOT_CHOICE_ENSURE_SELECTION_RESOURCES() \
     do { \
         if (object->payload->resources[5] == 0) { \
             object->payload->resources[5] = GUEST(((SkiesTask * (*)(Object *, u32))save_display_create_titled_box_task)(object, 0)); \
@@ -2082,7 +2081,7 @@ void card_menu_probe_when_settled(CardMenuProbeWhenSettledObject *object) {
  * (task.h); its panel record is slot 1 (retail +0x28, host +0x30, set by save_display_create_titled_box_task and
  * its siblings), where the decomp's `u8 pad[0x28]; void *value` read slot 0 at host
  * +0x28. The save image (task slot 1, host +0x30) and its play-time word at +0x31EC,
- * lbl_80308198 (.bss, a u16 and six bytes) and its copy at payload +0x1EA, the play time
+ * save_header_selection (.bss, a u16 and six bytes) and its copy at payload +0x1EA, the play time
  * at +0x1E0 and the slot records at +0x20 (0x2C bytes, kind at +0x20) hold no pointers
  * and keep their widths.
  * Port rule: preserve retail ABI and data assumptions;
@@ -2094,9 +2093,9 @@ void card_menu_probe_when_settled(CardMenuProbeWhenSettledObject *object) {
  * lbl_8034B658, animates display 1's panel, shows the help message for the status
  * (save_menu_help_message_index, card_menu_set_help_text), calls menu_sound_play(3) and moves to state 0x0B. Otherwise
  * it moves the cursor (card_menu_draw_mode_sprites) and reads the pad flags. 0x200 hides the panels of
- * displays 7 to 13, sends the seven slot panels out (lbl_802B494C) and moves to state
+ * displays 7 to 13, sends the seven slot panels out (card_menu_slot_row_moves) and moves to state
  * 0x0C. 0x100 hides displays 7 to 13; when loading (+0x01 == 1) it accepts only a slot
- * holding a save (kind 1), and when saving it copies lbl_80308198 (date_stamp_now) to
+ * holding a save (kind 1), and when saving it copies save_header_selection (date_stamp_now) to
  * +0x1EA, stores the play time (play_time_read) in the payload and the image, and accepts
  * by the slot's kind (0 as a new save, 1/2/4 as an overwrite; 3 is refused). An
  * accepted slot sends the other slot panels out, creates displays 5 and 6 if they are
@@ -2162,22 +2161,22 @@ void card_menu_probe_then_slot_choice(Object *object)
         card_menu_draw_mode_sprites(object);
 
         if ((pad_record_table[0]->pressed & 0x200) != 0) {
-            REMOVE_EXTRA_RESOURCES_801A038C();
-            ANIMATE_TABLE_801A038C(0);
+            CARD_MENU_PROBE_THEN_SLOT_CHOICE_REMOVE_EXTRA_RESOURCES();
+            CARD_MENU_PROBE_THEN_SLOT_CHOICE_ANIMATE_TABLE(0);
             object->state = 0x0C;
         } else if ((pad_record_table[0]->pressed & 0x100) != 0) {
-            REMOVE_EXTRA_RESOURCES_801A038C();
+            CARD_MENU_PROBE_THEN_SLOT_CHOICE_REMOVE_EXTRA_RESOURCES();
 
             if (object->payload->record.selection_mode == 1) {
                 int kind;
                 SelectionRecord *records = (SelectionRecord *)object->payload;
                 kind = records[records->selected].kind;
                 if (kind == 1) {
-                    ANIMATE_TABLE_801A038C(1);
+                    CARD_MENU_PROBE_THEN_SLOT_CHOICE_ANIMATE_TABLE(1);
                     menu_sound_play(2);
                     card_menu_set_help_text(object, 0x0E);
                     object->payload->record.action = 0;
-                    ENSURE_SELECTION_RESOURCES_801A038C();
+                    CARD_MENU_PROBE_THEN_SLOT_CHOICE_ENSURE_SELECTION_RESOURCES();
                     object->state = 0x0E;
                 } else {
                     menu_sound_play(3);
@@ -2185,14 +2184,14 @@ void card_menu_probe_then_slot_choice(Object *object)
             } else {
                 int kind;
                 int selection_resource;
-                date_stamp_now(&lbl_80308198);
-                object->payload->saved.first = lbl_80308198.first;
-                object->payload->saved.values[0] = lbl_80308198.values[0];
-                object->payload->saved.values[1] = lbl_80308198.values[1];
-                object->payload->saved.values[2] = lbl_80308198.values[2];
-                object->payload->saved.values[3] = lbl_80308198.values[3];
-                object->payload->saved.values[4] = lbl_80308198.values[4];
-                object->payload->saved.values[5] = lbl_80308198.values[5];
+                date_stamp_now(&save_header_selection);
+                object->payload->saved.first = save_header_selection.first;
+                object->payload->saved.values[0] = save_header_selection.values[0];
+                object->payload->saved.values[1] = save_header_selection.values[1];
+                object->payload->saved.values[2] = save_header_selection.values[2];
+                object->payload->saved.values[3] = save_header_selection.values[3];
+                object->payload->saved.values[4] = save_header_selection.values[4];
+                object->payload->saved.values[5] = save_header_selection.values[5];
                 selection_resource = play_time_read();
                 object->payload->selection_resource = selection_resource;
                 object->owner->selection_resource = selection_resource;
@@ -2204,9 +2203,9 @@ void card_menu_probe_then_slot_choice(Object *object)
                 }
                 switch (kind) {
                 case 0:
-                    ANIMATE_TABLE_801A038C(1);
+                    CARD_MENU_PROBE_THEN_SLOT_CHOICE_ANIMATE_TABLE(1);
                     object->payload->record.action = 0;
-                    ENSURE_SELECTION_RESOURCES_801A038C();
+                    CARD_MENU_PROBE_THEN_SLOT_CHOICE_ENSURE_SELECTION_RESOURCES();
                     object->payload->record.state = 1;
                     card_menu_set_help_text(object, 6);
                     menu_sound_play(2);
@@ -2215,9 +2214,9 @@ void card_menu_probe_then_slot_choice(Object *object)
                 case 1:
                 case 2:
                 case 4:
-                    ANIMATE_TABLE_801A038C(1);
+                    CARD_MENU_PROBE_THEN_SLOT_CHOICE_ANIMATE_TABLE(1);
                     object->payload->record.action = 0;
-                    ENSURE_SELECTION_RESOURCES_801A038C();
+                    CARD_MENU_PROBE_THEN_SLOT_CHOICE_ENSURE_SELECTION_RESOURCES();
                     object->payload->record.state = 2;
                     card_menu_set_help_text(object, 7);
                     menu_sound_play(2);
@@ -2538,7 +2537,7 @@ void save_menu_card_probe(SaveMenuCardProbeObject *object) {
  * menu payload).
  *
  * It calls save_display_fade_create(1) when +0x18 is not lbl_8034B658 and returns while a display's
- * panel is animating (card_menu_any_display_animating). When lbl_803081CC's +0x14 and +0x64 are both 0 it
+ * panel is animating (card_menu_any_display_animating). When card_channel_records's +0x14 and +0x64 are both 0 it
  * probes both channels (memory_card_probe_status) into +0x25C/+0x260, keeps the previous count in
  * +0x03 and counts the channels whose status is not 1 into +0x02. Input 4 or 5
  * (menu_input_fires) toggles the cursor (+0x04) with menu_sound_play(4) when both channels
@@ -2578,7 +2577,7 @@ void card_menu_choose_channel(CardMenuChooseChannelObject *object)
     if (card_menu_any_display_animating(object) != 0) {
         return;
     }
-    if (lbl_803081CC.field_14 == 0 && lbl_803081CC.field_64 == 0) {
+    if (card_channel_records.field_14 == 0 && card_channel_records.field_64 == 0) {
         object->inner_24->resource_a = memory_card_probe_status(0);
         object->inner_24->resource_b = memory_card_probe_status(1);
         object->inner_24->previous_state = object->inner_24->state;
@@ -2651,7 +2650,7 @@ void card_menu_choose_channel(CardMenuChooseChannelObject *object)
 
 /* --- 0x801A1494: card menu state: look for memory cards --- */
 
-static inline int select_value_801A1494(CardMenuStateProbeCardsInner *inner) {
+static inline int card_menu_state_probe_cards_select_value(CardMenuStateProbeCardsInner *inner) {
     int value = 11;
 
     if (inner->type == 0) {
@@ -2666,7 +2665,7 @@ static inline int select_value_801A1494(CardMenuStateProbeCardsInner *inner) {
  * Game: while the card library is idle, probes both slots and counts those that are not "no card";
  *   shows "no card" help (4) when there are none, otherwise help 1 or 11. Moves to state 4 once
  *   the windows settle or A is pressed, or to state 30 on the 0x400 button. One entry of the card
- *   menu state table lbl_802EBD30.
+ *   menu state table card_menu_states.
  * In: self (the card menu task).
  * Out: none.
  * Side effects: calls memory_card_probe_status for both slots, writes the menu record's probe
@@ -2683,7 +2682,7 @@ void card_menu_state_probe_cards(CardMenuStateProbeCardsObject *object) {
         object->state_19 = 30;
     }
 
-    if (lbl_803081CC.field_14 == 0 && lbl_803081CC.field_64 == 0) {
+    if (card_channel_records.field_14 == 0 && card_channel_records.field_64 == 0) {
         object->inner_24->resource_a = ((s32 (*)(int))memory_card_probe_status)(0);
         object->inner_24->resource_b = ((s32 (*)(int))memory_card_probe_status)(1);
 
@@ -2698,7 +2697,7 @@ void card_menu_state_probe_cards(CardMenuStateProbeCardsObject *object) {
     }
 
     if (object->inner_24->state != 0) {
-        value = select_value_801A1494(object->inner_24);
+        value = card_menu_state_probe_cards_select_value(object->inner_24);
     } else {
         value = 4;
     }
@@ -2724,7 +2723,7 @@ void card_menu_state_probe_cards(CardMenuStateProbeCardsObject *object) {
  * When screen_fading is 0 it creates display 0 (save_display_create_sibling_task) and moves its panel in
  * (panel_record_start_two_axis, panel_record_set_animation_state), display 2 (save_display_create_three_item_task, by whether +0x01 is 1), and
  * displays 3 and 4 for the two channels (save_display_create_choice_box_task), moving each panel in
- * (panel_record_start_transition, panel_record_set_animation_state), then display 1 (save_display_create_task). When lbl_803081CC's +0x14
+ * (panel_record_start_transition, panel_record_set_animation_state), then display 1 (save_display_create_task). When card_channel_records's +0x14
  * and +0x64 are both 0 it probes both channels (memory_card_probe_status) into +0x25C/+0x260, keeps
  * the previous count in +0x03 and counts the channels whose status is not 1 into +0x02.
  * The cursor (+0x04) starts on the first channel whose status is 0, else 2 with
@@ -2758,7 +2757,7 @@ void card_menu_build_channel_screen(CardMenuBuildChannelScreenObject *object) {
 
         object->inner_24->resource_210 = GUEST(save_display_create_task(object));
 
-        if ((*(SaveMenuGlobal *)&lbl_803081CC).field_14 == 0 && (*(SaveMenuGlobal *)&lbl_803081CC).field_64 == 0) {
+        if ((*(SaveMenuGlobal *)&card_channel_records).field_14 == 0 && (*(SaveMenuGlobal *)&card_channel_records).field_64 == 0) {
             object->inner_24->resource_a = ((s32 (*)(s32))memory_card_probe_status)(0);
             object->inner_24->resource_b = ((s32 (*)(s32))memory_card_probe_status)(1);
             object->inner_24->previous_state = object->inner_24->state;
@@ -2995,9 +2994,9 @@ void card_menu_move_slot_cursor(Task *task, int mode_wide)
  * Decision 0008 (guest addresses), Decision 0009 (task header) and Decision 0016
  * (card menu payload); Decision 0013 (8- and 16-bit parameters).
  *
- * For each of the seven rows in lbl_802B494C (display index, kind, then animations),
+ * For each of the seven rows in card_menu_slot_row_moves (display index, kind, then animations),
  * creates the row's task (save_display_slot_row_create) when its display is empty, placing it at
- * lbl_802B4920 shifted by 4 - the slot count (+0x06); then eases it in over 6 frames
+ * card_menu_slot_row_positions shifted by 4 - the slot count (+0x06); then eases it in over 6 frames
  * (panel_record_start_transition) and plays its animation: column 2 for mode 0, column 4 otherwise,
  * where the selected row (+0x07) is skipped.
  */
@@ -3010,27 +3009,27 @@ void card_menu_show_slot_rows(CardMenuShowSlotRowsObject *object, int mode_wide)
     int offset = 4 - object->payload_24->count_06;
 
     if (mode == 0) {
-        const f32 *position = lbl_802B4920 + offset;
+        const f32 *position = card_menu_slot_row_positions + offset;
         int i;
         for (i = 0; i < 7; i++) {
-            if (object->payload_24->parts_20C[lbl_802B494C[i][0]] == 0) {
-                object->payload_24->parts_20C[lbl_802B494C[i][0]] = GUEST(save_display_slot_row_create(object, (u8)lbl_802B494C[i][1]));
-                PART(object, lbl_802B494C[i][0])->value_28->x_08 = PART(object, lbl_802B494C[i][0])->value_28->y_10 = position[i];
+            if (object->payload_24->parts_20C[card_menu_slot_row_moves[i][0]] == 0) {
+                object->payload_24->parts_20C[card_menu_slot_row_moves[i][0]] = GUEST(save_display_slot_row_create(object, (u8)card_menu_slot_row_moves[i][1]));
+                PART(object, card_menu_slot_row_moves[i][0])->value_28->x_08 = PART(object, card_menu_slot_row_moves[i][0])->value_28->y_10 = position[i];
             }
-            ((void (*)(CardMenuShowSlotRowsValue *, u16, s16, f32))panel_record_start_transition)(PART(object, lbl_802B494C[i][0])->value_28, 6, 4, 336.0f);
-            panel_record_set_animation_state(PART(object, lbl_802B494C[i][0])->value_28, 15, lbl_802B494C[i][2]);
+            ((void (*)(CardMenuShowSlotRowsValue *, u16, s16, f32))panel_record_start_transition)(PART(object, card_menu_slot_row_moves[i][0])->value_28, 6, 4, 336.0f);
+            panel_record_set_animation_state(PART(object, card_menu_slot_row_moves[i][0])->value_28, 15, card_menu_slot_row_moves[i][2]);
         }
     } else {
-        const f32 *position = lbl_802B4920 + offset;
+        const f32 *position = card_menu_slot_row_positions + offset;
         int i;
         for (i = 0; i < 7; i++) {
             if (i != object->payload_24->selected_07) {
-                if (object->payload_24->parts_20C[lbl_802B494C[i][0]] == 0) {
-                    object->payload_24->parts_20C[lbl_802B494C[i][0]] = GUEST(save_display_slot_row_create(object, (u8)lbl_802B494C[i][1]));
-                    PART(object, lbl_802B494C[i][0])->value_28->x_08 = PART(object, lbl_802B494C[i][0])->value_28->y_10 = position[i];
+                if (object->payload_24->parts_20C[card_menu_slot_row_moves[i][0]] == 0) {
+                    object->payload_24->parts_20C[card_menu_slot_row_moves[i][0]] = GUEST(save_display_slot_row_create(object, (u8)card_menu_slot_row_moves[i][1]));
+                    PART(object, card_menu_slot_row_moves[i][0])->value_28->x_08 = PART(object, card_menu_slot_row_moves[i][0])->value_28->y_10 = position[i];
                 }
-                ((void (*)(CardMenuShowSlotRowsValue *, u16, s16, f32))panel_record_start_transition)(PART(object, lbl_802B494C[i][0])->value_28, 6, 4, 336.0f);
-                panel_record_set_animation_state(PART(object, lbl_802B494C[i][0])->value_28, 15, lbl_802B494C[i][4]);
+                ((void (*)(CardMenuShowSlotRowsValue *, u16, s16, f32))panel_record_start_transition)(PART(object, card_menu_slot_row_moves[i][0])->value_28, 6, 4, 336.0f);
+                panel_record_set_animation_state(PART(object, card_menu_slot_row_moves[i][0])->value_28, 15, card_menu_slot_row_moves[i][4]);
             }
         }
     }
@@ -3108,7 +3107,7 @@ void card_menu_file_list_entry(SkiesTask *task) {
 
 /*
  * Departure from the decomp: the
- * resource root lbl_803082D0 is ten host pointers (resource_root.h), so the texture
+ * resource root menu_resource_root is ten host pointers (resource_root.h), so the texture
  * list is root word 3 and the sprite resource root word 5, where the decomp's padded
  * view read host +0x0C and +0x14 (inside words 1 and 2). The event's third word is
  * menu_sprites_draw_list_scaled_rotated's 32-bit colour source, which the decomp declared a pointer, putting the
@@ -3159,7 +3158,7 @@ void card_menu_draw_mode_sprites(SkiesTask *object) {
         event.resource = sprite_file_find_group(RESOURCE_ROOT_WORD(0x14), 0x10);
         event.field_0C = 480.0f;
         event.field_10 = 360.0f;
-        event.field_14 = lbl_8034B688;
+        event.field_14 = -4399.9f;
         event.field_2A = 1;
         menu_sprites_draw_list_scaled_rotated(&event);
     }

@@ -19,10 +19,10 @@ typedef struct TextPen {
     float depth;            /* style +0x0C: mapped to a z by screen_depth_map_range; default lbl_8034BF88 */
     float scale_x;          /* style +0x10: scales a space's advance; default 1 */
     float scale_y;          /* style +0x14: scales a line's height; default 1 */
-    float field_18;         /* reset to 0 */
-    float field_1C;         /* reset to screen_width_pixels */
-    float field_20;         /* reset to 0 */
-    float field_24;         /* reset to screen_height_pixels */
+    float left;         /* reset to 0 */
+    float right;         /* reset to screen_width_pixels */
+    float top;         /* reset to 0 */
+    float bottom;         /* reset to screen_height_pixels */
 } TextPen;
 
 /* The style a record is stamped with when it is queued. text_style is the current one. */

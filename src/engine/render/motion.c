@@ -56,7 +56,7 @@ typedef signed short s16;
 typedef unsigned char u8;
 typedef unsigned short u16;
 
-/* A motion's header; lbl_802DAD38 is the one used when a caller passes none. */
+/* A motion's header; default_motion_header is the one used when a caller passes none. */
 typedef struct MotionHeader {
     u32 nodes;          /* the node records' address */
     u32 frame_count;
@@ -135,10 +135,10 @@ _Static_assert(sizeof(StreamResource) == 8, "resource entries keep their retail 
 
 extern SkiesNjDispatch motion_dispatch_records[2];
 extern SkiesNjStreamState vertex_stream_states[2];
-extern StreamResource **lbl_80347E80;
+extern StreamResource **vertex_blend_resource;
 extern BlendSlot *vertex_stream_work_area;
 extern void *motion_tree_motion; /* the motion vertex_stream_draw_tree poses nodes from, or null */
-extern MotionHeader lbl_802DAD38;
+extern MotionHeader default_motion_header;
 extern u32 motion_vector_interpolators[2];
 extern u32 motion_s32_angle_interpolators[2];
 extern u32 motion_one_angle_interpolators;
@@ -150,7 +150,6 @@ extern s32 motion_has_visibility; /* the motion has a visibility channel */
 extern u16 motion_node_visibility; /* the visibility channel's value for this node */
 extern s32 draw_pass;
 extern s32 motion_tree_scan_enabled;
-extern f32 lbl_8034D258;
 
 extern u32 fn_8025A1A4(f32 value);
 extern void chunk_scan_note_tree_features(void *state);
@@ -198,7 +197,7 @@ void motion_quaternion_at(void *item, u32 value, f32 *out, f32 scale);
 void motion_apply_node_linked(void *item);
 void motion_setup_linked_records(SkiesNjMotionLink *pair, f32 value);
 void motion_walk_tree_linked(NjObject *node);
-void motion_setup_linked_and_walk(void *arg0, void *arg1, void (*callback)(void), f32 value);
+void motion_setup_linked_and_walk(void *object_tree, void *motion_link, void (*callback)(void), f32 value);
 void motion_apply_visibility(u32 *flags);
 int motion_missing_angles_reader(void);
 int motion_missing_vector_reader(void);
@@ -207,13 +206,13 @@ void motion_apply_node(void *item);
 void motion_setup_active_record(void *object, f32 value);
 void motion_setup_first_record(void *object, f32 value);
 void motion_walk_tree(NjObject *node);
-void motion_set_callback_and_walk(void *arg0, void *arg1, void (*callback)(void), f32 value);
-void vertex_stream_blend_chunks(void *arg0);
+void motion_set_callback_and_walk(void *object_tree, void *motion, void (*callback)(void), f32 value);
+void vertex_stream_blend_chunks(void *chunk_model);
 void vertex_stream_select_state(u32 index);
 void vertex_stream_start(InputRecord *input, float value);
 void vertex_stream_step(void);
 void vertex_stream_draw_tree(NjObject *node);
-void motion_draw_tree_optionally_streamed(NjObject *node, void *arg1, InputRecord *input, void (*callback)(void), f32 scale, f32 value);
+void motion_draw_tree_optionally_streamed(NjObject *node, void *motion, InputRecord *input, void (*callback)(void), f32 scale, f32 value);
 void vertex_stream_blend_between_keys(u8 *dst, u8 *src0, u8 *src1, f32 weight, s32 format_count);
 void vertex_stream_blend_attribute_chunk(void *destination, int format_wide);
 
@@ -225,335 +224,335 @@ static inline void copy_vec3(Vec3f *dst, const Vec3f *src) {
 
 /* --- 0x80292C74: draw a tree with a motion --- */
 
-void motion_draw_tree(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree(void *object_tree, void *motion, f32 value) {
     u32 flags;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light1, value);
+                motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_simple_light1, value);
                 break;
             }
         } else {
-            motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light1, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_simple_light1, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_plain, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_plain, value);
             break;
         }
     } else {
-        motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_plain, value);
+        motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_plain, value);
     }
 }
 
 /* --- 0x80292D88: draw a tree with a motion (second drawer set) --- */
 
-void motion_draw_tree_set2(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_set2(void *object_tree, void *motion, f32 value) {
     u32 flags;
 
     light_bank1.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_bank1, value);
+                motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_bank1, value);
                 break;
             }
         } else {
-            motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_bank1, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_bank1, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank1, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_lit_bank1, value);
             break;
         }
     } else {
-        motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank1, value);
+        motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_lit_bank1, value);
     }
 }
 
 /* --- 0x80292EA8: draw a tree with two linked motions --- */
 
-void motion_draw_tree_linked(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_linked(void *object_tree, void *motion_link, f32 value) {
     u32 flags;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light1, value);
+                motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_simple_light1, value);
                 break;
             }
         } else {
-            motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light1, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_simple_light1, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_plain, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_plain, value);
             break;
         }
     } else {
-        motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_plain, value);
+        motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_plain, value);
     }
 }
 
 /* --- 0x80292FBC: draw a tree with two linked motions (second drawer set) --- */
 
-void motion_draw_tree_linked_set2(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_linked_set2(void *object_tree, void *motion_link, f32 value) {
     u32 flags;
 
     light_bank1.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_bank1, value);
+                motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_bank1, value);
                 break;
             }
         } else {
-            motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_bank1, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_bank1, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank1, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_lit_bank1, value);
             break;
         }
     } else {
-        motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank1, value);
+        motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_lit_bank1, value);
     }
 }
 
 /* --- 0x802930DC: draw a tree with two linked motions (third drawer set) --- */
 
-void motion_draw_tree_linked_set3(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_linked_set3(void *object_tree, void *motion_link, f32 value) {
     u32 flags;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light2, value);
+                motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_simple_light2, value);
                 break;
             }
         } else {
-            motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light2, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_simple_light2, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_effect, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_effect, value);
             break;
         }
     } else {
-        motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_effect, value);
+        motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_effect, value);
     }
 }
 
 /* --- 0x802931F0: draw a tree with two linked motions (fourth drawer set) --- */
 
-void motion_draw_tree_linked_set4(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_linked_set4(void *object_tree, void *motion_link, f32 value) {
     u32 flags;
 
     light_bank2.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_bank2, value);
+                motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_bank2, value);
                 break;
             }
         } else {
-            motion_setup_linked_and_walk(arg0, arg1, chunk_gpu_draw_model_bank2, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_gpu_draw_model_bank2, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank2, value);
+            motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_lit_bank2, value);
             break;
         }
     } else {
-        motion_setup_linked_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank2, value);
+        motion_setup_linked_and_walk(object_tree, motion_link, chunk_cpu_draw_model_lit_bank2, value);
     }
 }
 
 /* --- 0x80293310: draw a tree with a motion (third drawer set) --- */
 
-void motion_draw_tree_set3(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_set3(void *object_tree, void *motion, f32 value) {
     u32 flags;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light2, value);
+                motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_simple_light2, value);
                 break;
             }
         } else {
-            motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_simple_light2, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_simple_light2, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_effect, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_effect, value);
             break;
         }
     } else {
-        motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_effect, value);
+        motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_effect, value);
     }
 }
 
 /* --- 0x80293424: draw a tree with a motion (fourth drawer set) --- */
 
-void motion_draw_tree_set4(void *arg0, void *arg1, f32 value) {
+void motion_draw_tree_set4(void *object_tree, void *motion, f32 value) {
     u32 flags;
 
     light_bank2.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_bank2, value);
+                motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_bank2, value);
                 break;
             }
         } else {
-            motion_set_callback_and_walk(arg0, arg1, chunk_gpu_draw_model_bank2, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_gpu_draw_model_bank2, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank2, value);
+            motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_lit_bank2, value);
             break;
         }
     } else {
-        motion_set_callback_and_walk(arg0, arg1, chunk_cpu_draw_model_lit_bank2, value);
+        motion_set_callback_and_walk(object_tree, motion, chunk_cpu_draw_model_lit_bank2, value);
     }
 }
 
 /* --- 0x80293544: draw a tree with a motion and a shape motion --- */
 
-void motion_draw_tree_with_shape(void *arg0, void *arg1, void *arg2, f32 value) {
+void motion_draw_tree_with_shape(void *object_tree, void *motion, void *shape_motion, f32 value) {
     u32 flags;
 
     light_bank1.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
-        flags = *(u32 *)arg0;
+        flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
-            chunk_scan_note_tree_features(arg0);
+            chunk_scan_note_tree_features(object_tree);
         }
     }
 
-    flags = *(u32 *)arg0;
+    flags = *(u32 *)object_tree;
     if (flags & 0x4000) {
         if (flags & 0x8000) {
             switch (draw_pass) {
             case 1:
             case 2:
-                motion_draw_tree_optionally_streamed(arg0, arg1, arg2, chunk_gpu_draw_model_bank1, value, value);
+                motion_draw_tree_optionally_streamed(object_tree, motion, shape_motion, chunk_gpu_draw_model_bank1, value, value);
                 break;
             }
         } else {
-            motion_draw_tree_optionally_streamed(arg0, arg1, arg2, chunk_gpu_draw_model_bank1, value, value);
+            motion_draw_tree_optionally_streamed(object_tree, motion, shape_motion, chunk_gpu_draw_model_bank1, value, value);
         }
     } else if (flags & 0x8000) {
         switch (draw_pass) {
         case 1:
         case 2:
-            motion_draw_tree_optionally_streamed(arg0, arg1, arg2, chunk_cpu_draw_model_lit_bank1, value, value);
+            motion_draw_tree_optionally_streamed(object_tree, motion, shape_motion, chunk_cpu_draw_model_lit_bank1, value, value);
             break;
         }
     } else {
-        motion_draw_tree_optionally_streamed(arg0, arg1, arg2, chunk_cpu_draw_model_lit_bank1, value, value);
+        motion_draw_tree_optionally_streamed(object_tree, motion, shape_motion, chunk_cpu_draw_model_lit_bank1, value, value);
     }
 }
 
@@ -795,7 +794,7 @@ void motion_start_record(MotionHeader *input, f32 value)
     u32 selector;
 
     if (input == 0) {
-        input = &lbl_802DAD38;
+        input = &default_motion_header;
     }
     selector = (input->interpolation & 0xC0) > 0;
 
@@ -1250,7 +1249,7 @@ void motion_apply_node_linked(void *item) {
     s32 kind0;
 
     blend = motion_link_blend;
-    inverse_blend = lbl_8034D258 - blend;
+    inverse_blend = 1.0f - blend;
 
     motion_select_dispatch_record(1);
     kind1 = motion_resolve_node(item, pos1, angles1, scale1, rot1);
@@ -1261,7 +1260,7 @@ void motion_apply_node_linked(void *item) {
     motion_select_dispatch_record(0);
     kind0 = motion_resolve_node(item, pos0, angles0, scale0, rot0);
     if (motion_has_visibility != 0) {
-        if (blend < lbl_8034D258) {
+        if (blend < 1.0f) {
             motion_node_visibility = saved_flags;
         }
     }
@@ -1459,10 +1458,10 @@ void motion_walk_tree_linked(NjObject *node) {
 
 /* --- 0x80295140: set up two linked motions and a model drawer, then walk a tree --- */
 
-void motion_setup_linked_and_walk(void *arg0, void *arg1, void (*callback)(void), f32 value) {
-    motion_setup_linked_records(arg1, value);
+void motion_setup_linked_and_walk(void *object_tree, void *motion_link, void (*callback)(void), f32 value) {
+    motion_setup_linked_records(motion_link, value);
     node_render_dispatch->callback = (void (*)(void *))callback;
-    motion_walk_tree_linked(arg0);
+    motion_walk_tree_linked(object_tree);
 }
 
 /* --- 0x8029518C: hide or show a node by the motion's visibility channel --- */
@@ -1938,18 +1937,18 @@ void motion_walk_tree(NjObject *node) {
 
 /*
  * Game: draws an animated model: sets the motion and frame, the per-node callback, and walks the tree.
- * In: the tree (arg0), the motion (arg1), the callback and the frame (value).
+ * In: the tree (object_tree), the motion (motion), the callback and the frame (value).
  * Out: none.
  * Side effects: draws the tree. Port: poses_begin and poses_end keep the joints of a layered
  *   pass's first draw for its second (motion_apply_node).
  * Confirmed: the replay suite against main (2026-12-17): RNG, captures and cards the same in all
  *   27 sessions; docs/perf.md, "The Vita branch's speed-ups on Android".
  */
-void motion_set_callback_and_walk(void *arg0, void *arg1, void (*callback)(void), f32 value) {
-    motion_setup_first_record(arg1, value);
+void motion_set_callback_and_walk(void *object_tree, void *motion, void (*callback)(void), f32 value) {
+    motion_setup_first_record(motion, value);
     node_render_dispatch->callback = (void (*)(void *))callback;
-    poses_begin(arg0, arg1, value); /* skies: a character's second pass takes the first's joints */
-    motion_walk_tree(arg0);
+    poses_begin(object_tree, motion, value); /* skies: a character's second pass takes the first's joints */
+    motion_walk_tree(object_tree);
     poses_end();
 }
 
@@ -1966,7 +1965,7 @@ void motion_set_callback_and_walk(void *arg0, void *arg1, void (*callback)(void)
  * Decision 0008.
  *
  * For each of the state's records (+0x0C of them): looks up the record's blend slot
- * through its first key's value and the resource table lbl_80347E80, keeps it at
+ * through its first key's value and the resource table vertex_blend_resource, keeps it at
  * +0x18, and when the slot's generation differs from the state's (+0x14) brackets
  * the frame in the record's keys (motion_find_keys_32bit, 8-byte keys, u16 count at +4) and
  * stores the generation, both keys' values and the weight in the slot. Then blends
@@ -1974,13 +1973,13 @@ void motion_set_callback_and_walk(void *arg0, void *arg1, void (*callback)(void)
  * the next record.
  */
 
-void vertex_stream_blend_chunks(void *arg0) {
+void vertex_stream_blend_chunks(void *chunk_model) {
     SkiesNjStreamState *state;
     s32 index;
     u32 *cursor;
 
     index = 0;
-    cursor = (u32 *)HOST(*(GuestPtr *)arg0);
+    cursor = (u32 *)HOST(*(GuestPtr *)chunk_model);
     while (index < (state = vertex_stream_active)->count_0C) {
         u32 value;
         u32 table_offset;
@@ -1988,7 +1987,7 @@ void vertex_stream_blend_chunks(void *arg0) {
 
         table_offset = *(u32 *)((u8 *)HOST(*(GuestPtr *)HOST(state->records_10)) + 4);
         table_offset <<= 3;
-        value = *(u16 *)((u8 *)*lbl_80347E80 + table_offset + 4);
+        value = *(u16 *)((u8 *)*vertex_blend_resource + table_offset + 4);
         state->index_18 = value;
         offset = value << 4;
 
@@ -2253,7 +2252,7 @@ void vertex_stream_draw_tree(NjObject *node) {
  * Game: the draw behind motion_draw_tree_with_shape, used for a sky fish with an extra animation on the world
  *   map (sky_fish_single_task): with an input record the fish is drawn through the stream
  *   (vertex_stream_draw_tree), without one through the plain tree walk (motion_walk_tree).
- * In: node, the tree; arg1, the motion (or null); input, the stream's input record (or null);
+ * In: node, the tree; motion, the motion (or null); input, the stream's input record (or null);
  *   callback, the model draw callback (chunk_gpu_draw_model_bank1 or chunk_cpu_draw_model_lit_bank1); scale, for the motion;
  *   value, for the stream.
  * Out: nothing.
@@ -2265,12 +2264,12 @@ void vertex_stream_draw_tree(NjObject *node) {
  *   curated host layout only takes effect where linkgen gives the object its own storage";
  *   docs/game/world-map.md "Sky fish").
  */
-void motion_draw_tree_optionally_streamed(NjObject *node, void *arg1, InputRecord *input, void (*callback)(void), f32 scale,
+void motion_draw_tree_optionally_streamed(NjObject *node, void *motion, InputRecord *input, void (*callback)(void), f32 scale,
                  f32 value) {
-    motion_tree_motion = arg1;
+    motion_tree_motion = motion;
 
-    if (arg1 != 0) {
-        motion_setup_first_record(arg1, scale);
+    if (motion != 0) {
+        motion_setup_first_record(motion, scale);
     }
 
     node_render_dispatch->callback = (void (*)(void *))callback;
@@ -2352,7 +2351,7 @@ void vertex_stream_blend_between_keys(u8 *dst, u8 *src0, u8 *src1, f32 weight, s
  *
  * Takes the blend slot vertex_stream_work_area[state +0x18] and the stream number (the u16 at
  * +6 of the current record), and the two source streams from the resource table
- * lbl_80347E80. The destination format 0x22/0x23/0x24/0x29/0x2A/0x2B/0x2C selects
+ * vertex_blend_resource. The destination format 0x22/0x23/0x24/0x29/0x2A/0x2B/0x2C selects
  * flags 1/5/9/3/7/11/11 (others return); the first stream's header (u16 element
  * count, u16 source format) adds the source flags and stride (formats 0x22, 0x23,
  * 0x29, 0x2A, 0x80..0x82; others return), and vertex_stream_blend_between_keys blends count / stride
@@ -2372,8 +2371,8 @@ void vertex_stream_blend_attribute_chunk(void *destination, int format_wide)
     BlendSlot *blend = &vertex_stream_work_area[vertex_stream_active->index_18];
     s32 sourceFormat;
     u32 stream = ((StreamRecord *)HOST(vertex_stream_active->records_10))->stream;
-    u16 *first = (u16 *)HOST(((GuestPtr *)HOST((*lbl_80347E80)[blend->first].streams))[stream]);
-    u16 *second = (u16 *)HOST(((GuestPtr *)HOST((*lbl_80347E80)[blend->second].streams))[stream]);
+    u16 *first = (u16 *)HOST(((GuestPtr *)HOST((*vertex_blend_resource)[blend->first].streams))[stream]);
+    u16 *second = (u16 *)HOST(((GuestPtr *)HOST((*vertex_blend_resource)[blend->second].streams))[stream]);
 
     switch (format) {
     case 0x22: flags = 1; break;

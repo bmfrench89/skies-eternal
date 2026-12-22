@@ -327,7 +327,7 @@ typedef struct LightLocusTaskOwner {
     u8 byte_26C;
 } LightLocusTaskOwner;
 
-typedef ScreenFxRecord Fn8011CA68Data;
+typedef ScreenFxRecord ScreenEffectSnapshotParamsData;
 
 typedef struct ScreenEffectSnapshotParamsClock {
     u8 pad_00[0x24];
@@ -415,7 +415,7 @@ typedef struct ScreenFx1OverlayStepOwner {
     u8 pad_00[0x18];
     u8 flags_18;
     u8 pad_19[0x0B];
-    Fn8011CA68Data *data_24;
+    ScreenEffectSnapshotParamsData *data_24;
     u8 pad_28[0x04];
     ScreenFx1OverlayStepSource *source_2C;
 } ScreenFx1OverlayStepOwner;
@@ -427,7 +427,7 @@ typedef struct ScreenFx1DrawCaptureVertex {
 
 typedef struct ScreenFx1DrawCaptureTask {
     unsigned char fields_00[0x24];
-    Fn8011CA68Data *data;
+    ScreenEffectSnapshotParamsData *data;
 } ScreenFx1DrawCaptureTask;
 
 typedef struct FieldQuadsSortAndDrawVertex {
@@ -458,7 +458,7 @@ _Static_assert(__builtin_offsetof(ScreenFx1OverlayStepOwner, data_24) == 0x28, "
 _Static_assert(__builtin_offsetof(ScreenFx1OverlayStepOwner, source_2C) == 0x38, "task slot 2 is host +0x38 (task.h)");
 _Static_assert(__builtin_offsetof(ScreenFx1DrawCaptureTask, data) == 0x28, "task slot 0 is host +0x28 (task.h)");
 
-extern s16 lbl_802B31E8[];
+extern s16 snapshot_grid_sizes[];
 extern ColouredVertex field_quad_vertices[];
 extern u8 field_quad_sort_swap[];
 extern void *fade_wipe_node;
@@ -467,7 +467,7 @@ extern FieldQuadsSortAndDrawEntry *streak_quads;
 extern s32 streak_quad_count;
 extern void *task_layer6;
 extern const f32 text_draw_depth;
-extern const char lbl_80349F30[];
+extern const char debug_line_separators[];
 
 extern void effect_blend_mode_apply(FadeWipeDrawContext *context, s32 mode, u8 *value);
 extern f32 bspline_basis(f32 position, s32 index, s32 degree, void *knots, void *weights);
@@ -511,7 +511,7 @@ extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
 extern void render_set_blend_side(s32 index, s32 value);
 extern void render_set_texture_filter(s32 mode);
-extern void render_set_depth_test(s32 arg0, s32 arg1, s32 arg2);
+extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
 extern void render_texture_release_list(ScreenFxList *list);
 extern void render_texture_upload_texels(int, void *, int);
 extern void render_texture_fill_name(void *, void *, int, u32);
@@ -526,8 +526,8 @@ extern char *strchr(const char *string, int character);
 
 void bspline_point_2d(BsplinePoint2dVec2f *points, s32 count, void *knots, BsplinePoint2dVec2f *out, f32 t);
 void bspline_value_1d(f32 *points, s32 count, s32 order, f32 *out, f32 t);
-int debug_format_lines(int arg0, const char *format, ...);
-void diagnostic_print_disabled(int arg0, ...);
+int debug_format_lines(int unused0, const char *format, ...);
+void diagnostic_print_disabled(int unused0, ...);
 int fade_wipe_callback13_stub(void);
 int fade_wipe_callback0_stub(void);
 s32 fade_wipe_build_params(FieldActor *object, FadeWipeBuildParamsParams *params);
@@ -541,12 +541,12 @@ int light_locus_callback13_stub(void);
 void light_locus_build_params(LightLocusBuildParamsOwner *owner, LightLocusBuildParamsOutput *out);
 s32 light_locus_draw_trail(FieldActor *owner, s32 unused);
 void light_locus_task(LightLocusTaskTask *task);
-void screen_effect_snapshot_params(ScreenEffectSnapshotParamsOwner *owner, Fn8011CA68Data *data);
+void screen_effect_snapshot_params(ScreenEffectSnapshotParamsOwner *owner, ScreenEffectSnapshotParamsData *data);
 int screen_fx1_callback13_stub(void);
 void screen_fx1_handler(ScreenFx1HandlerTask *task);
 int screen_fx1_callback0_stub(void);
 void screen_fx1_overlay_step(ScreenFx1OverlayStepOwner *owner);
-void screen_fx1_capture(Fn8011CA68Data *texture);
+void screen_fx1_capture(ScreenEffectSnapshotParamsData *texture);
 void screen_fx1_draw_capture(ScreenFx1DrawCaptureTask *task);
 void field_quads_sort_and_draw(void);
 
@@ -653,7 +653,7 @@ void bspline_value_1d(f32 *points, s32 count, s32 order, f32 *out, f32 t)
  * replaced by <stdarg.h>; behaviour otherwise as the decomp unit.
  * Port rule: preserve retail ABI and data assumptions.
  *
- * Formats a debug line, then splits it on lbl_80349F30 with strtok, cutting each line
+ * Formats a debug line, then splits it on debug_line_separators with strtok, cutting each line
  * at its carriage return. The split text is not used; retail returns the length.
  */
 
@@ -662,12 +662,12 @@ void bspline_value_1d(f32 *points, s32 count, s32 order, f32 *out, f32 t)
  *
  * Game: formats into a 256-byte buffer and cuts each line at its carriage return; nothing reads
  *   the result but the length.
- * In: arg0 (unused), format, arguments.
+ * In: unused0 (unused), format, arguments.
  * Out: the formatted length, 0 for an empty format.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-int debug_format_lines(int arg0, const char *format, ...)
+int debug_format_lines(int unused0, const char *format, ...)
 {
     char buffer[256];
     va_list arguments;
@@ -675,7 +675,7 @@ int debug_format_lines(int arg0, const char *format, ...)
     char *line;
     char *carriage_return;
 
-    (void)arg0;
+    (void)unused0;
     if (format == 0 || format[0] == '\0') {
         return 0;
     }
@@ -685,7 +685,7 @@ int debug_format_lines(int arg0, const char *format, ...)
     result = vsnprintf(buffer, sizeof(buffer), format, arguments);
     va_end(arguments);
 
-    for (line = fn_8025EDDC(buffer, lbl_80349F30); line != 0; line = fn_8025EDDC(0, lbl_80349F30)) {
+    for (line = fn_8025EDDC(buffer, debug_line_separators); line != 0; line = fn_8025EDDC(0, debug_line_separators)) {
         carriage_return = strchr(line, '\r');
         if (carriage_return != 0) {
             *carriage_return = '\0';
@@ -698,7 +698,7 @@ int debug_format_lines(int arg0, const char *format, ...)
 
 /* Disabled diagnostic print: variadic no-op. ship_pad_vibration_task_step calls it with a
    colour word, a "%s : Line %d" format, "rdt_vibrate.c" and a line number. */
-void diagnostic_print_disabled(int arg0, ...) {
+void diagnostic_print_disabled(int unused0, ...) {
 }
 
 /* --- 0x8011B288: "Eff_FadeWipe" (fade_wipe_task) route callback 13 stub --- */
@@ -1599,7 +1599,7 @@ done:
 
 /* The field record's parameter list: actor +0x1C8, then record +0x10. */
 
-void screen_effect_snapshot_params(ScreenEffectSnapshotParamsOwner *owner, Fn8011CA68Data *data)
+void screen_effect_snapshot_params(ScreenEffectSnapshotParamsOwner *owner, ScreenEffectSnapshotParamsData *data)
 {
     float one;
     ScreenEffectSnapshotParamsClock *clock;
@@ -1636,11 +1636,11 @@ void screen_effect_snapshot_params(ScreenEffectSnapshotParamsOwner *owner, Fn801
     if ((s16)data->width_0C > 10) {
         data->width_0C = 10;
     }
-    data->width_0C = lbl_802B31E8[data->width_0C];
+    data->width_0C = snapshot_grid_sizes[data->width_0C];
     if (data->height_0E > 9) {
         data->height_0E = 9;
     }
-    data->height_0E = lbl_802B31E8[data->height_0E];
+    data->height_0E = snapshot_grid_sizes[data->height_0E];
     data->count_10 = (data->width_0C * data->height_0E) << 1;
     data->flags_00 = 0;
 
@@ -1778,7 +1778,7 @@ void screen_fx1_overlay_step(ScreenFx1OverlayStepOwner *owner) {
     ScreenFx1OverlayStepVertex vertices[4];
     FadeWipeDrawContext context;
     u8 value = 0xFF;
-    Fn8011CA68Data *data;
+    ScreenEffectSnapshotParamsData *data;
     f32 depth;
 
     if ((owner->flags_18 & 0x20) != 0) {
@@ -1879,7 +1879,7 @@ static inline u32 convert_pixel(u32 pixel)
     return value;
 }
 
-void screen_fx1_capture(Fn8011CA68Data *texture)
+void screen_fx1_capture(ScreenEffectSnapshotParamsData *texture)
 {
     s32 row;
     s32 col;
@@ -1959,7 +1959,7 @@ void screen_fx1_draw_capture(ScreenFx1DrawCaptureTask *task)
 {
     ScreenFx1DrawCaptureVertex vertices[4];
     FadeWipeDrawContext context;
-    Fn8011CA68Data *data = task->data;
+    ScreenEffectSnapshotParamsData *data = task->data;
     if ((data->status_04 & 1) == 0) {
         if ((data->buffer_24 = GUEST(((void * (*)(int, int))arena_allocate_counted_list0)(1, data->height_0E * data->width_0C * 2))) == 0)
             return;

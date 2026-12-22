@@ -122,7 +122,6 @@ _Static_assert(sizeof(ProjectedVertex) == VERTEX_SET_ENTRY, "a vertex set entry 
 _Static_assert(sizeof(ProjectionSet) == VERTEX_SET_HEADER, "a vertex set's header is 0x50 bytes");
 
 extern Plane box_attenuation_face_planes[];
-extern const f32 lbl_8034BF58;
 
 extern s32 ninja_vertex_stride_words(s32 type);
 extern void *ninja_find_first_vertex_chunk(void *list);
@@ -907,7 +906,7 @@ void vertex_set_move_toward_plane(ProjectedVertex *result, Plane *plane,
         if (0.0f >= delta.x * plane->normal.x &&
             0.0f >= delta.y * plane->normal.y &&
             0.0f >= delta.z * plane->normal.z) {
-            result->distance *= lbl_8034BF58;
+            result->distance *= -1.0f;
         }
 
         delta.x = transformed.x - intersection.x;
@@ -951,7 +950,7 @@ void vertex_set_move_toward_plane(ProjectedVertex *result, Plane *plane,
     if (0.0f >= delta.x * plane->normal.x &&
         0.0f >= delta.y * plane->normal.y &&
         0.0f >= delta.z * plane->normal.z) {
-        result->distance *= lbl_8034BF58;
+        result->distance *= -1.0f;
     }
 
     delta.x = transformed.x - intersection.x;

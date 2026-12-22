@@ -118,7 +118,7 @@ void route_path_set_steps(RoutePath *path, f32 frame);
 void route_path_fill_rotations(RoutePath *path, RouteCurveKey *keys, s32 key_count);
 void route_path_fill_scales(RoutePath *path, RouteCurveKey *keys, s32 key_count);
 s32 route_path_build_from_curve(RoutePath *path, RouteCurveSource *source, s32 smooth);
-EffectResource *route_path_build_from_curve_record(EffectRecord *record, s32 arg1);
+EffectResource *route_path_build_from_curve_record(EffectRecord *record, s32 smooth);
 
 /* --- 0x801DE6F0: sample a path at a position --- */
 
@@ -573,11 +573,11 @@ s32 route_path_build_from_curve(RoutePath *path, RouteCurveSource *source, s32 s
  * "Retail bugs the port must handle".
  *
  * For a curve of at least three points and keyframes, allocates the path and builds
- * its keyframes (route_path_build_from_curve, smoothing by `arg1`); frees it and returns 0 when that
+ * its keyframes (route_path_build_from_curve, smoothing by `smooth`); frees it and returns 0 when that
  * fails.
  */
 
-EffectResource *route_path_build_from_curve_record(EffectRecord *record, s32 arg1) {
+EffectResource *route_path_build_from_curve_record(EffectRecord *record, s32 smooth) {
     EffectResource *resource;
     s16 kind;
 
@@ -593,7 +593,7 @@ EffectResource *route_path_build_from_curve_record(EffectRecord *record, s32 arg
 
     resource->payload = resource + 1;
     resource->kind = kind;
-    if (route_path_build_from_curve(resource, record, arg1) == 0) {
+    if (route_path_build_from_curve(resource, record, smooth) == 0) {
         arena_free_list0_clone(resource);
         resource = 0;
     }

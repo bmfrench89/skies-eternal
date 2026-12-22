@@ -173,7 +173,7 @@ extern void ship_results_panel_draw(void);
 extern void *sprite_file_find_group(void *table, s32 index);
 extern f32 screen_depth_map_range(f32 value);
 extern void *arena_allocate_tracked(s32 size);
-extern SkiesTask *task_set_task(void *arg0, void (*arg1)(void *));
+extern SkiesTask *task_set_task(void *parent, void (*callback)(void *));
 extern void primitive_draw_textured_strip_2d(Vertex *vertices, s32 count);
 extern void primitive_end_textured_strip_2d(void);
 extern void primitive_begin_textured_strip_2d(s32 mode);

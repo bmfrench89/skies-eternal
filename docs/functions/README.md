@@ -2379,11 +2379,15 @@ lessons learned, the development notes and
 | `pace_hold` | System | --pace: keep the virtual clock near real time inside a frame, so loads keep the music | [src/host/vi.c](../../src/host/vi.c) |
 | `ready` (intro logo) | System | intro logo: whether its art is loaded; takes the background decode's result on the logo's first frame | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
 | `skies_intro_logo_prepare` | System | intro logo: start decoding its art on a thread of its own at boot | [src/features/logo/intro_logo.cpp](../../src/features/logo/intro_logo.cpp) |
+| `skies_exit` | System | end the session: flush, shut aurora down and exit; on Android without the global destructors | [src/host/log.c](../../src/host/log.c) |
+| `skies_at_exit` | System | run a handler as the session ends, Android included | [src/host/log.c](../../src/host/log.c) |
 | `skies_vlog` | System | the log: console and Android's system log; SKIES_LOG_AS_ERROR writes every line at error priority | [src/host/log.c](../../src/host/log.c) |
 | `show_due_picture` | System | --fps: show the in-between picture now due, blended by its display slot or by time | [src/host/vi.c](../../src/host/vi.c) |
 | `show_due_lead_picture` | System | --fps-lead: show the picture now due, carried ahead by its slot or by time | [src/host/vi.c](../../src/host/vi.c) |
+| `skies_fast_cores_tick` | System | --fps on Android: keep a heavy scene's two busiest threads on the fast cores | [src/host/fast_cores.c](../../src/host/fast_cores.c) |
 | `skies_frame_rate_slots` | System | --fps: whether in-between pictures are blended by the display slot they fill | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_frame_rate_picture_slot` | System | --fps: mark a tick whose in-between pictures missed their refresh, for the governor | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
+| `skies_frame_rate_replayable` | System | --fps: whether the kept tick may be replayed; hands aurora the copies of the blocks freed since | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `set_display_count` | System | --fps display: the pictures a tick for a refresh rate, whole steps of 29.97 from 2 to 16 | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_frame_rate_fit_display` | System | --fps: fit the pictures a tick to the display's refresh (match it with --fps display) | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_audio_dump_tick` | Audio | --dump-audio: each tick's sample in the dump, in <file>.ticks.txt, to put captured pictures on its timeline | [src/host/audio_output.c](../../src/host/audio_output.c) |
@@ -2550,6 +2554,9 @@ lessons learned, the development notes and
 | `skies_widescreen_art` | Widescreen (port) | remap a full-screen picture's u onto the pack's wide image, once that image is loaded | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
 | `skies_widescreen_art_scan` | Widescreen (port) | find the pack's wide art by its images' sizes, and start loading each | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
 | `skies_widescreen_letterbox_bar` | Widescreen (port) | --no-letterbox: whether a full-screen quad is one of a cutscene's black letterbox bars, which then isn't drawn | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
+| `skies_widescreen_script_command` | Widescreen (port) | --cutscene-bars: a script camera command starts a cutscene shot, keyed by FNV-1a over its words (the Skies recomp's keys), and whether it is listed | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
+| `skies_widescreen_framed` | Widescreen (port) | the 3D screen's distance and centre for view_set_projection_centre: the game's, or zoomed for a listed cutscene shot (an edge kept where 4:3 has it) | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
+| `skies_widescreen_field_of_view` | Widescreen (port) | after view_set_field_of_view: remember the game's distance, and zoom it again while a listed cutscene shot runs | [src/features/graphics/widescreen.c](../../src/features/graphics/widescreen.c) |
 | `skies_texture_filtering_configure` | Graphics options (port) | --texture-filter, --anisotropy: hand the 3D world's sampler choice to aurora | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
 | `skies_render_options_apply` | Graphics options (port) | apply --msaa (unless an effect needs the normal buffer) and --resolution once the window is open | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
 | `skies_renderer_choose` | Graphics options (port) | --renderer: aurora's backend for a name, falling back to Automatic after a start that never showed a frame | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
@@ -2619,3 +2626,12 @@ lessons learned, the development notes and
 | `fn_8028AB48` | Renderer | draw a chunk model lit by the second light bank (port: layered passes skip parts with nothing to draw) | [src/engine/render/chunk_cpu.c](../../src/engine/render/chunk_cpu.c) |
 | `frame_rate_poll` | System | --fps: end the tick's frame once the game copies its picture out, deliver the interrupts queued meanwhile, then show the picture now due | [src/host/vi.c](../../src/host/vi.c) |
 | `deliver_ai` | Audio | the AI's DMA-done interrupt: one sound frame a delivery, catching up at most 8 (40 ms) | [src/host/audio.c](../../src/host/audio.c) |
+| `display_sync_update` | System | display sync: tick the game on the display's refresh when a whole number of them fits a tick within 0.5% (0.6% to stay synced) | [src/host/vi.c](../../src/host/vi.c) |
+| `sync_lock` | System | display sync: hold each tick's start a set time after a refresh | [src/host/vi.c](../../src/host/vi.c) |
+| `sync_presented` | System | display sync: steer the tick's place so the game's presents land half a refresh before the latch deadline | [src/host/vi.c](../../src/host/vi.c) |
+| `pace_until_at` | System | --pace: the host time to wait for before the next tick, and the catch-up after a stall | [src/host/vi.c](../../src/host/vi.c) |
+| `skies_display_clock_start` | System | display sync: start timing the display's refreshes (Choreographer, CVDisplayLink, DWM) | [src/host/display_clock.c](../../src/host/display_clock.c) |
+| `skies_display_clock` | System | display sync: the display's refresh period and a refresh time, once trusted | [src/host/display_clock.c](../../src/host/display_clock.c) |
+| `skies_display_clock_deadline` | System | display sync: how long after a refresh a frame must be queued to be shown at the soonest (Android 13 on) | [src/host/display_clock.c](../../src/host/display_clock.c) |
+| `skies_ai_host_period` | Audio | display sync: the AI buffer's length on the host's clock | [src/host/audio.c](../../src/host/audio.c) |
+| `skies_audio_output_rate` | Audio | display sync: the output's playback rate | [src/host/audio_output.c](../../src/host/audio_output.c) |

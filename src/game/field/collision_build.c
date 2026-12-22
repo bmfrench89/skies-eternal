@@ -165,7 +165,7 @@ void box_corners_sort_twin(Vec3f *records)
  * list.
  */
 
-static inline void fn_801C7D0C_box(Box *box, Vec3f *points)
+static inline void collision_list_from_tree_box(Box *box, Vec3f *points)
 {
     s32 i;
 
@@ -303,7 +303,7 @@ void *collision_list_from_tree(Node *parent)
             Box *box = (Box *)cursor;
 
             cursor += sizeof(Box);
-            fn_801C7D0C_box(box, points);
+            collision_list_from_tree_box(box, points);
         }
         render_matrix_pop();
     }

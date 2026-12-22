@@ -11,32 +11,32 @@
 
 typedef struct FieldPersistentState {
     unsigned char pad_00[0x38];
-    float field_38;
-    float field_3C;
-    float field_40;
-    unsigned int field_44;
-    unsigned int field_48;
-    unsigned int field_4C;
+    float player_x;
+    float player_y;
+    float player_z;
+    unsigned int player_angle_x;
+    unsigned int player_angle_y;
+    unsigned int player_angle_z;
     unsigned char pad_50[0x4];
-    float field_54;
-    float field_58;
-    float field_5C;
-    unsigned int field_60;
-    unsigned int field_64;
-    unsigned int field_68;
+    float ship_x;
+    float ship_y;
+    float ship_z;
+    unsigned int ship_angle_x;
+    unsigned int ship_angle_y;
+    unsigned int ship_angle_z;
 } FieldPersistentState;
 
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_38) == 0x38, "FieldPersistentState +0x38");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_3C) == 0x3C, "FieldPersistentState +0x3C");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_40) == 0x40, "FieldPersistentState +0x40");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_44) == 0x44, "FieldPersistentState +0x44");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_48) == 0x48, "FieldPersistentState +0x48");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_4C) == 0x4C, "FieldPersistentState +0x4C");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_54) == 0x54, "FieldPersistentState +0x54");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_58) == 0x58, "FieldPersistentState +0x58");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_5C) == 0x5C, "FieldPersistentState +0x5C");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_60) == 0x60, "FieldPersistentState +0x60");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_64) == 0x64, "FieldPersistentState +0x64");
-_Static_assert(__builtin_offsetof(FieldPersistentState, field_68) == 0x68, "FieldPersistentState +0x68");
+_Static_assert(__builtin_offsetof(FieldPersistentState, player_x) == 0x38, "FieldPersistentState +0x38");
+_Static_assert(__builtin_offsetof(FieldPersistentState, player_y) == 0x3C, "FieldPersistentState +0x3C");
+_Static_assert(__builtin_offsetof(FieldPersistentState, player_z) == 0x40, "FieldPersistentState +0x40");
+_Static_assert(__builtin_offsetof(FieldPersistentState, player_angle_x) == 0x44, "FieldPersistentState +0x44");
+_Static_assert(__builtin_offsetof(FieldPersistentState, player_angle_y) == 0x48, "FieldPersistentState +0x48");
+_Static_assert(__builtin_offsetof(FieldPersistentState, player_angle_z) == 0x4C, "FieldPersistentState +0x4C");
+_Static_assert(__builtin_offsetof(FieldPersistentState, ship_x) == 0x54, "FieldPersistentState +0x54");
+_Static_assert(__builtin_offsetof(FieldPersistentState, ship_y) == 0x58, "FieldPersistentState +0x58");
+_Static_assert(__builtin_offsetof(FieldPersistentState, ship_z) == 0x5C, "FieldPersistentState +0x5C");
+_Static_assert(__builtin_offsetof(FieldPersistentState, ship_angle_x) == 0x60, "FieldPersistentState +0x60");
+_Static_assert(__builtin_offsetof(FieldPersistentState, ship_angle_y) == 0x64, "FieldPersistentState +0x64");
+_Static_assert(__builtin_offsetof(FieldPersistentState, ship_angle_z) == 0x68, "FieldPersistentState +0x68");
 
 #endif

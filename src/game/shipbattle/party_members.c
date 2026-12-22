@@ -149,9 +149,9 @@ extern s32 ship_route_entries_pending;
 extern ShipBattleTable *ship_battle_table;
 extern s32 field_after_ship_battle;
 extern s32 ship_route_record_count;
-extern int lbl_80347288;
-extern int lbl_8034728C;
-extern s32 lbl_80347290;
+extern int ship_round_running;
+extern int ship_orders_pending;
+extern s32 ship_party_menu_active;
 extern s32 ship_party_menu_handle;
 extern int ship_crew_entry_count;
 extern void *ship_scene_camera;
@@ -169,13 +169,13 @@ extern s32 ship_rounds_elapsed;
 extern s32 ship_turn_counter;
 extern f32 ship_battle_clock_rate;
 extern f32 ship_battle_clock;
-extern s32 lbl_803473AC;
+extern s32 ship_route_finished;
 extern s32 field_menu_allowed;
 extern s32 player_control_locked;
 extern CrewShipActor *player_actor;
 extern CrewTask *player_task;
 extern void *task_layer6;
-extern char lbl_8034A39C[8];
+extern char ship_crew_prefix_b[8];
 
 extern void camera_view_request_start(int value);
 extern void field_camera_task_create(void);
@@ -367,7 +367,7 @@ void ship_owner_apply_transform_and_action(void *object, SkiesTask *state)
  * Decision 0008 and Decision 0009 (task header and actor layout).
  *
  * Reports (debug_print_compiled_out) when eight are already registered. A task whose record name
- * starts with either of two seven-character prefixes (lbl_8034A39C, ship_crew_prefix) is
+ * starts with either of two seven-character prefixes (ship_crew_prefix_b, ship_crew_prefix) is
  * appended to ship_crew_entries with both values 1000.
  */
 
@@ -381,7 +381,7 @@ void ship_owner_apply_transform_and_action(void *object, SkiesTask *state)
  *   record +0x1C8). Reads the count ship_crew_entry_count.
  * Out: nothing.
  * Side effects: when the record name starts with one of two seven-character prefixes
- *   (lbl_8034A39C, ship_crew_prefix), appends {task, 1000, 1000} to ship_crew_entries and bumps
+ *   (ship_crew_prefix_b, ship_crew_prefix), appends {task, 1000, 1000} to ship_crew_entries and bumps
  *   ship_crew_entry_count; reports (debug_print_compiled_out) when eight are already registered.
  * Confirmed: read from code; the crew entry value as the ship's HP was found by an lldb
  *   watchpoint and per-250-frame logs in a Blackbeard replay (PR #91;
@@ -397,7 +397,7 @@ void ship_crew_entry_register(CrewTask *object)
         debug_print_compiled_out(ship_crew_entries_full_message);
     }
     record = (ShipCrewEntryRegisterRecord *)HOST(object->actor_24->record_1C8);
-    if (fn_8025EF48(record->name_24, lbl_8034A39C, 7) == 0
+    if (fn_8025EF48(record->name_24, ship_crew_prefix_b, 7) == 0
         || fn_8025EF48(record->name_24, ship_crew_prefix, 7) == 0) {
         entry = &((ShipCrewEntryRegisterEntry *)&ship_crew_entries)[ship_crew_entry_count];
         entry->object_00 = object;
@@ -488,7 +488,7 @@ void ship_battle_clock_step(void) {
 
     ship_battle_previous_clock = ship_battle_clock;
     if (ship_party_menu_handle == 1) {
-        lbl_80347290 = 0;
+        ship_party_menu_active = 0;
     }
 
     ship_battle_clock += ship_battle_clock_rate;
@@ -542,7 +542,7 @@ static inline CrewEntry *lookup_entry(int id) {
     return found;
 }
 
-static inline int route_active_80129AA4(int route_id) {
+static inline int ship_route_mode_select_and_update_route_active(int route_id) {
     return route_id >= 500;
 }
 /* Route update while the route id >= 500: on a mode change selects the
@@ -559,7 +559,7 @@ static inline int route_active_80129AA4(int route_id) {
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
 void ship_route_mode_select_and_update(void) {
-    int active = route_active_80129AA4(*(int *)(((unsigned char *)&party_route) + 4));
+    int active = ship_route_mode_select_and_update_route_active(*(int *)(((unsigned char *)&party_route) + 4));
     int mode;
     if (active == 0)
         return;
@@ -577,10 +577,10 @@ void ship_route_mode_select_and_update(void) {
         player_task = found->task_00;
         player_actor = found->task_00->actor_24;
     }
-    if (lbl_8034728C == 1 && lbl_80347290 == 0) {
+    if (ship_orders_pending == 1 && ship_party_menu_active == 0) {
         ship_subsystem_update_two_stages();
-        lbl_8034728C = 0;
-        lbl_80347288 = 1;
+        ship_orders_pending = 0;
+        ship_round_running = 1;
     }
     ship_cut_in_update_dispatch();
     ship_owners_reset_work_blocks();
@@ -757,14 +757,14 @@ void ship_route_timeline_frame(void)
             ship_battle_clock_rate = 0.0f;
             if (ship_route_timeline_idle == 0) {
                 ship_battle_end_round();
-                lbl_80347288 = 0;
+                ship_round_running = 0;
             }
         } else {
             ((u8 *)&script_byte_variables)[0x101] = 1;
         }
         ship_owner_update_frame(flag);
         ship_route_timeline_idle = 1;
-        lbl_803473AC = 1;
+        ship_route_finished = 1;
     } else {
         if (ship_battle_clock == (f32)(ship_route_entry->start + ship_route_entry->duration) - 1.0f) {
             ((u8 *)&script_byte_variables)[0x101] = 3;
@@ -809,7 +809,7 @@ void ship_route_timeline_frame(void)
 
 /* --- 0x8012A26C: end a route segment --- */
 
-static inline void fn_8012A26C_release(void *payload)
+static inline void ship_route_segment_end_release(void *payload)
 {
     if (payload != 0) {
         arena_free_list0_clone(payload);
@@ -863,7 +863,7 @@ void ship_route_segment_end(void)
     ship_route_entries_free();
     for (i = 0; i < ship_route_entry_count; i++) {
         if (ship_route_table[i].records != 0) {
-            fn_8012A26C_release(ship_route_table[i].records);
+            ship_route_segment_end_release(ship_route_table[i].records);
             ship_route_table[i].records = 0;
         }
     }
@@ -1012,7 +1012,7 @@ void ship_route_entries_register(void) {
 
 /* ship_route_segment_end's layout: 32 entries, retail 12 bytes each, host 16. */
 
-static inline s32 route_active_8012A634(s32 route_id)
+static inline s32 ship_battle_scene_reset_route_active(s32 route_id)
 {
     return route_id >= 500;
 }
@@ -1035,7 +1035,7 @@ static inline s32 route_active_8012A634(s32 route_id)
  */
 void ship_battle_scene_reset(void)
 {
-    s32 active = route_active_8012A634(*(s32 *)(((u8 *)&party_route) + 4));
+    s32 active = ship_battle_scene_reset_route_active(*(s32 *)(((u8 *)&party_route) + 4));
     u32 i;
     u32 flag;
 
@@ -1054,10 +1054,10 @@ void ship_battle_scene_reset(void)
     ship_round_counter = 0;
     ship_route_entry_index = 0;
     (*(SkiesTask * *)&ship_scene_camera) = 0;
-    lbl_8034728C = 0;
+    ship_orders_pending = 0;
     ship_route_record_count = 0;
     ship_route_timeline_idle = 1;
-    lbl_80347288 = 0;
+    ship_round_running = 0;
     ship_route_scene_reset_globals();
     ship_route_file_load();
     ship_rounds_per_turn = 0;

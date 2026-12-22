@@ -278,8 +278,8 @@ _Static_assert(__builtin_offsetof(FieldRippleChildTask, child_24) == __builtin_o
 _Static_assert(__builtin_offsetof(EventFlagMotionTaskController, model_10) == 0x10, "record parameter list is retail +0x10");
 _Static_assert(__builtin_offsetof(EventFlagMotionTaskTask, object_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern const char lbl_802B48E8[];
-extern const char lbl_802B4904[];
+extern const char player_wake_sprites_message[];
+extern const char field_ripple_message[];
 extern SwingingSpriteStepContext field_draw_context_template;
 extern const float wake_segment_max_widths[24];
 extern u32 event_flag_bits[];
@@ -288,7 +288,6 @@ extern const f32 ship_wake_trail_lead;
 extern const f32 wake_trail_speed_scale;
 extern f32 ship_wake_speed;
 extern FieldActor *player_actor;
-extern const float lbl_8034B630;
 
 extern void heap_free(int heap, void *memory);
 extern void *heap_allocate_zeroed(int heap, u32 size);
@@ -310,7 +309,7 @@ extern void arena_free_list0(void *resource);
 extern void *arena_allocate_list0(u32 size);
 extern void route_object_draw_with_textures(FieldActor *object);
 extern void route_object_draw_plain_wrapped(FieldActor *object);
-extern void actor_switch_motion(s32 arg0, FieldActor *object, f32 value);
+extern void actor_switch_motion(s32 index, FieldActor *object, f32 value);
 extern void sound_request_stop_by_id(s32 handle);
 extern s32 sound_effect_play(s32 first, s32 second, s32 third);
 extern s32 ground_floor_position(Vec3f *position, PlayerWakeSpritesCollision *collision);
@@ -409,7 +408,7 @@ void player_wake_sprites(PlayerWakeSpritesTask *task)
             texture_cache_register_list(HOST(route->resource_100));
         }
         if (PARAMETERS(route)->option_count_00 < 12) {
-            debug_print_compiled_out(lbl_802B48E8);
+            debug_print_compiled_out(player_wake_sprites_message);
         }
         task->state_19++;
         /* fall through */
@@ -616,7 +615,7 @@ void field_ripple_task(FieldRippleTaskTask *task)
             texture_cache_register_list(HOST(controller->resource_20));
         }
         if (((FieldRippleTaskSpec *)HOST(CONTROLLER(route)->spec_10))->option_count_00 < 4) {
-            debug_print_compiled_out(lbl_802B4904);
+            debug_print_compiled_out(field_ripple_message);
         }
         task->state_19++;
         /* fall through */
@@ -973,7 +972,7 @@ static inline void start_approach(EventFlagMotionTaskTask *task, FieldActor *obj
     } else {
         actor_switch_motion(0, object, 1.0f);
     }
-    object->step_190 = lbl_8034B630;
+    object->step_190 = 0.0f;
     object_textures_register(object);
     if (object->current_E8 == 0) {
         next = 5;
@@ -1021,7 +1020,7 @@ void event_flag_motion_task(EventFlagMotionTaskTask *task)
         }
         if (model_flag_set(object)) {
             actor_switch_motion(0, object, -1.0f);
-            object->step_190 = lbl_8034B630;
+            object->step_190 = 0.0f;
             task->state_19 = 3;
         }
         route_object_draw_with_textures(object);
@@ -1031,15 +1030,15 @@ void event_flag_motion_task(EventFlagMotionTaskTask *task)
             break;
         }
         if (!model_flag_set(object)) {
-            object->frame = lbl_8034B630;
-            object->step_190 = lbl_8034B630;
+            object->frame = 0.0f;
+            object->step_190 = 0.0f;
             task->state_19 = 1;
         }
         route_object_draw_with_textures(object);
         break;
     case 5:
         route_object_draw_plain_wrapped(object);
-        object->field_4C_s32 += 0x100;
+        object->angle_z_s32 += 0x100;
         break;
     case 4:
     default:

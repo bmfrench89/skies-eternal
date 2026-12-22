@@ -612,24 +612,24 @@ _Static_assert(sizeof(ScriptObjectQueueTag0fObject) == 0x44, "the posted object 
 _Static_assert(sizeof(ScriptTaskQueueTag0dRecord) == 0x34, "a task record is 0x34 bytes");
 
 extern char vyse_titles[];
-extern char lbl_802D5648[];
-extern UnlockChoice lbl_802D5940[];
-extern char lbl_802D6320[];
-extern char lbl_802D6364[];
-extern char lbl_802D64B8[];
+extern char script_messages_constants[];
+extern UnlockChoice script_unlock_choices[];
+extern char script_cmd_sennin_message1[];
+extern char script_cmd_sennin_message2[];
+extern char fixed_item_award_format[];
 /* skies: language (decision 0048): Japanese text the executable map moved (language.h). */
 extern const char *skies_language_string(const char *us);
 extern const char *skies_language_text_at(unsigned int address, const char *us);
-extern char lbl_802D64D8[];
-extern char lbl_802D64F4[];
-extern char lbl_802D6514[];
-extern char lbl_802D6530[];
-extern char lbl_802D6550[];
-extern char lbl_802D656C[];
-extern char lbl_802D6590[];
-extern char lbl_802D65B0[];
-extern char lbl_802D65D8[];
-extern char lbl_802D65F0[];
+extern char script_cmd_create_type8_tag3_message1[];
+extern char script_cmd_create_type8_tag3_message2[];
+extern char script_cmd_create_type8_tag2_message1[];
+extern char script_cmd_create_type8_tag2_message2[];
+extern char script_cmd_create_type8_tag1_message1[];
+extern char script_cmd_create_type8_tag1_message2[];
+extern char script_cmd_create_type8_tag0_message1[];
+extern char script_cmd_create_type8_tag0_message2[];
+extern char discovery_card_assert_format[];
+extern char discovery_card_source_name[];
 extern DiscoveryBannerDrawQuest discovery_entries[];
 extern DiscoveryBannerDrawLabel item_texts[];
 extern s16 quest_log_entries[];
@@ -644,15 +644,15 @@ extern u32 button_action_masks[];
 extern BattleMode party_route;
 extern DiscoveryBannerDrawBanner discovery_banner_frame_state;
 extern char script_award_message_text[];
-extern const char *lbl_80346850;
+extern const char *statistics_kind100_format;
 extern FieldActor *player_actor;
 extern u32 active_pad_index;
-extern s32 lbl_803477B0;
+extern s32 message_panel_table_index;
 extern ScriptCmdMessagePanelSlidePayload *message_panel_slide_payload;
-extern s32 lbl_8034A034;
-extern const char lbl_8034C260[];
-extern const char lbl_8034C278[];
-extern const char lbl_8034C27C[];
+extern s32 discovery_particle_count;
+extern const char script_cmd_grant_pickup_format[];
+extern const char pickup_item_amount_format[];
+extern const char pickup_other_amount_format[];
 
 extern void camera_request_set_opt1000_byte(s32 value);
 extern void camera_view_request_start(u8 value);
@@ -663,7 +663,7 @@ extern void discovery_resources_start_load(void *object);
 extern void resource_strip_draw_shifted(f32 x, f32 y);
 extern void route_archive_release(void);
 extern void route_archive_load(void);
-extern s32 field_message_post(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+extern s32 field_message_post(u32 field0, u32 field4, u32 field8, u32 fieldC);
 extern s32 player_collision_list_touches(void *motion);
 extern void screen_rectangle_draw_textured(s32 x, s32 y, s32 x2, s32 y2, void *handle, s32 index, f32 timer, f32 z);
 extern void minimap_destination_set(const Vec3f *vector, const Components *components);
@@ -778,7 +778,7 @@ s32 script_task_queue_tag0d(u32 identifier);
  *
  * On parse (flag 1) it allocates the panel block (arena_allocate_counted_list0), reads a value (the
  * lbl_8034C248 sentinel float means 0x7FFFFFFF, otherwise an expression,
- * script_eval_expression) into field_script_state+0x1544[lbl_803477B0], reads the text offset word and
+ * script_eval_expression) into field_script_state+0x1544[message_panel_table_index], reads the text offset word and
  * stores the cursor, and finds the text framed by the 9/0x1D words at the offset
  * (logging a missing frame). It sets the busy word at field_script_state+0x15C8, allocates
  * the payload in message_panel_slide_payload (arena_allocate_tracked) with the never-assigned second value and
@@ -801,7 +801,7 @@ s32 script_cmd_message_panel_slide(u32 flags, ScriptCmdMessagePanelSlideState *s
     f32 dx;
     f32 dy;
     s32 second;
-    message_base = lbl_802D5648;
+    message_base = script_messages_constants;
     flag_bits = (u16)flags;
 
     if (flags & 1) {
@@ -813,7 +813,7 @@ s32 script_cmd_message_panel_slide(u32 flags, ScriptCmdMessagePanelSlideState *s
         } else {
             first = ppc_fctiwz(script_eval_expression(&cursor));
         }
-        (*(ScriptCmdMessagePanelSlideGlobal *)&field_script_state).table_1544[lbl_803477B0] = first;
+        (*(ScriptCmdMessagePanelSlideGlobal *)&field_script_state).table_1544[message_panel_table_index] = first;
 
         payload = cursor;
         cursor += 4;
@@ -850,7 +850,7 @@ s32 script_cmd_message_panel_slide(u32 flags, ScriptCmdMessagePanelSlideState *s
         block->field_12 = quest_log_entries[0x10];
         block->field_10 = 0;
         block->field_14 = 0;
-        block->field_16 = (*(ScriptCmdMessagePanelSlideGlobal *)&field_script_state).table_1544[lbl_803477B0];
+        block->field_16 = (*(ScriptCmdMessagePanelSlideGlobal *)&field_script_state).table_1544[message_panel_table_index];
         block->field_18 = 0;
         block->payload_0C = GUEST(message_panel_slide_payload);
         state->block_30 = GUEST(block);
@@ -952,7 +952,7 @@ s32 script_cmd_sennin(u32 flags, ScriptCmdMessagePanelSlideState *state) {
         (*(FieldScriptState *)&field_script_state).paused = 1;
         block = arena_allocate_counted_list0(1, 0xC);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D6320);
+            debug_print_compiled_out(script_cmd_sennin_message1);
         }
 
         state->block_30 = GUEST(block);
@@ -969,7 +969,7 @@ s32 script_cmd_sennin(u32 flags, ScriptCmdMessagePanelSlideState *state) {
             state->field_08 = field_message_post(state->field_20, state->field_24, state->field_28, state->field_2C);
             state->count_10++;
             if (state->count_10 == 5) {
-                debug_print_compiled_out(lbl_802D6364);
+                debug_print_compiled_out(script_cmd_sennin_message2);
             }
         } else if (block->field_00 == 2) {
             (*(FieldScriptState *)&field_script_state).paused = 0;
@@ -1029,59 +1029,59 @@ char *script_statistics_text_build(s32 kind)
     text = arena_allocate_counted_list0(1, 0x96);
     switch (kind) {
     case 0:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(s16 *)(((u8 *)&game_progress) + 0x344));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(s16 *)(((u8 *)&game_progress) + 0x344));
         fn_8025CB24(text, statistics_message_formats[0], buffers.first);
         break;
     case 1:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(s16 *)(((u8 *)&game_progress) + 0x344));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(s16 *)(((u8 *)&game_progress) + 0x344));
         fn_8025CB24(text, statistics_message_formats[1], buffers.first);
         break;
     case 2:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(u32 *)(((u8 *)&game_progress) + 0x350));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(u32 *)(((u8 *)&game_progress) + 0x350));
         fn_8025CB24(text, statistics_message_formats[2], buffers.first);
         break;
     case 3:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(s16 *)(((u8 *)&game_progress) + 0x346));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(s16 *)(((u8 *)&game_progress) + 0x346));
         fn_8025CB24(text, statistics_message_formats[3], buffers.first);
         break;
     case 4:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(s16 *)(((u8 *)&game_progress) + 0x346));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(s16 *)(((u8 *)&game_progress) + 0x346));
         fn_8025CB24(text, statistics_message_formats[4], buffers.first);
         break;
     case 5:
-        fn_8025CB24(buffers.first, lbl_8034C260, ((u8 *)&game_progress)[0xC]);
-        fn_8025CB24(buffers.second, lbl_8034C260, ((u8 *)&game_progress)[0x68]);
-        fn_8025CB24(buffers.third, lbl_8034C260, ((u8 *)&game_progress)[0xC4]);
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, ((u8 *)&game_progress)[0xC]);
+        fn_8025CB24(buffers.second, script_cmd_grant_pickup_format, ((u8 *)&game_progress)[0x68]);
+        fn_8025CB24(buffers.third, script_cmd_grant_pickup_format, ((u8 *)&game_progress)[0xC4]);
         fn_8025CB24(text, statistics_message_formats[5], buffers.first, buffers.second, buffers.third);
         break;
     case 6:
-        fn_8025CB24(buffers.first, lbl_8034C260, ((u8 *)&game_progress)[0x120]);
-        fn_8025CB24(buffers.second, lbl_8034C260, ((u8 *)&game_progress)[0x17C]);
-        fn_8025CB24(buffers.third, lbl_8034C260, ((u8 *)&game_progress)[0x1D8]);
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, ((u8 *)&game_progress)[0x120]);
+        fn_8025CB24(buffers.second, script_cmd_grant_pickup_format, ((u8 *)&game_progress)[0x17C]);
+        fn_8025CB24(buffers.third, script_cmd_grant_pickup_format, ((u8 *)&game_progress)[0x1D8]);
         fn_8025CB24(text, statistics_message_formats[6], buffers.first, buffers.second, buffers.third);
         break;
     case 7:
-        fn_8025CB24(buffers.first, lbl_8034C260,
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format,
                     fn_8025A1A4(100.0f * ((f32)count_flags() / 119.0f)));
         fn_8025CB24(text, statistics_message_formats[7], buffers.first);
         break;
     case 8:
-        fn_8025CB24(buffers.first, lbl_8034C260,
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format,
                     fn_8025A1A4(100.0f * ((f32)count_flags() / 119.0f)));
         fn_8025CB24(text, statistics_message_formats[8], buffers.first);
         break;
     case 9:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(u32 *)(((u8 *)&field_script_state) + 0x17A0));
-        fn_8025CB24(buffers.second, lbl_8034C260, *(u32 *)(((u8 *)&field_script_state) + 0x17A4));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(u32 *)(((u8 *)&field_script_state) + 0x17A0));
+        fn_8025CB24(buffers.second, script_cmd_grant_pickup_format, *(u32 *)(((u8 *)&field_script_state) + 0x17A4));
         fn_8025CB24(text, statistics_message_formats[9], buffers.first, buffers.second);
         break;
     case 10:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(s16 *)(((u8 *)&game_progress) + 0x344));
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(s16 *)(((u8 *)&game_progress) + 0x344));
         fn_8025CB24(text, statistics_message_formats[10], buffers.first);
         break;
     case 100:
-        fn_8025CB24(buffers.first, lbl_8034C260, *(s8 *)(script_byte_variables + 0x33));
-        fn_8025CB24(text, lbl_80346850, buffers.first);
+        fn_8025CB24(buffers.first, script_cmd_grant_pickup_format, *(s8 *)(script_byte_variables + 0x33));
+        fn_8025CB24(text, statistics_kind100_format, buffers.first);
         break;
     }
     return text;
@@ -1142,7 +1142,7 @@ s32 script_cmd_statistics_message(u32 flags, ScriptCmdStatisticsMessageState *st
         (*(FieldScriptState *)&field_script_state).paused = 1;
         object = arena_allocate_counted_list0(1, 0xC);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D6320);
+            debug_print_compiled_out(script_cmd_sennin_message1);
         }
         state->object = GUEST(object);
         object->state = 0;
@@ -1159,7 +1159,7 @@ s32 script_cmd_statistics_message(u32 flags, ScriptCmdStatisticsMessageState *st
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D6364);
+                debug_print_compiled_out(script_cmd_sennin_message2);
             }
         } else if (object->state == 2) {
             (*(FieldScriptState *)&field_script_state).paused = 0;
@@ -1770,7 +1770,7 @@ s16 script_cmd_sound_fade_volume(u32 flags, ParserState *state) {
  * the u32 to a pointer, which truncates a host address. The return stack at
  * field_script_state+0x187C keeps its retail four-byte slots (field_script_state keeps its
  * retail layout, config/data_layouts.json), so the cursor is pushed as it is. The
- * cursor then moves to the script at lbl_802D5648+0xC04 (lbl_802D6218+0x34, a
+ * cursor then moves to the script at script_messages_constants+0xC04 (lbl_802D6218+0x34, a
  * retail-image script, config/data_layouts.json), whose guest address is its
  * retail address.
  * Port rule: preserve retail ABI and data assumptions; decision 0008.
@@ -1811,7 +1811,7 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
     s32 i;
     f32 height;
 
-    message_base = lbl_802D5648;
+    message_base = script_messages_constants;
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
@@ -1834,11 +1834,11 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
 
         if (first < 0x200) {
             count = inventory_owned_count((s16)first);
-            fn_8025CB24(amount, lbl_8034C260, 1);
-            fn_8025CB24(text, (char *)skies_language_string(lbl_8034C278), amount); /* skies: language */
+            fn_8025CB24(amount, script_cmd_grant_pickup_format, 1);
+            fn_8025CB24(text, (char *)skies_language_string(pickup_item_amount_format), amount); /* skies: language */
         } else {
-            fn_8025CB24(amount, lbl_8034C260, 1);
-            fn_8025CB24(text, (char *)skies_language_string(lbl_8034C27C), amount); /* skies: language */
+            fn_8025CB24(amount, script_cmd_grant_pickup_format, 1);
+            fn_8025CB24(text, (char *)skies_language_string(pickup_other_amount_format), amount); /* skies: language */
             count = *(u32 *)(((u8 *)&game_progress) + 0x34C);
         }
 
@@ -1925,7 +1925,7 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
      ((state)->mode_04 == 0x7D && (state)->code_08 == 0x62) ||                             \
      ((state)->mode_04 == 0x7D && (state)->code_08 == 0x64))
 
-#define POOL(offset) (lbl_802D5648 + (offset))
+#define POOL(offset) (script_messages_constants + (offset))
 
 #define pool_rewards_3A0 ((const RewardEntry *)POOL(0x3A0))
 
@@ -1951,7 +1951,7 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
  * Departure from the decomp: the decomp includes a header generated from the retail image to
  * define the scpteve.c .rodata pool as private copies, which a build without a disc
  * cannot compile and which have no guest address; the override reads the pool where
- * the retail image keeps it, at lbl_802D5648 + its retail offsets, as script_cmd_grant_pickup's
+ * the retail image keeps it, at script_messages_constants + its retail offsets, as script_cmd_grant_pickup's
  * override does. The task record keeps its retail 0x34-byte layout, so its cursor at
  * +0x1C is a guest address (guest.h); the decomp cast the u32 to a pointer, which
  * truncates a host address. The cursor moves to the pool's scripts by their guest
@@ -1984,8 +1984,8 @@ static inline s32 treasure_collected(u32 word, u32 slot) {
     return owned != 0;
 }
 
-/* scpteve.c .rodata pool (retail lbl_802D5648 + 0x000..0xE70), read in the retail
- * image at its retail offsets: the reward table (+0x3A0, lbl_802D5940 + 0xA8, retail
+/* scpteve.c .rodata pool (retail script_messages_constants + 0x000..0xE70), read in the retail
+ * image at its retail offsets: the reward table (+0x3A0, script_unlock_choices + 0xA8, retail
  * words in host order), the two embedded scripts (+0xC04 and +0xC80, lbl_802D6218 +
  * 0x34 and + 0xB0, code words in host order, config/data_layouts.json) and the
  * message templates (bytes). */
@@ -2047,7 +2047,7 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
         if (command_id < 0x200) {
             available = inventory_owned_count((s16)command_id);
             fn_8025CB24(first, "%d", requested_amount);
-            fn_8025CB24(second, (char *)skies_language_string(lbl_8034C278), first); /* skies: language */
+            fn_8025CB24(second, (char *)skies_language_string(pickup_item_amount_format), first); /* skies: language */
         } else {
             fn_8025CB24(first, "%d", requested_amount);
             fn_8025CB24(second, (char *)skies_language_text_at(0x8034C27C, "%s gold"), first); /* skies: language */
@@ -2195,7 +2195,7 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline s32 flag_set_8020CBA4(u32 word, int slot_wide)
+static inline s32 script_cmd_award_fixed_item_flag_set(u32 word, int slot_wide)
 {
     u16 slot = (u16)slot_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 owned = event_flag_bits[word] & (1 << (slot & 0x1F));
@@ -2238,7 +2238,7 @@ s32 script_cmd_award_fixed_item(u32 flags, ParserState *state)
         index = (u32)(second + 0xA00);
         word = index >> 5;
         bit = 1 << (index & 0x1F);
-        owned = flag_set_8020CBA4(word, index);
+        owned = script_cmd_award_fixed_item_flag_set(word, index);
         if (owned == 1) {
             return 0;
         }
@@ -2259,7 +2259,7 @@ s32 script_cmd_award_fixed_item(u32 flags, ParserState *state)
         event_flag_bits[word] |= bit;
         script_prerequisite_queue(0xFFFF);
 
-        values[1] = 0.005493164f * (f32)live_camera.field_20_s32;
+        values[1] = 0.005493164f * (f32)live_camera.rotation_y_s32;
         values[2] = 0.0f;
         values[0] = 0.0f;
         script_object_queue_tag0a(0xFFFF, values, 5, 2, 0x7FFFFFFF, 200);
@@ -2273,7 +2273,7 @@ s32 script_cmd_award_fixed_item(u32 flags, ParserState *state)
         award_item_script_template.field_88 = *(u32 *)&converted;
         converted = 0.005493164f * (f32)object->field_4C;
         award_item_script_template.field_94 = *(u32 *)&converted;
-        fn_8025CB24(script_award_message_text, (char *)skies_language_string(lbl_802D64B8), item_data_row(object_id)); /* skies: language */
+        fn_8025CB24(script_award_message_text, (char *)skies_language_string(fixed_item_award_format), item_data_row(object_id)); /* skies: language */
         script_message_show_text(script_award_message_text);
         inventory_add_item(object_id);
         (*(RuntimeGlobal *)&field_script_state).return_cursors[++(*(RuntimeGlobal *)&field_script_state).depth_187A] = state->cursor_1C;
@@ -2521,7 +2521,7 @@ s32 script_cmd_create_type8_tag3(int flags_wide, ScriptCmdCreateType8Tag3State *
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D64D8);
+                debug_print_compiled_out(script_cmd_create_type8_tag3_message1);
             }
             state->object_30 = GUEST(object);
             object->state = 0;
@@ -2553,7 +2553,7 @@ s32 script_cmd_create_type8_tag3(int flags_wide, ScriptCmdCreateType8Tag3State *
                                         state->field_28, state->field_2C);
             state->field_10++;
             if (state->field_10 == 5) {
-                debug_print_compiled_out(lbl_802D64F4);
+                debug_print_compiled_out(script_cmd_create_type8_tag3_message2);
             }
         } else if (completion_object->state == 2) {
             return 0;
@@ -2621,7 +2621,7 @@ s32 script_cmd_create_type8_tag2(int flags_wide, ScriptCmdCreateType8Tag3State *
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D6514);
+                debug_print_compiled_out(script_cmd_create_type8_tag2_message1);
             }
             state->object_30 = GUEST(object);
             object->state = 0;
@@ -2653,7 +2653,7 @@ s32 script_cmd_create_type8_tag2(int flags_wide, ScriptCmdCreateType8Tag3State *
                                         state->field_28, state->field_2C);
             state->field_10++;
             if (state->field_10 == 5) {
-                debug_print_compiled_out(lbl_802D6530);
+                debug_print_compiled_out(script_cmd_create_type8_tag2_message2);
             }
         } else if (completion_object->state == 2) {
             return 0;
@@ -2721,7 +2721,7 @@ s32 script_cmd_create_type8_tag1(int flags_wide, ScriptCmdCreateType8Tag3State *
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D6550);
+                debug_print_compiled_out(script_cmd_create_type8_tag1_message1);
             }
             state->object_30 = GUEST(object);
             object->state = 0;
@@ -2753,7 +2753,7 @@ s32 script_cmd_create_type8_tag1(int flags_wide, ScriptCmdCreateType8Tag3State *
                                         state->field_28, state->field_2C);
             state->field_10++;
             if (state->field_10 == 5) {
-                debug_print_compiled_out(lbl_802D656C);
+                debug_print_compiled_out(script_cmd_create_type8_tag1_message2);
             }
         } else if (completion_object->state == 2) {
             return 0;
@@ -2822,7 +2822,7 @@ s32 script_cmd_create_type8_tag0(int flags_wide, ScriptCmdCreateType8Tag3State *
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D6590);
+                debug_print_compiled_out(script_cmd_create_type8_tag0_message1);
             }
             state->object_30 = GUEST(object);
             object->state = 0;
@@ -2854,7 +2854,7 @@ s32 script_cmd_create_type8_tag0(int flags_wide, ScriptCmdCreateType8Tag3State *
                                         state->field_28, state->field_2C);
             state->field_10++;
             if (state->field_10 == 5) {
-                debug_print_compiled_out(lbl_802D65B0);
+                debug_print_compiled_out(script_cmd_create_type8_tag0_message2);
             }
         } else if (completion_object->state == 2) {
             return 0;
@@ -2953,7 +2953,7 @@ void discovery_banner_draw(f32 y, f32 timer, s32 index) {
  * the development notes).
  *
  * Allocates the 0x44-byte block, its 0x88-byte work record and the work record's two
- * arrays (lbl_8034A034 entries of 0x58 and of 0x40 bytes), warning (debug_print_compiled_out) when an
+ * arrays (discovery_particle_count entries of 0x58 and of 0x40 bytes), warning (debug_print_compiled_out) when an
  * allocation fails, links them, prepares a type-6 request with tag 0x28
  * (script_command_post_object) and inserts the record with type 175, active, cursor and +0x10
  * cleared (script_task_record_insert).
@@ -2968,7 +2968,7 @@ void discovery_banner_draw(f32 y, f32 timer, s32 index) {
  * In: identifier, the owner the request goes to (an entry of the actor's list).
  * Out: nothing.
  * Side effects: allocates the 0x44-byte request, its 0x88-byte effect state and the vertex and
- *   particle arrays (lbl_8034A034 x 0x40 and x 0x58); prepares a type-6 request with tag 0x28
+ *   particle arrays (discovery_particle_count x 0x40 and x 0x58); prepares a type-6 request with tag 0x28
  *   (script_command_post_object) and inserts a script task record of type 175 (script_cmd_particle_request's) with a null
  *   cursor (script_task_record_insert). The owner's task discovery_particle_task then runs the effect.
  * Confirmed: Endymion's world-map session crashed at the first discovery (Pirate's Grave): the
@@ -2986,25 +2986,25 @@ void discovery_card_start_particles(u32 identifier)
 
     object = arena_allocate_counted_list0(1, 0x44);
     if (object == 0) {
-        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(lbl_802D65D8, lbl_802D65F0, 0x404);
+        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(discovery_card_assert_format, discovery_card_source_name, 0x404);
     }
     record.object_30 = GUEST(object);
 
     sub = arena_allocate_counted_list0(1, 0x88);
     if (sub == 0) {
-        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(lbl_802D65D8, lbl_802D65F0, 0x40C);
+        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(discovery_card_assert_format, discovery_card_source_name, 0x40C);
     }
 
-    alloc = arena_allocate_counted_list0(1, lbl_8034A034 * 0x58);
+    alloc = arena_allocate_counted_list0(1, discovery_particle_count * 0x58);
     sub->field_20 = GUEST(alloc);
     if (alloc == 0) {
-        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(lbl_802D65D8, lbl_802D65F0, 0x40F);
+        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(discovery_card_assert_format, discovery_card_source_name, 0x40F);
     }
 
-    alloc = arena_allocate_counted_list0(1, lbl_8034A034 << 6);
+    alloc = arena_allocate_counted_list0(1, discovery_particle_count << 6);
     sub->field_1C = GUEST(alloc);
     if (alloc == 0) {
-        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(lbl_802D65D8, lbl_802D65F0, 0x412);
+        ((void (*)(char *, char *, s32, ...))debug_print_compiled_out)(discovery_card_assert_format, discovery_card_source_name, 0x412);
     }
 
     object->sub = GUEST(sub);
@@ -3038,9 +3038,9 @@ void discovery_card_start_particles(u32 identifier)
 
 #define ACTOR_DISCOVERY_BASE 0x1194
 
-#define unlock_choices lbl_802D5940
+#define unlock_choices script_unlock_choices
 
-#define SCPTEVE_TEXT_FE8 ((char *)skies_language_string(lbl_802D65F0 + 0x40)) /* skies: language */
+#define SCPTEVE_TEXT_FE8 ((char *)skies_language_string(discovery_card_source_name + 0x40)) /* skies: language */
 
 #define ENTRIES(object) ((u32 *)HOST((object)->entries))
 
@@ -3057,10 +3057,10 @@ void discovery_card_start_particles(u32 identifier)
  * its retail layout, so its +0x10 parameter list (count, then identifiers) is a
  * guest address, as in spawned_task_init_object's override. script_object_queue_tag0f takes the owner as the u32
  * data word its override declares. The decomp includes a header generated from the
- * retail image for the scpteve.c .rodata pool (lbl_802D5648); the override reads the
+ * retail image for the scpteve.c .rodata pool (script_messages_constants); the override reads the
  * two pool objects it uses in the retail image instead (the unlock table
- * lbl_802D5940, pool +0x2F8, as script_unlock_choice_highest declares it, and the "found" message
- * template at pool +0xFE8, lbl_802D65F0 + 0x40) and leaves out the rest of the pool,
+ * script_unlock_choices, pool +0x2F8, as script_unlock_choice_highest declares it, and the "found" message
+ * template at pool +0xFE8, discovery_card_source_name + 0x40) and leaves out the rest of the pool,
  * which only reproduced its layout. The actor (a 0x270-byte payload) keeps its retail
  * layout (Decision 0009), so its field record (+0x1C8) and descriptor (+0x1BC) slots
  * are guest addresses, read through HOST(); the descriptor goes to player_collision_list_touches as the
@@ -3089,7 +3089,7 @@ void discovery_card_start_particles(u32 identifier)
 
 /* 0x44-byte discovery banner state allocated by the first run. */
 
-/* The scpteve.c .rodata pool (retail lbl_802D5648) in the retail image: the unlock
+/* The scpteve.c .rodata pool (retail script_messages_constants) in the retail image: the unlock
  * table at pool +0x2F8 and the "found" message template at pool +0xFE8. */
 
 static inline u8 bit_is_set(u32 bit)
@@ -3154,7 +3154,7 @@ static inline s32 input_pressed(void)
  * In: flags (1 entry, 2 per frame; low 16 bits); task, the script task record (retail layout:
  *   cursor +0x1C, discovery object +0x30). Reads from the script the discovery id (FLT_MAX
  *   for all), banner position, rotation and camera; the discovery table discovery_entries (title
- *   +0x04, rank +0x0C) and the unlock table lbl_802D5940.
+ *   +0x04, rank +0x0C) and the unlock table script_unlock_choices.
  * Out: 0 when the event has finished and its model and object are freed (or at once when an
  *   actor discovery has no actor); otherwise 1 (still running).
  * Side effects: sets event flag 0x44F, the discovery's found (0xB54 + id) and rank flags and
@@ -3517,7 +3517,7 @@ s32 script_cmd_hakken(int flags_wide, ScriptTask *task)
 /*
  * script_unlock_choice_highest: result of the highest unlocked choice.
  *
- * Game: walks the 20 entries of lbl_802D5940 and answers the result of the highest one whose bit
+ * Game: walks the 20 entries of script_unlock_choices and answers the result of the highest one whose bit
  *   is set in the mask.
  * In: the mask.
  * Out: the entry's result.
@@ -3531,10 +3531,10 @@ s32 script_unlock_choice_highest(void)
     u32 bit;
 
     for (index = 19; index >= 0; index--) {
-        bit = ((ScriptUnlockChoiceHighestUnlockChoice *)&lbl_802D5940)[index].bit;
+        bit = ((ScriptUnlockChoiceHighestUnlockChoice *)&script_unlock_choices)[index].bit;
         is_set = bit_is_set(bit);
         if (is_set == 1 && index >= 0) {
-            return ((ScriptUnlockChoiceHighestUnlockChoice *)&lbl_802D5940)[index].result;
+            return ((ScriptUnlockChoiceHighestUnlockChoice *)&script_unlock_choices)[index].result;
         }
     }
     return 0;
@@ -3562,7 +3562,7 @@ s32 script_unlock_choice_highest(void)
  * FF/20/10/08. It then resets the index, threshold, shown flag and line count.
  */
 
-static inline s32 bit_is_set_8020EAF4(u32 bit)
+static inline s32 quest_log_layout_lines_bit_is_set(u32 bit)
 {
     u32 flag;
     u32 mask;
@@ -3605,7 +3605,7 @@ void quest_log_layout_lines(QuestLogLayoutLinesBlock *block)
                     match = 1;
                     break;
                 case 1:
-                    if (entry[0x13] != bit_is_set_8020EAF4(entry[0x12])) {
+                    if (entry[0x13] != quest_log_layout_lines_bit_is_set(entry[0x12])) {
                         match = 1;
                     }
                     break;

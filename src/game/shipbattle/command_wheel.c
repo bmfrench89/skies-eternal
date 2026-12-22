@@ -171,7 +171,7 @@ typedef struct ShipCommandWheelSelectPairRoot {
     void **resources;
 } ShipCommandWheelSelectPairRoot;
 
-typedef f32 Fn8012D760Matrix[4][4];
+typedef f32 ShipCommandWheelRotateMatrix[4][4];
 
 typedef struct ShipCommandWheelRotateRecord {
     u8 pad_00[0x14];
@@ -284,24 +284,24 @@ extern void ship_battle_list_draw_commands(void);
 extern void ship_battle_list_load_resources(void);
 extern void sprite_arena_release(void *allocation);
 extern void *sprite_copy_draw_context_head(const void *source);
-extern void *sprite_file_find_group(void *arg0, int arg1);
+extern void *sprite_file_find_group(void *table, int index);
 extern ShipCommandWheelCreateTaskInner *arena_allocate_tracked(int);
 extern SkiesTask *task_set_task(void *, void (*)(void *));
-extern void render_matrix_transform_point(Fn8012D760Matrix matrix, Vec3f *input, Vec3f *output);
-extern void render_matrix_rotate_about_axis(Fn8012D760Matrix matrix, Vec3f *axis, int angle);
-extern void render_matrix_set_identity(Fn8012D760Matrix matrix);
+extern void render_matrix_transform_point(ShipCommandWheelRotateMatrix matrix, Vec3f *input, Vec3f *output);
+extern void render_matrix_rotate_about_axis(ShipCommandWheelRotateMatrix matrix, Vec3f *axis, int angle);
+extern void render_matrix_set_identity(ShipCommandWheelRotateMatrix matrix);
 
 void ship_command_wheel_set_mode(int value_wide);
 int ship_command_wheel_get_entry6_variant(void);
-void ship_command_wheel_set_entry6_variant(int arg0);
-void ship_command_wheel_set_entry6_enable(int arg0);
-void ship_command_wheel_set_entry7_enable(int arg0);
+void ship_command_wheel_set_entry6_variant(int variant);
+void ship_command_wheel_set_entry6_enable(int enabled);
+void ship_command_wheel_set_entry7_enable(int enabled);
 void ship_command_wheel_set_mask(int mask_wide);
 void ship_command_wheel_reset(void);
 int ship_command_wheel_is_in_mode(void);
-void ship_command_wheel_set_rotation_step(int arg0);
-void ship_command_wheel_set_mode_second(int arg0);
-void ship_command_wheel_set_hidden(int arg0);
+void ship_command_wheel_set_rotation_step(int step);
+void ship_command_wheel_set_mode_second(int mode);
+void ship_command_wheel_set_hidden(int hidden);
 void ship_command_wheel_request_shutdown(void);
 void ship_command_wheel_create_task(void);
 void ship_command_wheel_task(ShipCommandWheelTaskState *state);
@@ -310,26 +310,26 @@ void ship_command_wheel_draw(void);
 void ship_command_wheel_replace_resources(void);
 void ship_command_wheel_highlight_step(void);
 void ship_command_wheel_init_resources(void);
-void ship_command_wheel_select_pair(int arg0);
-void ship_command_wheel_rotate(int arg0_wide);
+void ship_command_wheel_select_pair(int entry_index);
+void ship_command_wheel_rotate(int step_wide);
 void ship_command_wheel_layout(void);
 void ship_command_wheel_load_resources(void);
-void ship_battle_list_set_flag_31(int arg0);
-void ship_battle_list_set_header_cursor(int arg0);
+void ship_battle_list_set_flag_31(int flag);
+void ship_battle_list_set_header_cursor(int header_cursor);
 void ship_battle_list_set_row_mask(int mask);
 void ship_battle_list_copy_row_icons(unsigned char *types);
-void ship_battle_list_copy_row_values(unsigned char *arg0);
+void ship_battle_list_copy_row_values(unsigned char *row_values);
 void ship_battle_list_copy_row_entries(void **entries);
-void ship_battle_list_set_highlighted_row(int arg0);
+void ship_battle_list_set_highlighted_row(int row_index);
 void ship_battle_list_set_byte_08(int page);
-void ship_battle_list_set_flag_07(int arg0);
-void ship_battle_list_set_selected_tab(int arg0);
-void ship_battle_list_set_sprite_mask(int arg0);
-void ship_battle_list_set_kind(int arg0);
-void ship_battle_list_set_hidden(int arg0);
+void ship_battle_list_set_flag_07(int flag);
+void ship_battle_list_set_selected_tab(int tab);
+void ship_battle_list_set_sprite_mask(int sprite_mask);
+void ship_battle_list_set_kind(int kind);
+void ship_battle_list_set_hidden(int hidden);
 void ship_battle_list_request_shutdown(void);
 void ship_battle_list_create_task(void);
-void ship_battle_list_task(unsigned char *arg0);
+void ship_battle_list_task(unsigned char *task);
 
 /* --- 0x8012C390: set the command wheel's mode --- */
 
@@ -395,11 +395,11 @@ int ship_command_wheel_get_entry6_variant(void) {
 
 /* Sets the wheel's entry-6 variant byte and points resource slot 6 at
  * resource 0x8C (byte 0) or 0x8D. */
-void ship_command_wheel_set_entry6_variant(int arg0) {
+void ship_command_wheel_set_entry6_variant(int variant) {
     unsigned char *inner = (unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0];
     void *resource;
 
-    inner[4] = arg0;
+    inner[4] = variant;
     if ((signed char)((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0])[4] == 0) {
         resource = sprite_file_find_group(ship_hud_sprites2, 0x8c);
     } else {
@@ -423,9 +423,9 @@ void ship_command_wheel_set_entry6_variant(int arg0) {
 
 /* Sets the wheel's entry-6 enable byte (inner +3); ship_command_wheel_draw draws
  * entry 6 at 1.0 only when it is 1. */
-void ship_command_wheel_set_entry6_enable(int arg0) {
+void ship_command_wheel_set_entry6_enable(int enabled) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0]);
-    inner[3] = arg0;
+    inner[3] = enabled;
 }
 
 /* --- 0x8012C464: set the wheel's entry-7 enable --- */
@@ -442,9 +442,9 @@ void ship_command_wheel_set_entry6_enable(int arg0) {
 
 /* Sets the wheel's entry-7 enable byte (inner +2); ship_command_wheel_draw draws
  * entry 7 at 1.0 only when it is 1. */
-void ship_command_wheel_set_entry7_enable(int arg0) {
+void ship_command_wheel_set_entry7_enable(int enabled) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0]);
-    inner[2] = arg0;
+    inner[2] = enabled;
 }
 
 /* --- 0x8012C474: publish the wheel's eight-bit mask --- */
@@ -563,11 +563,11 @@ int ship_command_wheel_is_in_mode(void) {
 
 /* Sets the wheel's signed rotation step (inner +6), used by the mode-3/4
  * rotation in ship_command_wheel_resource_step. */
-void ship_command_wheel_set_rotation_step(int arg0) {
+void ship_command_wheel_set_rotation_step(int step) {
     if (ship_command_wheel == 0) {
         return;
     }
-    (((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0]))[6] = arg0;
+    (((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0]))[6] = step;
 }
 
 /* --- 0x8012C614: set the command wheel mode --- */
@@ -585,19 +585,19 @@ void ship_command_wheel_set_rotation_step(int arg0) {
  * accepted only while the wheel is in mode 8.
  */
 
-void ship_command_wheel_set_mode_second(int arg0) {
+void ship_command_wheel_set_mode_second(int mode) {
     unsigned char *root = ship_command_wheel;
 
     if (root == 0) {
         return;
     }
     /* Mode 9 ends the mode-8 highlight cycle. */
-    if ((signed char)arg0 == 9) {
+    if ((signed char)mode == 9) {
         if ((int)ROOT_INNER(root)[1] != 8) {
             return;
         }
     }
-    ROOT_INNER(root)[1] = arg0;
+    ROOT_INNER(root)[1] = mode;
 }
 
 /* --- 0x8012C648: set the command wheel's hidden flag --- */
@@ -613,11 +613,11 @@ void ship_command_wheel_set_mode_second(int arg0) {
  * is 0.
  */
 
-void ship_command_wheel_set_hidden(int arg0) {
+void ship_command_wheel_set_hidden(int hidden) {
     if (ship_command_wheel == 0) {
         return;
     }
-    ((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0])[0] = arg0;
+    ((unsigned char *)((SkiesTask *)ship_command_wheel)->slots[0])[0] = hidden;
 }
 
 /* --- 0x8012C660: requests shutdown of the ship_command_wheel wheel task (state 2) --- */
@@ -1118,9 +1118,9 @@ void ship_command_wheel_init_resources(void) {
  * Side effects: writes the wheel state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_wheel_select_pair(int arg0) {
+void ship_command_wheel_select_pair(int entry_index) {
     ShipCommandWheelSelectPairRoot *root = (*(ShipCommandWheelSelectPairRoot * *)&ship_command_wheel);
-    s8 state = root->inner->field_5c - arg0;
+    s8 state = root->inner->field_5c - entry_index;
 
     root->inner->field_5d = state;
     switch (state) {
@@ -1180,11 +1180,11 @@ void ship_command_wheel_select_pair(int arg0) {
  * Side effects: writes the wheel.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void ship_command_wheel_rotate(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void ship_command_wheel_rotate(int step_wide) { s8 step = (s8)step_wide; /* skies: narrowed on entry, as on PowerPC */
     Vec3f input;
     Vec3f output;
     Vec3f axis;
-    Fn8012D760Matrix matrix;
+    ShipCommandWheelRotateMatrix matrix;
     unsigned int angle;
     int i;
     f32 delta;
@@ -1196,7 +1196,7 @@ void ship_command_wheel_rotate(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skie
     f32 pivot_x;
     f32 value;
 
-    delta = 30.0f * (f32)arg0 / 3.0f;
+    delta = 30.0f * (f32)step / 3.0f;
     (*(ShipCommandWheelRotateRoot * *)&ship_command_wheel)->inner->angle += delta;
     angle = (int)(182.04445f * delta);
     zero = 0.0f;
@@ -1275,7 +1275,7 @@ void ship_command_wheel_rotate(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skie
  */
 void ship_command_wheel_layout(void)
 {
-    Fn8012D760Matrix matrix;
+    ShipCommandWheelRotateMatrix matrix;
     Vec3f source;
     Vec3f result;
     Vec3f axis;
@@ -1447,9 +1447,9 @@ void ship_command_wheel_load_resources(void) {
 
 /* Sets the battle list's flag_31 (payload +0x31); ship_battle_list_draw_commands draws
  * sprites 12-14 when it is 1. */
-void ship_battle_list_set_flag_31(int arg0) {
+void ship_battle_list_set_flag_31(int flag) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[0x31] = arg0;
+    inner[0x31] = flag;
 }
 
 /* --- 0x8012E414: set the battle list's header-cursor flag --- */
@@ -1465,9 +1465,9 @@ void ship_battle_list_set_flag_31(int arg0) {
 
 /* Sets the battle list's header-cursor flag (payload +0x32); ship_list_cursor_pair_draw
  * draws its cursor pair when it is 1. */
-void ship_battle_list_set_header_cursor(int arg0) {
+void ship_battle_list_set_header_cursor(int header_cursor) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[0x32] = arg0;
+    inner[0x32] = header_cursor;
 }
 
 /* --- 0x8012E424: set the battle list's row-enable mask --- */
@@ -1525,13 +1525,13 @@ void ship_battle_list_copy_row_icons(unsigned char *types) {
 
 /* Copies the six row values to payload +0x24..+0x29 of ship_battle_list
  * (-2 prints a placeholder string, otherwise a number). */
-void ship_battle_list_copy_row_values(unsigned char *arg0) {
-    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x24] = arg0[0];
-    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x25] = arg0[1];
-    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x26] = arg0[2];
-    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x27] = arg0[3];
-    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x28] = arg0[4];
-    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x29] = arg0[5];
+void ship_battle_list_copy_row_values(unsigned char *row_values) {
+    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x24] = row_values[0];
+    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x25] = row_values[1];
+    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x26] = row_values[2];
+    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x27] = row_values[3];
+    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x28] = row_values[4];
+    (((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]))[0x29] = row_values[5];
 }
 
 /* --- 0x8012E4FC: copy the battle list's row entries --- */
@@ -1574,9 +1574,9 @@ void ship_battle_list_copy_row_entries(void **entries) {
  */
 
 /* Sets the battle list's highlighted row (payload +0x09, -1 = none). */
-void ship_battle_list_set_highlighted_row(int arg0) {
+void ship_battle_list_set_highlighted_row(int row_index) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[9] = arg0;
+    inner[9] = row_index;
 }
 
 /* --- 0x8012E570: set the battle list's payload byte +8 --- */
@@ -1619,9 +1619,9 @@ void ship_battle_list_set_byte_08(int page) {
  */
 
 /* Sets the battle list's flag_07 (payload +0x07); 1 suppresses sprites 12-14. */
-void ship_battle_list_set_flag_07(int arg0) {
+void ship_battle_list_set_flag_07(int flag) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[7] = arg0;
+    inner[7] = flag;
 }
 
 /* --- 0x8012E590: set the battle list's selected tab --- */
@@ -1638,9 +1638,9 @@ void ship_battle_list_set_flag_07(int arg0) {
 
 /* Sets the battle list's selected tab (payload +0x06), which positions the
  * header cursor. */
-void ship_battle_list_set_selected_tab(int arg0) {
+void ship_battle_list_set_selected_tab(int tab) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[6] = arg0;
+    inner[6] = tab;
 }
 
 /* --- 0x8012E5A0: set the battle list's sprite mask --- */
@@ -1656,9 +1656,9 @@ void ship_battle_list_set_selected_tab(int arg0) {
  */
 
 /* Sets the battle list's sprite bitmask (payload halfword +0x04). */
-void ship_battle_list_set_sprite_mask(int arg0) {
+void ship_battle_list_set_sprite_mask(int sprite_mask) {
     unsigned short *inner = ((unsigned short *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[2] = arg0;
+    inner[2] = sprite_mask;
 }
 
 /* --- 0x8012E5B0: set the battle list's kind --- */
@@ -1674,9 +1674,9 @@ void ship_battle_list_set_sprite_mask(int arg0) {
  */
 
 /* Sets the battle list's kind (payload +0x02). */
-void ship_battle_list_set_kind(int arg0) {
+void ship_battle_list_set_kind(int kind) {
     unsigned char *inner = ((unsigned char *)((SkiesTask *)ship_battle_list)->slots[0]);
-    inner[2] = arg0;
+    inner[2] = kind;
 }
 
 /* --- 0x8012E5C0: set the battle list's hidden flag --- */
@@ -1691,11 +1691,11 @@ void ship_battle_list_set_kind(int arg0) {
  * Sets the battle list's hidden flag (payload +0x00) when the task exists.
  */
 
-void ship_battle_list_set_hidden(int arg0) {
+void ship_battle_list_set_hidden(int hidden) {
     unsigned char *outer = ship_battle_list;
     if (outer != 0) {
         unsigned char *inner = (unsigned char *)((SkiesTask *)outer)->slots[0];
-        inner[0] = arg0;
+        inner[0] = hidden;
     }
 }
 
@@ -1741,20 +1741,20 @@ void ship_battle_list_create_task(void) {
  * Game: the list of weapons or commands that opens at the right of a ship battle: its
  *   frame and cursor (ship_battle_list_draw_commands), its rows' names, values and icons (ship_battle_list_draw_rows)
  *   and the header cursor (ship_list_cursor_pair_draw).
- * In: arg0, the task (state +0x19, flags +0x18; the payload ship_battle_list).
+ * In: task, the task (state +0x19, flags +0x18; the payload ship_battle_list).
  * Out: nothing.
  * Side effects: as above. With --widescreen the list is drawn at the wide frame's
  *   right side, text included (skies_widescreen_pin; port only, off by default).
  * Confirmed: the s35 replay's first ship battle (frames 31291-31439) at 4:3, 16:9 and
  *   21:9; docs/widescreen.md "Edge pinning". */
-void ship_battle_list_task(unsigned char *arg0) {
-    int state = arg0[0x19];
+void ship_battle_list_task(unsigned char *task) {
+    int state = task[0x19];
 
     switch (state) {
     case 0:
     case 0xfe:
         ship_battle_list_load_resources();
-        arg0[0x19] = 1;
+        task[0x19] = 1;
         break;
     case 1:
         /* Payload byte 0: hidden flag. */
@@ -1767,10 +1767,10 @@ void ship_battle_list_task(unsigned char *arg0) {
         }
         break;
     case 2:
-        arg0[0x19] = 0xff;
+        task[0x19] = 0xff;
         break;
     case 0xff:
-        arg0[0x18] |= 0x40;
+        task[0x18] |= 0x40;
         break;
     }
 }

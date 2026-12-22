@@ -43,10 +43,10 @@ typedef struct TrackEntry {
     char pad_04[0xC];
 } TrackEntry;
 
-typedef void (*Fn80006DA0Callback)(TrackEntry *table, u32 index,
+typedef void (*MotionSamplerScaleChannelCallback)(TrackEntry *table, u32 index,
                                    u32 count, Vec3f *out);
 
-typedef void (*Fn80006F1CCallback)(TrackEntry *table, u32 index,
+typedef void (*MotionSamplerRotationChannelCallback)(TrackEntry *table, u32 index,
                                    u32 count, void *out);
 
 typedef struct MotionHeader {
@@ -56,20 +56,19 @@ typedef struct MotionHeader {
     u16 flags_0A;
 } MotionHeader;
 
-extern Fn80006DA0Callback motion_f32_interpolators[];
-extern Fn80006F1CCallback motion_s32_interpolators[2];
-extern u16 lbl_80347898;
+extern MotionSamplerScaleChannelCallback motion_f32_interpolators[];
+extern MotionSamplerRotationChannelCallback motion_s32_interpolators[2];
+extern u16 motion_alternate_keys;
 extern u16 motion_channel_mask;
 extern u16 motion_cursor_kind;
-extern u32 lbl_80348010;
-extern u32 lbl_80348014;
-extern u32 lbl_80348018;
-extern u32 lbl_8034801C;
-extern u32 lbl_80348020;
-extern u32 lbl_80348024;
-extern u32 lbl_80348028;
-extern u32 lbl_8034802C;
-extern const f32 lbl_80348058;
+extern u32 linear_f32_key_scale_a;
+extern u32 linear_f32_key_scale_b;
+extern u32 linear_s32_key_scale_a;
+extern u32 linear_s32_key_scale_b;
+extern u32 spline_f32_key_scale_a;
+extern u32 spline_f32_key_scale_b;
+extern u32 spline_s32_key_scale_a;
+extern u32 spline_s32_key_scale_b;
 
 extern u32 fn_8025A1A4(f32 value);
 extern void render_matrix_multiply(int channel, void *callback_data);
@@ -103,8 +102,8 @@ void motion_keys_spline_s32(AngleKey *keys, u32 index, u32 count, s32 *out) {
     f32 next_weight;
     f32 following_weight;
 
-    scales[0].word = lbl_80348028;
-    scales[1].word = lbl_8034802C;
+    scales[0].word = spline_s32_key_scale_a;
+    scales[1].word = spline_s32_key_scale_b;
     previous = &keys[(index + count - 1) % count];
     next = &keys[(index + 1) % count];
     current = &keys[index];
@@ -148,8 +147,8 @@ void motion_keys_spline_f32(FloatKey *keys, u32 index, u32 count, f32 *out) {
     f32 next_weight;
     f32 following_weight;
 
-    scales[0].word = lbl_80348020;
-    scales[1].word = lbl_80348024;
+    scales[0].word = spline_f32_key_scale_a;
+    scales[1].word = spline_f32_key_scale_b;
     previous = &keys[(index + count - 1) % count];
     next = &keys[(index + 1) % count];
     current = &keys[index];
@@ -199,8 +198,8 @@ void motion_keys_linear_s32(AngleKey *keys, u32 index, u32 count, s32 *out) {
     f32 t;
     f32 inverse;
 
-    scales[0].word = lbl_80348018;
-    scales[1].word = lbl_8034801C;
+    scales[0].word = linear_s32_key_scale_a;
+    scales[1].word = linear_s32_key_scale_b;
     next_index = index + 1;
     current_offset = index << 4;
     current = (AngleKey *)((char *)keys + current_offset);
@@ -240,8 +239,8 @@ void motion_keys_linear_f32(FloatKey *keys, u32 index, u32 count, f32 *out) {
     f32 t;
     f32 inverse;
 
-    scales[0].word = lbl_80348010;
-    scales[1].word = lbl_80348014;
+    scales[0].word = linear_f32_key_scale_a;
+    scales[1].word = linear_f32_key_scale_b;
     next_index = index + 1;
     current_offset = index << 4;
     current = (FloatKey *)((char *)keys + current_offset);
@@ -457,9 +456,9 @@ s32 motion_sampler_position_channel(Vec3f *out, s32 callback_index) {
         return 1;
     }
 
-    out->x = lbl_80348058;
-    out->y = lbl_80348058;
-    out->z = lbl_80348058;
+    out->x = 0.0f;
+    out->y = 0.0f;
+    out->z = 0.0f;
     return 0;
 }
 
@@ -473,14 +472,14 @@ void motion_sampler_select(MotionHeader *anim, f32 frame) {
         motion_cursor_kind = anim->flags_0A & ~0xC0;
         {
             u32 active_flags = anim->flags_0A & 0xC0;
-            lbl_80347898 = ((-active_flags) & ~active_flags) >> 31;
+            motion_alternate_keys = ((-active_flags) & ~active_flags) >> 31;
         }
         motion_channel_mask = anim->channel_mask_08;
         motion_sampler_state.base_00 = anim->tracks_00;
         motion_sampler_state.frame_count_10 = anim->frame_count_04;
     } else {
         motion_cursor_kind = 0;
-        lbl_80347898 = 0;
+        motion_alternate_keys = 0;
         motion_channel_mask = 0;
     }
     motion_sampler_state.frame_0C = frame;

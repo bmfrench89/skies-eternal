@@ -122,13 +122,13 @@ _Static_assert(sizeof(SailingPanelDrawItem) == 0x1C, "a sprite group is 0x1C byt
 _Static_assert(__builtin_offsetof(SailingPanelDrawOwner, record_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 _Static_assert(__builtin_offsetof(SailingPanelDrawOwner, items_28) == 0x30, "task slot 1 is at host +0x30 (task.h)");
 
-extern char lbl_802B4378[];
-extern char lbl_802B4390[];
-extern u8 lbl_802E7D5C[];
+extern char world_map_set_explored_grid_message1[];
+extern char world_map_set_explored_grid_message2[];
+extern u8 sailing_panel_group0[];
 extern u8 sailing_panel_speed_gauge[];
-extern u8 lbl_802E83E0[];
-extern u8 lbl_802E8464[];
-extern u8 lbl_802E84E8[];
+extern u8 sailing_panel_group2[];
+extern u8 sailing_panel_group3[];
+extern u8 sailing_panel_group4[];
 extern GridDesc worldmap_cell_grids[3];
 extern u16 worldmap_zoom1_reveal_mask[];
 extern s8 script_byte_variables[];
@@ -141,7 +141,7 @@ extern void interpolation_target_set_six(f32 *interpolation, f32 x, f32 y);
 extern void sprite_group_draw_slot1(SailingPanelDrawArg *arg);
 extern void debug_print_compiled_out(char *format, ...);
 extern void *arena_allocate_tracked(unsigned int size);
-extern void *task_set_task(void *arg0, void (*arg1)(void));
+extern void *task_set_task(void *parent, void (*callback)(void));
 extern float math_round_toward_zero(float value);
 
 s32 sailing_panel_step(void);
@@ -425,11 +425,11 @@ void sailing_panel_task(u8 *self) {
         case 0:
             break;
         case 1:
-            PANEL_GROUPS(sailing_panel_node)[0] = lbl_802E7D5C;
+            PANEL_GROUPS(sailing_panel_node)[0] = sailing_panel_group0;
             PANEL_GROUPS(sailing_panel_node)[1] = sailing_panel_speed_gauge;
-            PANEL_GROUPS(sailing_panel_node)[2] = lbl_802E83E0;
-            PANEL_GROUPS(sailing_panel_node)[3] = lbl_802E8464;
-            PANEL_GROUPS(sailing_panel_node)[4] = lbl_802E84E8;
+            PANEL_GROUPS(sailing_panel_node)[2] = sailing_panel_group2;
+            PANEL_GROUPS(sailing_panel_node)[3] = sailing_panel_group3;
+            PANEL_GROUPS(sailing_panel_node)[4] = sailing_panel_group4;
             break;
         case 2:
             break;
@@ -678,11 +678,11 @@ void world_map_set_explored_grid(u32 index)
         return;
     }
     if ((u32)current >= index) {
-        debug_print_compiled_out(lbl_802B4378, current, index);
+        debug_print_compiled_out(world_map_set_explored_grid_message1, current, index);
         return;
     }
     if (index >= 3) {
-        debug_print_compiled_out(lbl_802B4390, index);
+        debug_print_compiled_out(world_map_set_explored_grid_message2, index);
         return;
     }
     i = 0;

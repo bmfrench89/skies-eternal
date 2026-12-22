@@ -165,7 +165,7 @@ _Static_assert(__builtin_offsetof(ScriptObjectQueueTag22Lookup, entity) == 0x28,
 _Static_assert(sizeof(ScriptMessageShowTextRecord) == 0x34, "a task record is 0x34 bytes");
 _Static_assert(sizeof(ScriptMessageShowTextObject) == 0xC, "the posted block is 0xC bytes");
 
-extern char lbl_802D6658[];
+extern char script_object_queue_tag22_message[];
 extern FieldScriptState field_script_state;
 extern char script_message_text_copy[];
 extern FieldActor *player_actor;
@@ -176,7 +176,7 @@ extern ScriptObjectQueueTag0aObject *arena_allocate_counted_list0(u32 count, u32
 extern void *script_slot_object_post(ScriptObjectQueueTag0aRecord *record, u16 identifier);
 extern void script_task_record_insert(ScriptObjectQueueTag0aRecord *record);
 extern void script_command_post_object(ScriptObjectQueueTag0aRecord *record, u32 type, u32 identifier, u32 tag, u32 instance, ScriptObjectQueueTag0aObject *object);
-extern void script_command_post_object_unlinked(ScriptMessageShowTextRecord *record, u32 type, u32 arg2, u32 arg3, s16 value, ScriptMessageShowTextObject *object);
+extern void script_command_post_object_unlinked(ScriptMessageShowTextRecord *record, u32 type, u32 identifier, u32 tag, s16 value, ScriptMessageShowTextObject *object);
 extern void fn_8025F120(char *dest, const char *source);
 
 s32 script_object_queue_tag0a(u32 identifier, const Vec3f *position, u32 field_28, u32 field_2C, u32 field_30, s32 amount);
@@ -609,7 +609,7 @@ s32 script_prerequisite_queue(u32 identifier) {
  * cursor at +0x1C are guest addresses (guest.h), as in script_command_post_object's override, and
  * the post result at +0x08 is field_message_post's u32 answer; the decomp's pointers would
  * make the record 0x48 bytes and the copy would keep only part of it. Retail only
- * logs a failed allocation (lbl_802D6658) and goes on to write through the null
+ * logs a failed allocation (script_object_queue_tag22_message) and goes on to write through the null
  * object; the override keeps that.
  * The entity is an actor (0x270-byte payload, retail layout), so its script state
  * slot (+0x1D8) and the state's target actor (+0x08) are guest addresses too; the
@@ -660,7 +660,7 @@ s32 script_object_queue_tag22(u32 identifier, s32 field_1C, s32 field_38, s32 fi
 create_object:
     object = arena_allocate_counted_list0(1, sizeof(ScriptObjectQueueTag22Object));
     if (object == 0) {
-        debug_print_compiled_out(lbl_802D6658);
+        debug_print_compiled_out(script_object_queue_tag22_message);
     }
 
     record.object_30 = GUEST(object);

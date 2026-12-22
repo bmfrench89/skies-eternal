@@ -25,17 +25,17 @@ typedef struct GameProgress {
     signed char party[4];            /* the party's order: a character per slot, or -1 */
     unsigned char value_32C;
     unsigned char value_32D;
-    unsigned char value_32E;
-    signed char value_32F;
-    signed char value_330;
+    unsigned char cupil_weapon;
+    signed char abirik_chams;
+    signed char chams;
     unsigned char pad_331[0x11];
     short value_342;
     short value_344;
     short value_346;
-    short value_348;
+    short title_rating;
     unsigned char pad_34A[2];
     int gold;                            /* the party's gold (docs/cheats.md; shops and battles add to it) */
-    int value_350;
+    int enemies_defeated;
     InventoryCell cells_354[80];
     InventoryCell cells_494[80];
     InventoryCell cells_5D4[80];

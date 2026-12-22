@@ -90,7 +90,6 @@ extern BattleRollCrossSideStatusRecord *battle_members[];
 extern u8 party_derived_stats[];
 extern int battle_initiative;
 extern BattleParty *party_spirit;
-extern const float lbl_803481B0;
 
 extern s32 battle_object_is_ma_model(SkiesTask *entry);
 extern SkiesTask* battle_character_find_by_id(u8 index);
@@ -101,12 +100,12 @@ s8 battle_roll_cross_side_status(int index_wide, int target_index_wide, s32 unus
 s16 battle_roll_scaled_amount(s32 angle, s32 mode, BattleRollScaledAmountData *unused, BattleRollScaledAmountData *target);
 s16 battle_attack_power_and_hit(int attacker_wide, int target_wide, s32 kind, s32 mode);
 int battle_predicate_true(void);
-int battle_roll_hit_between_records(int arg0_wide, int arg1_wide);
-int battle_party_slot_record_value_1c(int arg0_wide);
-int sort_compare_second_word(int *arg0, int *arg1);
+int battle_roll_hit_between_records(int source_slot_wide, int target_slot_wide);
+int battle_party_slot_record_value_1c(int index_wide);
+int sort_compare_second_word(int *left, int *right);
 void battle_roll_start_mode(void);
 int battle_roll_success_scaled(int amount_wide, int divisor_wide, int reduction_wide, int threshold_wide);
-int battle_randomised_threshold_check(int arg0_wide, int arg1_wide, int arg2_wide, int arg3_wide);
+int battle_randomised_threshold_check(int strength_wide, int defense_wide, int resistance_wide, int base_threshold_wide);
 void battle_actors_clear_hidden_flag(s8 *encoded_list, int mode_wide, s32 override_count);
 
 /* --- 0x80010584: roll a cross-side status effect --- */
@@ -334,7 +333,7 @@ s16 battle_attack_power_and_hit(int attacker_wide, int target_wide, s32 kind, s3
     }
     power = (s16)(power * 2 - defense);
     if (attacker < 4) {
-        level = actors[attacker]->field_100;
+        level = actors[attacker]->weapon_element;
     } else {
         level = ((BattleAttackPowerAndHitSub *)HOST(self->config))->level_17;
     }
@@ -373,8 +372,8 @@ int battle_predicate_true(void) {
  * Side effects: draws a random number.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_roll_hit_between_records(int arg0_wide, int arg1_wide) { s16 arg0 = (s16)arg0_wide; s16 arg1 = (s16)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
-  int source_index = arg0;
+int battle_roll_hit_between_records(int source_slot_wide, int target_slot_wide) { s16 source_slot = (s16)source_slot_wide; s16 target_slot = (s16)target_slot_wide; /* skies: narrowed on entry, as on PowerPC */
+  int source_index = source_slot;
   int roll;
   s16 limit;
   s16 left_field;
@@ -382,9 +381,9 @@ int battle_roll_hit_between_records(int arg0_wide, int arg1_wide) { s16 arg0 = (
   int result;
 
   left_field = ((SkiesBattleMember * *)&battle_members)[source_index]->extras[3];
-  right_field = ((SkiesBattleMember * *)&battle_members)[arg1]->extras[4];
+  right_field = ((SkiesBattleMember * *)&battle_members)[target_slot]->extras[4];
 
-  if (arg1 <= 3 && *(s8 *)(((char *)&game_progress) + 0x328 + arg1) == 0) {
+  if (target_slot <= 3 && *(s8 *)(((char *)&game_progress) + 0x328 + target_slot) == 0) {
     right_field += *(s16 *)(((char *)&vyse_titles) + ((s8)((unsigned char (*)(void))party_work_out_vyse_title)() * 0x22) + 0x1E);
   }
 
@@ -400,8 +399,8 @@ int battle_roll_hit_between_records(int arg0_wide, int arg1_wide) { s16 arg0 = (
     }
   } else {
     result = 0;
-    if (!(((SkiesBattleMember * *)&battle_members)[arg1]->flags & 0x800) ||
-        (((SkiesBattleMember * *)&battle_members)[arg1]->status & 0x4C00)) {
+    if (!(((SkiesBattleMember * *)&battle_members)[target_slot]->flags & 0x800) ||
+        (((SkiesBattleMember * *)&battle_members)[target_slot]->status & 0x4C00)) {
       result = 1;
     }
   }
@@ -412,7 +411,7 @@ int battle_roll_hit_between_records(int arg0_wide, int arg1_wide) { s16 arg0 = (
 /* --- 0x80010CBC: read a party slot record's +0x1C halfword --- */
 
 /* Returns the s16 at +0x1C of the 0x5C-byte record selected by slot map
-   byte game_progress[0x328 + arg0]. */
+   byte game_progress[0x328 + index]. */
 /*
  * battle_party_slot_record_value_1c: read a party slot record's +0x1C halfword.
  *
@@ -423,9 +422,9 @@ int battle_roll_hit_between_records(int arg0_wide, int arg1_wide) { s16 arg0 = (
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_party_slot_record_value_1c(int arg0_wide) { s16 arg0 = (s16)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_party_slot_record_value_1c(int index_wide) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 *base = ((u8 *)&game_progress);
-    s8 slot = *(s8 *)(base + 0x328 + arg0);
+    s8 slot = *(s8 *)(base + 0x328 + index);
 
     return *(s16 *)(base + (slot * 0x5C) + 0x1C);
 }
@@ -442,8 +441,8 @@ int battle_party_slot_record_value_1c(int arg0_wide) { s16 arg0 = (s16)arg0_wide
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int sort_compare_second_word(int *arg0, int *arg1) {
-    return arg0[1] - arg1[1];
+int sort_compare_second_word(int *left, int *right) {
+    return left[1] - right[1];
 }
 
 /* --- 0x80010CF4: roll the battle start mode (first strike or ambush) --- */
@@ -510,7 +509,7 @@ static inline s16 random_score(int amount_wide, int divisor_wide, int reduction_
         scaled = 0;
     } else {
         if (divisor == 0) divisor = 1;
-        scaled = (s16)((1.0f - (float)reduction / lbl_803481B0) *
+        scaled = (s16)((1.0f - (float)reduction / 255.0f) *
                        (float)(amount * roll) / (float)divisor);
     }
     return scaled;
@@ -536,26 +535,26 @@ int battle_roll_success_scaled(int amount_wide, int divisor_wide, int reduction_
 /* --- 0x80010F9C: randomised threshold check --- */
 
 /* Randomised threshold check: a d100 roll (>= 90 -> 100, < 10 -> 0) scales
-   arg0 * arg2 / 10 / arg1. Returns 1 when the result exceeds arg3. */
-int battle_randomised_threshold_check(int arg0_wide, int arg1_wide, int arg2_wide, int arg3_wide) { s16 arg0 = (s16)arg0_wide; s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; s16 arg3 = (s16)arg3_wide; /* skies: narrowed on entry, as on PowerPC */
+   strength * resistance / 10 / defense. Returns 1 when the result exceeds base_threshold. */
+int battle_randomised_threshold_check(int strength_wide, int defense_wide, int resistance_wide, int base_threshold_wide) { s16 strength = (s16)strength_wide; s16 defense = (s16)defense_wide; s16 resistance = (s16)resistance_wide; s16 base_threshold = (s16)base_threshold_wide; /* skies: narrowed on entry, as on PowerPC */
     s16 threshold;
     int scaled;
 
-    threshold = arg3;
-    arg3 = (s16)(game_rand() % 100);
-    if (arg3 >= 90) {
-        arg3 = 100;
+    threshold = base_threshold;
+    base_threshold = (s16)(game_rand() % 100);
+    if (base_threshold >= 90) {
+        base_threshold = 100;
     }
-    if (arg3 < 10) {
-        arg3 = 0;
+    if (base_threshold < 10) {
+        base_threshold = 0;
     }
 
     /* Guards the division. */
-    if (arg1 == 0) {
-        arg1 = 1;
+    if (defense == 0) {
+        defense = 1;
     }
 
-    scaled = (s16)(((float)arg2 / 10.0f) * (float)(arg0 * arg3) / (float)arg1);
+    scaled = (s16)(((float)resistance / 10.0f) * (float)(strength * base_threshold) / (float)defense);
     if (scaled > threshold) {
         return 1;
     }

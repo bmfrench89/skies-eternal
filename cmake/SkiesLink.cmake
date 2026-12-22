@@ -25,6 +25,7 @@ add_library(skies_runtime OBJECT
   src/host/audio.c
   src/host/audio_output.c
   src/host/child_process.cpp
+  src/host/display_clock.c
   src/host/dsp.c
   src/devtools/capture.cpp
   src/features/graphics/cel_shade.cpp
@@ -94,6 +95,7 @@ add_library(skies_runtime OBJECT
   src/host/os.c
   src/host/user_folder.c
   src/host/handheld.c
+  src/host/fast_cores.c
   src/host/glibc_compat.c
   src/formats/retail_data.c
   src/formats/region_dol.c
@@ -140,6 +142,8 @@ add_library(skies_runtime OBJECT
   src/features/restorations/parrot_cigar.c
   src/devtools/trace.c
   src/devtools/events.c
+  src/devtools/sense.c
+  src/devtools/explore.c
   src/devtools/pilot.c
   src/host/trap.c
   src/host/vi.c)
@@ -239,6 +243,13 @@ FetchContent_Declare(dr_libs
   SOURCE_SUBDIR skies-header-only)
 FetchContent_MakeAvailable(dr_libs)
 target_include_directories(skies_runtime SYSTEM PRIVATE "${dr_libs_SOURCE_DIR}")
+# display_clock.c times the display's refreshes (docs/display-sync.md): a CVDisplayLink on the
+# Mac, the DWM's timing on Windows (Android's Choreographer is looked up in libandroid by name).
+if (APPLE)
+  target_link_libraries(skies_runtime PRIVATE "-framework CoreVideo" "-framework CoreGraphics")
+elseif (WIN32)
+  target_link_libraries(skies_runtime PRIVATE dwmapi)
+endif ()
 
 # linkgen reads symbol tables with llvm-nm (or the toolchain's nm, which on macOS
 # and in the Android NDK is LLVM's).
@@ -313,7 +324,11 @@ if (ANDROID)
     COMMAND ${CMAKE_STRIP} --strip-debug -o "${CMAKE_CURRENT_BINARY_DIR}/android/jniLibs/${ANDROID_ABI}/libmain.so"
             "$<TARGET_FILE:skies-eternal>"
     VERBATIM)
-  target_link_options(skies-eternal PRIVATE "LINKER:-u,SDL_main" "LINKER:--no-undefined")
+  # -Bsymbolic-functions: the library's calls to its own functions go straight to them. A shared
+  # library's otherwise go through a stub that looks the function up, in case another library
+  # replaces it, which nothing here does: 1.6 ms of CPU a tick over three threads in session 39's
+  # heavy cutscene (simpleperf, Odin 3, 2026-12-22).
+  target_link_options(skies-eternal PRIVATE "LINKER:-u,SDL_main" "LINKER:--no-undefined" "LINKER:-Bsymbolic-functions")
   target_link_libraries(skies-eternal PRIVATE log)
 else ()
   add_executable(skies-eternal src/app/main.c "${_skies_link_source}")

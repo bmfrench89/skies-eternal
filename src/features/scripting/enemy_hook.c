@@ -398,7 +398,7 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
     if (has_failed(fingerprint) || !skies_enemy_ai_has(state, fingerprint)) {
         return 0;
     }
-    word_before = record->field_10;
+    word_before = record->round_flags;
     memset(&asking, 0, sizeof(asking));
     asking.slot = slot;
     asking.member = member;
@@ -413,12 +413,12 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
         shadow.command = chosen_command;
         shadow.picker = chosen_picker;
         shadow.random_after = game_rand_state;
-        shadow.word_after = record->field_10;
+        shadow.word_after = record->round_flags;
         shadow.fingerprint = fingerprint;
         shadow.asking = asking;
         snprintf(shadow.error, sizeof(shadow.error), "%s", error);
         game_rand_state = random_before;
-        record->field_10 = word_before;
+        record->round_flags = word_before;
         return 0;
     }
     if (result == SKIES_AI_DECIDED) {
@@ -428,7 +428,7 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
     }
     /* The disc program decides, from the state the script found. */
     game_rand_state = random_before;
-    record->field_10 = word_before;
+    record->round_flags = word_before;
     if (failed_count < FAILED_SLOTS) {
         failed[failed_count++] = fingerprint;
     }
@@ -625,7 +625,7 @@ void skies_enemy_script_disc_chose(int slot, void *member, int command, int next
     }
     checked++;
     if (shadow.result == SKIES_AI_DECIDED && shadow.command == command && shadow.picker == picker &&
-        shadow.random_after == game_rand_state && shadow.word_after == record->field_10) {
+        shadow.random_after == game_rand_state && shadow.word_after == record->round_flags) {
         if (checked == 1 || checked % 10 == 0) {
             skies_log(SKIES_LOG_INFO, MODULE, "--check-scripts: %lu enemy decisions, all as the disc's", checked);
         }
@@ -637,7 +637,7 @@ void skies_enemy_script_disc_chose(int slot, void *member, int command, int next
               "(random state %08x, +0x10 word %08x); the Lua %s command %d with picker %d (random state %08x, "
               "+0x10 word %08x) after asking %s%s%s",
               slot, (unsigned long long)shadow.fingerprint, command, picker, (unsigned int)game_rand_state,
-              record->field_10, shadow.result == SKIES_AI_DECIDED ? "chose" : "failed; it had", shadow.command,
+              record->round_flags, shadow.result == SKIES_AI_DECIDED ? "chose" : "failed; it had", shadow.command,
               shadow.picker, (unsigned int)shadow.random_after, shadow.word_after, questions,
               shadow.error[0] ? ": " : "", shadow.error);
     skies_exit(1);

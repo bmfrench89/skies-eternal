@@ -48,7 +48,7 @@ typedef struct Node {
     struct Node *next08;
 } Node;
 
-typedef struct MatchEntry_800086BC MatchEntry_800086BC;
+typedef struct BattleMatchDispatchWithSelectorsMatchEntry BattleMatchDispatchWithSelectorsMatchEntry;
 
 typedef struct BattleMatchDispatchWithSelectorsMatchNode {
     s16 unk0;
@@ -178,18 +178,18 @@ _Static_assert(__builtin_offsetof(BattleActionCollectCandidatesState, field_4C) 
 extern const char battle_std_path_format[];
 extern BattleGlobals battle_state;
 extern s32 current_battle_phase;
-extern void *lbl_80347394;
-extern const char lbl_80348074[];
-extern const char lbl_80348078[];
+extern void *battle_debug_root;
+extern const char battle_std_path_start[];
+extern const char battle_std_path_suffix[];
 
 extern s32 battle_slot_status_bits(int player_id, s32 mask);
 extern s8 battle_actor_classify_state_record(BattleCommandIsOfferedActor *actor);
-extern int battle_character_action_archive_exists(SkiesTask* owner, s16 arg1, s16 arg2);
+extern int battle_character_action_archive_exists(SkiesTask* owner, s16 second, s16 third);
 extern int battle_actor_route_result_flags(SkiesTask* owner, BattleActionCollectCandidatesInner* inner);
-extern void battle_character_create_object(s16* arg0);
-extern int battle_actor_route_available(s16 arg0, s16 arg1, SkiesTask* owner);
+extern void battle_character_create_object(s16* input);
+extern int battle_actor_route_available(s16 action_wide, s16 slot_wide, SkiesTask* owner);
 extern void battle_resource_release_payloads(BattleResourceEntry *entries);
-extern void battle_resource_load_table_file(char *path, void *arg1, int arg2);
+extern void battle_resource_load_table_file(char *path, void *out, int flags);
 extern int battle_entry_status_or_create(BattleResourceEntry *entry);
 extern s16 records16_count_through_sentinel(BattleResourceEntry *entries);
 extern s32 battle_match_dispatch_group3_handler(s32 key, MatchEntry* entry, SkiesTask* context);
@@ -197,12 +197,12 @@ extern s32 battle_command_dispatch_group5(s32 key, MatchEntry* entry, SkiesTask*
 extern int battle_kind_sub_match(int, int, int, int);
 extern void battle_string_strip_extension(char *str);
 extern int arena_allocate_filled(void ** out, int size, u8 value);
-extern void battle_start_character_archive_loader(SkiesTask* owner, s16 arg1, s16 arg2);
+extern void battle_start_character_archive_loader(SkiesTask* owner, s16 first_value_wide, s16 second_value_wide);
 extern void* battle_resource_node_find_by_id(int identifier);
-extern void battle_stage_node_create_kind5(s16* arg0);
-extern void battle_stage_node_create_kind4(s16* arg0);
-extern void battle_stage_lights_start_from_record(s16* arg0);
-extern void battle_stage_load_entry_records(s16* arg0);
+extern void battle_stage_node_create_kind5(s16* task);
+extern void battle_stage_node_create_kind4(s16* task);
+extern void battle_stage_lights_start_from_record(s16* task);
+extern void battle_stage_load_entry_records(s16* header);
 extern void arena_free_list0_clone(BattleMatchDispatchWithSelectorsMatchNode *node);
 extern BattleResourceEntry *arena_allocate_tracked(int size);
 extern BattleResourceLoadCommonTablesResource *aram_cache_read_back(s32 resource_index);
@@ -212,30 +212,30 @@ extern void fn_8025F120(char *dst, const char *src);
 extern void *memcpy(void *dest, const void *src, u32 count);
 
 s16 battle_action_id_range_group(int value_wide);
-s32 battle_match_dispatch_entry_table(void* arg0, void* arg1);
+s32 battle_match_dispatch_entry_table(void* owner, void* entries);
 s32 battle_match_dispatch_entries(SkiesTask* context, MatchEntry* entries, MatchNode* node);
 s16 battle_match_dispatch_resource_tables(void *object, int first, int second, void *third, Node *list);
 s16 battle_match_dispatch_list_nodes(void *object, int first, int second, void *third, void *list);
-int battle_match_dispatch_temporary_selectors(void *arg0, int arg1, int arg2, void *arg3);
-s32 battle_match_dispatch_with_selectors(SkiesTask *context, int a_wide, int b_wide, MatchEntry_800086BC *entries, BattleMatchDispatchWithSelectorsMatchNode *node, int mode_wide);
+int battle_match_dispatch_temporary_selectors(void *owner, int kind, int sub_kind, void *entries);
+s32 battle_match_dispatch_with_selectors(SkiesTask *context, int a_wide, int b_wide, BattleMatchDispatchWithSelectorsMatchEntry *entries, BattleMatchDispatchWithSelectorsMatchNode *node, int mode_wide);
 BattleMatchBuildTreeNode* battle_match_build_tree(BattleResourceEntry* entries);
-void* battle_match_build_node(void* arg0, int arg1_wide, int arg2_wide);
-int battle_match_find_next_run(BattleResourceEntry* entries, int arg1_wide, int arg2_wide, s16* first, s16* second, int start);
+void* battle_match_build_node(void* entry, int kind_wide, int sub_kind_wide);
+int battle_match_find_next_run(BattleResourceEntry* entries, int kind_wide, int sub_kind_wide, s16* first, s16* second, int start);
 int battle_match_list_predicate(Entry *object, int first, int second, int third_wide, int fourth_wide, int kind_wide, BattleMatchListPredicateNode *list);
-void battle_match_dispatch_entries_temporary(void* actor, int arg1_wide, int arg2_wide, int arg3, int arg4, void* arg5);
+void battle_match_dispatch_entries_temporary(void* actor, int action_wide, int slot_wide, int kind, int sub_kind, void* entries);
 s32 battle_command_is_offered(s32 action, SkiesTask *obj);
-void battle_match_set_group_filter(int arg0_wide);
+void battle_match_set_group_filter(int group_mask_wide);
 s32 battle_match_dispatch_pair(void *context, BattleMatchDispatchPairEntry *entries, s32 first, int second_wide);
 int battle_match_table_find( BattleMatchTableFindRecord* records, int first, int second, int filterFirst_wide, int filterSecond_wide, int mode_wide, BattleMatchTableFindRecord** out );
 int battle_match_table_count( BattleMatchTableFindRecord* records, int first, int second, int filterFirst_wide, int filterSecond_wide );
-int battle_record_dispatch_packed_key(int arg0, s16* arg1);
-void battle_record_dispatch_unless_negative(s16* arg0);
-int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandidatesEntry* entries, int arg2_wide, int arg3_wide);
-void battle_resource_register_models( BattleRegistryEntry* entries, int arg1_wide, int arg2_wide, BattleResourceEntry* table );
+int battle_record_dispatch_packed_key(int packed_key, s16* record);
+void battle_record_dispatch_unless_negative(s16* record);
+int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandidatesEntry* entries, int action_wide, int slot_wide);
+void battle_resource_register_models( BattleRegistryEntry* entries, int action_wide, int slot_wide, BattleResourceEntry* table );
 int battle_resource_register_id(BattleRegistryEntry *entries, int key, int payload);
 BattleResourceEntry *battle_resource_unpack_table(BattleResourceEntry *old_entries, BattleResourceEntry *entries, void *owner);
 void battle_resource_load_common_tables(void);
-void battle_std_table_load(s8 *path_part, const char *suffix_src, void *arg2);
+void battle_std_table_load(s8 *path_part, const char *suffix_src, void *context);
 void battle_resource_free_table(BattleResourceEntry *record);
 void battle_resource_attach_dispatch_pair(void *value, BattleStdRecord *record);
 
@@ -297,13 +297,13 @@ scan:
 }
 
 /* Matching-only storage: pads the unit's .rodata to the retail 0x60 bytes. */
-const s32 fn_80008274_rodata_padding = 0;
+const s32 battle_action_id_range_group_rodata_padding = 0;
 
 /* --- 0x80008308: runs the battle match dispatch over a whole entry table (no node) --- */
 
 /* Runs the battle match dispatch over a whole entry table (no node). */
-s32 battle_match_dispatch_entry_table(void* arg0, void* arg1) {
-    return battle_match_dispatch_entries(arg0, arg1, 0);
+s32 battle_match_dispatch_entry_table(void* owner, void* entries) {
+    return battle_match_dispatch_entries(owner, entries, 0);
 }
 
 /* --- 0x8000832C: dispatch a table of keyed match entries --- */
@@ -538,13 +538,13 @@ s16 battle_match_dispatch_list_nodes(void *object, int first, int second, void *
  */
 
 /* Match dispatch with a temporary selector pair (a, b), no node, mode 0. */
-int battle_match_dispatch_temporary_selectors(void *arg0, int arg1, int arg2, void *arg3) {
-    return battle_match_dispatch_with_selectors(arg0, arg1, arg2, arg3, 0, 0);
+int battle_match_dispatch_temporary_selectors(void *owner, int kind, int sub_kind, void *entries) {
+    return battle_match_dispatch_with_selectors(owner, kind, sub_kind, entries, 0, 0);
 }
 
 /* --- 0x800086BC: dispatch match entries under a temporary selector pair --- */
 
-static inline s32 run_match(SkiesTask *context, MatchEntry_800086BC *entries, BattleMatchDispatchWithSelectorsMatchNode *node) {
+static inline s32 run_match(SkiesTask *context, BattleMatchDispatchWithSelectorsMatchEntry *entries, BattleMatchDispatchWithSelectorsMatchNode *node) {
     if (node != 0) {
         return (s16)battle_match_dispatch_entries(context, entries, node);
     } else {
@@ -562,7 +562,7 @@ static inline s32 run_match(SkiesTask *context, MatchEntry_800086BC *entries, Ba
  * Side effects: as the handlers.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-s32 battle_match_dispatch_with_selectors(SkiesTask *context, int a_wide, int b_wide, MatchEntry_800086BC *entries, BattleMatchDispatchWithSelectorsMatchNode *node, int mode_wide) { s16 a = (s16)a_wide; s16 b = (s16)b_wide; u8 mode = (u8)mode_wide; /* skies: narrowed on entry, as on PowerPC */
+s32 battle_match_dispatch_with_selectors(SkiesTask *context, int a_wide, int b_wide, BattleMatchDispatchWithSelectorsMatchEntry *entries, BattleMatchDispatchWithSelectorsMatchNode *node, int mode_wide) { s16 a = (s16)a_wide; s16 b = (s16)b_wide; u8 mode = (u8)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleMatchDispatchWithSelectorsObjectState *state;
     s16 saved_a;
     s16 saved_b;
@@ -701,17 +701,17 @@ BattleMatchBuildTreeNode* battle_match_build_tree(BattleResourceEntry* entries) 
 
 /* Builds one run node {a, b, first, second} for the first run of
    entries matching (a, b). Returns null when nothing matches. */
-void* battle_match_build_node(void* arg0, int arg1_wide, int arg2_wide) {
-    s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+void* battle_match_build_node(void* entry, int kind_wide, int sub_kind_wide) {
+    s16 kind = (s16)kind_wide; s16 sub_kind = (s16)sub_kind_wide; /* skies: narrowed on entry, as on PowerPC */
     void* out = 0;
     s16 first;
     s16 second;
 
-    if (arg0 != 0) {
-        if ((s16)((int (*)(void *, s16, s16, s16 *, s16 *, int))battle_match_find_next_run)(arg0, arg1, arg2, &first, &second, 0) != 0) {
+    if (entry != 0) {
+        if ((s16)((int (*)(void *, s16, s16, s16 *, s16 *, int))battle_match_find_next_run)(entry, kind, sub_kind, &first, &second, 0) != 0) {
             if (arena_allocate_filled(&out, sizeof(MatchNode), 0) != 0) {
-                ((s16*)out)[0] = arg1;
-                ((s16*)out)[1] = arg2;
+                ((s16*)out)[0] = kind;
+                ((s16*)out)[1] = sub_kind;
                 ((s16*)out)[2] = first;
                 ((s16*)out)[3] = second;
                 return out;
@@ -737,15 +737,15 @@ void* battle_match_build_node(void* arg0, int arg1_wide, int arg2_wide) {
  * Decision 0008; Decision 0010.
  *
  * From `start`, finds the first run of entries whose payload key pair (s16 [0] and [2])
- * matches (arg1, arg2) under battle_kind_sub_match: sets *first and *second and returns the index
+ * matches (kind, sub_kind) under battle_kind_sub_match: sets *first and *second and returns the index
  * after the run, or 0 when nothing matches before the terminator.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-int battle_match_find_next_run(BattleResourceEntry* entries, int arg1_wide, int arg2_wide, s16* first, s16* second, int start) {
-    s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_match_find_next_run(BattleResourceEntry* entries, int kind_wide, int sub_kind_wide, s16* first, s16* second, int start) {
+    s16 kind = (s16)kind_wide; s16 sub_kind = (s16)sub_kind_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleResourceEntry* entry = &entries[(s16)start];
     int found = 0;
     int index = start;
@@ -761,7 +761,7 @@ int battle_match_find_next_run(BattleResourceEntry* entries, int arg1_wide, int 
         }
 
         points = HOST(entry->payload_0C);
-        if (((int (*)(s16, s16, s16, s16))battle_kind_sub_match)(points[0], points[2], arg1, arg2) != 0) {
+        if (((int (*)(s16, s16, s16, s16))battle_kind_sub_match)(points[0], points[2], kind, sub_kind) != 0) {
             if (found == 0) {
                 *first = index;
                 found = 1;
@@ -845,7 +845,7 @@ int battle_match_list_predicate(Entry *object, int first, int second, int third_
  * Departure from the decomp: the battle actor is a task whose slot 0 (its battle object) is at
  * host +0x28, as the host header (task.h) has it, where the decomp reads retail +0x24.
  * The battle object keeps its state as a host pointer at +0x50, where the decomp
- * reads retail +0x4C (battle_object.h). The entry table `arg5` is a host pointer,
+ * reads retail +0x4C (battle_object.h). The entry table `entries` is a host pointer,
  * which the decomp carries through an int (callers pass the node's resource table).
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0009 (task header); Decision 0010.
@@ -856,18 +856,18 @@ int battle_match_list_predicate(Entry *object, int first, int second, int third_
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-/* Runs battle_match_dispatch_pair over `arg5` while the actor's selector pair
-   (state +0x6/+0x8) is temporarily set to (arg1, arg2). */
-void battle_match_dispatch_entries_temporary(void* actor, int arg1_wide, int arg2_wide, int arg3, int arg4, void* arg5) {
-    s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+/* Runs battle_match_dispatch_pair over `entries` while the actor's selector pair
+   (state +0x6/+0x8) is temporarily set to (action, slot). */
+void battle_match_dispatch_entries_temporary(void* actor, int action_wide, int slot_wide, int kind, int sub_kind, void* entries) {
+    s16 action = (s16)action_wide; s16 slot = (s16)slot_wide; /* skies: narrowed on entry, as on PowerPC */
     void* inner = ((SkiesTask*)actor)->slots[0];
     s16* values = (s16*)BATTLE_OBJECT_STATE(inner);
     s16 old6 = values[3];
     s16 old8 = values[4];
 
-    values[3] = arg1;
-    values[4] = arg2;
-    battle_match_dispatch_pair(actor, arg5, arg3, arg4);
+    values[3] = action;
+    values[4] = slot;
+    battle_match_dispatch_pair(actor, entries, kind, sub_kind);
     values[3] = old6;
     values[4] = old8;
 }
@@ -908,7 +908,7 @@ s32 battle_command_is_offered(s32 action, SkiesTask *obj) {
         case 0x30004:
             return 1;
         case 0x3000e:
-            if (lbl_80347394 != 0) {
+            if (battle_debug_root != 0) {
                 return 1;
             }
             if (battle_slot_status_bits(actor->player_id, 0x800) != 0) {
@@ -931,9 +931,9 @@ s32 battle_command_is_offered(s32 action, SkiesTask *obj) {
 
 /* Sets the global match group filter (battle_state + 0xF0) read by
    battle_match_dispatch_entries. */
-void battle_match_set_group_filter(int arg0_wide) { unsigned short arg0 = (unsigned short)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_match_set_group_filter(int group_mask_wide) { unsigned short group_mask = (unsigned short)group_mask_wide; /* skies: narrowed on entry, as on PowerPC */
     /* Halfword index 0x78 is byte offset 0xF0. */
-    ((unsigned short *)&battle_state)[0x78] = arg0;
+    ((unsigned short *)&battle_state)[0x78] = group_mask;
 }
 
 /* --- 0x80008DF4: dispatch the match entries equal to a pair --- */
@@ -1157,27 +1157,27 @@ int battle_match_table_count(
 
 /* Dispatches a packed record key to its handler. Returns 0 for
    unknown keys. */
-int battle_record_dispatch_packed_key(int arg0, s16* arg1) {
+int battle_record_dispatch_packed_key(int packed_key, s16* record) {
     int ret = 1;
 
-    switch (arg0) {
+    switch (packed_key) {
     case 0:
-        battle_stage_load_entry_records(arg1);
+        battle_stage_load_entry_records(record);
         break;
     case 1:
-        battle_stage_lights_start_from_record(arg1);
+        battle_stage_lights_start_from_record(record);
         break;
     case 2:
-        battle_stage_node_create_kind4(arg1);
+        battle_stage_node_create_kind4(record);
         break;
     case 3:
-        battle_stage_node_create_kind5(arg1);
+        battle_stage_node_create_kind5(record);
         break;
     /* Key 4 is accepted with no action. */
     case 4:
         break;
     case 0x10000:
-        battle_character_create_object(arg1);
+        battle_character_create_object(record);
         break;
     default:
         ret = 0;
@@ -1191,12 +1191,12 @@ int battle_record_dispatch_packed_key(int arg0, s16* arg1) {
 
 /* Dispatches a record by its packed (second << 16 | first) key unless
    the first halfword is negative. */
-void battle_record_dispatch_unless_negative(s16* arg0) {
-    s16 first = arg0[0];
-    s16 second = arg0[1];
+void battle_record_dispatch_unless_negative(s16* record) {
+    s16 first = record[0];
+    s16 second = record[1];
 
     if (first >= 0) {
-        battle_record_dispatch_packed_key((second << 16) | first, arg0);
+        battle_record_dispatch_packed_key((second << 16) | first, record);
     }
 }
 
@@ -1217,7 +1217,7 @@ void battle_record_dispatch_unless_negative(s16* arg0) {
  * Decision 0008; Decision 0010.
  *
  * Clears the list, flags the actor 0x800000 while battle_actor_route_result_flags fails, and collects the
- * records for (arg2, arg3) from the model's table (kind 0x1D also arg3 + 300), then,
+ * records for (action, slot) from the model's table (kind 0x1D also slot + 300), then,
  * for a valid actor, from the common.std and damage.std tables (+100), and kind 0x15
  * when battle_actor_route_available allows. Returns 1 when records exist, the actor is valid and
  * battle_character_action_archive_exists declines; when it accepts, starts battle_start_character_archive_loader and links each record to
@@ -1229,11 +1229,11 @@ void battle_record_dispatch_unless_negative(s16* arg0) {
 
 /* battle_state as 32-bit words: [3] is retail +0x0C, [4] retail +0x10. */
 
-/* Rebuilds the candidate record list for (arg2, arg3) from the owner's
+/* Rebuilds the candidate record list for (action, slot) from the owner's
    and global descriptor tables. Returns 1 only when records exist, the
    state check passes and battle_character_action_archive_exists declines; otherwise returns 0. */
-int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandidatesEntry* entries, int arg2_wide, int arg3_wide) {
-    s16 arg2 = (s16)arg2_wide; s16 arg3 = (s16)arg3_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandidatesEntry* entries, int action_wide, int slot_wide) {
+    s16 action = (s16)action_wide; s16 slot = (s16)slot_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleActionCollectCandidatesState* state = ((BattleActionCollectCandidatesState *)TASK_SLOT0(owner));
     BattleActionCollectCandidatesInner* inner = (BattleActionCollectCandidatesInner*)HOST(state->field_10);
     void* table = inner->field_30;
@@ -1252,25 +1252,25 @@ int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandid
         flags->flags &= ~0x800000;
     }
 
-    ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, arg2, arg3, table);
+    ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, action, slot, table);
 
-    switch (arg2) {
+    switch (action) {
     case 0x1D:
         /* Kind 0x1D also collects value + 300. */
-        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, arg2, (s16)(arg3 + 0x12C), table);
+        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, action, (s16)(slot + 0x12C), table);
         break;
     }
 
     if (has_state != 0) {
-        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, arg2, arg3, HOST(((GuestPtr *)&battle_state)[4]));
+        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, action, slot, HOST(((GuestPtr *)&battle_state)[4]));
     }
 
     if (has_state != 0) {
-        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, arg2, arg3, HOST(((GuestPtr *)&battle_state)[3]));
-        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, arg2, (s16)(arg3 + 0x64), HOST(((GuestPtr *)&battle_state)[3]));
+        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, action, slot, HOST(((GuestPtr *)&battle_state)[3]));
+        ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, action, (s16)(slot + 0x64), HOST(((GuestPtr *)&battle_state)[3]));
     }
 
-    if (battle_actor_route_available(arg2, arg3, owner) != 0) {
+    if (battle_actor_route_available(action, slot, owner) != 0) {
         ((void (*)(BattleActionCollectCandidatesEntry *, s16, s16, void *))battle_resource_register_models)(entries, 0x15, -1, HOST(((GuestPtr *)&battle_state)[4]));
     }
 
@@ -1288,9 +1288,9 @@ int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandid
         return 0;
     }
 
-    has_state = battle_character_action_archive_exists(owner, arg2, arg3);
+    has_state = battle_character_action_archive_exists(owner, action, slot);
     if (has_state != 0) {
-        battle_start_character_archive_loader(owner, arg2, arg3);
+        battle_start_character_archive_loader(owner, action, slot);
     }
 
     if (has_state != 0) {
@@ -1319,7 +1319,7 @@ int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandid
  * Decision 0008; Decision 0010.
  *
  * For each group-3 entry of `table` whose payload names a model (+0x08, nonzero) and
- * whose key pair (+0x00, +0x04) matches (arg1, arg2) under battle_kind_sub_match: unless the id is
+ * whose key pair (+0x00, +0x04) matches (action, slot) under battle_kind_sub_match: unless the id is
  * a 99xxxxx one or battle_resource_node_find_by_id finds its model loaded, appends the id to the registry
  * (no payload, owner -1, then the terminator) when it is not listed and fewer than 128
  * entries are in use.
@@ -1330,11 +1330,11 @@ int battle_action_collect_candidates(SkiesTask* owner, BattleActionCollectCandid
 
 void battle_resource_register_models(
     BattleRegistryEntry* entries,
-    int arg1_wide,
-    int arg2_wide,
+    int action_wide,
+    int slot_wide,
     BattleResourceEntry* table
 ) {
-    s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+    s16 action = (s16)action_wide; s16 slot = (s16)slot_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleResourceEntry* descriptor;
     BattleRegistryEntry* current;
     s16 index = 0;
@@ -1371,7 +1371,7 @@ void battle_resource_register_models(
                 goto next_descriptor;
             }
 
-            if (((int (*)(s16, s16, s16, s16))battle_kind_sub_match)(arg1, arg2, payload->first, payload->second) == 0) {
+            if (((int (*)(s16, s16, s16, s16))battle_kind_sub_match)(action, slot, payload->first, payload->second) == 0) {
                 goto next_descriptor;
             }
 
@@ -1605,7 +1605,7 @@ void battle_resource_load_common_tables(void) {
  * Side effects: loads a file.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void battle_std_table_load(s8 *path_part, const char *suffix_src, void *arg2) {
+void battle_std_table_load(s8 *path_part, const char *suffix_src, void *context) {
     char suffix[0x40];
     char path[0x80];
 
@@ -1613,17 +1613,17 @@ void battle_std_table_load(s8 *path_part, const char *suffix_src, void *arg2) {
     battle_string_strip_extension(suffix);
 
     if (path_part[0] != '/') {
-        /* lbl_80348074 = "/", lbl_80348078 = ".STD". */
-        fn_8025F120(path, lbl_80348074);
+        /* battle_std_path_start = "/", battle_std_path_suffix = ".STD". */
+        fn_8025F120(path, battle_std_path_start);
         fn_8025F0B0(path, (const char *)path_part);
         fn_8025F0B0(path, suffix);
-        fn_8025F0B0(path, lbl_80348078);
+        fn_8025F0B0(path, battle_std_path_suffix);
     } else {
         /* "%s%s.STD" */
         fn_8025CB24(path, battle_std_path_format, path_part, suffix);
     }
 
-    battle_resource_load_table_file(path, arg2, 1);
+    battle_resource_load_table_file(path, context, 1);
 }
 
 /* --- 0x80009800: free a resource table --- */

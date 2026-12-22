@@ -437,13 +437,13 @@ extern Globals script_byte_variables;
 extern u32 event_flag_bits[];
 extern ShipRouteFileLoadFormatState party_route;
 extern void *ship_gauge_texture_file;
-extern void *lbl_8034702C;
+extern void *ship_battle_model;
 extern void *ship_gauge_texture_list;
-extern void *lbl_80347034;
+extern void *ship_gauge_textures;
 extern s32 ship_transition_result;
-extern s32 lbl_8034703C;
-extern s32 lbl_80347040;
-extern s32 lbl_80347044;
+extern s32 ship_name_rows_revealed;
+extern s32 ship_name_rows_shown;
+extern s32 ship_crew_hit_applied;
 extern void* ship_ai_rules;
 extern s32 ship_cut_in_started;
 extern void *ship_side_aux_blocks[2];
@@ -453,22 +453,21 @@ extern s32 ship_party_side_index;
 extern s32 ship_scoring_side;
 extern s32 ship_acting_side;
 extern ShipBattleTable *ship_battle_table;
-extern s32 lbl_80347288;
+extern s32 ship_round_running;
 extern int ship_crew_entry_count;
 extern ShipRouteRecord *ship_route_entry;
 extern void *ship_selected_route;
 extern int enemy_ship_id;
 extern int party_ship_id;
 extern int ship_route_entry_index;
-extern s32 lbl_803472B8;
+extern s32 ship_view_side;
 extern s32 ship_rounds_per_turn;
 extern f32 ship_battle_clock_rate;
 extern f32 ship_battle_clock;
 extern char *field_directory;
 extern SkiesTask *task_layer4;
-extern const char lbl_8034A954[];
-extern const char lbl_8034A958[];
-extern const f32 lbl_8034A980;
+extern const char ship_gauge_slot_value_step_format1[];
+extern const char ship_gauge_slot_value_step_format2[];
 
 extern void *field_record_spawned_object(u32 key);
 extern s32 message_window_is_showing(void);
@@ -519,7 +518,7 @@ extern void route_object_draw_with_textures(void* object);
 extern void route_update_detailed_draw_and_animate(void* object);
 extern void route_update_detailed_draw_and_advance(void* object);
 extern void route_update_simple_draw_and_animate(void* object);
-extern void route_object_restart_frame_animation(void* arg0, s16 arg1);
+extern void route_object_restart_frame_animation(void* route, s16 index_wide);
 extern void route_object_draw_plain_wrapped(void* object);
 extern void status_window_draw_layout(ShipGaugeWindowRunPayload *payload, void *model, s16 index);
 extern void status_window_select_texture(void *table, s16 index);
@@ -563,7 +562,7 @@ void ship_command_transition_step(s32 mode);
 s32 ship_cut_in_timeline_step(s32 frame);
 void ship_battle_setup_sides(void);
 int ship_match_row_byte_3f_or_57(int selector, int index);
-int ship_match_row_byte_3a_or_52(int arg0, int arg1);
+int ship_match_row_byte_3a_or_52(int side, int row_index);
 void ship_side_entries_to_table(void);
 void ship_subsystem_update_two_stages(void);
 void ship_route_file_free(void);
@@ -663,7 +662,7 @@ void ship_gauge_window_create(ShipGaugeWindowCreateInput *input) {
  * Decision 0008; Decision 0009 (task header).
  *
  * Counts the effect timer down while flag 0x200000 is set and clears flags 0x3FE00000
- * when it runs out; with the field's texture list (lbl_8034702C) updates the highlight
+ * when it runs out; with the field's texture list (ship_battle_model) updates the highlight
  * (ship_gauge_payload_update) and the gauge (ship_gauge_slot_value_step); places the window (+0x88/+0x8C) by its
  * slot; and while visible fades it (ship_gauge_slot_fade_step), copies its height, texture list and
  * texture index for drawing and, with the list, draws it (status_window_draw_layout, ship_gauge_window_draw_portraits).
@@ -685,7 +684,7 @@ void ship_gauge_window_run(SkiesTask *object)
     ShipGaugeWindowRunPayload *payload = ((ShipGaugeWindowRunPayload *)TASK_SLOT0(object));
     int has_resource = 1;
 
-    if (lbl_8034702C == 0) {
+    if (ship_battle_model == 0) {
         has_resource = 0;
     }
 
@@ -722,7 +721,7 @@ void ship_gauge_window_run(SkiesTask *object)
         if (has_resource != 0) {
             payload->field_98 = payload->field_74;
             payload->field_1EC = payload->field_72;
-            status_window_draw_layout(payload, lbl_80347034, payload->field_12);
+            status_window_draw_layout(payload, ship_gauge_textures, payload->field_12);
             ship_gauge_window_draw_portraits(payload);
         }
     }
@@ -783,7 +782,7 @@ void ship_gauge_window_effect_callback(void *object) {
 /*
  * ship_gauge_windows_shutdown: move the eight gauge objects to cleanup and release the shared model.
  *
- * Game: clears lbl_8034702C and lbl_80347034, marks each object of ship_gauge_window_tasks state 2 and
+ * Game: clears ship_battle_model and ship_gauge_textures, marks each object of ship_gauge_window_tasks state 2 and
  *   releases the resources.
  * In: none.
  * Out: none.
@@ -793,8 +792,8 @@ void ship_gauge_window_effect_callback(void *object) {
 void ship_gauge_windows_shutdown(void) {
     int i;
 
-    lbl_8034702C = 0;
-    lbl_80347034 = 0;
+    ship_battle_model = 0;
+    ship_gauge_textures = 0;
     ship_party_panel_request_shutdown();
 
     for (i = 0; i < 8; i++) {
@@ -824,13 +823,13 @@ void ship_gauge_windows_shutdown(void) {
  * Departure from the decomp: the model file model_load_with_textures returns keeps its retail layout with
  * guest addresses (model_data.h), so its records word (+0x04) and the first record's
  * texture list (+0x20) are read through HOST(); the decomp's view read 8 bytes at host
- * +0x08 and +0x20. ship_gauge_texture_list and lbl_80347034 keep the texture list as a host
+ * +0x08 and +0x20. ship_gauge_texture_list and ship_gauge_textures keep the texture list as a host
  * pointer, as their readers (ship_gauge_windows_shutdown, ship_gauge_window_run, ship_gauge_window_draw_portraits) take it.
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Loads ship_shared_model_file into ship_gauge_texture_file and lbl_8034702C, stores its first record's
- * texture list in ship_gauge_texture_list and lbl_80347034, registers the textures
+ * Loads ship_shared_model_file into ship_gauge_texture_file and ship_battle_model, stores its first record's
+ * texture list in ship_gauge_texture_list and ship_gauge_textures, registers the textures
  * (texture_cache_register_list) and clears the eight pointers of ship_display_slots.
  */
 
@@ -843,11 +842,11 @@ void ship_shared_model_load(void) {
     void *model;
 
     (*(SpriteModel * *)&ship_gauge_texture_file) = resource;
-    (*(SpriteModel * *)&lbl_8034702C) = resource;
+    (*(SpriteModel * *)&ship_battle_model) = resource;
 
     model = HOST(((ResourceModel *)HOST(resource->records_04))->model_20);
     ship_gauge_texture_list = model;
-    lbl_80347034 = model;
+    ship_gauge_textures = model;
     texture_cache_register_list(model);
 
     ((void * *)&ship_display_slots)[0] = 0;
@@ -955,9 +954,9 @@ void ship_gauge_slot_value_step(SkiesTask *object)
     case 6:
     case 8:
         if ((state->field_12 == 6 || state->field_12 == 8) && state->field_14 == 0) {
-            fn_8025CB24(state->field_78, lbl_8034A954);
+            fn_8025CB24(state->field_78, ship_gauge_slot_value_step_format1);
         } else {
-            fn_8025CB24(state->field_78, lbl_8034A958, state->field_14);
+            fn_8025CB24(state->field_78, ship_gauge_slot_value_step_format2, state->field_14);
         }
         goto update_value;
     case 10:
@@ -989,12 +988,12 @@ update_value:
     goto normalize;
 
 mode_ten:
-    fn_8025CB24(state->field_78, lbl_8034A958, state->field_14);
+    fn_8025CB24(state->field_78, ship_gauge_slot_value_step_format2, state->field_14);
     state->field_1EE = 3;
     goto normalize;
 
 default_mode:
-    fn_8025CB24(state->field_78, lbl_8034A954);
+    fn_8025CB24(state->field_78, ship_gauge_slot_value_step_format1);
 
 normalize:
     state->field_1E4 = state->field_20 / (float)state->field_2C;
@@ -1173,9 +1172,9 @@ void ship_gauge_window_draw_portraits(ShipGaugeWindowDrawPortraitsPayload *paylo
         render_texture_select_list(HOST(payload->resource_74));
         status_window_select_texture(HOST(payload->resource_74), payload->field_72);
     } else {
-        render_texture_select_list(lbl_80347034);
-        name_index = (s16)status_window_find_texture_by_prefix(lbl_80347034, (const signed char *)ship_gauge_texture_names[2]);
-        status_window_select_texture(lbl_80347034, name_index);
+        render_texture_select_list(ship_gauge_textures);
+        name_index = (s16)status_window_find_texture_by_prefix(ship_gauge_textures, (const signed char *)ship_gauge_texture_names[2]);
+        status_window_select_texture(ship_gauge_textures, name_index);
     }
 
     alpha = screen_depth_map_range(-2.0f);
@@ -1186,45 +1185,45 @@ void ship_gauge_window_draw_portraits(ShipGaugeWindowDrawPortraitsPayload *paylo
     packet.y_04 = first_plus;
     packet.u_0C = value_a974;
     packet.v_10 = value_a974;
-    packet.field_18 = first;
-    packet.field_1C = second_plus;
-    packet.field_24 = value_a974;
-    packet.field_28 = value_a978;
-    packet.field_30 = second;
-    packet.field_34 = first_plus;
-    packet.field_3C = value_a978;
-    packet.field_40 = value_a974;
-    packet.field_48 = second;
-    packet.field_4C = second_plus;
-    packet.field_54 = value_a978;
-    packet.field_58 = value_a978;
+    packet.x1 = first;
+    packet.y1 = second_plus;
+    packet.u1 = value_a974;
+    packet.v1 = value_a978;
+    packet.x2 = second;
+    packet.y2 = first_plus;
+    packet.u2 = value_a978;
+    packet.v2 = value_a974;
+    packet.x3 = second;
+    packet.y3 = second_plus;
+    packet.u3 = value_a978;
+    packet.v3 = value_a978;
     packet.depth = alpha;
     packet.color = color;
-    packet.field_20 = alpha;
-    packet.color_2C = color;
-    packet.field_38 = alpha;
-    packet.color_44 = color;
-    packet.field_50 = alpha;
-    packet.color_5C = color;
+    packet.depth1 = alpha;
+    packet.color1 = color;
+    packet.depth2 = alpha;
+    packet.color2 = color;
+    packet.depth3 = alpha;
+    packet.color3 = color;
     primitive_textured_strip_2d(&packet, 4, 1);
 
-    render_texture_select_list(lbl_80347034);
-    name_index8 = (u8)status_window_find_texture_by_prefix(lbl_80347034, (const signed char *)ship_gauge_texture_names[3]);
-    status_window_select_texture(lbl_80347034, (s16)name_index8);
+    render_texture_select_list(ship_gauge_textures);
+    name_index8 = (u8)status_window_find_texture_by_prefix(ship_gauge_textures, (const signed char *)ship_gauge_texture_names[3]);
+    status_window_select_texture(ship_gauge_textures, (s16)name_index8);
     alpha = screen_depth_map_range(-1.5f);
     color = (u32)payload->alpha_1f0 | 0xDCDCDC00;
     packet.depth = alpha;
-    packet.field_28 = lbl_8034A980;
-    packet.field_3C = lbl_8034A980;
-    packet.field_54 = lbl_8034A980;
-    packet.field_58 = lbl_8034A980;
+    packet.v1 = 1.0f;
+    packet.u2 = 1.0f;
+    packet.u3 = 1.0f;
+    packet.v3 = 1.0f;
     packet.color = color;
-    packet.field_20 = alpha;
-    packet.color_2C = color;
-    packet.field_38 = alpha;
-    packet.color_44 = color;
-    packet.field_50 = alpha;
-    packet.color_5C = color;
+    packet.depth1 = alpha;
+    packet.color1 = color;
+    packet.depth2 = alpha;
+    packet.color2 = color;
+    packet.depth3 = alpha;
+    packet.color3 = color;
     primitive_textured_strip_2d(&packet, 4, 1);
     draw_context_pop(0);
 }
@@ -2497,15 +2496,15 @@ s32 ship_cut_in_timeline_step(s32 frame)
         if (frame == ship_route_entry->start) {
             phase = 1;
         }
-        if (lbl_80347288 == 1 && ship_cut_in_started == 0) {
+        if (ship_round_running == 1 && ship_cut_in_started == 0) {
             ship_battle_setup_sides();
             ship_cut_in_started = 1;
             ship_battle_start_hook_empty();
         }
     } else if (frame >= ship_route_entry->value_0C && frame < ship_route_entry->value_10) {
-        lbl_80347044 = 0;
-        lbl_80347040 = 0;
-        lbl_8034703C = 0;
+        ship_crew_hit_applied = 0;
+        ship_name_rows_shown = 0;
+        ship_name_rows_revealed = 0;
         if (frame == ship_route_entry->value_0C) {
             phase = 2;
         }
@@ -2513,17 +2512,17 @@ s32 ship_cut_in_timeline_step(s32 frame)
         if (frame >= ship_route_entry->value_10 && frame < ship_route_entry->value_10 + 60 && message_window_is_showing() != 1) {
             if (any_slot_active(((ShipCutInTimelineStepSide * *)&ship_side_aux_blocks)[1]) == 1 || (event_flag_bits[0x3A] & 1) ||
                 frame >= ship_route_entry->value_10 + 30) {
-                lbl_8034703C = 1;
+                ship_name_rows_revealed = 1;
             }
-            ship_list_refresh_name_rows(1, ship_party_side_index, &ship_side_entries[0], lbl_8034703C);
-            lbl_80347040 = 1;
-        } else if (lbl_80347040 == 1) {
+            ship_list_refresh_name_rows(1, ship_party_side_index, &ship_side_entries[0], ship_name_rows_revealed);
+            ship_name_rows_shown = 1;
+        } else if (ship_name_rows_shown == 1) {
             ship_list_refresh_name_rows(0, ship_party_side_index, &ship_side_entries[0], 0);
-            lbl_80347040 = 0;
+            ship_name_rows_shown = 0;
         }
         if ((((f32)frame >= (f32)ship_route_entry->value_14 - ship_battle_clock_rate - 10.0f && ship_side_entries[0].value_0C != 0) ||
              any_slot_active(((ShipCutInTimelineStepSide * *)&ship_side_aux_blocks)[0]) == 1 || (event_flag_bits[0x3A] & 1)) &&
-            lbl_80347044 == 0) {
+            ship_crew_hit_applied == 0) {
             event_flag_bits[0x3A] &= 0xFFFFFFFE;
             if (ship_party_side_index == 0) {
                 ((u8 *)&script_byte_variables)[0x109] = 6;
@@ -2531,7 +2530,7 @@ s32 ship_cut_in_timeline_step(s32 frame)
                 ((u8 *)&script_byte_variables)[0x109] = 5;
             }
             ship_crew_subtract_hit(ship_party_side_index);
-            lbl_80347044 = 1;
+            ship_crew_hit_applied = 1;
         }
         if (frame == ship_route_entry->value_10) {
             ship_side_apply_amount_and_status(ship_party_side_index);
@@ -2544,9 +2543,9 @@ s32 ship_cut_in_timeline_step(s32 frame)
             ship_display_slot_hide(0);
             ship_display_slot_hide(1);
         }
-        lbl_80347044 = 0;
-        lbl_80347040 = 0;
-        lbl_8034703C = 0;
+        ship_crew_hit_applied = 0;
+        ship_name_rows_shown = 0;
+        ship_name_rows_revealed = 0;
         if (frame == ship_route_entry->value_14) {
             phase = 4;
         }
@@ -2555,18 +2554,18 @@ s32 ship_cut_in_timeline_step(s32 frame)
         if (frame >= ship_route_entry->value_18 && frame < ship_route_entry->value_18 + 60 && message_window_is_showing() != 1) {
             if (any_slot_active(((ShipCutInTimelineStepSide * *)&ship_side_aux_blocks)[1]) == 1 || (event_flag_bits[0x3A] & 1) ||
                 frame >= ship_route_entry->value_18 + 30) {
-                lbl_8034703C = 1;
+                ship_name_rows_revealed = 1;
             }
-            ship_list_refresh_name_rows(1, ship_enemy_side_index, &ship_side_entries[1], lbl_8034703C);
-            lbl_80347040 = 1;
-        } else if (lbl_80347040 == 1) {
+            ship_list_refresh_name_rows(1, ship_enemy_side_index, &ship_side_entries[1], ship_name_rows_revealed);
+            ship_name_rows_shown = 1;
+        } else if (ship_name_rows_shown == 1) {
             ship_list_refresh_name_rows(0, ship_enemy_side_index, &ship_side_entries[1], 0);
-            lbl_80347040 = 0;
+            ship_name_rows_shown = 0;
         }
         if ((((f32)frame >= (f32)(ship_route_entry->start + ship_route_entry->duration) - 10.0f - ship_battle_clock_rate &&
               ship_side_entries[1].value_0C != 0) ||
              any_slot_active(((ShipCutInTimelineStepSide * *)&ship_side_aux_blocks)[1]) == 1 || (event_flag_bits[0x3A] & 1)) &&
-            lbl_80347044 == 0) {
+            ship_crew_hit_applied == 0) {
             event_flag_bits[0x3A] &= 0xFFFFFFFE;
             if (ship_enemy_side_index == 0) {
                 ((u8 *)&script_byte_variables)[0x109] = 6;
@@ -2574,7 +2573,7 @@ s32 ship_cut_in_timeline_step(s32 frame)
                 ((u8 *)&script_byte_variables)[0x109] = 5;
             }
             ship_crew_subtract_hit(ship_enemy_side_index);
-            lbl_80347044 = 1;
+            ship_crew_hit_applied = 1;
         }
         if (frame == ship_route_entry->value_18) {
             ship_side_apply_amount_and_status(ship_enemy_side_index);
@@ -2636,7 +2635,7 @@ void ship_battle_setup_sides(void)
         ship_enemy_side_index = 1;
         first = 0;
         second = ship_route_entry->ship_id;
-        lbl_803472B8 = 0;
+        ship_view_side = 0;
     } else {
         ship_acting_side = 1;
         ship_scoring_side = 0;
@@ -2644,7 +2643,7 @@ void ship_battle_setup_sides(void)
         ship_enemy_side_index = 0;
         first = ship_route_entry->ship_id;
         second = 0;
-        lbl_803472B8 = 1;
+        ship_view_side = 1;
     }
     player = &ship_side_entries[ship_acting_side];
     count = player->count_00;
@@ -2710,7 +2709,7 @@ int ship_match_row_byte_3f_or_57(int selector, int index) {
 /* --- 0x8015C4A0: read one of two bytes of a match row (display table) --- */
 
 /*
- * Returns a signed byte of route row `arg1` in the 0x3E-stride table
+ * Returns a signed byte of route row `row_index` in the 0x3E-stride table
  * ship_battle_table: +0x3A for selector 0, else +0x52 (sibling ship_match_row_byte_3f_or_57).
  */
 /*
@@ -2722,12 +2721,12 @@ int ship_match_row_byte_3f_or_57(int selector, int index) {
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int ship_match_row_byte_3a_or_52(int arg0, int arg1) {
-    if (arg0 == 0) {
-        return ship_battle_table->rows[arg1].sides[0].kind_00;
+int ship_match_row_byte_3a_or_52(int side, int row_index) {
+    if (side == 0) {
+        return ship_battle_table->rows[row_index].sides[0].kind_00;
     }
 
-    return ship_battle_table->rows[arg1].sides[1].kind_00;
+    return ship_battle_table->rows[row_index].sides[1].kind_00;
 }
 
 /* --- 0x8015C4D8: side entries to table --- */

@@ -17,12 +17,12 @@ typedef struct EntryStateSnapshot {
     s32 initial;
 } EntryStateSnapshot;
 
-extern char lbl_802C3B70[];
-extern char lbl_802C3B98[];
-extern char lbl_802C3BC0[];
+extern char loader_state_message[];
+extern char loader_step_message[];
+extern char loader_load_message[];
 extern int loader_drive_status;
 extern s32 lbl_803471D0;
-extern char lbl_8034BC10;
+extern char disc_root_path;
 
 extern int DVDGetDriveStatus(void);
 extern void aklz_decode_slice(SkiesLoader *loader);
@@ -30,8 +30,8 @@ extern void aklz_decode_file_sync(SkiesLoader *loader);
 extern s32 disc_error_show_until_recovered(void);
 extern s32 disc_error_message_for_status(void);
 extern void boot_report_fatal_error(const char *file, s32 line, const char *message, ...);
-extern void system_poll_reset_and_disc(s32 arg0);
-extern void arena_free_list0_clone(void *arg0);
+extern void system_poll_reset_and_disc(s32 reset);
+extern void arena_free_list0_clone(void *value);
 extern void *arena_allocate_tracked(s32 size);
 extern s32 fn_8023A4B0(const char *path);
 extern s32 fn_8023A7A4(s32 handle, void *out);
@@ -43,10 +43,10 @@ extern void fn_8023CE18(void *file, s32 mode);
 
 int loader_cached_drive_status(void);
 void loader_cache_drive_status(void);
-void loader_step_all(s32 arg0);
+void loader_step_all(s32 unused0);
 void loader_clear_pending_flag(void);
 void disc_change_to_root(void);
-s32 loader_cancel(SkiesLoader *arg0);
+s32 loader_cancel(SkiesLoader *loader);
 void loader_release(SkiesLoader *loader);
 SkiesLoader *loader_open_stepped(const char *path);
 SkiesLoader *loader_open_sync(char *path);
@@ -80,7 +80,7 @@ void loader_cache_drive_status(void) {
  * Steps every active file loader (loader_step_aklz) and unlinks those that reach
  * state 4 (done) from the list loader_list; the argument is unused.
  */
-void loader_step_all(s32 arg0) {
+void loader_step_all(s32 unused0) {
     SkiesLoader *entry;
     SkiesLoader *scan;
     SkiesLoader *next;
@@ -121,7 +121,7 @@ void loader_clear_pending_flag(void) {
 #pragma optimize_for_size on
 /* Changes the DVD current directory to "/" (fn_8023AB28 = DVDChangeDir). */
 void disc_change_to_root(void) {
-    fn_8023AB28(&lbl_8034BC10);
+    fn_8023AB28(&disc_root_path);
 }
 #pragma optimize_for_size reset
 
@@ -137,22 +137,22 @@ void disc_change_to_root(void) {
  * Cancels a file loader (mode 1 makes loader_step_aklz cancel the transfer and
  * finish) and unlinks it from the active list; returns 1.
  */
-s32 loader_cancel(SkiesLoader *arg0) {
+s32 loader_cancel(SkiesLoader *loader) {
     SkiesLoader *current;
     SkiesLoader *next;
 
-    arg0->mode = 1;
-    loader_step_aklz(arg0);
+    loader->mode = 1;
+    loader_step_aklz(loader);
 
     current = loader_list;
     if (current != 0) {
-        if (current == arg0) {
+        if (current == loader) {
             loader_list = current->next;
         } else {
             do {
                 next = current->next;
-                if (next == arg0) {
-                    current->next = arg0->next;
+                if (next == loader) {
+                    current->next = loader->next;
                     break;
                 }
                 current = next;
@@ -207,7 +207,7 @@ void loader_release(SkiesLoader *loader) {
  * failed open frees the loader instead of leaking it.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BC14[];
+__declspec(section ".sdata2") extern const char loader_source_name[];
 
 SkiesLoader *loader_open_stepped(const char *path)
 {
@@ -216,7 +216,7 @@ SkiesLoader *loader_open_stepped(const char *path)
 
     loader = arena_allocate_tracked(SKIES_LOADER_SIZE);
     if (loader == 0) {
-        boot_report_fatal_error(lbl_8034BC14, 0x425, 0);
+        boot_report_fatal_error(loader_source_name, 0x425, 0);
         return 0;
     }
     handle = fn_8023A4B0(path);
@@ -228,7 +228,7 @@ SkiesLoader *loader_open_stepped(const char *path)
     loader->chunk = 0;
     loader->window = arena_allocate_tracked(0x1000);
     if (loader->window == 0) {
-        boot_report_fatal_error(lbl_8034BC14, 0x447, 0);
+        boot_report_fatal_error(loader_source_name, 0x447, 0);
     }
     loader->aligned = 0;
     loader->step = 1;
@@ -257,7 +257,7 @@ SkiesLoader *loader_open_stepped(const char *path)
  * Unlike retail, a failed open frees the loader instead of leaking it.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BC14[];
+__declspec(section ".sdata2") extern const char loader_source_name[];
 
 /*
  * loader_open_sync: opens a disc file for a synchronous load (plain or AKLZ-compressed).
@@ -282,7 +282,7 @@ SkiesLoader *loader_open_sync(char *path)
 
     loader = arena_allocate_tracked(SKIES_LOADER_SIZE);
     if (loader == 0) {
-        boot_report_fatal_error(lbl_8034BC14, 0x399, 0);
+        boot_report_fatal_error(loader_source_name, 0x399, 0);
         return 0;
     }
     entry = fn_8023A4B0(path);
@@ -311,11 +311,11 @@ SkiesLoader *loader_open_sync(char *path)
         loader->step = 5;
         loader->chunk = arena_allocate_tracked(loader->total < 0x20000 ? loader->total : 0x20000);
         if (loader->chunk == 0) {
-            boot_report_fatal_error(lbl_8034BC14, 0x3EE, 0);
+            boot_report_fatal_error(loader_source_name, 0x3EE, 0);
         }
         loader->window = arena_allocate_tracked(0x1000);
         if (loader->window == 0) {
-            boot_report_fatal_error(lbl_8034BC14, 0x3F9, 0);
+            boot_report_fatal_error(loader_source_name, 0x3F9, 0);
         }
     }
     loader->mode = 0;
@@ -344,7 +344,7 @@ SkiesLoader *loader_open_sync(char *path)
  * and is stored in `*result` once the load is done.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BC14[];
+__declspec(section ".sdata2") extern const char loader_source_name[];
 
 static inline void clear_window(SkiesLoader *loader)
 {
@@ -382,12 +382,12 @@ s32 loader_step_aklz(SkiesLoader *loader)
     }
     if (loader->state == 1) {
         loader->state = 0;
-        boot_report_fatal_error(lbl_8034BC14, 0x2D0, lbl_802C3B70);
+        boot_report_fatal_error(loader_source_name, 0x2D0, loader_state_message);
         return loader->state;
     }
     if (loader->result == 0) {
         loader->state = 0;
-        boot_report_fatal_error(lbl_8034BC14, 0x2D8, lbl_802C3B98);
+        boot_report_fatal_error(loader_source_name, 0x2D8, loader_step_message);
         return loader->state;
     }
     if (loader->mode == 1) {
@@ -433,7 +433,7 @@ s32 loader_step_aklz(SkiesLoader *loader)
                     loader->chunk = arena_allocate_tracked(0x20000);
                 }
                 if (loader->chunk == 0) {
-                    boot_report_fatal_error(lbl_8034BC14, 0x31A, 0);
+                    boot_report_fatal_error(loader_source_name, 0x31A, 0);
                 }
             }
             if (*loader->result == 0) {
@@ -526,7 +526,7 @@ s32 loader_step_aklz(SkiesLoader *loader)
  * loader_list, which loader_step_all steps every frame.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BC14[];
+__declspec(section ".sdata2") extern const char loader_source_name[];
 
 s32 loader_start_stepped(SkiesLoader *entry) {
     SkiesLoader *current;
@@ -539,7 +539,7 @@ s32 loader_start_stepped(SkiesLoader *entry) {
 
     if (entry->state == 1) {
         entry->state = 0;
-        boot_report_fatal_error(lbl_8034BC14, 0x285, lbl_802C3B70);
+        boot_report_fatal_error(loader_source_name, 0x285, loader_state_message);
     }
 
     if (entry->state == 2) {
@@ -572,7 +572,7 @@ done:
  * load length.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BC14[];
+__declspec(section ".sdata2") extern const char loader_source_name[];
 
 s32 loader_load_sync(SkiesLoader *loader)
 {
@@ -580,7 +580,7 @@ s32 loader_load_sync(SkiesLoader *loader)
 
     if (loader->state == 2) {
         loader->state = 0;
-        boot_report_fatal_error(lbl_8034BC14, 0x1DB, lbl_802C3BC0);
+        boot_report_fatal_error(loader_source_name, 0x1DB, loader_load_message);
         return loader->state;
     }
     if (loader->compressed == 0) {

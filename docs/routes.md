@@ -116,6 +116,7 @@ The pilot drives controller 1 (as `--autopilot` does, through the pad read). Eac
 | `sail X Z [Y]` | Flies the ship (the autopilot's `sailto`). 8 units or more off Y, there in X and Z or blocked short of it, it flies a tight circle with R or L held to the altitude first (the Dark Rift's ship changes altitude only while it flies). | Within 40, at altitude Y (or there, the altitude stuck for 30 frames, logged) |
 | `land ID X Z Y H` | Flies to the spot at altitude Y (20 units), turns to H, A every 20 frames; when nothing starts, comes again within 10 and 5, creeping on the way H faces on alternate tries (some "landings" are volumes flown into). | Entry ID starts, or the map changes |
 | `stop [shipbattle]` | The route is done; with `shipbattle`, once the route word reaches 500. The game ends with status 0. | |
+| `explore FRAMES [FROM]` | The explorer ([bot.md](bot.md)): takes targets from the loaded map's own data, walks to each and starts it; one that fails is logged in `--explore-log` and does not fail the run. Until frame FROM, and then until the field comes on a map other than the title's (map 299, which is in the field mode too), the pad is `--press`'s (a load route). | FRAMES frames after it began, or the map has nothing left |
 
 A goal that gets no closer for 90 frames of free control climbs a fixed ladder: a walk
 plans its way on the game's collision (`navigate.c`, as `walkto`); an `interact`, `exit`

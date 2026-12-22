@@ -27,7 +27,7 @@ typedef struct BattleGameOverPromptPad {
     u8 pad_10[0x14];
 } BattleGameOverPromptPad;
 
-typedef SkiesTask Fn80009874Task;
+typedef SkiesTask BattleGameOverPromptTask;
 
 typedef struct BattleDrawSelectionBarVertex {
     f32 x;
@@ -126,15 +126,15 @@ extern char battle_teardown_stage_name[];
 extern void (*battle_phase_handlers[])(void);
 extern BattleStageFiles battle_stage_files;
 extern SkiesBattleMember *battle_members[];
-extern BattleGameOverPromptPad lbl_8030A6D4[];
+extern BattleGameOverPromptPad pad_inputs[];
 extern BattleTeardownState script_byte_variables;
-extern s32 lbl_80346A80;
+extern s32 game_over_choice;
 extern f32 battle_game_over_pulse_step;
 extern f32 battle_game_over_pulse;
 extern s32 battle_game_over_timer;
 extern s32 game_over_prompt_state;
-extern s32 lbl_80346A94;
-extern Fn80009874Task *battle_task;
+extern s32 battle_debug_bank_loaded;
+extern BattleGameOverPromptTask *battle_task;
 extern BattlePortraitTaskRoot *portrait_model_file;
 extern void *portrait_task;
 extern s32 boss_music_m0462_layout;
@@ -144,7 +144,7 @@ extern s32 battle_selected_slot;
 extern s32 current_battle_phase_step;
 extern s32 current_battle_phase;
 extern u32 battle_win_music;
-extern s16 lbl_80347368;
+extern s16 battle_music_queue_active;
 extern s16 battle_exit_route;
 extern s32 debug_battle_mode;
 extern s32 battle_mode_state;
@@ -159,11 +159,11 @@ extern void* task_layer4;
 extern s32 field_stage_requested;
 extern s32 reset_in_progress;
 extern s32 lbl_80347704;
-extern char lbl_803480D8;
+extern char battle_disc_directory;
 
 extern u32 OSGetTick(void);
-extern void battle_camera_copy_target(Vec3f *arg0);
-extern void battle_camera_copy_eye(Vec3f *arg0);
+extern void battle_camera_copy_target(Vec3f *dst);
+extern void battle_camera_copy_eye(Vec3f *dst);
 extern void battle_character_copy_rotation(Vec3f *output, s8 index);
 extern void battle_character_local_position_to_world(Vec3f *output, s8 index);
 extern void battle_gauge_request_shutdown(void);
@@ -246,7 +246,7 @@ void battle_task_list_anchor_callback(BattleTaskListAnchorCallbackRecord* record
 void battle_teardown(void);
 void battle_mode_state_machine(void);
 void battle_portrait_request_shutdown(void);
-void battle_portrait_create_task(void* arg0);
+void battle_portrait_create_task(void* owner);
 void battle_portrait_task(BattlePortraitTaskTask *task);
 void battle_portrait_release_model(void);
 void battle_portrait_load_model(void);
@@ -254,7 +254,7 @@ void battle_shared_state_release_entries(void);
 void battle_shared_state_init_for_index(int index_wide);
 int battle_state_predicate_true(void);
 f32 battle_vector_magnitude(Vec3f *vec);
-int battle_position_reached_reference(int arg0_wide);
+int battle_position_reached_reference(int direction_wide);
 
 /* --- 0x80009874: game-over prompt --- */
 
@@ -279,7 +279,7 @@ int battle_position_reached_reference(int arg0_wide);
 
 static inline void return_to_title(void)
 {
-    Fn80009874Task *task;
+    BattleGameOverPromptTask *task;
 
     battle_gauge_request_shutdown();
     battle_sprites_release();
@@ -306,7 +306,7 @@ static inline void return_to_title(void)
  *   "I never give up!" kills every task from the battle task on and reloads the battle sound bank
  *   (/sound/m04%02d.samp with field_pick_battle_bank's id) and its music lists, the same lists the
  *   m0460/m0462 battles queue; "I quit." runs ME090A.sct. State 100 is the plain shutdown path.
- * In: none; the state game_over_prompt_state, the pad lbl_8030A6D4[active_pad_index] (bits 4/8 move the
+ * In: none; the state game_over_prompt_state, the pad pad_inputs[active_pad_index] (bits 4/8 move the
  *   cursor, 0x100 confirms), battle_bank_is_boss and boss_music_m0462_layout (which music lists).
  * Out: nothing.
  * Side effects: sets the kill flag (0x40) of every task from battle_task to the list's end,
@@ -343,7 +343,7 @@ void battle_game_over_prompt(void)
         music_queue_request(0, 3, 0);
         game_over_prompt_state = 2;
         battle_game_over_pulse_step = -0.010000001f;
-        lbl_80346A80 = 0;
+        game_over_choice = 0;
     case 2:
         fade_level = 0.5f;
         text_style_set_colour(-1);
@@ -353,15 +353,15 @@ void battle_game_over_prompt(void)
         text_add_debug_line(0xA0, 0x168, (char *)skies_language_text_at(0x802ACC84, "I never give up!")); /* skies: language */
         text_add_debug_line(0xA0, 0x180, (char *)skies_language_text_at(0x80348090, "I quit.")); /* skies: language */
         text_style_set_depth(saved);
-        if (lbl_8030A6D4[active_pad_index].pressed_0C & 4) {
-            lbl_80346A80++;
+        if (pad_inputs[active_pad_index].pressed_0C & 4) {
+            game_over_choice++;
         }
-        if (lbl_8030A6D4[active_pad_index].pressed_0C & 8) {
-            lbl_80346A80--;
+        if (pad_inputs[active_pad_index].pressed_0C & 8) {
+            game_over_choice--;
         }
-        lbl_80346A80 &= 1;
-        if (lbl_8030A6D4[active_pad_index].held_08 & 0x100) {
-            game_over_prompt_state = lbl_80346A80 + 3;
+        game_over_choice &= 1;
+        if (pad_inputs[active_pad_index].held_08 & 0x100) {
+            game_over_prompt_state = game_over_choice + 3;
             break;
         }
         battle_game_over_pulse += battle_game_over_pulse_step;
@@ -468,7 +468,7 @@ void battle_game_over_prompt(void)
  * Sets both blend stages with render_set_blend_side(0, 8) and (1, 8). The colour is 0 when
  * `opacity` is 0.0, otherwise (a << 24) | (g << 16) | (g << 8) | g with
  * a = u8sat(255 * opacity) and g = u8sat(64 * opacity). The bar spans x 160..364 and
- * y0 = 24 * row + 360 (one fmadds over the row word `lbl_80346A80`) to y1 = 24 + y0,
+ * y0 = 24 * row + 360 (one fmadds over the row word `game_over_choice`) to y1 = 24 + y0,
  * at z = screen_depth_map_range(depth); the four {x, y, z, colour} vertices (160, y0) (160, y1)
  * (364, y0) (364, y1) go to primitive_coloured_strip_2d as a blended strip. Retail packs the colour
  * through the GQR2 u8 fast cast (psq_st), which truncates toward zero and saturates
@@ -489,7 +489,7 @@ static u32 u8sat(f32 value)
 /*
  * Game: the additive bar behind the chosen answer of the game-over screen's "Would you like to
  *   try again?".
- * In: opacity 0 to 1 (the pulse), the screen depth; lbl_80346A80, which answer (0 or 1).
+ * In: opacity 0 to 1 (the pulse), the screen depth; game_over_choice, which answer (0 or 1).
  * Out: nothing.
  * Side effects: draws a quad from x 160, 204 wide (216 in German, 276 in French), at y 360 or 384.
  * Confirmed: fr-game-over's captures (the bar behind the first answer); the widths read from the
@@ -524,7 +524,7 @@ void battle_draw_selection_bar(f32 opacity, f32 depth)
     right = (skies_language_script_value() == SKIES_SCRIPT_GERMAN   ? 216.0f
              : skies_language_script_value() == SKIES_SCRIPT_FRENCH ? 276.0f
                                                                     : 204.0f) + 160.0f;
-    top = __builtin_fmaf(24.0f, (f32)lbl_80346A80, 360.0f);
+    top = __builtin_fmaf(24.0f, (f32)game_over_choice, 360.0f);
     bottom = 24.0f + top;
 
     vertices[0].x = left;
@@ -593,7 +593,7 @@ void battle_task_list_anchor_callback(BattleTaskListAnchorCallbackRecord* record
  *   (the development notes).
  */
 void battle_teardown(void) {
-    Fn80009874Task* node;
+    BattleGameOverPromptTask* node;
 
     battle_gauge_request_shutdown();
     battle_sprites_release();
@@ -675,7 +675,7 @@ void battle_teardown(void) {
  *   teardown (8, battle_teardown) and the game-over prompt (9, battle_game_over_prompt); 11 and 12 are
  *   side paths back to 3.
  * In: none. Reads the state battle_mode_state, reset_in_progress (1 forces the teardown),
- *   debug_battle_mode and lbl_80347368.
+ *   debug_battle_mode and battle_music_queue_active.
  * Out: nothing.
  * Side effects: state 1 seeds the game RNG twice from OSGetTick (game_srand), clears the
  *   gauge HUD and battle state pointers (party_gauge_hud_task, portrait_task) and spawns the
@@ -692,18 +692,18 @@ void battle_mode_state_machine(void) {
 
     if (reset_in_progress == 1) {
         battle_mode_state = 8;
-        lbl_80346A94 = 0;
+        battle_debug_bank_loaded = 0;
     }
 
-    if (lbl_80347368 != 0) {
+    if (battle_music_queue_active != 0) {
         battle_music_step_queue_advance();
     }
 
     switch (battle_mode_state) {
     case 0:
         (*(void * *)&battle_task) = 0;
-        if (lbl_80346A94 == 0 && debug_battle_mode != 0) {
-            lbl_80346A94 = 1;
+        if (battle_debug_bank_loaded == 0 && debug_battle_mode != 0) {
+            battle_debug_bank_loaded = 1;
             battle_stv_load_random_bank_sync();
         }
         boot_store_three_words(0, 0, 0);
@@ -751,7 +751,7 @@ void battle_mode_state_machine(void) {
         battle_field_bootstrap_state_reset();
         battle_two_pass_reset();
         /* "/battle" */
-        disc_change_directory(&lbl_803480D8);
+        disc_change_directory(&battle_disc_directory);
         battle_setup_members_and_formation();
         battle_start_reset_subsystems();
         battle_stage_load_and_init_states();
@@ -836,15 +836,15 @@ void battle_portrait_request_shutdown(void) {
  * the development notes); Decision 0009 (task header).
  *
  * Creates the party portrait model task (callback battle_portrait_task) in portrait_task and
- * its owner block, whose first word is `arg0` (the portrait model file).
+ * its owner block, whose first word is `owner` (the portrait model file).
  */
 
 /* Creates the party portrait model task (callback battle_portrait_task) and its
-   0xC-byte owner block, whose first word is `arg0`. */
-void battle_portrait_create_task(void* arg0) {
+   0xC-byte owner block, whose first word is `owner`. */
+void battle_portrait_create_task(void* owner) {
     (*(SkiesTask* *)&portrait_task) = task_set_task(task_layer4, battle_portrait_task);
     TASK_SLOT0(*(SkiesTask* *)&portrait_task) = arena_allocate_tracked(sizeof(BattlePortraitCreateTaskSlot));
-    ((BattlePortraitCreateTaskSlot *)TASK_SLOT0(*(SkiesTask* *)&portrait_task))->owner = arg0;
+    ((BattlePortraitCreateTaskSlot *)TASK_SLOT0(*(SkiesTask* *)&portrait_task))->owner = owner;
 }
 
 /* --- 0x8000A3FC: party portrait model task --- */
@@ -888,7 +888,7 @@ void battle_portrait_create_task(void* arg0) {
 
 /* The file's first record, and the first item of one of its lists. */
 
-static inline void fn_8000A3FC_place(BattlePortraitTaskTask *task, s32 index, Vec3f *point) {
+static inline void battle_portrait_task_place(BattlePortraitTaskTask *task, s32 index, Vec3f *point) {
     task->owner_24->entry_04->flag_30 = 1;
     battle_character_local_position_to_world(point, (s8)index);
     task->owner_24->entry_04->position_0C.x = point->x;
@@ -903,7 +903,7 @@ static inline void fn_8000A3FC_place(BattlePortraitTaskTask *task, s32 index, Ve
     task->owner_24->entry_04->scale_24.z = (f32)(s8)battle_members[index]->height;
 }
 
-static inline void fn_8000A3FC_draw_current(BattlePortraitTaskTask *task) {
+static inline void battle_portrait_task_draw_current(BattlePortraitTaskTask *task) {
     f32 frame;
     BattlePortraitTaskEntry *entry;
     s32 z;
@@ -927,7 +927,7 @@ static inline void fn_8000A3FC_draw_current(BattlePortraitTaskTask *task) {
     render_matrix_pop();
 }
 
-static inline void fn_8000A3FC_draw_previous(BattlePortraitTaskTask *task, int mode_wide) {
+static inline void battle_portrait_task_draw_previous(BattlePortraitTaskTask *task, int mode_wide) {
     s16 mode = (s16)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     f32 frame;
     void *handle;
@@ -1002,18 +1002,18 @@ void battle_portrait_task(BattlePortraitTaskTask *task) {
         case 1:
             current = battle_selected_slot;
             previous = battle_previous_selected_slot;
-            fn_8000A3FC_place(task, current, &point);
+            battle_portrait_task_place(task, current, &point);
             if (previous != current) {
-                fn_8000A3FC_draw_current(task);
+                battle_portrait_task_draw_current(task);
             }
             if (previous != -1) {
-                fn_8000A3FC_place(task, previous, &point);
+                battle_portrait_task_place(task, previous, &point);
                 if (previous >= 0 && previous <= 3) {
                     mode = 1;
                 } else {
                     mode = 2;
                 }
-                fn_8000A3FC_draw_previous(task, mode);
+                battle_portrait_task_draw_previous(task, mode);
             }
             task->owner_24->time_08 += 1.0f;
             if (task->owner_24->time_08 >= (f32)task->owner_24->entry_04->animation_04->length_04) {
@@ -1171,7 +1171,7 @@ f32 battle_vector_magnitude(Vec3f *vec) {
 
 /* Tests whether the current position is at or beyond the reference
    point: direction 0 x>=, 1 x<=, 2 z>=, 3 z<=. */
-int battle_position_reached_reference(int arg0_wide) { u8 arg0 = (u8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_position_reached_reference(int direction_wide) { u8 direction = (u8)direction_wide; /* skies: narrowed on entry, as on PowerPC */
     Vec3f min;
     Vec3f pos;
 
@@ -1179,7 +1179,7 @@ int battle_position_reached_reference(int arg0_wide) { u8 arg0 = (u8)arg0_wide; 
     battle_camera_copy_eye(&min);
     battle_camera_copy_target(&pos);
 
-    switch (arg0) {
+    switch (direction) {
     case 0:
         if (pos.x >= min.x) {
             return 1;

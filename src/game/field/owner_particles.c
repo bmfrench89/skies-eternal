@@ -338,15 +338,15 @@ _Static_assert(__builtin_offsetof(SbTama00RouteTaskTask, owner_24) == 0x28, "tas
 _Static_assert(__builtin_offsetof(SbTama00RouteTaskData, owner_70) == 0x88, "owner at host +0x88, as ship_shot_transition_task reads it");
 _Static_assert(sizeof(SbTama00RouteTaskData) == 0x90, "the effect state is 0x90 host bytes");
 
-extern const f32 lbl_802B3200[5];
-extern u8 lbl_802B3214[];
-extern u8 lbl_802B3238[];
-extern const BeamQuadBuildPalette lbl_802B325C;
-extern const f32 lbl_802B326C[3];
-extern const f32 lbl_802B3278[3];
-extern const f32 lbl_802B3284[3];
-extern const f32 lbl_802B3290[3];
-extern u32 lbl_8034A030;
+extern const f32 discovery_particle_keys[5];
+extern u8 discovery_step_knots_a[];
+extern u8 discovery_step_knots_b[];
+extern const BeamQuadBuildPalette beam_quad_colors;
+extern const f32 discovery_particle_acceleration[3];
+extern const f32 discovery_particle_axis[3];
+extern const f32 discovery_particle_quad_offset[3];
+extern const f32 discovery_particle_base[3];
+extern u32 discovery_particle_color;
 
 extern void bspline_value_1d(void *,int,int,float *,float);
 extern int ship_shot_tama00_callback_true(void);
@@ -453,7 +453,7 @@ s32 discovery_particle_task(DiscoveryParticleTaskTask *task, DiscoveryParticleTa
         fresh->value_14 = 0;
         fresh->pass_18 = 0;
         fresh->vertex_count_24 = 250;
-        fresh->keys_28 = GUEST(lbl_802B3200);
+        fresh->keys_28 = GUEST(discovery_particle_keys);
         fresh->value_38 = 8;
         fresh->value_3C = 0;
         fresh->owner_40 = GUEST(owner);
@@ -548,10 +548,10 @@ void discovery_step_position(State *state) {
     float amplitude = 1.0f - (float)state->age / 20.0f;
     Child *child = (Child *)HOST(state->child);
     float horizontal,vertical;
-    bspline_value_1d(lbl_802B3214,9,3,&sample,progress);
+    bspline_value_1d(discovery_step_knots_a,9,3,&sample,progress);
     sample *= amplitude;
     horizontal = 0.01f * (100.0f + sample);
-    bspline_value_1d(lbl_802B3238,9,3,&sample,progress);
+    bspline_value_1d(discovery_step_knots_b,9,3,&sample,progress);
     sample *= amplitude;
     vertical = 0.01f * (100.0f + sample);
     child->x = horizontal;
@@ -647,7 +647,7 @@ void discovery_particles_angle_walk(DiscoveryParticlesAngleWalkOwner *owner)
     s32 count = owner->count_24;
     DiscoveryParticlesAngleWalkNode *node = (DiscoveryParticlesAngleWalkNode *)HOST(owner->nodes_20);
     s32 *values;
-    const f32 *axis = lbl_802B3278;
+    const f32 *axis = discovery_particle_axis;
     s32 *value;
     s32 *sum;
     s32 j;
@@ -740,7 +740,7 @@ void discovery_particles_angle_walk(DiscoveryParticlesAngleWalkOwner *owner)
 
 #pragma STDC FP_CONTRACT ON /* skies: on */
 
-static inline u32 fn_8011F8A8_fade(DiscoveryParticlesBuildQuadsState *state, const u32 *source) {
+static inline u32 discovery_particles_build_quads_fade(DiscoveryParticlesBuildQuadsState *state, const u32 *source) {
     f32 factor;
     u32 color;
     u32 alpha;
@@ -771,7 +771,7 @@ void discovery_particles_build_quads(DiscoveryParticlesBuildQuadsState *state) {
     f32 s;
     f32 c;
 
-    offset = lbl_802B3284;
+    offset = discovery_particle_quad_offset;
     count = state->count_24;
     input = (DiscoveryParticlesBuildQuadsInput *)HOST(state->inputs_20);
     vertex = (DiscoveryParticlesBuildQuadsVertex *)HOST(state->vertices_1C);
@@ -798,9 +798,9 @@ void discovery_particles_build_quads(DiscoveryParticlesBuildQuadsState *state) {
             break;
         }
         if (state->flags_00 & 0x01000000) {
-            color = fn_8011F8A8_fade(state, &input->color_54);
+            color = discovery_particles_build_quads_fade(state, &input->color_54);
         } else {
-            color = fn_8011F8A8_fade(state, &lbl_8034A030);
+            color = discovery_particles_build_quads_fade(state, &discovery_particle_color);
         }
         vx *= tenth;
         vy *= tenth;
@@ -837,13 +837,6 @@ void discovery_particles_build_quads(DiscoveryParticlesBuildQuadsState *state) {
 
 /* --- 0x8011FC10: seed the discovery effect's particles --- */
 
-static const double lbl_8034A0A8 = 0.5;
-
-static const f32 lbl_8034A070 = 2.0f;
-
-static const f32 lbl_8034A068 = 3.0517578125e-05f;
-
-static const f32 lbl_8034A038_8011FC10 = 0.0f;
 
 /*
  * Departure from the decomp: the particle
@@ -905,14 +898,14 @@ void discovery_particles_seed(DiscoveryParticlesSeedState *state)
     f32 z;
     f32 spread;
 
-    color = lbl_8034A030 & 0x00FFFFFF; /* skies: retail cleared byte 0, the alpha */
+    color = discovery_particle_color & 0x00FFFFFF; /* skies: retail cleared byte 0, the alpha */
     i = state->count;
     vertex = (DiscoveryParticlesSeedVertex *)HOST(state->vertices);
     input = (DiscoveryParticlesSeedInput *)HOST(state->inputs);
-    half = lbl_8034A0A8;
-    zero = lbl_8034A038_8011FC10;
-    scale = lbl_8034A068;
-    two = lbl_8034A070;
+    half = 0.5;
+    zero = 0.0f;
+    scale = 3.0517578125e-05f;
+    two = 2.0f;
 
     do {
         current = vertex;
@@ -1099,7 +1092,7 @@ void beam_quad_build(f32 alpha, const Vec3f *start, const Vec3f *end, BeamQuadBu
         colors.colors[3] = palette->colors[0];
     } else {
         palette_colors = &colors.colors[3];
-        colors = lbl_802B325C;
+        colors = beam_quad_colors;
     }
     if (alpha < 0.0f) {
         alpha = 0.0f;
@@ -1360,14 +1353,14 @@ void discovery_particles_spawn(DiscoveryParticlesSpawnState *state)
 {
     s32 count = state->count_24;
     f32 *position = ((DiscoveryParticlesSpawnInput *)HOST(state->input_40))->position_38;
-    const f32 *acceleration = lbl_802B326C;
+    const f32 *acceleration = discovery_particle_acceleration;
     DiscoveryParticlesSpawnOutput *output = (DiscoveryParticlesSpawnOutput *)HOST(state->output_20);
     f32 max = 5.0f;
     f32 inverse;
     f32 x, y, z;
-    f32 base_x = lbl_802B3290[0];
-    f32 base_y = lbl_802B3290[1];
-    f32 base_z = lbl_802B3290[2];
+    f32 base_x = discovery_particle_base[0];
+    f32 base_y = discovery_particle_base[1];
+    f32 base_z = discovery_particle_base[2];
     f32 spread = (f32)(0.5 * max);
     f32 length, magnitude;
     f32 *dst;

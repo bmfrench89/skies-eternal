@@ -135,17 +135,25 @@ std::vector<Option> make_options() {
                "a fast camera pan shows a tear line.",
                "--vsync", {}, "off", {"--vsync", "--no-vsync"}, false, nullptr});
 #endif
+  /* Display sync (src/host/vi.c, docs/display-sync.md): on by default; it does anything only
+   * where the system times its display's refreshes (Android, the Mac, Windows). */
+  o.push_back({"display_sync", kGraphics, Kind::Toggle, "Sync to display",
+               "Ticks the game on the display's own refreshes when they are within a hair of the "
+               "GameCube's (0.17% faster on a 60 Hz screen, the sound with it), so no picture is held a "
+               "refresh longer every ten seconds. Off keeps the GameCube's exact clock.",
+               nullptr, {}, "on", {"--display-sync", "--no-display-sync"}, false, nullptr, "--no-display-sync"});
   o.push_back({"hud_aspect", kGraphics, Kind::Choice, "Gauges and panels reach",
                "How far out the gauges and menu panels go on a wide screen. On an ultrawide, 21:9 keeps "
                "them within sight of the middle; the sky still fills it all.",
                nullptr,
                {{"21:9", "21:9", ""}, {"16:9", "16:9", "--hud-aspect 16:9"}, {"full", "The whole screen", "--hud-aspect full"}},
                "21:9", {"--hud-aspect"}, false, "widescreen"});
-  o.push_back({"cutscene_bars", kGraphics, Kind::Choice, "Cutscenes at 4:3",
+  o.push_back({"cutscene_bars", kGraphics, Kind::Choice, "Cutscene framing",
                "Some scenes were only built as far as the old square screen showed, so a wide one sees "
-               "where the set stops. Those shots can play at 4:3 with black bars at the sides.",
+               "where the set stops. Those shots zoom in a little so the set fills the screen, or every "
+               "cutscene can play at 4:3 with black bars at the sides.",
                nullptr,
-               {{"listed", "Where the set runs out", ""}, {"all", "Every cutscene", "--cutscene-bars all"},
+               {{"listed", "Zoom where the set runs out", ""}, {"all", "Every cutscene at 4:3", "--cutscene-bars all"},
                 {"none", "Never (show the edges)", "--cutscene-bars none"}},
                "listed", {"--cutscene-bars"}, false, "widescreen"});
   /* The letterbox (src/features/graphics/widescreen.c, docs/widescreen.md): the two black
@@ -266,14 +274,19 @@ std::vector<Option> make_options() {
                "lacks them: import again.",
                nullptr, {{"on", "On", ""}, {"off", "Off", "--no-dreamcast-clouds"}}, "on",
                {"--no-dreamcast-clouds", "--dreamcast-textures-use"}, false, "dreamcast_textures"});
+  /* The fog and the cigar start on, unlike the console's way the other rows begin with
+   * (Endymion, 2026-12-21): they are the scenes as first made, and need nothing imported, so
+   * a player sees them without having to know to look. The game's own flags stay off without
+   * the launcher, so scripted runs and Dolphin comparisons are Legends' as before. */
   o.push_back({"dreamcast_fog", kGraphics, Kind::Toggle, "Dreamcast fog",
-               "The fog Legends turned off comes back as on the Dreamcast: the opening's night flight sinks "
-               "into the night's navy, burning Nasr into the dark, Alfonso's escape into black. Nothing to import.",
-               "--dreamcast-fog", {}, "off", {"--dreamcast-fog"}, false, nullptr});
+               "The fog the scenes ask for, which Legends' code skips: the opening's night flight sinks into the "
+               "night's navy, burning Nasr into the dark, Alfonso's escape into black, as on the Dreamcast. "
+               "Off shows them as the GameCube did. Nothing to import.",
+               "--dreamcast-fog", {}, "on", {"--dreamcast-fog"}, false, nullptr});
   o.push_back({"cigar", kGraphics, Kind::Toggle, "Gilder's cigar",
                "Gilder lights up when you first meet him, as he did on the Dreamcast: the cigar, its smoke "
-               "and all. His parrot has one too. Nothing to import.",
-               "--cigar", {}, "off", {"--cigar"}, false, nullptr});
+               "and all. His parrot has one too. Off is the GameCube's cut. Nothing to import.",
+               "--cigar", {}, "on", {"--cigar"}, false, nullptr});
   /* The US English text's fixes (docs/restorations.md), on by default. */
   o.push_back({"text_fixes", kGraphics, Kind::Choice, "Text fixes",
                "Puts right a typo in the English text: Gilder's name, spelled \"Giler\" on one line aboard "

@@ -137,10 +137,9 @@ _Static_assert(__builtin_offsetof(SelectionScreenRunPhasesQuery, rows) == 0x10, 
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern int lbl_80347110;
-extern int lbl_80347128;
-extern void *lbl_80347154;
-extern const float lbl_8034AF18;
+extern int field_menu_screen;
+extern int equipment_changes_shown;
+extern void *menu_pad_index;
 
 extern void command_row_bind_selection_record(void *, void *);
 extern int moon_stones_owned_mask_byte(void *payload);
@@ -152,9 +151,9 @@ extern void field_menu_release_node_boxes_and_modes(void);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int);
-extern void menu_record_set_five_flags(void *record, int arg1, int arg2, int arg3, int arg4, int arg5);
+extern void menu_record_set_five_flags(void *record, int first_wide, int second_wide, int third_wide, int fourth_wide, int fifth_wide);
 extern void selection_screen_commit_stub(void);
-extern int inventory_query_page_count(s8 selector, s8 selected, int mode, s8 arg3);
+extern int inventory_query_page_count(s8 selector, s8 selected, int mode, s8 page_wide);
 extern int inventory_query_row_count(s8, s8, int, int);
 extern void inventory_query_run(Query *query, s8 selector, int value, int flags, int mode);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
@@ -180,7 +179,7 @@ void selection_screen_setup_six_entry_display(void);
 
 /* --- 0x80175774: commit the highlighted query row for the current page --- */
 
-#define TABLE_NODE_80175774(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define SELECTION_SCREEN_COMMIT_ROW_TABLE_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen table menu_screen_table keeps its retail layout (menu_payload.h),
@@ -190,7 +189,7 @@ void selection_screen_setup_six_entry_display(void);
  * Port rule: preserve retail ABI and data assumptions;
  * "Recovered 2026-09-27 (batch 11)" (selection_screen_commit_stub); Decision 0008 and Decision 0012.
  *
- * Page 1 toggles the confirm markers (table words 0x6D/0x63) and, when lbl_80347128 is
+ * Page 1 toggles the confirm markers (table words 0x6D/0x63) and, when equipment_changes_shown is
  * set, stores the chosen row and +0x14 into the selector entry; pages 2 and 3 toggle the
  * second/third choice, clearing it to -1 when the same row is chosen again.
  */
@@ -221,31 +220,31 @@ void selection_screen_commit_row(void)
     switch (config->page + 1) {
     case 1:
         if (record->mode == 1) {
-            lbl_80347128 = 1;
-            marker = (u8 *)((void *)TASK_SLOT0(TABLE_NODE_80175774(0x1B4 / 4))) + 8;
+            equipment_changes_shown = 1;
+            marker = (u8 *)((void *)TASK_SLOT0(SELECTION_SCREEN_COMMIT_ROW_TABLE_NODE(0x1B4 / 4))) + 8;
             panel_record_start_two_axis(marker, 6, 4, -348.0f, 258.0f);
             panel_record_set_animation_state(marker, 10, 0);
-            marker = (u8 *)((void *)TASK_SLOT0(TABLE_NODE_80175774(0x18C / 4))) + 8;
+            marker = (u8 *)((void *)TASK_SLOT0(SELECTION_SCREEN_COMMIT_ROW_TABLE_NODE(0x18C / 4))) + 8;
             panel_record_start_two_axis(marker, 6, -1, -8.0f, 258.0f);
             panel_record_set_animation_state(marker, 10, 0);
             record->mode = 6;
             field_menu_resolve_resource_slot(2);
         } else {
-            if (lbl_80347128 == 1) {
+            if (equipment_changes_shown == 1) {
                 entry->weapon = choice;
                 selection_screen_commit_stub();
-                entry->value_0F = (u8)record->lists[1].selected;
+                entry->weapon_element = (u8)record->lists[1].selected;
                 party_refresh_summary();
                 field_menu_resolve_resource_slot(0x16);
             }
-            marker = (u8 *)((void *)TASK_SLOT0(TABLE_NODE_80175774(0x18C / 4))) + 8;
+            marker = (u8 *)((void *)TASK_SLOT0(SELECTION_SCREEN_COMMIT_ROW_TABLE_NODE(0x18C / 4))) + 8;
             panel_record_start_two_axis(marker, 6, 4, -348.0f, 258.0f);
             panel_record_set_animation_state(marker, 10, 0);
-            marker = (u8 *)((void *)TASK_SLOT0(TABLE_NODE_80175774(0x1B4 / 4))) + 8;
+            marker = (u8 *)((void *)TASK_SLOT0(SELECTION_SCREEN_COMMIT_ROW_TABLE_NODE(0x1B4 / 4))) + 8;
             panel_record_start_two_axis(marker, 6, -1, -8.0f, 258.0f);
             panel_record_set_animation_state(marker, 10, 0);
             record->mode = 6;
-            lbl_80347128 = 0;
+            equipment_changes_shown = 0;
         }
         break;
 
@@ -299,7 +298,7 @@ void selection_screen_commit_row(void)
  * selection_screen_place_effect_pair, then closes toward screen 6 (confirm) or 8 (cancel). Returns 0.
  */
 
-static inline u8 *Fn801759F0Entry(u32 index, u32 offset)
+static inline u8 *SelectionScreenRunPhasesEntry(u32 index, u32 offset)
 {
     return (u8 *)HOST(MENU_WORD(index + offset));
 }
@@ -355,8 +354,8 @@ int selection_screen_run_phases(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x318) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x318) = 3;
         }
@@ -383,12 +382,12 @@ int selection_screen_run_phases(void)
         void *record3;
 
         index = (*(SelectionScreenRunPhasesConfig *)&menu_page_records).selector_07C;
-        record = Fn801759F0Entry(index, 4);
+        record = SelectionScreenRunPhasesEntry(index, 4);
         record = MENU_PAYLOAD_BYTES(record) + 8;
         panel_record_start_two_axis(record, 6, 4, -348.0f, 61.0f);
         panel_record_set_animation_state(record, 15, 0);
         index = (*(SelectionScreenRunPhasesConfig *)&menu_page_records).selector_16C;
-        record3 = Fn801759F0Entry(index, 0x23);
+        record3 = SelectionScreenRunPhasesEntry(index, 0x23);
         record3 = (void *)(MENU_PAYLOAD_BYTES(record3) + 8);
         panel_record_start_two_axis(record3, 6, 4, -348.0f, 125.0f);
         panel_record_set_animation_state(record3, 15, 1);
@@ -398,13 +397,13 @@ int selection_screen_run_phases(void)
     case 18:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x30C) = 0;
-            lbl_80347110 = 6;
+            field_menu_screen = 6;
             field_menu_select_screen_record(6);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x30C) = 0;
-            lbl_80347110 = 6;
+            field_menu_screen = 6;
             field_menu_select_screen_record(6);
         }
         break;
@@ -415,13 +414,13 @@ int selection_screen_run_phases(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x314) = 0;
-            lbl_80347110 = 8;
+            field_menu_screen = 8;
             field_menu_select_screen_record(8);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x314) = 0;
-            lbl_80347110 = 8;
+            field_menu_screen = 8;
             field_menu_select_screen_record(8);
         }
         break;
@@ -540,7 +539,7 @@ int selection_screen_navigate(void)
     field_menu_set_help_text(HOST(entry.rows[record->lists[0].selected].value_10));
 
     if (count <= 0) {
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_resolve_resource_slot(5);
             return -1;
         }
@@ -552,7 +551,7 @@ int selection_screen_navigate(void)
         record->mode = 1;
         menu_record_set_five_flags(record, 1, 0, 0, 0, 1);
 
-        if (menu_input_fires(lbl_80347154, 5) != 0) {
+        if (menu_input_fires(menu_pad_index, 5) != 0) {
             record->lists[0].previous = record->lists[0].selected;
             record->lists[0].selected = record->lists[0].selected + 1;
             if (record->lists[0].selected >= count) {
@@ -564,7 +563,7 @@ int selection_screen_navigate(void)
             goto done;
         }
 
-        if (menu_input_fires(lbl_80347154, 4) != 0) {
+        if (menu_input_fires(menu_pad_index, 4) != 0) {
             record->lists[0].previous = record->lists[0].selected;
             record->lists[0].selected = record->lists[0].selected - 1;
             if (record->lists[0].selected < 0) {
@@ -576,7 +575,7 @@ int selection_screen_navigate(void)
             goto done;
         }
 
-        if (menu_input_fires(lbl_80347154, 7) != 0) {
+        if (menu_input_fires(menu_pad_index, 7) != 0) {
             record->lists[4].previous = record->lists[4].selected;
             record->lists[4].selected = record->lists[4].selected + 1;
             if (record->lists[4].selected >= value_count) {
@@ -588,7 +587,7 @@ int selection_screen_navigate(void)
             goto done;
         }
 
-        if (menu_input_fires(lbl_80347154, 6) != 0) {
+        if (menu_input_fires(menu_pad_index, 6) != 0) {
             record->lists[4].previous = record->lists[4].selected;
             record->lists[4].selected = record->lists[4].selected - 1;
             if (record->lists[4].selected < 0) {
@@ -600,16 +599,16 @@ int selection_screen_navigate(void)
             goto done;
         }
 
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
             if (config->field_3C4 == 0) {
-                lbl_80347128 = 1;
+                equipment_changes_shown = 1;
             } else {
-                lbl_80347128 = 0;
+                equipment_changes_shown = 0;
             }
             goto dispatch_state;
         }
 
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_resolve_resource_slot(5);
             return -1;
         }
@@ -619,7 +618,7 @@ int selection_screen_navigate(void)
         record->mode = 0;
         menu_record_set_five_flags(record, 0, 1, 0, 0, 0);
 
-        if (menu_input_fires(lbl_80347154, 7) != 0) {
+        if (menu_input_fires(menu_pad_index, 7) != 0) {
             record->lists[1].previous = record->lists[1].selected;
             record->lists[1].selected = menu_mask_next_enabled(record->lists[1].enabled, 1,
                                            record->lists[1].selected, 0, 7);
@@ -629,7 +628,7 @@ int selection_screen_navigate(void)
             goto done;
         }
 
-        if (menu_input_fires(lbl_80347154, 6) != 0) {
+        if (menu_input_fires(menu_pad_index, 6) != 0) {
             record->lists[1].previous = record->lists[1].selected;
             record->lists[1].selected = menu_mask_next_enabled(record->lists[1].enabled, -1,
                                            record->lists[1].selected, 0, 7);
@@ -639,28 +638,28 @@ int selection_screen_navigate(void)
             goto done;
         }
 
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
-            lbl_80347128 = 1;
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
+            equipment_changes_shown = 1;
             goto dispatch_state;
         }
 
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
-            lbl_80347128 = 0;
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
+            equipment_changes_shown = 0;
             goto dispatch_state;
         }
         goto done;
 
     case 6:
         if (field_menu_any_node_box_busy() == 0) {
-            if (lbl_80347128 == 1) {
+            if (equipment_changes_shown == 1) {
                 record->mode = 0;
             } else {
                 record->mode = 1;
             }
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
-            if (lbl_80347128 == 1) {
+            if (equipment_changes_shown == 1) {
                 record->mode = 0;
             } else {
                 record->mode = 1;
@@ -693,7 +692,7 @@ done:
 
 /* --- 0x801763B8: open the empty selection page --- */
 
-#define TABLE_ENTRY_801763B8(id) ((SkiesTask *)MENU_NODE(id))
+#define SELECTION_SCREEN_OPEN_EMPTY_PAGE_TABLE_ENTRY(id) ((SkiesTask *)MENU_NODE(id))
 
 /*
  * Departure from the decomp: the screen
@@ -714,27 +713,27 @@ void selection_screen_open_empty_page(void)
     void *record;
     int index;
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801763B8(0x5D))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_OPEN_EMPTY_PAGE_TABLE_ENTRY(0x5D))) + 8;
     panel_record_start_two_axis(record, 6, 4, 328.0f, 61.0f);
     panel_record_set_animation_state(record, 0xF, 0);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801763B8(0x41))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_OPEN_EMPTY_PAGE_TABLE_ENTRY(0x41))) + 8;
     panel_record_start_two_axis(record, 6, 4, 328.0f, 204.0f);
     panel_record_set_animation_state(record, 0xF, 1);
 
     index = (*(SelectionScreenOpenEmptyPageConfig *)&menu_page_records).index_3C4 + 0x43;
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801763B8(index))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_OPEN_EMPTY_PAGE_TABLE_ENTRY(index))) + 8;
     panel_record_start_two_axis(record, 6, -1, 328.0f, 204.0f);
     panel_record_set_animation_state(record, 0xF, 1);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801763B8(0x60))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_OPEN_EMPTY_PAGE_TABLE_ENTRY(0x60))) + 8;
     panel_record_start_two_axis(record, 6, -1, 24.0f, 384.0f);
     panel_record_set_animation_state(record, 0xF, 0);
 }
 
 /* --- 0x801764E4: close the selection page --- */
 
-#define TABLE_ENTRY_801764E4(id) ((SkiesTask *)MENU_NODE(id))
+#define SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(id) ((SkiesTask *)MENU_NODE(id))
 
 /*
  * Departure from the decomp: the screen table
@@ -755,32 +754,32 @@ void selection_screen_close_page(void)
     void *record;
     int index;
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(0x68))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(0x68))) + 8;
     panel_record_start_two_axis(record, 6, 4, -348.0f, 194.0f);
     panel_record_set_animation_state(record, 0x0A, 1);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(0x69))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(0x69))) + 8;
     panel_record_start_two_axis(record, 6, 4, -348.0f, 258.0f);
     panel_record_set_animation_state(record, 0x0A, 2);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(0x5D))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(0x5D))) + 8;
     panel_record_start_two_axis(record, 6, 4, 668.0f, 61.0f);
     panel_record_set_animation_state(record, 0x0F, 0);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(0x5E))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(0x5E))) + 8;
     panel_record_start_two_axis(record, 6, -1, 668.0f, 143.0f);
     panel_record_set_animation_state(record, 0x0F, 0);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(0x41))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(0x41))) + 8;
     panel_record_start_two_axis(record, 6, -1, 668.0f, 204.0f);
     panel_record_set_animation_state(record, 0x0F, 1);
 
     index = (*(SelectionScreenOpenEmptyPageConfig *)&menu_page_records).index_3C4 + 0x43;
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(index))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(index))) + 8;
     panel_record_start_two_axis(record, 6, -1, 668.0f, 204.0f);
     panel_record_set_animation_state(record, 0x0F, 1);
 
-    record = ((u8 *)TASK_SLOT0(TABLE_ENTRY_801764E4(0x60))) + 8;
+    record = ((u8 *)TASK_SLOT0(SELECTION_SCREEN_CLOSE_PAGE_TABLE_ENTRY(0x60))) + 8;
     panel_record_start_two_axis(record, 6, -1, 632.0f, 480.0f);
     panel_record_set_animation_state(record, 0x0F, 0);
 }
@@ -923,7 +922,7 @@ void selection_screen_setup_payload_records(void)
  * +0x6C to 1.
  */
 
-static inline u32 *Fn80176A44PayloadAt(GuestPtr node)
+static inline u32 *SelectionScreenMarkNodesReadyPayloadAt(GuestPtr node)
 {
     return (u32 *)MENU_PAYLOAD_BYTES(HOST(node));
 }
@@ -937,25 +936,25 @@ void selection_screen_mark_nodes_ready(void)
     field_menu_release_node_boxes_and_modes();
 
     table = &MENU_WORD(4);
-    Fn80176A44PayloadAt(table[*(u32 *)(menu_page_records + 0x7C)])[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(*(u32 *)(menu_page_records + 0x16C) + 0x23))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x6C))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x6D))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x63))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x61))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x62))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x45))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(table[*(u32 *)(menu_page_records + 0x7C)])[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(*(u32 *)(menu_page_records + 0x16C) + 0x23))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x6C))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x6D))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x63))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x61))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x62))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x45))[0] = 1;
     table_index = *(u32 *)(menu_page_records + 0x3C4);
     table_index += 0x43;
-    Fn80176A44PayloadAt(table[table_index])[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x64))[0] = 1;
-    Fn80176A44PayloadAt(MENU_WORD(0x67))[0] = 0;
+    SelectionScreenMarkNodesReadyPayloadAt(table[table_index])[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x64))[0] = 1;
+    SelectionScreenMarkNodesReadyPayloadAt(MENU_WORD(0x67))[0] = 0;
     state->mode = 1;
 }
 
 /* --- 0x80176B3C: set up the six-entry selection display --- */
 
-#define TABLE_NODE_80176B3C(table, k) ((SkiesTask *)HOST((table)[k]))
+#define SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, k) ((SkiesTask *)HOST((table)[k]))
 
 /*
  * Departure from the decomp: the screen table menu_screen_table keeps its retail layout (menu_payload.h), so node `id`
@@ -968,12 +967,12 @@ void selection_screen_mark_nodes_ready(void)
  * Resets payload +0x74 of nodes 0x42..0x47, clears state +0x04, raises the payload of
  * node +0x3C4 + 0x43 twice, takes moon_stones_owned_mask_byte's six-bit result into state +0x1C, stores
  * the leading member's record byte +0x0F and the query result, publishes the state
- * flags through menu_record_set_five_flags, clears lbl_80347128 and runs field_menu_set_help_text.
+ * flags through menu_record_set_five_flags, clears equipment_changes_shown and runs field_menu_set_help_text.
  */
 
 /* Node k of the table from word 4 on. */
 
-static inline SelectionScreenSetupSixEntryDisplayPayload *Fn80176B3CPayloadAt(SkiesTask *node)
+static inline SelectionScreenSetupSixEntryDisplayPayload *SelectionScreenSetupSixEntryDisplayPayloadAt(SkiesTask *node)
 {
     return ((SelectionScreenSetupSixEntryDisplayPayload *)TASK_SLOT0(node));
 }
@@ -995,28 +994,28 @@ void selection_screen_setup_six_entry_display(void)
     state = MENU_PAGE();
     table = &MENU_WORD(4);
 
-    payload = Fn80176B3CPayloadAt(TABLE_NODE_80176B3C(table, 0x42));
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, 0x42));
     payload->field_74 = -4000.0f;
-    payload = Fn80176B3CPayloadAt(TABLE_NODE_80176B3C(table, 0x43));
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, 0x43));
     payload->field_74 = -4000.0f;
-    payload = Fn80176B3CPayloadAt(TABLE_NODE_80176B3C(table, 0x44));
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, 0x44));
     payload->field_74 = -4000.0f;
-    payload = Fn80176B3CPayloadAt(TABLE_NODE_80176B3C(table, 0x45));
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, 0x45));
     payload->field_74 = -4000.0f;
-    payload = Fn80176B3CPayloadAt(TABLE_NODE_80176B3C(table, 0x46));
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, 0x46));
     payload->field_74 = -4000.0f;
-    payload = Fn80176B3CPayloadAt(TABLE_NODE_80176B3C(table, 0x47));
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, 0x47));
     payload->field_74 = -4000.0f;
 
     *(u32 *)((u8 *)state + 0x04) = 0;
 
     index = *(u32 *)(config + 0x3C4) + 0x43;
-    node = TABLE_NODE_80176B3C(table, index);
-    payload = Fn80176B3CPayloadAt(node);
-    payload->field_74 += lbl_8034AF18;
-    node = TABLE_NODE_80176B3C(table, index);
-    payload = Fn80176B3CPayloadAt(node);
-    payload->field_74 += lbl_8034AF18;
+    node = SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, index);
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(node);
+    payload->field_74 += 150.0f;
+    node = SELECTION_SCREEN_SETUP_SIX_ENTRY_DISPLAY_TABLE_NODE(table, index);
+    payload = SelectionScreenSetupSixEntryDisplayPayloadAt(node);
+    payload->field_74 += 150.0f;
 
     state->lists[1].enabled = moon_stones_owned_mask_byte(payload);
     mask = 1;
@@ -1048,6 +1047,6 @@ flags_done:
 
     state->lists[4].enabled = entry.field_0A;
     ((void (*)(u32 *, s8, s8, s8, s8, s8))menu_record_set_five_flags)((u32 *)state, 1, 0, 0, 0, 1);
-    (*(u32 *)&lbl_80347128) = 0;
+    (*(u32 *)&equipment_changes_shown) = 0;
     field_menu_set_help_text(0);
 }

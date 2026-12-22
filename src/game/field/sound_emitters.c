@@ -238,7 +238,6 @@ extern SkiesTask *sound_emitter_list;
 extern FieldActor *player_actor;
 extern f32 fade_level;
 extern SkiesTask *task_layer1;
-extern f32 lbl_8034ABA0;
 
 extern f64 __fabs(f64 value);
 extern void actor_node_pose_sample_at(void *object, s32 mode, f32 *first, s32 first_mode, f32 *second, s32 *second_mode, s32 final_mode);
@@ -1565,7 +1564,7 @@ void plain_sfx_start(s32 value_08, int value_0c_wide, int value_0d_wide, s32 val
  * height range, collision area or script (actor_poll_sync_record) and locks it on script request.
  */
 
-static inline s32 fn_80169608_InHeightRange(FldSfilterTaskRoute *route)
+static inline s32 fld_sfilter_task_InHeightRange(FldSfilterTaskRoute *route)
 {
     FldSfilterTaskConfig *config = CONFIG(route);
 
@@ -1579,7 +1578,7 @@ static inline s32 fn_80169608_InHeightRange(FldSfilterTaskRoute *route)
     return 0;
 }
 
-static inline s32 fn_80169608_InArea(FldSfilterTaskRoute *route, s32 area)
+static inline s32 fld_sfilter_task_InArea(FldSfilterTaskRoute *route, s32 area)
 {
     FldSfilterTaskConfig *config = CONFIG(route);
     u16 flags;
@@ -1937,7 +1936,7 @@ void fld_sfilter_task(FldSfilterTaskTask *task)
 
     switch (params->type_30) {
     case 100:
-        if (fn_80169608_InHeightRange(route)) {
+        if (fld_sfilter_task_InHeightRange(route)) {
             buffer->hidden_2D48 = 0;
             task->state_19 = 1;
             buffer->state_2D30 = 1;
@@ -1956,7 +1955,7 @@ void fld_sfilter_task(FldSfilterTaskTask *task)
         }
         break;
     case 101:
-        if (fn_80169608_InHeightRange(route)) {
+        if (fld_sfilter_task_InHeightRange(route)) {
             buffer->hidden_2D48 = 0;
             task->state_19 = 1;
             buffer->state_2D30 = 1;
@@ -1991,7 +1990,7 @@ void fld_sfilter_task(FldSfilterTaskTask *task)
         }
         break;
     default:
-        if (fn_80169608_InArea(route, params->type_30)) {
+        if (fld_sfilter_task_InArea(route, params->type_30)) {
             if (buffer->hidden_2D48 != 0) {
                 buffer->hidden_2D48 = 0;
                 buffer->frames_2D34 = params->frames_20;
@@ -2036,7 +2035,7 @@ s32 panel_value_fade_by_time(s32 value, u32 target, PanelValueFadeByTimeRange *r
         return 0;
     }
 
-    current = lbl_8034ABA0 +
+    current = 60.0f +
               ((*(FieldActor * *)&player_actor)->position.y - (f32)value);
     if (current < range->field_4c) {
         return 0;

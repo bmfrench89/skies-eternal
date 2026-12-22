@@ -113,9 +113,9 @@ typedef struct EffectCommandStreamRunVec2 {
     f32 scale_18;
 } EffectCommandStreamRunVec2;
 
-typedef u8 Fn800986C8SourceRecord[0x180];
+typedef u8 EffectInstancesAttachSourceRecord[0x180];
 
-typedef u8 Fn800986C8DestinationRecord[0xB4];
+typedef u8 EffectInstancesAttachDestinationRecord[0xB4];
 
 typedef struct EffectVertexRecordsBuildSourceRecord {
     f32 values[6];
@@ -467,7 +467,7 @@ extern s32 effect_transition_stage;
 extern u8 *player_actor;
 extern float view_near;
 extern u32 default_texture_list[2];
-extern const f32 lbl_80348C30[2];
+extern const f32 effect_piece_flat_scale[2];
 
 extern f64 __fabs(f64 value);
 extern void bytes_clear(void *, u32);
@@ -523,7 +523,7 @@ extern void *memset(void *destination, int value, unsigned int size);
 
 s32 effect_transition_driver(s32 selection);
 void effect_command_stream_run(void);
-void effect_instances_attach(u8 *context, Fn800986C8SourceRecord *source, s32 count);
+void effect_instances_attach(u8 *context, EffectInstancesAttachSourceRecord *source, s32 count);
 s32 effect_vertex_records_build(EffectVertexRecordsBuildContext *context, s32 argument);
 void effect_records_apply_impulse(EffectRecordsApplyImpulseRecord *record, s32 count, EffectRecordsApplyImpulseVec2 *input);
 void effect_records_advance_angle(MotionRecord *records, s32 count, f32 *config);
@@ -573,7 +573,7 @@ int light_effect_set_anim_range(void *unused, u8 *object, LightEffectSetAnimRang
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
 
-static inline s32 fn_80097CEC_body(s32 selection)
+static inline s32 effect_transition_driver_body(s32 selection)
 {
     EffectTransitionDriverTableEntry *entry;
 
@@ -668,7 +668,7 @@ static inline s32 fn_80097CEC_body(s32 selection)
 
 s32 effect_transition_driver(s32 selection)
 {
-    return fn_80097CEC_body(selection);
+    return effect_transition_driver_body(selection);
 }
 
 /* --- 0x80098084: run the effect command stream --- */
@@ -710,29 +710,29 @@ s32 effect_transition_driver(s32 selection)
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline EffectCommandStreamRunModel *fn_80098084_model(EffectCommandStreamRunSource *source)
+static inline EffectCommandStreamRunModel *effect_command_stream_run_model(EffectCommandStreamRunSource *source)
 {
     return (EffectCommandStreamRunModel *)HOST(source->model_04);
 }
 
-static inline EffectCommandStreamRunMesh *fn_80098084_mesh(GuestPtr mesh)
+static inline EffectCommandStreamRunMesh *effect_command_stream_run_mesh(GuestPtr mesh)
 {
     return (EffectCommandStreamRunMesh *)HOST(mesh);
 }
 
-static inline EffectCommandStreamRunShape *fn_80098084_shape(GuestPtr shape)
+static inline EffectCommandStreamRunShape *effect_command_stream_run_shape(GuestPtr shape)
 {
     return (EffectCommandStreamRunShape *)HOST(shape);
 }
 
-static inline EffectCommandStreamRunInstance *fn_80098084_instances(EffectCommandStreamRunRecord *record)
+static inline EffectCommandStreamRunInstance *effect_command_stream_run_instances(EffectCommandStreamRunRecord *record)
 {
     return (EffectCommandStreamRunInstance *)HOST(record->instances_BB0C);
 }
 
 /* A material colour in a polygon list: two 16-bit units in host order, the high
  * one first (material_apply_material_chunk reads them as a pair). */
-static inline void fn_80098084_colour(u32 *slot, u32 value)
+static inline void effect_command_stream_run_colour(u32 *slot, u32 value)
 {
     u16 *units = (u16 *)slot;
 
@@ -740,7 +740,7 @@ static inline void fn_80098084_colour(u32 *slot, u32 value)
     units[1] = (u16)value;
 }
 
-static inline EffectCommandStreamRunSource *fn_80098084_source(s32 index)
+static inline EffectCommandStreamRunSource *effect_command_stream_run_source(s32 index)
 {
     if (index < 0) {
         return &effect_template_object;
@@ -748,7 +748,7 @@ static inline EffectCommandStreamRunSource *fn_80098084_source(s32 index)
     return &(*(EffectCommandStreamRunRecord * *)&effect_transition_buffers)[index].source_04;
 }
 
-static inline void fn_80098084_attach_instance(EffectCommandStreamRunRecord *record, EffectCommandStreamRunSource *source)
+static inline void effect_command_stream_run_attach_instance(EffectCommandStreamRunRecord *record, EffectCommandStreamRunSource *source)
 {
     EffectCommandStreamRunInstance *instance;
 
@@ -764,7 +764,7 @@ static inline void fn_80098084_attach_instance(EffectCommandStreamRunRecord *rec
     fn_80232E94(instance, sizeof(EffectCommandStreamRunInstance));
 }
 
-static inline void fn_80098084_bind_shared(EffectCommandStreamRunRecord *record, s32 index)
+static inline void effect_command_stream_run_bind_shared(EffectCommandStreamRunRecord *record, s32 index)
 {
     EffectCommandStreamRunSource *source;
     EffectCommandStreamRunModel *model;
@@ -774,13 +774,13 @@ static inline void fn_80098084_bind_shared(EffectCommandStreamRunRecord *record,
     } else {
         source = &(*(EffectCommandStreamRunRecord * *)&effect_transition_buffers)[index].source_04;
     }
-    model = fn_80098084_model(source);
-    fn_80098084_attach_instance(record, source);
+    model = effect_command_stream_run_model(source);
+    effect_command_stream_run_attach_instance(record, source);
     record->mesh_50 = model->mesh_00;
     record->shape_54 = model->shape_04;
 }
 
-static inline void fn_80098084_clone_batches(EffectCommandStreamRunSource *source)
+static inline void effect_command_stream_run_clone_batches(EffectCommandStreamRunSource *source)
 {
     EffectCommandStreamRunModel *model;
     EffectCommandStreamRunBatch *batch;
@@ -791,11 +791,11 @@ static inline void fn_80098084_clone_batches(EffectCommandStreamRunSource *sourc
         batch->mesh_50 = GUEST(batch->mesh_data_58);
         batch->shape_54 = GUEST(batch->shape_data_F8);
         batch->source_04.model_04 = GUEST(&batch->model_38);
-        model = fn_80098084_model(source);
+        model = effect_command_stream_run_model(source);
         memcpy(&batch->source_04, source, sizeof(EffectCommandStreamRunSource));
         memcpy(&batch->model_38, model, 0x18);
-        memcpy(fn_80098084_shape(batch->shape_54), fn_80098084_shape(model->shape_04), 0x18);
-        memcpy(fn_80098084_mesh(batch->mesh_50), fn_80098084_mesh(model->mesh_00), 0x20);
+        memcpy(effect_command_stream_run_shape(batch->shape_54), effect_command_stream_run_shape(model->shape_04), 0x18);
+        memcpy(effect_command_stream_run_mesh(batch->mesh_50), effect_command_stream_run_mesh(model->mesh_00), 0x20);
         batch->source_04.model_04 = GUEST(&batch->model_38);
         batch->model_38.mesh_00 = batch->mesh_50;
         batch->model_38.shape_04 = batch->shape_54;
@@ -803,7 +803,7 @@ static inline void fn_80098084_clone_batches(EffectCommandStreamRunSource *sourc
     }
 }
 
-static inline void fn_80098084_spawn_batches(EffectCommandStreamRunRecord *record, s32 index)
+static inline void effect_command_stream_run_spawn_batches(EffectCommandStreamRunRecord *record, s32 index)
 {
     EffectCommandStreamRunSource *source;
     s32 count;
@@ -813,13 +813,13 @@ static inline void fn_80098084_spawn_batches(EffectCommandStreamRunRecord *recor
     } else {
         source = &(*(EffectCommandStreamRunRecord * *)&effect_transition_buffers)[index].source_04;
     }
-    fn_80098084_clone_batches(source);
+    effect_command_stream_run_clone_batches(source);
     count = effect_strips_split(effect_transition_next_batch, source);
     effect_instances_attach(record, effect_transition_next_batch, count);
     effect_transition_next_batch += count;
 }
 
-static inline void fn_80098084_scatter_speed(EffectCommandStreamRunRecord *record, EffectCommandStreamRunVec2 *input, int index_wide)
+static inline void effect_command_stream_run_scatter_speed(EffectCommandStreamRunRecord *record, EffectCommandStreamRunVec2 *input, int index_wide)
 {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 count;
@@ -827,7 +827,7 @@ static inline void fn_80098084_scatter_speed(EffectCommandStreamRunRecord *recor
     s32 i;
 
     count = record->count_BB08;
-    instance = fn_80098084_instances(record);
+    instance = effect_command_stream_run_instances(record);
     effect_transition_scatter_params = input;
     for (i = 0; i < count; i++) {
         instance->index_AC = index;
@@ -882,26 +882,26 @@ void effect_command_stream_run(void)
             *(*(u16 * *)&effect_transition_root_instance) = 0;
             break;
         case 2:
-            source = fn_80098084_source(value);
+            source = effect_command_stream_run_source(value);
             record->mesh_50 = GUEST(record->mesh_data_58);
             record->shape_54 = GUEST(record->shape_data_9518);
             record->source_04.model_04 = GUEST(&record->model_38);
-            model = fn_80098084_model(source);
+            model = effect_command_stream_run_model(source);
             memcpy(&record->source_04, source, sizeof(EffectCommandStreamRunSource));
             memcpy(&record->model_38, model, 0x18);
-            memcpy(fn_80098084_shape(record->shape_54), fn_80098084_shape(model->shape_04), 0x18);
-            memcpy(fn_80098084_mesh(record->mesh_50), fn_80098084_mesh(model->mesh_00), 0x20);
+            memcpy(effect_command_stream_run_shape(record->shape_54), effect_command_stream_run_shape(model->shape_04), 0x18);
+            memcpy(effect_command_stream_run_mesh(record->mesh_50), effect_command_stream_run_mesh(model->mesh_00), 0x20);
             record->source_04.model_04 = GUEST(&record->model_38);
             record->model_38.mesh_00 = record->mesh_50;
             record->model_38.shape_04 = record->shape_54;
-            mesh = fn_80098084_mesh(fn_80098084_model(source)->mesh_00);
+            mesh = effect_command_stream_run_mesh(effect_command_stream_run_model(source)->mesh_00);
             size = (u16)(mesh->header_00 >> 16) * 4;
-            memcpy(fn_80098084_mesh(record->mesh_50)->vertices_08, mesh->vertices_08, size);
-            fn_80232E94(fn_80098084_mesh(record->mesh_50)->vertices_08, size);
-            shape = fn_80098084_shape(fn_80098084_model(source)->shape_04);
+            memcpy(effect_command_stream_run_mesh(record->mesh_50)->vertices_08, mesh->vertices_08, size);
+            fn_80232E94(effect_command_stream_run_mesh(record->mesh_50)->vertices_08, size);
+            shape = effect_command_stream_run_shape(effect_command_stream_run_model(source)->shape_04);
             size = (shape->count_12 + 1) * 2;
-            memcpy(fn_80098084_shape(record->shape_54)->points_16, shape->points_16, size);
-            fn_80232E94(fn_80098084_shape(record->shape_54)->points_16, size);
+            memcpy(effect_command_stream_run_shape(record->shape_54)->points_16, shape->points_16, size);
+            fn_80232E94(effect_command_stream_run_shape(record->shape_54)->points_16, size);
             instance = effect_transition_next_instance;
             record->active_00 = 1;
             record->count_BB08 = 1;
@@ -912,48 +912,48 @@ void effect_command_stream_run(void)
             instance->source_04 = GUEST(&record->source_04);
             instance->state_00 = 1;
             fn_80232E94(instance, sizeof(EffectCommandStreamRunInstance));
-            shape = fn_80098084_shape(record->shape_54);
+            shape = effect_command_stream_run_shape(record->shape_54);
             shape->flags_10 |= 0x400;
-            fn_80098084_colour(&shape->first_04, -1);
-            fn_80098084_colour(&shape->second_08, -1);
+            effect_command_stream_run_colour(&shape->first_04, -1);
+            effect_command_stream_run_colour(&shape->second_08, -1);
             break;
         case 3:
-            fn_80098084_bind_shared(record, value);
+            effect_command_stream_run_bind_shared(record, value);
             break;
         case 4:
             effect_vertex_records_build(record, value);
             break;
         case 17:
             speed = (f32)value / 100.0f;
-            shape = fn_80098084_shape(record->shape_54);
-            fn_80098084_colour(&shape->first_04, 0x1FFFFFF);
-            fn_80098084_colour(&shape->second_08, 0);
+            shape = effect_command_stream_run_shape(record->shape_54);
+            effect_command_stream_run_colour(&shape->first_04, 0x1FFFFFF);
+            effect_command_stream_run_colour(&shape->second_08, 0);
             shape->flags_10 |= 0x800;
             count = record->count_BB08;
-            instance = fn_80098084_instances(record);
+            instance = effect_command_stream_run_instances(record);
             while (count-- > 0) {
                 instance->scale_A8 = speed;
                 instance++;
             }
             break;
         case 5:
-            fn_80098084_spawn_batches(record, value);
+            effect_command_stream_run_spawn_batches(record, value);
             break;
         case 6:
             effect_springs_randomise((*(u16 * *)&effect_transition_root_instance), 1, data);
             break;
         case 10:
-            effect_records_apply_impulse(fn_80098084_instances(record), record->count_BB08, data);
+            effect_records_apply_impulse(effect_command_stream_run_instances(record), record->count_BB08, data);
             break;
         case 16:
-            fn_80098084_scatter_speed(record, data, 0);
+            effect_command_stream_run_scatter_speed(record, data, 0);
             break;
         case 11:
-            effect_records_advance_angle(fn_80098084_instances(record), record->count_BB08, data);
+            effect_records_advance_angle(effect_command_stream_run_instances(record), record->count_BB08, data);
             break;
         case 12:
             count = record->count_BB08;
-            entry = fn_80098084_instances(record);
+            entry = effect_command_stream_run_instances(record);
             switch (value) {
             case 0:
                 i = 0;
@@ -966,7 +966,7 @@ void effect_command_stream_run(void)
             }
             break;
         case 13:
-            effect_springs_randomise(fn_80098084_instances(record), record->count_BB08, data);
+            effect_springs_randomise(effect_command_stream_run_instances(record), record->count_BB08, data);
             break;
         case 9:
             effect_piece_rotation_yxz = value;
@@ -998,16 +998,16 @@ void effect_command_stream_run(void)
  */
 
 void effect_instances_attach(u8 *context,
-                 Fn800986C8SourceRecord *source,
+                 EffectInstancesAttachSourceRecord *source,
                  s32 count) {
-    Fn800986C8DestinationRecord *destination = (*(Fn800986C8DestinationRecord * *)&effect_transition_next_instance);
+    EffectInstancesAttachDestinationRecord *destination = (*(EffectInstancesAttachDestinationRecord * *)&effect_transition_next_instance);
     s32 index = 0;
     s32 one = 1;
 
     *(u32 *)context = one;
     *(s32 *)(context + 0xBB08) = count;
     *(GuestPtr *)(context + 0xBB0C) = GUEST(destination);
-    (*(Fn800986C8DestinationRecord * *)&effect_transition_next_instance) += count;
+    (*(EffectInstancesAttachDestinationRecord * *)&effect_transition_next_instance) += count;
     effect_transition_instance_count += count;
 
     while (index < count) {
@@ -1377,7 +1377,7 @@ void effect_model_draw_pieces(void *self)
                 scale = 1.0f + piece->scale_A4;
                 render_matrix_scale(0, scale, scale, scale);
             } else {
-                render_matrix_scale(0, lbl_80348C30[0], 1.0f, 1.0f);
+                render_matrix_scale(0, effect_piece_flat_scale[0], 1.0f, 1.0f);
             }
             chunk_cpu_draw_tree_effect(HOST(piece->object_04));
             render_matrix_pop();
@@ -1435,7 +1435,7 @@ void effect_springs_step(EffectSpringsStepRecord *record, s32 count)
 
 /* |magnitude| carrying the sign of direction; zero when direction is zero.
  * The single-precision copy keeps a literal magnitude in the f32 constant pool. */
-static inline f32 fn_800991AC_signed(f32 magnitude, f32 direction)
+static inline f32 magnitude_with_sign_signed(f32 magnitude, f32 direction)
 {
     f32 value = magnitude;
     double absolute = __fabs(value);
@@ -1499,7 +1499,7 @@ void magnitude_with_sign(MagnitudeWithSignRecord *record, s32 count)
             angle_index = (s32)angle;
             record->velocity_x_8C = adjusted * angle_cosine_16bit(angle_index);
             record->velocity_y_90 = adjusted * angle_sine_16bit(angle_index);
-            lift_sign = fn_800991AC_signed(0.0f, lift_rate);
+            lift_sign = magnitude_with_sign_signed(0.0f, lift_rate);
             record->height_94 += lift_rate * weight8 + lift_sign;
         }
     }
@@ -1762,9 +1762,9 @@ void effect_transition_buffers_allocate(void) {
 
 #define INT_FIELD(p, o) FIELD(int, p, o)
 
-#define LIST_800998F4(object) ((u8 *)HOST(((FldCloud2LayerRecord *)HOST((object)->record_1C8))->list_10))
+#define FLD_CLOUD2_LAYER_LIST(object) ((u8 *)HOST(((FldCloud2LayerRecord *)HOST((object)->record_1C8))->list_10))
 
-#define VERTICES_800998F4(object) \
+#define FLD_CLOUD2_LAYER_VERTICES(object) \
     ((u8 *)HOST(((FldCloud2LayerModel *)HOST(((FldCloud2LayerHandle *)HOST((object)->handle_E4))->model_0C))->vertices_00))
 
 /*
@@ -1870,7 +1870,7 @@ void fld_cloud2_layer(SkiesTask *task) {
         break;
     /* Blend controller colors and apply player-relative texture scrolling. */
     case 1:
-        resource = (BlendResource *)(LIST_800998F4(object) + 4);
+        resource = (BlendResource *)(FLD_CLOUD2_LAYER_LIST(object) + 4);
         total = 0.0f;
         x = FLOAT_FIELD(player_actor, 0x38);
         z = FLOAT_FIELD(player_actor, 0x40);
@@ -1901,7 +1901,7 @@ void fld_cloud2_layer(SkiesTask *task) {
         rgb = (color[3] << 24) | (color[4] << 16) | (color[5] << 8);
         if (resource->lower > 100)
             upper_mist_colour = (color[3] << 16) | (color[4] << 8) | color[5];
-        vertex = VERTICES_800998F4(object) + 8;
+        vertex = FLD_CLOUD2_LAYER_VERTICES(object) + 8;
         while (INT_FIELD(vertex, 0) != 255) {
             float ax = FLOAT_FIELD(vertex, 0), az;
             if (ax < 0.0f)
@@ -1961,9 +1961,9 @@ void fld_cloud2_layer(SkiesTask *task) {
 
 /* --- 0x80099F28: fldColorsky2: a sky dome coloured from seven sample points, with the ambient colour --- */
 
-#define LIST_80099F28(object) ((u8 *)HOST(((FldCloud2LayerRecord *)HOST((object)->record_1C8))->list_10))
+#define FLD_COLORSKY2_DOME_LIST(object) ((u8 *)HOST(((FldCloud2LayerRecord *)HOST((object)->record_1C8))->list_10))
 
-#define VERTICES_80099F28(object) \
+#define FLD_COLORSKY2_DOME_VERTICES(object) \
     ((u8 *)HOST(((FldCloud2LayerModel *)HOST(((FldCloud2LayerHandle *)HOST((object)->handle_E4))->model_0C))->vertices_00))
 
 /*
@@ -2042,7 +2042,7 @@ void fld_colorsky2_dome(SkiesTask *task) {
     /* Bind the controller's color tables and register the task. */
     case 0:
         texture_cache_register_list(HOST(object->textures_100));
-        list = LIST_80099F28(object);
+        list = FLD_COLORSKY2_DOME_LIST(object);
         colorsky_sample_colours = (u32(*)[3])(list + 0x2C);
         colorsky_high_colour = (u32 *)(list + 0x80);
         colorsky_vertical_scale = 0.5 / (float)FIELD(u32, list, 0x8C);
@@ -2052,7 +2052,7 @@ void fld_colorsky2_dome(SkiesTask *task) {
         break;
     /* Blend the sample colors, the optional ambient color and the vertex colors. */
     case 1:
-        vertex = VERTICES_80099F28(object);
+        vertex = FLD_COLORSKY2_DOME_VERTICES(object);
         fog_near = view_near;
         fog_far = -60000.0f;
         view_set_near_far(view_near, -60000.0f);
@@ -2162,9 +2162,9 @@ void fld_colorsky2_dome(SkiesTask *task) {
 
 /* --- 0x8009A700: fldColorsky: the world map's sky dome and fog colour, from seven regional colours --- */
 
-#define LIST_8009A700(object) ((u8 *)HOST(((FldCloud2LayerRecord *)HOST((object)->record_1C8))->list_10))
+#define FLD_COLORSKY_DOME_LIST(object) ((u8 *)HOST(((FldCloud2LayerRecord *)HOST((object)->record_1C8))->list_10))
 
-#define VERTICES_8009A700(object) \
+#define FLD_COLORSKY_DOME_VERTICES(object) \
     ((u8 *)HOST(((FldCloud2LayerModel *)HOST(((FldCloud2LayerHandle *)HOST((object)->handle_E4))->model_0C))->vertices_00))
 
 /*
@@ -2246,7 +2246,7 @@ void fld_colorsky_dome(SkiesTask *task) {
     /* Bind the controller's colour tables, register the task and fall into state 1. */
     case 0:
         texture_cache_register_list(HOST(object->textures_100));
-        list = LIST_8009A700(object);
+        list = FLD_COLORSKY_DOME_LIST(object);
         colorsky_sample_colours = (u32(*)[3])(list + 0x2C);
         colorsky_high_colour = (u32 *)(list + 0x80);
         colorsky_vertical_scale = 0.5 / (float)FIELD(u32, list, 0x8C);
@@ -2258,12 +2258,12 @@ void fld_colorsky_dome(SkiesTask *task) {
         object->scale_50[2] = 6.0f;
     /* Blend the five sample colours for the current height band, then the vertex colours. */
     case 1:
-        vertex = VERTICES_8009A700(object);
+        vertex = FLD_COLORSKY_DOME_VERTICES(object);
         fog_near = view_near;
         fog_far = -25000.0f;
         view_set_near_far(view_near, -25000.0f);
         object->flags_176 |= 0x2000;
-        FIELD(u32, LIST_8009A700(object), 0x14) |= 1;
+        FIELD(u32, FLD_COLORSKY_DOME_LIST(object), 0x14) |= 1;
         object->x_38 = FLOAT_FIELD(player_actor, 0x38);
         object->y_3C = FLOAT_FIELD(player_actor, 0x3C);
         object->z_40 = FLOAT_FIELD(player_actor, 0x40);

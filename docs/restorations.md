@@ -1,9 +1,12 @@
 # Restorations
 
-What the Dreamcast game showed and Skies of Arcadia Legends changed, put back. Each is off
-until asked for: `--cigar`, `--dreamcast-fog`, and `--dreamcast-textures <dir>` for the
-pictures, which the port makes from the player's own Dreamcast discs. The launcher has them
-under Graphics.
+What the Dreamcast game showed and Skies of Arcadia Legends changed, put back: `--cigar`,
+`--dreamcast-fog`, and `--dreamcast-textures <dir>` for the pictures, which the port makes
+from the player's own Dreamcast discs. The launcher has them under Graphics. The game's flags
+are off unless given, so scripted runs and Dolphin comparisons show Legends; the launcher's
+fog and cigar switches start on (Endymion, 2026-12-21), since a default should be the scene as
+it was made, and a player can't miss what a switch they never opened would have shown. The
+textures can't start on: the port ships none, and they come only from an import.
 
 ## Gilder's cigar (`--cigar`)
 
@@ -183,8 +186,8 @@ is a line so nearly flat that it rises by a five-hundredth over the camera's ran
 that thins to an amount above nothing, holds an amount below full up to a plane and then
 falls, or steps at one plane has no GX line, and stays as Legends has it. So does one gone
 within 10 units of the camera: it covers only the layers drawn against the camera, which the
-Dreamcast leaves unfogged (`me204a` below). Off by default: it is Legends' look the player
-knows. It needs no disc but the GameCube's, and goes with the Dreamcast intro clouds (the
+Dreamcast leaves unfogged (`me204a` below). The launcher's switch starts on (above); the
+flag is off without it. It needs no disc but the GameCube's, and goes with the Dreamcast intro clouds (the
 textures), which make the clouds under the ship as soft as the Dreamcast's.
 
 | Scene | What it is | Fog asked (colour; amount at the height plane to the width plane) | Drawn? |

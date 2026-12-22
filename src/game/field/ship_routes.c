@@ -424,11 +424,11 @@ _Static_assert(__builtin_offsetof(FieldShipSteerWaypointsObj, waypoint_index) ==
 _Static_assert(__builtin_offsetof(FieldShipSteerWaypointsObj, direction_24C) == 0x24C, "actor +0x24C keeps its retail offset");
 _Static_assert(sizeof(FieldShipSteerWaypointsObj) <= 0x270, "the actor payload is 0x270 bytes");
 
-extern const char lbl_802B2270[];
-extern const char lbl_802B2290[];
-extern const char lbl_802B22A8[];
-extern const char lbl_802B22C8[];
-extern const char lbl_802B22E8[];
+extern const char guarded_ship_route_message[];
+extern const char pursuer_ship_message1[];
+extern const char pursuer_ship_message2[];
+extern const char restarting_ship_route_message[];
+extern const char six_state_ship_route_message[];
 extern s32 sound_category_distances[];
 extern s8 script_byte_variables[];
 extern u32 event_flag_bits[];
@@ -445,7 +445,6 @@ extern s32 player_ship_placed;
 extern s32 player_input_diverted;
 extern PursuerShipTaskState *player_actor;
 extern f32 view_near;
-extern const f32 lbl_80349AF0;
 
 extern void manship_record_store_or_release(u16 id, void *snapshot);
 extern s32 manship_record_was_new(void);
@@ -473,7 +472,7 @@ extern f32 angle_cosine_16bit(s32 angle);
 extern f32 angle_sine_16bit(s32 angle);
 extern f32 math_signed_sqrt(double value);
 extern void render_matrix_transform_direction(s32 matrix, Vec3f *src, Vec3f *dst);
-extern f32 vector_dot_product(Vec3f *arg0, Vec3f *arg1);
+extern f32 vector_dot_product(Vec3f *first, Vec3f *second);
 extern void render_matrix_rotate_about_axis(s32 matrix, Vec3f *axis, s32 angle);
 extern void render_matrix_set_identity(s32 matrix);
 extern f32 vector_normalise(Vec3f *vector);
@@ -491,7 +490,7 @@ s32 route_counter_advance_in_group(FieldActor *state);
 void field_ship_aim_at_waypoint(FieldShipAimAtWaypointObj *obj);
 void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj);
 void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj);
-void sound_category_nearest_distance(s32 category, f32 arg1);
+void sound_category_nearest_distance(s32 category, f32 distance);
 
 /* --- 0x800F9D58: the guarded ship route task --- */
 
@@ -634,7 +633,7 @@ void guarded_ship_route_task(Task *task)
                 cursor_value = cursor[0];
                 upper_bound = state->table_index_218 + cursor_value + 2;
                 if (table_word < upper_bound) {
-                    debug_print_compiled_out(lbl_802B2270);
+                    debug_print_compiled_out(guarded_ship_route_message);
                 }
                 state->velocity_24C.x = (f32)(0.01 *
                     (f64)angle_cosine_16bit(state->angles_044[1] - 0x4000));
@@ -863,7 +862,7 @@ done:
 
 /* --- 0x800FA9EC: the ship route task with a signed route cursor --- */
 
-#define UPDATE_PROXIMITY_800FA9EC(state, blocked)                                      \
+#define SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked)                                      \
     do {                                                                      \
         s32 category = (s32)TABLE(state)->path_10;                            \
         SignedCursorShipRouteTaskState *target = (*(SignedCursorShipRouteTaskState * *)&player_actor);                                         \
@@ -1004,7 +1003,7 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FA9EC(state, blocked);
+        SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -1073,7 +1072,7 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FA9EC(state, blocked);
+        SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -1115,7 +1114,7 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FA9EC(state, blocked);
+        SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -1159,7 +1158,7 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
     case 4: {
         s32 blocked;
 
-        UPDATE_PROXIMITY_800FA9EC(state, blocked);
+        SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -1225,7 +1224,7 @@ done:
 
 /* --- 0x800FB6F4: a pursuer: hunts the ship inside its territory and starts its script on contact --- */
 
-#define UPDATE_PROXIMITY_800FB6F4(state, blocked)                                      \
+#define PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked)                                      \
     do {                                                                      \
         s32 category = (s32)TABLE(state)->path_10;                            \
         PursuerShipTaskState *target = player_actor;                                         \
@@ -1254,7 +1253,7 @@ done:
         }                                                                     \
     } while (0)
 
-#define OWNER_800FB6F4(state) ((PursuerShipTaskOwner *)HOST((state)->owner_1C8))
+#define PURSUER_SHIP_TASK_OWNER(state) ((PursuerShipTaskOwner *)HOST((state)->owner_1C8))
 
 #define ABS_VALUE(value) ((value) < 0.0f ? -(value) : (value))
 
@@ -1387,12 +1386,12 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
                 if (distance < (f32)current_words[current_words[0] - 3] &&
                     player_input_diverted == 0) {
                     player_input_diverted = 1;
-                    if (script_entry_test_number(OWNER_800FB6F4(state)->resource_04) != 0) {
+                    if (script_entry_test_number(PURSUER_SHIP_TASK_OWNER(state)->resource_04) != 0) {
                         state->field_258 = 1.0f;
                         route_ship_contact_active = 1;
-                        script_entry_select_number(OWNER_800FB6F4(state)->resource_04);
+                        script_entry_select_number(PURSUER_SHIP_TASK_OWNER(state)->resource_04);
                     } else {
-                        debug_print_compiled_out(lbl_802B2290);
+                        debug_print_compiled_out(pursuer_ship_message1);
                     }
                 }
 
@@ -1421,7 +1420,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
                     if (task->state_19 != 0) {
                         pursuer_ship_marker_texture = (void *)(__INTPTR_TYPE__)((OwnerLink3 *)HOST(
                             ((OwnerLink2 *)HOST(((OwnerLink1 *)HOST(((OwnerRoot *)HOST(
-                                OWNER_800FB6F4(state)->root_20))->link_00))->link_08))->link_0C))->value_00;
+                                PURSUER_SHIP_TASK_OWNER(state)->root_20))->link_00))->link_08))->link_0C))->value_00;
                         pursuer_ship_marker_angle = angle;
                     }
                     break;
@@ -1455,8 +1454,8 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
         if (state->resource_100 != 0) {
             texture_cache_register_list(HOST(state->resource_100));
         }
-        if (OWNER_800FB6F4(state)->root_20 != 0) {
-            texture_cache_register_list(HOST(OWNER_800FB6F4(state)->root_20));
+        if (PURSUER_SHIP_TASK_OWNER(state)->root_20 != 0) {
+            texture_cache_register_list(HOST(PURSUER_SHIP_TASK_OWNER(state)->root_20));
         }
         state->scalars_00C[0] = -1100.0f;
         state->scalars_00C[1] = -1200.0f;
@@ -1497,7 +1496,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
                 cursor_value = cursor[0];
                 upper_bound = state->table_index_218 + cursor_value + 7;
                 if (table_word != upper_bound) {
-                    debug_print_compiled_out(lbl_802B22A8);
+                    debug_print_compiled_out(pursuer_ship_message2);
                 }
                 state->velocity_24C.x = (f32)(0.01 *
                     (f64)angle_cosine_16bit(state->angles_044[1] - 0x4000));
@@ -1534,7 +1533,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FB6F4(state, blocked);
+        PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             break;
@@ -1603,7 +1602,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FB6F4(state, blocked);
+        PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             break;
@@ -1645,7 +1644,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FB6F4(state, blocked);
+        PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             break;
@@ -1689,7 +1688,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
     case 4: {
         s32 blocked;
 
-        UPDATE_PROXIMITY_800FB6F4(state, blocked);
+        PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             break;
@@ -1725,8 +1724,8 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
         if (state->resource_100 != 0) {
             texture_cache_release_list(HOST(state->resource_100), 0);
         }
-        if (OWNER_800FB6F4(state)->root_20 != 0) {
-            texture_cache_release_list(HOST(OWNER_800FB6F4(state)->root_20), 0);
+        if (PURSUER_SHIP_TASK_OWNER(state)->root_20 != 0) {
+            texture_cache_release_list(HOST(PURSUER_SHIP_TASK_OWNER(state)->root_20), 0);
         }
         route_task_release(task);
         break;
@@ -1742,7 +1741,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
 
 /* --- 0x800FC8EC: the ship route task with restarts --- */
 
-#define UPDATE_PROXIMITY_800FC8EC(state, blocked)                                      \
+#define RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked)                                      \
     do {                                                                      \
         s32 category = (s32)TABLE(state)->path_10;                            \
         PursuerShipTaskState *target = player_actor;                                         \
@@ -1771,7 +1770,7 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
         }                                                                     \
     } while (0)
 
-#define OWNER_800FC8EC(state) ((RestartingShipRouteTaskOwner *)HOST((state)->owner_1C8))
+#define RESTARTING_SHIP_ROUTE_TASK_OWNER(state) ((RestartingShipRouteTaskOwner *)HOST((state)->owner_1C8))
 
 /*
  * Departure from the decomp: the actor (the task's
@@ -1848,7 +1847,7 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
             cursor_value = cursor[0];
             upper_bound = state->table_index_218 + cursor_value + 3;
             if (table_word < upper_bound) {
-                debug_print_compiled_out(lbl_802B22C8);
+                debug_print_compiled_out(restarting_ship_route_message);
             }
             task->state_19 = 4;
             state->saved_state_21C = 4;
@@ -1883,7 +1882,7 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FC8EC(state, blocked);
+        RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -1952,7 +1951,7 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FC8EC(state, blocked);
+        RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -1994,7 +1993,7 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FC8EC(state, blocked);
+        RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -2048,7 +2047,7 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
         if (script_actor_step(state) != 0) {
             goto common;
         }
-        UPDATE_PROXIMITY_800FC8EC(state, blocked);
+        RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             goto common;
         }
@@ -2061,7 +2060,7 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
             state->position_038.y = (f32)table->points_3C[1];
             state->position_038.z = (f32)table->points_3C[2];
             state->angles_044[1] =
-                (s32)(182.04445f * OWNER_800FC8EC(state)->field_54);
+                (s32)(182.04445f * RESTARTING_SHIP_ROUTE_TASK_OWNER(state)->field_54);
             state->velocity_24C.x = (f32)(0.01 *
                 (f64)angle_cosine_16bit(state->angles_044[1] - 0x4000));
             state->velocity_24C.z = (f32)(0.01 *
@@ -2114,7 +2113,7 @@ done:
 
 /* --- 0x800FD63C: a six-state ship route task --- */
 
-#define UPDATE_PROXIMITY_800FD63C(state, blocked)                                      \
+#define SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked)                                      \
     do {                                                                      \
         s32 category = (s32)TABLE(state)->path_10;                            \
         SixStateShipRouteTaskState *target = (*(SixStateShipRouteTaskState * *)&player_actor);                                         \
@@ -2222,7 +2221,7 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
                 cursor_value = cursor[0];
                 upper_bound = state->table_index_218 + cursor_value + 1;
                 if (table_word < upper_bound) {
-                    debug_print_compiled_out(lbl_802B22E8);
+                    debug_print_compiled_out(six_state_ship_route_message);
                 }
                 state->velocity_24C.x = (f32)(0.01 *
                     (f64)angle_cosine_16bit(state->angles_044[1] - 0x4000));
@@ -2255,7 +2254,7 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FD63C(state, blocked);
+        SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -2324,7 +2323,7 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FD63C(state, blocked);
+        SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -2366,7 +2365,7 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
         s32 point_index;
         s32 *points;
 
-        UPDATE_PROXIMITY_800FD63C(state, blocked);
+        SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -2410,7 +2409,7 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
     case 4: {
         s32 blocked;
 
-        UPDATE_PROXIMITY_800FD63C(state, blocked);
+        SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
             script_actor_step(state);
             goto common;
@@ -2510,7 +2509,7 @@ s32 route_counter_advance_in_group(FieldActor *state)
 
 /* --- 0x800FE354: aim a ship at its current waypoint --- */
 
-#define CONFIG_800FE354(obj) ((FieldShipAimAtWaypointConfig *)HOST(((FieldShipAimAtWaypointOwner *)HOST((obj)->owner_1C8))->field_10))
+#define FIELD_SHIP_AIM_AT_WAYPOINT_CONFIG(obj) ((FieldShipAimAtWaypointConfig *)HOST(((FieldShipAimAtWaypointOwner *)HOST((obj)->owner_1C8))->field_10))
 
 /*
  * Departure from the decomp: the actor (a
@@ -2543,7 +2542,7 @@ void field_ship_aim_at_waypoint(FieldShipAimAtWaypointObj *obj) {
     s32 *points;
     s32 offset;
 
-    config = CONFIG_800FE354(obj);
+    config = FIELD_SHIP_AIM_AT_WAYPOINT_CONFIG(obj);
     offset = obj->point_index_210 * 3;
     limit = (s32)(1.82 * ((f64)config->field_2C));
     neg_limit = -limit;
@@ -2631,7 +2630,7 @@ void field_ship_aim_at_waypoint(FieldShipAimAtWaypointObj *obj) {
 
 /* --- 0x800FE688: steer a pursuer toward the ship with a turn limit --- */
 
-#define CONFIG_800FE688(obj) ((PursuerSteerTowardShipConfig *)HOST(((FieldShipAimAtWaypointOwner *)HOST((obj)->owner_1C8))->field_10))
+#define PURSUER_STEER_TOWARD_SHIP_CONFIG(obj) ((PursuerSteerTowardShipConfig *)HOST(((FieldShipAimAtWaypointOwner *)HOST((obj)->owner_1C8))->field_10))
 
 /*
  * Departure from the decomp: the actor (a
@@ -2668,7 +2667,7 @@ void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj) {
 
     /* 1.82 ~ 182.04/100: config +0x2C to 16-bit angle units. */
     limit = (s32)(1.82 *
-                  ((f64)CONFIG_800FE688(obj)->field_2C));
+                  ((f64)PURSUER_STEER_TOWARD_SHIP_CONFIG(obj)->field_2C));
     neg_limit = -limit;
 
     if ((*(u32 *)(((unsigned char *)&event_flag_bits) + 0x88) & 0x8000) == 0 &&
@@ -2734,7 +2733,7 @@ void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj) {
                              (200.0f * obj->direction_24C.y));
         obj->angle_44 = (s32)((f32)obj->angle_44 +
                               (((f32)-target_pitch - (f32)obj->angle_44) /
-                               lbl_80349AF0));
+                               5.0f));
 
         /* Pitch clamp: 0x1555 = 30 degrees. */
         if (obj->angle_44 > 0x1555) {
@@ -2758,7 +2757,7 @@ void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj) {
         obj->angle_48 = 0x4000 - angle;
 
         /* Bank filter mode from config +0x34; +0x30 is the gain. */
-        switch (CONFIG_800FE688(obj)->field_34) {
+        switch (PURSUER_STEER_TOWARD_SHIP_CONFIG(obj)->field_34) {
         case 1:
             difference = obj->angle_48 - obj->angle_20C;
             if (difference > 0) {
@@ -2770,7 +2769,7 @@ void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj) {
                     difference += 0x10000;
                 }
             }
-            difference *= CONFIG_800FE688(obj)->field_30;
+            difference *= PURSUER_STEER_TOWARD_SHIP_CONFIG(obj)->field_30;
             obj->field_4C = (difference +
                              (obj->field_4C * 7)) >> 3;
             obj->angle_20C = obj->angle_48;
@@ -2786,7 +2785,7 @@ void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj) {
                     difference += 0x10000;
                 }
             }
-            difference *= CONFIG_800FE688(obj)->field_30;
+            difference *= PURSUER_STEER_TOWARD_SHIP_CONFIG(obj)->field_30;
             obj->field_4C = (difference +
                              (obj->field_4C * 3)) >> 2;
             obj->angle_20C = obj->angle_48;
@@ -2798,7 +2797,7 @@ void pursuer_steer_toward_ship(PursuerSteerTowardShipObj *obj) {
 
 /* --- 0x800FEAF4: steer a ship along its waypoints --- */
 
-#define CONFIG_800FEAF4(obj) ((PursuerSteerTowardShipConfig *)HOST(((FieldShipAimAtWaypointOwner *)HOST((obj)->owner_1C8))->field_10))
+#define FIELD_SHIP_STEER_WAYPOINTS_CONFIG(obj) ((PursuerSteerTowardShipConfig *)HOST(((FieldShipAimAtWaypointOwner *)HOST((obj)->owner_1C8))->field_10))
 
 /*
  * Departure from the decomp: the actor (a
@@ -2834,7 +2833,7 @@ void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj) {
     s32 *waypoints;
     s32 waypoint_component;
 
-    config = CONFIG_800FEAF4(obj);
+    config = FIELD_SHIP_STEER_WAYPOINTS_CONFIG(obj);
     waypoints = (s32 *)((unsigned char *)config + 0x3C);
     waypoint_component = obj->waypoint_index * 3;
     limit = (s32)(1.82 *
@@ -2902,7 +2901,7 @@ void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj) {
                              (200.0f * obj->direction_24C.y));
         obj->angle_44 = (s32)((f32)obj->angle_44 +
                               (((f32)-target_pitch - (f32)obj->angle_44) /
-                               lbl_80349AF0));
+                               5.0f));
 
         if (obj->angle_44 > 0x1555) {
             obj->angle_44 = 0x1555;
@@ -2924,7 +2923,7 @@ void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj) {
         }
         obj->angle_48 = 0x4000 - angle;
 
-        switch (CONFIG_800FEAF4(obj)->field_34) {
+        switch (FIELD_SHIP_STEER_WAYPOINTS_CONFIG(obj)->field_34) {
         case 1:
             difference = obj->angle_48 - obj->angle_20C;
             if (difference > 0) {
@@ -2936,7 +2935,7 @@ void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj) {
                     difference += 0x10000;
                 }
             }
-            difference *= CONFIG_800FEAF4(obj)->field_30;
+            difference *= FIELD_SHIP_STEER_WAYPOINTS_CONFIG(obj)->field_30;
             obj->field_4C = (difference +
                              (obj->field_4C * 7)) >> 3;
             obj->angle_20C = obj->angle_48;
@@ -2952,7 +2951,7 @@ void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj) {
                     difference += 0x10000;
                 }
             }
-            difference *= CONFIG_800FEAF4(obj)->field_30;
+            difference *= FIELD_SHIP_STEER_WAYPOINTS_CONFIG(obj)->field_30;
             obj->field_4C = (difference +
                              (obj->field_4C * 3)) >> 2;
             obj->angle_20C = obj->angle_48;
@@ -2967,49 +2966,49 @@ void field_ship_steer_waypoints(FieldShipSteerWaypointsObj *obj) {
 /* Keeps the nearest distance per sound category: categories 3, 4 and 20..24
    map to sound_category_distances[0..6], which field_ambience_task reads and resets to 1000
    each frame. */
-void sound_category_nearest_distance(s32 category, f32 arg1) {
+void sound_category_nearest_distance(s32 category, f32 distance) {
     switch (category) {
     case 3:
-        if ((f32)sound_category_distances[0] < arg1) {
-            arg1 = (f32)sound_category_distances[0];
+        if ((f32)sound_category_distances[0] < distance) {
+            distance = (f32)sound_category_distances[0];
         }
-        sound_category_distances[0] = (s32)arg1;
+        sound_category_distances[0] = (s32)distance;
         break;
     case 4:
-        if ((f32)sound_category_distances[1] < arg1) {
-            arg1 = (f32)sound_category_distances[1];
+        if ((f32)sound_category_distances[1] < distance) {
+            distance = (f32)sound_category_distances[1];
         }
-        sound_category_distances[1] = (s32)arg1;
+        sound_category_distances[1] = (s32)distance;
         break;
     case 20:
-        if ((f32)sound_category_distances[2] < arg1) {
-            arg1 = (f32)sound_category_distances[2];
+        if ((f32)sound_category_distances[2] < distance) {
+            distance = (f32)sound_category_distances[2];
         }
-        sound_category_distances[2] = (s32)arg1;
+        sound_category_distances[2] = (s32)distance;
         break;
     case 21:
-        if ((f32)sound_category_distances[3] < arg1) {
-            arg1 = (f32)sound_category_distances[3];
+        if ((f32)sound_category_distances[3] < distance) {
+            distance = (f32)sound_category_distances[3];
         }
-        sound_category_distances[3] = (s32)arg1;
+        sound_category_distances[3] = (s32)distance;
         break;
     case 22:
-        if ((f32)sound_category_distances[4] < arg1) {
-            arg1 = (f32)sound_category_distances[4];
+        if ((f32)sound_category_distances[4] < distance) {
+            distance = (f32)sound_category_distances[4];
         }
-        sound_category_distances[4] = (s32)arg1;
+        sound_category_distances[4] = (s32)distance;
         break;
     case 23:
-        if ((f32)sound_category_distances[5] < arg1) {
-            arg1 = (f32)sound_category_distances[5];
+        if ((f32)sound_category_distances[5] < distance) {
+            distance = (f32)sound_category_distances[5];
         }
-        sound_category_distances[5] = (s32)arg1;
+        sound_category_distances[5] = (s32)distance;
         break;
     case 24:
-        if ((f32)sound_category_distances[6] < arg1) {
-            arg1 = (f32)sound_category_distances[6];
+        if ((f32)sound_category_distances[6] < distance) {
+            distance = (f32)sound_category_distances[6];
         }
-        sound_category_distances[6] = (s32)arg1;
+        sound_category_distances[6] = (s32)distance;
         break;
     default:
         return;

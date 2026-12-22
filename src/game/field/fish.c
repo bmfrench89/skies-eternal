@@ -318,10 +318,10 @@ _Static_assert(__builtin_offsetof(SkyFishSingleTaskTask, payload_24) == 0x28, "t
 _Static_assert(__builtin_offsetof(RouteObject, flags_18) == __builtin_offsetof(SkiesTask, flags), "task flags (task.h)");
 _Static_assert(sizeof(Payload) <= 2 * 0x88, "the fish payload's host view fits the creator's room (task.h)");
 
-extern const f32 lbl_802B1458[];
-extern const f32 lbl_802B1484[];
-extern const char lbl_802B14B0[];
-extern const char lbl_802B14C8[];
+extern const f32 map_glyph_texture_u[];
+extern const f32 map_glyph_texture_v[];
+extern const char sky_fish_school_message1[];
+extern const char sky_fish_school_message2[];
 extern RenderContext field_draw_context_template;
 extern u8 field_script_state[];
 extern SystemState event_flag_bits;
@@ -530,7 +530,7 @@ void sky_fish_school_task(Task *task)
                 : 0;
         sky_fish_catch_busy = 0;
         if (((FishOptions *)HOST(CONTROLLER(payload)->options_10))->option_count_00 < 13) {
-            debug_print_compiled_out(lbl_802B14B0);
+            debug_print_compiled_out(sky_fish_school_message1);
         }
         payload->time_offset_20C = -30;
         task->state_19 = 1;
@@ -581,7 +581,7 @@ void sky_fish_school_task(Task *task)
                         CONTROLLER(payload),
                         1));
                 if (child_task->payload_24->render_object_04 == 0) {
-                    debug_print_compiled_out(lbl_802B14C8);
+                    debug_print_compiled_out(sky_fish_school_message2);
                 }
                 child_task->payload_24->resource_08 = HOST(payload->resource_100);
                 child_task->payload_24->model_0C =
@@ -920,7 +920,7 @@ void sky_fish_shoal_task(Task *task)
                 : 0;
         sky_fish_catch_busy = 0;
         if (((FishOptions *)HOST(CONTROLLER(payload)->options_10))->option_count_00 < 13) {
-            debug_print_compiled_out(lbl_802B14B0);
+            debug_print_compiled_out(sky_fish_school_message1);
         }
         payload->time_offset_20C = -30;
         task->state_19 = 1;
@@ -1057,7 +1057,7 @@ void sky_fish_shoal_task(Task *task)
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
 
-static inline f32 absolute_float_800CA3C0(f32 value) {
+static inline f32 sky_fish_single_task_absolute_float(f32 value) {
     if (value < 0.0f) {
         return -value;
     }
@@ -1108,7 +1108,7 @@ void sky_fish_single_task(SkyFishSingleTaskTask *task) {
                     f64 magnitude = value < 0.0f ? -value : value;
 
                     if (magnitude < 0.1 ||
-                        absolute_float_800CA3C0(payload->offset_18.component[component] + value) >
+                        sky_fish_single_task_absolute_float(payload->offset_18.component[component] + value) >
                             payload->motion_bound_30) {
                         payload->motion_24.component[component] =
                             payload->random_amplitude_5c *
@@ -1175,11 +1175,11 @@ void sky_fish_single_task(SkyFishSingleTaskTask *task) {
             payload->progress_50 = 0.0f;
         }
 
-        if (absolute_float_800CA3C0(payload->position_14->value.x + payload->offset_18.value.x -
+        if (sky_fish_single_task_absolute_float(payload->position_14->value.x + payload->offset_18.value.x -
                            (*(SkyFishSingleTaskGlobalState * *)&player_actor)->position_38.value.x) < payload->proximity_58 &&
-            absolute_float_800CA3C0(payload->position_14->value.y + payload->offset_18.value.y -
+            sky_fish_single_task_absolute_float(payload->position_14->value.y + payload->offset_18.value.y -
                            (*(SkyFishSingleTaskGlobalState * *)&player_actor)->position_38.value.y) < payload->proximity_58 &&
-            absolute_float_800CA3C0(payload->position_14->value.z + payload->offset_18.value.z -
+            sky_fish_single_task_absolute_float(payload->position_14->value.z + payload->offset_18.value.z -
                            (*(SkyFishSingleTaskGlobalState * *)&player_actor)->position_38.value.z) < payload->proximity_58) {
             payload->countdown_68 = 30;
             task->state_19 = 1;
@@ -1322,7 +1322,7 @@ static inline void draw_glyph(void *resource, u32 color, f32 x, f32 y, f32 depth
         break;
     default:
         textured_rect_draw_2d(resource, color, x, y, depth, 12.0f * size, 16.0f * size,
-                    lbl_802B1458[glyph], lbl_802B1484[glyph], 0.1875f, 0.25f);
+                    map_glyph_texture_u[glyph], map_glyph_texture_v[glyph], 0.1875f, 0.25f);
         break;
     }
 }

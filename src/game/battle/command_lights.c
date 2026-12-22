@@ -517,12 +517,12 @@ extern u8 battle_charashadow_counts[12];
 extern SkiesTask *battle_character_tasks[];
 extern BattleStageState battle_stage_state;
 extern BattleGlobals battle_state;
-extern u32 lbl_803472F4;
+extern u32 battle_debug_flags;
 extern s16 battle_slot_wait_bits;
-extern Node *lbl_80347394;
+extern Node *battle_debug_root;
 
-extern void battle_match_dispatch_list_nodes(void *object, s32 arg1, s32 arg2, void *arg3, void *arg4);
-extern void battle_match_dispatch_temporary_selectors(void *object, s32 arg1, s32 arg2, void *arg3);
+extern void battle_match_dispatch_list_nodes(void *object, s32 first, s32 second, void *third, void *list);
+extern void battle_match_dispatch_temporary_selectors(void *object, s32 kind, s32 sub_kind, void *entries);
 extern void battle_actors_clear_hidden_flag(s8 *indices, s8 mode, s32 count);
 extern void battle_characters_unfade_not_listed(s8 *indices);
 extern void battle_characters_set_fade_near_eye(int id, s32 value);
@@ -587,7 +587,7 @@ void vec3_interpolation_deltas( void *context, f32 *result, f32 *value, f32 *sou
 void battle_command_light_default_vector(Vec3f* vector);
 void battle_command_point_light_task(BattleCommandPointLightTaskTask *task);
 void battle_command_chara_fade_task(BattleCommandCharaFadeTaskTask *task);
-void battle_command_ranbu_haichi_task(void *arg0);
+void battle_command_ranbu_haichi_task(void *task);
 void battle_command_stage_color_task(BattleCommandStageColorTaskTask *task);
 void battle_command_timed_actor_selection_task(BattleCommandTimedActorSelectionTaskNode *node);
 void battle_field_bootstrap_state_reset(void);
@@ -1040,7 +1040,7 @@ void battle_expanding_ring_task(BattleExpandingRingTaskNode *node)
  * Port rule: preserve retail ABI and data assumptions (see
  * the development notes); Decision 0008; Decision 0010.
  *
- * Unless the stage's flag 0x80 or lbl_803472F4 bit 30 is set (then it frees the
+ * Unless the stage's flag 0x80 or battle_debug_flags bit 30 is set (then it frees the
  * work), takes a reference on the params' resource (battle_mld_add_reference) and records it in
  * the payload tail. When the start frame is reached, loads the two key streams (a
  * random pair of the params' variants) from the model (battle_model_record_read_chunk_value), attaches to
@@ -1073,8 +1073,8 @@ void battle_camera_path_effect_task(Node *task) {
 
     switch (task->state) {
     case 0:
-        if ((lbl_80347394 != 0 && (lbl_80347394->payload->flags & 0x80)) ||
-            (lbl_803472F4 & 0x40000000)) {
+        if ((battle_debug_root != 0 && (battle_debug_root->payload->flags & 0x80)) ||
+            (battle_debug_flags & 0x40000000)) {
             task->state = 4;
             return;
         }
@@ -1229,7 +1229,7 @@ void battle_camera_path_effect_task(Node *task) {
     case 250:
         task->state = 5;
     case 5:
-        if (lbl_80347394 == 0) {
+        if (battle_debug_root == 0) {
             battle_availability_bit_clear_if_inactive(((BattleState *)WORK_ORIGIN(work)->payload->extension)->slot);
         }
         battle_mld_file_id_release(WORK_CONFIG(work)->resourceId);
@@ -1246,7 +1246,7 @@ void battle_camera_path_effect_task(Node *task) {
     }
 
     work->frame++;
-    if (work->frame < WORK_CONFIG(work)->end && lbl_80347394 == 0) {
+    if (work->frame < WORK_CONFIG(work)->end && battle_debug_root == 0) {
         battle_slot_wait_bits |= 1U << ((BattleState *)WORK_ORIGIN(work)->payload->extension)->slot;
     }
     battle_command_task_abort_check(WORK_CONFIG(work), &task->state);
@@ -2050,8 +2050,8 @@ void battle_command_chara_fade_task(BattleCommandCharaFadeTaskTask *task)
  * frame restores them and ends. Advances the command script each frame.
  */
 
-void battle_command_ranbu_haichi_task(void *arg0) {
-    BattleCommandRanbuHaichiTaskNode *node = arg0;
+void battle_command_ranbu_haichi_task(void *task) {
+    BattleCommandRanbuHaichiTaskNode *node = task;
     BattleCommandRanbuHaichiTaskPayload *payload = node->payload_24;
     BattleCommandRanbuHaichiTaskState *state;
     BattleCommandRanbuHaichiTaskState *stateB;

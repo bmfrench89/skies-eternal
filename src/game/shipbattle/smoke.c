@@ -219,8 +219,8 @@ typedef struct RuntimeData {
 } RuntimeData;
 
 typedef enum ShipParticleEmitterSetupRecordBool {
-    BOOL_8014A1FC_FALSE,
-    BOOL_8014A1FC_TRUE
+    SHIP_PARTICLE_EMITTER_SETUP_RECORD_BOOL_FALSE,
+    SHIP_PARTICLE_EMITTER_SETUP_RECORD_BOOL_TRUE
 } ShipParticleEmitterSetupRecordBool;
 
 typedef struct ShipSmokeParticleTaskAngles {
@@ -645,7 +645,7 @@ static inline ShipSmokeEmitterSlotList *owner_list(FieldActor *owner)
  * lbl_802B393C) sits between this unit's zero vectors and its own strings in
  * the shared .rodata pool lbl_802B3918; this accessor is dropped by the
  * function selector. */
-static const char *fn_8014996C_pool(void)
+static const char *ship_smoke_emitter_pool(void)
 {
     return "ERROR:sb_geff_scptTskInit twice call!! #%d (%s)";
 }
@@ -1018,7 +1018,7 @@ void ship_particle_emitter_setup_record(Owner *owner, RuntimeData *data) {
         owner->mode_176 = 3;
     }
     data->type_1A = config->type_64;
-    if (logical_not(is_nonzero(config->scale_6C)) != BOOL_8014A1FC_FALSE) {
+    if (logical_not(is_nonzero(config->scale_6C)) != SHIP_PARTICLE_EMITTER_SETUP_RECORD_BOOL_FALSE) {
         node_scale = 360.0f;
     } else {
         node_scale = config->scale_6C;
@@ -1451,8 +1451,8 @@ void ship_smoke_draw_particle(ShipSmokeDrawParticleObject *self, ShipSmokeDrawPa
         switch (state->mode_1A) {
         case 0:
         default:
-            *(u32 *)&self->position_44.x = live_camera.x_1C;
-            *(u32 *)&self->position_44.y = live_camera.field_20;
+            *(u32 *)&self->position_44.x = live_camera.rotation_x;
+            *(u32 *)&self->position_44.y = live_camera.rotation_y;
             *(s32 *)&self->position_44.z = offset;
             break;
         case 1:
@@ -1512,8 +1512,8 @@ void ship_smoke_draw_particle(ShipSmokeDrawParticleObject *self, ShipSmokeDrawPa
     switch (state->mode_1A) {
     case 0:
     default:
-        *(u32 *)&self->position_44.x = live_camera.x_1C;
-        *(u32 *)&self->position_44.y = live_camera.field_20;
+        *(u32 *)&self->position_44.x = live_camera.rotation_x;
+        *(u32 *)&self->position_44.y = live_camera.rotation_y;
         *(s32 *)&self->position_44.z = offset;
         break;
     case 1:

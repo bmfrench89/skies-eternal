@@ -76,6 +76,10 @@ python3 tools/scripting/map_objects.py check
 cmake --build --preset units-only --target map_objects_tests >/dev/null
 build/units-only/map_objects_tests
 
+step "Fast cores: when a heavy scene's threads go to them and come back (src/host/fast_cores.h)"
+cmake --build --preset units-only --target fast_cores_tests >/dev/null
+build/units-only/fast_cores_tests
+
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests

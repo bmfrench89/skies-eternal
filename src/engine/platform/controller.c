@@ -290,7 +290,7 @@ void controller_stop_motor_and_reset(void) {
 /* Matching-only emission-order aid: the retail unit places the controller
  * state before the repeat table because earlier functions of the unit touch
  * it first; the selector drops this helper's text. */
-u8 *fn_801D722C_state(void)
+u8 *controller_clear_state_state(void)
 {
     return ((u8 *)&rumble_state);
 }

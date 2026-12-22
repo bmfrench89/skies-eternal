@@ -56,7 +56,7 @@ s32 disc_error_show_until_recovered(void) {
     s32 running = 1;
     float saved = text_style_get_depth();
 
-    text_style_set_depth(lbl_8034BD58);
+    text_style_set_depth(-1.0f);
     text_colour_stack_push();
     text_style_set_colour(-1);
     rumble_stop_and_clear(0);

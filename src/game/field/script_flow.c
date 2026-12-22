@@ -38,7 +38,7 @@ typedef struct ScriptCmdParticleRequestState {
     s32 field_24;
     s32 field_28;
     s32 field_2C;
-    unsigned int obj /* guest address: Fn801F5468Obj * */;
+    unsigned int obj /* guest address: ScriptCmdParticleRequestObj * */;
 } ScriptCmdParticleRequestState;
 
 typedef struct ScriptCmdWaitTicksState {
@@ -262,13 +262,13 @@ _Static_assert(sizeof(State) == 0x34, "a task record is 0x34 bytes");
 _Static_assert(sizeof(ScriptCmdDispatchResourceState) == 0x20, "the task record cursor is at +0x1C");
 
 extern char growth_file_name[];
-extern char lbl_802D46A0[];
-extern char lbl_802D4720[];
-extern const char lbl_802D4740[];
-extern char lbl_802D4758[];
-extern char lbl_802D4770[];
-extern char lbl_802D478C[];
-extern char lbl_802D47A4[];
+extern char particle_request_messages[];
+extern char field_script_runtime_init_message[];
+extern const char script_cmd_call_message[];
+extern char script_cmd_undefined_message[];
+extern char script_stack_message[];
+extern char field_script_load_message1[];
+extern char field_script_load_message2[];
 extern u8 ship_item_records[];
 extern u8 party_derived_stats[];
 extern s16 field_script_state[];
@@ -280,15 +280,13 @@ extern s32 field_left_for_stage;
 extern void* growth_tables;
 extern s32 script_wait_tick_count;
 extern s32 script_wait_tick_elapsed;
-extern s32 lbl_8034A034;
-extern const f32 lbl_8034C160;
-extern const f32 lbl_8034C188;
-extern const char lbl_8034C198[];
+extern s32 discovery_particle_count;
+extern const char script_sound_path_suffix[];
 
 extern int __cntlzw(u32 value);
 extern void screen_transition_release(u8 *cursor);
 extern void screen_transition_release_and_clear(void);
-extern s32 field_message_post(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern s32 field_message_post(s32 field0, s32 field4, s32 field8, s32 fieldC);
 extern void* file_load_whole(const char* path);
 extern void file_load_into_buffer_waiting(void *object, void *buffer, u32 size);
 extern void stepped_loader_release_forward(void *object);
@@ -303,23 +301,24 @@ extern void party_work_out_vyse_title(void);
 extern void party_refresh_summary(void);
 extern void party_member_reset_from_growth(s32 index);
 extern void inventory_take_item(int value);
-extern void inventory_add_to_list(s32 arg0, s32 mode);
-extern void inventory_take_category0(int arg0);
-extern void inventory_add_category0(s32 arg0);
+extern void inventory_add_item(int value);
+extern void inventory_add_to_list(s32 item_id_wide, s32 mode);
+extern void inventory_take_category0(int value_wide);
+extern void inventory_add_category0(s32 value_wide);
 extern void party_store_reset(void* ptr);
 extern void growth_tables_load(void);
-extern s32 party_use_from_menu(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
+extern s32 party_use_from_menu(s32 slot, s32 first, s32 kind, s32 value, s32 all);
 extern s32 ship_item_apply_effect(s32 value, s32 kind);
-extern s32 party_member_record(s32 arg0, s32 arg1, int arg2);
-extern void party_member_apply_item_restore(s32 arg0, s32 arg1, s32 arg2);
+extern s32 party_member_record(s32 index, s32 value, int kind_wide);
+extern void party_member_apply_item_restore(s32 unused0, s32 member, s32 magic_index);
 extern s32 inventory_query_compare_priority(void* lhs, void* rhs);
 extern void* party_member_exp_to_next_level(s32 slot);
-extern void cupil_change_form(s32 arg0);
-extern s32 inventory_owned_count(s32 arg0);
+extern void cupil_change_form(s32 command);
+extern s32 inventory_owned_count(s32 item_id);
 extern s32 moonberry_owned_count(void);
-extern s32 resource_group_ids_all_status_one(s32 arg0);
-extern void script_command_post_object(ScriptCmdParticleRequestState *state, s32 arg1, s32 identifier, s32 arg3, s32 next_id, FieldPuzzleMessageBlock *obj);
-extern s32 script_call_queue_deferred(s32 arg0, u8 *arg1);
+extern s32 resource_group_ids_all_status_one(s32 group_index);
+extern void script_command_post_object(ScriptCmdParticleRequestState *state, s32 type, s32 identifier, s32 tag, s32 next_id, FieldPuzzleMessageBlock *obj);
+extern s32 script_call_queue_deferred(s32 value, u8 *payload);
 extern void script_rumble_state_reset(void);
 extern void bezier_cubic_evaluate(f32 first, f32 second, Vec3f *a, Vec3f *b, Vec3f *c, Vec3f *d, Vec3f *out);
 extern void points_to_rotation(Vec3f *first, Vec3f *second, s32 *out);
@@ -340,8 +339,8 @@ s32 script_cmd_particle_request(u32 flags, ScriptCmdParticleRequestState *state)
 s32 script_cmd_wait_ticks(u32 flags, ScriptCmdWaitTicksState *state);
 s32 script_cmd_register_payload(u32 flags, ScriptCmdRegisterPayloadState *state);
 int script_cmd_16_stub(void);
-s32 script_cmd_take_item(s32 arg0, u8* arg1);
-s32 script_cmd_add_item(s32 arg0, u8* arg1);
+s32 script_cmd_take_item(s32 unused0, u8* script_task);
+s32 script_cmd_add_item(s32 unused0, u8* script_task);
 s32 script_cmd_flag_toggle(u32 unused, ParserState* state);
 s32 script_cmd_flag_clear(u32 unused, ParserState* state);
 s32 script_cmd_flag_set(u32 unused, ParserState* state);
@@ -396,7 +395,7 @@ int script_cmd_release_transition(u32 flags, ParserState *state);
  * Out: 0 once the request reports kind 2 (done) and its buffers are freed; 1 otherwise, and
  *   1 after a teardown.
  * Side effects: setup allocates the 0x44-byte request, its 0x88-byte effect state
- *   (src/game/include/effect_state.h) and the vertex and particle arrays (lbl_8034A034 x 0x40 and
+ *   (src/game/include/effect_state.h) and the vertex and particle arrays (discovery_particle_count x 0x40 and
  *   x 0x58), and prepares a type-6 request with tag 0x28 (script_command_post_object); update creates the
  *   handle (field_message_post, asserting after five retries); done or teardown frees the buffers.
  * Confirmed: the discovery effect's family crashed in discovery_particles_spawn on the first discovery
@@ -415,7 +414,7 @@ s32 script_cmd_particle_request(u32 flags, ScriptCmdParticleRequestState *state)
     void *alloc;
 
     local_flags = flags & 0xffff;
-    strings = lbl_802D46A0;
+    strings = particle_request_messages;
     obj = ((FieldPuzzleMessageBlock *)skies_host_address(state->obj));
 
     if (local_flags & 1) {
@@ -426,7 +425,7 @@ s32 script_cmd_particle_request(u32 flags, ScriptCmdParticleRequestState *state)
         }
         state->obj = skies_guest_address(obj);
 
-        if (lbl_8034C160 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             value = 0x7fffffff;
         } else {
@@ -435,7 +434,7 @@ s32 script_cmd_particle_request(u32 flags, ScriptCmdParticleRequestState *state)
         obj->identifier = value;
         count = obj->identifier;
 
-        if (lbl_8034C160 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
         } else {
             script_eval_expression(&cursor);
@@ -446,12 +445,12 @@ s32 script_cmd_particle_request(u32 flags, ScriptCmdParticleRequestState *state)
         if (sub == 0) {
             debug_print_compiled_out(strings + 0x44, strings + 0x5C, 0x7C);
         }
-        alloc = arena_allocate_counted_list0(1, lbl_8034A034 * 0x58);
+        alloc = arena_allocate_counted_list0(1, discovery_particle_count * 0x58);
         sub->field_20 = skies_guest_address(alloc);
         if (alloc == 0) {
             debug_print_compiled_out(strings + 0x44, strings + 0x5C, 0x7F);
         }
-        alloc = arena_allocate_counted_list0(1, lbl_8034A034 << 6);
+        alloc = arena_allocate_counted_list0(1, discovery_particle_count << 6);
         sub->field_1C = skies_guest_address(alloc);
         if (alloc == 0) {
             debug_print_compiled_out(strings + 0x44, strings + 0x5C, 0x82);
@@ -578,7 +577,7 @@ s32 script_cmd_wait_ticks(u32 flags, ScriptCmdWaitTicksState *state) {
  * On parse (flag 1) it reads a sentinel-aware value after the command word, then a
  * byte count and the payload, skips the payload padded to whole words (at least one
  * trailing byte), stores the cursor and registers the value and payload in the
- * 0x180-entry lazy buffer, logging lbl_802D4720 when it is full. Returns 0.
+ * 0x180-entry lazy buffer, logging field_script_runtime_init_message when it is full. Returns 0.
  */
 
 /*
@@ -607,7 +606,7 @@ s32 script_cmd_register_payload(u32 flags, ScriptCmdRegisterPayloadState *state)
         cursor += ((count >> 2) + 1) << 2; /* padded to whole words */
         state->cursor = GUEST(cursor);
         if (script_call_queue_deferred(value, payload) == 0) {
-            debug_print_compiled_out(lbl_802D4720);
+            debug_print_compiled_out(field_script_runtime_init_message);
         }
     }
 
@@ -652,18 +651,18 @@ int script_cmd_16_stub(void) {
  * script_cmd_take_item: script command: take an item from the party.
  *
  * Game: reads an item id and calls inventory_take_item.
- * In: arg0 (unused), arg1 (the script task record).
+ * In: unused0 (unused), script_task (the script task record).
  * Out: 0.
  * Side effects: removes the item; steps the cursor.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 script_cmd_take_item(s32 arg0, u8* arg1) {
+s32 script_cmd_take_item(s32 unused0, u8* script_task) {
     u8* cursor;
     f32 sentinel;
     s32 value;
 
     sentinel = 3.4028235e38f;
-    cursor = (u8*)HOST(*(GuestPtr*)(arg1 + 0x1C));
+    cursor = (u8*)HOST(*(GuestPtr*)(script_task + 0x1C));
     cursor += 4;
     if (sentinel == *(f32*)cursor) {
         cursor += 4;
@@ -671,7 +670,7 @@ s32 script_cmd_take_item(s32 arg0, u8* arg1) {
     } else {
         value = script_eval_expression(&cursor);
     }
-    *(GuestPtr*)(arg1 + 0x1C) = GUEST(cursor);
+    *(GuestPtr*)(script_task + 0x1C) = GUEST(cursor);
     inventory_take_item((s16)value);
     return 0;
 }
@@ -695,18 +694,18 @@ s32 script_cmd_take_item(s32 arg0, u8* arg1) {
  * script_cmd_add_item: script command: give the party an item.
  *
  * Game: reads an item id and calls inventory_add_item.
- * In: arg0 (unused), arg1 (the script task record).
+ * In: unused0 (unused), script_task (the script task record).
  * Out: 0.
  * Side effects: adds the item; steps the cursor.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 script_cmd_add_item(s32 arg0, u8* arg1) {
+s32 script_cmd_add_item(s32 unused0, u8* script_task) {
     u8* cursor;
     f32 sentinel;
     s32 value;
 
     sentinel = 3.4028235e38f;
-    cursor = (u8*)HOST(*(GuestPtr*)(arg1 + 0x1C));
+    cursor = (u8*)HOST(*(GuestPtr*)(script_task + 0x1C));
     cursor += 4;
     if (sentinel == *(f32*)cursor) {
         cursor += 4;
@@ -714,7 +713,7 @@ s32 script_cmd_add_item(s32 arg0, u8* arg1) {
     } else {
         value = script_eval_expression(&cursor);
     }
-    *(GuestPtr*)(arg1 + 0x1C) = GUEST(cursor);
+    *(GuestPtr*)(script_task + 0x1C) = GUEST(cursor);
     inventory_add_item((s16)value);
     return 0;
 }
@@ -927,7 +926,7 @@ int script_cmd_call(void* unused, ParserState* state)
 
     cursor = (u8 *)HOST(state->cursor_1C);
     if ((*(BattleRouteState *)&field_script_state).return_depth_187A >= 0x20) {
-        debug_print_compiled_out(lbl_802D4740);
+        debug_print_compiled_out(script_cmd_call_message);
     }
 
     (*(BattleRouteState *)&field_script_state).return_cursors_187C[++(*(BattleRouteState *)&field_script_state).return_depth_187A] =
@@ -1040,7 +1039,7 @@ s32 script_cmd_set_battle_setting(u32 unused, ParserState* state)
         } else if ((*(ScriptCmdSetBattleSettingBattleRouteState *)&field_script_state).values_1544[index] < 0) {
             (*(ScriptCmdSetBattleSettingBattleRouteState *)&field_script_state).values_1544[index] = 0;
         }
-        game_progress.value_348 = (*(ScriptCmdSetBattleSettingBattleRouteState *)&field_script_state).values_1544[index];
+        game_progress.title_rating = (*(ScriptCmdSetBattleSettingBattleRouteState *)&field_script_state).values_1544[index];
         party_work_out_vyse_title();
         break;
     case 0:
@@ -1226,7 +1225,7 @@ int script_cmd_skip_to_marker(void* unused, StreamState* state) {
  * 0xC8: logs "scptSTUB: code error!" and does not consume the command word.
  */
 int script_cmd_undefined(void) {
-    debug_print_compiled_out(lbl_802D4758);
+    debug_print_compiled_out(script_cmd_undefined_message);
     return 0;
 }
 
@@ -1237,7 +1236,7 @@ int script_cmd_undefined(void) {
 static inline int check_stack(int depth)
 {
     if ((u32)depth >= 31) {
-        debug_print_compiled_out(lbl_802D4770);
+        debug_print_compiled_out(script_stack_message);
     }
     return depth;
 }
@@ -1429,7 +1428,7 @@ f32 script_eval_expression(u8 **cursor)
                     values[depth++] = game_progress.gold;
                     break;
                 case 1:
-                    values[depth++] = game_progress.value_348;
+                    values[depth++] = game_progress.title_rating;
                     break;
                 case 2:
                     values[depth++] = game_progress.characters[0].hp;
@@ -1609,7 +1608,7 @@ s32 field_script_load(const char *path)
     if (object != 0) {
         size = *(u32 *)(object + 0x54);
         if (size == 0) {
-            debug_print_compiled_out(lbl_802D478C);
+            debug_print_compiled_out(field_script_load_message1);
         }
 
         aligned_size = (size + 0x1F) & ~0x1F;
@@ -1668,7 +1667,7 @@ s32 field_script_load(const char *path)
         body = arena_allocate_counted_list0(1, ((aligned_size >> 2) + 1) << 2);
         *(GuestPtr *)(((u8 *)&field_script_state) + 0) = GUEST(body);
         if (*(GuestPtr *)(((u8 *)&field_script_state) + 0) == 0) {
-            debug_print_compiled_out(lbl_802D47A4);
+            debug_print_compiled_out(field_script_load_message2);
         }
 
         /* Retail copies aligned_size bytes, the last 4 of them from past the block. */
@@ -1727,7 +1726,7 @@ s32 field_script_scene_teardown(void)
         arena_free_list0(HOST((*(FieldScriptSceneTeardownScene *)&field_script_state).model_10));
         (*(FieldScriptSceneTeardownScene *)&field_script_state).model_10 = 0;
     }
-    (*(FieldScriptSceneTeardownScene *)&field_script_state).level_1548 = game_progress.value_348;
+    (*(FieldScriptSceneTeardownScene *)&field_script_state).level_1548 = game_progress.title_rating;
     if (field_left_for_stage != 0) {
         (*(FieldScriptSceneTeardownScene *)&field_script_state).mask_156C = 0xFFFF;
         (*(FieldScriptSceneTeardownScene *)&field_script_state).mask_15D0 = 0xFFFE;
@@ -1907,7 +1906,7 @@ void script_camera_path_advance(void)
                 (*(ScriptCameraPathAdvanceGlobal *)&field_script_state).angles_1908);
 
     (*(ScriptCameraPathAdvanceGlobal *)&field_script_state).angles_1908[2] =
-        (s32)(lbl_8034C188 *
+        (s32)(182.04445f *
               (state->angles[state->index] +
                (((f32)global->time_1918 - 0.0f) /
                 ((f32)state->times[state->index] - 0.0f) *
@@ -1942,7 +1941,7 @@ s32 field_script_runtime_init(void)
 {
     s32 index;
     FieldScriptRuntimeInitGlobal *state;
-    char *strings = lbl_802D4720;
+    char *strings = field_script_runtime_init_message;
 
     (*(FieldScriptRuntimeInitGlobal *)&field_script_state).field_818 = 0xC;
     (*(FieldScriptRuntimeInitGlobal *)&field_script_state).field_00 = 0;
@@ -2011,7 +2010,7 @@ void script_set_variable15(s32 value) {
  *
  * On parse (flag 1) it reads the relative name offset at cursor+4, steps the cursor
  * by 8, clears +0x04 and keeps the name at +0x30. On update (flag 2) it builds the
- * path prefix sound_file_path_prefix + name + lbl_8034C198 in a heap block and passes it to
+ * path prefix sound_file_path_prefix + name + script_sound_path_suffix in a heap block and passes it to
  * sound_track_none_loading; a nonzero answer clears the name, frees the path and returns 0,
  * otherwise it frees the path. It then returns 1 exactly when flag bit 3 is clear.
  * As on the console, the allocation is not checked before the string operations.
@@ -2042,7 +2041,7 @@ s32 script_cmd_wait_resource(u32 flags, State *state)
             1, strlen(sound_file_path_prefix) + strlen((char *)HOST(state->name)) + 5);
         fn_8025F120(path, sound_file_path_prefix);
         fn_8025F0B0(path, (char *)HOST(state->name));
-        fn_8025F0B0(path, lbl_8034C198);
+        fn_8025F0B0(path, script_sound_path_suffix);
         if (sound_track_none_loading(path) != 0) {
             state->name = 0;
             if (path != 0) {
@@ -2071,7 +2070,7 @@ s32 script_cmd_wait_resource(u32 flags, State *state)
  * Port rule: preserve retail ABI and data assumptions; decision 0008.
  *
  * On parse (flag 1) it reads the relative name offset at cursor+4 and steps the
- * cursor by 8, builds the path prefix sound_file_path_prefix + name + lbl_8034C198 in a heap
+ * cursor by 8, builds the path prefix sound_file_path_prefix + name + script_sound_path_suffix in a heap
  * block, passes it to sound_track_start_loading and frees it. It returns flag bit 3.
  */
 
@@ -2096,7 +2095,7 @@ s32 script_cmd_dispatch_resource(u32 flags, ScriptCmdDispatchResourceState *stat
             1, strlen(sound_file_path_prefix) + strlen(name) + 5);
         fn_8025F120(path, sound_file_path_prefix);
         fn_8025F0B0(path, name);
-        fn_8025F0B0(path, lbl_8034C198);
+        fn_8025F0B0(path, script_sound_path_suffix);
         sound_track_start_loading(path);
         if (path != 0) {
             arena_free_list0(path);
