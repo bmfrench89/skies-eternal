@@ -2915,7 +2915,7 @@ void battle_actor_arrival_departure_phases(BattleActorArrivalDeparturePhasesObje
  * when its secondary resource is loaded. The remaining states run the action,
  * defend and recover sequences and the end-of-battle pose, as the decomp does.
  *
- * It is the handler of event 0x0B, the hit reaction, for enemies as well as the party
+ * It is the handler of events 0x0B, the hit reaction, and 0x20, for enemies as well as the party
  * (the event's callback at state +0xE0 in the live battles' traces, 2026-11-16). Its
  * states 2, 8 and 11 hold the pose until battle_input_selected_object_ready: until the
  * character named at the state's +0x48, the striker, has its +0x134 set, which its

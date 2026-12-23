@@ -332,7 +332,9 @@ bool toggle(const char *id, bool *value) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
   const float w = U(54.0f), h = U(28.0f);
-  bool pressed = ImGui::InvisibleButton(id, ImVec2(w, h));
+  /* EnableNav: ImGui leaves an invisible button out of the keyboard's and the controller's
+   * reach unless asked. */
+  bool pressed = ImGui::InvisibleButton(id, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
   if (pressed) {
     *value = !*value;
   }
@@ -1333,6 +1335,14 @@ void course_plotted(State &state, Host &host, const Fonts &fonts, float width) {
   ImGui::PopFont();
 }
 
+/* Takes the focus to the next item, when it is on its way to the options. */
+void enter_options(State &state) {
+  if (state.entering_options) {
+    ImGui::SetKeyboardFocusHere(0);
+    state.entering_options = false;
+  }
+}
+
 /* The list of decks down the panel's left side. */
 void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -1341,14 +1351,27 @@ void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
   const float spacing = ImGui::GetStyle().ItemSpacing.y;
   const float h = std::clamp((ImGui::GetContentRegionAvail().y - U(4.0f) - spacing * (kDeckCount - 1)) / (float)kDeckCount,
                              U(30.0f), U(46.0f));
+  /* Coming from elsewhere, the focus lands on the nearest row. The deck stays as it is, and the
+   * focus is taken to its row; only then does moving change it. */
+  bool walking = false;
   for (int deck = 0; deck < kDeckCount; ++deck) {
     ImGui::PushID(deck);
     ImVec2 p = ImGui::GetCursorScreenPos();
-    if (ImGui::InvisibleButton("##deck", ImVec2(size.x, h))) {
+    if (ImGui::InvisibleButton("##deck", ImVec2(size.x, h), ImGuiButtonFlags_EnableNav)) {
       state.deck = deck;
     }
-    if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
-      state.deck = deck; /* a controller walks the decks by moving onto them */
+    /* A click gives its row the focus too, on its way to choosing the deck. */
+    if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+      walking = true;
+      if (state.walking_decks) {
+        state.deck = deck; /* a controller walks the decks by moving onto them */
+      }
+    }
+    if (state.deck == deck && state.entering_decks) {
+      /* At once: a SetKeyboardFocusHere() is dropped when an option, drawn later in its own
+       * window, still has the focus. */
+      ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+      ImGui::SetNavCursorVisible(true); /* SetFocusID hides it */
     }
     bool current = state.deck == deck;
     bool hovered = ImGui::IsItemHovered();
@@ -1367,13 +1390,21 @@ void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
     ImGui::PopFont();
     ImGui::PopID();
   }
+  if (state.entering_decks) {
+    state.walking_decks = true;
+  } else if (!walking) {
+    state.walking_decks = false;
+  }
+  state.entering_decks = walking && !state.walking_decks;
 }
 
 /* A big gold button with a gentle shine sweeping across it. */
 bool sail_button(const char *label, ImVec2 size, const Fonts &fonts, double t, bool enabled) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
-  bool pressed = ImGui::InvisibleButton("##sail", size) && enabled;
+  ImGui::PushStyleColor(ImGuiCol_NavCursor, rgba(0, 0, 0, 0.0f)); /* it draws its own, below */
+  bool pressed = ImGui::InvisibleButton("##sail", size, ImGuiButtonFlags_EnableNav) && enabled;
+  ImGui::PopStyleColor();
   bool hovered = ImGui::IsItemHovered() && enabled;
   bool held = ImGui::IsItemActive() && enabled;
   float lift = U(held ? 1.0f : (hovered ? -2.0f : 0.0f));
@@ -1489,7 +1520,7 @@ void apply_style(ImGuiStyle &style) {
   style.ScrollbarSize = handheld() ? 18.0f : 12.0f; /* on a handheld a finger holds it (the touch area is wider still) */
   style.FramePadding = ImVec2(14.0f, 6.0f);
   style.ItemSpacing = ImVec2(10.0f, 6.0f);
-  style.WindowPadding = ImVec2(0.0f, 0.0f);
+  style.WindowPadding = ImVec2(9.0f, 6.0f); /* the tooltips' */
   style.FrameBorderSize = 1.0f;
   style.WindowBorderSize = 0.0f;
   style.ChildBorderSize = 0.0f;
@@ -1615,9 +1646,11 @@ void draw(State &state, Host &host, const Fonts &fonts) {
 
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(size);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
   ImGui::Begin("##launcher", nullptr,
                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
+  ImGui::PopStyleVar();
   ImDrawList *dl = ImGui::GetWindowDrawList();
   float fade = 1.0f - hurry;
 
@@ -1654,12 +1687,31 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   }
 
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, std::max(0.0f, fade));
+  /* ImGui moves the focus sideways only to something level with it, and the decks' rows are
+   * rarely level with an option. When a press has moved nothing, the focus is taken across. */
+  if (state.crossing && ImGui::GetCurrentContext()->NavId == state.crossing_from) {
+    state.entering_decks = !state.crossing_to_options;
+    state.entering_options = state.crossing_to_options;
+  }
+  state.crossing = false;
+  const bool moves = ImGui::GetIO().NavVisible && !host.capturing();
+  auto cross = [&](bool to_options) {
+    state.crossing = true;
+    state.crossing_to_options = to_options;
+    state.crossing_from = ImGui::GetCurrentContext()->NavId;
+  };
   const float list_w = U(compact ? 214.0f : 250.0f);
   ImGui::SetCursorScreenPos(ImVec2(pa.x + U(16.0f), pa.y + U(18.0f)));
-  ImGui::BeginChild("##decks", ImVec2(list_w, pb.y - pa.y - U(36.0f)), ImGuiChildFlags_None,
+  /* NavFlattened: the arrows and the D-pad go in and out of the decks and the options as if they
+   * were one window. */
+  ImGui::BeginChild("##decks", ImVec2(list_w, pb.y - pa.y - U(36.0f)), ImGuiChildFlags_NavFlattened,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
   deck_list(state, fonts, ImVec2(list_w, 0.0f), t);
   ImGui::EndChild();
+  if (moves && state.walking_decks &&
+      (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight))) {
+    cross(true);
+  }
   dl->AddLine(ImVec2(pa.x + list_w + U(30.0f), pa.y + U(22.0f)), ImVec2(pa.x + list_w + U(30.0f), pb.y - U(22.0f)),
               with_alpha(kGold, 0.35f * fade), U(1.0f));
 
@@ -1669,10 +1721,11 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   /* Each deck is its own scrolled window, so it keeps its own place: another deck opens
    * where it was left (at the top the first time), not where this one was scrolled to. */
   ImGui::PushID(state.deck);
-  ImGui::BeginChild("##options", csize, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+  ImGui::BeginChild("##options", csize, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
   float width = csize.x - U(26.0f);
   deck_header(state.deck, fonts, width, t);
   if (state.deck == kNews) {
+    enter_options(state);
     news_links(host, fonts, width);
   }
   for (const Option &option : options()) {
@@ -1694,8 +1747,12 @@ void draw(State &state, Host &host, const Fonts &fonts) {
       ImGui::PopFont();
       ImGui::Dummy(U(0.0f, 8.0f));
     }
+    if (ImGui::GetCursorScreenPos().y >= ImGui::GetWindowPos().y) {
+      enter_options(state);
+    }
     option_row(option, state, host, fonts, width);
   }
+  enter_options(state);
   if (state.deck == kControls) {
     if (android()) {
       touch_section(state, fonts, width);
@@ -1709,6 +1766,10 @@ void draw(State &state, Host &host, const Fonts &fonts) {
     news_changelog(state, fonts, width);
   }
   ImGui::Dummy(U(0.0f, 10.0f));
+  if (moves && ImGui::IsWindowFocused() &&
+      (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft))) {
+    cross(false);
+  }
   ImGui::EndChild();
   ImGui::PopID();
 

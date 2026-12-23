@@ -2,14 +2,16 @@
 """Explorer runs from the play folder's cards (docs/bot.md, phase 2).
 
     explore.py run START [--frames N] [--label LABEL] [--build PRESET|BINARY]
-                         [--encounters] [--extra-args="ARGS"]
+                         [--encounters [--policy win|cover|endure]] [--extra-args="ARGS"]
         One explorer run from a start (a name `maptour.py starts` lists, with
         --each-save's names too): the save imported into an empty card, Continue, then
         the pilot's `explore N` goal (N default 100,000 frames; it ends sooner when nothing
         is left). Writes into
         build/bot/explore/<label>/<start>/ the run's log, its --trace-events file, the
         explorer's log, the route log, the gave-up captures and content.md (content.py
-        report). Label: the checkout's short commit.
+        report). Label: the checkout's short commit. With --encounters random battles are
+        on: the battle driver fights them (cover by default, with --invincible), and
+        `battles.py report` reads them from the same events file.
     explore.py compare A B [--start START]
         Whether two runs of one start did the same: their event traces and explorer logs
         line for line (the frame numbers included). Runs under --fast repeat exactly, so
@@ -66,6 +68,7 @@ def cmd_run(options) -> int:
     (out / "captures").mkdir()
     route = out / "explore.route"
     route.write_text(f"# the explorer from {start['name']} (tools/bot/explore.py): from the load route's end\n"
+                     f"from {EXPLORE_FROM}\n" + (f"battles {options.policy}\n" if options.encounters else "") +
                      f"explore {options.frames} {EXPLORE_FROM}\nstop\n")
     frames = EXPLORE_FROM + options.frames + 600
     args = ["--disc", str(DISC), "--font", str(FONT), "--fast", "--mute",
@@ -74,7 +77,8 @@ def cmd_run(options) -> int:
             "--route", str(route), "--route-log", str(out / "route-log.txt"),
             "--explore-log", str(out / "explore-log.txt"), "--trace-events", str(out / "events.txt"),
             "--capture-dir", str(out / "captures"), "--frames", str(frames)]
-    args += ["--easy-battles"] if options.encounters else ["--no-encounters"]
+    # A card saved in a session with random battles off has them off (flag 0x401): turn them on.
+    args += ["--invincible", "--encounters-from", str(EXPLORE_FROM)] if options.encounters else ["--no-encounters"]
     args += shlex.split(options.extra_args or "")
     command = [sys.executable, str(REPO / "tools/run/run.py"), "--build", str(binary),
                "--name", f"explore_{label}_{start['name']}", "--log", str(out / "run.log"),
@@ -123,7 +127,8 @@ def main() -> int:
     p.add_argument("--frames", type=int, default=100000)
     p.add_argument("--label")
     p.add_argument("--build", default="macos-release")
-    p.add_argument("--encounters", action="store_true")
+    p.add_argument("--encounters", action="store_true", help="random battles on, fought by the battle driver")
+    p.add_argument("--policy", default="cover", choices=("win", "cover", "endure"))
     p.add_argument("--extra-args")
     p.set_defaults(run=cmd_run)
     p = sub.add_parser("compare")

@@ -159,6 +159,12 @@ struct State {
   double sail_time = -1.0; /* when Set Sail was pressed */
   int lookout = 0;         /* the first lookout line */
   bool focus_sail = true;  /* put keyboard and controller focus on Set Sail at the start */
+  /* The keyboard's or the controller's focus is on the list of decks, or is being taken to the
+   * current one's row, or to the first option in sight. */
+  bool walking_decks = false, entering_decks = false, entering_options = false;
+  /* Left out of the options or right out of the decks was pressed, with the focus on this item. */
+  bool crossing = false, crossing_to_options = false;
+  unsigned crossing_from = 0;
   Result result = Result::Stay;
 
   /* Arrange the touch controls (Android's Controls deck; touch_layout.h): while `touch_editing`,

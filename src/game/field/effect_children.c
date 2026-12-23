@@ -7187,6 +7187,48 @@ s32 encounter_scheduler_step(void) {
 }
 #pragma STDC FP_CONTRACT DEFAULT /* skies: reset */
 
+/*
+ * encounter_zone_formations: the formations an encounter zone of the map can start.
+ *
+ * Game: none; the port's, for the battle bot (docs/bot.md, "Phase 3"): a zone record's list
+ *   as encounter_scheduler_step draws from it.
+ * In: the zone (1 to 8), where to put the formation numbers, how many fit, where to put
+ *   the zone's stage number.
+ * Out: how many different formations have a weight; 0 without encounter files (on the
+ *   world map, until encounter_pick_entry has picked a block).
+ * Side effects: none.
+ * Confirmed: requesting each with encounter_request_battle started it (docs/bot.md).
+ */
+s32 encounter_zone_formations(s32 zone, s32 *formations, s32 maximum, s32 *stage) {
+    const RouteRecord *record;
+    f32 remaining = 100.0f;
+    s32 count = 0;
+    s32 i;
+
+    if (encounter_rates_block == 0 || zone < 1 || zone > 8) {
+        return 0;
+    }
+    record = &((const RouteRecord *)encounter_rates_block)[zone - 1];
+    *stage = record->count;
+    if (record->count == 0) {
+        return 0;
+    }
+    for (i = 0; i < 32 && remaining > 0.0f; i++) {
+        s32 k;
+
+        if (record->choices[i].weight == 0) {
+            continue;
+        }
+        remaining -= (f32)record->choices[i].weight;
+        for (k = 0; k < count && formations[k] != record->choices[i].id; k++) {
+        }
+        if (k == count && count < maximum) {
+            formations[count++] = record->choices[i].id;
+        }
+    }
+    return count;
+}
+
 /* --- 0x800C23CC: release the field map's encounter files --- */
 
 /*

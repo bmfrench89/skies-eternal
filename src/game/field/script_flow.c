@@ -1254,13 +1254,24 @@ static inline int check_stack(int depth)
  *   sentinel or 0x7FFFFFFF/0x7FFFFFFE stands for "no value" and returns the sentinel. Comparisons
  *   use 16 unsigned bits when either side is variable 0x0F.
  * In: cursor (the address of the read pointer).
- * Out: the value left at the bottom of the stack.
- * Side effects: advances *cursor past the expression.
- * Confirmed: read from the code and the decompiled source; not traced in a run
+ * Out: the value left at the bottom of the stack. An expression with nothing in it (a 0x1D alone)
+ *   returns the last evaluated one's result: see the departure below.
+ * Side effects: advances *cursor past the expression; keeps the value stack for the next call.
+ * Confirmed: the blank expression by a run against Dolphin (Antonio's walk, me101c.sct, 2026-12-23);
+ *   the rest read from the code and the decompiled source
+ *
+ * Departure from the decomp: the value stack is static. Retail reads values[0] (its r1+0x28)
+ * without having written it when the expression is blank. A command calls this for each of its
+ * operands from one stack depth, so the slot still holds the operand before it (a "none" operand
+ * writes nothing), and nothing the commands call in between reaches that deep. 31 operands on the
+ * disc are blank and each follows an evaluated one in its own command; the scripts rely on it: the
+ * loop flag of Antonio's walk is blank after a 1. An automatic array is zero-filled by the port's
+ * build, which made it 0.
+ * the development notes, "A blank script operand repeats the one before it".
  */
 f32 script_eval_expression(u8 **cursor)
 {
-    f32 values[32];
+    static f32 values[32];
     u8 tags[32];
     int top;
     f32 result;

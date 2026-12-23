@@ -174,8 +174,9 @@ Endymion's sessions replay identically after the fixes.
 
 Left open by the audit:
 
-- fn_8010A834 (the moon's render quad, lbl_80305D10) reads the effect quad at offsets that
-  disagree with fn_8009076C; it needs an override on `src/game/include/effect_quad.h`.
+- fn_8010A834 (the moon's render quad, lbl_80305D10) read the effect quad at offsets that
+  disagree with fn_8009076C. It uses `src/game/include/effect_quad.h` since 2026-12-23: until
+  then each moon was drawn as a line a pixel tall in another part of the sky.
 - src/game/field/fn_800D5584.c probably looks up command keys in headers the model loader
   converted word by word, as fn_800C5EE8 had to; its key 2 and 3 lookups may miss.
 - fn_80096814 passes a 0x28-byte input to fn_8022DAE8, which copies 0x40 bytes from it.

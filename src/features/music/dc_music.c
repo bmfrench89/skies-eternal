@@ -50,6 +50,8 @@
  * never ends by itself ("loops": the recording then never ends, and repeats from
  * "loop_start_frames"). A Dreamcast transition segment that parks on a long rest
  * instead of ending ("held") is cut at the end of its phrase, so it ends there.
+ * The two boss banks' segments repeat on the Dreamcast's driver but must end for the game
+ * to go on to the next one: boss_segments has where, whatever the manifest says.
  * The new game's opening scene (Fina's flight and Alfonso's ship, map me201) is timed to
  * the GameCube's m0372; the Dreamcast's plays it 1.6% faster, about 1.7 s ahead by the
  * scene's end, so the launcher's import renders it at the GameCube's tempo ("tempo_ms").
@@ -93,6 +95,8 @@
 #define MIX_FRAMES 512
 #define MAX_LAYERS 6
 #define LAYER_RAMP_FRAMES (RATE / 100) /* 10 ms between a layer's levels */
+#define SEGMENT_FADE_FRAMES (RATE / 50) /* 20 ms out of a boss segment, into the next */
+#define SEGMENT_CUT_FRAMES (RATE / 200) /* 5 ms where the file stops at the segment's end */
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -136,6 +140,8 @@ typedef struct Song {
     u32 end_frames;
     u32 loop_start;
     int loops;
+    int loop_missed; /* "loop_found" false: dcaudio found no loop, and the file is the whole render */
+    int segment; /* one of boss_segments: fades out at the end of its frames */
     int tempo_ms; /* dcaudio --tempo: the beat it was rendered at, or 0 for the disc's own */
     int musyx; /* moved to MusyX by a MIDI controller change */
     int layer_count;
@@ -344,6 +350,9 @@ static const char *read_song(const char *p, Song *song) {
         } else if (strcmp(key, "loops") == 0) {
             song->loops = strncmp(p, "true", 4) == 0;
             p = skip_value(p);
+        } else if (strcmp(key, "loop_found") == 0) {
+            song->loop_missed = strncmp(p, "false", 5) == 0;
+            p = skip_value(p);
         } else if (strcmp(key, "layer_level") == 0 || strcmp(key, "tempo_ms") == 0) {
             char *end;
             int value = (int)strtol(p, &end, 10);
@@ -420,6 +429,82 @@ static int read_manifest(const char *text) {
     return 1;
 }
 
+/*
+ * Where one pass of each boss segment ends. The game plays the banks m0460 and m0462 as
+ * lists of segments (battle_music_mood_task: 0 to 3 round and round while the fight is
+ * even, say) and goes on to the next when one ends. Every GameCube sequence of the two
+ * ends; the Dreamcast's driver starts these over instead, and dcaudio's manifest has them
+ * as loops (m0462_5 as ending after six passes), so the first segment of a list played for
+ * the whole fight. `end` is the frame at which the driver's pass count (port 0's status
+ * word 6) first goes up, 0.5 to 1% before the GameCube sequence's end, as its tempo is.
+ * `tail` is how long the recording goes on after it: the driver waits 3.5 s before the
+ * second pass of m0460's 1 to 3, so their notes ring out; the others go straight into the
+ * second pass (or the file ends there: 6 and 7). The rest of m0460 (4, 5, 8 to 13) ends in
+ * the manifest already. docs/audio.md, "Boss segments".
+ */
+static const struct {
+    const char *name;
+    u32 end;
+    u32 tail;
+} boss_segments[] = {
+    {"m0460_0", 876224, SEGMENT_FADE_FRAMES},  {"m0460_1", 584320, 150000},
+    {"m0460_2", 584320, 150000},               {"m0460_3", 584320, 150000},
+    {"m0460_6", 584256, SEGMENT_FADE_FRAMES},  {"m0460_7", 584256, SEGMENT_FADE_FRAMES},
+    {"m0462_0", 273472, SEGMENT_FADE_FRAMES},  {"m0462_1", 273472, SEGMENT_FADE_FRAMES},
+    {"m0462_2", 546752, SEGMENT_FADE_FRAMES},  {"m0462_3", 273472, SEGMENT_FADE_FRAMES},
+    {"m0462_4", 273472, SEGMENT_FADE_FRAMES},  {"m0462_5", 546752, SEGMENT_FADE_FRAMES},
+    {"m0462_6", 546688, SEGMENT_FADE_FRAMES},  {"m0462_7", 546752, SEGMENT_FADE_FRAMES},
+    {"m0462_8", 546688, SEGMENT_FADE_FRAMES},  {"m0462_9", 546688, SEGMENT_FADE_FRAMES},
+    {"m0462_10", 546752, SEGMENT_FADE_FRAMES}, {"m0462_11", 546752, SEGMENT_FADE_FRAMES},
+    {"m0462_12", 1161088, SEGMENT_FADE_FRAMES}, {"m0462_13", 273472, SEGMENT_FADE_FRAMES},
+    {"m0462_14", 546752, SEGMENT_FADE_FRAMES},
+};
+
+/* Ends `song` after one pass if it is one of boss_segments. */
+static void end_boss_segment(Song *song) {
+    size_t i;
+    for (i = 0; i < sizeof(boss_segments) / sizeof(boss_segments[0]); i++) {
+        if (strcmp(song->name, boss_segments[i].name) == 0 && song->frames >= boss_segments[i].end) {
+            u32 frames = boss_segments[i].end + boss_segments[i].tail;
+            song->frames = frames < song->frames ? frames : song->frames;
+            song->end_frames = boss_segments[i].end;
+            song->loops = 0;
+            song->segment = 1;
+            return;
+        }
+    }
+}
+
+/*
+ * Where eight long songs loop. dcaudio found no loop in them until 2026-12-23
+ * ("loop_found" false: two passes don't fit its render, or don't sound alike enough), so
+ * a folder from before plays the whole 360 s render and starts again from the top. `end`
+ * is the driver's first jump back and `start` one pass before it, by its pass count.
+ * docs/audio.md, "The loops, checked".
+ */
+static const struct {
+    const char *name;
+    u32 start;
+    u32 end;
+} missed_loops[] = {
+    {"m0243_0", 962560, 5160576},  {"m0254_0", 1191104, 9327552}, {"m0255_0", 1408, 10584192},
+    {"m0310_0", 1294848, 9388224}, {"m0314_0", 239552, 4447616},  {"m0325_0", 314560, 3687680},
+    {"m0381_0", 976896, 3798976},  {"m0465_0", 411840, 4802304},
+};
+
+/* Gives `song` its loop if the folder's manifest has none for it. */
+static void set_missed_loop(Song *song) {
+    size_t i;
+    for (i = 0; i < sizeof(missed_loops) / sizeof(missed_loops[0]); i++) {
+        if (song->loop_missed && strcmp(song->name, missed_loops[i].name) == 0 &&
+            song->frames >= missed_loops[i].end) {
+            song->frames = song->end_frames = missed_loops[i].end;
+            song->loop_start = missed_loops[i].start;
+            return;
+        }
+    }
+}
+
 int skies_dc_music_configure(const char *dir) {
     char path[1024];
     FILE *file;
@@ -452,6 +537,8 @@ int skies_dc_music_configure(const char *dir) {
     strcpy(music_dir, dir);
     skies_log(SKIES_LOG_INFO, MODULE, "Dreamcast music: %d recordings in %s", song_count, dir);
     for (int i = 0; i < song_count; i++) {
+        end_boss_segment(&songs[i]);
+        set_missed_loop(&songs[i]);
         /* The launcher's import renders the opening's song at the GameCube's tempo since
          * 1.4.2 (docs/audio.md, "The opening's song"); a folder from before has it at the
          * disc's own, which runs ahead of the scene's cuts. */
@@ -843,6 +930,17 @@ static void voice_mix(Voice *voice, int32_t *mix, u32 frames) {
                     if (--layer->ramp_left == 0) {
                         layer->gain = layer->target;
                     }
+                }
+            }
+        }
+        if (voice->song->segment) {
+            u32 fade = voice->frames >= voice->song->end_frames + SEGMENT_FADE_FRAMES ? SEGMENT_FADE_FRAMES
+                                                                                      : SEGMENT_CUT_FRAMES;
+            for (i = 0; i < got; i++) {
+                u32 left = voice->frames - (voice->position + i);
+                if (left < fade) {
+                    sum[i * 2] *= (float)left / (float)fade;
+                    sum[i * 2 + 1] *= (float)left / (float)fade;
                 }
             }
         }

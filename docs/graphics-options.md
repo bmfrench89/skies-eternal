@@ -186,8 +186,11 @@ Mac (M5 Pro, 120 Hz display), macos-release, 2026-12-20:
   of the cabin floor's pixels (opening 33500), and the far planks go from aliased grain to
   smooth boards. The textures have mips to work with: of the 1,255 the opening's 3D drawing
   used, 989 have full mip chains (8 levels at 128x128, 9 at 256x256), all set by the game as
-  `GX_NEAR_MIP_LIN`, and forcing anisotropy makes their nearest minification linear too
-  (a throwaway logging build). So the launcher says it shows most at 1x or 2x.
+  `GX_LIN_MIP_NEAR` (a throwaway logging build; it logged `GX_NEAR_MIP_LIN`, because aurora
+  read the two the wrong way round until 2026-12-23). So the launcher says it shows most at
+  1x or 2x. The percentages here and under Texture filtering were taken with that fault in,
+  which drew mipmapped textures nearest, so part of what they measure is the fault; they have
+  not been measured again.
 - **MSAA.** At 8x zoom the spar's stair-steps come out blended; no seams or grey dots on
   the decks, floor seams, rigging or the battle's ghosting.
 - **Resolution.** 1x captures at 640x480 and looks it; 3x at 1920x1440 looks like the

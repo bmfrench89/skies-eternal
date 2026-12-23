@@ -207,9 +207,9 @@ Side effects: state 0 registers the model's textures and initialises the shared 
 lbl_80305D10 (fn_8009090C); state 1 sets the quad's height (2000 * sine of the approach angle),
 position and alpha (all four colours alpha << 24 | 0xFFFFFF) and draws it through fn_8009076C
 under its own projection; nothing is drawn while 1.04 * distance exceeds the option's distance.
-Confirmed: read from code. Open (docs/coverage.md, docs/milestone-3-
-closeout.md): it reads the effect quad at offsets that disagree with fn_8009076C's host view and
-needs an override on src/game/include/effect_quad.h.
+Confirmed: read from code. It read the effect quad at offsets that disagree
+with fn_8009076C's host view until 2026-12-23, and drew a line instead of a moon (the comment above
+the function has the case).
 
 ## fn_800FB6F4: a world-map pursuer (route follower that hunts the ship)
 

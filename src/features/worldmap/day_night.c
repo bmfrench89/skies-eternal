@@ -139,6 +139,10 @@ extern unsigned char *player_actor;       /* the player (retail layout: x +0x38,
 extern uint32_t upper_mist_colour;             /* the upper mist strip's colour (fld_cloud2_layer) */
 
 extern SkiesTaskRoot task_scheduler_root; /* the scheduler root */
+
+/* The first of the game's tasks, or NULL while the list leads through freed ones (task.h): the frame
+ * between the title freeing them and the field starting its own. */
+static SkiesTask *first_task(void) { return skies_task_list_freed ? NULL : task_scheduler_root.sentinel_10.next; }
 extern int32_t play_time_seconds;       /* play time, seconds */
 
 /* The actor (retail layout, 0x270 bytes) and the route record: guest addresses. */
@@ -996,7 +1000,7 @@ static double rain_level(void) {
         rain_cover = 0;
         return 0;
     }
-    for (task = task_scheduler_root.sentinel_10.next; task != NULL; task = task->next) {
+    for (task = first_task(); task != NULL; task = task->next) {
         unsigned char *actor;
         uint32_t *list;
         double reach, d;
@@ -1338,7 +1342,7 @@ static void moonlight(Look *look, double night) {
     const double follow = 0.04; /* of the way a frame: about a second to settle */
     int k;
 
-    for (task = task_scheduler_root.sentinel_10.next; task != NULL; task = task->next) {
+    for (task = first_task(); task != NULL; task = task->next) {
         const unsigned char *actor;
         const uint32_t *list;
         const float *f;
@@ -1488,7 +1492,7 @@ void skies_day_night_frame(void) {
         tracked[i].attached = 0;
         tracked[i].age++;
     }
-    for (task = task_scheduler_root.sentinel_10.next; task != NULL; task = task->next) {
+    for (task = first_task(); task != NULL; task = task->next) {
         int kind = task_kind(task);
         uint32_t *list;
         Tracked *entry;

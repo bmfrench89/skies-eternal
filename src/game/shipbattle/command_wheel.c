@@ -8,6 +8,10 @@
 #include "widescreen_pin.h" /* skies: --widescreen edge pins */
 #include "vec3f.h"
 
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
+extern void skies_battle_buttons_ship_wheel(const float *x, const float *y, const signed char *there,
+                                            const signed char *ready, int selection, float shift);
+
 typedef unsigned char u8;
 typedef signed char s8;
 typedef float f32;
@@ -817,6 +821,28 @@ int ship_command_wheel_resource_step(void *unused) {
 
 /* A wheel resource is a sprite group (sprite.h); its entries word is a guest address. */
 
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) draws each command's button on
+ * its gear: where they are now. */
+static void ship_command_wheel_report(void)
+{
+    const ShipCommandWheelDrawInner *inner = (*(ShipCommandWheelDrawRoot * *)&ship_command_wheel)->inner;
+    f32 x[8];
+    f32 y[8];
+    s8 there[8];
+    s8 ready[8];
+    s32 i;
+
+    for (i = 0; i < 8; i++) {
+        SpriteGroup *gear = (*(ShipCommandWheelDrawRoot * *)&ship_command_wheel)->resources[i];
+        x[i] = 19.0f + gear->origin_x_14;
+        y[i] = 19.0f + gear->origin_y_18;
+        there[i] = i < 6 || (i == 6 ? inner->field_03 : inner->field_02) == 1;
+        ready[i] = (inner->field_5e >> i) & 1;
+    }
+    skies_battle_buttons_ship_wheel(x, y, there, ready, inner->field_50 == 0 ? inner->field_5c[0] : -1,
+                                    skies_widescreen_pin_shift(0.0f, 200.0f));
+}
+
 /*
  * ship_command_wheel_draw: draw the ship battle's command wheel.
  * Game: the command wheel at the bottom left of a ship battle (Attack, Focus, ...).
@@ -931,6 +957,7 @@ void ship_command_wheel_draw(void) {
             ship_draw_sprite_group_context_f0(&arg);
         }
     }
+    ship_command_wheel_report();
     skies_widescreen_pin(skies_pin);
 }
 #pragma STDC FP_CONTRACT DEFAULT /* skies: reset */

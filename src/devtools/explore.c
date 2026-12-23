@@ -32,9 +32,11 @@
  *   3. a climb not taken, then a door not taken: they lead elsewhere;
  *   4. an exit not taken that has a door of its own (M060nn with M040nn): the way out of a
  *      house, within the map;
- *   5. a passage taken before that leads, over any number of passages, to work;
+ *   5. a passage taken before that leads, over any number of passages, to work other than exits;
  *   6. an exit not taken: it may leave the map;
- *   7. an exit taken before that leads, over any number of known maps, to one with work;
+ *   7. a passage taken before that leads to an exit not taken or to where someone missing was
+ *      last near, then an exit taken before that
+ *      leads, over any number of known maps, to one with work;
  *   8. boarding the ship (M04444), which ends the run: flying is a later phase.
  * Else the map is done. An entry that starts on the way to another target counts as done. A
  * choice the game asks is answered with its first option not yet given, by the question's
@@ -90,6 +92,8 @@
 #define TELEPORT 8.0f       /* the player moved this far in one frame: a new place (they run 1.7) */
 #define CARRIED 6.0f        /* or this far while they had no control: a door walked through */
 #define SETTLE 12           /* free frames in a row before a pick: an entry takes control some frames after it starts */
+#define CARRY_LIMIT 900     /* frames the player may be moved before a pick is made all the same */
+#define FLOOD_MOVED 4.0f    /* units from where the flood began before "nothing left" is asked again */
 #define SETTLE_ARRIVED 40   /* and on a new map: the player is put in place some frames after control comes */
 #define ENCLOSED 10         /* fewer points than this: still in a doorway, look again */
 #define BOARD 4444          /* the entry that boards the ship (Pirate Isle's dock): last, it leaves the ground */
@@ -110,7 +114,7 @@ typedef struct {
     int dest;                 /* passage: the row of dests, -1 until seen */
     unsigned char tries;      /* walks that failed in the place of skip_epoch */
     unsigned char barren;     /* times taken again at `taken_at` */
-    unsigned int taken_at;    /* the `started` count when it was last taken again (+ 1; 0 never) */
+    unsigned int taken_at;    /* `tried_count` when it was last taken again (+ 1; 0 never) */
     unsigned int skip_epoch;  /* a walk failed in this place (epoch + 1; 0 none) */
     int to_number, to_letter; /* the map it led to (to_number -1 until known) */
     unsigned int ask;         /* talk: the hash of the question it asked (0 none) */
@@ -151,10 +155,13 @@ static int last_done = -1;      /* the talk target most recently started (its qu
 static int number_now = -1, letter_now = -1;
 static unsigned int asks_seen;
 static int said_nothing;        /* "nothing left" is logged once a stretch */
+static unsigned int tried_count; /* targets started, or set out for and interrupted */
 static unsigned int picks, interrupted_count, on_the_way_count;
 static unsigned int started_count; /* targets started for the first time, and answers given */
 static unsigned int epoch;      /* the place: counts map changes, warps, doors and climbs */
 static unsigned int reach_epoch = ~0u; /* the epoch the targets' reachable flags are from */
+static float reach_x, reach_z;         /* where that flood began */
+static int reach_through = -1;         /* and the passage it was the far side of */
 static unsigned int reach_holds;       /* the stretches without control before them */
 static unsigned int holds;             /* stretches without control so far */
 static int arrived = 1;                /* the map changed since the last flood */
@@ -163,6 +170,7 @@ static unsigned int entry_last, entry_frame; /* the entry last started, and when
 static int last_started = -1;   /* the target whose entry started last */
 static int last_started_hold;   /* what it started may still be going on */
 static int free_run;            /* free frames in a row */
+static int carried;             /* of them, those the player has been moving in */
 static int through = -1;        /* the passage just taken: the next flood is its far side */
 static int was_free;
 static int have_last_xz, have_free_xz;
@@ -502,6 +510,13 @@ unsigned int skies_explore_place(void) {
     return epoch;
 }
 
+/* Whether something moves the player with control free: asked between targets, when the
+ * pilot holds no stick. A passage can give control back and walk them on (6007 of map 123 b,
+ * at 0.6 a frame for over 90 frames); a target picked then is picked from the wrong place. */
+int skies_explore_carried(void) {
+    return carried > 0 && carried < CARRY_LIMIT;
+}
+
 /* Each frame (pilot.c, before the goal): notices the map changing, warps, entries started
  * and questions asked. */
 void skies_explore_frame(unsigned int frame) {
@@ -530,6 +545,7 @@ void skies_explore_frame(unsigned int frame) {
             if (i != current && t->state == STATE_TODO) {
                 t->state = STATE_DONE;
                 started_count++;
+                tried_count++;
                 on_the_way_count++;
                 out("%s %u: started on the way", kind_name(t), t->spot.key);
             }
@@ -570,6 +586,7 @@ void skies_explore_frame(unsigned int frame) {
         } else if (free_now && on_foot && have_last_xz && hypotf(x - last_x, z - last_z) > TELEPORT) {
             new_place(-1, NULL);
         }
+        carried = free_now && have_last_xz && hypotf(x - last_x, z - last_z) > 0.05f ? carried + 1 : 0;
         last_x = x;
         last_z = z;
         have_last_xz = 1;
@@ -615,6 +632,7 @@ int skies_explore_answer(int count) {
         if (!(ask->given & (1u << k))) {
             ask->given |= 1u << k;
             started_count++;
+            tried_count++;
             out("ask %08x (%d options): answered %d", hash, count, k);
             return k;
         }
@@ -703,8 +721,11 @@ static void work_out_reach(int number, int letter) {
     reach_epoch = epoch;
     reach_holds = holds;
     arrived = 0;
+    reach_through = through;
     through = -1;
     skies_sense_player_xz(&x, &z);
+    reach_x = x;
+    reach_z = z;
     out("reach from %.0f %.0f (map %d %c): %d points; %d of the %d to do can be started from here", x, z, number,
         letter_char(letter), points, work_reached, work);
 }
@@ -717,7 +738,7 @@ static int skipped(const Target *t) {
 static int retakable(const Target *t) {
     int person = is_kind(t, SKIES_NAV_TALK) && t->spot.key < 4000;
     return t->state == STATE_DONE && t->retakes < (person ? RETAKES_TALK : RETAKES) && t->fails < FAILS &&
-           (t->taken_at != started_count + 1 || t->barren < BARREN);
+           (t->taken_at != tried_count + 1 || t->barren < BARREN);
 }
 
 /* An exit (or a door) known to lead, over any number of known maps, to one with work. */
@@ -730,8 +751,9 @@ static int leads_to_work(const Target *t, int here, int *depth) {
 }
 
 /* How many passages from the far side of passage `from` to a place with work: 0 when that
- * side has some, or was never seen; -1 when none is known. */
-static int passages_to_work(int from, int here) {
+ * side has some, or was never seen; -1 when none is known. An exit to take, or a place to look
+ * for someone missing, counts only with `exits`. */
+static int passages_to_work(int from, int here, int exits) {
     static int queue[MAX_TARGETS], depth[MAX_TARGETS];
     static unsigned char seen[MAX_TARGETS];
     int head = 0, tail = 0, i;
@@ -744,7 +766,10 @@ static int passages_to_work(int from, int here) {
         int d = depth[head++];
         const unsigned char *dest;
         if (passage->dest < 0) {
-            return d;
+            if (exits) {
+                return d;
+            }
+            continue; /* taken before, its far side not looked at: no known work, so exits first */
         }
         dest = dests[passage->dest];
         for (i = 0; i < target_count; i++) {
@@ -754,8 +779,8 @@ static int passages_to_work(int from, int here) {
                 continue;
             }
             /* what can be started from here is no reason to go through a passage */
-            if (!t->spot.reachable && ((unfinished(t) && t->spot.key != BOARD) || leads_to_work(t, here, &unused) ||
-                                       has_missing_neighbour(t))) {
+            if (!t->spot.reachable && ((unfinished(t) && t->spot.key != BOARD && (exits || !is_kind(t, SKIES_NAV_EXIT))) || (exits && leads_to_work(t, here, &unused)) ||
+                                       (exits && has_missing_neighbour(t)))) {
                 return d;
             }
         }
@@ -771,7 +796,7 @@ static int passages_to_work(int from, int here) {
     return -1;
 }
 
-enum { PICK_TALK, PICK_AGAIN, PICK_CLIMB, PICK_DOOR, PICK_WAY_OUT, PICK_PASSAGE, PICK_EXIT, PICK_BACK, PICK_BOARD, PICKS };
+enum { PICK_TALK, PICK_AGAIN, PICK_CLIMB, PICK_DOOR, PICK_WAY_OUT, PICK_PASSAGE, PICK_EXIT, PICK_PASSAGE_EXIT, PICK_BACK, PICK_BOARD, PICKS };
 
 /* The pick among the map's targets (see the top of the file); -1 when none. */
 static int choose(int number, int letter, float x, float z, float *best_distance, int *how) {
@@ -803,8 +828,9 @@ static int choose(int number, int letter, float x, float z, float *best_distance
                 fits = is_kind(t, SKIES_NAV_CLIMB) && to_do(t);
                 break;
             case PICK_PASSAGE:
+            case PICK_PASSAGE_EXIT:
                 if (t->passage && retakable(t)) {
-                    depth = passages_to_work(i, here);
+                    depth = passages_to_work(i, here, pass == PICK_PASSAGE_EXIT);
                     fits = depth >= 0;
                 }
                 break;
@@ -861,7 +887,7 @@ static void add_climbs(int number, int letter) {
 /* The next target, with free control on the current map: 1 with its spot; 0 when the map
  * has nothing left. */
 int skies_explore_next(unsigned int frame, SkiesNavSpot *spot) {
-    static const char *const hows[PICKS] = {"", "again, ", "", "", "", "passage ", "", "way to work ", "last, "};
+    static const char *const hows[PICKS] = {"", "again, ", "", "", "", "passage ", "", "passage ", "way to work ", "last, "};
     int number = skies_sense_route_number(), letter = skies_sense_route_letter();
     int i, best, how = 0;
     float x, z, best_distance;
@@ -902,6 +928,12 @@ int skies_explore_next(unsigned int frame, SkiesNavSpot *spot) {
         }
         best = choose(number, letter, x, z, &best_distance, &how);
     }
+    if (best < 0 && reach_epoch == epoch && hypotf(x - reach_x, z - reach_z) > FLOOD_MOVED) {
+        /* the flood was made while a passage was still walking the player to their place */
+        reach_epoch = ~0u;
+        through = reach_through;
+        return 0;
+    }
     if (best < 0) {
         if (!said_nothing) {
             out("map %d %c: nothing left", number, letter_char(letter));
@@ -913,10 +945,10 @@ int skies_explore_next(unsigned int frame, SkiesNavSpot *spot) {
     current = best;
     picks++;
     t = &targets[best];
-    if (how == PICK_PASSAGE || how == PICK_BACK) {
+    if (how == PICK_PASSAGE || how == PICK_PASSAGE_EXIT || how == PICK_BACK) {
         t->retakes++;
-        t->barren = t->taken_at == started_count + 1 ? t->barren + 1 : 1;
-        t->taken_at = started_count + 1;
+        t->barren = t->taken_at == tried_count + 1 ? t->barren + 1 : 1;
+        t->taken_at = tried_count + 1;
     } else if (t->state == STATE_DONE) {
         t->revisits++;
     }
@@ -968,6 +1000,7 @@ void skies_explore_result(unsigned int frame, const char *result, const char *wh
     t = &targets[at];
     if (strcmp(result, "done") == 0) {
         started_count += t->state != STATE_DONE;
+        tried_count += t->state != STATE_DONE;
         t->state = STATE_DONE;
         out("%s %u: done", kind_name(t), t->spot.key);
         if (is_kind(t, SKIES_NAV_CLIMB)) {
@@ -992,6 +1025,7 @@ void skies_explore_result(unsigned int frame, const char *result, const char *wh
                   t->spot.key, t->number, letter_char(t->letter), why != NULL ? why : "?");
     } else {
         interrupted_count++;
+        tried_count += t->state == STATE_TODO; /* the way here led to work after all */
         if (++t->interrupts % INTERRUPTS == 0) {
             t->fails += t->fails < 255;
         }

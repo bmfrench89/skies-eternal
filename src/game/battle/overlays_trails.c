@@ -5128,6 +5128,8 @@ void battle_command_motion_pause_task(BattleCommandMotionPauseTaskNode *node) {
  * and lower the pending count.
  */
 
+extern void skies_frame_rate_part(unsigned int part); /* src/features/graphics/frame_rate.c */
+
 /* battle_trail_ribbon_task: trail/ribbon effect task callback.
  * */
 /* Spline descriptor passed to curve_bezier_any_degree, which reads only the count pointer at +4.
@@ -5249,6 +5251,7 @@ void battle_trail_ribbon_task(BattleTrailRibbonTaskTask *task) {
    if(!(child->renderFlags&0x00800000))
     vec3_pair_move_toward_each_other(&samplesA[i],&samplesB[i],(float)i/19.0f);
   }
+  /* skies: --fps names each of the ribbon's segments (draw_names.h). */
   for(j=0;j<19;j++) {
    delta=child->alpha/20;
    for(k=0;k<4;k++) {
@@ -5267,22 +5270,26 @@ void battle_trail_ribbon_task(BattleTrailRibbonTaskTask *task) {
    next=j+1;
    COMPONENTS(draw.points[2],samplesA[next]);
    COMPONENTS(draw.points[3],samplesB[next]);
+   skies_frame_rate_part(j+1);
    battle_ribbon_submit_segment(&draw,child->drawArgument);
    if(j==0) {
     draw.points[0]=HIST_B(child)[0];
     COMPONENTS(draw.points[1],samplesB[j]);
     COMPONENTS(draw.points[2],samplesA[j]);
     draw.points[3]=HIST_A(child)[0];
+    skies_frame_rate_part(20);
     battle_ribbon_submit_segment(&draw,child->drawArgument);
     if(child->anchor.x || child->anchor.y || child->anchor.z) {
      draw.points[0]=anchor;
      COMPONENTS(draw.points[1],samplesA[j]);
      COMPONENTS(draw.points[2],samplesB[j]);
      COMPONENTS(draw.points[3],samplesB[j]);
+     skies_frame_rate_part(21);
      battle_ribbon_submit_segment(&draw,child->drawArgument);
     }
    }
   }
+  skies_frame_rate_part(0);
   arena_free_list0_clone(samplesA); arena_free_list0_clone(samplesB);
   arena_free_list0_clone(tempB); arena_free_list0_clone(tempA);
   draw_context_pop(0);

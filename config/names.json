@@ -10199,7 +10199,7 @@
   },
   "80305D10": {
    "name": "field_moon_render_state",
-   "what": "The fldMoon2 handler's shared moon quad: model (+0), corner colours (+0x58), position (+0x64) and angles (+0x7C/+0x80)",
+   "what": "The fldMoon2 handler's shared moon quad: model (+0), corner colours (+0x58), position (+0x64) and scales (+0x7C/+0x80)",
    "evidence": "opening/s35/s40: +0 model set on reaching the world map by ship (34318, 841, 18741 ...); used through fld_moon2_task (field/script_handlers.c)"
   },
   "80305D98": {

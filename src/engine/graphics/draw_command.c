@@ -559,6 +559,8 @@ static inline void begin_deferred_list(void *destination, u32 length, s32 mode)
     }
 }
 
+extern const void *skies_filed_object; /* skies: src/engine/graphics/deferred.c */
+
 /* Computes the depth-sort key for `category` from the object's view-space
    squared distance (or a fixed key for sort modes 1/2) and passes it to
    deferred_register_list. */
@@ -579,6 +581,7 @@ static inline void file_object_by_depth(u8 *object, s32 category)
                 key = 1410055424.0f;
             }
         }
+        skies_filed_object = object; /* skies: --fps names what it draws (draw_names.h) */
         deferred_register_list(category, 10000.0f + key);
     }
 }

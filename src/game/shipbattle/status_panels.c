@@ -9,6 +9,10 @@
 #include "widescreen_pin.h" /* skies: --widescreen edge pins */
 #include "coloured_vertex.h"
 
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c; gauge_sprites.c) */
+extern int skies_battle_buttons(void);
+extern float skies_ship_panel_lift;
+
 typedef signed char s8;
 typedef unsigned char u8;
 typedef signed int s32;
@@ -858,7 +862,8 @@ void ship_menu_panel_create_task(void) {
  * In: task.
  * Out: nothing.
  * Side effects: as above. With --widescreen the panel is drawn at the wide frame's
- *   left side, text included (skies_widescreen_pin; port only, off by default).
+ *   left side, text included (skies_widescreen_pin; port only, off by default). With
+ *   --battle-buttons it is drawn 26 pixels higher (port only, off by default).
  * Confirmed: the s35 replay's first ship battle (frame 30665) at 4:3, 16:9 and 21:9;
  *   docs/widescreen.md "Edge pinning".
  */
@@ -914,9 +919,12 @@ void ship_results_panel_task(ShipThirdPanelTaskTask *task)
         default:
             if ((*(ShipResultsPanelTaskRoot * *)&ship_menu_panel)->state_24->phase_00 == 0) {
                 const int skies_pin = skies_widescreen_pin(SKIES_PIN_LEFT); /* skies: --widescreen edge pin */
+                /* skies: --battle-buttons: room under it for the names of the wheel's top gears */
+                skies_ship_panel_lift = skies_battle_buttons() ? 26.0f : 0.0f;
                 ship_results_panel_draw();
                 ship_menu_panel_draw_numbers();
                 ship_menu_panel_draw_state_icons();
+                skies_ship_panel_lift = 0.0f;
                 skies_widescreen_pin(skies_pin);
             }
             break;

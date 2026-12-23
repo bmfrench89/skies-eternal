@@ -114,6 +114,7 @@ void battle_slot_motion_trace(int slot, int *motion, int *ready, int *character_
 void battle_slot_clear_motion_ready(int slot); /* for traces */
 int battle_slot_cut_motion(int slot);       /* the character to its idle event, mid-swing */
 int battle_slot_enable_actions(int slot);  /* +0xEC bit 0 back on an idle or walking character */
+int battle_slot_release_busy(int slot);    /* the busy flag a cut-off hit reaction leaves */
 int battle_slot_settle_idle(int slot);     /* the ready byte an ended motion leaves, on an idle character */
 int battle_slot_idle_unready(int slot);    /* what battle_slot_settle_idle would settle */
 int battle_slot_reaction_waits_for(int slot); /* whom a hit reaction waits for, or -1 */
@@ -155,6 +156,47 @@ int battle_ring_task_state(void);           /* -1 without a ring */
 
 /* Spirit (party_spirit). */
 int battle_spirit(int *limit);
+
+/* What the battle bot reads (docs/bot.md, "Phase 3"; src/devtools/battle_driver.c): the menu
+ * that takes input, what a party member can do, and an enemy's program. */
+enum {
+    BATTLE_MENU_NONE,
+    BATTLE_MENU_RING,    /* the command wheel: the cursor is the command kind, 0 Focus to 6 Run */
+    BATTLE_MENU_MAGIC,   /* the category is the element */
+    BATTLE_MENU_SMOVE,
+    BATTLE_MENU_SPECIAL, /* Vyse's Prophecy and Blue Rogues */
+    BATTLE_MENU_ITEMS,   /* the category row (state 2) and its list (state 3) */
+    BATTLE_MENU_ELEMENT, /* the weapon's colour */
+    BATTLE_MENU_ENEMY,   /* the target cursor over the enemies: the ids are slots */
+    BATTLE_MENU_PARTY    /* and over the party */
+};
+
+typedef struct BattleMenuView {
+    int menu;       /* BATTLE_MENU_*: the one on top */
+    int state;      /* its task's state byte */
+    int ready;      /* it takes input this frame */
+    int member;     /* the party slot choosing (battle_turn_slot) */
+    int cursor;     /* -1 while it moves, and in the items' category row */
+    int count;      /* entries shown */
+    int category;   /* magic: the element 0 to 5; items: 9 the items, 10 on equipment */
+    int available;  /* the ring: what can be picked, a bit a kind; magic: the elements */
+    int page, pages; /* items */
+    int ids[8];     /* spell, S-move or item ids, or slots; -1 for none */
+    int active[8];  /* the entry can be picked */
+} BattleMenuView;
+
+int battle_menu_view(BattleMenuView *view);     /* 0 outside the command phase */
+int battle_turn_position(void);                 /* battle_turn_index */
+int battle_formation_ids(int *event, int *stage); /* battle_setup's formation, -1 event for none */
+int battle_party_character(int position);       /* the lineup, field or battle; -1 for none */
+int battle_move_known(int character, int id);   /* a spell (0 to 0x23) or S-move the menus list */
+int battle_party_spirit(void);                  /* the party's gauge, as the menus test it */
+int battle_slot_mp(int slot);                   /* -1 for an empty slot */
+int battle_move_payable(int slot, int id);      /* 1 the menu lets the slot pick it now, -1 once Spirit is gathered */
+int battle_move_element(int id);
+int battle_item_ids(int *ids, int maximum);     /* the items the battle's menu lists */
+int battle_enemy_moves(int slot, int *commands, int maximum); /* what its program can assign */
+int battle_enemy_command_number(int slot);      /* the program's number for the slot's command */
 
 /* The party status boxes kept on screen (SKIES_LIVE=hud with --live-battles): a task of the battle's
  * interface (battle_status_panel_task's sprites, rows refreshed every frame). */

@@ -123,6 +123,10 @@ A game launcher (RecompLauncher, Quiver Launcher) starts it with `--launcher --p
 --disc=<disc>`: `--play` takes the saved settings without showing the window, unless the
 disc won't open or Shift or Select is held ([launchers.md](launchers.md)).
 
+With the arrows or a controller's D-pad: up from Set Sail is the deck list, at the deck shown; up
+and down there change the deck, right goes to its first option in sight and left comes back. A
+switch or a button is pressed with Space or A.
+
 ## Controls
 
 The section under a ship's wheel lists every GameCube control (A, B, X, Y, Z, Start, L,

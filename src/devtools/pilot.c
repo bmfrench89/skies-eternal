@@ -11,7 +11,8 @@
  *   sensing    the main mode, the no-control flag, the scheduler's limit, the dialog
  *              window's state, the battle phase, the player's position and action
  *              state, and the script entries the player started (events.c)
- *   reflexes   a battle: A every 20 frames (the party attacks; run with --easy-battles),
+ *   reflexes   a battle: the battle driver's presses once a `battles` line gave it one,
+ *              else A every 20 frames (the party attacks; run with --easy-battles),
  *              and a game over (phase 8) fails the run; a choice: the route's next
  *              `choose`; a page waiting for the confirm button, or the game waiting for
  *              it outside the dialog (the discovery card): A; after a battle, until
@@ -50,6 +51,19 @@
  *                         get each option once; a menu with no window gets B. Until frame
  *                         FROM and the field on a map other than the title, the pad is
  *                         --press's (a load route)
+ *   from FRAME            until frame FRAME and the field on a map other than the title, the
+ *                         pad is --press's (a load route)
+ *   battles POLICY        from here on the battle driver (battle_driver.c) gives the party's
+ *                         commands: win, cover, endure or queue
+ *   order SLOT KIND [ID [TARGET]]   a turn for a member under `battles queue`: focus, magic,
+ *                         smove, attack, guard, item or special, with its id (0x for hex) and
+ *                         the slot to aim at. Read with the file, so it takes no turn here
+ *   fight N STAGE [event] ask the game for formation N of the map (with `event`, event battle N
+ *                         of battle/epevent.evp) at a stage, as a script would, and fight it
+ *   encounters [ZONE]     fight every formation of an encounter zone of the map, or of all
+ *                         eight, one after another
+ *   moves N STAGE         fight formation N again and again until every spell and S-move the
+ *                         lineup knows has been done (with `battles cover`)
  *
  * A goal that gets no closer for STUCK_FRAMES frames of free control tries again by a
  * fixed ladder: a walk plans its way on the game's collision (navigate.c), an interact
@@ -70,6 +84,7 @@
  * random battles. The pilot does not wait for it.
  */
 
+#include "../game/include/battle_access.h"
 #include "bot.h"
 #include "bridge.h"
 #include "platform.h"
@@ -98,32 +113,43 @@
 #define EXPLORE_HELD 9000    /* explore: frames without free control before the run fails */
 #define EXPLORE_IDLE 90      /* explore: free frames with nothing left before the goal ends */
 #define TITLE_ROUTE 299      /* the title screen's route word (map 299 a, in the field mode) */
-#define EXPLORE_SUB 2400     /* explore: free frames for one target before it counts as not reached */
+#define EXPLORE_SUB 2400     /* explore: free frames for one target, and one more for each unit of its first path, before it
+                              * counts as not reached */
 #define EXPLORE_STUCK 45     /* explore: free frames without progress along a path before another plan */
 #define EXPLORE_PLANS 6      /* explore: plans for one target before the way counts as blocked */
+#define EXPLORE_AIM 90       /* explore: frames of taps to learn a new place's camera before walking all the same */
+#define EXPLORE_WALKED 10    /* explore: points along a path (2 units apart) that make its end another place */
 #define EXPLORE_BLOCKED 3    /* explore: and this many when no path was found at all */
 #define EXPLORE_PRESSES 6    /* explore: A presses the game's own test says should start it */
 #define EXPLORE_CLIMB 3000   /* explore: free frames on a ladder, rope or bars before the run fails */
 #define TOUCHED 6            /* explore: free frames in a row the game's test takes it before stopping for A */
 #define PRESS_EVERY 16
+#define FIGHT_SETTLE 60      /* fight, encounters, moves: free frames before a battle is asked for */
+#define FIGHT_LIMIT 300      /* and the free frames it may take to begin */
+#define MOVES_FIGHTS 100     /* moves: battles before it gives up */
+#define MAX_FORMATIONS 256
 
 typedef enum {
     GOAL_PAD, GOAL_CLIP, GOAL_MAP, GOAL_WALK, GOAL_INTERACT, GOAL_EXIT, GOAL_REACH, GOAL_CLIMB,
-    GOAL_CHOOSE, GOAL_SAIL, GOAL_LAND, GOAL_STOP, GOAL_EXPLORE
+    GOAL_CHOOSE, GOAL_SAIL, GOAL_LAND, GOAL_STOP, GOAL_EXPLORE, GOAL_FROM, GOAL_BATTLES, GOAL_FIGHT,
+    GOAL_ENCOUNTERS, GOAL_MOVES
 } GoalKind;
 
 static const char *const kind_names[] = {"pad", "clip", "map", "walk", "interact", "exit", "reach",
-                                         "climb", "choose", "sail", "land", "stop", "explore"};
+                                         "climb", "choose", "sail", "land", "stop", "explore", "from",
+                                         "battles", "fight", "encounters", "moves"};
 
 typedef struct {
     GoalKind kind;
     unsigned int line;
-    unsigned int id;     /* interact, exit, land: the entry; map: the route number; clip: A */
-    unsigned int until;  /* clip: B; map: the letter; stop: 1 for shipbattle */
+    unsigned int id;     /* interact, exit, land: the entry; map: the route number; clip: A;
+                          * from: the frame; battles: the policy; fight, moves: the formation;
+                          * encounters: the zone, 0 for all */
+    unsigned int until;  /* clip: B; map: the letter; stop: 1 for shipbattle; fight, moves: the stage */
     float x, z, y, radius;
     float heading;       /* a world angle, NAN when none */
     int stick_x, stick_y; /* climb */
-    int answer;          /* choose */
+    int answer;          /* choose; fight: 1 for an event battle */
     int used;            /* choose: taken by the reflex (or passed) */
 } Goal;
 
@@ -136,6 +162,7 @@ extern int main_mode;            /* main mode: 3 title, 6 field, 7 battle */
 extern unsigned char *player_actor; /* the player actor */
 extern int current_battle_phase;            /* the battle phase: 8 the game over */
 
+void skies_events_note(const char *format, ...) SKIES_PRINTF(1, 2);
 float skies_autopilot_steer(float target);
 void skies_autopilot_stick(PADStatus *pad, float stick);
 float skies_autopilot_facing(void);
@@ -183,6 +210,14 @@ static int failed;
 static unsigned int exit_at;
 static Goal *answering;               /* the choose the choice on screen takes */
 
+/* The battles asked for. */
+int encounter_zone_formations(int zone, int *formations, int maximum, int *stage); /* effect_children.c */
+void encounter_request_battle(int setup_event, int event, int battle_index, int transition);
+static int formations[MAX_FORMATIONS], stages[MAX_FORMATIONS]; /* encounters: the zones' lists */
+static int formation_count, formation_at;
+static unsigned int fights_before;    /* skies_battle_watch_fights when the last was asked for */
+static unsigned int fights_asked;     /* moves: battles so far */
+
 /* The explorer. */
 static int exploring;                 /* the explore goal has begun */
 static unsigned int explore_start;    /* the frame it began */
@@ -190,6 +225,8 @@ static SkiesNavSpot target;           /* the target in hand */
 static int have_target;
 static unsigned int target_place;     /* the explorer's place when it was picked */
 static unsigned int blocked_until;    /* no path was found: the free frame to look again */
+static unsigned int allowance;           /* free frames for it (EXPLORE_SUB) */
+static unsigned int aimed_place = ~0u, aiming; /* the place whose camera the stick is learned for; frames spent on it */
 static unsigned int plans, plan_free; /* paths planned for it; the free frame of the last */
 static float plan_x, plan_z;          /* where that one goes */
 static float path_left;               /* the least distance left to the path's last point */
@@ -253,6 +290,14 @@ static int load_pad(const char *path) {
     }
     fclose(file);
     return 1;
+}
+
+/* `order SLOT KIND [ID [TARGET]]`: the battle driver's (battle_driver.c). */
+static int read_order(const char *line) {
+    char kind[16];
+    int slot, id = -1, target = -1;
+    int fields = sscanf(line, "%*s %d %15s %i %d", &slot, kind, &id, &target);
+    return fields >= 2 && skies_driver_order(slot, kind, id, target);
 }
 
 int skies_pilot_open(const char *path, const char *log_path) {
@@ -342,6 +387,28 @@ int skies_pilot_open(const char *path, const char *log_path) {
             goal.kind = GOAL_EXPLORE;
             goal.id = n;
             goal.until = fields == 2 ? m : 0;
+        } else if (strcmp(command, "from") == 0 && sscanf(line, "%*s %u", &n) == 1) {
+            goal.kind = GOAL_FROM;
+            goal.id = n;
+        } else if (strcmp(command, "battles") == 0 && sscanf(line, "%*s %255s", text) == 1 &&
+                   skies_driver_policy(text) != 0) {
+            goal.kind = GOAL_BATTLES;
+            goal.id = (unsigned int)skies_driver_policy(text);
+        } else if (strcmp(command, "order") == 0 && read_order(line)) {
+            continue;
+        } else if (strcmp(command, "fight") == 0 && (fields = sscanf(line, "%*s %u %u %255s", &n, &m, text)) >= 2 &&
+                   (fields == 2 || strcmp(text, "event") == 0)) {
+            goal.kind = GOAL_FIGHT;
+            goal.id = n;
+            goal.until = m;
+            goal.answer = fields == 3;
+        } else if (strcmp(command, "encounters") == 0) {
+            goal.kind = GOAL_ENCOUNTERS;
+            goal.id = sscanf(line, "%*s %u", &n) == 1 ? n : 0;
+        } else if (strcmp(command, "moves") == 0 && sscanf(line, "%*s %u %u", &n, &m) == 2) {
+            goal.kind = GOAL_MOVES;
+            goal.id = n;
+            goal.until = m;
         } else if (strcmp(command, "stop") == 0) {
             goal.kind = GOAL_STOP;
             goal.until = strstr(line, "shipbattle") != NULL;
@@ -461,6 +528,7 @@ static void begin_goal(unsigned int frame) {
     altitude_watch = 0;
     clip_at = 0;
     path_count = -1;
+    fights_asked = 0;
     skies_autopilot_leg(frame);
 }
 
@@ -470,6 +538,7 @@ static void finish_goal(unsigned int frame, const char *result) {
     begin_goal(frame);
     if (goal_next == goal_count) {
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the route is done", frame);
+        skies_driver_report();
         flush_log(1);
         active = 0;
     }
@@ -477,6 +546,7 @@ static void finish_goal(unsigned int frame, const char *result) {
 
 static void fail(unsigned int frame, const char *why) {
     float x = 0, z = 0;
+    skies_driver_report();
     skies_sense_player_xz(&x, &z);
     skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: FAILED at line %u (%s): %s; at %.1f %.1f, map %d %c", frame,
               goals[goal_next].line, kind_names[goals[goal_next].kind], why, x, z, skies_sense_route_number(),
@@ -816,6 +886,15 @@ static int goal_done_anytime(Goal *goal, unsigned int frame) {
         return !goal->until || skies_sense_route_word() >= 500;
     case GOAL_EXPLORE:
         return exploring && frame - explore_start >= goal->id;
+    case GOAL_FROM:
+        return 1; /* skies_pilot_pad waited for it */
+    case GOAL_BATTLES:
+        skies_driver_begin((int)goal->id);
+        return 1;
+    case GOAL_MOVES: /* in the battle too, once the round with the last move has played out */
+        return skies_driver_moves_left() == 0 &&
+               !(main_mode == 7 && battle_running() && battle_phase() >= BATTLE_PHASE_START_ACTION &&
+                 battle_phase() <= BATTLE_PHASE_AFTER_ACTION);
     default:
         (void)frame;
         return 0;
@@ -842,6 +921,9 @@ static int follow_path(PADStatus *pad, unsigned int frame, float tx, float ty, f
     }
     if (path_count >= 0 && free_frames - best_free > EXPLORE_STUCK) {
         path_count = -1;
+        if (path_at >= EXPLORE_WALKED) {
+            plans = 1; /* stuck somewhere new (the allowance ends a walk that goes round) */
+        }
     }
     /* a person walks: plan again once they are well away from where the path goes */
     if (path_count >= 0 && hypotf(tx - plan_x, tz - plan_z) > 6.0f && free_frames - plan_free > 30) {
@@ -876,6 +958,9 @@ static int follow_path(PADStatus *pad, unsigned int frame, float tx, float ty, f
             blocked_until = free_frames + 45;
             return plans >= EXPLORE_BLOCKED ? -1 : 0;
         }
+        if (allowance == EXPLORE_SUB) {
+            allowance += 2 * (unsigned int)path_count; /* 2 units a point; the player makes over 1 a frame */
+        }
         if (plans > 1) {
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: explore: plan %u, from %.1f %.1f", frame, plans, x, z);
         }
@@ -909,6 +994,16 @@ static int follow_path(PADStatus *pad, unsigned int frame, float tx, float ty, f
         if (dx * dx + dz * dz >= ahead * ahead) {
             break;
         }
+    }
+    /* In a new place the camera has cut, and the turn learned under the last one can walk the
+     * player straight back into the passage beside them: face along the path first, by taps. */
+    if (aimed_place != skies_explore_place()) {
+        if (aiming++ < EXPLORE_AIM && !turn_to(pad, frame, atan2f(path[2 * k + 1] - z, path[2 * k] - x))) {
+            best_free = free_frames;
+            return 0;
+        }
+        aimed_place = skies_explore_place();
+        aiming = 0;
     }
     steer_to(pad, path[2 * k], path[2 * k + 1]);
     return 0;
@@ -1054,6 +1149,81 @@ static int explore_target(PADStatus *pad, unsigned int frame, const char **why) 
     *why = "no way there";
     return result;
 }
+
+/* Asks the game for a battle, as a script does (script_cmd_request_battle) through the same function: the encounter
+ * scheduler takes the request on its next step, random battles off or not. */
+static void ask_for(unsigned int frame, int event, int number, int stage) {
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: asking for %s %d at stage %d", frame, event ? "event battle" : "formation",
+              number, stage);
+    fights_before = skies_battle_watch_fights();
+    fights_asked++;
+    encounter_request_battle(event, number, stage, -1);
+    phase = 1;
+    phase_free = free_frames;
+}
+
+/* fight, encounters and moves: phase 0 the next battle is due, 1 it was asked for. Runs only
+ * with free control, so a battle that has begun is over when phase 1 is seen here. */
+static int fight_goal(const Goal *goal, unsigned int frame, const char **why) {
+    if (phase == 1) {
+        if (skies_battle_watch_fights() == fights_before) {
+            if (free_frames - phase_free > FIGHT_LIMIT) {
+                *why = "the battle asked for never began";
+                return -1;
+            }
+            return 0;
+        }
+        if (goal->kind == GOAL_FIGHT) {
+            return 1;
+        }
+        phase = 0;
+        phase_free = free_frames;
+        formation_at++;
+    }
+    if (free_frames - phase_free < FIGHT_SETTLE) {
+        return 0;
+    }
+    if (goal->kind == GOAL_FIGHT) {
+        ask_for(frame, goal->answer, (int)goal->id, (int)goal->until);
+        return 0;
+    }
+    if (goal->kind == GOAL_MOVES) {
+        if (fights_asked >= MOVES_FIGHTS) {
+            *why = "100 battles and moves left undone";
+            return -1;
+        }
+        ask_for(frame, 0, (int)goal->id, (int)goal->until);
+        return 0;
+    }
+    if (tries == 0) { /* encounters: the lists, once */
+        int zone, i, k, count, stage = 0, found[32];
+        tries = 1;
+        formation_count = formation_at = 0;
+        for (zone = goal->id ? (int)goal->id : 1; zone <= (goal->id ? (int)goal->id : 8); zone++) {
+            count = encounter_zone_formations(zone, found, 32, &stage);
+            for (i = 0; i < count; i++) {
+                for (k = 0; k < formation_count && (formations[k] != found[i] || stages[k] != stage); k++) {
+                }
+                if (k == formation_count && k < MAX_FORMATIONS) {
+                    formations[k] = found[i];
+                    stages[k] = stage;
+                    formation_count++;
+                }
+            }
+            skies_events_note("zone %d stage %d formations %d", zone, stage, count);
+        }
+        if (formation_count == 0) {
+            *why = "the map has no random battles";
+            return -1;
+        }
+    }
+    if (formation_at == formation_count) {
+        return 1;
+    }
+    ask_for(frame, 0, formations[formation_at], stages[formation_at]);
+    return 0;
+}
+
 
 /* One frame of the goal in hand with free control. Returns 0 to go on, 1 when done, -1
  * to fail (with *why set). */
@@ -1298,6 +1468,10 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
             return -1;
         }
         return 0;
+    case GOAL_FIGHT:
+    case GOAL_ENCOUNTERS:
+    case GOAL_MOVES:
+        return fight_goal(goal, frame, why);
     case GOAL_STOP:
     default:
         return 0;
@@ -1323,8 +1497,9 @@ int skies_pilot_pad(PADStatus *pad) {
     /* The explore goal starts from a save: until its frame (the load route's last press)
      * and then until the field comes on a map other than the title's (299, in the field
      * mode too), the pad is --press's or the controller's. */
-    if (goals[goal_next].kind == GOAL_EXPLORE && !exploring &&
-        (frame < goals[goal_next].until || (main_mode != 6 && main_mode != 7) ||
+    if (((goals[goal_next].kind == GOAL_EXPLORE && !exploring) || goals[goal_next].kind == GOAL_FROM) &&
+        (frame < (goals[goal_next].kind == GOAL_FROM ? goals[goal_next].id : goals[goal_next].until) ||
+         (main_mode != 6 && main_mode != 7) ||
          skies_sense_route_word() == TITLE_ROUTE || skies_sense_route_number() == TITLE_ROUTE)) {
         return 0;
     }
@@ -1411,6 +1586,7 @@ int skies_pilot_pad(PADStatus *pad) {
         if (goal->kind == GOAL_STOP) {
             log_goal(frame, goal_next, "done");
             flush_log(1);
+            skies_driver_report();
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the route is done (story digest %08x)", frame,
                       skies_events_story_digest());
             active = 0;
@@ -1443,6 +1619,12 @@ int skies_pilot_pad(PADStatus *pad) {
         }
         if (skies_sense_window_state() == 6) {
             choice_reflex(pad, frame);
+        } else if (skies_driver_active() && battle_running() && battle_phase() < BATTLE_PHASE_VICTORY) {
+            const char *why = NULL;
+            pad->button |= skies_driver_buttons(frame, &why);
+            if (why != NULL) {
+                fail(frame, why);
+            }
         } else {
             pulse(pad, frame, PAD_BUTTON_A, 20);
         }
@@ -1478,6 +1660,9 @@ int skies_pilot_pad(PADStatus *pad) {
         }
         return 1;
     }
+    if (after_battle && goal->kind == GOAL_EXPLORE) {
+        best_free = free_frames; /* the walk goes on from here: the field is only just back */
+    }
     after_battle = 0;
     held_frames = 0;
     free_frames++;
@@ -1485,6 +1670,9 @@ int skies_pilot_pad(PADStatus *pad) {
     if (goal->kind == GOAL_EXPLORE) {
         const char *why = "?";
         int result;
+        if (!have_target && skies_explore_carried()) {
+            return 1;
+        }
         if (!have_target) {
             if (!skies_explore_next(frame, &target)) {
                 /* A map's records can come a few frames after control does: wait a moment. */
@@ -1502,11 +1690,12 @@ int skies_pilot_pad(PADStatus *pad) {
             explore_idle = 0;
             have_target = 1;
             target_place = skies_explore_place();
+            allowance = EXPLORE_SUB;
             plans = presses = touching = approaches = blocked_until = 0;
             begin_goal(frame);
         }
-        if (free_frames > EXPLORE_SUB && phase != 2) {
-            skies_explore_result(frame, "unreached", "not there in 2400 free frames");
+        if (free_frames > allowance && phase != 2) {
+            skies_explore_result(frame, "unreached", "not there in the free frames its path allows");
             have_target = 0;
             return 1;
         }

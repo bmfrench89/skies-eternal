@@ -1568,11 +1568,15 @@ static void light_free(int slot) {
  * play would leave it waiting for good: when the striker is itself waiting in a reaction
  * for this one (each waits for the other's action to end, and neither ends), when the
  * striker is gone, or after `hold_cap` frames (a chaining striker's action never ends).
- * Never while a classic action runs, whose scenes keep their reactions as they play. */
+ * While a classic action runs, whose scenes keep their reactions as they play, only the first,
+ * once the slot has waited `settle_frames`: two that wait for each other can't end by themselves,
+ * and one may be the actor, whose move then never starts (the deck: Zivilyn Bane in event 0x20
+ * and Aika each waited for the other from 16684, and its Burst waited from 16938 on). */
 static void light_unwait(int slot) {
     static unsigned waiting_since[BATTLE_SLOTS];
     unsigned now = skies_vi_frames();
     int other = battle_slot_reaction_waits_for(slot);
+    int mutual = other >= 0 && other < BATTLE_SLOTS && battle_slot_reaction_waits_for(other) == slot;
     const char *why = 0;
 
     if (other < 0) {
@@ -1582,12 +1586,12 @@ static void light_unwait(int slot) {
     if (waiting_since[slot] == 0) {
         waiting_since[slot] = now;
     }
-    if (running.cls != LIVE_CLASS_NONE) {
+    if (running.cls != LIVE_CLASS_NONE && !(mutual && now - waiting_since[slot] >= (unsigned)tune.settle_frames)) {
         return;
     }
     if (other >= BATTLE_SLOTS || !battle_slot_present(other)) {
         why = "its striker is gone";
-    } else if (battle_slot_reaction_waits_for(other) == slot) {
+    } else if (mutual) {
         why = "its striker waits for it";
     } else if (now - waiting_since[slot] > (unsigned)tune.hold_cap) {
         why = "its striker's action has not ended";
@@ -1602,19 +1606,27 @@ static void light_unwait(int slot) {
     }
 }
 
-/* While phase 5 closes a classic action, an idle character (event 2, or 7 in its weak
+/* While a classic action plays (phase 4) or phase 5 closes it, an idle character (event 2, or 7 in its weak
  * stance, which held phase 5 for 640 frames: enemy 5 at low HP, frame 18251) whose motion record
  * asks for an idle state with its ready byte clear is settled after `settle_frames`
  * (battle_slot_settle_idle): phase 5 waits for every slot's ready byte, an idle character
  * that was put back to idle while already idle never sets it, and the game's own fallback
  * (battle_slot_readiness_filter) sets it only after 240 frames. Vyse and enemy 6 after
- * enemy 5's scene in the second pass's s35-sail runs held phase 5 for 480 frames so. */
+ * enemy 5's scene in the second pass's s35-sail runs held phase 5 for 480 frames so. In phase 4
+ * that fallback never comes at all (the filter tests for the phase), so an actor in the same
+ * state holds the battle for good: Zivilyn Bane's Burst, waiting in battle_action_object_advance's
+ * state 12 (the deck, frame 17974). Only the acting character then: its targets' ready bytes are
+ * clear because they wait for the blow (battle_slot_task_interaction's state 3), and one set
+ * early is taken for a blow that is over, so whoever the blow then knocks out never falls and
+ * phase 5 waits for good (Aika under Zivilyn Bane's Burst: settled at 14998, hit at 15084). */
 static void light_settle(int slot) {
     static unsigned unready_since[BATTLE_SLOTS];
     unsigned now = skies_vi_frames();
 
-    if (running.cls == LIVE_CLASS_NONE || battle_phase() != BATTLE_PHASE_AFTER_ACTION ||
-        !battle_slot_idle_unready(slot)) {
+    int phase = battle_phase();
+
+    if (running.cls == LIVE_CLASS_NONE || (phase != BATTLE_PHASE_WAIT_ACTION && phase != BATTLE_PHASE_AFTER_ACTION) ||
+        (phase == BATTLE_PHASE_WAIT_ACTION && slot != running.slot) || !battle_slot_idle_unready(slot)) {
         unready_since[slot] = 0;
         return;
     }
@@ -1624,7 +1636,7 @@ static void light_settle(int slot) {
     if (now - unready_since[slot] >= (unsigned)tune.settle_frames && battle_slot_settle_idle(slot)) {
         unready_since[slot] = 0;
         if (tune.log >= 2) {
-            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s settled idle for phase 5", now, battle_slot_name(slot));
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s settled idle for phase %d", now, battle_slot_name(slot), phase);
         }
     }
 }
@@ -1678,6 +1690,10 @@ static void light_frame(void) {
             }
         }
         light_unwait(slot);
+        if (battle_slot_release_busy(slot) && tune.log >= 2) {
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s let go of a cut-off hit reaction's busy flag",
+                      skies_vi_frames(), battle_slot_name(slot));
+        }
         light_settle(slot);
         if (l->phase == 0) {
             continue;

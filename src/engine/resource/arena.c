@@ -14,6 +14,8 @@
 
 #include "guest.h"
 
+extern int skies_task_list_freed; /* task.h */
+
 typedef signed char s8;
 
 typedef unsigned int u32;
@@ -800,6 +802,7 @@ void arena_free_all_list0(void) {
         node = next;
     }
     arena_list_heads[0] = 0;
+    skies_task_list_freed = 1; /* skies: the tasks were on it (task.h) */
 }
 
 /* --- 0x801E1D94: free every allocation on arena list zero (a retail clone of arena_free_all_list0) --- */
@@ -825,6 +828,7 @@ void arena_free_all_list0_clone(void) {
         node = next;
     }
     arena_list_heads[0] = 0;
+    skies_task_list_freed = 1; /* skies: the tasks were on it (task.h) */
 }
 
 /* --- 0x801E1DF8: move an allocation to another arena list --- */

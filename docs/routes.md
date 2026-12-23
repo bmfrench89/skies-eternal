@@ -37,7 +37,13 @@ build/macos-release/skies-eternal --disc <disc> --fast --replay-pad pad35.txt --
 | `ask HASH TEXT`, `answer N` | A choice was posted (its text's hash and first line), and answered with option N (0 the first). |
 | `message open\|page\|choice N\|close` | The dialog window opened, waits on a page for the confirm button, offers N options, or closed. |
 | `battle A B C D`, `phase N` | A script asked for a battle; in a battle, the phase changed (8 is the game over). |
+| `fight E F S start M`, `fight won\|lost\|ran\|left N` | A battle's phases began: event battle E (-1 for none), formation F, stage S, start mode M (0 the enemies strike first, 1 normal, 2 the party does); and how it ended, in round N. |
+| `member S K HP NAME`, `enemy S K HP NAME`, `down S`, `hp S HP` | A combatant is in slot S (0 to 3 the party, 4 to 11 the enemies; K the character or enemy kind), from the start or called in; it fell; its HP changed over an action. |
+| `moves S N...`, `unseen K N...` | What the program of the enemy in slot S can assign, by the program's own numbers (500 on a spell, 550 the attack, 551 the guard, 552 the escape, below 500 an action of its own); at the end, those no enemy of kind K was given. |
+| `round N`, `means SPIRIT MP0 MP1 MP2 MP3`, `command S KIND ID TARGET`, `turn S KIND ID TARGET NAME` | The round's order is set, with the party's Spirit and MP and every slot's command (kinds in `battle_access.h`); a slot acts, with its move's name. |
+| `policy P`, `missed ...`, `refused ...`, `quiet ...`, `driver ...`, `zone ...` | The battle driver ([bot.md](bot.md), "Phase 3"): its policy, a press no menu answered, an order the menu would not take, a battle with nothing happening for 1,200 frames, its totals, and a zone's count of formations. |
 | `wait press` | The game began waiting for the confirm button outside the dialog window (the discovery card, `script_cmd_hakken`). |
+| `floor Z [off]` | On foot, the encounter zone of the floor underfoot changed (1 to 8, 0 for none), or the flag that turns random battles off did (`off`; a card saved with them off has it set). |
 | `save menu L`, `save done N` | The card menu opened to save; it finished (1 saved, 2 cancelled). |
 | `player ship\|foot` | The player became the ship (flown, on the world map or in a sky dungeon such as the Dark Rift, route 122) or went on foot (`player_ship_task` publishes the ship's actor). |
 | `act ground\|ladder\|rope\|bars X Y Z H` | The player's action state changed class (+0x170: 5 to 9 a ladder, 10 to 14 a rope, 15 to 20 bars). |
@@ -117,6 +123,13 @@ The pilot drives controller 1 (as `--autopilot` does, through the pad read). Eac
 | `land ID X Z Y H` | Flies to the spot at altitude Y (20 units), turns to H, A every 20 frames; when nothing starts, comes again within 10 and 5, creeping on the way H faces on alternate tries (some "landings" are volumes flown into). | Entry ID starts, or the map changes |
 | `stop [shipbattle]` | The route is done; with `shipbattle`, once the route word reaches 500. The game ends with status 0. | |
 | `explore FRAMES [FROM]` | The explorer ([bot.md](bot.md)): takes targets from the loaded map's own data, walks to each and starts it; one that fails is logged in `--explore-log` and does not fail the run. Until frame FROM, and then until the field comes on a map other than the title's (map 299, which is in the field mode too), the pad is `--press`'s (a load route). | FRAMES frames after it began, or the map has nothing left |
+
+| `from FRAME` | Leaves the pad to `--press` until that frame and a map other than the title's: a route that starts from a save. | |
+| `battles POLICY` | From here on the battle driver ([bot.md](bot.md), "Phase 3") gives the party's commands: `win`, `cover`, `endure` or `queue`. Without it, battles are A every 20 frames. | at once |
+| `order SLOT KIND [ID [TARGET]]` | A turn for a member under `battles queue`: `focus`, `magic`, `smove`, `attack`, `guard`, `item` or `special`, the id (0x for hex) and the slot to aim at. | (read at start) |
+| `fight N STAGE [event]` | Asks the game for formation N of the map at a battle stage (with `event`, event battle N of `epevent.evp`), as a script does, and fights it. | Control is back |
+| `encounters [ZONE]` | Fights every formation of an encounter zone, or of the map's eight, one after another. | All are fought |
+| `moves N STAGE` | Fights formation N until every spell and S-move the lineup knows has been done (`battles cover`). | None is left |
 
 A goal that gets no closer for 90 frames of free control climbs a fixed ladder: a walk
 plans its way on the game's collision (`navigate.c`, as `walkto`); an `interact`, `exit`

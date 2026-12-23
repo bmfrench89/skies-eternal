@@ -1,7 +1,8 @@
 /*
  * Battle buttons' pictures (docs/controls.md, "Battle buttons"): over the battle's command
  * wheel, each command's button on the outer edge of its gear with its name beside it, so every
- * choice can be read at once, and to the right of the wheel the buttons for going back, the weapon's colour and the status window. battle_buttons.c reads them.
+ * choice can be read at once, and to the right of the wheel the buttons for going back, the weapon's colour and the status window. A ship battle's wheel has the same, and its turn grid
+ * the button of each round a command can be given. battle_buttons.c reads them.
  *
  * The pictures are the ones on whatever the player last pressed: the controller's own labels
  * (A, Cross, RB, R1) wherever the player has put each control, the keyboard's keys, or the
@@ -330,20 +331,25 @@ struct Words {
   const char *code;
   const char *commands[SKIES_BATTLE_COMMANDS]; /* Focus, Magic, S-Move, Attack, Guard, Items, Run */
   const char *special, *back, *weapon, *status;
+  const char *ship[SKIES_SHIP_COMMANDS]; /* Run, Items, Guard, Attack, Magic, Focus, special cannon, crew */
 };
 /* The commands' names as each language's disc has them, in the wheel's middle, where they are
  * pictures. The launcher's font has no kana, so Japanese reads the English. */
 constexpr Words kWords[] = {
-    {"en", {"Focus", "Magic", "S-Move", "Attack", "Guard", "Item", "Run"}, "Crew Sp.", "Back", "Weapon", "Status"},
+    {"en", {"Focus", "Magic", "S-Move", "Attack", "Guard", "Item", "Run"}, "Crew Sp.", "Back", "Weapon", "Status",
+     {"Run", "Item", "Guard", "Attack", "Magic", "Focus", "S-Cannon", "Crew"}},
     {"fr",
      {"Focus", "Magie", "Attaq.S", "Attaque", "Garde", "Article", "Fuite"},
-     "Capitaine", "Retour", "Arme", "\xC3\x89tat"},
+     "Capitaine", "Retour", "Arme", "\xC3\x89tat",
+     {"Fuite", "Article", "Garde", "Attaque", "Magie", "Focus", "S-Canon", "\xC3\x89quipage"}},
     {"de",
      {"Fokus", "Magie", "SuperZug", "Angriff", "Schutz", "Objekt", "Rennen"},
-     "Kapit\xC3\xA4n", "Zur\xC3\xBC" "ck", "Waffe", "Status"},
+     "Kapit\xC3\xA4n", "Zur\xC3\xBC" "ck", "Waffe", "Status",
+     {"Rennen", "Objekt", "Schutz", "Angriff", "Magie", "Fokus", "S-Kanone", "Crew"}},
     {"es",
      {"Enfoque", "Magia", "S\xC3\xBAperM", "Ataque", "Guardia", "Objeto", "Huida"},
-     "Capit\xC3\xA1n", "Atr\xC3\xA1s", "Arma", "Estado"},
+     "Capit\xC3\xA1n", "Atr\xC3\xA1s", "Arma", "Estado",
+     {"Huida", "Objeto", "Guardia", "Ataque", "Magia", "Enfoque", "Ca\xC3\xB1\xC3\xB3n-S", "Equipo"}},
 };
 
 const Words &words() {
@@ -359,23 +365,55 @@ const Words &words() {
 /* The wheel's middle and its gears' distance from it (title_text_radial_layout). */
 constexpr float kWheelX = 102.0f, kWheelY = 381.0f;
 
+/* The ship battle's turn grid (ship_grid_panel_draw_cells): a square for each round and member. */
+constexpr float kGridX = 250.0f, kGridY = 109.0f, kGridCell = 25.0f;
+
 } // namespace
+
+/* The turn grid, as a command is given its round: on each round it can have, that round's button.
+ * Rounds the command covers now show its icon, so there the button is a small one in the corner. */
+static void draw_grid(const BattleGrid &grid, float left, float top, float scale) {
+  ImDrawList *dl = ImGui::GetBackgroundDrawList();
+  const Pictures pictures;
+  const bool on_pad = !pictures.keyboard && !pictures.gamecube;
+  for (int round = 0; round < SKIES_GRID_ROUNDS; ++round) {
+    if (grid.buttons[round] == nullptr) {
+      continue;
+    }
+    const int control = grid.buttons[round]->control;
+    const Glyph glyph = pictures.of(control);
+    const bool covered = round >= grid.first && round <= grid.last;
+    float radius = covered ? 5.5f : 9.0f;
+    const float widest = covered ? 9.0f : 11.5f;
+    const float half = picture(dl, glyph, -1, ImVec2(), radius, 1.0f, true);
+    radius *= std::min(1.0f, widest / half); /* a key's name fits its square */
+    float x = kGridX + kGridCell * ((float)round + 0.5f), y = kGridY + kGridCell * ((float)grid.member + 0.5f);
+    if (covered) {
+      x += kGridCell * 0.5f - std::min(half, widest) - 0.5f;
+      y += kGridCell * 0.5f - radius - 0.5f;
+    }
+    picture(dl, glyph, lit_arm(control, on_pad), ImVec2(left + x * scale, top + y * scale), radius * scale, 1.0f);
+  }
+}
 
 /*
  * skies_battle_buttons_draw (port; --battle-buttons, called before each present, vi.c).
  * Game: none.
- * In: the wheel as its task last drew it (skies_battle_buttons_wheel).
+ * In: the wheel as its task last drew it (skies_battle_buttons_wheel, or a ship battle's,
+ *   skies_battle_buttons_ship_wheel); the ship battle's grid (skies_battle_buttons_rounds).
  * Out: none.
  * Side effects: while the command wheel takes input, draws each command's button on the outer
  *   edge of its gear and its name beside that (A and a gold name on the selected one; faint
- *   where the command can't be chosen), and to the right of the wheel the buttons for going back, the weapon's colour and the status window.
+ *   where the command can't be chosen), and to the right of the wheel the buttons
+ *   for going back, the weapon's colour and the status window. While the grid asks for a round,
+ *   draws each round's button on its square.
  */
 extern "C" void skies_battle_buttons_draw(void) {
   const BattleWheel *shown = skies_battle_buttons_shown();
-  if (shown == nullptr) {
+  const BattleGrid *grid = skies_battle_buttons_grid();
+  if (shown == nullptr && grid == nullptr) {
     return;
   }
-  const BattleWheel &wheel = *shown;
   const ImGuiIO &io = ImGui::GetIO();
   if (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f) {
     return;
@@ -383,6 +421,13 @@ extern "C" void skies_battle_buttons_draw(void) {
   /* The game's 640x480 screen: the largest 4:3 in the window, in its middle. */
   const float scale = std::min(io.DisplaySize.x / 640.0f, io.DisplaySize.y / 480.0f);
   const float left = (io.DisplaySize.x - 640.0f * scale) * 0.5f, top = (io.DisplaySize.y - 480.0f * scale) * 0.5f;
+  if (grid != nullptr) {
+    draw_grid(*grid, left, top, scale);
+  }
+  if (shown == nullptr) {
+    return;
+  }
+  const BattleWheel &wheel = *shown;
   auto place = [&](float x, float y) { return ImVec2(left + x * scale, top + y * scale); };
   ImDrawList *dl = ImGui::GetBackgroundDrawList();
   const Pictures pictures;
@@ -396,10 +441,18 @@ extern "C" void skies_battle_buttons_draw(void) {
   auto name_width = [&](const char *name) {
     return f->CalcTextSizeA(kName * scale, FLT_MAX, 0.0f, name).x / scale + 2.0f * kPad;
   };
-  for (int i = 0; i < SKIES_BATTLE_COMMANDS; ++i) {
+  int final_gear = 0;
+  for (int i = 0; i < wheel.count; ++i) {
+    final_gear = wheel.there[i] ? i : final_gear;
+  }
+  for (int i = 0; i < wheel.count; ++i) {
+    if (!wheel.there[i]) {
+      continue;
+    }
     const bool selected = i == wheel.selection;
     int control = selected ? SKIES_CONTROL_A : -1;
-    for (const BattleButton &s : skies_battle_button_table) {
+    for (int b = 0; b < wheel.button_count; ++b) {
+      const BattleButton &s = wheel.buttons[b];
       if (control < 0 && s.command == i) {
         control = s.control;
       }
@@ -413,9 +466,10 @@ extern "C" void skies_battle_buttons_draw(void) {
     const float half = control >= 0 ? picture(dl, glyph, -1, ImVec2(), kRadius * scale, 1.0f, true) / scale : 0.0f;
     const float edge = kEdge - left / scale; /* the window's, in the game's units */
     /* At the wheel's foot there is only room beside the button: it stands a little to the left,
-     * for its name to end before the next gear's button. */
+     * for its name to end before the next gear's button, and further on a ship's fuller wheel. */
     const bool foot = dy > 60.0f && dx >= 0.0f && dx < 25.0f;
-    const float x = foot ? 79.0f + half + wheel.shift : std::max(half + edge, kWheelX + dx * out + wheel.shift);
+    const float foot_x = wheel.ship && i != final_gear ? 67.0f : 79.0f;
+    const float x = foot ? foot_x + half + wheel.shift : std::max(half + edge, kWheelX + dx * out + wheel.shift);
     /* kTop keeps the topmost button's name under the party's panel. */
     const float y = std::clamp(kWheelY + dy * out, kTop, 480.0f - kRadius - kEdge);
     if (control >= 0) {
@@ -425,10 +479,11 @@ extern "C" void skies_battle_buttons_draw(void) {
     /* The name: right of the button on the wheel's right side and foot, above it on the left
      * and at the top, where the window's edge or the next gear is in the way; left of it at the
      * lower left, if it fits. */
-    const char *name = i == SKIES_BATTLE_RUN && wheel.special ? w.special : w.commands[i];
+    const char *name = wheel.ship ? w.ship[i] : i == SKIES_BATTLE_RUN && wheel.special ? w.special : w.commands[i];
     const float width = name_width(name);
     float name_x = x + half + kGap, name_y = y;
-    if (dx < 0.0f || (foot && i == 0)) { /* nothing is to the left of the first command, at the foot */
+    /* Nothing is to the left of the first command at the foot, nor of a ship's last. */
+    if (dx < 0.0f || (foot && (i == 0 || (wheel.ship && i == final_gear)))) {
       const float beside = x - half - kGap - width;
       if (dy > 60.0f && beside >= edge) {
         name_x = beside;
@@ -447,8 +502,8 @@ extern "C" void skies_battle_buttons_draw(void) {
 
   /* What else the buttons do here: clear of the longest name wherever the wheel has turned. */
   float extras_x = 0.0f;
-  for (const char *name : w.commands) {
-    extras_x = std::max(extras_x, name_width(name));
+  for (int i = 0; i < wheel.count; ++i) {
+    extras_x = std::max(extras_x, name_width(wheel.ship ? w.ship[i] : w.commands[i]));
   }
   extras_x += 212.0f;
   struct Extra {
@@ -458,8 +513,8 @@ extern "C" void skies_battle_buttons_draw(void) {
   };
   const Extra extras[] = {
       {SKIES_CONTROL_DPAD_LEFT, w.back, wheel.back != 0},
-      {SKIES_CONTROL_DPAD_RIGHT, w.weapon, wheel.colour != 0},
-      {SKIES_CONTROL_START, w.status, true},
+      {SKIES_CONTROL_DPAD_RIGHT, w.weapon, wheel.colour != 0 && !wheel.ship},
+      {SKIES_CONTROL_START, w.status, !wheel.ship},
   };
   constexpr float kSmall = 7.0f;
   const float size = 13.0f * scale;

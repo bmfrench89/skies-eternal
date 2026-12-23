@@ -4,6 +4,7 @@
 
 #include "guest.h"
 #include "task.h"
+#include "sprite.h"
 
 typedef float f32;
 typedef unsigned int u32;
@@ -156,6 +157,9 @@ void ship_draw_sprite_group_context_f8(ShipDrawSpriteGroupContextF8Arg *arg) {
 
 /* A model file's first record (model_data.h): the texture list at +0x20. */
 
+/* skies: how far up the ship's panel is drawn, while it is (ship_results_panel_task); else 0. */
+f32 skies_ship_panel_lift;
+
 /* Draws a sprite group through sprite_group_emit_to_ring_logo with the ship_hud_model5 draw
    context; the record's floats are depth, angle, rgb and alpha. */
 /*
@@ -170,9 +174,17 @@ void ship_draw_sprite_group_context_f8(ShipDrawSpriteGroupContextF8Arg *arg) {
 void ship_draw_sprite_group_context_f4(ShipDrawSpriteGroupContextF8Arg *arg) {
     f32 zero = 1.0f; /* 1.0f: both scales */
     ShipDrawSpriteGroupContextF8Draw *draw = HOST((*(ShipDrawSpriteGroupContextF8Holder * *)&ship_hud_model5)->field04);
+    SpriteGroup *group = arg->list;
 
+    /* skies: --battle-buttons raises the menu's ship panel (ship_results_panel_task). */
+    if (skies_ship_panel_lift != 0.0f && group != 0) {
+        group->origin_y_18 -= skies_ship_panel_lift;
+    }
     sprite_group_emit_to_ring_logo(arg->list, arg->flags, arg->mode, zero, zero, arg->field04,
                 arg->field08, arg->field14, arg->field18, HOST(draw->field20));
+    if (skies_ship_panel_lift != 0.0f && group != 0) {
+        group->origin_y_18 += skies_ship_panel_lift;
+    }
 }
 
 /* --- 0x8012A9A8: draw a sprite group with the ship_hud_model4 context --- */

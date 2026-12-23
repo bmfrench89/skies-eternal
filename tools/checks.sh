@@ -79,6 +79,9 @@ build/units-only/map_objects_tests
 step "Fast cores: when a heavy scene's threads go to them and come back (src/host/fast_cores.h)"
 cmake --build --preset units-only --target fast_cores_tests >/dev/null
 build/units-only/fast_cores_tests
+echo "== The names --fps pairs pieces by (docs/fps.md, Names)"
+cmake --build --preset units-only --target draw_names_tests >/dev/null
+build/units-only/draw_names_tests
 
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null

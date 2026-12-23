@@ -248,8 +248,10 @@ FPS_BUDGET = {"tick_ms": 67, "over_share": 0.005, "over_min": 10, "worst_ms": 50
 SLOW_TICK = re.compile(r"tick (\d+): its pictures' work took ([\d.]+) ms")
 FPS_STATS = re.compile(r"(\d+) ticks: (\d+) replayed .*?; (\d+) pictures, (\d+) failed .*?"
                        r"a tick's work for its pictures took ([\d.]+) ms on average, ([\d.]+) at most")
+NAMED = re.compile(r"named draws: (\d+) of (\d+) paired with another thing's")
 FPS_ON = re.compile(r"(\d+) pictures a game tick")
 STRAY_MARGIN = 64   # a picture's channel this far outside the range of the ticks around it is stray
+EVEN_LIMITS_AT = 4  # the pictures a tick (120) that sessions.json's evenness limits are written for
 MOTION_FLOOR = 0.2  # mean level change between two ticks below which evenness is not judged
 
 
@@ -311,6 +313,22 @@ def fps_check(fps: dict, pngs: dict, hashes: dict, thumbnails: dict, text: str, 
             "replayed": sum(int(m[2]) for m in stats), "pictures": sum(int(m[3]) for m in stats),
             "failed": sum(int(m[4]) for m in stats)}
 
+    # Pieces of the things the game names (sirens, trails, a spell's layers) blended from another thing's last
+    # place, over every tick with pictures and not the windows alone: drawn between the two for one picture (a
+    # siren's beam in mid-air, the lamp bare). A line a tick, from the first with pictures. None may be, and
+    # `limits.named` is how many must have been judged, or a build that names nothing would pass.
+    ticks = [(int(m[1]), int(m[2])) for m in NAMED.finditer(text)]
+    wrong = {fps["from"] + i: a for i, (a, _) in enumerate(ticks) if a > 0}
+    named = {"ticks": len(ticks), "wrong": sum(wrong.values()), "wrong_ticks": len(wrong),
+             "first": min(wrong, default=None), "judged": sum(b for _, b in ticks), "least": limits.get("named", 0)}
+    if not ticks and not stalled:
+        problems.append("the log never counts the named draws")
+    if named["wrong"]:
+        problems.append(f"{named['wrong']} named draws over {named['wrong_ticks']} ticks, from tick {named['first']}, "
+                        "paired with another thing's")
+    if named["judged"] < named["least"] and not stalled:
+        problems.append(f"only {named['judged']} draws were of things the game names (at least {named['least']} should be)")
+
     # The windows.
     windows = []
     for window in fps["windows"]:
@@ -360,17 +378,24 @@ def fps_check(fps: dict, pngs: dict, hashes: dict, thumbnails: dict, text: str, 
             problems.append(f"{where}: the tick's own picture differs from the tick at "
                             f"{', '.join(map(str, w['end_differs']))}")
         # Pictures that repeat a tick leave all a tick's motion in one step (evenness 1; 1/n is even).
-        even_limit = window_limits.get("even", 0.9)
+        even_limit = even_limit_at(window_limits.get("even", 0.9), n)
         if summary["even_mean"] is not None and summary["even_mean"] > even_limit:
             problems.append(f"{where}: the pictures move unevenly ({summary['even_mean']:.2f} of a tick's "
-                            f"change in one step on average; limit {even_limit})")
+                            f"change in one step on average; limit {even_limit:.2f})")
         if "strays" in window_limits and summary["strays_mean"] is not None \
                 and summary["strays_mean"] > window_limits["strays"]:
             problems.append(f"{where}: {summary['strays_mean']:.0f} stray pixels a picture "
                             f"(limit {window_limits['strays']})")
     return {"rate": n * 29.97 if n else None, "pictures_a_tick": n, "lead": fps["lead"], "from": fps["from"],
             "noise": fps["noise"],
-            "work": work, "windows": windows, "problems": problems}
+            "work": work, "named": named, "windows": windows, "problems": problems}
+
+
+def even_limit_at(limit: float, n: int) -> float:
+    """An evenness limit written for 4 pictures a tick, for `n` of them: as far of the way from even
+    (1/n) to one step with all the motion (1)."""
+    even = 1 / EVEN_LIMITS_AT
+    return 1 / n + (limit - even) / (1 - even) * (1 - 1 / n)
 
 
 def fps_plan(session: dict, options) -> dict | None:
@@ -383,9 +408,11 @@ def fps_plan(session: dict, options) -> dict | None:
     windows = [tuple(w) for w in block["windows"]]  # [first, last] or [first, last, {limits}]
     budget = {**FPS_BUDGET, **block.get("budget", {})}
     # Stats every 50 ticks, so a short stretch of pictures (shop's 70) still logs its times.
-    tunables = ["fixed=1", f"slow={budget['tick_ms']}", "stats=50"]
+    tunables = ["fixed=1", "crossed=1", f"slow={budget['tick_ms']}", "stats=50"]
     if block.get("from"):
         tunables.append(f"from={block['from']}")
+    if options.fps_tunables:
+        tunables.append(options.fps_tunables)
     return {
         "frames": block.get("frames", session["frames"]),
         "from": block.get("from", 1),
@@ -755,6 +782,8 @@ def main() -> int:
                         help="also keep each capture as a JPEG this wide under small/ (contact sheets)")
     record.add_argument("--fps", type=int, metavar="RATE",
                         help="high frame rate: the sessions with an fps block, with --fps RATE")
+    record.add_argument("--fps-tunables", metavar="NAME=VALUE,...",
+                        help="with --fps or --fps-lead: more SKIES_FPS settings (byname=0 pairs without the game's names)")
     record.add_argument("--fps-lead", type=int, metavar="RATE", help="the same with --fps-lead RATE")
     record.set_defaults(run=cmd_record)
     compare = sub.add_parser("compare")

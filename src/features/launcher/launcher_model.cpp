@@ -421,7 +421,8 @@ std::vector<Option> make_options() {
   /* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md). */
   o.push_back({"battle_buttons", kGameplay, Kind::Toggle, "A button for every battle command",
                "No more turning the wheel: each command shows the button that picks it. Guard, Items, Magic and "
-               "S-Move are one press away, with Focus and Run on the D-pad. The stick still turns the wheel.",
+               "S-Move are one press away, with Focus and Run on the D-pad. Ship battles too, and there the "
+               "D-pad also picks a command's turn on the grid. The stick still works.",
                "--battle-buttons", {}, "off", {"--battle-buttons"}, false, nullptr});
   o.push_back({"camera_control", kGameplay, Kind::Choice, "Camera control",
                "On foot, the right stick's up and down tilts the camera and the D-pad's up and down "

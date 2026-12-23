@@ -18,6 +18,7 @@ typedef signed int s32;
 
 /* The scheduler root: anchor, current task and the sentinel that heads the list. */
 extern SkiesTaskRoot task_scheduler_root;
+int skies_task_list_freed; /* task.h */
 /* The root callback tables, null-terminated: the usual nine layers and the alternate three. */
 extern void *task_root_callbacks[];
 extern void *task_root_callbacks_alternate[];
@@ -43,6 +44,7 @@ extern void deferred_replay_sorted(s32 value);
 extern void arena_free_list0_clone(void *task);
 /* Port: --fps and --fps-lead mark which task's draws follow (src/features/graphics/frame_rate.c). */
 extern void *skies_frame_rate_task(void *task);
+extern void skies_frame_rate_born(const void *task);
 extern void *arena_allocate_counted_flagged_list0(s32 count, s32 size);
 
 void task_alternate_layer_callback(void *value);
@@ -406,6 +408,7 @@ void task_create_roots(void** callbacks) {
     u8 zero = 0;
     float value = 0.0f;
 
+    skies_task_list_freed = 0; /* skies: both resets clear the sentinel first (task.h) */
     while ((callback = *callbacks++) != 0) {
         SkiesTask* task = arena_allocate_counted_flagged_list0(1, SKIES_TASK_HEADER);
 
@@ -625,6 +628,7 @@ SkiesTask *task_create_at_head(SkiesTask *parent, void *callback) {
         }
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -676,6 +680,7 @@ SkiesTask *task_create_payload_after_parent(SkiesTask *parent, void *callback, s
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -724,6 +729,7 @@ SkiesTask *task_create_after_parent(SkiesTask *parent, void *callback) {
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -778,6 +784,7 @@ SkiesTask *task_create_payload_after_current(SkiesTask *parent, void *callback, 
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -828,6 +835,7 @@ SkiesTask *task_set_task(SkiesTask *parent, void *callback) {
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 

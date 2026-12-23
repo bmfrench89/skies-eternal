@@ -90,6 +90,8 @@ target_compile_definitions(map_objects_tests PRIVATE
 # When a heavy scene's threads go to a phone's fast cores (src/host/fast_cores.h).
 add_executable(fast_cores_tests tests/host/fast_cores_tests.c)
 target_include_directories(fast_cores_tests PRIVATE src/host)
+add_executable(draw_names_tests tests/host/draw_names_tests.c)
+target_include_directories(draw_names_tests PRIVATE src/features/graphics)
 
 # Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
 add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)

@@ -558,6 +558,9 @@ int skies_trace_pos_open(const char *path);
  * motion frame and position whenever one changes. */
 int skies_trace_action_open(const char *path);
 void skies_trace_action_frame(unsigned int frame);
+/* --trace-actors FIRST:LAST:<file> (src/devtools/trace.c): every actor's record. */
+int skies_trace_actors_open(const char *spec);
+void skies_trace_actors_frame(unsigned int frame);
 int skies_trace_frame_time_open(const char *path); /* vi.c */
 int skies_trace_seeds_open(const char *path);
 /* The function trace build (src/devtools/coverage.c, docs/coverage.md): --trace-coverage,
@@ -742,6 +745,17 @@ void skies_battle_buttons_spin(int steps);
 int skies_battle_buttons_spin_frame(void);
 void skies_battle_buttons_wheel(const float *x, const float *y, const signed char *ready, int selection, float shift);
 void skies_battle_buttons_extras(int back, int colour);
+/* The ship battle's: ship_command_list_cursor_step asks _ship_command and _ship_gear,
+ * ship_command_wheel_draw reports to _ship_wheel, and the grid's round pickers ask _round and
+ * report to _rounds. */
+int skies_battle_buttons_ship_command(int ready, unsigned int *pressed, unsigned int *repeat);
+int skies_battle_buttons_ship_gear(int command);
+void skies_battle_buttons_ship_wheel(const float *x, const float *y, const signed char *there,
+                                     const signed char *ready, int selection, float shift);
+#define SKIES_ROUND_NONE -1    /* no round's button was pressed */
+#define SKIES_ROUND_REFUSED -2 /* one was, and the command can't go there */
+int skies_battle_buttons_round(unsigned int *pressed, int turn, unsigned int open);
+void skies_battle_buttons_rounds(int member, int first, int last, int turn, unsigned int open);
 void skies_battle_buttons_prepare(void);
 void skies_battle_buttons_event(const union SDL_Event *event);
 void skies_battle_buttons_draw(void);
@@ -1104,6 +1118,14 @@ void skies_frame_rate_view(const float *view);
 void *skies_frame_rate_task(void *task);
 void skies_frame_rate_list_begin(const void *list);
 void *skies_frame_rate_list_call(const void *list);
+void skies_frame_rate_list_end(void *outer);
+/* Names for what a task's translucent lists draw (src/features/graphics/draw_names.h): a task's life begins,
+ * the child an effect runs itself, the piece about to be filed (0 none), and a list filed for the object drawn
+ * (NULL: none). Nothing is done without the option. */
+void skies_frame_rate_born(const void *task);
+void *skies_frame_rate_child(void *child);
+void skies_frame_rate_part(unsigned int part);
+void skies_frame_rate_list_filed(const void *object);
 /* The step clock: which picture of the tick src/host/vi.c is making (step from 0, of steps)
  * and where it shows the game (motion: 0 the tick before, 1 the tick, above 1 ahead of it).
  * Movement that runs between ticks reads it (none yet). skies_frame_rate_before_picture sets

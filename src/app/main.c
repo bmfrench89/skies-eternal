@@ -38,7 +38,7 @@ static const char usage[] =
     "                  [--import-dreamcast-music <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
     "                  [--check-converters <file>] [--pace] [--pace-after-replay] [--pace-from <frame>] [--record-pad <file>] [--replay-pad <file>]\n"
-    "                  [--trace-pos <file>] [--trace-action <file>] [--trace-events <file>] [--autopilot <file>]\n"
+    "                  [--trace-pos <file>] [--trace-action <file>] [--trace-actors <first:last:file>] [--trace-events <file>] [--autopilot <file>]\n"
     "                  [--route <file> [--route-log <file>] [--explore-log <file>]] [--trace-frame-time <file>]\n"
     "                  [--easy-battles | --invincible | --invincible-from <frame> | --easy-until <frame> | --sparring-from <frame> | --sturdy-from <frame>] [--retail-card-pacing] [--trace-seeds <file>] [--trace-area <file>]\n"
     "                  [--trace-coverage <file>] [--trace-fn <names> [--trace-fn-log <file>] [--trace-fn-frames <a-b>]\n"
@@ -393,7 +393,12 @@ static void log_callback(AuroraLogLevel level, const char *module, const char *m
     {
         static const int priorities[] = {ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR,
                                          ANDROID_LOG_FATAL};
-        __android_log_print(priorities[level <= LOG_FATAL ? level : LOG_INFO], module, "%s", message);
+        /* As skies_vlog does, for firmware that keeps only error lines from apps (the Odin 3's). */
+        if (level < LOG_ERROR && getenv("SKIES_LOG_AS_ERROR") != NULL) {
+            __android_log_print(ANDROID_LOG_ERROR, module, "[%s] %s", name, message);
+        } else {
+            __android_log_print(priorities[level <= LOG_FATAL ? level : LOG_INFO], module, "%s", message);
+        }
     }
 #endif
     if (level == LOG_FATAL) {
@@ -575,7 +580,8 @@ int main(int argc, char *argv[]) {
          * effect from the next start, which reads it from the launcher's settings. */
         {
             const char *chosen = argument(argc, argv, "--renderer");
-            const char *started = renderer != NULL && !renderer_fell_back ? renderer : "auto";
+            /* Blank where the launcher has no renderer row (the Mac): aurora's own pick, as "auto". */
+            const char *started = renderer != NULL && renderer[0] != 0 && !renderer_fell_back ? renderer : "auto";
             if (strcmp(chosen != NULL ? chosen : "auto", started) != 0) {
 #ifdef __ANDROID__
                 skies_log(SKIES_LOG_INFO, "skies::main", "renderer %s: from the next start",
@@ -696,6 +702,9 @@ int main(int argc, char *argv[]) {
         return fail(usage);
     }
     if (argument(argc, argv, "--trace-action") != NULL && !skies_trace_action_open(argument(argc, argv, "--trace-action"))) {
+        return fail(usage);
+    }
+    if (argument(argc, argv, "--trace-actors") != NULL && !skies_trace_actors_open(argument(argc, argv, "--trace-actors"))) {
         return fail(usage);
     }
     if (argument(argc, argv, "--trace-area") != NULL && !skies_trace_area_open(argument(argc, argv, "--trace-area"))) {

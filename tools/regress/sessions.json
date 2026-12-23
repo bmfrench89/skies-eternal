@@ -13,7 +13,7 @@
         "about": "the text typing out (6195), the sky shot fading from white (6740) and the battle-start swirl's screen copy, whose first tick is shown as it is (8854)",
         "from": 6185,
         "frames": 8870,
-        "windows": [[6194, 6206, {"strays": 50}], [6740, 6752, {"strays": 50, "even": 0.45}], [8848, 8860]]
+        "windows": [[6194, 6206, {"strays": 50}], [6740, 6752, {"strays": 50, "even": 0.45}], [8848, 8860, {"strays": 100000}]]
       }
     },
     {
@@ -30,6 +30,21 @@
         "frames": 2260,
         "args": ["--widescreen", "--cel-shade"],
         "windows": [[2228, 2244, {"strays": 5400, "even": 0.4}]]
+      }
+    },
+    {
+      "name": "sirens",
+      "about": "The opening's route to the engine room of Alfonso's ship under the red alert, then a walk along its upper deck with the camera turning: the sirens' beams are drawn by depth and change places in the order",
+      "press": "{repo}/tools/routes/sirens.txt",
+      "frames": 20830,
+      "captures": [20100, 20300, 20500, 20700],
+      "fps": {
+        "about": "see-through things the depth sort reorders, or that come and go: the smoke of the ship in the opening (4614 to 4632), Aika's thrown boomerang's after-images (9513), the trails in her and Vyse's victory poses (10872, 10890, 19002 to 19026), a guard's swing whose trail tore at the tip (17889) and the sirens' beams on the walk (20040 on)",
+        "from": 1,
+        "frames": 20830,
+        "args": ["--widescreen"],
+        "limits": {"named": 900000},
+        "windows": [[4612, 4615, {"strays": 3000}], [4618, 4621, {"strays": 3000}], [4624, 4627, {"strays": 3000}], [10871, 10875], [10889, 10892], [17887, 17890], [19001, 19004, {"strays": 212000}], [19013, 19016, {"strays": 245000}], [19025, 19028, {"strays": 155000}], [20073, 20075, {"strays": 120000}], [20189, 20191], [20511, 20513]]
       }
     },
     {
@@ -81,11 +96,12 @@
       "frames": 70200,
       "captures": [1550, 21500, 33800, 39300, 42400, 42600, 43300, 44600, 51100, 52300, 52800, 60000, 69800],
       "fps": {
-        "about": "the Draco ship battle's cannon (43860) and the scenes after it, where the seams step compared 62 million vertex pairs a tick and froze the pictures for minutes (47,616 to 48,640 and 50,176 to 50,688, 2026-12-15), with widescreen and cel shading",
-        "from": 43850,
+        "about": "the Draco ship battle's cannon (its rings, of which one comes in at 43698 and 43703, and its shockwave, 43860) and the scenes after it, where the seams step compared 62 million vertex pairs a tick and froze the pictures for minutes (47,616 to 48,640 and 50,176 to 50,688, 2026-12-15), with widescreen and cel shading",
+        "from": 43690,
         "frames": 50800,
+        "limits": {"named": 170000},
         "args": ["--widescreen", "--cel-shade"],
-        "windows": [[43860, 43876, {"strays": 37000}], [47870, 47882, {"strays": 61000, "even": 0.4}]]
+        "windows": [[43697, 43699], [43702, 43705], [43860, 43876, {"strays": 37000}], [47870, 47882, {"strays": 61000, "even": 0.4}]]
       }
     },
     {

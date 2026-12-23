@@ -1956,6 +1956,9 @@ u8 *slot_list_find_finished(u8 ***root, int count) {
 
 /* --- 0x8009E578: run an effect's particle tasks and free the finished ones --- */
 
+extern void skies_frame_rate_born(const void *task);    /* src/features/graphics/frame_rate.c */
+extern void *skies_frame_rate_child(void *child);
+
 /*
  * Departure from the decomp: the particles are tasks, whose header is the host SkiesTask
  * (task.h), so the callback (retail +0x00), the next link (+0x04, host next_58) and
@@ -1980,10 +1983,16 @@ void effect_particles_run(SkiesTask *first) {
         SkiesTask *removed = node;
 
         if (callback != 0) {
+            /* skies: --fps names each child apart (draw_names.h); one started again in place is another. */
+            if (node->state == 6) {
+                skies_frame_rate_born(node);
+            }
             if (node->priority < 0.0f) {
                 task_queue_by_priority(node);
             } else {
+                void *outer = skies_frame_rate_child(node);
                 callback(node);
+                skies_frame_rate_child(outer);
             }
         }
         node = node->next;

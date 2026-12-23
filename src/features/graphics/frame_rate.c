@@ -36,7 +36,9 @@
  * texswap, runmotion, runfromstill, farcamera, seams, camerascrew, cutturn, cutturnratio and
  * cutturnmax (stillworld, samematerial, screenpairs, worldjump, snapturn, snapjoin, texswap,
  * runmotion, runfromstill, farcamera, seams, camerascrew and cutturn at 0 turn their rule off;
- * the development notes, "Pairs that agree on how they look", and "Camera cuts")
+ * the development notes, "Pairs that agree on how they look", and "Camera cuts"),
+ * byname (0 pairs what the game names as if it had no name), crossed (1 logs each tick how many
+ * named draws are paired with another thing's: the replay suite's check)
  * and debug (1 logs a summary,
  * 2 or more also each record and its partner every debug-1 ticks, 3 or more each position
  * draw and its partner every tick; the port's debugfrom=<tick> and debugto=<tick> keep it to
@@ -56,6 +58,8 @@
  *   stats=<ticks>      log the counts every this many ticks (default 600, 0 never)
  *   fixed=1            every picture is made, at blend k/n, whatever the time: for
  *                      --capture runs, whose captures make ticks late
+ *   names=0|1|2        the see-through things the game names for the pairing (named_owner): none,
+ *                      the listed effects (the default), or all, to compare
  *   askrate=0          Android is not asked for the rate (ask_android_rate): a test of a
  *                      panel that keeps its own rate, as some handhelds may
  *   slots=0|1          1 blends each picture by the display slot it fills (picture k of n
@@ -96,6 +100,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include "draw_names.h"
 #include "../../host/platform.h"
 #include "../../game/include/render_state.h"
 
@@ -174,8 +179,16 @@ static int tasks_seen_count;
 static struct {
     const void *list;
     void *task;
+    void *owner;   /* the task, or the child it was running (effect_particles_run) */
+    uint64_t name; /* of what the list draws, 0 none (draw_names.h) */
+    unsigned int part; /* ... and which part of it (skies_frame_rate_part) */
 } lists[LISTS_MAX];
 static int lists_count;
+static int list_open = -1; /* the list being recorded, the last begun */
+static DrawLives lives;
+static void *current_child;
+static unsigned int current_part;
+static int names_mode = 1; /* SKIES_FPS=names: 0 none, 1 the effects listed at named_owner, 2 everything (to compare) */
 static SkiesStepClock step_clock;
 
 /* Counts since the last log. */
@@ -340,6 +353,9 @@ static int set_tunable(const char *name, const char *value) {
             skies_log(SKIES_LOG_ERROR, MODULE, "hidetask=%s: no such function (give a name or 0x<address>)", value);
         }
         return 1;
+    }
+    if (strcmp(name, "names") == 0) {
+        names_mode = atoi(value);
     }
     if (strcmp(name, "tasks") == 0) {
         tasks_every = (unsigned int)strtoul(value, NULL, 10);
@@ -1122,18 +1138,25 @@ void *skies_frame_rate_task(void *task) {
 
 /* GXBeginDisplayList (src/sdk/gx_draw.c): a list recorded inside a task is that task's. */
 void skies_frame_rate_list_begin(const void *list) {
+    list_open = -1;
     if (!skies_frame_rate_marking() || !tick_open || current_task == NULL) {
         return;
     }
     for (int i = 0; i < lists_count; i++) {
         if (lists[i].list == list) {
             lists[i].task = current_task;
+            lists[i].owner = current_child != NULL ? current_child : current_task;
+            lists[i].name = 0;
+            list_open = i;
             return;
         }
     }
     if (lists_count < LISTS_MAX) {
         lists[lists_count].list = list;
         lists[lists_count].task = current_task;
+        lists[lists_count].owner = current_child != NULL ? current_child : current_task;
+        lists[lists_count].name = 0;
+        list_open = lists_count;
         lists_count++;
     }
 }
@@ -1147,10 +1170,90 @@ void *skies_frame_rate_list_call(const void *list) {
     }
     for (int i = lists_count - 1; i >= 0; i--) {
         if (lists[i].list == list) {
+            if (lists[i].name != 0) {
+                aurora_replay_name(lists[i].name, lists[i].part);
+            }
             return skies_frame_rate_task(lists[i].task);
         }
     }
     return current_task;
+}
+
+/* After the list: what follows is no part of it, and is drawn by the task skies_frame_rate_list_call returned. */
+void skies_frame_rate_list_end(void *outer) {
+    if (skies_frame_rate_marking()) {
+        aurora_replay_name(0, 0);
+    }
+    skies_frame_rate_task(outer);
+}
+
+/* Whether what this task draws is named (names=1): the effects whose pieces were seen to keep their task and
+ * model from tick to tick, and whose pairs by order or distance went wrong. */
+extern void motscpt_route_task(void *task); /* a map's moving objects: the sirens' beams on Alfonso's ship */
+extern void route_parameter_get(void *task); /* ... and its fixed ones: their lamps */
+extern void battle_trail_ribbon_task(void *task); /* the trail of a swung weapon */
+extern void battle_trail_copy_task(void *task); /* the after-images of a thrown one */
+extern void battle_attached_effect_tweaked_task(void *task); /* a spell's layers: Pyri's fireball */
+extern void battle_configured_effect_model_task(void *task); /* ... and the caster's rings */
+extern void battle_command_rising_particles_task(void *task); /* one flame of a blaze: Antonio's fire */
+extern void snapshot_child_task(void *task); /* the MoonStone Cannon's glow, a rift's stones */
+extern void child_particle_task(void *task); /* an emitter's particles: the ships' smoke, the cannon's rings */
+extern void child_particle_task_culled(void *task);
+extern void ship_smoke_particle_task(void *task);
+
+static int named_owner(const void *owner) {
+    static void (*const named[])(void *) = {
+        motscpt_route_task, route_parameter_get, battle_trail_ribbon_task, battle_trail_copy_task,
+        battle_attached_effect_tweaked_task, battle_configured_effect_model_task,
+        battle_command_rising_particles_task, snapshot_child_task, child_particle_task, child_particle_task_culled,
+        ship_smoke_particle_task,
+    };
+    void (*callback)(void *) = *(void (*const *)(void *))owner; /* SkiesTask's first word (task.h) */
+    for (size_t i = 0; i < sizeof(named) / sizeof(named[0]); i++) {
+        if (callback == named[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * skies_frame_rate_born, _child, _part, _list_filed (port; --fps).
+ * Game: a task made (task.c's task_create functions) or a finished child started again in its place
+ *   (effect_particles_run); the child an effect's task runs itself, round its call; the piece of the task's the
+ *   next list draws, where it draws several (battle_trail_ribbon_task); a translucent list filed for the depth
+ *   sort (deferred_register_list).
+ * In: the task; the child (NULL none); the piece, from 1 (0 none); the object the list draws (NULL none).
+ * Out: skies_frame_rate_child returns the child it replaces, to put back.
+ * Side effects: the list's draws are given a name when it is called (aurora_replay_name), by which a picture
+ *   between ticks pairs them with the last tick's. Nothing is kept while no views or tasks are noted.
+ * Confirmed: every picture of five sessions scored with names and without (2026-12-23,
+ *   the development notes); tests/host/draw_names_tests.c.
+ */
+void skies_frame_rate_born(const void *task) {
+    if (skies_frame_rate_marking()) {
+        draw_lives_begin(&lives, task);
+    }
+}
+
+void *skies_frame_rate_child(void *child) {
+    void *outer = current_child;
+    current_child = child;
+    return outer;
+}
+
+void skies_frame_rate_part(unsigned int part) { current_part = part; }
+
+void skies_frame_rate_list_filed(const void *object) {
+    if (list_open < 0 || names_mode == 0 || !skies_frame_rate_marking() || !tick_open) {
+        return;
+    }
+    if (names_mode > 1 || named_owner(lists[list_open].owner)) {
+        /* A part's own model would be another thing: a thing in parts is one by its task alone. */
+        lists[list_open].name = draw_name(&lives, lists[list_open].owner, current_part != 0 ? NULL : object);
+        lists[list_open].part = current_part;
+    }
+    list_open = -1;
 }
 
 const SkiesStepClock *skies_frame_rate_step_clock(void) { return &step_clock; }

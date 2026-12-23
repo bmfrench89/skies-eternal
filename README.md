@@ -132,9 +132,10 @@ itself got, and they get more with each release. All are off by default.
   easier, or change the experience, magic experience and gold they give.
 - **A cheats menu** (L + R + Start) for all of that mid-game, and to give items and gold,
   set what you hold, and change, level up and heal the party, behind a warning.
-- **A button for every battle command**, if you like: attack, guard, items, magic and S-move
-  are one press each, with Focus and Run on the D-pad, and every command shows its name and
-  the button that picks it. Off by default.
+- **A button for every battle command**, if you like, on foot and in ship battles: attack,
+  guard, items, magic and the S-move or special cannon are one press each, with Focus and Run
+  on the D-pad, and every command shows its name and the button that picks it. In a ship battle
+  the D-pad also puts a command straight in its spot on the timing grid. Off by default.
 - **Fast-forward** while L1 (LB) or Tab is held, and **battle speed** up to 4x, with the
   music at its own tempo.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark

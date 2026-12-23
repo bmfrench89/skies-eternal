@@ -21,6 +21,15 @@ extern const char *skies_language_string(const char *us);
 
 extern const char *skies_language_text_at(unsigned int address, const char *us);
 
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
+extern int skies_battle_buttons(void);
+extern int skies_battle_buttons_ship_command(int ready, unsigned int *pressed, unsigned int *repeat);
+extern int skies_battle_buttons_ship_gear(int command);
+extern float skies_ship_panel_lift;
+extern void skies_battle_buttons_extras(int back, int colour);
+extern int skies_battle_buttons_round(unsigned int *pressed, int turn, unsigned int open);
+extern void skies_battle_buttons_rounds(int member, int first, int last, int turn, unsigned int open);
+
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef int s32;
@@ -661,7 +670,8 @@ typedef struct ShipPartyColumnOpenPageItems {
 } ShipPartyColumnOpenPageItems;
 
 typedef struct ShipCommandListCursorStepState {
-    u8 pad_00[3];
+    u8 pad_00[2];
+    s8 member_02; /* skies: named for --battle-buttons */
     s8 selection_03;
     u8 pad_04[7];
     s8 moving_0B;
@@ -2049,7 +2059,7 @@ void ship_menu_panel_draw_numbers(void) {
         text_style_set_depth(-1.2989999f);
         text_colour_stack_push();
         text_style_set_colour(-0x373738);
-        text_queue_at_position(0x15, 0xE1, HOST((*(ShipMenuPanelDrawNumbersState * *)&ship_menu_panel)->field24->field18));
+        text_queue_at_position(0x15, 0xE1 - (s32)skies_ship_panel_lift, HOST((*(ShipMenuPanelDrawNumbersState * *)&ship_menu_panel)->field24->field18));
         text_colour_stack_pop(1);
         text_style_set_depth(saved);
     }
@@ -3187,6 +3197,51 @@ s32 ship_command_row_available(s32 target, s32 row, s32 kind, s32 member, s32 co
     return result;
 }
 
+/*
+ * skies_ship_round_button (port; --battle-buttons): places a command in the round whose button
+ * was pressed.
+ * In: member, the grid's row; round, the one chosen now; first and last, the rounds the command
+ *   covers now; from and to, the rounds that can be chosen, for the last round of a cannon that
+ *   takes one (kind -1), else any this turn that ship_command_row_available allows for the kind
+ *   and its value.
+ * Out: the round, new or as it was.
+ * Side effects: a round that can be chosen is chosen as the stick and A would: the pad's pressed
+ *   word is left with A alone, for the caller to confirm with. One that can't be buzzes. Tells
+ *   skies_battle_buttons_rounds which rounds have a button.
+ * Confirmed: runs of battle 524 (me524a), 2026-12-22 and 23, the command window's slots logged.
+ *   Four members (session 37's save): left, down, up and right gave rounds 1 to 4 (frames 2,840,
+ *   2,940, 3,040, 3,140); a secondary cannon went to 3 to 4 (up, right), 1 to 3 (left, up) and 4 to 6
+ *   (right, left), a torpedo to 1 and 2, or 4 and 5; a taken round buzzed once. Three (session
+ *   43's): left, down, right gave 1 to 3 and up buzzed. A spell, an item, a crew command, a main
+ *   cannon and the special cannon's one C! round were run with the buttons in another order.
+ */
+static s32 skies_ship_round_button(s32 member, s32 round, s32 first, s32 last, s32 from, s32 to, s32 kind, s32 value)
+{
+    const s32 turn = party_count();
+    u32 open = 0;
+    s32 chosen;
+    s32 i;
+
+    if (!skies_battle_buttons()) {
+        return round;
+    }
+    for (i = from; i <= to && i < 8; i++) {
+        if (kind < 0 || ship_command_row_available(i, member, kind, value, to + 1) != 0) {
+            open |= 1u << i;
+        }
+    }
+    chosen = skies_battle_buttons_round(&pad_record_table[0]->pressed, turn, open);
+    if (chosen >= 0) {
+        pad_record_table[0]->pressed = 0x100;
+        return chosen;
+    }
+    if (chosen == -2) { /* SKIES_ROUND_REFUSED */
+        sound_effect_play(0xF, 1, 3);
+    }
+    skies_battle_buttons_rounds(member, first, last, turn, open);
+    return round;
+}
+
 /* --- 0x80135BE8: adjust a multi-row selection's end with the pad --- */
 
 static inline s32 member_allowance(s32 slot)
@@ -3278,6 +3333,12 @@ int ship_command_selection_adjust_endpoint(int first, int row, int column, int f
     ship_choice_grid_set_slot_and_row(&clear_current_last);
 
     ship_command_column_replay(column, count);
+
+    /* skies: --battle-buttons: a round's own button. The shot lands after it is fired, within
+     * its reach and the two turns the grid shows. */
+    value = member_allowance(first) + row;
+    limit = count * 2 - 1;
+    fallback = skies_ship_round_button(column, fallback, row, fallback, row + 1, value < limit ? value : limit, -1, 0);
 
     flags = pad_record_table[0]->pressed;
     mode = 0;
@@ -3425,6 +3486,8 @@ void ship_target_cursor_move(ShipTargetCursorMoveState *state)
     ship_choice_grid_set_slot_and_row(&fourth_command);
 
     ship_command_column_replay(state->mode, count);
+    state->current = skies_ship_round_button(state->mode, state->current, state->current, state->current, 0, count - 1, 4,
+                                             state->row); /* skies: --battle-buttons */
 
     row = state->row;
     mode = state->mode;
@@ -3518,6 +3581,13 @@ int ship_command_columns_init_range(int first, int row, int column, int last_row
         ship_choice_grid_set_slot_and_row(&second_command);
     }
 
+    if (skies_battle_buttons()) { /* skies: a round's own button, for the last it fires in */
+        s32 to = row;
+        while (to < 7 && ship_command_bound_selection(first, row, to + 1, 0, mode) == to + 1) {
+            to++;
+        }
+        last_row = skies_ship_round_button(column, last_row, row, last_row, row, to, -1, 0);
+    }
     result = ship_command_adjust_value_by_pad(first, row, last_row, mode);
 
     third_command.row = row;
@@ -3628,6 +3698,8 @@ void ship_target_cursor_move_variant(ShipTargetCursorMoveVariantMenu *menu)
         set_mark(&clear_last, row, column, 3, -1, -1);
     }
     ship_command_column_replay(menu->column_02, count);
+    menu->cursor_08 = skies_ship_round_button(menu->column_02, menu->cursor_08, menu->cursor_08, menu->cursor_08, 0, count - 1,
+                                              4, menu->kind_04); /* skies: --battle-buttons */
 
     kind = menu->kind_04;
     cursor_column = menu->column_02;
@@ -3793,6 +3865,7 @@ int ship_party_row_cursor_step(int current, int column, int kind, int member, in
     clear_last.value = -1;
     ship_choice_grid_set_slot_and_row(&clear_last);
     ship_command_column_replay(column, count);
+    current = skies_ship_round_button(column, current, current, current, 0, count - 1, kind, member); /* skies: --battle-buttons */
     result = find_target(current, column, kind, member, input_direction());
     if (result != current) {
         sound_effect_play(15, 1, 0);
@@ -10203,6 +10276,31 @@ int ship_command_list_cursor_step(ShipCommandListCursorStepState *state) {
     int result;
 
     result = 9;
+    if (skies_battle_buttons()) {
+        /* skies: a command's own button is the wheel turned to it, any number of places, and A. */
+        int command = skies_battle_buttons_ship_command(ship_command_wheel_is_in_mode() == 0, &pad_record_table[0]->pressed,
+                                                        &pad_inputs[active_pad_index].directionFlags);
+
+        skies_battle_buttons_extras(state->member_02 > 0, 0);
+        if (command >= 0) {
+            const int gear = skies_battle_buttons_ship_gear(command);
+            if (gear == 0) {
+                return 9; /* no special cannon, or no crew command, yet */
+            }
+            /* Short of spirit, the special cannon's refusal below says so; with no round for it, it only buzzes. */
+            if (gear == 1 && (command != 6 || ship_member4_second_kind_available() == 0)) {
+                sound_effect_play(15, 1, 3);
+                return 9;
+            }
+            if (command != state->selection_03) {
+                ship_command_wheel_set_rotation_step((s8)(state->selection_03 - command));
+                ship_command_wheel_set_mode_second(3);
+                state->selection_03 = command;
+                state->moving_0B = 1;
+            }
+            return command;
+        }
+    }
     if (ship_command_wheel_is_in_mode() == 0) {
         int previous;
 

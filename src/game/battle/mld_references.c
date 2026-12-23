@@ -775,6 +775,7 @@ extern s32 sort_compare_second_word(s32 *left, s32 *right);
 extern void battle_pending_flag_task_start_unless_blocked(void);
 extern void battle_character_action_archive_name(void *object, s16 kind_wide, s16 variant_wide, void *out);
 extern s8 battle_party_mask_code(void);
+extern u32 battle_party_member_mask(int mode);
 extern void battle_gauge_create_tasks(void);
 extern s16 battle_slot_activity_mode(int index);
 extern void battle_effect_apply_to_slot(s16 index, s16 hit_kind_wide, s16 target_value);
@@ -1895,6 +1896,44 @@ static inline int AcquireFlag(void)
     return 1;
 }
 
+/*
+ * skies: a party the original never fields gets its members' effects too.
+ *
+ * Game: the party's attack effects are only in PCP00.MLK to PCP09.MLK, one archive per party the
+ *   story has (battle_party_mask_code). Any other party gets PCP00, with Vyse's, Aika's and the
+ *   shared effects, so an attack of Drachma's, Enrique's or Gilder's then asks for a file that
+ *   isn't on the disc and the file queue writes through a null loader, in retail as here. For
+ *   such a party this also registers the archive of Vyse with each of the three who is present;
+ *   the loader skips the models it already has (battle_archive_load_entry_model). The parties
+ *   the original knows load what they always did.
+ * In: the archive's code; the battle's characters.
+ * Out: none.
+ * Side effects: writes battle_resource_registry.
+ * Confirmed: the crash seen on the Mac with Drachma, Enrique and Gilder alone and with Aika and
+ *   Drachma (the development notes, "A party the story never has").
+ */
+static void register_missing_member_archives(int code)
+{
+    static const struct {
+        u8 member;  /* battle_party_member_mask's bit */
+        u8 archive; /* the code of the member with Vyse */
+    } archives[] = {{0x08, 5}, {0x10, 1}, {0x20, 7}};
+    char name[0x18];
+    u32 members;
+    u32 i;
+
+    if (code != 0) {
+        return;
+    }
+    members = battle_party_member_mask(0);
+    for (i = 0; i < sizeof(archives) / sizeof(archives[0]); i++) {
+        if (members & archives[i].member) {
+            fn_8025CB24(name, battle_crew_archive_format, archives[i].archive);
+            RegisterName(battle_resource_registry, name, 0);
+        }
+    }
+}
+
 void battle_queue_crew_archive(void)
 {
     char name[0x18];
@@ -1906,6 +1945,7 @@ void battle_queue_crew_archive(void)
     id = battle_party_mask_code();
     fn_8025CB24(name, battle_crew_archive_format, id);
     RegisterName(battle_resource_registry, name, 0);
+    register_missing_member_archives(id); /* skies: parties the story never has */
     if (AcquireFlag()) {
         node = task_set_task(task_layer4, battle_character_loader_task);
         ((void (*)(void *, s32, s32))arena_allocate_filled)(&node->slots[0], sizeof(BattleLoader), 0);

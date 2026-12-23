@@ -148,6 +148,10 @@ void *deferred_arena_cursor(void) {
 
 /* --- 0x801D0BC0: register a recorded display list in a key-sorted per-category list --- */
 
+/* skies: the object the list about to be filed draws (draw_command.c's file_object_by_depth), 0 none. */
+extern void skies_frame_rate_list_filed(const void *object);
+const void *skies_filed_object;
+
 /*
  * Departure from the decomp: the sort nodes keep their retail 0x10-byte layout,
  * since deferred_setup_arena sizes the pool for 0x400 of them, deferred_reset_arena and this unit
@@ -211,6 +215,8 @@ void deferred_register_list(s32 slot, f32 key)
     if (size == 0) {
         return;
     }
+    skies_frame_rate_list_filed(skies_filed_object); /* skies: --fps names what it draws (draw_names.h) */
+    skies_filed_object = 0;
     remainder = size & 0x1F;
     if (size <= 0x20 || remainder != 0) {
         unaligned = 1;

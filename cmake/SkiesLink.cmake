@@ -150,6 +150,8 @@ add_library(skies_runtime OBJECT
   src/devtools/events.c
   src/devtools/sense.c
   src/devtools/explore.c
+  src/devtools/battle_watch.c
+  src/devtools/battle_driver.c
   src/devtools/pilot.c
   src/host/trap.c
   src/host/vi.c)

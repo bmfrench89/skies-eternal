@@ -90,8 +90,8 @@ controller buttons step aside when the controller's mapping uses them
 ## Battle buttons
 
 `--battle-buttons` (the launcher's Gameplay: **A button for every battle command**; off by
-default) gives every command of a battle on foot a button of its own, as Persona 5 does, so
-nothing has to be scrolled to (Endymion's idea, 2026-12-22). Each gear of the command wheel
+default) gives every command of a battle, on foot or between ships, a button of its own, as
+Persona 5 does, so nothing has to be scrolled to (Endymion's idea, 2026-12-22). Each gear of the command wheel
 shows its button, with its name beside it, so every choice can be read at once (Endymion chose
 this over a layout without the wheel, 2026-12-22).
 
@@ -109,6 +109,34 @@ this over a layout without the wheel, 2026-12-22).
 
 Only the wheel itself changes: the spell, S-move, item and target menus it opens take the
 buttons they always did.
+
+A ship battle's wheel has the same, with the ship's commands, and so does the turn's grid, where
+a command is given the round it happens in:
+
+| Button (GameCube; Xbox pad) | On the ship's wheel | On the grid |
+| --- | --- | --- |
+| A (A) | choose what the wheel shows: Attack, as it opens | place it where the cursor is |
+| B (B) | Guard | back |
+| X, Y (X, Y) | Items, Magic | |
+| Z (RB) | the special cannon | |
+| D-pad left | back to the member before | place it in round 1 |
+| D-pad down | Run | round 2 |
+| D-pad up | Focus | round 3 (nothing, in a party of three) |
+| D-pad right | the crew's commands | round 4, the last (3, in a party of three) |
+| Stick | turn the wheel | move the cursor |
+
+- **The rounds go left, down, up, right**, as DDR lays its arrows out, so the last round is always
+  right (Endymion, 2026-12-23); a party of three has three rounds, left, down, right. A cannon that
+  fires over several rounds, or whose shot lands later, asks twice as it always did, and the second
+  press is its last round: left, left for round 1 alone, left, up for 1 to 3. The next turn's
+  rounds have the same buttons, each going to the first round that can use it, and a party of
+  three has up spare for the fourth round of a cannon that reaches it.
+- **Each open round shows its button** in the member's row; a round that's taken shows none, and
+  its button buzzes.
+- **A gear that isn't on the wheel yet** (the special cannon, the crew's commands) has no button.
+  The special cannon's buzzes while no round can take it, and gives the game's own reason when
+  only the spirit is short.
+- **The ship's panel is 26 pixels higher**, for the names of the wheel's top gears to fit under it.
 
 - **Nothing on L and R.** L + R + Start, + Z, + Y and the camera are theirs, so while either is
   held the wheel ignores the rest.
@@ -128,8 +156,9 @@ buttons they always did.
   run them without the option.
 
 `src/features/controls/battle_buttons.c` reads the buttons (`tests/host/battle_buttons_tests.c`),
-`battle_buttons_draw.cpp` draws them. Ship battles have their own wheel and keep the console's
-buttons.
+`battle_buttons_draw.cpp` draws them. In a ship battle, `ship_command_list_cursor_step` asks for
+the command and `skies_ship_round_button` (`src/game/shipbattle/ship_turns.c`) places it in its
+round, for each of the grid's five pickers.
 
 ## Touch controls
 

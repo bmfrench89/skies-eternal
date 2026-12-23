@@ -1529,6 +1529,7 @@ void fn_8023E460(void) {
         skies_coverage_frame(frames_presented);
         skies_trace_pos_frame(frames_presented);
         skies_trace_action_frame(frames_presented);
+        skies_trace_actors_frame(frames_presented);
         skies_events_frame(); /* --trace-events and the pilot's sensing (src/devtools/events.c) */
         skies_quick_doors_frame();
         skies_fast_forward_frame(); /* the next ticks' speed */
