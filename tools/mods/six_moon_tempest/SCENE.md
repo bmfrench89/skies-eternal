@@ -129,7 +129,7 @@ scene does not use.
 ## Sound
 
 **`se_request`** (`battle_command_se_request_task`, command_fades.c): at frame `start`
-plays entry `sound` of `battle_action_sound_ids` (via `battle_id_lookup_802de630`), on
+plays entry `sound` of `battle_action_sound_ids` (via `battle_action_sound_id_at`), on
 channel `channel` (7 in the disc's scenes) at `priority` (0, or 1). `mode` 6 picks at random
 one of `sound`, `sound_24`, `sound_26`; modes 4 and 5 wait for a trigger; `finish` is
 read only by modes 2 to 4. Retail commands carry `control = 0x8000` (not abortable). The

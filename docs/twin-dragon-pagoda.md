@@ -134,7 +134,7 @@ not yet traced in a run unless said.
 - **Its look can change; its floor can't yet.** A `.mld.patch` made with
   `tools/mods/six_moon_ring` replaces the visuals and textures. The walkable floor is the
   model's GRND and GOBJ chunks (record +0x18, `src/formats/model_data.c`); the game tests
-  floors only (faces with 0x4000 or 0x0800 are not floor, 0x400 are ceilings).
+  floors only (faces with both 0x4000 and 0x0800 are not floor, 0x0400 marks a ceiling).
   `tools/models/ground.py` reads and writes them (slice 5); the mod does not use it yet.
   `collision_select_entry(key, n)` switches a record's floor by script (-1 removes it),
   which is enough for bridges, sluices and broken walls.
@@ -175,7 +175,7 @@ not yet traced in a run unless said.
 
 - **An enemy's model is files named by its kind:** `MB%03d`/`MG%03d.MLD`, its scenes and
   motions in `mbNNN.std` and `mbNNN0.std`, effects in `F05000XX.MLK` and the like.
-  `tools/mods/models.py import` can rebuild a model's tree from Blender, but it writes
+  `tools/models/models.py import` can rebuild a model's tree from Blender, but it writes
   motions only into slots the model already has, and nothing writes a new MB file.
 - **The way to a new look:** let an added enemy name a model (`model = K` in its patch,
   returned by `skies_enemy_event_model_kind`) whose files the mod ships as copies with a

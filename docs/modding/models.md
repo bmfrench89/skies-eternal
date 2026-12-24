@@ -279,16 +279,22 @@ python3 tools/models/models.py move room.mld <record> --position 10 0 -40 --rota
 count, bounds and flags values. `<record>` is its name, or its index when names repeat.
 `ground export` writes the floor as one mesh in the record's own space, with one material
 for each flags value. `ground import` puts a mesh back, as the kind of chunk the record
-had (`GRND` when it had none). If the faces are the ones the file holds, the file is
-written byte for byte as it was. `move` sets a record's position, rotation (degrees) or
-scale, which moves its model and its floor together.
+had (`GRND` when it had none). If the faces are the ones the file holds, its contents are
+written as they were (a compressed file comes out uncompressed, as with `move`, and the game
+loads either). `move` sets a record's position, rotation (degrees) or scale, which moves its
+model and its floor together.
 
 **Flags.** The file holds a decimal number for each face, and the game turns it into bits
 with a table for each digit. The tens digit is the encounter zone (the low four bits), so
 zone 3 is 30. The hundreds and thousands digits set higher bits. What each ones digit
 means is in a table inside the game's program, which this repository does not hold:
-`--dol` reads it from your disc's `sys/main.dol`. The bits the game is known to test are
-0x4000 with 0x0800 (no floor) and 0x0400 (a ceiling).
+`--dol` reads it from your disc's `sys/main.dol`. The bits the game is known to test:
+
+- 0x4000 with 0x0800: no floor for the player.
+- 0x2000 with 0x0800: no floor for the other characters and falling things.
+- 0x1000 with 0x0800: the camera stops following there; 0x0400: a ceiling, to the camera.
+- The hundreds digit picks the sound of a step (1 also gives the step a wake), and the
+  thousands digit the kind of surface. Leave both at 0 unless you want that.
 
 A face's flags come from its material: the custom property `ground_flags` (the stored
 number) when there is one, else the material's name: `floor`, `wall` (no floor),

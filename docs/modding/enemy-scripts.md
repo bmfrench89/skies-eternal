@@ -431,7 +431,7 @@ written with a plain number that its question does not take: `chance(26)` is rep
 `enemies.lua:136: chance takes 11, 21, 31, 41, 51, 61, 71, 81, 91, not 26` when the mods
 load (likewise `battle.round_is(9)`, `self.hp_at_most(1/3)`, `self.hp_full(1)` or
 `target.random_party_without_status(0x100)`). An `ai` that fails while the game runs is
-reported once, and that enemy plays its disc program for the rest of the battle. A mod can
+reported once, and that enemy plays its disc program until the game is started again. A mod can
 break itself, not the game. A number reached through a variable or worked out
 (`chance(n)`, `chance(20 + 6)`) is checked only when its line runs: such an error shows
 only then, so play a boss long enough for every branch and read the log.

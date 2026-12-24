@@ -280,7 +280,7 @@ def command_ground_import(args):
         triangles = ground.from_glb(f.read(), ones_of(args.dol))
     out = ground.import_floor(data, record, triangles, args.cell)
     if out == data:
-        print("the floor is unchanged; the file is written as it was")
+        print("the floor is unchanged; the file's contents are written as they were, uncompressed")
     elif ground.downward(triangles):
         print(f"warning: {ground.downward(triangles)} faces point down; the game never finds them", file=sys.stderr)
     with open(args.output, "wb") as f:

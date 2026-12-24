@@ -25,8 +25,8 @@ the mod holds no game data.
   things are gone, the music is the Shrine Island dungeon's, and the first visit shows the
   hollow's name. The sailcloth, the dried fish, the bunk, the lamp and a smugglers' ledger
   on the desk have their own lines, and the door leads back to the ship, beside Pirate
-  Isle. Its flags are 0xC20 to 0xC24, which no disc script uses (the Sky Sanctum's are
-  0xC00 to 0xC0F).
+  Isle. Its flags are 0xC20 to 0xC24, which no disc script uses (the bundled mods' flag
+  ranges are listed in assets/mods/README.md).
 - **The Corsair's Fang**, `tables/corsairs_fang.lua`, in the hollow's chest, once: Vyse's
   sword, attack 46, hit 94, Quick +4, 900 gold (it sells for 450). It is weapon 74, the
   first of six unused records on the disc, so no weapon of the game changes. In battle it

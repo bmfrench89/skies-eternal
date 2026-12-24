@@ -8,7 +8,9 @@ pad reports itself as an "Xbox Wireless Controller"). The intro plays at a stead
 
 ## Building and installing
 
-On the Mac (CI builds the same APK in the Build workflow's android-arm64-debug job):
+On the Mac (the Release workflow builds the same library, in an APK that can't update this one;
+the Build workflow's android-arm64-debug job only checks that the app builds and packages, and
+its APK holds the slow library below):
 
 ```sh
 source ~/projects/android-tools/env.sh     # SDK, NDK 30, JDK 17, Gradle 8.12, rustup
@@ -21,14 +23,13 @@ adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
 The release preset is the one to play: the debug one is too slow for a handheld.
 The word "debug" means two things here, and only one of them is about speed. Gradle's
 `assembleDebug` makes a debuggable APK, which test runs need; CMake's `android-arm64-debug`
-preset compiles the game and aurora without optimisation, and leaves on Dawn's validation, the
-shaders' bounds checks and a debug group for every draw. On 2026-12-21 the two were mixed up on
-the AYN Thor (Snapdragon 8 Gen 2): the opening at 60 fps showed 58 pictures a second on a release
-build of the v1.4.5 merge and 24, down to 6 to 8 in the throne room, on a debug build of the
-v1.5.0 one, and the difference was taken for a slowdown in v1.5.0. So Gradle takes the release
-preset's library by default and refuses an unoptimised one unless given
-`-PskiesDebugNative=true`; a debug build's version, which the launcher shows, ends in `-debug`,
-and its log warns at the start.
+preset compiles the game and aurora without optimisation, and leaves on Dawn's validation and
+the shaders' bounds checks. On 2026-12-21 the two were mixed up on the AYN Thor (Snapdragon 8
+Gen 2): the opening at 60 fps showed 58 pictures a second on a release build of the v1.4.5
+merge and 24, down to 6 to 8 in the throne room, on a debug build of the v1.5.0 one, and the
+difference was taken for a slowdown in v1.5.0. So Gradle takes the release preset's library by
+default and refuses an unoptimised one unless given `-PskiesDebugNative=true`; a debug build's
+version, which the launcher shows, ends in `-debug`, and its log warns at the start.
 The Android test pass ([android-perf-pass.md](android-perf-pass.md)) replays recorded
 sessions on the handhelds in real time and flags stalls, judder and the rest; it takes a
 debug APK built on the release preset, as above (only a debuggable build takes a command line
