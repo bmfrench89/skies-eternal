@@ -31,6 +31,14 @@ if (cmakeCacheValue("CMAKE_BUILD_TYPE") == "Debug" &&
             "package this library anyway, pass -PskiesDebugNative=true.")
 }
 
+// Fork: the starter shader cache is put there by a step of its own, which a build script can
+// leave out without noticing (docs/android.md, "The starter shader cache").
+if (!File(nativeBuildDir, "android/assets/initial_pipeline_cache.db").exists()) {
+    logger.warn("$nativeBuildDir has no starter shader cache, so a new install will draw its first " +
+        "scenes with things missing. Before packaging, run " +
+        "tools/android/pipeline_seed.py install --build <that folder>.")
+}
+
 android {
     namespace = "io.github.itsendymion.skieseternal"
     compileSdk = 35

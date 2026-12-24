@@ -251,7 +251,8 @@ The seed is committed as `platforms/android/starter_pipeline_cache.db` (decision
 build, ships it too: the first release without it drew the same pop-in on an AYN Thor
 (issue 1). `tools/android/pipeline_seed.py install` copies it into
 `build/<preset>/android/assets/`, where Gradle packages it; both workflows run it before
-packaging. It holds only the configs of the aurora it was made for, so when aurora changes
+packaging, and Gradle warns when it isn't there (fork). It holds only the configs of the
+aurora it was made for, so when aurora changes
 `GXPipelineConfigVersion` or `ClearPipelineConfigVersion`, `pipeline_seed.py check` (in
 `tools/checks.sh`, and inside `install`) fails. To make a new one, play the intro and a few
 areas, a battle and the world map on the Mac's build of the new aurora (cel shading and bump

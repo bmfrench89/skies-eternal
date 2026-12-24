@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -50,6 +51,15 @@ class Packaging(unittest.TestCase):
                             r'providers\.gradleProperty\("skiesDebugNative"\)\.orNull != "true"\) \{\s*'
                             r'throw GradleException\(', self.text)
         self.assertIsNotNone(refusal, "build.gradle.kts packages an unoptimised library without a word")
+
+    def test_a_missing_shader_cache_is_said(self):
+        """The warning looks for the very file that pipeline_seed.py install writes."""
+        warning = re.search(r'if \(!File\(nativeBuildDir, "([^"]*)"\)\.exists\(\)\) \{\s*logger\.warn\(', self.text)
+        self.assertIsNotNone(warning, "build.gradle.kts no longer says that the starter shader cache is missing")
+        with tempfile.TemporaryDirectory() as build:
+            subprocess.run([sys.executable, str(ROOT / "tools/android/pipeline_seed.py"), "install", "--build", build],
+                           check=True, capture_output=True)
+            self.assertTrue((Path(build) / warning.group(1)).is_file(), warning.group(1))
 
 
 if __name__ == "__main__":
