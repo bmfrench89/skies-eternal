@@ -111,12 +111,18 @@ function M04602()
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
   if flag(flags.f0D15) == 0 then
+    get_item_count(255)
+    if var.v36 >= 99 then
+      say(text.k4602_full, 1)
+      goto shut
+    end
     add_item(255)
     set(flags.f0D15)
     say(text.k4602, 1)
   else
     say(text.k4602_empty, 1)
   end
+  ::shut::
   create_event_object(var.v10)
   clear(flags.f043F)
   return

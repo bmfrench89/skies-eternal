@@ -1,0 +1,816 @@
+/*
+ * The Twin Dragon Pagoda's seven fights (assets/mods/twin_dragon_pagoda/enemies.lua,
+ * docs/twin-dragon-pagoda.md slice 3), loaded as the game loads the bundled mod and played
+ * out, thousands of rounds of each, on a stand-in battle:
+ *
+ *   - each fight's flag picks its row, and the row names only enemies the mod adds;
+ *   - at every level the stats are whole, in range and never fall as the party grows;
+ *   - no decision fails, and none is an action its source's program does not have. A copy
+ *     looks like its source and has its motions alone, so such an action would stall the
+ *     battle: nothing else says so before a player meets it;
+ *   - each guardian keeps the rules its comments promise, in a first battle and in one that
+ *     follows a lost one, whether or not it was asked in the first round;
+ *   - none changes its ratings once the party has chosen by them.
+ *
+ * Nothing here comes from a disc. The story-battle file is made up (the ten enemies the mod
+ * copies, each a record of zeros but for a number), the moves and spells are numbered here,
+ * and SOURCES lists by name what each source's program does, as the mod's own table does.
+ * tools/checks.sh builds and runs it under the units-only preset:
+ *
+ *     cmake --build --preset units-only --target pagoda_fights_tests
+ *     build/units-only/pagoda_fights_tests [-v]
+ *
+ * -v prints what each enemy did, counted.
+ */
+
+#include "enemy_api.h"
+#include "enemy_program.h"
+#include "enemy_tables.h"
+#include "script_api_generated.h"
+#include "scripting.h"
+#include "tables.h"
+
+#include "lauxlib.h"
+#include "lua.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+static int verbose;
+static char reports[16384];
+
+#define CHECK(condition, ...)                                                                                          \
+    do {                                                                                                               \
+        static int seen; /* a broken rule breaks in many battles: the first two of each check */                       \
+        if (!(condition)) {                                                                                            \
+            failures++;                                                                                                \
+            if (seen++ < 2) {                                                                                          \
+                printf("FAIL %s:%d: ", __FILE__, __LINE__);                                                            \
+                printf(__VA_ARGS__);                                                                                   \
+                printf("\n");                                                                                          \
+            }                                                                                                          \
+        }                                                                                                              \
+    } while (0)
+
+/* --------------------------------------------------------------------------- */
+/* What the disc has, by name */
+
+/* The commands an ai's answer stands for (battle_ai_assign_enemy_command, board_ai.c): a move is
+ * its number, a spell 0x1F4 and its number, then attack and guard. */
+enum { SPELL = 0x1F4, ATTACK = 0x226, GUARD = 0x227 };
+
+static const char *const MOVES[] = {
+    "assess_damage_34", "blast_breath", "bodyguard_282", "bodyguard_308", "call_allies_67", "circle_of_panic",
+    "counter_stance_21", "death_strike", "feather_slash", "golden_flurry", "ring_of_sleep", "sonic_wave",
+    "tackle", "terrible_bite_64", "thunder_of_fury", "wind_slash", NULL};
+static const char *const SPELLS[] = {"drilnos", "electres", "electrulen", "eternes", "increm", "incremus", "noxus",
+                                     "pyrulen", "quika", "sacres", "sacrum", "slipara", "sylenis", "wevlen",
+                                     "wevlum", NULL};
+
+/* The enemies the mod copies, and every action their programs have. */
+#define MOST_ACTIONS 8
+static const struct Source {
+    int id;
+    const char *actions[MOST_ACTIONS];
+} SOURCES[] = {
+    {60, {"attack", "guard", "counter_stance_21", "wind_slash"}},
+    {100, {"attack", "guard", "death_strike", "sylenis", "wevlen"}},
+    {128, {"attack", "assess_damage_34", "thunder_of_fury"}},
+    {131, {"attack", "guard", "electres", "sonic_wave", "tackle"}},
+    {137, {"attack", "guard", "circle_of_panic", "feather_slash", "ring_of_sleep"}},
+    {147, {"guard", "call_allies_67", "increm", "quika", "sacres", "wevlum"}},
+    {150, {"attack", "blast_breath", "terrible_bite_64"}},
+    {193, {"attack", "bodyguard_282", "bodyguard_308", "golden_flurry", "electrulen", "eternes", "slipara"}},
+    {223, {"drilnos", "incremus", "noxus", "pyrulen", "sacrum", "sylenis"}},
+    {248, {"attack", "guard", "counter_stance_21", "wind_slash"}},
+};
+enum { SOURCE_COUNT = sizeof(SOURCES) / sizeof(SOURCES[0]) };
+
+/* The summon moves, and the enemy the disc's move table gives each. */
+static const struct {
+    const char *move;
+    int brings;
+} SUMMONS[] = {{"bodyguard_282", 248}, {"bodyguard_308", 250}, {"call_allies_67", 60}};
+
+/* The fights: the flag an altar sets, the enemies its row must name, and what a summon of the
+ * disc's enemy brings there. */
+static const struct Fight {
+    const char *name;
+    int flag;
+    int enemies[3];
+    int summon, instead;
+} FIGHTS[] = {
+    {"Ikazuchi", 0xD20, {49}, 0, 0},          {"Utsusemi", 0xD21, {50}, 0, 0},
+    {"Hayate", 0xD22, {51, 52, 52}, 248, 52}, {"Shirasagi", 0xD23, {53}, 0, 0},
+    {"Raikirin", 0xD24, {54}, 0, 0},          {"Kiri-orochi", 0xD25, {55, 56, 56}, 60, 56},
+    {"the twins", 0xD26, {57, 58}, 0, 0},
+};
+enum { FIGHT_COUNT = sizeof(FIGHTS) / sizeof(FIGHTS[0]) };
+
+static int number_of(const char *const *names, const char *name) {
+    for (int i = 0; names[i] != NULL; i++) {
+        if (strcmp(names[i], name) == 0) {
+            return i + 1;
+        }
+    }
+    return -1;
+}
+
+static int command_of(const char *action) {
+    if (strcmp(action, "attack") == 0) {
+        return ATTACK;
+    }
+    if (strcmp(action, "guard") == 0) {
+        return GUARD;
+    }
+    return number_of(MOVES, action) > 0 ? number_of(MOVES, action) : SPELL + number_of(SPELLS, action);
+}
+
+static const char *action_of(int command) {
+    static char unknown[32];
+    int moves = 0, spells = 0;
+    while (MOVES[moves] != NULL) {
+        moves++;
+    }
+    while (SPELLS[spells] != NULL) {
+        spells++;
+    }
+    if (command == ATTACK || command == GUARD) {
+        return command == ATTACK ? "attack" : "guard";
+    }
+    if (command >= 1 && command <= moves) {
+        return MOVES[command - 1];
+    }
+    if (command > SPELL && command <= SPELL + spells) {
+        return SPELLS[command - SPELL - 1];
+    }
+    snprintf(unknown, sizeof(unknown), "command %d", command);
+    return unknown;
+}
+
+/* --------------------------------------------------------------------------- */
+/* The made-up disc, and the mod beside it */
+
+enum { ROWS = 256, ROW_SIZE = 0x25, ROWS_AT = 0x640, RECORDS_AT = ROWS_AT + ROWS * ROW_SIZE };
+static unsigned char epevent[RECORDS_AT + SOURCE_COUNT * SKIES_ENEMY_RECORD_SIZE];
+static SkiesEnemyBlock rows;
+static const SkiesTableDef *layout;
+
+static void put32(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)(value >> 24);
+    p[1] = (unsigned char)(value >> 16);
+    p[2] = (unsigned char)(value >> 8);
+    p[3] = (unsigned char)value;
+}
+static int get16(const unsigned char *p) { return (short)(p[0] << 8 | p[1]); }
+static int get32(const unsigned char *p) { return (int)((uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]); }
+
+static unsigned char *source_record(int source) {
+    for (int i = 0; i < SOURCE_COUNT; i++) {
+        if (SOURCES[i].id == source) {
+            return epevent + RECORDS_AT + i * SKIES_ENEMY_RECORD_SIZE;
+        }
+    }
+    return NULL;
+}
+
+static void make_epevent(void) {
+    memset(epevent, 0xFF, sizeof(epevent));
+    for (int i = 0; i < SOURCE_COUNT; i++) {
+        unsigned char *record = epevent + RECORDS_AT + i * SKIES_ENEMY_RECORD_SIZE;
+        put32(epevent + i * 8, (uint32_t)SOURCES[i].id);
+        put32(epevent + i * 8 + 4, (uint32_t)(record - epevent));
+        memset(record, 0, SKIES_ENEMY_RECORD_SIZE);
+        record[0x1D] = (unsigned char)SOURCES[i].id; /* its rank: no two records alike */
+        for (int status = 0; status < 16; status++) {
+            record[0x39 + 2 * status] = 5; /* each status can take hold of it */
+        }
+    }
+    for (int row = 0; row < ROWS; row++) {
+        memset(epevent + ROWS_AT + row * ROW_SIZE, 0, 4);
+    }
+}
+
+static int write_file(const char *dir, const char *folder, const char *name, const char *text) {
+    char path[1300];
+    FILE *file;
+    snprintf(path, sizeof(path), "%s/%s", dir, folder);
+    if (text == NULL || !skies_script_make_folders(path)) {
+        return 0;
+    }
+    snprintf(path, sizeof(path), "%s/%s/%s", dir, folder, name);
+    file = fopen(path, "wb");
+    if (file == NULL) {
+        return 0;
+    }
+    fputs(text, file);
+    return fclose(file) == 0;
+}
+
+static char *read_file(const char *path) {
+    FILE *file = fopen(path, "rb");
+    char *text = NULL;
+    long length;
+    if (file == NULL) {
+        return NULL;
+    }
+    fseek(file, 0, SEEK_END);
+    length = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    text = calloc(1, (size_t)length + 1);
+    if (text != NULL && fread(text, 1, (size_t)length, file) != (size_t)length) {
+        free(text);
+        text = NULL;
+    }
+    fclose(file);
+    return text;
+}
+
+static int write_names(const char *dir, const char *file, const char *const *names) {
+    char text[2048];
+    size_t used = (size_t)snprintf(text, sizeof(text), "return {\n");
+    for (int i = 0; names[i] != NULL; i++) {
+        used += (size_t)snprintf(text + used, sizeof(text) - used, "  %s = %d,\n", names[i], i + 1);
+    }
+    snprintf(text + used, sizeof(text) - used, "}\n");
+    return write_file(dir, "retail/names", file, text);
+}
+
+/* <dir>/retail as an extraction would write it, and the bundled mod turned on beside it. */
+static int make_folder(const char *dir) {
+    static char text[1 << 20];
+    char *lua = skies_enemy_block_to_lua(&rows, epevent);
+    char *mod = read_file(SKIES_PAGODA_MOD "/enemies.lua"), *about = read_file(SKIES_PAGODA_MOD "/mod.txt");
+    size_t used = 0;
+    int ok = lua != NULL;
+
+    if (ok) {
+        used = (size_t)snprintf(text, sizeof(text), "%s", lua);
+    }
+    for (int i = 0; i < SOURCE_COUNT && ok && used < sizeof(text); i++) {
+        used += (size_t)snprintf(text + used, sizeof(text) - used,
+                                 "enemy { source = { id = %d, program = %d, record = 0x%016llX },\n"
+                                 "  stats = { rank = %d }, ai = function() return guard() end }\n",
+                                 SOURCES[i].id, 0x7000 + i,
+                                 (unsigned long long)skies_enemy_record_fingerprint(source_record(SOURCES[i].id)),
+                                 SOURCES[i].id);
+    }
+    ok &= used < sizeof(text) && write_file(dir, "retail/battle", "epevent.lua", text);
+    ok &= write_names(dir, "moves.lua", MOVES) && write_names(dir, "spells.lua", SPELLS);
+    ok &= write_file(dir, "mods/twin_dragon_pagoda", "enemies.lua", mod);
+    ok &= write_file(dir, "mods/twin_dragon_pagoda", "mod.txt", about);
+    ok &= write_file(dir, "mods", "load_order.txt", "twin_dragon_pagoda\n");
+    free(lua);
+    free(mod);
+    free(about);
+    return ok;
+}
+
+/* --------------------------------------------------------------------------- */
+/* The stand-in battle */
+
+/* The story the mod reads: which fight was asked for, and the party. */
+static int story_flag, story_level;
+static int story_reads_flag(int number) { return number == story_flag; }
+static int story_reads_byte(int index) { return index * 0; }
+static int story_reads_level(int member) { return member < 4 ? story_level : 1; }
+static int story_reads_party(int slot) { return slot < 4 ? slot : -1; }
+static const SkiesEnemyGame story = {story_reads_flag, story_reads_byte, story_reads_level, story_reads_party};
+
+/* The same numbers every run, on every system. */
+static uint32_t random_state = 20261224;
+static int roll(int below) {
+    random_state = random_state * 1664525u + 1013904223u;
+    return (int)((random_state >> 16) % (uint32_t)below);
+}
+
+/* One of the ten enemies as the last battle loaded it. */
+typedef struct Kind {
+    int id, source;
+    uint64_t scope;
+    int hp, elements[6], tally[MOST_ACTIONS];
+} Kind;
+#define KIND_COUNT 10
+static Kind kinds[KIND_COUNT];
+
+typedef struct Fighter {
+    Kind *kind; /* NULL: an empty slot */
+    int hp, able, status;
+    int moved;           /* used an enemy move in the round before */
+    int turns, last;     /* how often it was asked in this battle, and what it chose last */
+    int asked;           /* the round it was last asked in */
+    int healed;          /* the turn of its last Sacrum, 0 for none */
+    int elements[6];     /* its ratings now, which the second screen's chips show */
+    int shown[6];        /* and as they were when the party chose its commands */
+} Fighter;
+
+typedef struct Battle {
+    const struct Fight *fight;
+    Fighter slots[8]; /* the game's slots 4 to 11 */
+    int round, acting;
+} Battle;
+
+static Kind *kind_of(int id) {
+    for (int i = 0; i < KIND_COUNT; i++) {
+        if (kinds[i].id == id) {
+            return &kinds[i];
+        }
+    }
+    return NULL;
+}
+
+/* battle_slot_is_able counts the standing (not fallen, not dismissed). */
+static int standing(const Battle *battle) {
+    int count = 0;
+    for (int i = 0; i < 8; i++) {
+        count += battle->slots[i].kind != NULL && battle->slots[i].able;
+    }
+    return count;
+}
+
+static int free_slot(const Battle *battle) {
+    for (int i = 0; i < 8; i++) {
+        if (battle->slots[i].kind == NULL || (!battle->slots[i].able && skies_enemy_event_row_fills_fallen(255))) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int answer(void *context, int index) {
+    const Battle *battle = context;
+    const Fighter *self = &battle->slots[battle->acting];
+    const SkiesApiEntry *test = &skies_api_tests[index];
+
+    if (strcmp(test->method, "chance") == 0) {
+        return roll(100) < test->arg;
+    }
+    if (strcmp(test->method, "round_is") == 0) {
+        return battle->round == test->arg;
+    }
+    if (strcmp(test->method, "is_last_enemy") == 0) {
+        return standing(battle) == 1;
+    }
+    if (strcmp(test->method, "count_is") == 0 && test->object == SKIES_API_ENEMIES) {
+        return standing(battle) == test->arg;
+    }
+    if (strcmp(test->method, "room_to_summon") == 0) {
+        return free_slot(battle) >= 0;
+    }
+    if (strcmp(test->method, "used_move_this_round") == 0) {
+        return self->moved;
+    }
+    if (strcmp(test->method, "has_status") == 0 && test->object == SKIES_API_SELF) {
+        return (self->status & test->arg) != 0;
+    }
+    if (strcmp(test->method, "any_hp_at_most") == 0 && test->object == SKIES_API_ENEMIES) {
+        for (int i = 0; i < 8; i++) {
+            const Fighter *other = &battle->slots[i];
+            if (other->kind != NULL && other->able && other->hp * test->denominator <= other->kind->hp * test->arg) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    CHECK(0, "%s: the stand-in battle has no answer for %s: give it one", battle->fight->name, test->lua);
+    return 0;
+}
+
+static int hp_percent(void *context) {
+    const Battle *battle = context;
+    const Fighter *self = &battle->slots[battle->acting];
+    return (int)((long long)self->hp * 100 / self->kind->hp);
+}
+
+static void set_elements(void *context, const int ratings[6]) {
+    Battle *battle = context;
+    memcpy(battle->slots[battle->acting].elements, ratings, sizeof(battle->slots[0].elements));
+}
+
+static void stand(Fighter *slot, int id) {
+    memset(slot, 0, sizeof(*slot));
+    slot->kind = kind_of(id);
+    slot->able = 1;
+    if (slot->kind != NULL) {
+        slot->hp = slot->kind->hp;
+        memcpy(slot->elements, slot->kind->elements, sizeof(slot->elements));
+    }
+}
+
+/* Every added enemy's record, written as each load of epevent.evp writes it. */
+static void load_records(lua_State *L, unsigned char loaded[KIND_COUNT][SKIES_ENEMY_RECORD_SIZE]) {
+    int pairs[32][2];
+    int count = skies_enemy_event_additions(pairs, 32);
+    CHECK(count == KIND_COUNT, "the mod adds %d enemies, not %d: %s", count, KIND_COUNT, reports);
+    for (int i = 0; i < count && i < KIND_COUNT; i++) {
+        unsigned char *record = loaded[i];
+        const uint64_t place = skies_enemy_added_place(pairs[i][0]);
+        const char *where = NULL;
+        char error[512] = "";
+        uint64_t fingerprint;
+        if (source_record(pairs[i][1]) == NULL) {
+            CHECK(0, "enemy %d copies %d, which is not listed in SOURCES", pairs[i][0], pairs[i][1]);
+            continue;
+        }
+        memcpy(record, source_record(pairs[i][1]), SKIES_ENEMY_RECORD_SIZE);
+        fingerprint = skies_enemy_record_fingerprint(record);
+        CHECK(skies_enemy_stats_write(L, layout, record, SKIES_ENEMY_IN_EVENTS, place, &where, error, sizeof(error)) ==
+                  1,
+              "enemy %d's stats: %s", pairs[i][0], error);
+        kinds[i].id = pairs[i][0];
+        kinds[i].source = pairs[i][1];
+        kinds[i].scope = skies_enemy_record_scope_at(fingerprint, SKIES_ENEMY_IN_EVENTS, place);
+        kinds[i].hp = get32(record + 0x24);
+        for (int k = 0; k < 6; k++) {
+            kinds[i].elements[k] = get16(record + 0x2C + 2 * k);
+        }
+    }
+}
+
+/* The battle an altar asks for: story battle 255 loads with the fight's flag set. */
+static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int level) {
+    static unsigned char loaded[KIND_COUNT][SKIES_ENEMY_RECORD_SIZE];
+    static unsigned char file[sizeof(epevent)];
+    const unsigned char *row = file + ROWS_AT + 255 * ROW_SIZE;
+    const char *where = NULL;
+    char error[512] = "";
+    int named = 0;
+
+    story_flag = fight->flag;
+    story_level = level;
+    memcpy(file, epevent, sizeof(file));
+    CHECK(skies_enemy_block_write(L, &rows, file, &where, error, sizeof(error)) == 1, "%s: the rows: %s", fight->name,
+          error);
+    load_records(L, loaded);
+    memset(battle, 0, sizeof(*battle));
+    battle->fight = fight;
+    for (int s = 0; s < 4; s++) {
+        CHECK(row[1 + s * 3] == 254, "%s: party slot %d names member %d, not whoever is there", fight->name, s,
+              row[1 + s * 3]);
+    }
+    for (int s = 4; s <= 10; s++) {
+        const unsigned char *slot = row + 1 + s * 3;
+        if (slot[0] == 255) {
+            continue;
+        }
+        CHECK(s - 4 < 3 && slot[0] == fight->enemies[s - 4], "%s: slot %d holds enemy %d", fight->name, s, slot[0]);
+        CHECK(kind_of(slot[0]) != NULL, "%s: slot %d names enemy %d, which the mod does not add", fight->name, s,
+              slot[0]);
+        if (kind_of(slot[0]) == NULL) {
+            return 0;
+        }
+        stand(&battle->slots[s - 4], slot[0]);
+        named++;
+    }
+    CHECK(named == (fight->enemies[0] != 0) + (fight->enemies[1] != 0) + (fight->enemies[2] != 0),
+          "%s: its row names %d enemies", fight->name, named);
+    for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
+        const int brings = SUMMONS[i].brings;
+        const int expected = fight->summon == brings ? fight->instead : brings;
+        CHECK(skies_enemy_event_row_summon_instead(255, brings) == expected, "%s: a summon of %d brings %d, not %d",
+              fight->name, brings, skies_enemy_event_row_summon_instead(255, brings), expected);
+    }
+    CHECK(skies_enemy_event_row_fills_fallen(255) == (fight->summon != 0), "%s: summons_fill_fallen", fight->name);
+    return named > 0;
+}
+
+/* --------------------------------------------------------------------------- */
+/* The guardians' own rules */
+
+enum { SILENCE = 0x200, ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */ };
+
+static int is(int command, const char *action) { return command == command_of(action); }
+
+/* Each guardian's comments in enemies.lua, as checks on one decision: `was` is the fighter
+ * once asked, `command` and `picker` what it chose and whom for. */
+static void check_rules(const Battle *battle, const Fighter *was, int command, int picker, const char *when) {
+    const char *name = battle->fight->name;
+    const int below_half = was->hp * 100LL / was->kind->hp < 50;
+    const int others = standing(battle) - 1;
+    const int silenced = (was->status & SILENCE) != 0;
+    /* what it chose in the round before, if it was asked in it */
+    const char *before = was->last != 0 && was->asked == battle->round - 1 ? action_of(was->last) : "nothing";
+
+    switch (was->kind->id) {
+    case 49: { /* Ikazuchi: Drum Roll, and Electres in the next round or not at all; silenced, neither */
+        const int drummed = strcmp(before, "guard") == 0;
+        CHECK(is(command, "electres") == (drummed && !silenced), "%s, %s, turn %d: %s after %s%s", name, when,
+              was->turns, action_of(command), before, silenced ? ", silenced" : "");
+        CHECK(is(command, "guard") == (!silenced && !drummed && was->turns % (below_half ? 2 : 4) == 0),
+              "%s, %s, turn %d: %s where the Drum Roll %s%s", name, when, was->turns, action_of(command),
+              is(command, "guard") ? "isn't due" : "is due", silenced ? ", silenced" : "");
+        break;
+    }
+    case 50: /* Utsusemi: Moonlight below half, two turns between (her mirror: round_begins) */
+        CHECK(!is(command, "sacrum") || (below_half && (was->healed == 0 || was->turns - was->healed >= 3)),
+              "%s, %s, turn %d: Sacrum with %d of %d HP, last cast on turn %d", name, when, was->turns, was->hp,
+              was->kind->hp, was->healed);
+        break;
+    case 51: /* Hayate: shielded while both crows stand; a crow called only when one is missing, and no
+              * move two rounds running */
+        CHECK((was->elements[1] < 10) == (others == 2), "%s, %s, turn %d: red counts %d with %d crows", name, when,
+              was->turns, was->elements[1], others);
+        CHECK(others < 2 || !is(command, "bodyguard_282"), "%s, %s: calls a third crow", name, when);
+        CHECK(!was->moved || is(command, "attack"), "%s, %s: %s after %s", name, when, action_of(command), before);
+        CHECK(others > 0 || was->moved || is(command, "bodyguard_282"), "%s, %s: alone, and %s", name, when,
+              action_of(command));
+        break;
+    case 53: /* Shirasagi: Ring of Sleep every third turn, from the first; guards below half */
+        CHECK(is(command, "ring_of_sleep") == (was->turns % 3 == 1), "%s, %s, turn %d: %s", name, when, was->turns,
+              action_of(command));
+        CHECK(below_half || !is(command, "guard"), "%s, %s: guards above half", name, when);
+        break;
+    case 54: /* Raikirin: Assess Damage, really made, and Thunder of Fury in the next round or not at all */
+        CHECK(is(command, "thunder_of_fury") == (was->moved && strcmp(before, "assess_damage_34") == 0),
+              "%s, %s, turn %d: %s after %s%s", name, when, was->turns, action_of(command), before,
+              was->moved ? "" : ", which did not come");
+        CHECK((was->elements[4] == 1) == below_half, "%s, %s: the Storm Mantle", name, when);
+        break;
+    case 55: { /* Kiri-orochi: a shade called only when one is missing, never two rounds running; the
+                * wounded healed, itself first */
+        const Fighter *healed = was;
+        CHECK(others < 2 || !is(command, "call_allies_67"), "%s, %s: calls a third shade", name, when);
+        CHECK(!was->moved || !is(command, "call_allies_67"), "%s, %s: calls two rounds running", name, when);
+        CHECK(others > 0 || was->moved || is(command, "call_allies_67"), "%s, %s: alone, and %s", name, when,
+              action_of(command));
+        if (picker == ENEMY_LEAST_HP) {
+            for (int i = 0; i < 8; i++) {
+                const Fighter *other = &battle->slots[i];
+                healed = other->kind != NULL && other->able && other->hp < healed->hp ? other : healed;
+            }
+        }
+        CHECK(!is(command, "sacres") || healed->hp * 100LL / healed->kind->hp <= 50,
+              "%s, %s: heals enemy %d with %d of %d HP, itself at %d of %d", name, when, healed->kind->id, healed->hp,
+              healed->kind->hp, was->hp, was->kind->hp);
+        break;
+    }
+    case 57: /* Kinryu: Blast Breath every third turn while Ginryu stands */
+        CHECK(others == 0 || is(command, "blast_breath") == (was->turns % 3 == 0), "%s, %s, turn %d: Kinryu's %s",
+              name, when, was->turns, action_of(command));
+        break;
+    default:
+        break;
+    }
+}
+
+/* --------------------------------------------------------------------------- */
+/* The play */
+
+/* A round begins (skies_enemy_round_begins), and the party chooses by the ratings it finds. */
+static void begin_round(lua_State *L, Battle *battle, const char *when) {
+    for (int s = 0; s < 8; s++) {
+        Fighter *self = &battle->slots[s];
+        const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements};
+        char error[512] = "";
+        if (self->kind == NULL || !self->able) {
+            continue;
+        }
+        battle->acting = s;
+        CHECK(skies_enemy_round_play(L, self->kind->scope, &backend, error, sizeof(error)) != SKIES_AI_FAILED,
+              "%s, %s: enemy %d as round %d begins: %s", battle->fight->name, when, self->kind->id, battle->round,
+              error);
+        if (self->kind->id == 50) { /* Utsusemi: one Moon Stone turned away, another each round */
+            int now = 0, same = 0;
+            for (int i = 0; i < 6; i++) {
+                now += self->elements[i] == 2;
+                same += self->elements[i] == 2 && self->shown[i] == 2;
+            }
+            CHECK(now == 1 && same == 0, "%s, %s, round %d: %d Moon Stones turned away, %d of them the last round's",
+                  battle->fight->name, when, battle->round, now, same);
+        }
+        memcpy(self->shown, self->elements, sizeof(self->shown));
+    }
+}
+
+static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
+    Fighter *self = &battle->slots[slot];
+    const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements};
+    const struct Source *source = NULL;
+    int command = 0, picker = 0, known = -1, result;
+    char error[512] = "";
+    Fighter was;
+
+    battle->acting = slot;
+    self->turns++;
+    result = skies_enemy_ai_decide(L, self->kind->scope, &backend, &command, &picker, error, sizeof(error));
+    CHECK(result == SKIES_AI_DECIDED, "%s, %s: enemy %d cannot decide (%d): %s", battle->fight->name, when,
+          self->kind->id, result, error);
+    if (result != SKIES_AI_DECIDED) {
+        return;
+    }
+    for (int i = 0; i < SOURCE_COUNT; i++) {
+        source = SOURCES[i].id == self->kind->source ? &SOURCES[i] : source;
+    }
+    for (int i = 0; source != NULL && i < MOST_ACTIONS && source->actions[i] != NULL; i++) {
+        known = command_of(source->actions[i]) == command ? i : known;
+    }
+    CHECK(known >= 0, "%s: enemy %d chose %s, which enemy %d's program does not do: the battle would stall",
+          battle->fight->name, self->kind->id, action_of(command), self->kind->source);
+    if (known >= 0) {
+        self->kind->tally[known]++;
+    }
+    CHECK(memcmp(self->shown, self->elements, sizeof(self->shown)) == 0,
+          "%s, %s, round %d: enemy %d changes its ratings after the party has chosen", battle->fight->name, when,
+          battle->round, self->kind->id);
+    was = *self;
+    check_rules(battle, &was, command, picker, when);
+    self->last = command;
+    self->asked = battle->round;
+    if (is(command, "sacrum")) {
+        self->healed = self->turns;
+        self->hp = self->hp + self->kind->hp / 10 > self->kind->hp ? self->kind->hp : self->hp + self->kind->hp / 10;
+    }
+}
+
+static void act(Battle *battle, int slot) {
+    Fighter *self = &battle->slots[slot];
+    self->moved = self->last > 0 && self->last < SPELL;
+    for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
+        if (is(self->last, SUMMONS[i].move) && free_slot(battle) >= 0) {
+            const int brings = skies_enemy_event_row_summon_instead(255, SUMMONS[i].brings);
+            const int at = free_slot(battle);
+            CHECK(kind_of(brings) != NULL, "%s: a summon brings enemy %d, which is not the mod's", battle->fight->name,
+                  brings);
+            if (kind_of(brings) != NULL) {
+                stand(&battle->slots[at], brings);
+            }
+        }
+    }
+}
+
+/* One battle of at most `most` rounds. Some rounds an enemy is asleep and is not asked, and some
+ * it falls asleep between its choice and its turn; with `party_first` none is asked in the
+ * first (a crew special gives the party that round alone). From the round `silence` on, if it
+ * is not 0, those who can be silenced are (of the copies' sources only 131 and 100 can).
+ * Returns whether the enemies all fell. */
+static int play(lua_State *L, Battle *battle, int most, int party_first, int silence, const char *when) {
+    for (battle->round = 1; battle->round <= most && standing(battle) > 0; battle->round++) {
+        int asked[8] = {0};
+        for (int s = 0; s < 8; s++) {
+            Fighter *self = &battle->slots[s];
+            if (silence != 0 && battle->round >= silence && self->kind != NULL &&
+                (self->kind->source == 131 || self->kind->source == 100)) {
+                self->status |= SILENCE;
+            }
+        }
+        begin_round(L, battle, when);
+        for (int s = 0; s < 8; s++) {
+            const Fighter *self = &battle->slots[s];
+            asked[s] = self->kind != NULL && self->able && !(party_first && battle->round == 1) && roll(100) >= 8;
+            if (asked[s]) {
+                decide(L, battle, s, when);
+            }
+        }
+        for (int s = 0; s < 8; s++) {
+            battle->slots[s].moved = 0; /* cleared once every enemy has chosen */
+        }
+        for (int s = 0; s < 8; s++) {
+            Fighter *target = &battle->slots[roll(3)];
+            if (target->kind != NULL && target->able) {
+                const int helper = target->kind->id == 52 || target->kind->id == 56;
+                target->hp -= roll(target->kind->hp / (helper ? 2 : 24) + 1);
+                target->able = target->hp > 0;
+            }
+            if (asked[s] && battle->slots[s].able && roll(100) >= 8) {
+                act(battle, s);
+            }
+        }
+    }
+    return standing(battle) == 0;
+}
+
+/* Twice what covers every mix of the lengths, levels and openings below. */
+enum { BATTLES = 90 };
+
+static void test_play(lua_State *L) {
+    for (int f = 0; f < FIGHT_COUNT; f++) {
+        int won = 0, enough = 1;
+        for (int n = 0; n < BATTLES; n++) {
+            Battle battle;
+            char when[64];
+            /* A battle that ends anywhere (the party lost), then one from the start, in the same
+             * session: nothing of the first may be left in the second. */
+            if (!begin(L, &battle, &FIGHTS[f], 36 + n % 30)) {
+                enough = 0;
+                break;
+            }
+            play(L, &battle, 1 + n % 9, n % 5 == 0, 0, "a battle that was lost");
+            begin(L, &battle, &FIGHTS[f], 36 + n % 30);
+            snprintf(when, sizeof(when), "the next battle%s", n % 2 != 0 ? ", the party alone in round 1" : "");
+            won += play(L, &battle, 120, n % 2 != 0, n % 3 == 0 ? 1 + n % 14 : 0, when);
+        }
+        CHECK(!enough || won > BATTLES * 3 / 4, "%s: the stand-in party won %d of %d: the battles say little",
+              FIGHTS[f].name, won, BATTLES);
+    }
+    for (int k = 0; k < KIND_COUNT; k++) {
+        const struct Source *source = NULL;
+        for (int i = 0; i < SOURCE_COUNT; i++) {
+            source = SOURCES[i].id == kinds[k].source ? &SOURCES[i] : source;
+        }
+        if (verbose && source != NULL) {
+            printf("  enemy %d (a copy of %d):", kinds[k].id, kinds[k].source);
+            for (int i = 0; i < MOST_ACTIONS && source->actions[i] != NULL; i++) {
+                printf(" %s %d", source->actions[i], kinds[k].tally[i]);
+            }
+            printf("\n");
+        }
+    }
+}
+
+/* --------------------------------------------------------------------------- */
+/* The numbers */
+
+static int floor_of(int id) { return id <= 50 ? 1 : id <= 53 ? 2 : id <= 56 ? 3 : 4; }
+
+static void test_numbers(lua_State *L) {
+    static unsigned char now[KIND_COUNT][SKIES_ENEMY_RECORD_SIZE], before[KIND_COUNT][SKIES_ENEMY_RECORD_SIZE];
+    for (story_level = 1; story_level <= 99; story_level++) {
+        load_records(L, now);
+        for (int k = 0; k < KIND_COUNT; k++) {
+            const unsigned char *r = now[k];
+            const int id = kinds[k].id, hp = get32(r + 0x24);
+            const int exp = r[0x1E] << 8 | r[0x1F], gold = r[0x20] << 8 | r[0x21];
+            /* The pickers of the most and the least HP look no further than 99,999. */
+            CHECK(hp > 0 && hp < 99999, "enemy %d at level %d: %d HP", id, story_level, hp);
+            /* An enemy pays each time it falls: the crow and the shade, called back as often as they
+             * do, pay nothing. */
+            CHECK((id == 52 || id == 56) ? exp == 0 && gold == 0 : exp > 0 && gold > 0,
+                  "enemy %d at level %d gives %d experience, %d gold", id, story_level, exp, gold);
+            /* Eternum fells whoever has a death rating at all, whatever its HP (statuses 1 and 2 are
+             * death and stone): no guardian and no dragon may have one. */
+            for (int status = 0; status < 16; status++) {
+                const int own = id != 52 && id != 56 && (status == 1 || status == 2) ? 0 : 5;
+                CHECK(get16(r + 0x38 + 2 * status) == own, "enemy %d's rating for status %d is %d, not %d", id, status,
+                      get16(r + 0x38 + 2 * status), own);
+            }
+            CHECK(r[0x17] <= 5, "enemy %d's Moon Stone is %d", id, r[0x17]);
+            for (int i = 0; i < 6; i++) {
+                const int rating = get16(r + 0x2C + 2 * i);
+                CHECK(rating >= 1 && rating <= 20, "enemy %d's rating %d is %d", id, i, rating);
+            }
+            for (int i = 0; i < 10; i++) { /* power to quick, then attack to dodge */
+                CHECK(get16(r + 0x5C + 2 * i) > 0, "enemy %d at level %d: stat %d is %d", id, story_level, i,
+                      get16(r + 0x5C + 2 * i));
+                CHECK(story_level == 1 || get16(r + 0x5C + 2 * i) >= get16(before[k] + 0x5C + 2 * i),
+                      "enemy %d's stat %d falls at level %d", id, i, story_level);
+            }
+            CHECK(story_level == 1 || hp >= get32(before[k] + 0x24), "enemy %d's HP fall at level %d", id, story_level);
+            /* Each floor is a step up from the one below, however strong the party comes. */
+            for (int other = 0; other < KIND_COUNT; other++) {
+                const int up = floor_of(id) - floor_of(kinds[other].id), level = get16(r + 0x5C);
+                CHECK(up <= 0 || level > get16(now[other] + 0x5C) || level == 99,
+                      "at level %d enemy %d, %d floors above %d, is level %d, no higher", story_level, id, up,
+                      kinds[other].id, level);
+            }
+        }
+        memcpy(before, now, sizeof(before));
+    }
+}
+
+/* --------------------------------------------------------------------------- */
+
+static void capture(int level, const char *message) {
+    (void)level;
+    if (strlen(reports) + strlen(message) + 2 < sizeof(reports)) {
+        strcat(reports, message);
+        strcat(reports, "\n");
+    }
+}
+
+static void row_warning(const char *message) { CHECK(0, "a row's function: %s", message); }
+
+int main(int argc, char **argv) {
+    const char *dir = SKIES_PAGODA_TEST_OUT;
+    lua_State *L;
+
+    verbose = argc > 1 && strcmp(argv[1], "-v") == 0;
+    skies_script_set_reporter(capture);
+    skies_enemy_tables_warn = row_warning;
+    skies_enemy_game_set(&story);
+    layout = skies_tables_layout("enemy");
+    make_epevent();
+    CHECK(layout != NULL && skies_enemy_block_find(SKIES_ENEMY_EVENTS, epevent, sizeof(epevent), &rows) &&
+              rows.count == ROWS,
+          "the made-up epevent");
+    CHECK(failures == 0 && make_folder(dir), "cannot write the made-up disc and the mod under %s", dir);
+    L = skies_script_open(dir);
+    if (failures == 0 && L != NULL) {
+        skies_enemy_api_install(L);
+        skies_tables_install_constants(L, NULL);
+        skies_enemy_scripts_load_with_mods(L, dir);
+        CHECK(strstr(reports, "1 mods, 11 patches") != NULL, "the mod does not load whole: %s", reports);
+    }
+    if (failures == 0) {
+        test_numbers(L);
+        test_play(L);
+    }
+    skies_script_close(L);
+    if (failures != 0) {
+        printf("%d check(s) failed\n", failures);
+        return 1;
+    }
+    printf("the pagoda's seven fights passed\n");
+    return 0;
+}

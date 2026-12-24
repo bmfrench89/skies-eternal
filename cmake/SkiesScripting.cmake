@@ -50,6 +50,10 @@ set_target_properties(skies_scripting PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # The field scripts as Lua (decision 0024, docs/modding/field-scripts.md): made-up scripts only.
 add_executable(field_script_tests tests/scripting/field_script_tests.c)
 target_link_libraries(field_script_tests PRIVATE skies_scripting)
+# The bundled mods' own rooms, compiled as the game compiles them when it starts.
+add_executable(mod_rooms_tests tests/scripting/mod_rooms_tests.c)
+target_link_libraries(mod_rooms_tests PRIVATE skies_scripting)
+target_compile_definitions(mod_rooms_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The round trip of the player's own field scripts (run by hand, never by checks.sh: it
 # needs the disc; see the comment at the top of the source).
 add_executable(field_disc_check tests/scripting/field_disc_check.c)
@@ -99,6 +103,13 @@ target_compile_definitions(scripting_tests PRIVATE
   SKIES_SCRIPTING_TEST_DATA="${PROJECT_SOURCE_DIR}/tests/scripting/data"
   SKIES_SCRIPTING_EXAMPLE_MOD="${PROJECT_SOURCE_DIR}/docs/modding/example-mod"
   SKIES_SCRIPTING_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/scripting_tests_out")
+# The Twin Dragon Pagoda's fights, from the bundled mod's own file, on a made-up disc and a
+# stand-in battle (fork, docs/twin-dragon-pagoda.md slice 3).
+add_executable(pagoda_fights_tests tests/scripting/pagoda_fights_tests.c)
+target_link_libraries(pagoda_fights_tests PRIVATE skies_scripting skies_tables)
+target_compile_definitions(pagoda_fights_tests PRIVATE
+  SKIES_PAGODA_MOD="${PROJECT_SOURCE_DIR}/assets/mods/twin_dragon_pagoda"
+  SKIES_PAGODA_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/pagoda_fights_tests_out")
 
 # The texture decoders of the Dreamcast import (docs/restorations.md), on made-up pictures.
 add_executable(texture_images_tests tests/formats/texture_images_tests.cpp src/formats/texture_images.cpp)

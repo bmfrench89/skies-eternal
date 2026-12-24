@@ -24,6 +24,8 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD0E  the way behind the waterfall was found     0xD0F  the way through the cracked wall
   0xD10 to 0xD1F  the chests
   0xD20 to 0xD25  a guardian's battle was asked for (FIGHTS)   0xD26  the twins' battle was
+  0xD27 to 0xD2C  a guardian fell (BEATEN): the altar offers the fight until then, also to a save
+                  that has the scale already (the mod's versions 1 and 2 gave it without a fight)
   0xD30 to 0xD3F  the puzzles (slice 6)
 """
 
@@ -62,6 +64,7 @@ LIFT = 0xD0B
 # row 255 on a Yafutoma stage (76, me020a's); enemies.lua's row function picks the fight by the
 # flag. Back from a won battle (var.v15 is 10000) the room clears the flag and gives the prize.
 FIGHTS = {"gold1": 0xD20, "silver1": 0xD21, "gold2": 0xD22, "silver2": 0xD23, "gold3": 0xD24, "silver3": 0xD25}
+BEATEN = {"gold1": 0xD27, "silver1": 0xD28, "gold2": 0xD29, "silver2": 0xD2A, "gold3": 0xD2B, "silver3": 0xD2C}
 TWINS_FIGHT, TWINS_FELL = 0xD26, 0xD0C
 BATTLE = "request_battle(1, 255, 76, 3)"
 
@@ -77,12 +80,13 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #   ("hidden", room, question, flag, line)  a door found on the first look (line, then flag)
 #   ("leave", question)                 back to the world map
 #   ("altar", scale, guardian, line)    the guardian's altar: its fight, then the scale
-#   ("chest", flag, items, gold, line[, scale])  once; with a scale, only once it is won
+#   ("chest", flag, items, gold, line[, scale])  once, items of one kind; with a scale, only once
+#                                       it is won. At 99 of the item it stays shut, as the disc's do
 #   ("spring", line)                    HP and MP back
 #   ("font", line)                      HP and MP back, then the save screen
 #   ("twins", line, won, after)         the summit's dragons: their fight
 #   ("pearl", line, awake)              the Dragon Pearl's altar (taking it is slice 4)
-#   ("note", line)                      a line to read
+#   ("note", line[, after])             a line to read; `after` once the twin dragons fell
 ROOMS = [
     ("a", "The dock", "028g", {
         4000: ("door", "b", "Climb the long stair to the Great Gate?"),
@@ -104,7 +108,7 @@ ROOMS = [
     }, None),
     ("d", "1C Gold Shrine", "028g", {
         4000: ("door", "c", "Back to the Lantern Corridor?"),
-        4600: ("altar", "gold1", "Ikazuchi", "Thunder rolls in the beams. Ikazuchi, the\nThunder Oni, beats his drum on the seat."),
+        4600: ("altar", "gold1", "Ikazuchi", "Ikazuchi, the Thunder Oni, drums on his seat.\nWhen he stops striking, the thunder comes."),
         4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Behind the altar: two Magic Dews!", "gold1"),
     }, None),
     ("e", "1D Storeroom", "028g", {
@@ -242,18 +246,20 @@ ROOMS = [
         4601: ("door", "z", "Climb the last stair to the roof?"),
         4602: ("font", "Moonlight fills the font.\nHP and MP are restored."),
         4603: ("note", "The lantern lift's cage creaks in the wind.\nIt runs all the way down to the gate."),
-        4604: ("note", "Above, two great shapes shift on the roof."),
+        4604: ("note", "Above, two great shapes shift on the roof.",
+               "Above, the roof is still. Only moonlight moves."),
     }, "The lanterns in the shaft flicker awake:\nthe lift to the Great Gate stirs."),
     ("z", "The Summit", "028e", {
         4000: ("door", "y", "Go back down to the Moon Font?"),
         4600: ("twins", "Kinryu and Ginryu coil on the eaves. As you\nstep near, both open their eyes.",
-               "The twin dragons fall. The storm breaks, and\non the north altar the Dragon Pearl glows.",
+               "The twin dragons fall. The storm breaks, and\non its altar the Dragon Pearl glows.",
                "The eaves are empty. Rain drips where the\ndragons lay."),
         4601: ("pearl", "The Dragon Pearl's altar. It is cold and dark.",
                "The Dragon Pearl glows on its altar. Its power\nwaits for another day."),
         4602: ("note", "The wind could carry a person off the roof."),
         4603: ("note", "Far below, the islands of the east."),
-        4604: ("note", "A full moon behind the storm clouds."),
+        4604: ("note", "A full moon behind the storm clouds.",
+               "The clouds have parted around the full moon."),
     }, "Storm and moonlight together. On the eaves,\ntwo dragons. [Dragon's Crown.]"),
 ]
 
@@ -280,21 +286,21 @@ def say_entry(line):
 
 
 def room_fights(keys):
-    """The room's fights: (key, its fight's flag, the flag a win sets)."""
+    """The room's fights: (key, its fight's flag, the flags a win sets)."""
     out = []
     for key in sorted(keys):
         what = keys[key]
         if what[0] == "altar":
-            out.append((key, FIGHTS[what[1]], SCALES[what[1]][0]))
+            out.append((key, FIGHTS[what[1]], (SCALES[what[1]][0], BEATEN[what[1]])))
         elif what[0] == "twins":
-            out.append((key, TWINS_FIGHT, TWINS_FELL))
+            out.append((key, TWINS_FIGHT, (TWINS_FELL,)))
     return out
 
 
-def fight(s, name, fight_flag, prize_flag, refused):
+def fight(s, name, fight_flag, beaten_flag, refused):
     """Asks text.<name>_ask; Fight sets the fight's flag and asks for the battle (the room checks
-    the result as it loads back, in loop()). When the prize flag is set, `refused` is said instead."""
-    s.add(f"  if flag({flag(prize_flag)}) == 1 then\n    say(text.{refused}, 1)\n    goto stay\n  end")
+    the result as it loads back, in loop()). When it was won before, `refused` is said instead."""
+    s.add(f"  if flag({flag(beaten_flag)}) == 1 then\n    say(text.{refused}, 1)\n    goto stay\n  end")
     s.add(f"  say(text.{name}, 1)\n  ask(2, text.{name}_ask, 1)")
     s.add("  switch(var.answer, 0, fight, 1, stay)")
     s.add(f"  ::fight::\n  set({flag(fight_flag)})\n  fade_to_black(30)\n  wait(30)")
@@ -375,7 +381,7 @@ def room_files(letter, title, shell, keys, entry):
     s.add(f"  {START}\n  {CAMERA}\n  clear({flag(0xD00)})\n  return\nend")
     s.add()
     s.add(f"function loop()\n  if flag({flag(0xD00)}) == 0 then\n    fn_8020170C(30)\n    set({flag(0xD00)})")
-    for key, fight_flag, prize_flag in room_fights(keys):
+    for key, fight_flag, won_flags in room_fights(keys):
         # var.v15 is 10000 when the room loads back from a battle, as in the disc's scripts; a lost
         # battle ends on the game over screen and never comes back here
         what = keys[key]
@@ -384,7 +390,10 @@ def room_files(letter, title, shell, keys, entry):
         else:
             texts[f"k{key}_won"] = say_entry(what[2])
         s.add(f"    if flag({flag(fight_flag)}) == 1 then\n      clear({flag(fight_flag)})")
-        s.add(f"      if var.v15 == 10000 then\n        set({flag(prize_flag)})\n        wait(15)")
+        s.add("      if var.v15 == 10000 then")
+        for won_flag in won_flags:
+            s.add(f"        set({flag(won_flag)})")
+        s.add("        wait(15)")
         s.add(f"        say(text.k{key}_won, 1)\n      end\n    end")
     if entry is not None:
         texts["entry"] = say_entry(entry)
@@ -446,11 +455,11 @@ def room_files(letter, title, shell, keys, entry):
             go_or_stay(s, name, what[1])
         elif kind == "altar":
             scale, guardian, line = what[1:]
-            scale_flag, scale_name = SCALES[scale]
+            scale_name = SCALES[scale][1]
             texts[name] = say_entry(line)
             texts[name + "_ask"] = ask_entry(f"Face {guardian} for the {scale_name}?", ["Fight.", "Not yet."])
             texts[name + "_empty"] = say_entry(f"{guardian}'s seat is empty. The scale is yours.")
-            fight(s, name, FIGHTS[scale], scale_flag, name + "_empty")
+            fight(s, name, FIGHTS[scale], BEATEN[scale], name + "_empty")
         elif kind == "twins":
             texts[name] = say_entry(what[1])
             texts[name + "_ask"] = ask_entry("Face Kinryu and Ginryu?", ["Fight.", "Not yet."])
@@ -468,12 +477,19 @@ def room_files(letter, title, shell, keys, entry):
                     s.add(f"  elseif flag({flag(chest_flag)}) == 0 then")
                 else:
                     s.add(f"  if flag({flag(chest_flag)}) == 0 then")
+                if items:
+                    # get_item_count leaves the count in variable 36
+                    texts[name + "_full"] = say_entry("You can carry no more of these.\nYou leave the chest shut.")
+                    s.add(f"    get_item_count({items[0]})")
+                    s.add(f"    if var.v36 >= 99 then\n      say(text.{name}_full, 1)\n      goto shut\n    end")
                 for item in items:
                     s.add(f"    add_item({item})")
                 if gold:
                     s.add(f"    var.gold = var.gold + {gold}")
                 s.add(f"    set({flag(chest_flag)})\n    say(text.{name}, 1)")
                 s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
+                if items:
+                    s.add("  ::shut::")
             elif kind in ("spring", "font"):
                 texts[name] = say_entry(what[1])
                 s.add(f"  party_restore_hp()\n  party_restore_mp()\n  say(text.{name}, 1)")
@@ -486,6 +502,11 @@ def room_files(letter, title, shell, keys, entry):
                 texts[name + "_awake"] = say_entry(what[2])
                 s.add(f"  if flag({flag(TWINS_FELL)}) == 0 then\n    say(text.{name}, 1)")
                 s.add(f"  else\n    say(text.{name}_awake, 1)\n  end")
+            elif len(what) > 2:  # a note that changes
+                texts[name] = say_entry(what[1])
+                texts[name + "_after"] = say_entry(what[2])
+                s.add(f"  if flag({flag(TWINS_FELL)}) == 0 then\n    say(text.{name}, 1)")
+                s.add(f"  else\n    say(text.{name}_after, 1)\n  end")
             else:  # note
                 texts[name] = say_entry(what[1])
                 s.add(f"  say(text.{name}, 1)")
@@ -501,12 +522,6 @@ def room_files(letter, title, shell, keys, entry):
     return script, "\n".join(out) + "\n"
 
 
-def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-
-
 def check():
     letters = [r[0] for r in ROOMS]
     assert letters == [chr(ord("a") + i) for i in range(26)], letters
@@ -520,6 +535,7 @@ def check():
             if what[0] == "chest":
                 assert what[1] not in flags_used, (letter, key, hex(what[1]))
                 assert 0xD10 <= what[1] <= 0xD1F
+                assert len(set(what[2])) <= 1, (letter, key)
                 flags_used[what[1]] = letter
                 if len(what) > 5:  # gated by a scale: that scale's altar is in the same room
                     assert any(w[0] == "altar" and w[1] == what[5] for w in keys.values()), (letter, key)
@@ -533,25 +549,36 @@ def check():
                         assert len(part) <= 48, (letter, key, part)  # the disc's lines run to 48
 
 
-def main():
+def files():
+    """Every file the table gives: {its path in the mod's folder: its text}."""
     check()
+    out = {}
     names = ['  M0250 = "M0250",', '  M5280000 = "M5280000",', '  me099a_sct = "me099a.sct",']
     for letter, title, shell, keys, entry in ROOMS:
         script, text = room_files(letter, title, shell, keys, entry)
-        write(os.path.join(MOD, "events", f"me362{letter}.lua"), script)
-        write(os.path.join(MOD, "text", f"me362{letter}.lua"), text)
+        out[f"events/me362{letter}.lua"] = script
+        out[f"text/me362{letter}.lua"] = text
         # the shell's dungeon (build_dungeon.py), when its patch is in the mod: every room of the
         # shell shares it (docs/modding/files.md, "A copy with a patch")
         dungeon = f"field/pagoda_{shell}.mld.patch"
         shared = f"{dungeon}\n" if os.path.exists(os.path.join(MOD, "files", dungeon)) else ""
-        write(os.path.join(MOD, "files", "field", f"a362{letter}.mld.from"), f"field/a{shell}.mld\n{shared}")
-        write(os.path.join(MOD, "files", "field", f"me362{letter}.sct.from"), f"field/me{shell}.sct\n")
+        out[f"files/field/a362{letter}.mld.from"] = f"field/a{shell}.mld\n{shared}"
+        out[f"files/field/me362{letter}.sct.from"] = f"field/me{shell}.sct\n"
         names.append(f'  me362{letter}_sct = "me362{letter}.sct",')
-    write(os.path.join(MOD, "names", "files.lua"),
-          "-- The names this mod's scripts pass as files.<name>: its rooms (copies made from the player's\n"
-          "-- disc, files/field/*.from) and the world map, so the scripts compile for a player who never\n"
-          "-- converted the disc. Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.\n"
-          "return {\n" + "\n".join(names) + "\n}\n")
+    out["names/files.lua"] = (
+        "-- The names this mod's scripts pass as files.<name>: its rooms (copies made from the player's\n"
+        "-- disc, files/field/*.from) and the world map, so the scripts compile for a player who never\n"
+        "-- converted the disc. Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.\n"
+        "return {\n" + "\n".join(names) + "\n}\n")
+    return out
+
+
+def main():
+    for name, text in files().items():
+        path = os.path.join(MOD, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
     print(f"wrote {len(ROOMS)} rooms under {os.path.relpath(MOD, ROOT)}")
 
 

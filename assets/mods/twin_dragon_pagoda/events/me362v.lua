@@ -68,6 +68,11 @@ function M04600()
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
   if flag(flags.f0D19) == 0 then
+    get_item_count(243)
+    if var.v36 >= 99 then
+      say(text.k4600_full, 1)
+      goto shut
+    end
     add_item(243)
     add_item(243)
     set(flags.f0D19)
@@ -75,6 +80,7 @@ function M04600()
   else
     say(text.k4600_empty, 1)
   end
+  ::shut::
   create_event_object(var.v10)
   clear(flags.f043F)
   return

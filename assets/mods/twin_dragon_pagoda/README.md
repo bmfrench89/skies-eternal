@@ -11,7 +11,7 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 (Mods, Installed mods). The rooms are built from your own disc as the game runs, so the mod
 holds no game data.
 
-## What it adds so far (version 3, the plan's slices 1 to 3)
+## What it adds so far (version 4, the plan's slices 1 to 3)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -44,7 +44,9 @@ holds no game data.
   Ikazuchi's drum roll, Utsusemi's turning mirror, Hayate's crows, Shirasagi's lullaby,
   Raikirin's charged bolt and storm mantle, Kiri-orochi's mist shades, and the twins'
   rage when one is left. Hayate's crows and Kiri-orochi's shades are called back with the
-  row's `summon_instead` and `summons_fill_fallen` options.
+  row's `summon_instead` and `summons_fill_fallen` options. With a second screen, the element
+  chips show what each one resists as the round begins. A save made before version 3, which
+  already holds the scales, can still fight all six guardians.
 
 The rooms, their lines and the copies are written by `tools/mods/twin_dragon_pagoda/gen_rooms.py`
 from one table; edit the table and run it again rather than editing the rooms. Its flags are

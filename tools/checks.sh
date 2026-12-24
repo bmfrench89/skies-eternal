@@ -62,6 +62,9 @@ build/units-only/effect_merge_tests
 step "Lua scripting: sandbox, converter, and the converted Lua matches its program on every path"
 cmake --build --preset units-only --target scripting_tests >/dev/null
 build/units-only/scripting_tests
+step "The pagoda's seven fights, from the bundled mod's own script, on a stand-in battle (docs/twin-dragon-pagoda.md)"
+cmake --build --preset units-only --target pagoda_fights_tests >/dev/null
+build/units-only/pagoda_fights_tests
 step "Disc mods to Lua patches, on a made-up disc and mod (docs/modding/disc-mods.md)"
 cmake --build --preset units-only --target enemy_ai_lua >/dev/null
 python3 -m unittest discover -s tools/mods -p "test_*.py"
@@ -70,6 +73,9 @@ python3 tools/mods/check_enemy_calls.py
 step "Field scripts: decompile, compile back and compare, on made-up scripts (decision 0024)"
 cmake --build --preset units-only --target field_script_tests >/dev/null
 build/units-only/field_script_tests
+step "Mod rooms: every field script of the bundled mods compiles, with its text and names"
+cmake --build --preset units-only --target mod_rooms_tests >/dev/null
+build/units-only/mod_rooms_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
 python3 -m unittest discover -s tools/tables -p "test_*.py"

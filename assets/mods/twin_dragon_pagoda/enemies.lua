@@ -12,9 +12,9 @@
 --
 --   fight            flag    id  source                  what it does here
 --   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll (guards a turn), then
---                                                        Electres on the party; Tackle on
---                                                        the hardest hitter; below half it
---                                                        winds up every other turn
+--                                                        Electres down a line of the party;
+--                                                        Tackle on the hardest hitter; below
+--                                                        half it winds up every other turn
 --   Utsusemi         0xD21   50  223, Fira                Turning Mirror (each round it
 --                                                        shrugs off another Moon Stone; the
 --                                                        chips show which), Sacrum below
@@ -31,8 +31,8 @@
 --                                                        Storm Mantle (no yellow, weak green)
 --   Kiri-orochi      0xD25   55  147, Muraji              two mist shades (56, copies of 100);
 --                                                        calls a fallen one back two rounds
---                                                        later, every round once alone; Sacres
---                                                        on the weakest; Wevlum
+--                                                        later, at once when alone; Sacres
+--                                                        on the wounded; Wevlum
 --   Kinryu, Ginryu   0xD26   57, 58  150, Horsid (both)   the gold dragon: Blast Breath every
 --                                                        third round, Terrible Bite; Ginryu
 --                                                        quicker and lighter; the last one
@@ -42,9 +42,11 @@
 -- heal and no summon, and no other story enemy with both looks like a dragon.
 --
 -- Numbers are worked out as the battle loads ("Stats that follow the story"), as the
--- Six-Moon Ring's echoes are: from the party's level, never below the floor's (36, 38, 40,
--- and 42 on the summit, about where the story is once the Delphinus flies above the high
--- clouds), on a curve of boss HP by level; each floor's pair a step up from the last.
+-- Six-Moon Ring's echoes are: from the party's level, one more on each floor, never below the
+-- floor's own (36, 38, 40, and 42 on the summit, about where the story is once the Delphinus
+-- flies above the high clouds), on a curve of boss HP by level. Nobody has played the fights
+-- yet: the leanings were set in a model of the battle's damage rules that gives the Ring's
+-- rounds the length they had on the device (docs/twin-dragon-pagoda.md, "The numbers").
 
 local floor_level = { 36, 38, 40, 42 }
 
@@ -69,18 +71,24 @@ end
 -- vigor, defense, magic defense, quick); share its part of a boss of the level's HP and
 -- rewards; hit, dodge and agile its own; might scales attack and will; colour and elements
 -- its Moon Stone and ratings (green, red, purple, blue, yellow, silver; 10 normal, lower
--- resists, higher is weak).
-local function pagoda_stats(floor, lean, share, hit, dodge, agile, might, colour, elements)
+-- resists, higher is weak). pays is its part of the rewards where that isn't its share: an
+-- enemy pays each time it falls, so one that can be called back pays nothing and its caller
+-- pays for it. An attack goes by attack and a spell by will: a leaning far from 1 on either
+-- sets what that one attack or spell does.
+local no_quick_end = { [2] = 0, [3] = 0 }  -- never killed (Eternum) or turned to stone outright
+local function pagoda_stats(floor, lean, share, hit, dodge, agile, might, colour, elements, pays)
+  pays = pays or share
   return function(game)
-    local level = math.max(floor_level[floor], game.party_level())
+    local level = math.max(floor_level[floor], math.min(99, game.party_level() + floor - 1))
     local power = might or 1
     local function line(base, k, extra) return whole(base * lean[k] * extra) end
     return {
       element = colour,
       elements = elements,
+      statuses = pays > 0 and no_quick_end or nil,                -- a helper can be
       hp = whole(boss_hp_at(level) * share),
-      exp = math.min(65535, whole(2.7 * level * level * 1.4 * share)),
-      gold = math.min(65535, whole(30 * level * 1.8 * share)),
+      exp = math.min(65535, whole(2.7 * level * level * 1.4 * pays)),
+      gold = math.min(65535, whole(30 * level * 1.8 * pays)),
       stats = {
         level,
         line(3.4 * level + 12, 2, power),
@@ -152,47 +160,62 @@ patch.event_battles(files.battle.epevent, {
   end,
 })
 
--- A fight's own count of its rounds: own_ai is asked once a round, on the enemy's turn,
--- and the count starts again in round 1 (it is kept between battles otherwise).
-local function counter()
-  local c = { round = 0 }
-  function c.tick(battle)
-    if battle.round_is(1) then c.round = 0 end
-    c.round = c.round + 1
-    return c.round
-  end
-  return c
+-- What an enemy remembers from one of its turns to the next: turn(memory) counts them, from
+-- 1 (own_ai is asked once a round), and the fight keeps what else it needs beside the count.
+-- A script's variables outlive the battle, so each fight's round_begins forgets them in the
+-- first round. own_ai can't: when the party opens with a crew special the enemies are not
+-- asked in round 1, and the fight would go on where the last one stopped (a Thunderclap that
+-- no Drum Roll came before).
+local function turn(memory)
+  memory.turn = (memory.turn or 0) + 1
+  return memory.turn
 end
 
--- Gold I: Ikazuchi, the Thunder Oni. Weak to green, resists yellow.
-local ika = counter()
-local ika_wound = false
+local function forget(memory, battle)
+  if battle.round_is(1) then
+    for key in pairs(memory) do memory[key] = nil end
+  end
+end
+
+-- target.party_best_magic() compares attack and target.party_best_attack() compares will: the
+-- API names the disc's two pickers the wrong way round (docs/modding/enemy-api.md).
+local hardest_hitter = target.party_best_magic
+local best_caster = target.party_best_attack
+
+-- Gold I: Ikazuchi, the Thunder Oni. Drum Roll is a round on guard, and Thunderclap comes in
+-- the next one or not at all: asleep or confused then, he loses it. It takes nearly half a
+-- member's HP, half that from one on guard. Silenced he can't cast it, so he only fights.
+-- Weak to green, resists yellow.
+local ika = {}
 patch.enemy(files.battle.epevent, id.ikazuchi, {
   copy_of = 131,
-  stats = pagoda_stats(1, { 1.15, 0.9, 1.1, 1.1, 0.9, 0.9 }, 0.45, 100, 10, 15, 1.0,
+  stats = pagoda_stats(1, { 0.9, 6, 1.1, 1.1, 0.9, 0.9 }, 0.45, 100, 10, 15, 1.0,
     element.yellow, { 15, 10, 10, 10, 4, 10 }),
+  round_begins = function(self, battle)
+    forget(ika, battle)
+    ika.wound, ika.drums = ika.drums, false
+  end,
   own_ai = function(self, battle, party, enemies)
-    local r = ika.tick(battle)
-    if r == 1 then ika_wound = false end
-    if ika_wound then
-      ika_wound = false
+    local r = turn(ika)
+    local casts = not self.has_status(0x200)
+    if ika.wound and casts then
       return magic(spells.electres, target.random_party())        -- Thunderclap
     end
     local every = 4
     if self.hp_percent() < 50 then every = 2 end
-    if r % every == 0 then
-      ika_wound = true
+    if r % every == 0 and casts then
+      ika.drums = true
       return guard()                                               -- Drum Roll
     end
-    if chance(41) then return move(moves.tackle, target.party_best_attack()) end  -- Club Smash
+    if chance(41) then return move(moves.tackle, hardest_hitter()) end  -- Club Smash
     if chance(21) then return move(moves.sonic_wave, target.random_party()) end
     return attack(target.random_party())
   end,
 })
 
--- Silver I: Utsusemi, the Mirror Maiden. Each round her mirror turns to another Moon
--- Stone, which she then all but shrugs off; Moonlight (Sacrum) below half, at most every
--- third round of hers.
+-- Silver I: Utsusemi, the Mirror Maiden. As each round begins her mirror turns to another
+-- Moon Stone, which she then all but shrugs off: the chips show the party which one to leave
+-- alone as it chooses. Moonlight (Sacrum) below half, at most every third round of hers.
 local mirror = {
   { 10, 10, 10, 10, 2, 6 },   -- yellow
   { 2, 10, 10, 10, 10, 6 },   -- green
@@ -201,18 +224,20 @@ local mirror = {
   { 10, 10, 10, 10, 10, 2 },  -- silver
   { 10, 10, 2, 10, 10, 6 },   -- purple
 }
-local utsu = counter()
-local utsu_healed = -10
+local utsu = {}
 patch.enemy(files.battle.epevent, id.utsusemi, {
   copy_of = 223,
-  stats = pagoda_stats(1, { 0.6, 1.25, 0.9, 0.9, 1.2, 1.1 }, 0.4, 100, 20, 20, 0.85,
+  stats = pagoda_stats(1, { 0.6, 1.25, 0.9, 0.9, 1.2, 1.1 }, 0.45, 100, 20, 20, 1.4,
     element.silver, mirror[1]),
+  round_begins = function(self, battle)
+    forget(utsu, battle)
+    utsu.stone = (utsu.stone or 0) % #mirror + 1
+    self.set_elements(mirror[utsu.stone])                          -- Turning Mirror
+  end,
   own_ai = function(self, battle, party, enemies)
-    local r = utsu.tick(battle)
-    if r == 1 then utsu_healed = -10 end
-    self.set_elements(mirror[r % #mirror + 1])                     -- Turning Mirror
-    if self.hp_percent() < 50 and r - utsu_healed >= 3 then
-      utsu_healed = r
+    local r = turn(utsu)
+    if self.hp_percent() < 50 and r - (utsu.healed or -10) >= 3 then
+      utsu.healed = r
       return magic(spells.sacrum, target.self())                   -- Moonlight
     end
     if chance(31) then return magic(spells.sylenis, target.self()) end  -- Glint
@@ -223,22 +248,25 @@ patch.enemy(files.battle.epevent, id.utsusemi, {
   end,
 })
 
--- Gold II: Hayate, the Tengu Lord, with two crow tengu. While both crows stand the wind
--- shields him (every rating far down); when one falls he calls another (his Bodyguard,
--- which summon_instead turns into a crow). Weak to red, resists blue.
+-- Gold II: Hayate, the Tengu Lord, with two crow tengu. A round that begins with both crows
+-- standing finds him shielded by the wind (every rating far down); when one falls he calls
+-- another (his Bodyguard, which summon_instead turns into a crow). As Daikokuya, he makes no
+-- move two rounds running, so there is always a blow between two calls. Weak to red, resists
+-- blue. He pays for his crows, who pay nothing however many he calls.
 local hayate_open = { 10, 15, 10, 4, 10, 10 }
 local hayate_shielded = { 4, 6, 4, 2, 4, 4 }
 patch.enemy(files.battle.epevent, id.hayate, {
   copy_of = 193,
-  stats = pagoda_stats(2, { 1.0, 1.1, 1.0, 1.0, 1.0, 1.0 }, 0.4, 100, 15, 15, 0.9,
-    element.blue, hayate_open),
+  stats = pagoda_stats(2, { 1.0, 1.1, 1.0, 1.0, 1.0, 1.0 }, 0.35, 100, 15, 15, 0.8,
+    element.blue, hayate_open, 0.6),
+  round_begins = function(self, battle, party, enemies)
+    if enemies.count_is(3) then self.set_elements(hayate_shielded) else self.set_elements(hayate_open) end
+  end,
   own_ai = function(self, battle, party, enemies)
-    local both = enemies.count_is(3)
-    if both then self.set_elements(hayate_shielded) else self.set_elements(hayate_open) end
-    if not both and battle.room_to_summon() and (self.is_last_enemy() or chance(61)) then
+    if self.used_move_this_round() then return attack(target.random_party()) end  -- the last one
+    if not enemies.count_is(3) and battle.room_to_summon() and (self.is_last_enemy() or chance(61)) then
       return move(moves.bodyguard_282, target.self())             -- calls a crow
     end
-    if self.used_move_this_round() then return attack(target.random_party()) end
     if chance(41) then return move(moves.golden_flurry, target.self()) end  -- Gale Fan
     return attack(target.party_least_hp())
   end,
@@ -247,7 +275,7 @@ patch.enemy(files.battle.epevent, id.hayate, {
 patch.enemy(files.battle.epevent, id.crow, {
   copy_of = 248,
   stats = pagoda_stats(2, { 0.8, 0.7, 0.8, 0.8, 0.8, 1.2 }, 0.1, 100, 20, 20, 0.8,
-    element.blue, { 10, 13, 10, 6, 10, 10 }),
+    element.blue, { 10, 13, 10, 6, 10, 10 }, 0),
   own_ai = function(self, battle, party, enemies)
     if chance(31) then return move(moves.wind_slash, target.random_party()) end
     if chance(21) then return guard() end
@@ -257,13 +285,14 @@ patch.enemy(files.battle.epevent, id.crow, {
 
 -- Silver II: Shirasagi, the Snow Heron. Sleep every third round of hers, its feathers, and
 -- now and then panic; below half it sometimes folds its wings. Weak to red, resists purple.
-local shira = counter()
+local shira = {}
 patch.enemy(files.battle.epevent, id.shirasagi, {
   copy_of = 137,
   stats = pagoda_stats(2, { 0.95, 1.0, 1.0, 1.0, 1.1, 1.15 }, 0.45, 100, 20, 20, 0.95,
     element.purple, { 10, 15, 4, 10, 10, 10 }),
+  round_begins = function(self, battle) forget(shira, battle) end,
   own_ai = function(self, battle, party, enemies)
-    local r = shira.tick(battle)
+    local r = turn(shira)
     if r % 3 == 1 then
       return move(moves.ring_of_sleep, target.random_party_without_status(0x400))  -- Lullaby
     end
@@ -274,26 +303,26 @@ patch.enemy(files.battle.epevent, id.shirasagi, {
   end,
 })
 
--- Gold III: Raikirin, Herald of Kinryu. Heaven's Lance: a turn spent reading the party
--- (Assess Damage), then Thunder of Fury. Below half, the Storm Mantle: yellow all but
--- passes it by, green cuts deep, and the lance comes far more often.
-local rai = counter()
-local rai_charged = false
+-- Gold III: Raikirin, Herald of Kinryu. Heaven's Lance: a round spent reading the party
+-- (Assess Damage), then Thunder of Fury in the next one or not at all: a reading that sleep
+-- or confusion stopped, or a lance they kept him from, is lost. Below half, the Storm Mantle:
+-- yellow all but passes it by, green cuts deep, and the lance comes far more often.
+local rai = {}
 patch.enemy(files.battle.epevent, id.raikirin, {
   copy_of = 128,
   stats = pagoda_stats(3, { 1.2, 1.0, 1.15, 1.1, 1.0, 0.95 }, 0.5, 100, 10, 15, 1.0,
     element.yellow, { 12, 10, 10, 10, 5, 10 }),
+  round_begins = function(self, battle)
+    forget(rai, battle)
+    rai.charged = rai.reads and self.used_move_this_round()        -- it was really made
+    rai.reads = false
+    rai.mantle = self.hp_percent() < 50
+    if rai.mantle then self.set_elements(17, 10, 10, 10, 1, 10) end
+  end,
   own_ai = function(self, battle, party, enemies)
-    local r = rai.tick(battle)
-    if r == 1 then rai_charged = false end
-    local mantle = self.hp_percent() < 50
-    if mantle then self.set_elements(17, 10, 10, 10, 1, 10) else self.set_elements(12, 10, 10, 10, 5, 10) end
-    if rai_charged then
-      rai_charged = false
-      return move(moves.thunder_of_fury, target.random_party())     -- Heaven's Lance
-    end
-    if (mantle and chance(51)) or chance(21) then
-      rai_charged = true
+    if rai.charged then return move(moves.thunder_of_fury, target.random_party()) end  -- Heaven's Lance
+    if (rai.mantle and chance(51)) or chance(21) then
+      rai.reads = true
       return move(moves.assess_damage_34, target.self())
     end
     return attack(target.party_least_hp())                          -- Twin Hoof
@@ -301,30 +330,33 @@ patch.enemy(files.battle.epevent, id.raikirin, {
 })
 
 -- Silver III: Kiri-orochi, Herald of Ginryu, with two mist shades. Two rounds of its own
--- after a shade falls it calls one back (Call Allies, turned into a shade); alone, every
--- round. Sacres heals the weakest of them. Weak to yellow, resists silver.
-local kiri = counter()
-local kiri_fell = 0
+-- after a shade falls it calls one back (Call Allies, turned into a shade); alone, at once,
+-- but never two rounds running. Sacres heals the snake itself below half, else a shade that
+-- is. It pays for its shades. Weak to yellow, resists silver.
+local kiri = {}
 patch.enemy(files.battle.epevent, id.kiri, {
   copy_of = 147,
-  stats = pagoda_stats(3, { 0.7, 1.3, 0.9, 0.95, 1.2, 1.0 }, 0.45, 100, 20, 15, 0.9,
-    element.silver, { 10, 10, 10, 10, 15, 4 }),
+  stats = pagoda_stats(3, { 0.7, 1.3, 0.9, 0.95, 1.2, 1.0 }, 0.4, 100, 20, 15, 1.8,
+    element.silver, { 10, 10, 10, 10, 15, 4 }, 0.65),
+  round_begins = function(self, battle) forget(kiri, battle) end,
   own_ai = function(self, battle, party, enemies)
-    local r = kiri.tick(battle)
-    if r == 1 then kiri_fell = 0 end
+    local r = turn(kiri)
+    local calls = not self.used_move_this_round() and battle.room_to_summon()  -- its last move was a call
     if self.is_last_enemy() then
-      if battle.room_to_summon() then return move(moves.call_allies_67, target.self()) end
+      if calls then return move(moves.call_allies_67, target.self()) end
     elseif not enemies.count_is(3) then
-      if kiri_fell == 0 then kiri_fell = r end
-      if r >= kiri_fell + 2 and battle.room_to_summon() then
-        kiri_fell = 0
+      kiri.fell = kiri.fell or r
+      if calls and r >= kiri.fell + 2 then
+        kiri.fell = nil
         return move(moves.call_allies_67, target.self())
       end
     else
-      kiri_fell = 0
+      kiri.fell = nil
     end
-    if enemies.any_hp_at_most(1/2) and chance(51) then
-      return magic(spells.sacres, target.enemy_least_hp())         -- Mist Balm
+    if self.hp_percent() <= 50 then                                -- Mist Balm
+      if chance(51) then return magic(spells.sacres, target.self()) end
+    elseif enemies.any_hp_at_most(1/2) and chance(51) then
+      return magic(spells.sacres, target.enemy_least_hp())         -- a shade: it has the fewest HP
     end
     if chance(31) then return guard() end
     return magic(spells.wevlum, target.random_party())
@@ -334,9 +366,9 @@ patch.enemy(files.battle.epevent, id.kiri, {
 patch.enemy(files.battle.epevent, id.shade, {
   copy_of = 100,
   stats = pagoda_stats(3, { 0.85, 0.8, 0.8, 0.85, 0.9, 1.25 }, 0.1, 100, 25, 25, 0.8,
-    element.silver, { 10, 10, 10, 10, 13, 6 }),
+    element.silver, { 10, 10, 10, 10, 13, 6 }, 0),
   own_ai = function(self, battle, party, enemies)
-    if chance(21) then return magic(spells.sylenis, target.party_best_attack()) end
+    if chance(21) then return magic(spells.sylenis, best_caster()) end
     if chance(21) then return guard() end
     return attack(target.party_least_hp())
   end,
@@ -345,17 +377,19 @@ patch.enemy(files.battle.epevent, id.shade, {
 -- The summit: Kinryu and Ginryu, both Horsid's gold dragon until slice 7 gives Ginryu its
 -- silver one. Kinryu strikes hard and breathes every third round of its own; Ginryu is
 -- quicker and lighter and bites. The last one standing rages: Kinryu breathes almost every
--- round, Ginryu goes for the weakest.
-local kin = counter()
+-- round, Ginryu goes for the weakest. Both act every round, so each has less than a lone
+-- boss's strength and HP, and pays as one.
+local kin = {}
 patch.enemy(files.battle.epevent, id.kinryu, {
   copy_of = 150,
-  stats = pagoda_stats(4, { 1.25, 1.05, 1.15, 1.1, 1.0, 0.85 }, 0.55, 100, 10, 10, 1.0,
-    element.yellow, { 12, 10, 10, 10, 4, 10 }),
+  stats = pagoda_stats(4, { 1.25, 1.05, 1.15, 1.1, 1.0, 0.85 }, 0.45, 100, 10, 10, 0.75,
+    element.yellow, { 12, 10, 10, 10, 4, 10 }, 0.55),
+  round_begins = function(self, battle) forget(kin, battle) end,
   own_ai = function(self, battle, party, enemies)
-    local r = kin.tick(battle)
+    local r = turn(kin)
     if self.is_last_enemy() then
       if chance(71) then return move(moves.blast_breath, target.random_party()) end
-      return move(moves.terrible_bite_64, target.party_best_attack())
+      return move(moves.terrible_bite_64, hardest_hitter())
     end
     if r % 3 == 0 then return move(moves.blast_breath, target.random_party()) end
     if chance(41) then return move(moves.terrible_bite_64, target.random_party_without_status(0x1000)) end
@@ -365,8 +399,8 @@ patch.enemy(files.battle.epevent, id.kinryu, {
 
 patch.enemy(files.battle.epevent, id.ginryu, {
   copy_of = 150,
-  stats = pagoda_stats(4, { 0.9, 1.15, 1.0, 1.0, 1.15, 1.3 }, 0.5, 100, 25, 25, 0.9,
-    element.silver, { 10, 10, 10, 10, 12, 4 }),
+  stats = pagoda_stats(4, { 0.9, 1.15, 1.0, 1.0, 1.15, 1.3 }, 0.4, 100, 25, 25, 0.7,
+    element.silver, { 10, 10, 10, 10, 12, 4 }, 0.5),
   own_ai = function(self, battle, party, enemies)
     if self.is_last_enemy() then
       if chance(51) then return move(moves.terrible_bite_64, target.party_least_hp()) end

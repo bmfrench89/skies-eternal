@@ -307,7 +307,9 @@ Five layers, so that "the Lua plays as the disc does" is tested rather than assu
    constant tables, the converter on made-up programs (straight, shared steps, loops,
    raw numbers, refusals), and the path checker, including deliberately wrong scripts
    it must catch. `tools/scripting/script_api.py check` keeps the API table, its header
-   and its reference in step.
+   and its reference in step. `tests/scripting/pagoda_fights_tests.c` plays a bundled mod's
+   whole fights against a stand-in battle, and fails on an action the copied enemy's
+   program does not have (the game would stall on it).
 2. **The path checker at extraction and `--verify-scripts`** (needs the disc):
    `src/features/scripting/program_check.c` runs a model of the step loop and the Lua
    side by side over every list of answers, depth first, and requires the same questions

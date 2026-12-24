@@ -145,7 +145,11 @@ function M04604()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.k4604, 1)
+  if flag(flags.f0D0C) == 0 then
+    say(text.k4604, 1)
+  else
+    say(text.k4604_after, 1)
+  end
   create_event_object(var.v10)
   clear(flags.f043F)
   return

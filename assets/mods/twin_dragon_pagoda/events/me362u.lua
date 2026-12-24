@@ -34,6 +34,7 @@ function loop()
       clear(flags.f0D24)
       if var.v15 == 10000 then
         set(flags.f0D06)
+        set(flags.f0D2B)
         wait(15)
         say(text.k4600_won, 1)
       end
@@ -78,7 +79,7 @@ function M04600()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  if flag(flags.f0D06) == 1 then
+  if flag(flags.f0D2B) == 1 then
     say(text.k4600_empty, 1)
     goto stay
   end
@@ -107,12 +108,18 @@ function M04601()
   if flag(flags.f0D06) == 0 then
     say(text.k4601_barred, 1)
   elseif flag(flags.f0D18) == 0 then
+    get_item_count(265)
+    if var.v36 >= 99 then
+      say(text.k4601_full, 1)
+      goto shut
+    end
     add_item(265)
     set(flags.f0D18)
     say(text.k4601, 1)
   else
     say(text.k4601_empty, 1)
   end
+  ::shut::
   create_event_object(var.v10)
   clear(flags.f043F)
   return

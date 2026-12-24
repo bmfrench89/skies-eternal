@@ -1,6 +1,7 @@
 # The Twin Dragon Pagoda (plan)
 
-Status (2026-12-20): slices 1 and 2 built and played on the Thor; the rest planned. The layout
+Status (2026-12-24): slices 1 and 2 built and played on the Thor; slice 3 built and reviewed, its
+fights not played yet; the rest planned. The layout
 and the fights were drawn up with the user on a design canvas ("Twin Dragon Pagoda dungeon
 map", private to the user) and approved with "spec it, slice it and get to it". This page is
 the plan; the notes under each slice say what the runs found, as in [new-moves.md](new-moves.md).
@@ -360,12 +361,12 @@ cheats and by playing.
 
   | Fight | Flag | Id | Source | How the plan's moves came out |
   | --- | --- | --- | --- | --- |
-  | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll is a guarded turn, then Electres on the party; Club Smash is Tackle on the hardest hitter |
-  | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone each round; Moonlight is Sacrum below half, every third round at most; Glint is Sylenis, Noxus or Drilnos |
-  | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded while both crows stand; Gale Fan is Golden Flurry |
+  | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll is a guarded turn, then Electres down a line of the party; Club Smash is Tackle on the hardest hitter |
+  | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint is Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen |
+  | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan is Golden Flurry; never two moves in a row |
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
   | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
-  | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, every round alone; Mist Balm is Sacres on the weakest; Wevlum |
+  | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum |
   | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages |
 
 - **Left for slice 7:** Ginryū's heals and calling Kinryū back. Horsid's program has
@@ -377,8 +378,9 @@ cheats and by playing.
   Bodyguard, Muraji's Call Allies) brings the mod's own helper. The log says `story battle
   255: a summon of enemy 248 brings enemy 52 (summon_instead)`. Only ids the battle file
   holds are taken; at most 8 pairs a row.
-- **Stats** follow the party as the Ring's echoes do: the party's level, never below the
-  floor's (36, 38, 40, then 42 on the summit), on the Ring's boss HP curve.
+- **Stats** follow the party as the Ring's echoes do: the party's level and one more for each
+  floor climbed, never below the floor's own (36, 38, 40, then 42 on the summit), on the
+  Ring's boss HP curve.
 - **The altars** (`gen_rooms.py`): a guardian's altar asks "Face Ikazuchi for the Gold
   Scale I?", sets the fight's flag and asks for `request_battle(1, 255, 76, 3)` on a
   Yafutoma stage (76, me020a's). Coming back with `var.v15` 10000 and the flag set, the room
@@ -386,6 +388,69 @@ cheats and by playing.
   stale one can't pick the wrong fight. The chest behind an altar waits for its scale. On
   the summit the twins' win sets 0xD0C; the Pearl's altar glows after it (taking the Pearl
   is slice 4), and the summit's entry line stops.
+
+**Review (2026-12-24).** The Thor was away, so the seven fights and their rooms were read
+against the battle's own code before anyone plays them (mod version 4). Nothing in this
+section has been seen on a device. What was wrong, and is changed:
+
+- **The chips were a round late.** The game asks an enemy what it will do after the party has
+  given its orders, so a rating set in `own_ai` changed under blows already chosen: the
+  dark chip on the second screen was the one stone Utsusemi would not turn away. A new
+  function, `round_begins`, runs before the party chooses
+  ([modding/enemy-scripts.md](modding/enemy-scripts.md), "Phases"). Utsusemi's mirror,
+  Hayate's shield and Raikirin's mantle are set there.
+- **What one battle left behind.** A script's variables outlive the battle, and the enemies
+  are not asked in a round the party opens with a crew special, so a second try could begin
+  in the middle of the first one's rhythm. `round_begins` forgets the last battle.
+- **A boss that only called.** Alone, Hayate and Kiri-orochi called a helper every round,
+  and each helper paid its experience and gold every time it fell. Now neither calls two
+  rounds in a row, the helpers pay nothing and their masters pay for them.
+- **One Eternum felled either dragon.** Horsid, their source, has a death rating, and the
+  game fells whoever has one, whatever its HP. No guardian and no dragon has one now. The
+  Aether Warden and the Astral Sovereign of the Sky Sanctum had the same hole and lost it
+  too (Sky Sanctum 17).
+- **Smaller ones:** a silenced Ikazuchi spent every other round on a spell that failed; a
+  reading that sleep stopped still gave Raikirin his lance; Kiri-orochi healed shades that
+  were not hurt; the summit's two readings and Ikazuchi's hint said the wrong thing.
+- **In the engine, for story battles with added or called enemies:** the boss music starts for
+  a copy as for its source; an enemy called into a fallen one's slot no longer acts on the
+  fallen one's order; the summon that also dismisses the others obeys `summon_instead`.
+- **In the rooms:** an altar offers its fight until its guardian is beaten (0xD27 to 0xD2C), so
+  a save of version 1 or 2, which got the scales for the asking, can still meet all six; and
+  a chest stays shut when the party holds 99 of what is in it, as the item would be lost.
+
+**The numbers.** The fights were played a few thousand times in a small model of the battle: the
+game's rules for damage, hits, guards and poison, the mod's own scripts, and a plain party
+(3,668 HP a member at level 38, as the test save's; attack and defences guessed; one member
+heals or raises when needed, nobody guards). It gives the Six-Moon Ring's six fights 6 to 11
+rounds each; the autopilot's on the Thor took 4 to 12. It said that the twins, a lone boss's
+strength each, could hardly be beaten, that Ikazuchi's announced blow was his weakest, and
+that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's own level:
+
+| Fight | Level | Rounds | The party's HP lost a round |
+| --- | --- | --- | --- |
+| Ikazuchi | 36 | 8 | 12% |
+| Utsusemi | 36 | 5 to 6 | 8% |
+| Hayate, two crows | 38 | 13 | 13% |
+| Shirasagi | 38 | 11 | 6% |
+| Raikirin | 40 | 13 | 12% |
+| Kiri-orochi, two shades | 40 | 15 | 6% |
+| The twins | 42 | 19 | 19% (won 7 times in 10; with a second member raising, nearly always) |
+
+A real party plays better than this one (S-moves, crew specials, guarding the round after a
+drum roll), so read the table as one fight against another, and set the leanings in
+`enemies.lua` again after the first played run.
+
+**How it is held offline:** `tests/scripting/pagoda_fights_tests.c` plays each fight thousands of
+rounds on a stand-in battle and checks the rules above; `tests/scripting/mod_rooms_tests.c`
+compiles every bundled mod's rooms as the game does (one that fails turns its whole mod off);
+`tools/mods/test_pagoda_rooms.py` walks all 26 rooms from the dock to the summit. All three
+are in `tools/checks.sh`.
+
+**For the first run on the Thor:** the chips at the first order against Utsusemi and Hayate; a
+second try after a lost fight; a fight opened with the crew special; that a called helper
+waits a round; the boss music; Ikazuchi silenced; and "I quit." after a lost battle, which on
+Android closes the game (the port cannot restart itself there).
 
 ### 4. The prize
 

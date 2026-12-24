@@ -1,0 +1,265 @@
+"""Walks the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md): the scripts gen_rooms.py
+writes, run line by line by a stand-in for the game that knows the few statements they use. No
+disc and no picture: what is touched, asked, given and opened, and in which order. That the
+game's own compiler takes the scripts is tests/scripting/mod_rooms_tests.c."""
+
+import os
+import re
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "twin_dragon_pagoda"))
+import gen_rooms  # noqa: E402
+
+FILES = gen_rooms.files()
+KEYS = {letter: keys for letter, _, _, keys, _ in gen_rooms.ROOMS}
+BUSY = 0x43F  # the game's own flag: the player cannot move
+WON, LOST = 10000, 0
+
+
+def functions(script):
+    """{function: its lines}, comments and blank lines left out."""
+    out = {}
+    lines = None
+    for line in script.splitlines():
+        head = re.match(r"function (\w+)\(\)$", line)
+        if head:
+            lines = out[head[1]] = []
+        elif line == "end":
+            lines = None
+        elif lines is not None and line.strip():
+            lines.append(line.strip())
+    return out
+
+
+SCRIPTS = {letter: functions(FILES[f"events/me362{letter}.lua"]) for letter in KEYS}
+TEXTS = {letter: set(re.findall(r"^  (\w+) = \{", FILES[f"text/me362{letter}.lua"], re.M)) for letter in KEYS}
+
+
+class Game:
+    """A game with the mod on: its flags, items and gold, and the room the party is in."""
+
+    def __init__(self, flags=(), items=None):
+        self.flags, self.items, self.gold = set(flags), dict(items or {}), 0
+        self.said, self.battle, self.counted, self.result = [], None, 0, LOST
+        self.room, self.next = "sky", None
+
+    def enter(self, room):
+        self.room = room
+        self.run("init", 0)
+        self.run("loop", 0)
+        self.run("loop", 0)  # runs on every tick: only the first does anything
+        assert BUSY not in self.flags, f"362{room}: the player cannot move after it loads"
+
+    def touch(self, key, answer=0):
+        """Touches a thing and gives the `answer`th answer to what it asks. Returns what was said."""
+        self.said = []
+        self.run(f"M0{key}", answer)
+        assert BUSY not in self.flags or self.battle, f"362{self.room} {key}: the player cannot move any more"
+        if self.next:
+            room, self.next = self.next, None
+            if room != "sky":
+                self.enter(room)
+            self.room = room
+        return self.said
+
+    def fight(self, result=WON):
+        """The battle an altar asked for ends, and its room loads again."""
+        assert self.battle == (1, 255, 76, 3), f"362{self.room} asks for battle {self.battle}"
+        asked = [f for f in (*gen_rooms.FIGHTS.values(), gen_rooms.TWINS_FIGHT) if f in self.flags]
+        assert len(asked) == 1, f"362{self.room}: the flags of the fights {asked}"
+        self.battle, self.result, self.said = None, result, []
+        self.enter(self.room)
+        assert not self.flags & {*asked}, f"362{self.room}: a fight's flag stays set"
+        return asked[0]
+
+    def holds(self, condition):
+        for part in condition.split(" and "):
+            flag = re.fullmatch(r"flag\(flags\.f(\w{4})\) == ([01])", part)
+            if flag:
+                true = (int(flag[1], 16) in self.flags) == (flag[2] == "1")
+            elif part == "var.v15 == 10000":
+                true = self.result == WON
+            else:
+                assert part == "var.v36 >= 99", part
+                true = self.counted >= 99
+            if not true:
+                return False
+        return True
+
+    def run(self, name, answer):
+        lines, at = SCRIPTS[self.room][name], 0
+
+        def past(at, wanted):
+            """The line after the next of `wanted` at this depth."""
+            depth = 0
+            while depth or not lines[at].startswith(wanted):
+                depth += lines[at].startswith("if ") - (lines[at] == "end")
+                at += 1
+            return at
+
+        while at < len(lines):
+            line = lines[at]
+            at += 1
+            if line.startswith("if "):
+                while not self.holds(re.fullmatch(r"(?:else)?if (.*) then", line)[1]):
+                    at = past(at, ("elseif ", "else", "end"))
+                    line = lines[at]
+                    at += 1
+                    if not line.startswith("elseif "):
+                        break
+            elif line.startswith("else"):  # the end of the part that ran
+                at = past(at, "end") + 1
+            elif line == "end" or line.startswith("::"):
+                pass
+            elif line.startswith("goto "):
+                at = lines.index(f"::{line[5:]}::")
+            elif line == "return":
+                return
+            else:
+                target = self.command(line, answer)
+                if target:
+                    at = lines.index(f"::{target}::")
+        raise AssertionError(f"362{self.room} {name} has no end")
+
+    def command(self, line, answer):
+        name, args = re.fullmatch(r"(\w[\w.]*)(?: = |\()(.*?)\)?", line).groups()
+        args = [a.strip() for a in args.split(",")] if args else []
+        if name in ("set", "clear"):
+            flag = int(re.fullmatch(r"flags\.f(\w{4})", args[0])[1], 16)
+            assert flag == BUSY or 0xD00 <= flag <= 0xD3F, f"362{self.room} writes flag {flag:#x}"
+            (self.flags.add if name == "set" else self.flags.discard)(flag)
+        elif name in ("say", "ask"):
+            text = next(a for a in args if a.startswith("text."))[5:]
+            assert text in TEXTS[self.room], f"362{self.room} has no text {text}"
+            self.said.append(text)
+        elif name == "switch":
+            assert args[0] == "var.answer", line
+            return args[args.index(str(answer)) + 1]
+        elif name == "add_item":
+            self.items[int(args[0])] = min(99, self.items.get(int(args[0]), 0) + 1)
+        elif name == "get_item_count":
+            self.counted = self.items.get(int(args[0]), 0)
+        elif name == "var.gold":
+            self.gold += int(re.fullmatch(r"var\.gold \+ (\d+)", args[0])[1])
+        elif name == "request_battle":
+            self.battle = tuple(int(a) for a in args)
+        elif name == "warp_request_stage":
+            place = re.fullmatch(r"files\.(?:me362([a-z])|me099a)_sct", args[0])
+            self.next = place[1] or "sky"
+        elif name in SCRIPTS[self.room]:
+            self.run(name, answer)
+        return None
+
+
+def explore(game, fights=True, start="a"):
+    """Touches everything in every room that can be reached, until nothing new comes of it.
+    Returns the rooms reached."""
+    reached, before = set(), None
+    while before != (reached, game.flags, game.items):
+        before = (set(reached), set(game.flags), dict(game.items))
+        waiting, seen = [start], {start}
+        while waiting:
+            room = waiting.pop()
+            reached.add(room)
+            for key in KEYS[room]:
+                game.enter(room)
+                game.touch(key)
+                if game.battle and fights:
+                    game.fight()
+                elif game.battle:
+                    game.battle = None
+                    game.flags -= {*gen_rooms.FIGHTS.values(), gen_rooms.TWINS_FIGHT, BUSY}
+                elif game.room not in seen and game.room != "sky":
+                    seen.add(game.room)
+                    waiting.append(game.room)
+    return "".join(sorted(reached))
+
+
+def altars():
+    return [(room, key, what[1]) for room, keys in KEYS.items() for key, what in keys.items() if what[0] == "altar"]
+
+
+class Pagoda(unittest.TestCase):
+    def test_the_files_are_what_the_table_writes(self):
+        for name, text in FILES.items():
+            with open(os.path.join(gen_rooms.MOD, *name.split("/")), encoding="utf-8", newline="") as f:
+                self.assertEqual(f.read(), text, f"{name}: run gen_rooms.py again")
+        for folder in ("events", "text"):
+            here = {n for n in os.listdir(os.path.join(gen_rooms.MOD, folder)) if n.endswith(".lua")}
+            self.assertEqual(here, {n.split("/")[1] for n in FILES if n.startswith(folder + "/")})
+
+    def test_the_pagoda_can_be_finished(self):
+        game = Game()
+        self.assertEqual(explore(game), "abcdefghijklmnopqrstuvwxyz")
+        chests = [w for keys in KEYS.values() for w in keys.values() if w[0] == "chest"]
+        prizes = {f for f, _ in gen_rooms.SCALES.values()} | {*gen_rooms.BEATEN.values(), gen_rooms.TWINS_FELL}
+        self.assertLessEqual(prizes | {w[1] for w in chests}, game.flags)
+        self.assertFalse(game.flags & {*gen_rooms.FIGHTS.values(), gen_rooms.TWINS_FIGHT})
+        items = [i for w in chests for i in w[2]]
+        self.assertEqual(game.items, {i: items.count(i) for i in items})
+        self.assertEqual(game.gold, sum(w[3] for w in chests))
+
+    def test_each_floor_opens_with_its_two_scales(self):
+        floors = ["abcdefgh", "abcdefghijklmnop", "abcdefghijklmnopqrstuvwx", "abcdefghijklmnopqrstuvwxyz"]
+        for floor, rooms in enumerate(floors):
+            won = [s for n in range(1, floor + 1) for s in gen_rooms.SEALS[n][2:]]
+            game = Game(gen_rooms.SCALES[s][0] for s in won)
+            self.assertEqual(explore(game, fights=False), rooms)
+            for scale in won:  # one scale of the two is not enough
+                game = Game(gen_rooms.SCALES[s][0] for s in won if s != scale)
+                self.assertLess(len(explore(game, fights=False)), len(rooms), scale)
+
+    def test_an_altar(self):
+        for room, key, scale in altars():
+            prize, beaten = gen_rooms.SCALES[scale][0], gen_rooms.BEATEN[scale]
+            for flags in ((), (prize,)):  # and a save of the versions that gave the scale without a fight
+                game = Game(flags)
+                game.enter(room)
+                self.assertEqual(game.touch(key, answer=1), [f"k{key}", f"k{key}_ask"])
+                self.assertIsNone(game.battle, "Not yet. starts the fight")
+                game.touch(key)
+                self.assertEqual(game.fight(LOST), gen_rooms.FIGHTS[scale])
+                self.assertNotIn(beaten, game.flags, "a lost fight counts as won")
+                game.touch(key)
+                game.fight()
+                self.assertIn(f"k{key}_won", game.said)
+                self.assertLessEqual({prize, beaten}, game.flags)
+                self.assertEqual(game.touch(key), [f"k{key}_empty"])
+                self.assertIsNone(game.battle)
+
+    def test_a_chest_gives_once_and_waits_for_room(self):
+        for room, keys in KEYS.items():
+            for key, what in keys.items():
+                if what[0] != "chest" or not what[2]:
+                    continue
+                item, count = what[2][0], len(what[2])
+                scale = {gen_rooms.SCALES[what[5]][0]} if len(what) > 5 else set()
+                if scale:
+                    game = Game()
+                    game.enter(room)
+                    self.assertEqual((game.touch(key), game.items), ([f"k{key}_barred"], {}))
+                game = Game(scale, {item: 99})
+                game.enter(room)
+                self.assertEqual(game.touch(key), [f"k{key}_full"])
+                self.assertNotIn(what[1], game.flags)
+                game.items[item] = 1
+                self.assertEqual(game.touch(key), [f"k{key}"])
+                self.assertEqual(game.touch(key), [f"k{key}_empty"])
+                self.assertEqual(game.items, {item: 1 + count})
+
+    def test_the_summit_after_the_twins(self):
+        game = Game()
+        game.enter("z")
+        self.assertIn("entry", game.said)
+        before = [game.touch(4601), game.touch(4604)]
+        game.touch(4600)
+        self.assertEqual(game.fight(), gen_rooms.TWINS_FIGHT)
+        self.assertEqual(game.said, ["k4600_won"])
+        self.assertEqual(game.touch(4600), ["k4600_after"])
+        self.assertEqual((before, [game.touch(4601), game.touch(4604)]),
+                         ([["k4601"], ["k4604"]], [["k4601_awake"], ["k4604_after"]]))
+
+
+if __name__ == "__main__":
+    unittest.main()

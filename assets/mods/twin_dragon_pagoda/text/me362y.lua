@@ -9,4 +9,5 @@ return {
   k4602 = { "\\h(\x81@)Moonlight\x7Ffills\x7Fthe\x7Ffont.\\nHP\x7Fand\x7FMP\x7Fare\x7Frestored.\\e" },
   k4603 = { "\\h(\x81@)The\x7Flantern\x7Flift's\x7Fcage\x7Fcreaks\x7Fin\x7Fthe\x7Fwind.\\nIt\x7Fruns\x7Fall\x7Fthe\x7Fway\x7Fdown\x7Fto\x7Fthe\x7Fgate.\\e" },
   k4604 = { "\\h(\x81@)Above,\x7Ftwo\x7Fgreat\x7Fshapes\x7Fshift\x7Fon\x7Fthe\x7Froof.\\e" },
+  k4604_after = { "\\h(\x81@)Above,\x7Fthe\x7Froof\x7Fis\x7Fstill.\x7FOnly\x7Fmoonlight\x7Fmoves.\\e" },
 }
