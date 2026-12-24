@@ -87,6 +87,7 @@ static void *next_frame_buffer;
 static void *current_frame_buffer;
 static BOOL frame_open;
 static BOOL paused;
+static BOOL was_away; /* no frame could open, or the app was opened again, since the last tick's */
 static Uint64 next_field;
 static u32 frames_presented;
 static u32 frame_limit;
@@ -205,6 +206,9 @@ int skies_vi_poll_events(void) {
             paused = FALSE;
             break;
         case AURORA_SDL_EVENT:
+            if (event->sdl.type == SDL_EVENT_WINDOW_RESTORED) {
+                was_away = TRUE; /* on Android, put away and back between two looks, with no AURORA_PAUSED */
+            }
             /* F11 swaps between a window and borderless full screen. */
             if (event->sdl.type == SDL_EVENT_KEY_DOWN && !event->sdl.key.repeat &&
                 event->sdl.key.scancode == SDL_SCANCODE_F11) {
@@ -230,6 +234,8 @@ static void pump_events(void) {
             /* Photo mode asked for (L + R + Y or P): the tick about to run is drawn whole and kept. */
             int photo = skies_photo_frame_opens();
             frame_open = TRUE;
+            skies_frame_rate_window(was_away);
+            was_away = FALSE;
             latency_tick_open(SDL_GetTicksNS());
             if (skies_frame_rate_pictures() != 0 || photo) {
                 skies_frame_rate_tick_begin();
@@ -238,6 +244,7 @@ static void pump_events(void) {
             }
             return;
         }
+        was_away = TRUE;
         SDL_Delay(10);
         next_field = 0; /* no retraces while paused; restart the clock after */
     }
@@ -1228,6 +1235,7 @@ static Uint64 show_picture(float motion, float looks) {
     }
     if (!aurora_begin_frame()) {
         tick_replays = FALSE; /* minimized or paused */
+        was_away = TRUE;
         return 0;
     }
     skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);

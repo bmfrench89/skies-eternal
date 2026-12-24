@@ -1108,6 +1108,7 @@ int skies_bump_map_configure(const char *mode);
 int skies_frame_rate_configure(const char *value, int fast, int ahead);
 int skies_frame_rate_pictures(void);
 void skies_frame_rate_fit_display(void);
+void skies_frame_rate_window(int back); /* Android, a tick's frame opens: a new window is asked for the display's rate */
 /* Shrinks a window larger than its display's usable area to fit (src/host/vi.c). */
 void skies_window_fit_display(void);
 float skies_frame_rate_lead(void);

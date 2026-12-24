@@ -293,12 +293,32 @@ unless given `--no-merge-draws`.
 
 With smooth motion on, the game asks Android to show it at the chosen rate
 (`ANativeWindow_setFrameRate`; the Odin 2 Portal's panel stays at 120 Hz, and Android then shows the
-game's pictures every other refresh for `--fps 60`), and
+game's pictures every other refresh for `--fps 60`; it asks again when the app is reopened, which
+gives it a new surface: fork, 2026-12-24, not seen on a device yet), and
 where Android takes the request, each in-between picture is blended by the refresh it is
 shown in rather than by when it was made (2026-12-17, [fps.md](fps.md) "Displays and
 machines"). On Alfonso's bridge a tick's own work took 17 ms on the Odin 2 before its
 in-between picture could start, which made motion step unevenly at 60 though every picture was
 shown on time (the AYN Thor Pro's stutter in itsendymion/skies-eternal#1).
+
+## The fork's next run on the Thor (2026-12-24)
+
+v1.6.2 was merged, and the pagoda's fights reviewed, while the Thor was away. Nothing below has
+been seen on it. In this order:
+
+1. Build on the release preset (above) and install over the last build. Start the game once and
+   play the opening, so that the shaders this build lacks are compiled; measure the second start.
+2. The opening at 60 fps. The release build of the v1.4.5 merge showed 58 pictures a second there
+   (2026-12-21). A release build of v1.5.0 or later has never been timed on the Thor.
+3. Leave the app and open it again, three times. The picture comes back each time, and the log says
+   "asked Android for 60 pictures a second" again.
+4. The second screen's Save button on the world map opens the save menu with the ship held, and
+   with no gauge or compass drawn over it.
+5. The Sky Sanctum: landing, the trial, and a save and a load there, on a copy of the card.
+6. The pagoda's seven fights ([twin-dragon-pagoda.md](twin-dragon-pagoda.md), "For the first run
+   on the Thor").
+
+Take this list out once it has been run.
 
 ## App icon
 

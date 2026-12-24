@@ -472,17 +472,24 @@ int skies_frame_rate_configure(const char *value, int fast, int lead_option) {
 }
 
 #ifdef __ANDROID__
+static void *asked_window; /* (fork) the Android window the rate was last asked for */
+
+static void *android_window(SDL_Window *window) {
+    return SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+}
+
 /* Android shows an app at the rate it picks for it (often 60 on a 120 Hz panel, such as the
  * Odin 2 Portal's) unless the app's surface asks for one: ANativeWindow_setFrameRate (API
  * 30, looked up since the app runs from API 28). Returns whether the request was made. */
 static int ask_android_rate(SDL_Window *window, float rate) {
     typedef int32_t (*SetFrameRate)(void *window, float rate, int8_t compatibility);
-    void *native = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+    void *native = android_window(window);
     /* libandroid.so is not in the default lookup scope of an app's library (the Odin, Android
      * 13, found no symbol through RTLD_DEFAULT), so open it by name. */
     void *android = dlopen("libandroid.so", RTLD_NOW);
     SetFrameRate set = (SetFrameRate)dlsym(android != NULL ? android : RTLD_DEFAULT, "ANativeWindow_setFrameRate");
     int32_t result;
+    asked_window = native;
     if (native == NULL || set == NULL) {
         skies_log(SKIES_LOG_WARNING, MODULE, "could not ask Android for %.0f pictures a second (%s)", rate,
                   native == NULL ? "no surface" : "needs Android 11");
@@ -588,6 +595,23 @@ void skies_frame_rate_fit_display(void) {
     } else {
         skies_log(SKIES_LOG_INFO, MODULE, "%d pictures a game tick (%.0f a second)", pictures, pictures * 29.97);
     }
+}
+
+/* A tick's frame opens (fork; src/host/vi.c). Android gives the app another window each time it
+ * is opened again, and at times as the screen turns, and nobody has asked that one for a rate,
+ * so this asks again. `back` says that the app was away since the last tick's frame; the window
+ * itself is compared too, as Android can change it between two frames without a word. (A new one
+ * can have an old one's address, so comparing alone would not do.) The frame that has just
+ * opened keeps the window: aurora's surface holds it, so it cannot go while it is asked. */
+void skies_frame_rate_window(int back) {
+#ifdef __ANDROID__
+    SDL_Window *window = aurora_get_window();
+    if (pictures != 0 && !fixed && ask_rate && window != NULL && (back || android_window(window) != asked_window)) {
+        rate_asked = ask_android_rate(window, (float)asked * 30.0f);
+    }
+#else
+    (void)back;
+#endif
 }
 
 int skies_frame_rate_pictures(void) { return pictures; }
