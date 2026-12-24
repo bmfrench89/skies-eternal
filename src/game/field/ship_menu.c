@@ -520,7 +520,7 @@ void encounter_scene_frame_hook(void) {
  *   with location 0x3C. Choice 0 calls worldmap_screen_state_create, which allocates the world map block
  *   worldmap_screen_state (the Map screen, inferred from the panel's order).
  * In: menu_task, the menu task (state +0x19, menu state at +0x24); ship_menu_open_to_map (skip to the
- *   chosen action), reset_in_progress (force close).
+ *   chosen action; 2, the port's own, skips to Save for --save-anywhere), reset_in_progress (force close).
  * Out: nothing.
  * Side effects: limits the scheduler to the task's layer, fades, draws the panel
  *   (worldmap_ship_menu_draw) and camera, and on exit restores the layer limit and kills the task.
@@ -547,8 +547,10 @@ void worldmap_ship_menu_task(WorldmapShipMenuTaskObj *menu_task) {
         task_set_index_limit(menu_task->field_14);
         ship_menu_reset_for_mode(menu_task->field_24);
         sound_sequences_scale_master(-0x1F);
-        if (ship_menu_open_to_map != 0) {
-            state->field_04 = 0;
+        /* skies: 2 is --save-anywhere's: as if Save were chosen, where the story lets the panel have it */
+        if (ship_menu_open_to_map != 0 &&
+            (ship_menu_open_to_map != 2 || ((ShipMenuResetForModeState *)state)->enabled_0C[2] != 0)) {
+            state->field_04 = ship_menu_open_to_map == 2 ? 2 : 0;
             menu_task->state_19 = 2;
             break;
         }

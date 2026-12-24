@@ -1,6 +1,6 @@
 # Graphics options
 
-Nine options in the launcher's Graphics deck (2026-12-20) that change how the picture is
+Ten options in the launcher's Graphics deck (2026-12-20) that change how the picture is
 drawn, never what the game does: none of them touches the game's state or its random
 numbers, so a replay draws the same frames with each, and the replay suite
 (`tools/regress/regress.py record --extra-args=...`) compares them side by side.
@@ -15,6 +15,7 @@ attract intro's letterbox is drawn were the one finding taken from it (credited 
 | Anisotropic filtering: Off, 2x, 4x, 8x, 16x | `--anisotropy <n>` | aurora `aurora_set_texture_filtering` |
 | Texture filtering: As the game sets it, Sharp, Smooth | `--texture-filter sharp\|smooth` | the same |
 | Anti-aliasing (MSAA): Off, 4x | `--msaa 4` | aurora `aurora_set_msaa` |
+| GameCube softening | `--soften` | `src/features/graphics/soften.cpp` |
 | Resolution: Match the window, 1x to 4x | `--resolution <n>` | `VISetFrameBufferScale`, area resampler |
 | Smooth motion: Match the display | `--fps display` | `src/features/graphics/frame_rate.c` |
 | Cutscene letterbox: Shown, Hidden | `--no-letterbox` (with `--widescreen`) | `src/features/graphics/widescreen.c` |
@@ -96,6 +97,26 @@ resolution 1x with cel shading, bloom and the PlayStation look (the ink is 1 pix
 640x480 picture, so bolder on screen, not broken); resolution 3x with cel shading (the
 same ink width as the default), Valkyria, real clouds, sun shafts and the PlayStation look.
 No pair logged anything main's runs don't.
+
+## GameCube softening
+
+The console never shows a frame as it was drawn. `GXCopyDisp`, which takes it to the
+screen, blends each line with its neighbours to calm an interlaced television's flicker.
+The game's render mode sets the weights 8, 8, 10, 12, 10, 8, 8 (of 64): the first two fall
+on the line above, the middle three on the line itself, the last two on the line below, so a
+line shown is half itself and a quarter each neighbour. aurora's `GXSetCopyFilter` is empty,
+so the port's picture has always been sharper than the console's. `--soften` puts the filter
+back, on the finished picture with its menus and text, before captures and the port's own
+overlays (`src/features/graphics/soften.cpp`). It is off by default: many players prefer the
+sharper picture, and it is a choice of look (Endymion, 2026-12-23).
+
+Above 480 lines, blending three single lines a console line apart leaves faint double edges,
+as Dolphin's does at 4x. So the weights become a tent that falls to nothing two console lines
+away, sampled at every pixel; at 480 lines that is exactly the quarter, half and quarter.
+
+A frame drawn only to be replayed (`--fps`) is not softened, since reading it back would
+make aurora draw it; the pictures shown are. So a comparison of the hidden tick with its
+pictures (the replay suite's `--fps` check) fails with `--soften`.
 
 ## Resolution
 
@@ -191,6 +212,14 @@ Mac (M5 Pro, 120 Hz display), macos-release, 2026-12-20:
   1x or 2x. The percentages here and under Texture filtering were taken with that fault in,
   which drew mipmapped textures nearest, so part of what they measure is the fault; they have
   not been measured again.
+- **GameCube softening** (2026-12-23). Against Dolphin with the console's filter on, the mean
+  difference falls from 4.3-5.5 to 1.1-1.3 levels on six menu frames with text at 640x480,
+  from 2.2-3.3 to 1.1-1.5 on two saves, and from 2.8-4.1 to 1.7-2.1 on the same saves at
+  2560x1920. At 640x480 every pixel is within one level of the filter's own arithmetic. With
+  `--fps 120` all of a tick's pictures are equally soft; with MSAA, the PlayStation look, cel
+  shading, Valkyria and widescreen each is within half a level of the expected blur; photo
+  mode's pictures have it and the FPS counter stays sharp. GPU time at 2560x1920 is the same
+  within the counter's noise (1.92 ms off, 1.87 on), which says little about a handheld.
 - **MSAA.** At 8x zoom the spar's stair-steps come out blended; no seams or grey dots on
   the decks, floor seams, rigging or the battle's ghosting.
 - **Resolution.** 1x captures at 640x480 and looks it; 3x at 1920x1440 looks like the

@@ -4,14 +4,14 @@
     python3 tools/launcher/preview.py --imgui <imgui source dir> -o build/launcher-preview \\
         [--size 1280x720] [--scale 2] [shot...]
 
-A shot is NAME[:key=value,...] with keys deck (0-7), time (seconds), base (command-line
+A shot is NAME[:key=value,...] with keys deck (0-8), time (seconds), base (command-line
 flags, with + for spaces), settings (a settings file), hover (x/y), wheel (notches scrolled down at the hover point), mods (a/b/_c, _ for
 off), shaders (a count), sail (seconds since Set Sail), ui (the launcher's size),
 handheld (1: as a Steam Deck or Android lays it out), android (1: Android's advice
 to turn on Fewer draws), import (the Dreamcast music
 import: none, found, DONE/TOTAL with + for /, done, failed or missing), texture-import
 (the same for the Dreamcast textures), disc-import (the same for the Japanese disc, on deck 0), old-import (1: the soundtrack's folder is from
-before 1.4.2, so its row shows the hint to import again), controls (the Controls deck:
+before 1.4.2, so its row shows the hint to import again), scenes (1 or 0 for each cutscene, reached or not), controls (the Controls deck:
 pad, none, listen or own), touch-edit (Arrange the touch controls, open: gamecube or
 diamond), touch-select (the control chosen in it, by number) and version (this
 build's, v1.2.0 unless given). With no shots it draws one of each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
@@ -41,7 +41,8 @@ DEFAULT_SHOTS = [
     "uncharted:deck=4",
     "stowaways:deck=5,mods=drill_sergeant/harder_bosses/_pink_village",
     "helm:deck=6",
-    "news:deck=7",
+    "cutscenes:deck=7,scenes=1/1/1/0/0",
+    "news:deck=8",
 ]
 
 SAMPLE_SETTINGS = """\
@@ -72,7 +73,8 @@ def build(imgui, work):
                os.path.join(LAUNCHER, "launcher_ui.cpp"),
                os.path.join(LAUNCHER, "launcher_model.cpp"),
                os.path.join(LAUNCHER, "release_notes.cpp"),
-               os.path.join(ROOT, "src", "features", "controls", "touch_layout.cpp")]
+               os.path.join(ROOT, "src", "features", "controls", "touch_layout.cpp"),
+               os.path.join(ROOT, "src", "features", "scenes", "scene_list.c")]
     sources += [os.path.join(imgui, name) for name in
                 ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
     # Some imgui copies (imgui_bundle's) carry a stack-layout extension imgui.cpp calls into.
@@ -118,7 +120,7 @@ def main():
                     value = value.replace("+", " ")
                 elif key == "hover":
                     value = value.replace("/", ",")
-                elif key == "mods":
+                elif key in ("mods", "scenes"):
                     value = value.replace("/", ",")
                 elif key in ("import", "texture-import", "disc-import"):
                     value = value.replace("+", "/")

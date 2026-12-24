@@ -648,6 +648,8 @@ extern void field_camera_task_create(void);
 extern void *field_record_model_textures(void **out, ActorEntryTableBuildBackref *backref, s32 index);
 extern s32 field_mode11_not_two(void);
 extern s32 encounter_scene_task_start(s32 value);
+/* skies: --save-anywhere's L + R + Z (src/features/saves/save_anywhere.c, decision 0017). */
+extern int skies_save_anywhere_combo(void);
 extern void selection_screen_dispatch(int value);
 extern void warp_request_stage(void *route_name);
 extern void route_task_release(PlayerShipTaskTask *task);
@@ -2860,7 +2862,8 @@ void field_ship_route_update(FieldShipRouteUpdateTask *task) {
                     mode = encounter_scene_task_start(1);
                 }
             } else if ((flags & 0x00001000) != 0) {
-                mode = encounter_scene_task_start(0);
+                /* skies: Z also counts as START; with --save-anywhere's L + R + Z the panel goes straight to Save */
+                mode = encounter_scene_task_start(skies_save_anywhere_combo() ? 2 : 0);
             } else {
                 mode = 0;
             }

@@ -63,6 +63,7 @@ right shoulder button is Z, and the Menu button is Start.
   button (Select) while the game starts. On a keyboard, hold Shift.
 - Save anywhere (if switched on): L + R + Z.
 - Cheats menu: L + R + Start.
+- Quit: L + R + Start, then Quit game at the bottom of the menu.
 
 Without a controller, the keyboard follows Dolphin's default layout: arrows move, X Z C S
 are A B X Y, D is Z, Q and W are L and R, Return is Start.

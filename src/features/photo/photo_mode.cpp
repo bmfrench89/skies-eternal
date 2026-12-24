@@ -622,6 +622,9 @@ bool present(const std::string *save_to) {
     apply_camera();
     apply_tasks(true);
     bool shown = aurora_replay_draw_at(1.0f, 1.0f);
+    if (shown) {
+        skies_soften_picture(); /* --soften: as the game's own pictures */
+    }
     if (shown && save_to != nullptr) {
         shoot(*save_to);
     }

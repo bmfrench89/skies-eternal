@@ -532,13 +532,16 @@ A_BUTTON = 0x0100
 MASH_LATE_AFTER = 30           # frames a route change is late before --mash-late presses A
 
 
-def cheat_menu(entries, no_encounters: bool):
+def cheat_menu(entries, no_encounters: bool, quit_line: bool = False):
     """Runs the cheats menu over a recording's entries ([frame, buttons, stick x, stick
     y, ...], one per change). Returns the entries the game sees, with controller 1
     released while the menu has it, and the encounter toggles as (frame, on foot, world
     map); the first is the starting state when --no-encounters set one, else None until
-    a toggle is changed (the port leaves the bit alone until then)."""
-    state = {"open": False, "draining": False, "combo_was_held": False, "previous": 0, "selected": 0}
+    a toggle is changed (the port leaves the bit alone until then). quit_line says the
+    recording has "# cheats-menu quit": the menu's third line was Quit game."""
+    state = {"open": False, "draining": False, "combo_was_held": False, "previous": 0, "selected": 0,
+             "confirming": False, "confirm_quit": False}
+    lines = 3 if quit_line else 2
     encounters = [not no_encounters, not no_encounters]
     toggles = [(0, encounters[0], encounters[1])] if no_encounters else []
 
@@ -555,19 +558,29 @@ def cheat_menu(entries, no_encounters: bool):
             state["combo_was_held"] = True
             state["open"] = not state["open"]
             state["draining"] = not state["open"]
+            state["confirming"] = False
             return True
         state["combo_was_held"] = held
         if not state["open"]:
             if state["draining"] and buttons == 0:
                 state["draining"] = False
             return state["draining"]
-        if pressed & PAD_B:
+        if state["confirming"]:
+            if pressed & PAD_B:
+                state["confirming"] = False
+            elif pressed & (PAD_UP | PAD_DOWN):
+                state["confirm_quit"] = not state["confirm_quit"]
+            elif pressed & PAD_A:
+                state["confirming"] = False  # on Quit game the port's recording ends here
+        elif pressed & PAD_B:
             state["open"] = False
             state["draining"] = True
         elif pressed & PAD_UP:
-            state["selected"] = (state["selected"] + 1) % 2
+            state["selected"] = (state["selected"] + lines - 1) % lines
         elif pressed & PAD_DOWN:
-            state["selected"] = (state["selected"] + 1) % 2
+            state["selected"] = (state["selected"] + 1) % lines
+        elif pressed & PAD_A and state["selected"] == 2:
+            state["confirming"], state["confirm_quit"] = True, False
         elif pressed & PAD_A:
             encounters[state["selected"]] = not encounters[state["selected"]]
             toggles.append((entry[0], encounters[0], encounters[1]))
@@ -714,9 +727,11 @@ class Sync:
                 # as Dolphin's, but bytes kept in memory order (a byte record such as the
                 # fog layer) read swapped. A colour partway through a fade can round a
                 # step apart in Dolphin, so bytes may differ by SYNC_BYTE_SLACK.
-                if (self.events[k][2] == value if address in self.flags else
-                        any(close(self.events[k][2], seen) for seen in
-                            (value, int.from_bytes(value.to_bytes(4, "big"), "little")))):
+                # A fog word that only goes from 0 to 1 counts as a flag, in either order too
+                # (MS Mtn. Entrance, 2026-12-23: the replay waited there and missed the load).
+                orders = (value, int.from_bytes(value.to_bytes(4, "big"), "little"))
+                if (self.events[k][2] in orders if address in self.flags else
+                        any(close(self.events[k][2], seen) for seen in orders)):
                     port_frame = self.events[k][0]
                     self.matched.add(k)
                     self.set_segment(port_frame, frame - port_frame)
@@ -817,13 +832,14 @@ class PortPath:
 
 
 def load_cheats(path):
-    """The plain writes of a port --cheat file (src/features/cheats/cheats.c), as
-    (first, last, address, offset or None, bytes): contiguous single-byte writes over the
+    """The writes of a port --cheat file (src/features/cheats/cheats.c), as
+    (first, last, address, offset or None, bytes, operation): "=" writes the bytes, "|" sets
+    those bits and "&~" clears them, keeping the rest. Watches (?) are left out. Contiguous single-byte writes over the
     same frames are merged into one write, so a party record's bytes cost one call."""
     entries = []
     for number, line in enumerate(path.read_text().splitlines(), 1):
         fields = line.split("#", 1)[0].split()
-        if len(fields) < 4 or fields[3].startswith(("?", "|")):
+        if len(fields) < 4 or fields[3].startswith("?"):
             continue
         frames, size, address, value = fields[:4]
         if frames.endswith("+"):
@@ -833,6 +849,8 @@ def load_cheats(path):
         else:
             first = last = int(frames)
         width = int(size) // 8
+        operation = next((o for o in ("|", "&~") if value.startswith(o)), "=")
+        value = value.removeprefix(operation)
         match = re.fullmatch(r"\[(?:0x)?([0-9A-Fa-f]+)\](?:\+(?:0x)?([0-9A-Fa-f]+))?", address)
         if match:
             base, offset = int(match.group(1), 16), int(match.group(2) or "0", 16)
@@ -840,11 +858,11 @@ def load_cheats(path):
             base, offset = int(address, 16), None
         data = (int(value, 16) & ((1 << (8 * width)) - 1)).to_bytes(width, "big")
         last_entry = entries[-1] if entries else None
-        if (last_entry and offset is None and last_entry[3] is None and last_entry[:2] == (first, last)
+        if (last_entry and operation == last_entry[5] == "=" and offset is None and last_entry[3] is None and last_entry[:2] == (first, last)
                 and last_entry[2] + len(last_entry[4]) == base):
-            entries[-1] = (first, last, last_entry[2], None, last_entry[4] + data)
+            entries[-1] = (first, last, last_entry[2], None, last_entry[4] + data, "=")
         else:
-            entries.append((first, last, base, offset, data))
+            entries.append((first, last, base, offset, data, operation))
     print(f"--cheat: {len(entries)} writes from {path}", flush=True)
     return entries
 
@@ -854,13 +872,15 @@ def cmd_replay(args) -> int:
     frame however long the captures and --or writes take."""
     dolphin = Dolphin(args.socket)
     entries = []
+    quit_line = False
     for line in args.recording.read_text().splitlines():
         fields = line.split()
+        quit_line = quit_line or line.startswith("# cheats-menu quit")
         if len(fields) == 10 and not line.startswith("#"):
             entries.append([int(fields[0]), int(fields[1], 16)] + [int(value) for value in fields[2:]])
     toggles = []
     if args.cheat_menu or args.no_encounters:
-        entries, toggles = cheat_menu(entries, args.no_encounters)
+        entries, toggles = cheat_menu(entries, args.no_encounters, quit_line)
         if args.encounters_from is not None:
             # The port's --encounters-from: random battles come back at that frame.
             toggles = [t for t in toggles if t[0] < args.encounters_from] + [(args.encounters_from, True, True)]
@@ -1218,7 +1238,7 @@ def cmd_replay(args) -> int:
             write_word(ENCOUNTER_FLAGS, wanted)
 
     def apply_cheats(frame):
-        for first, last, address, offset, data in cheats:
+        for first, last, address, offset, data, operation in cheats:
             if not first <= frame <= last:
                 continue
             try:
@@ -1229,6 +1249,9 @@ def cmd_replay(args) -> int:
                     address_now = pointer + offset
                 else:
                     address_now = address
+                if operation != "=":
+                    held = bytes.fromhex(dolphin.call("read_memory", address=address_now, size=len(data))["bytes_hex"])
+                    data = bytes(h | d if operation == "|" else h & ~d & 0xFF for h, d in zip(held, data))
                 dolphin.call("write_memory", address=address_now, bytes_hex=data.hex())
             except RuntimeError:  # before the game has mapped it, early in boot
                 continue
@@ -1832,7 +1855,7 @@ def main() -> int:
     p.add_argument("--cheat", type=Path, metavar="FILE",
                    help="apply the port's --cheat file's writes (FRAME, FRAME-LAST or FRAME+, 8/16/32-bit, "
                         "ADDRESS or [POINTER]+OFFSET), at port frames, every --or-every frames; "
-                        "watches (?) and ORs (|) are skipped")
+                        "with |VALUE and &~VALUE; watches (?) are skipped")
     p.add_argument("--cast", type=Path, metavar="FILE",
                    help="(--follow) the port's --autopilot file: from its `at` frame, play its queue lines "
                         "as its cast step does, each member's next turn when its command ring opens, instead of "

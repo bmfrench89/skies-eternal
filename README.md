@@ -60,8 +60,11 @@ press **Set Sail!**. It remembers everything for next time.
 
 ### Playing
 
-- **A launcher** with eight plain sections: Disc & Setup, Graphics, Gameplay, Sound,
-  Prototypes, Mods, Controls and What's new, which lists each version's changes.
+- **A launcher** with nine plain sections: Disc & Setup, Graphics, Gameplay, Sound,
+  Prototypes, Mods, Controls, Cutscenes and What's new, which lists each version's changes.
+- **A cutscene viewer**, an early version: watch five of the story's scenes again from the
+  launcher, without touching your saves. Scenes you haven't reached stay hidden until you ask
+  for them. Not on Android yet.
 - **Controllers** through SDL, mapped as a GameCube pad by position, and the **keyboard**,
   which starts on Dolphin's default layout (arrows move; X, Z, C and S are A, B, X and Y;
   D is Z; Q and W are L and R; Return is Start). The launcher's Controls section changes any
@@ -86,7 +89,7 @@ itself got, and they get more with each release. All are off by default.
   to the screen edges, and menus keep their 4:3 shape in the middle. Any shape wider than
   4:3 works, 21:9 included. Cutscene shots whose sets stop at the 4:3 edges turn or zoom
   slightly to stay on the set, or can play at 4:3, and the intro's letterbox can be hidden.
-- **Bloom** (Subtle, Glowing, Dreamy): a glow around Moon Stones, spells, lamps and fire.
+- **Bloom** (Subtle, Dreamy): a glow around Moon Stones, spells, lamps and fire.
   Menus and text never glow.
 - **Cel shading** (Storybook, Ink only, Bands only): ink outlines and light in flat bands.
 - **Relief** (Subtle to Polished): panels, rivets and grooves painted into textures catch
@@ -95,6 +98,8 @@ itself got, and they get more with each release. All are off by default.
   are.
 - **PlayStation look** (Wobbly or Steady): the game as a 1999 PlayStation game, with 240
   lines, dithered colour and, if you like, the console's jittering polygons.
+- **GameCube softening:** the slight vertical blur the console gave its picture on the way to
+  the TV.
 - **Valkyria:** the world as a coloured sketch on paper, after *Valkyria Chronicles*.
 - **A new title logo** for *Eternal*, or the original *Legends* logo if you prefer.
 
@@ -132,6 +137,7 @@ itself got, and they get more with each release. All are off by default.
   easier, or change the experience, magic experience and gold they give.
 - **A cheats menu** (L + R + Start) for all of that mid-game, and to give items and gold,
   set what you hold, and change, level up and heal the party, behind a warning.
+- **Quit from inside the game** with a controller: L + R + Start, then Quit game.
 - **A button for every battle command**, if you like, on foot and in ship battles: attack,
   guard, items, magic and the S-move or special cannon are one press each, with Focus and Run
   on the D-pad, and every command shows its name and the button that picks it. In a ship battle
@@ -174,6 +180,9 @@ itself got, and they get more with each release. All are off by default.
 - **Map objects as Lua:** move or add NPCs, chests and doors on any of 1,480 maps.
 - **Models, animations and cameras** export to glTF and import back, and a mod can replace
   any file the game reads from the disc.
+- **Mods made with [soa-editor](https://github.com/franadoriv/soa-editor)**, a scene editor,
+  load as they are, new scenes included, and [our version of it](https://github.com/itsendymion/soa-editor)
+  can start the game in the scene you're editing.
 - **Two difficulty mods come with the game:** Taikocuya's Hard Mode and Maeson's
   rebalance, off until you tick one in the Mods section, each crediting its author.
 

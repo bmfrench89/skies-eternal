@@ -2038,6 +2038,8 @@ _Static_assert(__builtin_offsetof(ChildParticleTaskCulledTask, byte_1b) == 0x1B,
 _Static_assert(__builtin_offsetof(ChildParticleTaskCulledTask, object) == 0x28, "task slot 0 is host +0x28 (SkiesTask)");
 
 extern const MatrixWords radial_ring_transform;
+extern void skies_frame_rate_born(const void *task);  /* src/features/graphics/frame_rate.c */
+extern void skies_frame_rate_piece(unsigned int piece); /* src/features/graphics/frame_rate.c */
 extern Vec3f culled_child_particle_pivot;
 extern f32 trail_arc_bend_vector[4];
 extern ScreenTransitionReleaseTransition screen_transition_grid;
@@ -6335,6 +6337,7 @@ static inline RouteRibbonDrawBool normalize_special(s32 value)
 void route_ribbon_draw(RouteRibbonDrawOwner *owner)
 {
     u8 alpha;
+    unsigned int piece = 0; /* skies: --fps, which of the arc's quads (draw_names.h) */
     ProjectionPair projected;
     Vec3f transformed;
     Vec3f translation;
@@ -6546,6 +6549,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
         render.color1_20.bytes[0] = (u8)alpha_value;
         render.color0_1c.bytes[0] = (u8)alpha_value;
         if (clipped == 0) {
+            skies_frame_rate_piece(++piece);
             ((void (*)(f32, RouteRibbonDrawRenderState *, Vec2 *, s32, s32))effect_quad_draw_projected)(depth, render_ptr, inner_quad, owner->flags_176, 0);
         }
 
@@ -6582,6 +6586,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
             outline_quad[2].x = prior_outer_minus_x;
             outline_quad[2].y = prior_outer_minus_y;
             if (clipped == 0) {
+                skies_frame_rate_piece(++piece);
                 ((void (*)(f32, RouteRibbonDrawRenderState *, Vec2 *, s32, s32))effect_quad_draw_projected)(depth, render_ptr, outline_quad,
                             owner->flags_176, 1);
             }
@@ -6602,6 +6607,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
             outline_quad[2].x = prior_outer_plus_x;
             outline_quad[2].y = prior_outer_plus_y;
             if (clipped == 0) {
+                skies_frame_rate_piece(++piece);
                 ((void (*)(f32, RouteRibbonDrawRenderState *, Vec2 *, s32, s32))effect_quad_draw_projected)(depth, render_ptr, outline_quad,
                             owner->flags_176, 1);
             }
@@ -6624,6 +6630,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
             owner->flags_176 = (u16)saved_flags;
         }
     }
+    skies_frame_rate_piece(0);
     draw_context_pop(0);
 }
 
@@ -6981,6 +6988,9 @@ void arc_effect_nodes_rebuild(ArcEffectNodesRebuildSelf *self) {
  * the state is ready, rearms the timer at random intervals and counts the delay down.
  * States 3 and 0xFF free the chain, release the textures and the script state, and
  * finish the task.
+ *
+ * Seen in: Bluheim's lightning along its wings (session 37, ticks 49819 to 50016: ten of these tasks, 60 quads
+ * each). Every tick's arc is a new one (trail_layout_arc's random numbers), so --fps never blends it.
  */
 
 static inline u16 random_timer(ArcEffectTaskSettings *settings) {
@@ -7126,6 +7136,9 @@ state_2:
         state = record_task != 0 ? record_task->ready_1a0 : 1;
         if (state == 0 && owner->field_184 == 0) {
             trail_layout_arc(owner);
+            /* skies: an arc laid out again is another arc, at random points: --fps has nothing of the last
+             * tick's to blend it with, and shows it as the tick has it. */
+            skies_frame_rate_born(task);
             route_ribbon_draw(owner);
         }
     } else {

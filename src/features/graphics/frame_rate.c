@@ -1200,13 +1200,14 @@ extern void snapshot_child_task(void *task); /* the MoonStone Cannon's glow, a r
 extern void child_particle_task(void *task); /* an emitter's particles: the ships' smoke, the cannon's rings */
 extern void child_particle_task_culled(void *task);
 extern void ship_smoke_particle_task(void *task);
+extern void arc_effect_task(void *task); /* a new life each time it is laid out, so it pairs with nothing */
 
 static int named_owner(const void *owner) {
     static void (*const named[])(void *) = {
         motscpt_route_task, route_parameter_get, battle_trail_ribbon_task, battle_trail_copy_task,
         battle_attached_effect_tweaked_task, battle_configured_effect_model_task,
         battle_command_rising_particles_task, snapshot_child_task, child_particle_task, child_particle_task_culled,
-        ship_smoke_particle_task,
+        ship_smoke_particle_task, arc_effect_task,
     };
     void (*callback)(void *) = *(void (*const *)(void *))owner; /* SkiesTask's first word (task.h) */
     for (size_t i = 0; i < sizeof(named) / sizeof(named[0]); i++) {
@@ -1243,6 +1244,30 @@ void *skies_frame_rate_child(void *child) {
 }
 
 void skies_frame_rate_part(unsigned int part) { current_part = part; }
+
+/*
+ * skies_frame_rate_piece (port; --fps).
+ * Game: before each quad of an arc (route_ribbon_draw), which files it for the depth sort or draws it at once as
+ *   its flags say; 0 after the last.
+ * In: the piece, from 1 (0 none).
+ * Out: nothing.
+ * Side effects: skies_frame_rate_part's, and the same name for a quad drawn at once, which no list's name reaches
+ *   (aurora takes no name while a list is recorded). The name holds although the quads write depth
+ *   (AURORA_REPLAY_PART_ANY_DEPTH): without that aurora takes them for a solid thing's and drops it.
+ * Confirmed: session 37, tick 49851.
+ */
+void skies_frame_rate_piece(unsigned int piece) {
+    const void *owner = current_child != NULL ? current_child : current_task;
+    current_part = piece != 0 ? piece | AURORA_REPLAY_PART_ANY_DEPTH : 0;
+    if (names_mode == 0 || !skies_frame_rate_marking() || !tick_open || owner == NULL) {
+        return;
+    }
+    if (piece != 0 && (names_mode > 1 || named_owner(owner))) {
+        aurora_replay_name(draw_name(&lives, owner, NULL), current_part);
+    } else {
+        aurora_replay_name(0, 0);
+    }
+}
 
 void skies_frame_rate_list_filed(const void *object) {
     if (list_open < 0 || names_mode == 0 || !skies_frame_rate_marking() || !tick_open) {

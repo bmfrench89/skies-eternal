@@ -3,7 +3,7 @@
 Started without `--disc` (double-clicking the app, or on Android, which has no command
 line), the game opens a launcher in its own window: a sky with clouds rolling by, floating
 islands, a little ship crossing it, the Eternal logo, six sections of options, Controls,
-What's new and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
+Cutscenes, What's new and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
 exactly as if it had been typed (decision [0030](decisions/0030-launcher.md)).
 
     skies-eternal                      # the launcher
@@ -38,9 +38,10 @@ flags; with every option at its first value, the game plays as the console did.
 | | Show FPS | `--show-fps` |
 | | Fewer draws: on by default on Android, where turning it off tags it "recommended on Android" and Smooth motion above 30 "turn on Fewer draws, below" (`advice`, launcher_model.cpp; [fps.md](fps.md)) | `--merge-draws`; on Android, where the game merges without it, off is `--no-merge-draws` |
 | | Anti-aliasing (MSAA): Off, 4x. Greys out cel shading's Storybook and Ink only, Valkyria, Sun shafts and Real clouds, and is greyed while any of them is on (`clashes`, below) | `--msaa 4` |
+| | GameCube softening | `--soften` |
 | | Texture filtering: As the game sets it, Sharp, Smooth (greyed under the PlayStation look) | `--texture-filter sharp\|smooth` |
 | | Anisotropic filtering: Off, 2x, 4x, 8x, 16x (greyed with Sharp texture filtering or the PlayStation look) | `--anisotropy <n>` |
-| | Bloom: Off, Subtle, Glowing, Dreamy | `--bloom[=subtle\|dreamy]` |
+| | Bloom: Off, Subtle, Dreamy | `--bloom[=subtle\|dreamy]` |
 | | Cel shading: Off, Storybook, Ink only, Bands only | `--cel-shade[=lines\|bands]` |
 | | PlayStation look: Off, Wobbly, Steady. Greys out cel shading's Storybook and Ink only and Valkyria (their ink breaks into dashes), and Texture filtering and Anisotropic filtering (no effect under it) | `--psx[=steady]` (`=geometry` or `=screen` for one half, for comparing) |
 | | Valkyria (prototype) | `--valkyria` |
@@ -124,8 +125,8 @@ A game launcher (RecompLauncher, Quiver Launcher) starts it with `--launcher --p
 disc won't open or Shift or Select is held ([launchers.md](launchers.md)).
 
 With the arrows or a controller's D-pad: up from Set Sail is the deck list, at the deck shown; up
-and down there change the deck, right goes to its first option in sight and left comes back. A
-switch or a button is pressed with Space or A.
+and down there change the deck, right goes to its first option in sight and left comes back.
+Down past the last option is Set Sail again. A switch or a button is pressed with Space or A.
 
 ## Controls
 
@@ -143,6 +144,13 @@ Large) and their strength (Faint, Medium, Bold), which make `--touch-controls on
 `--touch-style diamond`, `--touch-size small|large` and `--touch-opacity 35|85`, then
 **Arrange...**, which opens the editor that moves, resizes and hides them
 ([controls.md](controls.md#touch-controls)).
+
+## Cutscenes
+
+A row for each scene of the viewer ([cutscene-viewer.md](cutscene-viewer.md)) with a Watch
+button, which starts the game with `--scene <id>` for that run only. A scene no save on the card
+has seen is "Not reached yet", until the switch above the list is on (`launcher.all_scenes`).
+When the scene ends the launcher comes back on this section. Android has no such section.
 
 ## What's new
 
@@ -267,12 +275,12 @@ change to the screen:
     python3 tools/launcher/preview.py --imgui build/macos-debug/_deps/imgui-src \
         "papers:deck=0,settings=none" "mods:deck=5,mods=drill_sergeant/_pink_village"
 
-Each shot is a name and its keys: `deck` (0 to 7: Controls is 6, What's new last), `time` (seconds, which moves the ship
+Each shot is a name and its keys: `deck` (0 to 8: Controls is 6, Cutscenes 7, What's new last), `time` (seconds, which moves the ship
 and clouds), `base` (command-line flags, `+` for spaces), `settings` (a launcher.ini, or
 `none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail), `import` (the
 Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`),
 `texture-import` (the Dreamcast textures', the same way), `old-import` (1: the
-soundtrack's folder is from before 1.4.2, with its hint), `controls` (the Controls section:
+soundtrack's folder is from before 1.4.2, with its hint), `scenes` (1 or 0 for each cutscene: a save has seen it or not), `controls` (the Controls section:
 `pad` with an Xbox controller, `none`, `listen` with the B row waiting for a key, `own` for
 keys of the player's own) and `version` (this build's, `v1.2.0` unless given).
 

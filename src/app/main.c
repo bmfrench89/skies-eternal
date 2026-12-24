@@ -31,7 +31,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
@@ -49,13 +49,14 @@ static const char usage[] =
     "                   [--no-dreamcast-faces] [--no-dreamcast-clouds]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n|display> | --fps-lead <n|display>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>] [--cutscene-bars listed|all|none] [--no-letterbox]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
-    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--no-display-sync] [--show-fps]\n"
+    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--soften] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--no-display-sync] [--show-fps]\n"
     "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
     "                  [--map-objects <dir>] [--extract-maps <dir>] [--verify-maps <dir>] [--files <dir>]\n"
     "                  [--language <en|fr|es|de> [--eu-disc <path>]] [--voices <en|ja> --jp-disc <path>]\n"
     "                  [--import-discs <dir> [--eu-disc <path>] [--jp-disc <path>]]\n"
+    "                  [--scene <id>]\n"
     "                  [--launcher [--launcher-record <file>] [--play] | --no-launcher]\n\n"
     "--launcher opens the launcher even with --disc given: the flags given stay as they are\n"
     "(shown locked) and the launcher adds the rest from its saved settings; --launcher-record\n"
@@ -199,8 +200,12 @@ static const char usage[] =
     "that frame and no cheat after it; --sparring-from <frame> is --easy-battles until\n"
     "that frame, then the party at 9999 HP and the enemies at full HP; --sturdy-from <frame>\n"
     "is the same but leaves the enemies alone, so a boss fight runs through its phases.\n\n"
+    "--scene <id> plays one cutscene from a cleared game, with no save read or written, and\n"
+    "ends with it (docs/cutscene-viewer.md; an unknown id lists them).\n\n"
     "--retail-card-pacing runs the save menu's card work one step a frame, as retail\n"
     "does, for runs compared with Dolphin frame for frame (docs/saves.md).\n\n"
+    "--start-scene <scene> starts a new game straight in a scene of the field (me002a), with\n"
+    "Vyse in the party and no logos, title or menus (docs/start-scene.md).\n\n"
     "--autopilot <file> walks the player along waypoints and presses buttons on controller 1\n"
     "(docs/autopilot.md).\n\n"
     "--trace-events <file> writes what happened in the game, one line an event: maps, control,\n"
@@ -266,6 +271,7 @@ static const char usage[] =
     "game filters linearly. --msaa 4 smooths edges with four samples a pixel (off while\n"
     "--cel-shade's ink, --valkyria, --god-rays or --real-clouds is on). --resolution <n>\n"
     "draws the picture at n times the GameCube's 480 lines and fits it to the window.\n"
+    "--soften blends each line of the picture with its neighbours, as the GameCube does.\n"
     "--renderer picks aurora's graphics API (d3d12, d3d11, vulkan, opengl, opengles; auto\n"
     "by default). --vsync waits for the display's refresh, --no-vsync doesn't (on the Mac\n"
     "presenting waits by default). --show-fps counts the pictures shown each second.\n"
@@ -727,8 +733,15 @@ int main(int argc, char *argv[]) {
     } else if (argument(argc, argv, "--easy-until") != NULL) {
         skies_easy_until((unsigned int)strtoul(argument(argc, argv, "--easy-until"), NULL, 10));
     }
-    if (flag(argc, argv, "--save-anywhere")) {
+    if (argument(argc, argv, "--scene") != NULL && !skies_scene_configure(argument(argc, argv, "--scene"), launcher)) {
+        return 1;
+    }
+    if (flag(argc, argv, "--save-anywhere") && !skies_scene_active()) {
         skies_save_anywhere_enable();
+    }
+    if (argument(argc, argv, "--start-scene") != NULL &&
+        !skies_start_scene_configure(argument(argc, argv, "--start-scene"))) {
+        return fail(usage);
     }
     if (flag(argc, argv, "--load-where-saved")) {
         skies_load_where_saved_enable();
@@ -965,6 +978,9 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--resolution") != NULL &&
         !skies_resolution_configure(argument(argc, argv, "--resolution"))) {
         return fail(usage);
+    }
+    if (flag(argc, argv, "--soften")) {
+        skies_soften_enable();
     }
     if (flag(argc, argv, "--show-fps")) {
         skies_show_fps_enable();

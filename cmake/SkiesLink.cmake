@@ -74,9 +74,12 @@ add_library(skies_runtime OBJECT
   src/features/controls/touch_layout.cpp
   src/features/graphics/shader_notice.cpp
   src/features/graphics/render_options.cpp
+  src/features/graphics/soften.cpp
   src/features/cheats/cheats.c
   src/devtools/coverage.c
   src/features/cheats/easy_battles.c
+  src/features/scenes/scene_list.c
+  src/features/scenes/scene_player.c
   src/features/cheats/rates.c
   src/features/live_battle/live_battle.c
   src/features/live_battle/live_battle_hud.cpp
@@ -108,6 +111,7 @@ add_library(skies_runtime OBJECT
   src/features/saves/load_where_saved.c
   src/features/saves/save_files.c
   src/features/quickmove/quick_move.c
+  src/features/startscene/start_scene.c
   src/features/fastforward/fast_forward.cpp
   src/features/fastforward/spell_skip.cpp
   src/features/camera/camera_control.c
@@ -152,6 +156,10 @@ add_library(skies_runtime OBJECT
   src/devtools/explore.c
   src/devtools/battle_watch.c
   src/devtools/battle_driver.c
+  src/devtools/press.c
+  src/devtools/ship_watch.c
+  src/devtools/ship_driver.c
+  src/devtools/save_driver.c
   src/devtools/pilot.c
   src/host/trap.c
   src/host/vi.c)

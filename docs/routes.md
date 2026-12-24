@@ -44,7 +44,12 @@ build/macos-release/skies-eternal --disc <disc> --fast --replay-pad pad35.txt --
 | `policy P`, `missed ...`, `refused ...`, `quiet ...`, `driver ...`, `zone ...` | The battle driver ([bot.md](bot.md), "Phase 3"): its policy, a press no menu answered, an order the menu would not take, a battle with nothing happening for 1,200 frames, its totals, and a zone's count of formations. |
 | `wait press` | The game began waiting for the confirm button outside the dialog window (the discovery card, `script_cmd_hakken`). |
 | `floor Z [off]` | On foot, the encounter zone of the floor underfoot changed (1 to 8, 0 for none), or the flag that turns random battles off did (`off`; a card saved with them off has it set). |
-| `save menu L`, `save done N` | The card menu opened to save; it finished (1 saved, 2 cancelled). |
+| `save menu L`, `save done N` | The card menu opened to save; it finished (1 closed, whether it saved or not; 2 cancelled). |
+| `saved FILE`, `save missed ...` | The save driver saw the menu write that file; a press the menu did not answer. |
+| `shipfight ROUTE LETTER`, `shipfight won\|lost\|ran\|ended\|left TURNS` | A ship battle was set up; how it ended (`ended`: by its script; `left`: the scene went on without a result). |
+| `ship SIDE ID HP MAX NAME`, `shiphp SIDE HP` | A ship is there (side 0 the party's, 1 the enemy's); its HP changed. |
+| `shipturn N SPIRIT MAX`, `shipcard SIDE ROUND KIND WHO UNIT ID LAST`, `shipround N` | A turn was dealt, with the crew's Spirit; each card of it (KIND: 0 run, 1 ship item, 2 item, 3 guard, 4 cannon, 5 magic, 6 focus, 7 crew); a round has played. |
+| `ships P`, `ship asked ...`, `ship missed ...`, `ship refused ...`, `ship redo M`, `ship quiet ...`, `ship driver ...` | The ship battle driver ([bot.md](bot.md), "Phase 4"): its policy, a battle asked for, a press no menu answered, an order the menu would not take, a member choosing again, 1,800 frames with nothing happening, its totals. |
 | `player ship\|foot` | The player became the ship (flown, on the world map or in a sky dungeon such as the Dark Rift, route 122) or went on foot (`player_ship_task` publishes the ship's actor). |
 | `act ground\|ladder\|rope\|bars X Y Z H` | The player's action state changed class (+0x170: 5 to 9 a ladder, 10 to 14 a rope, 15 to 20 bars). |
 | `jump X Y Z` | The player moved more than 50 units in a frame with the route unchanged (a warp inside one route). |
@@ -61,7 +66,7 @@ rest is read at each frame boundary.
 
 ```bash
 tools/routes/extract.py --events events35.txt --pad pad35.txt --pos pos35.txt \
-    [--replay-pos replay-pos35.txt] [--saves skip|clip] > s35.route
+    [--replay-pos replay-pos35.txt] [--saves save|skip|clip] [--save-file N] > s35.route
 ```
 
 It splits the session by the game's state (title, free control on foot or in the sky,
@@ -75,16 +80,19 @@ held, battle, ship battle) and writes:
   `interact` (`land` when flying), an entry with no press is `exit`, control taken
   with the stick pushed and no entry is `reach`, a Start press is a menu (left out);
 - `climb SX SY H` where the action state left the ground, with the stick the session
-  held most while climbing;
+  held most while climbing (the A that took the ladder is the line's own, with no `interact`);
 - `exit ID X Z H` where the player warped inside one map (a `jump`: a passage to
   another part of it, the Dark Rift's tunnels), at the last place before it, with the
   entry the far side started or 0;
 - `choose N` for each answer;
 - `map N L` wherever the route changed, which the pilot waits on;
 - `clip A B` for the title screen and the load (the session's own keys up to the first
-  frame in the field), and for each save menu with `--saves clip`; by default
-  (`--saves skip`) a save point is left out;
-- `stop shipbattle` at the first ship battle, which the pilot has no driver for yet.
+  frame in the field), and for each save menu with `--saves clip`;
+- `interact` and `save N` for each save point (N from `--save-file`, 0 the first), only `save N`
+  for a save from the world map's menu (run the route with `--save-anywhere`), or nothing with
+  `--saves skip`;
+- for a ship battle a comment, its answers and the map after it (the pilot's driver plays it), or
+  `stop shipbattle` at the first with `--stop-at-ship-battle`.
 
 With `--replay-pos`, the events came from a replay: the route stops at the first frame
 where the replay's position parts from the recording's, since the events after it are
@@ -103,7 +111,9 @@ The pilot drives controller 1 (as `--autopilot` does, through the pad read). Eac
   `--easy-battles`; a game over, phase 8, fails the run); a choice on screen takes the next
   `choose`; a page waiting for the confirm button, or the game waiting for it outside the dialog (the
   discovery card), gets A; after a battle, until control
-  comes back, A every 20 frames for the results; any other time without free control (a
+  comes back, A every 20 frames for the results; a ship battle's command menu and the save menu, their
+  drivers' presses ([bot.md](bot.md), "Phase 4"; the party's ship sunk fails the run); a menu a choice
+  opened (a shop), B once 600 frames have passed; any other time without free control (a
   scene, a fade, a load), nothing.
 - **Goals**, one at a time and only with free control (main mode 6, no-control flag
   clear, the scheduler not frozen, no dialog window, a player actor in place).
@@ -129,6 +139,9 @@ The pilot drives controller 1 (as `--autopilot` does, through the pad read). Eac
 | `order SLOT KIND [ID [TARGET]]` | A turn for a member under `battles queue`: `focus`, `magic`, `smove`, `attack`, `guard`, `item` or `special`, the id (0x for hex) and the slot to aim at. | (read at start) |
 | `fight N STAGE [event]` | Asks the game for formation N of the map at a battle stage (with `event`, event battle N of `epevent.evp`), as a script does, and fights it. | Control is back |
 | `encounters [ZONE]` | Fights every formation of an encounter zone, or of the map's eight, one after another. | All are fought |
+| `ships POLICY` | How the ship battle driver plays from here on: `win` (also without a line) or `cover`. | at once |
+| `ship N [L]` | Starts ship battle N (500 up) as a script's warp does, `field/meNNNL.sct` with L `a` unless given, and plays it. A choice with no `choose` ahead takes each answer in turn. | Its battle has ended and control is back in the field, or no other phase came in 3,600 frames |
+| `save FILE` | Saves to a file of the save menu's page (0 the first). The line before opens the menu (a save point's `interact`); with none open, L + R + Z does (`--save-anywhere`). | The save is written and the menu closed |
 | `moves N STAGE` | Fights formation N until every spell and S-move the lineup knows has been done (`battles cover`). | None is left |
 
 A goal that gets no closer for 90 frames of free control climbs a fixed ladder: a walk

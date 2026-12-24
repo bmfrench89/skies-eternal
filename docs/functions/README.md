@@ -973,6 +973,7 @@ lessons learned, the development notes and
 | `fn_800D8014` | Field player actions and script commands | reset the three-entry ship menu | [src/game/field/ship_menu.c](../../src/game/field/ship_menu.c) |
 | `fn_800D8214` | Menus and saves | world map ship menu task (Z) | [src/game/field/ship_menu.c](../../src/game/field/ship_menu.c) |
 | `fn_800D8584` | Field player actions and script commands | task of a scripted object that acts when the player is near | [src/game/field/scripted_actors.c](../../src/game/field/scripted_actors.c) |
+| `fn_800D934C` | Field | a scripted object that follows the player across map cells (kind fldGeneral); the world map's swirl among them | [src/game/field/scripted_actors.c](../../src/game/field/scripted_actors.c) |
 | `fn_800D99B4` | Field | platform actor with attached resource | [src/game/field/scripted_actors.c](../../src/game/field/scripted_actors.c) |
 | `fn_800D9BA0` | Field route objects | task of a marker fixed in a world map cell | [src/game/field/storm.c](../../src/game/field/storm.c) |
 | `fn_800D9E00` | Field route objects | task of the hexagon dome in a world map cell | [src/game/field/storm.c](../../src/game/field/storm.c) |
@@ -2401,6 +2402,8 @@ lessons learned, the development notes and
 | `fn_80251F8C` | Graphics | GXSetProjection; the 3D/2D switch where --cel-shade inks the scene | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `ink` | Graphics | --cel-shade: the outline pass, faded with distance and each pixel's fog | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_cel_shade_draw` | Graphics | a draw starts: whether the frame drew 3D, which the clouds and rays wait for; marks backdrops for the ink | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
+| `skies_cel_shade_leave_model` | Graphics | --cel-shade: names one of the two models of the world map's swirl, which the ink leaves alone | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
+| `skies_cel_shade_model` | Graphics | --cel-shade: a lit model draws; whether it is one of those two | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_cel_shade_outlines` | Graphics | --cel-shade: whether the outlines are on, so backdrops are tracked | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_real_clouds_backdrop` | Graphics | whether the draw is inside a backdrop model (sky and cloud layers round the camera) | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
 | `skies_real_clouds_sky_model` | Graphics | tells a backdrop (a model of radius 1,000 or more whose bounding sphere holds the camera) from scenery and an interior's walls | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
@@ -2561,6 +2564,7 @@ lessons learned, the development notes and
 | `skies_render_options_apply` | Graphics options (port) | apply --msaa (unless an effect needs the normal buffer) and --resolution once the window is open | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
 | `skies_renderer_choose` | Graphics options (port) | --renderer: aurora's backend for a name, falling back to Automatic after a start that never showed a frame | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
 | `skies_fps_counter_draw` | Graphics options (port) | --show-fps: the pictures-a-second counter in the top-left corner | [src/features/graphics/render_options.cpp](../../src/features/graphics/render_options.cpp) |
+| `skies_soften_picture` | Graphics options (port) | --soften: blend each line of the finished picture with its neighbours, as the console's GXCopyDisp does | [src/features/graphics/soften.cpp](../../src/features/graphics/soften.cpp) |
 | `skies_texture_replacement_loaded` | Texture packs (port) | whether a texture's replacement image is loaded, so a bind now draws it | [src/features/graphics/texture_pack.cpp](../../src/features/graphics/texture_pack.cpp) |
 | `skies_texture_pack_prefetch` | Texture packs (port) | start loading a pack image before the game first binds its texture | [src/features/graphics/texture_pack.cpp](../../src/features/graphics/texture_pack.cpp) |
 | `skies_trace_2d_stretched_open` | Debug (port) | --trace-2d-stretched: the 2D caller table for the textured primitives the widescreen stretch widens | [src/devtools/trace_callers.c](../../src/devtools/trace_callers.c) |

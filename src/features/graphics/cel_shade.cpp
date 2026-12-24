@@ -748,6 +748,52 @@ extern "C" void fn_80251F8C(const void *mtx, GXProjectionType type) {
     GXSetProjection(skies_widescreen_projection(mtx, type), type);
 }
 
+namespace {
+
+/* The models the ink leaves alone though they are scenery: the swirl's two, and the frame
+ * each was last named in. A model's address can be another's once its map is gone, so a name
+ * holds for a few ticks only. */
+struct UninkedModel {
+    const void *model;
+    unsigned frame;
+};
+UninkedModel uninked[2];
+constexpr unsigned UninkedFrames = 8;
+bool drawing_uninked;
+
+} // namespace
+
+/*
+ * skies_cel_shade_leave_model (port; called by cued_scripted_actor_task, src/game/field/scripted_actors.c).
+ * Game: none.
+ * In: a chunk model that is about to be queued for drawing, and which of the two it is (0 or 1).
+ * Out: none.
+ * Side effects: the ink draws no line on it for the next few frames. The model is named, not
+ *   the draw: a see-through strip is drawn from the staged list after its task has returned.
+ * Confirmed: see skies_cel_shade_model.
+ */
+extern "C" void skies_cel_shade_leave_model(int which, const void *model) {
+    uninked[which & 1] = {model, skies_vi_frames()};
+}
+
+/*
+ * skies_cel_shade_model (port; called by chunk_cpu_draw_model_lit_bank1, src/engine/render/chunk_cpu.c).
+ * Game: none.
+ * In: the chunk model that starts drawing, or null when it is done.
+ * Out: none.
+ * Side effects: while a model skies_cel_shade_leave_model named draws, skies_cel_shade_draw
+ *   marks its draws as it marks a backdrop's. Its depth stays, so nothing else changes.
+ * Confirmed: with --real-clouds the line across the foot of the picture is gone in 18 frames of
+ *   sailing (2270 to 2670), and where it was the picture is that of the clouds without the
+ *   ink; with the outlines alone or no option nothing changes (Mac, 2026-12-23).
+ */
+extern "C" void skies_cel_shade_model(const void *model) {
+    drawing_uninked = false;
+    for (const UninkedModel &named : uninked) {
+        drawing_uninked |= model != nullptr && named.model == model && skies_vi_frames() - named.frame <= UninkedFrames;
+    }
+}
+
 /*
  * skies_cel_shade_draw (port; called by GXBegin's and GXCallDisplayList's adapters,
  *   src/sdk/gx_draw.c).
@@ -774,7 +820,7 @@ extern "C" void skies_cel_shade_draw(void) {
     if ((enabled || skies_painterly_enabled()) && backdrops) {
         /* Every draw says whether it is a backdrop: the field records its draws into
          * display lists and replays them sorted, so the hint must travel with each. */
-        GXSetBackdropHint(perspective && skies_real_clouds_backdrop() ? 1 : 0);
+        GXSetBackdropHint(perspective && (skies_real_clouds_backdrop() || drawing_uninked) ? 1 : 0);
     }
 }
 

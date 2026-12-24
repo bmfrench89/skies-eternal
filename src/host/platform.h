@@ -94,6 +94,15 @@ void skies_at_exit(void (*handler)(void));
  * recorded, less those tied to the first session's frames (log.c). */
 void skies_restart_configure(int argc, char *argv[]);
 SKIES_NORETURN void skies_restart(void);
+/* Starts the process again as it was first started, with the launcher open on `deck` (the
+ * cutscene viewer, after a scene). */
+SKIES_NORETURN void skies_restart_launcher(const char *deck);
+
+/* The cutscene viewer (--scene <id>, src/features/scenes, docs/cutscene-viewer.md): the title's
+ * hook, the frame boundary's, and whether one is playing, when no save may be written. */
+int skies_scene_configure(const char *id, int launched);
+int skies_scene_active(void);
+void skies_scene_frame(void);
 
 /*
  * Interrupts. Hardware completions (DVD, ARQ, alarms, audio DMA, retrace) are
@@ -441,6 +450,10 @@ const char *skies_capture_directory(void);
 void skies_photo_script(const char *spec);
 /* Whether the cheats menu is open (cheat_menu.cpp). */
 int skies_cheat_menu_open(void);
+/* Whether the player picked Quit game in it and the session can end now (cheat_menu.cpp). */
+int skies_cheat_menu_quits(void);
+/* Whether the menu has its Quit game line: always, but for a replay recorded without it (pad.c). */
+int skies_pad_menu_has_quit(void);
 
 /* --check-converters <report> (src/devtools/convcheck.c): every disc converter over
  * every file of its format; returns 0 when the report cannot be written. */
@@ -599,6 +612,7 @@ int skies_disc_error_configure(const char *text);
  * Enable before the game starts; the VI layer polls once per presented frame. */
 void skies_save_anywhere_enable(void);
 void skies_save_anywhere_poll(unsigned int frame);
+int skies_save_anywhere_combo(void); /* on, with the three buttons down: the world map's panel goes to Save */
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
  * 0033): a loaded save puts the player on the spot he saved on instead of where the
@@ -618,6 +632,13 @@ extern int skies_save_files;
 void skies_save_files_enable(void);
 void skies_save_files_import_from(const char *path);
 int skies_save_files_import(void);
+
+/* Start in a scene (--start-scene, src/features/startscene/start_scene.c,
+ * docs/start-scene.md): _configure takes "me002a" and returns 0 for a name that is not a
+ * scene's. The title (src/game/menus/title_front.c) calls the other two. */
+int skies_start_scene_configure(const char *name);
+int skies_start_scene_pending(void);
+char *skies_start_scene_take(void);
 
 /* Quick moves (src/features/quickmove/quick_move.c, docs/quick-move.md): --quick-ladders,
  * --quick-doors, --quick-diving and --quick-moonfish, each off by default. Enable before the game starts;
@@ -864,6 +885,8 @@ void skies_cel_shade_before_copy(void);
 int skies_cel_shade_perspective(void);
 void skies_cel_shade_draw(void); /* a draw starts (GXBegin's and GXCallDisplayList's adapters) */
 int skies_cel_shade_outlines(void); /* --cel-shade's outlines (or --valkyria's pencil) are on */
+void skies_cel_shade_leave_model(int which, const void *model); /* a model the ink leaves alone */
+void skies_cel_shade_model(const void *model); /* a lit model draws; null: done */
 
 /* The renderer's options (src/features/graphics/render_options.cpp, docs/graphics-options.md):
  * --texture-filter, --anisotropy, --msaa, --resolution, --renderer and --show-fps, each off
@@ -881,6 +904,12 @@ void skies_fps_counter_draw(void); /* before aurora_end_frame, beside the shader
 int skies_renderer_choose(const char *name, int *fell_back);
 void skies_renderer_started(void);
 const char *skies_renderer_name(int backend);
+
+/* The GameCube's softening (--soften, src/features/graphics/soften.cpp,
+ * docs/graphics-options.md): each line of the finished picture blended with the ones above
+ * and below it, as the console's copy to the screen does. Off by default. */
+void skies_soften_enable(void);
+void skies_soften_picture(void); /* a picture about to be shown, before its capture and overlays */
 
 /* Painterly mode (--valkyria, src/features/graphics/painterly.cpp, docs/valkyria.md): the 3D
  * scene repainted as a coloured sketch on paper, after Valkyria Chronicles' look, at the
@@ -1125,6 +1154,7 @@ void skies_frame_rate_list_end(void *outer);
 void skies_frame_rate_born(const void *task);
 void *skies_frame_rate_child(void *child);
 void skies_frame_rate_part(unsigned int part);
+void skies_frame_rate_piece(unsigned int piece);
 void skies_frame_rate_list_filed(const void *object);
 /* The step clock: which picture of the tick src/host/vi.c is making (step from 0, of steps)
  * and where it shows the game (motion: 0 the tick before, 1 the tick, above 1 ahead of it).

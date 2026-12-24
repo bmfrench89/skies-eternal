@@ -489,6 +489,9 @@ extern void texture_cache_release_list(void *model, int value);
 extern s32 texture_cache_register_list(void *table);
 extern void texture_cache_reset(s32 unused);
 extern void play_time_reset(void);
+extern s32 party_add_member_with_defaults(s32 value);
+extern char *skies_start_scene_take(void);  /* --start-scene (docs/start-scene.md) */
+extern int skies_start_scene_pending(void);
 extern s32 aram_cache_fill_step(s32* state);
 extern s32 storage_screen_run_frame(void);
 extern void storage_screen_clear_record(void);
@@ -547,6 +550,9 @@ void title_state1_choose_screens(void);
 void title_state0_reset_subsystems(void);
 s32 title_front_fade_screen(s32* state, u32* counter, u32 limit);
 
+extern int skies_scene_title_state(int state);
+extern int skies_scene_skips_boot_screens(void);
+
 /* --- 0x80228A20: run a frame of the title front end --- */
 
 void title_front_run_frame(void) {
@@ -561,6 +567,9 @@ void title_front_run_frame(void) {
     }
 
     state = main_mode_states[MAIN_MODE_TITLE];
+    if (skies_scene_title_state(state)) { /* skies: --scene starts here (src/features/scenes) */
+        return;
+    }
     title_front_last_state = state;
     title_front_states[state]();
 }
@@ -1508,9 +1517,37 @@ void title_screen_setup(void)
     main_mode_states[MAIN_MODE_TITLE] = 10;
 }
 
+/*
+ * skies: --start-scene (docs/start-scene.md). In place of the first demo the title plays, sets
+ * up a new game as state 14 (title_front_state14_clear_for_new_game) and the storage screen's
+ * New Game (state 15) do, puts Vyse in the party with his starting equipment, which the game's
+ * own first scene does in its script, and warps to the scene. Returns 0, having done nothing,
+ * when no scene was asked for (or it has been started already).
+ */
+static int title_start_chosen_scene(void) {
+    char *scene = skies_start_scene_take();
+
+    if (scene == 0) {
+        return 0;
+    }
+    title_front_state14_clear_for_new_game();
+    controller_store_flag_word(1);
+    party_add_member_with_defaults(0);
+    play_time_reset();
+    title_leaving = 1; /* the title, if the game comes back to it, goes to its menu */
+    warp_request_stage(scene);
+    main_mode_enter(6);
+    arena_free_all_list0_clone();
+    disc_error_clear_latch();
+    return 1;
+}
+
 /* --- 0x8022A25C: leave for main mode 6 with the script title_leave_with_script_9724_stage_name --- */
 
 void title_leave_with_script_9724(void) {
+    if (title_start_chosen_scene()) { /* skies: --start-scene */
+        return;
+    }
     title_leaving = 1;
     warp_request_stage(title_leave_with_script_9724_stage_name);
     main_mode_enter(6);
@@ -1521,6 +1558,9 @@ void title_leave_with_script_9724(void) {
 /* --- 0x8022A29C: leave for main mode 6 with the script title_leave_with_script_9730_stage_name --- */
 
 void title_leave_with_script_9730(void) {
+    if (title_start_chosen_scene()) { /* skies: --start-scene */
+        return;
+    }
     title_leaving = 1;
     warp_request_stage(title_leave_with_script_9730_stage_name);
     main_mode_enter(6);
@@ -1798,7 +1838,8 @@ s32 title_front_fade_screen(s32* state, u32* counter, u32 limit) {
         break;
     case 2: /* hold for limit frames, then fade out */
         *counter = *counter + 1;
-        if (*counter > limit) {
+        if (*counter > limit || skies_start_scene_pending() ||
+            skies_scene_skips_boot_screens()) { /* skies: --start-scene and --scene, no wait at the logos */
             {
                 s32 next;
                 f32 value;

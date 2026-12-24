@@ -20,6 +20,10 @@
  * in first, so a mod's file of the same path, and then
  * --files, still win. Aurora takes one set of callbacks, so each file carries its own
  * (SkiesOverlaySource): a host file's open a FILE, a lent file's open the other disc's file.
+ *
+ * A folder's aliases.txt gives a file the disc does not have another file's contents, one
+ * "new existing" pair a line: how soa-editor's new scenes borrow a map
+ * (docs/modding/soa-editor.md).
  */
 
 #include "platform.h"
@@ -30,6 +34,8 @@
 
 #include <stddef.h>
 #include <stdint.h> /* before aurora/dvd.h, whose callbacks use int64_t */
+
+#include <dolphin/dvd.h>
 
 #include <aurora/dvd.h>
 
@@ -62,6 +68,9 @@ typedef struct Gathering {
     int count, capacity;
     const char *mod;
     int errors;
+    char (*aliases)[2][256]; /* aliases.txt: the new path, then the file it is a copy of */
+    const char **alias_mods;
+    int alias_count;
 } Gathering;
 
 static int same_path(const char *a, const char *b) {
@@ -162,6 +171,157 @@ static void gather_lent(void *context, const char *disc_path, size_t size, const
     add(context, disc_path, size, ops, source);
 }
 
+/* A disc file read whole, for an alias of it: a handle is where the reading is. */
+typedef struct DiscCopy {
+    unsigned char *data;
+    size_t size;
+} DiscCopy;
+
+typedef struct DiscCopyHandle {
+    const DiscCopy *copy;
+    size_t at;
+} DiscCopyHandle;
+
+static void *copy_open(void *source) {
+    DiscCopyHandle *handle = calloc(1, sizeof(*handle));
+    if (handle != NULL) {
+        handle->copy = source;
+    }
+    return handle;
+}
+
+static void copy_close(void *handle) { free(handle); }
+
+static int64_t copy_read(void *opened, uint8_t *buffer, size_t length) {
+    DiscCopyHandle *handle = opened;
+    size_t left = handle->copy->size - handle->at;
+    if (length > left) {
+        length = left;
+    }
+    memcpy(buffer, handle->copy->data + handle->at, length);
+    handle->at += length;
+    return (int64_t)length;
+}
+
+static int64_t copy_seek(void *opened, int64_t offset, int32_t whence) {
+    DiscCopyHandle *handle = opened;
+    int64_t at = offset + (whence == SEEK_SET ? 0 : (int64_t)(whence == SEEK_CUR ? handle->at : handle->copy->size));
+    if (at < 0 || (uint64_t)at > handle->copy->size) {
+        return -1;
+    }
+    handle->at = (size_t)at;
+    return at;
+}
+
+static const SkiesOverlaySource disc_copy = {copy_open, copy_close, copy_read, copy_seek};
+
+/* Reads a folder's aliases.txt. The pairs are put on the disc after every folder is gathered
+ * (add_aliases), so an alias of a file a mod replaces is a copy of the mod's. */
+static void read_aliases(Gathering *gathering, const char *path) {
+    FILE *file = fopen(path, "r");
+    char line[600];
+    int number = 0;
+
+    if (file == NULL) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "%s: aliases.txt: cannot read it; skipped", gathering->mod);
+        gathering->errors++;
+        return;
+    }
+    while (fgets(line, sizeof(line), file) != NULL) {
+        char pair[2][254], extra[2];
+        const char *text = line + strspn(line, " \t\r\n");
+        void *grown;
+        int i;
+
+        number++;
+        if (*text == 0 || *text == '#') {
+            continue;
+        }
+        if (sscanf(text, "%253s %253s %1s", pair[0], pair[1], extra) != 2) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "%s: aliases.txt:%d: not \"new existing\"; skipped", gathering->mod,
+                      number);
+            gathering->errors++;
+            continue;
+        }
+        grown = realloc(gathering->aliases, (size_t)(gathering->alias_count + 1) * sizeof(*gathering->aliases));
+        if (grown != NULL) {
+            gathering->aliases = grown;
+            grown = realloc(gathering->alias_mods,
+                            (size_t)(gathering->alias_count + 1) * sizeof(*gathering->alias_mods));
+        }
+        if (grown == NULL) {
+            gathering->errors++;
+            break;
+        }
+        gathering->alias_mods = grown;
+        gathering->alias_mods[gathering->alias_count] = gathering->mod;
+        for (i = 0; i < 2; i++) {
+            snprintf(gathering->aliases[gathering->alias_count][i], sizeof(gathering->aliases[0][0]), "/%s",
+                     pair[i] + (pair[i][0] == '/'));
+        }
+        gathering->alias_count++;
+    }
+    fclose(file);
+}
+
+/* Puts each alias in the set, unless a folder has a file of that name. An error in a mod's
+ * counts in mod_errors too: it is skipped, where one under --files stops the game. */
+static void add_aliases(Gathering *gathering, int *mod_errors) {
+    int i, j;
+
+    for (i = 0; i < gathering->alias_count; i++) {
+        const char *name = gathering->aliases[i][0];
+        const char *existing = gathering->aliases[i][1];
+        const Replacement *item = NULL;
+
+        gathering->mod = gathering->alias_mods[i];
+        for (j = 0; j < gathering->count && !same_path(gathering->items[j].disc_path, name); j++) {
+        }
+        if (j < gathering->count) {
+            skies_log(SKIES_LOG_INFO, MODULE, "%s: aliases.txt: %s is a file of %s's; the alias is left out",
+                      gathering->mod, name + 1, gathering->items[j].mod);
+            continue;
+        }
+        for (j = 0; j < gathering->count && item == NULL; j++) {
+            item = same_path(gathering->items[j].disc_path, existing) ? &gathering->items[j] : NULL;
+        }
+        if (item != NULL) {
+            const SkiesOverlaySource *ops = item->source->ops;
+            void *what = item->source->source;
+            size_t size = item->size;
+            if (ops == &host_file) {
+                char *path = malloc(strlen(what) + 1);
+                if (path == NULL) {
+                    gathering->errors++;
+                    *mod_errors += gathering->mod != files_label;
+                    continue;
+                }
+                memcpy(path, what, strlen(what) + 1);
+                what = path;
+            }
+            add(gathering, name, size, ops, what);
+        } else {
+            DiscCopy *copy = malloc(sizeof(*copy));
+            s32 entry = DVDConvertPathToEntrynum(existing);
+            if (copy == NULL || entry < 0 || (copy->data = skies_disc_read_whole(entry, &copy->size)) == NULL) {
+                skies_log(SKIES_LOG_ERROR, MODULE, "%s: aliases.txt: %s: the disc has no %s; skipped", gathering->mod,
+                          name + 1, existing + 1);
+                gathering->errors++;
+                *mod_errors += gathering->mod != files_label;
+                free(copy);
+                continue;
+            }
+            add(gathering, name, copy->size, &disc_copy, copy);
+        }
+        skies_log(SKIES_LOG_INFO, MODULE, "%s: %s is a copy of %s", gathering->mod, name + 1, existing + 1);
+    }
+    free(gathering->aliases);
+    free(gathering->alias_mods);
+    gathering->aliases = NULL;
+    gathering->alias_mods = NULL;
+    gathering->alias_count = 0;
+}
+
 static void gather(void *context, const char *path, const char *relative) {
     Gathering *gathering = context;
     char disc_path[512];
@@ -170,6 +330,10 @@ static void gather(void *context, const char *path, const char *relative) {
     long size;
 
     if (hidden(relative)) {
+        return;
+    }
+    if (same_path(relative, "aliases.txt")) {
+        read_aliases(gathering, path);
         return;
     }
     if (snprintf(disc_path, sizeof(disc_path), "/%s", relative) >= (int)sizeof(disc_path)) {
@@ -280,6 +444,7 @@ int skies_mod_files_load(void) {
             return 0;
         }
     }
+    add_aliases(&gathering, &mod_errors);
     /* Gilder's smoking victory pose, unless something above has a version of what it is made
      * from. */
     for (i = 0; i < gathering.count && !skies_smoking_pose_uses(gathering.items[i].disc_path); i++) {

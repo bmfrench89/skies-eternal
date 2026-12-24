@@ -30,6 +30,13 @@
  * the first line goes where it went; only Up from the first line, which wrapped round to the
  * field of view, now lands on the Party line.
  *
+ * The first page's last line, Quit game, ends the session the way closing the window does, for
+ * players with a controller and a full screen and no close button to press (docs/cheats.md
+ * "Quit game"). It asks first, with Keep playing chosen. The quit itself waits for the frame to
+ * finish (skies_vi_poll_events asks skies_cheat_menu_quits), and for a save being written. The
+ * line changes where Up and Down wrap on the first page, so a recording says it was made with it
+ * ("# cheats-menu quit", src/sdk/pad.c), and a replay of an older one leaves it out.
+ *
  * Random battles: encounter_scheduler_step, the encounter scheduler, returns at once while bit 2 of
  * the event flag word event_flag_bits + 0x80 is set; nothing else reads that bit and
  * field_script_scene_teardown clears it (tools/routes/no-encounters.cheat). Once either toggle has been
@@ -52,6 +59,7 @@ extern "C" {
 #include "platform.h"
 extern uint8_t event_flag_bits[]; /* the event flag words */
 extern uint8_t party_route[]; /* +0x04: the route */
+extern int32_t card_write_in_progress; /* a card write is in progress */
 }
 
 namespace {
@@ -61,7 +69,8 @@ constexpr uint32_t kNoEncounterBit = 2;
 constexpr int32_t kWorldMapRoute = 99;
 constexpr int8_t kStickStep = 48; /* stick past this counts as a D-pad press */
 
-enum Line { kOnFoot, kWorldMap, kLineCount };
+enum Line { kOnFoot, kWorldMap, kToggleCount, kQuit = kToggleCount, kLineCount };
+constexpr unsigned int kQuitWaitFrames = 300; /* the longest a quit waits for a save */
 enum Page { kBattles, kRates, kTools, kEditor };
 constexpr int kRateLines = SKIES_RATE_COUNT;
 enum ToolLine { kPhoto, kScreenshot, kFieldOfView, kItemsPage, kPartyPage, kToolLines };
@@ -79,7 +88,11 @@ int page;
 int rate_selected;
 int tool_selected;
 int page_before_tools;
-bool encounters[kLineCount] = {true, true};
+bool confirming;    /* Quit game was picked, and the menu asks whether to */
+bool confirm_quit;  /* the question's chosen line: quit, or keep playing */
+bool quitting;      /* the answer was to quit */
+unsigned int quit_frame;
+bool encounters[kToggleCount] = {true, true};
 bool owns_bit;
 
 uint16_t with_stick(const PADStatus *pad) {
@@ -103,6 +116,25 @@ void toggle(int line, unsigned int frame) {
     encounters[line] = !encounters[line];
     owns_bit = true;
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s %s", frame, line_name(line), encounters[line] ? "on" : "off");
+}
+
+/* The first page's lines: the Quit line is left out of a replay recorded before there was one. */
+int battle_lines() { return skies_pad_menu_has_quit() ? kLineCount : kToggleCount; }
+
+/* A press while the menu asks whether to quit. */
+void confirm_press(uint16_t pressed, unsigned int frame) {
+    if (pressed & PAD_BUTTON_B) {
+        confirming = false;
+    } else if (pressed & (PAD_BUTTON_UP | PAD_BUTTON_DOWN)) {
+        confirm_quit = !confirm_quit;
+    } else if (pressed & PAD_BUTTON_A) {
+        confirming = false;
+        if (confirm_quit) {
+            quitting = true;
+            quit_frame = frame;
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: quit from the cheats menu", frame);
+        }
+    }
 }
 
 const char *rate_label(int line) {
@@ -213,6 +245,9 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
         return open; /* one step a frame, however often the game reads the pad */
     }
     last_frame = frame;
+    if (quitting) {
+        return 1; /* nothing more reaches the menu or the game */
+    }
     buttons = with_stick(pad);
     pressed = buttons & ~previous;
     previous = buttons;
@@ -221,6 +256,7 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
         combo_was_held = true;
         open = !open;
         draining = !open;
+        confirming = false;
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the cheats menu %s", frame, open ? "opens" : "closes");
         return 1; /* the combo itself never reaches the game */
     }
@@ -235,7 +271,9 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
         }
         return draining;
     }
-    if (page == kEditor) {
+    if (confirming) {
+        confirm_press(pressed, frame);
+    } else if (page == kEditor) {
         if (!cheat_editor_press(pressed, buttons, frame)) {
             page = kTools;
         }
@@ -262,16 +300,27 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
     } else if (page == kRates) {
         rates_press(pressed, frame);
     } else if (pressed & PAD_BUTTON_UP) {
-        selected = (selected + kLineCount - 1) % kLineCount;
+        selected = (selected + battle_lines() - 1) % battle_lines();
     } else if (pressed & PAD_BUTTON_DOWN) {
-        selected = (selected + 1) % kLineCount;
+        selected = (selected + 1) % battle_lines();
     } else if (pressed & PAD_BUTTON_A) {
-        toggle(selected, frame);
+        if (selected == kQuit) {
+            confirming = true;
+            confirm_quit = false;
+        } else {
+            toggle(selected, frame);
+        }
     }
     return 1;
 }
 
 extern "C" int skies_cheat_menu_open(void) { return open; }
+
+/* Whether the player has quit from the menu and the session can end now: not while the game
+ * writes a save, unless that has gone on so long that it must be stuck. */
+extern "C" int skies_cheat_menu_quits(void) {
+    return quitting && (card_write_in_progress == 0 || skies_vi_frames() - quit_frame >= kQuitWaitFrames);
+}
 
 /* At the VI frame boundary, after the --cheat writes: the Items and Party pages' changes, and
  * the encounter bit for this route. */
@@ -317,11 +366,24 @@ extern "C" void skies_cheat_menu_draw(void) {
     ImGui::SetWindowFontScale(1.6f);
     const ImVec4 chosen(1.0f, 0.85f, 0.3f, 1.0f);
     const ImVec4 plain(0.9f, 0.9f, 0.9f, 1.0f);
-    if (page == kBattles) {
-        for (int line = 0; line < kLineCount; line++) {
+    if (quitting) {
+        ImGui::TextUnformatted("Quitting...");
+    } else if (confirming) {
+        ImGui::TextUnformatted("Quit the game?");
+        ImGui::TextUnformatted("Anything since your last save will be lost.");
+        ImGui::Spacing();
+        ImGui::TextColored(confirm_quit ? plain : chosen, "%s Keep playing", confirm_quit ? " " : ">");
+        ImGui::TextColored(confirm_quit ? chosen : plain, "%s Quit game", confirm_quit ? ">" : " ");
+        ImGui::Separator();
+        ImGui::TextDisabled("Up/Down choose   A pick   B back");
+    } else if (page == kBattles) {
+        for (int line = 0; line < kToggleCount; line++) {
             const char *label = line == kOnFoot ? "Random battles on foot" : "Random battles on the world map";
             ImGui::TextColored(line == selected ? chosen : plain, "%s %-32s %s", line == selected ? ">" : " ", label,
                                encounters[line] ? "On" : "Off");
+        }
+        if (battle_lines() > kQuit) {
+            ImGui::TextColored(selected == kQuit ? chosen : plain, "%s Quit game...", selected == kQuit ? ">" : " ");
         }
         ImGui::Separator();
         ImGui::TextDisabled("Up/Down choose   A change   X rates   Y tools   B close");

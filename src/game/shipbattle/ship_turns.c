@@ -6,6 +6,7 @@
 #include "enemy_ship.h"
 #include "task.h"
 #include "ship_table.h"
+#include "ship_menu.h"
 #include "crew_entry.h"
 #include "ship_route.h"
 #include "pad_record.h"
@@ -690,35 +691,6 @@ typedef struct ShipCommandEntryMenuTask {
     void *list_24;
     void *entry_28;
 } ShipCommandEntryMenuTask;
-
-/*
- * The ship battle's menu record ship_battle_menu (0x20 bytes, .bss, retail layout): the
- * command entry menu's state byte, the member being entered and the command chosen, six
- * page bytes, the message flag, the list task's guest address and the spirit points left
- * (ship_command_entry_menu; ship_party_menu_drop_list_task clears the task,
- * ship_menu_record_reset zeroes the record).
- */
-typedef struct ShipBattleMenu {
-    s8 state;
-    u8 pad_01;
-    s8 member;
-    s8 command;
-    s8 page_04;
-    s8 page_05;
-    s8 page_06;
-    s8 page_07;
-    s8 page_08;
-    s8 page_09;
-    s8 message;
-    s8 flag_0b;
-    GuestPtr task;
-    u8 pad_10[6];
-    s16 points;
-    s16 value_18;
-    s16 value_1a;
-    s16 value_1c;
-    s16 value_1e;
-} ShipBattleMenu;
 
 typedef struct ShipCommandEntryMenuFlags {
     u8 pad_00[0x84];
@@ -1748,6 +1720,10 @@ extern int fn_8025EF88(char *lhs, char *rhs);
 extern u8 *fn_8025F0DC(u8 *destination, const u8 *source, u32 size);
 extern void *memset(void *destination, int value, u32 size);
 extern void skies_easy_battles_ship_set_up(void);
+/* skies: --trace-events and the pilot (src/devtools/ship_watch.c) */
+extern void skies_ship_watch_set_up(void);
+extern void skies_ship_watch_dealt(void);
+extern void skies_ship_watch_result(int phase);
 
 void ship_menu_panel_draw_state_icons(void);
 void ship_menu_panel_draw_numbers(void);
@@ -12350,6 +12326,7 @@ void ship_round_pull_pending_records(void)
         words_clear_block(&ship_battle_table->scores_5A4[i + count], 0x90);
         ship_enemy_fill_play_record((s8 *)&ship_battle_table->rows[i].sides[1], i);
     }
+    skies_ship_watch_dealt(); /* skies: --trace-events */
 }
 
 /* --- 0x801447A0: end a ship-battle round --- */
@@ -12635,6 +12612,7 @@ void ship_battle_apply_result(void)
     s32 count;
     s32 k;
 
+    skies_ship_watch_result(ship_battle_table->phase); /* skies: --trace-events */
     saved = ship_party_record();
     switch (ship_battle_table->phase) {
     case 1: {
@@ -12838,6 +12816,7 @@ void ship_battle_create_table(void *unused)
     }
     ship_card_play_kind = 0;
     skies_easy_battles_ship_set_up(); /* host: --easy-battles (src/features/cheats/easy_battles.c) */
+    skies_ship_watch_set_up(); /* skies: --trace-events */
 }
 
 /* --- 0x8014549C: build the selected side's entry list --- */

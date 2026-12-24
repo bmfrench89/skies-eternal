@@ -1864,7 +1864,8 @@ void *ship_multi_se_start(int effect, int sequence) {
  * In: group, number.
  * Out: none.
  * Side effects: loads a bank.
- * Confirmed: the decompiled source, which titles it so; not traced in a run
+ * Confirmed: with the template swapped as words, runs of battles 506, 530, 545 and 547 asked the disc
+ *   for UOS/F/DN3003.info (2026-12-24, the development notes); its layout is curated as bytes
  */
 void ship_sound_bank_select(int group, int number) {
     ShipSoundBankSelectSoundPath path = ship_sound_bank_path;

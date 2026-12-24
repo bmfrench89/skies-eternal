@@ -6,6 +6,7 @@
 #include "ground_pool.h"
 #include "vec3f.h"
 #include "field_actor.h"
+#include "njobject.h"
 
 typedef signed int s32;
 
@@ -418,6 +419,8 @@ extern void texture_cache_release_list(void *object, s32 value);
 extern void texture_cache_register_list(void *object);
 extern void render_matrix_transform_point(s32, const Vec3f *, Vec3f *);
 extern void view_set_near_far(f32, f32);
+extern int skies_cel_shade_outlines(void);
+extern void skies_cel_shade_leave_model(int which, const void *model);
 
 void proximity_event_object_task(ProximityEventObjectTaskTask *task);
 void faded_scripted_actor_task(FadedScriptedActorTaskTask *task);
@@ -935,6 +938,13 @@ void faded_sorted_scripted_actor_task(FadedSortedScriptedActorTaskTask *task) {
  * player's cell, spins, plays the distance cue of word 4 (sound_category_nearest_distance), runs its
  * script or draws it (skipping two special kinds outside their areas) and updates
  * its depth priority.
+ *
+ * Objects 5000 and 5001 (type_17A) are the swirl in the world map's low clouds: two flat
+ * discs, 1,615 and 296 units in radius, at a height of -250, turning by 20 and 60 angle units a
+ * tick (cell 2,2 of all seven world maps, field/fiel32a to g, and no other
+ * place on the disc). Port: --cel-shade's ink leaves both alone. With --real-clouds the rim
+ * of the large one stands against the open clouds and was inked, a thin black line across
+ * the foot of the picture (Mac, 2026-12-23).
  */
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
@@ -1071,6 +1081,13 @@ void cued_scripted_actor_task(CuedScriptedActorTaskTask *task) {
                     player_actor->position.z < -3400.0f) {
                     break;
                 }
+            }
+            if ((route->type_17A == 5000 || route->type_17A == 5001) && route->resource_E4 != 0 &&
+                skies_cel_shade_outlines()) {
+                /* A model block: its tree starts after an 8-byte head. */
+                const NjObject *swirl = (const NjObject *)((const u8 *)HOST(route->resource_E4) + 8);
+
+                skies_cel_shade_leave_model(route->type_17A - 5000, HOST(swirl->model)); /* skies: no outline */
             }
             route_object_draw_with_textures(route);
         }

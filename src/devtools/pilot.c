@@ -16,7 +16,10 @@
  *              and a game over (phase 8) fails the run; a choice: the route's next
  *              `choose`; a page waiting for the confirm button, or the game waiting for
  *              it outside the dialog (the discovery card): A; after a battle, until
- *              control comes back: A every 20 frames (the results); anything else
+ *              control comes back: A every 20 frames (the results); a ship battle: its
+ *              driver's presses (ship_driver.c), and the party's ship sunk fails the run;
+ *              the save menu: its driver's (save_driver.c), to the next `save` line's
+ *              file, or out of it with no such line; anything else
  *              without free control (a scene, a fade, a load): nothing
  *   goals      the route's lines, one at a time, only while the player has free control
  *
@@ -62,6 +65,13 @@
  *                         of battle/epevent.evp) at a stage, as a script would, and fight it
  *   encounters [ZONE]     fight every formation of an encounter zone of the map, or of all
  *                         eight, one after another
+ *   ships POLICY          how the ship battle driver plays from here on: win (without a line) or cover
+ *   ship N [L]            start ship battle N (its script field/meNNNL.sct, L `a` without one) as a
+ *                         script's own warp does, and play it until its script is through. A choice
+ *                         with no choose line ahead gets each answer in turn
+ *   save FILE             save to a file of the save menu's page (0 the first), whether the line before
+ *                         opened the menu (a save point) or, with none open, L + R + Z
+ *                         (--save-anywhere). Done once the save is written and the menu closed
  *   moves N STAGE         fight formation N again and again until every spell and S-move the
  *                         lineup knows has been done (with `battles cover`)
  *
@@ -109,7 +119,7 @@
 #define NAV_AHEAD 5.0f
 #define CIRCLE_FRAMES 600    /* sail: the most a circle to the altitude takes */
 #define CHOICE_GRACE 60      /* choose: free frames with no choice before it is unused */
-#define EXPLORE_MENU 600     /* explore: frames held with nothing to press before B backs out */
+#define EXPLORE_MENU 600     /* explore, and after a choice: frames held with nothing to press before B backs out */
 #define EXPLORE_HELD 9000    /* explore: frames without free control before the run fails */
 #define EXPLORE_IDLE 90      /* explore: free frames with nothing left before the goal ends */
 #define TITLE_ROUTE 299      /* the title screen's route word (map 299 a, in the field mode) */
@@ -128,29 +138,34 @@
 #define FIGHT_LIMIT 300      /* and the free frames it may take to begin */
 #define MOVES_FIGHTS 100     /* moves: battles before it gives up */
 #define MAX_FORMATIONS 256
+#define SHIP_BEGINS 9000     /* ship: frames for the battle to be set up */
+#define SHIP_AFTER 3600      /* and after one ends, before no other phase is taken to follow */
+#define SAVE_EVERY 60        /* save: free frames before L + R + Z, and between two tries */
+#define SAVE_TRIES 5
 
 typedef enum {
     GOAL_PAD, GOAL_CLIP, GOAL_MAP, GOAL_WALK, GOAL_INTERACT, GOAL_EXIT, GOAL_REACH, GOAL_CLIMB,
     GOAL_CHOOSE, GOAL_SAIL, GOAL_LAND, GOAL_STOP, GOAL_EXPLORE, GOAL_FROM, GOAL_BATTLES, GOAL_FIGHT,
-    GOAL_ENCOUNTERS, GOAL_MOVES
+    GOAL_ENCOUNTERS, GOAL_MOVES, GOAL_SHIPS, GOAL_SHIP, GOAL_SAVE
 } GoalKind;
 
 static const char *const kind_names[] = {"pad", "clip", "map", "walk", "interact", "exit", "reach",
                                          "climb", "choose", "sail", "land", "stop", "explore", "from",
-                                         "battles", "fight", "encounters", "moves"};
+                                         "battles", "fight", "encounters", "moves", "ships", "ship", "save"};
 
 typedef struct {
     GoalKind kind;
     unsigned int line;
     unsigned int id;     /* interact, exit, land: the entry; map: the route number; clip: A;
                           * from: the frame; battles: the policy; fight, moves: the formation;
-                          * encounters: the zone, 0 for all */
-    unsigned int until;  /* clip: B; map: the letter; stop: 1 for shipbattle; fight, moves: the stage */
+                          * encounters: the zone, 0 for all; ships: the policy; ship: the
+                          * route word; save: the file */
+    unsigned int until;  /* clip: B; map, ship: the letter; stop: 1 for shipbattle; fight, moves: the stage */
     float x, z, y, radius;
     float heading;       /* a world angle, NAN when none */
     int stick_x, stick_y; /* climb */
     int answer;          /* choose; fight: 1 for an event battle */
-    int used;            /* choose: taken by the reflex (or passed) */
+    int used;            /* choose: taken by the reflex (or passed); save: written */
 } Goal;
 
 typedef struct {
@@ -204,6 +219,7 @@ static unsigned int skips_in_a_row;
 /* The reflexes. */
 static unsigned int held_frames;      /* frames in a row without free control */
 static int after_battle;              /* left a battle, control not back yet */
+static int after_choice;              /* a choice was answered, control not back yet: it can open a menu */
 static unsigned int pulse_frame;      /* a reflex's button pulse: started at, and which */
 static u16 pulse_buttons;
 static int failed;
@@ -217,6 +233,10 @@ static int formations[MAX_FORMATIONS], stages[MAX_FORMATIONS]; /* encounters: th
 static int formation_count, formation_at;
 static unsigned int fights_before;    /* skies_battle_watch_fights when the last was asked for */
 static unsigned int fights_asked;     /* moves: battles so far */
+void warp_request_stage_unparsed(char *name); /* field_runtime.c: a script's own warp */
+static unsigned int ship_asked, ship_over;    /* ship: the frames it was asked for, and the last phase ended */
+static unsigned int ship_fight;       /* the ship battle whose end has been seen */
+static int ship_choices;              /* ship: choices answered in turn */
 
 /* The explorer. */
 static int exploring;                 /* the explore goal has begun */
@@ -405,6 +425,18 @@ int skies_pilot_open(const char *path, const char *log_path) {
         } else if (strcmp(command, "encounters") == 0) {
             goal.kind = GOAL_ENCOUNTERS;
             goal.id = sscanf(line, "%*s %u", &n) == 1 ? n : 0;
+        } else if (strcmp(command, "ships") == 0 && sscanf(line, "%*s %255s", text) == 1 &&
+                   skies_ship_driver_policy(text) != 0) {
+            goal.kind = GOAL_SHIPS;
+            goal.id = (unsigned int)skies_ship_driver_policy(text);
+        } else if (strcmp(command, "ship") == 0 && (fields = sscanf(line, "%*s %u %255s", &n, text)) >= 1 && n >= 500 &&
+                   n <= 999) {
+            goal.kind = GOAL_SHIP;
+            goal.id = n;
+            goal.until = fields == 2 ? (unsigned char)text[0] : 'a';
+        } else if (strcmp(command, "save") == 0 && sscanf(line, "%*s %u", &n) == 1 && n < 7) {
+            goal.kind = GOAL_SAVE;
+            goal.id = n;
         } else if (strcmp(command, "moves") == 0 && sscanf(line, "%*s %u %u", &n, &m) == 2) {
             goal.kind = GOAL_MOVES;
             goal.id = n;
@@ -529,6 +561,7 @@ static void begin_goal(unsigned int frame) {
     clip_at = 0;
     path_count = -1;
     fights_asked = 0;
+    ship_choices = 0;
     skies_autopilot_leg(frame);
 }
 
@@ -539,6 +572,7 @@ static void finish_goal(unsigned int frame, const char *result) {
     if (goal_next == goal_count) {
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the route is done", frame);
         skies_driver_report();
+        skies_ship_driver_report();
         flush_log(1);
         active = 0;
     }
@@ -547,6 +581,7 @@ static void finish_goal(unsigned int frame, const char *result) {
 static void fail(unsigned int frame, const char *why) {
     float x = 0, z = 0;
     skies_driver_report();
+    skies_ship_driver_report();
     skies_sense_player_xz(&x, &z);
     skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: FAILED at line %u (%s): %s; at %.1f %.1f, map %d %c", frame,
               goals[goal_next].line, kind_names[goals[goal_next].kind], why, x, z, skies_sense_route_number(),
@@ -605,7 +640,15 @@ static void choice_reflex(PADStatus *pad, unsigned int frame) {
     }
     if (answering == NULL) {
         answering = pending_choice();
-        if (answering == NULL) {
+        if (answering == NULL && goals[goal_next].kind == GOAL_SHIP) {
+            static Goal in_turn;
+            memcpy(&count, block + 0x20, sizeof(count));
+            in_turn.kind = GOAL_CHOOSE;
+            in_turn.answer = count > 0 ? ship_choices++ % count : 0;
+            answering = &in_turn;
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: a ship battle's choice of %d; answering %d", frame, count,
+                      in_turn.answer);
+        } else if (answering == NULL) {
             static Goal none;
             skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: a choice with no choose line ahead; answering 0", frame);
             none.kind = GOAL_CHOOSE;
@@ -891,12 +934,20 @@ static int goal_done_anytime(Goal *goal, unsigned int frame) {
     case GOAL_BATTLES:
         skies_driver_begin((int)goal->id);
         return 1;
+    case GOAL_SHIPS:
+        skies_ship_driver_begin((int)goal->id);
+        return 1;
+    case GOAL_SHIP: /* a script can set up another phase: over when the field is back, or none comes */
+        return phase == 1 && skies_ship_watch_fights() != fights_before && !skies_ship_watch_running() &&
+               ship_fight == skies_ship_watch_fights() &&
+               ((skies_sense_free_control() && skies_sense_route_word() < 500) || frame - ship_over > SHIP_AFTER);
+    case GOAL_SAVE:
+        return goal->used && !skies_save_driver_open();
     case GOAL_MOVES: /* in the battle too, once the round with the last move has played out */
         return skies_driver_moves_left() == 0 &&
                !(main_mode == 7 && battle_running() && battle_phase() >= BATTLE_PHASE_START_ACTION &&
                  battle_phase() <= BATTLE_PHASE_AFTER_ACTION);
     default:
-        (void)frame;
         return 0;
     }
 }
@@ -1225,6 +1276,84 @@ static int fight_goal(const Goal *goal, unsigned int frame, const char **why) {
 }
 
 
+/* ship: asks for the battle's map as a script does (script_cmd_warp); the rest is the reflex's
+ * and goal_done_anytime's. */
+static int ship_goal(const Goal *goal, unsigned int frame) {
+    char name[16];
+    if (phase != 0 || free_frames < FIGHT_SETTLE) {
+        return 0;
+    }
+    snprintf(name, sizeof(name), "me%u%c.sct", goal->id, (int)goal->until);
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: asking for ship battle %s", frame, name);
+    skies_events_note("ship asked %s", name);
+    fights_before = skies_ship_watch_fights();
+    ship_asked = frame;
+    phase = 1;
+    warp_request_stage_unparsed(name);
+    return 0;
+}
+
+/* save, with no menu open: the save menu wherever the player stands (--save-anywhere). */
+static int save_goal(PADStatus *pad, const char **why) {
+    unsigned int in_try = free_frames % SAVE_EVERY;
+    if (free_frames < SAVE_EVERY) {
+        return 0;
+    }
+    if (free_frames >= SAVE_EVERY * (SAVE_TRIES + 1)) {
+        *why = "no save menu opened (nothing before the line opens one, or --save-anywhere is off)";
+        return -1;
+    }
+    if (in_try < 4) {
+        pad->button = PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z;
+        pad->triggerLeft = pad->triggerRight = 255;
+    }
+    return 0;
+}
+
+/* The save line the save menu on screen is for: the first not yet done, just ahead. */
+static Goal *pending_save(void) {
+    size_t i;
+    for (i = goal_next; i < goal_count && i <= goal_next + 2; i++) {
+        if (goals[i].kind == GOAL_SAVE && !goals[i].used) {
+            return &goals[i];
+        }
+    }
+    return NULL;
+}
+
+/* The save menu, and a ship battle: 1 when the frame was theirs. */
+static int menu_reflexes(PADStatus *pad, unsigned int frame) {
+    const char *why = NULL;
+    if (skies_save_driver_open()) {
+        Goal *save = pending_save();
+        unsigned int before = skies_save_driver_saves();
+        held_frames = 0;
+        pad->button |= skies_save_driver_buttons(frame, save != NULL ? (int)save->id : -1, &why);
+        if (save != NULL && skies_save_driver_saves() != before) {
+            save->used = 1;
+        }
+    } else if (skies_ship_watch_running()) {
+        after_battle = 1; /* until control is back: the results take A */
+        held_frames = 0;
+        if (goals[goal_next].kind == GOAL_MAP) {
+            goal_start++; /* a map line's wait does not count the battle */
+        }
+        if (skies_sense_window_state() == 6) {
+            choice_reflex(pad, frame);
+        } else if (skies_sense_window_waits()) {
+            pulse(pad, frame, PAD_BUTTON_A, 8);
+        } else {
+            pad->button |= skies_ship_driver_buttons(frame, &why);
+        }
+    } else {
+        return 0;
+    }
+    if (why != NULL) {
+        fail(frame, why);
+    }
+    return 1;
+}
+
 /* One frame of the goal in hand with free control. Returns 0 to go on, 1 when done, -1
  * to fail (with *why set). */
 static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char **why) {
@@ -1472,6 +1601,10 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
     case GOAL_ENCOUNTERS:
     case GOAL_MOVES:
         return fight_goal(goal, frame, why);
+    case GOAL_SHIP:
+        return ship_goal(goal, frame);
+    case GOAL_SAVE:
+        return save_goal(pad, why);
     case GOAL_STOP:
     default:
         return 0;
@@ -1547,6 +1680,7 @@ int skies_pilot_pad(PADStatus *pad) {
     if (answering != NULL && skies_sense_window_state() != 6) {
         answering->used = 1;
         answering = NULL;
+        after_choice = 1;
     }
     if (skies_sense_action_class() > 0 && goal->kind == GOAL_CLIMB) {
         climbing_seen = 1;
@@ -1581,12 +1715,27 @@ int skies_pilot_pad(PADStatus *pad) {
         }
     }
 
+    if (!skies_ship_watch_running() && ship_fight != skies_ship_watch_fights()) {
+        ship_fight = skies_ship_watch_fights();
+        ship_over = frame;
+        if (skies_ship_watch_outcome() == SKIES_SHIP_LOST) {
+            fail(frame, "the party's ship sank");
+            return 1;
+        }
+    }
+    if (goal->kind == GOAL_SHIP && phase == 1 && skies_ship_watch_fights() == fights_before &&
+        frame - ship_asked > SHIP_BEGINS) {
+        fail(frame, "the ship battle asked for was never set up");
+        return 1;
+    }
+
     /* Done-tests that hold in any state. */
     while (active && goal_done_anytime(goal, frame)) {
         if (goal->kind == GOAL_STOP) {
             log_goal(frame, goal_next, "done");
             flush_log(1);
             skies_driver_report();
+            skies_ship_driver_report();
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the route is done (story digest %08x)", frame,
                       skies_events_story_digest());
             active = 0;
@@ -1630,6 +1779,9 @@ int skies_pilot_pad(PADStatus *pad) {
         }
         return 1;
     }
+    if (menu_reflexes(pad, frame)) {
+        return 1;
+    }
     if (skies_sense_window_state() == 6) {
         choice_reflex(pad, frame);
         return 1;
@@ -1647,7 +1799,7 @@ int skies_pilot_pad(PADStatus *pad) {
         explore_idle = 0;
         if (after_battle) {
             pulse(pad, frame, PAD_BUTTON_A, 20); /* the results */
-        } else if (goal->kind == GOAL_EXPLORE && held_frames > EXPLORE_MENU) {
+        } else if ((goal->kind == GOAL_EXPLORE || after_choice) && held_frames > EXPLORE_MENU) {
             pulse(pad, frame, PAD_BUTTON_B, 30); /* a menu with no driver (a shop, a save point): back out, whatever window the shop left up */
         }
         if (++held_frames > HELD_LIMIT) {
@@ -1663,7 +1815,7 @@ int skies_pilot_pad(PADStatus *pad) {
     if (after_battle && goal->kind == GOAL_EXPLORE) {
         best_free = free_frames; /* the walk goes on from here: the field is only just back */
     }
-    after_battle = 0;
+    after_battle = after_choice = 0;
     held_frames = 0;
     free_frames++;
 

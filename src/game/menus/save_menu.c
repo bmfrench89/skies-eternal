@@ -554,6 +554,7 @@ extern int skies_save_files;
 extern unsigned int skies_save_files_number(unsigned int slot);
 extern void skies_save_files_menu_opened(void);
 extern void skies_event_save_menu(int location); /* skies: --trace-events (src/devtools/events.c) */
+extern void card_menu_note(SkiesTask *task); /* skies: the menu the pilot reads (card_access.c) */
 extern int skies_save_files_list_shown(void);
 extern void skies_save_files_set_list_shown(void);
 extern int skies_save_files_flip(void);
@@ -705,6 +706,7 @@ void card_menu_state_close(CardMenuStateCloseObject *object)
 {
     CardMenuStateCloseData *data;
 
+    card_menu_note(0); /* skies: the pilot's save driver */
     save_menu_teardown(object);
     save_menu_release_shared_resources();
     data = object->data_24;
@@ -3288,6 +3290,7 @@ SkiesTask *card_menu_open_to_save(SkiesTask *parent, int value_10_wide) {
         menu->displays_20C[i] = 0;
     }
     menu->opened_00 = 0;
+    card_menu_note(task); /* skies: the pilot's save driver */
     return task;
 }
 

@@ -208,3 +208,57 @@ HP full (`--invincible`), `endure` holds it at 9999 (`--sturdy-from`), and `move
 lineup every move it can have and keeps the enemies' HP full (`--sparring-from`,
 the development notes). The driver itself writes nothing and draws nothing from the game's
 random stream, so a run under `--fast` repeats exactly (`battles.py compare`).
+
+## Phase 4: ship battles and saves
+
+The pilot hands every ship battle to the ship battle driver (`src/devtools/ship_driver.c`) and every
+save menu to the save driver (`src/devtools/save_driver.c`), with no line needed for a ship battle;
+`src/devtools/ship_watch.c` writes the ship battle's lines of the `--trace-events` file
+([routes.md](routes.md)). The game's side is `ship_access.h` and `card_access.h`, which only read.
+
+```
+tools/bot/ships.py list --disc <extracted disc>            # the ship battles that can be started
+tools/bot/ships.py run <start> <number> [--policy win|cover] [--full]
+tools/bot/ships.py all <start> [--only N,N...] [--full]    # each of them, one run each
+tools/bot/ships.py report <label|run folder>
+tools/bot/ships.py compare <run folder A> <run folder B>
+```
+
+**Filling the grid.** For each crew member the driver settles an order (the command, the gun, spell,
+item or crew member, the round it plays in, and for a gun that runs on its last round), asking the
+game's own rules whether it can be given: the gun is free, the Spirit is there, a round is open. Then
+it goes to it a press at a time, as the battle driver does (`press.h`): each press is confirmed by
+what it changed in the menu, and one unanswered for 20 frames is a `ship missed` line. An order that
+cannot be reached is `ship refused`, and the member Focuses. When a member is left with no round
+("Please redo the other character's commands"), the one before chooses again and takes another
+(`ship redo`).
+
+| Policy (`ships POLICY`) | What each member does |
+| --- | --- |
+| `win` | The special cannon when its C! round comes, else the dearest main gun the Spirit pays for, then torpedo, then secondary; else Focus, else Guard. What a route gets with no line. |
+| `cover` | What nobody has done in the run: each gun, crew command, spell, item, Guard and Focus, once, Focusing while something new waits for Spirit (for at most 12 turns); then `win`. Secondary guns fire as many rounds and torpedoes land as late as the turn allows, and on every other turn a command takes the last round open to it. |
+
+**Starting one.** `ship N` asks for the battle's script (`me5NNa.sct`) with the call a script's own warp
+makes, from wherever the save stands, and plays until the field is back or no other phase follows. A
+battle whose map (`field/a5NNa.mld`) is not on the disc cannot start; `ships.py list` names them. The
+choices between phases take the route's `choose` lines, or each answer in turn.
+
+**Saving.** `save FILE` saves to a file of the menu's page. The menu reports a save and a cancel alike
+when it closes, so the driver counts a save only when the menu reaches its "Saving completed" state
+after a write; a card it cannot use, or a write that fails, fails the run. A save menu with no `save`
+line ahead is left without saving, and logged.
+
+**The cheats a run uses**: `ships.py` plays under `--easy-battles` (the enemy's ship falls to the first
+hit), or with `--full` under `--invincible` (the party's HP and Spirit stay full and the battle runs
+its length). Its report has a column for it.
+
+**What it did** (2026-12-24, on the Mac, from saves of session 35 and earlier ones):
+
+| Run | Result |
+| --- | --- |
+| Every ship battle a jump can start, `--easy-battles` (`ships.py all`) | 66 started, 62 played to their end, no press missed or refused. 504, 510, 570 and 571 crash: only the disc's test menu names them, and each lacks a file it needs. |
+| At full length, `--invincible` (`--full`) | 501, 506, 527, 530, 537, 538, 545 and 547 to their end, the longest (Zelos, 547) in 46 turns; cannons, 15 spells, items, ship items, Guard, Focus and a crew command played. The first try crashed 506, 530, 545 and 547 on a sound bank that a crew command or an item asks for, its name swapped as words. |
+| 500 (Blackbeard), `--full` | From a save with three aboard the Little Jack: won in 4 turns. From one with a crew of four it crashes, which play cannot reach. |
+| 506 twice | The same events, line for line. |
+| The replay suite's `opening`, `shop`, `s35-sail`, `s35` and `s37`, on 97ae480e and on main at 8483cfa6 | The same, all five. |
+| Session 35's route, whole (`extract.py`, then `--pilot` with `--save-anywhere --easy-battles --no-encounters`) | To its end in 80,076 frames: 2,115 goals, none failed; five saves, ship battles 524 and 525, two battles, a ladder up and down, the ship parts shop, the same maps and story digests as the session's own replay. Four tries: the world map's save, its shortcut and the ladder stopped the first three. |

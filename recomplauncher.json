@@ -125,7 +125,6 @@
       "choices": [
         { "label": "Off", "set": { "bloom": "off" } },
         { "label": "Subtle", "set": { "bloom": "subtle" } },
-        { "label": "Glowing", "set": { "bloom": "on" } },
         { "label": "Dreamy", "set": { "bloom": "dreamy" } }
       ],
       "defaults": { "bloom": "off" }

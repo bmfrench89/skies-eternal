@@ -7,8 +7,8 @@
  * press that brings it nearer the member's order, holds that button until the menu
  * answers, lets go, and looks again. There are no counted key sequences: where a cursor
  * stands, what page is up and which entry is the spell are read before each press. A press
- * the menu did not answer in PRESS_LIMIT frames is a miss: logged ("missed" in the event
- * trace), counted, and tried again; MISS_LIMIT of them in a row fail the run.
+ * the menu did not answer in 20 frames is a miss (press.h): logged ("missed" in the event
+ * trace), counted, and tried again; more than 20 of them in a row fail the run.
  *
  * The policies:
  *
@@ -31,15 +31,12 @@
 #include "bot.h"
 #include "bridge.h"
 #include "platform.h"
+#include "press.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #define MODULE "skies::battle"
-#define PRESS_LIMIT 20       /* frames for the menu to answer a press */
-#define PRESS_HOLD 6         /* the most of them the button is held */
-#define PRESS_GAP 3          /* frames with nothing held between two presses */
-#define MISS_LIMIT 20
 #define LOST_LIMIT 600       /* frames of the command phase with no menu taking input */
 #define QUIET_LIMIT 1200     /* frames of a round with nothing happening before A is tried (Aika's
                               * S-move 0x27 takes 1,029, the longest seen) */
@@ -76,11 +73,8 @@ static Order planned[BATTLE_PARTY_SLOTS]; /* this round's so far */
 static int planned_count;
 static int pages_turned;
 
-static int pressing;                     /* a press waits for its answer */
-static u16 press_button;
-static unsigned int press_frame, release_frame;
-static unsigned int press_mark;          /* the menu's signature when it began */
-static unsigned int presses, misses, misses_in_a_row, refusals;
+static SkiesPress press;
+static unsigned int refusals;
 
 static unsigned int menu_frame;          /* the last frame a menu took input */
 static unsigned int quiet_mark, quiet_frame, last_frame;
@@ -159,14 +153,14 @@ int skies_driver_moves_left(void) {
 }
 
 unsigned int skies_driver_misses(void) {
-    return misses;
+    return press.misses;
 }
 
 void skies_driver_report(void) {
     if (policy != POLICY_NONE) {
-        skies_events_note("driver presses %u missed %u refused %u", presses, misses, refusals);
+        skies_events_note("driver presses %u missed %u refused %u", press.presses, press.misses, refusals);
         skies_log(SKIES_LOG_INFO, MODULE, "the driver: %u battles, %u presses, %u missed, %u orders refused",
-                  skies_battle_watch_fights(), presses, misses, refusals);
+                  skies_battle_watch_fights(), press.presses, press.misses, refusals);
     }
 }
 
@@ -405,17 +399,13 @@ static u16 next_press(const BattleMenuView *view) {
 static unsigned int signature(const BattleMenuView *view) {
     const int parts[] = {view->menu,  view->state, view->member,          view->cursor,          view->category,
                          view->page,  battle_phase(), battle_phase_step(), battle_round_number()};
-    unsigned int hash = 2166136261u;
-    size_t i;
-    for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
-        hash = (hash ^ (unsigned int)parts[i]) * 16777619u;
-    }
-    return hash;
+    return skies_press_mark(parts, (int)(sizeof(parts) / sizeof(parts[0])));
 }
 
 static u16 choose(unsigned int frame, const char **why) {
     BattleMenuView view;
     unsigned int mark;
+    u16 button;
     battle_menu_view(&view);
     mark = signature(&view);
     if (view.ready) {
@@ -424,28 +414,21 @@ static u16 choose(unsigned int frame, const char **why) {
         *why = "no battle menu took input for 600 frames";
         return 0;
     }
-    if (pressing) {
-        if (mark != press_mark) {
-            pressing = 0;
-            misses_in_a_row = 0;
-            release_frame = frame;
-        } else if (frame - press_frame < PRESS_LIMIT) {
-            return frame - press_frame < PRESS_HOLD ? press_button : 0;
-        } else {
-            pressing = 0;
-            release_frame = frame;
-            misses++;
-            skies_events_note("missed %d %d %04x", view.menu, view.state, press_button);
-            skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: menu %d (state %d, cursor %d) did not take button %04x", frame,
-                      view.menu, view.state, view.cursor, press_button);
-            if (++misses_in_a_row > MISS_LIMIT) {
-                *why = "a battle menu took no press";
-                return 0;
-            }
+    switch (skies_press_step(&press, frame, mark, &button)) {
+    case SKIES_PRESS_HELD:
+        return button;
+    case SKIES_PRESS_MISSED:
+        skies_events_note("missed %d %d %04x", view.menu, view.state, press.button);
+        skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: menu %d (state %d, cursor %d) did not take button %04x", frame,
+                  view.menu, view.state, view.cursor, press.button);
+        if (press.in_a_row > SKIES_PRESS_MISS_LIMIT) {
+            *why = "a battle menu took no press";
         }
         return 0;
+    case SKIES_PRESS_FREE:
+        break;
     }
-    if (!view.ready || frame - release_frame < PRESS_GAP) {
+    if (!view.ready) {
         return 0;
     }
     if (skies_battle_watch_fights() != seen_fight || battle_round_number() != seen_round) {
@@ -469,14 +452,7 @@ static u16 choose(unsigned int frame, const char **why) {
             planned[planned_count++] = order;
         }
     }
-    press_button = next_press(&view);
-    if (press_button != 0) {
-        pressing = 1;
-        presses++;
-        press_frame = frame;
-        press_mark = mark;
-    }
-    return press_button;
+    return skies_press_begin(&press, frame, mark, next_press(&view));
 }
 
 /* The battle's buttons for this frame, while its phases run; `why` is set when the run
@@ -494,7 +470,7 @@ unsigned short skies_driver_buttons(unsigned int frame, const char **why) {
         return choose(frame, why);
     }
     menu_frame = frame;
-    pressing = 0;
+    press.pressing = 0;
     if (skies_sense_window_waits() || skies_events_waits_press()) { /* the battle's story talks */
         return frame % 8 < 3 ? PAD_BUTTON_A : 0;
     }

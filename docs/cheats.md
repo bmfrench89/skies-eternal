@@ -64,8 +64,8 @@ Return, T/G for up and down, X to change and Z to close. While it is open the ga
 the controller released, and after it closes the game gets the controller back once
 every button is let go.
 
-It has two lines: random battles on foot, and random battles on the world map (route
-99). Once either has been turned off, the menu owns the encounter scheduler's off bit
+It has two toggles, random battles on foot and random battles on the world map (route
+99), and a last line, Quit game (below). Once either has been turned off, the menu owns the encounter scheduler's off bit
 (bit 2 of `lbl_80310B3C + 0x80`, the bit `tools/routes/no-encounters.cheat` sets) and
 writes it every frame for the current route; until then it leaves the bit alone.
 `--no-encounters` starts with both lines off, and `tools/run/play.sh` passes it in place
@@ -90,6 +90,21 @@ The Tools page's last two lines, Items and gold and Party, open the pages below 
 party"); B or Y goes back to the Tools page from them. They come after the page's old three
 lines, so a session recorded earlier replays the same unless it pressed Up on the first line,
 which wrapped round to the field of view and now lands on Party.
+
+### Quit game
+
+The first page's last line quits the game, for a player with a controller and a full screen,
+who has no close button to press (a Steam Deck, itsendymion/skies-eternal#2). It asks first:
+anything since the last save will be lost, with Keep playing chosen, so A twice doesn't quit;
+B goes back. Quitting ends the session as closing the window does (`skies_exit(0)`, from
+`skies_vi_poll_events`, between two frames). If the game is writing a save
+(`card_write_in_progress`, the word the console's own reset waits for), the quit waits for it,
+300 frames at most.
+
+The line moves where Up and Down wrap on the page. A recording made with it says so in a
+comment line, `# cheats-menu quit`, before its first change; a replay of an older recording
+leaves the line out for the whole session, so its presses land where they did.
+`oracle.py replay` reads the same line.
 
 The menu reads controller 1 after `--replay-pad`, so a recording replays its menu use.
 A replay must start the menu the same way: `play.sh` writes the session's flags to

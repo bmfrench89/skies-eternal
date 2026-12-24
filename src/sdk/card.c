@@ -135,6 +135,12 @@ s32 fn_8024A6D4(const CARDFileInfo *fileInfo, const void *addr, s32 length, s32 
     void *copy = NULL;
     s32 result;
 
+    if (skies_scene_active()) { /* the cutscene viewer: its made-up game is never saved */
+        if (callback != NULL) {
+            callback(fileInfo->chan, CARD_RESULT_NOCARD);
+        }
+        return CARD_RESULT_NOCARD;
+    }
     if (offset == 0 && length > 0) {
         copy = malloc((size_t)length);
         if (copy != NULL) {

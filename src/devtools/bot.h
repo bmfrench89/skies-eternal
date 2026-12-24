@@ -1,7 +1,8 @@
 /*
  * What the regression bot's parts share (docs/bot.md): the sensing (sense.c), the explorer's
- * questions to the game's collision (navigate.c) and its picks (explore.c), and the battle
- * driver (battle_watch.c, battle_driver.c), which the pilot (pilot.c) carries out.
+ * questions to the game's collision (navigate.c) and its picks (explore.c), the battle
+ * driver (battle_watch.c, battle_driver.c), the ship battle driver (ship_watch.c,
+ * ship_driver.c) and the save menu's (save_driver.c), which the pilot (pilot.c) carries out.
  */
 
 #ifndef SKIES_DEVTOOLS_BOT_H
@@ -87,5 +88,29 @@ int skies_driver_moves_left(void);
 unsigned int skies_driver_misses(void);
 void skies_driver_report(void);
 unsigned short skies_driver_buttons(unsigned int frame, const char **why);
+
+/* --- ship_watch.c: what happens in a ship battle (the trace's ship lines) --- */
+
+enum { SKIES_SHIP_WON = 1, SKIES_SHIP_RAN = 2, SKIES_SHIP_LOST = 3, SKIES_SHIP_ENDED = 4, SKIES_SHIP_LEFT = 5 };
+
+void skies_ship_watch_frame(void);
+int skies_ship_watch_running(void);
+unsigned int skies_ship_watch_fights(void);     /* ship battles set up */
+int skies_ship_watch_outcome(void);             /* the last one's SKIES_SHIP_*; 0 while it runs */
+unsigned int skies_ship_watch_progress(void);
+unsigned int skies_ship_watch_played(int kind, int id);
+
+/* --- ship_driver.c: the crew's commands by name --- */
+
+int skies_ship_driver_policy(const char *name); /* 0 for no such policy */
+void skies_ship_driver_begin(int policy);
+void skies_ship_driver_report(void);
+unsigned short skies_ship_driver_buttons(unsigned int frame, const char **why);
+
+/* --- save_driver.c: the save menu --- */
+
+int skies_save_driver_open(void);               /* the save menu is up */
+unsigned int skies_save_driver_saves(void);     /* saves written */
+unsigned short skies_save_driver_buttons(unsigned int frame, int file, const char **why);
 
 #endif

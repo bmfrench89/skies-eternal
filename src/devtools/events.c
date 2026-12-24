@@ -437,6 +437,7 @@ void skies_events_frame(void) {
         last_phase = -1;
     }
     skies_battle_watch_frame();
+    skies_ship_watch_frame();
     if (card_menu_result != last_save_done) {
         if (card_menu_result != 0) {
             emit("save done %u", card_menu_result);

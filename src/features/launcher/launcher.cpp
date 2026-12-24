@@ -18,6 +18,8 @@
 #include "launcher_model.h"
 #include "launcher_ui.h"
 
+#include "../scenes/scenes.h"
+
 #include <aurora/aurora.h>
 #include <aurora/dvd.h>
 #include <aurora/event.h>
@@ -1479,6 +1481,27 @@ extern "C" void skies_launcher_imgui_init(const AuroraWindowSize *size) {
                       scale);
 }
 
+/* Which of the Cutscenes section's scenes some save on the card has seen (scenes.h). */
+static std::vector<bool> scenes_reached(const State &state, const std::string &pref) {
+  std::vector<bool> reached((size_t)skies_scene_count(), false);
+  const std::string own = state.base.value("--card-dir");
+  std::error_code error;
+  for (const auto &entry : fs::directory_iterator(to_path(own.empty() ? pref : own) / "USA" / "Card A", error)) {
+    if (entry.path().extension() != ".gci") {
+      continue;
+    }
+    std::ifstream in(entry.path(), std::ios::binary);
+    const std::string file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    for (int i = 0; file.size() > 0x40 && i < skies_scene_count(); ++i) {
+      if (skies_scene_flag_in_save(reinterpret_cast<const unsigned char *>(file.data()) + 0x40,
+                                   (unsigned)file.size() - 0x40, skies_scene_at(i)->seen)) {
+        reached[(size_t)i] = true;
+      }
+    }
+  }
+  return reached;
+}
+
 extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char ***out_argv) {
   set_handheld(skies_handheld() != 0); /* before options() is read (launcher_model.h) */
   State state;
@@ -1514,6 +1537,14 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   if (!first_run && is_release(state.version) && state.settings.get(kSeenVersion) != state.version) {
     state.deck = kNews;
   }
+  /* Back from a scene (skies_restart_launcher): on the list it was chosen from, whatever the
+   * command line and the settings say about showing the window. */
+  const bool from_scene = SDL_getenv_unsafe("SKIES_LAUNCHER_DECK") != nullptr;
+  if (from_scene) {
+    state.deck = kCutscenes;
+    SDL_unsetenv_unsafe("SKIES_LAUNCHER_DECK");
+  }
+  state.scenes_reached = scenes_reached(state, pref);
 
   /* The font, found for the player where it can be. */
   const Option *font = find("font");
@@ -1592,7 +1623,7 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
    * own settings; Shift or Select still bring the window. */
   aurora_update();
   std::string why;
-  const bool wanted_straight = play || (!asked && !first_run && !state.settings.on(kShowEveryTime));
+  const bool wanted_straight = !from_scene && (play || (!asked && !first_run && !state.settings.on(kShowEveryTime)));
   const bool straight = wanted_straight && !shift_held() && !select_held() && can_sail(state, host, &why);
 
   if (!straight) {
@@ -1695,6 +1726,9 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
    * rest of the process (main and the soft reset keep pointers into it). */
   std::vector<std::string> all = state.base.args;
   all.insert(all.end(), added.begin(), added.end());
+  if (!state.scene.empty()) { /* Cutscenes: for this run only, so never in the settings */
+    all.insert(all.end(), {"--scene", state.scene});
+  }
   char **args = static_cast<char **>(calloc(all.size() + 2, sizeof(char *)));
   args[0] = argv[0];
   for (size_t i = 0; i < all.size(); ++i) {

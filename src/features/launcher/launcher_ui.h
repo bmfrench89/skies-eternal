@@ -157,11 +157,15 @@ struct State {
 
   double time = 0.0;       /* seconds since the launcher opened */
   double sail_time = -1.0; /* when Set Sail was pressed */
+  std::vector<bool> scenes_reached; /* Cutscenes: by scene (scenes.h), whether a save has seen it */
+  std::string scene;       /* the scene whose Watch was pressed: the run plays it (--scene) */
   int lookout = 0;         /* the first lookout line */
   bool focus_sail = true;  /* put keyboard and controller focus on Set Sail at the start */
   /* The keyboard's or the controller's focus is on the list of decks, or is being taken to the
    * current one's row, or to the first option in sight. */
   bool walking_decks = false, entering_decks = false, entering_options = false;
+  /* Down was pressed in the options, and the focus is being taken to Set Sail. */
+  bool leaving_down = false, entering_sail = false;
   /* Left out of the options or right out of the decks was pressed, with the focus on this item. */
   bool crossing = false, crossing_to_options = false;
   unsigned crossing_from = 0;

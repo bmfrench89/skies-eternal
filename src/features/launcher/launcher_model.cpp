@@ -195,6 +195,11 @@ std::vector<Option> make_options() {
                "picture MSAA doesn't keep.",
                nullptr, {{"off", "Off", ""}, {"4", "4x", "--msaa 4"}},
                "off", {"--msaa"}, false, nullptr, nullptr, {"cel_shade=on", "cel_shade=lines", "valkyria", "god_rays", "real_clouds"}});
+  /* The console's own vertical filter (src/features/graphics/soften.cpp). */
+  o.push_back({"soften", kGraphics, Kind::Toggle, "GameCube softening",
+               "Blurs the picture slightly from top to bottom, menus and all, the way a GameCube does on its "
+               "way to the TV. Off is sharper than the GameCube ever was.",
+               "--soften", {}, "off", {"--soften"}, false, nullptr});
   o.push_back({"texture_filter", kGraphics, Kind::Choice, "Texture filtering",
                "How the 3D world's textures blend between their pixels. Sharp keeps every pixel crisp, a "
                "retro look; Smooth blends the few the game leaves blocky. Menus and text stay as they are.",
@@ -213,8 +218,7 @@ std::vector<Option> make_options() {
                "A glow round the bright, colourful things: Moon Stones, spells, lamps and fire. "
                "Menus and text never glow.",
                nullptr,
-               {{"off", "Off", ""}, {"subtle", "Subtle", "--bloom=subtle"}, {"on", "Glowing", "--bloom"},
-                {"dreamy", "Dreamy", "--bloom=dreamy"}},
+               {{"off", "Off", ""}, {"subtle", "Subtle", "--bloom=subtle"}, {"dreamy", "Dreamy", "--bloom=dreamy"}},
                "off", {"--bloom"}, true, nullptr});
   o.push_back({"cel_shade", kGraphics, Kind::Choice, "Cel shading",
                "Ink outlines round models and light in flat bands, like a storybook.",
@@ -623,6 +627,14 @@ std::string locked_value(const Option &option, const BaseArgs &base) {
         return choice.value;
       }
     }
+    /* A bare flag no choice has as its own ("--bloom") is the first look it can have. */
+    for (const Choice &choice : option.choices) {
+      const std::string first = split(choice.args).empty() ? "" : split(choice.args)[0];
+      const size_t equals = first.find('=');
+      if (equals != std::string::npos && base_holds(base, first.substr(0, equals).c_str())) {
+        return choice.value;
+      }
+    }
     return option.initial;
   default:
     return option.flag != nullptr ? base.value(option.flag) : "";
@@ -828,6 +840,10 @@ bool Settings::load(const std::string &path) {
       continue;
     }
     values[trim(line.substr(0, equals))] = trim(line.substr(equals + 1));
+  }
+  /* Bloom had a "Glowing" (on) until 1.6.1, which was Subtle by another name. */
+  if (get("bloom") == "on") {
+    values["bloom"] = "subtle";
   }
   return true;
 }

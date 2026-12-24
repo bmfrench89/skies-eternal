@@ -300,6 +300,12 @@ int main(int argc, char **argv) {
         bool off = name[0] == '_';
         state.mods.push_back({off ? name.substr(1) : name, !off});
       }
+    } else if (flag == "--scenes") {
+      for (char reached : value) {
+        if (reached != ',') {
+          state.scenes_reached.push_back(reached == '1');
+        }
+      }
     } else if (flag == "--shaders") {
       host.queued = (unsigned)std::atoi(value.c_str());
     } else if (flag == "--sail") {

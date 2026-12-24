@@ -66,6 +66,10 @@
       "ops": [[0, 0, "b", 12, 1, 1]],
       "evidence": "The .rodata image of a brace-initialised local u8[10] array (porting rules \"Five-row configuration records: ship_selector_config_init_five_rows\"): ship_selector_config_init_five_rows copies it through a word union (Row10) and stores its bytes one at a time into row 0 of the selector's state rows, which every reader takes as bytes (ship_animation_transition_handoff, ship_selector_pick_row_by_range). The data:4byte annotation and the word union had it swapped; left in disc order, the union's bytes are retail's."
     },
+    "ship_sound_bank_path": {
+      "ops": [[0, 0, "b", 20, 1, 1]],
+      "evidence": "The path string \"/SOUND/F3000012.mlt\": ship_sound_bank_select copies it through a word union (ShipSoundBankSelectSoundPath: five ints or 20 chars), writes the group digit at byte 8 and the number's two at bytes 13 and 14, and passes it to sound_track_start_loading as the bank's file name. The data:4byte annotation and the union had it swapped as words, so the game asked the disc for UOS/F/DN3003.info (the regression bot's full-length ship battles 506, 530, 545 and 547, 2026-12-24)."
+    },
     "ship_pcm_stream_path": {
       "ops": [[0, 0, "b", 24, 1, 1]],
       "evidence": "The path string \"/SOUND/f7100000s.p04\": ship_pcm_stream_prepare copies it through a word struct (SoundPath80155B78: five ints and a char), writes the two digits at bytes 13 and 14, passes it to audio_stream_request_mode1_large as the stream's file name and prints it with %s. The data:4byte annotation and the word struct had it swapped as words; a word copy keeps the bytes in place."

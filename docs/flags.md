@@ -56,6 +56,7 @@ All of these are off by default; with none of them, the game draws as the consol
 | `--anisotropy <n>` | Anisotropic filtering, 2, 4, 8 or 16, for the 3D world's linear-filtered textures; menus, text and the HUD keep the game's filtering. | [graphics-options.md](graphics-options.md) |
 | `--texture-filter sharp\|smooth` | The 3D world's texture filtering: `sharp` samples every texture nearest (crisp pixels), `smooth` every one linear. Menus, text and the HUD keep the game's. | [graphics-options.md](graphics-options.md) |
 | `--msaa 4` | 4x multisample anti-aliasing. Off (with a log line) while cel shading's ink (`--cel-shade`, `=lines`), `--valkyria`, `--god-rays` or `--real-clouds` is on, which read aurora's single-sampled normal buffer. | [graphics-options.md](graphics-options.md) |
+| `--soften` | The GameCube's own softening: each line of the finished picture, menus and text included, blended with the ones above and below it, as the console's copy to the screen does. | [graphics-options.md](graphics-options.md) |
 | `--resolution <n>` | Draws the picture at n (1 to 8) times the GameCube's 480 lines at the window's shape, then box-filters it to the window. Default: the window's own size. | [graphics-options.md](graphics-options.md) |
 | `--renderer <name>` | aurora's graphics API: `auto`, `metal`, `d3d12`, `d3d11`, `vulkan`, `opengl`, `opengles`. A start that never shows 30 frames sets the next start back to `auto` (`renderer_starting.txt` in the port's folder). | [graphics-options.md](graphics-options.md) |
 | `--vsync`, `--no-vsync` | Wait, or don't, for the display's refresh before showing a picture. On by default on the Mac, off elsewhere; `--fast` never waits. | [graphics-options.md](graphics-options.md) |
@@ -91,7 +92,9 @@ All of these are off by default; with none of them, the game draws as the consol
 | Flag | What it does | Page |
 | --- | --- | --- |
 | `--card-dir <dir>` | Keeps memory card A as a GCI folder at `<dir>/USA/Card A` (Dolphin's layout) instead of the per-user folder. | [saves.md](saves.md) |
+| `--scene <id>` | Plays one of the story's cutscenes from a cleared game, then ends (or goes back to the launcher). No save is read or written. An unknown id lists them. | [cutscene-viewer.md](cutscene-viewer.md) |
 | `--save-anywhere` | L + R + Z on controller 1 opens the save menu wherever the field menu could open. | [saves.md](saves.md) |
+| `--start-scene <me###x>` | Starts a new game straight in that scene of the field, with Vyse in the party and no logos, demo, title or menus. For trying a map or a script out. | [start-scene.md](start-scene.md) |
 | `--load-where-saved` | A loaded save puts the player back where he saved (map, spot, facing, camera and the scene's colour) instead of where the scene puts him after a load, most often its save point. | [saves.md](saves.md#load-where-saved) |
 | `--save-files` | The save and Continue screens skip the memory card question; L and R turn pages of seven, 98 saves in the same folder. | [saves.md](saves.md) |
 | `--import-card <file>` | Copies the Skies saves on a Dolphin card image (`.raw`, `.gcp`) or a `.gci` into the card folder as the game starts, each into a free file, never over one. | [saves.md](saves.md) |

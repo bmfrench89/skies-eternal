@@ -194,6 +194,7 @@ extern void skies_intro_logo_drawn(void);
 extern s32 skies_intro_logo_model(void* model, void** vlist, void** plist);
 extern int skies_real_clouds_enabled(void);
 extern int skies_cel_shade_outlines(void);
+extern void skies_cel_shade_model(const void *model);
 extern void skies_real_clouds_sky_model(int drawing, const float *centre, float radius);
 
 s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream);
@@ -342,6 +343,11 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
 
     entries = (s16 *)HOST(stream->plist);
     if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
+        int inks = skies_cel_shade_outlines();
+
+        if (inks) {
+            skies_cel_shade_model(stream); /* skies: the world map's swirl gets no outline (--cel-shade) */
+        }
         view_load_projection_lit_no_model();
         switch (draw_pass) {
         case 1:
@@ -370,6 +376,9 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
             chunk_draw_layer = 4;
             chunk_cpu_walk_strips_lit_bank1(entries, chunk_lit_bank1_vertex_type, base);
             break;
+        }
+        if (inks) {
+            skies_cel_shade_model(0);
         }
     }
     return 0;

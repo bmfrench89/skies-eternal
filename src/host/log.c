@@ -385,8 +385,14 @@ void skies_exit(int status) {
  */
 static int saved_argc;
 static char **saved_argv;
+static int first_argc; /* as the process was started, before the launcher's flags */
+static char **first_argv;
 
 void skies_restart_configure(int argc, char *argv[]) {
+    if (first_argv == NULL) {
+        first_argc = argc;
+        first_argv = argv;
+    }
     saved_argc = argc;
     saved_argv = argv;
 }
@@ -396,15 +402,24 @@ void skies_restart(void) {
     skies_log(SKIES_LOG_INFO, "skies::main", "soft reset: restarting is not supported here; ending the session");
     skies_exit(0);
 }
+void skies_restart_launcher(const char *deck) {
+    (void)deck;
+    skies_exit(0);
+}
 #else
 #ifdef _WIN32
-#include <process.h>
-#define skies_execv _execv
+#include "child_process.h"
 #else
 #include <unistd.h>
-#define skies_execv execv
 #endif
 #include <string.h>
+
+void skies_restart_launcher(const char *deck) {
+    SDL_setenv_unsafe("SKIES_LAUNCHER_DECK", deck, 1); /* skies_launcher_run reads and clears it */
+    saved_argc = first_argc;
+    saved_argv = first_argv;
+    skies_restart();
+}
 
 void skies_restart(void) {
     /* The function trace's files keep the run before the reset (src/devtools/coverage.c). */
@@ -445,7 +460,11 @@ void skies_restart(void) {
      * start it by a path argv[0] may not repeat (docs/steam-deck.md). */
     execv("/proc/self/exe", args);
 #endif
-    skies_execv(saved_argv[0], args);
+#ifdef _WIN32
+    skies_replace_process(args);
+#else
+    execv(saved_argv[0], args);
+#endif
     skies_log(SKIES_LOG_ERROR, "skies::main", "soft reset: could not restart %s; ending the session", saved_argv[0]);
     exit(0);
 }

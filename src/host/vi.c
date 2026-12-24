@@ -186,11 +186,14 @@ static void latency_shown(float offset) {
     }
 }
 
-/* Handles the window events aurora has gathered: quitting, minimizing, F11, and photo mode's
- * keys (src/features/photo/photo_mode.cpp). Returns 1 unless the window is minimized. Photo
- * mode's hold calls it each display frame. */
+/* Handles the window events aurora has gathered: quitting (by the window or the cheats menu),
+ * minimizing, F11, and photo mode's keys (src/features/photo/photo_mode.cpp). Returns 1 unless
+ * the window is minimized. Photo mode's hold calls it each display frame. */
 int skies_vi_poll_events(void) {
     const AuroraEvent *event = aurora_update();
+    if (skies_cheat_menu_quits()) {
+        skies_exit(0); /* Quit game in the cheats menu, as closing the window */
+    }
     for (; event != NULL && event->type != AURORA_NONE; ++event) {
         switch (event->type) {
         case AURORA_EXIT:
@@ -1160,6 +1163,9 @@ static void end_tick_frame(void) {
     if (skies_fast() && !defer) {
         settle_pipelines();
     }
+    if (!tick_hidden) {
+        skies_soften_picture(); /* --soften: the picture about to be shown */
+    }
     skies_capture_frame(frames_presented + 1);
     if (!tick_hidden) {
         skies_photo_screenshot_point(); /* F12: the frame about to be shown */
@@ -1227,6 +1233,7 @@ static Uint64 show_picture(float motion, float looks) {
     skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);
     shown = aurora_replay_draw_at(motion, looks);
     if (shown) {
+        skies_soften_picture(); /* --soften */
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
         skies_photo_screenshot_point(); /* F12 */
     }
@@ -1537,6 +1544,7 @@ void fn_8023E460(void) {
         skies_cheats_apply(frames_presented); /* before the retrace and the next frame run */
         skies_cheat_menu_frame();
         skies_easy_battles_frame();
+        skies_scene_frame(); /* --scene: ends the run when the scene does */
         skies_save_anywhere_poll(frames_presented);
         skies_load_where_saved_poll(frames_presented);
         skies_day_night_frame(); /* the world map's sky for the next frame */
