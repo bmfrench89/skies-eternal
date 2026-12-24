@@ -536,6 +536,13 @@ static void read_aliases(Gathering *gathering, const char *path) {
             gathering->errors++;
             continue;
         }
+        /* As a file of its own would be (gather). */
+        if (gathering->mod_folder != NULL && gathering->mod_off &&
+            stands_for_script(gathering, pair[0] + (pair[0][0] == '/'))) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s left off: the mod's field scripts do not play this run",
+                      gathering->mod, pair[0]);
+            continue;
+        }
         grown = realloc(gathering->aliases, (size_t)(gathering->alias_count + 1) * sizeof(*gathering->aliases));
         if (grown != NULL) {
             gathering->aliases = grown;

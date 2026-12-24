@@ -36,7 +36,8 @@ and off ("Second screen", Android only, on by default). On the command line it's
 - **Touch buttons:**
   - **Fast:** fast-forward until pressed again, at `--fast-forward`'s speed (2x without it).
   - **Save:** opens the save menu wherever save anywhere would. Needs save anywhere on, and
-    lights only when a save can be asked for.
+    lights only when a save can be asked for. On the world map it goes through the ship's own
+    panel, so it stays dark where the story keeps Save off that panel.
   - **Battles:** random battles on or off, as the cheats menu's toggles.
 
 The bottom screen never takes the controller: it doesn't take focus, and touches on it go

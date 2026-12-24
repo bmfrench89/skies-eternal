@@ -1441,9 +1441,10 @@ int battle_party_character(int position) {
     return position >= 0 && position < BATTLE_PARTY_SLOTS ? game_progress.party[position] : -1;
 }
 
-/* As the Magic menu (ids below 0x24) and the S-move menu (battle_smove_list) list them. */
+/* As the Magic menu (ids below 0x24) and the S-move menu (battle_smove_list) list them: not the
+ * combos (0x3C, 0x3D), but the S-moves a mod adds past them (docs/new-moves.md). */
 int battle_move_known(int character, int id) {
-    if (character < 0 || character > 5 || id < 0 || id >= 0x3C ||
+    if (character < 0 || character > 5 || id < 0 || id >= SKIES_MAGIC_COUNT || id == 0x3C || id == 0x3D ||
         (id >= 0x24 && magic_records[id].kind != 1 && magic_records[id].kind != 2)) {
         return 0;
     }

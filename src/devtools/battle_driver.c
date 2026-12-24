@@ -46,7 +46,7 @@
 #define ENDURE_LIMIT 120
 #define MAX_ORDERS 256
 #define ITEM_FIRST 0xF0
-#define MOVE_COUNT 0x3C      /* the spells (0 to 0x23) and the S-moves */
+#define MOVE_COUNT 0x40      /* the spells (0 to 0x23), the S-moves, the combos (0x3C, 0x3D: never known) and a mod's two */
 #define PAGES_LIMIT 16
 
 typedef enum { POLICY_NONE, POLICY_WIN, POLICY_COVER, POLICY_ENDURE, POLICY_QUEUE } Policy;
@@ -109,6 +109,7 @@ int skies_driver_order(int slot, const char *kind, int id, int target) {
         {"smove", BATTLE_COMMAND_SMOVE, 0x24, 0x3B}, {"attack", BATTLE_COMMAND_ATTACK, -1, -1},
         {"guard", BATTLE_COMMAND_GUARD, -1, -1},     {"item", BATTLE_COMMAND_ITEM, ITEM_FIRST, 0x13F},
         {"special", BATTLE_COMMAND_SPECIAL, 0x3C, 0x3D},
+        {"smove", BATTLE_COMMAND_SMOVE, 0x3E, 0x3F}, /* a mod's (docs/new-moves.md) */
     };
     size_t i;
     if (slot < 0 || slot >= BATTLE_PARTY_SLOTS || queued_count[slot] == MAX_ORDERS) {

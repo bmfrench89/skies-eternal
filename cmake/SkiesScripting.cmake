@@ -108,6 +108,11 @@ add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)
 target_include_directories(battle_buttons_tests PRIVATE src/host src/features/controls extern/aurora/include)
 target_compile_definitions(battle_buttons_tests PRIVATE TARGET_PC)
 
+# What --save-anywhere's buttons and the second screen's Save ask of the game (fork,
+# src/features/saves/save_anywhere.c).
+add_executable(save_anywhere_tests tests/host/save_anywhere_tests.c)
+target_include_directories(save_anywhere_tests PRIVATE src/host)
+
 # Made-up programs, scripts and records only: nothing from a disc. (After skies_tables:
 # the enemies' stats go through the tables codec.)
 add_executable(scripting_tests tests/scripting/scripting_tests.c)

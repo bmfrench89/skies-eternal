@@ -24,8 +24,8 @@ extern "C" {
 /*
  * Writes into `out` the scene's Lua (`lua`, `length` bytes, as fs_decompile writes it) with
  * the cigar's commands added. Returns 1, or 0 with `error` saying which line it could not
- * find exactly once (a script a mod has changed): the scene then plays as the disc has it,
- * never with part of the change.
+ * find exactly once (a script a mod has changed): the scene then plays as it was, with the
+ * mods' additions if there are any, and never with part of the change.
  */
 int skies_cigar_patch(const char *lua, size_t length, FsBuffer *out, char *error, size_t size);
 

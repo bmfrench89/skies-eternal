@@ -983,10 +983,10 @@ static const BuiltInChange changes[] = {
  * A built-in change to a scene (docs/quick-move.md, moonfish.c; docs/restorations.md,
  * cigar.c, dreamcast_scenes.c), and the mods' additions (events/add/, docs/modding/field-scripts.md): whatever
  * bytes are about to load (the disc's, a mod's, or --scripts' own), decompiled, given the
- * additions, changed and compiled again. NULL, and the bytes load as they are, when no
- * option that is on and no addition changes this script, the script needs no change, or the
- * change cannot be made (logged once a scene). The US text's fixes (patch_text) are on
- * unless --no-text-fixes.
+ * additions, changed and compiled again. A built-in change this script does not need, or that
+ * cannot be made (logged), is left out, and the mods' additions, if any, then go in alone.
+ * NULL, and the bytes load as they are, when nothing is left to put in, or it does not
+ * compile (logged). The US text's fixes (patch_text) are on unless --no-text-fixes.
  */
 void *skies_field_script_patched(const char *path, const void *data, unsigned int *length) {
     static FsBuffer out;
@@ -1027,6 +1027,13 @@ void *skies_field_script_patched(const char *path, const void *data, unsigned in
         } else {
             fs_buffer_add(&patched, lua.lua.data, lua.lua.length); /* the additions alone */
             patch = 1;
+        }
+        if (patch == 0 && added > 0) {
+            /* What the change looks for may be gone, or there twice, with the additions in. */
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s: not made in %s, which has mods' additions: %s", change->option,
+                      path, error);
+            fs_buffer_free(&patched);
+            patch = -1;
         }
         if (patch < 0 && added > 0) {
             fs_buffer_add(&patched, lua.lua.data, lua.lua.length);

@@ -645,6 +645,7 @@ int skies_companion_configure(void);
 void skies_companion_disc(const char *path);
 int skies_companion_enabled(void);
 void skies_companion_frame(void);
+void skies_companion_drop_commands(void); /* photo mode closes: its buttons' presses meanwhile go unheard */
 void skies_save_anywhere_poll(unsigned int frame);
 /* The second screen's Save button (fork): whether save anywhere is on, whether a save
  * could be asked for now, and asking (1 if the save menu was asked for). */
@@ -654,6 +655,7 @@ int skies_save_anywhere_request(unsigned int frame);
 /* Whether a cutscene, a dialogue or a menu holds the player (the second screen dims). */
 int skies_save_anywhere_scene(void);
 int skies_save_anywhere_combo(void); /* on, with the three buttons down: the world map's panel goes to Save */
+int skies_save_anywhere_take_request(void); /* the second screen's button, on the world map: the same, once */
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
  * 0033): a loaded save puts the player on the spot he saved on instead of where the

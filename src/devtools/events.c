@@ -33,7 +33,9 @@
  *                             a battle's round counter became N (fork, for balancing): each
  *                             member's HP/maximum, the party's four slots then the enemies'
  *                             seven, "-" for an empty slot; written again when the battle
- *                             ends, as round 0
+ *                             ends, as round 0. The battle watch's own "round N", with
+ *                             nothing after the number, says the round's order is set
+ *                             (battle_watch.c)
  *   wait press                the game began waiting for the confirm button outside the
  *                             dialog window (the discovery card: script_cmd_hakken)
  *   save menu L               the card menu opened to save (card_menu_open_to_save)

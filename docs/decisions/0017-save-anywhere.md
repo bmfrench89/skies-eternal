@@ -35,7 +35,9 @@ and starts the panel's task with Save already chosen (`ship_menu_open_to_map` 2,
 with which Y goes straight to the Map), so the save is the panel's own from there. Setting the
 request alone, as below, is not enough on route 99: the save task leaves the scheduler's limit to
 the panel there, and the ship's gauge and compass were drawn over the save menu. Where the story
-takes Save off the panel, L + R + Z opens the panel. Z alone, and START, open it as before.
+takes Save off the panel, L + R + Z opens the panel. Z alone, and START, open it as before. The
+second screen's Save button (fork) asks the ship's next update for the same, and is dark where
+the panel has no Save.
 
 ## The request
 
@@ -55,12 +57,13 @@ location byte `lbl_80310A1C[0x2C]`. Dolphin takes the same two writes
 Only when the game itself would open its field menu (fn_801920AC state 1) and nothing
 else holds the screen:
 
-- the field main mode (`lbl_803475CC` 6; 7 is a battle, 3 the title screen);
+- the field main mode (`lbl_803475CC` 6; 7 is a battle, 3 the title screen), its scene running
+  (`lbl_80311AD4`[6] is 8; 9 to 11 take it to a battle);
 - the scene's save task idle in state 1 with no request pending (`lbl_80346EC0` +0x19,
   `lbl_803473B4`);
 - the player has free control: `lbl_803473EC` clear (the player task fn_80119FF4, and
   fn_800D1630 on the world map, clear it each frame the player can move and no event
-  holds him, fn_8015E600) and no encounter starting (`lbl_80347440`);
+  holds him, fn_8015E600) and is not in the look mode (`lbl_80347440`);
 - no task has frozen the scheduler (`lbl_803477F4` is 0x7FFFFFFF; the field menu, the
   ship menu, the save task and the event layers limit it while they run);
 - no event flag forbids menus (`lbl_80310B3C` +0x84 bit 31), no camera mode 0x0C

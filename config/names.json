@@ -14349,8 +14349,8 @@
   },
   "80347440": {
    "name": "encounter_gate",
-   "what": "The random-encounter gate: 0 when none is starting",
-   "evidence": "its declaration comment"
+   "what": "The look mode on foot: 0 out of it, 1 in it, 2 and up while it ends; -1 while a script holds the player",
+   "evidence": "player_act_update sets 1 as camera_look_mode_enter succeeds and 2 as it is left, player_look_mode_fade counts on to 10 and clears it, obj_player_act_task sets -1 while script_actor_step has the player; nothing that starts an encounter writes it"
   },
   "80347444": {
    "name": "player_input_diverted",

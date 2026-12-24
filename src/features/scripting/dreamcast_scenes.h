@@ -21,7 +21,8 @@ extern "C" {
 /*
  * Each writes into `out` the script's Lua (`lua`, `length` bytes, as fs_decompile writes it)
  * with its commands added. Returns 1, or 0 with `error` saying which line it could not find
- * exactly once; the scene then plays as the disc has it.
+ * exactly once; the scene then plays as the disc has it, with the mods' additions if there
+ * are any.
  */
 int skies_ramirez_patch(const char *lua, size_t length, FsBuffer *out, char *error, size_t size);
 

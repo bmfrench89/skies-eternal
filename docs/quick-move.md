@@ -83,7 +83,8 @@ are the disc's; where the line has other words, it keeps them and only the count
 unsaid. The extra fish are counted in script byte 250, a slot byte the game clears on
 leaving an area and the scene never uses. Where the scene's lines are not as the USA disc
 has them (another disc, or a mod that changed them), the log says so and the scene plays
-as it is. `field_script_tests` tests the change on a made-up scene.
+without the change; what mods add to it still goes in. `field_script_tests` tests the change
+on a made-up scene.
 
 ## --quick-doors
 

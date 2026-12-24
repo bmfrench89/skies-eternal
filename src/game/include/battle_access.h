@@ -189,7 +189,7 @@ int battle_menu_view(BattleMenuView *view);     /* 0 outside the command phase *
 int battle_turn_position(void);                 /* battle_turn_index */
 int battle_formation_ids(int *event, int *stage); /* battle_setup's formation, -1 event for none */
 int battle_party_character(int position);       /* the lineup, field or battle; -1 for none */
-int battle_move_known(int character, int id);   /* a spell (0 to 0x23) or S-move the menus list */
+int battle_move_known(int character, int id);   /* a spell (0 to 0x23) or S-move the menus list, a mod's too */
 int battle_party_spirit(void);                  /* the party's gauge, as the menus test it */
 int battle_slot_mp(int slot);                   /* -1 for an empty slot */
 int battle_move_payable(int slot, int id);      /* 1 the menu lets the slot pick it now, -1 once Spirit is gathered */

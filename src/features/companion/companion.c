@@ -944,7 +944,8 @@ static void fill(SkiesCompanionSnapshot *s) {
     }
     if (skies_save_anywhere_enabled()) {
         s->deck |= DECK_SAVE_ENABLED;
-        if (skies_save_anywhere_ready()) {
+        /* (not on the tick photo mode holds: its snapshot stays up until photo mode closes) */
+        if (skies_save_anywhere_ready() && !skies_photo_capturing()) {
             s->deck |= DECK_SAVE_READY;
         }
     }
@@ -979,6 +980,12 @@ static void run_commands(void) {
         }
     }
     __atomic_store_n(&commands_tail, tail, __ATOMIC_RELEASE);
+}
+
+/* Photo mode has let go of the game (src/host/vi.c): what the second screen's buttons asked while
+ * it was held goes unheard, as the pad's do, or a Save tapped then would open the save menu now. */
+void skies_companion_drop_commands(void) {
+    __atomic_store_n(&commands_tail, __atomic_load_n(&commands_head, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
 }
 
 #ifdef __ANDROID__

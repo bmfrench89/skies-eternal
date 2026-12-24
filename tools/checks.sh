@@ -102,6 +102,13 @@ step "Battle buttons: which command each button picks, and when it does nothing 
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
 build/units-only/battle_buttons_tests
 
+step "Save anywhere: what the buttons and the second screen's Save ask of the game (docs/saves.md)"
+cmake --build --preset units-only --target save_anywhere_tests >/dev/null
+build/units-only/save_anywhere_tests
+# The test stands in for the ship's update, so the real one's line is looked for (a merge could drop it).
+grep -qF 'encounter_scene_task_start(save_wanted || skies_save_anywhere_combo() ? 2 : 0)' src/game/field/player_ship.c ||
+  { echo "player_ship.c no longer opens the ship's panel for the second screen's Save"; exit 1; }
+
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests

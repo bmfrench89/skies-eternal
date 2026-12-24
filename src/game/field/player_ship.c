@@ -650,6 +650,7 @@ extern s32 field_mode11_not_two(void);
 extern s32 encounter_scene_task_start(s32 value);
 /* skies: --save-anywhere's L + R + Z (src/features/saves/save_anywhere.c, decision 0017). */
 extern int skies_save_anywhere_combo(void);
+extern int skies_save_anywhere_take_request(void); /* the second screen's Save button (fork) */
 extern void selection_screen_dispatch(int value);
 extern void warp_request_stage(void *route_name);
 extern void route_task_release(PlayerShipTaskTask *task);
@@ -2854,6 +2855,7 @@ void field_ship_route_update(FieldShipRouteUpdateTask *task) {
         if (player_input_diverted != 1) {
             PadRecord *controller = pad_record_table[active_pad_index];
             u32 flags = controller->pressed;
+            s32 save_wanted = skies_save_anywhere_take_request();
 
             /* Retail leaves mode unassigned when flag 0x800 is set and
                field_mode11_not_two reports zero. */
@@ -2861,9 +2863,10 @@ void field_ship_route_update(FieldShipRouteUpdateTask *task) {
                 if (field_mode11_not_two() != 0) {
                     mode = encounter_scene_task_start(1);
                 }
-            } else if ((flags & 0x00001000) != 0) {
-                /* skies: Z also counts as START; with --save-anywhere's L + R + Z the panel goes straight to Save */
-                mode = encounter_scene_task_start(skies_save_anywhere_combo() ? 2 : 0);
+            } else if ((flags & 0x00001000) != 0 || save_wanted) {
+                /* skies: Z also counts as START; with --save-anywhere's L + R + Z, or the second screen's
+                 * Save button, the panel goes straight to Save */
+                mode = encounter_scene_task_start(save_wanted || skies_save_anywhere_combo() ? 2 : 0);
             } else {
                 mode = 0;
             }

@@ -59,8 +59,9 @@ def unlock_cheat(lineup: list[int]) -> str:
         learned = [0] * 8
         for move in (*SPELLS, *SMOVES[member]):
             learned[move // 8] |= 1 << (move % 8)
-        values = {0x0D: 0x63, 0x0E: 0x63, **{0x2C + i: v for i, v in enumerate(learned)}}
-        lines += [f"{FROM}+ 8 0x{at + offset:08X} 0x{value:02X}  # {PARTY[member]}" for offset, value in values.items()]
+        # Learned moves are set over what the card has (|), so one a mod has taught (0x3E, 0x3F) stays.
+        values = {0x0D: "0x63", 0x0E: "0x63", **{0x2C + i: f"|0x{v:02X}" for i, v in enumerate(learned)}}
+        lines += [f"{FROM}+ 8 0x{at + offset:08X} {value}  # {PARTY[member]}" for offset, value in values.items()]
     lines += [f"{FROM}+ 8 0x{LINEUP + i:08X} 0x{member:02X}" for i, member in enumerate(lineup)]
     return "\n".join(lines) + "\n"
 
@@ -216,8 +217,10 @@ def report(events: Path, out: Path | None) -> int:
                      + (", ".join(f"{name} {n}" for name, n in other.items()) or "nothing else"))
     spells = {i for (_, k, i) in seen["acted"] if k == 1}
     smoves = {i for (_, k, i) in seen["acted"] if k == 2 and 0x24 <= i <= 0x3B}
+    added = sorted({i for (_, k, i) in seen["acted"] if k == 2 and i in (0x3E, 0x3F)})
     lines += ["", f"Spells cast: {len(spells)} of 36{missing(spells, SPELLS)}. S-moves done: {len(smoves)} of 24"
-              f"{missing(smoves, range(0x24, 0x3C))}."]
+              f"{missing(smoves, range(0x24, 0x3C))}."
+              + (f" And {len(added)} of a mod's ({' '.join(map(hex, added))})." if added else "")]
     for title, rows in (("Missed presses", seen["misses"]), ("Refused orders", seen["refusals"]), ("Quiet spells", seen["quiets"])):
         if rows:
             lines += ["", f"{title}:", ""] + [f"- {row}" for row in rows[:50]]

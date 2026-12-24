@@ -26,9 +26,9 @@ extern "C" {
  * the change made: three lines of doc00_main01 rerouted and functions added at the end,
  * and adds to `messages` (its text table) the lines that tell of 2 to 6 fish given.
  * Returns 1, or 0 with `error` saying which line it could not find (another disc's script,
- * or one a mod has changed): the scene then plays as the disc has it. When only the line
- * telling of the fish given is not as the USA disc has it, the rest is changed and that
- * line keeps the disc's words.
+ * or one a mod has changed): the scene then plays as it was, with the mods' additions if
+ * there are any. When only the line telling of the fish given is not as the USA disc has it,
+ * the rest is changed and that line keeps the disc's words.
  */
 int skies_moonfish_patch(const char *lua, size_t length, FsMessages *messages, FsBuffer *out, char *error,
                          size_t size);
