@@ -243,7 +243,7 @@ jobs:
 
       - name: Package the APK (Android)
         if: matrix.preset == 'android-arm64-debug'
-        run: gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$GITHUB_WORKSPACE/build/android-arm64-debug
+        run: gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$GITHUB_WORKSPACE/build/android-arm64-debug -PskiesDebugNative=true
 
       - name: Upload the APK (Android)
         if: matrix.preset == 'android-arm64-debug'

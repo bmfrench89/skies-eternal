@@ -4,19 +4,31 @@ plugins {
     id("com.android.application")
 }
 
-// The CMake build (preset android-arm64-debug or -release) produces libmain.so and
+// The CMake build (preset android-arm64-release) produces libmain.so and
 // fetches the SDL sources whose Java activity must match the SDL it linked. Point
 // skiesNativeBuildDir at that build directory.
 val nativeBuildDir: File = rootProject.file(
-    providers.gradleProperty("skiesNativeBuildDir").getOrElse("../../build/android-arm64-debug"))
+    providers.gradleProperty("skiesNativeBuildDir").getOrElse("../../build/android-arm64-release"))
 
 fun cmakeCacheValue(name: String): String {
     val cache = File(nativeBuildDir, "CMakeCache.txt")
     if (!cache.exists()) {
-        throw GradleException("No CMake build at $nativeBuildDir; build the android-arm64-debug preset first")
+        throw GradleException("No CMake build at $nativeBuildDir; build the android-arm64-release preset first")
     }
     return cache.readLines().firstOrNull { it.startsWith("$name:") }?.substringAfter("=")
         ?: throw GradleException("$name is not set in $cache")
+}
+
+// Fork: assembleDebug makes a debuggable APK; the name says nothing about the library inside.
+// One from the android-arm64-debug preset is not optimised and showed the Thor 24 pictures a
+// second where 58 were due (docs/android.md), so it is packaged only when asked for by name.
+if (cmakeCacheValue("CMAKE_BUILD_TYPE") == "Debug" &&
+    providers.gradleProperty("skiesDebugNative").orNull != "true") {
+    throw GradleException(
+        "$nativeBuildDir holds a library built without optimisation (CMAKE_BUILD_TYPE=Debug): " +
+            "too slow to play or to time on a handheld. Build the android-arm64-release preset and " +
+            "point skiesNativeBuildDir at it; assembleDebug still makes the debuggable APK. To " +
+            "package this library anyway, pass -PskiesDebugNative=true.")
 }
 
 android {

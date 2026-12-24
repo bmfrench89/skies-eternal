@@ -437,6 +437,11 @@ int main(int argc, char *argv[]) {
     /* Windows: a hard crash or abort logs its stack (src/host/crash_report.c). */
     skies_crash_reports_install();
     skies_divide_by_zero_install(); /* x86-64: a division by zero gives the GameCube's result */
+#ifndef __OPTIMIZE__
+    /* CMake's Debug: several times slower, more on a handheld (docs/android.md). */
+    skies_log(SKIES_LOG_WARNING, "skies::main",
+              "this build is not optimised (a debug preset): too slow to play or to time; build a release preset");
+#endif
     skies_restart_configure(argc, argv);
     if (argument(argc, argv, "--import-dreamcast-music") != NULL) {
         /* No window and no game: the launcher's music import, run in the foreground. */
