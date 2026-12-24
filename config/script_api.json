@@ -636,14 +636,14 @@
       "lua": "target.enemy_best_magic()",
       "function": "battle_ai_pick_enemy_highest_magic",
       "address": "0x80089CA8",
-      "what": "The enemy with the highest magic"
+      "what": "The enemy with the highest attack; the port's name for it says magic"
     },
     {
       "index": 9,
       "lua": "target.enemy_best_magic_defence()",
       "function": "battle_ai_pick_enemy_highest_magic_defence",
       "address": "0x80089BA4",
-      "what": "The enemy with the highest magic defence"
+      "what": "The enemy with the highest defense; the port's name for it says magic defence"
     },
     {
       "index": 10,
@@ -720,14 +720,14 @@
       "lua": "target.party_best_attack()",
       "function": "battle_ai_pick_party_highest_attack",
       "address": "0x80089074",
-      "what": "The party member with the highest attack"
+      "what": "The party member with the highest will (the best caster), silenced ones left out; the port's name for it says attack"
     },
     {
       "index": 21,
       "lua": "target.party_best_magic()",
       "function": "battle_ai_pick_party_highest_magic",
       "address": "0x80088F64",
-      "what": "The party member with the highest magic"
+      "what": "The party member with the highest attack (the hardest hitter), weakened ones left out; the port's name for it says magic"
     },
     {
       "index": 22,

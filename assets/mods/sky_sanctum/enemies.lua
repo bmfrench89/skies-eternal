@@ -50,7 +50,8 @@ patch.enemy(files.battle.epevent, 99, {
     gold = 2500,
     hp = 18000,
     elements = shield,
-    statuses = { 10, 10, 0, 10, 10, 0, 0, 5, 10, 10, 10, 10, 10, 10, 10 },
+    -- The second is death: anything but 0 there, and one Eternum fells him from full HP.
+    statuses = { 10, 0, 0, 10, 10, 0, 0, 5, 10, 10, 10, 10, 10, 10, 10 },
     stats = { 55, 180, 120, 35, 210 },
     derived = { 620, 360, 350, 115, 12 },
     drops = { { chance = 100, count = 1, item = items.gold_pollen } },
@@ -115,7 +116,7 @@ patch.enemy(files.battle.epevent, 203, {
     gold = 4000,
     hp = 24000,
     elements = { 2, 2, 2, 3, 2, 3 },
-    statuses = { 10, 10, 0, 10, 10, 0, 0, 5, 10, 10, 10, 10, 10, 10, 10 },
+    statuses = { 10, 0, 0, 10, 10, 0, 0, 5, 10, 10, 10, 10, 10, 10, 10 },
     stats = { 60, 200, 135, 42, 230 },
     derived = { 680, 380, 370, 120, 14 },
     drops = { { chance = 100, count = 1, item = items.gold_pollen } },
@@ -339,7 +340,7 @@ patch.enemy(files.battle.epevent, echo.red, {
 
 -- Round 3, purple: Nirvinus (148). The Avalauncher, and the Death Laser: rare in the
 -- Deckhand's, a little less so in each trial after, a second action's too in the Legend's,
--- and aimed at the best mage below half HP there. Two actions a round, as the red's
+-- and aimed at the hardest hitter below half HP there. Two actions a round, as the red's
 -- (might 0.8).
 patch.enemy(files.battle.epevent, echo.purple, {
   copy_of = 148,

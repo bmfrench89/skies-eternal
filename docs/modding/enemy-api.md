@@ -112,8 +112,8 @@ to pick, not a party member.
 | `target.random_enemy()` | A random enemy | 5: `battle_ai_pick_enemy_random` |
 | `target.enemy_most_hp()` | The enemy with the most HP | 6: `battle_ai_pick_enemy_highest_hp` |
 | `target.enemy_least_hp()` | The enemy with the least HP | 7: `battle_ai_pick_enemy_lowest_hp` |
-| `target.enemy_best_magic()` | The enemy with the highest magic | 8: `battle_ai_pick_enemy_highest_magic` |
-| `target.enemy_best_magic_defence()` | The enemy with the highest magic defence | 9: `battle_ai_pick_enemy_highest_magic_defence` |
+| `target.enemy_best_magic()` | The enemy with the highest attack; the port's name for it says magic | 8: `battle_ai_pick_enemy_highest_magic` |
+| `target.enemy_best_magic_defence()` | The enemy with the highest defense; the port's name for it says magic defence | 9: `battle_ai_pick_enemy_highest_magic_defence` |
 | `target.enemy_best_quick()` | The enemy with the highest Quick | 10: `battle_ai_pick_enemy_highest_quick` |
 | `target.random_enemy_unflagged()` | A random enemy without flag bits 3 and 4 | 11: `battle_ai_pick_enemy_without_flags` |
 | `target.first_on_either_side()` | The first candidate on either side | 12: `battle_ai_pick_target_either_side` |
@@ -124,8 +124,8 @@ to pick, not a party member.
 | `target.random_party_without_status(0x80000)` | A random party member without status bit 0x80000 | 17: `battle_ai_pick_party_without_status_80000` |
 | `target.random_party_without_status(0x1000)` | A random party member without status bit 0x1000 | 18: `battle_ai_pick_party_without_status_1000` |
 | `target.random_party_without_status(0x80)` | A random party member without status bit 0x80 | 19: `battle_ai_pick_party_without_status_80` |
-| `target.party_best_attack()` | The party member with the highest attack | 20: `battle_ai_pick_party_highest_attack` |
-| `target.party_best_magic()` | The party member with the highest magic | 21: `battle_ai_pick_party_highest_magic` |
+| `target.party_best_attack()` | The party member with the highest will (the best caster), silenced ones left out; the port's name for it says attack | 20: `battle_ai_pick_party_highest_attack` |
+| `target.party_best_magic()` | The party member with the highest attack (the hardest hitter), weakened ones left out; the port's name for it says magic | 21: `battle_ai_pick_party_highest_magic` |
 | `target.self()` | An empty function, so the acting enemy itself | 22: `battle_ai_pick_self_stub` (does what -1 does) |
 | `target.aika_first()` | Aika when she can act; if she cannot, a random party member, and the command becomes an attack | 23: `battle_ai_target_selector23` |
 | `target.forced_or_random_party()` | The forced target, or a random party member without status 0x4000 | 24: `battle_ai_pick_party_forced_or_random` |

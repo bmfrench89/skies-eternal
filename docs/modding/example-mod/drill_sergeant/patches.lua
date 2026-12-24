@@ -33,8 +33,9 @@ patch.enemy(files.battle.epevent, 0, {
       return guard()
     end
 
-    -- A long fight: single out the hardest hitter.
-    if battle.round_at_least(5) then return attack(target.party_best_attack()) end
+    -- A long fight: single out the hardest hitter (this picker compares attack, whatever its
+    -- name says: docs/modding/enemy-api.md).
+    if battle.round_at_least(5) then return attack(target.party_best_magic()) end
 
     return attack(target.random_party())
   end,
