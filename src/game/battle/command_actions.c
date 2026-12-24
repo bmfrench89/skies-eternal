@@ -5428,6 +5428,10 @@ void battle_action_summon_and_dismiss_others(int source_wide, int target_wide, i
     resource = &enemy_moves[(s16)(
         battle_command_records[source].value + 0x24)];
     resource_value = resource->value_18;
+    if (battle_setup.event != -1) {
+        /* Port addition: the enemy summon_instead named stays too (the pieces know its model's kind). */
+        resource_value = skies_enemy_event_model_kind(skies_enemy_event_summon_kind(battle_setup.event, resource_value));
+    }
 
     for (index = 4; index <= 11; index++) {
         if (battle_slot_is_able((s8)index) != 0 &&
@@ -5777,6 +5781,9 @@ void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_
             extern void skies_log(int level, const char *module, const char *format, ...);
             skies_log(1 /* SKIES_LOG_INFO */, "skies::battle", "story battle %d: enemy %d takes the slot of the one that fell (slot %d)",
                       (int)battle_setup.event, (int)spawn, (int)slot);
+            /* The round's order may still name this slot, with the command the fallen one chose:
+             * like an enemy in a new slot, this one acts from the next round on (11: no turn). */
+            battle_command_records[slot].kind = 11;
             spawn_into(slot, spawn, source, target, flag);
             return;
         }

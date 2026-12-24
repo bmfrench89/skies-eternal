@@ -5663,6 +5663,19 @@ void battle_command_menu_open(void) {
 
 /* --- 0x8007D42C: battle-music mood task (boss battle banks m0460/m0462) --- */
 
+/*
+ * Port addition: whether the mood counts the HP of an enemy of `kind`. Retail's test is the
+ * kind, 0x80 and up (0xFFFF: an empty slot). An enemy a mod added to a story battle
+ * (patch.enemy's copy_of, enemy_hook.c) has a low kind of its own, and counts as the one it
+ * copies does; left out, its battle would start with the music of one nearly won.
+ */
+static s32 music_mood_counts(s32 kind_wide)
+{
+    s16 kind = (s16)kind_wide;
+
+    return kind != -1 && (battle_setup.event != -1 ? skies_enemy_event_model_kind(kind) : kind) >= 0x80;
+}
+
 void battle_music_mood_task(BattleMusicMoodTaskTask *task)
 {
     s32 i;
@@ -5711,7 +5724,7 @@ void battle_music_mood_task(BattleMusicMoodTaskTask *task)
         hp_total = 0;
         for (i = 4; i <= 11; i++) {
             item = battle_music_mood_characters[i];
-            if (item != -1 && item >= 0x80) {
+            if (music_mood_counts(item)) {
                 price_total += *(s32 *)(battle_enemy_config_lookup(item & 0xFF) + 0x24);
                 if (battle_slot_is_able(i) != 0) {
                     hp_total += *(s32 *)(((u8 * *)&battle_members)[i] + 0x14);
@@ -5756,7 +5769,7 @@ void battle_music_mood_task(BattleMusicMoodTaskTask *task)
         hp_total = 0;
         for (i = 4; i <= 11; i++) {
             item = battle_music_mood_characters[i];
-            if (item != -1 && item >= 0x80) {
+            if (music_mood_counts(item)) {
                 price_total += *(s32 *)(battle_enemy_config_lookup(item & 0xFF) + 0x24);
                 if (battle_slot_is_able(i) != 0) {
                     hp_total += *(s32 *)(((u8 * *)&battle_members)[i] + 0x14);
@@ -5805,7 +5818,7 @@ void battle_music_mood_task(BattleMusicMoodTaskTask *task)
         hp_total = 0;
         for (i = 4; i <= 11; i++) {
             item = battle_music_mood_characters[i];
-            if (item != -1 && item >= 0x80) {
+            if (music_mood_counts(item)) {
                 price_total += *(s32 *)(battle_enemy_config_lookup(item & 0xFF) + 0x24);
                 if (battle_slot_is_able(i) != 0) {
                     hp_total += *(s32 *)(((u8 * *)&battle_members)[i] + 0x14);
