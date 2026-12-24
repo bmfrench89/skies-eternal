@@ -100,7 +100,8 @@ int skies_enemy_scripts_load_with_mods(lua_State *L, const char *dir);
  * An enemy is named by its file and its source.id there, and the patch reaches every
  * record that file defines with that id (each block of the world map's); its ai replaces
  * the ai of the record's program, so every enemy with that program plays it, and its
- * own_ai is that record's alone. Stats and own_ai are kept under the record's scope
+ * own_ai is that record's alone (a round_begins beside it is played as each round begins:
+ * skies_enemy_round_play). Stats and own_ai are kept under the record's scope
  * (skies_enemy_record_scope: its fingerprint and the kind of file it sits in), so they
  * also reach a record the disc holds byte for byte the same in another file of that
  * kind, and no other. A table patch reaches each of the file's blocks of that kind.
@@ -140,6 +141,14 @@ enum {
  */
 int skies_enemy_ai_decide(lua_State *L, uint64_t fingerprint, const SkiesEnemyAiBackend *backend, int *command,
                           int *picker, char *error, size_t error_size);
+
+/*
+ * Plays the round_begins (patch.enemy, fork) beside the own_ai of the record with this scope,
+ * its questions answered as an ai's are; what it returns is not looked at. SKIES_AI_NONE when
+ * there is none, SKIES_AI_DECIDED, or SKIES_AI_FAILED.
+ */
+int skies_enemy_round_play(lua_State *L, uint64_t scope, const SkiesEnemyAiBackend *backend, char *error,
+                           size_t error_size);
 
 /*
  * The enemy files' other tables (enemy_tables.h): a field map's formations (.enp), its

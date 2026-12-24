@@ -865,6 +865,7 @@ extern void block_fill_bytes(char *dst, s32 value, s32 count);
 extern void *memcpy(void *destination, const void *source, u32 length);
 extern void *memset(void *destination, s32 value, u32 length);
 extern int skies_battle_archive_to_host(void *archive, unsigned int length);
+extern void skies_enemy_round_begins(void);
 
 void battle_float_states_init(void);
 void battle_descriptor_task_type3_empty(void);
@@ -4785,6 +4786,7 @@ void battle_phase_upkeep(void)
                     index++;
                 } while (index < 12);
             }
+            skies_enemy_round_begins(); /* skies: the enemy scripts' round_begins (enemy_hook.c) */
             current_battle_phase = 2;
             current_battle_phase_step = 0;
 
@@ -5621,6 +5623,7 @@ void battle_phase_init(void) {
         battle_slots[index].kind_08 = -1;
         index++;
     } while (index < 12);
+    skies_enemy_round_begins(); /* skies: the enemy scripts' round_begins (enemy_hook.c) */
 }
 
 /* --- 0x80071A78: move two vectors toward each other --- */

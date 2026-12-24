@@ -67,6 +67,8 @@
 extern int (*ai_tests[])(int slot, void *member);
 /* game_rand's state (src/engine/platform/stdlib.c). */
 extern int game_rand_state;
+extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the party, 4-11 enemies */
+extern int battle_slot_is_able(int index); /* the slot holds a member who still stands */
 
 /* ship_hook.c */
 int skies_ship_scripts_open(const char *dir, int check);
@@ -493,6 +495,50 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
         skies_log(SKIES_LOG_ERROR, MODULE, "%s; the disc program decides for it from now on", error);
     }
     return 0;
+}
+
+/*
+ * Called as a round begins, the first included, before the party chooses its commands
+ * (battle_phase_init and battle_phase_upkeep, mld_references.c): every enemy that stands and
+ * has a round_begins (patch.enemy, fork) plays it. The enemies are asked for their commands
+ * only once the party has chosen, so what the player should choose by, ratings above all (the
+ * second screen's chips show them), is set here. Not while checking: the disc's programs
+ * decide then, and the battle is left as it is.
+ */
+void skies_enemy_round_begins(void) {
+    if (state == NULL || checking) {
+        return;
+    }
+    for (int slot = 4; slot < 12; slot++) {
+        SkiesBattleMember *member = battle_members[slot];
+        const int random_before = game_rand_state;
+        unsigned int word_before;
+        uint64_t scope;
+        char error[512];
+        Asking asking;
+        SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements};
+
+        if (!battle_slot_is_able(slot)) {
+            continue;
+        }
+        scope = own_scope(HOST(member->config));
+        if (scope == 0 || has_failed(scope)) {
+            continue;
+        }
+        word_before = member->field_10;
+        memset(&asking, 0, sizeof(asking));
+        asking.slot = slot;
+        asking.member = member;
+        if (skies_enemy_round_play(state, scope, &backend, error, sizeof(error)) == SKIES_AI_FAILED) {
+            /* As when its ai fails (above): the disc program has the enemy from here. */
+            game_rand_state = random_before;
+            member->field_10 = word_before;
+            if (failed_count < FAILED_SLOTS) {
+                failed[failed_count++] = scope;
+            }
+            skies_log(SKIES_LOG_ERROR, MODULE, "%s; the disc program decides for it from now on", error);
+        }
+    }
 }
 
 /* Keeps the record's own_ai, if it has one, once its stats are written (above): the one

@@ -489,6 +489,9 @@ void skies_enemy_record_loaded(unsigned char *record, int where);
 void skies_enemy_formations_loaded(unsigned char *block, unsigned int length);
 void skies_enemy_rates_loaded(unsigned char *block, unsigned int length);
 void skies_enemy_events_loaded(unsigned char *block, unsigned int length);
+/* (fork) A battle's round begins, before the party chooses its commands: the enemies whose
+ * scripts have a round_begins play it. */
+void skies_enemy_round_begins(void);
 /* The battle file (a path the game opens, "../battle/ecinit078.dat") whose record loads
  * next, for patches on that file alone (patch.enemy's `here`). */
 void skies_enemy_config_file(const char *path);

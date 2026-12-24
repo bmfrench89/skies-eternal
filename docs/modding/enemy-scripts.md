@@ -110,6 +110,8 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
   - `own_ai` (in place of `ai`) is the ai of this enemy alone: the other enemies with its
     program keep theirs. Use it when one boss of a family should fight differently from
     the rest.
+  - `round_begins` (beside an `own_ai`) is played as each round begins, before the party
+    chooses: [Phases](#phases).
   - `stats` and `own_ai` reach the enemy's own records, and any record the disc holds byte
     for byte the same in another file **of the same kind**: the battle files
     (`battle/ecinit*`, `battle/ebinit*`), the story battles' `battle/epevent`, and the
@@ -136,35 +138,76 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
 ## Phases
 
 The disc's programs ask about HP only at 1/2, 1/4 and 1/10, and an enemy's element
-ratings are fixed by its stats. Two calls of the fork's own, which no disc program has,
-let a boss change by phase:
+ratings are fixed by its stats. Three additions of the fork's own, which no disc program
+has, let a boss change as the battle goes:
 
-- **`self.hp_percent()`**: the deciding enemy's HP as a whole percent of its maximum,
-  0 to 100.
+- **`self.hp_percent()`**: the enemy's HP as a whole percent of its maximum, 0 to 100.
 - **`self.set_elements(green, red, purple, blue, yellow, silver)`**, or
   `self.set_elements({ ... })`: its six element ratings from now on, in the order and
   scale of `stats.elements` (10 normal, lower resists, higher is weak). The live ratings
   the damage reads change, and so does the base they are rebuilt from.
+- **`round_begins = function(self, battle, party, enemies)`**, in the same patch as an
+  `own_ai`: played as each round begins, the first one included, for as long as the enemy
+  stands. It may ask whatever an ai asks. What it returns is not looked at.
 
 ```lua
 -- (made up)
 patch.enemy(files.battle.epevent, 12, {
-  own_ai = function(self, battle, party, enemies)
+  round_begins = function(self, battle, party, enemies)
     if self.hp_percent() >= 50 then
       self.set_elements(10, 10, 10, 3, 10, 3)  -- shrugs off blue and silver
     else
       self.set_elements(15, 3, 10, 10, 3, 15)  -- now red and yellow
     end
+  end,
+  own_ai = function(self, battle, party, enemies)
     return attack(target.random_party())
   end,
 })
 ```
 
-Both work only inside `ai` or `own_ai`, while the enemy decides: once a round, at the
-start of its turn, so a new set takes effect from the round after the one in which its HP
-crossed the line. The second screen's element chips show the live ratings. The shadow run
-of `--check-scripts` does not apply `set_elements`. The bundled `sky_sanctum` mod's Aether
-Warden uses both.
+Set ratings in `round_begins` when the player is meant to read them. It comes before the
+party chooses its commands, so the second screen's element chips, which show the live
+ratings, show the ones the round will be played by. An `ai` or `own_ai` is too late for
+that: **the enemies are all asked together, once the party has chosen and before anyone
+acts.** Ratings set there hold for a round whose commands were chosen by the old ones, and
+the chips tell of them a round late.
+
+`round_begins` is also played for an enemy that will not be asked for a command: one asleep
+or confused, or any enemy in a round the party takes for itself with a crew special or a
+first strike. An error in it is logged, and the disc's program has the enemy from then on, as
+with an `own_ai`.
+
+The bundled `twin_dragon_pagoda` mod sets its guardians' ratings this way. `sky_sanctum`'s
+Aether Warden sets its own in `own_ai`.
+
+### What an enemy remembers
+
+A count of its turns, or a blow it has wound up, can sit in a variable of the script. **A
+script's variables outlive the battle**: the next fight in the same session starts with what
+the last one left. Forget them in the first round's `round_begins`. The first round's `own_ai`
+is not enough, since the enemies are not asked in a round that begins with a crew special:
+
+```lua
+-- (made up)
+local wound_up = false
+patch.enemy(files.battle.epevent, 12, {
+  round_begins = function(self, battle, party, enemies)
+    if battle.round_is(1) then wound_up = false end   -- a new battle
+  end,
+  own_ai = function(self, battle, party, enemies)
+    if wound_up then
+      wound_up = false
+      return move(moves.thunder_of_fury, target.random_party())
+    end
+    wound_up = true
+    return guard()
+  end,
+})
+```
+
+Two enemies that play one function share its variables. `tests/scripting/pagoda_fights_tests.c`
+plays the pagoda's fights this way, one battle after another.
 
 ## New story-battle enemies
 
@@ -346,8 +389,9 @@ Fork additions (bmfrench89/skies-eternal, docs/twin-dragon-pagoda.md slice 2):
   ```
 
   Enemy 205 looks like 248 (a copy is drawn with its source's model) and can only do what
-  248's program does, as any copy. `enemies.count_is` and the other id questions see the
-  source's id (248) for a copy, not 205.
+  248's program does, as any copy. It counts like any other enemy in `enemies.count_is` and
+  `enemies.count_at_most`. Called into the slot of an enemy that fell, it acts from the next
+  round on, since the round's turns were settled before it came.
 
 ## Ship battles
 
@@ -414,6 +458,8 @@ fingerprint of that block's formations; the hook remembers the formations last l
 writes a field record's general patches, then that place's (`test_placed_patches`). The hook
 remembers each loaded record that has an `own_ai` by its address and its loaded bytes, and
 the decision hook finds the member's record that way (by its bytes where the game copied
-the block). Tests:
+the block). So does `skies_enemy_round_begins`, which plays each `round_begins`; the battle's
+`battle_phase_init` calls it for the first round and `battle_phase_upkeep` for each one
+after (`test_round_begins`). Tests:
 `test_mods` and `test_example_mod` in `tests/scripting/scripting_tests.c`, over the
 made-up folders in `tests/scripting/data/modded` and `unordered`.

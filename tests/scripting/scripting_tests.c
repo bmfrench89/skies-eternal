@@ -1899,6 +1899,122 @@ static void test_event_row_functions(void) {
     skies_enemy_tables_warn = NULL;
 }
 
+/*
+ * (fork) patch.enemy's round_begins, beside an own_ai: played by the record's scope with the
+ * ai's four objects and questions, what it returns not looked at; an error is reported with
+ * the enemy's name; and it is refused without an own_ai to go with.
+ */
+typedef struct Rounds {
+    Fixed fixed; /* first, so fixed_test answers the questions */
+    int percent;
+    int ratings[6], set;
+} Rounds;
+
+static int rounds_percent(void *context) { return ((Rounds *)context)->percent; }
+
+static void rounds_ratings(void *context, const int ratings[6]) {
+    Rounds *rounds = context;
+    memcpy(rounds->ratings, ratings, sizeof(rounds->ratings));
+    rounds->set++;
+}
+
+static void test_round_begins(void) {
+    static const int first[6] = {1, 2, 3, 4, 5, 6}, later[6] = {10, 10, 10, 10, 10, 42};
+    const char *dir = SKIES_SCRIPTING_TEST_OUT "/round_begins";
+    const uint64_t copy20 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(20));
+    const uint64_t copy21 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(21));
+    const uint64_t copy22 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(22));
+    Rounds rounds;
+    SkiesEnemyAiBackend backend = {fixed_test, &rounds, rounds_percent, rounds_ratings};
+    char path[1200], error[512] = "";
+    int ok, command, picker;
+    lua_State *L;
+
+    ok = write_retail(dir, "battle", "epevent.lua",
+                      "-- Made up: a story-battle file with one enemy.\n"
+                      "enemy {\n"
+                      "  source = { id = 3, program = 0x7301, record = 0x7401 },\n"
+                      "  stats = { hp = 300 },\n"
+                      "  ai = function(self, battle, party, enemies) return guard() end,\n"
+                      "}\n");
+    snprintf(path, sizeof(path), "%s/mods/rounds", dir);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/mods/rounds/enemies.lua", dir);
+    ok &= write_text(path,
+                     "-- Made up: 20 sets its ratings as a round begins, by the round, its HP and its\n"
+                     "-- fellows; 21 has no round_begins; 22's fails.\n"
+                     "patch.enemy(files.battle.epevent, 20, {\n"
+                     "  copy_of = 3,\n"
+                     "  round_begins = function(self, battle, party, enemies)\n"
+                     "    if battle.round_is(1) then self.set_elements(1, 2, 3, 4, 5, 6)\n"
+                     "    elseif enemies.count_is(3) and party.count_is(4) then\n"
+                     "      self.set_elements({ 10, 10, 10, 10, 10, self.hp_percent() })\n"
+                     "    end\n"
+                     "    return 'not looked at'\n"
+                     "  end,\n"
+                     "  own_ai = function(self, battle, party, enemies) return run() end,\n"
+                     "})\n"
+                     "patch.enemy(files.battle.epevent, 21, { copy_of = 3, own_ai = function() return run() end })\n"
+                     "patch.enemy(files.battle.epevent, 22, { copy_of = 3, own_ai = function() return run() end,\n"
+                     "  round_begins = function(self) error('made up') end })\n");
+    snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
+    ok &= write_text(path, "rounds\n");
+    CHECK(ok, "cannot write the round_begins folder under %s", dir);
+
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    skies_enemy_scripts_load_with_mods(L, dir);
+    CHECK(strstr(reports, "1 mods, 3 patches") != NULL, "the rounds mod does not load cleanly: %s", reports);
+
+    /* Round 1, then a later one with three enemies and four of the party standing. */
+    memset(&rounds, 0, sizeof(rounds));
+    rounds.percent = 42;
+    rounds.fixed.answers[11] = 1; /* battle.round_is */
+    CHECK(skies_enemy_round_play(L, copy20, &backend, error, sizeof(error)) == SKIES_AI_DECIDED && rounds.set == 1 &&
+              memcmp(rounds.ratings, first, sizeof(first)) == 0,
+          "round 1: set %d times, first rating %d (%s)", rounds.set, rounds.ratings[0], error);
+    memset(&rounds, 0, sizeof(rounds));
+    rounds.percent = 42;
+    for (int i = 0; i < SKIES_API_TEST_COUNT; i++) {
+        rounds.fixed.answers[i] = strcmp(skies_api_tests[i].method, "count_is") == 0 &&
+                                  skies_api_tests[i].arg == (skies_api_tests[i].object == SKIES_API_ENEMIES ? 3 : 4);
+    }
+    CHECK(skies_enemy_round_play(L, copy20, &backend, error, sizeof(error)) == SKIES_AI_DECIDED && rounds.set == 1 &&
+              memcmp(rounds.ratings, later, sizeof(later)) == 0 && lua_gettop(L) == 0,
+          "a later round: set %d times, last rating %d (%s)", rounds.set, rounds.ratings[5], error);
+    /* The own_ai beside it is asked as ever. */
+    CHECK(skies_enemy_ai_decide(L, copy20, &backend, &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
+              command == 552,
+          "the own_ai beside it: command %d (%s)", command, error);
+
+    CHECK(skies_enemy_round_play(L, copy21, &backend, error, sizeof(error)) == SKIES_AI_NONE &&
+              skies_enemy_round_play(L, 0x7301, &backend, error, sizeof(error)) == SKIES_AI_NONE &&
+              skies_enemy_round_play(L, 0x9999, &backend, error, sizeof(error)) == SKIES_AI_NONE && lua_gettop(L) == 0,
+          "an own_ai alone, a program's ai and an unknown enemy have no round_begins");
+    CHECK(skies_enemy_round_play(L, copy22, &backend, error, sizeof(error)) == SKIES_AI_FAILED &&
+              strstr(error, "enemy 22: round_begins: ") != NULL && strstr(error, "made up") != NULL && lua_gettop(L) == 0,
+          "an error in round_begins: %s", error);
+
+    {
+        static const struct {
+            const char *patch, *message;
+        } bad[] = {
+            {"{ copy_of = 3, round_begins = function() end }", "round_begins goes with own_ai"},
+            {"{ round_begins = function() end, ai = function() return run() end }", "round_begins goes with own_ai"},
+            {"{ own_ai = function() return run() end, round_begins = 5 }", "round_begins are functions"},
+        };
+        for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+            char source[256];
+            snprintf(source, sizeof(source), "patch.enemy(files.battle.epevent, 30, %s)", bad[i].patch);
+            CHECK(!run(L, source, "bad.lua") && strstr(lua_tostring(L, -1), bad[i].message) != NULL, "%s: %s",
+                  bad[i].patch, lua_tostring(L, -1));
+            lua_settop(L, 0);
+        }
+    }
+    skies_script_close(L);
+}
+
 /* Every mod folder loads or is reported: 65 mods (one past the most), and a folder name
  * too long to keep, each get a warning naming the folder, never a silent skip. */
 static void test_mod_list_limits(void) {
@@ -1961,6 +2077,7 @@ int main(int argc, char **argv) {
     test_example_mod();
     test_mods_reach_last_entries();
     test_event_row_functions();
+    test_round_begins();
     test_mod_list_limits();
     if (failures != 0) {
         printf("%d check(s) failed\n", failures);

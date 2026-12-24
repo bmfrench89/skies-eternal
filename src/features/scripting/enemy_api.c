@@ -17,7 +17,7 @@
 #define REGISTRY_ENEMIES "skies.enemies"
 #define REGISTRY_STATS "skies.enemy_stats"
 #define REGISTRY_STAT_PATCHES "skies.enemy_stat_patches" /* record scope -> {patches = {...}} */
-#define REGISTRY_OWN_AI "skies.enemy_own_ai"          /* record scope -> {ai, name} (patch.enemy own_ai) */
+#define REGISTRY_OWN_AI "skies.enemy_own_ai"          /* record scope -> {ai, name[, round_begins]} (patch.enemy own_ai) */
 #define REGISTRY_BLOCKS "skies.enemy_blocks"
 #define REGISTRY_FILE "skies.current_file"
 #define REGISTRY_PATH "skies.current_path"   /* the running file's disc path, "battle/ecinit013" */
@@ -674,10 +674,11 @@ static int patch_enemy(lua_State *L) {
     while (lua_next(L, 3) != 0) {
         const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : NULL;
         if (key == NULL || (strcmp(key, "stats") != 0 && strcmp(key, "ai") != 0 && strcmp(key, "own_ai") != 0 &&
-                            strcmp(key, "copy_of") != 0)) {
+                            strcmp(key, "round_begins") != 0 && strcmp(key, "copy_of") != 0)) {
             return luaL_error(L,
                               "patch.enemy: takes { stats = { ... }, ai = function ... end } (or own_ai instead of ai, "
-                              "and copy_of = id for a new story-battle enemy), not '%s'",
+                              "with round_begins beside it, and copy_of = id for a new story-battle enemy), not "
+                              "'%s'",
                               key != NULL ? key : "?");
         }
         if (strcmp(key, "copy_of") == 0) {
@@ -686,14 +687,17 @@ static int patch_enemy(lua_State *L) {
             }
         } else if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1) && !lua_isfunction(L, -1)) ||
                    (strcmp(key, "stats") != 0 && !lua_isfunction(L, -1))) {
-            return luaL_error(L, "patch.enemy: stats is a table (or a function that returns one), and ai and "
-                                 "own_ai are functions");
+            return luaL_error(L, "patch.enemy: stats is a table (or a function that returns one), and ai, "
+                                 "own_ai and round_begins are functions");
         }
         lua_pop(L, 1);
     }
     if (lua_getfield(L, 3, "ai") != LUA_TNIL && lua_getfield(L, 3, "own_ai") != LUA_TNIL) {
         return luaL_error(L, "patch.enemy: ai (for every enemy with this program) or own_ai (for this enemy alone), "
                              "not both");
+    }
+    if (lua_getfield(L, 3, "round_begins") != LUA_TNIL && lua_getfield(L, 3, "own_ai") == LUA_TNIL) {
+        return luaL_error(L, "patch.enemy: round_begins goes with own_ai, in the same patch");
     }
     if (here && lua_getfield(L, 3, "ai") != LUA_TNIL) {
         return luaL_error(L, "patch.enemy: ai reaches every enemy with the program; with here or block, give own_ai");
@@ -999,9 +1003,11 @@ static int resolve_patches(lua_State *L) {
                         lua_pop(L, 1);
                         lua_pushinteger(L, (lua_Integer)(places > 0 ? skies_enemy_record_scope_at(record, where, place[p])
                                                                     : skies_enemy_record_scope(record, where)));
-                        lua_createtable(L, 0, 2);
+                        lua_createtable(L, 0, 3);
                         lua_pushvalue(L, top + 8);
                         lua_setfield(L, -2, "ai");
+                        lua_getfield(L, top + 5, "round_begins"); /* or nil */
+                        lua_setfield(L, -2, "round_begins");
                         lua_pushfstring(L, "%s, own ai of %s enemy %d", name, path, (int)id);
                         lua_setfield(L, -2, "name");
                         lua_rawset(L, -3);
@@ -1525,4 +1531,29 @@ int skies_enemy_ai_decide(lua_State *L, uint64_t fingerprint, const SkiesEnemyAi
     *picker = (int)lua_tointeger(L, -1);
     lua_settop(L, top);
     return SKIES_AI_DECIDED;
+}
+
+int skies_enemy_round_play(lua_State *L, uint64_t scope, const SkiesEnemyAiBackend *backend, char *error,
+                           size_t error_size) {
+    const int top = lua_gettop(L);
+    int result = SKIES_AI_DECIDED;
+
+    if (!ai_entry_push(L, scope) || lua_getfield(L, top + 1, "round_begins") != LUA_TFUNCTION) {
+        lua_settop(L, top);
+        return SKIES_AI_NONE;
+    }
+    for (int object = SKIES_API_SELF; object <= SKIES_API_ENEMIES; object++) {
+        method_table(L, object);
+    }
+    current = backend;
+    if (!skies_script_call(L, 4, 0)) {
+        const char *message = lua_tostring(L, -1); /* NULL: stuck()'s marker */
+        lua_getfield(L, top + 1, "name");
+        snprintf(error, error_size, "%s: round_begins: %s", lua_tostring(L, -1),
+                 message != NULL ? message : "stuck() is for an ai");
+        result = SKIES_AI_FAILED;
+    }
+    current = NULL;
+    lua_settop(L, top);
+    return result;
 }
