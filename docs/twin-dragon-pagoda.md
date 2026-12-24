@@ -1,7 +1,8 @@
 # The Twin Dragon Pagoda (plan)
 
 Status (2026-12-24): slices 1 and 2 built and played on the Thor; slice 3 built and reviewed, its
-fights not played yet; the rest planned. The layout
+fights not played yet; slice 5's floor tools built, nothing made with them yet; the rest planned.
+The layout
 and the fights were drawn up with the user on a design canvas ("Twin Dragon Pagoda dungeon
 map", private to the user) and approved with "spec it, slice it and get to it". This page is
 the plan; the notes under each slice say what the runs found, as in [new-moves.md](new-moves.md).
@@ -133,9 +134,10 @@ not yet traced in a run unless said.
 - **Its look can change; its floor can't yet.** A `.mld.patch` made with
   `tools/mods/six_moon_ring` replaces the visuals and textures. The walkable floor is the
   model's GRND and GOBJ chunks (record +0x18, `src/formats/model_data.c`); the game tests
-  floors only (faces with 0x4000 or 0x0800 are not floor, 0x400 are ceilings), and no
-  tool writes them. `collision_select_entry(key, n)` switches a record's floor by script
-  (-1 removes it), which is enough for bridges, sluices and broken walls.
+  floors only (faces with 0x4000 or 0x0800 are not floor, 0x400 are ceilings).
+  `tools/models/ground.py` reads and writes them (slice 5); the mod does not use it yet.
+  `collision_select_entry(key, n)` switches a record's floor by script (-1 removes it),
+  which is enough for bridges, sluices and broken walls.
 - **Flags 0xC00 to 0xDFF** are free of disc scripts. The pagoda takes **0xD00 to 0xD3F**
   ([the mods' table](../assets/mods/README.md)).
 - **Random battles** in a copied room come from copies of a disc room's `.enp` and `.ect`
@@ -464,6 +466,9 @@ A GRND and GOBJ reader and writer, a mover for records (a door, a thing to look 
 a builder that turns a Blender scene into a room's model patch, grown from
 `tools/mods/six_moon_ring`. **Done when:** 362b is a new L-shaped hall in Blender with its
 own walkable floor and its door moved, entered and walked on the Thor.
+
+Now there: the floor reader and writer and the record mover ([modding/models.md](modding/models.md),
+"The walkable floor"). Left: the Blender builder, the 362b hall, and the walk on the Thor.
 
 ### 6. The rooms, floor by floor
 

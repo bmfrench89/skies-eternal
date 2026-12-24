@@ -514,6 +514,19 @@ class Patch:
         """entries: [(name, GVR image bytes)] for the archive."""
         self.textures = entries
 
+    def build_keeping_textures(self):
+        """The new file with the texture archive's bytes as they were, moved down by the
+        appended chunks; for a change that touches no texture."""
+        out = bytearray(self.data[:self.model_end])
+        out += self.extra
+        for at, value in self.words.items():
+            struct.pack_into(">I", out, at, value)
+        if self.table:
+            out += bytes((self.table - len(out)) % 32)  # keep the images' alignment
+            struct.pack_into(">I", out, 0x10, len(out))
+            out += self.data[self.table:]
+        return bytes(out)
+
     def build(self, original_textures):
         """The new file: model part, appended chunks, texture table and images."""
         out = bytearray(self.data[:self.model_end])

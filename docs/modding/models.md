@@ -260,6 +260,62 @@ magenta (walls, ground, save point, minimap), with no errors. Each texture on th
 2.6 of its decoded colours, the others exact or within 1. Two battle-effect textures
 whose palette is kept outside the image are stored as RGBA8.
 
+## The walkable floor
+
+Where the player can walk in a town or dungeon is not the picture: it is a mesh of floor
+faces of its own, in the `GRND` or `GOBJ` chunk a record lists
+([field-collision.md](../game/field-collision.md)). There are no walls as such. A wall is
+where the floor stops, or a face flagged as no floor. `tools/models/ground.py` reads and
+writes these chunks in `.mld` files:
+
+```
+python3 tools/models/models.py ground list room.mld
+python3 tools/models/models.py ground export room.mld <record> -o floor.glb
+python3 tools/models/models.py ground import room.mld <record> floor.glb -o new.mld --dol <extracted>/sys/main.dol
+python3 tools/models/models.py move room.mld <record> --position 10 0 -40 --rotation 0 90 0 -o new.mld
+```
+
+`ground list` shows each record with a floor: its index, name, key, chunk kind, triangle
+count, bounds and flags values. `<record>` is its name, or its index when names repeat.
+`ground export` writes the floor as one mesh in the record's own space, with one material
+for each flags value. `ground import` puts a mesh back, as the kind of chunk the record
+had (`GRND` when it had none). If the faces are the ones the file holds, the file is
+written byte for byte as it was. `move` sets a record's position, rotation (degrees) or
+scale, which moves its model and its floor together.
+
+**Flags.** The file holds a decimal number for each face, and the game turns it into bits
+with a table for each digit. The tens digit is the encounter zone (the low four bits), so
+zone 3 is 30. The hundreds and thousands digits set higher bits. What each ones digit
+means is in a table inside the game's program, which this repository does not hold:
+`--dol` reads it from your disc's `sys/main.dol`. The bits the game is known to test are
+0x4000 with 0x0800 (no floor) and 0x0400 (a ceiling).
+
+A face's flags come from its material: the custom property `ground_flags` (the stored
+number) when there is one, else the material's name: `floor`, `wall` (no floor),
+`ceiling`, `zone0` to `zone9` or `floor_zone0` to `floor_zone9`, or `ground_<number>`.
+`wall` and `ceiling` need `--dol`. In Blender, turn on custom properties in the glTF
+export, or use the names.
+
+**Limits and things to know.**
+
+- Every face must point up, walls and ceilings too. A face that points down is never
+  found (the import warns).
+- A face with no area is refused. A face standing exactly upright is accepted, but the
+  game then finds it anywhere on its line in the grid cells it touches. Leave walls out
+  instead: no floor is a wall.
+- A grid holds 32,767 cells and each mesh about 8,000 triangles. The writer picks the
+  cell size and splits meshes itself (`--cell` sets the size). A node tree (`GOBJ`) is
+  written as one mesh of at most 21,844 corners.
+- An edited `GOBJ` floor becomes one node. Scripts that carry the player on a moving
+  node of the old tree will not work with it.
+- The player needs about 8 units of floor across to walk.
+- Where floors lie over each other, the higher face is listed first, so a bridge is
+  found from on it. Faces that cut through each other have no right order.
+
+The C test `tests/formats/ground_tests.c` runs the game's own loading and floor queries
+on made-up files this writes (`tools/checks.sh`). It has not been walked on a disc or a
+device yet.
+
 ## How it is checked
 
 `models.py roundtrip` exports every model file on the disc, imports it unchanged (which

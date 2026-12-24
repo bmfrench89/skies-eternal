@@ -14,6 +14,12 @@ back into the game's files (docs/modding/models.md).
       Write a new unlit effect model file from a glTF made in a 3D tool, with no disc file under
       it (new_model.py); the output holds no disc bytes. A glTF of animated cameras and no
       meshes gives a camera file for the effect command MOTION CAMERA instead.
+  ground list <.mld> / ground export <.mld> <record> -o <floor.glb> /
+  ground import <.mld> <record> <floor.glb> -o <out .mld>
+      The walkable floor of a room's records: list them, take one out as a mesh, put a
+      mesh back (ground.py; docs/modding/models.md, "The walkable floor").
+  move <.mld> <record> [--position x y z] [--rotation x y z] [--scale x y z] -o <out .mld>
+      Put a record (a door, a thing to look at) somewhere else.
   roundtrip <disc file or folder> ... [--root <extracted dir>]
       Check, writing nothing, that every model file exports and imports back unchanged
       to the same bytes, and rebuilt to a file the game draws the same (roundtrip.py).
@@ -31,6 +37,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gltf_export  # noqa: E402
 import gltf_import  # noqa: E402
+import ground  # noqa: E402
 import ninja  # noqa: E402
 import new_model  # noqa: E402
 import ninja_write  # noqa: E402
@@ -224,6 +231,69 @@ def command_export(args):
           + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())))
 
 
+def model_data(path):
+    if not path.lower().endswith(".mld"):
+        sys.exit(f"{path}: floors and records are read from .mld files")
+    with open(path, "rb") as f:
+        return ninja.aklz(f.read())
+
+
+def ones_of(path):
+    if not path:
+        return None
+    with open(path, "rb") as f:
+        return ground.ones_table(f.read())
+
+
+def command_ground_list(args):
+    data, ones = model_data(args.file), ones_of(args.dol)
+    for record in ground.records(data):
+        floor = ground.floor_of(data, record)
+        if floor is None:
+            continue
+        used = sorted({t.flags for t in floor.triangles})
+        flags = ", ".join(str(v) + (f" (0x{ground.game_code(v, ones):04X})" if ones else "") for v in used)
+        bounds = ""
+        if floor.triangles:
+            points = [p for t in floor.triangles for p in t.corners]
+            bounds = "  ".join(f"{axis} {min(p[i] for p in points):g}..{max(p[i] for p in points):g}"
+                               for i, axis in enumerate("xyz"))
+        print(f"{record.index}: {record.name!r} key {record.key:#x} {floor.kind}, {len(floor.triangles)} triangles,"
+              f" {bounds}  flags {flags}")
+
+
+def command_ground_export(args):
+    data = model_data(args.file)
+    floor = ground.floor_of(data, ground.find_record(data, args.record))
+    if floor is None or not floor.triangles:
+        sys.exit(f"record {args.record} has no floor")
+    if floor.dropped:
+        print(f"note: {floor.dropped} faces without area are left out")
+    with open(args.output, "wb") as f:
+        f.write(ground.to_glb(floor.triangles))
+
+
+def command_ground_import(args):
+    data = model_data(args.file)
+    record = ground.find_record(data, args.record)
+    with open(args.glb, "rb") as f:
+        triangles = ground.from_glb(f.read(), ones_of(args.dol))
+    out = ground.import_floor(data, record, triangles, args.cell)
+    if out == data:
+        print("the floor is unchanged; the file is written as it was")
+    elif ground.downward(triangles):
+        print(f"warning: {ground.downward(triangles)} faces point down; the game never finds them", file=sys.stderr)
+    with open(args.output, "wb") as f:
+        f.write(out)
+
+
+def command_move(args):
+    data = model_data(args.file)
+    out = ground.move_record(data, ground.find_record(data, args.record), args.position, args.rotation, args.scale)
+    with open(args.output, "wb") as f:
+        f.write(out)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
@@ -251,6 +321,31 @@ def main():
     n.add_argument("--blend", choices=sorted(new_model.BLENDS), default="additive",
                    help="how the materials blend unless their extras say effect_blend (default additive)")
     n.set_defaults(func=new_model.command_new)
+    floors = sub.add_parser("ground").add_subparsers(dest="action", required=True)
+    gl = floors.add_parser("list")
+    gl.add_argument("file")
+    gl.add_argument("--dol", help="the disc's sys/main.dol, to show the bits each flags value means")
+    gl.set_defaults(func=command_ground_list)
+    ge = floors.add_parser("export")
+    ge.add_argument("file")
+    ge.add_argument("record", help="its name or index, as ground list shows them")
+    ge.add_argument("-o", "--output", required=True)
+    ge.set_defaults(func=command_ground_export)
+    gi = floors.add_parser("import")
+    gi.add_argument("file")
+    gi.add_argument("record")
+    gi.add_argument("glb")
+    gi.add_argument("-o", "--output", required=True)
+    gi.add_argument("--dol", help="the disc's sys/main.dol, for materials named wall or ceiling")
+    gi.add_argument("--cell", type=int, help="the grid's cell size (default: from the floor's size)")
+    gi.set_defaults(func=command_ground_import)
+    m = sub.add_parser("move")
+    m.add_argument("file")
+    m.add_argument("record")
+    for option in ("--position", "--rotation", "--scale"):
+        m.add_argument(option, type=float, nargs=3, metavar=("X", "Y", "Z"))
+    m.add_argument("-o", "--output", required=True)
+    m.set_defaults(func=command_move)
     r = sub.add_parser("roundtrip")
     r.add_argument("paths", nargs="+")
     r.add_argument("--root")
@@ -258,7 +353,10 @@ def main():
     r.add_argument("--log", help="record each file's result here, and skip files already in it")
     r.set_defaults(func=command_roundtrip)
     args = p.parse_args()
-    args.func(args)
+    try:
+        args.func(args)
+    except (ground.GroundError, ninja.Malformed) as e:
+        sys.exit(f"{args.command}: {e}")
 
 
 if __name__ == "__main__":

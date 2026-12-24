@@ -116,6 +116,36 @@ add_executable(texture_images_tests tests/formats/texture_images_tests.cpp src/f
 target_include_directories(texture_images_tests PRIVATE src/formats)
 target_compile_features(texture_images_tests PRIVATE cxx_std_20)
 
+# The walkable floors tools/models/ground.py writes, put to the game's own queries on
+# made-up model files (tests/formats/ground_tests.c says what is stubbed). The units are
+# built as the game's are, and what the test does not reach is dropped at the link.
+# Only tools/checks.sh asks for it: that link is not one every platform's linker makes.
+add_library(skies_ground_units OBJECT EXCLUDE_FROM_ALL
+  src/engine/resource/model_load.c
+  src/engine/resource/model_file.c
+  src/engine/resource/model_chunk.c
+  src/engine/graphics/model_probe.c
+  src/engine/render/matrix.c
+  src/engine/render/geometry.c
+  src/engine/render/setup.c
+  src/game/field/collision_tests.c)
+target_include_directories(skies_ground_units PRIVATE src/game/include)
+target_compile_options(skies_ground_units PRIVATE
+  "$<TARGET_PROPERTY:skies_game,COMPILE_OPTIONS>" -ffunction-sections -fdata-sections)
+add_executable(ground_tests EXCLUDE_FROM_ALL tests/formats/ground_tests.c src/formats/model_data.c)
+target_include_directories(ground_tests PRIVATE src/host)
+set_target_properties(ground_tests PROPERTIES C_STANDARD 99)
+if (NOT MSVC)
+  set_source_files_properties(tests/formats/ground_tests.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+endif ()
+target_link_libraries(ground_tests PRIVATE skies_ground_units)
+if (APPLE)
+  target_link_options(ground_tests PRIVATE -Wl,-dead_strip)
+elseif (NOT MSVC)
+  target_link_options(ground_tests PRIVATE -Wl,--gc-sections)
+  target_link_libraries(ground_tests PRIVATE m)
+endif ()
+
 # The battle effect files as Lua tables (decision 0028, docs/effect-scripts.md): the
 # reader and builder of the retail bytes, the writer and compiler of the Lua, and their
 # tests on made-up tables.

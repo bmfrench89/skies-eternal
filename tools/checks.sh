@@ -95,4 +95,8 @@ step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up p
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests
 
+step "Walkable floors: what tools/models/ground.py writes, asked about by the game's own floor queries, on made-up model files (docs/modding/models.md)"
+cmake --build --preset units-only --target ground_tests >/dev/null
+python3 tests/formats/ground_cases.py build/units-only/ground_tests
+
 printf '\nAll configuration checks passed.\n'
