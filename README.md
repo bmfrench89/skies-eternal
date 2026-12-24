@@ -3,7 +3,7 @@
 # Skies of Arcadia Eternal
 
 A native port of *Skies of Arcadia Legends* (GameCube) to Windows, macOS, Linux and the
-Steam Deck, and Android.
+Steam Deck, Android, and the PS Vita.
 
 It is built from a matching decompilation of the original game
 ([skies-decompiled](https://github.com/itsendymion/skies-decompiled), published alongside it), so it runs the game's
@@ -27,7 +27,9 @@ experiments.
   and CleanRip). Requests for game files are closed without reply.
 - **Optional: more of your own discs.** The European disc adds French, German and Spanish
   text, and the Japanese *Eternal Arcadia Legends* adds Japanese text and the Japanese
-  voices. Your Dreamcast discs bring the Dreamcast soundtrack and textures.
+  voices. Your Dreamcast discs bring the Dreamcast soundtrack and textures. The launcher
+  imports what it needs from each of these once, and then the full images can go elsewhere;
+  only the disc you play from has to stay.
 - **Optional: the GameCube's Western system font**, `font_western.bin`. The game draws a
   little of its text with the font built into the console itself, which is in the
   GameCube's boot ROM rather than on the disc. Without it, the port uses a free
@@ -49,6 +51,7 @@ either can install, update and start the port for you.
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
 | Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. Ships a starter shader cache, which the launcher prepares in about a minute the first time, so scenes draw on time from the first run. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
 | Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
+| PS Vita (running homebrew) | Plays at 30 fps on a stock Vita | Its own release, [Vita 1.0](../../releases/tag/vita-1.0): install the `.vpk` with VitaShell and copy your disc to it as a plain `.iso`. The game and a few options, without the launcher and the newer graphics options. Source and instructions are on the [vita branch](../../tree/vita). |
 
 The first time, a launcher opens. Point it at your disc and font, choose your options and
 press **Set Sail!**. It remembers everything for next time.
@@ -57,8 +60,11 @@ press **Set Sail!**. It remembers everything for next time.
 
 ### Playing
 
-- **A launcher** with eight plain sections: Disc & Setup, Graphics, Gameplay, Sound,
-  Prototypes, Mods, Controls and What's new, which lists each version's changes.
+- **A launcher** with nine plain sections: Disc & Setup, Graphics, Gameplay, Sound,
+  Prototypes, Mods, Controls, Cutscenes and What's new, which lists each version's changes.
+- **A cutscene viewer**, an early version: watch five of the story's scenes again from the
+  launcher, without touching your saves. Scenes you haven't reached stay hidden until you ask
+  for them. Not on Android yet.
 - **Controllers** through SDL, mapped as a GameCube pad by position, and the **keyboard**,
   which starts on Dolphin's default layout (arrows move; X, Z, C and S are A, B, X and Y;
   D is Z; Q and W are L and R; Return is Start). The launcher's Controls section changes any
@@ -67,7 +73,8 @@ press **Set Sail!**. It remembers everything for next time.
   connected, with a C-stick for the camera, a diamond layout for the face buttons if you
   prefer, and an editor to move, resize or hide every control.
 - **Display options:** resolution from 1x to 4x the GameCube's, anisotropic and texture
-  filtering, 4x anti-aliasing, V-Sync, an FPS counter and, on Windows, Linux and Android, a
+  filtering, 4x anti-aliasing, V-Sync, timing that follows your screen's refresh (Android,
+  macOS and Windows), an FPS counter and, on Windows, Linux and Android, a
   choice of graphics API. A 4:3 game keeps its shape in a wide window, with black bars at
   the sides.
 - **Saves** are memory card files in Dolphin's own format, so they copy either way.
@@ -80,9 +87,9 @@ itself got, and they get more with each release. All are off by default.
 
 - **Widescreen:** the 3D scene shows more at the sides, the battle and world map HUD moves
   to the screen edges, and menus keep their 4:3 shape in the middle. Any shape wider than
-  4:3 works, 21:9 included. Cutscene shots whose sets stop at the 4:3 edges play at 4:3,
-  and the intro's letterbox can be hidden.
-- **Bloom** (Subtle, Glowing, Dreamy): a glow around Moon Stones, spells, lamps and fire.
+  4:3 works, 21:9 included. Cutscene shots whose sets stop at the 4:3 edges turn or zoom
+  slightly to stay on the set, or can play at 4:3, and the intro's letterbox can be hidden.
+- **Bloom** (Subtle, Dreamy): a glow around Moon Stones, spells, lamps and fire.
   Menus and text never glow.
 - **Cel shading** (Storybook, Ink only, Bands only): ink outlines and light in flat bands.
 - **Relief** (Subtle to Polished): panels, rivets and grooves painted into textures catch
@@ -91,6 +98,8 @@ itself got, and they get more with each release. All are off by default.
   are.
 - **PlayStation look** (Wobbly or Steady): the game as a 1999 PlayStation game, with 240
   lines, dithered colour and, if you like, the console's jittering polygons.
+- **GameCube softening:** the slight vertical blur the console gave its picture on the way to
+  the TV.
 - **Valkyria:** the world as a coloured sketch on paper, after *Valkyria Chronicles*.
 - **A new title logo** for *Eternal*, or the original *Legends* logo if you prefer.
 
@@ -102,9 +111,15 @@ itself got, and they get more with each release. All are off by default.
   battle effects, at their full size, the faces it compressed into blocky lashes and grey
   eyes, and the opening's soft clouds.
 - **The Dreamcast's fog** in the opening's night flight and the other scenes where Legends
-  turned it off, from your GameCube disc alone.
-- **Gilder's cigar:** the GameCube version cut his cigar, its smoke and the parrot's, but
-  left them on the disc. One switch puts them back, with no Dreamcast disc needed.
+  turned it off, from your GameCube disc alone. On from the start.
+- **The cigars** the GameCube version cut: Gilder's with its smoke, his parrot's, Dyne's,
+  one man's in Nasrad and two merchants'. They're back from the start, with no Dreamcast disc needed.
+- **Belleza's dancer costume** has its sheer trousers back, also from the start.
+- **Two scenes as they were:** the blood in one near the story's end, and a Nasr merchant's
+  "Salaam!" with its gesture. Also from the start.
+- **Gilder's smoking victory pose**, from your own Japanese Dreamcast discs: win a battle with
+  someone hurt, and he may light a cigar off his pistol instead of calling his parrot. Both
+  poses are in the game, by a coin toss.
 - **The Dreamcast soundtrack** (see Sound).
 
 ### Quality of life
@@ -122,6 +137,11 @@ itself got, and they get more with each release. All are off by default.
   easier, or change the experience, magic experience and gold they give.
 - **A cheats menu** (L + R + Start) for all of that mid-game, and to give items and gold,
   set what you hold, and change, level up and heal the party, behind a warning.
+- **Quit from inside the game** with a controller: L + R + Start, then Quit game.
+- **A button for every battle command**, if you like, on foot and in ship battles: attack,
+  guard, items, magic and the S-move or special cannon are one press each, with Focus and Run
+  on the D-pad, and every command shows its name and the button that picks it. In a ship battle
+  the D-pad also puts a command straight in its spot on the timing grid. Off by default.
 - **Fast-forward** while L1 (LB) or Tab is held, and **battle speed** up to 4x, with the
   music at its own tempo.
 - **Skip spells with Start:** a spell, item or enemy special plays out fast behind a dark
@@ -160,6 +180,9 @@ itself got, and they get more with each release. All are off by default.
 - **Map objects as Lua:** move or add NPCs, chests and doors on any of 1,480 maps.
 - **Models, animations and cameras** export to glTF and import back, and a mod can replace
   any file the game reads from the disc.
+- **Mods made with [soa-editor](https://github.com/franadoriv/soa-editor)**, a scene editor,
+  load as they are, new scenes included, and [our version of it](https://github.com/itsendymion/soa-editor)
+  can start the game in the scene you're editing.
 - **Two difficulty mods come with the game:** Taikocuya's Hard Mode and Maeson's
   rebalance, off until you tick one in the Mods section, each crediting its author.
 

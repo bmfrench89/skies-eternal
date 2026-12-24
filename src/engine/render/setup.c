@@ -271,13 +271,13 @@ void primitive_begin_textured_points(s32 target_index, u32 packed_color, s32 sta
 
 /* --- 0x80296BE4: set the texture LOD controls --- */
 
-void render_set_lod_controls(int arg0_wide, int arg1_wide, int arg2_wide, f32 arg3) { u16 arg0 = (u16)arg0_wide; u16 arg1 = (u16)arg1_wide; u16 arg2 = (u16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+void render_set_lod_controls(int bias_clamp_wide, int edge_lod_wide, int anisotropy_wide, f32 lod_bias) { u16 bias_clamp = (u16)bias_clamp_wide; u16 edge_lod = (u16)edge_lod_wide; u16 anisotropy = (u16)anisotropy_wide; /* skies: narrowed on entry, as on PowerPC */
     RenderState *state = &render_state_current;
 
-    state->lod_bias = arg3;
-    state->bias_clamp = arg0;
-    state->edge_lod = arg1;
-    state->anisotropy = arg2;
+    state->lod_bias = lod_bias;
+    state->bias_clamp = bias_clamp;
+    state->edge_lod = edge_lod;
+    state->anisotropy = anisotropy;
 }
 
 /* --- 0x80296C00: set the clear colour --- */
@@ -446,7 +446,7 @@ void render_reset_state(void)
 {
     projection_state.aspect_x = 1.0f;
     projection_state.aspect_y = 1.0f;
-    projection_state.field_24 = 1.0f;
+    projection_state.aspect = 1.0f;
     projection_state.distance = 500.0f;
     projection_state.scale_x = projection_state.aspect_x * projection_state.distance;
     projection_state.scale_y = -projection_state.scale_x;

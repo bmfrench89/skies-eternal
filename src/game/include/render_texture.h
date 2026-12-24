@@ -70,11 +70,11 @@ typedef struct TextureHeader {
 } TextureHeader;
 
 typedef struct TextureDescriptor {
-    GuestPtr field_0;
-    signed int field_4;
+    GuestPtr image;
+    signed int format;
     char pad_8[0x8];
-    signed int field_10;
-    signed int field_14;
+    signed int width;
+    signed int height;
 } TextureDescriptor;
 
 /* Why the last texture call failed: the list entry, the key and a code. */

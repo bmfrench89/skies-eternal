@@ -1394,7 +1394,7 @@ void fn_80251F1C(const void *list, u32 length) {
          * called after the task pass). */
         void *outer = skies_frame_rate_list_call(list);
         GXCallDisplayList(list, length);
-        skies_frame_rate_task(outer);
+        skies_frame_rate_list_end(outer);
     }
 }
 

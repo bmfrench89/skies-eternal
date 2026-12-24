@@ -7,17 +7,18 @@
  * (model_load_background_task, up to sixteen in the table model_load_tasks), model_load_background_status reads its
  * status, model_load_take_background takes the loaded file and model_load_cancel_background cancels it.
  *
- * The port's addition (--cigar, docs/restorations.md): the four places that shrink a loaded
- * file to its texture table leave skies_model_room() bytes more, and skies_model_loaded then
- * puts the cigar of Gilder's parrot there. Without the option the room is 0.
+ * The port's addition (--cigar and --dreamcast-dancer, docs/restorations.md): the four places
+ * that shrink a loaded file to its texture table leave skies_model_room() bytes more, and
+ * skies_model_loaded then puts the cigars and the trousers Legends cut there. Without the
+ * options, or in a file with none of them, the room is 0.
  */
 
 #include "guest.h"
 #include "model_data.h"
 
-/* skies: --cigar (src/features/restorations/parrot_cigar.h) */
-extern unsigned int skies_model_room(void);
-extern void skies_model_loaded(void *header, unsigned int length);
+/* skies: --cigar, --dreamcast-dancer (src/features/restorations/restored_models.h) */
+extern unsigned int skies_model_room(const void *file);
+extern void skies_model_loaded(void *header, unsigned int length, unsigned int room);
 
 typedef unsigned char u8;
 
@@ -143,9 +144,9 @@ _Static_assert(sizeof(ModelLoadBackgroundTaskState) == 0x20, "the load's work re
 _Static_assert(sizeof(ModelLoadTakeBackgroundState) == 0x18, "the work record's status is at +0x14");
 _Static_assert(sizeof(ModelLoadStartBackgroundState) == 0x20, "the load's work record is 0x20 bytes, its name right after");
 
-extern char lbl_802C44C0[];
-extern char lbl_802C44D8[];
-extern char lbl_802C44F4[];
+extern char model_load_background_message[];
+extern char model_load_start_background_message1[];
+extern char model_load_start_background_message2[];
 extern void *model_load_tasks[16];
 extern s32 model_loads_pending;
 
@@ -387,6 +388,7 @@ void model_load_relocate_mld(Header *header)
 void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) {
     s32 index;
     u32 length;
+    u32 room;
 
     fn_80250850();
     index = 0;
@@ -396,7 +398,8 @@ void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) 
             u32 entriesSize = *(u32 *)((u8 *)resource + size) * 0x2C;
 
             size = entriesSize + size;
-            length = size + 4 + skies_model_room(); /* --cigar */
+            room = skies_model_room(resource); /* --cigar, --dreamcast-dancer */
+            length = size + 4 + room;
             resource = arena_resize_any_list(resource, length);
             break;
         }
@@ -404,7 +407,7 @@ void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) 
     } while (1);
 
     model_load_relocate_mld(resource);
-    skies_model_loaded(resource, length);
+    skies_model_loaded(resource, length, room);
     return resource;
 }
 
@@ -427,6 +430,7 @@ void *model_load_register_textures(ModelLoadRegisterTexturesResource *resource) 
 void *model_load_from_aram_cache(s32 resourceIndex) {
     s32 index;
     u32 length;
+    u32 room;
     ModelLoadRegisterTexturesResource *resource;
 
     if (aram_cache_has_resource(resourceIndex) != 0) {
@@ -439,7 +443,8 @@ void *model_load_from_aram_cache(s32 resourceIndex) {
                 u32 entriesSize = *(u32 *)((u8 *)resource + size) * 0x2C;
 
                 size = entriesSize + size;
-                length = size + 4 + skies_model_room(); /* --cigar */
+                room = skies_model_room(resource); /* --cigar, --dreamcast-dancer */
+                length = size + 4 + room;
                 resource = arena_resize_any_list(resource, length);
                 break;
             }
@@ -447,7 +452,7 @@ void *model_load_from_aram_cache(s32 resourceIndex) {
         } while (1);
 
         model_load_relocate_mld(resource);
-        skies_model_loaded(resource, length);
+        skies_model_loaded(resource, length, room);
         return resource;
     }
     return 0;
@@ -471,6 +476,7 @@ void *model_load_from_aram_cache(s32 resourceIndex) {
 void *model_load_with_textures(void *value) {
     s32 index;
     u32 length;
+    u32 room;
     ModelLoadRegisterTexturesResource *resource;
 
     resource = file_load_whole(value);
@@ -482,7 +488,8 @@ void *model_load_with_textures(void *value) {
             u32 entriesSize = *(u32 *)((u8 *)resource + size) * 0x2C;
 
             size = entriesSize + size;
-            length = size + 4 + skies_model_room(); /* --cigar */
+            room = skies_model_room(resource); /* --cigar, --dreamcast-dancer */
+            length = size + 4 + room;
             resource = arena_resize_any_list(resource, length);
             break;
         }
@@ -490,7 +497,7 @@ void *model_load_with_textures(void *value) {
     } while (1);
 
     model_load_relocate_mld(resource);
-    skies_model_loaded(resource, length);
+    skies_model_loaded(resource, length, room);
     return resource;
 }
 
@@ -550,13 +557,15 @@ void model_load_background_task(ModelLoadBackgroundTaskTask *task)
                 u32 tableOffset = resource->tableOffset_10;
                 u32 entriesSize =
                     *(u32 *)((u8 *)resource + tableOffset) * 0x2C;
+                u32 room;
 
                 tableOffset = entriesSize + tableOffset;
-                tableOffset += 4 + skies_model_room(); /* --cigar */
+                room = skies_model_room(resource); /* --cigar, --dreamcast-dancer */
+                tableOffset += 4 + room;
                 work->resource_08 =
                     GUEST(arena_resize_any_list(resource, tableOffset));
                 model_load_relocate_mld(HOST(work->resource_08));
-                skies_model_loaded(HOST(work->resource_08), tableOffset);
+                skies_model_loaded(HOST(work->resource_08), tableOffset, room);
                 model_loads_pending = 0;
                 if (work->completion_18 == 0) {
                     work->status_14 = 1;
@@ -609,7 +618,7 @@ void model_load_background_task(ModelLoadBackgroundTaskTask *task)
             }
         }
         if (index >= 16) {
-            debug_print_compiled_out(lbl_802C44C0);
+            debug_print_compiled_out(model_load_background_message);
         }
         if (work->operation_00 != 0) {
             file_request_cancel_owner((void *)(__UINTPTR_TYPE__)work->operation_00);
@@ -742,14 +751,14 @@ ModelLoadStartBackgroundTask *model_load_start_background(void *owner, char *nam
     }
 
     if (index >= 16) {
-        debug_print_compiled_out(lbl_802C44D8);
+        debug_print_compiled_out(model_load_start_background_message1);
     }
 
     task = task_create_after_parent(owner, model_load_background_task);
     ((ModelLoadStartBackgroundTask * *)&model_load_tasks)[index] = task;
     task->state_24 = arena_allocate_counted_flagged_list0(1, strlen(name) + 0x29);
     if (task->state_24 == 0) {
-        debug_print_compiled_out(lbl_802C44F4);
+        debug_print_compiled_out(model_load_start_background_message2);
     }
 
     task->state_24->name_04 = GUEST((char *)task->state_24 + 0x20);

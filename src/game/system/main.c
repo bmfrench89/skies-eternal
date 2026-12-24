@@ -29,8 +29,8 @@ extern int devkit_report_enabled;             /* report the reset */
 extern u32 frame_start_retrace_count;
 extern void *deferred_callback;
 extern MainView *video_render_mode;
-extern const char lbl_802C45EC[];    /* "[System] OSResetSystem (%s:%d)\n" */
-extern const char lbl_8034BEC0[7];   /* "main.c" */
+extern const char main_loop_message[];    /* "[System] OSResetSystem (%s:%d)\n" */
+extern const char boot_source_name[7];   /* "main.c" */
 
 extern int game_boot(void);
 extern u32 fn_8023F704(void);
@@ -145,7 +145,7 @@ void skies_game_main(void)
         game_shut_down();
     }
     if (devkit_report_enabled) {
-        OSReport(lbl_802C45EC, lbl_8034BEC0, 0x242);
+        OSReport(main_loop_message, boot_source_name, 0x242);
     }
     OSResetSystem(1, 0, 0);
     for (;;) {

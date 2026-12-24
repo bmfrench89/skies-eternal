@@ -40,7 +40,7 @@ typedef struct StickSectorRelativeToActorObj {
     s32 angle_48;
 } StickSectorRelativeToActorObj;
 
-typedef f32 Fn8010E41CMatrix[4][4];
+typedef f32 PointSectorFromFacingOriginMatrix[4][4];
 
 typedef struct FieldShipGroundFeetQuery {
     u32 word_00;
@@ -654,7 +654,7 @@ typedef struct PlayerClimbMotionStepValue {
 
 typedef struct PlayerClimbMotionStepDescriptor {
     u8 pad_00[0x18];
-    unsigned int position_18 /* guest address: Vec3f8010E41C * */;
+    unsigned int position_18 /* guest address: PointSectorFromFacingOriginVec3f * */;
     u8 pad_1C[4];
     unsigned int field_20 /* guest address: PlayerClimbMotionStepValue * */;
 } PlayerClimbMotionStepDescriptor;
@@ -888,7 +888,7 @@ typedef struct PlayerClimbMountStepRouteDescriptor {
     u8 pad_00[0x12];
     u16 kind;
     u8 pad_14[4];
-    unsigned int position /* guest address: Vec3f8010E41C * */;
+    unsigned int position /* guest address: PointSectorFromFacingOriginVec3f * */;
 } PlayerClimbMountStepRouteDescriptor;
 
 typedef struct RouteList {
@@ -1014,8 +1014,8 @@ _Static_assert(__builtin_offsetof(RouteList, animations_2C) == 0x2C, "chunk list
 _Static_assert(__builtin_offsetof(OwnerLink, owner_04) == 0x04, "the volume list's owner is retail +0x04");
 _Static_assert(__builtin_offsetof(PlayerShipDockAtStopRouteDescriptor, source_20) == 0x20, "the volume list header keeps its retail offsets");
 
-extern char lbl_802B30F0[];
-extern const char lbl_802B30FC[];
+extern char field_scripts_constants[];
+extern const char carried_object_route_message[];
 extern u8 ship_hull_points[];
 extern Vec3f facing_sector_origin;
 extern Vec3f facing_sector_probe;
@@ -1050,7 +1050,6 @@ extern FieldActor *player_actor;
 extern s32 idle_dimmer_frames;
 extern s32 fade_overlay_shown;
 extern s32 stick_input_locked;
-extern const f32 lbl_80349DE0;
 
 extern double __fabs(double);
 extern void camera_set_enabled(s32 enabled);
@@ -1129,7 +1128,7 @@ void hasigo3_handler_task(void* object);
 void hasigo2_handler_task(void* object);
 void hasigo1_handler_task(void* object);
 void pla_default_act_handler(void);
-s32 stick_sector_relative_to_actor(StickSectorRelativeToActorObj *arg0, s32 arg1);
+s32 stick_sector_relative_to_actor(StickSectorRelativeToActorObj *actor, s32 camera_angle);
 s32 point_sector_from_facing_origin(Vec3f *origin, s32 *angles, Vec3f *point);
 void field_ship_ground_feet(FieldShipGroundFeetSelf *self);
 f32 player_carried_move_by_stick(PlayerCarriedMoveByStickObject *object);
@@ -1352,13 +1351,13 @@ void pla_default_act_handler(void) {
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 stick_sector_relative_to_actor(StickSectorRelativeToActorObj *arg0, s32 arg1) {
+s32 stick_sector_relative_to_actor(StickSectorRelativeToActorObj *actor, s32 camera_angle) {
     s32 angle;
     s32 heading;
 
     /* atan2 in radians * 65536/2pi = 16-bit angle; +0x14/+0x16 are the stick x/y. */
     angle = (s32)(10430.381f * (f32)fn_802629B0(-pad_record_table[0]->stick_y, pad_record_table[0]->stick_x));
-    heading = (u16)((arg0->angle_48 - arg1 - 0x4000) - angle);
+    heading = (u16)((actor->angle_48 - camera_angle - 0x4000) - angle);
 
     /* Stick magnitude must exceed 10.0. */
     if (math_signed_sqrt(((f32)pad_record_table[0]->stick_x * (f32)pad_record_table[0]->stick_x) +
@@ -1395,7 +1394,7 @@ s32 stick_sector_relative_to_actor(StickSectorRelativeToActorObj *arg0, s32 arg1
  */
 s32 point_sector_from_facing_origin(Vec3f *origin, s32 *angles, Vec3f *point)
 {
-    Fn8010E41CMatrix matrix;
+    PointSectorFromFacingOriginMatrix matrix;
     Vec3f output;
     Vec3f input;
     s32 result;
@@ -1405,12 +1404,12 @@ s32 point_sector_from_facing_origin(Vec3f *origin, s32 *angles, Vec3f *point)
     f32 a;
     f32 b;
 
-    ((void (*)(Fn8010E41CMatrix))render_matrix_set_identity)(matrix);
-    ((void (*)(Fn8010E41CMatrix, s32, s32, s32))render_matrix_rotate_zyx)(matrix, angles[0], angles[1], angles[2]);
+    ((void (*)(PointSectorFromFacingOriginMatrix))render_matrix_set_identity)(matrix);
+    ((void (*)(PointSectorFromFacingOriginMatrix, s32, s32, s32))render_matrix_rotate_zyx)(matrix, angles[0], angles[1], angles[2]);
     input.x = 0.0f;
     input.y = 0.0f;
     input.z = 4.0f;
-    ((void (*)(Fn8010E41CMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &input, &output);
+    ((void (*)(PointSectorFromFacingOriginMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &input, &output);
     a = point->x;
     b = output.x + origin->x;
     facing_sector_origin.x = origin->x;
@@ -2038,7 +2037,7 @@ void carried_object_route_task(CarriedObjectRouteTaskOwner *owner)
     }
     ship = field_record_spawned_object(id);
     if (ship == 0) {
-        debug_print_compiled_out(lbl_802B30FC);
+        debug_print_compiled_out(carried_object_route_message);
     }
     route = ship->route_24;
 
@@ -2340,7 +2339,7 @@ static inline void play_distance_effect(Actor *source, f32 scale, f32 limit)
  */
 void ship_route_follower(Actor *self)
 {
-    char *messages = lbl_802B30F0;
+    char *messages = field_scripts_constants;
 
     self->speed = 1.0f;
     self->blend = 0.2f;
@@ -2370,7 +2369,7 @@ void ship_route_follower(Actor *self)
         break;
 
     case 1: {
-        s32 direction = stick_sector_relative_to_actor(self, (*(LiveCamera *)&live_camera).field_20_s32);
+        s32 direction = stick_sector_relative_to_actor(self, (*(LiveCamera *)&live_camera).rotation_y_s32);
 
         if (direction == 0) {
             if ((HOLDER(self)->query =
@@ -2520,7 +2519,7 @@ void ship_route_follower(Actor *self)
             self->position.y = lower->position.y + 12.0f;
         }
 
-        if (stick_sector_relative_to_actor(self, (*(LiveCamera *)&live_camera).field_20_s32) != 0) {
+        if (stick_sector_relative_to_actor(self, (*(LiveCamera *)&live_camera).rotation_y_s32) != 0) {
             self->state = 1;
             actor_note_selected_change(0x25, self);
             stop_effect();
@@ -2585,16 +2584,16 @@ void ship_route_follower(Actor *self)
 s32 actor_floor_ahead_test(s32 angle, TargetObject *object) {
     Vec3f position;
     Vec3f output;
-    Fn8010E41CMatrix matrix;
+    PointSectorFromFacingOriginMatrix matrix;
     s32 result;
 
-    ((void (*)(Fn8010E41CMatrix))render_matrix_set_identity)(matrix);
-    ((void (*)(Fn8010E41CMatrix, s32, s32, s32))render_matrix_rotate_zyx)(matrix, 0, angle, 0);
+    ((void (*)(PointSectorFromFacingOriginMatrix))render_matrix_set_identity)(matrix);
+    ((void (*)(PointSectorFromFacingOriginMatrix, s32, s32, s32))render_matrix_rotate_zyx)(matrix, 0, angle, 0);
 
     position.x = 0.0f;
     position.y = 0.0f;
     position.z = 24.0f;
-    ((void (*)(Fn8010E41CMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &position, &output);
+    ((void (*)(PointSectorFromFacingOriginMatrix, Vec3f *, Vec3f *))render_matrix_transform_point)(matrix, &position, &output);
 
     position.x = object->position_38.x + output.x;
     position.y = object->position_38.y + output.y + 24.0f;
@@ -2645,7 +2644,7 @@ ShipStopFindAheadResource *ship_stop_find_ahead(ShipStopFindAheadState *state,
     s32 rotation = angle;
     s32 kind = mode;
 
-    position = *(const Vec3f *)((u8 *)&lbl_802B30F0);
+    position = *(const Vec3f *)((u8 *)&field_scripts_constants);
     resource = collision_list_new_box(ship_hull_points);
     resource->field_10 = 0x8000;
     resource->field_12 = 0x2F;
@@ -2734,7 +2733,7 @@ void player_ground_move_step(FieldActor *object)
     if (0.0f != input) {
         object->enabled_16C = 1;
         object->angle_C8 = 182.04445f * input;
-        object->field_1E0 = input;
+        object->tilt_degrees = input;
     }
     player_object_draw_with_follower(object);
 
@@ -2788,7 +2787,7 @@ void player_ground_move_step(FieldActor *object)
             if (player_still_frames < 5) {
                 return;
             }
-            object->field_170_s16 = 1;
+            object->animation_s16 = 1;
             object->requested_animation_172_s16 = 0;
             object->enabled_16C = 0;
             actor_note_selected_change(1, object);
@@ -2798,7 +2797,7 @@ void player_ground_move_step(FieldActor *object)
     }
 
     if (object->height_164 <= player_run_speed) {
-        object->field_170_s16 = 3;
+        object->animation_s16 = 3;
         object->requested_animation_172_s16 = 0;
         object->enabled_16C = 0;
         actor_note_selected_change(10, object);
@@ -2837,22 +2836,22 @@ void player_ground_move_ramped_step(FieldActor *object)
     rate = object->height_164 / 0.7f;
     object->step_190 = rate * player_walk_motion_rate;
     object->blend_step = (1.0f / 3.0f) / player_walk_motion_rate;
-    input = object->field_1E0;
+    input = object->tilt_degrees;
     if (0.0f != input && object->angle_C8 != 0) {
         if (input < 0.0f) {
             input = input + 2.0;
-            object->field_1E0 = input;
+            object->tilt_degrees = input;
             if (input > 0.0f) {
-                object->field_1E0 = 0.0f;
+                object->tilt_degrees = 0.0f;
             }
         } else {
             input = input - 2.0;
-            object->field_1E0 = input;
+            object->tilt_degrees = input;
             if (input < 0.0f) {
-                object->field_1E0 = 0.0f;
+                object->tilt_degrees = 0.0f;
             }
         }
-        object->angle_C8 = (65536.0f / 360.0f) * object->field_1E0;
+        object->angle_C8 = (65536.0f / 360.0f) * object->tilt_degrees;
         object->enabled_16C = 1;
     } else {
         object->enabled_16C = 0;
@@ -2909,7 +2908,7 @@ void player_ground_move_ramped_step(FieldActor *object)
             if (player_still_frames < 5) {
                 return;
             }
-            object->field_170_s16 = 1;
+            object->animation_s16 = 1;
             object->requested_animation_172_s16 = 0;
             actor_note_selected_change(1, object);
             player_still_frames = 0;
@@ -2918,7 +2917,7 @@ void player_ground_move_ramped_step(FieldActor *object)
     }
 
     if (object->height_164 <= player_walk_speed) {
-        object->field_170_s16 = 2;
+        object->animation_s16 = 2;
         object->requested_animation_172_s16 = 0;
         actor_note_selected_change(2, object);
         wrapped_position = object->previous_frame + object->step_190;
@@ -2927,7 +2926,7 @@ void player_ground_move_ramped_step(FieldActor *object)
             object->frame -= (f32)((PlayerCarriedWalkStepResource *)skies_host_address(object->current_E8))->field_004;
         }
     } else if (object->height_164 > player_run_speed) {
-        object->field_170_s16 = 4;
+        object->animation_s16 = 4;
         object->requested_animation_172_s16 = 0;
         actor_note_selected_change(3, object);
         wrapped_position = object->previous_frame + object->step_190;
@@ -2954,17 +2953,17 @@ void field_player_move_tick(FieldActor *object)
     rate = object->height_164 / 0.4f;
     object->step_190 = rate * player_walk_motion_rate;
     object->blend_step = 0.33333334f / player_walk_motion_rate;
-    if (0.0f != object->field_1E0 && object->angle_C8 != 0) {
-        if (object->field_1E0 < 0.0f) {
-            f32 value = object->field_1E0 + 2.0;
-            object->field_1E0 = value;
-            if (value > 0.0f) object->field_1E0 = 0.0f;
+    if (0.0f != object->tilt_degrees && object->angle_C8 != 0) {
+        if (object->tilt_degrees < 0.0f) {
+            f32 value = object->tilt_degrees + 2.0;
+            object->tilt_degrees = value;
+            if (value > 0.0f) object->tilt_degrees = 0.0f;
         } else {
-            f32 value = object->field_1E0 - 2.0;
-            object->field_1E0 = value;
-            if (value < 0.0f) object->field_1E0 = 0.0f;
+            f32 value = object->tilt_degrees - 2.0;
+            object->tilt_degrees = value;
+            if (value < 0.0f) object->tilt_degrees = 0.0f;
         }
-        object->angle_C8 = 182.04445f * object->field_1E0;
+        object->angle_C8 = 182.04445f * object->tilt_degrees;
         object->enabled_16C = 1;
     } else {
         object->enabled_16C = 0;
@@ -3021,7 +3020,7 @@ void field_player_move_tick(FieldActor *object)
             if (player_still_frames < 5) {
                 return;
             }
-            object->field_170_s16 = 1;
+            object->animation_s16 = 1;
             object->requested_animation_172_s16 = 0;
             actor_note_selected_change(1, object);
             player_still_frames = 0;
@@ -3030,7 +3029,7 @@ void field_player_move_tick(FieldActor *object)
     }
 
     if (object->height_164 > player_walk_speed) {
-        object->field_170_s16 = 3;
+        object->animation_s16 = 3;
         object->requested_animation_172_s16 = 0;
         actor_note_selected_change(10, object);
         wrapped_position = object->previous_frame + object->step_190;
@@ -3123,7 +3122,7 @@ void player_ground_stand_step(PlayerGroundStandStepState *state) {
 
 /* --- 0x801117C4: player ship docking motion --- */
 
-#define DOCK_PARAMS_801117C4(state) \
+#define PLAYER_SHIP_DOCK_MOTION_DOCK_PARAMS(state) \
     ((PlayerShipDockMotionValue *)HOST(((PlayerShipDockMotionCount *)HOST( \
         ((PlayerShipDockMotionBridge *)HOST(((PlayerShipDockMotionContainer *)HOST((state)->container_1C4))->link_10->bridge_04))->count_1C8))->value_10))
 
@@ -3210,8 +3209,8 @@ void player_ship_dock_motion(PlayerShipDockMotionState *state) {
                     &state->position_38,
                     HOST(state->resource_1B8),
                     0xFFFF,
-                    (u16)((DOCK_PARAMS_801117C4(state)->type_00 > 8)
-                              ? DOCK_PARAMS_801117C4(state)->count_24
+                    (u16)((PLAYER_SHIP_DOCK_MOTION_DOCK_PARAMS(state)->type_00 > 8)
+                              ? PLAYER_SHIP_DOCK_MOTION_DOCK_PARAMS(state)->count_24
                               : 0)) == 1) {
                 state->state_170 = 1;
                 state->state_172 = 0;
@@ -3244,7 +3243,7 @@ void player_bars_hang_step(PlayerBarsHangStepState *state) {
     current = state->state_172;
     switch (current) {
     case 0:
-        result = stick_sector_relative_to_actor(state, live_camera.field_20_s32);
+        result = stick_sector_relative_to_actor(state, live_camera.rotation_y_s32);
         if (result == 0) {
             actor_note_selected_change(43, state);
             state->state_170 = 17;
@@ -3304,7 +3303,7 @@ void player_bars_forward_step(PlayerBarsForwardStepState *state) {
             state->field_110 = state->rotation_44;
             state->field_114 = state->rotation_48;
             state->field_118 = state->rotation_4C;
-            result = stick_sector_relative_to_actor(state, live_camera.field_20_s32);
+            result = stick_sector_relative_to_actor(state, live_camera.rotation_y_s32);
             if (result == 0) {
                 actor_note_selected_change(0x2B, state);
                 state->field_19C = 1;
@@ -3370,7 +3369,7 @@ void player_bars_back_step(PlayerBarsForwardStepState *state) {
             state->field_110 = state->rotation_44;
             state->field_114 = state->rotation_48;
             state->field_118 = state->rotation_4C;
-            result = stick_sector_relative_to_actor(state, live_camera.field_20_s32);
+            result = stick_sector_relative_to_actor(state, live_camera.rotation_y_s32);
             if (result == 0) {
                 actor_note_selected_change(0x2B, state);
             } else if (result == 2) {
@@ -3448,7 +3447,7 @@ void player_ship_turn_in_place(PlayerShipTurnInPlaceState *state) {
         state->field_110 = state->rotation_44;
         state->field_114 = state->rotation_48;
         state->field_118 = state->rotation_4C;
-        result = stick_sector_relative_to_actor(state, live_camera.field_20_s32);
+        result = stick_sector_relative_to_actor(state, live_camera.rotation_y_s32);
         if (result == 0) {
             actor_note_selected_change(0x2B, state);
             state->state_170 = 0x11;
@@ -3554,7 +3553,7 @@ void player_climb_motion_step(PlayerClimbMotionStepState *state) {
 
 /* --- 0x8011226C: ship motion ground test --- */
 
-#define DOCK_PARAMS_8011226C() \
+#define SHIP_MOTION_GROUND_TEST_DOCK_PARAMS() \
     ((ShipMotionGroundTestInner *)HOST(((ShipMotionGroundTestMiddle *)HOST(((ShipMotionGroundTestContainer *)HOST(climb_end_volume->field_04))->field_1C8))->field_10))
 
 /*
@@ -3627,8 +3626,8 @@ s32 ship_motion_ground_test(ShipMotionGroundTestState *state, ShipMotionGroundTe
 
     ground_floor_named_mesh(&state->position_038, HOST(state->field_1B8),
                 0xFFFF,
-                (u16)((DOCK_PARAMS_8011226C()->type_00 > 8)
-                          ? DOCK_PARAMS_8011226C()->value_24
+                (u16)((SHIP_MOTION_GROUND_TEST_DOCK_PARAMS()->type_00 > 8)
+                          ? SHIP_MOTION_GROUND_TEST_DOCK_PARAMS()->value_24
                           : 0));
     {
         s32 value;
@@ -4188,7 +4187,7 @@ void player_climb_mount_step(PlayerClimbMountStepRouteState *state) {
         if (limit >= distance) {
             spawn_position.x = 0.0f;
             spawn_position.y =
-                lbl_80349DE0 - 0.005493164f *
+                90.0f - 0.005493164f *
                 (f32)camera_yaw_between_points(((Vec3f *)skies_host_address((*(PlayerClimbMountStepRouteDescriptor * *)&player_climb_volume)->position)),
                                  (Vec3f *)effect_position);
             spawn_position.z = 0.0f;

@@ -254,7 +254,7 @@ _Static_assert(__builtin_offsetof(FieldSprayChildTask, parent_08) == __builtin_o
 _Static_assert(__builtin_offsetof(FieldSprayChildTask, flags_18) == __builtin_offsetof(SkiesTask, flags), "task flags are +0x18");
 _Static_assert(__builtin_offsetof(FieldSprayChildTask, child_24) == __builtin_offsetof(SkiesTask, slots), "task slot 0 is host +0x28 (task.h)");
 
-extern const char lbl_802B48D8[];
+extern const char ground_trigger_message[];
 extern u32 event_flag_bits[];
 extern int player_ship_placed;
 extern FieldActor *player_actor;
@@ -486,7 +486,7 @@ state4_result:
     }
 
     case 5:
-        debug_print_compiled_out(lbl_802B48D8, inner->message_17A);
+        debug_print_compiled_out(ground_trigger_message, inner->message_17A);
         return;
 
     default:
@@ -500,14 +500,6 @@ state4_result:
 }
 
 /* --- 0x8019C424: field spray task: player-relative effect children and the type-8 sound --- */
-
-static const f32 lbl_8034B5D4 = 0.0f;
-
-static const f32 lbl_8034B5D0 = 0.5f;
-
-static const f32 lbl_8034B5CC = 65536.0f;
-
-static const f32 lbl_8034B5C8 = 3.0517578125e-05f;
 
 #define COLLISION(actor) ((Collision *)HOST((actor)->collision_1B8))
 
@@ -563,24 +555,24 @@ void field_spray_task(Task *task)
                     !((*(WorldObject * *)&player_actor)->position_38.y > position.y + config->height_range_3C) &&
                     distance > config->minimum_distance_2C) {
                     owner->effect_active_210 = 1;
-                    if (lbl_8034B5C8 * (f32)game_rand() > config->chance_04) {
+                    if (3.0517578125e-05f * (f32)game_rand() > config->chance_04) {
                         Task *child_task = task_create_payload_after_parent(task, field_spray_child, 0x5C);
                         if (child_task != 0) {
                             f32 speed = config->speed_18 *
-                                        (lbl_8034B5C8 * (f32)game_rand());
-                            f32 turn = lbl_8034B5C8 * (f32)game_rand();
+                                        (3.0517578125e-05f * (f32)game_rand());
+                            f32 turn = 3.0517578125e-05f * (f32)game_rand();
                             child_task->child_24 = (EffectChild *)SKIES_TASK_PAYLOAD(child_task);
                             child_task->child_24->resource_04 = HOST(((OwnerFields *)owner)->resource_100);
                             child_task->child_24->object_08 =
                                 model_chunk_skip_known_header(HOST(((OwnerFields *)owner)->object_E4));
                             child_task->child_24->position_0C.y = (*(WorldObject * *)&player_actor)->position_38.y +
                                                    config->height_offset_38;
-                            child_task->child_24->angle_18 = (s32)(lbl_8034B5CC *
-                                                   (lbl_8034B5C8 * (f32)game_rand()));
-                            child_task->child_24->angle_1C = (s32)(lbl_8034B5CC *
-                                                   (lbl_8034B5C8 * (f32)game_rand()));
-                            child_task->child_24->angle_20 = (s32)(lbl_8034B5CC *
-                                                   (lbl_8034B5C8 * (f32)game_rand()));
+                            child_task->child_24->angle_18 = (s32)(65536.0f *
+                                                   (3.0517578125e-05f * (f32)game_rand()));
+                            child_task->child_24->angle_1C = (s32)(65536.0f *
+                                                   (3.0517578125e-05f * (f32)game_rand()));
+                            child_task->child_24->angle_20 = (s32)(65536.0f *
+                                                   (3.0517578125e-05f * (f32)game_rand()));
                             child_task->child_24->size_24.x = config->child_size_30;
                             child_task->child_24->size_24.y = config->child_size_30;
                             child_task->child_24->size_24.z = config->child_size_30;
@@ -588,28 +580,28 @@ void field_spray_task(Task *task)
                             child_task->child_24->damping_48 = config->size_08;
                             child_task->child_24->gravity_4C = config->gravity_1C;
                             child_task->child_24->spin_3C = (s32)((f32)config->spin_range_24 *
-                                                  (lbl_8034B5C8 * (f32)game_rand()));
+                                                  (3.0517578125e-05f * (f32)game_rand()));
                             child_task->child_24->spin_40 = (s32)((f32)config->spin_range_24 *
-                                                  (lbl_8034B5C8 * (f32)game_rand()));
+                                                  (3.0517578125e-05f * (f32)game_rand()));
                             child_task->child_24->spin_44 = (s32)((f32)config->spin_range_24 *
-                                                  (lbl_8034B5C8 * (f32)game_rand()));
+                                                  (3.0517578125e-05f * (f32)game_rand()));
                             {
-                            if (lbl_8034B5C8 * (f32)game_rand() > lbl_8034B5D0) {
+                            if (3.0517578125e-05f * (f32)game_rand() > 0.5f) {
                                 f32 base_position;
                                 s32 cross_direction;
                                 base_position = delta_x * speed + (*(WorldObject * *)&player_actor)->position_38.x;
                                 child_task->child_24->position_0C.x = config->spread_20 * (f32)(
-                                    (delta_z > lbl_8034B5D4) - (delta_z < lbl_8034B5D4)) +
+                                    (delta_z > 0.0f) - (delta_z < 0.0f)) +
                                     base_position;
-                                cross_direction = (delta_x > lbl_8034B5D4) -
-                                                  (delta_x < lbl_8034B5D4);
+                                cross_direction = (delta_x > 0.0f) -
+                                                  (delta_x < 0.0f);
                                 base_position = delta_z * speed + (*(WorldObject * *)&player_actor)->position_38.z;
                                 child_task->child_24->position_0C.z = -((config->spread_20 * (f32)cross_direction) -
                                     base_position);
                                 child_task->child_24->velocity_30.x = turn *
                                     (delta_z * config->horizontal_scale_0C) + delta_x;
                                 child_task->child_24->velocity_30.y = distance * config->distance_scale_14 *
-                                    (lbl_8034B5C8 * (f32)game_rand()) + config->vertical_offset_10;
+                                    (3.0517578125e-05f * (f32)game_rand()) + config->vertical_offset_10;
                                 child_task->child_24->velocity_30.z = -(turn *
                                     (delta_x * config->horizontal_scale_0C) - delta_z);
                             } else {
@@ -617,17 +609,17 @@ void field_spray_task(Task *task)
                                 s32 cross_direction;
                                 base_position = delta_x * speed + (*(WorldObject * *)&player_actor)->position_38.x;
                                 child_task->child_24->position_0C.x = -(config->spread_20 * (f32)(
-                                    (delta_z > lbl_8034B5D4) - (delta_z < lbl_8034B5D4)) -
+                                    (delta_z > 0.0f) - (delta_z < 0.0f)) -
                                     base_position);
-                                cross_direction = (delta_x > lbl_8034B5D4) -
-                                                  (delta_x < lbl_8034B5D4);
+                                cross_direction = (delta_x > 0.0f) -
+                                                  (delta_x < 0.0f);
                                 base_position = delta_z * speed + (*(WorldObject * *)&player_actor)->position_38.z;
                                 child_task->child_24->position_0C.z = config->spread_20 * (f32)cross_direction +
                                     base_position;
                                 child_task->child_24->velocity_30.x = -(turn *
                                     (delta_z * config->horizontal_scale_0C) - delta_x);
                                 child_task->child_24->velocity_30.y = distance * config->distance_scale_14 *
-                                    (lbl_8034B5C8 * (f32)game_rand()) + config->vertical_offset_10;
+                                    (3.0517578125e-05f * (f32)game_rand()) + config->vertical_offset_10;
                                 child_task->child_24->velocity_30.z = turn *
                                     (delta_x * config->horizontal_scale_0C) + delta_z;
                             }

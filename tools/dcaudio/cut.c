@@ -438,6 +438,50 @@ static long loop_wait(const DcRender *r, long start, int quiet) {
     return result;
 }
 
+/* How much of the 10 s after frame `a` the driver reads as it does the 10 s after `b`: 0 to
+ * 1, by the read position (within 14 log steps), or -1 when the render is too short. */
+static double same_reading(const DcRender *r, long a, long b) {
+    const int step = 64;
+    int hits = 0, count = 0;
+    if (r->event_count == 0 || b + 10 * RATE + 16 * step > r->frames)
+        return -1.0;
+    for (long u = 16 * step; u < 10 * RATE; u += BIN) {
+        uint32_t here = position_at(r, a + u);
+        int same = 0;
+        for (int slack = -14 * step; slack <= 14 * step && !same; slack += step)
+            same = position_at(r, b + u + slack) == here;
+        hits += same;
+        count++;
+    }
+    return (double)hits / count;
+}
+
+/* The loop by the driver alone: it ends at the first jump back (the pass count's first
+ * step) and starts at the first place the driver read what it reads after the jump. One
+ * pass is enough, where find_loop needs two in the render. 0 when there is none. */
+static int loop_from_driver(const DcRender *r, long *start, long *end) {
+    if (r->loop_mark_count == 0)
+        return 0;
+    long jump = r->loop_marks[0];
+    size_t landed = 0;
+    while (landed < r->event_count && r->events[landed].at < jump)
+        landed++;
+    /* The position logged at the jump itself can be the tracks' in another order (M0465),
+     * so the few after it are looked for too. */
+    for (size_t k = landed; k < landed + 4 && k < r->event_count; k++) {
+        long after = r->events[k].at - jump;
+        for (size_t i = 0; i < landed && r->events[i].at + 5L * RATE <= jump; i++) {
+            long at = r->events[i].at - after;
+            if (at >= 0 && r->events[i].position == r->events[k].position && same_reading(r, at, jump) >= 0.95) {
+                *start = at;
+                *end = jump;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* ---- Classifying ------------------------------------------------------------------------ */
 
 DcCut dc_cut(const DcRender *r, int driver_loop) {
@@ -491,10 +535,19 @@ DcCut dc_cut(const DcRender *r, int driver_loop) {
             if (settled >= 0 && settled > start)
                 start = settled;
             long end = loop_wait(r, start, 64);
-            if (end == 0)
+            if (end == 0) {
                 end = start + length;
+                /* The envelope can take half a song for its loop when two passes don't fit the
+                 * render (M0315: 85.3 s of a 181.3 s loop); the driver's reading tells. */
+                double same = same_reading(r, start, end);
+                if (same >= 0.0 && same < 0.9)
+                    loop_from_driver(r, &start, &end);
+            }
             cut.frames = cut.end_frames = end;
             cut.loop_start = start;
+            cut.loop_found = 1;
+        } else if (loop_from_driver(r, &cut.loop_start, &cut.frames)) {
+            cut.end_frames = cut.frames;
             cut.loop_found = 1;
         } else {
             cut.frames = cut.end_frames = r->frames;

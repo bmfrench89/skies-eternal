@@ -18,6 +18,7 @@ typedef signed int s32;
 
 /* The scheduler root: anchor, current task and the sentinel that heads the list. */
 extern SkiesTaskRoot task_scheduler_root;
+int skies_task_list_freed; /* task.h */
 /* The root callback tables, null-terminated: the usual nine layers and the alternate three. */
 extern void *task_root_callbacks[];
 extern void *task_root_callbacks_alternate[];
@@ -43,6 +44,7 @@ extern void deferred_replay_sorted(s32 value);
 extern void arena_free_list0_clone(void *task);
 /* Port: --fps and --fps-lead mark which task's draws follow (src/features/graphics/frame_rate.c). */
 extern void *skies_frame_rate_task(void *task);
+extern void skies_frame_rate_born(const void *task);
 extern void *arena_allocate_counted_flagged_list0(s32 count, s32 size);
 
 void task_alternate_layer_callback(void *value);
@@ -53,10 +55,10 @@ void task_run_deferred_queue(void);
 /* --- 0x80226060: release a task --- */
 
 typedef struct TaskReleaseObject TaskReleaseObject;
-typedef void (*Fn80226060Callback)(TaskReleaseObject *object);
+typedef void (*TaskReleaseCallback)(TaskReleaseObject *object);
 
 struct TaskReleaseObject {
-    Fn80226060Callback callback_00;
+    TaskReleaseCallback callback_00;
     u8 pad_04[0x10];
     u8 flags_18;
     u8 field_19;
@@ -65,7 +67,7 @@ struct TaskReleaseObject {
 int task_release(TaskReleaseObject *object)
 {
     int released = 0;
-    Fn80226060Callback callback;
+    TaskReleaseCallback callback;
 
     if (object != 0) {
         if ((object->flags_18 & 8) != 0) {
@@ -92,10 +94,10 @@ finish:
 
 /* --- 0x802260E8: call a task's callback --- */
 
-typedef void (*Fn802260E8Callback)(void *);
+typedef void (*TaskCallCallbackCallback)(void *);
 
 typedef struct TaskCallCallbackObject {
-    Fn802260E8Callback callback;
+    TaskCallCallbackCallback callback;
 } TaskCallCallbackObject;
 
 void task_call_callback(TaskCallCallbackObject *object) {
@@ -406,6 +408,7 @@ void task_create_roots(void** callbacks) {
     u8 zero = 0;
     float value = 0.0f;
 
+    skies_task_list_freed = 0; /* skies: both resets clear the sentinel first (task.h) */
     while ((callback = *callbacks++) != 0) {
         SkiesTask* task = arena_allocate_counted_flagged_list0(1, SKIES_TASK_HEADER);
 
@@ -445,7 +448,7 @@ void task_create_roots(void** callbacks) {
  * killed tasks are unlinked and freed.
  */
 
-typedef void (*Fn8022642CCallback)(SkiesTask *);
+typedef void (*TaskRunSchedulerPassCallback)(SkiesTask *);
 
 /* Detaches the children of `dead` before it is freed, keeping the 0x20 flag a child
  * would inherit from the freed parent's last flags. */
@@ -532,7 +535,7 @@ void task_run_scheduler_pass(void) {
 
                     cursor->flags |= 0x08;
                     outer = skies_frame_rate_task(cursor);
-                    ((Fn8022642CCallback)cursor->callback)(cursor);
+                    ((TaskRunSchedulerPassCallback)cursor->callback)(cursor);
                     skies_frame_rate_task(outer);
                 }
             }
@@ -625,6 +628,7 @@ SkiesTask *task_create_at_head(SkiesTask *parent, void *callback) {
         }
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -676,6 +680,7 @@ SkiesTask *task_create_payload_after_parent(SkiesTask *parent, void *callback, s
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -724,6 +729,7 @@ SkiesTask *task_create_after_parent(SkiesTask *parent, void *callback) {
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -778,6 +784,7 @@ SkiesTask *task_create_payload_after_current(SkiesTask *parent, void *callback, 
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -828,6 +835,7 @@ SkiesTask *task_set_task(SkiesTask *parent, void *callback) {
         task->depth = parent->depth + 1;
     }
 
+    skies_frame_rate_born(task); /* skies: --fps names what it draws (draw_names.h) */
     return task;
 }
 
@@ -837,8 +845,8 @@ SkiesTask *task_set_task(SkiesTask *parent, void *callback) {
  * Sets the scheduler index limit: task_run_scheduler_pass runs only tasks whose root
  * index is <= this value (0x7FFFFFFF runs all).
  */
-void task_set_index_limit(int arg0) {
-    task_index_limit = arg0;
+void task_set_index_limit(int index_limit) {
+    task_index_limit = index_limit;
 }
 
 /* --- 0x80226984: run the deferred queue --- */

@@ -269,7 +269,7 @@ typedef struct RouteNodesOrderByDistanceNode {
     unsigned int link_04 /* guest address: struct RouteNodesOrderByDistanceNode * */;
     char pad_08[0x0E];
     s16 rank_16;
-    unsigned int position_18 /* guest address: Fn800D6580Vec * */;
+    unsigned int position_18 /* guest address: RouteNodesOrderByDistanceVec * */;
 } RouteNodesOrderByDistanceNode;
 
 _Static_assert(__builtin_offsetof(OverlayActorDrawQuadState, flags_188) == 0x188, "actor +0x188 keeps its retail offset");
@@ -337,12 +337,11 @@ _Static_assert(__builtin_offsetof(OverlayActorTaskObject, status_19) == 0x19, "t
 _Static_assert(__builtin_offsetof(OverlayActorTaskObject, value_020) == 0x20, "task priority is +0x20 (task.h)");
 _Static_assert(__builtin_offsetof(OverlayActorTaskObject, state_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern s32 lbl_802B1590[4];
+extern s32 overlay_quad_corner_indices[4];
 extern char overlay_actor_commands[];
 extern OverlayActorDrawQuadFlatVertex coloured_strip_vertices[4];
 extern OverlayActorDrawQuadTexturedVertex sprite_vertices[4];
 extern FieldActor *player_actor;
-extern float lbl_803494F0;
 
 extern void route_task_release_models(OverlayActorTaskObject *object);
 extern int object_textures_register(FieldActor *state);
@@ -421,10 +420,10 @@ void overlay_actor_draw_quad(OverlayActorDrawQuadState *state) {
     s32 textured;
     s32 i;
 
-    index_words[0] = lbl_802B1590[0];
-    index_words[1] = lbl_802B1590[1];
-    index_words[2] = lbl_802B1590[2];
-    index_words[3] = lbl_802B1590[3];
+    index_words[0] = overlay_quad_corner_indices[0];
+    index_words[1] = overlay_quad_corner_indices[1];
+    index_words[2] = overlay_quad_corner_indices[2];
+    index_words[3] = overlay_quad_corner_indices[3];
 
     if (0.0f >= state->channels[0]) {
         return;
@@ -504,7 +503,7 @@ void overlay_actor_draw_quad(OverlayActorDrawQuadState *state) {
 
 /* --- 0x800D5CF4: step an overlay actor's colour table --- */
 
-#define TABLE_800D5CF4(state) ((OverlayStepColourTableTable*)HOST((state)->table_264))
+#define OVERLAY_STEP_COLOUR_TABLE(state) ((OverlayStepColourTableTable*)HOST((state)->table_264))
 
 /*
  * Departure from the decomp: the actor (the task's 0x270-byte payload) keeps its retail layout, so its colour
@@ -534,19 +533,19 @@ u8 overlay_step_colour_table(OverlayStepColourTableState* state) {
         state->current_x_20 = state->target_x_250;
         state->current_y_24 = state->target_y_254;
         state->current_z_28 = state->target_z_258;
-        entry = TABLE_800D5CF4(state)->entries;
+        entry = OVERLAY_STEP_COLOUR_TABLE(state)->entries;
         state->index_204 = state->index_204 + 1;
-        if (TABLE_800D5CF4(state)->count <= state->index_204) {
-            result = (u8)TABLE_800D5CF4(state)->mode;
+        if (OVERLAY_STEP_COLOUR_TABLE(state)->count <= state->index_204) {
+            result = (u8)OVERLAY_STEP_COLOUR_TABLE(state)->mode;
             switch (result) {
             case 1:
-                state->index_204 = TABLE_800D5CF4(state)->count - 1;
+                state->index_204 = OVERLAY_STEP_COLOUR_TABLE(state)->count - 1;
                 break;
             case 2:
                 state->index_204 = 0;
                 break;
             case 3:
-                state->index_204 = TABLE_800D5CF4(state)->count - 1;
+                state->index_204 = OVERLAY_STEP_COLOUR_TABLE(state)->count - 1;
                 break;
             }
         }
@@ -569,7 +568,7 @@ u8 overlay_step_colour_table(OverlayStepColourTableState* state) {
 
 /* --- 0x800D5E78: step an overlay actor's alpha table --- */
 
-#define TABLE_800D5E78(state) ((OverlayStepAlphaTableTable*)HOST((state)->table_25C))
+#define OVERLAY_STEP_ALPHA_TABLE(state) ((OverlayStepAlphaTableTable*)HOST((state)->table_25C))
 
 /*
  * Departure from the decomp: the actor (the task's 0x270-byte payload) keeps its retail layout, so its alpha
@@ -595,19 +594,19 @@ u8 overlay_step_alpha_table(OverlayStepAlphaTableState* state) {
 
     if (state->frame_1FE <= 1) {
         state->current_1C = state->target_24C;
-        entry = TABLE_800D5E78(state)->entries;
+        entry = OVERLAY_STEP_ALPHA_TABLE(state)->entries;
         state->index_1FC = state->index_1FC + 1;
-        if (state->index_1FC >= (s16)TABLE_800D5E78(state)->count) {
-            result = (u8)TABLE_800D5E78(state)->mode;
+        if (state->index_1FC >= (s16)OVERLAY_STEP_ALPHA_TABLE(state)->count) {
+            result = (u8)OVERLAY_STEP_ALPHA_TABLE(state)->mode;
             switch (result) {
             case 1:
-                state->index_1FC = TABLE_800D5E78(state)->count - 1;
+                state->index_1FC = OVERLAY_STEP_ALPHA_TABLE(state)->count - 1;
                 break;
             case 2:
                 state->index_1FC = 0;
                 break;
             case 3:
-                state->index_1FC = TABLE_800D5E78(state)->count - 1;
+                state->index_1FC = OVERLAY_STEP_ALPHA_TABLE(state)->count - 1;
                 break;
             }
         }
@@ -627,7 +626,7 @@ u8 overlay_step_alpha_table(OverlayStepAlphaTableState* state) {
 
 /* --- 0x800D5F94: step an overlay actor's texture table --- */
 
-#define TABLE_800D5F94(state) ((OverlayStepTextureTableTable *)HOST((state)->table))
+#define OVERLAY_STEP_TEXTURE_TABLE(state) ((OverlayStepTextureTableTable *)HOST((state)->table))
 
 /*
  * Departure from the decomp: the actor (the task's 0x270-byte payload) keeps its retail layout, so its texture
@@ -660,25 +659,25 @@ u8 overlay_step_texture_table(OverlayStepTextureTableState *state)
     if (state->frame <= 1) {
         OverlayStepTextureTableEntry *resourceEntry;
 
-        entry = TABLE_800D5F94(state)->entries;
+        entry = OVERLAY_STEP_TEXTURE_TABLE(state)->entries;
         state->index = state->index + 1;
-        if (TABLE_800D5F94(state)->count <= state->index) {
-            result = (u8)TABLE_800D5F94(state)->mode;
+        if (OVERLAY_STEP_TEXTURE_TABLE(state)->count <= state->index) {
+            result = (u8)OVERLAY_STEP_TEXTURE_TABLE(state)->mode;
             switch (result) {
             case 1:
-                state->index = TABLE_800D5F94(state)->count - 1;
+                state->index = OVERLAY_STEP_TEXTURE_TABLE(state)->count - 1;
                 break;
             case 2:
                 state->index = 0;
                 break;
             case 3:
-                state->index = TABLE_800D5F94(state)->count - 1;
+                state->index = OVERLAY_STEP_TEXTURE_TABLE(state)->count - 1;
                 break;
             }
         }
 
         state->frame = entry[state->index].frame;
-        resourceEntry = TABLE_800D5F94(state)->entries;
+        resourceEntry = OVERLAY_STEP_TEXTURE_TABLE(state)->entries;
         resourceEntry += state->index;
         if (resourceEntry->resource >= 0) {
             s16 resource = resourceEntry->resource;
@@ -942,7 +941,7 @@ void overlay_actor_task(OverlayActorTaskObject *object) {
         if (!object_textures_register(state)) {
             state->resource_100 = 0;
         }
-        initial_value = lbl_803494F0;
+        initial_value = 255.0f;
         state->blue_28 = initial_value;
         state->green_24 = initial_value;
         state->red_20 = initial_value;

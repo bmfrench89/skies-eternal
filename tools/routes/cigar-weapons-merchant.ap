@@ -1,0 +1,10 @@
+# From the arrival (cigar-weapons-merchant.cheat) to the shop's door, then its counter.
+at 2700
+walkto -200 200 2
+face 32768
+press A
+wait 120
+walkto -162 165 3
+face 32768
+press A
+wait 300

@@ -15,7 +15,7 @@ typedef struct CommandCameraWork {
     short counter;
     unsigned char pad_02[0x2];
     GuestPtr target;
-    float value_08;
+    float progress;
     float step;
     unsigned char index;
     unsigned char pad_11[0x3];
@@ -31,7 +31,7 @@ typedef struct CommandCameraWork {
 
 _Static_assert(__builtin_offsetof(CommandCameraWork, counter) == 0x0, "CommandCameraWork +0x0");
 _Static_assert(__builtin_offsetof(CommandCameraWork, target) == 0x4, "CommandCameraWork +0x4");
-_Static_assert(__builtin_offsetof(CommandCameraWork, value_08) == 0x8, "CommandCameraWork +0x8");
+_Static_assert(__builtin_offsetof(CommandCameraWork, progress) == 0x8, "CommandCameraWork +0x8");
 _Static_assert(__builtin_offsetof(CommandCameraWork, step) == 0xC, "CommandCameraWork +0xC");
 _Static_assert(__builtin_offsetof(CommandCameraWork, index) == 0x10, "CommandCameraWork +0x10");
 _Static_assert(__builtin_offsetof(CommandCameraWork, target_14) == 0x14, "CommandCameraWork +0x14");

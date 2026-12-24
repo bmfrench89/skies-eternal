@@ -700,7 +700,7 @@ extern s32 battle_initiative;
 extern BattleSlotTaskInteractionObject *battle_helper_task;
 extern s16 battle_turn_wait_bits;
 extern FieldActor *player_actor;
-extern ManshipRecordStoreOrReleaseTable *lbl_80347468;
+extern ManshipRecordStoreOrReleaseTable *manship_records;
 extern u32 battle_next_id;
 
 extern void battle_slot_update_low_value_flag(s16 index);
@@ -708,23 +708,23 @@ extern void battle_character_last_node_position(void *object, void *out);
 extern void *battle_character_resolve_partner(void *object);
 extern SkiesTask *battle_character_find_by_id_or_first(int index);
 extern s32 battle_action_reverses_value(int action);
-extern void battle_object_bind_texture_list(void *arg0);
+extern void battle_object_bind_texture_list(void *object);
 extern void battle_model_reference_draw(BattlePieceKnockOffTaskPiece *piece);
-extern void battle_model_dispatch_op2_scalar_alt(void *arg0, void *arg1, float arg2, u8 arg3);
+extern void battle_model_dispatch_op2_scalar_alt(void *object_tree, void *motion_link, float value, u8 mode);
 extern BattleCommandStartAfterimageWrapper* battle_task_node_create_counted(void (*callback)(void));
 extern s32 battle_command_params_apply_to_actor(void* owner_value, BattleCommandStartAfterimageNested* nested);
-extern void battle_object_submit_glow(void *arg0);
+extern void battle_object_submit_glow(void *state);
 extern void battle_point_transform_optional(Vec3f *origin, Vec3f *position, void *motion);
 extern void arena_allocate_filled(BattleCommandStartAfterimagePayload** payload, s32 size, s32 mode);
 extern void *ninja_tree_nth_node_preorder(void *model, u16 kind);
 extern int battle_resources_ready(void);
-extern void battle_mld_file_id_release(s32 arg0);
-extern void battle_mld_add_reference(s32 arg0);
-extern void battle_vector_copy(void *arg0, void *arg1);
-extern f32 battle_distance_3d(f32 *arg0, f32 *arg1);
-extern void ninja_tree_show_or_hide_forward(void *arg0, s32 arg1);
-extern void battle_motion_matrix_remove_by_node(void *transform, void *arg1, s32 arg2);
-extern void battle_motion_matrix_push(void *arg0, void *arg1, s32 arg2, s32 arg3);
+extern void battle_mld_file_id_release(s32 count);
+extern void battle_mld_add_reference(s32 count);
+extern void battle_vector_copy(void *src, void *dst);
+extern f32 battle_distance_3d(f32 *from, f32 *to);
+extern void ninja_tree_show_or_hide_forward(void *object, s32 enabled);
+extern void battle_motion_matrix_remove_by_node(void *transform, void *object_tree, s32 node_index_wide);
+extern void battle_motion_matrix_push(void *payload, void *object_tree, s32 node_index_wide, s32 state_wide);
 extern unsigned char battle_move_targeting_code(s32 index);
 extern int battle_slot_is_able(int index);
 extern int battle_piece_touches_forward(int index, int target);
@@ -760,8 +760,8 @@ extern s32 table_find_fixed_width(void *table, void *key, s32 count, s32 size);
 extern void fog_turn_off(void);
 extern void route_task_release(RouteTask* task);
 extern SkiesTask* field_record_spawned_object(u32 id);
-extern void draw_context_pop(void *arg0);
-extern void draw_context_push(void *arg0);
+extern void draw_context_pop(void *destination);
+extern void draw_context_push(void *source);
 extern void draw_context_init_default(void *);
 extern void debug_print_compiled_out(char *format, ...);
 extern void arena_free_list0_clone(void *object);
@@ -773,10 +773,10 @@ extern void fn_8025CB24(char *dst, const char *fmt, ...);
 extern int game_rand(void);
 extern void light_bank1_to_view_space(void);
 extern void light_bank2_to_view_space(void);
-extern void render_matrix_rotate_zyx(s32 matrix, s32 arg1, s32 arg2, s32 arg3);
+extern void render_matrix_rotate_zyx(s32 matrix, s32 x, s32 y, s32 z);
 extern void render_matrix_rotate_y(void *object, s32 arg);
-extern void render_matrix_scale(s32 matrix, float arg1, float arg2, float arg3);
-extern void render_matrix_translate(s32 matrix, float arg1, float arg2, float arg3);
+extern void render_matrix_scale(s32 matrix, float x, float y, float z);
+extern void render_matrix_translate(s32 matrix, float x, float y, float z);
 extern void render_matrix_set_identity(void *object);
 extern void vector_normalise(Vec3f *vector);
 extern void render_matrix_pop(void);
@@ -1029,7 +1029,7 @@ int battle_ai_all_party_beyond_30(int index) {
  *   the code only
  */
 int battle_ai_pending_bit1(int index) {
-    return (battle_members[index]->field_10 >> 1) & 1;
+    return (battle_members[index]->round_flags >> 1) & 1;
 }
 
 /* --- 0x8008B92C: AI condition: the actor lost HP this round (+0x10 bit 0x1) --- */
@@ -1051,7 +1051,7 @@ int battle_ai_pending_bit1(int index) {
  *   the code only
  */
 int battle_ai_pending_bit0(int index) {
-    return battle_members[index]->field_10 & 1;
+    return battle_members[index]->round_flags & 1;
 }
 
 /* --- 0x8008B948: AI test: HP at most a tenth of the maximum --- */
@@ -1448,7 +1448,7 @@ void battle_piece_task_idle_then_release(BattlePieceTaskWaitAndRebuildObject* ob
 
 /* --- 0x8008C21C: slot task: choose a board cell to move to --- */
 
-static inline BoardCandidate *fn_8008C21C_prepare_candidates(int index_wide)
+static inline BoardCandidate *battle_piece_task_pick_move_cell_prepare_candidates(int index_wide)
 { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     BoardCandidate *entries;
     s32 count;
@@ -1486,7 +1486,7 @@ void battle_piece_task_pick_move_cell(BattlePieceTaskPickMoveCellTask *task)
     index = payload->index_00;
     switch (task->state_19) {
     case 0:
-        entries = fn_8008C21C_prepare_candidates(index);
+        entries = battle_piece_task_pick_move_cell_prepare_candidates(index);
         i = 0;
         value = entries[0].index_00;
         do {
@@ -2039,7 +2039,7 @@ void battle_slot_task_interaction(BattleSlotTaskInteractionObject *object)
             int result = (u8)battle_move_targeting_code(acting_battle_slot);
 
             if (result < 200 &&
-                battle_slots[acting_battle_slot].value_04 == target &&
+                battle_slots[acting_battle_slot].target == target &&
                 (records[index]->status & 8) == 0) {
                 break;
             }
@@ -2079,8 +2079,8 @@ void battle_slot_task_interaction(BattleSlotTaskInteractionObject *object)
             record->status &= 8;
             record->status |= 0x100;
             for (i = 4; i <= 11; i++) {
-                if (battle_slots[i].value_04 == slot) {
-                    battle_slots[i].value_04 = i;
+                if (battle_slots[i].target == slot) {
+                    battle_slots[i].target = i;
                 }
                 if (battle_slots[i].value_0D == slot) {
                     battle_slots[i].value_0D = i;
@@ -2154,7 +2154,7 @@ void battle_slot_task_wait_then_interaction(BattleSlotTaskWaitThenInteractionObj
         }
 
         if ((record->flags_AE & 0x400) != 0) {
-            battle_slots[index].value_04 = selector;
+            battle_slots[index].target = selector;
             ((void (*)(s16, int))battle_slot_pick_idle_state)(index, 2);
         } else {
             ((void (*)(s16, int))battle_slot_pick_idle_state)(index, 0);
@@ -2324,7 +2324,7 @@ void battle_slot_task_paired_action(BattleSlotTaskPairedActionObject *object) {
                 data->state |= 0x20;
                 peer->state |= 0x10;
                 battle_slot_state_change(index, 0x11);
-                battle_slots[index].value_04 = target;
+                battle_slots[index].target = target;
                 battle_slots[target].ready = 0;
                 peer->flags |= 0x20;
                 battle_piece_tasks[target]->state = 0x14;
@@ -2337,7 +2337,7 @@ void battle_slot_task_paired_action(BattleSlotTaskPairedActionObject *object) {
                     data->state |= 0x20;
                     peer->state |= 0x10;
                     battle_slot_state_change(index, 0x11);
-                    battle_slots[index].value_04 = target;
+                    battle_slots[index].target = target;
                     battle_slots[target].ready = 0;
                     peer->flags |= 0x20;
                     object->state = 3;
@@ -3790,7 +3790,7 @@ void manship_record_store_or_release(int id_wide, u8 *source)
 
     key = id;
     if (main_mode_states.state_18 != 8) {
-        index = table_find_fixed_width(lbl_80347468, &key, 0x40, 2);
+        index = table_find_fixed_width(manship_records, &key, 0x40, 2);
         if (index == -1) {
             char text[0x34];
 
@@ -3798,12 +3798,12 @@ void manship_record_store_or_release(int id_wide, u8 *source)
             debug_print_compiled_out(text);
             return;
         }
-        record = (u8 *)lbl_80347468 + (index * 0x2E + 0x80);
+        record = (u8 *)manship_records + (index * 0x2E + 0x80);
         for (i = 0; i < 0x2E; i++) {
             *record++ = source[manship_record_offsets[i]];
         }
     } else {
-        index = table_find_fixed_width(lbl_80347468, &key, 0x40, 2);
+        index = table_find_fixed_width(manship_records, &key, 0x40, 2);
         if (index == -1) {
             char text[0x34];
 
@@ -3811,7 +3811,7 @@ void manship_record_store_or_release(int id_wide, u8 *source)
             debug_print_compiled_out(text);
             return;
         }
-        lbl_80347468->ids_00[index] = 0;
+        manship_records->ids_00[index] = 0;
         manship_record_count--;
     }
     for (i = 0; i < 0x40; i++) {
@@ -3868,20 +3868,20 @@ u8 *manship_record_load(FieldActor *ship)
             break;
         }
     }
-    index = table_find_fixed_width(lbl_80347468, &ship->id_17A, 0x40, 2);
+    index = table_find_fixed_width(manship_records, &ship->id_17A, 0x40, 2);
     if (index == -1) {
         empty = 0;
-        index = table_find_fixed_width(lbl_80347468, &empty, 0x40, 2);
+        index = table_find_fixed_width(manship_records, &empty, 0x40, 2);
         if (index == -1) {
             fn_8025CB24(text, manship_load_message, (s32)player_actor->position.x, (s32)player_actor->position.z, ship->id_17A);
             debug_print_compiled_out(text);
             return 0;
         }
-        lbl_80347468->ids_00[index] = ship->id_17A;
+        manship_records->ids_00[index] = ship->id_17A;
         manship_record_new = 1;
         manship_record_count++;
     } else {
-        record = (u8 *)lbl_80347468 + (index * 0x2E + 0x80);
+        record = (u8 *)manship_records + (index * 0x2E + 0x80);
         for (i = 0; i < 0x2E; i++) {
             manship_record_state[manship_record_offsets[i]] = *record++;
         }

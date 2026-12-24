@@ -144,7 +144,7 @@ typedef struct FadeLayerResetLayer {
 _Static_assert(sizeof(LightAreaStepLayer) == 0x40, "fade layers keep their retail 0x40 bytes");
 _Static_assert(sizeof(LightAreaStepRecord) == 0x68, "field records are 0x68 bytes");
 
-extern char lbl_802B1578[];
+extern char light_area_mark_targets_message[];
 extern LightAreaStepFade fade_waves;
 extern FadeLayerTweens fade_layer_tweens;
 extern char fade_layer_request[];
@@ -157,7 +157,7 @@ extern int fdlibm_huge_value[];
 extern FieldActor *player_actor;
 extern s32 field_data_registry_count;
 extern s32 field_fog_enabled;
-extern u32 lbl_8034D460;
+extern u32 fog_off_color;
 
 extern double __frsqrte(double value);
 extern s32 angle_difference_wrapped(s32 angle, s32 offset);
@@ -192,12 +192,12 @@ void light_area_mark_targets(s32 target, LightAreaMarkTargetsObject *self, s32 *
 void light_area_mark_file(void *table);
 s32 light_area_release_file(void *owner);
 void fade_layer_set_target_id(int value_wide);
-void fade_layer_set_floats(float arg0, float arg1);
-void fade_layer_set_colour(void *arg0);
-void fade_layer_set_enabled(int arg0);
-void fade_layer_set_level(int arg0_wide);
-void fade_layer_set_mode(int arg0);
-void fade_layer_set_active(int arg0);
+void fade_layer_set_floats(float first, float second);
+void fade_layer_set_colour(void *color);
+void fade_layer_set_enabled(int enabled);
+void fade_layer_set_level(int level_wide);
+void fade_layer_set_mode(int mode);
+void fade_layer_set_active(int active);
 void light_area_switch_record(void);
 void light_area_step(void);
 void fade_layer_reset(void);
@@ -207,7 +207,7 @@ void fade_layer_reset(void);
 /*
  * Departure from the decomp: retail passes the fog colour
  * to GXSetFog (fn_802517A8) as a pointer to a stack copy of the colour word
- * lbl_8034D460 (the PowerPC EABI's struct-by-value), so GX reads its bytes in memory
+ * fog_off_color (the PowerPC EABI's struct-by-value), so GX reads its bytes in memory
  * order (r, g, b, a: the word's bytes from the most significant); the host's bridge
  * (src/sdk/bridge_generated.c) takes GXColor by value, where the decomp passed the
  * pointer, so the colour came from the pointer's low bits. The colour is built from
@@ -216,10 +216,10 @@ void fade_layer_reset(void);
  * color conversion and equality contracts".
  */
 
-/* GXSetFog(GX_FOG_NONE) with every parameter lbl_803493C8 and the colour lbl_8034D460,
+/* GXSetFog(GX_FOG_NONE) with every parameter lbl_803493C8 and the colour fog_off_color,
    then render_forget_loaded_state. */
 void fog_turn_off(void) {
-    u32 word = lbl_8034D460;
+    u32 word = fog_off_color;
     f32 value = 0.0f;
     GXColor color;
 
@@ -271,7 +271,7 @@ void fog_set_linear(u32 packed_color, f32 scale) {
 /*
  * Departure from the decomp: retail passes the fog colour
  * to GXSetFog (fn_802517A8) as a pointer to a stack copy of the colour word
- * lbl_8034D460 (the PowerPC EABI's struct-by-value), so GX reads its bytes in memory
+ * fog_off_color (the PowerPC EABI's struct-by-value), so GX reads its bytes in memory
  * order (r, g, b, a: the word's bytes from the most significant); the host's bridge
  * (src/sdk/bridge_generated.c) takes GXColor by value, where the decomp passed the
  * pointer, so the colour came from the pointer's low bits. The colour is built from
@@ -280,10 +280,10 @@ void fog_set_linear(u32 packed_color, f32 scale) {
  * color conversion and equality contracts".
  */
 
-/* GXSetFog(GX_FOG_NONE) with every parameter lbl_803493C8 and the colour lbl_8034D460,
+/* GXSetFog(GX_FOG_NONE) with every parameter lbl_803493C8 and the colour fog_off_color,
    then render_forget_loaded_state. */
 void fog_turn_off_twin(void) {
-    u32 word = lbl_8034D460;
+    u32 word = fog_off_color;
     f32 value = 0.0f;
     GXColor color;
 
@@ -303,7 +303,7 @@ void fog_turn_off_twin(void) {
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-static inline double fn_800D2140_sqrt(double value)
+static inline double fade_layer_apply_fog_sqrt(double value)
 {
     if (value > 0.0) {
         double estimate = __frsqrte(value);
@@ -385,7 +385,7 @@ void fade_layer_apply_fog(void)
     if (span > 0.0f) {
         if (stage_is_open_sky() == 0) {
             negative_height = -height;
-            depth = (f32)(96.0 * fn_800D2140_sqrt(-width) / (end * end + 0.01f));
+            depth = (f32)(96.0 * fade_layer_apply_fog_sqrt(-width) / (end * end + 0.01f));
             offset = depth - negative_height;
             scaled = start * offset;
             remaining = 1.0f - end;
@@ -794,7 +794,7 @@ int fade_layer_object_shown(FieldActor *object)
  * src/game/include/field_lookup.h).
  *
  * For each id in the count-prefixed list: a non-negative id is the index of a record
- * in `self` (field_record_find_id; logged with lbl_802B1578 when missing); a negative id is
+ * in `self` (field_record_find_id; logged with light_area_mark_targets_message when missing); a negative id is
  * a record key, searched in the file that matched the previous negative id, then in
  * every other registered file. Each found record gets `target` at +0x34.
  */
@@ -821,7 +821,7 @@ void light_area_mark_targets(s32 target, LightAreaMarkTargetsObject *self, s32 *
                 if (object != 0) {
                     object->target_34 = target;
                 } else {
-                    debug_print_compiled_out(lbl_802B1578, index);
+                    debug_print_compiled_out(light_area_mark_targets_message, index);
                 }
             } else {
                 if (found != 0) {
@@ -976,31 +976,31 @@ void fade_layer_set_target_id(int value_wide) { u16 value = (u16)value_wide; /* 
 /* --- 0x800D2C60: sets the current fade layer's float_18 and float_20 --- */
 
 /* Sets the current fade layer's float_18 and float_20. */
-void fade_layer_set_floats(float arg0, float arg1) {
-    *(float *)(fade_layer_request + 0x18) = arg0;
-    *(float *)(fade_layer_request + 0x20) = arg1;
+void fade_layer_set_floats(float first, float second) {
+    *(float *)(fade_layer_request + 0x18) = first;
+    *(float *)(fade_layer_request + 0x20) = second;
 }
 
 /* --- 0x800D2C74: sets the current fade layer's packed ARGB colour (+0x10) --- */
 
 /* Sets the current fade layer's packed ARGB colour (+0x10); the
  * argument is a colour word despite the pointer type. */
-void fade_layer_set_colour(void *arg0) {
-    *(void **)(fade_layer_request + 0x10) = arg0;
+void fade_layer_set_colour(void *color) {
+    *(void **)(fade_layer_request + 0x10) = color;
 }
 
 /* --- 0x800D2C84: sets the current fade layer's enabled byte (+0x02) --- */
 
 /* Sets the current fade layer's enabled byte (+0x02). */
-void fade_layer_set_enabled(int arg0) {
-    ((unsigned char *)&fade_layer_request)[2] = arg0;
+void fade_layer_set_enabled(int enabled) {
+    ((unsigned char *)&fade_layer_request)[2] = enabled;
 }
 
 /* --- 0x800D2C94: sets the current fade layer's s16 level (+0x04) --- */
 
 /* Sets the current fade layer's s16 level (+0x04). */
-void fade_layer_set_level(int arg0_wide) { signed char arg0 = (signed char)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    *(short *)(fade_layer_request + 4) = arg0;
+void fade_layer_set_level(int level_wide) { signed char level = (signed char)level_wide; /* skies: narrowed on entry, as on PowerPC */
+    *(short *)(fade_layer_request + 4) = level;
 }
 
 /* --- 0x800D2CA8: sets the current fade layer's mode byte (+0x01) --- */
@@ -1020,16 +1020,16 @@ extern void skies_load_where_saved_fade_set(void);
  *   loaded scene sets up, the saved colour is put back (src/features/saves/load_where_saved.c).
  * Confirmed: traced in a run (route 101b, layer dumps of the walk and the load), 2026-11-20
  */
-void fade_layer_set_mode(int arg0) {
-    ((unsigned char *)&fade_layer_request)[1] = arg0;
+void fade_layer_set_mode(int mode) {
+    ((unsigned char *)&fade_layer_request)[1] = mode;
     skies_load_where_saved_fade_set(); /* skies: --load-where-saved (decision 0033) */
 }
 
 /* --- 0x800D2CB8: sets the current fade layer's active flag (+0x00) --- */
 
 /* Sets the current fade layer's active flag (+0x00). */
-void fade_layer_set_active(int arg0) {
-    ((unsigned char *)&fade_layer_request)[0] = arg0;
+void fade_layer_set_active(int active) {
+    ((unsigned char *)&fade_layer_request)[0] = active;
 }
 
 /* --- 0x800D2CC4: switch the light area to the record the light input names --- */
@@ -1269,7 +1269,7 @@ void light_area_step(void)
 /* Matching-only emission-order aid: the retail unit lays its objects out in
  * this order because earlier functions of the unit touch them first; the
  * selector drops this helper's text. */
-void *fn_800D3464_state(u32 which)
+void *fade_layer_reset_state(u32 which)
 {
     if (which == 0) {
         return &fade_waves;

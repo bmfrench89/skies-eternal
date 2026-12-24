@@ -24,7 +24,7 @@ typedef signed short s16;
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef unsigned short u16;
-struct Fn800804B8Object;
+struct BattlePieceTaskIdleObject;
 
 typedef struct BattleBoardCreateGridPiecePiece {
     s16 index_00;
@@ -288,11 +288,10 @@ extern s32 lbl_80347348;
 extern u8 *board_grid_empty;
 extern u8 *board_grid;
 extern s16 battle_turn_wait_bits;
-extern s16 lbl_80347376;
+extern s16 battle_step_wait_bits;
 extern BattleFormation *battle_formation;
 extern BattleParty *party_spirit;
 extern void *task_layer4;
-extern f32 lbl_80348AD8;
 
 extern int battle_slot_random_progress_test(int index);
 extern void battle_slot_update_low_value_flag(int index);
@@ -304,10 +303,10 @@ extern int battle_resources_ready(void);
 extern void battle_id_table_release(int kind);
 extern unsigned char battle_move_targeting_code(int index);
 extern s32 battle_slot_is_able(int index);
-extern s32 battle_slot_resolve_command_against_target(s32 arg0, s32 index);
+extern s32 battle_slot_resolve_command_against_target(s32 attacker, s32 index);
 extern void battle_piece_path_skip_straight_run(BattleCommandWeaponAttackWork *work);
 extern int battle_slot_readiness_filter(s16 index, int mode);
-extern void battle_piece_task_idle(struct Fn800804B8Object *object);
+extern void battle_piece_task_idle(struct BattlePieceTaskIdleObject *object);
 extern void battle_board_restore_footprint(s32 index);
 extern void battle_slot_state_reset_to_4(s16 index);
 extern void battle_slot_state_change(s16 index, int mode);
@@ -352,9 +351,9 @@ void battle_command_focus(BattleCommandVyseSpecialFirstObject* object);
 void battle_command_guard(SkiesTask *input);
 void battle_slot_task_targeted_interaction(Object *object);
 void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object);
-void battle_piece_task_idle_forward(struct Fn800804B8Object *object);
+void battle_piece_task_idle_forward(struct BattlePieceTaskIdleObject *object);
 void battle_party_command_dispatch(BattlePartyCommandDispatchObject* object);
-void battle_piece_task_idle_forward_twin(struct Fn800804B8Object *object);
+void battle_piece_task_idle_forward_twin(struct BattlePieceTaskIdleObject *object);
 void battle_action_object_advance(BattleActionObjectAdvanceObject *object);
 void battle_slot_task_paired_interaction(BattleSlotTaskPairedInteractionObject *object);
 void battle_piece_task_move(BattlePieceTaskMoveObject *object);
@@ -397,8 +396,8 @@ int battle_ai_party_numbers_four(void);
 int battle_ai_party_numbers_three(void);
 int battle_ai_party_numbers_two(void);
 int battle_ai_party_numbers_one(void);
-int battle_ai_actor_word0_is_zero(void *arg0, short *arg1);
-int battle_ai_actor_word24_or_26_is_one(void *arg0, short *arg1);
+int battle_ai_actor_word0_is_zero(void *unused0, short *member);
+int battle_ai_actor_word24_or_26_is_one(void *unused0, short *member);
 int battle_ai_any_party_word0_positive(void);
 int battle_ai_any_party_status_200000(void);
 int battle_ai_any_party_status_100000(void);
@@ -472,7 +471,7 @@ f32 battle_board_cell_coordinate(s32 value, s32 mode)
         break;
     case 2:
         result = (f32)((s8)value * 15 - 75);
-        result += lbl_80348AD8;
+        result += 7.0f;
         break;
     case 3:
         result = (f32)((s8)value * 15 - 75);
@@ -504,7 +503,7 @@ f32 battle_board_cell_position(s32 value, s32 mode)
         break;
     case 2:
         result = (f32)((s8)value * 15 - 75);
-        result += lbl_80348AD8;
+        result += 7.0f;
         break;
     case 3:
         result = (f32)((s8)value * 15 - 75);
@@ -606,7 +605,7 @@ void battle_board_build_collision_grid(void)
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline f32 fn_80083FF8_inline(s32 value, s32 mode)
+static inline f32 battle_board_cell_position_inline(s32 value, s32 mode)
 {
     f32 result;
 
@@ -616,7 +615,7 @@ static inline f32 fn_80083FF8_inline(s32 value, s32 mode)
         break;
     case 2:
         result = (f32)((s8)value * 15 - 75);
-        result += lbl_80348AD8;
+        result += 7.0f;
         break;
     case 3:
         result = (f32)((s8)value * 15 - 75);
@@ -627,7 +626,7 @@ static inline f32 fn_80083FF8_inline(s32 value, s32 mode)
     return result;
 }
 
-static inline f32 fn_80083F34_inline(s32 value, s32 mode)
+static inline f32 battle_board_cell_coordinate_inline(s32 value, s32 mode)
 {
     f32 result;
 
@@ -637,7 +636,7 @@ static inline f32 fn_80083F34_inline(s32 value, s32 mode)
         break;
     case 2:
         result = (f32)((s8)value * 15 - 75);
-        result += lbl_80348AD8;
+        result += 7.0f;
         break;
     case 3:
         result = (f32)((s8)value * 15 - 75);
@@ -683,8 +682,8 @@ void battle_board_create_grid_piece(int index_wide)
     size_y = ship->height;
     x = battle_setup.slots[index].cell_x;
     y = battle_setup.slots[index].cell_y;
-    position_x = fn_80083FF8_inline(x, size_x);
-    position_y = fn_80083F34_inline(y, size_y);
+    position_x = battle_board_cell_position_inline(x, size_x);
+    position_y = battle_board_cell_coordinate_inline(y, size_y);
     battle_setup.slots[index].x = position_x;
     battle_setup.slots[index].z = position_y;
     piece->x_0C = x;
@@ -699,7 +698,7 @@ void battle_board_create_grid_piece(int index_wide)
     battle_command_records[index].item_target = 0;
     ((void (*)(s16))battle_slot_update_low_value_flag)(index);
     ((void (*)(s16, s32))battle_slot_pick_idle_state)(index, 0);
-    battle_slots[index].value_04 = index;
+    battle_slots[index].target = index;
 }
 
 /* --- 0x80084570: place every piece on the board grid --- */
@@ -922,7 +921,7 @@ void battle_command_items(BattleCommandItemsObject *object) {
         if (battle_slot_readiness_filter(index, 0) != 0 &&
             battle_slot_resolve_command_against_target(target, value) != 0) {
             battle_slot_state_change(index, 0xD);
-            battle_slots[index].value_04 = value;
+            battle_slots[index].target = value;
             battle_slots[index].value_06 = kind;
             object->state_19 = 0xB;
         }
@@ -994,7 +993,7 @@ void battle_command_vyse_special_first(BattleCommandVyseSpecialFirstObject* obje
             battle_effect_apply_to_slot(index, 0, 100);
             data->value_3C = previous;
             battle_slot_state_change(index, 0xC);
-            battle_slots[index].value_04 = value;
+            battle_slots[index].target = value;
             battle_slots[index].value_06 = 0x3C;
             object->state_19 = 0xB;
         }
@@ -1057,7 +1056,7 @@ void battle_command_vyse_special_second(BattleCommandVyseSpecialFirstObject* obj
             battle_effect_apply_to_slot(index, 0, 100);
             data->value_3C = previous;
             battle_slot_state_change(index, 0xC);
-            battle_slots[index].value_04 = value;
+            battle_slots[index].target = value;
             battle_slots[index].value_06 = 0x3D;
             object->state_19 = 0xB;
         }
@@ -1127,19 +1126,19 @@ void battle_command_magic_and_smove(BattleCommandVyseSpecialFirstObject* object)
                 case 0:
                 case 4:
                 case 0x11:
-                    if ((battle_members[index]->field_10 & 0x10) != 0) {
-                        battle_members[index]->field_10 |= 0x20;
+                    if ((battle_members[index]->round_flags & 0x10) != 0) {
+                        battle_members[index]->round_flags |= 0x20;
                     } else {
-                        battle_members[index]->field_10 |= 0x10;
+                        battle_members[index]->round_flags |= 0x10;
                     }
                     break;
 
                 case 0x1F:
                 case 0x20:
-                    if ((battle_members[index]->field_10 & 4) != 0) {
-                        battle_members[index]->field_10 |= 8;
+                    if ((battle_members[index]->round_flags & 4) != 0) {
+                        battle_members[index]->round_flags |= 8;
                     } else {
-                        battle_members[index]->field_10 |= 4;
+                        battle_members[index]->round_flags |= 4;
                     }
                     break;
 
@@ -1148,18 +1147,18 @@ void battle_command_magic_and_smove(BattleCommandVyseSpecialFirstObject* object)
                 case 0x14:
                 case 0x15:
                 case 0x16:
-                    if ((battle_members[index]->field_10 & 0x40) != 0) {
-                        battle_members[index]->field_10 |= 0x80;
+                    if ((battle_members[index]->round_flags & 0x40) != 0) {
+                        battle_members[index]->round_flags |= 0x80;
                     } else {
-                        battle_members[index]->field_10 |= 0x40;
+                        battle_members[index]->round_flags |= 0x40;
                     }
                     break;
                 }
-                battle_members[index]->field_FE--;
+                battle_members[index]->mp--;
             }
 
             ((void (*)(int, int))battle_slot_state_change)(index, 0xC);
-            battle_slots[index].value_04 = value;
+            battle_slots[index].target = value;
             battle_slots[index].value_06 = battle_command_records[index].value;
             object->state_19 = 0xB;
         }
@@ -1613,7 +1612,7 @@ void battle_slot_task_targeted_interaction(Object *object)
 
     case 100:
         battle_slot_state_change(index, 7);
-        battle_slots[index].value_04 = value;
+        battle_slots[index].target = value;
         ((BattleSlotTaskTargetedInteractionWork *)TASK_SLOT0(battle_piece_tasks[value]))->flags_04 |= 0x20;
         ((BattleSlotTaskTargetedInteractionWork *)TASK_SLOT0(battle_piece_tasks[value]))->state_50 = 4;
         battle_slots[value].ready = 0;
@@ -1703,8 +1702,8 @@ void battle_slot_task_targeted_interaction(Object *object)
             battle_piece_tasks[index]->callback = battle_slot_task_state13_then_release;
             battle_piece_tasks[index]->state = 0;
             for (i = 4; i < 12; i++) {
-                if (battle_slots[i].value_04 == index) {
-                    battle_slots[i].value_04 = i;
+                if (battle_slots[i].target == index) {
+                    battle_slots[i].target = i;
                 }
                 if (battle_slots[i].value_0D == index) {
                     battle_slots[i].value_0D = i;
@@ -1773,7 +1772,7 @@ void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object)
 
     switch (state) {
     case 0:
-        battle_slots[index].value_04 = value;
+        battle_slots[index].target = value;
         if (value == -1) {
             object->state_19 = 20;
             break;
@@ -1826,7 +1825,7 @@ void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object)
                     } else {
                         battle_slot_state_change(index, 5);
                     }
-                    battle_slots[index].value_04 = value;
+                    battle_slots[index].target = value;
                     ((BattleCommandWeaponAttackWork *)TASK_SLOT0(battle_piece_tasks[value]))->flags_04 |= 0x20;
                     battle_slots[value].ready = 0;
                     ((BattleCommandWeaponAttackWork *)TASK_SLOT0(battle_piece_tasks[value]))->state_50 = 4;
@@ -1883,7 +1882,7 @@ void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object)
         } else {
             battle_slot_state_change(index, 5);
         }
-        battle_slots[index].value_04 = value;
+        battle_slots[index].target = value;
         ((BattleCommandWeaponAttackWork *)TASK_SLOT0(battle_piece_tasks[value]))->flags_04 |= 0x20;
         ((BattleCommandWeaponAttackWork *)TASK_SLOT0(battle_piece_tasks[value]))->state_50 = 4;
         battle_slots[value].ready = 0;
@@ -1959,8 +1958,8 @@ void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object)
             battle_piece_tasks[index]->callback = battle_slot_task_state13_then_release;
             battle_piece_tasks[index]->state = 0;
             for (i = 4; i < 12; i++) {
-                if (battle_slots[i].value_04 == index) {
-                    battle_slots[i].value_04 = i;
+                if (battle_slots[i].target == index) {
+                    battle_slots[i].target = i;
                 }
                 if (battle_slots[i].value_0D == index) {
                     battle_slots[i].value_0D = i;
@@ -2000,7 +1999,7 @@ void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object)
  * Side effects: as battle_piece_task_idle.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_piece_task_idle_forward(struct Fn800804B8Object *object) {
+void battle_piece_task_idle_forward(struct BattlePieceTaskIdleObject *object) {
     battle_piece_task_idle(object);
 }
 
@@ -2151,7 +2150,7 @@ void battle_party_command_dispatch(BattlePartyCommandDispatchObject* object) {
  * Side effects: as battle_piece_task_idle.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-void battle_piece_task_idle_forward_twin(struct Fn800804B8Object *object) {
+void battle_piece_task_idle_forward_twin(struct BattlePieceTaskIdleObject *object) {
     battle_piece_task_idle(object);
 }
 
@@ -2335,7 +2334,7 @@ void battle_action_object_advance(BattleActionObjectAdvanceObject *object)
                 }
             }
 
-                battle_slots[index].value_04 = value;
+                battle_slots[index].target = value;
                 battle_slots[index].value_06 = timer;
                 object->state_19 = 11;
             }
@@ -2363,8 +2362,8 @@ void battle_action_object_advance(BattleActionObjectAdvanceObject *object)
                     int i;
 
                     for (i = 4; i < 12; i++) {
-                        if (battle_slots[i].value_04 == slot) {
-                            battle_slots[i].value_04 = i;
+                        if (battle_slots[i].target == slot) {
+                            battle_slots[i].target = i;
                         }
                         if (battle_slots[i].value_0D == slot) {
                             battle_slots[i].value_0D = i;
@@ -2516,7 +2515,7 @@ void battle_slot_task_paired_interaction(BattleSlotTaskPairedInteractionObject *
 
     case 2:
         battle_slot_state_change(index, 7);
-        battle_slots[index].value_04 = value;
+        battle_slots[index].target = value;
         ((BattleSlotTaskPairedInteractionWork *)TASK_SLOT0(battle_piece_tasks[value]))->flags_04 |= 0x20;
         battle_slots[value].ready = 0;
         ((BattleSlotTaskPairedInteractionWork *)TASK_SLOT0(battle_piece_tasks[value]))->state_50 = 4;
@@ -2604,8 +2603,8 @@ void battle_slot_task_paired_interaction(BattleSlotTaskPairedInteractionObject *
             int i;
 
             for (i = 4; i < 12; i++) {
-                if (battle_slots[i].value_04 == slot) {
-                    battle_slots[i].value_04 = i;
+                if (battle_slots[i].target == slot) {
+                    battle_slots[i].target = i;
                 }
                 if (battle_slots[i].value_0D == slot) {
                     battle_slots[i].value_0D = i;
@@ -2661,10 +2660,10 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
     switch (object->state_19) {
     case 0:
         battle_piece_move_target = -1;
-        battle_slots[index].value_04 = value;
+        battle_slots[index].target = value;
         if (value == -1) {
             battle_slot_pick_idle_state(index, 0);
-            lbl_80347376 |= 0x2000;
+            battle_step_wait_bits |= 0x2000;
             work->timeout_CC = 60;
             object->state_19 = 21;
             break;
@@ -2686,7 +2685,7 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
         second = ((u8 *)work)[0x18 + work->cursor_15 * 2];
         if (battle_board_formation_fits(first, second, work->grid_53, index) == 0) {
             battle_slot_pick_idle_state(index, 0);
-            lbl_80347376 |= 0x2000;
+            battle_step_wait_bits |= 0x2000;
             work->timeout_CC = 60;
             object->state_19 = 21;
             break;
@@ -2724,7 +2723,7 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
                 second = ((u8 *)work)[0x18 + work->cursor_15 * 2];
                 if (battle_board_formation_fits(first, second, work->grid_53, source) == 0) {
                     battle_slot_pick_idle_state(index, 0);
-                    lbl_80347376 |= 0x2000;
+                    battle_step_wait_bits |= 0x2000;
                     work->timeout_CC = 60;
                     object->state_19 = 21;
                     break;
@@ -2782,7 +2781,7 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
     case 100:
         if (battle_command_records[value].result_08 == 2) battle_slot_state_change(index, 6);
         else battle_slot_state_change(index, 5);
-        battle_slots[index].value_04 = value;
+        battle_slots[index].target = value;
         ((BattlePieceTaskMoveWork *)TASK_SLOT0(battle_piece_tasks[value]))->flags_04 |= 0x20;
         battle_slots[value].ready = 0;
         ((BattlePieceTaskMoveWork *)TASK_SLOT0(battle_piece_tasks[value]))->state_50 = 4;
@@ -2842,7 +2841,7 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
         if (battle_slot_readiness_filter(index, 14) != 0) {
             s32 i;
             for (i = 4; i < 12; i++) {
-                if (battle_slots[i].value_04 == source) battle_slots[i].value_04 = i;
+                if (battle_slots[i].target == source) battle_slots[i].target = i;
                 if (battle_slots[i].value_0D == source) battle_slots[i].value_0D = i;
             }
             battle_board_restore_footprint(source);
@@ -2867,7 +2866,7 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
             battle_piece_tasks[index]->callback = battle_piece_task_idle_forward_twin;
             battle_piece_tasks[index]->state = 0;
             work->flags_04 |= 2;
-            lbl_80347376 &= ~0x2000;
+            battle_step_wait_bits &= ~0x2000;
         }
         break;
     }
@@ -3020,7 +3019,7 @@ int battle_ai_pick_party_forced_or_random(int slot)
 
 /* --- 0x80088E4C: AI script target selector 23 --- */
 
-static inline int PickAnySlot_80088E4C(void)
+static inline int BattleAiTargetSelector23PickAnySlot(void)
 {
     int index;
     int count = 0;
@@ -3054,7 +3053,7 @@ int battle_ai_target_selector23(int slot)
             *(s32 *)(((u8 *)&battle_command_records) + slot * 0x20) = 0x226;
             /* count may be 0 here (no able party slot): the modulo divides by
                zero. */
-            return PickAnySlot_80088E4C();
+            return BattleAiTargetSelector23PickAnySlot();
         }
     }
     /* "Where is AIKA ?" (stubbed print); falls through returning 4. */
@@ -3088,7 +3087,7 @@ int battle_ai_pick_self_stub(int slot) {
 /* Fallback: random present party slot. Divides by zero if no party slot
  * is present (see the PORTING notes).
  */
-static inline int PickAnySlot_80088F64(void)
+static inline int BattleAiPickPartyHighestMagicPickAnySlot(void)
 {
     int index;
     int count = 0;
@@ -3143,7 +3142,7 @@ int battle_ai_pick_party_highest_magic(void)
     }
 
     if (best == -1) {
-        return PickAnySlot_80088F64();
+        return BattleAiPickPartyHighestMagicPickAnySlot();
     }
 
     return best;
@@ -4101,7 +4100,7 @@ int battle_enemy_slot_target_for_command(int index)
 extern int skies_enemy_script_decide(s32 slot, void *member, s16 *command, s16 *picker);
 extern void skies_enemy_script_disc_chose(s32 slot, void *member, s32 command, s32 next);
 
-static inline s16 fn_8008A424_assign(s32 slot, s32 command, int handler_wide)
+static inline s16 battle_ai_assign_enemy_command_assign(s32 slot, s32 command, int handler_wide)
 {
     u8 handler = (u8)handler_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 target;
@@ -4136,10 +4135,10 @@ s32 battle_ai_assign_enemy_command(s32 slot)
 
     actor = battle_members[slot];
     if (actor->status & 0x800) {
-        command = fn_8008A424_assign(slot, 0x226, 0x0C);
+        command = battle_ai_assign_enemy_command_assign(slot, 0x226, 0x0C);
     } else if (skies_enemy_script_decide(slot, actor, &index, &next)) {
         /* skies: --scripts, the enemy's Lua script chose (src/features/scripting/enemy_hook.c) */
-        command = fn_8008A424_assign(slot, index, next);
+        command = battle_ai_assign_enemy_command_assign(slot, index, next);
     } else {
         script = (BattleAiAssignEnemyCommandScript *)HOST(actor->config);
         position = 0;
@@ -4160,7 +4159,7 @@ s32 battle_ai_assign_enemy_command(s32 slot)
             case 1:
                 /* skies: --check-scripts compares the Lua's choice with this one (enemy_hook.c) */
                 skies_enemy_script_disc_chose(slot, actor, index, next);
-                command = fn_8008A424_assign(slot, index, next);
+                command = battle_ai_assign_enemy_command_assign(slot, index, next);
                 break;
             default:
                 for (;;) {
@@ -4272,10 +4271,10 @@ int battle_enemy_slot_free_for_summon(void) {
  */
 int battle_ai_take_pending_20000(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x20000) {
-        record->field_10 = flags & ~0x20000u;
+        record->round_flags = flags & ~0x20000u;
         return 1;
     }
 
@@ -4303,10 +4302,10 @@ int battle_ai_take_pending_20000(int index) {
  */
 int battle_ai_take_pending_100(int index) {
     SkiesBattleMember *record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x100) {
-        record->field_10 = flags & ~0x100u;
+        record->round_flags = flags & ~0x100u;
         return 1;
     }
 
@@ -4451,8 +4450,8 @@ int battle_ai_party_numbers_one(void) {
  * Side effects: none.
  * Confirmed: read from the decompiled source and the code; not traced in a run
  */
-int battle_ai_actor_word0_is_zero(void *arg0, short *arg1) {
-    return !(int)arg1[0];
+int battle_ai_actor_word0_is_zero(void *unused0, short *member) {
+    return !(int)member[0];
 }
 
 /* --- 0x8008AAD8: AI condition: the actor used Destruction or Neglora this round or last --- */
@@ -4476,12 +4475,12 @@ int battle_ai_actor_word0_is_zero(void *arg0, short *arg1) {
  *   round reset seen clearing 0x1, 0x4000 and 0x8000 and keeping 0x40; the other bits are read from
  *   the code only
  */
-int battle_ai_actor_word24_or_26_is_one(void *arg0, short *arg1) {
-    if (arg1[0x12] == 1) {
+int battle_ai_actor_word24_or_26_is_one(void *unused0, short *member) {
+    if (member[0x12] == 1) {
         return 1;
     }
 
-    return arg1[0x13] == 1;
+    return member[0x13] == 1;
 }
 
 /* --- 0x8008AB00: AI condition: some party member's first halfword is positive --- */
@@ -4616,10 +4615,10 @@ int battle_ai_all_party_status_80000(void) {
  */
 int battle_ai_take_pending_100_cond55(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x100) {
-        record->field_10 = flags & ~0x100u;
+        record->round_flags = flags & ~0x100u;
         return 1;
     }
 
@@ -4681,10 +4680,10 @@ int battle_ai_at_most_three_enemies(void) {
  */
 int battle_ai_take_pending_2000(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x2000) {
-        record->field_10 = flags & ~0x2000u;
+        record->round_flags = flags & ~0x2000u;
         return 1;
     }
 
@@ -4715,10 +4714,10 @@ int battle_ai_take_pending_2000(int index) {
  */
 int battle_ai_take_pending_100_cond52(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x100) {
-        record->field_10 = flags & ~0x100u;
+        record->round_flags = flags & ~0x100u;
         return 1;
     }
 
@@ -4749,10 +4748,10 @@ int battle_ai_take_pending_100_cond52(int index) {
  */
 int battle_ai_take_pending_100_cond51(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x100) {
-        record->field_10 = flags & ~0x100u;
+        record->round_flags = flags & ~0x100u;
         return 1;
     }
 
@@ -4777,7 +4776,7 @@ int battle_ai_take_pending_100_cond51(int index) {
  *   the code only
  */
 int battle_ai_pending_bit15(int index) {
-    return (battle_members[index]->field_10 >> 15) & 1;
+    return (battle_members[index]->round_flags >> 15) & 1;
 }
 
 /* --- 0x8008AE24: AI condition: the actor cast a spell this round (+0x10 bit 0x4000) --- */
@@ -4798,7 +4797,7 @@ int battle_ai_pending_bit15(int index) {
  *   the code only
  */
 int battle_ai_pending_bit14(int index) {
-    return (battle_members[index]->field_10 >> 14) & 1;
+    return (battle_members[index]->round_flags >> 14) & 1;
 }
 
 /* --- 0x8008AE40: AI condition: take the actor's aimed-this-round bit (+0x10 bit 0x2000) (condition 48) --- */
@@ -4824,10 +4823,10 @@ int battle_ai_pending_bit14(int index) {
  */
 int battle_ai_take_pending_2000_cond48(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x2000) {
-        record->field_10 = flags & ~0x2000u;
+        record->round_flags = flags & ~0x2000u;
         return 1;
     }
 
@@ -4853,7 +4852,7 @@ int battle_ai_take_pending_2000_cond48(int index) {
  *   the code only
  */
 int battle_ai_pending_bit12(int index) {
-    return (battle_members[index]->field_10 >> 12) & 1;
+    return (battle_members[index]->round_flags >> 12) & 1;
 }
 
 /* --- 0x8008AE90: AI condition: the actor has used HP Absorb this battle (+0x10 bit 0x800) --- */
@@ -4875,7 +4874,7 @@ int battle_ai_pending_bit12(int index) {
  *   the code only
  */
 int battle_ai_pending_bit11(int index) {
-    return (battle_members[index]->field_10 >> 11) & 1;
+    return (battle_members[index]->round_flags >> 11) & 1;
 }
 
 /* --- 0x8008AEAC: AI condition: Vyse's level is at least 8 above the actor's --- */
@@ -4947,7 +4946,7 @@ int battle_ai_vyse_level_leads_by_4(int unused, BattleAiVyseLevelLeadsBy8Record 
  *   the code only
  */
 int battle_ai_pending_bit10(int index) {
-    return (battle_members[index]->field_10 >> 10) & 1;
+    return (battle_members[index]->round_flags >> 10) & 1;
 }
 
 /* --- 0x8008AF28: AI condition: the actor has used a healing move this battle (+0x10 bit 0x200) --- */
@@ -4970,7 +4969,7 @@ int battle_ai_pending_bit10(int index) {
  *   the code only
  */
 int battle_ai_pending_bit9(int index) {
-    return (battle_members[index]->field_10 >> 9) & 1;
+    return (battle_members[index]->round_flags >> 9) & 1;
 }
 
 /* --- 0x8008AF44: AI condition: take the actor's charged-this-round bit (+0x10 bit 0x100) (condition 41) --- */
@@ -4997,10 +4996,10 @@ int battle_ai_pending_bit9(int index) {
  */
 int battle_ai_take_pending_100_cond41(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x100) {
-        record->field_10 = flags & ~0x100u;
+        record->round_flags = flags & ~0x100u;
         return 1;
     }
 
@@ -5031,10 +5030,10 @@ int battle_ai_take_pending_100_cond41(int index) {
  */
 int battle_ai_take_pending_100_cond40(int index) {
     SkiesBattleMember* record = battle_members[index];
-    u32 flags = record->field_10;
+    u32 flags = record->round_flags;
 
     if (flags & 0x100) {
-        record->field_10 = flags & ~0x100u;
+        record->round_flags = flags & ~0x100u;
         return 1;
     }
 
@@ -5143,7 +5142,7 @@ u32 battle_ai_round_at_least_5(void) {
  *   the code only
  */
 u32 battle_ai_pending_bit7(u32 index) {
-    return (battle_members[index]->field_10 >> 7) & 1;
+    return (battle_members[index]->round_flags >> 7) & 1;
 }
 
 /* --- 0x8008B0E8: AI condition: the actor has cast another spell this battle (+0x10 bit 0x40) --- */
@@ -5166,7 +5165,7 @@ u32 battle_ai_pending_bit7(u32 index) {
  *   the code only
  */
 u32 battle_ai_pending_bit6(u32 index) {
-    return (battle_members[index]->field_10 >> 6) & 1;
+    return (battle_members[index]->round_flags >> 6) & 1;
 }
 
 /* --- 0x8008B104: AI condition: the actor has cast attack spells twice this battle (+0x10 bit 0x20) --- */
@@ -5188,7 +5187,7 @@ u32 battle_ai_pending_bit6(u32 index) {
  *   the code only
  */
 u32 battle_ai_pending_bit5(u32 index) {
-    return (battle_members[index]->field_10 >> 5) & 1;
+    return (battle_members[index]->round_flags >> 5) & 1;
 }
 
 /* --- 0x8008B120: AI condition: the actor has cast an attack spell this battle (+0x10 bit 0x10) --- */
@@ -5211,7 +5210,7 @@ u32 battle_ai_pending_bit5(u32 index) {
  *   the code only
  */
 u32 battle_ai_pending_bit4(u32 index) {
-    return (battle_members[index]->field_10 >> 4) & 1;
+    return (battle_members[index]->round_flags >> 4) & 1;
 }
 
 /* --- 0x8008B13C: AI condition: the actor has cast healing spells twice this battle (+0x10 bit 0x8) --- */
@@ -5233,7 +5232,7 @@ u32 battle_ai_pending_bit4(u32 index) {
  *   the code only
  */
 u32 battle_ai_pending_bit3(u32 index) {
-    return (battle_members[index]->field_10 >> 3) & 1;
+    return (battle_members[index]->round_flags >> 3) & 1;
 }
 
 /* --- 0x8008B158: AI condition: the actor has cast a healing spell this battle (+0x10 bit 0x4) --- */
@@ -5255,7 +5254,7 @@ u32 battle_ai_pending_bit3(u32 index) {
  *   the code only
  */
 u32 battle_ai_pending_bit2(u32 index) {
-    return (battle_members[index]->field_10 >> 2) & 1;
+    return (battle_members[index]->round_flags >> 2) & 1;
 }
 
 /* --- 0x8008B174: AI condition: always true --- */

@@ -4,8 +4,8 @@
  *
  * A sprite file holds the sprite groups (src/game/include/sprite.h) of a screen. The ARAM cache
  * (aram_cache_fill_step, from aram_cache_file_paths) keeps two: entry 1 /battle/hrsbincw.bin (the battle
- * menus, lbl_80347628) and entry 2 /battle/hrsbinpcwin.bin (the party window,
- * lbl_8034762C), which battle_sprites_load indexes through sprite_file_index_from_aram. The field indexes
+ * menus, battle_menu_sprites) and entry 2 /battle/hrsbinpcwin.bin (the party window,
+ * party_window_sprites), which battle_sprites_load indexes through sprite_file_index_from_aram. The field indexes
  * /field/HRS_BEND.BIN through sprite_file_load_by_path and the .bin members of its .mll archives
  * (wanted, save_hrs, shop_hrs, shop_hrse, HrsBin_sbp, HrsBin_Status, HrsBin_Hakken,
  * hrs_wmap, ln_test) through sprite_file_index. Each indexer converts the file here, in place,

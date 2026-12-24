@@ -22,7 +22,7 @@ typedef float f32;
 typedef signed short s16;
 typedef unsigned short u16;
 
-typedef SkiesTask Fn801920ACTask;
+typedef SkiesTask FieldMenuOpenerTask;
 
 typedef struct FieldMenuReleaseArchiveRecord {
     u8 pad_00[0x20];
@@ -152,44 +152,44 @@ _Static_assert(__builtin_offsetof(FieldMenuLoadArchiveResource, owner_04) == 0x0
 _Static_assert(__builtin_offsetof(FieldMenuLoadArchiveResourceOwner, model_20) == 0x20, "a record's texture list is +0x20 (model_data.h)");
 _Static_assert(__builtin_offsetof(FieldMenuSelectedGridRowTable, index_44) == 0x44, "the cursor is retail +0x44 of the table");
 
-extern const char lbl_802B45F0[];
-extern char lbl_802B4850[];
-extern char lbl_802B4864[];
-extern char lbl_802B4870[];
-extern char lbl_802B4880[];
-extern CrewRoleNameRecordEntry lbl_802E98A0[];
+extern const char field_menu_opener_path[];
+extern char vm_exploration_count_stub_message[];
+extern char settings_vm_option_available_stub_message[];
+extern char field_menu_format_list_selection_format1[];
+extern char field_menu_format_list_selection_format2[];
+extern CrewRoleNameRecordEntry crew_role_names[];
 extern GridEntry panel_labels[];
 extern FieldMenuGridCellCountGridEntry discovery_entries[];
-extern void* lbl_802F7298[];
-extern s32 lbl_80307628[];
+extern void* crew_help_texts[];
+extern s32 rumble_option_probe[];
 extern char menu_page_records[];
-extern void *lbl_80308088[];
+extern void *menu_sound_handles[];
 extern s8 script_byte_variables[];
 extern u32 event_flag_bits[];
-extern int lbl_803467CC;
-extern int lbl_803467D0;
+extern int inventory_sort_order;
+extern int inventory_sort_toggle;
 extern void *field_menu_sprites0;
-extern void *lbl_803470EC;
+extern void *field_menu_sprites;
 extern void *field_menu_sprites2;
 extern void *field_menu_sprites3;
-extern void *lbl_803470F8;
-extern Fn801920ACTask *lbl_803470FC;
-extern void *lbl_80347100;
-extern int lbl_80347104;
+extern void *field_menu_archive;
+extern FieldMenuOpenerTask *field_menu_screen_controller;
+extern void *field_menu_archive_request;
+extern int field_menu_no_request;
 extern SkiesTask *field_menu_root;
-extern s32 lbl_80347110;
-extern void *lbl_80347114;
-extern s32 lbl_80347128;
+extern s32 field_menu_screen;
+extern void *field_menu_opener;
+extern s32 equipment_changes_shown;
 extern s32 lbl_8034712C;
 extern s32 lbl_80347130;
-extern u8 lbl_80347134[5];
-extern s32 lbl_8034713C;
-extern s32 lbl_80347140;
-extern int lbl_80347144;
-extern s8 lbl_80347148;
-extern u32 lbl_8034714C[2];
-extern void *lbl_80347154;
-extern s32 lbl_803473E0;
+extern u8 rumble_sample_packet[5];
+extern s32 rumble_sample_frames;
+extern s32 rumble_sample_pad;
+extern int sound_mode_setting;
+extern s8 settings_option_values;
+extern u32 field_menu_sound_handles[2];
+extern void *menu_pad_index;
+extern s32 field_menu_open_enabled;
 extern s32 field_menu_open;
 extern s32 field_menu_allowed;
 extern s32 player_control_locked;
@@ -225,7 +225,7 @@ extern void *file_request_take_result(void *owner);
 extern void menu_sprite_model_release(void);
 extern void menu_sprite_model_load(void);
 extern void sprite_file_release_table(void *resource);
-extern void sprite_file_index(void *arg0, void *arg1);
+extern void sprite_file_index(void *resource, void *file);
 extern s32 rumble_stop_and_clear(s32 handle);
 extern s32 rumble_channel_available(s32 value);
 extern FieldMenuLoadArchiveResource *model_load_register_textures(void *data);
@@ -243,16 +243,16 @@ extern int flag_425_test(int selector);
 extern int flag_40f_test(int selector);
 extern void inventory_query_equipment(Query *query);
 extern char *party_title_name_record(int);
-extern void inventory_sort_category(int arg0, int arg1);
+extern void inventory_sort_category(int index, int flags);
 extern void sound_sequences_apply_levels(void);
 extern void sound_sequences_scale_master(s32 value);
 extern void sound_request_stop_by_id(u32 handle);
-extern int ship_stats_option_value(int arg0, int arg1);
-extern s32 ship_stats_active_selectors(void *arg0, void *arg1);
-extern s32 ship_stats_maximum_hp(void *arg0, void *selectors);
+extern int ship_stats_option_value(int index, int kind);
+extern s32 ship_stats_active_selectors(void *output, void *context);
+extern s32 ship_stats_maximum_hp(void *loadout, void *selectors);
 extern void ship_stats_selectors_apply_shared(void* object);
-extern void task_release(Fn801920ACTask *task);
-extern void *task_create_after_parent(void *arg0, void (*arg1)(u8 *));
+extern void task_release(FieldMenuOpenerTask *task);
+extern void *task_create_after_parent(void *parent, void (*callback)(u8 *));
 extern void task_set_index_limit(s32 value);
 extern void texture_cache_release_list(void *resource, int mode);
 extern void texture_cache_register_list(void *model);
@@ -269,7 +269,7 @@ extern void *memset(void *destination, s32 value, u32 size);
 
 void field_menu_root_task(u8* task);
 void field_menu_screen_task(u8 *task);
-void field_menu_opener_task(Fn801920ACTask *task);
+void field_menu_opener_task(FieldMenuOpenerTask *task);
 void field_menu_release_archive(void);
 void field_menu_load_archive(void);
 void field_menu_release_root_task(void);
@@ -286,8 +286,8 @@ u16 field_menu_gold_found(void);
 int field_menu_feature_always_on(void);
 char *party_current_title_name(void);
 char *field_menu_cupil_name(void);
-void inventory_sort_with_toggle(int arg0, int arg1);
-void inventory_sort_flip_order(int arg0);
+void inventory_sort_with_toggle(int category, int flip_order);
+void inventory_sort_flip_order(int category);
 s32 field_menu_ship_max_hp(void);
 int settings_vm_option_available_stub(void);
 s32 settings_rumble_option_available(void);
@@ -308,11 +308,11 @@ int field_menu_list_node_8e_or_90(void);
 int field_menu_list_node_8d_or_8f(void);
 int field_menu_list_node_87_or_88(void);
 int field_menu_two_state_mode_word(void);
-int field_menu_format_model_name(int arg0, int arg1);
-s32 field_menu_format_list_selection(void *dst, s32 arg1, s32 fallback);
+int field_menu_format_model_name(int buffer, int member);
+s32 field_menu_format_list_selection(void *dst, s32 unused1, s32 fallback);
 s32 field_menu_list_entry_found(s32 value, s32 base, s32 step);
 int field_menu_selected_grid_row(void);
-int field_menu_crew_member_value(int table, int arg1);
+int field_menu_crew_member_value(int table, int kind);
 int crew_role_off_duty_member(int index);
 int crew_role_shown_member(int index);
 int crew_member_is_on_duty(int selector);
@@ -377,7 +377,7 @@ void field_menu_root_task(u8* task) {
  * Decision 0009 (task header) and Decision 0012.
  *
  * A nonzero reset_in_progress selects state 0xFF. States 0/0xFE create the menu root under
- * lbl_80347114 (callback field_menu_root_task) with its holder, and clamp each of the six party
+ * field_menu_opener (callback field_menu_root_task) with its holder, and clamp each of the six party
  * records' +0x0D to +0x0E. State 1 sets up the screens (field_menu_select_screen_record(1), field_menu_fill_party_descriptor,
  * field_menu_clear_page_records, field_menu_build_node_set, menu_input_repeat_reset) and moves to 2, which runs field_menu_active_state. State
  * 3 tears the screens down (field_menu_request_close_nodes), sets every task from the root up to
@@ -398,7 +398,7 @@ void field_menu_screen_task(u8 *task) {
         u8 *entry;
         s32 i;
 
-        (*(u8 * *)&field_menu_root) = task_create_after_parent(lbl_80347114, field_menu_root_task);
+        (*(u8 * *)&field_menu_root) = task_create_after_parent(field_menu_opener, field_menu_root_task);
         ((SkiesTask *)(*(u8 * *)&field_menu_root))->slots[0] = arena_allocate_tracked((s32)sizeof(void *));
         task[0x19] = 1;
 
@@ -412,7 +412,7 @@ void field_menu_screen_task(u8 *task) {
         break;
     }
     case 1:
-        lbl_80347110 = 1;
+        field_menu_screen = 1;
         field_menu_select_screen_record(1);
         field_menu_fill_party_descriptor();
         field_menu_clear_page_records();
@@ -456,10 +456,10 @@ void field_menu_screen_task(u8 *task) {
  * screen table, allocated at the host pointer's size instead of 4 bytes. The screen
  * table menu_screen_table keeps its retail layout (MenuScreen, menu_payload.h): it is
  * cleared over its retail 0x35C bytes and its scale words at +0x34C .. +0x358 are set
- * in place. The menu sound handles lbl_80308088 are a host pointer array (field_menu_resolve_resource_slot
+ * in place. The menu sound handles menu_sound_handles are a host pointer array (field_menu_resolve_resource_slot
  * stores sound_effect_play's pointer-width handle there), so they are cleared and passed on
  * as pointers, not as 27 u32 words over the first 13.5 entries. The controller index
- * lbl_80347154 is a pointer-width slot (the 43 menu units that pass it to menu_input_fires
+ * menu_pad_index is a pointer-width slot (the 43 menu units that pass it to menu_input_fires
  * declare it `void *`), so it is cleared as one and read through its low int.
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0009 (task header) and Decision 0012.
@@ -478,7 +478,7 @@ void field_menu_screen_task(u8 *task) {
 
 /* The screen table's scale words, retail +0x34C .. +0x358 (state words, read in place). */
 
-void field_menu_opener_task(Fn801920ACTask *task)
+void field_menu_opener_task(FieldMenuOpenerTask *task)
 {
     u32 record[10];
     u32 handle;
@@ -488,9 +488,9 @@ void field_menu_opener_task(Fn801920ACTask *task)
     switch (task->state) {
     case 0:
     case 0xFE:
-        lbl_803470FC = 0;
+        field_menu_screen_controller = 0;
         task->state = 1;
-        lbl_80347154 = 0;
+        menu_pad_index = 0;
         break;
     case 1:
         if (player_control_locked == 1) {
@@ -508,7 +508,7 @@ void field_menu_opener_task(Fn801920ACTask *task)
         if (field_menu_allowed != 1) {
             break;
         }
-        if (!(pad_record_table[(s32)(__INTPTR_TYPE__)lbl_80347154]->pressed & 0x400)) {
+        if (!(pad_record_table[(s32)(__INTPTR_TYPE__)menu_pad_index]->pressed & 0x400)) {
             break;
         }
         fade_start_to_black(3.0f);
@@ -526,10 +526,10 @@ void field_menu_opener_task(Fn801920ACTask *task)
         }
         sound_sequences_scale_master(-0x1F);
         for (i = 0; i < 27; i++) {
-            lbl_80308088[i] = 0;
+            menu_sound_handles[i] = 0;
         }
-        lbl_8034714C[0] = 0;
-        lbl_8034714C[1] = 0;
+        field_menu_sound_handles[0] = 0;
+        field_menu_sound_handles[1] = 0;
         camera_save_view();
         camera_capture_target();
         if ((script_byte_variables[6] == 0x0C || (script_byte_variables[6] >= 0 && script_byte_variables[6] <= 4)) &&
@@ -538,9 +538,9 @@ void field_menu_opener_task(Fn801920ACTask *task)
         }
         task_set_index_limit(task->index);
         field_menu_open = 1;
-        lbl_8034713C = 0;
+        rumble_sample_frames = 0;
         route_manager_create();
-        lbl_80347100 = archive_queue_read(lbl_802B45F0);
+        field_menu_archive_request = archive_queue_read(field_menu_opener_path);
         play_time_pause();
         if (field_menu_ship_target_available() != 0) {
             ((void (*)(void))field_menu_recompute_ship_stats)();
@@ -548,19 +548,19 @@ void field_menu_opener_task(Fn801920ACTask *task)
         task->state = 3;
         break;
     case 3:
-        if (screen_fading != 1 && archive_read_completed(lbl_80347100) == 1) {
+        if (screen_fading != 1 && archive_read_completed(field_menu_archive_request) == 1) {
             fade_start_from_black(3.0f);
             field_menu_load_archive();
             menu_sprite_model_load();
-            lbl_803470FC = task_create_after_parent(task, field_menu_screen_task);
-            lbl_803470FC->slots[0] = arena_allocate_tracked((s32)sizeof(void *));
-            *(MenuScreen **)lbl_803470FC->slots[0] = &menu_screen_table;
+            field_menu_screen_controller = task_create_after_parent(task, field_menu_screen_task);
+            field_menu_screen_controller->slots[0] = arena_allocate_tracked((s32)sizeof(void *));
+            *(MenuScreen **)field_menu_screen_controller->slots[0] = &menu_screen_table;
             memset(&menu_screen_table, 0, 0x35C);
             SCALE(0x34C) = 1.0f;
             SCALE(0x350) = 1.0f;
             SCALE(0x354) = 1.0f;
             SCALE(0x358) = 1.0f;
-            lbl_80347128 = 0;
+            equipment_changes_shown = 0;
             rumble_stop_and_clear(0);
             field_menu_seed_sound_mode();
             settings_refresh_option_bytes();
@@ -578,8 +578,8 @@ void field_menu_opener_task(Fn801920ACTask *task)
         camera_capture_target();
         break;
     case 5:
-        if ((player_control_locked == 1 || (pad_record_table[(s32)(__INTPTR_TYPE__)lbl_80347154]->pressed & 0x400)) &&
-            lbl_803473E0 == 1) {
+        if ((player_control_locked == 1 || (pad_record_table[(s32)(__INTPTR_TYPE__)menu_pad_index]->pressed & 0x400)) &&
+            field_menu_open_enabled == 1) {
             fade_start_to_black(3.0f);
             task->state = 6;
         }
@@ -587,8 +587,8 @@ void field_menu_opener_task(Fn801920ACTask *task)
         break;
     case 6:
         if (screen_fading != 1) {
-            lbl_803470FC->state = 3;
-            lbl_803470FC = 0;
+            field_menu_screen_controller->state = 3;
+            field_menu_screen_controller = 0;
             fade_start_from_black(3.0f);
             task->state = 7;
             camera_restore_view();
@@ -600,15 +600,15 @@ void field_menu_opener_task(Fn801920ACTask *task)
     case 7:
         task_set_index_limit(0x7FFFFFFF);
         for (i = 0; i < 27; i++) {
-            if (lbl_80308088[i] != 0) {
-                sound_request_stop_by_id((u32)(__INTPTR_TYPE__)lbl_80308088[i]);
-                lbl_80308088[i] = 0;
+            if (menu_sound_handles[i] != 0) {
+                sound_request_stop_by_id((u32)(__INTPTR_TYPE__)menu_sound_handles[i]);
+                menu_sound_handles[i] = 0;
             }
         }
         for (i = 0; i < 2; i++) {
-            if (lbl_8034714C[i] != 0) {
-                sound_request_stop_by_id(lbl_8034714C[i]);
-                lbl_8034714C[i] = 0;
+            if (field_menu_sound_handles[i] != 0) {
+                sound_request_stop_by_id(field_menu_sound_handles[i]);
+                field_menu_sound_handles[i] = 0;
             }
         }
         sound_sequences_apply_levels();
@@ -629,8 +629,8 @@ void field_menu_opener_task(Fn801920ACTask *task)
         task->state = 1;
         break;
     case 0xFF:
-        if (lbl_803470FC != 0) {
-            task_release(lbl_803470FC);
+        if (field_menu_screen_controller != 0) {
+            task_release(field_menu_screen_controller);
         }
         task->flags |= 0x40;
         break;
@@ -641,7 +641,7 @@ void field_menu_opener_task(Fn801920ACTask *task)
 
 /* --- 0x801925D8: release the resources field_menu_load_archive loaded --- */
 
-#define MODEL_TEXTURES_801925D8(model) HOST(((FieldMenuReleaseArchiveRecord *)HOST((model)->records_04))->textures_20)
+#define FIELD_MENU_RELEASE_ARCHIVE_MODEL_TEXTURES(model) HOST(((FieldMenuReleaseArchiveRecord *)HOST((model)->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the model file field_menu_status_model keeps its retail layout with guest addresses
@@ -653,7 +653,7 @@ void field_menu_opener_task(Fn801920ACTask *task)
  *
  * Releases and frees the four sprite resources field_menu_sprites0 .. field_menu_sprites3
  * (sprite_file_release_table, arena_free_list0_clone); releases the model file's first-record textures
- * (texture_cache_release_list, mode 1) and frees the file; then frees the archive lbl_803470F8,
+ * (texture_cache_release_list, mode 1) and frees the file; then frees the archive field_menu_archive,
  * clearing each global.
  */
 
@@ -671,10 +671,10 @@ void field_menu_release_archive(void)
         field_menu_sprites0 = 0;
     }
 
-    if (lbl_803470EC != 0) {
-        sprite_file_release_table(lbl_803470EC);
-        arena_free_list0_clone(lbl_803470EC);
-        lbl_803470EC = 0;
+    if (field_menu_sprites != 0) {
+        sprite_file_release_table(field_menu_sprites);
+        arena_free_list0_clone(field_menu_sprites);
+        field_menu_sprites = 0;
     }
 
     if (field_menu_sprites2 != 0) {
@@ -690,20 +690,20 @@ void field_menu_release_archive(void)
     }
 
     if (field_menu_status_model != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_801925D8(field_menu_status_model), 1);
+        texture_cache_release_list(FIELD_MENU_RELEASE_ARCHIVE_MODEL_TEXTURES(field_menu_status_model), 1);
         arena_free_list0_clone(field_menu_status_model);
         field_menu_status_model = 0;
     }
 
-    if (lbl_803470F8 != 0) {
-        arena_free_list0_clone(lbl_803470F8);
-        lbl_803470F8 = 0;
+    if (field_menu_archive != 0) {
+        arena_free_list0_clone(field_menu_archive);
+        field_menu_archive = 0;
     }
 }
 
-/* --- 0x801926B8: load the archive lbl_80347100 names --- */
+/* --- 0x801926B8: load the archive field_menu_archive_request names --- */
 
-#define MODEL_TEXTURES_801926B8(model) HOST(((FieldMenuLoadArchiveResourceOwner *)HOST((model)->owner_04))->model_20)
+#define FIELD_MENU_LOAD_ARCHIVE_MODEL_TEXTURES(model) HOST(((FieldMenuLoadArchiveResourceOwner *)HOST((model)->owner_04))->model_20)
 
 /*
  * Departure from the decomp: the
@@ -718,7 +718,7 @@ void field_menu_release_archive(void)
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Takes the archive lbl_80347100 names (file_request_take_result, lbl_803470F8), copies its entry 4
+ * Takes the archive field_menu_archive_request names (file_request_take_result, field_menu_archive), copies its entry 4
  * into a new block, shrinks the archive by that size, registers and relocates the copy
  * as a model file (field_menu_status_model), registers its first record's textures and indexes
  * archive entries 0-3 into four new 0x14-byte sprite resources (field_menu_sprites0 ..
@@ -739,45 +739,45 @@ void field_menu_load_archive(void) {
     s32 first;
     s32 end;
 
-    archive = file_request_take_result(lbl_80347100);
+    archive = file_request_take_result(field_menu_archive_request);
     skies_archive_to_host(archive, skies_archive_block_length(archive), "/field/HrsBin_Status.mll");
-    lbl_803470F8 = archive;
+    field_menu_archive = archive;
 
     first = archive_member_size(archive, 4);
-    end = archive_total_size(lbl_803470F8);
+    end = archive_total_size(field_menu_archive);
 
     copy = arena_allocate_tracked(first);
-    entry = archive_member_data(lbl_803470F8, 4);
+    entry = archive_member_data(field_menu_archive, 4);
     words_copy_block(copy, entry, first);
 
-    lbl_803470F8 = arena_allocate_or_move_list0(lbl_803470F8, end - first);
+    field_menu_archive = arena_allocate_or_move_list0(field_menu_archive, end - first);
 
     (*(FieldMenuLoadArchiveResource * *)&field_menu_status_model) = model_load_register_textures(copy);
-    texture_cache_register_list(MODEL_TEXTURES_801926B8((*(FieldMenuLoadArchiveResource * *)&field_menu_status_model)));
+    texture_cache_register_list(FIELD_MENU_LOAD_ARCHIVE_MODEL_TEXTURES((*(FieldMenuLoadArchiveResource * *)&field_menu_status_model)));
 
     field_menu_sprites0 = arena_allocate_tracked(0x14);
-    first_entry = archive_member_data(lbl_803470F8, 0);
+    first_entry = archive_member_data(field_menu_archive, 0);
     sprite_file_index(field_menu_sprites0, first_entry);
 
-    lbl_803470EC = arena_allocate_tracked(0x14);
-    entry = archive_member_data(lbl_803470F8, 1);
-    sprite_file_index(lbl_803470EC, entry);
+    field_menu_sprites = arena_allocate_tracked(0x14);
+    entry = archive_member_data(field_menu_archive, 1);
+    sprite_file_index(field_menu_sprites, entry);
 
     field_menu_sprites2 = arena_allocate_tracked(0x14);
-    entry = archive_member_data(lbl_803470F8, 2);
+    entry = archive_member_data(field_menu_archive, 2);
     sprite_file_index(field_menu_sprites2, entry);
 
     field_menu_sprites3 = arena_allocate_tracked(0x14);
-    entry = archive_member_data(lbl_803470F8, 3);
+    entry = archive_member_data(field_menu_archive, 3);
     sprite_file_index(field_menu_sprites3, entry);
 }
 
-/* --- 0x80192800: releases the menu system root task lbl_80347114 and clears it --- */
+/* --- 0x80192800: releases the menu system root task field_menu_opener and clears it --- */
 
-/* Releases the menu system root task lbl_80347114 and clears it. */
+/* Releases the menu system root task field_menu_opener and clears it. */
 void field_menu_release_root_task(void) {
-    task_release(lbl_80347114);
-    lbl_80347114 = 0;
+    task_release(field_menu_opener);
+    field_menu_opener = 0;
 }
 
 /* --- 0x8019282C: create the task that opens the field menu --- */
@@ -790,18 +790,18 @@ void field_menu_release_root_task(void) {
  * In: none. The parent is the task at task_layer1.
  * Out: none.
  * Side effects: creates field_menu_opener_task after the parent, gives it a 4-byte payload, stores
- *   it at lbl_80347114; sets field_menu_allowed and lbl_803473E0 to 1, field_menu_open to 0 and points
- *   lbl_80347100 at lbl_80347104.
+ *   it at field_menu_opener; sets field_menu_allowed and field_menu_open_enabled to 1, field_menu_open to 0 and points
+ *   field_menu_archive_request at field_menu_no_request.
  * Confirmed: read from the code; field_mode_setup calls it
  */
 void field_menu_create_opener_task(void)
 {
-    (*(SkiesTask * *)&lbl_80347114) = task_create_after_parent(task_layer1, field_menu_opener_task);
-    TASK_SLOT0(*(SkiesTask * *)&lbl_80347114) = arena_allocate_tracked(4);
+    (*(SkiesTask * *)&field_menu_opener) = task_create_after_parent(task_layer1, field_menu_opener_task);
+    TASK_SLOT0(*(SkiesTask * *)&field_menu_opener) = arena_allocate_tracked(4);
     field_menu_allowed = 1;
-    lbl_803473E0 = 1;
+    field_menu_open_enabled = 1;
     field_menu_open = 0;
-    (*(int * *)&lbl_80347100) = &lbl_80347104;
+    (*(int * *)&field_menu_archive_request) = &field_menu_no_request;
 }
 
 /* --- 0x80192888: take the ship's fitted parts out of the inventory --- */
@@ -868,15 +868,15 @@ void ship_equipment_add_to_inventory(void)
     }
 }
 
-/* --- 0x801929B8: resolves a menu resource slot (menu_sound_play), caches the handle in lbl_80308088[slot] and returns it --- */
+/* --- 0x801929B8: resolves a menu resource slot (menu_sound_play), caches the handle in menu_sound_handles[slot] and returns it --- */
 
 /*
  * Resolves a menu resource slot (menu_sound_play), caches the handle in
- * lbl_80308088[slot] and returns it. The slot is not range-checked.
+ * menu_sound_handles[slot] and returns it. The slot is not range-checked.
  */
 void *field_menu_resolve_resource_slot(int slot) {
-    lbl_80308088[slot] = menu_sound_play((s16)slot);
-    return lbl_80308088[slot];
+    menu_sound_handles[slot] = menu_sound_play((s16)slot);
+    return menu_sound_handles[slot];
 }
 
 /* --- 0x801929FC: the discovery whose grid position is a key --- */
@@ -984,7 +984,7 @@ int field_menu_list_has_two_found(void)
 
 /* --- 0x80192EDC: step the list selection to the next found entry --- */
 
-static inline unsigned char bitmap_is_set_80192EDC(u32 bit)
+static inline unsigned char field_menu_list_step_to_found_bitmap_is_set(u32 bit)
 {
     return (event_flag_bits[bit >> 5] & (1U << (bit & 31))) != 0;
 }
@@ -1023,7 +1023,7 @@ void field_menu_list_step_to_found(GridSearch *search)
         index = current - 1;
         for (; index >= 0; index--) {
             u32 bitmap_index = panel_labels[index].bitmap_index;
-            u32 bit_flags = bitmap_is_set_80192EDC(bitmap_index);
+            u32 bit_flags = field_menu_list_step_to_found_bitmap_is_set(bitmap_index);
             if ((bit_flags & 1U) != 0) {
                 search->found_14 = 1;
                 search->result_index_10 = index;
@@ -1059,7 +1059,7 @@ void field_menu_list_step_to_found(GridSearch *search)
         if (search->found_14 != 1) {
             for (index = 0; index < current; index++) {
                 u32 bitmap_index = panel_labels[index].bitmap_index;
-                u32 bit_flags = bitmap_is_set_80192EDC(bitmap_index);
+                u32 bit_flags = field_menu_list_step_to_found_bitmap_is_set(bitmap_index);
                 if ((bit_flags & 1U) != 0) {
                     search->found_14 = 1;
                     search->result_index_10 = index;
@@ -1077,10 +1077,10 @@ void field_menu_list_step_to_found(GridSearch *search)
 
 /* --- 0x80193138: number of grid cells --- */
 
-#define FN80193138_FLAG(n) (event_flag_bits[(u32)(n) >> 5] & (1 << ((u32)(n) & 0x1F)))
+#define FIELD_MENU_GRID_CELL_COUNT_FLAG(n) (event_flag_bits[(u32)(n) >> 5] & (1 << ((u32)(n) & 0x1F)))
 
 /* Number of grid cells: 0x58 (8 columns x 11 rows) for the wide grid, else 0x18 (6 x 4). */
-static inline s32 fn_80193138_cell_count(FieldMenuGridCellCountCursor *cursor)
+static inline s32 field_menu_grid_cell_count_cell_count(FieldMenuGridCellCountCursor *cursor)
 {
     s32 count;
 
@@ -1091,7 +1091,7 @@ static inline s32 fn_80193138_cell_count(FieldMenuGridCellCountCursor *cursor)
     return count;
 }
 
-static inline s32 fn_80193138_grid_index(s32 target)
+static inline s32 field_menu_grid_cell_count_grid_index(s32 target)
 {
     s32 i;
 
@@ -1123,22 +1123,22 @@ void field_menu_grid_cell_count(FieldMenuGridCellCountCursor *cursor)
     if (cursor->wide_0C == 0) {
         columns = 6;
     }
-    count = fn_80193138_cell_count(cursor);
+    count = field_menu_grid_cell_count_cell_count(cursor);
     cursor->found_14 = 0;
     if (cursor->direction_08 == -1) {
         for (i = column + row * columns - 1; i >= 0; i--) {
-            if (FN80193138_FLAG(fn_80193138_grid_index(i) + 0xB54)) {
+            if (FIELD_MENU_GRID_CELL_COUNT_FLAG(field_menu_grid_cell_count_grid_index(i) + 0xB54)) {
                 cursor->found_14 = 1;
-                cursor->index_10 = fn_80193138_grid_index(i);
+                cursor->index_10 = field_menu_grid_cell_count_grid_index(i);
                 position = i;
                 break;
             }
         }
         if (cursor->found_14 != 1) {
             for (i = count - 1; i > column + row * columns; i--) {
-                if (FN80193138_FLAG(fn_80193138_grid_index(i) + 0xB54)) {
+                if (FIELD_MENU_GRID_CELL_COUNT_FLAG(field_menu_grid_cell_count_grid_index(i) + 0xB54)) {
                     cursor->found_14 = 1;
-                    cursor->index_10 = fn_80193138_grid_index(i);
+                    cursor->index_10 = field_menu_grid_cell_count_grid_index(i);
                     position = i;
                     break;
                 }
@@ -1146,18 +1146,18 @@ void field_menu_grid_cell_count(FieldMenuGridCellCountCursor *cursor)
         }
     } else {
         for (i = column + row * columns + 1; i < count; i++) {
-            if (FN80193138_FLAG(fn_80193138_grid_index(i) + 0xB54)) {
+            if (FIELD_MENU_GRID_CELL_COUNT_FLAG(field_menu_grid_cell_count_grid_index(i) + 0xB54)) {
                 cursor->found_14 = 1;
-                cursor->index_10 = fn_80193138_grid_index(i);
+                cursor->index_10 = field_menu_grid_cell_count_grid_index(i);
                 position = i;
                 break;
             }
         }
         if (cursor->found_14 != 1) {
             for (i = 0; i < column + row * columns; i++) {
-                if (FN80193138_FLAG(fn_80193138_grid_index(i) + 0xB54)) {
+                if (FIELD_MENU_GRID_CELL_COUNT_FLAG(field_menu_grid_cell_count_grid_index(i) + 0xB54)) {
                     cursor->found_14 = 1;
-                    cursor->index_10 = fn_80193138_grid_index(i);
+                    cursor->index_10 = field_menu_grid_cell_count_grid_index(i);
                     position = i;
                     break;
                 }
@@ -1187,7 +1187,7 @@ void field_menu_grid_cell_count(FieldMenuGridCellCountCursor *cursor)
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 int vm_exploration_count_stub(void) {
-    debug_print_compiled_out(lbl_802B4850);
+    debug_print_compiled_out(vm_exploration_count_stub_message);
     return 0;
 }
 
@@ -1265,46 +1265,46 @@ char *field_menu_cupil_name(void) {
 
 /*
  * Sorts an item category through inventory_sort_category, first flipping the shared
- * sort-order flag lbl_803467D0 when toggle is non-zero.
+ * sort-order flag inventory_sort_toggle when toggle is non-zero.
  */
 /*
  * inventory_sort_with_toggle: sort an item category, flipping the order first when asked.
  *
  * Game: the sort command of the item lists.
- * In: arg0 (the category), arg1 (non-zero flips the shared order flag lbl_803467D0 first).
+ * In: category (the category), flip_order (non-zero flips the shared order flag inventory_sort_toggle first).
  * Out: none.
- * Side effects: may flip lbl_803467D0; inventory_sort_category.
+ * Side effects: may flip inventory_sort_toggle; inventory_sort_category.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void inventory_sort_with_toggle(int arg0, int arg1) {
-    if (arg1 != 0) {
-        lbl_803467D0 = lbl_803467D0 == 0;
+void inventory_sort_with_toggle(int category, int flip_order) {
+    if (flip_order != 0) {
+        inventory_sort_toggle = inventory_sort_toggle == 0;
     }
 
-    inventory_sort_category(arg0, lbl_803467D0);
+    inventory_sort_category(category, inventory_sort_toggle);
 }
 
 /* --- 0x80193FF8: flip the sort order and sort an item category --- */
 
 /*
- * Toggles the sort-direction word and sorts inventory category arg0
+ * Toggles the sort-direction word and sorts inventory category category
  * with it (inventory_sort_category comparator flag). Called by inventory_sort_apply_choice.
  */
 /*
  * inventory_sort_flip_order: flip the sort order and sort an item category.
  *
  * Game: each press of the sort command sorts the other way.
- * In: arg0 (the category).
+ * In: category (the category).
  * Out: none.
- * Side effects: inverts lbl_803467CC and sorts with it (inventory_sort_category).
+ * Side effects: inverts inventory_sort_order and sorts with it (inventory_sort_category).
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void inventory_sort_flip_order(int arg0) {
-    /* lbl_803467CC starts at 1 in the DOL image, so the first sort uses flag 0. */
-    int state = lbl_803467CC == 0;
+void inventory_sort_flip_order(int category) {
+    /* inventory_sort_order starts at 1 in the DOL image, so the first sort uses flag 0. */
+    int state = inventory_sort_order == 0;
 
-    lbl_803467CC = state;
-    inventory_sort_category(arg0, state);
+    inventory_sort_order = state;
+    inventory_sort_category(category, state);
 }
 
 /* --- 0x80194028: compute the ship's maximum HP --- */
@@ -1335,13 +1335,13 @@ s32 field_menu_ship_max_hp(void) {
 /* --- 0x8019406C: settings option 3 availability, a VM leftover --- */
 
 /*
- * Unused availability callback (lbl_802E9418 entry 3): prints "What is VM?"
+ * Unused availability callback (settings_option_available entry 3): prints "What is VM?"
  * twice through the no-op sink debug_print_compiled_out and reports "not available".
  */
 /*
  * settings_vm_option_available_stub: settings option 3 availability, a VM leftover.
  *
- * Game: entry 3 of the settings screen's availability table lbl_802E9418: a Dreamcast VMU option
+ * Game: entry 3 of the settings screen's availability table settings_option_available: a Dreamcast VMU option
  *   that is never available here.
  * In: none.
  * Out: 0.
@@ -1349,8 +1349,8 @@ s32 field_menu_ship_max_hp(void) {
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 int settings_vm_option_available_stub(void) {
-    debug_print_compiled_out(lbl_802B4864);
-    debug_print_compiled_out(lbl_802B4864);
+    debug_print_compiled_out(settings_vm_option_available_stub_message);
+    debug_print_compiled_out(settings_vm_option_available_stub_message);
     return 0;
 }
 
@@ -1363,7 +1363,7 @@ int settings_vm_option_available_stub(void) {
  *   when the controller in port 0 can rumble.
  * In: none. Asks rumble_channel_available(0).
  * Out: 1 if it can, else 0.
- * Side effects: stores the answer at lbl_80307628 +8.
+ * Side effects: stores the answer at rumble_option_probe +8.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 s32 settings_rumble_option_available(void) {
@@ -1375,7 +1375,7 @@ s32 settings_rumble_option_available(void) {
     } else {
         is_ready = 0;
     }
-    lbl_80307628[2] = result;
+    rumble_option_probe[2] = result;
     if (is_ready == 1) {
         return 1;
     }
@@ -1384,11 +1384,11 @@ s32 settings_rumble_option_available(void) {
 
 /* --- 0x801940FC: settings option 1 is always available --- */
 
-/* Availability callback, lbl_802E9418 entry 1: always available. */
+/* Availability callback, settings_option_available entry 1: always available. */
 /*
  * settings_option1_available: settings option 1 is always available.
  *
- * Game: an always-true entry of lbl_802E9418: entry 1, which the settings screen polls.
+ * Game: an always-true entry of settings_option_available: entry 1, which the settings screen polls.
  * In: none.
  * Out: 1.
  * Side effects: none.
@@ -1400,11 +1400,11 @@ int settings_option1_available(void) {
 
 /* --- 0x80194104: settings option 0 is always available --- */
 
-/* Availability callback, lbl_802E9418 entry 0: always available. */
+/* Availability callback, settings_option_available entry 0: always available. */
 /*
  * settings_option0_available: settings option 0 is always available.
  *
- * Game: an always-true entry of lbl_802E9418: entry 0 (the sound mode), which the settings screen
+ * Game: an always-true entry of settings_option_available: entry 0 (the sound mode), which the settings screen
  *   polls.
  * In: none.
  * Out: 1.
@@ -1418,13 +1418,13 @@ int settings_option0_available(void) {
 /* --- 0x8019410C: apply settings option 3: game flag 0x445 --- */
 
 /*
- * Option-apply handler, lbl_802E9428 entry 3: chosen value 0 sets game
+ * Option-apply handler, settings_option_apply entry 3: chosen value 0 sets game
  * flag 0x445 (word 0x22 bit 5), anything else clears it.
  */
 /*
  * settings_apply_option3: apply settings option 3: game flag 0x445.
  *
- * Game: entry 3 of the settings screen's apply table lbl_802E9428.
+ * Game: entry 3 of the settings screen's apply table settings_option_apply.
  * In: the chosen value at menu_page_records +0x8B4.
  * Out: none.
  * Side effects: value 0 sets game flag 0x445, any other clears it.
@@ -1464,7 +1464,7 @@ static inline void flag_clear(u32 n)
  * In: the chosen value at menu_page_records +0x8B4 (0 is on).
  * Out: none.
  * Side effects: value 0: sets flag 0x444 if it was clear and starts a 15-frame rumble packet
- *   (lbl_80347134, lbl_8034713C), stopping one in progress. Other values clear the flag.
+ *   (rumble_sample_packet, rumble_sample_frames), stopping one in progress. Other values clear the flag.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void settings_apply_rumble(void)
@@ -1472,18 +1472,18 @@ void settings_apply_rumble(void)
     if ((*(SettingsApplyRumbleGlobals *)&menu_page_records).busy_8B4 == 0) {
         if (flag_get(0x444) == 0) {
             flag_set(0x444);
-            if ((*(SettingsApplyRumbleProbe *)&lbl_80307628).ready_08 != 0) {
-                lbl_80347140 = 0;
+            if ((*(SettingsApplyRumbleProbe *)&rumble_option_probe).ready_08 != 0) {
+                rumble_sample_pad = 0;
             }
-            if (lbl_8034713C != 0) {
-                rumble_stop_and_clear(lbl_80347140);
+            if (rumble_sample_frames != 0) {
+                rumble_stop_and_clear(rumble_sample_pad);
             }
-            lbl_8034713C = 0xF;
-            lbl_80347134[0] = 1;
-            lbl_80347134[1] = 1;
-            lbl_80347134[2] = 7;
-            lbl_80347134[3] = 0xF;
-            lbl_80347134[4] = 0;
+            rumble_sample_frames = 0xF;
+            rumble_sample_packet[0] = 1;
+            rumble_sample_packet[1] = 1;
+            rumble_sample_packet[2] = 7;
+            rumble_sample_packet[3] = 0xF;
+            rumble_sample_packet[4] = 0;
         }
     } else {
         flag_clear(0x444);
@@ -1493,7 +1493,7 @@ void settings_apply_rumble(void)
 /* --- 0x80194210: apply settings option 1: game flag 0x443 --- */
 
 /*
- * Option-apply handler, lbl_802E9428 entry 1: chosen value 0 clears game
+ * Option-apply handler, settings_option_apply entry 1: chosen value 0 clears game
  * flag 0x443 (word 0x22 bit 3), anything else sets it.
  */
 /*
@@ -1517,7 +1517,7 @@ void settings_apply_option1(void) {
 /* --- 0x80194254: store the chosen sound mode --- */
 
 /*
- * Option-apply handler, lbl_802E9428 entry 0: stores the chosen sound
+ * Option-apply handler, settings_option_apply entry 0: stores the chosen sound
  * mode (0 = stereo, 1 = mono) for field_menu_apply_sound_mode to apply.
  */
 /*
@@ -1526,11 +1526,11 @@ void settings_apply_option1(void) {
  * Game: entry 0 of the apply table: stereo (0) or mono (1).
  * In: the chosen value at menu_page_records +0x8B4.
  * Out: none.
- * Side effects: writes lbl_80347144, which field_menu_apply_sound_mode applies.
+ * Side effects: writes sound_mode_setting, which field_menu_apply_sound_mode applies.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void settings_store_sound_mode(void) {
-    lbl_80347144 = *(int *)(menu_page_records + 0x8B4);
+    sound_mode_setting = *(int *)(menu_page_records + 0x8B4);
 }
 
 /* --- 0x80194268: applies the sound-mode word to MusyX (sndOutputMode) and to the SRAM setting (OSSetSoundMode) --- */
@@ -1540,8 +1540,8 @@ void settings_store_sound_mode(void) {
  * setting (OSSetSoundMode): 0 selects stereo, non-zero mono.
  */
 void field_menu_apply_sound_mode(void) {
-    fn_8026DEB8(lbl_80347144 == 0);
-    fn_802373A8(lbl_80347144 == 0);
+    fn_8026DEB8(sound_mode_setting == 0);
+    fn_802373A8(sound_mode_setting == 0);
 }
 
 /* --- 0x801942A4: refresh the settings screen's four option bytes --- */
@@ -1555,9 +1555,9 @@ static inline u32 flag_test(u32 n)
  * settings_refresh_option_bytes: refresh the settings screen's four option bytes.
  *
  * Game: what each settings row shows as its current choice.
- * In: the sound mode lbl_80347144 and game flags 0x443, 0x444 and 0x445.
+ * In: the sound mode sound_mode_setting and game flags 0x443, 0x444 and 0x445.
  * Out: none.
- * Side effects: writes the four bytes at lbl_80347148: mono, flag 0x443 set, flag 0x444 clear,
+ * Side effects: writes the four bytes at settings_option_values: mono, flag 0x443 set, flag 0x444 clear,
  *   flag 0x445 set.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
@@ -1565,22 +1565,22 @@ void settings_refresh_option_bytes(void)
 {
     s32 set;
 
-    ((s8 *)&lbl_80347148)[0] = lbl_80347144 != 0;
+    ((s8 *)&settings_option_values)[0] = sound_mode_setting != 0;
     set = flag_get(0x443);
     if (set) {
-        ((s8 *)&lbl_80347148)[1] = 1;
+        ((s8 *)&settings_option_values)[1] = 1;
     } else {
-        ((s8 *)&lbl_80347148)[1] = 0;
+        ((s8 *)&settings_option_values)[1] = 0;
     }
     if (flag_test(0x444)) {
-        ((s8 *)&lbl_80347148)[2] = 0;
+        ((s8 *)&settings_option_values)[2] = 0;
     } else {
-        ((s8 *)&lbl_80347148)[2] = 1;
+        ((s8 *)&settings_option_values)[2] = 1;
     }
     if (flag_test(0x445)) {
-        ((s8 *)&lbl_80347148)[3] = 1;
+        ((s8 *)&settings_option_values)[3] = 1;
     } else {
-        ((s8 *)&lbl_80347148)[3] = 0;
+        ((s8 *)&settings_option_values)[3] = 0;
     }
 }
 
@@ -1592,12 +1592,12 @@ void settings_refresh_option_bytes(void)
  */
 void field_menu_seed_sound_mode(void) {
     if (fn_80237328() == 1) {
-        /* lbl_80347148 is byte 0 of the s8[4] option display array. */
-        lbl_80347148 = 0;
-        lbl_80347144 = 0;
+        /* settings_option_values is byte 0 of the s8[4] option display array. */
+        settings_option_values = 0;
+        sound_mode_setting = 0;
     } else {
-        lbl_80347148 = 1;
-        lbl_80347144 = 1;
+        settings_option_values = 1;
+        sound_mode_setting = 1;
     }
 }
 
@@ -1608,7 +1608,7 @@ void field_menu_seed_sound_mode(void) {
  * [0] mono, [1] flag 0x443, [2] !flag 0x444, [3] flag 0x445.
  */
 int field_menu_option_display_byte(int index_wide) { s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    return (&lbl_80347148)[index];
+    return (&settings_option_values)[index];
 }
 
 /* --- 0x8019438C: whether the list mode is 1 --- */
@@ -1787,23 +1787,23 @@ int field_menu_two_state_mode_word(void) {
     return *(int *)(menu_page_records + 0x70C);
 }
 
-/* --- 0x801944D4: formats the mode's model file name into buffer arg0 with sprintf --- */
+/* --- 0x801944D4: formats the mode's model file name into buffer buffer with sprintf --- */
 
 /*
- * Formats the mode's model file name into buffer arg0 with sprintf:
+ * Formats the mode's model file name into buffer buffer with sprintf:
  * mode 0 "ts0007%02d.mld", mode 1 "hakken%02d.mld". Other modes write
- * nothing and return arg0.
+ * nothing and return buffer.
  */
-int field_menu_format_model_name(int arg0, int arg1) {
+int field_menu_format_model_name(int buffer, int member) {
     int state = *(int *)(menu_page_records + 0x70c);
 
     switch (state) {
     case 0:
-        return (signed char)fn_8025CB24(arg0, lbl_802B4870, arg1);
+        return (signed char)fn_8025CB24(buffer, field_menu_format_list_selection_format1, member);
     case 1:
-        return (signed char)fn_8025CB24(arg0, lbl_802B4880, arg1);
+        return (signed char)fn_8025CB24(buffer, field_menu_format_list_selection_format2, member);
     default:
-        return arg0;
+        return buffer;
     }
 }
 
@@ -1820,7 +1820,7 @@ int field_menu_format_model_name(int arg0, int arg1) {
  * Side effects: formats into dst (fn_8025CB24).
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 field_menu_format_list_selection(void *dst, s32 arg1, s32 fallback) {
+s32 field_menu_format_list_selection(void *dst, s32 unused1, s32 fallback) {
     MenuPageRecord *child = MENU_PAGE();
     s32 state = *(s32 *)(((u8 *)&menu_page_records) + 0x70c);
     s32 selected_result = fallback;
@@ -1835,7 +1835,7 @@ s32 field_menu_format_list_selection(void *dst, s32 arg1, s32 fallback) {
         selected_result = fallback;
     } else {
         selected_result = (s8)((s32 (*)(void *, char *, ...))fn_8025CB24)(
-            dst, lbl_802B4870,
+            dst, field_menu_format_list_selection_format1,
             child->lists[0].selected + child->lists[4].selected * 6);
     }
     goto done;
@@ -1861,7 +1861,7 @@ state_1:
 
 format_state_1:
         selected_result = (s8)((s32 (*)(void *, char *, ...))fn_8025CB24)(
-            dst, lbl_802B4880, selected_result);
+            dst, field_menu_format_list_selection_format2, selected_result);
         goto done;
     }
 
@@ -1871,13 +1871,13 @@ done:
 
 /* --- 0x801946E8: whether a list entry has been found --- */
 
-#define FN801946E8_FLAG(n) (event_flag_bits[(u32)(n) >> 5] & (1 << ((u32)(n) & 0x1F)))
+#define FIELD_MENU_LIST_ENTRY_FOUND_FLAG(n) (event_flag_bits[(u32)(n) >> 5] & (1 << ((u32)(n) & 0x1F)))
 
 /* Bit test on the global flag words; the argument is evaluated once per use. */
 
 /* Index of the grid entry keyed `target`, 0 when absent. Retail has no return
  * on the (unreachable) path where the scan ends early without a match. */
-static inline s32 fn_801946E8_grid_index(s32 target)
+static inline s32 field_menu_list_entry_found_grid_index(s32 target)
 {
     s32 i;
 
@@ -1912,14 +1912,14 @@ s32 field_menu_list_entry_found(s32 value, s32 base, s32 step)
     switch ((*(FieldMenuListEntryFoundConfig *)&menu_page_records).mode_70C) {
     case 0:
         flag = panel_labels[base + value * step].bitmap_index;
-        switch (FN801946E8_FLAG(flag) != 0) {
+        switch (FIELD_MENU_LIST_ENTRY_FOUND_FLAG(flag) != 0) {
         default:
             return 1;
         case 0:
             return 0;
         }
     case 1:
-        switch (FN801946E8_FLAG(fn_801946E8_grid_index(base + value * step) + 0xB54)) {
+        switch (FIELD_MENU_LIST_ENTRY_FOUND_FLAG(field_menu_list_entry_found_grid_index(base + value * step) + 0xB54)) {
         default:
             return 1;
         case 0:
@@ -1972,11 +1972,11 @@ int field_menu_selected_grid_row(void) {
  * porting rules: "Additional numeric and dispatch contracts" (field_menu_crew_member_value returns
  * ship_stats_option_value's lookup result).
  *
- * Returns ship_stats_option_value(arg0, arg1).
+ * Returns ship_stats_option_value(table, kind).
  */
 
-int field_menu_crew_member_value(int table, int arg1) {
-    return ship_stats_option_value(table, arg1);
+int field_menu_crew_member_value(int table, int kind) {
+    return ship_stats_option_value(table, kind);
 }
 
 /* --- 0x80194A18: the off-duty crew member of a role, when both are recruited --- */
@@ -2099,14 +2099,14 @@ void crew_snapshot_duty_states(s8 *results) {
 /*
  * crew_role_name_record: a crew role's name record.
  *
- * Game: the role names ("Helmsman", "Engineer", ...) are nine-byte records in lbl_802E98A0.
+ * Game: the role names ("Helmsman", "Engineer", ...) are nine-byte records in crew_role_names.
  * In: index (the role).
  * Out: the record.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 CrewRoleNameRecordEntry* crew_role_name_record(int index) {
-    return (CrewRoleNameRecordEntry *)skies_language_string((const char *)&lbl_802E98A0[(s8)index]); /* skies: language */
+    return (CrewRoleNameRecordEntry *)skies_language_string((const char *)&crew_role_names[(s8)index]); /* skies: language */
 }
 
 /* --- 0x80194C18: a crew member's role --- */
@@ -2139,13 +2139,13 @@ s32 crew_member_role(int index_wide) { s8 index = (s8)index_wide; /* skies: narr
  *
  * Game: the help line shown for the selected crew member.
  * In: index (the crew id).
- * Out: the text pointer from lbl_802F7298.
+ * Out: the text pointer from crew_help_texts.
  * Side effects: none.
  * Confirmed: read from the code: the crew screen passes it to field_menu_set_help_text, and the
  *   ship battle reads the same table for a crew command's line
  */
 void* crew_member_description(int index_wide) { s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    return lbl_802F7298[index];
+    return crew_help_texts[index];
 }
 
 /* --- 0x80194C50: a crew member's record --- */
@@ -2183,11 +2183,11 @@ s32 field_menu_table_cell_is_set(s32* table, s32 row, s32 column) {
 
 /* --- 0x80194CA0: route page callback 1 is always available --- */
 
-/* Callback table lbl_803467A8 entry 1 (polled by route_page_refresh_options): always true. */
+/* Callback table route_page_option_available entry 1 (polled by route_page_refresh_options): always true. */
 /*
  * route_page_option1_available: route page callback 1 is always available.
  *
- * Game: an always-true entry of the two-entry table lbl_803467A8: entry 1, which route_page_refresh_options
+ * Game: an always-true entry of the two-entry table route_page_option_available: entry 1, which route_page_refresh_options
  *   (route_page.c) polls.
  * In: none.
  * Out: 1.
@@ -2200,11 +2200,11 @@ int route_page_option1_available(void) {
 
 /* --- 0x80194CA8: route page callback 0 is always available --- */
 
-/* Callback table lbl_803467A8 entry 0 (polled by route_page_refresh_options): always true. */
+/* Callback table route_page_option_available entry 0 (polled by route_page_refresh_options): always true. */
 /*
  * route_page_option0_available: route page callback 0 is always available.
  *
- * Game: an always-true entry of the two-entry table lbl_803467A8: entry 0, which route_page_refresh_options
+ * Game: an always-true entry of the two-entry table route_page_option_available: entry 0, which route_page_refresh_options
  *   (route_page.c) polls.
  * In: none.
  * Out: 1.
@@ -2217,11 +2217,11 @@ int route_page_option0_available(void) {
 
 /* --- 0x80194CB0: formation slot 4 is always available --- */
 
-/* Five-slot availability table lbl_802E97C0 entry 4: always true. */
+/* Five-slot availability table formation_slot_available entry 4: always true. */
 /*
  * formation_slot4_available: formation slot 4 is always available.
  *
- * Game: an always-true entry of the five-slot table lbl_802E97C0: entry 4, which the formation
+ * Game: an always-true entry of the five-slot table formation_slot_available: entry 4, which the formation
  *   screen polls.
  * In: none.
  * Out: 1.
@@ -2254,11 +2254,11 @@ int party_status_always_true(void) {
 
 /* --- 0x80194CC0: formation slot 3 is always available --- */
 
-/* Five-slot availability table lbl_802E97C0 entry 3: always true. */
+/* Five-slot availability table formation_slot_available entry 3: always true. */
 /*
  * formation_slot3_available: formation slot 3 is always available.
  *
- * Game: an always-true entry of the five-slot table lbl_802E97C0: entry 3, which the formation
+ * Game: an always-true entry of the five-slot table formation_slot_available: entry 3, which the formation
  *   screen polls.
  * In: none.
  * Out: 1.
@@ -2271,7 +2271,7 @@ int formation_slot3_available(void) {
 
 /* --- 0x80194CC8: count the set flags among 0xAC8 to 0xACF --- */
 
-#define FN80194CC8_FLAG(n) (event_flag_bits[(u32)(n) >> 5] & (1 << ((u32)(n) & 0x1F)))
+#define FLAGS_AC8_COUNT_SET_FLAG(n) (event_flag_bits[(u32)(n) >> 5] & (1 << ((u32)(n) & 0x1F)))
 
 /* Bit test on the global flag words. */
 
@@ -2294,7 +2294,7 @@ s32 flags_ac8_count_set(void)
 
     count = 0;
     for (i = 0; i < 8; i++) {
-        switch (FN80194CC8_FLAG(i + 0xAC8) != 0) {
+        switch (FLAGS_AC8_COUNT_SET_FLAG(i + 0xAC8) != 0) {
         case 0:
             break;
         default:
@@ -2308,14 +2308,14 @@ s32 flags_ac8_count_set(void)
 /* --- 0x80194DA0: whether the crew slot is available --- */
 
 /*
- * Five-slot availability table lbl_802E97C0 entry 1: true only when one of
+ * Five-slot availability table formation_slot_available entry 1: true only when one of
  * game flags 0x40F..0x424 is set, the ship slot byte is not 0..5, 7 or 12,
  * and party slot 0 holds member 0.
  */
 /*
  * formation_crew_slot_available: whether the crew slot is available.
  *
- * Game: entry 1 of the five-slot table lbl_802E97C0: the crew entry is offered only with at least
+ * Game: entry 1 of the five-slot table formation_slot_available: the crew entry is offered only with at least
  *   one crew member recruited, Vyse leading the party, and the ship byte script_byte_variables +6 not one
  *   of 0 to 5, 7 or 12.
  * In: none.
@@ -2367,11 +2367,11 @@ int formation_crew_slot_available(void) {
 
 /* --- 0x80194E64: formation slot 0 is always available --- */
 
-/* Five-slot availability table lbl_802E97C0 entry 0: always true. */
+/* Five-slot availability table formation_slot_available entry 0: always true. */
 /*
  * formation_slot0_available: formation slot 0 is always available.
  *
- * Game: an always-true entry of the five-slot table lbl_802E97C0: entry 0, which the formation
+ * Game: an always-true entry of the five-slot table formation_slot_available: entry 0, which the formation
  *   screen polls.
  * In: none.
  * Out: 1.

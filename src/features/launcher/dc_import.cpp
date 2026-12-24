@@ -307,7 +307,7 @@ struct DreamcastImport::Run {
     }
     state.phase = DiscImport::Phase::Done;
     state.message = "The Dreamcast soundtrack is aboard: " + std::to_string(songs > 0 ? songs : state.total) +
-                    " songs from your discs.";
+                    " songs from your discs, which the game no longer needs.";
     finished_unread = true;
     skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast music is in %s", from_path(out).c_str());
   }
@@ -469,11 +469,14 @@ struct DreamcastTextures::Run {
     state.phase = DiscImport::Phase::Done;
     state.message = "The Dreamcast's textures are aboard: " + std::to_string(result.originals) + " originals, " +
                     std::to_string(result.full_size) + " in full size, " + std::to_string(result.faces) +
-                    " faces and " + std::to_string(result.clouds) + " skies, from your discs.";
+                    " faces and " + std::to_string(result.clouds) + " skies" +
+                    (result.pose ? ", with Gilder's smoking victory pose," : "") +
+                    " from your discs, which the game no longer needs.";
     finished_unread = true;
     skies_log(SKIES_LOG_INFO, MODULE,
-              "the Dreamcast textures are in %s: %d originals, %d in full size, %d faces, %d clouds",
-              from_path(out).c_str(), result.originals, result.full_size, result.faces, result.clouds);
+              "the Dreamcast textures are in %s: %d originals, %d in full size, %d faces, %d clouds%s",
+              from_path(out).c_str(), result.originals, result.full_size, result.faces, result.clouds,
+              result.pose ? " and the victory pose" : "");
   }
 };
 
@@ -581,8 +584,9 @@ extern "C" int skies_import_dreamcast_textures(const char *folder, int argc, cha
     skies_log(SKIES_LOG_ERROR, MODULE, "the Dreamcast texture import failed: %s", result.error.c_str());
     return 0;
   }
-  skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size, %d faces, %d clouds",
-            folder, result.originals, result.full_size, result.faces, result.clouds);
+  skies_log(SKIES_LOG_INFO, MODULE, "the Dreamcast textures are in %s: %d originals, %d in full size, %d faces, %d clouds%s",
+            folder, result.originals, result.full_size, result.faces, result.clouds,
+              result.pose ? " and the victory pose" : "");
   return 1;
 }
 

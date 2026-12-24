@@ -126,7 +126,7 @@ u32 item_sell_price(int value);
 void shop_step_item_category(u8 *object, u32 arg);
 s32 shop_transaction_cursor_item(void *object);
 s32 shop_has_items(void);
-u16 shop_item_count_by_category(u32 arg0);
+u16 shop_item_count_by_category(u32 item_id);
 s32 shop_list_buy_back_items(GuestPtr *out);
 s32 shop_list_sellable_items(ShopListSellableItemsItem *items, GuestPtr *out, u32 count);
 u16 shop_equipped_count(s32 id);
@@ -161,7 +161,7 @@ u16 shop_equipped_count(s32 id);
 
 /* A child task named by a state word. */
 
-static inline u16 fn_801B7624_item_count(int category_wide)
+static inline u16 shop_item_transaction_menu_item_count(int category_wide)
 {
     u16 category = (u16)category_wide; /* skies: narrowed on entry, as on PowerPC */
     u16 count;
@@ -189,16 +189,16 @@ static inline u16 fn_801B7624_item_count(int category_wide)
     return count;
 }
 
-static inline u16 fn_801B7624_page_count(int category_wide)
+static inline u16 shop_item_transaction_menu_page_count(int category_wide)
 {
     u16 category = (u16)category_wide; /* skies: narrowed on entry, as on PowerPC */
-    u16 count = fn_801B7624_item_count(category);
+    u16 count = shop_item_transaction_menu_item_count(category);
     s32 pages = count / 6;
 
     return pages + (count - pages * 6 != 0);
 }
 
-static inline u32 fn_801B7624_total_items(void)
+static inline u32 shop_item_transaction_menu_total_items(void)
 {
     u32 total;
 
@@ -210,7 +210,7 @@ static inline u32 fn_801B7624_total_items(void)
     return total;
 }
 
-static inline void fn_801B7624_load_lists(SkiesTask *root)
+static inline void shop_item_transaction_menu_load_lists(SkiesTask *root)
 {
     ((ShopItemTransactionMenuLists *)root->slots[3])->lists[3].count = shop_list_sellable_items((*(ShopItemTransactionMenuTables *)&game_progress).tables_354[3], ((ShopItemTransactionMenuLists *)root->slots[3])->lists[3].items, 0x50);
     ((ShopItemTransactionMenuLists *)root->slots[3])->lists[0].count = shop_list_sellable_items((*(ShopItemTransactionMenuTables *)&game_progress).tables_354[0], ((ShopItemTransactionMenuLists *)root->slots[3])->lists[0].items, 0x50);
@@ -219,7 +219,7 @@ static inline void fn_801B7624_load_lists(SkiesTask *root)
     ((ShopItemTransactionMenuLists *)root->slots[3])->lists[4].count = shop_list_buy_back_items(((ShopItemTransactionMenuLists *)root->slots[3])->lists[4].items);
 }
 
-static inline void fn_801B7624_update_money(SkiesTask *root)
+static inline void shop_item_transaction_menu_update_money(SkiesTask *root)
 {
     SHOP_STATE(shop_screen_task)->price_11C = ((u32 (*)(s32, s16 *, u16))shop_sell_count_step)(0, &SHOP_STATE(root)->quantity_04, shop_transaction_cursor_item(root));
     SHOP_STATE(shop_screen_task)->balance_120 = SHOP_STATE(shop_screen_task)->price_11C + (*(ShopItemTransactionMenuTables *)&game_progress).bonus_34c;
@@ -248,7 +248,7 @@ void shop_item_transaction_menu(SkiesTask *root)
         *OBJECT(SHOP_STATE(root)->tasks_1F8[2])->flag_24 = 1;
         menu_input_repeat_reset();
         shop_init_entry_table();
-        fn_801B7624_load_lists(root);
+        shop_item_transaction_menu_load_lists(root);
         break;
     case 1:
         panel_record_start_two_axis(OBJECT(SHOP_STATE(root)->tasks_1F8[7])->visual_28, 6, 4, 24.0f, 384.0f);
@@ -273,7 +273,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             break;
         }
         if (menu_input_fires(0, 6) != 0) {
-            if (fn_801B7624_total_items() != 0) {
+            if (shop_item_transaction_menu_total_items() != 0) {
                 count = browser->cursor_30->category_1c;
                 shop_step_item_category(root, 3);
                 if (count != browser->cursor_30->category_1c) {
@@ -283,7 +283,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             break;
         }
         if (menu_input_fires(0, 7) != 0) {
-            if (fn_801B7624_total_items() != 0) {
+            if (shop_item_transaction_menu_total_items() != 0) {
                 count = browser->cursor_30->category_1c;
                 shop_step_item_category(root, 2);
                 if (count != browser->cursor_30->category_1c) {
@@ -296,10 +296,10 @@ void shop_item_transaction_menu(SkiesTask *root)
             ShopItemTransactionMenuCursor *cursor = OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30;
             u16 last;
 
-            if (fn_801B7624_item_count(cursor->category_1c) == 0) {
+            if (shop_item_transaction_menu_item_count(cursor->category_1c) == 0) {
                 break;
             }
-            count = fn_801B7624_item_count(cursor->category_1c);
+            count = shop_item_transaction_menu_item_count(cursor->category_1c);
             if (count >= (cursor->page_18 + 1) * 6) {
                 last = 6;
             } else {
@@ -307,7 +307,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             }
             browser->cursor_30->row_1a = last - 1;
         } else if (menu_input_fires(0, 5) != 0) {
-            if (fn_801B7624_item_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) == 0) {
+            if (shop_item_transaction_menu_item_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) == 0) {
                 break;
             }
             browser->cursor_30->row_1a = 0;
@@ -315,12 +315,12 @@ void shop_item_transaction_menu(SkiesTask *root)
             if ((pad_record_table[0]->pressed & 0x100) == 0) {
                 break;
             }
-            if (fn_801B7624_total_items() == 0) {
+            if (shop_item_transaction_menu_total_items() == 0) {
                 SHOP_STATE(root)->mode_03 = 15;
                 OBJECT(SHOP_STATE(root)->tasks_1F8[8])->extra_38->field_0a = 0;
                 break;
             }
-            if (fn_801B7624_item_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) == 0) {
+            if (shop_item_transaction_menu_item_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) == 0) {
                 goto no_items;
             }
             menu_sound_play_replacing(2);
@@ -345,7 +345,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             SHOP_STATE(root)->mode_03 = 6;
             OBJECT(SHOP_STATE(root)->tasks_1F8[8])->field_19 = 1;
             object = OBJECT(SHOP_STATE(root)->tasks_1F8[8]);
-            object->extra_38->field_0a = fn_801B7624_page_count(object->cursor_30->category_1c) > 1;
+            object->extra_38->field_0a = shop_item_transaction_menu_page_count(object->cursor_30->category_1c) > 1;
             OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->mode_1e = 2;
         }
         break;
@@ -375,7 +375,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             ShopItemTransactionMenuCursor *cursor = OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30;
             u16 last;
 
-            count = fn_801B7624_item_count(cursor->category_1c);
+            count = shop_item_transaction_menu_item_count(cursor->category_1c);
             if (count >= (cursor->page_18 + 1) * 6) {
                 last = 6;
             } else {
@@ -398,7 +398,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             ShopItemTransactionMenuCursor *cursor = list->cursor_30;
 
             if (cursor->page_18 == 0) {
-                cursor->page_18 = fn_801B7624_page_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) - 1;
+                cursor->page_18 = shop_item_transaction_menu_page_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) - 1;
             } else {
                 cursor->page_18--;
             }
@@ -409,12 +409,12 @@ void shop_item_transaction_menu(SkiesTask *root)
                 list->extra_38->field_0c = 0;
             }
         } else if (menu_input_fires(0, 7) != 0) {
-            if (fn_801B7624_page_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) == 1) {
+            if (shop_item_transaction_menu_page_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) == 1) {
                 break;
             }
             list->cursor_30->page_18++;
             if (list->cursor_30->page_18 >
-                fn_801B7624_page_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) - 1) {
+                shop_item_transaction_menu_page_count(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->category_1c) - 1) {
                 list->cursor_30->page_18 = 0;
                 list->cursor_30->row_1a = 0;
             }
@@ -430,7 +430,7 @@ void shop_item_transaction_menu(SkiesTask *root)
                 *OBJECT(SHOP_STATE(root)->tasks_1F8[2])->flag_24 = 0;
                 panel_record_start_transition(OBJECT(SHOP_STATE(root)->tasks_1F8[2])->visual_28, 6, 4, -8.0f);
                 panel_record_set_animation_state(OBJECT(SHOP_STATE(root)->tasks_1F8[2])->visual_28, 15, 3);
-                fn_801B7624_update_money(root);
+                shop_item_transaction_menu_update_money(root);
                 SHOP_STATE(root)->mode_03 = 8;
                 OBJECT(SHOP_STATE(root)->tasks_1F8[8])->extra_38->field_0a = 0;
                 menu_sound_play_replacing(2);
@@ -491,7 +491,7 @@ void shop_item_transaction_menu(SkiesTask *root)
             }
         }
         SHOP_STATE(root)->item_06 = shop_transaction_cursor_item(root);
-        fn_801B7624_update_money(root);
+        shop_item_transaction_menu_update_money(root);
         list_window_draw_quantity_label(root, 8, (f32)(OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30->row_1a * 0x18 + 0xC));
         break;
     case 10:
@@ -500,7 +500,7 @@ void shop_item_transaction_menu(SkiesTask *root)
 
             shop_release_child_visuals(root);
             object = OBJECT(SHOP_STATE(root)->tasks_1F8[8]);
-            object->extra_38->field_0a = fn_801B7624_page_count(object->cursor_30->category_1c) > 1;
+            object->extra_38->field_0a = shop_item_transaction_menu_page_count(object->cursor_30->category_1c) > 1;
             *OBJECT(SHOP_STATE(root)->tasks_1F8[2])->flag_24 = 1;
             SHOP_STATE(root)->mode_03 = 6;
             OBJECT(SHOP_STATE(root)->tasks_1F8[8])->visual_28->field_56 = 0;
@@ -513,7 +513,7 @@ void shop_item_transaction_menu(SkiesTask *root)
                 shop_release_child_visuals(root);
             }
             inventory_remove_count(SHOP_STATE(root)->item_06, SHOP_STATE(root)->quantity_04 & 0xFF);
-            fn_801B7624_load_lists(root);
+            shop_item_transaction_menu_load_lists(root);
             if ((s16)shop_transaction_cursor_item(root) == -1) {
                 ShopItemTransactionMenuCursor *cursor = OBJECT(SHOP_STATE(root)->tasks_1F8[8])->cursor_30;
 
@@ -967,8 +967,8 @@ s32 shop_has_items(void) {
 /* Returns the low 16 bits of one of the five menu counters by selector
  * (0..4); other selectors give 0.
  */
-u16 shop_item_count_by_category(u32 arg0) {
-    switch ((u16)arg0) {
+u16 shop_item_count_by_category(u32 item_id) {
+    switch ((u16)item_id) {
     case 0:
         return ((u32 *)SHOP_ITEM_LISTS(shop_screen_task))[0xF3];
     case 1:

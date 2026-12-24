@@ -299,38 +299,38 @@ _Static_assert(__builtin_offsetof(TextObjectDrawObject, child_04) == 0x04, "a gr
 _Static_assert(__builtin_offsetof(TextObjectDrawObject, count_08) == 0x08, "a group's entry count is +0x08 (sprite.h)");
 _Static_assert(__builtin_offsetof(TextObjectDrawObject, x_14) == 0x14, "a group's origin is +0x14 (sprite.h)");
 
-extern const char lbl_802B1CD8[];
-extern const char lbl_802B1CEC[];
-extern const char lbl_802B1D00[];
-extern const char lbl_802B1D14[];
-extern const char lbl_802B1D28[];
-extern const char lbl_802B1D3C[];
-extern const char lbl_802B1D50[];
-extern const char lbl_802B1D64[];
-extern const char lbl_802B1D78[];
-extern const char lbl_802B1D8C[];
-extern const char lbl_802B1DA0[];
-extern const char lbl_802B1DB4[];
-extern const char lbl_802B1DC8[];
-extern const char lbl_802B1DDC[];
-extern const char lbl_802B1DF0[];
-extern const char lbl_802B1E04[];
-extern const char lbl_802B1E18[];
-extern const MarkerTable21 lbl_802B1E2C;
-extern const MapScreenIconColumnDrawTable lbl_802B1E58;
-extern const MapScreenIconColumnDrawTable lbl_802B1E7C;
+extern const char worldmap_stage_model_path1[];
+extern const char worldmap_stage_model_path2[];
+extern const char worldmap_stage_model_path3[];
+extern const char worldmap_stage_model_path4[];
+extern const char worldmap_stage_model_path5[];
+extern const char worldmap_stage_model_path6[];
+extern const char worldmap_stage_model_path7[];
+extern const char worldmap_stage_model_path8[];
+extern const char worldmap_stage_model_path9[];
+extern const char worldmap_stage_model_path10[];
+extern const char worldmap_stage_model_path11[];
+extern const char worldmap_stage_model_path12[];
+extern const char worldmap_stage_model_path13[];
+extern const char worldmap_stage_model_path14[];
+extern const char worldmap_stage_model_path15[];
+extern const char worldmap_stage_model_path16[];
+extern const char worldmap_stage_model_path17[];
+extern const MarkerTable21 worldmap_marker_sprite_indices;
+extern const MapScreenIconColumnDrawTable worldmap_icon_rows;
+extern const MapScreenIconColumnDrawTable worldmap_icon_columns;
 extern const u8 lbl_802B2164[];
-extern const char lbl_802B2188[];
-extern const char lbl_802B219C[];
+extern const char worldmap_screen_path[];
+extern const char worldmap_screen_init_path[];
 extern StageRecord worldmap_screen_stage_records[];
 extern RouteCurveKey worldmap_screen_hotspot_points[3][29];
 extern RouteCurveKey worldmap_screen_marker_positions[][29];
 extern u8 worldmap_screen_cells_open[12][14];
-extern RoutePoint lbl_802E725C;
-extern RoutePoint lbl_802E72AC;
-extern RoutePoint lbl_802E72FC;
-extern RoutePoint lbl_802E734C;
-extern RoutePoint lbl_802E739C;
+extern RoutePoint camera_panel0_group0;
+extern RoutePoint camera_panel0_group1;
+extern RoutePoint camera_panel0_group2;
+extern RoutePoint camera_panel0_group3;
+extern RoutePoint camera_panel0_group4;
 extern s8 script_byte_variables[];
 extern u32 event_flag_bits[];
 extern f32 worldmap_sprite_rotation;
@@ -361,9 +361,9 @@ extern void fade_start_from_black(f32 value);
 extern void fade_start_to_black(f32 value);
 extern void fade_set_black_now(void);
 extern void *file_load_whole(const char *path);
-extern void sprite_group_draw_quads_state2_default(TextObjectDrawObject *object, s32 arg1, u32 arg2, u32 flags, f32 value0, f32 value1, f32 value2, f32 value3);
-extern void sprite_group_emit_menu_fourth(TextObjectDrawObject *object, s32 depth, u32 arg2, f32 value0, f32 value1, f32 value2, f32 value3);
-extern void sprite_group_emit_to_ring_logo(TextObjectDrawObject *object, s32 arg1, u32 mode, f32 value0, f32 value1, f32 value2, f32 value3, f32 value4, f32 value5, void *resource);
+extern void sprite_group_draw_quads_state2_default(TextObjectDrawObject *object, s32 state_flags, u32 mode, u32 flags, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_emit_menu_fourth(TextObjectDrawObject *object, s32 depth, u32 state_mode, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_emit_to_ring_logo(TextObjectDrawObject *object, s32 state_flags, u32 mode, f32 value0, f32 value1, f32 value2, f32 value3, f32 value4, f32 value5, void *resource);
 extern void menu_sprite_model_release(void);
 extern void menu_sprite_model_load(void);
 extern void *sprite_file_find_group(void *table, s32 index);
@@ -372,10 +372,10 @@ extern void sprite_fill_line(SpriteLineRecord *quad, u32 colour, f32 depth, f32 
 extern void sprite_fill_box(SpriteLineRecord *quad, u32 colour, f32 depth, f32 x, f32 y, f32 width, f32 height);
 extern void sprite_draw_flat_shape(SpriteLineRecord *quad);
 extern void sprite_group_draw_marker(SpriteGroup *object, f32 depth, f32 scale, f32 alpha);
-extern void sprite_forward_to_80291424(void);
+extern void sprite_rect_empty_forward(void);
 extern int sprite_select_loaded_texture_list(void *resource, int mode);
-extern void sprite_group_draw_temporary(void *arg0, s16 field_04, s16 field_06, s32 arg3, s32 arg4, void *arg5, f32 value_1, f32 value_2, f32 value_3, f32 value_4);
-extern void sprite_group_forward_marker_draw(TextObjectDrawObject *object, s32 arg1, u32 arg2, u32 arg3, void *resource, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_draw_temporary(void *table, s16 field_04, s16 field_06, s32 draw_flags, s32 stretch, void *resources, f32 value_1, f32 value_2, f32 value_3, f32 value_4);
+extern void sprite_group_forward_marker_draw(TextObjectDrawObject *object, s32 flags, u32 mode, u32 draw_flags, void *resource, f32 value0, f32 value1, f32 value2, f32 value3);
 extern void stepped_values_advance_four(void *descriptor);
 extern void stepped_values_start_four(void *record, u32 duration, s32 delay, f32 start_x, f32 start_y, f32 start_z, f32 start_w, f32 end_x, f32 end_y, f32 end_z, f32 end_w);
 extern void stepped_values_start_one(void *record, u32 duration, s32 delay, f32 start, f32 end);
@@ -557,7 +557,7 @@ s32 worldmap_cell_state_at(u8 *table, s32 route, f32 x, f32 y)
 
 /* --- 0x800EDB70: the world map screen task --- */
 
-#define MODEL_TEXTURES_800EDB70(model) HOST(((ResourceHolder *)HOST(((ResourceOwner *)(model))->holder_04))->resource_20)
+#define WORLDMAP_SCREEN_TASK_MODEL_TEXTURES(model) HOST(((ResourceHolder *)HOST(((ResourceOwner *)(model))->holder_04))->resource_20)
 
 /*
  * Departure from the decomp: the world map
@@ -618,8 +618,8 @@ void worldmap_screen_task(void)
         stepped_values_start_one((u8 *)worldmap_screen_state + 0xD9C, 1, 0,
                     0.0f, 0.0f);
         worldmap_screen_model = model_load_with_textures(HOST(worldmap_screen_state->resource));
-        texture_cache_register_list(MODEL_TEXTURES_800EDB70(worldmap_screen_model));
-        worldmap_screen_state->archive = GUEST(archive_load_whole(lbl_802B2188));
+        texture_cache_register_list(WORLDMAP_SCREEN_TASK_MODEL_TEXTURES(worldmap_screen_model));
+        worldmap_screen_state->archive = GUEST(archive_load_whole(worldmap_screen_path));
         worldmap_screen_state->fade_data_DF0 = GUEST(arena_allocate_tracked(0x14));
         sprite_file_index(HOST(worldmap_screen_state->fade_data_DF0),
                     archive_member_data(HOST(worldmap_screen_state->archive), 0));
@@ -680,7 +680,7 @@ void worldmap_screen_task(void)
             worldmap_screen_state->archive = 0;
         }
         if (worldmap_screen_model != 0) {
-            texture_cache_release_list(MODEL_TEXTURES_800EDB70(worldmap_screen_model), 1);
+            texture_cache_release_list(WORLDMAP_SCREEN_TASK_MODEL_TEXTURES(worldmap_screen_model), 1);
             arena_free_list0_clone(worldmap_screen_model);
             worldmap_screen_model = 0;
         }
@@ -752,7 +752,7 @@ void worldmap_screen_state_create(void) {
  */
 
 /* Draws the 8x10 tile grid front to back, returning the depth after the last tile. */
-static inline f32 fn_800EDFA8_draw_tiles(f32 depth)
+static inline f32 worldmap_screen_draw_draw_tiles(f32 depth)
 {
     s16 i;
     s16 j;
@@ -784,7 +784,7 @@ void worldmap_screen_draw(void)
     for (i = 0; i < 5; i++) {
         stepped_values_advance_four(&(*(WorldmapScreenDrawMap * *)&worldmap_screen_state)->fades_C5C[i]);
     }
-    depth = fn_800EDFA8_draw_tiles(-10000.0f);
+    depth = worldmap_screen_draw_draw_tiles(-10000.0f);
     object = sprite_file_find_group(HOST((*(WorldmapScreenDrawMap * *)&worldmap_screen_state)->fade_data_DF8), 0);
     ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(0.0f, 0.0f, -8000.0f, 1.0f, 1.0f, 0x2003, object, 0, -1);
     if (route_camera_marker_grid_draw() != 0) {
@@ -928,7 +928,7 @@ void worldmap_screen_init(void)
         break;
     }
 
-    worldmap_screen_map_file = file_load_whole(lbl_802B219C);
+    worldmap_screen_map_file = file_load_whole(worldmap_screen_init_path);
     memcpy((*(WorldmapScreenInitCameraState * *)&worldmap_screen_state)->map_47C, worldmap_screen_map_file, 0x7E0);
     arena_free_list0_clone(worldmap_screen_map_file);
 
@@ -1096,11 +1096,11 @@ void worldmap_screen_init(void)
  */
 void worldmap_points_copy(int mode_wide) { short mode = (short)mode_wide; /* skies: narrowed on entry, as on PowerPC */
     if (mode == 0) {
-        RoutePoint *p0 = &lbl_802E725C;
-        RoutePoint *p1 = &lbl_802E72AC;
-        RoutePoint *p2 = &lbl_802E72FC;
-        RoutePoint *p3 = &lbl_802E734C;
-        RoutePoint *p4 = &lbl_802E739C;
+        RoutePoint *p0 = &camera_panel0_group0;
+        RoutePoint *p1 = &camera_panel0_group1;
+        RoutePoint *p2 = &camera_panel0_group2;
+        RoutePoint *p3 = &camera_panel0_group3;
+        RoutePoint *p4 = &camera_panel0_group4;
 
         (*(WorldmapScreenState * *)&worldmap_screen_state)->route_x[0] = p0->x;
         (*(WorldmapScreenState * *)&worldmap_screen_state)->route_y[0] = p0->y;
@@ -1113,11 +1113,11 @@ void worldmap_points_copy(int mode_wide) { short mode = (short)mode_wide; /* ski
         *(float *)((char *)(*(WorldmapScreenState * *)&worldmap_screen_state) + 0x5c) = p4->x;
         *(float *)((char *)(*(WorldmapScreenState * *)&worldmap_screen_state) + 0x70) = p4->y;
     } else {
-        RoutePoint *p0 = &lbl_802E725C;
-        RoutePoint *p1 = &lbl_802E72AC;
-        RoutePoint *p2 = &lbl_802E72FC;
-        RoutePoint *p3 = &lbl_802E734C;
-        RoutePoint *p4 = &lbl_802E739C;
+        RoutePoint *p0 = &camera_panel0_group0;
+        RoutePoint *p1 = &camera_panel0_group1;
+        RoutePoint *p2 = &camera_panel0_group2;
+        RoutePoint *p3 = &camera_panel0_group3;
+        RoutePoint *p4 = &camera_panel0_group4;
 
         p0->x = (*(WorldmapScreenState * *)&worldmap_screen_state)->route_x[0];
         p0->y = (*(WorldmapScreenState * *)&worldmap_screen_state)->route_y[0];
@@ -1636,7 +1636,7 @@ void map_screen_location_label(s32 index)
 
 /* --- 0x800EFAF4: route-marker draw coordinator --- */
 
-#define MODEL_TEXTURES_800EFAF4(model) HOST(((ResourceHolder *)HOST((model)->holder_04))->resource_20)
+#define ROUTE_MARKER_DRAW_COORDINATOR_MODEL_TEXTURES(model) HOST(((ResourceHolder *)HOST((model)->holder_04))->resource_20)
 
 /*
  * Departure from the decomp: the world
@@ -1725,7 +1725,7 @@ void route_marker_draw_coordinator(void)
         object->x_14 = px - 12.0f;
         object->y_18 = py - 32.0f;
         sprite_group_draw_temporary(object, (s16)(object->width_0C / 2), (s16)object->height_10, 0, 0,
-                    MODEL_TEXTURES_800EFAF4((*(ResourceOwner * *)&worldmap_screen_model)), total, worldmap_sprite_rotation, 1.0f,
+                    ROUTE_MARKER_DRAW_COORDINATOR_MODEL_TEXTURES((*(ResourceOwner * *)&worldmap_screen_model)), total, worldmap_sprite_rotation, 1.0f,
                     (*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->scale_CE0);
         total += 0.05f * (f32)object->count_08;
         z = ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(px, py, total, 1.0f, 1.0f, 0x8002, sprite_file_find_group(HOST((*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->table_DF8), 0x43),
@@ -1773,7 +1773,7 @@ void route_marker_draw_coordinator(void)
                         0xC002, sprite_file_find_group(HOST(state->table_DF8), 0x23), 0, -1);
     }
 
-    marker = ((u8 *)&lbl_802E725C);
+    marker = ((u8 *)&camera_panel0_group0);
     cx = 500.0f;
     cy = 332.0f;
     if ((*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->shifted_3A != 0) {
@@ -1781,7 +1781,7 @@ void route_marker_draw_coordinator(void)
         cy += 8.0f;
     }
     z = ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(cx, cy, z, 1.0f, 1.0f, 0x8004, marker, 0, -1);
-    marker = ((u8 *)&lbl_802E72AC);
+    marker = ((u8 *)&camera_panel0_group1);
     cx = 492.0f;
     cy = 324.0f;
     if ((*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->shifted_3A != 0) {
@@ -1790,7 +1790,7 @@ void route_marker_draw_coordinator(void)
     }
     z = ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(cx, cy, z, 1.0f, 1.0f, 0x8004, marker, 0, -1);
     worldmap_sprite_rotation = (f32)(0xFFFF - (s32)(*(FieldActor * *)&player_actor)->angle_u32 % 0xFFFF);
-    marker = ((u8 *)&lbl_802E72FC);
+    marker = ((u8 *)&camera_panel0_group2);
     cx = 548.0f;
     cy = 346.0f;
     if ((*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->shifted_3A != 0) {
@@ -1798,7 +1798,7 @@ void route_marker_draw_coordinator(void)
         cy += 8.0f;
     }
     z = ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(cx, cy, z, 1.0f, 1.0f, 0xC004, marker, 0, -1);
-    marker = ((u8 *)&lbl_802E734C);
+    marker = ((u8 *)&camera_panel0_group3);
     cx = 543.0f;
     cy = 340.0f;
     if ((*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->shifted_3A != 0) {
@@ -1806,7 +1806,7 @@ void route_marker_draw_coordinator(void)
         cy += 8.0f;
     }
     z = ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(cx, cy, z, 1.0f, 1.0f, 0xC004, marker, 0, -1);
-    marker = ((u8 *)&lbl_802E739C);
+    marker = ((u8 *)&camera_panel0_group4);
     cx = 547.0f;
     cy = 379.0f;
     if ((*(RouteMarkerDrawCoordinatorState * *)&worldmap_screen_state)->shifted_3A != 0) {
@@ -1841,8 +1841,8 @@ s32 map_screen_icon_column_draw(void)
     void *object;
     f32 left;
 
-    rows = lbl_802B1E58;
-    columns = lbl_802B1E7C;
+    rows = worldmap_icon_rows;
+    columns = worldmap_icon_columns;
     object = sprite_file_find_group(HOST((*(MapScreenIconColumnDrawState * *)&worldmap_screen_state)->fade_data_DF8), 2);
     left = ((f32 (*)(f32, f32, f32, f32, f32, u16, void *, u32, u32))text_object_draw)(0.0f, 0.0f, -3000.0f, 1.0f, 1.0f, 2, object, 0, -1);
     object = sprite_file_find_group(HOST((*(MapScreenIconColumnDrawState * *)&worldmap_screen_state)->fade_data_DF8), 0x10);
@@ -1884,7 +1884,7 @@ s32 map_screen_icon_column_draw(void)
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Draws the 21 route markers of lbl_802B1E2C from the sprite resource at +0xDF8, by
+ * Draws the 21 route markers of worldmap_marker_sprite_indices from the sprite resource at +0xDF8, by
  * each route's state.
  */
 
@@ -1896,7 +1896,7 @@ s32 map_screen_icon_column_draw(void)
 
 s32 route_camera_marker_grid_draw(void) {
     RenderContext context;
-    MarkerTable21 marker_indices = lbl_802B1E2C;
+    MarkerTable21 marker_indices = worldmap_marker_sprite_indices;
     s32 last;
     f32 depth = -6000.0f;
     int row;
@@ -1944,7 +1944,7 @@ s32 route_camera_marker_grid_draw(void) {
                 }
             }
         }
-        sprite_forward_to_80291424();
+        sprite_rect_empty_forward();
     }
     draw_context_pop(0);
     draw_context_reapply_full();
@@ -1953,7 +1953,7 @@ s32 route_camera_marker_grid_draw(void) {
 
 /* --- 0x800F0860: draw a text object --- */
 
-#define MODEL_TEXTURES_800F0860(model) HOST(((ResourceHolder *)HOST((model)->holder_04))->resource_20)
+#define TEXT_OBJECT_DRAW_MODEL_TEXTURES(model) HOST(((ResourceHolder *)HOST((model)->holder_04))->resource_20)
 
 #define FIRST_ENTRY(object) ((TextObjectDrawChild *)HOST((object)->child_04))
 
@@ -2020,18 +2020,18 @@ f32 text_object_draw(f32 x, f32 y, f32 left, f32 width, f32 height, int flags_wi
         sprite_group_emit_menu_fourth(object, 0, style, left, scale, width, height);
         break;
     case 3:
-        sprite_group_forward_marker_draw(object, 0, style, inverted, MODEL_TEXTURES_800F0860((*(ResourceOwner * *)&worldmap_screen_model)),
+        sprite_group_forward_marker_draw(object, 0, style, inverted, TEXT_OBJECT_DRAW_MODEL_TEXTURES((*(ResourceOwner * *)&worldmap_screen_model)),
                     left, scale, width, height);
         break;
     case 4:
         if ((*(ResourceOwner * *)&worldmap_screen_slot_model) != 0) {
             sprite_group_emit_to_ring_logo(object, 0, style, 1.0f, 1.0f, left, scale, width, height,
-                        MODEL_TEXTURES_800F0860((*(ResourceOwner * *)&worldmap_screen_slot_model)));
+                        TEXT_OBJECT_DRAW_MODEL_TEXTURES((*(ResourceOwner * *)&worldmap_screen_slot_model)));
         }
         break;
     default:
         sprite_group_emit_to_ring_logo(object, 0, style, 1.0f, 1.0f, left, scale, width, height,
-                    MODEL_TEXTURES_800F0860((*(ResourceOwner * *)&worldmap_screen_model)));
+                    TEXT_OBJECT_DRAW_MODEL_TEXTURES((*(ResourceOwner * *)&worldmap_screen_model)));
         break;
     }
     FIRST_ENTRY(object)->mode_14 = saved;
@@ -2159,23 +2159,23 @@ s32 route_points_morph_step(RoutePointsMorphStepObject *object)
 }
 
 StageRecord worldmap_screen_stage_records[17] = {
-    { 1, 0, lbl_802B1CD8 },
-    { 2, 0, lbl_802B1CEC },
-    { 2, 0, lbl_802B1D00 },
-    { 2, 0, lbl_802B1D14 },
-    { 1, 0, lbl_802B1D28 },
-    { 1, 0, lbl_802B1D3C },
-    { 3, 0, lbl_802B1D50 },
-    { 2, 0, lbl_802B1D64 },
-    { 3, 0, lbl_802B1D78 },
-    { 3, 0, lbl_802B1D8C },
-    { 3, 0, lbl_802B1DA0 },
-    { 3, 0, lbl_802B1DB4 },
-    { 2, 0, lbl_802B1DC8 },
-    { 3, 0, lbl_802B1DDC },
-    { 3, 0, lbl_802B1DF0 },
-    { 3, 0, lbl_802B1E04 },
-    { 3, 0, lbl_802B1E18 },
+    { 1, 0, worldmap_stage_model_path1 },
+    { 2, 0, worldmap_stage_model_path2 },
+    { 2, 0, worldmap_stage_model_path3 },
+    { 2, 0, worldmap_stage_model_path4 },
+    { 1, 0, worldmap_stage_model_path5 },
+    { 1, 0, worldmap_stage_model_path6 },
+    { 3, 0, worldmap_stage_model_path7 },
+    { 2, 0, worldmap_stage_model_path8 },
+    { 3, 0, worldmap_stage_model_path9 },
+    { 3, 0, worldmap_stage_model_path10 },
+    { 3, 0, worldmap_stage_model_path11 },
+    { 3, 0, worldmap_stage_model_path12 },
+    { 2, 0, worldmap_stage_model_path13 },
+    { 3, 0, worldmap_stage_model_path14 },
+    { 3, 0, worldmap_stage_model_path15 },
+    { 3, 0, worldmap_stage_model_path16 },
+    { 3, 0, worldmap_stage_model_path17 },
 };
 
 RouteCurveKey worldmap_screen_hotspot_points[3][29] = {

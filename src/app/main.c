@@ -4,6 +4,7 @@
 #include <aurora/main.h>
 
 #include "platform.h"
+#include "../features/language/disc_import.h"
 #include "../features/language/language.h"
 #include "../features/language/voices.h"
 
@@ -30,15 +31,15 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
     "                  [--import-dreamcast-music <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--mute] [--fast] [--background] [--trace-rng <file>] [--trace-gx <file>] [--trace-dvd <file>]\n"
     "                  [--check-converters <file>] [--pace] [--pace-after-replay] [--pace-from <frame>] [--record-pad <file>] [--replay-pad <file>]\n"
-    "                  [--trace-pos <file>] [--trace-action <file>] [--trace-events <file>] [--autopilot <file>]\n"
-    "                  [--route <file> [--route-log <file>]] [--trace-frame-time <file>]\n"
+    "                  [--trace-pos <file>] [--trace-action <file>] [--trace-actors <first:last:file>] [--trace-events <file>] [--autopilot <file>]\n"
+    "                  [--route <file> [--route-log <file>] [--explore-log <file>]] [--trace-frame-time <file>]\n"
     "                  [--easy-battles | --invincible | --invincible-from <frame> | --easy-until <frame> | --sparring-from <frame> | --sturdy-from <frame>] [--retail-card-pacing] [--trace-seeds <file>] [--trace-area <file>]\n"
     "                  [--trace-coverage <file>] [--trace-fn <names> [--trace-fn-log <file>] [--trace-fn-frames <a-b>]\n"
     "                  [--trace-fn-bytes <n>] [--trace-fn-max <n>]] [--knock-out <name[=value],...>]\n"
@@ -48,12 +49,14 @@ static const char usage[] =
     "                   [--no-dreamcast-faces] [--no-dreamcast-clouds]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
     "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n|display> | --fps-lead <n|display>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>] [--cutscene-bars listed|all|none] [--no-letterbox]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
-    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--show-fps]\n"
+    "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--soften] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--no-display-sync] [--show-fps]\n"
     "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
     "                  [--map-objects <dir>] [--extract-maps <dir>] [--verify-maps <dir>] [--files <dir>]\n"
     "                  [--language <en|fr|es|de> [--eu-disc <path>]] [--voices <en|ja> --jp-disc <path>]\n"
+    "                  [--import-discs <dir> [--eu-disc <path>] [--jp-disc <path>]]\n"
+    "                  [--scene <id>]\n"
     "                  [--launcher [--launcher-record <file>] [--play] | --no-launcher]\n\n"
     "--launcher opens the launcher even with --disc given: the flags given stay as they are\n"
     "(shown locked) and the launcher adds the rest from its saved settings; --launcher-record\n"
@@ -100,9 +103,17 @@ static const char usage[] =
     "each fish's gift still given. All four are off by default; docs/quick-move.md has the\n"
     "details.\n\n"
     "--cigar gives Gilder back the cigar (and its smoke) of his introduction, which the\n"
-    "GameCube release cut, and his parrot the one in its beak; it needs no Dreamcast disc.\n"
+    "GameCube release cut, and his parrot, Dyne, a man in Nasrad and two merchants theirs;\n"
+    "it needs no Dreamcast disc. --dreamcast-dancer makes the trousers of Belleza's dancer costume\n"
+    "see-through again; no Dreamcast disc. --dreamcast-scenes puts back what was cut from two\n"
+    "scenes: the blood in one near the story's end, and a Nasr merchant's greeting.\n"
     "--dreamcast-fog fogs the scenes Legends left without fog as the Dreamcast does (the\n"
     "opening's night flight, burning Nasr, Alfonso's escape and others); no Dreamcast disc.\n"
+    "All four are off without them; the launcher's switches for them start on.\n"
+    "--dreamcast-victory-pose has Gilder smoke his cigar after about half the battles won with\n"
+    "someone hurt, as on the Dreamcast, and leaves the parrot the others; it needs\n"
+    "--dreamcast-textures and an import that has the pose. --victory-pose <cigar|parrot> has the\n"
+    "one or the other every time.\n"
     "--no-text-fixes leaves the US English text's typo in Gilder's name (\"Giler\") as the\n"
     "disc has it; the fix is on by default. docs/restorations.md.\n\n"
     "--fast-forward <2|3|4> runs the game that many times as fast while L1 (LB) or Tab is\n"
@@ -122,6 +133,11 @@ static const char usage[] =
     "--touch-opacity <percent> (10 to 100) change how it looks, and --touch-style diamond\n"
     "puts A, B, X and Y in a diamond (bottom A) in place of the GameCube's arrangement; the\n"
     "launcher's Arrange the touch controls moves them (touch_layout.txt). docs/controls.md.\n\n"
+    "--battle-buttons gives each command of a battle on foot its own button, shown on the\n"
+    "command wheel: A the one the wheel shows (Attack at first), B Guard, X Items, Y Magic,\n"
+    "Z S-Move, the D-pad's up Focus and down Run; left goes back a member, right changes\n"
+    "the weapon's colour, Start shows everyone's status. The stick still turns the wheel.\n"
+    "Off by default; docs/controls.md.\n\n"
     "--camera-control lets the right stick's up and down tilt the camera on foot, and the\n"
     "D-pad's up and down zoom it (the D-pad then no longer walks him), from the area's own\n"
     "view; L + R puts both back as it swings the camera behind him. =inverted tilts the\n"
@@ -184,8 +200,12 @@ static const char usage[] =
     "that frame and no cheat after it; --sparring-from <frame> is --easy-battles until\n"
     "that frame, then the party at 9999 HP and the enemies at full HP; --sturdy-from <frame>\n"
     "is the same but leaves the enemies alone, so a boss fight runs through its phases.\n\n"
+    "--scene <id> plays one cutscene from a cleared game, with no save read or written, and\n"
+    "ends with it (docs/cutscene-viewer.md; an unknown id lists them).\n\n"
     "--retail-card-pacing runs the save menu's card work one step a frame, as retail\n"
     "does, for runs compared with Dolphin frame for frame (docs/saves.md).\n\n"
+    "--start-scene <scene> starts a new game straight in a scene of the field (me002a), with\n"
+    "Vyse in the party and no logos, title or menus (docs/start-scene.md).\n\n"
     "--autopilot <file> walks the player along waypoints and presses buttons on controller 1\n"
     "(docs/autopilot.md).\n\n"
     "--trace-events <file> writes what happened in the game, one line an event: maps, control,\n"
@@ -193,7 +213,8 @@ static const char usage[] =
     "--route <file> plays a route of goals (walk, interact, exit, choose...) by reading the\n"
     "game's state rather than counting frames, advancing dialogue and fighting battles on\n"
     "its own, and writes each goal's frame to --route-log <file> (default route-log.txt);\n"
-    "it stops the game when the route ends or a goal fails (docs/routes.md).\n\n"
+    "it stops the game when the route ends or a goal fails (docs/routes.md). Its explore goal\n"
+    "picks targets from the map's own data and logs them to --explore-log <file> (docs/bot.md).\n\n"
     "--cel-shade gives 3D models a cartoon look the console never had: ink outlines around\n"
     "them and along their creases, and light in flat bands instead of smooth shading.\n"
     "--cel-shade=lines or =bands turns on only one half (docs/cel-shading.md).\n\n"
@@ -240,8 +261,9 @@ static const char usage[] =
     "panels at the sides of a centred area of that shape in a wider window (default 21:9,\n"
     "so a 32:9 screen keeps them in its middle 21:9; full: any window's edges; 4:3 keeps\n"
     "them all centred). Some scenes were built only as far as the 4:3 camera saw;\n"
-    "--cutscene-bars listed (the default) shows those shots at 4:3 with black side bars,\n"
-    "all does it for every shot a cutscene's camera takes, none never does.\n"
+    "--cutscene-bars listed (the default) zooms those shots in just far enough that the\n"
+    "wide picture stops where the set does; all shows every shot a cutscene's camera takes\n"
+    "at 4:3 with black side bars instead; none leaves them all wide.\n"
     "--no-letterbox hides the black bars some cutscenes draw above and below the picture\n"
     "(the attract intro's), so it fills the wide window.\n\n"
     "--texture-filter sharp samples the 3D world's textures nearest (crisp texels), smooth\n"
@@ -249,9 +271,15 @@ static const char usage[] =
     "game filters linearly. --msaa 4 smooths edges with four samples a pixel (off while\n"
     "--cel-shade's ink, --valkyria, --god-rays or --real-clouds is on). --resolution <n>\n"
     "draws the picture at n times the GameCube's 480 lines and fits it to the window.\n"
+    "--soften blends each line of the picture with its neighbours, as the GameCube does.\n"
     "--renderer picks aurora's graphics API (d3d12, d3d11, vulkan, opengl, opengles; auto\n"
     "by default). --vsync waits for the display's refresh, --no-vsync doesn't (on the Mac\n"
     "presenting waits by default). --show-fps counts the pictures shown each second.\n"
+    "--no-display-sync keeps the console's 59.94 fields a second; by default, where the\n"
+    "system times its display's refreshes (Android, the Mac, Windows) and they come within\n"
+    "0.5% of a whole number a tick, the game ticks on them, 0.17% faster on a\n"
+    "60 Hz screen, so no picture is held a refresh longer every ten seconds\n"
+    "(docs/display-sync.md).\n"
     "--fps display shows as many pictures as the display refreshes, in whole steps of\n"
     "about 30 (docs/graphics-options.md).\n\n"
     "--fullscreen starts full screen, borderless at the display's resolution; --windowed\n"
@@ -314,13 +342,16 @@ static const char usage[] =
     "in place of the disc's files of the same paths: models written by tools/models, or any\n"
     "other file. Each mod's files/ folder in the scripts folder's mods/ does the same, and\n"
     "--files comes last, so it wins (docs/modding/files.md).\n\n"
-    "--language <code> plays in another language: fr, es or de take their dialogue from the\n"
+    "--language <code> plays in another language: fr, es or de take their text from the\n"
     "European disc, which --eu-disc <path> names (Skies of Arcadia Legends, GEAP8P); the US\n"
-    "disc stays the one the game runs from. en, the default, is the US disc alone. Field\n"
-    "dialogue only for now; menus stay English (docs/language.md, decision 0046).\n\n"
+    "disc stays the one the game runs from. ja takes it from the Japanese disc (--jp-disc).\n"
+    "en, the default, is the US disc alone (docs/language.md, decision 0046).\n\n"
     "--voices ja plays the Japanese voice actors' lines, whatever the text's language, from the\n"
     "Japanese disc, which --jp-disc <path> names (Eternal Arcadia Legends, GEAJ8P); en, the\n"
-    "default, keeps the English cast (docs/language.md).";
+    "default, keeps the English cast (docs/language.md).\n\n"
+    "--import-discs <dir> copies what the port uses of the discs --eu-disc and --jp-disc name\n"
+    "into <dir>/european.skiesdisc and <dir>/japanese.skiesdisc, checks the copies, then exits.\n"
+    "Give those files to --eu-disc and --jp-disc and the full images are no longer needed.";
 
 static const char font_missing[] =
     "Skies Eternal could not load the GameCube system font, not even the one built into "
@@ -368,7 +399,12 @@ static void log_callback(AuroraLogLevel level, const char *module, const char *m
     {
         static const int priorities[] = {ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR,
                                          ANDROID_LOG_FATAL};
-        __android_log_print(priorities[level <= LOG_FATAL ? level : LOG_INFO], module, "%s", message);
+        /* As skies_vlog does, for firmware that keeps only error lines from apps (the Odin 3's). */
+        if (level < LOG_ERROR && getenv("SKIES_LOG_AS_ERROR") != NULL) {
+            __android_log_print(ANDROID_LOG_ERROR, module, "[%s] %s", name, message);
+        } else {
+            __android_log_print(priorities[level <= LOG_FATAL ? level : LOG_INFO], module, "%s", message);
+        }
     }
 #endif
     if (level == LOG_FATAL) {
@@ -450,6 +486,13 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--import-dreamcast-textures") != NULL) {
         /* No window and no game: two discs read and a folder written. */
         return skies_import_dreamcast_textures(argument(argc, argv, "--import-dreamcast-textures"), argc, argv) ? 0 : 1;
+    }
+    if (argument(argc, argv, "--import-discs") != NULL) {
+        /* No window and no game: what the port uses of each second disc, copied and compared. */
+        return skies_import_discs(argument(argc, argv, "--import-discs"), argument(argc, argv, "--eu-disc"),
+                                  argument(argc, argv, "--jp-disc"))
+                   ? 0
+                   : 1;
     }
     /* No --disc (a double-click, or Android, which has no command line) or --launcher:
      * the launcher opens in the game's window and makes the command line the rest of main
@@ -548,7 +591,8 @@ int main(int argc, char *argv[]) {
          * effect from the next start, which reads it from the launcher's settings. */
         {
             const char *chosen = argument(argc, argv, "--renderer");
-            const char *started = renderer != NULL && !renderer_fell_back ? renderer : "auto";
+            /* Blank where the launcher has no renderer row (the Mac): aurora's own pick, as "auto". */
+            const char *started = renderer != NULL && renderer[0] != 0 && !renderer_fell_back ? renderer : "auto";
             if (strcmp(chosen != NULL ? chosen : "auto", started) != 0) {
 #ifdef __ANDROID__
                 skies_log(SKIES_LOG_INFO, "skies::main", "renderer %s: from the next start",
@@ -587,6 +631,7 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--autopilot") != NULL && !skies_autopilot_open(argument(argc, argv, "--autopilot"))) {
         return 1;
     }
+    skies_explore_set_log(argument(argc, argv, "--explore-log"));
     if (argument(argc, argv, "--route") != NULL &&
         !skies_pilot_open(argument(argc, argv, "--route"), argument(argc, argv, "--route-log"))) {
         return 1;
@@ -597,6 +642,9 @@ int main(int argc, char *argv[]) {
     }
     if (flag(argc, argv, "--pace")) {
         skies_pace_enable();
+    }
+    if (flag(argc, argv, "--no-display-sync")) {
+        skies_display_sync_set(0); /* the console's field clock (docs/display-sync.md) */
     }
     if (flag(argc, argv, "--retail-disc-polls")) {
         skies_retail_disc_polls_enable();
@@ -667,6 +715,9 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--trace-action") != NULL && !skies_trace_action_open(argument(argc, argv, "--trace-action"))) {
         return fail(usage);
     }
+    if (argument(argc, argv, "--trace-actors") != NULL && !skies_trace_actors_open(argument(argc, argv, "--trace-actors"))) {
+        return fail(usage);
+    }
     if (argument(argc, argv, "--trace-area") != NULL && !skies_trace_area_open(argument(argc, argv, "--trace-area"))) {
         return fail(usage);
     }
@@ -690,8 +741,15 @@ int main(int argc, char *argv[]) {
     if (flag(argc, argv, "--companion")) {
         skies_companion_configure();
     }
-    if (flag(argc, argv, "--save-anywhere")) {
+    if (argument(argc, argv, "--scene") != NULL && !skies_scene_configure(argument(argc, argv, "--scene"), launcher)) {
+        return 1;
+    }
+    if (flag(argc, argv, "--save-anywhere") && !skies_scene_active()) {
         skies_save_anywhere_enable();
+    }
+    if (argument(argc, argv, "--start-scene") != NULL &&
+        !skies_start_scene_configure(argument(argc, argv, "--start-scene"))) {
+        return fail(usage);
     }
     if (flag(argc, argv, "--load-where-saved")) {
         skies_load_where_saved_enable();
@@ -721,6 +779,18 @@ int main(int argc, char *argv[]) {
     }
     if (flag(argc, argv, "--cigar")) {
         skies_cigar_enable();
+    }
+    if (flag(argc, argv, "--dreamcast-scenes")) {
+        skies_dreamcast_scenes_enable();
+    }
+    if (flag(argc, argv, "--dreamcast-dancer")) {
+        skies_dreamcast_dancer_enable();
+    }
+    if (flag(argc, argv, "--dreamcast-victory-pose")) {
+        skies_smoking_pose_enable(argument(argc, argv, "--dreamcast-textures"));
+    }
+    if (argument(argc, argv, "--victory-pose") != NULL && !skies_smoking_pose_force(argument(argc, argv, "--victory-pose"))) {
+        return fail(usage);
     }
     if (flag(argc, argv, "--dreamcast-fog")) {
         skies_dreamcast_fog_enable();
@@ -755,6 +825,10 @@ int main(int argc, char *argv[]) {
          !skies_touch_opacity_set(atoi(argument(argc, argv, "--touch-opacity")))) ||
         (argument(argc, argv, "--touch-style") != NULL && !skies_touch_style_set(argument(argc, argv, "--touch-style")))) {
         return fail(usage);
+    }
+    /* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md), off by default. */
+    if (flag(argc, argv, "--battle-buttons")) {
+        skies_battle_buttons_enable();
     }
     /* Camera control (src/features/camera/camera_control.c, docs/camera-control.md), off
      * by default so the camera is the console's. */
@@ -914,6 +988,9 @@ int main(int argc, char *argv[]) {
         !skies_resolution_configure(argument(argc, argv, "--resolution"))) {
         return fail(usage);
     }
+    if (flag(argc, argv, "--soften")) {
+        skies_soften_enable();
+    }
     if (flag(argc, argv, "--show-fps")) {
         skies_show_fps_enable();
     }
@@ -1003,6 +1080,11 @@ int main(int argc, char *argv[]) {
     if (background) {
         skies_background_apply();
     }
+    if (skies_disc_import_version(disc) != 0) {
+        aurora_shutdown();
+        return fail("The disc chosen to play from is an imported one, which holds only the files the game borrows. "
+                    "Choose a full disc image (--disc); an import goes in --eu-disc or --jp-disc.");
+    }
     if (!aurora_dvd_open(disc)) {
         char message[1024];
         snprintf(message, sizeof(message), "Could not open the disc image \"%s\".", disc);
@@ -1058,6 +1140,7 @@ int main(int argc, char *argv[]) {
     skies_dialogue_log_prepare();
     /* The touch controls' letters, likewise. */
     skies_touch_prepare();
+    skies_battle_buttons_prepare();
     if (argument(argc, argv, "--check-converters") != NULL) {
         /* Decision 0014's harness: no game, just the converters over the disc. */
         int written = skies_check_converters(argument(argc, argv, "--check-converters"));

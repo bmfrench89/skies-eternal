@@ -283,7 +283,7 @@ _Static_assert(__builtin_offsetof(MapMarkerDrawOrientedState, container) == 0x1C
 _Static_assert(sizeof(MapMarkerDrawOrientedState) <= 0x270, "the actor payload is 0x270 bytes");
 _Static_assert(sizeof(MapMarkerDrawOrientedFrame) == 0x14, "a frame-table record is 0x14 bytes");
 
-extern char lbl_802B1B20[];
+extern char battle_results_sprite_path[];
 extern MapMarkerDrawOrientedFrame minimap_marker_frame[];
 extern void *minimap_slots[];
 extern BattleResultsLayoutConfig battle_result;
@@ -317,9 +317,9 @@ extern void* arena_allocate_tracked(s32 size);
 extern void screen_rect_draw_flat(u32 color, s16 a, s16 b, s16 c, s16 d, f32 value);
 extern void route_object_push_draw_context(void *state);
 extern void route_object_draw_with_textures(Route *route);
-extern void music_stop_if_track(s32 arg0);
-extern void sound_request_stop_by_id(s32 arg0);
-extern s32 music_queue_request(s32 arg0, s32 arg1, s32 arg2);
+extern void music_stop_if_track(s32 value);
+extern void sound_request_stop_by_id(s32 id);
+extern s32 music_queue_request(s32 owner, s32 kind_wide, s32 mode_wide);
 extern void texture_cache_release_list(void *resource, s32 mode);
 extern void texture_cache_register_list(void *resource);
 extern u32 fn_8025A1A4(f32 value);
@@ -346,7 +346,7 @@ void battle_results_layout(void);
 
 /* --- 0x800E29CC: map trail task: the player's last three positions drawn as blinking markers --- */
 
-#define CONTAINER_800E29CC(route) ((Container *)HOST((route)->container))
+#define MAP_TRAIL_TASK_CONTAINER(route) ((Container *)HOST((route)->container))
 
 /*
  * Departure from the decomp: the trail actor (the task's 0x270-byte
@@ -395,8 +395,8 @@ void map_trail_task(State *state)
     switch (state->status_19) {
     case 0:
     case 0xFE:
-        if (CONTAINER_800E29CC(route)->resource != 0) {
-            texture_cache_register_list(HOST(CONTAINER_800E29CC(route)->resource));
+        if (MAP_TRAIL_TASK_CONTAINER(route)->resource != 0) {
+            texture_cache_register_list(HOST(MAP_TRAIL_TASK_CONTAINER(route)->resource));
         }
         route->count_20C = 0;
         route->index_210 = 0;
@@ -434,7 +434,7 @@ void map_trail_task(State *state)
             route->value_40 = points->z;
             route_object_draw_with_textures(route);
             {
-                TypeData *type_data = (TypeData *)HOST(CONTAINER_800E29CC(route)->type_data);
+                TypeData *type_data = (TypeData *)HOST(MAP_TRAIL_TASK_CONTAINER(route)->type_data);
                 s32 value = type_data->type > 13 ? type_data->value_38 : 0;
                 minimap_point_from_world(value, minimap_active_task->value_24, &value2, &value1,
                             route->value_38, route->value_3C, route->value_40);
@@ -463,8 +463,8 @@ void map_trail_task(State *state)
 
     case 0xFF:
         arena_free_list0_clone(HOST(route->points_25C));
-        if (CONTAINER_800E29CC(route)->resource != 0) {
-            texture_cache_release_list(HOST(CONTAINER_800E29CC(route)->resource), 0);
+        if (MAP_TRAIL_TASK_CONTAINER(route)->resource != 0) {
+            texture_cache_release_list(HOST(MAP_TRAIL_TASK_CONTAINER(route)->resource), 0);
         }
         route_task_release(state);
         break;
@@ -475,7 +475,7 @@ void map_trail_task(State *state)
 
 /* --- 0x800E2D0C: turn a world position into minimap coordinates --- */
 
-static inline s32 fn_800E2D0CAdd(s32 left, s32 right) {
+static inline s32 minimap_point_from_world_Add(s32 left, s32 right) {
     return left + right;
 }
 
@@ -503,7 +503,7 @@ void minimap_point_from_world(s32 mode, MinimapPointFromWorldState *state, f32 *
         value = 0;
     }
     previous = value;
-    value = fn_800E2D0CAdd((((MinimapPointFromWorldTypeData *)skies_host_address(((MinimapPointFromWorldContainer *)skies_host_address(state->container))->type_data))->type > 10
+    value = minimap_point_from_world_Add((((MinimapPointFromWorldTypeData *)skies_host_address(((MinimapPointFromWorldContainer *)skies_host_address(state->container))->type_data))->type > 10
                                 ? ((MinimapPointFromWorldTypeData *)skies_host_address(((MinimapPointFromWorldContainer *)skies_host_address(state->container))->type_data))->value_2C
                                 : 0),
                            previous);
@@ -515,7 +515,7 @@ void minimap_point_from_world(s32 mode, MinimapPointFromWorldState *state, f32 *
         value = 0;
     }
     previous = value;
-    value = fn_800E2D0CAdd((((MinimapPointFromWorldTypeData *)skies_host_address(((MinimapPointFromWorldContainer *)skies_host_address(state->container))->type_data))->type > 11
+    value = minimap_point_from_world_Add((((MinimapPointFromWorldTypeData *)skies_host_address(((MinimapPointFromWorldContainer *)skies_host_address(state->container))->type_data))->type > 11
                                 ? ((MinimapPointFromWorldTypeData *)skies_host_address(((MinimapPointFromWorldContainer *)skies_host_address(state->container))->type_data))->value_30
                                 : 0),
                            previous);
@@ -606,9 +606,9 @@ void minimap_point_from_world(s32 mode, MinimapPointFromWorldState *state, f32 *
 
 /* --- 0x800E3058: draw the oriented map-position marker --- */
 
-#define CONTAINER_800E3058(state) ((Container *)HOST((state)->container))
+#define MAP_MARKER_DRAW_ORIENTED_CONTAINER(state) ((Container *)HOST((state)->container))
 
-#define TYPE_DATA_800E3058(state) ((MapMarkerDrawOrientedTypeData *)HOST(CONTAINER_800E3058(state)->type_data))
+#define MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state) ((MapMarkerDrawOrientedTypeData *)HOST(MAP_MARKER_DRAW_ORIENTED_CONTAINER(state)->type_data))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its retail layout, so its field record slot
@@ -653,25 +653,25 @@ void map_marker_draw_oriented(MapMarkerDrawOrientedState *state, f32 depth)
     f32 output_y;
     u32 rotation;
 
-    rotation = TYPE_DATA_800E3058(state)->type > 13
-                   ? TYPE_DATA_800E3058(state)->value_38
+    rotation = MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 13
+                   ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_38
                    : 0;
 
     minimap_point_from_world(rotation, state, &position.x, &position.z, (*(FieldActor * *)&player_actor)->position.x,
                 (*(FieldActor * *)&player_actor)->position.y, (*(FieldActor * *)&player_actor)->position.z);
 
-    x_offset = 64.0f + (f32)(TYPE_DATA_800E3058(state)->type > 10
-                                        ? TYPE_DATA_800E3058(state)->value_2C
+    x_offset = 64.0f + (f32)(MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 10
+                                        ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_2C
                                         : 0);
-    z_offset = 64.0f + (f32)(TYPE_DATA_800E3058(state)->type > 11
-                                        ? TYPE_DATA_800E3058(state)->value_30
+    z_offset = 64.0f + (f32)(MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 11
+                                        ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_30
                                         : 0);
     position.x -= x_offset;
     position.y = 0.0f;
     position.z -= z_offset;
 
-    if (TYPE_DATA_800E3058(state)->type > 14) {
-        rotation = TYPE_DATA_800E3058(state)->value_3C;
+    if (MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 14) {
+        rotation = MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_3C;
     } else {
         rotation = 0;
     }
@@ -687,37 +687,37 @@ void map_marker_draw_oriented(MapMarkerDrawOrientedState *state, f32 depth)
     command.angle = 0x8000 - ((*(FieldActor * *)&player_actor)->angle_u32 & 0xFFFF);
     output_x = transformed.x + x_offset;
     output_y = transformed.z + z_offset;
-    rotation = TYPE_DATA_800E3058(state)->type > 14
-                   ? TYPE_DATA_800E3058(state)->value_3C
+    rotation = MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 14
+                   ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_3C
                    : 0;
     command.angle -= (s32)(182.04445f * (f32)rotation);
     command.angle &= 0xFFFF;
 
-    if ((TYPE_DATA_800E3058(state)->type > 13 ? TYPE_DATA_800E3058(state)->value_38
+    if ((MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 13 ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_38
                                                 : 0) == 1) {
         if (command.angle < 0x8000) {
             command.angle = 0x4000;
         } else {
             command.angle = -0x4000;
         }
-    } else if ((TYPE_DATA_800E3058(state)->type > 13
-                    ? TYPE_DATA_800E3058(state)->value_38
+    } else if ((MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 13
+                    ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_38
                     : 0) == 2) {
         if (command.angle >= 0x4000 && command.angle <= 0xC000) {
             command.angle = 0x4000;
         } else {
             command.angle = -0x4000;
         }
-    } else if ((TYPE_DATA_800E3058(state)->type > 13
-                    ? TYPE_DATA_800E3058(state)->value_38
+    } else if ((MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 13
+                    ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_38
                     : 0) == 3) {
         if (command.angle < 0x8000) {
             command.angle = -0x4000;
         } else {
             command.angle = 0x4000;
         }
-    } else if ((TYPE_DATA_800E3058(state)->type > 13
-                    ? TYPE_DATA_800E3058(state)->value_38
+    } else if ((MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->type > 13
+                    ? MAP_MARKER_DRAW_ORIENTED_TYPE_DATA(state)->value_38
                     : 0) == 4) {
         if (command.angle >= 0x4000 && command.angle <= 0xC000) {
             command.angle = -0x4000;
@@ -726,7 +726,7 @@ void map_marker_draw_oriented(MapMarkerDrawOrientedState *state, f32 depth)
         }
     }
 
-    command.resource = HOST(CONTAINER_800E3058(state)->resource);
+    command.resource = HOST(MAP_MARKER_DRAW_ORIENTED_CONTAINER(state)->resource);
     command.callback = minimap_marker_frame;
     command.scale_x = 1.0f;
     command.scale_y = 1.0f;
@@ -887,7 +887,7 @@ void battle_results_run_frame(void) {
         case 0xFE:
             battle_results_layout();
             /* Load "/field/HRS_BEND.BIN"; +0x160C marks it loaded. */
-            sprite_file_load_by_path(battle_results_state + 0x15F8, lbl_802B1B20);
+            sprite_file_load_by_path(battle_results_state + 0x15F8, battle_results_sprite_path);
             *(s32*)(battle_results_state + 0x160C) = 1;
             battle_results_run_state = 1;
             music_stop_if_track(4);

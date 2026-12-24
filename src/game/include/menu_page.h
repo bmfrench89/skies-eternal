@@ -14,7 +14,7 @@
  * copying the selection to the word that follows it (the previous entry);
  * menu_record_set_five_flags writes the first word; the screens' state machines switch on
  * +0x6C; field_menu_draw_backdrop (0x80195F9C)
- * moves +0x74 by a fifteenth of lbl_803467C8 a frame and turns back at 0 and 1, and the
+ * moves +0x74 by a fifteenth of menu_page_pulse_direction a frame and turns back at 0 and 1, and the
  * menu nodes copy it into their draw state.
  */
 

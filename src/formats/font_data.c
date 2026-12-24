@@ -12,7 +12,7 @@
  * offset counts from the start of the file:
  *
  *   header, +0x00:
- *     +0x0 u8[4] magic "AFNT"   compared byte by byte against lbl_8034BF80
+ *     +0x0 u8[4] magic "AFNT"   compared byte by byte against font_file_magic
  *     +0x4 u32                  never read; left as it is
  *     +0x8 u32 tables offset    text_find_glyph `tables_08`
  *     +0xC u32 table count      font_relocate `entry_count`

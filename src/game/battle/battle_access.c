@@ -83,7 +83,7 @@ extern u8 battle_round_counter;
 extern s32 battle_initiative;
 extern s32 battle_mode_state;
 extern s16 battle_turn_wait_bits;
-extern s16 lbl_80347376;
+extern s16 battle_step_wait_bits;
 extern s16 battle_slot_wait_bits;
 
 extern int battle_slot_is_able(int index_wide);
@@ -102,8 +102,8 @@ extern void battle_id_table_add(int id_wide);
 extern void battle_command_weapon_attack(void *object);
 extern void battle_slot_task_targeted_interaction(void *object);
 extern void battle_slot_apply_command_to_target(int index_wide);
-extern void battle_slot_apply_pending_effect(int index_wide, int arg1_wide);
-extern void battle_effect_apply_to_slot(int index, int arg1, int target_value);
+extern void battle_slot_apply_pending_effect(int index_wide, int hit_kind_wide);
+extern void battle_effect_apply_to_slot(int index, int hit_kind_wide, int target_value);
 extern s32 battle_board_restore_footprint(s32 slot);
 
 /* Piece task callbacks, for traces. */
@@ -264,7 +264,7 @@ int battle_slot_character(int slot) {
 
 /* The counterattack chance battle_slot_try_status_on_target rolls against (member +0xB4). */
 int battle_slot_counter_chance(int slot) {
-    return member(slot) != 0 ? member(slot)->field_B4 : 0;
+    return member(slot) != 0 ? member(slot)->counter_chance : 0;
 }
 
 unsigned int battle_slot_flags(int slot) {
@@ -348,7 +348,9 @@ int battle_slot_position(int slot, float *x, float *z) {
 /* Puts a slot's model at x, z facing `yaw`, and its board placement with it, so that
  * whatever the battle later starts from the placement (an action's first motion copies
  * it into the model, battle_character_motion_task's state 3) starts where the model
- * stands. The grid of who stands where (battle_character_mark_grid_cells) follows the
+ * stands. The walk motion has a target of its own, which battle_actor_move_finished steps
+ * the model to each time the motion comes round: it goes with the place too, or the walker is
+ * set back to where the last classic move ended. The grid of who stands where (battle_character_mark_grid_cells) follows the
  * model on the next frame by itself. */
 void battle_slot_place(int slot, float x, float z, int yaw) {
     BattleObject *object = character(slot);
@@ -363,6 +365,10 @@ void battle_slot_place(int slot, float x, float z, int yaw) {
         character_position(object)[0] = x;
         character_position(object)[2] = z;
         *character_yaw(object) = yaw & 0xFFFF;
+        if (object->state != 0) {
+            object->state->move_target[0] = x;
+            object->state->move_target[2] = z;
+        }
     }
 }
 
@@ -616,7 +622,7 @@ void battle_round_begin(void) {
         }
         if (m->base_flags_20 & 0x40000) {
             m->status |= 0x40000;
-            m->state = m->field_10A;
+            m->state = m->base_state;
         }
         if (m->base_flags_20 & 0x20000) m->status |= 0x20000;
     }
@@ -669,7 +675,7 @@ void battle_action_prepare(int slot) {
         }
         break;
     case 1:
-        m->field_FE++;
+        m->mp++;
         break;
     }
 }
@@ -716,14 +722,14 @@ int battle_piece_task_state(int slot, void **callback) {
 }
 
 /* The waits of phases 3 and 5 (for traces): battle_turn_wait_bits (slots whose turn waits, a bit
- * each), lbl_80347376 and battle_slot_wait_bits, and the acting piece's result flags (+0x04 of its
+ * each), battle_step_wait_bits and battle_slot_wait_bits, and the acting piece's result flags (+0x04 of its
  * state, which phases 3 and 4 read). */
 void battle_waits(int *slots_waiting, int *wait_76, int *wait_78, int *acting_flags) {
     s8 acting = (s8)acting_battle_slot;
     BattlePiece *p = piece(acting);
 
     *slots_waiting = battle_turn_wait_bits & 0xFFFF;
-    *wait_76 = lbl_80347376;
+    *wait_76 = battle_step_wait_bits;
     *wait_78 = battle_slot_wait_bits;
     *acting_flags = p != 0 ? (int)p->flags_04 : -1;
 }
@@ -886,7 +892,7 @@ void battle_slot_cancel_request(int slot) {
 
 /* The character a slot's hit reaction waits for, or -1 when it is not waiting. A hit
  * reaction (event 0x0B, whose handler is battle_party_character_task, 0x8001A4F0, for
- * party and enemies alike) holds its pose in its states 2, 8 and 11 until
+ * party and enemies alike; it runs event 0x20 too) holds its pose in its states 2, 8 and 11 until
  * battle_input_selected_object_ready: until the character named at the state's +0x48 (the
  * switch's value, the one that struck it) has its +0x134 set, which a character's action
  * sets when it ends. */
@@ -896,7 +902,7 @@ int battle_slot_reaction_waits_for(int slot) {
     s16 step;
     s8 other;
 
-    if (state == 0 || state->event != 0x0B || state->event_handler != 0x8001A4F0u) {
+    if (state == 0 || (state->event != 0x0B && state->event != 0x20) || state->event_handler != 0x8001A4F0u) {
         return -1;
     }
     step = state->event_step; /* +0x12 */
@@ -926,8 +932,28 @@ int battle_slot_release_hold(int slot) {
     return 1;
 }
 
+/* Lets go of the busy flag a cut-off hit reaction leaves (state +0xF0, 0x80000). Only the
+ * reaction's handler (battle_party_character_task, 0x8001A4F0) sets it, each frame until its
+ * wait for the striker ends, and only it clears it; battle_actor_may_start_action refuses
+ * every action, idling included, while it is set. A blow that puts the character in another
+ * event during that wait leaves it set for good: Vyse's counter took the deck enemy from its
+ * reaction (event 0x0B) to event 0x0D at frame 19089, that event ended at 19131, and the
+ * enemy's next Burst waited for it from 19572 on. Only once the event that took over has
+ * ended (+0x134). Returns 1 when it cleared it. */
+int battle_slot_release_busy(int slot) {
+    BattleObject *object = valid(slot) ? character(slot) : 0;
+    BattleState *state = object != 0 ? object->state : 0;
+
+    if (state == 0 || state->event_handler == 0x8001A4F0u || state->action_ended == 0 ||
+        (state->flags_F0 & 0x80000) == 0) {
+        return 0;
+    }
+    state->flags_F0 &= ~0x80000u;
+    return 1;
+}
+
 /* The fields of an attached effect's 0x1C0-byte record (battle_attached_effect_model_task,
- * retail layout; effect_render.c's Fn80044B24State) that the light hits read. */
+ * retail layout; effect_render.c's BattleAttachedEffectModelTaskStateView) that the light hits read. */
 typedef struct AccessAttachedEffect {
     s16 frame_00;
     s16 count_02;
@@ -1028,7 +1054,7 @@ void battle_light_swing(int attacker, int target, int second) {
     if (!battle_slot_present(attacker) || !valid(target)) {
         return;
     }
-    battle_slots[attacker].value_04 = (u8)target;
+    battle_slots[attacker].target = (u8)target;
     battle_slot_state_change(attacker, second ? 6 : 5);
 }
 
@@ -1167,7 +1193,7 @@ void battle_command_clear_counter(int slot) {
 
 void battle_slot_set_counter_chance(int slot, int chance) {
     if (valid(slot) && battle_members[slot] != 0) {
-        battle_members[slot]->field_B4 = chance;
+        battle_members[slot]->counter_chance = chance;
     }
 }
 
@@ -1202,8 +1228,8 @@ int battle_slot_retire(int slot) {
     battle_slot_characters[slot] = -2;
     battle_turn_wait_bits &= ~(1 << slot);
     for (i = 0; i < BATTLE_SLOTS; i++) {
-        if (battle_slots[i].value_04 == slot) {
-            battle_slots[i].value_04 = (u8)i;
+        if (battle_slots[i].target == slot) {
+            battle_slots[i].target = (u8)i;
         }
         if (battle_slots[i].value_0D == slot) {
             battle_slots[i].value_0D = (u8)i;
@@ -1244,6 +1270,300 @@ int battle_spirit(int *limit) {
         *limit = party_spirit->limit;
     }
     return party_spirit->current;
+}
+
+/* --- the menus and the programs, for the battle bot (src/devtools/battle_driver.c) --- */
+
+/* A menu task's data as its creators allocate it (slot_state.c): 0x88 bytes, an 8-byte
+ * header and eight 0x10-byte entries, the same for every menu but the ring. The two
+ * target cursors use only the count and the cursor. */
+typedef struct AccessMenuEntry {
+    s8 active;
+    s8 marker;
+    s16 cost;
+    s16 id;
+    u8 pad_06[2];
+    GuestPtr record;
+    GuestPtr text;
+} AccessMenuEntry;
+
+typedef struct AccessMenuData {
+    s8 count;
+    s8 category;
+    s8 available;
+    s8 cursor;
+    s8 page;
+    s8 pages;
+    s8 transition;
+    u8 flags;
+    AccessMenuEntry entries[8];
+} AccessMenuData;
+
+_Static_assert(sizeof(AccessMenuData) == 0x88, "a battle menu's data is 0x88 bytes");
+
+/* The ring's record (slot_state.c, Menu). */
+typedef struct AccessRing {
+    s8 *availability;
+    u8 count;
+    s8 selected;
+    u8 command, hint, actor, active;
+    u8 unknown_0A[2];
+} AccessRing;
+
+extern SkiesTask *battle_skill_category_menu;
+extern SkiesTask *battle_skill_menu;
+extern SkiesTask *battle_special_menu_running;
+extern SkiesTask *battle_category_menu;
+extern SkiesTask *battle_category_menu_task;
+extern SkiesTask *battle_refund_task;
+extern SkiesTask *battle_item_menu;
+extern s8 battle_item_targets[];      /* the party slots the party cursor lists */
+extern s8 battle_item_target_flags[]; /* the enemy slots the enemy cursor lists, eight */
+extern s32 party_member_has_learned(u8 *record, int selector);
+
+/* Which menu is on top: a submenu opens over the ring and a target cursor over either, each
+ * leaving the one under it alive in a state that takes no input. */
+static SkiesTask *top_menu(int *menu) {
+    static const struct { SkiesTask **task; int menu; } order[] = {
+        {&battle_refund_task, BATTLE_MENU_ENEMY},          {&battle_item_menu, BATTLE_MENU_PARTY},
+        {&battle_category_menu_task, BATTLE_MENU_ELEMENT}, {&battle_category_menu, BATTLE_MENU_ITEMS},
+        {&battle_skill_category_menu, BATTLE_MENU_MAGIC},  {&battle_skill_menu, BATTLE_MENU_SMOVE},
+        {&battle_special_menu_running, BATTLE_MENU_SPECIAL}, {&command_ring_task, BATTLE_MENU_RING},
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof(order) / sizeof(order[0])); i++) {
+        if (*order[i].task != 0) {
+            *menu = order[i].menu;
+            return *order[i].task;
+        }
+    }
+    *menu = BATTLE_MENU_NONE;
+    return 0;
+}
+
+/*
+ * battle_menu_view: the battle menu that has the player's input.
+ *
+ * Game: none; a reading of the command phase's menu tasks for the battle bot.
+ * In: the view to fill.
+ * Out: 1 in the command phase with a menu, else 0 (the view then says BATTLE_MENU_NONE).
+ *   `ready` is 1 only while the task is in its input state with its cursor at rest and the
+ *   phase waits for the player (current_battle_phase_step 2), so a press then is read.
+ * Side effects: none.
+ * Confirmed: the states are read from slot_state.c's menu tasks; runs of the bot (docs/bot.md).
+ */
+int battle_menu_view(BattleMenuView *view) {
+    SkiesTask *task;
+    int i;
+
+    view->menu = BATTLE_MENU_NONE;
+    view->state = view->ready = view->count = view->available = view->page = view->pages = 0;
+    view->cursor = view->category = -1;
+    view->member = battle_turn_slot;
+    for (i = 0; i < 8; i++) {
+        view->ids[i] = -1;
+        view->active[i] = 0;
+    }
+    if (battle_mode_state != 5 || current_battle_phase != BATTLE_PHASE_CHOOSE) {
+        return 0;
+    }
+    task = top_menu(&view->menu);
+    if (task == 0) {
+        return 0;
+    }
+    view->state = task->state;
+    if (task->slots[0] == 0 || view->state == 0) {
+        return 1;
+    }
+    if (view->menu == BATTLE_MENU_RING) {
+        AccessRing *ring = (AccessRing *)task->slots[0];
+
+        view->count = ring->count;
+        view->cursor = ring->selected;
+        if (view->state == 3 && ring->availability != 0) {
+            for (i = 0; i < 7; i++) {
+                view->available |= ring->availability[i] != 0 ? 1 << i : 0;
+            }
+            view->ready = current_battle_phase_step == 2 && view->cursor >= 0;
+        }
+        return 1;
+    } else {
+        AccessMenuData *data = (AccessMenuData *)task->slots[0];
+
+        view->count = data->count;
+        view->cursor = data->cursor;
+        view->ready = current_battle_phase_step == 2 && view->state == 2;
+        if (view->menu == BATTLE_MENU_ENEMY || view->menu == BATTLE_MENU_PARTY) {
+            const s8 *slots = view->menu == BATTLE_MENU_ENEMY ? battle_item_target_flags : battle_item_targets;
+
+            for (i = 0; i < view->count && i < (view->menu == BATTLE_MENU_ENEMY ? 8 : 4); i++) {
+                view->ids[i] = slots[i];
+                view->active[i] = 1;
+            }
+            return 1;
+        }
+        if (view->menu == BATTLE_MENU_ELEMENT) {
+            return 1;
+        }
+        for (i = 0; i < view->count && i < 8; i++) {
+            view->ids[i] = data->entries[i].id;
+            view->active[i] = data->entries[i].active != 0;
+        }
+        if (view->menu == BATTLE_MENU_ITEMS) {
+            view->category = data->category;
+            view->available = data->available;
+            view->page = data->page;
+            view->pages = data->pages;
+            /* state 2 is the category row, with the cursor at -1 */
+            view->ready = current_battle_phase_step == 2 &&
+                          (view->state == 2 || (view->state == 3 && view->cursor >= 0));
+        } else {
+            view->category = view->menu == BATTLE_MENU_MAGIC ? data->category - 3 : -1;
+            view->available = view->menu == BATTLE_MENU_MAGIC ? data->available : 0;
+            view->ready = view->ready && view->cursor >= 0;
+        }
+    }
+    return 1;
+}
+
+int battle_turn_position(void) {
+    return battle_turn_index;
+}
+
+int battle_formation_ids(int *event, int *stage) {
+    *event = battle_setup.event;
+    *stage = battle_setup.stage;
+    return battle_setup.formation;
+}
+
+int battle_party_character(int position) {
+    return position >= 0 && position < BATTLE_PARTY_SLOTS ? game_progress.party[position] : -1;
+}
+
+/* As the Magic menu (ids below 0x24) and the S-move menu (battle_smove_list) list them. */
+int battle_move_known(int character, int id) {
+    if (character < 0 || character > 5 || id < 0 || id >= 0x3C ||
+        (id >= 0x24 && magic_records[id].kind != 1 && magic_records[id].kind != 2)) {
+        return 0;
+    }
+    return party_member_has_learned((u8 *)&game_progress + character * 0x5C, id) != 0;
+}
+
+int battle_party_spirit(void) {
+    return party_spirit->display;
+}
+
+int battle_slot_mp(int slot) {
+    return member(slot) != 0 ? member(slot)->mp : -1;
+}
+
+/* The menus' own tests: the Spirit, for a spell some MP and no silence (the ring's Magic,
+ * status 0x200), and move 0x39 greyed under status 0x1000. 1 when the slot can pick it now,
+ * -1 when only Spirit it could still gather is short, else 0. */
+int battle_move_payable(int slot, int id) {
+    SkiesBattleMember *m = member(slot);
+
+    if (m == 0 || slot >= BATTLE_PARTY_SLOTS || !battle_move_known(battle_party_character(slot), id) ||
+        (id < 0x24 && (m->mp <= 0 || (m->status & 0x200) != 0)) || (id == 0x39 && (m->status & 0x1000) != 0)) {
+        return 0;
+    }
+    if (party_spirit->display >= magic_records[id].sp) {
+        return 1;
+    }
+    return party_spirit->limit >= magic_records[id].sp ? -1 : 0;
+}
+
+int battle_move_element(int id) {
+    return id >= 0 && id < 0x24 ? magic_records[id].element : -1;
+}
+
+int battle_item_ids(int *ids, int maximum) {
+    int count = 0;
+    int i;
+
+    for (i = 0; i < 80 && count < maximum; i++) {
+        int id = party_spirit->items[i].id;
+
+        if (id >= 0xF0 && id < 0x140 && party_spirit->items[i].count > 0 && (item_records[id - 0xF0].usable & 2) != 0) {
+            ids[count++] = id;
+        }
+    }
+    return count;
+}
+
+/*
+ * battle_enemy_moves: the commands an enemy's program can assign.
+ *
+ * Game: none; walks the steps battle_ai_assign_enemy_command would (kind 0 a test, to `next` - 1 or
+ *   the step after; kind 1 an assignment), both ways at every test, from step 0.
+ * In: an enemy slot, where to put the command numbers, how many fit.
+ * Out: how many different commands: 500 on a spell, 550 the attack, 551 the guard, 552 the
+ *   escape, below 500 an action of its own (enemy_moves).
+ * Side effects: none.
+ * Confirmed: read from code; a run of the bot against each formation of a map (docs/bot.md).
+ */
+int battle_enemy_moves(int slot, int *commands, int maximum) {
+    const SkiesEnemyConfig *config;
+    u8 seen[64] = {0};
+    s8 waiting[65];
+    int waiting_count = 1;
+    int count = 0;
+
+    if (slot < BATTLE_PARTY_SLOTS || member(slot) == 0 || member(slot)->config == 0) {
+        return 0;
+    }
+    config = (const SkiesEnemyConfig *)HOST(member(slot)->config);
+    waiting[0] = 0;
+    seen[0] = 1;
+    while (waiting_count > 0) {
+        const s16 *step = config->steps_8A[(int)waiting[--waiting_count]];
+        int at = waiting[waiting_count];
+        int ways[2];
+        int i;
+
+        if (step[0] == 1) {
+            for (i = 0; i < count && commands[i] != step[1]; i++) {
+            }
+            if (i == count && count < maximum) {
+                commands[count++] = step[1];
+            }
+            continue;
+        }
+        if (step[0] != 0) {
+            continue;
+        }
+        ways[0] = at + 1;
+        ways[1] = step[2] - 1;
+        for (i = 0; i < 2; i++) {
+            if (ways[i] >= 0 && ways[i] < 64 && !seen[ways[i]]) {
+                seen[ways[i]] = 1;
+                waiting[waiting_count++] = (s8)ways[i];
+            }
+        }
+    }
+    return count;
+}
+
+/* The program's number for a slot's command, back from the kind and value
+ * battle_ai_assign_enemy_command turned it into; -1 for none. */
+int battle_enemy_command_number(int slot) {
+    if (!valid(slot)) {
+        return -1;
+    }
+    switch (battle_command_records[slot].kind) {
+    case BATTLE_COMMAND_ATTACK:
+        return 550;
+    case BATTLE_COMMAND_GUARD:
+        return 551;
+    case BATTLE_COMMAND_RUN:
+        return 552;
+    case BATTLE_COMMAND_MAGIC:
+        return 500 + battle_command_records[slot].value;
+    case BATTLE_COMMAND_ENEMY_ACTION:
+        return battle_command_records[slot].value;
+    }
+    return -1;
 }
 
 /* --- the HUD kept up through a live battle --- */
@@ -1305,9 +1625,9 @@ static void hud_panel_fill(void) {
         row->level = *(s8 *)(((u8 *)&game_progress) + character * 92 + 0xB);
         row->hp = (s16)m->hp;
         row->hp_max = (s16)m->hp_max;
-        row->mp = (s16)(s8)m->field_FE;
-        row->mp_max = (s16)(s8)m->field_FF;
-        row->choice = m->field_100;
+        row->mp = (s16)(s8)m->mp;
+        row->mp_max = (s16)(s8)m->max_mp;
+        row->choice = m->weapon_element;
         flags = m->status;
         if (flags & 0x80) status += 1;
         if (flags & 0x100) status += 2;

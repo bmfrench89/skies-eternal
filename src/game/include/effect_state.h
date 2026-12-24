@@ -1,8 +1,8 @@
 /*
  * The discovery effect's state, retail layout (decision 0008). Script command 175
  * (script_cmd_particle_request) and discovery_card_start_particles allocate a 0x44-byte request block whose +0x1C is this
- * 0x88-byte record, and its vertex (lbl_8034A034 x 0x40 bytes) and particle
- * (lbl_8034A034 x 0x58 bytes) arrays. The request is posted to its owner actor, whose
+ * 0x88-byte record, and its vertex (discovery_particle_count x 0x40 bytes) and particle
+ * (discovery_particle_count x 0x58 bytes) arrays. The request is posted to its owner actor, whose
  * task discovery_particle_task runs it from actor +0x25C with the passes discovery_step_position, discovery_step_child_scale,
  * discovery_particles_angle_walk, discovery_particles_build_quads, discovery_particles_seed, discovery_effect_pass, discovery_particles_move_fade, discovery_particles_segments and
  * discovery_particles_spawn. Every address word is a guest address (guest.h). Before, the units
@@ -13,7 +13,7 @@
  * all follow:
  *   +0x00 u32 flags; +0x04 s32 kind; +0x08 s32 frame; +0x10 s32 count; +0x18 s32 pass;
  *   +0x1C vertices; +0x20 particles; +0x24 s32 vertex count; +0x28 key table (a retail
- *   .data table, lbl_802B3200); +0x38, +0x3C s32; +0x40 the owner actor.
+ *   .data table, discovery_particle_keys); +0x38, +0x3C s32; +0x40 the owner actor.
  */
 
 #ifndef SKIES_OVERRIDE_EFFECT_STATE_H

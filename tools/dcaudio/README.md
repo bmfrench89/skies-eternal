@@ -41,7 +41,8 @@ banks the program renders in 83 s.
 
 `--textures NAMES --disc ... --out FILE` copies textures instead of rendering music
 (`textures.c`): NAMES has a line for each texture, its name and a number of texels, and
-every picture of that name with more texels goes into FILE as it is on the disc. The game
+every picture of that name with more texels goes into FILE as it is on the disc. A line
+`file bchara/ma0050.std` copies that file whole. The game
 decodes them and matches them to the GameCube's
 ([docs/restorations.md](../../docs/restorations.md)).
 
@@ -173,8 +174,15 @@ folder. `OUT/manifest.json` describes them:
   the driver: render.c logs the sequence's read position, and the loop starts where the
   position one loop later is the same, held for 10 s. The envelope alone put M0231's
   start 5 s and M0232's 25 s too early, in an intro that sounds like the loop, so every
-  pass replayed part of the intro. With no loop found in `--max-seconds` (360 by
-  default; a loop must fit twice), the file is the whole render and `loop_found` is false.
+  pass replayed part of the intro. When the envelope finds no loop (it must fit
+  twice in `--max-seconds`, 360 by default), or the driver doesn't read the same after the
+  loop's end as after its start, the loop is the driver's own: it ends at the pass count's
+  first step and starts where the driver first read what it reads after that jump. One pass
+  is enough for that. Nine songs need it (docs/audio.md, "The loops, checked"). With no jump
+  in the render either, the file is the whole render and `loop_found` is false.
+- **Boss segments.** The driver starts most segments of M0460 and M0462 over, so they come
+  out as loops, but the game needs each to end: the player ends them after one pass
+  (docs/audio.md, "Boss segments").
 
 The world-map songs M0231, M0232 and M0233 come as stems. On the world map the game sets
 the volume of their tracks 10 to 17 from the ship's position (docs/audio.md "How the

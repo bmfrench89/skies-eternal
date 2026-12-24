@@ -18,7 +18,7 @@
 
 #include "heap.h"
 
-extern char lbl_802AC820[]; /* the heap check's report formats */
+extern char heap_check_messages[]; /* the heap check's report formats */
 extern u32 heap_best_fit;    /* non-zero: best fit; zero: first fit */
 /* The current heap index. Retail treats it as volatile: stores are re-read at once
 . */
@@ -54,13 +54,13 @@ static int misaligned(const HeapCell *cell)
 /*
  * Walks heap `heap`'s allocated and free lists and returns the free payload in
  * bytes, or -1 after reporting the first inconsistency. The report formats and
- * their line numbers are retail's (the strings at lbl_802AC820).
+ * their line numbers are retail's (the strings at heap_check_messages).
  */
 HEAP_UNSANITIZED s32 heap_check(s32 heap)
 {
     HeapDescriptor *handle;
     HeapCell *cell;
-    char *error = lbl_802AC820;
+    char *error = heap_check_messages;
     s32 total = 0;
     s32 payload = 0;
 

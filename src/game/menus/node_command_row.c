@@ -88,8 +88,8 @@ typedef struct Item {
 typedef struct CommandRowSlotMarkersState {
     float first;
     float scale;
-    u32 arg8;
-    u32 argC;
+    u32 draw_mode_08;
+    u32 state_flags_0C;
     float a;
     float b;
     float offset;
@@ -132,17 +132,16 @@ extern void *field_menu_sprites2;
 extern void *field_menu_sprites3;
 extern u8 *field_menu_root;
 extern int reset_in_progress;
-extern const float lbl_8034B2E0;
 
 extern void field_menu_node_queue(const void *payload);
-extern void panel_record_set_position(PanelRecord *record, f32 arg1, f32 arg2);
-extern void panel_record_set_target(PanelRecord *record, f32 arg1, f32 arg2);
+extern void panel_record_set_position(PanelRecord *record, f32 x, f32 y);
+extern void panel_record_set_target(PanelRecord *record, f32 x, f32 y);
 extern void menu_node_draw_sprite_layers(MenuPayload *menu);
 extern void node_panel_record_step(PanelRecord *record);
 extern void menu_node_free_record(MenuPayload *payload);
 extern void menu_draw_state_allocate_layers(MenuDraw*,int,int,int);
 extern void panel_record_update_corners(PanelRecord *record);
-extern void sprite_group_draw_quads_state2_default(Resource *resource, u32 arg0, u32 arg1, int flag, f32 depth, f32 scale, f32 rgb, f32 alpha);
+extern void sprite_group_draw_quads_state2_default(Resource *resource, u32 state_flags, u32 mode, int flag, f32 depth, f32 scale, f32 rgb, f32 alpha);
 extern void sprite_group_emit_menu_fourth(SpriteGroup *,u32,u32,float,float,float,float);
 extern Resource *sprite_file_find_group(void *table, int index);
 extern void text_style_set_depth(f32 depth);
@@ -157,11 +156,11 @@ void command_row_setup_three_layer_state(MenuDraw* s,float value);
 void command_row_setup_two_layer_state(CommandRowSetupTwoLayerStateState* state);
 void command_row_bind_selection_record(CommandRowBindSelectionRecordState *state, CommandRowBindSelectionRecordObject *object);
 int moon_stones_owned_mask_byte(void* object);
-void command_row_marker_node_task(SkiesTask *arg0);
+void command_row_marker_node_task(SkiesTask *task);
 void command_row_slot_markers(Object *object);
 void command_row_draw_slot_marker(Item *item, CommandRowSlotMarkersState *state);
 void command_row_setup_marker_state(CommandRowSetupTwoLayerStateState* state);
-void command_row_list_cursor_callback(SkiesTask *arg0);
+void command_row_list_cursor_callback(SkiesTask *task);
 
 /* --- 0x8018796C: draw the party member icons --- */
 
@@ -175,7 +174,7 @@ void command_row_list_cursor_callback(SkiesTask *arg0);
  * render-state flags at +0x7C/+0x80 are u32 scalars handed to sprite_group_draw_quads_state2_default and the
  * kind's record at +0xBC is a guest address; that record is the 0x0C-byte output
  * record menu_output_record_init fills (retail layout), whose descriptor word +0x08 (a row of
- * lbl_803072E8) is a guest address too. The decomp's 8-byte pointers put the record
+ * item_stat_rows) is a guest address too. The decomp's 8-byte pointers put the record
  * word at host +0xC8, past the block. The icons are sprite groups (sprite.h): the
  * entries word +0x04 is a guest address and the origin is +0x14/+0x18.
  * Port rule: preserve retail ABI and data assumptions;
@@ -250,7 +249,7 @@ void command_row_draw_member_icons(MenuPayload *state) {
             }
 
             overlay = sprite_file_find_group(field_menu_sprites2, 0x4E);
-            switch (((CharacterRecord *)&game_progress)[i].value_0F) {
+            switch (((CharacterRecord *)&game_progress)[i].weapon_element) {
             case 0:
                 TINT(overlay)->color = 0xFF20FF0A;
                 break;
@@ -292,7 +291,7 @@ void command_row_draw_member_icons(MenuPayload *state) {
 
 #define WORDS(address) ((u32 *)HOST(address))
 
-#define PAIRS_80187D78(address) ((Pair *)HOST(address))
+#define COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(address) ((Pair *)HOST(address))
 
 #define GROUP(table, index) GUEST(((void * (*)(void *, int))sprite_file_find_group)(table, index))
 
@@ -313,16 +312,16 @@ void command_row_draw_member_icons(MenuPayload *state) {
  */
 
 void command_row_setup_three_layer_state(MenuDraw* s,float value) {
- s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=value; s->field_14=0.0f; s->field_18=1.0f; s->field_1C=0.0f; s->mode=0; s->render_flags=0; menu_draw_state_allocate_layers(s,1,1,1);
- *WORDS(s->first.groups)=GROUP(field_menu_sprites2,0x2A); PAIRS_80187D78(s->first.offsets)->a=0.0f; PAIRS_80187D78(s->first.offsets)->b=0.0f;
- *WORDS(s->third.groups)=GROUP(field_menu_sprites0,5); PAIRS_80187D78(s->third.offsets)->a=0.0f; PAIRS_80187D78(s->third.offsets)->b=0.0f;
- *WORDS(s->second.groups)=GROUP(field_menu_sprites3,0x37); PAIRS_80187D78(s->second.offsets)->a=lbl_8034B2E0; PAIRS_80187D78(s->second.offsets)->b=lbl_8034B2E0;
+ s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=value; s->field_14=0.0f; s->alpha=1.0f; s->alpha_offset=0.0f; s->mode=0; s->render_flags=0; menu_draw_state_allocate_layers(s,1,1,1);
+ *WORDS(s->first.groups)=GROUP(field_menu_sprites2,0x2A); COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(s->first.offsets)->a=0.0f; COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(s->first.offsets)->b=0.0f;
+ *WORDS(s->third.groups)=GROUP(field_menu_sprites0,5); COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(s->third.offsets)->a=0.0f; COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(s->third.offsets)->b=0.0f;
+ *WORDS(s->second.groups)=GROUP(field_menu_sprites3,0x37); COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(s->second.offsets)->a=6.0f; COMMAND_ROW_SETUP_THREE_LAYER_STATE_PAIRS(s->second.offsets)->b=6.0f;
  s->group=GROUP(field_menu_sprites2,0x28);
 }
 
 /* --- 0x80187E68: set up a two-layer menu draw state --- */
 
-#define PAIRS_80187E68(address) ((CommandRowSetupTwoLayerStatePair *)HOST(address))
+#define COMMAND_ROW_SETUP_TWO_LAYER_STATE_PAIRS(address) ((CommandRowSetupTwoLayerStatePair *)HOST(address))
 
 /*
  * Departure from the decomp: the
@@ -351,11 +350,11 @@ void command_row_setup_two_layer_state(CommandRowSetupTwoLayerStateState* state)
 
     menu_draw_state_allocate_layers(state, 1, 0, 1);
     *WORDS(state->field_20) = GROUP(field_menu_sprites2, 0x0A);
-    PAIRS_80187E68(state->field_24)->first_00 = 0.0f;
-    PAIRS_80187E68(state->field_24)->second_04 = 0.0f;
+    COMMAND_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->first_00 = 0.0f;
+    COMMAND_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_24)->second_04 = 0.0f;
     *WORDS(state->field_2C) = GROUP(field_menu_sprites0, 2);
-    PAIRS_80187E68(state->field_30)->first_00 = 0.0f;
-    PAIRS_80187E68(state->field_30)->second_04 = 0.0f;
+    COMMAND_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->first_00 = 0.0f;
+    COMMAND_ROW_SETUP_TWO_LAYER_STATE_PAIRS(state->field_30)->second_04 = 0.0f;
     state->field_44 = GROUP(field_menu_sprites2, 4);
 }
 
@@ -411,8 +410,8 @@ int moon_stones_owned_mask_byte(void* object) {
  *   0xFF, which frees the record and sets task flag 0x40.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void command_row_marker_node_task(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void command_row_marker_node_task(SkiesTask *task) {
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
 
     if (reset_in_progress != 0) {
@@ -500,12 +499,12 @@ void command_row_slot_markers(Object *object)
     resource = sprite_file_find_group(field_menu_sprites2, 0x44);
     resource->origin_x_14 = x + SELECTION(menu)->selected_14 * 48 + 14;
     resource->origin_y_18 = y + 17;
-    sprite_group_draw_quads_state2_default(resource, state->argC, state->arg8, 1, -4000.0f, state->scale, 1.0f, 1.0f);
+    sprite_group_draw_quads_state2_default(resource, state->state_flags_0C, state->draw_mode_08, 1, -4000.0f, state->scale, 1.0f, 1.0f);
 
     resource = sprite_file_find_group(field_menu_sprites2, 0x43);
     resource->origin_x_14 = x + SELECTION(menu)->selected_14 * 48 + 54;
     resource->origin_y_18 = y + 17;
-    sprite_group_draw_quads_state2_default(resource, state->argC, state->arg8, 1, -4000.0f, state->scale, 1.0f, 1.0f);
+    sprite_group_draw_quads_state2_default(resource, state->state_flags_0C, state->draw_mode_08, 1, -4000.0f, state->scale, 1.0f, 1.0f);
 }
 
 /* --- 0x80188274: draw one slot marker of the command row --- */
@@ -560,15 +559,15 @@ void command_row_draw_slot_marker(Item *item, CommandRowSlotMarkersState *state)
     }
     front->origin_x_14=x+28;
     front->origin_y_18=y+6;
-    sprite_group_draw_quads_state2_default(front,state->argC,state->arg8,1,depth,state->scale,scale,state->offset+state->amount);
+    sprite_group_draw_quads_state2_default(front,state->state_flags_0C,state->draw_mode_08,1,depth,state->scale,scale,state->offset+state->amount);
     back->origin_x_14=x+30;
     back->origin_y_18=y+30;
-    sprite_group_emit_menu_fourth(back,state->argC,state->arg8,depth,state->scale,scale,state->offset+state->amount);
+    sprite_group_emit_menu_fourth(back,state->state_flags_0C,state->draw_mode_08,depth,state->scale,scale,state->offset+state->amount);
 }
 
 /* --- 0x801884C4: set up a two-layer menu draw state --- */
 
-#define PAIRS_801884C4(address) ((CommandRowSetupTwoLayerStatePair *)HOST(address))
+#define COMMAND_ROW_SETUP_MARKER_STATE_PAIRS(address) ((CommandRowSetupTwoLayerStatePair *)HOST(address))
 
 /*
  * Departure from the decomp: the
@@ -592,9 +591,9 @@ void command_row_setup_marker_state(CommandRowSetupTwoLayerStateState* state) {
     state->field_08=0; state->field_0C=0;
     menu_draw_state_allocate_layers(state,1,0,1);
     *WORDS(state->field_20)=GROUP(field_menu_sprites2,0x0A);
-    PAIRS_801884C4(state->field_24)->first_00=0.0f; PAIRS_801884C4(state->field_24)->second_04=0.0f;
+    COMMAND_ROW_SETUP_MARKER_STATE_PAIRS(state->field_24)->first_00=0.0f; COMMAND_ROW_SETUP_MARKER_STATE_PAIRS(state->field_24)->second_04=0.0f;
     *WORDS(state->field_2C)=GROUP(field_menu_sprites0,2);
-    PAIRS_801884C4(state->field_30)->first_00=0.0f; PAIRS_801884C4(state->field_30)->second_04=0.0f;
+    COMMAND_ROW_SETUP_MARKER_STATE_PAIRS(state->field_30)->first_00=0.0f; COMMAND_ROW_SETUP_MARKER_STATE_PAIRS(state->field_30)->second_04=0.0f;
     state->field_44=GROUP(field_menu_sprites2,1);
 }
 
@@ -614,8 +613,8 @@ void command_row_setup_marker_state(CommandRowSetupTwoLayerStateState* state) {
  * 0xFF frees the payload and sets flag 0x40.
  */
 
-void command_row_list_cursor_callback(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void command_row_list_cursor_callback(SkiesTask *task) {
+    SkiesTask *self = task;
     u8 *record = MENU_PAYLOAD_BYTES(self) + 8;
     f32 value;
     s32 index;
@@ -652,7 +651,7 @@ void command_row_list_cursor_callback(SkiesTask *arg0) {
         if (MENU_PAYLOAD(self)->shown == 1) {
             MenuPageRecord **holder = (MenuPageRecord **)((SkiesTask *)field_menu_root)->slots[0];
             MenuPageRecord *page = *holder;
-            MENU_PAYLOAD(self)->draw.field_18 = page->pulse;
+            MENU_PAYLOAD(self)->draw.alpha = page->pulse;
             field_menu_node_queue(MENU_PAYLOAD(self));
         }
         break;

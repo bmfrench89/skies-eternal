@@ -214,7 +214,7 @@ typedef struct BattleNinjaTreeFirstModelNode {
     GuestPtr child_30;
 } BattleNinjaTreeFirstModelNode;
 
-typedef struct Fn80074A3CNode_80074D78 Fn80074A3CNode_80074D78;
+typedef struct BattleNinjaTreeFirstModelNodeView BattleNinjaTreeFirstModelNodeView;
 
 typedef struct {
     GuestPtr data;
@@ -306,11 +306,8 @@ extern char battle_enemy_model_format[];
 extern SkiesTask *battle_character_tasks[];
 extern BattleGlobals battle_state;
 extern s32 *battle_resource_registry;
-extern const f32 lbl_80348A28;
-extern const u8 lbl_80348A50;
-extern const char lbl_80348A58[];
-extern f32 lbl_80348A60;
-extern const float lbl_80348A68;
+extern const u8 animation_record_magic;
+extern const char battle_command_crew_waza_format[];
 
 extern void motion_sampler_scale_channel(void *out, u32 flag);
 extern void motion_sampler_rotation_channel(void *out, u32 flag);
@@ -333,7 +330,7 @@ extern void battle_stv_load_task_create_indexed(s32, s32);
 extern void battle_effect_broadcast_to_related(s32, s32, BattleCommandCrewWazaTaskActor *, s32, void *);
 extern s16 bit_array_set_clear_test(s16 index, u32 *selection, int mode);
 extern s32 arena_allocate_filled(void **entries, s32 size, u8 mode);
-extern void battle_resource_directory_prefix(void *arg0, void *arg1);
+extern void battle_resource_directory_prefix(void *prefix_out, void *name);
 extern void battle_model_record_first_chunk_item(Container *, Entry **, int);
 extern void battle_resource_node_drop_reference(void *, s32);
 extern s16 battle_resources_pending_total(s32);
@@ -358,29 +355,29 @@ extern void light_bank2_to_view_space(void);
 extern f32 angle_cosine_16bit(s32 angle);
 extern f32 angle_sine_16bit(s32 angle);
 extern f32 math_signed_sqrt(double);
-extern void render_matrix_transform_point(s32 matrix, Vec3f *arg1, Vec3f *arg2);
-extern void render_matrix_translate(s32 matrix, f32 arg1, f32 arg2, f32 arg3);
+extern void render_matrix_transform_point(s32 matrix, Vec3f *input, Vec3f *output);
+extern void render_matrix_translate(s32 matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_set_identity(s32 matrix);
 extern void vector_normalise(Vec3f *vec);
 extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
 extern void *memset(void *destination, s32 value, unsigned int size);
 
-s32 heading_between_xz_points(f32 arg0, f32 arg1, f32 arg2, f32 arg3);
-s32 battle_heading_to_point(f32 *owner, f32 arg1, f32 arg2);
-void battle_vector_add(float *arg0, float *arg1);
+s32 heading_between_xz_points(f32 from_x, f32 from_z, f32 to_x, f32 to_z);
+s32 battle_heading_to_point(f32 *owner, f32 to_x, f32 to_z);
+void battle_vector_add(float *left, float *right);
 void battle_vector_copy(float *src, float *dst);
 void position_offset_along_angles(Vec3f *out, Vec3f *pos, f32 scale, s32 *angles);
-f32 battle_distance_xz(f32 *origin, f32 *arg1);
-f32 battle_distance_3d(f32 *arg0, f32 *arg1);
-void direction_angles_from_b_to_a(void *arg0, Vec3f *arg1, Vec3f *arg2);
-void direction_angles_from_a_to_b(void *arg0, Vec3f *arg1, Vec3f *arg2);
+f32 battle_distance_xz(f32 *origin, f32 *point);
+f32 battle_distance_3d(f32 *from, f32 *to);
+void direction_angles_from_b_to_a(void *angles_out, Vec3f *point_a, Vec3f *point_b);
+void direction_angles_from_a_to_b(void *angles_out, Vec3f *point_a, Vec3f *point_b);
 void direction_to_angles(Angles *angles, Vec3f *vector);
-void battle_vector_normalise(Vec3f *arg0);
+void battle_vector_normalise(Vec3f *vector);
 void battle_state_free_rotation_track(SkiesTask *actor);
 void battle_animation_track_copy(BattleAnimationTrackCopySet *source, BattleAnimationTrackCopySet *destination, int count_wide);
 void battle_state_unwrap_rotation_keys(SkiesTask *task);
-u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimationTrackApplyRecordAnim *anim, void *arg2, void *arg3, void *arg4, s32 index);
+u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimationTrackApplyRecordAnim *anim, void *position_out, void *rotation_out, void *scale_out, s32 index);
 int battle_enemy_model_resolve(int kind_wide, int alternate_wide, int normal_wide, void *destination);
 void battle_enemy_model_name_format(int kind_wide, int alternate_wide, int normal_wide, char *destination);
 void battle_reload_sample_banks(BattleReloadSampleBanksObject *object);
@@ -402,7 +399,7 @@ void battle_ninja_tree_copy_to_array(BattleNinjaTreeCopyToArrayNode *output, Bat
 void ninja_records_allocate_from_object(void *source, void **records_out);
 void battle_chain_sum_first_children(int index_wide, BattleChainSumFirstChildrenNode *nodes, f32 *total);
 void battle_ninja_tree_first_model(BattleNinjaTreeFirstModelNode *node, BattleNinjaTreeFirstModelNode **out);
-int battle_object_operation_return_one(Fn80074A3CNode_80074D78 *object, Fn80074A3CNode_80074D78 **result);
+int battle_object_operation_return_one(BattleNinjaTreeFirstModelNodeView *object, BattleNinjaTreeFirstModelNodeView **result);
 void battle_name_flag_ma0_or_cr(signed char *name, void *owner);
 Handle *battle_model_reference_fill(void *path, void *name, Output *out, int id_wide, int mode_wide);
 void ninja_tree_apply_mask_forward(u8 *node, u32 mask, int operation_wide);
@@ -415,7 +412,7 @@ int battle_character_motion_matches_action(SkiesTask *root, int mode_wide, int v
 
 /* 10430.381 = 65536 / (2 * pi) */
 
-/* Heading from (arg0, arg1) to (arg2, arg3) in the XZ plane, in
+/* Heading from (from_x, from_z) to (to_x, to_z) in the XZ plane, in
    65536-per-turn angle units. */
 /*
  * heading_between_xz_points: heading between two XZ points.
@@ -426,18 +423,18 @@ int battle_character_motion_matches_action(SkiesTask *root, int mode_wide, int v
  * Side effects: none.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-s32 heading_between_xz_points(f32 arg0, f32 arg1, f32 arg2, f32 arg3) {
-    f32 angle = fn_802629B0(arg2 - arg0, arg3 - arg1);
+s32 heading_between_xz_points(f32 from_x, f32 from_z, f32 to_x, f32 to_z) {
+    f32 angle = fn_802629B0(to_x - from_x, to_z - from_z);
 
     return (s32)(10430.381f * angle);
 }
 
-/* --- 0x80071C74: heading from the position at arg0 + 0x1C/+0x24 to (arg1, arg2), in 65536-per-turn angle units --- */
+/* --- 0x80071C74: heading from the position at owner + 0x1C/+0x24 to (to_x, to_z), in 65536-per-turn angle units --- */
 
-/* Heading from the position at arg0 + 0x1C/+0x24 to (arg1, arg2), in
+/* Heading from the position at owner + 0x1C/+0x24 to (to_x, to_z), in
    65536-per-turn angle units. */
-s32 battle_heading_to_point(f32 *owner, f32 arg1, f32 arg2) {
-    f32 angle = fn_802629B0(arg1 - owner[7], arg2 - owner[9]);
+s32 battle_heading_to_point(f32 *owner, f32 to_x, f32 to_z) {
+    f32 angle = fn_802629B0(to_x - owner[7], to_z - owner[9]);
 
     return (s32)(10430.381f * angle);
 }
@@ -445,10 +442,10 @@ s32 battle_heading_to_point(f32 *owner, f32 arg1, f32 arg2) {
 /* --- 0x80071CBC: dst += src for three floats --- */
 
 /* dst += src for three floats. */
-void battle_vector_add(float *arg0, float *arg1) {
-    arg1[0] += arg0[0];
-    arg1[1] += arg0[1];
-    arg1[2] += arg0[2];
+void battle_vector_add(float *left, float *right) {
+    right[0] += left[0];
+    right[1] += left[1];
+    right[2] += left[2];
 }
 
 /* --- 0x80071CF0: copies three floats from src to dst --- */
@@ -519,9 +516,9 @@ void position_offset_along_angles(Vec3f *out, Vec3f *pos, f32 scale, s32 *angles
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
 /* Distance between two points in the XZ plane. */
-f32 battle_distance_xz(f32 *origin, f32 *arg1) {
-    f32 x = arg1[0] - origin[0];
-    f32 z = arg1[2] - origin[2];
+f32 battle_distance_xz(f32 *origin, f32 *point) {
+    f32 x = point[0] - origin[0];
+    f32 z = point[2] - origin[2];
 
     return math_signed_sqrt((x * x) + (z * z));
 }
@@ -532,10 +529,10 @@ f32 battle_distance_xz(f32 *origin, f32 *arg1) {
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
 /* Distance between two 3D points. */
-f32 battle_distance_3d(f32 *arg0, f32 *arg1) {
-    f32 x = arg1[0] - arg0[0];
-    f32 y = arg1[1] - arg0[1];
-    f32 z = arg1[2] - arg0[2];
+f32 battle_distance_3d(f32 *from, f32 *to) {
+    f32 x = to[0] - from[0];
+    f32 y = to[1] - from[1];
+    f32 z = to[2] - from[2];
 
     return math_signed_sqrt((x * x) + (y * y) + (z * z));
 }
@@ -546,7 +543,7 @@ f32 battle_distance_3d(f32 *arg0, f32 *arg1) {
 /* 1e-5 */
 /* -1e-5 */
 
-/* Converts the direction arg1 - arg2 into angles (direction_to_angles), first
+/* Converts the direction point_a - point_b into angles (direction_to_angles), first
    snapping components within +-1e-5 to zero. */
 /*
  * direction_angles_from_b_to_a: angles of the direction from b to a.
@@ -557,26 +554,26 @@ f32 battle_distance_3d(f32 *arg0, f32 *arg1) {
  * Side effects: writes the output.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void direction_angles_from_b_to_a(void *arg0, Vec3f *arg1, Vec3f *arg2) {
+void direction_angles_from_b_to_a(void *angles_out, Vec3f *point_a, Vec3f *point_b) {
     Vec3f sp8;
     s8 i;
     f32 *ptr;
 
     i = 0;
     ptr = &sp8.x;
-    sp8.x = arg1->x - arg2->x;
-    sp8.y = arg1->y - arg2->y;
-    sp8.z = arg1->z - arg2->z;
+    sp8.x = point_a->x - point_b->x;
+    sp8.y = point_a->y - point_b->y;
+    sp8.z = point_a->z - point_b->z;
 
     while (i < 3) {
-        if ((*ptr < 1e-5f) && (*ptr > lbl_80348A28)) {
+        if ((*ptr < 1e-5f) && (*ptr > -1e-5f)) {
             *ptr = 0.0f;
         }
         ptr++;
         i++;
     }
 
-    direction_to_angles(arg0, &sp8.x);
+    direction_to_angles(angles_out, &sp8.x);
 }
 
 /* --- 0x80071F84: angles of the direction from a to b --- */
@@ -584,7 +581,7 @@ void direction_angles_from_b_to_a(void *arg0, Vec3f *arg1, Vec3f *arg2) {
 /* 1e-5 */
 /* -1e-5 */
 
-/* Converts the direction arg2 - arg1 into angles (direction_to_angles), first
+/* Converts the direction point_b - point_a into angles (direction_to_angles), first
    snapping components within +-1e-5 to zero. */
 /*
  * direction_angles_from_a_to_b: angles of the direction from a to b.
@@ -596,26 +593,26 @@ void direction_angles_from_b_to_a(void *arg0, Vec3f *arg1, Vec3f *arg2) {
  * Side effects: writes the output.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void direction_angles_from_a_to_b(void *arg0, Vec3f *arg1, Vec3f *arg2) {
+void direction_angles_from_a_to_b(void *angles_out, Vec3f *point_a, Vec3f *point_b) {
     Vec3f sp8;
     f32 *ptr;
     s8 i;
 
     ptr = &sp8.x;
     i = 0;
-    sp8.x = arg2->x - arg1->x;
-    sp8.y = arg2->y - arg1->y;
-    sp8.z = arg2->z - arg1->z;
+    sp8.x = point_b->x - point_a->x;
+    sp8.y = point_b->y - point_a->y;
+    sp8.z = point_b->z - point_a->z;
 
     while (i < 3) {
-        if ((*ptr < 1e-5f) && (*ptr > lbl_80348A28)) {
+        if ((*ptr < 1e-5f) && (*ptr > -1e-5f)) {
             *ptr = 0.0f;
         }
         ptr++;
         i++;
     }
 
-    direction_to_angles(arg0, &sp8.x);
+    direction_to_angles(angles_out, &sp8.x);
 }
 
 /* --- 0x8007201C: convert a direction vector to pitch and yaw --- */
@@ -672,16 +669,16 @@ void direction_to_angles(Angles *angles, Vec3f *vector)
 /* --- 0x80072130: normalises a vector in place (zero vectors are left unchanged) --- */
 
 /* Normalises a vector in place (zero vectors are left unchanged). */
-void battle_vector_normalise(Vec3f *arg0) {
+void battle_vector_normalise(Vec3f *vector) {
     Vec3f sp8;
 
-    sp8.x = arg0->x;
-    sp8.y = arg0->y;
-    sp8.z = arg0->z;
+    sp8.x = vector->x;
+    sp8.y = vector->y;
+    sp8.z = vector->z;
     vector_normalise(&sp8);
-    arg0->x = sp8.x;
-    arg0->y = sp8.y;
-    arg0->z = sp8.z;
+    vector->x = sp8.x;
+    vector->y = sp8.y;
+    vector->z = sp8.z;
 }
 
 /* --- 0x80072190: free a battle state's rebuilt rotation track and its per-key blocks --- */
@@ -973,7 +970,7 @@ void battle_state_unwrap_rotation_keys(SkiesTask *task) {
  */
 
 u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimationTrackApplyRecordAnim *anim,
-                void *arg2, void *arg3, void *arg4, s32 index) {
+                void *position_out, void *rotation_out, void *scale_out, s32 index) {
     u32 *records;
     u32 *record;
     u32 mask;
@@ -995,7 +992,7 @@ u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimation
         if (record == 0) {
             return 0;
         }
-        is_set = fn_8025EF48((const u8 *)record, &lbl_80348A50, 4);
+        is_set = fn_8025EF48((const u8 *)record, &animation_record_magic, 4);
         is_set = (u32)(-is_set | is_set) >> 31;
         if (!is_set) {
             return 0;
@@ -1006,24 +1003,24 @@ u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimation
             active_flag = (anim->flags_0A >> 6) & 1;
             motion_sampler_select(anim, frame);
             if (anim->channel_mask_08 & 1) {
-                if (arg2 != 0 && record[0] != 0) {
-                    motion_sampler_position_channel(arg2, active_flag);
+                if (position_out != 0 && record[0] != 0) {
+                    motion_sampler_position_channel(position_out, active_flag);
                 } else {
                     mask &= 0xFFFEU;
                 }
                 processed = 1;
             }
             if (mask & 2) {
-                if (arg3 != 0 && record[processed] != 0) {
-                    motion_sampler_rotation_channel(arg3, active_flag);
+                if (rotation_out != 0 && record[processed] != 0) {
+                    motion_sampler_rotation_channel(rotation_out, active_flag);
                 } else {
                     mask &= 0xFFFDU;
                 }
                 processed++;
             }
             if (mask & 4) {
-                if (arg4 != 0 && record[processed] != 0) {
-                    motion_sampler_scale_channel(arg4, active_flag);
+                if (scale_out != 0 && record[processed] != 0) {
+                    motion_sampler_scale_channel(scale_out, active_flag);
                 } else {
                     mask &= 0xFFFBU;
                 }
@@ -1036,7 +1033,7 @@ u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimation
         if (record == 0) {
             return 0;
         }
-        is_set = fn_8025EF48((const u8 *)record, &lbl_80348A50, 4);
+        is_set = fn_8025EF48((const u8 *)record, &animation_record_magic, 4);
         is_set = (u32)(-is_set | is_set) >> 31;
         if (!is_set) {
             return 0;
@@ -1047,24 +1044,24 @@ u32 battle_animation_track_apply_record(void *unused, f32 frame, BattleAnimation
             active_flag = (anim->flags_0A >> 6) & 1;
             motion_sampler_select(anim, frame);
             if (anim->channel_mask_08 & 1) {
-                if (arg2 != 0 && record[0] != 0) {
-                    motion_sampler_position_channel(arg2, active_flag);
+                if (position_out != 0 && record[0] != 0) {
+                    motion_sampler_position_channel(position_out, active_flag);
                 } else {
                     mask &= 0xFFFEU;
                 }
                 processed = 1;
             }
             if (mask & 2) {
-                if (arg3 != 0 && record[processed] != 0) {
-                    motion_sampler_rotation_channel(arg3, active_flag);
+                if (rotation_out != 0 && record[processed] != 0) {
+                    motion_sampler_rotation_channel(rotation_out, active_flag);
                 } else {
                     mask &= 0xFFFDU;
                 }
                 processed++;
             }
             if (mask & 4) {
-                if (arg4 != 0 && record[processed] != 0) {
-                    motion_sampler_scale_channel(arg4, active_flag);
+                if (scale_out != 0 && record[processed] != 0) {
+                    motion_sampler_scale_channel(scale_out, active_flag);
                 } else {
                     mask &= 0xFFFBU;
                 }
@@ -1297,7 +1294,7 @@ void battle_command_crew_waza_task(Task *task) {
             if (ready != 0) {
                 char name[0x0C];
                 void *resource;
-                fn_8025CB24(name, lbl_80348A58,
+                fn_8025CB24(name, battle_command_crew_waza_format,
                             payload->entries_08[payload->selection_07] + 1);
                 battle_character_attach_records(strings + 0x64, name);
                 fn_8025CB24(name, strings + 0x4C,
@@ -1615,12 +1612,12 @@ void battle_objects_apply_side_mode(SkiesTask *object, int mode_wide) { s8 mode 
             switch (mode) {
             case 0:
                 if (battle_characters_on_opposite_sides(state->index_00, object) == 0) {
-                    state->value_164 = lbl_80348A60;
+                    state->value_164 = 0.0f;
                 }
                 break;
             case 1:
                 if (battle_characters_on_opposite_sides(state->index_00, object) != 0) {
-                    state->value_164 = lbl_80348A60;
+                    state->value_164 = 0.0f;
                 }
                 break;
             }
@@ -2078,7 +2075,7 @@ void battle_ninja_tree_first_model(BattleNinjaTreeFirstModelNode *node, BattleNi
  * Side effects: as the helper.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_object_operation_return_one(Fn80074A3CNode_80074D78 *object, Fn80074A3CNode_80074D78 **result)
+int battle_object_operation_return_one(BattleNinjaTreeFirstModelNodeView *object, BattleNinjaTreeFirstModelNodeView **result)
 {
     battle_ninja_tree_first_model(object, result);
     return 1;
@@ -2157,9 +2154,9 @@ Handle *battle_model_reference_fill(void *path, void *name, Output *out, int id_
     s16 result;
     memset(out, 0, 0x4c);
     out->id_16 = id;
-    out->scale[0] = lbl_80348A68;
-    out->scale[1] = lbl_80348A68;
-    out->scale[2] = lbl_80348A68;
+    out->scale[0] = 1.0f;
+    out->scale[1] = 1.0f;
+    out->scale[2] = 1.0f;
     result = battle_resource_node_find_or_load_empty(path, name, &handle);
     if (result != 0) {
         out->resource_node = GUEST(handle);

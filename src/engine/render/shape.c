@@ -43,7 +43,6 @@ typedef struct ShapeMotion {
 extern SkiesNjShapeDispatch shape_dispatch_records[2];
 extern StreamWord *shape_morph_output;   /* where a morphed vertex list is written */
 extern float shape_motion_link_blend;         /* the blend between two linked shape motions */
-extern float lbl_8034D410;
 
 extern s32 render_matrix_pop(void);
 extern s32 render_matrix_push(void);
@@ -265,13 +264,13 @@ void shape_morph_between_keys(void *positionTrack, u32 positionTime, void *norma
     int i;
     if (positionTrack) {
         motion_find_keys_32bit(positionTrack, 8, positionTime, &positionFirst, &positionSecond, &positionWeight, scale);
-        inversePosition = lbl_8034D410 - positionWeight;
+        inversePosition = 1.0f - positionWeight;
         positionA = (float *)HOST(positionFirst->values_04);
         positionB = (float *)HOST(positionSecond->values_04);
     }
     if (normalTrack) {
         motion_find_keys_32bit(normalTrack, 8, normalTime, &normalFirst, &normalSecond, &normalWeight, scale);
-        inverseNormal = lbl_8034D410 - normalWeight;
+        inverseNormal = 1.0f - normalWeight;
         normalA = (float *)HOST(normalFirst->values_04);
         normalB = (float *)HOST(normalSecond->values_04);
     }

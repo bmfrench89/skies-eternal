@@ -230,28 +230,120 @@ stretched.
   frames 29,580 to 29,640, the boss on the world map): at 16:9 the pieces fill the frame
   from the first one (29,590) and line up with 29,588, no seam or squeeze; without
   `--widescreen` every capture, the RNG trace and the cards match main exactly.
-- **Cutscene shots whose set ends at the old edge play at 4:3** (`--cutscene-bars`,
-  2026-12-20). Some sets were only built as far as the 4:3 view reached: the opening's
-  throne room (script me299a, cuts 7 to 9, set field/a299a03.mld) ends between the 4:3
-  and 16:9 edges, which a render of the set from the script's cameras showed (2026-12-18).
-  A shot is keyed by the script's name and the camera position a script camera command
-  gives (`script_cmd_camera_set_pose`, `_place_aim`, or a path command's first point;
-  `skies_widescreen_camera_shot`). It lasts until the next camera command, another script
-  load, the player getting control back (`player_control_locked` 0) or a battle (main mode
-  7). While a shot on the list in widescreen.c runs, black bars cover the sides outside
-  4:3: an aurora custom draw (widescreen_bars.cpp) pushed just before the frame copy, so
-  captures and screenshots show them. The answer is a frame late on purpose: a camera
-  command runs the frame before its camera is first drawn, so the bars change on the
-  frame the cut does. `--cutscene-bars all` bars every scripted shot, `none` never does;
-  the launcher's "Cutscenes at 4:3" sets it, and the default is `listed`. Every camera
-  command logs `shot <script> x,y,z` (with `: listed` when it matches), which is how a
-  shot gets added: play to it, copy the logged position into `listed[]`.
-  Checked on the Mac (2026-12-20): the intro played without the opening replay's START
-  presses (which skip it); cuts 7 to 9 are barred from frame 2118 to 2261 and the cuts
-  either side stay wide; `all` bars the intro's shots and lifts in the opening's battles;
-  `none` shows no bars; without `--widescreen` the opening replay matches main exactly
-  (35,000 frames). Known gap: a ship battle does not change main mode, so in `all` mode a
-  field shot can last into one (seen only on black frames in s35).
+- **The title's sky reaches the sides of any frame** (2026-12-20). The title's day cycle
+  (`title_draw_cycle_scene`, fn_802297C4) draws one of four flat sky panels (ts900115,
+  117, 119 and 121 in title/title0.mld) under a fixed camera, cross-fading to the next.
+  In the widened view they reach the frame's sides only up to about 1.95:1 (k 1.46):
+  at 2340x1080 they covered x 118 to 2226, and the sides showed the clear colour above
+  and the cloud floor (ts900116, whose billboards reach further) below. An Android
+  player on a 19.5:9 phone saw it in the day and sunset phases. When k is above 1.44
+  (`TITLE_SKY_REACH`, a little under the panels' reach so they overlap the sides), the
+  drawer scales view-space x by k / 1.44 before the panel's translate, so it stretches
+  about the screen's centre. At 16:9 and below, and with the option off, nothing changes.
+- **Cutscene shots past the set slide or zoom** (`--cutscene-bars`; 4:3 bars 2026-12-20,
+  the zoom and the slide 2026-12-21). Some sets were only built as far as the 4:3 view
+  reached, or keep something staged just past its edge: in the opening (me201a) the
+  Valuan ship waits at the right of Fina's ship by the moon and as it heads for the
+  horizon; on the Moon Stone night (me202a) Aika and Vyse are taken away just past the 4:3 right edge as
+  they reach the lookout's ladder; in the throne room (me299a) cut 9's upper gallery rail
+  ends in mid-air on the left.
+
+  A listed shot says how far its set holds up on each side (`left`, `right`, in 4:3
+  half-widths from the middle: 1 is the 4:3 edge, a frame of width factor k shows k each
+  side). When the two together cover the frame, the view slides toward the side with more
+  set, as little as it must, and keeps the game's scale: the 3D screen's centre moves (a
+  lens shift, which for these small slides gives the picture a slight turn of the camera
+  would). Only when they do not is it zoomed in, by just enough: the screen's distance is
+  the game's times the zoom, so the picture stays wide and gives up a little at the top
+  and bottom, and a zoomed shot can keep its bottom (or top) edge where 4:3 has it.
+  `skies_widescreen_framed`, called by `view_set_projection_centre` (and through
+  `skies_widescreen_field_of_view` by `view_set_field_of_view`), applies both; the game's
+  own screen maths reads the same distance and centre. The zoom is the Skies recomp's
+  technique (ogdanimal/SkiesOfArcadiaLegends-Recomp, `patches/game/cutscene.c`, its issue
+  #10, the same player's report); the slide is the port's, after Endymion found the zoom
+  cutting into the throne room's framing (2026-12-21).
+
+  A shot starts at any of the script VM's ten camera commands (opcodes 0x21, 0x2D, 0x2E,
+  0x2F, 0x32, 0x34, 0x79, 0x7D, 0x8B, 0x9F: `script_command_parse` calls
+  `skies_widescreen_script_command` after each decoder) and is keyed by the script's name
+  and an FNV-1a hash of the command's words, as the recomp keys it, so its keys carry over:
+  the scripts are loaded with their words in host order, so the hash sees the values the
+  recomp's did. It lasts until the next camera command, another script load, the player
+  getting control back (`player_control_locked` 0) or a battle (main mode 7). The framing
+  for a frame is decided at the frame boundary (`skies_widescreen_frame`), which puts it
+  on the cut's first frame. Every camera command logs `shot <script> <key> (command XX, N
+  words)`, with `: listed` when it matches. To add a shot: play to it, read its key, and
+  measure each side on a wide `--cutscene-bars none` capture by the set's last piece on
+  that side (a rail, deck or wall ending in mid-air counts, not only black voids), then
+  try the reaches without a rebuild with
+  `SKIES_SHOT_TEST="script:key:left/right[:bottom|top]"` (one number for both sides;
+  comma-separated, up to four). `--cutscene-bars all` shows every scripted shot at 4:3
+  with black side bars instead (an aurora custom draw, widescreen_bars.cpp, pushed just
+  before the frame copy, a frame late so the bars change on the cut's first frame);
+  `none` leaves every shot wide. The launcher's "Cutscene framing" sets it; the default
+  is `listed`.
+
+  Listed (widescreen.c `listed`, left / right), measured on the Mac (2026-12-21) on wide
+  captures with reach lines, with a little margin:
+
+  | Shot | Key | Left / right | 16:9 | 21:9 |
+  | --- | --- | --- | --- | --- |
+  | me201a heading for the horizon (hull at 1.34 right until ~3160) | f62be063 | 2.5 / 1.28 | slide 0.05 | slide 0.47 |
+  | me201a by the moon (hull's nose at 1.156 right, 4513 to ~4630) | e6946063 | 2.5 / 1.13 | slide 0.20 | slide 0.62 |
+  | me202a the lookout's ladder (Vyse and Aika vanish at 1.0 right; Fina waits at 1.92 left) | a5940371 | 1.88 / 1.0, top kept | slide 0.33 | zoom 1.22 |
+  | me299a cut 9 (red rail ends at 1.134 left, 2242 to 2262) | aa7a9bcf, ad1c8d81 | 1.10 / 2.5 | slide 0.23 | slide 0.65 |
+  | me230a throne room, Enrique by the gallery (void left; Alfonso cut off at 1.8 right) | 94418d86, 21392c00 | 1.0 / 1.8, top kept | slide 0.33 | zoom 1.25 |
+  | me230a throne room, Belleza | 16e6016a | 1.26 / 2.5 | slide 0.07 | slide 0.49 |
+  | me230a throne room, along the gallery | 4c4f6113, ca2b8ba8 | 1.12 / 2.5 | slide 0.21 | slide 0.63 |
+  | me230a throne room, the gallery | 2dfedf5a | 1.06 / 2.5 | slide 0.27 | slide 0.69 |
+  | me230a throne room, a turn by the gallery | 5ada57f3 | 1.16 / 2.5 | slide 0.17 | slide 0.59 |
+  | me230a throne room, the gallery again | efa05458 | 1.21 / 2.5 | slide 0.12 | slide 0.54 |
+  | me230a throne room, toward the throne (with the unkeyed path dfbb029f) | 412c1e92 | 1.07 / 1.07 | zoom 1.25 | zoom 1.64 |
+  | me101c hangar deck over the cloud sea (from 1.13 right) | 30570369 | 2.5 / 1.1 | slide 0.23 | slide 0.65 |
+  | me099i ship deck, Moegi by the deck house (from 1.04 left) | d312809c | 1.01 / 2.5 | slide 0.32 | slide 0.74 |
+  | me017i Galcian before the army, a flashback, and the crossfade into it | 57f0e4b9, 879b1d50 | 1.2 / 1.05 | zoom 1.19 | zoom 1.56 |
+  | me017e the Delphinus's bridge shutter, and the pan after it | cb7101ab, ddb701ad | 1.16 / 1.16 | zoom 1.15 | zoom 1.51 |
+  | me250a history: burning island on a fire card (from 1.08 left, 1.17 right) | dc316efd | 1.07 / 1.11 | zoom 1.22 | zoom 1.61 |
+  | me250a history: burning plain on a fire card (from 1.16 left, 1.13 right at the horizon) | 1f16a063 | 1.155 / 1.125 | zoom 1.17 | zoom 1.54 |
+  | me249a Rains of Destruction: sky card (from 1.26 left, 1.26 right) | e7766063 | 1.23 / 1.23 | zoom 1.08 | zoom 1.42 |
+  | me249a Rains of Destruction: tilted sky card over the dome (from 1.06 left, 1.08 right) | 825b6063 | 1.03 / 1.05 | zoom 1.28 | zoom 1.68 |
+  | me249a Moonstone cannon on a blue sky card (from 1.23 left, 1.23 right) | 013ba733 | 1.2 / 1.2 | zoom 1.11 | zoom 1.46 |
+  | me249a Moonstone cannon, its beam (sky card from 1.23 left, 1.65 right) | 20d77a55 | 1.22 / 1.62 | slide 0.11 | zoom 1.23 |
+  | me250a history: palace hall on fire, right wall missing (from 1.0 right) | de9f7a00 | 2.5 / 1.0 | slide 0.33 | slide 0.75 |
+  | me250a history: Valua lower city on a cliff card (from 1.1 right; the cliff ends past 2.05 left) | faeefe18 | 2.05 / 1.07 | slide 0.26 | zoom 1.12 |
+
+  Slide against zoom, judged on captures at 16:9 and 21:9: sliding keeps each shot's
+  framing (cut 9's left edge sits where 4:3's is, so Alfonso's gesture reads the same);
+  zooming cut Gilder's head in cut 9 at 2186 and the moon's top at 21:9. Left off after a
+  look at the captures (Endymion, 2026-12-21): the recomp's look up at the Valuan bridge
+  (me201a 90763369), whose deck plate's pointed ends show at about 1.13 on both sides,
+  which reads as the ship's shape at 16:9 (at 21:9 two loose deck plates float at the
+  sides), and which cannot slide: its zoom (1.19 at 16:9, 1.56 at 21:9) crops the
+  searchlights; and the throne room's cut 7 (me299a 46468716), a sliver of void on the
+  right at 1.73, 21:9 only. Cut 8 (046b1a6c) holds past 2.2 on both sides.
+
+  From me230a down, the table comes from a sweep of the cutscene scripts (2026-12-21): of
+  6,141 shots in 242 scripts, 5,297 were seen, played or rendered in photo mode at the
+  command's own camera; 44 were flagged, and Endymion chose to fix the 23 plainest and
+  leave the rest until a player reports one. Every entry was then played on the Mac and its
+  reaches corrected on the captures. Three of the 23 came off: me230a a3946295 and 2e9d9722
+  show no void in the game (the renders were wider than the game's own view there), and
+  me017i 08eb748f only showed the crossfade's picture of the shot before. Commands that
+  carry on one view (Enrique's two, the gallery's pose and path, the crossfade into the
+  army, the bridge shutter and its pan) share one framing, so the picture does not jump in
+  the middle of a shot. `camera_end` (0x7D) only stops the camera's path, so the framing
+  stays until the next camera command, the player's control or another script. A command
+  over 0x100 bytes gets no key and plays with the framing of the shot before it (me230a
+  dfbb029f, under 412c1e92).
+
+  Checked on the Mac (2026-12-21, the opening at 1280x720 and 1680x720): the three me201a
+  keys are logged at frames 3003, 3361 and 4512; the framing changes on the cut's first
+  frame (3004, 3362, 4513) and the next shots (3485, 4998) are unframed from theirs, every
+  frame before a switch equal to the `none` capture. Without `--widescreen` the opening
+  replay matches main (regress compare PASS, same RNG and GX traces). The recomp's 1.10 /
+  1.10 for the ladder zoomed the shot and still showed Aika as she vanished, so it was
+  measured here (reached by a warp). Known gap: a ship battle does not change main mode, so
+  in `all` mode a field shot can last into one (seen only on black frames in s35).
 
 ## Still to do
 
@@ -264,9 +356,9 @@ stretched.
   - the s35 replay's ship-battle cutscene (frame 29700, one shot of a few frames): the
     set ends in a straight vertical edge about 15 pixels (of 640) right of the old
     right edge, black beyond it, at 16:9 and 21:9;
-  - the title's sky at 21:9 only (the opening and the shop, frames 800 to 1400): black
-    beyond about 333 pixels either side of the centre, with clouds in the corners. It
-    is fine at 16:9.
+  - the title's sky beyond about 1.95:1 (the opening and the shop, frames 800 to 1400):
+    black at the sides, with the cloud floor in the lower corners. Fine at 16:9; fixed
+    since (see "The title's sky reaches the sides of any frame").
 
   Black side areas in other scenes are 2D, not 3D: the red battle backdrop (fixed,
   below), the world map screen (s35 frame 38100: its map art is 4:3 with black around
@@ -279,9 +371,10 @@ stretched.
   side bands are much darker than the middle. Both tests also fire on dark scenes and on
   2D, so the candidates need a look; a 3D one is confirmed when the 4:3 capture of the
   frame shows the set reaching the screen edge. The fix is a shot on the
-  `--cutscene-bars` list (above). The s35 ship-battle shot is `shot me524a
-  -100,300,1100` (frames 29,683 to about 29,750, one camera path from the monster's
-  close-up to the Little Jack); it is not listed yet, since that bars the whole path.
+  `--cutscene-bars` list (above), keyed by its logged hash. The s35 ship-battle shot (script me524a, camera
+  position -100,300,1100, frames 29,683 to about 29,750, one camera path from the
+  monster's close-up to the Little Jack) is not listed yet; its key is in the log of a
+  widescreen run.
 - Hor+ shows objects at the sides that 4:3 left out (a polygon at the left of the
   opening's frame 9300, a plant in the s35-sail replay's 13500). Nothing has looked
   wrong yet; markers over 3D objects that test a screen position against the 640
@@ -310,8 +403,8 @@ Decided not to do for now (Endymion, 2026-11-15); come back to these.
   are in "Edge pinning: who draws what". Dialogue portraits were not traced: no
   recorded session opens them.
 - **3D sets that end at the old edges, beyond the throne room** (the s35 ship-battle
-  shot at frame 29700; the title sky at 21:9). Left as they are; `--cutscene-bars` can
-  take the ship-battle shot, and the title sky is not a script shot.
+  shot at frame 29700). Left as it is; the `--cutscene-bars` list can take the ship-battle shot.
+  (The title sky, listed here until 2026-12-20, is widened in its drawer.)
 - **The emblem zoom stopgap** was dropped in favour of the wide art, which is done.
 - **Stills and screens not traced yet:** the ts000700–723 sepia stills, the world map
   screen's 4:3 map art (s35 frame 38100), and the whitish veil over the opening's 4:3

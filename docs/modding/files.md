@@ -33,6 +33,9 @@ The log names each file as it is put in place, and ends with a count:
     skies::files: mod pink_village: field/a002a.mld in place of the disc's
     skies::files: 1 disc files replaced and 0 added by mods
 
+A line `field/a201z.mld field/a201a.mld` in a folder's `aliases.txt` adds the first name as a
+copy of the second ([soa-editor.md](soa-editor.md)).
+
 A path the disc does not have is added as a new file; the game opens it only where
 something names it. A file that cannot be read is reported and skipped; under `--files`
 the game then does not start.

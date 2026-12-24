@@ -1,0 +1,10 @@
+# From the landing (cigar-weapons-merchant-4a.cheat) to the shop's door, then its counter.
+at 2700
+walkto 19.5 97.5 2
+face 16384
+press A
+wait 120
+walkto 70 80 4
+face 16384
+press A
+wait 300

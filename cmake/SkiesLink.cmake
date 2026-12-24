@@ -25,6 +25,7 @@ add_library(skies_runtime OBJECT
   src/host/audio.c
   src/host/audio_output.c
   src/host/child_process.cpp
+  src/host/display_clock.c
   src/host/dsp.c
   src/devtools/capture.cpp
   src/features/graphics/cel_shade.cpp
@@ -41,6 +42,7 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_mask_png.c
   src/features/controls/controls.c
   src/features/launcher/dc_import.cpp
+  src/features/launcher/second_disc_import.cpp
   src/features/launcher/launcher.cpp
   src/features/launcher/launcher_model.cpp
   src/features/launcher/launcher_ui.cpp
@@ -66,13 +68,18 @@ add_library(skies_runtime OBJECT
   src/features/cheats/cheat_editor.cpp
   src/features/cheats/game_edit.c
   src/features/photo/photo_mode.cpp
+  src/features/controls/battle_buttons.c
+  src/features/controls/battle_buttons_draw.cpp
   src/features/controls/touch_controls.cpp
   src/features/controls/touch_layout.cpp
   src/features/graphics/shader_notice.cpp
   src/features/graphics/render_options.cpp
+  src/features/graphics/soften.cpp
   src/features/cheats/cheats.c
   src/devtools/coverage.c
   src/features/cheats/easy_battles.c
+  src/features/scenes/scene_list.c
+  src/features/scenes/scene_player.c
   src/features/cheats/rates.c
   src/features/live_battle/live_battle.c
   src/features/live_battle/live_battle_hud.cpp
@@ -94,6 +101,7 @@ add_library(skies_runtime OBJECT
   src/host/os.c
   src/host/user_folder.c
   src/host/handheld.c
+  src/host/fast_cores.c
   src/host/glibc_compat.c
   src/formats/retail_data.c
   src/formats/region_dol.c
@@ -106,6 +114,7 @@ add_library(skies_runtime OBJECT
   src/features/saves/save_place.c
   src/features/saves/save_files.c
   src/features/quickmove/quick_move.c
+  src/features/startscene/start_scene.c
   src/features/fastforward/fast_forward.cpp
   src/features/fastforward/spell_skip.cpp
   src/features/camera/camera_control.c
@@ -123,6 +132,7 @@ add_library(skies_runtime OBJECT
   src/features/modfiles/mod_effects.c
   src/features/modfiles/bundled_mods.c
   src/features/language/disc_source.c
+  src/features/language/disc_import.c
   src/features/language/language.c
   src/features/language/word_pictures.c
   src/features/language/shift_jis.c
@@ -142,9 +152,19 @@ add_library(skies_runtime OBJECT
   src/features/graphics/texture_pack.cpp
   src/features/restorations/dreamcast_fog.c
   src/features/restorations/dreamcast_textures.cpp
-  src/features/restorations/parrot_cigar.c
+  src/features/restorations/pose_files.c
+  src/features/restorations/restored_models.c
+  src/features/restorations/smoking_pose.c
   src/devtools/trace.c
   src/devtools/events.c
+  src/devtools/sense.c
+  src/devtools/explore.c
+  src/devtools/battle_watch.c
+  src/devtools/battle_driver.c
+  src/devtools/press.c
+  src/devtools/ship_watch.c
+  src/devtools/ship_driver.c
+  src/devtools/save_driver.c
   src/devtools/pilot.c
   src/host/trap.c
   src/host/vi.c)
@@ -244,6 +264,13 @@ FetchContent_Declare(dr_libs
   SOURCE_SUBDIR skies-header-only)
 FetchContent_MakeAvailable(dr_libs)
 target_include_directories(skies_runtime SYSTEM PRIVATE "${dr_libs_SOURCE_DIR}")
+# display_clock.c times the display's refreshes (docs/display-sync.md): a CVDisplayLink on the
+# Mac, the DWM's timing on Windows (Android's Choreographer is looked up in libandroid by name).
+if (APPLE)
+  target_link_libraries(skies_runtime PRIVATE "-framework CoreVideo" "-framework CoreGraphics")
+elseif (WIN32)
+  target_link_libraries(skies_runtime PRIVATE dwmapi)
+endif ()
 
 # linkgen reads symbol tables with llvm-nm (or the toolchain's nm, which on macOS
 # and in the Android NDK is LLVM's).
@@ -318,7 +345,11 @@ if (ANDROID)
     COMMAND ${CMAKE_STRIP} --strip-debug -o "${CMAKE_CURRENT_BINARY_DIR}/android/jniLibs/${ANDROID_ABI}/libmain.so"
             "$<TARGET_FILE:skies-eternal>"
     VERBATIM)
-  target_link_options(skies-eternal PRIVATE "LINKER:-u,SDL_main" "LINKER:--no-undefined")
+  # -Bsymbolic-functions: the library's calls to its own functions go straight to them. A shared
+  # library's otherwise go through a stub that looks the function up, in case another library
+  # replaces it, which nothing here does: 1.6 ms of CPU a tick over three threads in session 39's
+  # heavy cutscene (simpleperf, Odin 3, 2026-12-22).
+  target_link_options(skies-eternal PRIVATE "LINKER:-u,SDL_main" "LINKER:--no-undefined" "LINKER:-Bsymbolic-functions")
   target_link_libraries(skies-eternal PRIVATE log)
 else ()
   add_executable(skies-eternal src/app/main.c "${_skies_link_source}")

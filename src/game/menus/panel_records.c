@@ -56,11 +56,11 @@ typedef struct EventDescriptor {
 
 _Static_assert(__builtin_offsetof(ShopReleaseChildTaskSlotInner, slots) == 0x1F8, "the state's task words start at +0x1F8");
 
-extern u32 lbl_802C39D0[5];
-extern const MenuDrawNumberSpritesGlyph lbl_802C39E4[];
-extern ResourcePair lbl_802C3AB0[];
+extern u32 textured_sprite_template[5];
+extern const MenuDrawNumberSpritesGlyph number_sprite_glyphs[];
+extern ResourcePair panel_slide_sounds[];
 extern unsigned char menu_texture_list;
-extern char lbl_8034BBD0[8];
+extern char menu_draw_mode_number_text[8];
 
 extern void sprite_draw_record(void *sprite, int frame, int mode, float depth);
 extern void menu_sprites_draw_list_at(MenuDrawNumberSpritesDraw *draw, f32 *position);
@@ -97,7 +97,7 @@ void menu_texture_table_release(void);
 
 /* --- 0x801C30E0: finish a panel record's animation at once --- */
 
-static inline void fn_801C30E0_hide(PanelRecord *record)
+static inline void panel_record_finish_animation_hide(PanelRecord *record)
 {
     record->half_width = 0.0f;
     record->half_height = 0.0f;
@@ -107,7 +107,7 @@ static inline void fn_801C30E0_hide(PanelRecord *record)
     }
 }
 
-static inline void fn_801C30E0_show(PanelRecord *record)
+static inline void panel_record_finish_animation_show(PanelRecord *record)
 {
     record->half_width = 12.0f;
     record->half_height = 4.0f;
@@ -117,7 +117,7 @@ static inline void fn_801C30E0_show(PanelRecord *record)
     }
 }
 
-static inline void fn_801C30E0_settle(PanelRecord *record)
+static inline void panel_record_finish_animation_settle(PanelRecord *record)
 {
     record->x = record->target_x;
     record->y = record->target_y;
@@ -155,26 +155,26 @@ void panel_record_finish_animation(PanelRecord *record)
     case 6:
     case 7:
     case 8:
-        fn_801C30E0_hide(record);
-        fn_801C30E0_settle(record);
+        panel_record_finish_animation_hide(record);
+        panel_record_finish_animation_settle(record);
         break;
     case 10:
     case 11:
     case 12:
     case 13:
-        fn_801C30E0_show(record);
-        fn_801C30E0_settle(record);
+        panel_record_finish_animation_show(record);
+        panel_record_finish_animation_settle(record);
         break;
     case 15:
     case 16:
-        fn_801C30E0_settle(record);
+        panel_record_finish_animation_settle(record);
         break;
     case 20:
-        fn_801C30E0_hide(record);
+        panel_record_finish_animation_hide(record);
         record->state = 0;
         break;
     case 21:
-        fn_801C30E0_show(record);
+        panel_record_finish_animation_show(record);
         record->state = 0;
         break;
     case 22:
@@ -233,8 +233,8 @@ void panel_record_step(PanelRecord *record) {
         break;
     case 6:
         if (record->slide_sound < 27 && record->slide_sound != -1) {
-            sound_effect_play(lbl_802C3AB0[record->slide_sound].first, 1,
-                        (s8)lbl_802C3AB0[record->slide_sound].second);
+            sound_effect_play(panel_slide_sounds[record->slide_sound].first, 1,
+                        (s8)panel_slide_sounds[record->slide_sound].second);
         }
         record->state += 1;
         /* fall through */
@@ -269,8 +269,8 @@ void panel_record_step(PanelRecord *record) {
         break;
     case 11:
         if (record->slide_sound < 27 && record->slide_sound != -1) {
-            sound_effect_play(lbl_802C3AB0[record->slide_sound].first, 1,
-                        (s8)lbl_802C3AB0[record->slide_sound].second);
+            sound_effect_play(panel_slide_sounds[record->slide_sound].first, 1,
+                        (s8)panel_slide_sounds[record->slide_sound].second);
         }
         record->state += 1;
         /* fall through */
@@ -300,8 +300,8 @@ void panel_record_step(PanelRecord *record) {
         break;
     case 15:
         if (record->slide_sound < 27 && record->slide_sound != -1) {
-            sound_effect_play(lbl_802C3AB0[record->slide_sound].first, 1,
-                        (s8)lbl_802C3AB0[record->slide_sound].second);
+            sound_effect_play(panel_slide_sounds[record->slide_sound].first, 1,
+                        (s8)panel_slide_sounds[record->slide_sound].second);
         }
         record->state += 1;
         /* fall through */
@@ -688,7 +688,7 @@ void menu_draw_mode_number(s32 mode, u32 packed, f32 x, f32 y)
     u32 id;
 
     if (mode < 0) {
-        text_queue_at_position((s32)x, (s32)y, lbl_8034BBD0);
+        text_queue_at_position((s32)x, (s32)y, menu_draw_mode_number_text);
         id = packed & 0xFFF0;
         id = (packed & 0xF) + id;
         id--;
@@ -728,7 +728,7 @@ void menu_draw_number_sprites_at(void *object, int first, int second,
 
 /*
  * Departure from the decomp: the resource
- * root lbl_803082D0 is ten host pointers (resource_root.h), so the texture list is root
+ * root menu_resource_root is ten host pointers (resource_root.h), so the texture list is root
  * word 2 and a glyph's sprite resource root word 5 + its slot, where the decomp's padded
  * view read host +0x08 (word 1) and host +0x18 + 8 x slot (word 3 + slot).
  * Port rule: preserve retail ABI and data assumptions;
@@ -792,14 +792,14 @@ void menu_draw_number_sprites(f32 rgb, f32 *origin, u32 flags, int count_wide, u
         }
         position[0] = origin[0] - (f32)step;
         if (visible) {
-            glyph = &lbl_802C39E4[*digit + column];
+            glyph = &number_sprite_glyphs[*digit + column];
             draw.list = sprite_file_find_group(TABLE(glyph->slot), glyph->index);
             menu_sprites_draw_list_at(&draw, position);
             draw.z += 0.05f;
         }
     }
     position[0] = origin[0];
-    draw.list = sprite_file_find_group(TABLE(lbl_802C39E4[digits[0] + column].slot), lbl_802C39E4[digits[0] + column].index);
+    draw.list = sprite_file_find_group(TABLE(number_sprite_glyphs[digits[0] + column].slot), number_sprite_glyphs[digits[0] + column].index);
     menu_sprites_draw_list_at(&draw, position);
 }
 
@@ -807,13 +807,13 @@ void menu_draw_number_sprites(f32 rgb, f32 *origin, u32 flags, int count_wide, u
 
 /*
  * Departure from the decomp: the
- * resource root lbl_803082D0 is ten host pointers (resource_root.h), so the texture
+ * resource root menu_resource_root is ten host pointers (resource_root.h), so the texture
  * table menu_texture_table_set stores is root word 4 (retail +0x10), where the decomp's raw +0x10
  * read word 2. The record it builds is already the host sprite record (sprite.h).
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * When the table is set, draws frame 0 of the template lbl_802C39D0 with it at the
+ * When the table is set, draws frame 0 of the template textured_sprite_template with it at the
  * given position (sprite_draw_record, mode 0x20) at the depth screen_depth_map_range makes of `value`.
  */
 
@@ -823,11 +823,11 @@ void menu_draw_sprite_with_texture_table(float first, float second, float value)
     u32 callback_template[5];
     void *callback;
 
-    callback_template[0] = lbl_802C39D0[0];
-    callback_template[1] = lbl_802C39D0[1];
-    callback_template[2] = lbl_802C39D0[2];
-    callback_template[3] = lbl_802C39D0[3];
-    callback_template[4] = lbl_802C39D0[4];
+    callback_template[0] = textured_sprite_template[0];
+    callback_template[1] = textured_sprite_template[1];
+    callback_template[2] = textured_sprite_template[2];
+    callback_template[3] = textured_sprite_template[3];
+    callback_template[4] = textured_sprite_template[4];
     callback = RESOURCE_ROOT_WORD(0x10);
 
     if (callback != 0) {
@@ -847,7 +847,7 @@ void menu_draw_sprite_with_texture_table(float first, float second, float value)
 
 /*
  * Departure from the decomp: the resource
- * root lbl_803082D0 is ten host pointers (resource_root.h), so the table is stored in
+ * root menu_resource_root is ten host pointers (resource_root.h), so the table is stored in
  * root word 4 (retail +0x10), where the decomp's raw +0x10 wrote over word 2.
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
@@ -866,7 +866,7 @@ void menu_texture_table_set(void) {
 
 /*
  * Departure from the decomp: the
- * resource root lbl_803082D0 is ten host pointers (resource_root.h), so the table
+ * resource root menu_resource_root is ten host pointers (resource_root.h), so the table
  * menu_texture_table_set stores is root word 4 (retail +0x10), where the decomp's raw +0x10 read
  * word 2.
  * Port rule: preserve retail ABI and data assumptions;

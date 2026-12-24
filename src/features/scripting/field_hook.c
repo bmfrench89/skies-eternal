@@ -32,6 +32,7 @@
 #include "field_files.h"
 #include "../language/language.h"
 #include "cigar.h"
+#include "dreamcast_scenes.h"
 #include "moonfish.h"
 #include "scripting.h"
 
@@ -880,12 +881,17 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
 }
 
 /* --------------------------------------------------------------------------- */
-/* Built-in changes (--quick-moonfish, --cigar, the US text's fixes) */
+/* Built-in changes (--quick-moonfish, --cigar, --dreamcast-scenes, the US text's fixes) */
 
 static int cigar;
 
 void skies_cigar_enable(void) { cigar = 1; }
 int skies_cigar(void) { return cigar; }
+
+static int dreamcast_scenes;
+
+void skies_dreamcast_scenes_enable(void) { dreamcast_scenes = 1; }
+int skies_dreamcast_scenes(void) { return dreamcast_scenes; }
 
 static int patch_moonfish(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
     return skies_moonfish_patch(lua->lua.data, lua->lua.length, &lua->messages, out, error, size);
@@ -893,6 +899,14 @@ static int patch_moonfish(FsDecompiled *lua, FsBuffer *out, char *error, size_t 
 
 static int patch_cigar(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
     return skies_cigar_patch(lua->lua.data, lua->lua.length, out, error, size);
+}
+
+static int patch_ramirez(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+    return skies_ramirez_patch(lua->lua.data, lua->lua.length, out, error, size);
+}
+
+static int patch_merchant(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+    return skies_merchant_patch(lua->lua.data, lua->lua.length, &lua->messages, out, error, size);
 }
 
 /*
@@ -956,6 +970,8 @@ typedef struct BuiltInChange {
 static const BuiltInChange changes[] = {
     {SKIES_MOONFISH_SCRIPT, skies_quick_moonfish, patch_moonfish, "--quick-moonfish", "feeds several Moonfish a round"},
     {SKIES_CIGAR_SCRIPT, skies_cigar, patch_cigar, "--cigar", "has Gilder's cigar back"},
+    {SKIES_RAMIREZ_SCRIPT, skies_dreamcast_scenes, patch_ramirez, "--dreamcast-scenes", "has the blood on Ramirez's hand back"},
+    {SKIES_MERCHANT_SCRIPT, skies_dreamcast_scenes, patch_merchant, "--dreamcast-scenes", "has the merchant's greeting back"},
     {"me034a", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
     {"me034d", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
     {"me034g", skies_text_fixes, patch_text, "text fixes", "names Gilder right"},
@@ -965,7 +981,7 @@ static const BuiltInChange changes[] = {
 
 /*
  * A built-in change to a scene (docs/quick-move.md, moonfish.c; docs/restorations.md,
- * cigar.c), and the mods' additions (events/add/, docs/modding/field-scripts.md): whatever
+ * cigar.c, dreamcast_scenes.c), and the mods' additions (events/add/, docs/modding/field-scripts.md): whatever
  * bytes are about to load (the disc's, a mod's, or --scripts' own), decompiled, given the
  * additions, changed and compiled again. NULL, and the bytes load as they are, when no
  * option that is on and no addition changes this script, the script needs no change, or the

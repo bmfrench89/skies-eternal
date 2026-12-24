@@ -967,7 +967,7 @@ typedef struct SnapshotChildStepMotionBAC_Constants {
     Vec3f resource_extra_108;
 } SnapshotChildStepMotionBAC_Constants;
 
-typedef struct SlotList_800BC960 SlotList_800BC960;
+typedef struct SnapshotChildTaskSlotList SnapshotChildTaskSlotList;
 
 typedef struct RenderContext {
     u32 words[9];
@@ -1188,9 +1188,9 @@ typedef struct SnapshotEffectStateFromSettingsState {
     f32 scale_108;
 } SnapshotEffectStateFromSettingsState;
 
-typedef struct Fn800BD904Owner Fn800BD904Owner;
+typedef struct SnapshotChildPrimeOwner SnapshotChildPrimeOwner;
 
-typedef struct Fn800BD904State Fn800BD904State;
+typedef struct SnapshotChildPrimeState SnapshotChildPrimeState;
 
 typedef struct SnapshotEffectTaskSnapshot {
     u32 words[0x49];
@@ -1603,8 +1603,8 @@ typedef struct RuntimeData {
 } RuntimeData;
 
 typedef enum EmitterRebuildStateBool {
-    BOOL_800BF194_FALSE,
-    BOOL_800BF194_TRUE
+    EMITTER_REBUILD_STATE_BOOL_FALSE,
+    EMITTER_REBUILD_STATE_BOOL_TRUE
 } EmitterRebuildStateBool;
 
 typedef struct EmitterFreeTwoListsResource {
@@ -1941,7 +1941,7 @@ typedef struct RouteOwner {
     u8 pad_000[0x38];
     Vec3f position_38;
     u8 pad_044[0xE8 - 0x44];
-    unsigned int path_E8 /* guest address: Fn800BA820Record * */;
+    unsigned int path_E8 /* guest address: PutmodelExDrawSpriteRecord * */;
     u8 pad_0EC[0x18C - 0xEC];
     f32 frame_18C;
     f32 frame_step_190;
@@ -2257,16 +2257,16 @@ _Static_assert(sizeof(EffectKeyframeTrackRestartOwner) <= 0x270, "the actor payl
 _Static_assert(__builtin_offsetof(EncounterFilesReleaseState, owned_404) == 0x408, "battle_stage_files's host layout");
 _Static_assert(__builtin_offsetof(EncounterFilesReleaseState, pending_484) == 0x508, "battle_stage_files's host layout");
 
-extern BAC_Constants lbl_802B1168;
-extern const Vec3f lbl_802B11BC;
-extern const Vec3f lbl_802B11C8;
-extern Vec3f lbl_802B11D4;
-extern Vec3f lbl_802B127C;
-extern char lbl_802B1294[];
-extern char lbl_802B12BC[];
-extern const char lbl_802B12E0[];
-extern char lbl_802B1300[];
-extern char lbl_802B130C[];
+extern BAC_Constants effect_children_vector_constants;
+extern const Vec3f burst_emitter_circle_centre;
+extern const Vec3f ring_emitter_circle_centre;
+extern Vec3f child_particle_pivot;
+extern Vec3f countdown_emitter_circle_centre;
+extern char putmodel_ex_draw_model_message[];
+extern char burst_emitter_message[];
+extern const char light_track_resource_build_message[];
+extern char encounter_file_strings[];
+extern char encounter_pick_entry_message[];
 extern char encounter_data_copy[];
 extern s16 battle_setup[];
 extern LoaderState battle_stage_files;
@@ -2331,7 +2331,7 @@ extern void effect_particles_run(void *list);
 extern void effect_task_clear_callback(SnapshotChildTaskTask *task);
 extern void slot_list_release_children(void *external_task, s32 count);
 extern void slot_list_free(void *external_task, s32 count);
-extern void slot_list_clear_slot(SlotList_800BC960 *list, s32 index);
+extern void slot_list_clear_slot(SnapshotChildTaskSlotList *list, s32 index);
 extern s32 slot_list_insert(void *external_task, Task *child, s32 count);
 extern SnapshotEffectTaskSlotList *slot_list_allocate(int);
 extern void effect_blend_mode_apply(PutmodelExParamsFromSettingsInput *input, s32 mode, u8 *value);
@@ -2420,7 +2420,7 @@ extern void render_matrix_push(void);
 extern void render_matrix_current_rotate_euler(Vec3f *vector, s32 mode);
 extern void render_matrix_current_translate(void *vector);
 extern void render_set_clamped_wrap(s32 mode);
-extern void render_set_depth_test(s32 arg0, s32 arg1, s32 arg2);
+extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
 extern void render_texture_select_list(Resource *resource);
 extern void view_set_near_far(f32 first, f32 second);
 extern void *memcpy(void *destination, const void *source, u32 length);
@@ -2443,7 +2443,7 @@ void snapshot_fill_draw_input(SourceObject *source, DestinationState *destinatio
 void snapshot_child_step_motion(SnapshotChildStepMotionBAC_Owner *owner, SnapshotChildStepMotionBAC_Owner *input_owner, SnapshotChildStepMotionBAC_Frame *frame);
 void snapshot_child_task(SnapshotChildTaskTask *task);
 void snapshot_effect_state_from_settings(SnapshotEffectStateFromSettingsSource *source, SnapshotEffectStateFromSettingsState *state);
-void snapshot_child_prime(SkiesTask *source, Fn800BD904State *state);
+void snapshot_child_prime(SkiesTask *source, SnapshotChildPrimeState *state);
 void snapshot_effect_task(SnapshotEffectTaskTask *task);
 void attached_particle_place_draw(AttachedParticlePlaceDrawObject *self, AttachedParticlePlaceDrawOther *other);
 int effect_input_missing(FieldActor *obj);
@@ -2459,7 +2459,7 @@ void light_track_position_now(s32 route, f32 *position, f32 *extra);
 void light_track_resource_build(LightTrackResourceBuildOwner *owner);
 void effect_keyframe_track_restart(EffectKeyframeTrackRestartOwner *owner);
 void light_track_effect_task(RouteTask *task);
-void encounter_request_battle(int value0, int value1, int value2, int value3);
+void encounter_request_battle(int setup_event, int event, int battle_index, int transition);
 s32 encounter_pick_entry(void);
 s32 encounter_scheduler_step(void);
 void encounter_files_release(void);
@@ -2471,11 +2471,11 @@ void encounter_files_load(void);
 
 /* --- 0x800B96D8: slot-countdown child emitter task --- */
 
-#define PARAMETERS_800B96D8(owner) ((Parameters *)HOST(((Group *)HOST((owner)->group_1c8))->parameters_10))
+#define COUNTDOWN_CHILD_EMITTER_TASK_PARAMETERS(owner) ((Parameters *)HOST(((Group *)HOST((owner)->group_1c8))->parameters_10))
 
 #define RESOURCE(owner) ((Resource *)HOST((owner)->resource_100))
 
-#define EXTERNAL_800B96D8(owner) ((SlotList *)HOST((owner)->external_task_264))
+#define COUNTDOWN_CHILD_EMITTER_TASK_EXTERNAL(owner) ((SlotList *)HOST((owner)->external_task_264))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -2542,7 +2542,7 @@ void countdown_child_emitter_task(Task *task)
     Slot *slots;
 
     owner = task->owner_24;
-    settings = &PARAMETERS_800B96D8(owner)->settings_04;
+    settings = &COUNTDOWN_CHILD_EMITTER_TASK_PARAMETERS(owner)->settings_04;
 
     if ((task->flags_18 & 0x20) != 0) task->state_19 = 0xff;
 
@@ -2550,7 +2550,7 @@ void countdown_child_emitter_task(Task *task)
     case 0:
     task->priority_1b = 0xfa;
     owner->marker_26c = 1;
-    if (PARAMETERS_800B96D8(owner)->frame_00 < 0x37) {
+    if (COUNTDOWN_CHILD_EMITTER_TASK_PARAMETERS(owner)->frame_00 < 0x37) {
         task->state_19 = 4;
         break;
     }
@@ -2586,7 +2586,7 @@ void countdown_child_emitter_task(Task *task)
 
         payload = (ParentPayload *)HOST(owner->parent_payload_260);
         if (owner->external_task_264 != 0) {
-            if (EXTERNAL_800B96D8(owner)->count != 0) {
+            if (COUNTDOWN_CHILD_EMITTER_TASK_EXTERNAL(owner)->count != 0) {
                 task->state_19 = 2;
                 ready = script_actor_step(owner);
                 effect_emitter_pose_resolve(owner, (u8 *)payload + 0xc0);
@@ -2624,7 +2624,7 @@ void countdown_child_emitter_task(Task *task)
             } else if (position_mode == 0) {
                 record_task->id_178 = 0;
             }
-            slot_list_release_children(EXTERNAL_800B96D8(owner), owner->selector_236);
+            slot_list_release_children(COUNTDOWN_CHILD_EMITTER_TASK_EXTERNAL(owner), owner->selector_236);
             ring_emitter_entries_init(owner);
             owner->pending_1fa = 0;
             slots = (Slot *)HOST(owner->slots_25c);
@@ -2657,7 +2657,7 @@ void countdown_child_emitter_task(Task *task)
             slot = slots;
             for (; index < owner->slot_count_22c; slot++, index++) {
                 if (slot->countdown_10 == 0) {
-                    Task *child = slot_list_find_finished(EXTERNAL_800B96D8(owner),
+                    Task *child = slot_list_find_finished(COUNTDOWN_CHILD_EMITTER_TASK_EXTERNAL(owner),
                                               owner->selector_236);
                     if (child != 0) {
                         child->state_19 = 6;
@@ -2665,7 +2665,7 @@ void countdown_child_emitter_task(Task *task)
                         child = effect_child_spawn(task, child_particle_task_culled, owner->id_178,
                                            (Group *)HOST(owner->group_1c8));
                         child->owner_24->child_index_238 = slot_list_insert(
-                            EXTERNAL_800B96D8(owner), child, owner->selector_236);
+                            COUNTDOWN_CHILD_EMITTER_TASK_EXTERNAL(owner), child, owner->selector_236);
                     }
                     {
                         child_payload = arena_allocate_counted_list0(1, 0x80);
@@ -2690,7 +2690,7 @@ void countdown_child_emitter_task(Task *task)
                                 if (spread) {
                                     s32 random_angle = (s32)((s32)slots->random_14 *
                                         (3.0517578e-5f * (f32)(s32)game_rand()));
-                                    point_on_horizontal_circle(&slot->position_00, &lbl_802B127C,
+                                    point_on_horizontal_circle(&slot->position_00, &countdown_emitter_circle_centre,
                                                spread, random_angle);
                                     child_payload->direction_10 = (s32)(
                                         182.04445f * (-slots->random_14 -
@@ -2701,7 +2701,7 @@ void countdown_child_emitter_task(Task *task)
                             }
                             child->owner_24->position_38 = slot->position_00;
                             if (spread) {
-                                point_push_from_centre(&child->owner_24->position_38, &lbl_802B127C, 1,
+                                point_push_from_centre(&child->owner_24->position_38, &countdown_emitter_circle_centre, 1,
                                             owner->scale_258 *
                                                 (3.0517578e-5f * (f32)(s32)game_rand()));
                             }
@@ -2733,7 +2733,7 @@ void countdown_child_emitter_task(Task *task)
         Slot *owned_slots;
         ParentPayload *owned_payload;
     actor_script_state_free(owner);
-    slot_list_free(EXTERNAL_800B96D8(owner), owner->selector_236);
+    slot_list_free(COUNTDOWN_CHILD_EMITTER_TASK_EXTERNAL(owner), owner->selector_236);
     if (owner->cleanup_gate_1dc == 0 && owner->resource_100 != 0 &&
         ((ResourceInner *)HOST(RESOURCE(owner)->inner_00))->field_08 != 0) {
         texture_cache_release_list(RESOURCE(owner), 0);
@@ -2749,7 +2749,7 @@ void countdown_child_emitter_task(Task *task)
         break;
     }
     case 4:
-        if (PARAMETERS_800B96D8(owner)->frame_00 >= 0x37)
+        if (COUNTDOWN_CHILD_EMITTER_TASK_PARAMETERS(owner)->frame_00 >= 0x37)
             task->state_19 = 0;
         break;
     case 5:
@@ -3096,7 +3096,7 @@ void putmodel_ex_draw_model(PutmodelExDrawModelOwner *owner, PutmodelExDrawModel
             if (context->wait_114 == 0) {
                 node = arena_allocate_counted_list0(1, sizeof(PutmodelExDrawModelNode));
                 if (node == 0) {
-                    debug_print_compiled_out(lbl_802B1294);
+                    debug_print_compiled_out(putmodel_ex_draw_model_message);
                 }
                 node->position_00 = owner->position_38;
                 node->rotation_0C = owner->rotation_44;
@@ -3292,7 +3292,7 @@ void putmodel_ex_draw_sprite(PutmodelExDrawSpriteOwner *owner, PutmodelExDrawSpr
 
 void putmodel_ex_step_pose(BAC_Owner *owner, BAC_Frame *frame)
 {
-    BAC_Constants *constants = &lbl_802B1168;
+    BAC_Constants *constants = &effect_children_vector_constants;
     Vec3f base = constants->base_cc;
     Vec3f extra = constants->extra_d8;
     Vec3f local_a;
@@ -3517,7 +3517,7 @@ void putmodel_ex_restart_pose(PutmodelExRestartPoseOwner *owner, PutmodelExResta
 
 /* --- 0x800BB574: fill the "eff_putmodelEx" pose context from the input record --- */
 
-#define CONFIG_800BB574(owner) ((PutmodelExFillPoseConfig *)HOST(((PutmodelExFillPoseResource *)HOST((owner)->resource_1C8))->config_10))
+#define PUTMODEL_EX_FILL_POSE_CONFIG(owner) ((PutmodelExFillPoseConfig *)HOST(((PutmodelExFillPoseResource *)HOST((owner)->resource_1C8))->config_10))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its retail layout,
@@ -3542,7 +3542,7 @@ void putmodel_ex_restart_pose(PutmodelExRestartPoseOwner *owner, PutmodelExResta
 
 void putmodel_ex_fill_pose(PutmodelExFillPoseOwner *owner, PutmodelExFillPoseFrame *frame)
 {
-    PutmodelExFillPoseConfig *config = CONFIG_800BB574(owner);
+    PutmodelExFillPoseConfig *config = PUTMODEL_EX_FILL_POSE_CONFIG(owner);
     PutmodelExFillPoseRanges *ranges;
     s32 idle;
 
@@ -3550,8 +3550,8 @@ void putmodel_ex_fill_pose(PutmodelExFillPoseOwner *owner, PutmodelExFillPoseFra
     effect_object_param_flags(owner);
     idle = 0;
     owner->speed_11C = owner->position_50;
-    if (CONFIG_800BB574(owner)->mode_04C == 0 ||
-        (CONFIG_800BB574(owner)->mode_04C == 1 && owner->field_0E4 == 0)) {
+    if (PUTMODEL_EX_FILL_POSE_CONFIG(owner)->mode_04C == 0 ||
+        (PUTMODEL_EX_FILL_POSE_CONFIG(owner)->mode_04C == 1 && owner->field_0E4 == 0)) {
         idle = 1;
     }
     if (idle) {
@@ -4005,7 +4005,7 @@ void snapshot_fill_draw_input(SourceObject *source, DestinationState *destinatio
 
 /* --- 0x800BC0B8: per-frame motion of an snapshot_effect_task child's snapshot --- */
 
-#define PARAMETERS_800BC0B8(owner) ((SnapshotChildStepMotionParameters *)HOST(((Motion *)HOST((owner)->motion))->parameters_10))
+#define SNAPSHOT_CHILD_STEP_MOTION_PARAMETERS(owner) ((SnapshotChildStepMotionParameters *)HOST(((Motion *)HOST((owner)->motion))->parameters_10))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -4029,8 +4029,8 @@ void snapshot_fill_draw_input(SourceObject *source, DestinationState *destinatio
 
 void snapshot_child_step_motion(SnapshotChildStepMotionBAC_Owner *owner, SnapshotChildStepMotionBAC_Owner *input_owner, SnapshotChildStepMotionBAC_Frame *frame)
 {
-    SnapshotChildStepMotionBAC_Constants *constants = &(*(SnapshotChildStepMotionBAC_Constants *)&lbl_802B1168);
-    Setup *setup = &PARAMETERS_800BC0B8(owner)->settings_04;
+    SnapshotChildStepMotionBAC_Constants *constants = &(*(SnapshotChildStepMotionBAC_Constants *)&effect_children_vector_constants);
+    Setup *setup = &SNAPSHOT_CHILD_STEP_MOTION_PARAMETERS(owner)->settings_04;
     Vec3f base = constants->base_cc;
     Vec3f extra = constants->extra_d8;
     double magnitude = __fabs(setup->distance);
@@ -4063,8 +4063,8 @@ void snapshot_child_step_motion(SnapshotChildStepMotionBAC_Owner *owner, Snapsho
         point_push_from_origin(&owner->position, &direction, -distance);
     }
 
-    use_resource = PARAMETERS_800BC0B8(owner)->settings_04.resource_mode == 0 ||
-        (PARAMETERS_800BC0B8(owner)->settings_04.resource_mode == 1 && owner->resource_owner_e4 == 0);
+    use_resource = SNAPSHOT_CHILD_STEP_MOTION_PARAMETERS(owner)->settings_04.resource_mode == 0 ||
+        (SNAPSHOT_CHILD_STEP_MOTION_PARAMETERS(owner)->settings_04.resource_mode == 1 && owner->resource_owner_e4 == 0);
     if (use_resource && owner->resource_e8 != 0) {
         local_b = constants->resource_base_f0;
         local_c = constants->resource_angles_fc;
@@ -4212,7 +4212,7 @@ void snapshot_child_step_motion(SnapshotChildStepMotionBAC_Owner *owner, Snapsho
 
 /* --- 0x800BC960: child effect task spawned by snapshot_effect_task --- */
 
-#define SETTINGS_800BC960(actor) ((SnapshotChildTaskSettings *)HOST(((Context *)HOST((actor)->context))->settings))
+#define SNAPSHOT_CHILD_TASK_SETTINGS(actor) ((SnapshotChildTaskSettings *)HOST(((Context *)HOST((actor)->context))->settings))
 
 #define CONTROLLER(actor) ((Controller *)HOST((actor)->controller))
 
@@ -4250,12 +4250,12 @@ void snapshot_child_step_motion(SnapshotChildStepMotionBAC_Owner *owner, Snapsho
 
 static inline u32 StageFlags(Actor *actor)
 {
-    return SETTINGS_800BC960(actor)->count_00 > 4 ? SETTINGS_800BC960(actor)->flags_14 : 0;
+    return SNAPSHOT_CHILD_TASK_SETTINGS(actor)->count_00 > 4 ? SNAPSHOT_CHILD_TASK_SETTINGS(actor)->flags_14 : 0;
 }
 
 static inline s32 StageValue(Actor *actor)
 {
-    SnapshotChildTaskSettings *settings = SETTINGS_800BC960(actor);
+    SnapshotChildTaskSettings *settings = SNAPSHOT_CHILD_TASK_SETTINGS(actor);
     return settings->count_00 > 3 ? settings->value_10 : 0;
 }
 
@@ -4348,7 +4348,7 @@ void snapshot_child_task(SnapshotChildTaskTask *task)
     owner = task->parent;
     actor = task->actor;
     snapshot = (Snapshot *)HOST(actor->snapshot_260);
-    settings = SETTINGS_800BC960(actor);
+    settings = SNAPSHOT_CHILD_TASK_SETTINGS(actor);
     if (owner->flags & 0x40)
         task->state = 0xFF;
     else {
@@ -4418,8 +4418,8 @@ void snapshot_child_task(SnapshotChildTaskTask *task)
         }
         if ((parent->controller ? CONTROLLER(parent)->state_1A0 : 1) == 0) {
             int simple = 0;
-            if (SETTINGS_800BC960(actor)->mode_4C == 0 ||
-                (SETTINGS_800BC960(actor)->mode_4C == 1 && actor->model_E4 == 0))
+            if (SNAPSHOT_CHILD_TASK_SETTINGS(actor)->mode_4C == 0 ||
+                (SNAPSHOT_CHILD_TASK_SETTINGS(actor)->mode_4C == 1 && actor->model_E4 == 0))
                 simple = 1;
             if (simple) {
                 if (actor->resource_100 != 0) {
@@ -4464,9 +4464,9 @@ void snapshot_child_task(SnapshotChildTaskTask *task)
                         render_set_depth_test(1, 3, 0);
                         effect_quad_draw_scrolling(input, &actor->origin_38, &actor->position_44, actor->position_44.z,
                                     &actor->x_50, actor->draw_176,
-                                    SETTINGS_800BC960(actor)->draw_18 & 0x80000);
+                                    SNAPSHOT_CHILD_TASK_SETTINGS(actor)->draw_18 & 0x80000);
                         render_set_depth_test(1, 3, 1);
-                    } else if (SETTINGS_800BC960(actor)->draw_18 & 0x80000) {
+                    } else if (SNAPSHOT_CHILD_TASK_SETTINGS(actor)->draw_18 & 0x80000) {
                         effect_quad_draw_scrolling(input, &actor->origin_38, &actor->position_44, actor->position_44.z,
                                     &actor->x_50, actor->draw_176, 1);
                     } else {
@@ -4567,7 +4567,7 @@ void snapshot_child_task(SnapshotChildTaskTask *task)
         }
         break;
     case 2:
-        slot_list_clear_slot((SlotList_800BC960 *)HOST(parent->children_264), actor->slot_238);
+        slot_list_clear_slot((SnapshotChildTaskSlotList *)HOST(parent->children_264), actor->slot_238);
         /* fall through */
     case 0xFF:
         if (actor->snapshot_260 != 0) {
@@ -4691,8 +4691,8 @@ void snapshot_effect_state_from_settings(SnapshotEffectStateFromSettingsSource *
  * (snapshot_fill_draw_input).
  */
 
-void snapshot_child_prime(SkiesTask *source, Fn800BD904State *state) {
-    Fn800BD904Owner *owner = (Fn800BD904Owner *)source->slots[0];
+void snapshot_child_prime(SkiesTask *source, SnapshotChildPrimeState *state) {
+    SnapshotChildPrimeOwner *owner = (SnapshotChildPrimeOwner *)source->slots[0];
     void *manager;
     void *settings;
 
@@ -4711,7 +4711,7 @@ void snapshot_child_prime(SkiesTask *source, Fn800BD904State *state) {
         U32_AT(state, 0x00) = U32_AT(state, 0x00) & 0xFFFFFFFDu;
     }
 
-    U32_AT(state, 0x04) = ((u32 (*)(Fn800BD904Owner *, u32))effect_param_pairs_count)(owner, 59);
+    U32_AT(state, 0x04) = ((u32 (*)(SnapshotChildPrimeOwner *, u32))effect_param_pairs_count)(owner, 59);
     U32_AT(state, 0x08) = GUEST(effect_parameter_address(owner, 59));
     U32_AT(state, 0x14) = 0;
     U32_AT(state, 0x0c) = 0;
@@ -4725,7 +4725,7 @@ void snapshot_child_prime(SkiesTask *source, Fn800BD904State *state) {
 
 /* --- 0x800BD9E4: actor child-task lifecycle of the snapshot effect --- */
 
-#define SETTINGS_800BD9E4(actor) ((u8 *)HOST(((SnapshotEffectTaskContext *)HOST((actor)->context))->settings))
+#define SNAPSHOT_EFFECT_TASK_SETTINGS(actor) ((u8 *)HOST(((SnapshotEffectTaskContext *)HOST((actor)->context))->settings))
 
 #define CHILDREN(actor) ((SnapshotEffectTaskSlotList *)HOST((actor)->children))
 
@@ -4775,7 +4775,7 @@ void snapshot_effect_task(SnapshotEffectTaskTask *task)
     SnapshotEffectTaskSnapshot *destination;
     SnapshotEffectTaskController *controller;
 
-    settings = SETTINGS_800BD9E4(actor);
+    settings = SNAPSHOT_EFFECT_TASK_SETTINGS(actor);
     if (actor->id == 0x4E17)
         snapshot_special_actor_id = 0x4E17;
     else if (actor->id == 0x7562)
@@ -4790,7 +4790,7 @@ void snapshot_effect_task(SnapshotEffectTaskTask *task)
     case 0:
         task->priority = 250;
         actor->active = 1;
-        if (*(u32 *)SETTINGS_800BD9E4(actor) < 60) {
+        if (*(u32 *)SNAPSHOT_EFFECT_TASK_SETTINGS(actor) < 60) {
             task->state = 4;
             break;
         }
@@ -4863,7 +4863,7 @@ void snapshot_effect_task(SnapshotEffectTaskTask *task)
                 child = effect_child_spawn(task, snapshot_child_task, actor->type, (SnapshotEffectTaskContext *)HOST(actor->context));
                 child->actor->child_or_snapshot = GUEST(arena_allocate_counted_list0(1, 0x124));
                 child->actor->slot = slot_list_insert(CHILDREN(actor), child, actor->capacity);
-                child->actor->variant = *(u32 *)(SETTINGS_800BD9E4(child->actor) + 0x18);
+                child->actor->variant = *(u32 *)(SNAPSHOT_EFFECT_TASK_SETTINGS(child->actor) + 0x18);
                 if (child->actor->id == 13000)
                     snapshot_special_actor_id = 13000;
                 else if (child->actor->id == 13005)
@@ -4901,7 +4901,7 @@ void snapshot_effect_task(SnapshotEffectTaskTask *task)
         route_task_release(task);
         break;
     case 4:
-        if (*(u32 *)SETTINGS_800BD9E4(actor) >= 60)
+        if (*(u32 *)SNAPSHOT_EFFECT_TASK_SETTINGS(actor) >= 60)
             task->state = 0;
         break;
     case 5: /* no update in this state */
@@ -4977,8 +4977,8 @@ void attached_particle_place_draw(AttachedParticlePlaceDrawObject *self, Attache
         switch (state->mode_1A) {
         case 0:
         default:
-            *(u32 *)&self->position_44.x = live_camera.x_1C;
-            *(u32 *)&self->position_44.y = live_camera.field_20;
+            *(u32 *)&self->position_44.x = live_camera.rotation_x;
+            *(u32 *)&self->position_44.y = live_camera.rotation_y;
             *(s32 *)&self->position_44.z = offset;
             break;
         case 1:
@@ -5048,8 +5048,8 @@ void attached_particle_place_draw(AttachedParticlePlaceDrawObject *self, Attache
     switch (state->mode_1A) {
     case 0:
     default:
-        *(u32 *)&self->position_44.x = live_camera.x_1C;
-        *(u32 *)&self->position_44.y = live_camera.field_20;
+        *(u32 *)&self->position_44.x = live_camera.rotation_x;
+        *(u32 *)&self->position_44.y = live_camera.rotation_y;
         *(s32 *)&self->position_44.z = offset;
         break;
     case 1:
@@ -5420,7 +5420,7 @@ void child_particle_task(ChildParticleTaskTask *task)
             }
         }
         {
-            Vec3f pivot = lbl_802B11D4;
+            Vec3f pivot = child_particle_pivot;
             int result = 1;
             f32 step;
             s32 angle;
@@ -5566,7 +5566,7 @@ void ship_particle_state_copy_jittered(ShipParticleStateCopyJitteredSource *sour
 
 /* --- 0x800BF194: rebuild an emitter's runtime state from its input --- */
 
-#define CONFIG_800BF194(owner) ((Config *)HOST(((PutmodelExFillPoseResource *)HOST((owner)->holder_1C8))->config_10))
+#define EMITTER_REBUILD_STATE_CONFIG(owner) ((Config *)HOST(((PutmodelExFillPoseResource *)HOST((owner)->holder_1C8))->config_10))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) keeps its retail layout, so its model
@@ -5599,7 +5599,7 @@ static inline EmitterRebuildStateBool logical_not(s32 value) {
 }
 
 void emitter_rebuild_state(EmitterRebuildStateOwner *owner, RuntimeData *data) {
-    Config *config = CONFIG_800BF194(owner);
+    Config *config = EMITTER_REBUILD_STATE_CONFIG(owner);
     u8 alpha;
     f32 node_scale;
     s32 angle;
@@ -5651,7 +5651,7 @@ void emitter_rebuild_state(EmitterRebuildStateOwner *owner, RuntimeData *data) {
         owner->mode_176 = 3;
     }
     data->type_1A = config->type_64;
-    if (logical_not(is_nonzero(config->scale_6C)) != BOOL_800BF194_FALSE) {
+    if (logical_not(is_nonzero(config->scale_6C)) != EMITTER_REBUILD_STATE_BOOL_FALSE) {
         node_scale = 360.0f;
     } else {
         node_scale = config->scale_6C;
@@ -5711,7 +5711,7 @@ void emitter_rebuild_state(EmitterRebuildStateOwner *owner, RuntimeData *data) {
     data->field_58 = 0;
     data->owner_resource_5C = owner->resource_100;
     data->field_4A = 0;
-    config = CONFIG_800BF194(owner);
+    config = EMITTER_REBUILD_STATE_CONFIG(owner);
     data->alpha_3C = 0.003921569f * (f32)alpha;
     data->owner_field_84 = owner->field_2C;
     if (config->color_50 == 3) {
@@ -5720,8 +5720,8 @@ void emitter_rebuild_state(EmitterRebuildStateOwner *owner, RuntimeData *data) {
         data->mode_4C = 0;
     }
     enable_randomized_angle = 0;
-    if (CONFIG_800BF194(owner)->field_4C == 0 ||
-        (CONFIG_800BF194(owner)->field_4C != 0 &&
+    if (EMITTER_REBUILD_STATE_CONFIG(owner)->field_4C == 0 ||
+        (EMITTER_REBUILD_STATE_CONFIG(owner)->field_4C != 0 &&
          owner->field_E4 == 0)) {
         enable_randomized_angle = 1;
     }
@@ -5837,7 +5837,7 @@ void ring_emitter_entries_init(FieldActor *object)
             entry->phase_10 = (s32)((f32)spread * (3.0517578e-5f * (f32)((s32 (*)(void))game_rand)()));
         }
         if (mode == 0) {
-            point_on_horizontal_circle(&entry->position_00, &lbl_802B11C8, scale, angle);
+            point_on_horizontal_circle(&entry->position_00, &ring_emitter_circle_centre, scale, angle);
             entry->angle_0C = (s32)(182.04445f * (f32)angle);
             angle = (s32)((f32)angle + step);
         }
@@ -5846,11 +5846,11 @@ void ring_emitter_entries_init(FieldActor *object)
 
 /* --- 0x800BF9A0: task step of a burst emitter that spawns child_particle_task particle children --- */
 
-#define RESOURCE_800BF9A0(owner) ((PutmodelExTaskData100 *)HOST((owner)->resource_100))
+#define BURST_EMITTER_TASK_RESOURCE(owner) ((PutmodelExTaskData100 *)HOST((owner)->resource_100))
 
-#define SETTINGS_800BF9A0(owner) ((BurstEmitterTaskSettings *)HOST(((BurstEmitterTaskGroup *)HOST((owner)->group_1c8))->settings_10))
+#define BURST_EMITTER_TASK_SETTINGS(owner) ((BurstEmitterTaskSettings *)HOST(((BurstEmitterTaskGroup *)HOST((owner)->group_1c8))->settings_10))
 
-#define EXTERNAL_800BF9A0(owner) ((ExternalTask *)HOST((owner)->external_task_264))
+#define BURST_EMITTER_TASK_EXTERNAL(owner) ((ExternalTask *)HOST((owner)->external_task_264))
 
 #define PAYLOAD(owner) ((ParentPayload *)HOST((owner)->parent_payload_260))
 
@@ -5894,7 +5894,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
     s32 ready;
 
     owner = task->owner_24;
-    settings = SETTINGS_800BF9A0(owner);
+    settings = BURST_EMITTER_TASK_SETTINGS(owner);
     if ((task->flags_18 & 0x20) != 0 || (task->flags_18 & 0x40) != 0)
         task->state_19 = 0xff;
     if (main_mode_states[MAIN_MODE_FIELD] == 0xf)
@@ -5907,7 +5907,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
 
         task->priority_1b = 0xfa;
         owner->marker_26c = 1;
-        if (SETTINGS_800BF9A0(owner)->frame_00 < 0x37) {
+        if (BURST_EMITTER_TASK_SETTINGS(owner)->frame_00 < 0x37) {
             task->state_19 = 4;
             break;
         }
@@ -5922,12 +5922,12 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
         effect_motion_start(owner, 0, 1.0f);
         effect_chunk_select(owner, 1);
         owner->resource_100 = GUEST(((PutmodelExTaskData100 * (*)(BurstEmitterTaskOwner *))object_texture_list)(owner));
-        if (owner->resource_100 != 0 && texture_cache_register_list(RESOURCE_800BF9A0(owner)) == -1)
-            debug_print_compiled_out(lbl_802B12BC);
+        if (owner->resource_100 != 0 && texture_cache_register_list(BURST_EMITTER_TASK_RESOURCE(owner)) == -1)
+            debug_print_compiled_out(burst_emitter_message);
         payload = arena_allocate_counted_list0(1, 0x108);
         emitter_rebuild_state(owner, payload);
         owner->parent_payload_260 = GUEST(payload);
-        mode = (s32)SETTINGS_800BF9A0(owner)->frame_00 > 3 ? SETTINGS_800BF9A0(owner)->mode_10 : 0;
+        mode = (s32)BURST_EMITTER_TASK_SETTINGS(owner)->frame_00 > 3 ? BURST_EMITTER_TASK_SETTINGS(owner)->mode_10 : 0;
         if (mode == 0) {
             f32 maximum;
             render_matrix_transform_point(0, &owner->position_38, &temp);
@@ -5952,7 +5952,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
     }
     case 1:
         if (owner->external_task_264 != 0) {
-            if (EXTERNAL_800BF9A0(owner)->active_count_04 != 0) {
+            if (BURST_EMITTER_TASK_EXTERNAL(owner)->active_count_04 != 0) {
                 payload = PAYLOAD(owner);
                 task->state_19 = 2;
                 ready = script_actor_step(owner);
@@ -5960,7 +5960,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
                 task->state_19 = 1;
                 if ((payload->flags_00 & 2) != 0) {
                     owner->auxiliary_1fe = 0;
-                    render_texture_select_list(RESOURCE_800BF9A0(owner));
+                    render_texture_select_list(BURST_EMITTER_TASK_RESOURCE(owner));
                     draw_context_push(payload->object_60);
                 }
             } else if (!frame_is_blocked()) {
@@ -5995,8 +5995,8 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
             } else if (position_mode == 0) {
                 record_task->id_178 = 0;
             }
-            if (owner->external_task_264 != 0 && EXTERNAL_800BF9A0(owner)->active_count_04 != 0)
-                slot_list_release_children(EXTERNAL_800BF9A0(owner), owner->selector_236);
+            if (owner->external_task_264 != 0 && BURST_EMITTER_TASK_EXTERNAL(owner)->active_count_04 != 0)
+                slot_list_release_children(BURST_EMITTER_TASK_EXTERNAL(owner), owner->selector_236);
             owner->field_1ec = 0;
             ring_emitter_entries_init(owner);
             owner->pending_1fa = 0;
@@ -6021,7 +6021,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
             task->state_19 = 1;
             if ((payload->flags_00 & 2) != 0) {
                 owner->auxiliary_1fe = 0;
-                render_texture_select_list(RESOURCE_800BF9A0(owner));
+                render_texture_select_list(BURST_EMITTER_TASK_RESOURCE(owner));
                 draw_context_push(payload->object_60);
             }
             break;
@@ -6041,8 +6041,8 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
         for (; index < owner->slot_count_22c; index++, slot++) {
             if (slot->countdown_10 == 0) {
             child = 0;
-            if (EXTERNAL_800BF9A0(owner)->active_count_04 >= owner->selector_236 - 1)
-                child = slot_list_find_finished(EXTERNAL_800BF9A0(owner), owner->selector_236);
+            if (BURST_EMITTER_TASK_EXTERNAL(owner)->active_count_04 >= owner->selector_236 - 1)
+                child = slot_list_find_finished(BURST_EMITTER_TASK_EXTERNAL(owner), owner->selector_236);
             if (child != 0) {
                 child->state_19 = 6;
             } else {
@@ -6050,12 +6050,12 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
                 BurstEmitterTaskTask **child_slot;
 
                 child = effect_child_spawn(task, child_particle_task, owner->id_178, (BurstEmitterTaskGroup *)HOST(owner->group_1c8));
-                child_slot = EXTERNAL_800BF9A0(owner)->tasks_00;
+                child_slot = BURST_EMITTER_TASK_EXTERNAL(owner)->tasks_00;
                 for (child_index = 0; child_index < owner->selector_236; child_slot++, child_index++) {
                     if (*child_slot == 0) {
                         child->owner_24->child_index_238 = child_index;
                         *child_slot = child;
-                        EXTERNAL_800BF9A0(owner)->active_count_04++;
+                        BURST_EMITTER_TASK_EXTERNAL(owner)->active_count_04++;
                         break;
                     }
                 }
@@ -6071,18 +6071,18 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
             if (spread) {
                 if (direction_mode != 0) {
                     f32 angle = slots->random_14 * (0.000030517578f * (f32)(s32)game_rand());
-                    point_on_horizontal_circle(&slot->position_00, &lbl_802B11BC, spread, (s32)angle);
+                    point_on_horizontal_circle(&slot->position_00, &burst_emitter_circle_centre, spread, (s32)angle);
                     child_payload->direction_10 = (s32)(182.04445f * (-angle - 90.0f));
                 } else {
                     child_payload->direction_10 = (s32)(0xFFFFC000u - (u32)slot->angle_0c);
                 }
                 child->owner_24->position_38 = slot->position_00;
-                point_push_from_centre(&child->owner_24->position_38, (Vec3f *)&lbl_802B11BC, 1,
+                point_push_from_centre(&child->owner_24->position_38, (Vec3f *)&burst_emitter_circle_centre, 1,
                             owner->scale_258 * (0.000030517578f * (f32)(s32)game_rand()));
             } else {
                 if (direction_mode == 0)
                     child_payload->direction_10 = (s32)(0xFFFFC000u - (u32)slot->angle_0c);
-                child->owner_24->position_38 = lbl_802B11BC;
+                child->owner_24->position_38 = burst_emitter_circle_centre;
             }
             slot->countdown_10 =
                 (s16)settings->countdown_min_b8 + (s32)((f32)countdown_range * (0.000030517578f * (f32)(s32)game_rand()));
@@ -6094,7 +6094,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
         }
         if ((payload->flags_00 & 2) != 0) {
             owner->auxiliary_1fe = 0;
-            render_texture_select_list(RESOURCE_800BF9A0(owner));
+            render_texture_select_list(BURST_EMITTER_TASK_RESOURCE(owner));
             draw_context_push(payload->object_60);
         }
         break;
@@ -6105,9 +6105,9 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
         ParentPayload *parent_payload;
 
         actor_script_state_free(owner);
-        slot_list_free(EXTERNAL_800BF9A0(owner), owner->selector_236);
-        if (owner->resource_100 != 0 && ((PutmodelExTaskData100Inner *)HOST(RESOURCE_800BF9A0(owner)->inner_00))->field_08 != 0)
-            texture_cache_release_list(RESOURCE_800BF9A0(owner), 0);
+        slot_list_free(BURST_EMITTER_TASK_EXTERNAL(owner), owner->selector_236);
+        if (owner->resource_100 != 0 && ((PutmodelExTaskData100Inner *)HOST(BURST_EMITTER_TASK_RESOURCE(owner)->inner_00))->field_08 != 0)
+            texture_cache_release_list(BURST_EMITTER_TASK_RESOURCE(owner), 0);
         slots = (Slot *)HOST(owner->slots_25c);
         parent_payload = PAYLOAD(owner);
         if (slots != 0)
@@ -6121,7 +6121,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
         break;
     }
     case 4:
-        if (SETTINGS_800BF9A0(owner)->frame_00 >= 0x37)
+        if (BURST_EMITTER_TASK_SETTINGS(owner)->frame_00 >= 0x37)
             task->state_19 = 0;
         break;
     case 5:
@@ -6138,7 +6138,7 @@ void burst_emitter_task(BurstEmitterTaskTask *task)
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-static inline s32 fn_800C0368_next_key(s32 key, s32 count)
+static inline s32 light_track_position_now_next_key(s32 key, s32 count)
 {
     if (key == count - 1) {
         return 1;
@@ -6175,7 +6175,7 @@ void light_track_position_now(s32 route, f32 *position, f32 *extra)
     if (key == count) {
         key = 1;
     }
-    next = fn_800C0368_next_key(key, count);
+    next = light_track_position_now_next_key(key, count);
     t = (f32)(s32)remaining / (f32)ROUTE_KEY(route, key).duration_18;
     position[0] = t * (ROUTE_KEY(route, next).x_00 - ROUTE_KEY(route, key).x_00) + ROUTE_KEY(route, key).x_00;
     position[1] = t * (ROUTE_KEY(route, next).y_04 - ROUTE_KEY(route, key).y_04) + ROUTE_KEY(route, key).y_04;
@@ -6218,7 +6218,7 @@ void light_track_resource_build(LightTrackResourceBuildOwner *owner) {
     count = parameters->header.count;
     resource = arena_allocate_counted_list0(1, sizeof(LightTrackResourceBuildResource));
     if (resource == 0) {
-        debug_print_compiled_out(lbl_802B12E0);
+        debug_print_compiled_out(light_track_resource_build_message);
     }
     if (count <= 0) {
         count = -count;
@@ -6447,7 +6447,7 @@ void light_track_effect_task(RouteTask *task)
     Attached *attached;
 
     owner = task->owner_24;
-    constants = &(*(RouteConstants *)&lbl_802B1168);
+    constants = &(*(RouteConstants *)&effect_children_vector_constants);
     is_route = 0;
     settings = &((RouteParameters *)skies_host_address(((RouteContext *)skies_host_address(owner->context_1C8))->parameters_10))->settings_04;
     if (task->flags_18 & 0x20) {
@@ -6843,13 +6843,13 @@ void light_track_effect_task(RouteTask *task)
 /* Posts a script-forced encounter request (script command script_cmd_request_battle).
  * encounter_scheduler_step consumes it: D4 = request flag, D0 selects CC as the
  * previous route, C8 is the encounter passed to battle_shared_state_init_for_index. */
-void encounter_request_battle(int value0, int value1, int value2, int value3) {
-    forced_battle_setup_event = value0;
+void encounter_request_battle(int setup_event, int event, int battle_index, int transition) {
+    forced_battle_setup_event = setup_event;
     /* request pending */
     (*(int *)&forced_battle_pending) = 1;
-    forced_battle_event = value1;
-    forced_battle_index = value2;
-    forced_battle_transition = value3;
+    forced_battle_event = event;
+    forced_battle_index = battle_index;
+    forced_battle_transition = transition;
 }
 
 /* --- 0x800C1A50: pick the current encounter entry and enemy table --- */
@@ -6891,7 +6891,7 @@ s32 encounter_pick_entry(void)
         } else if ((value >= 8 && value <= 0xB) || (value >= 0xE && value <= 0x10)) {
             kind = 7;
         } else {
-            debug_print_compiled_out(lbl_802B130C);
+            debug_print_compiled_out(encounter_pick_entry_message);
         }
         kind = worldmap_encounter_area + kind * 0xF - 1;
         entry = (*(u8 * *)&encounter_rates_file) + ((s32 *)((*(u8 * *)&encounter_rates_file) + 0x1C))[kind * 8];
@@ -7187,6 +7187,48 @@ s32 encounter_scheduler_step(void) {
 }
 #pragma STDC FP_CONTRACT DEFAULT /* skies: reset */
 
+/*
+ * encounter_zone_formations: the formations an encounter zone of the map can start.
+ *
+ * Game: none; the port's, for the battle bot (docs/bot.md, "Phase 3"): a zone record's list
+ *   as encounter_scheduler_step draws from it.
+ * In: the zone (1 to 8), where to put the formation numbers, how many fit, where to put
+ *   the zone's stage number.
+ * Out: how many different formations have a weight; 0 without encounter files (on the
+ *   world map, until encounter_pick_entry has picked a block).
+ * Side effects: none.
+ * Confirmed: requesting each with encounter_request_battle started it (docs/bot.md).
+ */
+s32 encounter_zone_formations(s32 zone, s32 *formations, s32 maximum, s32 *stage) {
+    const RouteRecord *record;
+    f32 remaining = 100.0f;
+    s32 count = 0;
+    s32 i;
+
+    if (encounter_rates_block == 0 || zone < 1 || zone > 8) {
+        return 0;
+    }
+    record = &((const RouteRecord *)encounter_rates_block)[zone - 1];
+    *stage = record->count;
+    if (record->count == 0) {
+        return 0;
+    }
+    for (i = 0; i < 32 && remaining > 0.0f; i++) {
+        s32 k;
+
+        if (record->choices[i].weight == 0) {
+            continue;
+        }
+        remaining -= (f32)record->choices[i].weight;
+        for (k = 0; k < count && formations[k] != record->choices[i].id; k++) {
+        }
+        if (k == count && count < maximum) {
+            formations[count++] = record->choices[i].id;
+        }
+    }
+    return count;
+}
+
 /* --- 0x800C23CC: release the field map's encounter files --- */
 
 /*
@@ -7324,7 +7366,7 @@ static void *load(const char *path, int (*to_host)(void *file, unsigned int leng
 void encounter_files_load(void) {
     char first[0x40];
     char second[0x40];
-    char *strings = lbl_802B1300;
+    char *strings = encounter_file_strings;
     EffectChildrenGlobal *state = &(*(EffectChildrenGlobal *)&party_route);
 
     (*(void * *)&encounter_rates_block) = 0;

@@ -1,7 +1,7 @@
 {
  "meta": {
   "decomp_commit": "fa7dac7e60578ee95af045e0b73ffd3398c98d72",
-  "aurora_commit": "2e4bb6ab30f6e911ee826a30f10f33ca1df51670",
+  "aurora_commit": "c46a43aa18518c7affbb424cfa3f8d12a0df5159",
   "compiler": "Ubuntu clang version 21.1.8 (6ubuntu1)",
   "target": "x86_64-pc-linux-gnu"
  },

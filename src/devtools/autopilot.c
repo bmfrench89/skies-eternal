@@ -48,6 +48,15 @@
  *   roam N guard, sail N guard
  *                       in battle, choose Guard each turn instead of attacking, so
  *                       (with --invincible) the enemies show everything they do
+ *   tour WAIT N         the map tour's step (tools/bot/maptour.py, docs/bot.md): wait up
+ *                       to WAIT frames for free control, then roam N frames from it, on
+ *                       foot or, when the player is the ship, as sail does. Before
+ *                       control it presses nothing at the title (a load that failed
+ *                       stays there rather than starting a new game) and A as roam does
+ *                       elsewhere. It logs "tour:" lines: control and where, each map
+ *                       entered, and its watchdogs: no control in WAIT frames (the step
+ *                       ends the autopilot), 900 free frames within 10 units of one
+ *                       spot (no progress), 1800 frames without control outside a battle
  *   turn KEY...         in battle, wait for the next party member's command ring to open
  *                       (the ring task command_ring_task at its input state, 3, after any
  *                       other state: a submenu is 4 or 5, the next member's ring 1, 2),
@@ -120,12 +129,13 @@
 #define LOOKAHEAD 8
 #define PI_F 3.14159265f /* M_PI needs _USE_MATH_DEFINES under MSVC */
 
-typedef enum { STEP_AT, STEP_GOTO, STEP_FACE, STEP_PRESS, STEP_MASH, STEP_WAIT, STEP_HOLD, STEP_ROAM, STEP_SAILTO, STEP_WALKTO, STEP_NAVMAP, STEP_NAVPROBE, STEP_SKYMAP, STEP_SKYTO, STEP_TURN, STEP_CAST } StepKind;
+typedef enum { STEP_AT, STEP_GOTO, STEP_FACE, STEP_PRESS, STEP_MASH, STEP_WAIT, STEP_HOLD, STEP_ROAM, STEP_SAILTO, STEP_WALKTO, STEP_NAVMAP, STEP_NAVPROBE, STEP_SKYMAP, STEP_SKYTO, STEP_TURN, STEP_CAST, STEP_TOUR } StepKind;
 
 typedef struct {
     StepKind kind;
     unsigned int line;
-    unsigned int frames; /* at: the frame; press: hold; mash, wait: duration */
+    unsigned int frames; /* at: the frame; press: hold; mash, wait: duration; tour: the wait */
+    unsigned int roam;   /* tour: frames to roam from control */
     u16 buttons;
     int walk;           /* press: push the stick the way the player faces meanwhile;
                            roam: sail (hold R) */
@@ -145,6 +155,11 @@ extern unsigned char *command_ring_task; /* the battle command ring's task (batt
 extern int battle_turn_slot;            /* the party slot whose turn it is */
 extern SkiesBattleMember *battle_members[]; /* the battle's 12 members, the party first (battle_data.h) */
 extern signed char battle_item_targets[4];  /* the ally cursor's list: the party slots present, in order */
+extern int task_index_limit;            /* the scheduler's limit: 0x7FFFFFFF when free */
+extern short dialog_window_state;       /* the dialog window's state: 2 to 7 while it shows */
+extern unsigned char party_route[];     /* the route: number +0, word +4, letter +8 */
+int skies_events_on_ship(void);         /* events.c: the player is the ship */
+int skies_sense_free_control(void);     /* sense.c */
 
 /* The ring task's view (slot_state.c's Task_8007CAB0 and Menu, host layout): the menu's
  * cursor is -1 while the ring turns, and the entry it rests on after. */
@@ -174,7 +189,7 @@ typedef struct {
     u8 unknown_1A[0xA];
     AllyMenu *menu;
 } AllyTask;
-extern AllyTask *lbl_8034730C; /* the ally cursor's task (battle_item_menu_task), or NULL */
+extern AllyTask *battle_item_menu; /* the ally cursor's task (battle_item_menu_task), or NULL */
 
 #define TURN_SPACING 24
 static int ring_reset = 1;          /* the ring has been (re)made since the last turn began */
@@ -356,6 +371,10 @@ int skies_autopilot_open(const char *path) {
             step.walk = command[0] == 's';
             step.guard = strstr(line, " guard") != NULL;
             step.y = NAN; /* sail: the altitude to keep, taken when control first comes */
+        } else if (strcmp(command, "tour") == 0 && sscanf(line, "%*s %u %u", &n, &step.roam) == 2) {
+            step.kind = STEP_TOUR;
+            step.frames = n;
+            step.y = NAN;
         } else if (strcmp(command, "turn") == 0 && sscanf(line, "%*s %255[^\n]", first) == 1) {
             step.kind = STEP_TURN;
             step.path = malloc(strlen(first) + 1);
@@ -687,7 +706,7 @@ static u16 revive_direction(int cursor, int target, int count) {
  * and press A; a press that is dropped is made again. 0 while the cursor is not up. */
 static u16 revive_aim(unsigned int frame) {
     static int last_cursor = -1;
-    const AllyMenu *menu = lbl_8034730C->menu;
+    const AllyMenu *menu = battle_item_menu->menu;
     int target = -1, cursor = menu->cursor;
     if (frame < guard_press_end) {
         return guard_held;
@@ -735,7 +754,7 @@ static u16 revive_buttons(unsigned int frame, const char *keys) {
     if (!done) {
         return buttons;
     }
-    if (lbl_8034730C != NULL && lbl_8034730C->state == 2 && lbl_8034730C->menu != NULL) {
+    if (battle_item_menu != NULL && battle_item_menu->state == 2 && battle_item_menu->menu != NULL) {
         return revive_aim(frame);
     }
     if (ring_state == 3) {
@@ -744,6 +763,202 @@ static u16 revive_buttons(unsigned int frame, const char *keys) {
         turn_started = 0;
         ring_reset = 1;
     }
+    return 0;
+}
+
+/* roam's pad for the frame `elapsed` frames into it: Guard or attack in a battle, A
+ * every 40 frames without free control, else walk, the stick turning an eighth every 90
+ * frames; with `ship`, R or L keep the altitude the ship had when control came (sail). */
+static void roam_pad(Step *step, unsigned int elapsed, int ship, PADStatus *pad) {
+    if (main_mode == 7 && step->guard) {
+        /* The command ring opens on Attack; one step left is Guard (Shrine Island's
+         * boss, 2026-10-09). LEFT, then A, 20 frames apart: a LEFT with no ring up
+         * does nothing, and an A that lands first just attacks. */
+        if (elapsed % 40 < 4) {
+            pad->button = PAD_BUTTON_LEFT;
+        } else if (elapsed % 40 >= 20 && elapsed % 40 < 24) {
+            pad->button = PAD_BUTTON_A;
+        }
+    } else if (main_mode == 7) {
+        if (elapsed % 20 < 4) {
+            pad->button = PAD_BUTTON_A;
+        }
+    } else if (player_control_locked != 0) {
+        /* no free control: a scene or a message; A moves it on */
+        if (elapsed % 40 < 4) {
+            pad->button = PAD_BUTTON_A;
+        }
+    } else {
+        /* free control: walk, without A, so no save point or person is used */
+        float angle = (float)((elapsed / 90) % 8) * (PI_F / 4.0f);
+        pad->stickX = (s8)lrintf(127.0f * cosf(angle));
+        pad->stickY = (s8)lrintf(127.0f * sinf(angle));
+        if (ship && player_actor != NULL) {
+            float position[3];
+            memcpy(position, player_actor + 0x38, sizeof(position));
+            if (isnan(step->y)) {
+                step->y = position[1];
+            }
+            if (position[1] < step->y - 4.0f) {
+                pad->button = PAD_TRIGGER_R;
+                pad->triggerRight = 0xFF;
+            } else if (position[1] > step->y + 4.0f) {
+                pad->button = PAD_TRIGGER_L;
+                pad->triggerLeft = 0xFF;
+            }
+        }
+    }
+}
+
+/* --- tour: the map tour's step (tools/bot/maptour.py, docs/bot.md) --- */
+
+#define TOUR_WINDOW 900       /* free frames a no-progress window spans */
+#define TOUR_STILL 10.0f      /* within this of the window's first spot is no progress */
+#define TOUR_HELD 1800        /* frames without control (outside a battle) worth a line */
+#define TOUR_JUMP 50.0f       /* a move this long in a frame is a warp, not a step */
+
+static unsigned int tour_control;        /* the frame free control first came, 0 before */
+static unsigned int tour_free;           /* free frames since */
+static unsigned int tour_window_free;    /* free frames in the current window */
+static float tour_origin[2], tour_last[2];
+static float tour_window_far;            /* farthest from the window's first spot */
+static int tour_have_last;
+static double tour_moved;                /* units walked or flown, warps left out */
+static unsigned int tour_stills, tour_maps, tour_helds;
+static unsigned int tour_held_from;      /* the frame the current stretch without control began */
+static int tour_held_logged;
+static int tour_number = -1, tour_word = -1, tour_letter = -1;
+
+/* Free control off the title screen, which is map 299 in the field mode with a player
+ * at 0, 0 (the explorer's first run began there, 2026-12-21). */
+static int tour_free_control(void) {
+    int number;
+    memcpy(&number, party_route, sizeof(number));
+    return skies_sense_free_control() && number != 299;
+}
+
+static void tour_where(float position[3]) {
+    position[0] = position[1] = position[2] = 0.0f;
+    if (player_actor != NULL) {
+        memcpy(position, player_actor + 0x38, 3 * sizeof(float));
+    }
+}
+
+static void tour_summary(unsigned int frame) {
+    skies_log(SKIES_LOG_INFO, MODULE,
+              "tour: done at frame %u: %u free frames of %u, moved %.0f units, %u maps after the first, "
+              "%u no-progress windows, %u stretches without control",
+              frame, tour_free, frame - tour_control, tour_moved, tour_maps, tour_stills, tour_helds);
+}
+
+/* One frame of the tour; 1 when the step is over. */
+static int tour_pad(Step *step, unsigned int frame, unsigned int elapsed, PADStatus *pad) {
+    int number, word, letter, free_now = tour_free_control();
+    float position[3];
+    if (tour_control == 0) {
+        if (free_now) {
+            tour_control = frame;
+            tour_where(position);
+            memcpy(&number, party_route, sizeof(number));
+            memcpy(&word, party_route + 4, sizeof(word));
+            letter = (signed char)party_route[8];
+            tour_number = number;
+            tour_word = word;
+            tour_letter = letter;
+            skies_log(SKIES_LOG_INFO, MODULE, "tour: free control at frame %u (%u frames after the step began), "
+                      "map %d %d %c, %s at %.1f %.1f %.1f", frame, elapsed, number, word,
+                      letter > ' ' && letter < 0x7F ? letter : '-', skies_events_on_ship() ? "the ship" : "on foot",
+                      position[0], position[1], position[2]);
+        } else if (elapsed >= step->frames) {
+            int number_now;
+            memcpy(&number_now, party_route, sizeof(number_now));
+            skies_log(SKIES_LOG_WARNING, MODULE,
+                      "tour: watchdog: no free control in %u frames (frame %u: main mode %d, control flag %d, "
+                      "scheduler %s, dialog window %d, map %d, %s player)",
+                      step->frames, frame, main_mode, player_control_locked,
+                      task_index_limit == 0x7FFFFFFF ? "free" : "frozen", dialog_window_state, number_now,
+                      player_actor != NULL ? "a" : "no");
+            return 1;
+        } else if (main_mode != 3 && main_mode != 9) {
+            /* a scene or a message after the load: A as roam presses it. Not at the title,
+             * where A would start a new game from a load that failed. */
+            roam_pad(step, elapsed, 0, pad);
+        }
+        return 0;
+    }
+
+    elapsed = frame - tour_control;
+    if (elapsed >= step->roam) {
+        tour_summary(frame);
+        return 1;
+    }
+    memcpy(&number, party_route, sizeof(number));
+    memcpy(&word, party_route + 4, sizeof(word));
+    letter = (signed char)party_route[8];
+    if (number != tour_number || word != tour_word || letter != tour_letter) {
+        tour_maps++;
+        tour_number = number;
+        tour_word = word;
+        tour_letter = letter;
+        tour_have_last = 0;
+        skies_log(SKIES_LOG_INFO, MODULE, "tour: frame %u: map %d %d %c", frame, number, word,
+                  letter > ' ' && letter < 0x7F ? letter : '-');
+    }
+    if (free_now) {
+        if (tour_held_logged) {
+            skies_log(SKIES_LOG_INFO, MODULE, "tour: frame %u: free control again", frame);
+        }
+        tour_held_from = 0;
+        tour_held_logged = 0;
+        tour_free++;
+        tour_where(position);
+        if (tour_have_last) {
+            float dx = position[0] - tour_last[0], dz = position[2] - tour_last[1];
+            float step_length = sqrtf(dx * dx + dz * dz);
+            if (step_length < TOUR_JUMP) {
+                tour_moved += step_length;
+            }
+        }
+        tour_last[0] = position[0];
+        tour_last[1] = position[2];
+        tour_have_last = 1;
+        if (tour_window_free == 0) {
+            tour_origin[0] = position[0];
+            tour_origin[1] = position[2];
+            tour_window_far = 0.0f;
+        } else {
+            float dx = position[0] - tour_origin[0], dz = position[2] - tour_origin[1];
+            float distance = sqrtf(dx * dx + dz * dz);
+            if (distance > tour_window_far) {
+                tour_window_far = distance;
+            }
+        }
+        if (++tour_window_free == TOUR_WINDOW) {
+            if (tour_window_far < TOUR_STILL) {
+                tour_stills++;
+                skies_log(SKIES_LOG_WARNING, MODULE,
+                          "tour: watchdog: no progress: %u free frames to frame %u within %.1f units of %.1f %.1f",
+                          TOUR_WINDOW, frame, tour_window_far, tour_origin[0], tour_origin[1]);
+            }
+            tour_window_free = 0;
+        }
+    } else {
+        tour_have_last = 0;
+        if (main_mode == 7) {
+            tour_held_from = 0; /* a battle has its own pace */
+        } else if (tour_held_from == 0) {
+            tour_held_from = frame;
+        } else if (!tour_held_logged && frame - tour_held_from >= TOUR_HELD) {
+            tour_helds++;
+            tour_held_logged = 1;
+            skies_log(SKIES_LOG_WARNING, MODULE,
+                      "tour: watchdog: no free control for %u frames from frame %u (main mode %d, control flag %d, "
+                      "scheduler %s, dialog window %d)",
+                      TOUR_HELD, tour_held_from, main_mode, player_control_locked,
+                      task_index_limit == 0x7FFFFFFF ? "free" : "frozen", dialog_window_state);
+        }
+    }
+    roam_pad(step, elapsed, skies_events_on_ship(), pad);
     return 0;
 }
 
@@ -900,43 +1115,12 @@ int skies_autopilot_pad(PADStatus *pad) {
                 next_step(frame);
                 continue;
             }
-            if (main_mode == 7 && step->guard) {
-                /* The command ring opens on Attack; one step left is Guard (Shrine Island's
-                 * boss, 2026-10-09). LEFT, then A, 20 frames apart: a LEFT with no ring up
-                 * does nothing, and an A that lands first just attacks. */
-                if (elapsed % 40 < 4) {
-                    pad->button = PAD_BUTTON_LEFT;
-                } else if (elapsed % 40 >= 20 && elapsed % 40 < 24) {
-                    pad->button = PAD_BUTTON_A;
-                }
-            } else if (main_mode == 7) {
-                if (elapsed % 20 < 4) {
-                    pad->button = PAD_BUTTON_A;
-                }
-            } else if (player_control_locked != 0) {
-                /* no free control: a scene or a message; A moves it on */
-                if (elapsed % 40 < 4) {
-                    pad->button = PAD_BUTTON_A;
-                }
-            } else {
-                /* free control: walk, without A, so no save point or person is used */
-                float angle = (float)((elapsed / 90) % 8) * (PI_F / 4.0f);
-                pad->stickX = (s8)lrintf(127.0f * cosf(angle));
-                pad->stickY = (s8)lrintf(127.0f * sinf(angle));
-                if (step->walk && player_actor != NULL) {
-                    float position[3];
-                    memcpy(position, player_actor + 0x38, sizeof(position));
-                    if (isnan(step->y)) {
-                        step->y = position[1];
-                    }
-                    if (position[1] < step->y - 4.0f) {
-                        pad->button = PAD_TRIGGER_R;
-                        pad->triggerRight = 0xFF;
-                    } else if (position[1] > step->y + 4.0f) {
-                        pad->button = PAD_TRIGGER_L;
-                        pad->triggerLeft = 0xFF;
-                    }
-                }
+            roam_pad(step, elapsed, step->walk, pad);
+            return 1;
+        case STEP_TOUR:
+            if (tour_pad(step, frame, elapsed, pad)) {
+                next_step(frame);
+                continue;
             }
             return 1;
         case STEP_HOLD:
@@ -1223,6 +1407,12 @@ void skies_autopilot_stick(PADStatus *pad, float stick) {
 /* The way the player faces, as a world angle. */
 float skies_autopilot_facing(void) {
     return player_facing();
+}
+
+/* Learns that turn from a one-frame tap at `stick`, two frames on: the facing answers it. */
+void skies_autopilot_learn(float stick) {
+    float observed = wrap(player_facing() + stick);
+    turn = isnan(turn) ? observed : wrap(turn + 0.5f * wrap(observed - turn));
 }
 
 /* The learned stick-to-world turn (NAN until the player has walked under a steady stick). */

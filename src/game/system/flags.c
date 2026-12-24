@@ -15,7 +15,7 @@ typedef signed int s32;
 extern u8 script_byte_variables[];
 extern u32 event_flag_bits[];
 
-extern int ship_stats_selector_id_valid(int arg0);
+extern int ship_stats_selector_id_valid(int selector_id);
 extern void ship_stats_selectors_apply_shared(void);
 
 int flags_hook_return_one(void);
@@ -24,11 +24,11 @@ void shutdown_hook_stub(void);
 void boot_hook_stub(void);
 void flags_clear_not_kept_by_save(void);
 void flags_clear_all(void);
-void flag_425_clear(int arg0);
-void flag_425_set(int arg0);
+void flag_425_clear(int selector_id);
+void flag_425_set(int selector_id);
 void flag_40f_set_with_partner(s32 id);
-int flag_425_test(int arg0_wide);
-int flag_40f_test(int arg0_wide);
+int flag_425_test(int selector_wide);
+int flag_40f_test(int selector_wide);
 
 /* --- 0x801CAE84: hook that returns 1 --- */
 
@@ -134,9 +134,9 @@ void flags_clear_all(void) {
 /* --- 0x801E49F8: clear flag 0x425 + id --- */
 
 /* Clears flag 0x425 + index in the game flag bitmap when index is 0..0x15. */
-void flag_425_clear(int arg0) {
-    if (ship_stats_selector_id_valid(arg0) != 0) {
-        unsigned int bit = arg0 + 0x425;
+void flag_425_clear(int selector_id) {
+    if (ship_stats_selector_id_valid(selector_id) != 0) {
+        unsigned int bit = selector_id + 0x425;
         event_flag_bits[bit >> 5] &= ~(1 << (bit & 0x1F));
     }
 }
@@ -144,9 +144,9 @@ void flag_425_clear(int arg0) {
 /* --- 0x801E4A54: set flag 0x425 + id --- */
 
 /* Sets flag 0x425 + index in the game flag bitmap when index is 0..0x15. */
-void flag_425_set(int arg0) {
-    if (ship_stats_selector_id_valid(arg0) != 0) {
-        unsigned int bit = arg0 + 0x425;
+void flag_425_set(int selector_id) {
+    if (ship_stats_selector_id_valid(selector_id) != 0) {
+        unsigned int bit = selector_id + 0x425;
         event_flag_bits[bit >> 5] |= 1U << (bit & 0x1F);
     }
 }
@@ -198,9 +198,9 @@ void flag_40f_set_with_partner(s32 id)
  * Returns 1 when flag 0x425 + index is set in the game flag bitmap
  * (no range check).
  */
-int flag_425_test(int arg0_wide) { signed char arg0 = (signed char)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+int flag_425_test(int selector_wide) { signed char selector = (signed char)selector_wide; /* skies: narrowed on entry, as on PowerPC */
     unsigned int* table = event_flag_bits;
-    unsigned int bit = (int)arg0 + 0x425;
+    unsigned int bit = (int)selector + 0x425;
     unsigned int value = table[bit >> 5] & (1U << (bit & 0x1F));
     return (-value | value) >> 31;
 }
@@ -211,9 +211,9 @@ int flag_425_test(int arg0_wide) { signed char arg0 = (signed char)arg0_wide; /*
  * Returns 1 when flag 0x40F + index is set in the game flag bitmap
  * (no range check).
  */
-int flag_40f_test(int arg0_wide) { signed char arg0 = (signed char)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+int flag_40f_test(int selector_wide) { signed char selector = (signed char)selector_wide; /* skies: narrowed on entry, as on PowerPC */
     unsigned int* table = event_flag_bits;
-    unsigned int bit = (int)arg0 + 0x40F;
+    unsigned int bit = (int)selector + 0x40F;
     unsigned int value = table[bit >> 5] & (1U << (bit & 0x1F));
     return (-value | value) >> 31;
 }

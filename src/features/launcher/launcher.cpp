@@ -14,8 +14,11 @@
  */
 
 #include "dc_import.h"
+#include "second_disc_import.h"
 #include "launcher_model.h"
 #include "launcher_ui.h"
+
+#include "../scenes/scenes.h"
 
 #include <aurora/aurora.h>
 #include <aurora/dvd.h>
@@ -48,6 +51,7 @@
 
 #define MODULE "skies::launcher"
 
+#include "../language/disc_import.h"
 #include "../language/disc_source.h"
 
 extern "C" {
@@ -64,6 +68,8 @@ extern const unsigned char skies_changelog_md[];
 extern const unsigned long skies_changelog_md_size;
 extern const char skies_version[];
 }
+
+extern "C" void skies_launcher_save_setting(const char *id, const char *value); /* below */
 
 namespace fs = std::filesystem;
 using namespace skies::launcher;
@@ -337,6 +343,10 @@ public:
   std::vector<Pick> picks;
   DreamcastImport dc_import;
   DreamcastTextures dc_textures;
+  SecondDiscImport eu_import{SKIES_DISC_EU};
+  SecondDiscImport jp_import{SKIES_DISC_JP};
+  std::string eu_disc, jp_disc;             /* those rows' discs, as of the last take_picks */
+  std::map<std::string, int> import_versions; /* path -> skies_disc_import_version */
   std::string gamecube_disc;               /* the disc chosen, whose folder may hold the Dreamcast's */
   std::vector<std::string> dreamcast_discs; /* found, as of dreamcast_scanned */
   Uint64 dreamcast_scanned = 0;
@@ -412,7 +422,12 @@ public:
           {"GameCube disc images", "iso;gcm;rvz;ciso;gcz;wbfs;nfs"},
           {"All files", "*"},
       };
-      SDL_ShowOpenFileDialog(picked, request, window, filters, 2, nullptr, false);
+      static const SDL_DialogFileFilter second[] = {
+          {"GameCube disc images and imported discs", "iso;gcm;rvz;ciso;gcz;wbfs;nfs;skiesdisc"},
+          {"All files", "*"},
+      };
+      SDL_ShowOpenFileDialog(picked, request, window, std::string(option.id) == "disc" ? filters : second, 2, nullptr,
+                             false);
     } else if (std::string(option.id) == "font") {
       static const SDL_DialogFileFilter filters[] = {{"GameCube font", "bin"}, {"All files", "*"}};
       SDL_ShowOpenFileDialog(picked, request, window, filters, 2, nullptr, false);
@@ -453,6 +468,15 @@ public:
     return it->second;
   }
 
+  /* The version of the import at `path`, 0 for a disc image; read once a path. */
+  int import_version(const std::string &path) {
+    auto it = import_versions.find(path);
+    if (it == import_versions.end()) {
+      it = import_versions.emplace(path, skies_disc_import_version(path.c_str())).first;
+    }
+    return it->second;
+  }
+
   std::string status(const Option &option, const Settings &settings, bool *good) override {
     std::string id = option.id;
     std::string path = settings.get(option);
@@ -487,6 +511,10 @@ public:
       return "";
     }
     if (id == "disc") {
+      if (import_version(path) != 0) {
+        *good = false;
+        return "This is an imported disc: it holds only what the game borrows. Choose a full disc image to play from.";
+      }
       auto it = disc_checked.find(path);
       if (it == disc_checked.end()) {
         /* Opening it is the check main makes too; close it again so main opens it fresh. */
@@ -501,11 +529,13 @@ public:
     }
     if (id == "eu_disc") {
       *good = is_disc(SKIES_DISC_EU, path);
-      return *good ? "Aboard: the European disc opens." : "This isn't Skies of Arcadia Legends from Europe (GEAP8P).";
+      return *good ? import_version(path) != 0 ? "Aboard: the European disc, imported." : "Aboard: the European disc opens."
+                   : "This isn't Skies of Arcadia Legends from Europe (GEAP8P).";
     }
     if (id == "jp_disc") {
       *good = is_disc(SKIES_DISC_JP, path);
-      return *good ? "Aboard: the Japanese disc opens." : "This isn't Eternal Arcadia Legends for the GameCube (GEAJ8P).";
+      return *good ? import_version(path) != 0 ? "Aboard: the Japanese disc, imported." : "Aboard: the Japanese disc opens."
+                   : "This isn't Eternal Arcadia Legends for the GameCube (GEAJ8P).";
     }
     if (option.kind == Kind::File) {
       /* Only the discs and the font are read through SDL; the rest want a path, which a
@@ -548,6 +578,13 @@ public:
 
   std::string hint(const Option &option, const Settings &settings) override {
     const std::string path = settings.get(option);
+    if ((std::string(option.id) == "eu_disc" || std::string(option.id) == "jp_disc") && !path.empty()) {
+      const int version = import_version(path);
+      return version != 0 && version < SKIES_DISC_IMPORT_VERSION
+                 ? "Imported by an older version of the game, so some of it is missing: choose the full disc image and "
+                   "import it again."
+                 : "";
+    }
     if (std::string(option.id) != "dreamcast_music" || path.empty() || settings.on("gamecube_intro_music")) {
       return "";
     }
@@ -583,8 +620,16 @@ public:
 
   unsigned shaders_queued() override { return aurora_get_stats()->queuedPipelines; }
 
-  /* The Dreamcast imports (dc_import.cpp). */
+  /* The imports (second_disc_import.cpp, dc_import.cpp). */
   DiscImport import_state(Import what) override {
+    if (what == Import::European || what == Import::Japanese) {
+      const bool european = what == Import::European;
+      const std::string &path = european ? eu_disc : jp_disc;
+      DiscImport state = (european ? eu_import : jp_import).state();
+      state.available = !path.empty() && is_disc(european ? SKIES_DISC_EU : SKIES_DISC_JP, path) &&
+                        import_version(path) == 0;
+      return state;
+    }
     DiscImport state = what == Import::Textures ? dc_textures.state() : dc_import.state();
     state.available = !dcaudio_path_found.empty();
 #ifdef __ANDROID__
@@ -617,6 +662,14 @@ public:
   }
 
   void start_import(Import what, bool choose) override {
+    if (what == Import::European) {
+      eu_import.start(eu_disc, pref_folder() + "discs");
+      return;
+    }
+    if (what == Import::Japanese) {
+      jp_import.start(jp_disc, pref_folder() + "discs");
+      return;
+    }
     if (!choose) {
       import_from(what, dreamcast_discs);
       return;
@@ -636,7 +689,11 @@ public:
   }
 
   void cancel_import(Import what) override {
-    if (what == Import::Textures) {
+    if (what == Import::European) {
+      eu_import.cancel();
+    } else if (what == Import::Japanese) {
+      jp_import.cancel();
+    } else if (what == Import::Textures) {
       dc_textures.cancel();
     } else {
       dc_import.cancel();
@@ -867,6 +924,15 @@ public:
     }
   }
 
+  /* Points option `id` at a finished import, switched on, and saves that much at once: the other
+   * settings wait for Set Sail, but the player may now put the discs away and stay ashore. */
+  void keep_import(Settings &settings, const std::string &id, const std::string &path) {
+    for (const auto &[key, value] : {std::pair{id, path}, std::pair{id + ".use", std::string("on")}}) {
+      settings.set(key, value);
+      skies_launcher_save_setting(key.c_str(), value.c_str());
+    }
+  }
+
   /* Moves the dialogs' answers into the settings, starts an import the player picked discs
    * for, and points a finished one's option at its folder. The imports' folders are in the
    * port's own, under the names an Android player would copy them to (own_folders). */
@@ -891,13 +957,24 @@ public:
     }
     std::string folder;
     if (dc_import.take_finished(&folder)) {
-      settings.set("dreamcast_music", folder);
-      settings.set("dreamcast_music.use", "on");
+      keep_import(settings, "dreamcast_music", folder);
     }
     if (dc_textures.take_finished(&folder)) {
-      settings.set("dreamcast_textures", folder);
-      settings.set("dreamcast_textures.use", "on");
+      keep_import(settings, "dreamcast_textures", folder);
     }
+    /* An imported disc takes its image's place in the row. */
+    auto take_disc = [&](SecondDiscImport &import, const char *id, std::string *shown) {
+      std::string file;
+      if (import.take_finished(&file)) {
+        import_versions.erase(file);
+        disc_checked.clear();
+        keep_import(settings, id, file);
+      }
+      const Option *option = find(id);
+      *shown = option != nullptr ? settings.get(*option) : std::string();
+    };
+    take_disc(eu_import, "eu_disc", &eu_disc);
+    take_disc(jp_import, "jp_disc", &jp_disc);
     const Option *disc = find("disc");
     gamecube_disc = disc != nullptr ? settings.get(*disc) : std::string();
 #ifdef __ANDROID__
@@ -1404,6 +1481,27 @@ extern "C" void skies_launcher_imgui_init(const AuroraWindowSize *size) {
                       scale);
 }
 
+/* Which of the Cutscenes section's scenes some save on the card has seen (scenes.h). */
+static std::vector<bool> scenes_reached(const State &state, const std::string &pref) {
+  std::vector<bool> reached((size_t)skies_scene_count(), false);
+  const std::string own = state.base.value("--card-dir");
+  std::error_code error;
+  for (const auto &entry : fs::directory_iterator(to_path(own.empty() ? pref : own) / "USA" / "Card A", error)) {
+    if (entry.path().extension() != ".gci") {
+      continue;
+    }
+    std::ifstream in(entry.path(), std::ios::binary);
+    const std::string file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    for (int i = 0; file.size() > 0x40 && i < skies_scene_count(); ++i) {
+      if (skies_scene_flag_in_save(reinterpret_cast<const unsigned char *>(file.data()) + 0x40,
+                                   (unsigned)file.size() - 0x40, skies_scene_at(i)->seen)) {
+        reached[(size_t)i] = true;
+      }
+    }
+  }
+  return reached;
+}
+
 extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char ***out_argv) {
   set_handheld(skies_handheld() != 0); /* before options() is read (launcher_model.h) */
   State state;
@@ -1439,6 +1537,14 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
   if (!first_run && is_release(state.version) && state.settings.get(kSeenVersion) != state.version) {
     state.deck = kNews;
   }
+  /* Back from a scene (skies_restart_launcher): on the list it was chosen from, whatever the
+   * command line and the settings say about showing the window. */
+  const bool from_scene = SDL_getenv_unsafe("SKIES_LAUNCHER_DECK") != nullptr;
+  if (from_scene) {
+    state.deck = kCutscenes;
+    SDL_unsetenv_unsafe("SKIES_LAUNCHER_DECK");
+  }
+  state.scenes_reached = scenes_reached(state, pref);
 
   /* The font, found for the player where it can be. */
   const Option *font = find("font");
@@ -1517,7 +1623,7 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
    * own settings; Shift or Select still bring the window. */
   aurora_update();
   std::string why;
-  const bool wanted_straight = play || (!asked && !first_run && !state.settings.on(kShowEveryTime));
+  const bool wanted_straight = !from_scene && (play || (!asked && !first_run && !state.settings.on(kShowEveryTime)));
   const bool straight = wanted_straight && !shift_held() && !select_held() && can_sail(state, host, &why);
 
   if (!straight) {
@@ -1620,6 +1726,9 @@ extern "C" int skies_launcher_run(int argc, char *argv[], int *out_argc, char **
    * rest of the process (main and the soft reset keep pointers into it). */
   std::vector<std::string> all = state.base.args;
   all.insert(all.end(), added.begin(), added.end());
+  if (!state.scene.empty()) { /* Cutscenes: for this run only, so never in the settings */
+    all.insert(all.end(), {"--scene", state.scene});
+  }
   char **args = static_cast<char **>(calloc(all.size() + 2, sizeof(char *)));
   args[0] = argv[0];
   for (size_t i = 0; i < all.size(); ++i) {

@@ -40,9 +40,9 @@ _Static_assert(sizeof(Child) == 0x1C, "the label record keeps its retail 0x1C by
 _Static_assert(__builtin_offsetof(LabelNodeDrawTwoLineEntryEntry, locked_14) == 0x14, "the entry record keeps its retail offsets");
 _Static_assert(sizeof(LabelNodeDrawTwoLineEntryEntry) <= 0x1C, "the entry record is 0x1C bytes");
 
-extern u8 lbl_802E8F60[][9];
+extern u8 crew_duty_labels[][9];
 extern const char *skies_language_string(const char *us);
-extern u8 *lbl_802E8F74[];
+extern u8 *crew_portrait_groups[];
 extern void *field_menu_sprites0;
 extern void *field_menu_sprites2;
 extern void *field_menu_sprites3;
@@ -62,7 +62,7 @@ extern void node_panel_record_step(PanelRecord *record);
 extern void menu_node_free_record(void *payload);
 extern void menu_draw_state_set_layer_entry(MenuDraw*,int,u32,int,int,int);
 extern void panel_record_update_corners(PanelRecord *record);
-extern void sprite_group_draw_quads_state2_default(void *resource, void *arg1, void *arg2, void *arg3, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_draw_quads_state2_default(void *resource, void *state_flags, void *mode, void *flags, f32 value0, f32 value1, f32 value2, f32 value3);
 extern void sprite_group_emit_shared_textures(void *, void *, void *, f32, f32, f32, f32);
 extern void *sprite_file_find_group(void *table, u32 index); extern void menu_draw_state_allocate_layers(MenuDraw*,int,int,int);
 extern void text_queue_at_position(s16 x, s16 y, void *text);
@@ -73,7 +73,7 @@ extern void text_style_set_colour(s32 color);
 extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
 
-void label_node_callback(SkiesTask *arg0);
+void label_node_callback(SkiesTask *task);
 void label_node_draw_cupil_entry(MenuPayload *object);
 void label_node_draw_selection_row(MenuPayload *object);
 void label_node_draw_two_line_entry(MenuPayload *self);
@@ -104,12 +104,12 @@ void label_node_setup_style0(MenuDraw* s);
  * (menu_node_free_record) and sets node flag 0x40.
  */
 
-void label_node_callback(SkiesTask *arg0) {
+void label_node_callback(SkiesTask *task) {
     f32 saved;
     s16 y;
     s16 x;
     MenuPayload *payload;
-    SkiesTask *self = arg0;
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
     Child *child = HOST(MENU_PAYLOAD(self)->kind_data);
 
@@ -202,9 +202,9 @@ void label_node_draw_cupil_entry(MenuPayload *object)
  * Decision 0008 and Decision 0012.
  *
  * With the text depth lbl_8034ACA0 + payload +0x74 and colour 0xFF201008, a selection
- * index other than -1 draws the icon lbl_802E8F74[index] at the origin + (16, -2)
+ * index other than -1 draws the icon crew_portrait_groups[index] at the origin + (16, -2)
  * (sprite_group_emit_shared_textures, scale payload +0x3C) and three labels: crew_member_record at + (0x60, 0x1E), the
- * crew_member_role/crew_role_name_record name at + (0x54, 6) and lbl_802E8F60[crew_member_is_on_duty] at
+ * crew_member_role/crew_role_name_record name at + (0x54, 6) and crew_duty_labels[crew_member_is_on_duty] at
  * + (0xC0, 6). The depth is restored after.
  */
 /*
@@ -217,7 +217,7 @@ void label_node_draw_cupil_entry(MenuPayload *object)
  * Out: nothing.
  * Side effects: writes the portrait group's origin; queues the portrait and three texts.
  * Confirmed: seen in the port in English and French (session crew-change). The 22 portrait groups
- *   lbl_802E8F74 points at have no reader that names them, so they had stayed big-endian: their
+ *   crew_portrait_groups points at have no reader that names them, so they had stayed big-endian: their
  *   count of 1 read as 0x01000000 and the screen crashed.
  */
 
@@ -236,14 +236,14 @@ void label_node_draw_selection_row(MenuPayload *object)
     text_style_set_colour(0xFF201008);
 
     if (selection->index != -1) {
-        resource = lbl_802E8F74[selection->index];
+        resource = crew_portrait_groups[selection->index];
         *(f32 *)(resource + 0x14) = (f32)(x + 16);
         *(f32 *)(resource + 0x18) = (f32)(y - 2);
         sprite_group_emit_shared_textures(resource, 0, 0, 20.0f + object->draw.depth,
                     0.0f, value, 1.0f);
         text_queue_at_position((s16)(x + 0x60), (s16)(y + 0x1E), crew_member_record((signed char)selection->index));
         text_queue_at_position((s16)(x + 0x54), (s16)(y + 6), crew_role_name_record(crew_member_role((signed char)selection->index)));
-        text_queue_at_position((s16)(x + 0xC0), (s16)(y + 6), (void *)skies_language_string((const char *)lbl_802E8F60[crew_member_is_on_duty(selection->index)])); /* skies: language */
+        text_queue_at_position((s16)(x + 0xC0), (s16)(y + 6), (void *)skies_language_string((const char *)crew_duty_labels[crew_member_is_on_duty(selection->index)])); /* skies: language */
     }
 
     text_colour_stack_pop(1);
@@ -271,7 +271,7 @@ void label_node_draw_selection_row(MenuPayload *object)
  * after.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034ACBC[];
+__declspec(section ".sdata2") extern const char label_node_draw_two_line_entry_number_format[];
 
 void label_node_draw_two_line_entry(MenuPayload *self)
 {
@@ -298,12 +298,12 @@ void label_node_draw_two_line_entry(MenuPayload *self)
     right = x + 0x110;
 
     text_queue_at_position((s16)left, (s16)top, HOST(entry->name_00));
-    text_add_debug_line((s16)right, (s16)top, lbl_8034ACBC, entry->value_04);
+    text_add_debug_line((s16)right, (s16)top, label_node_draw_two_line_entry_number_format, entry->value_04);
 
     if (entry->locked_14 == 0 && context->lists[0].selected == moonberry_screen_next_special_art()) {
         entry->value_0C = field_menu_selected_member_query_byte();
         text_queue_at_position((s16)left, (s16)(top + 0x18), HOST(entry->name_08));
-        text_add_debug_line((s16)right, (s16)(top + 0x18), lbl_8034ACBC, entry->value_0C);
+        text_add_debug_line((s16)right, (s16)(top + 0x18), label_node_draw_two_line_entry_number_format, entry->value_0C);
     }
 
     text_colour_stack_pop(1);
@@ -359,7 +359,7 @@ void label_node_setup_style(void *object, int mode) {
  */
 
 void label_node_setup_style3(MenuDraw* s) {
- s->depth=-6340.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->field_18=1.0f; s->field_1C=0.0f; s->mode=0; s->render_flags=0;
+ s->depth=-6340.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->alpha=1.0f; s->alpha_offset=0.0f; s->mode=0; s->render_flags=0;
  menu_draw_state_allocate_layers(s,1,1,1);
  *WORDS(s->first.groups)=GUEST(sprite_file_find_group(field_menu_sprites2,0x0A)); PAIRS(s->first.offsets)->first_00=0.0f; PAIRS(s->first.offsets)->second_04=0.0f;
  *WORDS(s->third.groups)=GUEST(sprite_file_find_group(field_menu_sprites0,2)); PAIRS(s->third.offsets)->first_00=0.0f; PAIRS(s->third.offsets)->second_04=0.0f;
@@ -384,7 +384,7 @@ void label_node_setup_style3(MenuDraw* s) {
  */
 
 void label_node_setup_style2(MenuDraw* s) {
- s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->field_18=1.0f; s->field_1C=0.0f; s->mode=0; s->render_flags=0;
+ s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->alpha=1.0f; s->alpha_offset=0.0f; s->mode=0; s->render_flags=0;
  menu_draw_state_allocate_layers(s,1,1,1);
  *WORDS(s->first.groups)=GUEST(sprite_file_find_group(field_menu_sprites2,7)); PAIRS(s->first.offsets)->first_00=0.0f; PAIRS(s->first.offsets)->second_04=0.0f;
  *WORDS(s->third.groups)=GUEST(sprite_file_find_group(field_menu_sprites0,1)); PAIRS(s->third.offsets)->first_00=0.0f; PAIRS(s->third.offsets)->second_04=0.0f;
@@ -409,7 +409,7 @@ void label_node_setup_style2(MenuDraw* s) {
  */
 
 void label_node_setup_style1(MenuDraw* s) {
- s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->field_18=1.0f; s->field_1C=0.0f; s->mode=0; s->render_flags=0;
+ s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->alpha=1.0f; s->alpha_offset=0.0f; s->mode=0; s->render_flags=0;
  menu_draw_state_allocate_layers(s,1,1,1);
  *WORDS(s->first.groups)=GUEST(sprite_file_find_group(field_menu_sprites2,7)); PAIRS(s->first.offsets)->first_00=0.0f; PAIRS(s->first.offsets)->second_04=0.0f;
  *WORDS(s->third.groups)=GUEST(sprite_file_find_group(field_menu_sprites0,1)); PAIRS(s->third.offsets)->first_00=0.0f; PAIRS(s->third.offsets)->second_04=0.0f;
@@ -436,7 +436,7 @@ void label_node_setup_style1(MenuDraw* s) {
  */
 
 void label_node_setup_style0(MenuDraw* s) {
- s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->field_18=1.0f; s->field_1C=0.0f; s->mode=0; s->render_flags=0;
+ s->depth=-6190.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->alpha=1.0f; s->alpha_offset=0.0f; s->mode=0; s->render_flags=0;
  menu_draw_state_allocate_layers(s,1,1,1);
  menu_draw_state_set_layer_entry(s,0,GUEST(sprite_file_find_group(field_menu_sprites3,0x36)),0x10,0x1F,2);
  *WORDS(s->third.groups)=GUEST(sprite_file_find_group(field_menu_sprites0,2)); PAIRS(s->third.offsets)->first_00=0.0f; PAIRS(s->third.offsets)->second_04=0.0f;

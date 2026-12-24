@@ -86,19 +86,19 @@ typedef struct DisplayState {
 } DisplayState;
 
 typedef enum ItemPanelDrawBool {
-    FALSE_80186F58,
-    TRUE_80186F58
+    ITEM_PANEL_DRAW_FALSE,
+    ITEM_PANEL_DRAW_TRUE
 } ItemPanelDrawBool;
 
 _Static_assert(sizeof(OutputRecord) == 0x0C, "the output record is 0x0C retail bytes");
 _Static_assert(sizeof(Resource) == 0x1C, "a sprite group is 0x1C bytes (sprite.h)");
-_Static_assert(sizeof(Entry) == 0x2C, "a descriptor row of lbl_803072E8 is 0x2C bytes");
+_Static_assert(sizeof(Entry) == 0x2C, "a descriptor row of item_stat_rows is 0x2C bytes");
 _Static_assert(sizeof(DisplayState) == 0x0C, "the kind's record is 0x0C bytes (menu_output_record_init)");
 
-extern char lbl_802B44C0[];
-extern char lbl_802E98A0[];
-extern char lbl_802EBB20[];
-extern unsigned char lbl_803072E8[][0x2C];
+extern char item_panel_header_right_text[];
+extern char crew_role_names[];
+extern char menu_empty_name[];
+extern unsigned char item_stat_rows[][0x2C];
 extern u8 menu_page_records[];
 extern char lbl_803467B0[8];
 extern void *field_menu_sprites0;
@@ -106,24 +106,23 @@ extern void *field_menu_sprites2;
 extern void* field_menu_sprites3;
 extern u8 *field_menu_root;
 extern s32 reset_in_progress;
-extern char lbl_8034B2AC[];
-extern const float lbl_8034B2B8;
+extern char item_panel_header_left_text[];
 
 extern void field_menu_node_queue(const void *payload);
-extern void command_row_draw_member_icons(MenuPayload *arg0);
+extern void command_row_draw_member_icons(MenuPayload *state);
 extern const char *crew_member_record(int index);
 extern s32 field_menu_table_cell_is_set(s32 entries[][2], s32 row, s32 column);
 extern void field_menu_tint_icon_by_member(s8 member, Resource *resource);
 extern void field_menu_fill_stat_row(s8 slot, s32 value, s8 state);
-extern void panel_record_set_position(PanelRecord *record, float arg1, float arg2);
-extern void panel_record_set_target(PanelRecord *record, float arg1, float arg2);
+extern void panel_record_set_position(PanelRecord *record, float x, float y);
+extern void panel_record_set_target(PanelRecord *record, float x, float y);
 extern void menu_node_draw_sprite_layers(void *payload);
 extern void node_panel_record_step(PanelRecord *payload);
 extern void menu_node_free_record(void *payload);
 extern void menu_draw_state_allocate_layers(MenuDraw* state, int first, int second, int third);
 extern void menu_draw_eight_digit_number(s32 value, u32 color, s8 style, f32 x, f32 y, f32 depth);
 extern void panel_record_update_corners(PanelRecord *payload);
-extern void sprite_group_draw_quads_state2_default(Resource *resource, u32 arg0, u32 arg1, s32 flag, f32 depth, f32 scale, f32 scale_x, f32 scale_y);
+extern void sprite_group_draw_quads_state2_default(Resource *resource, u32 state_flags, u32 mode, s32 flag, f32 depth, f32 scale, f32 scale_x, f32 scale_y);
 extern void sprite_group_emit_menu_fourth(Resource *resource, u32 arg0, u32 amount, f32 depth, f32 scale, f32 scale_x, f32 scale_y);
 extern void* sprite_file_find_group(void* owner, u32 index);
 extern void *text_queue_at_position(s16 x, s16 y, const char *text);
@@ -133,14 +132,14 @@ extern void text_style_set_colour(s32 color);
 extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
 
-void item_panel_run_type_66_node(SkiesTask *arg0);
+void item_panel_run_type_66_node(SkiesTask *task);
 void item_panel_setup_one_group_state(MenuDraw* state);
 void skill_table_copy_pairs(SkillTableCopyPairsState *state, SkillTableCopyPairsPair *source);
-void item_panel_run_list_node(SkiesTask *arg0);
+void item_panel_run_list_node(SkiesTask *task);
 void item_panel_draw_crew_roles(int x_wide, int y_wide, s32 entries[][2]);
 void item_panel_setup_grouped_state(MenuDraw* s);
 void menu_output_record_init(OutputRecord* output, int value_wide, int index_wide, int active_wide, float amount);
-void item_panel_run_node(SkiesTask *arg0);
+void item_panel_run_node(SkiesTask *task);
 void item_panel_draw(MenuPayload *payload);
 
 /* --- 0x801867B8: run a type-0x66 menu node --- */
@@ -160,12 +159,12 @@ void item_panel_draw(MenuPayload *payload);
  * 0xFF; 0xFF frees the payload (menu_node_free_record) and sets node flag 0x40.
  */
 
-void item_panel_run_type_66_node(SkiesTask *arg0) {
-    PanelRecord *record = &MENU_PAYLOAD(arg0)->panel;
+void item_panel_run_type_66_node(SkiesTask *task) {
+    PanelRecord *record = &MENU_PAYLOAD(task)->panel;
     s32 index;
     float value;
 
-    switch (MENU_PAYLOAD(arg0)->id) {
+    switch (MENU_PAYLOAD(task)->id) {
     case 0x66:
         index = *(s32 *)(menu_page_records + 0x61C);
     }
@@ -174,27 +173,27 @@ void item_panel_run_type_66_node(SkiesTask *arg0) {
     panel_record_set_target(record, 0.0f, value);
     panel_record_set_position(record, 0.0f, value);
 
-    switch (arg0->state) {
+    switch (task->state) {
     case 0:
     case 0xFE:
-        arg0->state = 1;
+        task->state = 1;
     case 1:
         node_panel_record_step(record);
         panel_record_update_corners(record);
-        if (MENU_PAYLOAD(arg0)->shown == 1) {
+        if (MENU_PAYLOAD(task)->shown == 1) {
             MenuPageRecord **holder = (MenuPageRecord **)((SkiesTask *)field_menu_root)->slots[0];
             float pulse = (*holder)->pulse;
 
-            MENU_PAYLOAD(arg0)->draw.field_18 = pulse;
-            field_menu_node_queue(MENU_PAYLOAD(arg0));
+            MENU_PAYLOAD(task)->draw.alpha = pulse;
+            field_menu_node_queue(MENU_PAYLOAD(task));
         }
         break;
     case 0x64:
-        arg0->state = 0xFF;
+        task->state = 0xFF;
         break;
     case 0xFF:
-        menu_node_free_record(MENU_PAYLOAD(arg0));
-        arg0->flags |= 0x40;
+        menu_node_free_record(MENU_PAYLOAD(task));
+        task->flags |= 0x40;
         break;
     }
 }
@@ -222,8 +221,8 @@ void item_panel_setup_one_group_state(MenuDraw* state) {
     state->auxiliary_04 = 0.0f;
     state->field_10 = 1.0f;
     state->field_14 = 1.0f;
-    state->field_18 = 1.0f;
-    state->field_1C = 0.0f;
+    state->alpha = 1.0f;
+    state->alpha_offset = 0.0f;
     state->mode = 1;
     state->render_flags = 0;
 
@@ -308,15 +307,15 @@ static inline void draw_header(MenuPayload *payload)
     text_colour_stack_push();
     text_style_set_colour(0xFF201008);
     left = x;
-    text_queue_at_position((s16)(left + 152), (s16)(top = y + 4), skies_language_string(lbl_8034B2AC)); /* skies: language */
-    text_queue_at_position((s16)(left + 320), (s16)top, skies_language_string(lbl_802B44C0)); /* skies: language */
+    text_queue_at_position((s16)(left + 152), (s16)(top = y + 4), skies_language_string(item_panel_header_left_text)); /* skies: language */
+    text_queue_at_position((s16)(left + 320), (s16)top, skies_language_string(item_panel_header_right_text)); /* skies: language */
     ((void (*)(s16, s16, void *))item_panel_draw_crew_roles)(x, y, child);
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
 }
 
-void item_panel_run_list_node(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void item_panel_run_list_node(SkiesTask *task) {
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
 
     if (reset_in_progress != 0) {
@@ -348,7 +347,7 @@ void item_panel_run_list_node(SkiesTask *arg0) {
 /* --- 0x80186BE4: draws the crew role table --- */
 
 /*
- * Draws the crew role table: 11 rows (role names at lbl_802E98A0, 9-byte
+ * Draws the crew role table: 11 rows (role names at crew_role_names, 9-byte
  * strings) with two crew-name columns each. An entry of -1 is empty and
  * draws the placeholder lbl_803467B0 instead.
  */
@@ -364,7 +363,7 @@ void item_panel_draw_crew_roles(int x_wide, int y_wide, s32 entries[][2]) { s16 
       text_colour_stack_push();
       /* Filled row: role name in colour 0xFF201008. */
       text_style_set_colour(0xFF201008);
-      text_queue_at_position(label_x, row_y, skies_language_string(lbl_802E98A0 + row * 9)); /* skies: language */
+      text_queue_at_position(label_x, row_y, skies_language_string(crew_role_names + row * 9)); /* skies: language */
     } else {
       text_colour_stack_push();
       /* Empty row: placeholder in colour 0x40201008 (only the top byte differs). */
@@ -414,8 +413,8 @@ void item_panel_draw_crew_roles(int x_wide, int y_wide, s32 entries[][2]) { s16 
  */
 
 void item_panel_setup_grouped_state(MenuDraw* s) {
- s->depth=-4090.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->field_18=1.0f; s->field_1C=0.0f; s->mode=0; s->render_flags=0; menu_draw_state_allocate_layers(s,1,1,1);
- *WORDS(s->second.groups)=GUEST(sprite_file_find_group(field_menu_sprites3,0x3F)); PAIRS(s->second.offsets)->a=36.0f; PAIRS(s->second.offsets)->b=lbl_8034B2B8;
+ s->depth=-4090.0f; s->auxiliary_04=0.0f; s->field_10=1.0f; s->field_14=0.0f; s->alpha=1.0f; s->alpha_offset=0.0f; s->mode=0; s->render_flags=0; menu_draw_state_allocate_layers(s,1,1,1);
+ *WORDS(s->second.groups)=GUEST(sprite_file_find_group(field_menu_sprites3,0x3F)); PAIRS(s->second.offsets)->a=36.0f; PAIRS(s->second.offsets)->b=28.0f;
  *WORDS(s->first.groups)=GUEST(sprite_file_find_group(field_menu_sprites2,0x55)); PAIRS(s->first.offsets)->a=0.0f; PAIRS(s->first.offsets)->b=0.0f;
  *WORDS(s->third.groups)=GUEST(sprite_file_find_group(field_menu_sprites0,8)); PAIRS(s->third.offsets)->a=0.0f; PAIRS(s->third.offsets)->b=0.0f;
  s->group=GUEST(sprite_file_find_group(field_menu_sprites2,0x52));
@@ -427,14 +426,14 @@ void item_panel_setup_grouped_state(MenuDraw* s) {
  * Departure from the decomp: the record is
  * the 0x0C-byte block that field_menu_create_nodes_95_96, field_menu_create_nodes_5d_5e and field_menu_create_nodes_5a_5c allocate at the
  * payload's +0xBC (Decision 0012), which keeps its retail layout, so the descriptor word
- * +0x08 (a row of lbl_803072E8, retail .bss) is a guest address. The decomp's 8-byte
+ * +0x08 (a row of item_stat_rows, retail .bss) is a guest address. The decomp's 8-byte
  * pointer ran 4 bytes past the block; src/game/menus/fn_80186F58.c and fn_8018796C.c read the
  * word through HOST().
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008 and Decision 0012.
  *
  * Initialises a 0xC-byte menu output record: three bytes, a float and
- * the descriptor row &lbl_803072E8[index] (0x2C-byte rows).
+ * the descriptor row &item_stat_rows[index] (0x2C-byte rows).
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -450,7 +449,7 @@ void menu_output_record_init(OutputRecord* output, int value_wide, int index_wid
     output->index = index;
     output->value = value;
     output->amount = amount;
-    output->descriptor = GUEST(lbl_803072E8[index]);
+    output->descriptor = GUEST(item_stat_rows[index]);
 }
 
 /* --- 0x80186E4C: run an item panel node --- */
@@ -470,8 +469,8 @@ void menu_output_record_init(OutputRecord* output, int value_wide, int index_wid
  * 0x64 becomes 0xFF; 0xFF frees the payload (menu_node_free_record) and sets node flag 0x40.
  */
 
-void item_panel_run_node(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void item_panel_run_node(SkiesTask *task) {
+    SkiesTask *self = task;
     PanelRecord *panel = &MENU_PAYLOAD(self)->panel;
     ItemPanelRunNodeChild *child =
         (ItemPanelRunNodeChild *)HOST(MENU_PAYLOAD(self)->kind_data);
@@ -522,7 +521,7 @@ void item_panel_run_node(SkiesTask *arg0) {
  *   `void *` moved +0xBC to host +0xC8), and the kind's record at +0xBC is a guest
  *   address, read through HOST();
  * - the kind's record (0x0C bytes, menu_output_record_init): its descriptor word +0x08 is the guest
- *   address of a row of lbl_803072E8;
+ *   address of a row of item_stat_rows;
  * - a descriptor row (0x2C bytes, filled by field_menu_fill_stat_row): the name word +0x08 is a guest
  *   address (item_data_row's item record, whose name leads it) and the seven words from
  *   +0x10 are s32 stat values, which menu_draw_eight_digit_number draws as numbers (the decomp declared
@@ -539,7 +538,7 @@ void item_panel_run_node(SkiesTask *arg0) {
  * and 0x33; 3 by the row's kind (1 like mode 0, tinted only when the member's id is the
  * row's owner +0x04, else its tint reset; 2/3 like modes 1/2); 5 member 2's group 0x2D after
  * refreshing row 5 (field_menu_fill_stat_row). The icon is drawn at (x + 0x18, y + 6) and its tint
- * reset; then the name (or lbl_802EBB20 for owner -1) at (x + 0x32, y + 6), and the seven
+ * reset; then the name (or menu_empty_name for owner -1) at (x + 0x32, y + 6), and the seven
  * stat frames (groups 0x10 .. 0x16 of field_menu_sprites3) with their values, at depth
  * +0x74 + 10. For other modes, and mode 3 with a kind outside 1..3, retail draws an
  * icon pointer it never assigned; the host draws no icon (the porting rules entry).
@@ -567,7 +566,7 @@ void item_panel_draw(MenuPayload *payload)
     case 0:
         for (member = 0; member < 6; member++) {
             found = (ENTRY(state)->members_0C & (1 << member)) != 0;
-            if ((s32)found == TRUE_80186F58) {
+            if ((s32)found == ITEM_PANEL_DRAW_TRUE) {
                 break;
             }
         }
@@ -593,7 +592,7 @@ void item_panel_draw(MenuPayload *payload)
         case 1:
             for (member = 0; member < 6; member++) {
                 found = (ENTRY(state)->members_0C & (1 << member)) != 0;
-                if ((s32)found == TRUE_80186F58) {
+                if ((s32)found == ITEM_PANEL_DRAW_TRUE) {
                     break;
                 }
             }
@@ -641,7 +640,7 @@ void item_panel_draw(MenuPayload *payload)
     }
 
     if (ENTRY(state)->owner_04 == -1) {
-        text_queue_at_position(x + 0x32, y + 6, lbl_802EBB20);
+        text_queue_at_position(x + 0x32, y + 6, menu_empty_name);
     } else {
         text_queue_at_position(x + 0x32, y + 6, (char *)HOST(ENTRY(state)->name_08));
     }

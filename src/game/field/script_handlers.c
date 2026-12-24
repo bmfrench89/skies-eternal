@@ -5,6 +5,7 @@
 #include "guest.h"
 #include "vec3f.h"
 #include "field_actor.h"
+#include "effect_quad.h"
 
 typedef signed int s32;
 
@@ -74,19 +75,6 @@ typedef struct FldMoon2TaskMoonOption {
     f32 alpha_18;
     u32 mode_1C;
 } FldMoon2TaskMoonOption;
-
-typedef struct FldMoon2TaskMoonRender {
-    void* model_00;
-    u8 pad_04[0x54];
-    u32* colors_58;
-    u8 pad_5C[0x08];
-    f32 x_64;
-    f32 y_68;
-    f32 z_6C;
-    u8 pad_70[0x0C];
-    f32 angle_7C;
-    f32 angle_80;
-} FldMoon2TaskMoonRender;
 
 typedef struct FldMoon2TaskRenderContext {
     u8 pad_00[0x08];
@@ -300,18 +288,17 @@ _Static_assert(__builtin_offsetof(RouteRecord, value_190) == 0x190, "actor +0x19
 _Static_assert(sizeof(RouteRecord) <= 0x270, "the actor payload is 0x270 bytes");
 _Static_assert(__builtin_offsetof(RouteObject, option_1C8) == 0x1C8, "actor record slot is retail +0x1C8");
 
-extern char lbl_802B3058[];
-extern FldMoon2TaskMoonRender field_moon_render_state;
+extern char fld_moon2_message[];
+extern EffectQuad field_moon_render_state;
 extern RouteWarpMenuState party_route;
 extern f32 fog_near;
 extern f32 fog_far;
 extern s32 player_ship_placed;
 extern FieldActor* player_actor;
 extern f32 view_near;
-extern f32 lbl_80349C70;
 
-extern void effect_quad_draw(s32 arg0, FldMoon2TaskMoonRender* render);
-extern void effect_quad_init(FldMoon2TaskMoonRender* render);
+extern void effect_quad_draw(s32 mode, EffectQuad* render);
+extern void effect_quad_init(EffectQuad* render);
 extern void actor_node_pose_sample(Owner *, int, Vec3f *, Rotation *);
 extern void matrix_rotation_angles_yxz(int, Rotation *);
 extern s32 fade_layer_object_shown(FieldActor* record);
@@ -327,7 +314,7 @@ extern Owner *actor_find_by_id(unsigned int id);
 extern void actor_apply_animation_offset(FieldActor* record);
 extern void clip_planes_pop(void);
 extern void clip_planes_push(void);
-extern void draw_context_pop(s32 arg0);
+extern void draw_context_pop(s32 destination);
 extern void draw_context_push(FldMoon2TaskRenderContext* context);
 extern void draw_context_init_default(FldMoon2TaskRenderContext* context);
 extern void debug_print_compiled_out(char* format, ...);
@@ -349,8 +336,8 @@ extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
 extern void render_matrix_current_rotate_euler(Rotation *, int);
 extern void render_matrix_current_translate(Vec3f *);
-extern void render_set_depth_test(s32 arg0, s32 arg1, s32 arg2);
-extern void view_set_near_far(f32 arg0, f32 arg1);
+extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
+extern void view_set_near_far(f32 near, f32 far);
 
 void modifi2_handler_task(Modifi2HandlerTaskRouteTask* task);
 void modifi_handler_task(ModifiHandlerTaskRouteTask* task);
@@ -387,7 +374,7 @@ void modifi2_handler_task(Modifi2HandlerTaskRouteTask* task) {
         initRecord = task->record_24;
         zero = 0.0f;
         initRecord->requested_animation_172 = 0;
-        initRecord->field_170 = 0;
+        initRecord->animation = 0;
         initRecord->step_190 = zero;
         initRecord->frame = zero;
         task->state_19 = 1;
@@ -487,10 +474,25 @@ void modifi_handler_task(ModifiHandlerTaskRouteTask* task) {
 /*
  * "fldMoon2" handler (lbl_802E2888): draw the shared quad field_moon_render_state as a moon
  * that rises and fades in as the player nears the option point.
+ *
+ * Game: one of the world map's moons. Its billboard climbs from the horizon as the ship nears the
+ *   point below it, over the map's 16800 by 14400 wrap.
+ * In: the route task and its options (point, size, distance, how far off it is drawn, alpha, mode);
+ *   the player's actor.
+ * Out: nothing.
+ * Side effects: state 0 registers the texture and initialises the quad; state 1 places, colours and
+ *   draws it under its own near and far planes.
+ * Departure from the decomp: the quad is the host record effect_quad_draw reads (effect_quad.h).
+ *   The decomp's view on the host put the position and scales 4 bytes before those: the height was
+ *   drawn as x and z as the height, z stayed 0, and only the width was scaled, so the moon was a
+ *   line a pixel tall in another part of the sky.
+ * Confirmed: in runs with the ship at 4300, 600 (2026-12-23): the line where this mistake puts it,
+ *   then a moon as wide and as high as Dolphin's to a pixel at 960 wide (its lower edge, all the
+ *   game's camera shows from there).
  */
 void fld_moon2_task(FldMoon2TaskRouteTask* task) {
     FldMoon2TaskRouteObject* route;
-    FldMoon2TaskMoonRender* render;
+    EffectQuad* render;
     FldMoon2TaskMoonOption* option;
     FldMoon2TaskRenderContext context;
     f32 scaledDistance;
@@ -516,7 +518,7 @@ void fld_moon2_task(FldMoon2TaskRouteTask* task) {
     case 0:
         /* Needs 7 option values: logs "fldMoon2 Option Num Error". */
         if (option->option_00 < 7) {
-            debug_print_compiled_out(lbl_802B3058);
+            debug_print_compiled_out(fld_moon2_message);
         }
         texture_cache_register_list(((void *)skies_host_address(((FldMoon2TaskRouteGroup *)skies_host_address(route->group_1C8))->model_20)));
         effect_quad_init(render);
@@ -526,9 +528,9 @@ void fld_moon2_task(FldMoon2TaskRouteTask* task) {
         break;
 
     case 1:
-        render->angle_80 = option->angle_0C;
-        render->angle_7C = option->angle_0C;
-        render->model_00 = ((void *)skies_host_address(((FldMoon2TaskRouteGroup *)skies_host_address(route->group_1C8))->model_20));
+        render->scale_7C.y = option->angle_0C;
+        render->scale_7C.x = option->angle_0C;
+        render->texture_00 = ((void *)skies_host_address(((FldMoon2TaskRouteGroup *)skies_host_address(route->group_1C8))->model_20));
 
         dx = option->x_04 - player_actor->position.x;
         dz = option->z_08 - player_actor->position.z;
@@ -554,11 +556,11 @@ void fld_moon2_task(FldMoon2TaskRouteTask* task) {
         /* 0..16384 (a quarter turn); height = 2000 * sin, spread = cos. */
         angle = (s32)(16384.0f * (option->distance_10 - distance) /
                       option->distance_10);
-        render->y_68 = 2000.0f * angle_sine_16bit(angle);
-        render->x_64 = player_actor->position.x +
+        render->translate_64.y = 2000.0f * angle_sine_16bit(angle);
+        render->translate_64.x = player_actor->position.x +
                        (option->scale_14 / option->distance_10) *
                            (dx * angle_cosine_16bit(angle));
-        render->z_6C = player_actor->position.z +
+        render->translate_64.z = player_actor->position.z +
                        (option->scale_14 / option->distance_10) *
                            (dz * angle_cosine_16bit(angle));
 
@@ -577,7 +579,7 @@ void fld_moon2_task(FldMoon2TaskRouteTask* task) {
 
         /* Push the projection pair and set (-1.1, -2200). */
         clip_planes_push();
-        view_set_near_far(-1.1f, lbl_80349C70);
+        view_set_near_far(-1.1f, -2200.0f);
         draw_context_init_default(&context);
         if (option->mode_1C != 0) {
             context.kind_1C = 8;
@@ -642,7 +644,7 @@ s32 motscpt_callback13(MotscptCallback13Obj *obj, MotscptCallback13Record *src) 
 
 /* --- 0x8010AC00: place an actor's attached model --- */
 
-#define PAIR_8010AC00(owner) ((Pair *)HOST((owner)->pair))
+#define ATTACHED_MODEL_PLACE_PAIR(owner) ((Pair *)HOST((owner)->pair))
 
 /*
  * Departure from the decomp: the actor
@@ -738,16 +740,16 @@ void attached_model_place(Owner *owner)
         matrix_rotation_angles_yxz(0, &rotation);
         render_matrix_pop();
     }
-    copy_vector((Vec3f *)HOST(PAIR_8010AC00(owner)->position), &position);
-    copy_vector((Vec3f *)HOST(PAIR_8010AC00(owner)->rotation), &rotation.vector);
-    collision_list_update_world(PAIR_8010AC00(owner));
+    copy_vector((Vec3f *)HOST(ATTACHED_MODEL_PLACE_PAIR(owner)->position), &position);
+    copy_vector((Vec3f *)HOST(ATTACHED_MODEL_PLACE_PAIR(owner)->rotation), &rotation.vector);
+    collision_list_update_world(ATTACHED_MODEL_PLACE_PAIR(owner));
     copy_vector(&owner->position, saved_position_view);
     copy_vector(&owner->rotation.vector, saved_rotation_view);
 }
 
 /* --- 0x8010AE90: route task for an attached model --- */
 
-#define PAIR_8010AE90(record) ((AttachedModelRouteTaskPair *)HOST((record)->pair_1BC))
+#define ATTACHED_MODEL_ROUTE_TASK_PAIR(record) ((AttachedModelRouteTaskPair *)HOST((record)->pair_1BC))
 
 /*
  * Departure from the decomp: the
@@ -807,8 +809,8 @@ void attached_model_route_task(AttachedModelRouteTaskTask *task) {
         initRecord->value_190 = zero;
         initRecord->value_18C = zero;
         if (record->pair_1BC != 0) {
-            PAIR_8010AE90(record)->position_24 = GUEST(&record->vector_b4);
-            PAIR_8010AE90(record)->rotation_28 = GUEST(&record->vector_c0);
+            ATTACHED_MODEL_ROUTE_TASK_PAIR(record)->position_24 = GUEST(&record->vector_b4);
+            ATTACHED_MODEL_ROUTE_TASK_PAIR(record)->rotation_28 = GUEST(&record->vector_c0);
         }
         x = record->position_38.x;
         y = record->position_38.y;

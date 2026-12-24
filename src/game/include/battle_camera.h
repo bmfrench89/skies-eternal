@@ -37,13 +37,13 @@ typedef struct BattleCameraBody {
     unsigned char pad_078[4];
     signed char indices_7C[8];
     float value_84;
-    float value_88;
+    float distance;
     BattleVec3 vector_8C;
     BattleVec3 vector_98;
     BattleVec3 vector_A4;
     BattleVec3 vector_B0;
     unsigned char pad_0BC[0x18];
-    float value_D4;
+    float angle_degrees;
     float value_D8;
     float value_DC;
     float value_E0;
@@ -53,7 +53,7 @@ typedef struct BattleCameraBody {
     BattleVec3 vector_100;
     short countdown_10C;
     short phase;             /* the action's step */
-    short value_110;
+    short saved_mode;
     short id_112;
     unsigned char pad_114[0x60];
     signed char kind_174;

@@ -9,21 +9,20 @@ typedef unsigned char u8;
 
 typedef unsigned int u32;
 
-typedef int (*Fn80184F68Callback)(void);
+typedef int (*FormationScreenRunTransitionsCallback)(void);
 
 typedef struct CallbackCursor {
     int index;
-    Fn80184F68Callback *callback;
+    FormationScreenRunTransitionsCallback *callback;
     GuestPtr *entry;
 } CallbackCursor;
 
-extern Fn80184F68Callback lbl_802E97C0[5];
-extern int lbl_803470C8;
+extern FormationScreenRunTransitionsCallback formation_slot_available[5];
+extern int formation_mode_changed;
 extern u8 *field_menu_root;
-extern int lbl_80347110;
-extern int lbl_80347124;
-extern void *lbl_80347154;
-extern const float lbl_8034B240;
+extern int field_menu_screen;
+extern int formation_mode;
+extern void *menu_pad_index;
 
 extern void field_menu_resolve_resource_slot(int slot);
 extern int flags_ac8_count_set(void);
@@ -63,7 +62,7 @@ void formation_screen_reset_rows(void);
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
  * Dispatches the state word +0x2FC: 0 switches on the nodes of the four modes whose
- * callback (lbl_802E97C0) holds (+0x78 + 4 i) and the summary node (+0x88), sets node
+ * callback (formation_slot_available) holds (+0x78 + 4 i) and the summary node (+0x88), sets node
  * +0x7C's depth (+0x74), records flags_ac8_count_set, sets up the modes and goes to 2; 2 waits
  * for field_menu_any_node_box_busy (or input 2/1, which ends it) and goes to 3; 3 runs formation_screen_input and goes
  * to 0x18 on -1, 0x0C on 1; 0x0C refreshes the rows and goes to 0x12, which waits likewise
@@ -82,7 +81,7 @@ int formation_screen_run_transitions(void)
 
         field_menu_release_node_boxes_and_modes();
         cursor.index = 0;
-        cursor.callback = lbl_802E97C0;
+        cursor.callback = formation_slot_available;
         cursor.entry = &MENU_WORD(0);
         for (; cursor.index < 4;
              cursor.index++, cursor.callback++, cursor.entry++) {
@@ -92,7 +91,7 @@ int formation_screen_run_transitions(void)
         }
         MENU_PAYLOAD(MENU_AT(0x7C))->draw.depth = -6040.0f;
         MENU_PAYLOAD(MENU_AT(0x88))->shown = 1;
-        lbl_80347124 = flags_ac8_count_set();
+        formation_mode = flags_ac8_count_set();
         formation_screen_refresh_options();
         formation_screen_reset_rows();
         formation_screen_place_rows_alternate();
@@ -102,8 +101,8 @@ int formation_screen_run_transitions(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x2FC) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x2FC) = 3;
         }
@@ -129,8 +128,8 @@ int formation_screen_run_transitions(void)
     case 0x12:
         if (field_menu_any_node_box_busy() == 0) {
             formation_screen_open_choice();
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             formation_screen_open_choice();
         }
@@ -142,13 +141,13 @@ int formation_screen_run_transitions(void)
     case 0x13:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2F8) = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2F8) = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
         }
         break;
@@ -167,7 +166,7 @@ int formation_screen_run_transitions(void)
  *   screen 0x13, 3 screen 0x12, others screen 3.
  * In: none. Reads the active screen record's selection (+4).
  * Out: none.
- * Side effects: writes lbl_80347110 and calls field_menu_select_screen_record.
+ * Side effects: writes field_menu_screen and calls field_menu_select_screen_record.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void formation_screen_open_choice(void)
@@ -179,32 +178,32 @@ void formation_screen_open_choice(void)
     case 4:
     case 5:
         *(int *)(((u8 *)&menu_screen_table) + 0x2F8) = 0;
-        lbl_80347110 = 1;
+        field_menu_screen = 1;
         field_menu_select_screen_record(1);
         break;
     case 0:
         *(int *)(((u8 *)&menu_screen_table) + 0x330) = 0;
-        lbl_80347110 = 0xF;
+        field_menu_screen = 0xF;
         field_menu_select_screen_record(0xF);
         break;
     case 1:
         *(int *)(((u8 *)&menu_screen_table) + 0x328) = 0;
-        lbl_80347110 = 0xD;
+        field_menu_screen = 0xD;
         field_menu_select_screen_record(0xD);
         break;
     case 2:
         *(int *)(((u8 *)&menu_screen_table) + 0x340) = 0;
-        lbl_80347110 = 0x13;
+        field_menu_screen = 0x13;
         field_menu_select_screen_record(0x13);
         break;
     case 3:
         *(int *)(((u8 *)&menu_screen_table) + 0x33C) = 0;
-        lbl_80347110 = 0x12;
+        field_menu_screen = 0x12;
         field_menu_select_screen_record(0x12);
         break;
     default:
         *(int *)(((u8 *)&menu_screen_table) + 0x300) = 0;
-        lbl_80347110 = 3;
+        field_menu_screen = 3;
         field_menu_select_screen_record(3);
         break;
     }
@@ -212,7 +211,7 @@ void formation_screen_open_choice(void)
 
 /* --- 0x801852F8: handle the formation screen's input --- */
 
-#define ENTRY_801852F8(id) ((SkiesTask *)MENU_NODE(id))
+#define FORMATION_SCREEN_INPUT_ENTRY(id) ((SkiesTask *)MENU_NODE(id))
 
 /*
  * Departure from the decomp: the
@@ -223,7 +222,7 @@ void formation_screen_open_choice(void)
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
- * Lets formation_screen_follow_mode_change follow the mode, and while its transition runs (lbl_803470C8) waits
+ * Lets formation_screen_follow_mode_change follow the mode, and while its transition runs (formation_mode_changed) waits
  * for field_menu_any_node_box_busy to clear it. Inputs 5/4 step the selection (+0x04, through menu_mask_next_enabled
  * over the mask +0x0C, 0..7) and restyle the new and old mode nodes (0x1A + selection;
  * 0x15/0x14); input 2 plays sound 2 and returns 1, input 1 returns -1, inputs 0x11/0x10
@@ -237,38 +236,38 @@ int formation_screen_input(void)
     MenuPageRecord *record = MENU_PAGE();
 
     formation_screen_follow_mode_change();
-    if (lbl_803470C8 == 1) {
+    if (formation_mode_changed == 1) {
         if (field_menu_any_node_box_busy() == 0) {
-            lbl_803470C8 = 0;
+            formation_mode_changed = 0;
         }
         goto done;
     }
 
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, 1,
                                        record->lists[0].selected, 0, 7);
         goto dispatch;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, -1,
                                        record->lists[0].selected, 0, 7);
         goto dispatch;
     }
 
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         field_menu_resolve_resource_slot(2);
         return 1;
     }
 
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         return -1;
     }
 
-    if (menu_input_fires(lbl_80347154, 0x11) == 0 &&
-        menu_input_fires(lbl_80347154, 0x10) == 0) {
+    if (menu_input_fires(menu_pad_index, 0x11) == 0 &&
+        menu_input_fires(menu_pad_index, 0x10) == 0) {
         goto done;
     }
 
@@ -279,11 +278,11 @@ int formation_screen_input(void)
 
 dispatch:
     index = record->lists[0].selected + 0x1A;
-    ui_record = ((u8 *)TASK_SLOT0(ENTRY_801852F8(index))) + 8;
+    ui_record = ((u8 *)TASK_SLOT0(FORMATION_SCREEN_INPUT_ENTRY(index))) + 8;
     ((void (*)(void *, int, int))panel_record_set_animation_state)(ui_record, 0x15, 0);
     field_menu_resolve_resource_slot(4);
     index = record->lists[0].previous + 0x1A;
-    ui_record = ((u8 *)TASK_SLOT0(ENTRY_801852F8(index))) + 8;
+    ui_record = ((u8 *)TASK_SLOT0(FORMATION_SCREEN_INPUT_ENTRY(index))) + 8;
     ((void (*)(void *, int, int))panel_record_set_animation_state)(ui_record, 0x14, 0);
 
 done:
@@ -292,7 +291,7 @@ done:
 
 /* --- 0x801854B8: follow a change of the formation mode --- */
 
-#define ENTRY_801854B8(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define FORMATION_SCREEN_FOLLOW_MODE_CHANGE_ENTRY(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the
@@ -303,8 +302,8 @@ done:
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
- * When flags_ac8_count_set differs from the last mode (lbl_80347124) it starts the transition
- * (lbl_803470C8) and switches word 0x20's node on: leaving mode 1 it moves the node out
+ * When flags_ac8_count_set differs from the last mode (formation_mode) it starts the transition
+ * (formation_mode_changed) and switches word 0x20's node on: leaving mode 1 it moves the node out
  * (style 10), clears the state's mask bit 4 and, when the selection (+0x04) is 2, moves it
  * to 0 and restyles word 0x1E's node (21, sound 4); otherwise it resets the node to its
  * start, moves it in (style 15, or 10 for selection 2) and sets mask bit 4. It then
@@ -321,26 +320,26 @@ void formation_screen_follow_mode_change(void)
 
     state = MENU_PAGE();
     mode = flags_ac8_count_set();
-    previous = lbl_80347124;
+    previous = formation_mode;
     if (mode != previous) {
-        lbl_803470C8 = 1;
+        formation_mode_changed = 1;
         if (previous == 1) {
-            payload = ((u8 *)TASK_SLOT0(ENTRY_801854B8(0x20)));
+            payload = ((u8 *)TASK_SLOT0(FORMATION_SCREEN_FOLLOW_MODE_CHANGE_ENTRY(0x20)));
             *(int *)payload = 1;
-            record = (float *)(((u8 *)TASK_SLOT0(ENTRY_801854B8(0x20))) + 8);
+            record = (float *)(((u8 *)TASK_SLOT0(FORMATION_SCREEN_FOLLOW_MODE_CHANGE_ENTRY(0x20))) + 8);
             panel_record_start_two_axis(record, 6, 5, -348.0f, 189.0f);
             ((void (*)(void *, int, int))panel_record_set_animation_state)(record, 10, 0);
             state->lists[0].enabled &= ~4;
             if (state->lists[0].selected == 2) {
                 state->lists[0].selected = 0;
-                record = (float *)(((u8 *)TASK_SLOT0(ENTRY_801854B8(0x1E))) + 8);
+                record = (float *)(((u8 *)TASK_SLOT0(FORMATION_SCREEN_FOLLOW_MODE_CHANGE_ENTRY(0x1E))) + 8);
                 ((void (*)(void *, int, int))panel_record_set_animation_state)(record, 21, 0);
                 field_menu_resolve_resource_slot(4);
             }
         } else {
-            payload = ((u8 *)TASK_SLOT0(ENTRY_801854B8(0x20)));
+            payload = ((u8 *)TASK_SLOT0(FORMATION_SCREEN_FOLLOW_MODE_CHANGE_ENTRY(0x20)));
             *(int *)payload = 1;
-            record = (float *)(((u8 *)TASK_SLOT0(ENTRY_801854B8(0x20))) + 8);
+            record = (float *)(((u8 *)TASK_SLOT0(FORMATION_SCREEN_FOLLOW_MODE_CHANGE_ENTRY(0x20))) + 8);
             panel_record_set_target(record, -348.0f, 189.0f);
             panel_record_set_position(record, -348.0f, 189.0f);
             panel_record_reset_to_lower(record);
@@ -352,7 +351,7 @@ void formation_screen_follow_mode_change(void)
             }
         }
     }
-    lbl_80347124 = mode;
+    formation_mode = mode;
 }
 
 /* --- 0x8018564C: refresh the formation screen's options --- */
@@ -360,13 +359,13 @@ void formation_screen_follow_mode_change(void)
 /*
  * formation_screen_refresh_options: refresh the formation screen's options.
  *
- * Game: asks each of the screen's five option checks (lbl_802E97C0) whether its option is
+ * Game: asks each of the screen's five option checks (formation_slot_available) whether its option is
  *   available and stores the answers as a bit mask, so unavailable options are greyed out.
  * In: none. Reads the active screen record (field_menu_root +0x24, first entry).
  * Out: none.
  * Side effects: writes the mask at record +0x0C, clears +0x4C and resets the record's five flags
  *   (menu_record_set_five_flags); moves the selection (+4) to the first available option when its
- *   own is not; clears lbl_803470C8.
+ *   own is not; clears formation_mode_changed.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void formation_screen_refresh_options(void)
@@ -383,7 +382,7 @@ void formation_screen_refresh_options(void)
     bit = 1;
     state = MENU_PAGE();
     for (index = 0; index < 5; index++) {
-        if (lbl_802E97C0[index]() != 0) {
+        if (formation_slot_available[index]() != 0) {
             mask |= bit << index;
             if (first == -1) {
                 first = index;
@@ -391,12 +390,12 @@ void formation_screen_refresh_options(void)
         }
     }
     state->lists[0].enabled = mask;
-    if (lbl_802E97C0[state->lists[0].selected]() == 0) {
+    if (formation_slot_available[state->lists[0].selected]() == 0) {
         state->lists[0].selected = first;
     }
     state->lists[4].enabled = 0;
     menu_record_set_five_flags(&state->lists[0].flags, 1, 0, 0, 0, 1);
-    (*(u32 *)&lbl_803470C8) = 0;
+    (*(u32 *)&formation_mode_changed) = 0;
 }
 
 /* --- 0x80185724: place the mode rows and the summary row --- */
@@ -410,14 +409,14 @@ void formation_screen_refresh_options(void)
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
- * Tests the four mode callbacks (lbl_802E97C0), updates each enabled mode node (word
+ * Tests the four mode callbacks (formation_slot_available), updates each enabled mode node (word
  * 0x1E + i) with its 61 + i * 64 transition value and selector-dependent marker, then
  * updates the summary node (word 0x22) with the shared float pair and marker 5/6.
  */
 
 void formation_screen_place_rows(void)
 {
-    Fn80184F68Callback *enabled;
+    FormationScreenRunTransitionsCallback *enabled;
     GuestPtr *entry;
     int value;
     PanelRecord *final_record;
@@ -428,7 +427,7 @@ void formation_screen_place_rows(void)
     i = 0;
     value = 61;
     entry = &MENU_WORD(0);
-    enabled = lbl_802E97C0;
+    enabled = formation_slot_available;
     state = MENU_PAGE();
     for (; i < 4; i++, value += 64) {
         if (enabled[i]() != 0) {
@@ -462,7 +461,7 @@ void formation_screen_place_rows(void)
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
- * Tests the four mode callbacks (lbl_802E97C0), updates each enabled mode node (word
+ * Tests the four mode callbacks (formation_slot_available), updates each enabled mode node (word
  * 0x1E + i) with the 61 + i * 64 transition value, selected-mode marker 0xF/i, or
  * unselected marker 0xF/i + 1, then updates the summary node (word 0x22) with the shared
  * float pair and marker 0xA/5 or 0xF/6.
@@ -470,7 +469,7 @@ void formation_screen_place_rows(void)
 
 void formation_screen_place_rows_selected_apart(void)
 {
-    Fn80184F68Callback *enabled;
+    FormationScreenRunTransitionsCallback *enabled;
     GuestPtr *entry;
     int value;
     float position;
@@ -482,14 +481,14 @@ void formation_screen_place_rows_selected_apart(void)
     i = 0;
     value = 61;
     entry = &MENU_WORD(0);
-    enabled = lbl_802E97C0;
+    enabled = formation_slot_available;
     state = MENU_PAGE();
     for (; i < 4; i++, value += 64) {
         if (enabled[i]() != 0) {
             position = (float)value;
             record = &MENU_PAYLOAD(HOST(entry[0x1E + i]))->panel;
             if (i == state->lists[0].selected) {
-                panel_record_start_two_axis(record, 6, 4, -8.0f, lbl_8034B240);
+                panel_record_start_two_axis(record, 6, 4, -8.0f, 61.0f);
                 panel_record_set_animation_state(record, 0xF, (unsigned short)i);
             } else {
                 panel_record_start_two_axis(record, 6, 5, -348.0f, position);
@@ -518,7 +517,7 @@ void formation_screen_place_rows_selected_apart(void)
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
- * Tests the four mode callbacks (lbl_802E97C0), updates each enabled mode node (word
+ * Tests the four mode callbacks (formation_slot_available), updates each enabled mode node (word
  * 0x1E + i) with its 61 + i * 64 transition value and selector-dependent marker using
  * the alternate endpoint pair, then updates the summary node (word 0x22) with the shared
  * endpoint pair and marker 5/6.
@@ -526,7 +525,7 @@ void formation_screen_place_rows_selected_apart(void)
 
 void formation_screen_place_rows_alternate(void)
 {
-    Fn80184F68Callback *enabled;
+    FormationScreenRunTransitionsCallback *enabled;
     GuestPtr *entry;
     int value;
     PanelRecord *final_record;
@@ -537,7 +536,7 @@ void formation_screen_place_rows_alternate(void)
     i = 0;
     value = 61;
     entry = &MENU_WORD(0);
-    enabled = lbl_802E97C0;
+    enabled = formation_slot_available;
     state = MENU_PAGE();
     for (; i < 4; i++, value += 64) {
         if (enabled[i]() != 0) {
@@ -570,7 +569,7 @@ void formation_screen_place_rows_alternate(void)
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
- * Tests each mode callback (lbl_802E97C0), resets the enabled mode's payload record (+8)
+ * Tests each mode callback (formation_slot_available), resets the enabled mode's payload record (+8)
  * through panel_record_reset_to_lower and sets both its endpoint pairs to (lbl_8034B224, 61 + i * 64),
  * then does the same for the summary record with the shared final pair.
  */
@@ -581,7 +580,7 @@ void formation_screen_reset_rows(void) {
     void *record;
 
     for (i = 0; i < 4; i++) {
-        if (lbl_802E97C0[i]() != 0) {
+        if (formation_slot_available[i]() != 0) {
             record = MENU_PAYLOAD_BYTES(MENU_AT(0x78 + i * 4)) + 8;
             value = (float)(i * 64 + 61);
             panel_record_reset_to_lower(record);

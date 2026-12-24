@@ -101,7 +101,7 @@ extern TrackState anim_track_state;
 extern TrackInterpolator model_position_interpolators[];
 extern TrackInterpolator model_rotation_interpolators[2];
 extern s32 model_walk_node_index;
-extern s32 lbl_8034774C;
+extern s32 anim_track_alternate_keys;
 extern u32 anim_track_selector;
 extern s32 anim_track_mode;
 extern s32 anim_interpolator_index;
@@ -110,20 +110,20 @@ extern u32 anim_kind4_node_cursor;
 extern u32 anim_kind3_node_cursor;
 extern u32 anim_kind2_node_cursor;
 extern u32 anim_kind1_node_cursor;
-extern u32 lbl_8034BFA8;
-extern u32 lbl_8034BFAC;
-extern u32 lbl_8034BFB0;
-extern u32 lbl_8034BFB4;
-extern u32 lbl_8034BFB8;
-extern u32 lbl_8034BFBC;
-extern u32 lbl_8034BFC0;
-extern u32 lbl_8034BFC4;
+extern u32 model_spline_f32_scale_a;
+extern u32 model_spline_f32_scale_b;
+extern u32 model_linear_f32_scale_a;
+extern u32 model_linear_f32_scale_b;
+extern u32 model_linear_s32_scale_a;
+extern u32 model_linear_s32_scale_b;
+extern u32 model_spline_s32_scale_a;
+extern u32 model_spline_s32_scale_b;
 
 extern u32 fn_8025A1A4(f32 value);
 extern void light_bank1_to_view_space(void);
 extern void light_bank2_to_view_space(void);
 extern void render_matrix_get_translation(s32 matrix, Vec3f *out);
-extern void render_matrix_multiply(s32 arg0, void *arg1);
+extern void render_matrix_multiply(s32 destination, void *source);
 extern void render_matrix_rotate_y(void *matrix, s32 angle);
 extern void render_matrix_set_identity(s32 matrix);
 extern void render_matrix_pop(void);
@@ -585,12 +585,12 @@ s32 model_anim_sample_first_track(void *out, s32 callback_index) {
  * model_anim_begin_descriptor: start sampling an animation descriptor at a frame.
  *
  * Game: loads the shared track state from a 12-byte descriptor: the mode (its flags without bits
- *   0xC0), whether either of those bits was set (lbl_8034774C), the selector, base and count;
+ *   0xC0), whether either of those bits was set (anim_track_alternate_keys), the selector, base and count;
  *   then stores the frame and clears the callback data. Returns without change when the frame is
  *   at or past the descriptor's count; a null descriptor clears the mode, flag and selector.
  * In: the descriptor, the frame.
  * Out: none.
- * Side effects: writes anim_track_state, anim_track_mode, lbl_8034774C and anim_track_selector.
+ * Side effects: writes anim_track_state, anim_track_mode, anim_track_alternate_keys and anim_track_selector.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 void model_anim_begin_descriptor(TrackDescriptor *descriptor, f32 value) {
@@ -603,13 +603,13 @@ void model_anim_begin_descriptor(TrackDescriptor *descriptor, f32 value) {
 
         anim_track_mode = (unsigned short)(descriptor->flags & ~0xC0);
         flags = descriptor->flags & 0xC0;
-        lbl_8034774C = ((-flags) & ~flags) >> 31;
+        anim_track_alternate_keys = ((-flags) & ~flags) >> 31;
         anim_track_selector = descriptor->selector;
         anim_track_state.base = descriptor->base;
         anim_track_state.count = descriptor->count;
     } else {
         anim_track_mode = 0;
-        lbl_8034774C = 0;
+        anim_track_alternate_keys = 0;
         anim_track_selector = 0;
     }
 
@@ -680,8 +680,8 @@ void model_anim_spline_s32_keys(AngleKey *keys, u32 index, u32 count, s32 *out) 
     f32 next_weight;
     f32 following_weight;
 
-    scales[0].word = lbl_8034BFC0;
-    scales[1].word = lbl_8034BFC4;
+    scales[0].word = model_spline_s32_scale_a;
+    scales[1].word = model_spline_s32_scale_b;
     previous = &keys[(index + count - 1) % count];
     next = &keys[(index + 1) % count];
     current = &keys[index];
@@ -732,8 +732,8 @@ void model_anim_linear_s32_keys(AngleKey *keys, u32 index, u32 count, s32 *out) 
     f32 t;
     f32 inverse;
 
-    scales[0].word = lbl_8034BFB8;
-    scales[1].word = lbl_8034BFBC;
+    scales[0].word = model_linear_s32_scale_a;
+    scales[1].word = model_linear_s32_scale_b;
     next_index = index + 1;
     current_offset = index << 4;
     current = (AngleKey *)((char *)keys + current_offset);
@@ -773,8 +773,8 @@ void model_anim_linear_f32_keys(FloatKey *keys, u32 index, u32 count, f32 *out) 
     f32 t;
     f32 inverse;
 
-    scales[0].word = lbl_8034BFB0;
-    scales[1].word = lbl_8034BFB4;
+    scales[0].word = model_linear_f32_scale_a;
+    scales[1].word = model_linear_f32_scale_b;
     next_index = index + 1;
     current_offset = index << 4;
     current = (FloatKey *)((char *)keys + current_offset);
@@ -810,8 +810,8 @@ void model_anim_spline_f32_keys(FloatKey *keys, u32 index, u32 count, f32 *out) 
     f32 next_weight;
     f32 following_weight;
 
-    scales[0].word = lbl_8034BFA8;
-    scales[1].word = lbl_8034BFAC;
+    scales[0].word = model_spline_f32_scale_a;
+    scales[1].word = model_spline_f32_scale_b;
     previous = &keys[(index + count - 1) % count];
     next = &keys[(index + 1) % count];
     current = &keys[index];

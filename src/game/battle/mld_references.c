@@ -751,7 +751,7 @@ extern s16 battle_exit_route;
 extern RuntimeObject* battle_helper_task;
 extern s32 debug_battle_mode;
 extern s16 battle_turn_wait_bits;
-extern s16 lbl_80347376;
+extern s16 battle_step_wait_bits;
 extern s16 battle_slot_wait_bits;
 extern s32 battle_mode_state;
 extern BattleFormation *battle_formation;
@@ -762,33 +762,34 @@ extern BattleResourceNode *battle_loaded_resources;
 extern void *growth_tables;
 extern s32 screen_fading;
 extern void *task_layer4;
-extern const char lbl_803489E8;
-extern char lbl_803489F0[5];
-extern const u8 lbl_803489F8;
-extern const u8 lbl_80348A00;
-extern char lbl_80348A08[];
-extern char lbl_80348A0C[];
+extern const char battle_loader_prefix_format;
+extern char battle_character_loader_format[5];
+extern const u8 chunk_header_magic_a;
+extern const u8 chunk_header_magic_b;
+extern char battle_model_path_start[];
+extern char battle_model_load_by_path_format[];
 
-extern void battle_resource_free_table(void *arg0);
+extern void battle_resource_free_table(void *record);
 extern void battle_slot_update_low_value_flag(s16 index);
 extern s32 sort_compare_second_word(s32 *left, s32 *right);
 extern void battle_pending_flag_task_start_unless_blocked(void);
-extern void battle_character_action_archive_name(void *arg0, s16 arg1, s16 arg2, void *out);
+extern void battle_character_action_archive_name(void *object, s16 kind_wide, s16 variant_wide, void *out);
 extern s8 battle_party_mask_code(void);
+extern u32 battle_party_member_mask(int mode);
 extern void battle_gauge_create_tasks(void);
 extern s16 battle_slot_activity_mode(int index);
-extern void battle_effect_apply_to_slot(s16 index, s16 arg1, s16 target_value);
+extern void battle_effect_apply_to_slot(s16 index, s16 hit_kind_wide, s16 target_value);
 extern void battle_queue_party_piece_models(void);
 extern void battle_register_enemy_model_links(void);
 extern void battle_draw_axis_marker(void *dest, s32 value, unsigned int count);
-extern void *battle_resource_unpack_file(void *arg0);
-extern int battle_resource_id_format_name(s32 arg0, const char *name);
+extern void *battle_resource_unpack_file(void *input);
+extern int battle_resource_id_format_name(s32 value, const char *name);
 extern u8 battle_parse_save_command_name(const char *name, s32 *value);
-extern void battle_vector_subtract(f32 *arg0, f32 *arg1, f32 *arg2);
-extern void battle_string_strip_extension(void *arg0);
+extern void battle_vector_subtract(f32 *left, f32 *right, f32 *difference);
+extern void battle_string_strip_extension(void *str);
 extern int arena_allocate_filled(void *out, s32 size, u8 value);
 extern void battle_vector_copy(f32 *src, f32 *dst);
-extern void ninja_tree_apply_mask_forward(u8 *arg0, u32 arg1, u8 arg2);
+extern void ninja_tree_apply_mask_forward(u8 *node, u32 mask, u8 operation_wide);
 extern s32 battle_party_any_flagged_for_target(void);
 extern void battle_id_table_add(int value);
 extern void battle_party_slot_load_record(s32 index);
@@ -828,9 +829,9 @@ extern s32 skies_rates_exp(s32 value); /* src/features/cheats/rates.c */
 extern s32 skies_rates_gold(s32 value);
 extern s32 skies_rates_magic_exp(s32 value);
 extern void sound_handle_stop_longest_fade(s32 mode);
-extern BattleStageLightStartTaskDescriptor *task_set_task(void *arg0, void (*arg1)(void *));
-extern void texture_cache_release_archive(void *arg0, s32 arg1);
-extern void texture_cache_release_list(void *arg0, s32 arg1);
+extern BattleStageLightStartTaskDescriptor *task_set_task(void *parent, void (*callback)(void *));
+extern void texture_cache_release_archive(void *list, s32 force);
+extern void texture_cache_release_list(void *table, s32 force);
 extern void texture_cache_register_list(void *resource);
 extern u32 aram_cache_find_path(const char *name);
 extern void *aram_cache_read_back(s32 index);
@@ -841,18 +842,18 @@ extern s32 fn_8025EF48(const u8 *left, const u8 *right, u32 count);
 extern int fn_8025EF88(char *left, char *right);
 extern char *fn_8025F0B0(char *destination, const char *source);
 extern char *fn_8025F120(char *destination, const char *source);
-extern void light_bank1_set_range(s32 index, f32 arg1, f32 arg2);
+extern void light_bank1_set_range(s32 index, f32 scale, f32 rate);
 extern void light_bank1_set_point(s32 index, f32 x, f32 y, f32 z);
 extern void light_bank1_set_directional(s32 index, f32 x, f32 y, f32 z);
 extern void light_bank1_set_colour(s32 index, f32 r, f32 g, f32 b);
 extern void light_bank1_set_ambient(f32 r, f32 g, f32 b);
-extern void light_bank1_switch(s32 arg0, s32 active);
-extern void light_bank1_set_second_word(s32 arg0);
+extern void light_bank1_switch(s32 index, s32 active);
+extern void light_bank1_set_second_word(s32 second_word);
 extern void light_bank2_set_directional(s32 index, f32 x, f32 y, f32 z);
 extern void light_bank2_set_colour(s32 index, f32 r, f32 g, f32 b);
 extern void light_bank2_set_ambient(f32 r, f32 g, f32 b);
-extern void light_bank2_switch(s32 arg0, s32 active);
-extern void light_bank2_set_second_word(s32 arg0);
+extern void light_bank2_switch(s32 index, s32 active);
+extern void light_bank2_set_second_word(s32 second_word);
 extern f32 angle_cosine_16bit(s32);
 extern f32 angle_sine_16bit(s32);
 extern void simple_light1_set_colour(f32 x, f32 y, f32 z);
@@ -881,7 +882,7 @@ void battle_light_registry_reset(void);
 s32 battle_stage_lights_start_list(BattleStageLightsStartListEntry *entries);
 void battle_effect_channels_apply(BattleEffectChannelsApplyControl *control);
 void battle_descriptor_registry_slot_init(s32 index, void *field_00, void *field_04);
-s32 battle_stage_light_start_task(s32 arg0, BattleStageLightStartTaskDescriptor **out, BattleStageLightStartTaskEntry *entry, void *arg3);
+s32 battle_stage_light_start_task(s32 light_type, BattleStageLightStartTaskDescriptor **out, BattleStageLightStartTaskEntry *entry, void *unused3);
 void battle_loader_fetch_model_archives_task(BattleLoaderFetchModelArchivesTaskObject *object);
 void battle_character_loader_task(BattleCharacterLoaderTaskTask *task);
 void battle_resource_entries_clear(void);
@@ -889,13 +890,13 @@ void battle_queue_crew_archive(void);
 void battle_queue_model_archives(int mode_wide, int arg_wide);
 int battle_path_join_and_validate(const char *lhs, const char *rhs);
 int battle_state_word_68_is_zero(void);
-void battle_resource_directory_prefix(void *arg0, void *arg1);
-void *ninja_tree_nth_node_preorder(void *arg0, int arg1_wide);
+void battle_resource_directory_prefix(void *prefix_out, void *name);
+void *ninja_tree_nth_node_preorder(void *object_tree, int target_index_wide);
 void battle_ninja_tree_find_numbered_node( BattleNinjaTreeFindNumberedNodeNode *node, int target_wide, u16 *index, BattleNinjaTreeFindNumberedNodeNode **out );
 s32 battle_model_record_read_chunk_value( BattleModelRecordReadChunkValueRoot *root, s32 *out, u32 value_index, s32 record_index );
 void battle_model_record_first_chunk_item(BattleModelRecordFirstChunkItemRoot *root, void **out, s32 index);
 void battle_model_skip_chunk_headers(BattleResourceNode *root);
-s32 battle_resource_node_drop_reference(BattleResourceNodeDropReferenceState *state, s32 arg1);
+s32 battle_resource_node_drop_reference(BattleResourceNodeDropReferenceState *state, s32 destroy_children);
 void battle_resource_node_destroy(BattleResourceNode *state, s32 destroyChildren);
 s32 battle_resources_ready(void);
 s16 battle_resources_pending_total(s32 unused);
@@ -910,7 +911,7 @@ void *battle_record_table_find_named_payload(char *name);
 int battle_registry_resources_loaded(void);
 int battle_start_resource_table_loader(void);
 int battle_start_character_file_loader(void);
-int battle_start_character_archive_loader(void *arg0, int arg1_wide, int arg2_wide);
+int battle_start_character_archive_loader(void *owner, int first_value_wide, int second_value_wide);
 void battle_loader_read_registry_files_task(BattleLoaderReadRegistryFilesTaskTask *task);
 void battle_loader_fetch_character_files_task(SkiesTask *task);
 void battle_archive_load_entry_model(void *source, int mode_wide);
@@ -923,8 +924,8 @@ BattleResourceNodeFindByIdNode* battle_resource_node_find_by_id(int identifier);
 int battle_resource_node_name_exists(const char* name);
 s16 battle_resource_node_find_or_load(void *source, const char *name, BattleResourceNode **out, void *payload);
 s16 battle_resource_node_from_memory(void *first, void *second, void *third, void *payload);
-s16 battle_resource_node_find_or_load_empty(void *arg0, void *arg1, void *arg2);
-int battle_resource_has_single_reference(Node *arg0);
+s16 battle_resource_node_find_or_load_empty(void *name, void *context, void *handle);
+int battle_resource_has_single_reference(Node *wanted);
 void battle_resource_allocate_lists(void);
 void battle_model_load_by_path(const char *path, const char *name, BattleModelLoadByPathState *state);
 s32 battle_selector_next_usable(void);
@@ -941,8 +942,8 @@ void battle_phase_build_turn_order(void);
 void battle_phase_command_entry(void);
 void battle_selection_reconcile_and_advance(void);
 void battle_phase_init(void);
-void vec3_pair_move_toward_each_other(Vec3f *arg0, Vec3f *arg1, f32 scale);
-void battle_vector_subtract_second(float *arg0, float *arg1, float *arg2);
+void vec3_pair_move_toward_each_other(Vec3f *point_a, Vec3f *point_b, f32 scale);
+void battle_vector_subtract_second(float *from, float *to, float *difference);
 void battle_vector_from_angle(f32 *out, f32 scale, s32 angle);
 
 /* --- 0x8006B3EC: initialise six float states --- */
@@ -1261,8 +1262,8 @@ s32 battle_stage_lights_start_list(BattleStageLightsStartListEntry *entries) {
     BattleStageLightsStartListEntry *entry;
     s8 index;
     s32 slot_index;
-    s32 arg0;
-    void *arg3;
+    s32 light_type;
+    void *light_context;
     void *found;
     s32 is_available;
 
@@ -1280,8 +1281,8 @@ loop_body:
         goto done;
     }
 
-    arg3 = HOST(entry->field_64);
-    arg0 = entry->field_02;
+    light_context = HOST(entry->field_64);
+    light_type = entry->field_02;
     /* Always true here: inlined slot-index helper with null default 1. */
     if (entry != 0) {
         slot_index = entry->field_08;
@@ -1304,7 +1305,7 @@ loop_body:
 
     if (is_available == 0) {
         found = 0;
-    } else if (battle_stage_light_start_task(arg0, &found, entry, arg3) != 0) {
+    } else if (battle_stage_light_start_task(light_type, &found, entry, light_context) != 0) {
         /* Entry copy inside the descriptor payload (task slot 0, +0x28). */
         ((BattleLightTaskType2Slot *)&battle_light_registry)[(s16)slot_index].field_00 = (void *)((char *)((SkiesTask *)found)->slots[0] + 0x28);
         ((BattleLightTaskType2Slot *)&battle_light_registry)[(s16)slot_index].field_04 = found;
@@ -1510,8 +1511,8 @@ void *memset(void *dest, s32 value, u32 count);
  * Game: lights a battle or field stage (inferred from the light entry it copies); the task's
  *   function comes from the data table stage_light_task_callbacks by type, one of the 525 functions the game
  *   reaches only through data.
- * In: arg0 (the light type, 0..3), out (receives the task), entry (a 0x64-byte light entry, or
- *   null), arg3 (unused here).
+ * In: light_type (the light type, 0..3), out (receives the task), entry (a 0x64-byte light entry, or
+ *   null), unused3 (unused here).
  * Out: 1 for types 0..3, else 0 (no task).
  * Side effects: creates the task under task_layer4 (task_set_task); allocates and clears its
  *   payload at host size, copies the entry to payload +0x28 and sets task +0x19 to 1; types 0
@@ -1519,13 +1520,13 @@ void *memset(void *dest, s32 value, u32 count);
  * Confirmed: read from code; docs/game/tasks-and-actors.md "Everything is a task" (the table
  *   pick).
  */
-s32 battle_stage_light_start_task(s32 arg0, BattleStageLightStartTaskDescriptor **out, BattleStageLightStartTaskEntry *entry, void *arg3) {
+s32 battle_stage_light_start_task(s32 light_type, BattleStageLightStartTaskDescriptor **out, BattleStageLightStartTaskEntry *entry, void *unused3) {
     s32 type;
     s8 callback_index;
     BattleStageLightStartTaskDescriptor *descriptor;
     BattleStageLightStartTaskPayload *payload;
 
-    type = (s16)arg0;
+    type = (s16)light_type;
     switch (type) {
     case 0:
         callback_index = 0;
@@ -1781,16 +1782,16 @@ void battle_character_loader_task(BattleCharacterLoaderTaskTask *task)
                     fn_8025CB24(prefix, battle_character_loader_prefix);
                     break;
                 default:
-                    fn_8025CB24(prefix, ((char *)&lbl_803489E8));
+                    fn_8025CB24(prefix, ((char *)&battle_loader_prefix_format));
                     break;
                 }
                 break;
             case 2:
             case 3:
-                fn_8025CB24(prefix, ((char *)&lbl_803489E8));
+                fn_8025CB24(prefix, ((char *)&battle_loader_prefix_format));
                 break;
             }
-            fn_8025CB24(path, lbl_803489F0, prefix, loader->name_0C);
+            fn_8025CB24(path, battle_character_loader_format, prefix, loader->name_0C);
             if (file_exists_on_disc(path) == 0) {
                 loader->index_8C++;
             } else {
@@ -1926,6 +1927,44 @@ static inline int AcquireFlag(void)
     return 1;
 }
 
+/*
+ * skies: a party the original never fields gets its members' effects too.
+ *
+ * Game: the party's attack effects are only in PCP00.MLK to PCP09.MLK, one archive per party the
+ *   story has (battle_party_mask_code). Any other party gets PCP00, with Vyse's, Aika's and the
+ *   shared effects, so an attack of Drachma's, Enrique's or Gilder's then asks for a file that
+ *   isn't on the disc and the file queue writes through a null loader, in retail as here. For
+ *   such a party this also registers the archive of Vyse with each of the three who is present;
+ *   the loader skips the models it already has (battle_archive_load_entry_model). The parties
+ *   the original knows load what they always did.
+ * In: the archive's code; the battle's characters.
+ * Out: none.
+ * Side effects: writes battle_resource_registry.
+ * Confirmed: the crash seen on the Mac with Drachma, Enrique and Gilder alone and with Aika and
+ *   Drachma (the development notes, "A party the story never has").
+ */
+static void register_missing_member_archives(int code)
+{
+    static const struct {
+        u8 member;  /* battle_party_member_mask's bit */
+        u8 archive; /* the code of the member with Vyse */
+    } archives[] = {{0x08, 5}, {0x10, 1}, {0x20, 7}};
+    char name[0x18];
+    u32 members;
+    u32 i;
+
+    if (code != 0) {
+        return;
+    }
+    members = battle_party_member_mask(0);
+    for (i = 0; i < sizeof(archives) / sizeof(archives[0]); i++) {
+        if (members & archives[i].member) {
+            fn_8025CB24(name, battle_crew_archive_format, archives[i].archive);
+            RegisterName(battle_resource_registry, name, 0);
+        }
+    }
+}
+
 void battle_queue_crew_archive(void)
 {
     char name[0x18];
@@ -1937,6 +1976,7 @@ void battle_queue_crew_archive(void)
     id = battle_party_mask_code();
     fn_8025CB24(name, battle_crew_archive_format, id);
     RegisterName(battle_resource_registry, name, 0);
+    register_missing_member_archives(id); /* skies: parties the story never has */
     if (AcquireFlag()) {
         node = task_set_task(task_layer4, battle_character_loader_task);
         ((void (*)(void *, s32, s32))arena_allocate_filled)(&node->slots[0], sizeof(BattleLoader), 0);
@@ -2036,7 +2076,7 @@ int battle_state_word_68_is_zero(void) {
 /* "/BCHARA/" */
 /* "/BEFF/" */
 
-/* Writes the resource directory prefix for `arg1` into `arg0`: "/BEFF/"
+/* Writes the resource directory prefix for `name` into `prefix_out`: "/BEFF/"
    for kinds 2/3 and kind-1 names not in the 99xxxxx range, otherwise "/BCHARA/"
    (kind parsed by battle_parse_save_command_name). */
 /*
@@ -2048,14 +2088,14 @@ int battle_state_word_68_is_zero(void) {
  * Side effects: writes the output.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void battle_resource_directory_prefix(void *arg0, void *arg1) {
+void battle_resource_directory_prefix(void *prefix_out, void *name) {
     s32 value;
 
-    switch (battle_parse_save_command_name(arg1, &value)) {
+    switch (battle_parse_save_command_name(name, &value)) {
     /* Kind 0 (M or C names) and unknown (0xFF): /BCHARA/. */
     case 0:
     default:
-        fn_8025CB24(arg0, battle_character_loader_prefix);
+        fn_8025CB24(prefix_out, battle_character_loader_prefix);
         break;
     /* E names: value / 100000 == 99 keeps /BCHARA/. */
     case 1:
@@ -2066,21 +2106,21 @@ void battle_resource_directory_prefix(void *arg0, void *arg1) {
             goto case_one_small;
         }
     case_one_rodata:
-        fn_8025CB24(arg0, battle_character_loader_prefix);
+        fn_8025CB24(prefix_out, battle_character_loader_prefix);
         break;
     case_one_small:
-        fn_8025CB24(arg0, &lbl_803489E8);
+        fn_8025CB24(prefix_out, &battle_loader_prefix_format);
         break;
     case 2:
     case 3:
-        fn_8025CB24(arg0, &lbl_803489E8);
+        fn_8025CB24(prefix_out, &battle_loader_prefix_format);
         break;
     }
 }
 
 /* --- 0x8006C9AC: find the n-th node of an object tree in preorder --- */
 
-/* Returns the preorder node number `arg1` (0 = root) of an object tree linked
+/* Returns the preorder node number `target_index` (0 = root) of an object tree linked
    by child +0x2C and sibling +0x30, or null. */
 /*
  * ninja_tree_nth_node_preorder: find the n-th node of an object tree in preorder.
@@ -2091,13 +2131,13 @@ void battle_resource_directory_prefix(void *arg0, void *arg1) {
  * Side effects: none.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void *ninja_tree_nth_node_preorder(void *arg0, int arg1_wide) { u16 arg1 = (u16)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
+void *ninja_tree_nth_node_preorder(void *object_tree, int target_index_wide) { u16 target_index = (u16)target_index_wide; /* skies: narrowed on entry, as on PowerPC */
     u16 index;
     void *out;
 
     index = 0;
     out = 0;
-    battle_ninja_tree_find_numbered_node(arg0, arg1, &index, &out);
+    battle_ninja_tree_find_numbered_node(object_tree, target_index, &index, &out);
 
     return out;
 }
@@ -2236,11 +2276,11 @@ void battle_model_skip_chunk_headers(BattleResourceNode *root) {
 
         cursor = (BattleModelSkipChunkHeadersCursor *)HOST(((BattleModelSkipChunkHeadersChild *)HOST(records[i].child))->cursor);
         if (cursor != 0) {
-            if (fn_8025EF48(HOST(cursor->ptr), &lbl_803489F8, 4) == 0) {
+            if (fn_8025EF48(HOST(cursor->ptr), &chunk_header_magic_a, 4) == 0) {
                 cursor->ptr += 8;
                 /* Operation 0 = OR the mask into each object's word 0. */
                 ninja_tree_apply_mask_forward(HOST(cursor->ptr), 0x80000000, 0);
-            } else if (fn_8025EF48(HOST(cursor->ptr), &lbl_80348A00, 4) == 0) {
+            } else if (fn_8025EF48(HOST(cursor->ptr), &chunk_header_magic_b, 4) == 0) {
                 cursor->ptr += 8;
             }
         }
@@ -2252,7 +2292,7 @@ void battle_model_skip_chunk_headers(BattleResourceNode *root) {
 
 /* Drops one reference (+0x04) from a resource node; at zero, destroys it
    with battle_resource_node_destroy. Returns the remaining count, or 0. */
-s32 battle_resource_node_drop_reference(BattleResourceNodeDropReferenceState *state, s32 arg1) {
+s32 battle_resource_node_drop_reference(BattleResourceNodeDropReferenceState *state, s32 destroy_children) {
     s32 counter = state->counter;
 
     if (counter == 0) {
@@ -2264,7 +2304,7 @@ s32 battle_resource_node_drop_reference(BattleResourceNodeDropReferenceState *st
         s16 remaining = state->counter;
 
         if (remaining == 0) {
-            battle_resource_node_destroy(state, arg1);
+            battle_resource_node_destroy(state, destroy_children);
             return 0;
         }
 
@@ -2455,7 +2495,7 @@ s16 battle_resources_pending_total(s32 unused) {
 
 /* --- 0x8006D308: sweep the resource list once nothing is pending --- */
 
-static inline s32 fn_8006D308_all_clear(void)
+static inline s32 battle_resources_sweep_pending_all_clear(void)
 {
     BattleResourcesSweepPendingNode *node = (*(BattleResourcesSweepPendingNode * *)&battle_mld_references);
 
@@ -2477,7 +2517,7 @@ static inline s32 fn_8006D308_all_clear(void)
     return 1;
 }
 
-static inline BattleResourcesSweepPendingEntry *fn_8006D308_find(const char *name)
+static inline BattleResourcesSweepPendingEntry *battle_resources_sweep_pending_find(const char *name)
 {
     BattleResourcesSweepPendingEntry *entry = (*(BattleResourcesSweepPendingEntry * *)&battle_loaded_resources);
 
@@ -2519,7 +2559,7 @@ void battle_resources_sweep_pending(void)
     if (node == 0) {
         return;
     }
-    if (fn_8006D308_all_clear() == 0) {
+    if (battle_resources_sweep_pending_all_clear() == 0) {
         return;
     }
     for (;;) {
@@ -2527,7 +2567,7 @@ void battle_resources_sweep_pending(void)
 
         if (node->pending == 0 && node->count > 0) {
             battle_resource_id_format_name(node->count, name);
-            entry = fn_8006D308_find(name);
+            entry = battle_resources_sweep_pending_find(name);
             if (entry != 0) {
                 identifier = node->count;
                 hundreds = identifier / 100;
@@ -2577,7 +2617,7 @@ void battle_resources_sweep_pending(void)
 
 /* --- 0x8006D524: finish the resource cleanup once every request has cleared --- */
 
-static inline s32 fn_8006D524_all_clear(void)
+static inline s32 battle_resources_finish_cleanup_all_clear(void)
 {
     BattleResourcesSweepPendingNode *node = (*(BattleResourcesSweepPendingNode * *)&battle_mld_references);
 
@@ -2599,7 +2639,7 @@ static inline s32 fn_8006D524_all_clear(void)
     return 1;
 }
 
-static inline BattleResourcesFinishCleanupEntry *fn_8006D524_find(const char *name)
+static inline BattleResourcesFinishCleanupEntry *battle_resources_finish_cleanup_find(const char *name)
 {
     BattleResourcesFinishCleanupEntry *entry = (*(BattleResourcesFinishCleanupEntry * *)&battle_loaded_resources);
 
@@ -2639,7 +2679,7 @@ s32 battle_resources_finish_cleanup(void)
     if (node == 0) {
         return 1;
     }
-    if (fn_8006D524_all_clear() == 0) {
+    if (battle_resources_finish_cleanup_all_clear() == 0) {
         return 0;
     }
     for (;;) {
@@ -2683,7 +2723,7 @@ s32 battle_resources_finish_cleanup(void)
                 BattleResourcesFinishCleanupEntry *entry;
 
                 battle_resource_id_format_name(identifier, name);
-                entry = fn_8006D524_find(name);
+                entry = battle_resources_finish_cleanup_find(name);
                 if (entry != 0) {
                     battle_resource_node_destroy(entry, 1);
                 }
@@ -2692,7 +2732,7 @@ s32 battle_resources_finish_cleanup(void)
                 BattleResourcesFinishCleanupEntry *entry;
 
                 battle_resource_id_format_name(identifier, name);
-                entry = fn_8006D524_find(name);
+                entry = battle_resources_finish_cleanup_find(name);
                 if (entry != 0 && entry->auxiliary != 0) {
                     arena_free_list0_clone(entry->auxiliary);
                     entry->auxiliary = 0;
@@ -3084,8 +3124,8 @@ int battle_start_character_file_loader(void) {
 
 /* battle_loader_fetch_model_archives_task's host payload (its view, compiled for the host). */
 
-int battle_start_character_archive_loader(void *arg0, int arg1_wide, int arg2_wide) {
-    s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_start_character_archive_loader(void *owner, int first_value_wide, int second_value_wide) {
+    s16 first_value = (s16)first_value_wide; s16 second_value = (s16)second_value_wide; /* skies: narrowed on entry, as on PowerPC */
     u32 *flags = (u32 *)(((u8 *)&battle_state) + 0x6C);
     BattleStartCharacterArchiveLoaderDescriptor *descriptor;
     int claimed;
@@ -3103,9 +3143,9 @@ int battle_start_character_archive_loader(void *arg0, int arg1_wide, int arg2_wi
 
     descriptor = task_set_task(task_layer4, battle_loader_fetch_model_archives_task);
     arena_allocate_filled(&descriptor->payload, sizeof(BattleLoaderFetchModelArchivesTaskPayload), 0);
-    ((BattleLoaderFetchModelArchivesTaskPayload *)descriptor->payload)->field_94 = arg0;
-    ((BattleLoaderFetchModelArchivesTaskPayload *)descriptor->payload)->field_98 = arg1;
-    ((BattleLoaderFetchModelArchivesTaskPayload *)descriptor->payload)->field_9A = arg2;
+    ((BattleLoaderFetchModelArchivesTaskPayload *)descriptor->payload)->field_94 = owner;
+    ((BattleLoaderFetchModelArchivesTaskPayload *)descriptor->payload)->field_98 = first_value;
+    ((BattleLoaderFetchModelArchivesTaskPayload *)descriptor->payload)->field_9A = second_value;
     return 1;
 }
 
@@ -3172,15 +3212,15 @@ void battle_loader_read_registry_files_task(BattleLoaderReadRegistryFilesTaskTas
                 fn_8025CB24(part, battle_character_loader_prefix);
                 break;
             use_small:
-                fn_8025CB24(part, &lbl_803489E8);
+                fn_8025CB24(part, &battle_loader_prefix_format);
                 break;
             case 2:
             case 3:
-                fn_8025CB24(part, &lbl_803489E8);
+                fn_8025CB24(part, &battle_loader_prefix_format);
                 break;
             }
 
-            fn_8025CB24(path, &(*(const char *)&lbl_803489F0), part, work->path_0C);
+            fn_8025CB24(path, &(*(const char *)&battle_character_loader_format), part, work->path_0C);
             work->owner_08 = file_request_queue_read(path);
             work->index_8C++;
             task->state_19 = 2;
@@ -3286,15 +3326,15 @@ void battle_loader_fetch_character_files_task(SkiesTask *task) {
                 fn_8025CB24(part, battle_character_loader_prefix);
                 break;
             use_small:
-                fn_8025CB24(part, &lbl_803489E8);
+                fn_8025CB24(part, &battle_loader_prefix_format);
                 break;
             case 2:
             case 3:
-                fn_8025CB24(part, &lbl_803489E8);
+                fn_8025CB24(part, &battle_loader_prefix_format);
                 break;
             }
 
-            fn_8025CB24(path, &(*(const char *)&lbl_803489F0), part, work->name_18);
+            fn_8025CB24(path, &(*(const char *)&battle_character_loader_format), part, work->name_18);
             work->handle_10 = file_request_queue_read(path);
             work->index_98++;
             task->state = 2;
@@ -3815,15 +3855,15 @@ s16 battle_resource_node_from_memory(void *first, void *second, void *third, voi
  * loaded-resource list (adding a reference) or loads it from `source`.
  */
 
-s16 battle_resource_node_find_or_load_empty(void *arg0, void *arg1, void *arg2) {
-    return battle_resource_node_find_or_load(arg0, arg1, arg2, 0);
+s16 battle_resource_node_find_or_load_empty(void *name, void *context, void *handle) {
+    return battle_resource_node_find_or_load(name, context, handle, 0);
 }
 
-/* --- 0x8006EAB4: returns 1 when `arg0` is in the battle_loaded_resources resource list with exactly one reference, else 0 --- */
+/* --- 0x8006EAB4: returns 1 when `wanted` is in the battle_loaded_resources resource list with exactly one reference, else 0 --- */
 
-/* Returns 1 when `arg0` is in the battle_loaded_resources resource list with exactly
+/* Returns 1 when `wanted` is in the battle_loaded_resources resource list with exactly
    one reference, else 0. */
-int battle_resource_has_single_reference(Node *arg0) {
+int battle_resource_has_single_reference(Node *wanted) {
     Node *node;
 
     node = (*(Node * *)&battle_loaded_resources);
@@ -3834,7 +3874,7 @@ int battle_resource_has_single_reference(Node *arg0) {
     while (1) {
         Node *next;
 
-        if (node == arg0) {
+        if (node == wanted) {
             return node->state_04 == 1;
         }
 
@@ -3939,18 +3979,18 @@ void battle_model_load_by_path(const char *path, const char *name, BattleModelLo
     s16 index;
 
     if ((s8)path[0] != '/') {
-        fn_8025F120(full_path, lbl_80348A08);
+        fn_8025F120(full_path, battle_model_path_start);
         fn_8025F0B0(full_path, path);
         fn_8025F0B0(full_path, name);
     } else {
-        fn_8025CB24(full_path, lbl_803489F0, path, name);
+        fn_8025CB24(full_path, battle_character_loader_format, path, name);
     }
 
     index = 0;
     if (is_crew_model_name(name)) {
         void *payload;
 
-        fn_8025CB24(model_name, lbl_80348A0C, name);
+        fn_8025CB24(model_name, battle_model_load_by_path_format, name);
         payload = lookup_model_name(model_name);
         if (payload != 0) {
             state->model = model_load_register_textures(payload);
@@ -4102,7 +4142,7 @@ void battle_spirit_recover_end_of_round(void)
             member = battle_members[index];
             if ((member->status & 0x3100) == 0) {
                 total += party_derived_stats[battle_slot_characters[index]].value_06;
-                total += member->field_10C;
+                total += member->spirit_bonus;
             }
         }
     }
@@ -4203,7 +4243,7 @@ void battle_phase_side_ran(void)
             member->alive_01 = 1;
         }
         actor = battle_members[i];
-        member->level_02 = actor->field_100;
+        member->level_02 = actor->weapon_element;
         member->kind_03 = record->kind_0B;
         member->stats_04 = record->stats_24;
         member->resource_08 = store->resource_18;
@@ -4226,7 +4266,7 @@ void battle_phase_side_ran(void)
         }
     }
     words_copy_block((*(BattlePhaseSideRanBattle *)&game_progress).copy_714, (u8 *)party_spirit->items, 0x140);
-    (*(BattlePhaseSideRanBattle *)&game_progress).value_350 = party_spirit->value_0C;
+    (*(BattlePhaseSideRanBattle *)&game_progress).value_350 = party_spirit->enemies_defeated;
     if (++(*(BattlePhaseSideRanBattle *)&game_progress).counter_346 > 30000) {
         (*(BattlePhaseSideRanBattle *)&game_progress).counter_346 = 30000;
     }
@@ -4277,7 +4317,7 @@ void battle_phase_loss(void)
 
 /* Per-member status block, 0x78 bytes. */
 
-static inline s32 fn_8006F4B0_all_special(BattleFormation *formation)
+static inline s32 battle_phase_victory_results_all_special(BattleFormation *formation)
 {
     s32 i;
 
@@ -4416,7 +4456,7 @@ void battle_phase_victory_results(void)
             }
         }
         (*(BattlePhaseVictoryResultsResult *)&battle_result).flags_18 = 0;
-        if (fn_8006F4B0_all_special(battle_formation)) {
+        if (battle_phase_victory_results_all_special(battle_formation)) {
             (*(BattlePhaseVictoryResultsResult *)&battle_result).flags_18 |= 1;
         }
         (*(BattlePhaseVictoryResultsResult *)&battle_result).field_1C = growth_tables;
@@ -4441,7 +4481,7 @@ void battle_phase_victory_results(void)
                 if (battle_slot_is_able(i) != 0) {
                     entry->active_01 = 1;
                 }
-                entry->element_02 = battle_members[i]->field_100;
+                entry->element_02 = battle_members[i]->weapon_element;
                 entry->level_03 = record->level_0B;
                 entry->exp_04 = record->exp_24;
                 entry->value_08 = status->value_18;
@@ -4481,7 +4521,7 @@ void battle_phase_victory_results(void)
                 break;
             }
             if (battle_slot_is_able(i) != 0) {
-                element = battle_members[i]->field_100;
+                element = battle_members[i]->weapon_element;
                 for (j = 0; j <= 3; j++) {
                     if (battle_slot_is_able(j) != 0) {
                         other = (*(BattlePhaseVictoryResultsParty *)&game_progress).members_328[j];
@@ -4516,7 +4556,7 @@ void battle_phase_victory_results(void)
         arena_free_list0_clone(old);
         party_refresh_summary();
         words_copy_block((*(BattlePhaseVictoryResultsParty *)&game_progress).copy_714, (u8 *)party_spirit->items, 0x140);
-        (*(BattlePhaseVictoryResultsParty *)&game_progress).value_350 = party_spirit->value_0C;
+        (*(BattlePhaseVictoryResultsParty *)&game_progress).value_350 = party_spirit->enemies_defeated;
         for (i = 0; i < 3; i++) {
             id = (*(BattlePhaseVictoryResultsResult *)&battle_result).items_0C[i].id_00;
             if (id != -1) {
@@ -4735,7 +4775,7 @@ void battle_phase_upkeep(void)
     case 1: {
         s32 active_groups;
 
-        if (lbl_80347376 != 0) {
+        if (battle_step_wait_bits != 0) {
             break;
         }
         index = 0;
@@ -4781,7 +4821,7 @@ void battle_phase_upkeep(void)
                     battle_command_records[index].value = -1;
                     battle_command_records[index].field_0D = 0;
                     battle_command_records[index].field_0E = 0;
-                    battle_slots[index].value_04 = (u8)index;
+                    battle_slots[index].target = (u8)index;
                     battle_slots[index].kind_08 = -1;
                     index++;
                 } while (index < 12);
@@ -4883,22 +4923,22 @@ void battle_phase_after_action(void) {
     switch (current_battle_phase_step) {
     case 0:
         if (battle_slot_wait_bits != 0) return;
-        if (lbl_80347376 != 0) return;
+        if (battle_step_wait_bits != 0) return;
         if (battle_turn_wait_bits != 0) return;
         if (battle_resources_ready() != 1) return;
 
         for (i = 0; i <= 0xB; i++) {
             if (battle_slot_is_able((s8)i) != 0) {
-                battle_slots[i].value_04 = (u8)i;
+                battle_slots[i].target = (u8)i;
                 battle_slots[i].value_0D = (u8)i;
                 ((void (*)(int))battle_slot_update_low_value_flag)((s8)i);
                 ((void (*)(int, s32))battle_slot_pick_idle_state)((s16)i, 0);
                 battle_slots[i].kind_08 = -1;
                 battle_command_records[i].result_08 = -1;
                 record = battle_members[i];
-                value = record->field_FE;
-                if ((s8)value > (s8)record->field_FF) {
-                    record->field_FE = record->field_FF;
+                value = record->mp;
+                if ((s8)value > (s8)record->max_mp) {
+                    record->mp = record->max_mp;
                 }
             }
         }
@@ -5081,7 +5121,7 @@ void battle_phase_start_acting_slot(void) {
         if (fallback == -1 || ((s32 (*)(s8))battle_slot_is_able)(fallback) != 0) {
             fallback = mapped;
         }
-        battle_slots[mapped].value_04 = fallback;
+        battle_slots[mapped].target = fallback;
         if ((battle_turn_wait_bits & (1 << mapped)) != 0) {
             break;
         }
@@ -5422,7 +5462,7 @@ void battle_phase_command_entry(void) {
             battle_command_records[index].kind = -1;
             battle_command_records[index].target = (u8)index;
             battle_command_records[index].value = -1;
-            battle_slots[index].value_04 = (u8)index;
+            battle_slots[index].target = (u8)index;
             battle_command_records[index].field_0D = 0;
             battle_command_records[index].field_0E = 0;
             battle_slots[index].kind_08 = -1;
@@ -5607,7 +5647,7 @@ void battle_phase_init(void) {
     battle_previous_selected_slot = -1;
     acting_battle_slot = 0;
     (*(u16 *)&battle_slot_wait_bits) = 0;
-    (*(u16 *)&lbl_80347376) = 0;
+    (*(u16 *)&battle_step_wait_bits) = 0;
     (*(u16 *)&battle_turn_wait_bits) = 0;
     battle_round_counter = 1;
     battle_log_message = arena_allocate_tracked(0x1C);
@@ -5619,7 +5659,7 @@ void battle_phase_init(void) {
         battle_command_records[index].value = -1;
         battle_command_records[index].field_0D = 0;
         battle_command_records[index].field_0E = 0;
-        battle_slots[index].value_04 = (u8)index;
+        battle_slots[index].target = (u8)index;
         battle_slots[index].kind_08 = -1;
         index++;
     } while (index < 12);
@@ -5637,12 +5677,12 @@ void battle_phase_init(void) {
  * Side effects: writes both.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void vec3_pair_move_toward_each_other(Vec3f *arg0, Vec3f *arg1, f32 scale) {
+void vec3_pair_move_toward_each_other(Vec3f *point_a, Vec3f *point_b, f32 scale) {
     Vec3f first;
     Vec3f second;
 
-    battle_vector_subtract(&arg0->x, &arg1->x, &first.x);
-    battle_vector_subtract(&arg1->x, &arg0->x, &second.x);
+    battle_vector_subtract(&point_a->x, &point_b->x, &first.x);
+    battle_vector_subtract(&point_b->x, &point_a->x, &second.x);
 
     first.x = 0.5f * (scale * first.x);
     second.x = 0.5f * (scale * second.x);
@@ -5651,21 +5691,21 @@ void vec3_pair_move_toward_each_other(Vec3f *arg0, Vec3f *arg1, f32 scale) {
     first.z = 0.5f * (scale * first.z);
     second.z = 0.5f * (scale * second.z);
 
-    arg0->x += first.x;
-    arg0->y += first.y;
-    arg0->z += first.z;
-    arg1->x += second.x;
-    arg1->y += second.y;
-    arg1->z += second.z;
+    point_a->x += first.x;
+    point_a->y += first.y;
+    point_a->z += first.z;
+    point_b->x += second.x;
+    point_b->y += second.y;
+    point_b->z += second.z;
 }
 
 /* --- 0x80071B98: out = b - a for three floats --- */
 
 /* out = b - a for three floats. */
-void battle_vector_subtract_second(float *arg0, float *arg1, float *arg2) {
-    arg2[0] = arg1[0] - arg0[0];
-    arg2[1] = arg1[1] - arg0[1];
-    arg2[2] = arg1[2] - arg0[2];
+void battle_vector_subtract_second(float *from, float *to, float *difference) {
+    difference[0] = to[0] - from[0];
+    difference[1] = to[1] - from[1];
+    difference[2] = to[2] - from[2];
 }
 
 /* --- 0x80071BCC: sets out.x = scale * sin(angle) and out.z = scale * cos(angle) --- */

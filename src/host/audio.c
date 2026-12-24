@@ -67,6 +67,10 @@ static Uint64 ai_next_ns;
  * time on the host's clock, so the sound frames keep pace with ticks run faster than the
  * console's (skies_ai_host_speed). */
 static SDL_AtomicInt ai_host_speed = {1};
+/* Display sync (src/host/vi.c, docs/display-sync.md): a buffer's length on the host's clock,
+ * in ns, so the buffers keep pace with fields made to last a share of the display's refresh
+ * (skies_ai_host_period). AI_PERIOD_NS otherwise. */
+static SDL_AtomicInt ai_period_ns = {(int)AI_PERIOD_NS};
 /* --fast: whether DMA runs, and the virtual time the current buffer ends. */
 static BOOL ai_fast_running;
 static unsigned long long ai_fast_next;
@@ -135,7 +139,7 @@ static void queue_ai(int count) {
  * the buffers slow by that much. */
 static Uint64 SDLCALL ai_tick(void *userdata, SDL_TimerID id, Uint64 interval) {
     Uint64 now = SDL_GetTicksNS();
-    const Uint64 period = AI_PERIOD_NS / (Uint64)SDL_GetAtomicInt(&ai_host_speed);
+    const Uint64 period = (Uint64)SDL_GetAtomicInt(&ai_period_ns) / (Uint64)SDL_GetAtomicInt(&ai_host_speed);
     int due = 0;
     (void)userdata;
     (void)id;
@@ -200,6 +204,24 @@ void skies_ai_host_speed(unsigned int speed) {
     SDL_SetAtomicInt(&ai_host_speed, speed != 0 ? (int)speed : 1);
 }
 
+/*
+ * skies_ai_host_period (port; display sync, src/host/vi.c).
+ * Game: none. Without --fast, makes an AI buffer last `period_ns` of the host's clock instead
+ *   of 5 ms, so that while display sync makes each field a share of the display's refresh
+ *   (0.17% shorter on a 60 Hz screen) a field still holds the console's 1001/300 buffers:
+ *   the game makes the same sound frames a tick, and the output plays them that much faster
+ *   (skies_audio_output_rate).
+ * In: period_ns, the buffer's length in ns (AI_PERIOD_NS, 5 ms, is the console's).
+ * Out: none.
+ * Side effects: the timer thread counts buffers at the new length from its next wake-up; the
+ *   schedule keeps its place (a buffer under way ends at the time already set). Under --fast
+ *   the buffers keep the virtual clock and this changes nothing.
+ * Confirmed: not yet run on a device.
+ */
+void skies_ai_host_period(unsigned int period_ns) {
+    SDL_SetAtomicInt(&ai_period_ns, period_ns != 0 ? (int)period_ns : (int)AI_PERIOD_NS);
+}
+
 /* A field (1001/60000 s) holds 1001/300 buffers; counting both in timer ticks
  * (675675 and 202500) keeps the ratio exact. */
 void skies_ai_advance(void) {
@@ -242,8 +264,8 @@ void fn_8024176C(void) {
         return;
     }
     if (ai_timer == 0) {
-        ai_next_ns = SDL_GetTicksNS() + AI_PERIOD_NS;
-        ai_timer = SDL_AddTimerNS(AI_PERIOD_NS, ai_tick, NULL);
+        ai_next_ns = SDL_GetTicksNS() + (Uint64)SDL_GetAtomicInt(&ai_period_ns);
+        ai_timer = SDL_AddTimerNS((Uint64)SDL_GetAtomicInt(&ai_period_ns), ai_tick, NULL);
         if (ai_timer == 0) {
             skies_log(SKIES_LOG_ERROR, MODULE, "could not start the audio clock: %s", SDL_GetError());
         }

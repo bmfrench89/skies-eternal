@@ -63,6 +63,7 @@ are A B X Y, D is Z, Q and W are L and R, Return is Start.
   (or a controller's Back/View button) while the game starts.
 - Save anywhere (if switched on): L + R + Z.
 - Cheats menu: L + R + Start.
+- Quit: L + R + Start, then Quit game at the bottom of the menu.
 
 Where things are
 ----------------

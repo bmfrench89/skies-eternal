@@ -44,26 +44,26 @@ typedef struct CameraAnglePanelDisplayOwner {
     CameraAnglePanelDisplayItem **items_28;
 } CameraAnglePanelDisplayOwner;
 
-extern unsigned char lbl_802E725C[];
-extern unsigned char lbl_802E72AC[];
-extern unsigned char lbl_802E72FC[];
-extern unsigned char lbl_802E734C[];
-extern unsigned char lbl_802E739C[];
-extern unsigned char lbl_802E7970[];
-extern unsigned char lbl_802E79C0[];
-extern unsigned char lbl_802E7A10[];
-extern unsigned char lbl_802E7A60[];
-extern unsigned char lbl_802E7AB0[];
-extern unsigned char lbl_802E863C[];
-extern unsigned char lbl_802E868C[];
-extern unsigned char lbl_802E86DC[];
-extern unsigned char lbl_802E872C[];
-extern unsigned char lbl_802E877C[];
-extern unsigned char lbl_802E8ACC[];
-extern unsigned char lbl_802E8B1C[];
-extern unsigned char lbl_802E8B6C[];
-extern unsigned char lbl_802E8BBC[];
-extern unsigned char lbl_802E8C0C[];
+extern unsigned char camera_panel0_group0[];
+extern unsigned char camera_panel0_group1[];
+extern unsigned char camera_panel0_group2[];
+extern unsigned char camera_panel0_group3[];
+extern unsigned char camera_panel0_group4[];
+extern unsigned char camera_panel1_group0[];
+extern unsigned char camera_panel1_group1[];
+extern unsigned char camera_panel1_group2[];
+extern unsigned char camera_panel1_group3[];
+extern unsigned char camera_panel1_group4[];
+extern unsigned char camera_panel2_group0[];
+extern unsigned char camera_panel2_group1[];
+extern unsigned char camera_panel2_group2[];
+extern unsigned char camera_panel2_group3[];
+extern unsigned char camera_panel2_group4[];
+extern unsigned char camera_panel3_group0[];
+extern unsigned char camera_panel3_group1[];
+extern unsigned char camera_panel3_group2[];
+extern unsigned char camera_panel3_group3[];
+extern unsigned char camera_panel3_group4[];
 extern void *pursuer_ship_marker_texture;
 extern s32 pursuer_ship_marker_angle;
 extern u8 *camera_angle_panel_node;
@@ -249,32 +249,32 @@ void camera_angle_panel_sprite_groups(void) {
 
     switch ((signed char)(((unsigned char *)PANEL_RECORD(camera_angle_panel_node)))[0]) {
     case 0:
-        PANEL_GROUPS(camera_angle_panel_node)[0] = lbl_802E725C;
-        PANEL_GROUPS(camera_angle_panel_node)[1] = lbl_802E72AC;
-        PANEL_GROUPS(camera_angle_panel_node)[2] = lbl_802E72FC;
-        PANEL_GROUPS(camera_angle_panel_node)[3] = lbl_802E734C;
-        PANEL_GROUPS(camera_angle_panel_node)[4] = lbl_802E739C;
+        PANEL_GROUPS(camera_angle_panel_node)[0] = camera_panel0_group0;
+        PANEL_GROUPS(camera_angle_panel_node)[1] = camera_panel0_group1;
+        PANEL_GROUPS(camera_angle_panel_node)[2] = camera_panel0_group2;
+        PANEL_GROUPS(camera_angle_panel_node)[3] = camera_panel0_group3;
+        PANEL_GROUPS(camera_angle_panel_node)[4] = camera_panel0_group4;
         break;
     case 1:
-        PANEL_GROUPS(camera_angle_panel_node)[0] = lbl_802E7970;
-        PANEL_GROUPS(camera_angle_panel_node)[1] = lbl_802E79C0;
-        PANEL_GROUPS(camera_angle_panel_node)[2] = lbl_802E7A10;
-        PANEL_GROUPS(camera_angle_panel_node)[3] = lbl_802E7A60;
-        PANEL_GROUPS(camera_angle_panel_node)[4] = lbl_802E7AB0;
+        PANEL_GROUPS(camera_angle_panel_node)[0] = camera_panel1_group0;
+        PANEL_GROUPS(camera_angle_panel_node)[1] = camera_panel1_group1;
+        PANEL_GROUPS(camera_angle_panel_node)[2] = camera_panel1_group2;
+        PANEL_GROUPS(camera_angle_panel_node)[3] = camera_panel1_group3;
+        PANEL_GROUPS(camera_angle_panel_node)[4] = camera_panel1_group4;
         break;
     case 2:
-        PANEL_GROUPS(camera_angle_panel_node)[0] = lbl_802E863C;
-        PANEL_GROUPS(camera_angle_panel_node)[1] = lbl_802E868C;
-        PANEL_GROUPS(camera_angle_panel_node)[2] = lbl_802E86DC;
-        PANEL_GROUPS(camera_angle_panel_node)[3] = lbl_802E872C;
-        PANEL_GROUPS(camera_angle_panel_node)[4] = lbl_802E877C;
+        PANEL_GROUPS(camera_angle_panel_node)[0] = camera_panel2_group0;
+        PANEL_GROUPS(camera_angle_panel_node)[1] = camera_panel2_group1;
+        PANEL_GROUPS(camera_angle_panel_node)[2] = camera_panel2_group2;
+        PANEL_GROUPS(camera_angle_panel_node)[3] = camera_panel2_group3;
+        PANEL_GROUPS(camera_angle_panel_node)[4] = camera_panel2_group4;
         break;
     case 3:
-        PANEL_GROUPS(camera_angle_panel_node)[0] = lbl_802E8ACC;
-        PANEL_GROUPS(camera_angle_panel_node)[1] = lbl_802E8B1C;
-        PANEL_GROUPS(camera_angle_panel_node)[2] = lbl_802E8B6C;
-        PANEL_GROUPS(camera_angle_panel_node)[3] = lbl_802E8BBC;
-        PANEL_GROUPS(camera_angle_panel_node)[4] = lbl_802E8C0C;
+        PANEL_GROUPS(camera_angle_panel_node)[0] = camera_panel3_group0;
+        PANEL_GROUPS(camera_angle_panel_node)[1] = camera_panel3_group1;
+        PANEL_GROUPS(camera_angle_panel_node)[2] = camera_panel3_group2;
+        PANEL_GROUPS(camera_angle_panel_node)[3] = camera_panel3_group3;
+        PANEL_GROUPS(camera_angle_panel_node)[4] = camera_panel3_group4;
         break;
     default:
         break;

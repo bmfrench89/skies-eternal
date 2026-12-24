@@ -173,15 +173,15 @@ extern f32 angle_cosine_16bit(s32 angle);
 extern f32 angle_sine_16bit(s32 angle);
 extern void *memset(void *destination, int value, u32 size);
 
-void spring_value_disable(void *arg0);
-void spring_value_disable_copy(void *arg0);
-void spring_value_set_numbers(float *arg0, float arg1, float arg2, float arg3, float arg4, float interp_speed, float interp_damping);
-void spring_value_set_target(float *arg0, float arg1);
-void spring_value_enable(int *arg0);
+void spring_value_disable(void *spring);
+void spring_value_disable_copy(void *spring);
+void spring_value_set_numbers(float *spring, float number1, float velocity, float number3, float target, float interp_speed, float interp_damping);
+void spring_value_set_target(float *spring, float target);
+void spring_value_enable(int *spring);
 f32 spring_value_step(SpringValue *state);
 void interp_set_free(void* allocation);
 InterpSetHeader *interp_set_create(s32 count);
-float interp_track_value(int *interpolation, int arg1);
+float interp_track_value(int *interpolation, int track);
 s32 interp_set_step(InterpSet *set);
 void interp_track_step(InterpTrack *track, f32 progress);
 void interp_track_setup(InterpSetTracks *object, int index, u32 value4, f32 value8, u32 valueC, u32 value10, f32 value14, f32 value18, f32 value1C, f32 value20);
@@ -192,8 +192,8 @@ void interp_set_start(InterpSetStart *sequence, s32 frames, f32 scale);
 void *memset(void *dest, int value, unsigned int n);
 
 /* Zeroes (and so disables) a 0x1C-byte SpringValue stepped by spring_value_step. */
-void spring_value_disable(void *arg0) {
-    memset(arg0, 0, 0x1C);
+void spring_value_disable(void *spring) {
+    memset(spring, 0, 0x1C);
 }
 
 /* --- 0x80228264: disable a spring value (second copy) --- */
@@ -201,8 +201,8 @@ void spring_value_disable(void *arg0) {
 void *memset(void *dest, int value, unsigned int n);
 
 /* Zeroes (and so disables) a 0x1C-byte SpringValue stepped by spring_value_step. */
-void spring_value_disable_copy(void *arg0) {
-    memset(arg0, 0, 0x1C);
+void spring_value_disable_copy(void *spring) {
+    memset(spring, 0, 0x1C);
 }
 
 /* --- 0x8022828C: set a spring value's numbers --- */
@@ -211,27 +211,27 @@ void spring_value_disable_copy(void *arg0) {
  * Sets the SpringValue floats: value, velocity, +0x0C, target, duration,
  * damping. The enabled word (+0x00) is left unchanged.
  */
-void spring_value_set_numbers(float *arg0, float arg1, float arg2, float arg3, float arg4, float interp_speed, float interp_damping) {
-    arg0[1] = arg1;
-    arg0[2] = arg2;
-    arg0[3] = arg3;
-    arg0[4] = arg4;
-    arg0[5] = interp_speed;
-    arg0[6] = interp_damping;
+void spring_value_set_numbers(float *spring, float number1, float velocity, float number3, float target, float interp_speed, float interp_damping) {
+    spring[1] = number1;
+    spring[2] = velocity;
+    spring[3] = number3;
+    spring[4] = target;
+    spring[5] = interp_speed;
+    spring[6] = interp_damping;
 }
 
 /* --- 0x802282A8: set a spring value's target --- */
 
 /* Sets the SpringValue target (+0x10). */
-void spring_value_set_target(float *arg0, float arg1) {
-    arg0[4] = arg1;
+void spring_value_set_target(float *spring, float target) {
+    spring[4] = target;
 }
 
 /* --- 0x802282B0: enable a spring value --- */
 
 /* Enables an SpringValue (word 0 = 1). */
-void spring_value_enable(int *arg0) {
-    arg0[0] = 1;
+void spring_value_enable(int *spring) {
+    spring[0] = 1;
 }
 
 /* --- 0x802282BC: step a spring value towards its target angle --- */
@@ -316,16 +316,16 @@ InterpSetHeader *interp_set_create(s32 count) {
  * read through HOST().
  * Port rule: preserve retail ABI and data assumptions; Decision 0008.
  *
- * Returns the current value (+0x08) of track `arg1` (0x5C-byte tracks) of the set,
+ * Returns the current value (+0x08) of track `track` (0x5C-byte tracks) of the set,
  * with no bounds check.
  */
 
 /*
- * Returns the current value (+0x08) of track arg1 of an interpolation set
+ * Returns the current value (+0x08) of track track of an interpolation set
  * (tracks pointer at +0x18, 0x5C-byte tracks). No bounds check.
  */
-float interp_track_value(int *interpolation, int arg1) {
-    int offset = arg1 * 0x5c;
+float interp_track_value(int *interpolation, int track) {
+    int offset = track * 0x5c;
     char *base = (char *)HOST((GuestPtr)interpolation[6]);
 
     return *(float *)(base + offset + 8);

@@ -192,13 +192,12 @@ _Static_assert(sizeof(ItemUseScreenRunGlobal) <= sizeof(MenuScreen), "the view s
 _Static_assert(sizeof(QueryResource) == 0x14, "query rows are 0x14 bytes (inventory_query_run)");
 
 extern ShipItemInfo ship_item_records[];
-extern void *lbl_802F7208[];
+extern void *item_category4_help_texts[];
 extern u8 menu_page_records[];
 extern unsigned char party_derived_stats[];
 extern SkiesTask *field_menu_root;
-extern s32 lbl_80347110;
-extern void *lbl_80347154;
-extern const float lbl_8034B1E0;
+extern s32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_menu_resolve_resource_slot(s32 slot);
 extern int field_menu_ship_max_hp(void);
@@ -208,7 +207,7 @@ extern ItemUseScreenInputEntry *field_menu_build_current_query(ItemUseScreenInpu
 extern void field_menu_release_node_boxes(void);
 extern s32 field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(s32 count);
-extern void menu_record_set_five_flags(u32 *flags, s8 arg1, s8 arg2, s8 arg3, s8 arg4, s8 arg5);
+extern void menu_record_set_five_flags(u32 *flags, s8 first_wide, s8 second_wide, s8 third_wide, s8 fourth_wide, s8 fifth_wide);
 extern s32 inventory_query_row_count(s32 selector, s8 row, s32 mode, s8 column);
 extern void inventory_query_run(InventoryQueryEntry *entry, s8 selector, int value, int flags, int mode);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
@@ -258,13 +257,13 @@ int item_use_stat_value(int selector, int index);
  * for the slide (field_menu_any_node_box_busy, or skips it on input 2 or 1 with field_menu_release_node_boxes) and goes to
  * 3; 3 runs the input (item_use_screen_input), going to 24 on -1 and 12 on 1; 12 slides out
  * (item_use_screen_slide_targets_out) to 18, which waits; 24 slides out, slides a special item's party rows
- * back and goes to 19, which returns to the mode's screen (7, 5, 10 or 8; lbl_80347110,
+ * back and goes to 19, which returns to the mode's screen (7, 5, 10 or 8; field_menu_screen,
  * state word +0x2F4 + 4 * screen set, field_menu_select_screen_record) once the slide ends.
  */
 
 /* menu_screen_table through this unit's view, and the node whose guest address a word holds. */
 
-static inline s32 fn_80181318_select(void) {
+static inline s32 item_use_screen_run_select(void) {
     ItemUseScreenRunQuery scan;
     ItemUseScreenRunRow *config;
     s32 result;
@@ -307,7 +306,7 @@ static inline s32 fn_80181318_select(void) {
     return result;
 }
 
-static inline void fn_80181318_show(void) {
+static inline void item_use_screen_run_show(void) {
     s32 i;
 
     for (i = 0; i < SCREEN.count_0C; i++) {
@@ -315,7 +314,7 @@ static inline void fn_80181318_show(void) {
     }
 }
 
-static inline void fn_80181318_slide(void) {
+static inline void item_use_screen_run_slide(void) {
     s32 i;
     u8 *ui_record;
 
@@ -360,7 +359,7 @@ s32 item_use_screen_run(void) {
         ((void (*)(ItemUseScreenRunQuery *, s32, s32, s32, s32))inventory_query_run)(&query, (s8)((s8 *)&game_progress)[config[1].value_04 + 0x328], record->lists[1].selected,
                     record->lists[4].selected, 1);
         if (record->lists[0].selected == 4) {
-            field_menu_set_help_text(lbl_802F7208[query.slots_10[row->value_04].item_06]);
+            field_menu_set_help_text(item_category4_help_texts[query.slots_10[row->value_04].item_06]);
         } else {
             field_menu_set_help_text(HOST(query.slots_10[row->value_04].handle_10));
         }
@@ -368,11 +367,11 @@ s32 item_use_screen_run(void) {
     switch (SCREEN.state_30C) {
     case 0:
         item_use_screen_setup_target_selection();
-        fn_80181318_show();
+        item_use_screen_run_show();
         if (field_menu_ship_target_available() != 0) {
             *(u32 *)((u8 *)TASK_SLOT0(HOLDER(SCREEN.task_20))) = 1;
         }
-        result = fn_80181318_select();
+        result = item_use_screen_run_select();
         switch (result) {
         case 3:
             *(u32 *)((u8 *)TASK_SLOT0(HOLDER(SCREEN.left_264))) = 1;
@@ -386,7 +385,7 @@ s32 item_use_screen_run(void) {
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             SCREEN.state_30C = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 || menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 || menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             SCREEN.state_30C = 3;
         }
@@ -410,10 +409,10 @@ s32 item_use_screen_run(void) {
         break;
     case 0x18:
         item_use_screen_slide_targets_out();
-        result = fn_80181318_select();
+        result = item_use_screen_run_select();
         switch (result) {
         case 3:
-            fn_80181318_slide();
+            item_use_screen_run_slide();
             break;
         }
         SCREEN.state_30C = 0x13;
@@ -434,10 +433,10 @@ s32 item_use_screen_run(void) {
                 count = 8;
                 break;
             }
-            lbl_80347110 = count;
+            field_menu_screen = count;
             SCREEN.flags_2F4[count] = 1;
             field_menu_select_screen_record(count);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 || menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 || menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             switch (config[3].value_04) {
             case 0:
@@ -453,7 +452,7 @@ s32 item_use_screen_run(void) {
                 count = 8;
                 break;
             }
-            lbl_80347110 = count;
+            field_menu_screen = count;
             SCREEN.flags_2F4[count] = 1;
             field_menu_select_screen_record(count);
         }
@@ -522,38 +521,38 @@ s32 item_use_screen_input(void)
     entry = field_menu_build_current_query(&query);
     switch (QUERY_KINDS(&query)[entry->index_04].value_00) {
     case 1:
-        if (menu_input_fires(lbl_80347154, 5) != 0) {
+        if (menu_input_fires(menu_pad_index, 5) != 0) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, 1, state->lists[0].selected, 0, 7);
             break;
         }
-        if (menu_input_fires(lbl_80347154, 4) != 0) {
+        if (menu_input_fires(menu_pad_index, 4) != 0) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, -1, state->lists[0].selected, 0, 7);
             break;
         }
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
             goto select;
         }
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_resolve_resource_slot(5);
             return -1;
         }
         goto done;
     case 2:
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
             goto select;
         }
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
             return -1;
         }
         goto done;
     case 0:
     case 0xF0:
-        if (menu_input_fires(lbl_80347154, 2) != 0) {
+        if (menu_input_fires(menu_pad_index, 2) != 0) {
             goto select;
         }
-        if (menu_input_fires(lbl_80347154, 1) != 0) {
+        if (menu_input_fires(menu_pad_index, 1) != 0) {
             return -1;
         }
         goto done;
@@ -1139,7 +1138,7 @@ dispatch:
         panel_record_start_two_axis(record, 6, 4, -8.0f, 61.0f);
         ((void (*)(void *, int, u16))panel_record_set_animation_state)(record, 10, 0);
         record = &MENU_PAYLOAD(MENU_AT(0x268))->panel;
-        panel_record_start_two_axis(record, 6, 4, lbl_8034B1E0, 61.0f);
+        panel_record_start_two_axis(record, 6, 4, 328.0f, 61.0f);
         ((void (*)(void *, int, u16))panel_record_set_animation_state)(record, 10, 0);
         break;
     }
@@ -1247,7 +1246,7 @@ dispatch:
         if (state->lists[0].selected == 4) {
             value =
                 ((ItemUseScreenPlaceTargetsItem *)((u8 *)&query2 + 0x16))[*(int *)(config_entry + 4)].value;
-            field_menu_set_help_text(lbl_802F7208[value]);
+            field_menu_set_help_text(item_category4_help_texts[value]);
         } else {
             field_menu_set_help_text(HOST(((QueryResource *)((u8 *)&query2 + 0x20))[*(int *)(config_entry + 4)]
                                  .value));

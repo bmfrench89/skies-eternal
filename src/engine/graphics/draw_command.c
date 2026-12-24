@@ -43,40 +43,40 @@ extern s32 scene_far_plane_override;
 extern s32 main_mode;
 extern s32 reset_in_progress;
 
-extern void command_setup_9b94_with_8ab48(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9338_with_8ab48(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9b94_with_87c14(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9338_with_87c14(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9b94_with_873bc(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9338_with_873bc(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9b94_with_890a4(void *arg0, void *arg1, void *arg2, f32 value);
-extern void command_setup_9338_with_890a4(void *arg0, void *arg1, void *arg2, f32 value);
+extern void command_setup_9b94_with_8ab48(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9338_with_8ab48(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9b94_with_87c14(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9338_with_87c14(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9b94_with_873bc(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9338_with_873bc(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9b94_with_890a4(void *object, void *input, void *resource, f32 value);
+extern void command_setup_9338_with_890a4(void *object, void *input, void *resource, f32 value);
 extern void draw_context_choose_layer_path(void);
-extern void chunk_draw_model_two_sided(void *arg0);
+extern void chunk_draw_model_two_sided(void *arg);
 extern void fn_8024DE18(void);
 extern void fn_8024DE74(void);
 extern void light_bank1_to_view_space(void);
-extern void chunk_cpu_draw_tree_lit_bank1(void *arg0);
-extern void chunk_cpu_draw_model_lit_bank1(void *arg0);
-extern void chunk_cpu_draw_tree_effect(void *arg0);
-extern void chunk_cpu_draw_model_effect(void *arg0);
-extern void chunk_cpu_draw_tree_plain(void *arg0);
-extern void chunk_cpu_draw_model_plain(void *arg0);
-extern void chunk_cpu_draw_tree_lit_bank2(void *arg0);
-extern void chunk_cpu_draw_model_lit_bank2(void *arg0);
+extern void chunk_cpu_draw_tree_lit_bank1(void *object_tree);
+extern void chunk_cpu_draw_model_lit_bank1(void *stream);
+extern void chunk_cpu_draw_tree_effect(void *object_tree);
+extern void chunk_cpu_draw_model_effect(void *state);
+extern void chunk_cpu_draw_tree_plain(void *object_tree);
+extern void chunk_cpu_draw_model_plain(void *chunk_model);
+extern void chunk_cpu_draw_tree_lit_bank2(void *object_tree);
+extern void chunk_cpu_draw_model_lit_bank2(void *stream);
 extern void light_bank2_to_view_space(void);
 extern void render_matrix_transform_point(void *matrix, void *input, Vec3f *output);
 extern void render_matrix_scale(void *matrix, f32 x, f32 y, f32 z);
 extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
-extern void motion_draw_tree(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_set2(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_linked(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_linked_set2(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_linked_set3(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_linked_set4(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_set3(void *arg0, void *arg1, f32 value);
-extern void motion_draw_tree_set4(void *arg0, void *arg1, f32 value);
+extern void motion_draw_tree(void *object_tree, void *motion, f32 value);
+extern void motion_draw_tree_set2(void *object_tree, void *motion, f32 value);
+extern void motion_draw_tree_linked(void *object_tree, void *motion_link, f32 value);
+extern void motion_draw_tree_linked_set2(void *object_tree, void *motion_link, f32 value);
+extern void motion_draw_tree_linked_set3(void *object_tree, void *motion_link, f32 value);
+extern void motion_draw_tree_linked_set4(void *object_tree, void *motion_link, f32 value);
+extern void motion_draw_tree_set3(void *object_tree, void *motion, f32 value);
+extern void motion_draw_tree_set4(void *object_tree, void *motion, f32 value);
 extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
 extern void view_set_near_far(f32 first, f32 second);
 extern void material_set_draw_parameters(s32 a, u8 b, s32 c, s32 d, u8 e, s32 slot);
@@ -86,38 +86,38 @@ extern void display_list_close_recording(void);
 extern void display_list_open_recording(void *destination, u32 length, s32 mode);
 extern void display_list_open_first_recording(void *destination, u32 length, s32 mode);
 
-void render_command_run_08000000(void *arg0, void *arg1, float arg2, void *arg3, unsigned int arg4);
-void render_command_run_04000000(void *arg0, void *arg1, float arg2, void *pair, unsigned int adjusted);
-void render_command_run_02000000(void *arg0, void *arg1, float arg2, void *arg3, unsigned int arg4);
-void render_command_run_01000000(void *arg0, void *arg1, float arg2, void *arg3, unsigned int arg4);
+void render_command_run_08000000(void *object_tree, void *motion_link, float scalar, void *link_shape_motion, unsigned int render_flags);
+void render_command_run_04000000(void *object_tree, void *motion_link, float scalar, void *pair, unsigned int adjusted);
+void render_command_run_02000000(void *object_tree, void *motion_link, float scalar, void *link_shape_motion, unsigned int render_flags);
+void render_command_run_01000000(void *object_tree, void *motion_link, float scalar, void *link_shape_motion, unsigned int render_flags);
 void render_command_run_00800000(void *first, void *second, u32 flags, f32 value);
-void render_command_run_00400000(void *arg0, void *arg1, float arg2, unsigned int kind);
-void render_command_run_00200000(void *arg0, void *arg1, float arg2, unsigned int arg3);
-void render_command_run_00100000(void *arg0, void *arg1, float arg2, unsigned int arg3);
-void render_command_run_00080000(void *arg0, void *arg1, void *arg2, float amount, unsigned int arg4);
-void render_command_run_00040000(void *arg0, void *arg1, void *arg2, float amount, unsigned int arg4);
-void render_command_run_00020000(void *arg0, void *arg1, void *arg2, float arg3, unsigned int arg4);
-void render_command_run_00010000(void *arg0, void *arg1, void *arg2, float amount, unsigned int arg4);
-void render_command_run_00008000(void *arg0, void *arg1, float arg2, unsigned int arg3);
-void render_command_run_00004000(void *arg0, void *arg1, float arg2, unsigned int arg3);
-void render_command_run_00002000(void *arg0, void *arg1, float amount, unsigned int arg3);
-void render_command_run_00001000(void *arg0, void *arg1, float amount, unsigned int arg3);
-void render_command_run_00000080(void *arg0, unsigned int arg1);
-void render_command_run_00000040(void *arg0, unsigned int arg1);
-void render_command_run_00000020(void *arg0, unsigned int arg1);
-void render_command_run_00000010(void *arg0, unsigned int arg1);
-void render_command_run_00000008(void *arg0, unsigned int arg1);
-void render_command_run_00000004(void *arg0, unsigned int arg1);
-void render_command_run_00000002(void *arg0, unsigned int arg1);
-void render_command_run_00000001(void *arg0, unsigned int arg1);
+void render_command_run_00400000(void *object_tree, void *motion_link, float scalar, unsigned int kind);
+void render_command_run_00200000(void *object_tree, void *motion_link, float scalar, unsigned int render_flags);
+void render_command_run_00100000(void *object_tree, void *motion_link, float scalar, unsigned int render_flags);
+void render_command_run_00080000(void *object_tree, void *motion, void *shape_motion, float amount, unsigned int render_flags);
+void render_command_run_00040000(void *object_tree, void *motion, void *shape_motion, float amount, unsigned int render_flags);
+void render_command_run_00020000(void *object_tree, void *motion, void *shape_motion, float scalar, unsigned int render_flags);
+void render_command_run_00010000(void *object_tree, void *motion, void *shape_motion, float amount, unsigned int render_flags);
+void render_command_run_00008000(void *object_tree, void *motion, float scalar, unsigned int render_flags);
+void render_command_run_00004000(void *object_tree, void *motion, float scalar, unsigned int render_flags);
+void render_command_run_00002000(void *object_tree, void *motion, float amount, unsigned int render_flags);
+void render_command_run_00001000(void *object_tree, void *motion, float amount, unsigned int render_flags);
+void render_command_run_00000080(void *object_tree, unsigned int render_flags);
+void render_command_run_00000040(void *object_tree, unsigned int render_flags);
+void render_command_run_00000020(void *object_tree, unsigned int render_flags);
+void render_command_run_00000010(void *object_tree, unsigned int render_flags);
+void render_command_run_00000008(void *chunk_model, unsigned int render_flags);
+void render_command_run_00000004(void *chunk_model, unsigned int render_flags);
+void render_command_run_00000002(void *chunk_model, unsigned int render_flags);
+void render_command_run_00000001(void *chunk_model, unsigned int render_flags);
 void scene_render_layered_pass(void);
 void scene_set_area_exceptions(void);
 void render_command_draw_staged(void);
-unsigned int render_flags_for_request(unsigned int arg0);
+unsigned int render_flags_for_request(unsigned int request_flags);
 void render_flags_clear_extra(void);
-void render_flags_set_extra(int arg0);
+void render_flags_set_extra(int extra_flags);
 int render_flags_read_word(void);
-void render_flags_set_word(int arg0);
+void render_flags_set_word(int flags_word);
 
 /* --- 0x801CED24: stage and run renderer command 0x08000000 --- */
 
@@ -127,13 +127,13 @@ void render_flags_set_word(int arg0);
  * render_command_draw_staged dispatches the command to command_setup_9b94_with_8ab48; the last argument is
  * the render flags word.
  */
-void render_command_run_08000000(void *arg0, void *arg1, float arg2, void *arg3, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_08000000(void *object_tree, void *motion_link, float scalar, void *link_shape_motion, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x08000000;
-    staged_motion_link = arg1;
-    staged_link_shape_motion = arg3;
-    staged_scalar = arg2;
-    staged_render_flags = arg4;
+    staged_motion_link = motion_link;
+    staged_link_shape_motion = link_shape_motion;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -145,12 +145,12 @@ void render_command_run_08000000(void *arg0, void *arg1, float arg2, void *arg3,
  * render_command_draw_staged dispatches the command to command_setup_9b94_with_87c14; the last argument is
  * the render flags word.
  */
-void render_command_run_04000000(void *arg0, void *arg1, float arg2, void *pair, unsigned int adjusted) {
-    staged_object_tree = arg0;
+void render_command_run_04000000(void *object_tree, void *motion_link, float scalar, void *pair, unsigned int adjusted) {
+    staged_object_tree = object_tree;
     staged_command = 0x04000000;
-    staged_motion_link = arg1;
+    staged_motion_link = motion_link;
     staged_link_shape_motion = pair;
-    staged_scalar = arg2;
+    staged_scalar = scalar;
     staged_render_flags = adjusted;
     scene_render_layered_pass();
 }
@@ -163,13 +163,13 @@ void render_command_run_04000000(void *arg0, void *arg1, float arg2, void *pair,
  * render_command_draw_staged dispatches the command to command_setup_9b94_with_873bc; the last argument is
  * the render flags word.
  */
-void render_command_run_02000000(void *arg0, void *arg1, float arg2, void *arg3, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_02000000(void *object_tree, void *motion_link, float scalar, void *link_shape_motion, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x02000000;
-    staged_motion_link = arg1;
-    staged_link_shape_motion = arg3;
-    staged_scalar = arg2;
-    staged_render_flags = arg4;
+    staged_motion_link = motion_link;
+    staged_link_shape_motion = link_shape_motion;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -181,13 +181,13 @@ void render_command_run_02000000(void *arg0, void *arg1, float arg2, void *arg3,
  * render_command_draw_staged dispatches the command to command_setup_9b94_with_890a4; the last argument is
  * the render flags word.
  */
-void render_command_run_01000000(void *arg0, void *arg1, float arg2, void *arg3, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_01000000(void *object_tree, void *motion_link, float scalar, void *link_shape_motion, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x01000000;
-    staged_motion_link = arg1;
-    staged_link_shape_motion = arg3;
-    staged_scalar = arg2;
-    staged_render_flags = arg4;
+    staged_motion_link = motion_link;
+    staged_link_shape_motion = link_shape_motion;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -217,11 +217,11 @@ void render_command_run_00800000(void *first, void *second, u32 flags, f32 value
  * render_command_draw_staged dispatches the command to motion_draw_tree_linked_set3; the last argument is
  * the render flags word.
  */
-void render_command_run_00400000(void *arg0, void *arg1, float arg2, unsigned int kind) {
-    staged_object_tree = arg0;
+void render_command_run_00400000(void *object_tree, void *motion_link, float scalar, unsigned int kind) {
+    staged_object_tree = object_tree;
     staged_command = 0x00400000;
-    staged_motion_link = arg1;
-    staged_scalar = arg2;
+    staged_motion_link = motion_link;
+    staged_scalar = scalar;
     staged_render_flags = kind;
     scene_render_layered_pass();
 }
@@ -234,12 +234,12 @@ void render_command_run_00400000(void *arg0, void *arg1, float arg2, unsigned in
  * render_command_draw_staged dispatches the command to motion_draw_tree_linked_set2; the last argument is
  * the render flags word.
  */
-void render_command_run_00200000(void *arg0, void *arg1, float arg2, unsigned int arg3) {
-    staged_object_tree = arg0;
+void render_command_run_00200000(void *object_tree, void *motion_link, float scalar, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00200000;
-    staged_motion_link = arg1;
-    staged_scalar = arg2;
-    staged_render_flags = arg3;
+    staged_motion_link = motion_link;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -251,12 +251,12 @@ void render_command_run_00200000(void *arg0, void *arg1, float arg2, unsigned in
  * render_command_draw_staged dispatches the command to motion_draw_tree_linked; the last argument is
  * the render flags word.
  */
-void render_command_run_00100000(void *arg0, void *arg1, float arg2, unsigned int arg3) {
-    staged_object_tree = arg0;
+void render_command_run_00100000(void *object_tree, void *motion_link, float scalar, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00100000;
-    staged_motion_link = arg1;
-    staged_scalar = arg2;
-    staged_render_flags = arg3;
+    staged_motion_link = motion_link;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -268,13 +268,13 @@ void render_command_run_00100000(void *arg0, void *arg1, float arg2, unsigned in
  * render_command_draw_staged dispatches the command to command_setup_9338_with_8ab48; the last argument is
  * the render flags word.
  */
-void render_command_run_00080000(void *arg0, void *arg1, void *arg2, float amount, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_00080000(void *object_tree, void *motion, void *shape_motion, float amount, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00080000;
-    staged_motion = arg1;
-    staged_shape_motion = arg2;
+    staged_motion = motion;
+    staged_shape_motion = shape_motion;
     staged_scalar = amount;
-    staged_render_flags = arg4;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -286,13 +286,13 @@ void render_command_run_00080000(void *arg0, void *arg1, void *arg2, float amoun
  * render_command_draw_staged dispatches the command to command_setup_9338_with_87c14; the last argument is
  * the render flags word.
  */
-void render_command_run_00040000(void *arg0, void *arg1, void *arg2, float amount, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_00040000(void *object_tree, void *motion, void *shape_motion, float amount, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00040000;
-    staged_motion = arg1;
-    staged_shape_motion = arg2;
+    staged_motion = motion;
+    staged_shape_motion = shape_motion;
     staged_scalar = amount;
-    staged_render_flags = arg4;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -304,13 +304,13 @@ void render_command_run_00040000(void *arg0, void *arg1, void *arg2, float amoun
  * render_command_draw_staged dispatches the command to command_setup_9338_with_873bc; the last argument is
  * the render flags word.
  */
-void render_command_run_00020000(void *arg0, void *arg1, void *arg2, float arg3, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_00020000(void *object_tree, void *motion, void *shape_motion, float scalar, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00020000;
-    staged_motion = arg1;
-    staged_shape_motion = arg2;
-    staged_scalar = arg3;
-    staged_render_flags = arg4;
+    staged_motion = motion;
+    staged_shape_motion = shape_motion;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -322,13 +322,13 @@ void render_command_run_00020000(void *arg0, void *arg1, void *arg2, float arg3,
  * render_command_draw_staged dispatches the command to command_setup_9338_with_890a4; the last argument is
  * the render flags word.
  */
-void render_command_run_00010000(void *arg0, void *arg1, void *arg2, float amount, unsigned int arg4) {
-    staged_object_tree = arg0;
+void render_command_run_00010000(void *object_tree, void *motion, void *shape_motion, float amount, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00010000;
-    staged_motion = arg1;
-    staged_shape_motion = arg2;
+    staged_motion = motion;
+    staged_shape_motion = shape_motion;
     staged_scalar = amount;
-    staged_render_flags = arg4;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -340,12 +340,12 @@ void render_command_run_00010000(void *arg0, void *arg1, void *arg2, float amoun
  * render_command_draw_staged dispatches the command to motion_draw_tree_set4; the last argument is
  * the render flags word.
  */
-void render_command_run_00008000(void *arg0, void *arg1, float arg2, unsigned int arg3) {
-    staged_object_tree = arg0;
+void render_command_run_00008000(void *object_tree, void *motion, float scalar, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00008000;
-    staged_motion = arg1;
-    staged_scalar = arg2;
-    staged_render_flags = arg3;
+    staged_motion = motion;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -357,12 +357,12 @@ void render_command_run_00008000(void *arg0, void *arg1, float arg2, unsigned in
  * render_command_draw_staged dispatches the command to motion_draw_tree_set3; the last argument is
  * the render flags word.
  */
-void render_command_run_00004000(void *arg0, void *arg1, float arg2, unsigned int arg3) {
-    staged_object_tree = arg0;
+void render_command_run_00004000(void *object_tree, void *motion, float scalar, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00004000;
-    staged_motion = arg1;
-    staged_scalar = arg2;
-    staged_render_flags = arg3;
+    staged_motion = motion;
+    staged_scalar = scalar;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -374,12 +374,12 @@ void render_command_run_00004000(void *arg0, void *arg1, float arg2, unsigned in
  * render_command_draw_staged dispatches the command to motion_draw_tree_set2; the last argument is
  * the render flags word.
  */
-void render_command_run_00002000(void *arg0, void *arg1, float amount, unsigned int arg3) {
-    staged_object_tree = arg0;
+void render_command_run_00002000(void *object_tree, void *motion, float amount, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00002000;
-    staged_motion = arg1;
+    staged_motion = motion;
     staged_scalar = amount;
-    staged_render_flags = arg3;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -391,12 +391,12 @@ void render_command_run_00002000(void *arg0, void *arg1, float amount, unsigned 
  * render_command_draw_staged dispatches the command to motion_draw_tree(object, input, scale); the last argument is
  * the render flags word.
  */
-void render_command_run_00001000(void *arg0, void *arg1, float amount, unsigned int arg3) {
-    staged_object_tree = arg0;
+void render_command_run_00001000(void *object_tree, void *motion, float amount, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x00001000;
-    staged_motion = arg1;
+    staged_motion = motion;
     staged_scalar = amount;
-    staged_render_flags = arg3;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -408,10 +408,10 @@ void render_command_run_00001000(void *arg0, void *arg1, float amount, unsigned 
  * render_command_draw_staged dispatches the command to chunk_cpu_draw_tree_lit_bank2(object); the last argument is
  * the render flags word.
  */
-void render_command_run_00000080(void *arg0, unsigned int arg1) {
-    staged_object_tree = arg0;
+void render_command_run_00000080(void *object_tree, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x80;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -423,10 +423,10 @@ void render_command_run_00000080(void *arg0, unsigned int arg1) {
  * render_command_draw_staged dispatches the command to chunk_cpu_draw_tree_effect(object); the last argument is
  * the render flags word.
  */
-void render_command_run_00000040(void *arg0, unsigned int arg1) {
-    staged_object_tree = arg0;
+void render_command_run_00000040(void *object_tree, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x40;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -438,10 +438,10 @@ void render_command_run_00000040(void *arg0, unsigned int arg1) {
  * render_command_draw_staged dispatches the command to chunk_cpu_draw_tree_lit_bank1(object); the last argument is
  * the render flags word.
  */
-void render_command_run_00000020(void *arg0, unsigned int arg1) {
-    staged_object_tree = arg0;
+void render_command_run_00000020(void *object_tree, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x20;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -453,10 +453,10 @@ void render_command_run_00000020(void *arg0, unsigned int arg1) {
  * render_command_draw_staged dispatches the command to chunk_cpu_draw_tree_plain(object) (chunk_draw_model_two_sided when scene_render_flags has 0x400000); the last argument is
  * the render flags word.
  */
-void render_command_run_00000010(void *arg0, unsigned int arg1) {
-    staged_object_tree = arg0;
+void render_command_run_00000010(void *object_tree, unsigned int render_flags) {
+    staged_object_tree = object_tree;
     staged_command = 0x10;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -467,10 +467,10 @@ void render_command_run_00000010(void *arg0, unsigned int arg1) {
  * staged_chunk_model, then runs the layered pass scene_render_layered_pass. render_command_draw_staged
  * dispatches the command to chunk_cpu_draw_model_lit_bank2(handle); the last argument is the flags word.
  */
-void render_command_run_00000008(void *arg0, unsigned int arg1) {
-    staged_chunk_model = arg0;
+void render_command_run_00000008(void *chunk_model, unsigned int render_flags) {
+    staged_chunk_model = chunk_model;
     staged_command = 0x8;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -481,10 +481,10 @@ void render_command_run_00000008(void *arg0, unsigned int arg1) {
  * staged_chunk_model, then runs the layered pass scene_render_layered_pass. render_command_draw_staged
  * dispatches the command to chunk_cpu_draw_model_effect(handle); the last argument is the flags word.
  */
-void render_command_run_00000004(void *arg0, unsigned int arg1) {
-    staged_chunk_model = arg0;
+void render_command_run_00000004(void *chunk_model, unsigned int render_flags) {
+    staged_chunk_model = chunk_model;
     staged_command = 0x4;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -495,10 +495,10 @@ void render_command_run_00000004(void *arg0, unsigned int arg1) {
  * staged_chunk_model, then runs the layered pass scene_render_layered_pass. render_command_draw_staged
  * dispatches the command to chunk_cpu_draw_model_lit_bank1(handle); the last argument is the flags word.
  */
-void render_command_run_00000002(void *arg0, unsigned int arg1) {
-    staged_chunk_model = arg0;
+void render_command_run_00000002(void *chunk_model, unsigned int render_flags) {
+    staged_chunk_model = chunk_model;
     staged_command = 0x2;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -509,10 +509,10 @@ void render_command_run_00000002(void *arg0, unsigned int arg1) {
  * staged_chunk_model, then runs the layered pass scene_render_layered_pass. render_command_draw_staged
  * dispatches the command to chunk_cpu_draw_model_plain(handle); the last argument is the flags word.
  */
-void render_command_run_00000001(void *arg0, unsigned int arg1) {
-    staged_chunk_model = arg0;
+void render_command_run_00000001(void *chunk_model, unsigned int render_flags) {
+    staged_chunk_model = chunk_model;
     staged_command = 1;
-    staged_render_flags = arg1;
+    staged_render_flags = render_flags;
     scene_render_layered_pass();
 }
 
@@ -559,6 +559,8 @@ static inline void begin_deferred_list(void *destination, u32 length, s32 mode)
     }
 }
 
+extern const void *skies_filed_object; /* skies: src/engine/graphics/deferred.c */
+
 /* Computes the depth-sort key for `category` from the object's view-space
    squared distance (or a fixed key for sort modes 1/2) and passes it to
    deferred_register_list. */
@@ -579,6 +581,7 @@ static inline void file_object_by_depth(u8 *object, s32 category)
                 key = 1410055424.0f;
             }
         }
+        skies_filed_object = object; /* skies: --fps names what it draws (draw_names.h) */
         deferred_register_list(category, 10000.0f + key);
     }
 }
@@ -996,17 +999,17 @@ static void draw_staged(void) {
 
 /* --- 0x801D0AB4: work out the render flags for a request --- */
 
-unsigned int render_flags_for_request(unsigned int arg0) {
+unsigned int render_flags_for_request(unsigned int request_flags) {
     unsigned int result;
 
     if ((u32)scene_render_flags == 0x80000) {
-        result = arg0;
+        result = request_flags;
     } else {
-        result = (u32)scene_render_flags | (arg0 & 0x7F);
+        result = (u32)scene_render_flags | (request_flags & 0x7F);
     }
 
-    if (scene_render_flags_extra != 0 && (arg0 & 0xFFFFFF00) == 0) {
-        result |= scene_render_flags_extra | (arg0 & 0x7F);
+    if (scene_render_flags_extra != 0 && (request_flags & 0xFFFFFF00) == 0) {
+        result |= scene_render_flags_extra | (request_flags & 0x7F);
     }
 
     if ((result & 0x2000) != 0) {
@@ -1032,8 +1035,8 @@ void render_flags_clear_extra(void) {
  * Sets the extra render-flag word used by render_flags_for_request (title_leave_with_script_9730
  * passes 0x5000).
  */
-void render_flags_set_extra(int arg0) {
-    scene_render_flags_extra = arg0;
+void render_flags_set_extra(int extra_flags) {
+    scene_render_flags_extra = extra_flags;
 }
 
 /* --- 0x801D0B40: read the render-flag word --- */
@@ -1052,6 +1055,6 @@ int render_flags_read_word(void) {
  * Sets the global render-flag word; fld_storm1_wall_task uses it to OR in
  * 0x00405000 temporarily and then restore the saved value.
  */
-void render_flags_set_word(int arg0) {
-    scene_render_flags = arg0;
+void render_flags_set_word(int flags_word) {
+    scene_render_flags = flags_word;
 }

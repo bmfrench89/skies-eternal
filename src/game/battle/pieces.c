@@ -380,7 +380,7 @@ typedef struct BattlePieceDistanceAndCostResult {
     s32 cost_08;
 } BattlePieceDistanceAndCostResult;
 
-typedef struct Fn800839D8Actor Fn800839D8Actor;
+typedef struct BattleBoardCollectCandidatesActor BattleBoardCollectCandidatesActor;
 
 /* A candidate target for a piece, as battle_board_collect_candidates fills
  * board_step_candidates (twelve, sorted; -1 ends them). */
@@ -444,10 +444,10 @@ extern s32 battle_roll_hit_between_records(int attacker, int target);
 extern s32 sort_compare_second_word(const void *a, const void *b);
 extern int battle_camera_axis_boundary_adjust(Vec3f *value, f32 *result, u8 axis);
 extern int battle_character_exists(int value);
-extern int battle_character_push_draw_context(BattleCharacterPushDrawContextArg *arg0);
+extern int battle_character_push_draw_context(BattleCharacterPushDrawContextArg *state);
 extern void battle_character_pop_draw_context(void);
 extern SkiesTask *battle_character_find_by_id_or_first(int index);
-extern void battle_effect_apply_to_slot(int index, int arg1, int target_value);
+extern void battle_effect_apply_to_slot(int index, int hit_kind_wide, int target_value);
 extern void *battle_task_kind_callback(s32 kind);
 extern void battle_model_reference_draw(BattleStageBackdropMotionInner *inner);
 extern void arena_allocate_filled(void *out, s32 size, s32 value);
@@ -459,7 +459,7 @@ extern s32 battle_resource_class_byte(s32 index);
 extern s32 battle_item_class_byte(s32 index);
 extern s32 battle_weapon_class_byte(s32 index);
 extern unsigned char battle_move_targeting_code(s32 index);
-extern s32 battle_record_is_able(Fn800839D8Actor *actor);
+extern s32 battle_record_is_able(BattleBoardCollectCandidatesActor *actor);
 extern s32 battle_slot_is_able(int index);
 extern f32 battle_board_cell_coordinate(s8 y, s8 size);
 extern f32 battle_board_cell_position(s8 x, s8 size);
@@ -469,21 +469,21 @@ extern s32 flags_count_set_of_22(void);
 extern BattleStageObjectCreateForRecordNode *task_set_task(void *owner, void *callback);
 extern s32 texture_cache_register_list(struct ResourceTable *table);
 extern void chunk_edit_set_flag_4000_file(void *object);
-extern void chunk_edit_write_material_file_forward(void *object, s32 arg1, s32 arg2);
+extern void chunk_edit_write_material_file_forward(void *object, s32 index, s32 enabled);
 extern void chunk_edit_wave_vertices(void *target, void *payload, float value);
 extern void chunk_edit_copy_vertex_positions(void *target, void *payload);
 extern void chunk_edit_measure_vertex_distances(void *target, void *payload);
-extern void chunk_edit_first_drawable_forward(void *target, void *payload, int arg2);
+extern void chunk_edit_first_drawable_forward(void *target, void *payload, int mode);
 extern void game_qsort(void *base, u32 count, u32 size, s32 (*compare)(const void *, const void *));
 extern int game_rand(void);
 extern void render_texture_select_list(void *resource);
 extern void *memcpy(void *dst, const void *src, unsigned int n);
 
-int float_store_zero_return_one(float *arg0);
-int battle_stage_start_fade_bit30(u32 arg0);
-int battle_stage_start_fade_bit31(u32 arg0);
-int battle_stage_start_fade_bit28(u32 arg0);
-int battle_stage_start_fade_bit29(u32 arg0);
+int float_store_zero_return_one(float *value_out);
+int battle_stage_start_fade_bit30(u32 duration);
+int battle_stage_start_fade_bit31(u32 duration);
+int battle_stage_start_fade_bit28(u32 color);
+int battle_stage_start_fade_bit29(u32 color);
 void battle_stage_set_flag_4000000(int enable);
 void battle_stage_node_colour_animation_task(BattleStageNodeColourAnimationTaskState *state);
 void battle_stage_node_path_wave_task(BattleStageNodePathWaveTaskState *state);
@@ -493,11 +493,11 @@ void battle_stage_foreground_motion(BattleStageBackdropMotionState *state);
 void battle_stage_object_create_for_record(int index_wide);
 int battle_slot_payload_pointer(unsigned int index);
 int battle_piece_touches_forward(int index, int target);
-s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode);
-void battle_command_hit_reaction_one(s32 arg0, s32 index);
-s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode);
-void battle_command_attack_hit_reaction_one(s32 arg0, s32 index);
-s32 battle_slot_resolve_command_against_target(s32 arg0, s32 index);
+s32 battle_command_apply_hit_reactions(s32 attacker, s32 index, s32 type, s32 mode);
+void battle_command_hit_reaction_one(s32 attacker, s32 index);
+s32 battle_command_attack_apply_hit_reactions(s32 attacker, s32 index, s32 type, s32 mode);
+void battle_command_attack_hit_reaction_one(s32 attacker, s32 index);
+s32 battle_slot_resolve_command_against_target(s32 attacker, s32 index);
 s16 battle_slot_payload_value_06(int index);
 s32 battle_slot_release_untouched(s32 index);
 void battle_piece_path_skip_straight_run(Work *work);
@@ -519,7 +519,7 @@ s32 battle_piece_try_move_footprint(BattlePiece *piece, int x_wide, int y_wide, 
 int battle_slot_try_status_on_target(int source_wide, int target);
 s32 battle_board_attack_resolve(int index_wide, int attacker_wide);
 s16 battle_action_begin_on_target(int target_wide, int source_wide);
-void battle_slot_apply_pending_effect(int index_wide, int arg1_wide);
+void battle_slot_apply_pending_effect(int index_wide, int hit_kind_wide);
 s32 battle_slot_command_resource_byte(int index_wide);
 s32 battle_current_slot_command_resource_byte_discard(void);
 void battle_slot_apply_command_to_target(int index_wide);
@@ -544,7 +544,7 @@ void battle_board_place_ship_randomly(s32 index);
 
 /* --- 0x8007E264: store 0.0 and return 1 --- */
 
-/* Stores 0.0f (0.0f) in arg0[0] and returns 1. */
+/* Stores 0.0f (0.0f) in value_out[0] and returns 1. */
 /*
  * float_store_zero_return_one: store 0.0 and return 1.
  *
@@ -554,8 +554,8 @@ void battle_board_place_ship_randomly(s32 index);
  * Side effects: writes the output.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int float_store_zero_return_one(float *arg0) {
-    arg0[0] = 0.0f;
+int float_store_zero_return_one(float *value_out) {
+    value_out[0] = 0.0f;
     return 1;
 }
 
@@ -572,7 +572,7 @@ int float_store_zero_return_one(float *arg0) {
  * Side effects: writes battle_stage_state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_stage_start_fade_bit30(u32 arg0) {
+int battle_stage_start_fade_bit30(u32 duration) {
     BattleStageState *state = &battle_stage_state;
     u32 flags = state->flags;
 
@@ -580,17 +580,17 @@ int battle_stage_start_fade_bit30(u32 arg0) {
         return 1;
     }
 
-    arg0 &= 0xFFFFu;
+    duration &= 0xFFFFu;
     state->flags = flags & 0x7FFFFFFFu;
     state->flags |= 0x40000000u;
-    state->fade_step = 1.0f / (float)arg0;
+    state->fade_step = 1.0f / (float)duration;
     return 0;
 }
 
 /* --- 0x8007E2D8: start the stage state's bit-31 transition --- */
 
 /* Starts the battle_stage_state mode bit 31 unless it or bit 30 is active
-   (returns 2 or 1). Otherwise sets bit 31 and value_10 = -1.0f / (arg0 &
+   (returns 2 or 1). Otherwise sets bit 31 and value_10 = -1.0f / (duration &
    0xFFFF), then returns 0. Caller: battle_command_task_four_timed_actions. */
 /*
  * battle_stage_start_fade_bit31: start the stage state's bit-31 transition.
@@ -603,7 +603,7 @@ int battle_stage_start_fade_bit30(u32 arg0) {
  * Side effects: writes battle_stage_state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_stage_start_fade_bit31(u32 arg0) {
+int battle_stage_start_fade_bit31(u32 duration) {
     BattleStageState *state = &battle_stage_state;
     u32 flags = state->flags;
 
@@ -614,9 +614,9 @@ int battle_stage_start_fade_bit31(u32 arg0) {
         return 1;
     }
 
-    arg0 &= 0xffffu;
+    duration &= 0xffffu;
     state->flags = flags | 0x80000000u;
-    state->fade_step = -1.0f / (float)arg0;
+    state->fade_step = -1.0f / (float)duration;
     return 0;
 }
 
@@ -633,7 +633,7 @@ int battle_stage_start_fade_bit31(u32 arg0) {
  * Side effects: writes battle_stage_state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_stage_start_fade_bit28(u32 arg0) {
+int battle_stage_start_fade_bit28(u32 color) {
     BattleStageState *state = &battle_stage_state;
     u32 flags = state->flags;
 
@@ -641,10 +641,10 @@ int battle_stage_start_fade_bit28(u32 arg0) {
         return 1;
     }
 
-    arg0 &= 0xFFFFu;
+    color &= 0xFFFFu;
     state->flags = flags & 0xDFFFFFFFu;
     state->flags |= 0x10000000u;
-    state->channel0_fade_step = 1.0f / (float)arg0;
+    state->channel0_fade_step = 1.0f / (float)color;
     return 0;
 }
 
@@ -661,7 +661,7 @@ int battle_stage_start_fade_bit28(u32 arg0) {
  * Side effects: writes battle_stage_state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int battle_stage_start_fade_bit29(u32 arg0) {
+int battle_stage_start_fade_bit29(u32 color) {
     BattleStageState *state = &battle_stage_state;
     u32 flags = state->flags;
 
@@ -672,9 +672,9 @@ int battle_stage_start_fade_bit29(u32 arg0) {
         return 1;
     }
 
-    arg0 &= 0xFFFFu;
+    color &= 0xFFFFu;
     state->flags = flags | 0x20000000u;
-    state->channel0_fade_step = -1.0f / (float)arg0;
+    state->channel0_fade_step = -1.0f / (float)color;
     return 0;
 }
 
@@ -1105,7 +1105,7 @@ int battle_piece_touches_forward(int index, int target) {
    at once, 1/3 the target once idle, 2/0x60+ the party, 4/0x20..0x5F the
    enemies, 6 all.
    Returns 0 while a target is not yet idle (state_50 1 or 3), else 1. */
-s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) {
+s32 battle_command_apply_hit_reactions(s32 attacker, s32 index, s32 type, s32 mode) {
     s32 result = 0;
     s32 i;
     s32 flags;
@@ -1120,22 +1120,22 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
 
         result = 1;
         /* Command id 0x53 leaves the target in state 5 and sets slot byte +9. */
-        if (battle_command_records[arg0].value == 0x53) {
-            battle_command_hit_reaction_one(arg0, index);
+        if (battle_command_records[attacker].value == 0x53) {
+            battle_command_hit_reaction_one(attacker, index);
             ((BattleCommandApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->state_50 = 5;
             battle_slots[index].ready = 1;
         } else {
-            battle_command_hit_reaction_one(arg0, index);
+            battle_command_hit_reaction_one(attacker, index);
         }
         break;
 
     case 0:
         result = 1;
-        battle_command_hit_reaction_one(arg0, index);
+        battle_command_hit_reaction_one(attacker, index);
         break;
 
     case 5:
-        battle_command_hit_reaction_one(arg0, index);
+        battle_command_hit_reaction_one(attacker, index);
         result = 1;
         break;
 
@@ -1148,7 +1148,7 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
             }
         }
         for (i = 0; i <= 3; i++) {
-            battle_command_hit_reaction_one(arg0, i);
+            battle_command_hit_reaction_one(attacker, i);
         }
         result = 1;
         break;
@@ -1162,13 +1162,13 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
             }
         }
         for (i = 4; i <= 11; i++) {
-            battle_command_hit_reaction_one(arg0, i);
+            battle_command_hit_reaction_one(attacker, i);
         }
         result = 1;
         break;
 
     case 6:
-        /* Kind 8: flags_count_set_of_22 counts entries, 0x100 per nonzero lbl_802D4600
+        /* Kind 8: flags_count_set_of_22 counts entries, 0x100 per nonzero flag_group_classes
            byte and 1 per zero byte; each nonzero half selects one group. */
         if (mode == 8) {
             flags = flags_count_set_of_22();
@@ -1181,7 +1181,7 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
                     }
                 }
                 for (i = 0; i <= 3; i++) {
-                    battle_command_hit_reaction_one(arg0, i);
+                    battle_command_hit_reaction_one(attacker, i);
                 }
             }
 
@@ -1194,7 +1194,7 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
                     }
                 }
                 for (i = 4; i <= 11; i++) {
-                    battle_command_hit_reaction_one(arg0, i);
+                    battle_command_hit_reaction_one(attacker, i);
                 }
             }
             result = 1;
@@ -1207,7 +1207,7 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
                 }
             }
             for (i = 0; i <= 11; i++) {
-                battle_command_hit_reaction_one(arg0, i);
+                battle_command_hit_reaction_one(attacker, i);
             }
             result = 1;
         }
@@ -1223,7 +1223,7 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
                 }
             }
             for (i = 4; i <= 11; i++) {
-                battle_command_hit_reaction_one(arg0, i);
+                battle_command_hit_reaction_one(attacker, i);
             }
             result = 1;
         } else if (type >= 0x60) {
@@ -1235,7 +1235,7 @@ s32 battle_command_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) 
                 }
             }
             for (i = 0; i <= 3; i++) {
-                battle_command_hit_reaction_one(arg0, i);
+                battle_command_hit_reaction_one(attacker, i);
             }
             result = 1;
         } else {
@@ -1250,7 +1250,7 @@ done:
 
 /* --- 0x8007F00C: hit reaction of one target (command kinds 2, 3, 5, 8, 12) --- */
 
-/* Applies the hit reaction of attacker arg0's command to slot `index`.
+/* Applies the hit reaction of attacker attacker's command to slot `index`.
    The effect class comes from the command kind's table (kind 3/8: 0).
    Live targets flagged 0x40 ignore listed classes (state_50 = 5); other
    live ones react (flag 0x20, state 4, battle_slot_apply_command_to_target). */
@@ -1264,26 +1264,26 @@ done:
  * Side effects: writes the target's state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_command_hit_reaction_one(s32 arg0, s32 index) {
+void battle_command_hit_reaction_one(s32 attacker, s32 index) {
     s32 value;
 
     /* `value` is only set for kinds 2, 3, 5, 8 and 12, the kinds
        battle_slot_resolve_command_against_target routes here. */
-    switch (battle_command_records[arg0].kind) {
+    switch (battle_command_records[attacker].kind) {
     case 3:
     case 8:
         value = 0;
         break;
     case 5:
-        value = battle_item_class_byte(battle_command_records[arg0].value);
+        value = battle_item_class_byte(battle_command_records[attacker].value);
         break;
     case 12:
         /* Kind 12 indexes the table with the slot, then with the result
            (battle_slot_command_resource_byte uses value_06 instead). */
-        value = battle_resource_class_byte(battle_resource_class_byte(arg0));
+        value = battle_resource_class_byte(battle_resource_class_byte(attacker));
         break;
     case 2:
-        value = battle_weapon_class_byte(battle_command_records[arg0].value);
+        value = battle_weapon_class_byte(battle_command_records[attacker].value);
         break;
     }
 
@@ -1317,7 +1317,7 @@ void battle_command_hit_reaction_one(s32 arg0, s32 index) {
         ((BattleCommandHitReactionOneInner *)TASK_SLOT0(battle_piece_tasks[index]))->flags_04 |= 0x20;
         ((BattleCommandHitReactionOneInner *)TASK_SLOT0(battle_piece_tasks[index]))->state_50 = 4;
         battle_slot_apply_command_to_target((s16)index);
-        if (arg0 != index) {
+        if (attacker != index) {
             battle_slots[index].ready = 0;
         }
         return;
@@ -1332,7 +1332,7 @@ void battle_command_hit_reaction_one(s32 arg0, s32 index) {
         case 39:
         case 47:
             battle_slot_apply_command_to_target((s16)index);
-            if (arg0 != index) {
+            if (attacker != index) {
                 battle_slots[index].ready = 0;
             }
             break;
@@ -1364,7 +1364,7 @@ void battle_command_hit_reaction_one(s32 arg0, s32 index) {
  * Side effects: writes the targets' states.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32 mode) {
+s32 battle_command_attack_apply_hit_reactions(s32 attacker, s32 index, s32 type, s32 mode) {
     s32 result = 0;
     s32 i;
     s32 flags;
@@ -1377,7 +1377,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
             break;
         }
         result = 1;
-        battle_command_attack_hit_reaction_one(arg0, index);
+        battle_command_attack_hit_reaction_one(attacker, index);
         break;
 
     case 0:
@@ -1386,15 +1386,15 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
         break;
 
     case 5:
-        if ((battle_members[arg0]->status & 0x18) == 0) {
-            battle_slot_apply_command_to_target((s16)arg0);
+        if ((battle_members[attacker]->status & 0x18) == 0) {
+            battle_slot_apply_command_to_target((s16)attacker);
         } else {
-            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->field_3C = 0;
-            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->field_40 = 0;
-            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->field_44 = -1;
-            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->field_46 = -1;
-            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->field_48 = -1;
-            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->field_4A = -1;
+            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->field_3C = 0;
+            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->field_40 = 0;
+            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->field_44 = -1;
+            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->field_46 = -1;
+            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->field_48 = -1;
+            ((BattleCommandAttackApplyHitReactionsInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->field_4A = -1;
         }
         result = 1;
         break;
@@ -1408,7 +1408,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
             }
         }
         for (i = 0; i <= 3; i++) {
-            battle_command_attack_hit_reaction_one(arg0, i);
+            battle_command_attack_hit_reaction_one(attacker, i);
         }
         result = 1;
         break;
@@ -1422,7 +1422,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
             }
         }
         for (i = 4; i <= 11; i++) {
-            battle_command_attack_hit_reaction_one(arg0, i);
+            battle_command_attack_hit_reaction_one(attacker, i);
         }
         result = 1;
         break;
@@ -1439,7 +1439,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
                     }
                 }
                 for (i = 0; i <= 3; i++) {
-                    battle_command_attack_hit_reaction_one(arg0, i);
+                    battle_command_attack_hit_reaction_one(attacker, i);
                 }
             }
 
@@ -1452,7 +1452,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
                     }
                 }
                 for (i = 4; i <= 11; i++) {
-                    battle_command_attack_hit_reaction_one(arg0, i);
+                    battle_command_attack_hit_reaction_one(attacker, i);
                 }
             }
             result = 1;
@@ -1465,7 +1465,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
                 }
             }
             for (i = 0; i <= 11; i++) {
-                battle_command_attack_hit_reaction_one(arg0, i);
+                battle_command_attack_hit_reaction_one(attacker, i);
             }
             result = 1;
         }
@@ -1481,7 +1481,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
                 }
             }
             for (i = 4; i <= 11; i++) {
-                battle_command_attack_hit_reaction_one(arg0, i);
+                battle_command_attack_hit_reaction_one(attacker, i);
             }
             result = 1;
         } else if (type >= 0x60) {
@@ -1493,7 +1493,7 @@ s32 battle_command_attack_apply_hit_reactions(s32 arg0, s32 index, s32 type, s32
                 }
             }
             for (i = 0; i <= 3; i++) {
-                battle_command_attack_hit_reaction_one(arg0, i);
+                battle_command_attack_hit_reaction_one(attacker, i);
             }
             result = 1;
         } else {
@@ -1522,7 +1522,7 @@ done:
  * Side effects: writes the target's state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_command_attack_hit_reaction_one(s32 arg0, s32 index) {
+void battle_command_attack_hit_reaction_one(s32 attacker, s32 index) {
     s32 value;
 
     if (battle_slot_is_able((s8)index) != 0 &&
@@ -1531,8 +1531,8 @@ void battle_command_attack_hit_reaction_one(s32 arg0, s32 index) {
         return;
     }
 
-    if (battle_slot_is_able((s8)arg0) != 0 &&
-        (battle_members[arg0]->status & 0x200) != 0) {
+    if (battle_slot_is_able((s8)attacker) != 0 &&
+        (battle_members[attacker]->status & 0x200) != 0) {
         if (battle_piece_tasks[index] != 0) {
             ((BattleCommandHitReactionOneInner *)TASK_SLOT0(battle_piece_tasks[index]))->state_50 = 5;
         }
@@ -1541,7 +1541,7 @@ void battle_command_attack_hit_reaction_one(s32 arg0, s32 index) {
 
     if (battle_slot_is_able((s8)index) != 0) {
         if ((battle_members[index]->status & 0x40) != 0) {
-            value = battle_weapon_class_byte(battle_command_records[arg0].value);
+            value = battle_weapon_class_byte(battle_command_records[attacker].value);
             switch (value) {
             case 3:
             case 5:
@@ -1572,7 +1572,7 @@ void battle_command_attack_hit_reaction_one(s32 arg0, s32 index) {
         ((BattleCommandHitReactionOneInner *)TASK_SLOT0(battle_piece_tasks[index]))->state_50 = 4;
         if ((battle_members[index]->status & 0x18) == 0) {
             battle_slot_apply_command_to_target((s16)index);
-            if (arg0 != index) {
+            if (attacker != index) {
                 battle_slots[index].ready = 0;
             }
         } else {
@@ -1588,14 +1588,14 @@ void battle_command_attack_hit_reaction_one(s32 arg0, s32 index) {
     }
 
     if (battle_members[index] != 0 && battle_piece_tasks[index] != 0) {
-        value = battle_weapon_class_byte(battle_command_records[arg0].value);
+        value = battle_weapon_class_byte(battle_command_records[attacker].value);
         switch (value) {
         case 27:
         case 28:
         case 47:
             if ((battle_members[index]->status & 0x18) == 0) {
                 battle_slot_apply_command_to_target((s16)index);
-                if (arg0 != index) {
+                if (attacker != index) {
                     battle_slots[index].ready = 0;
                 }
                 break;
@@ -1620,35 +1620,35 @@ void battle_command_attack_hit_reaction_one(s32 arg0, s32 index) {
     }
 }
 
-/* --- 0x8007FAB0: resolves slot arg0's executed command against target `index` (-1 = self if flag 0x400000, else done) --- */
+/* --- 0x8007FAB0: resolves slot attacker's executed command against target `index` (-1 = self if flag 0x400000, else done) --- */
 
-/* Resolves slot arg0's executed command against target `index`
+/* Resolves slot attacker's executed command against target `index`
    (-1 = self if flag 0x400000, else done). Kind 2 with class 0x2F reacts
    all party members; kinds 2/3/5/8/12 use battle_command_apply_hit_reactions and kind 1
    battle_command_attack_apply_hit_reactions. Returns 1 when done, 0 while waiting. */
-s32 battle_slot_resolve_command_against_target(s32 arg0, s32 index) {
+s32 battle_slot_resolve_command_against_target(s32 attacker, s32 index) {
     s32 result = 0;
     s32 state;
     s32 i;
     u8 type;
 
     /* The acting slot enters state_50 = 3. */
-    ((BattleSlotResolveCommandAgainstTargetInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[arg0]))->state_50 = 3;
+    ((BattleSlotResolveCommandAgainstTargetInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[attacker]))->state_50 = 3;
 
     if (index == -1) {
-        if ((battle_members[arg0]->status & 0x00400000) != 0) {
-            index = arg0;
+        if ((battle_members[attacker]->status & 0x00400000) != 0) {
+            index = attacker;
         } else {
             return 1;
         }
     }
 
-    state = battle_command_records[arg0].kind;
-    type = battle_move_targeting_code(arg0);
+    state = battle_command_records[attacker].kind;
+    type = battle_move_targeting_code(attacker);
 
     switch (state) {
     case 2:
-        if (battle_weapon_class_byte(battle_command_records[arg0].value) == 0x2F) {
+        if (battle_weapon_class_byte(battle_command_records[attacker].value) == 0x2F) {
             for (i = 0; i <= 3; i++) {
                 if (((SkiesTask * *)&battle_piece_tasks)[i] != 0 &&
                     ((BattleSlotResolveCommandAgainstTargetInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[i]))->state_50 != 3 &&
@@ -1662,14 +1662,14 @@ s32 battle_slot_resolve_command_against_target(s32 arg0, s32 index) {
                     ((BattleSlotResolveCommandAgainstTargetInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[i]))->flags_04 |= 0x20;
                     ((BattleSlotResolveCommandAgainstTargetInner *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[i]))->state_50 = 4;
                     battle_slot_apply_command_to_target((s16)i);
-                    if (arg0 != i) {
+                    if (attacker != i) {
                         battle_slots[i].ready = 0;
                     }
                 }
             }
             result = 1;
         } else {
-            result = battle_command_apply_hit_reactions(arg0, index, type, state);
+            result = battle_command_apply_hit_reactions(attacker, index, type, state);
         }
         break;
 
@@ -1677,11 +1677,11 @@ s32 battle_slot_resolve_command_against_target(s32 arg0, s32 index) {
     case 5:
     case 8:
     case 12:
-        result = battle_command_apply_hit_reactions(arg0, index, type, state);
+        result = battle_command_apply_hit_reactions(attacker, index, type, state);
         break;
 
     case 1:
-        result = battle_command_attack_apply_hit_reactions(arg0, index, type, state);
+        result = battle_command_attack_apply_hit_reactions(attacker, index, type, state);
         break;
     }
 
@@ -2705,7 +2705,7 @@ int battle_slot_try_status_on_target(int source_wide, int target)
             return 0;
         }
 
-        if (game_rand() % 100 >= object->field_B4) {
+        if (game_rand() % 100 >= object->counter_chance) {
             return 0;
         }
     }
@@ -2723,9 +2723,9 @@ int battle_slot_try_status_on_target(int source_wide, int target)
 
     if ((object->status & 0x2) != 0 ||
         (object->status & 0x800000) != 0) {
-        object->field_B4 = 100;
+        object->counter_chance = 100;
     } else {
-        object->field_B4 = 0;
+        object->counter_chance = 0;
     }
 
     return 1;
@@ -2740,7 +2740,7 @@ static inline void link_targets(int index_wide, int linked_wide, int target_wide
     battle_slots[index].flag_0A = linked;
     battle_slots[index].byte_0B = target;
     battle_slots[index].byte_0C = battle_command_records[index].flag_0C;
-    battle_slots[index].value_04 = battle_command_records[index].target_0B;
+    battle_slots[index].target = battle_command_records[index].target_0B;
 }
 
 /*
@@ -2898,7 +2898,7 @@ s16 battle_action_begin_on_target(int target_wide, int source_wide)
  * Confirmed: read from code (2026-11-16) for the live battles design
  *   (the development notes, "Light hits"); not traced in a run.
  */
-void battle_slot_apply_pending_effect(int index_wide, int arg1_wide) { s16 index = (s16)index_wide; s16 arg1 = (s16)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_slot_apply_pending_effect(int index_wide, int hit_kind_wide) { s16 index = (s16)index_wide; s16 hit_kind = (s16)hit_kind_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 result;
     BattleSlotApplyPendingEffectState* state;
 
@@ -2920,7 +2920,7 @@ void battle_slot_apply_pending_effect(int index_wide, int arg1_wide) { s16 index
     }
 
     state->active = 0;
-    battle_effect_apply_to_slot(index, arg1, result);
+    battle_effect_apply_to_slot(index, hit_kind, result);
 }
 
 /* --- 0x80081FEC: classify a slot's command into its resource byte --- */
@@ -3487,7 +3487,7 @@ void battle_board_record_formation_cell(int x_wide, int y_wide, u8 *grid, s32 fi
 /* Retail passes otherIndex in r7 (mr r7, r30 before bl): the callee's unused fifth
    parameter, as in sibling battle_board_record_formation_cell. */
 
-static inline s32 fn_80082D8C_reachable(BattlePieceCanReachPiece *piece, int x_wide, int y_wide, u8 *grid, s32 index)
+static inline s32 battle_piece_can_reach_reachable(BattlePieceCanReachPiece *piece, int x_wide, int y_wide, u8 *grid, s32 index)
 {
     s8 x = (s8)x_wide; s8 y = (s8)y_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 dx;
@@ -3604,7 +3604,7 @@ s32 battle_piece_can_reach(s32 index, s32 otherIndex)
         if (battle_board_cell_read >= 0x200) {
             battle_board_cell_read = 0;
         }
-        if (fn_80082D8C_reachable(piece, column, row, grid, index)) {
+        if (battle_piece_can_reach_reachable(piece, column, row, grid, index)) {
             piece->target_14 = (grid + row * 11)[column];
             return 1;
         }
@@ -3952,7 +3952,7 @@ void battle_piece_distance_and_cost(s32 unused, BattlePieceDistanceAndCostResult
 
 /* --- 0x800839D8: collect the board's candidate targets for a slot --- */
 
-static inline s32 fn_800839D8_first_slot(s32 flags)
+static inline s32 battle_board_collect_candidates_first_slot(s32 flags)
 {
     s32 start;
 
@@ -3976,15 +3976,15 @@ static inline s32 fn_800839D8_first_slot(s32 flags)
 void battle_board_collect_candidates(s32 index, BoardCandidate *entries, s32 flags)
 {
     s32 last;
-    Fn800839D8Actor **slot;
+    BattleBoardCollectCandidatesActor **slot;
     s8 y;
     s8 x;
     s32 i;
-    Fn800839D8Actor *actor;
+    BattleBoardCollectCandidatesActor *actor;
     BoardCandidate *entry;
     u32 start;
 
-    start = fn_800839D8_first_slot(flags);
+    start = battle_board_collect_candidates_first_slot(flags);
     last = 3;
     if (flags & 2) {
         last = 11;
@@ -3993,7 +3993,7 @@ void battle_board_collect_candidates(s32 index, BoardCandidate *entries, s32 fla
     x = ((BattlePieceStepAwayFromTargetTarget *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->x_0C;
     y = ((BattlePieceStepAwayFromTargetTarget *)TASK_SLOT0(((SkiesTask * *)&battle_piece_tasks)[index]))->y_0D;
     i = start;
-    slot = &((Fn800839D8Actor * *)&battle_members)[start];
+    slot = &((BattleBoardCollectCandidatesActor * *)&battle_members)[start];
     do {
         if (i != index) {
             actor = *slot;

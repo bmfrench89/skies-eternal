@@ -105,6 +105,26 @@ static int enabled;
 static int policy_set;
 static float factor = 1.0f;
 
+/* Where a zoomed cutscene shot keeps its picture: about its centre, or with the bottom
+ * (top) edge where the 4:3 picture has it (--cutscene-bars, below). */
+enum { SHOT_CENTRE, SHOT_BOTTOM, SHOT_TOP };
+
+/* The 3D screen as the game last set it (view_set_projection_centre, view_set_field_of_view),
+ * before a listed cutscene shot's zoom, and what the zoom made of it (--cutscene-bars). */
+static struct {
+    int known;
+    float distance, center_x, center_y;
+    float zoom;    /* the zoom the screen has now (1: none) */
+    float shift;   /* what it added to the centre's y */
+    int anchor;    /* and kept this edge (SHOT_CENTRE: none) */
+    float slide;   /* where the view is centred, in 4:3 half-widths right of the game's */
+    float shift_x; /* what that added to the centre's x */
+    float wanted_zoom; /* this frame's (shot_framing) */
+    int wanted_anchor;
+    float wanted_slide;
+} screen = {0, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0, 0.0f, 0.0f, 1.0f, 0, 0.0f};
+static void shot_framing(void);
+
 /* The 2D projection as the game gave it: whether one is loaded, and its x row. */
 static int orthographic;
 static float ortho_x[4];
@@ -234,18 +254,106 @@ static void widen_view(float k) {
     const float centre = width / 2.0f;
     const float left = centre - centre * k;
     const float right = centre + (width - 1.0f - centre) * k;
+    ProjectionState game = projection_state;
 
     if (width <= 0.0f || projection_state.distance == 0.0f) {
         return;
     }
-    if (view_frustum.bound_left == left && view_frustum.bound_right == right) {
+    if (view_frustum.bound_left == left && view_frustum.bound_right == right && screen.zoom == screen.wanted_zoom &&
+        screen.anchor == screen.wanted_anchor && screen.slide == screen.wanted_slide) {
         return;
     }
     view_frustum.bound_left = left;
     view_frustum.bound_right = right;
     /* The setter takes the projection's distance and centre from its argument and
-     * the sides from the bounds; given its own record it changes only the sides. */
-    view_set_projection_centre(&projection_state);
+     * the sides from the bounds; given the game's own distance and centre it changes
+     * only the sides, and a listed shot's zoom (skies_widescreen_framed). */
+    if (screen.known) {
+        game.distance = screen.distance;
+        game.center_x = screen.center_x;
+        game.center_y = screen.center_y;
+    }
+    view_set_projection_centre(&game);
+}
+
+/*
+ * skies_widescreen_framed (port; called by view_set_projection_centre, src/engine/render/view.c,
+ *   before it takes the camera's distance and centre).
+ * In: camera: the distance and centre the game sets; framed: room for a changed copy.
+ * Out: camera, or framed holding it with the distance times this frame's cutscene zoom,
+ *   the centre's x moved to slide the view toward the side the set reaches further, and
+ *   the centre's y moved to keep the shot's anchored edge where the game has it.
+ * Side effects: remembers the game's distance and centre (widen_view and
+ *   skies_widescreen_field_of_view set the screen again from them) and the zoom made.
+ * Confirmed: Mac, the opening at 1280x720, 2026-12-21: the three listed me201a shots zoom
+ *   from their cut's first frame, the bridge keeps its bottom edge; without --widescreen
+ *   the opening replay matches main (docs/widescreen.md).
+ */
+const ProjectionState *skies_widescreen_framed(const ProjectionState *camera, ProjectionState *framed) {
+    const float zoom = screen.wanted_zoom;
+    const float slide = screen.wanted_slide;
+    float shift = 0.0f;
+
+    screen.known = 1;
+    screen.distance = camera->distance;
+    screen.center_x = camera->center_x;
+    screen.center_y = camera->center_y;
+    screen.zoom = 1.0f;
+    screen.shift = 0.0f;
+    screen.anchor = SHOT_CENTRE;
+    screen.slide = 0.0f;
+    screen.shift_x = 0.0f;
+    if (!enabled || (zoom == 1.0f && slide == 0.0f)) {
+        return camera;
+    }
+    /* A point at the anchored edge is (edge - centre) * zoom from the centre once zoomed;
+     * the centre moves by what puts it back on the edge. */
+    if (screen.wanted_anchor == SHOT_BOTTOM) {
+        shift = (view_frustum.bound_bottom - camera->center_y) * (1.0f - zoom);
+    } else if (screen.wanted_anchor == SHOT_TOP) {
+        shift = (camera->center_y - view_frustum.bound_top) * (zoom - 1.0f);
+    }
+    /* view_set_projection_centre reads only these three. */
+    framed->distance = camera->distance * zoom;
+    /* A point `slide` 4:3 half-widths right of the view's axis lands that many zoomed
+     * half-widths right of the centre; moving the centre left by as much puts it in the
+     * middle of the frame (a lens shift: for these small slides, the picture a slight
+     * turn of the camera would give). */
+    screen.shift_x = -slide * (projection_state.width / 2.0f) * zoom;
+    framed->center_x = camera->center_x + screen.shift_x;
+    framed->center_y = camera->center_y + shift;
+    screen.zoom = zoom;
+    screen.shift = shift;
+    screen.anchor = screen.wanted_anchor;
+    screen.slide = slide;
+    return framed;
+}
+
+/*
+ * skies_widescreen_field_of_view (port; called by view_set_field_of_view, src/engine/render/view.c,
+ *   once it has set the distance from the lens angle).
+ * In: none. Reads projection_state.
+ * Out: none.
+ * Side effects: remembers the game's distance and centre (the centre less what a framed
+ *   shot added); while a listed cutscene shot is zoomed or slid, sets the screen again
+ *   through view_set_projection_centre, so it is framed too.
+ */
+void skies_widescreen_field_of_view(void) {
+    ProjectionState game = projection_state;
+
+    if (!enabled) {
+        return;
+    }
+    game.center_x = projection_state.center_x - screen.shift_x;
+    game.center_y = projection_state.center_y - screen.shift;
+    screen.known = 1;
+    screen.distance = game.distance;
+    screen.center_x = game.center_x;
+    screen.center_y = game.center_y;
+    screen.zoom = 1.0f;
+    if (screen.wanted_zoom != 1.0f || screen.wanted_slide != 0.0f || screen.shift != 0.0f || screen.shift_x != 0.0f) {
+        view_set_projection_centre(&game);
+    }
 }
 
 /*
@@ -300,6 +408,7 @@ void skies_widescreen_frame(void) {
         factor = k;
     }
     hud = fminf(factor, hud_limit);
+    shot_framing();
     widen_view(factor);
 }
 
@@ -1390,49 +1499,133 @@ int skies_widescreen_picture_sides(const void *texture, int count, const float *
 }
 
 /*
- * Cutscene bars (--cutscene-bars, docs/widescreen.md "Sets that end at the old edges").
+ * Cutscene shots (--cutscene-bars, docs/widescreen.md "Cutscene shots past the set").
  *
  * Some scenes were built only as far as the 4:3 camera saw: the opening's throne room
- * has no wall past the old edge on the side its cameras face away from. In a shot like
- * that the wide frame shows where the set stops, so the frame is shown at 4:3 with black
- * bars at the sides (widescreen_bars.cpp paints them just before the frame is copied for
- * display, so captures and screenshots have them too).
+ * has no wall past the old edge on the side its cameras face away from, and the opening's
+ * Valuan ship waits just past the old right edge until its cue. In a shot like that the
+ * wide frame shows where the set stops, or what was staged out of sight.
  *
- * A shot starts at a script camera command (script_cmd_camera_set_pose, or
- * script_cmd_camera_path_eased's first point) and lasts until the next one, until another
- * script loads, or until the player has control again (player_control_locked clear). It
- * is known by its script and the camera's eye at the command, which are the same on
- * every disc and in every language. With "listed" (the default) the shots in `listed`
- * below get bars; with "all", every shot a script's camera takes while the player is
- * held; with "none", none. Each new shot is logged (with the list's verdict), which is
- * how a shot reported by a player is found and added.
+ * A listed shot says how far its set holds up on each side (`left` and `right`, in 4:3
+ * half-widths: 1 is the 4:3 frame's edge). When the two together cover the wide frame,
+ * the view slides toward the side with more set, as little as it must, and keeps the
+ * game's scale: the 3D screen's centre moves (a lens shift, which for these small slides
+ * gives the picture a slight turn of the camera would). Only when they do not is it zoomed
+ * in, by just enough: the screen's distance is the game's times the zoom
+ * (skies_widescreen_framed), so the picture stays wide and gives up a little at the top
+ * and bottom; a zoomed shot can keep its bottom (or top) edge where 4:3 has it and give up
+ * only the other. The zoom is the Skies recomp's technique
+ * (ogdanimal/SkiesOfArcadiaLegends-Recomp, patches/game/cutscene.c, its issue #10), and
+ * its shots are keyed the same way, so its keys carry over; the slide is the port's.
+ *
+ * A shot starts at any of the script's ten camera commands (script_command_parse tells
+ * skies_widescreen_script_command) and lasts until the next one, until another script
+ * loads, until the player has control again (player_control_locked clear) or until a
+ * battle (main mode 7). It is known by its script's name and an FNV-1a hash of the
+ * command's words, which are the same on every disc, in every language and wherever the
+ * script puts the command. With "listed" (the default) the shots in `listed` below are
+ * zoomed; with "all", every shot a script's camera takes while the player is held plays at
+ * 4:3 with black bars at the sides instead (widescreen_bars.cpp paints them just before
+ * the frame is copied for display, so captures and screenshots have them too); with
+ * "none", nothing changes. Each new shot is logged with its key, which is how a shot a
+ * player reports is found and added; SKIES_SHOT_TEST tries reaches without a rebuild.
  */
 
 /* What --cutscene-bars asked for. */
 enum { BARS_LISTED, BARS_ALL, BARS_NONE };
 static int bars_mode = BARS_LISTED;
 
-/* The script that loaded last (its name, without folder or extension) and the shot. */
-static char shot_script[32];
-static int shot_taken;  /* a script camera command has run since the script loaded */
-static int shot_listed; /* and the last one is in the list */
-
 typedef struct ListedShot {
     const char *script;
-    float x, y, z; /* the camera's eye at the shot's command */
+    uint32_t key; /* FNV-1a over the camera command's words */
+    /* How far the set holds up on each side, in 4:3 half-widths from the middle (the 4:3
+     * frame is 1 each side; a frame of width factor k shows k each side). */
+    float left, right;
+    int anchor;
     const char *what;
 } ListedShot;
 
-/* Read from the opening's script and the set rendered from these cameras (2026-12-18,
- * docs/widescreen.md): the throne room set (field/a299a03.mld) ends between the 4:3 and
- * 16:9 edges in cuts 7 and 9, and before 21:9 in cut 8. Cut 8 is listed too, so the
- * three cuts play at 4:3 as one stretch rather than switching every second. The positions
- * are the ones the port logs ("shot me299a ...", checked on the Mac 2026-12-20). */
+/*
+ * The recomp found the first three (its cutscene.c lists each as the widest display aspect
+ * it may show, A; its 640-pixel picture is A = 1.212 wide on the analog 704-pixel line, so
+ * its A is a reach of A / 1.212 each side here). Its keys are ours: the scripts are loaded
+ * with their words in host order, so the hash sees the values the recomp's did (the three
+ * me201a keys logged at frames 3003, 3361 and 4512 of the opening). Each side's reach was
+ * measured on the Mac (2026-12-21) on wide captures with reach lines, by the set's last
+ * piece on that side (not only black voids: a rail or deck ending in mid-air counts), with
+ * a little margin; slide and zoom were compared at 16:9 and 21:9, and sliding kept the
+ * shots' framing (zooming cut Gilder's head in cut 9 and the moon's top at 21:9). The
+ * recomp's 1.10 for me202a zoomed the shot and still showed Aika as she vanished (reached by
+ * a warp, 2026-12-21), so it has reaches of its own. Left off after a
+ * look at the captures (Endymion, 2026-12-21): the recomp's look up at the Valuan bridge
+ * (me201a 90763369: its deck plate's pointed ends show at about 1.13
+ * on both sides, which reads as the ship's shape at 16:9, and the zoom it needs crops the
+ * searchlights), and the throne room's cut 7 (me299a 46468716: a sliver of void at 1.73 on
+ * the right, at 21:9 only).
+ */
 static const ListedShot listed[] = {
-    {"me299a", 64.8999f, 125.2f, 215.866f, "the opening: the throne room from above"},
-    {"me299a", 4.19793f, 17.0f, 167.086f, "the opening: the throne room toward the throne"},
-    {"me299a", -5.42088f, 17.0f, 70.6015f, "the opening: the throne room back down the hall"},
+    /* The Valuan hull waits at 1.34 on the right until about frame 3160; open sky left. */
+    {"me201a", 0xF62BE063u, 2.5f, 1.28f, SHOT_CENTRE,
+     "the opening: Fina's ship heads for the horizon (the Valuan ship waits at the right)"},
+    /* The hull's nose at 1.156 from 4513 to about 4630; sky on the left. */
+    {"me201a", 0xE6946063u, 2.5f, 1.13f, SHOT_CENTRE,
+     "the opening: Fina's ship by the moon (the Valuan ship waits just past the right)"},
+    /* Vyse and Aika vanish on the ladder just past the 4:3 edge on the right; Fina stands
+     * frozen from 1.92 on the left until about frame 5610, when she walks in. */
+    {"me202a", 0xA5940371u, 1.88f, 1.0f, SHOT_TOP,
+     "the Moon Stone night: Aika and Vyse go down the lookout's ladder past the right edge"},
+    /* Cut 9 (a pose, then the eased path that runs nearly all of it): the upper gallery's red
+     * rail ends in mid-air on the left at 1.134 (2242 to 2262), its gold rails at 1.17 and a
+     * void from 1.48; the right holds past 2.5. It slides 0.23 at 16:9, 0.65 at 21:9. */
+    {"me299a", 0xAA7A9BCFu, 1.10f, 2.5f, SHOT_CENTRE, "the opening: the throne room back down the hall (pose)"},
+    {"me299a", 0xAD1C8D81u, 1.10f, 2.5f, SHOT_CENTRE, "the opening: the throne room back down the hall"},
+    /* Shots the sweep of the game's cutscenes found (2026-12-21, docs/widescreen.md), measured on
+     * played captures. The Valuan throne room: the hall ends on one side, most often the left,
+     * fog-coloured or black past it. Enrique's two keys are one held view, so they share a
+     * framing; Alfonso stands cut off at the right from about 1.8. */
+    {"me230a", 0x94418D86u, 1.0f, 1.8f, SHOT_TOP, "the Valuan throne room: Enrique by the gallery"},
+    {"me230a", 0x21392C00u, 1.0f, 1.8f, SHOT_TOP, "the Valuan throne room: Enrique by the gallery, on"},
+    {"me230a", 0x16E6016Au, 1.26f, 2.5f, SHOT_CENTRE, "the Valuan throne room: Belleza"},
+    {"me230a", 0x4C4F6113u, 1.12f, 2.5f, SHOT_CENTRE, "the Valuan throne room: along the gallery (pose)"},
+    {"me230a", 0xCA2B8BA8u, 1.12f, 2.5f, SHOT_CENTRE, "the Valuan throne room: along the gallery"},
+    {"me230a", 0x2DFEDF5Au, 1.06f, 2.5f, SHOT_CENTRE, "the Valuan throne room: the gallery"},
+    {"me230a", 0x5ADA57F3u, 1.16f, 2.5f, SHOT_CENTRE, "the Valuan throne room: a turn by the gallery"},
+    {"me230a", 0xEFA05458u, 1.21f, 2.5f, SHOT_CENTRE, "the Valuan throne room: the gallery again"},
+    /* A symmetrical view of the throne: a zoom keeps it in the middle. The path that moves it
+     * (dfbb029f, 113 words) is too long for a key and plays under this one, sent the same tick. */
+    {"me230a", 0x412C1E92u, 1.07f, 1.07f, SHOT_CENTRE, "the Valuan throne room: toward the throne"},
+    /* The hangar's wall ends at 1.13 on the right and its deck at 1.27, over open sky. */
+    {"me101c", 0x30570369u, 2.5f, 1.1f, SHOT_CENTRE, "the opening: the hangar deck over the cloud sea"},
+    /* The deck and its rail end in mid-air at 1.04 on the left. */
+    {"me099i", 0xD312809Cu, 1.01f, 2.5f, SHOT_CENTRE, "the ship deck: Moegi by the deck house"},
+    /* The army is a flat card of soldiers, grey past it; the crossfade in is a shot of its own. */
+    {"me017i", 0x57F0E4B9u, 1.2f, 1.05f, SHOT_CENTRE, "Ramirez's flashback: Galcian before the army (crossfade)"},
+    {"me017i", 0x879B1D50u, 1.2f, 1.05f, SHOT_CENTRE, "Ramirez's flashback: Galcian before the army"},
+    /* The bridge stops at the window's frame, right and then (panned) left: one moving view. */
+    {"me017e", 0xCB7101ABu, 1.16f, 1.16f, SHOT_CENTRE, "the Delphinus's bridge shutter"},
+    {"me017e", 0xDDB701ADu, 1.16f, 1.16f, SHOT_CENTRE, "the Delphinus's bridge shutter, the pan"},
+    /* Sets on flat cards: the fire, the sky or the cliffs end in a straight edge, black past it. */
+    {"me250a", 0xDC316EFDu, 1.07f, 1.11f, SHOT_CENTRE, "Elder Prime's history: the burning island"},
+    {"me250a", 0x1F16A063u, 1.155f, 1.125f, SHOT_CENTRE, "Elder Prime's history: the burning plain"},
+    {"me249a", 0xE7766063u, 1.23f, 1.23f, SHOT_CENTRE, "the Rains of Destruction: the falling beam"},
+    {"me249a", 0x825B6063u, 1.03f, 1.05f, SHOT_CENTRE, "the Rains of Destruction: the shield dome"},
+    {"me249a", 0x013BA733u, 1.2f, 1.2f, SHOT_CENTRE, "the Moonstone cannon"},
+    {"me249a", 0x20D77A55u, 1.22f, 1.62f, SHOT_CENTRE, "the Moonstone cannon, its beam"},
+    /* The hall's right wall stops at the 4:3 edge itself (0.96 at mid-height, as 4:3 shows). */
+    {"me250a", 0xDE9F7A00u, 2.5f, 1.0f, SHOT_CENTRE, "Elder Prime's history: the palace hall on fire"},
+    {"me250a", 0xFAEEFE18u, 2.05f, 1.07f, SHOT_CENTRE, "Elder Prime's history: Valua's lower city"},
 };
+
+/* SKIES_SHOT_TEST: "script:key:reach[/right][:bottom|top]", up to four, comma-separated: one
+ * reach for both sides, or the left's and the right's. */
+static ListedShot tested[4];
+static char tested_script[4][32];
+static int tested_count = -1;
+
+/* The script that loaded last (its name, without folder or extension) and the shot. */
+static char shot_script[32];
+static int shot_taken;                /* a script camera command has run since the script loaded */
+static const ListedShot *shot_listed; /* the last one's entry, when it is listed */
 
 extern s32 player_control_locked; /* src/game/field/player_change.c */
 extern s32 main_mode;             /* src/game/system/boot.c; 7 is a battle (main_mode.h) */
@@ -1442,14 +1635,15 @@ static int bars_last_frame;        /* the answer for the frame before */
  * skies_widescreen_cutscene_bars (port; main.c, --cutscene-bars).
  * In: text: "listed", "all" or "none".
  * Out: 1, or 0 when the text is none of them.
- * Side effects: sets which cutscene shots are shown at 4:3 with side bars.
+ * Side effects: sets which cutscene shots are framed: the listed ones zoomed, every one
+ *   at 4:3 with side bars, or none.
  */
 int skies_widescreen_cutscene_bars(const char *text) {
     static const char *const names[] = {"listed", "all", "none"};
     for (int i = 0; i < 3; i++) {
         if (text != NULL && strcmp(text, names[i]) == 0) {
             bars_mode = i;
-            skies_log(SKIES_LOG_INFO, MODULE, "cutscene bars: %s", names[i]);
+            skies_log(SKIES_LOG_INFO, MODULE, "cutscene shots: %s", names[i]);
             return 1;
         }
     }
@@ -1539,33 +1733,156 @@ void skies_widescreen_script(const char *path) {
     memcpy(shot_script, name, length);
     shot_script[length] = '\0';
     shot_taken = 0;
-    shot_listed = 0;
+    shot_listed = NULL;
+}
+
+/* Reads SKIES_SHOT_TEST once (see `tested`). */
+static void read_tested(void) {
+    const char *text = getenv("SKIES_SHOT_TEST");
+    tested_count = 0;
+    while (text != NULL && *text != '\0' && tested_count < 4) {
+        char entry[96];
+        char where[16] = "";
+        unsigned key = 0;
+        char reaches[32] = "";
+        float left = 0.0f, right = 0.0f;
+        const size_t length = strcspn(text, ",");
+        ListedShot *shot = &tested[tested_count];
+        char *script = tested_script[tested_count];
+
+        if (length < sizeof(entry)) {
+            memcpy(entry, text, length);
+            entry[length] = '\0';
+            const int read = sscanf(entry, "%31[^:]:%x:%31[^:]:%15s", script, &key, reaches, where);
+            const int sides = read >= 3 ? sscanf(reaches, "%f/%f", &left, &right) : 0;
+            if (sides == 1) {
+                right = left;
+            }
+            if (sides >= 1 && left >= 1.0f && right >= 1.0f) {
+                shot->script = script;
+                shot->key = key;
+                shot->left = left;
+                shot->right = right;
+                shot->anchor = strcmp(where, "bottom") == 0 ? SHOT_BOTTOM : strcmp(where, "top") == 0 ? SHOT_TOP : SHOT_CENTRE;
+                shot->what = "SKIES_SHOT_TEST";
+                skies_log(SKIES_LOG_INFO, MODULE, "SKIES_SHOT_TEST: %s %08x reach %.3f left, %.3f right, %s", script, key,
+                          (double)left, (double)right,
+                          where[0] != '\0' ? where : "centre");
+                tested_count++;
+            } else {
+                skies_log(SKIES_LOG_ERROR, MODULE, "SKIES_SHOT_TEST: expected script:key:reach[/right][:bottom|top]: \"%s\"", entry);
+            }
+        }
+        text += length;
+        text += *text == ',';
+    }
 }
 
 /*
- * skies_widescreen_camera_shot (port; called by the script camera commands,
- * script_cmd_camera_set_pose and script_cmd_camera_path_eased, src/game/field/script_commands.c).
- * In: the camera's eye the command gives (a path's first point).
+ * skies_widescreen_script_command (port; called by script_command_parse,
+ *   src/game/field/script_tasks.c, after each command's decoder has parsed it).
+ * Game: the script's ten camera commands (by opcode, as the recomp's cutscene.S lists
+ *   them: 0x21 a path with explicit targets, 0x2D back to the saved pose, 0x2E and 0x2F
+ *   turns, 0x32 a pose, 0x34 a position and aim, 0x79 a path from the view, 0x7D the end
+ *   of the scripted camera, 0x8B the path build and 0x9F an eased path).
+ * In: opcode; start: the command's first word (its opcode); end: where the decoder left
+ *   the cursor.
  * Out: none.
- * Side effects: starts a shot: whether it is listed; logs it once a shot with the
- *   feature on.
+ * Side effects: a camera command that parsed (moved the cursor past itself, by no more
+ *   than 0x100 bytes) starts a shot: its key, FNV-1a over the command's words, and whether
+ *   it is listed; logs it with the feature on. 0x7D goes on with the shot before it, since
+ *   it stops the camera's path and leaves the view (me230a 2dfedf5a and ca2b8ba8 lost their
+ *   framing for the last frame or two before the cut, Mac, 2026-12-21).
+ * Confirmed: Mac, 2026-12-21: the opening's me201a keys are the recomp's (f62be063,
+ *   90763369, e6946063 at frames 3003, 3361, 4512); docs/widescreen.md lists the rest.
  */
-void skies_widescreen_camera_shot(float x, float y, float z) {
-    const char *what = NULL;
+void skies_widescreen_script_command(unsigned int opcode, const void *start, const void *end) {
+    static const u8 camera_commands[] = {0x21, 0x2D, 0x2E, 0x2F, 0x32, 0x34, 0x79, 0x7D, 0x8B, 0x9F};
+    const u8 *from = start;
+    const u8 *to = end;
+    uint32_t key = 2166136261u;
+    int camera = 0;
 
+    for (size_t i = 0; i < sizeof(camera_commands); i++) {
+        camera |= opcode == camera_commands[i];
+    }
+    if (!camera || to <= from || to - from > 0x100) {
+        return;
+    }
+    /* The script's words as the game reads them (one u32 each), as the recomp hashed them. */
+    for (const u8 *word = from; word + 4 <= to; word += 4) {
+        uint32_t value;
+        memcpy(&value, word, sizeof(value));
+        key ^= value;
+        key *= 16777619u;
+    }
+    if (tested_count < 0) {
+        read_tested();
+    }
     shot_taken = 1;
-    shot_listed = 0;
-    for (size_t i = 0; i < sizeof(listed) / sizeof(listed[0]); i++) {
-        if (strcmp(listed[i].script, shot_script) == 0 && fabsf(listed[i].x - x) < 0.01f &&
-            fabsf(listed[i].y - y) < 0.01f && fabsf(listed[i].z - z) < 0.01f) {
-            shot_listed = 1;
-            what = listed[i].what;
-            break;
+    if (opcode == 0x7D) {
+        /* script_cmd_camera_end only stops the camera's path: the view stays where it is until
+         * something else moves it, so the shot, and its framing, go on. */
+        if (enabled) {
+            skies_log(SKIES_LOG_INFO, MODULE, "shot %s %08x (command 7d, the path ends): the framing stays", shot_script,
+                      (unsigned)key);
+        }
+        return;
+    }
+    shot_listed = NULL;
+    for (int i = 0; i < tested_count && shot_listed == NULL; i++) {
+        if (tested[i].key == key && strcmp(tested[i].script, shot_script) == 0) {
+            shot_listed = &tested[i];
+        }
+    }
+    for (size_t i = 0; i < sizeof(listed) / sizeof(listed[0]) && shot_listed == NULL; i++) {
+        if (listed[i].key == key && strcmp(listed[i].script, shot_script) == 0) {
+            shot_listed = &listed[i];
         }
     }
     if (enabled) {
-        skies_log(SKIES_LOG_INFO, MODULE, "shot %s %g,%g,%g%s%s", shot_script, (double)x, (double)y, (double)z,
-                  shot_listed ? ": listed, 4:3 with bars: " : "", shot_listed ? what : "");
+        if (shot_listed != NULL) {
+            skies_log(SKIES_LOG_INFO, MODULE, "shot %s %08x (command %02x, %d words): listed, reach %.3f left, %.3f right: %s",
+                      shot_script, (unsigned)key, opcode, (int)((to - from) / 4), (double)shot_listed->left,
+                      (double)shot_listed->right, shot_listed->what);
+        } else {
+            skies_log(SKIES_LOG_INFO, MODULE, "shot %s %08x (command %02x, %d words)", shot_script, (unsigned)key, opcode,
+                      (int)((to - from) / 4));
+        }
+    }
+}
+
+/* With the player in control again, or in a battle (main_mode 7: a scripted battle keeps
+ * the player held, so the shot would otherwise last through it), the shot is over. */
+static void shot_end_check(void) {
+    if (player_control_locked == 0 || main_mode == 7) {
+        shot_taken = 0;
+        shot_listed = NULL;
+    }
+}
+
+/*
+ * This frame's framing (skies_widescreen_frame): the listed shot's zoom, slide and anchor.
+ * The frame shows `factor` 4:3 half-widths each side of its middle; the set holds up from
+ * `left` on one side to `right` on the other. When the two together are wide enough, the
+ * view slides as little as it can toward the side with more set and keeps the game's
+ * scale; only when they are not is it zoomed, by just enough, and centred on what there is.
+ */
+static void shot_framing(void) {
+    shot_end_check();
+    screen.wanted_zoom = 1.0f;
+    screen.wanted_anchor = SHOT_CENTRE;
+    screen.wanted_slide = 0.0f;
+    if (enabled && bars_mode == BARS_LISTED && shot_taken && shot_listed != NULL &&
+        (factor > shot_listed->left || factor > shot_listed->right)) {
+        const float left = shot_listed->left;
+        const float right = shot_listed->right;
+        const float zoom = fmaxf(1.0f, 2.0f * factor / (left + right));
+        const float half = factor / zoom; /* half the frame, in 4:3 half-widths */
+        /* The middle may go anywhere from half - left to right - half: as near 0 as it can. */
+        screen.wanted_slide = fminf(fmaxf(0.0f, half - left), right - half);
+        screen.wanted_zoom = zoom;
+        screen.wanted_anchor = zoom > 1.0f ? shot_listed->anchor : SHOT_CENTRE;
     }
 }
 
@@ -1573,24 +1890,18 @@ void skies_widescreen_camera_shot(float x, float y, float z) {
  * skies_widescreen_bars_wanted (port; called by widescreen_bars.cpp as a frame ends).
  * In: none. Reads the shot, player_control_locked and main_mode.
  * Out: 1 when this frame is shown at 4:3 with side bars: the feature is on, the frame is
- *   wider than 4:3, the player is held, a script's camera has taken a shot and the
- *   option takes it (listed: the shot is in the list; all: any).
+ *   wider than 4:3, the player is held, a script's camera has taken a shot and
+ *   --cutscene-bars is "all".
  *   It answers for the frame before: a camera command runs a frame before its camera is
  *   first drawn, so the bars come and go on the frames the cut shows (checked on the Mac,
  *   2026-12-20: without the delay each cut's first frame had the wrong bars).
- * Side effects: with the player in control again, or in a battle (main_mode 7: a scripted
- *   battle keeps the player held, so the shot would otherwise last through it), the shot
- *   is over. Keeps this frame's answer for the next.
+ * Side effects: ends the shot (shot_end_check). Keeps this frame's answer for the next.
  */
 int skies_widescreen_bars_wanted(void) {
     int wanted;
     int shown;
-    if (player_control_locked == 0 || main_mode == 7) {
-        shot_taken = 0;
-        shot_listed = 0;
-    }
-    wanted = enabled && factor > 1.0f && shot_taken && bars_mode != BARS_NONE &&
-             (bars_mode == BARS_ALL || shot_listed);
+    shot_end_check();
+    wanted = enabled && factor > 1.0f && shot_taken && bars_mode == BARS_ALL;
     shown = bars_last_frame;
     bars_last_frame = wanted;
     return shown;

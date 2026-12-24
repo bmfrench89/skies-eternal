@@ -63,7 +63,7 @@ typedef struct WindowBox {
 
 _Static_assert(sizeof(WindowBox) == 0x17C, "a box keeps its retail 0x17C bytes");
 
-/* The status window (battle_status_window_create_or_reset's Obj8002969C): retail layout up to +0x1F4, then
+/* The status window (battle_status_window_create_or_reset's BattleStatusWindowCreateOrResetObjView): retail layout up to +0x1F4, then
  * the host tail. */
 typedef struct StatusWindow {
     u32 flags_00;

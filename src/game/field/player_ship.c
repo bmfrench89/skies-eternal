@@ -605,10 +605,10 @@ extern char lbl_802B14FC[];
 extern char lbl_802B1508[];
 extern char lbl_802B1514[];
 extern char lbl_802B1520[];
-extern const Vec3f lbl_802B152C;
-extern char lbl_802B1538[];
-extern char lbl_802B1550[];
-extern char lbl_802B1568[];
+extern const Vec3f field_ship_steering_base;
+extern char actor_entry_table_build_message[];
+extern char field_ship_actor_setup_message1[];
+extern char field_ship_actor_setup_message2[];
 extern f32 ship_push_velocity[3];
 extern f32 ship_collision_offset[3];
 extern FieldShipBridgeScriptStartEntry bridge_ship_records[];
@@ -637,20 +637,21 @@ extern s32 player_is_ship;
 extern FieldActor *player_actor;
 extern PlayerShipTaskTask *player_task;
 extern char uv_manager;
-extern u32 lbl_8034753C;
+extern u32 route_fog_draw_unlit;
 extern s32 active_pad_index;
-extern const f32 lbl_803493C0;
 
 extern double __fabs(double value);
-extern u32 angle_ease_toward(s32 arg0, u32 arg1, f32 arg2);
+extern u32 angle_ease_toward(s32 target, u32 current, f32 step);
 extern s32 angle_difference_wrapped(s32 value, s32 offset);
 extern void camera_task_request_shutdown(void);
 extern void field_camera_task_create(void);
 extern void *field_record_model_textures(void **out, ActorEntryTableBuildBackref *backref, s32 index);
 extern s32 field_mode11_not_two(void);
 extern s32 encounter_scene_task_start(s32 value);
-extern void selection_screen_dispatch(int arg0);
-extern void warp_request_stage(void *arg0);
+/* skies: --save-anywhere's L + R + Z (src/features/saves/save_anywhere.c, decision 0017). */
+extern int skies_save_anywhere_combo(void);
+extern void selection_screen_dispatch(int value);
+extern void warp_request_stage(void *route_name);
 extern void route_task_release(PlayerShipTaskTask *task);
 extern s32 field_ship_may_hold(FieldActor *route);
 extern s32 collision_push_floor_open(s32, Vec3f *, f32, CollisionState *);
@@ -695,18 +696,18 @@ extern void route_object_draw_with_textures(FieldActor *object);
 extern void route_object_draw_scroll_slot(FieldActor *object);
 extern void route_object_draw_plain_wrapped(FieldActor *object);
 extern void route_object_draw_deferred_fog(FieldActor *object);
-extern void hierarchy_level_set_rotation_y(u8 *arg0, s32 arg1, s32 arg2);
-extern void hierarchy_level_set_rotation_x(u8 *arg0, s32 arg1, s32 arg2);
-extern void hierarchy_level_mask_flags(void *arg0, s32 arg1, s32 arg2, s32 arg3);
-extern void script_set_variable15(int arg0);
+extern void hierarchy_level_set_rotation_y(u8 *hierarchy, s32 level, s32 angle);
+extern void hierarchy_level_set_rotation_x(u8 *hierarchy, s32 level, s32 angle);
+extern void hierarchy_level_mask_flags(void *hierarchy, s32 level, s32 and_mask, s32 or_mask);
+extern void script_set_variable15(int value);
 extern u32 sound_handle_is_playing(u32 handle);
 extern void sound_request_stop_by_id(u32 handle);
 extern void *sound_effect_play(s32 priority, s8 index, s8 variant);
-extern int ship_stats_active_selectors(void *arg0);
-extern int ship_stats_maximum_hp(void *arg0, void *selectors);
+extern int ship_stats_active_selectors(void *output);
+extern int ship_stats_maximum_hp(void *loadout, void *selectors);
 extern FieldShipActorSetupRender *collision_list_new_box(const void *vertices);
 extern void collision_list_update_world(FieldShipActorSetupRender *render);
-extern s32 collision_lists_touch(void *arg0, void *candidate);
+extern s32 collision_lists_touch(void *left, void *candidate);
 extern s32 ground_floor_position(Vec3f *, CollisionState *);
 extern void *ground_floor_named_mesh( Vec3f *vector, PlayerGroundAgainstCollisionResource *resource, s32 limit, u16 value );
 extern void *ground_probe_state_new(u32 first, u32 second, s32 kind);
@@ -729,7 +730,7 @@ void field_ship_climb_rate_eased(FieldShipClimbRateEasedValue *value, FieldShipC
 void push_vector_add_capped(Vec3f *out, const Vec3f *add, f32 magnitude);
 void ship_push_add(void* object, float magnitude);
 void player_ship_route_place(Vec3f *vector, u32 *value);
-s32 player_collision_list_touches(void *arg0);
+s32 player_collision_list_touches(void *collision_list);
 f32 ship_vertical_speed_step(Vec3f *out, ShipVerticalSpeedStepState *state, f32 step_scale, ShipVerticalSpeedStepInput *input);
 f32 ship_reverse_speed_step(Vec3f *output, ShipReverseSpeedStepState *state, f32 step_scale, ShipReverseSpeedStepInput *input);
 f32 ship_forward_speed_step(Vec3f *output, ShipForwardSpeedStepState *state, ShipForwardSpeedStepPacket *packet, f32 rate);
@@ -749,19 +750,6 @@ s32 field_ship_actor_setup(FieldShipActorSetupTask *task);
 void player_ship_task(PlayerShipTaskTask *task);
 
 /* --- 0x800CE2B4: start the ship's bridge script (To Bridge) --- */
-
-static f32 lbl_802E1374_800CE2B4[8][3] = {
-    { 16.0f, 16.0f, 0.0f },
-    { 16.0f, 16.0f, 32.0f },
-    { -16.0f, 16.0f, 32.0f },
-    { -16.0f, 16.0f, 0.0f },
-    { 16.0f, -16.0f, 0.0f },
-    { 16.0f, -16.0f, 32.0f },
-    { -16.0f, -16.0f, 32.0f },
-    { -16.0f, -16.0f, 0.0f },
-};
-
-static f32 lbl_802E1130_800CE2B4[9] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 /*
  * Override for src/matching/fn_800CE2B4.c (start the ship's bridge script for the
@@ -1591,7 +1579,7 @@ void player_ship_route_place(Vec3f *vector, u32 *value) {
 
 /* Returns collision_lists_touch(list, player +0x1BC): non-zero when the object's
  * list matches the player's. 0 without a player or player list. */
-s32 player_collision_list_touches(void *arg0) {
+s32 player_collision_list_touches(void *collision_list) {
     FieldActor *state = (*(FieldActor * *)&player_actor);
     s32 result = 0;
 
@@ -1599,7 +1587,7 @@ s32 player_collision_list_touches(void *arg0) {
         void *callback_state = ((void *)skies_host_address(state->resource));
 
         if (callback_state != 0) {
-            result = collision_lists_touch(arg0, callback_state);
+            result = collision_lists_touch(collision_list, callback_state);
         }
     }
 
@@ -1840,7 +1828,7 @@ f32 ship_forward_speed_step(Vec3f *output,
  * turning as the desired mode asks, moving to 0, 2, 4 or 5; any other mode eases +0x44
  * and +0x6C back to 0 (angle_ease_toward with step 4). Turning is +0x48 -= (s32)turn and
  * +0x6C = angle_ease_toward((s32)(4 * -turn), +0x6C, 4). The helpers' velocity v (from
- * lbl_802B152C) gets ship_collision_offset + ship_push_velocity added; in scene 99 (party_route
+ * field_ship_steering_base) gets ship_collision_offset + ship_push_velocity added; in scene 99 (party_route
  * word +4) ship_steer_barrier_dispatch and field_ship_climb_rate_eased adjust it; when z^2 + (x^2 + y^2) exceeds 16
  * it is rescaled to length 4, and the position (+0x38..+0x40) advances by it. Retail
  * reads the triggers through the GQR3 u16 and the C-stick through the GQR5 s16 fast
@@ -1848,16 +1836,16 @@ f32 ship_forward_speed_step(Vec3f *output,
  */
 
 /* Eases a ship angle word toward `target` by angle_ease_toward with step 4. */
-static s32 fn_800CFDF0_ease(s32 target, s32 current)
+static s32 field_ship_steering_step_ease(s32 target, s32 current)
 {
     return angle_ease_toward(target, current, 4.0f);
 }
 
 /* Turns the ship by the steering block's turn step. */
-static void fn_800CFDF0_turn(FieldShipSteeringStepShip *ship, FieldShipSteeringStepSteering *steering)
+static void field_ship_steering_step_turn(FieldShipSteeringStepShip *ship, FieldShipSteeringStepSteering *steering)
 {
     ship->heading_48 = ship->heading_48 - (s32)steering->turn_0C;
-    ship->bank_6C = fn_800CFDF0_ease((s32)(4.0f * -steering->turn_0C), ship->bank_6C);
+    ship->bank_6C = field_ship_steering_step_ease((s32)(4.0f * -steering->turn_0C), ship->bank_6C);
 }
 
 /*
@@ -1877,7 +1865,7 @@ static void fn_800CFDF0_turn(FieldShipSteeringStepShip *ship, FieldShipSteeringS
 void field_ship_steering_step(void *object)
 {
     FieldShipSteeringStepShip *ship = object;
-    Vec3f v = lbl_802B152C;
+    Vec3f v = field_ship_steering_base;
     FieldShipSteeringStepSteering *s = (FieldShipSteeringStepSteering *)HOST(ship->steering_25C);
     PadRecord *pad;
     f32 magnitude;
@@ -1958,22 +1946,22 @@ void field_ship_steering_step(void *object)
             ship_forward_speed_step(&v, ship, s, magnitude);
             break;
         case 2:
-            fn_800CFDF0_turn(ship, s);
+            field_ship_steering_step_turn(ship, s);
             break;
         case 3:
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_reverse_speed_step)(&v, ship, -magnitude, s);
             break;
         case 4:
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, magnitude, s);
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             break;
         case 5:
-            fn_800CFDF0_turn(ship, s);
+            field_ship_steering_step_turn(ship, s);
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, magnitude, s);
             break;
         default:
-            ship->angle_44 = fn_800CFDF0_ease(0, ship->angle_44);
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->angle_44 = field_ship_steering_step_ease(0, ship->angle_44);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             break;
         }
         break;
@@ -1993,25 +1981,25 @@ void field_ship_steering_step(void *object)
 
     case 4:
         if (desired == 4) {
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, 0.0f, s);
         } else if (desired == 1 || desired == 3) {
             s->climb_10 = 0.0f;
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             if (((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, magnitude, s) == 0.0f) {
                 s->mode_00 = 0;
             }
         } else if (desired == 2) {
-            fn_800CFDF0_turn(ship, s);
+            field_ship_steering_step_turn(ship, s);
             if (((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, 0.0f, s) == 0.0f) {
                 s->mode_00 = 2;
             }
         } else if (desired == 5) {
-            fn_800CFDF0_turn(ship, s);
+            field_ship_steering_step_turn(ship, s);
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, magnitude, s);
             s->mode_00 = 5;
         } else {
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             if (((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, 0.0f, s) == 0.0f) {
                 s->mode_00 = 0;
             }
@@ -2020,26 +2008,26 @@ void field_ship_steering_step(void *object)
 
     case 5:
         if (desired == 5) {
-            fn_800CFDF0_turn(ship, s);
+            field_ship_steering_step_turn(ship, s);
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, magnitude, s);
         } else if (desired == 1 || desired == 3) {
             s->climb_10 = 0.0f;
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
-            fn_800CFDF0_turn(ship, s);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
+            field_ship_steering_step_turn(ship, s);
             if (((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, magnitude, s) == 0.0f) {
                 s->mode_00 = 0;
             }
         } else if (desired == 2) {
-            fn_800CFDF0_turn(ship, s);
+            field_ship_steering_step_turn(ship, s);
             if (((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, 0.0f, s) == 0.0f) {
                 s->mode_00 = 2;
             }
         } else if (desired == 4) {
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             ((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, 0.0f, s);
             s->mode_00 = 4;
         } else {
-            ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+            ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
             if (((f32 (*)(Vec3f *, void *, f32, void *))ship_vertical_speed_step)(&v, ship, 0.0f, s) == 0.0f) {
                 s->mode_00 = 0;
             }
@@ -2047,8 +2035,8 @@ void field_ship_steering_step(void *object)
         break;
 
     default:
-        ship->angle_44 = fn_800CFDF0_ease(0, ship->angle_44);
-        ship->bank_6C = fn_800CFDF0_ease(0, ship->bank_6C);
+        ship->angle_44 = field_ship_steering_step_ease(0, ship->angle_44);
+        ship->bank_6C = field_ship_steering_step_ease(0, ship->bank_6C);
         break;
     }
 
@@ -2149,19 +2137,6 @@ void *player_ground_against_collision(PlayerGroundAgainstCollisionState *state) 
 }
 
 /* --- 0x800D0970: the ship's wind sound --- */
-
-static f32 lbl_802E1374_800D0970[8][3] = {
-    { 16.0f, 16.0f, 0.0f },
-    { 16.0f, 16.0f, 32.0f },
-    { -16.0f, 16.0f, 32.0f },
-    { -16.0f, 16.0f, 0.0f },
-    { 16.0f, -16.0f, 0.0f },
-    { 16.0f, -16.0f, 32.0f },
-    { -16.0f, -16.0f, 32.0f },
-    { -16.0f, -16.0f, 0.0f },
-};
-
-static f32 lbl_802E1130_800D0970[9] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -2322,7 +2297,7 @@ void field_ship_wind_sound(FieldShipWindSoundState *state, FieldShipWindSoundSou
  * For each active entry: type 0 plays its motion on the actor (route_object_draw_with_textures) and keeps
  * the frame, wrapped at the motion's length; types 1, 2 and 5 draw its model
  * (route_object_draw_plain_wrapped); type 3 draws its animated texture at its alpha (route_object_draw_scroll_slot); type 4
- * draws its model unlit and unrotated (route_object_draw_deferred_fog with lbl_8034753C set).
+ * draws its model unlit and unrotated (route_object_draw_deferred_fog with route_fog_draw_unlit set).
  */
 
 void actor_entry_table_draw(FieldActor *object) {
@@ -2386,22 +2361,22 @@ void actor_entry_table_draw(FieldActor *object) {
             u32 saved_04C;
             u32 saved_044;
 
-            saved_044 = object->field_44;
-            saved_04C = object->field_4C;
+            saved_044 = object->angle_x;
+            saved_04C = object->angle_z;
 
-            object->field_4C = 0;
-            object->field_44 = 0;
+            object->angle_z = 0;
+            object->angle_x = 0;
             {
-                u32 saved_global = lbl_8034753C;
+                u32 saved_global = route_fog_draw_unlit;
 
-            lbl_8034753C = 1;
+            route_fog_draw_unlit = 1;
             object->resource_100 = 0;
             object->model_E4 = GUEST(element->value_0C);
             route_object_draw_deferred_fog(object);
-            lbl_8034753C = saved_global;
+            route_fog_draw_unlit = saved_global;
             }
-            object->field_44 = saved_044;
-            object->field_4C = saved_04C;
+            object->angle_x = saved_044;
+            object->angle_z = saved_04C;
             break;
         }
 
@@ -2546,14 +2521,6 @@ void *route_callback_copy_heading(SkiesTask *task, RouteCallbackCopyHeadingActor
 
 /* --- 0x800D1028: ship actor message 0: motion init and sway --- */
 
-static const f32 lbl_80349350_800D1028 = 4.0f;
-
-static const f32 lbl_80349310_800D1028 = 0.0f;
-
-static const f32 lbl_803492FC_800D1028 = 1.0f;
-
-static const f32 lbl_803492F8_800D1028 = 0.3f;
-
 int field_ship_motion_init(FieldShipMotionInitObj *obj) {
     u32 saved_048;
     u32 angle;
@@ -2562,15 +2529,15 @@ int field_ship_motion_init(FieldShipMotionInitObj *obj) {
     f32 value;
 
     data = ((FieldShipMotionInitData *)skies_host_address(obj->field_25C));
-    zero = lbl_80349310_800D1028;
+    zero = 0.0f;
     data->field_00 = 0;
-    value = lbl_80349350_800D1028;
+    value = 4.0f;
     data->field_14 = zero;
     data->field_10 = zero;
     data->field_0C = zero;
     obj->field_06C = angle_ease_toward(0, obj->field_06C, value);
 
-    zero = lbl_80349310_800D1028;
+    zero = 0.0f;
     obj->field_104 = obj->field_038;
     obj->field_108 = obj->field_03C;
     obj->field_10C = obj->field_040;
@@ -2589,17 +2556,17 @@ int field_ship_motion_init(FieldShipMotionInitObj *obj) {
         f32 denom;
 
         angle = obj->field_0C0;
-        base = lbl_803492FC_800D1028;
+        base = 1.0f;
         obj->field_0C0 = 0;
         abs_value = __fabs(obj->field_164);
         denom = data->field_08;
         abs_value /= denom;
         factor = base - abs_value;
-        factor *= lbl_803492F8_800D1028;
+        factor *= 0.3f;
         obj->field_0B8 = factor * angle_sine_16bit((s32)angle);
     }
 
-    if (lbl_80349310_800D1028 < obj->field_164) {
+    if (0.0f < obj->field_164) {
         if ((angle & 0x7FFFF) != 0) {
             angle = (angle + 0x100) & 0xFFFF;
         }
@@ -2615,14 +2582,6 @@ int field_ship_motion_init(FieldShipMotionInitObj *obj) {
 }
 
 /* --- 0x800D1174: ship motion step and sway --- */
-
-static const f32 lbl_80349350_800D1174 = 4.0f;
-
-static const f32 lbl_80349310_800D1174 = 0.0f;
-
-static const f32 lbl_803492FC_800D1174 = 1.0f;
-
-static const f32 lbl_803492F8_800D1174 = 0.3f;
 
 void field_ship_motion_step_sway(FieldShipMotionInitObj *obj) {
     u32 saved_048;
@@ -2644,17 +2603,17 @@ void field_ship_motion_step_sway(FieldShipMotionInitObj *obj) {
         f32 denom;
 
         angle = obj->field_0C0;
-        base = lbl_803492FC_800D1174;
+        base = 1.0f;
         obj->field_0C0 = 0;
         abs_value = __fabs(obj->field_164);
         denom = data->field_08;
         abs_value /= denom;
         factor = base - abs_value;
-        factor *= lbl_803492F8_800D1174;
+        factor *= 0.3f;
         obj->field_0B8 = factor * angle_sine_16bit((s32)angle);
     }
 
-    if (lbl_80349310_800D1174 < obj->field_164) {
+    if (0.0f < obj->field_164) {
         if ((angle & 0x7FFFF) != 0) {
             angle = (angle + 0x100) & 0xFFFF;
         }
@@ -2848,7 +2807,7 @@ void actor_entry_table_build(ActorEntryTableBuildOwner *owner) {
                     }
                     type_cursor++;
                 } else {
-                    debug_print_compiled_out(lbl_802B1538, i);
+                    debug_print_compiled_out(actor_entry_table_build_message, i);
                     break;
                 }
 
@@ -2903,7 +2862,8 @@ void field_ship_route_update(FieldShipRouteUpdateTask *task) {
                     mode = encounter_scene_task_start(1);
                 }
             } else if ((flags & 0x00001000) != 0) {
-                mode = encounter_scene_task_start(0);
+                /* skies: Z also counts as START; with --save-anywhere's L + R + Z the panel goes straight to Save */
+                mode = encounter_scene_task_start(skies_save_anywhere_combo() ? 2 : 0);
             } else {
                 mode = 0;
             }
@@ -2983,12 +2943,12 @@ void field_ship_route_update(FieldShipRouteUpdateTask *task) {
             }
         }
 
-        field_persistent_state.field_54 = route->position.x;
-        field_persistent_state.field_58 = route->position.y;
-        field_persistent_state.field_5C = route->position.z;
-        field_persistent_state.field_60 = route->field_44_s32;
-        field_persistent_state.field_64 = route->angle;
-        field_persistent_state.field_68 = route->field_4C_s32;
+        field_persistent_state.ship_x = route->position.x;
+        field_persistent_state.ship_y = route->position.y;
+        field_persistent_state.ship_z = route->position.z;
+        field_persistent_state.ship_angle_x = route->angle_x_s32;
+        field_persistent_state.ship_angle_y = route->angle;
+        field_persistent_state.ship_angle_z = route->angle_z_s32;
         route->target.x = target.x;
         route->target.y = target.y;
         route->target.z = target.z;
@@ -3040,12 +3000,12 @@ void player_ship_scripted_step(PlayerShipScriptedStepTask *task) {
         }
         field_ship_motion_step_sway(route);
 
-        field_persistent_state.field_54 = route->field_038;
-        field_persistent_state.field_58 = route->field_03C;
-        field_persistent_state.field_5C = route->field_040;
-        field_persistent_state.field_60 = route->field_044;
-        field_persistent_state.field_64 = route->field_048;
-        field_persistent_state.field_68 = route->field_04C;
+        field_persistent_state.ship_x = route->field_038;
+        field_persistent_state.ship_y = route->field_03C;
+        field_persistent_state.ship_z = route->field_040;
+        field_persistent_state.ship_angle_x = route->field_044;
+        field_persistent_state.ship_angle_y = route->field_048;
+        field_persistent_state.ship_angle_z = route->field_04C;
     }
 
     route->field_104 = route->field_038;
@@ -3134,7 +3094,7 @@ s32 field_ship_actor_setup(FieldShipActorSetupTask *task) {
 
     index = script_byte_variables[6];
     if ((u32)index >= 17) {
-        debug_print_compiled_out(lbl_802B1550, index);
+        debug_print_compiled_out(field_ship_actor_setup_message1, index);
         return 0;
     }
     ship = &((FieldShipActorSetupShip *)&bridge_ship_records)[index];
@@ -3147,7 +3107,7 @@ s32 field_ship_actor_setup(FieldShipActorSetupTask *task) {
     }
     route->field_04C = 0;
     route->field_044 = 0;
-    route->field_048 = (*(FieldPersistentState *)&field_persistent_state).field_64;
+    route->field_048 = (*(FieldPersistentState *)&field_persistent_state).ship_angle_y;
     field_camera_task_create();
     sailing_panels_create_for_ship((ship->field_04 >> 4) & 1);
     route->field_1B8 = GUEST(ground_probe_state_new(0xFFFF, 0xFFFF, 4));
@@ -3187,7 +3147,7 @@ s32 field_ship_actor_setup(FieldShipActorSetupTask *task) {
     ship_barrier_distance = -1.0f;
     actor_entry_table_build(route);
     if (route->player_model_25C == 0) {
-        debug_print_compiled_out(lbl_802B1568);
+        debug_print_compiled_out(field_ship_actor_setup_message2);
     }
     route->field_248 = 0;
     worldmap_camera_view = 0;
@@ -3237,7 +3197,7 @@ void player_ship_task(PlayerShipTaskTask *task) {
         player_script_held = 1;
         player_control_locked = 1;
         task->state_19 = 1;
-        task->field_20 = lbl_803493C0;
+        task->field_20 = -15000.0f;
         break;
     case 1:
         player_script_held = 1;
@@ -3277,9 +3237,9 @@ void player_ship_task(PlayerShipTaskTask *task) {
         break;
     case 0xFF:
         route = task->route_24;
-        if (route->field_248 != 0) {
-            sound_request_stop_by_id(route->field_248);
-            route->field_248 = 0;
+        if (route->sound_request != 0) {
+            sound_request_stop_by_id(route->sound_request);
+            route->sound_request = 0;
         }
         actor_script_state_free(task->route_24);
         sailing_panels_close_all();

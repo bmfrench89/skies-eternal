@@ -192,8 +192,8 @@ typedef struct CompanionRouteName {
 } CompanionRouteName;
 extern CompanionRouteName route_names[]; /* the warp list's routes (field_runtime.c RouteLookup) */
 extern int8_t script_byte_variables[];   /* +0x2C: the scene's save location */
-extern char *const lbl_802B9428[];       /* the save list's place names, by save location */
-#define COMPANION_SAVE_PLACES 75         /* lbl_802B9428's entries (config/retail_data.json) */
+extern char *const save_place_names[];       /* the save list's place names, by save location */
+#define COMPANION_SAVE_PLACES 75         /* save_place_names's entries (config/retail_data.json) */
 /* The member's name-tag texture: its model's secondary list and the entry (member_textures.c). */
 void *battle_member_find_secondary_texture(int index_wide, int16_t *result_out);
 int battle_character_id_exists(int index_wide); /* character_state.c: the slot's battle object is made */
@@ -853,8 +853,8 @@ static void fill(SkiesCompanionSnapshot *s) {
              * location is still the room's the player came from. */
             copy_text(s->place, sizeof(s->place), added, sizeof(s->place));
         } else if (location >= 0 && location < COMPANION_SAVE_PLACES &&
-            lbl_802B9428[location] != NULL) {
-            copy_text(s->place, sizeof(s->place), lbl_802B9428[location], sizeof(s->place));
+            save_place_names[location] != NULL) {
+            copy_text(s->place, sizeof(s->place), save_place_names[location], sizeof(s->place));
         }
         if (s->place[0] == 0) {
             find_place(s->place, sizeof(s->place), route, s->letter);
@@ -1081,7 +1081,7 @@ JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity
     }
     memcpy(address, regions, REGION_BYTES); /* written once, before regions_state became 2 */
     for (i = 0; i < 16; i++) {
-        const char *name = lbl_802B9428[region_codes[i]]; /* the executable's constant table */
+        const char *name = save_place_names[region_codes[i]]; /* the executable's constant table */
         char *out = (char *)address + REGION_BYTES + i * 28;
         out[0] = 0;
         if (name != NULL) {

@@ -33,7 +33,7 @@ typedef struct FieldCameraState {
     float scalar_50;
     float scalar_54;
     short value_58;
-    short value_5A;
+    short angle;
     float scalar_5C;
     short value_60;
     short value1_62;
@@ -66,7 +66,7 @@ _Static_assert(__builtin_offsetof(FieldCameraState, scalar) == 0x4C, "FieldCamer
 _Static_assert(__builtin_offsetof(FieldCameraState, scalar_50) == 0x50, "FieldCameraState +0x50");
 _Static_assert(__builtin_offsetof(FieldCameraState, scalar_54) == 0x54, "FieldCameraState +0x54");
 _Static_assert(__builtin_offsetof(FieldCameraState, value_58) == 0x58, "FieldCameraState +0x58");
-_Static_assert(__builtin_offsetof(FieldCameraState, value_5A) == 0x5A, "FieldCameraState +0x5A");
+_Static_assert(__builtin_offsetof(FieldCameraState, angle) == 0x5A, "FieldCameraState +0x5A");
 _Static_assert(__builtin_offsetof(FieldCameraState, scalar_5C) == 0x5C, "FieldCameraState +0x5C");
 _Static_assert(__builtin_offsetof(FieldCameraState, value_60) == 0x60, "FieldCameraState +0x60");
 _Static_assert(__builtin_offsetof(FieldCameraState, value1_62) == 0x62, "FieldCameraState +0x62");

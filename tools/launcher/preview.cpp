@@ -174,7 +174,12 @@ public:
   }
   unsigned shaders_queued() override { return queued; }
   skies::launcher::DiscImport import_state(skies::launcher::Import what) override {
-    return what == skies::launcher::Import::Textures ? textures : music;
+    switch (what) {
+    case skies::launcher::Import::European: return european;
+    case skies::launcher::Import::Japanese: return japanese;
+    case skies::launcher::Import::Textures: return textures;
+    default: return music;
+    }
   }
   void start_import(skies::launcher::Import, bool) override {}
   void cancel_import(skies::launcher::Import) override {}
@@ -211,7 +216,7 @@ public:
   std::string controls_state = "pad";
   unsigned queued = 0;
   bool old_import = false; /* --old-import 1: the soundtrack's folder is from before 1.4.2 */
-  skies::launcher::DiscImport music, textures;
+  skies::launcher::DiscImport music, textures, european, japanese;
 };
 
 /* --import's states, with what a player would see in them. */
@@ -295,6 +300,12 @@ int main(int argc, char **argv) {
         bool off = name[0] == '_';
         state.mods.push_back({off ? name.substr(1) : name, !off});
       }
+    } else if (flag == "--scenes") {
+      for (char reached : value) {
+        if (reached != ',') {
+          state.scenes_reached.push_back(reached == '1');
+        }
+      }
     } else if (flag == "--shaders") {
       host.queued = (unsigned)std::atoi(value.c_str());
     } else if (flag == "--sail") {
@@ -311,6 +322,16 @@ int main(int argc, char **argv) {
       if (value == "done") {
         host.textures.message = "The Dreamcast's textures are aboard: 30 originals and 3998 in full size, from your "
                                 "discs.";
+      }
+    } else if (flag == "--disc-import") {
+      /* The Japanese disc's: offered (found), N/1000 done, or done. */
+      set_import(&host.japanese, value);
+      host.japanese.available = value == "found";
+      host.european.available = true;
+      if (value == "done") {
+        host.japanese.message = "Imported and checked: 2312 files, 321 MB. The game no longer reads the original image, "
+                                "so you can move it off this device. Keep a copy: a later version may need to import "
+                                "again.";
       }
     } else if (flag == "--controls") {
       host.controls_state = value;

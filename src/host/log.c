@@ -312,6 +312,46 @@ void skies_background_apply(void) {
 #endif
 }
 
+/*
+ * skies_at_exit (port).
+ * Game: none.
+ * In: handler, what to run when the session ends through skies_exit.
+ * Out: none.
+ * Side effects: registers it with atexit; on Android, where skies_exit skips atexit's handlers,
+ *   keeps it in a list that skies_exit runs instead, newest first as atexit does.
+ * Confirmed: Odin 2 Portal, 2026-12-22: the audio trace's summary and --dump-audio's length
+ *   survive a scripted end and a task removal.
+ */
+#ifdef __ANDROID__
+static void (*exit_handlers[8])(void);
+static unsigned int exit_handler_count;
+#endif
+
+void skies_at_exit(void (*handler)(void)) {
+#ifdef __ANDROID__
+    if (exit_handler_count < sizeof(exit_handlers) / sizeof(exit_handlers[0])) {
+        exit_handlers[exit_handler_count++] = handler;
+    }
+#else
+    atexit(handler);
+#endif
+}
+
+/*
+ * skies_exit (port).
+ * Game: none.
+ * In: status, the process's exit status.
+ * Out: does not return.
+ * Side effects: writes what is still pending (the console, coverage, captures), closes the disc,
+ *   shuts aurora down and ends the process. On Android it runs skies_at_exit's handlers and
+ *   flushes stdio itself, then _exit: exit() would destroy the libraries' global mutexes while
+ *   Android's own threads (hwuiTask, VsyncReceiver) and the refresh clock still take them, and
+ *   the process aborted on "pthread_mutex_lock called on a destroyed mutex" (187 of 262 logged
+ *   Odin runs, the development notes).
+ * Confirmed: Odin 2 Portal, 2026-12-22: 0 of 22 exits crashed (13 --frames ends, 7 task
+ *   removals, 2 game overs) against 4 of 8 with exit(); a save made just before is kept.
+ *   Odin 3 Portal, the same day: 0 of 15 against 6 of 6.
+ */
 void skies_exit(int status) {
     if (status == 0) {
         aurora_complete_frame(); /* a frame aurora is still reading: its trace line and captures */
@@ -321,7 +361,15 @@ void skies_exit(int status) {
     skies_capture_finish();
     aurora_dvd_close();
     aurora_shutdown();
+#ifdef __ANDROID__
+    while (exit_handler_count > 0) {
+        exit_handlers[--exit_handler_count]();
+    }
+    fflush(NULL);
+    _exit(status);
+#else
     exit(status);
+#endif
 }
 
 /*
@@ -337,8 +385,14 @@ void skies_exit(int status) {
  */
 static int saved_argc;
 static char **saved_argv;
+static int first_argc; /* as the process was started, before the launcher's flags */
+static char **first_argv;
 
 void skies_restart_configure(int argc, char *argv[]) {
+    if (first_argv == NULL) {
+        first_argc = argc;
+        first_argv = argv;
+    }
     saved_argc = argc;
     saved_argv = argv;
 }
@@ -348,15 +402,24 @@ void skies_restart(void) {
     skies_log(SKIES_LOG_INFO, "skies::main", "soft reset: restarting is not supported here; ending the session");
     skies_exit(0);
 }
+void skies_restart_launcher(const char *deck) {
+    (void)deck;
+    skies_exit(0);
+}
 #else
 #ifdef _WIN32
-#include <process.h>
-#define skies_execv _execv
+#include "child_process.h"
 #else
 #include <unistd.h>
-#define skies_execv execv
 #endif
 #include <string.h>
+
+void skies_restart_launcher(const char *deck) {
+    SDL_setenv_unsafe("SKIES_LAUNCHER_DECK", deck, 1); /* skies_launcher_run reads and clears it */
+    saved_argc = first_argc;
+    saved_argv = first_argv;
+    skies_restart();
+}
 
 void skies_restart(void) {
     /* The function trace's files keep the run before the reset (src/devtools/coverage.c). */
@@ -397,7 +460,11 @@ void skies_restart(void) {
      * start it by a path argv[0] may not repeat (docs/steam-deck.md). */
     execv("/proc/self/exe", args);
 #endif
-    skies_execv(saved_argv[0], args);
+#ifdef _WIN32
+    skies_replace_process(args);
+#else
+    execv(saved_argv[0], args);
+#endif
     skies_log(SKIES_LOG_ERROR, "skies::main", "soft reset: could not restart %s; ending the session", saved_argv[0]);
     exit(0);
 }

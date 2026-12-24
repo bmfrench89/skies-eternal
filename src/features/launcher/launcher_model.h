@@ -15,8 +15,8 @@
 namespace skies::launcher {
 
 /* The launcher's sections (decks): six under a Moon's colour, then Controls under a ship's
- * wheel and What's new under a compass star. */
-enum Deck { kSetup, kGraphics, kGameplay, kSound, kPrototypes, kMods, kControls, kNews, kDeckCount };
+ * wheel, Cutscenes and What's new under compass stars. */
+enum Deck { kSetup, kGraphics, kGameplay, kSound, kPrototypes, kMods, kControls, kCutscenes, kNews, kDeckCount };
 
 enum class Kind {
   Toggle, /* "on" or "off" */
@@ -86,6 +86,7 @@ const Option *find(const std::string &id);
 
 /* The launcher's own settings, which make no flag. */
 inline constexpr const char *kShowEveryTime = "launcher.every_time";
+inline constexpr const char *kShowAllScenes = "launcher.all_scenes"; /* Cutscenes names the ones not reached yet too */
 inline constexpr const char *kSeenVersion = "launcher.seen_version"; /* the last version whose notes opened */
 
 struct Settings {

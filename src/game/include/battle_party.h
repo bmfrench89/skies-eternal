@@ -33,7 +33,7 @@ typedef struct BattleParty {
     short limit;                 /* +0x06: the Spirit limit */
     short current;               /* +0x08: the Spirit the party has */
     short display;               /* +0x0A: the Spirit the gauge shows */
-    short value_0C;              /* +0x0C: from game_progress +0x350 */
+    short enemies_defeated;              /* +0x0C: from game_progress +0x350 */
     BattleDrop drops[8];         /* +0x0E */
     unsigned char pad_2E[2];
     int experience;              /* +0x30 */

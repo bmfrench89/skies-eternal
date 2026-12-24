@@ -71,7 +71,7 @@ extern void fn_802717C4(u32 handle);
 extern void fn_8027B758(u8 *entry, u16 id, void *buffer, u8 *third, u8 *first);
 extern void fn_8027BA84(void);
 
-void sound_track_load_and_wait(void* arg0, void* arg1, int arg2);
+void sound_track_load_and_wait(void* name, void* buffer, int size);
 int music_field_song_handle(void);
 void audio_stream_pump_queue(void);
 void sound_track_release_until(int index);
@@ -86,9 +86,9 @@ s32 sound_bank_complete_load(void);
 /* --- 0x80218D84: load a track by name and wait for it --- */
 
 /* Load the named stream track synchronously: submit it through sound_track_load_stream, then
- * pump disc_error_show_until_recovered until no loader is pending. arg2 is not read by the callee. */
-void sound_track_load_and_wait(void* arg0, void* arg1, int arg2) {
-    ((void (*)(void *, void *, int))sound_track_load_stream)(arg0, arg1, arg2);
+ * pump disc_error_show_until_recovered until no loader is pending. size is not read by the callee. */
+void sound_track_load_and_wait(void* name, void* buffer, int size) {
+    ((void (*)(void *, void *, int))sound_track_load_stream)(name, buffer, size);
 
     while (sound_bank_complete_load() != 0) {
         if (disc_error_message_for_status() != -1) {
@@ -252,9 +252,9 @@ void sound_bank_load_and_wait(char *path) {
  * is cancelled and freed.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034C3B0[];
-__declspec(section ".sdata2") extern const char lbl_8034C3B8[];
-__declspec(section ".sdata2") extern const char lbl_8034C3C0[];
+__declspec(section ".sdata2") extern const char sound_track_load_stream_format[];
+__declspec(section ".sdata2") extern const char sound_track_suffix_a[];
+__declspec(section ".sdata2") extern const char sound_track_suffix_b[];
 
 static inline s32 compare_names(const char *name, const char *other)
 {
@@ -351,7 +351,7 @@ void sound_track_load_stream(const char *name, void *buffer)
     track->kind = (buffer != 0) ? 2 : 0;
     file = &sound_track_table_file;
     table = 0;
-    fn_8025CB24(path_a, lbl_8034C3B0, local, lbl_8034C3B8);
+    fn_8025CB24(path_a, sound_track_load_stream_format, local, sound_track_suffix_a);
     if (fn_8023A818(path_a, file) != 0 && file->length_34 != 0) {
         size = (file->length_34 + 0x1F) & ~0x1F;
         table = heap_allocate_zeroed(sound_heap, size);
@@ -365,7 +365,7 @@ void sound_track_load_stream(const char *name, void *buffer)
     } else {
         info = &sound_track_samples_file;
         samples = 0;
-        fn_8025CB24(path_b, lbl_8034C3B0, local, lbl_8034C3C0);
+        fn_8025CB24(path_b, sound_track_load_stream_format, local, sound_track_suffix_b);
         if (fn_8023A818(path_b, info) != 0 && info->length_34 != 0) {
             size2 = (info->length_34 + 0x1F) & ~0x1F;
             samples = arena_allocate_tracked(size2);

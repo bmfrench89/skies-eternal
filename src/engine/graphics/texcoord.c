@@ -87,7 +87,7 @@ void texcoord_scroll_v_tree(TexcoordList *object, int delta_wide);
 void texcoord_scroll_u_tree(TexcoordList *object, int delta_wide);
 void texcoord_record_ninja_tree(TexcoordNode *object, OffsetRecord **record, s16 **offsets);
 void texcoord_count_ninja_tree(TexcoordNode *object, s32 *recordCount, s32 *offsetCount);
-void *texcoord_table_build(void *arg0);
+void *texcoord_table_build(void *object_tree);
 void texcoord_table_free(void* handle);
 void texcoord_table_apply(TexcoordList *object, int x_wide, int y_wide);
 void texcoord_clear_ninja_tree_flags(TexcoordClearNinjaTreeFlagsNode *input);
@@ -637,14 +637,14 @@ void texcoord_count_ninja_tree(TexcoordNode *object, s32 *recordCount, s32 *offs
  *
  * Game: the per-model table a texture-scroll slot keeps (texture_slot_acquire), whose units texcoord_table_apply
  *   shifts to scroll a texture (e.g. scrolling water or effects; inferred).
- * In: arg0, the owner (its object tree).
+ * In: object_tree, the owner (its object tree).
  * Out: the table, or 0 when there is nothing to scroll or the allocation fails.
  * Side effects: allocates the table from the tracked arena (arena_allocate_tracked), host-sized; records
  *   the runs (texcoord_record_ninja_tree).
  * Confirmed: read from code; its role in the texture-scroll slots is from
  *   the development notes (PR #46).
  */
-void *texcoord_table_build(void *arg0) {
+void *texcoord_table_build(void *object_tree) {
     s32 count;
     s32 size;
     TexcoordTableBuildNode *result;
@@ -653,7 +653,7 @@ void *texcoord_table_build(void *arg0) {
 
     size = 0;
     count = 0;
-    texcoord_count_ninja_tree(arg0, &count, &size);
+    texcoord_count_ninja_tree(object_tree, &count, &size);
     if (count == 0 || size == 0) {
         return 0;
     }
@@ -664,8 +664,8 @@ void *texcoord_table_build(void *arg0) {
         end = (unsigned char *)cursor + count * sizeof(OffsetRecord);
         result->count = count;
         result->cursor = cursor;
-        result->owner = arg0;
-        texcoord_record_ninja_tree(arg0, &cursor, &end);
+        result->owner = object_tree;
+        texcoord_record_ninja_tree(object_tree, &cursor, &end);
     }
 
     return result;

@@ -25,6 +25,11 @@
 #include "slot_state_input.h"
 
 extern const char *skies_language_text_at(unsigned int address, const char *us);
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
+extern int skies_battle_buttons(void);
+extern int skies_battle_buttons_command(int ready, unsigned int *held, unsigned int *pressed, unsigned int *repeat);
+extern void skies_battle_buttons_spin(int steps);
+extern void skies_battle_buttons_extras(int back, int colour);
 
 typedef float f32;
 typedef unsigned int u32;
@@ -643,14 +648,14 @@ typedef struct BattleSlotPendingItemReservationEntry {
 } BattleSlotPendingItemReservationEntry;
 
 typedef enum BattleSkillCategoryMenuTaskState {
-    FN8007B5B0_STATE_INIT,
-    FN8007B5B0_STATE_WAIT,
-    FN8007B5B0_STATE_INPUT,
-    FN8007B5B0_STATE_UNUSED3,
-    FN8007B5B0_STATE_UNUSED4,
-    FN8007B5B0_STATE_UNUSED5,
-    FN8007B5B0_STATE_RESUME,
-    FN8007B5B0_STATE_CLOSE
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_INIT,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_WAIT,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_INPUT,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_UNUSED3,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_UNUSED4,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_UNUSED5,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_RESUME,
+    BATTLE_SKILL_CATEGORY_MENU_TASK_STATE_CLOSE
 } BattleSkillCategoryMenuTaskState;
 
 typedef struct BattleSkillCategoryMenuTaskEntry {
@@ -965,7 +970,7 @@ extern SkiesBattleMember *battle_members[];
 extern BattleMotionMatrixSuspendOrResumeNode motion_matrix_list;
 extern BattleStageState battle_stage_state;
 extern BattleCameraGlobals battle_camera_globals;
-extern BattleSlotRefundPendingCostInput lbl_8030A6D4[];
+extern BattleSlotRefundPendingCostInput pad_inputs[];
 extern BattlePartyMemberRecomputeStatsLevel party_derived_stats[];
 extern u8 event_flag_bits[];
 extern void *battle_motion_matrix;
@@ -974,17 +979,17 @@ extern s32 battle_command_menu_mask;
 extern s8 battle_item_targets[4];
 extern s8 battle_item_target_flags[4];
 extern s8 battle_menu_readiness;
-extern s8 lbl_80346C0D;
-extern s32 lbl_80346C10;
+extern s8 battle_wheel_option6_ready;
+extern s32 battle_menu_display_open;
 extern s8 *battle_wheel_flags;
 extern s32 boss_music_m0462_layout;
 extern BattleMenuDispatchModeObject *battle_category_menu_task;
 extern BattleMenuDispatchModeObject *battle_special_menu_running;
 extern BattleMenuDispatchModeObject *battle_skill_menu;
 extern BattleMenuDispatchModeObject *battle_category_menu;
-extern BattleMenuDispatchModeObject *lbl_8034730C;
+extern BattleMenuDispatchModeObject *battle_item_menu;
 extern BattleMenuDispatchModeObject *battle_refund_task;
-extern BattleMenuDispatchModeObject *lbl_80347314;
+extern BattleMenuDispatchModeObject *battle_skill_category_menu;
 extern BattleMenuDispatchModeObject *command_ring_task;
 extern BattleLogMessage *battle_log_message;
 extern s32 battle_party_left_to_act;
@@ -998,7 +1003,7 @@ extern BattleSetupMembersAndFormationEventFile *battle_event_file;
 extern BattleSetupMembersAndFormationScene *battle_encounter_file;
 extern void* battle_helper_task;
 extern s32 debug_battle_mode;
-extern s16 lbl_80347376;
+extern s16 battle_step_wait_bits;
 extern BattleFormation *battle_formation;
 extern s16 battle_enemy_kinds_loaded[4];
 extern BattleParty *party_spirit;
@@ -1009,7 +1014,7 @@ extern void* task_layer4;
 
 extern int battle_actor_find_record(BattleCharacterStartActionMotionMiddle*, s16, s16);
 extern void battle_menu_icon_request_release(void *arg0);
-extern void battle_menu_icon_create_task(void *arg0);
+extern void battle_menu_icon_create_task(void *icon_owner);
 extern void battle_status_text_request_release(void *);
 extern void battle_status_text_create_task(Panel *);
 extern void battle_menu_display_request_release(void *data);
@@ -1019,7 +1024,7 @@ extern void battle_wheel_menu_create_task(Menu *);
 extern void *battle_task_kind_callback(int size);
 extern void arena_allocate_filled(void *out, int size, int value);
 extern s32 battle_stage_lights_start_list(void *player);
-extern void *ninja_tree_nth_node_preorder(void *arg0, u16 arg1);
+extern void *ninja_tree_nth_node_preorder(void *object_tree, u16 target_index_wide);
 extern int battle_model_record_read_chunk_value(void *root, GuestPtr *out, u32 value_index, int record_index);
 extern void battle_resource_node_destroy(void *state, int destroy_children);
 extern s32 battle_resources_ready(void);
@@ -1029,7 +1034,7 @@ extern int battle_enemy_model_resolve(s16 kind, s16 alternate, s16 normal, void 
 extern void battle_enemy_model_name_format(s16 kind, s16 alternate, s16 normal, char *destination);
 extern void battle_stage_object_create_for_record(u8 index, SlotStateInput *records, BattleStageLoadEntryRecordsDescriptor *descriptor);
 extern short battle_slot_payload_value_06(s32 kind);
-extern s32 battle_slot_command_resource_byte(s16 arg0);
+extern s32 battle_slot_command_resource_byte(s16 index_wide);
 extern void loader_release(SkiesLoader *loader);
 extern SkiesLoader *loader_open_sync(const char *path);
 extern s32 loader_load_sync(SkiesLoader *loader);
@@ -1051,7 +1056,7 @@ extern s32 flags_count_set_of_22(void);
 extern void sound_request_stop_by_id(s32 enabled);
 extern void sound_effect_play(s32 first, s32 second, s32 third);
 extern s32 music_queue_request_list(s32 first, s32 count, ...);
-extern void* task_set_task(void* arg0, void (*arg1)(void));
+extern void* task_set_task(void* parent, void (*callback)(void));
 extern s32 fn_8025CB24(char *destination, const char *format, ...);
 extern void game_qsort(void *base, s32 count, s32 size, s32 (*compare)(const void *, const void *));
 extern void render_matrix_copy_current_out(void *matrix);
@@ -1073,9 +1078,9 @@ int battle_character_action_motion_id(void* object, int mode_wide, int lookup_va
 int battle_character_blend_into_motion(BattleCharacterBlendIntoMotionMiddle *middle, u32 index, int entry_id, int variant, f32 first, f32 speed);
 void battle_motion_matrix_apply_for_handle(void *mapped);
 void battle_motion_matrix_suspend_or_resume(void *payload);
-void battle_motion_matrix_remove_by_node(void *transform, void *arg1, int arg2_wide);
+void battle_motion_matrix_remove_by_node(void *transform, void *object_tree, int node_index_wide);
 void battle_motion_matrix_delete(void *payload, void *mapped);
-int battle_motion_matrix_push(void *payload, void *arg1, int arg2_wide, int state_wide);
+int battle_motion_matrix_push(void *payload, void *object_tree, int node_index_wide, int state_wide);
 void battle_motion_matrix_reset_list(void);
 void battle_party_member_recompute_stats(s32 member);
 void battle_member_init_enemy(SkiesBattleMember *member, BattleMemberInitEnemyConfig *config);
@@ -1096,11 +1101,11 @@ s32 battle_slot_command_class(s32 index);
 u8 battle_move_targeting_code(s32 index);
 u32 battle_record_is_able(SkiesBattleMember* record);
 int battle_slot_is_able(int index_wide);
-void battle_helper_task_spawn(int arg0);
-int battle_skill_menu_compare(short *arg0, short *arg1);
+void battle_helper_task_spawn(int which);
+int battle_skill_menu_compare(short *left, short *right);
 BattleLogMessage *battle_log_message_step(void);
-void battle_log_message_submit_for_category(s32 arg0, s32 target, s32 action);
-void battle_message_banner_text(char *arg0);
+void battle_log_message_submit_for_category(s32 category, s32 target, s32 action);
+void battle_message_banner_text(char *text);
 s32 battle_slot_party_screen_index(s32 slot);
 void battle_item_menu_task(BattleItemMenuTaskTask *task);
 void battle_slot_refund_pending_cost(BattleSlotRefundPendingCostObject *object);
@@ -1119,7 +1124,7 @@ void battle_menu_dispatch_mode(s32 index);
 void battle_party_slot_character_id(Panel *panel);
 s32 battle_menu_readiness_score(void);
 void battle_command_menu_task(BattleCommandMenuTaskTask *task);
-void battle_menu_task_finish(BattleMenuDispatchModeObject *arg0);
+void battle_menu_task_finish(BattleMenuDispatchModeObject *task);
 void battle_menu_tasks_finish(void);
 void battle_command_menu_open(void);
 void battle_music_mood_task(BattleMusicMoodTaskTask *task);
@@ -1127,7 +1132,7 @@ void battle_helper_task_small(BattleHelperTaskSmallTask *task);
 void battle_stage_node_create_kind5(BattleStageNodeCreateKind5Task *task);
 void battle_stage_node_create_kind4(BattleStageNodeCreateKind5Task *task);
 void battle_stage_lights_start_from_record(PlayerTask *task);
-void battle_stage_load_entry_records(SlotStateInput *arg0);
+void battle_stage_load_entry_records(SlotStateInput *header);
 
 /* --- 0x80075D24: set an actor's flag 2 while its +0x68 value is zero --- */
 
@@ -1560,8 +1565,8 @@ void battle_motion_matrix_suspend_or_resume(void *payload) {
 
 /* --- 0x8007638C: remove a motion-matrix registration by tree position --- */
 
-/* Resolves the mapped handle through ninja_tree_nth_node_preorder(arg1, arg2) and removes
-   the (arg0, handle) registrations through battle_motion_matrix_delete (bDelGetMotMat). */
+/* Resolves the mapped handle through ninja_tree_nth_node_preorder(object_tree, node_index) and removes
+   the (transform, handle) registrations through battle_motion_matrix_delete (bDelGetMotMat). */
 /*
  * battle_motion_matrix_remove_by_node: remove a motion-matrix registration by tree position.
  *
@@ -1571,8 +1576,8 @@ void battle_motion_matrix_suspend_or_resume(void *payload) {
  * Side effects: as the callee.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_motion_matrix_remove_by_node(void *transform, void *arg1, int arg2_wide) { u16 arg2 = (u16)arg2_wide; /* skies: narrowed on entry, as on PowerPC */
-    void *temp = ((void * (*)(void *, int))ninja_tree_nth_node_preorder)(arg1, arg2);
+void battle_motion_matrix_remove_by_node(void *transform, void *object_tree, int node_index_wide) { u16 node_index = (u16)node_index_wide; /* skies: narrowed on entry, as on PowerPC */
+    void *temp = ((void * (*)(void *, int))ninja_tree_nth_node_preorder)(object_tree, node_index);
     battle_motion_matrix_delete(transform, temp);
 }
 
@@ -1616,7 +1621,7 @@ void battle_motion_matrix_delete(void *payload, void *mapped) {
  * the development notes).
  *
  * bAddGetMotMat: allocates a node {next, payload, mapped, state} with mapped =
- * ninja_tree_nth_node_preorder(arg1, arg2) and pushes it at the head of the motion_matrix_list list. Always
+ * ninja_tree_nth_node_preorder(object_tree, node_index) and pushes it at the head of the motion_matrix_list list. Always
  * returns 1.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
@@ -1626,10 +1631,10 @@ void battle_motion_matrix_delete(void *payload, void *mapped) {
 /* bAddGetMotMat (name from its error string battle_motion_matrix_add_error): allocates a
    0x10-byte node {next, payload, mapped, state} and pushes it at the head
    of the motion_matrix_list list. Always returns 1. */
-int battle_motion_matrix_push(void *payload, void *arg1, int arg2_wide, int state_wide) {
-    u16 arg2 = (u16)arg2_wide; u8 state = (u8)state_wide; /* skies: narrowed on entry, as on PowerPC */
+int battle_motion_matrix_push(void *payload, void *object_tree, int node_index_wide, int state_wide) {
+    u16 node_index = (u16)node_index_wide; u8 state = (u8)state_wide; /* skies: narrowed on entry, as on PowerPC */
     BattleMotionMatrixSuspendOrResumeNode *node;
-    BattleMotionMatrixSuspendOrResumeNode *mapped = ninja_tree_nth_node_preorder(arg1, arg2);
+    BattleMotionMatrixSuspendOrResumeNode *mapped = ninja_tree_nth_node_preorder(object_tree, node_index);
     BattleMotionMatrixSuspendOrResumeNode *head = &motion_matrix_list;
 
     /* The diagnostics are no-ops (debug_print_compiled_out is empty); execution continues. */
@@ -1766,7 +1771,7 @@ void battle_party_member_recompute_stats(s32 member)
     if ((s16)accessory_bonus(member, 0x40) != 0) {
         record->status_20 |= 8;
     }
-    party_derived_stats[kind].attack_06 = game_progress.characters[kind].value_1C;
+    party_derived_stats[kind].attack_06 = game_progress.characters[kind].spirit;
     if ((s16)accessory_bonus(member, 0x44) != 0) {
         record->status_20 |= 0x10000U;
         party_derived_stats[kind].attack_06 = 0;
@@ -1961,13 +1966,13 @@ void battle_member_init_enemy(SkiesBattleMember *member, BattleMemberInitEnemyCo
     member->width = config->kind_15;
     member->height = config->element_16;
     member->flags = config->level_1A;
-    member->field_B4 = 0;
-    member->field_B6 = 0;
-    member->field_10 = 0;
+    member->counter_chance = 0;
+    member->weapon = 0;
+    member->round_flags = 0;
     member->status = 0;
     member->scale = config->scale_28;
-    member->field_10A = 0;
-    member->field_10C = 0;
+    member->base_state = 0;
+    member->spirit_bonus = 0;
     member->config = GUEST(config);
 }
 
@@ -2059,20 +2064,20 @@ void battle_member_init_party(int kind_wide, SkiesBattleMember *member)
     member->height = element;
     scale = base->scale_30;
     member->flags = level;
-    member->field_B4 = class_info->field_20;
-    member->field_B6 = class_info->field_10;
+    member->counter_chance = class_info->field_20;
+    member->weapon = class_info->field_10;
     member->status = record->flags_14;
     member->base_flags_20 = record->flags_14;
-    member->field_10A = record->field_0A;
-    member->field_10C = record->field_0C;
+    member->base_state = record->field_0A;
+    member->spirit_bonus = record->field_0C;
     member->scale = scale;
-    member->field_FE = class_info->field_0D;
-    member->field_FF = class_info->field_0E;
-    member->field_100 = class_info->field_0F;
-    member->field_102 = class_info->field_12;
-    member->field_104 = class_info->field_14;
-    member->field_106 = class_info->field_0C;
-    member->field_108 = class_info->field_22;
+    member->mp = class_info->field_0D;
+    member->max_mp = class_info->field_0E;
+    member->weapon_element = class_info->field_0F;
+    member->armor = class_info->field_12;
+    member->accessory = class_info->field_14;
+    member->knock_outs = class_info->field_0C;
+    member->enemies_defeated = class_info->field_22;
     member->config = GUEST(base);
 }
 
@@ -2110,7 +2115,7 @@ void battle_member_init_party(int kind_wide, SkiesBattleMember *member)
  * the decompressed length of an AKLZ file, the file's length otherwise. Port addition:
  * epevent.evp gets room past its end for the enemies the mods add (patch.enemy's
  * copy_of), which are appended as it is put into host order. */
-static void *fn_80077428_load(const char *path, int (*to_host)(void *file, unsigned int length))
+static void *battle_setup_members_and_formation_load(const char *path, int (*to_host)(void *file, unsigned int length))
 {
     SkiesLoader *loader;
     void *buffer;
@@ -2143,7 +2148,7 @@ static void *fn_80077428_load(const char *path, int (*to_host)(void *file, unsig
     return buffer;
 }
 
-static inline s32 fn_80077428_leader_present(SkiesBattleMember **member)
+static inline s32 battle_setup_members_and_formation_leader_present(SkiesBattleMember **member)
 {
     s32 i;
 
@@ -2155,9 +2160,9 @@ static inline s32 fn_80077428_leader_present(SkiesBattleMember **member)
     return 0;
 }
 
-static inline void fn_80077428_init_leader_values(void)
+static inline void battle_setup_members_and_formation_init_leader_values(void)
 {
-    if (fn_80077428_leader_present(battle_members) != 0) {
+    if (battle_setup_members_and_formation_leader_present(battle_members) != 0) {
         party_spirit->current = 0;
         party_spirit->display = 0;
     } else {
@@ -2166,7 +2171,7 @@ static inline void fn_80077428_init_leader_values(void)
     }
 }
 
-static inline BattleSetupMembersAndFormationEnemyData *fn_80077428_load_enemy(s32 enemy)
+static inline BattleSetupMembersAndFormationEnemyData *battle_setup_members_and_formation_load_enemy(s32 enemy)
 {
     char path[40];
     s32 file;
@@ -2178,23 +2183,23 @@ static inline BattleSetupMembersAndFormationEnemyData *fn_80077428_load_enemy(s3
             fn_8025CB24(path, "../battle/ecinit000.dat", file);
         }
         skies_enemy_config_file(path); /* skies: the file, for its patches alone (enemy_hook.c) */
-        return fn_80077428_load(path, skies_enemy_config_to_host);
+        return battle_setup_members_and_formation_load(path, skies_enemy_config_to_host);
     }
     fn_8025CB24(path, "../battle/ecinit%03d.dat", enemy);
     if (file_exists_on_disc(path) == 0) {
         fn_8025CB24(path, "../battle/ecinit000.dat", enemy);
     }
     skies_enemy_config_file(path); /* skies: the file, for its patches alone (enemy_hook.c) */
-    return fn_80077428_load(path, skies_enemy_config_to_host);
+    return battle_setup_members_and_formation_load(path, skies_enemy_config_to_host);
 }
 
 /* The config of enemy kind `enemy`, as the slot loop finds a new kind's. */
-static inline BattleSetupMembersAndFormationEnemyData *fn_80077428_config(s32 enemy)
+static inline BattleSetupMembersAndFormationEnemyData *battle_setup_members_and_formation_config(s32 enemy)
 {
     BattleSetupMembersAndFormationEnemyData *config;
 
     if (battle_setup.formation == -1) {
-        return fn_80077428_load_enemy(enemy);
+        return battle_setup_members_and_formation_load_enemy(enemy);
     }
     config = ((BattleSetupMembersAndFormationEnemyData * (*)(u8))battle_enemy_config_lookup)(enemy);
     if (config == 0) {
@@ -2247,7 +2252,7 @@ void battle_setup_members_and_formation(void)
     } while (i < 8);
     party_spirit->experience = 0;
     party_spirit->money = 0;
-    party_spirit->value_0C = (*(BattleSetupMembersAndFormationParty *)&game_progress).value_350;
+    party_spirit->enemies_defeated = (*(BattleSetupMembersAndFormationParty *)&game_progress).value_350;
     words_copy_block(party_spirit->items, (*(BattleSetupMembersAndFormationParty *)&game_progress).party_714, 0x140);
     battle_formation = arena_allocate_tracked(0x26);
     block_fill_bytes(battle_formation, 0xFF, 0x26);
@@ -2266,7 +2271,7 @@ void battle_setup_members_and_formation(void)
         battle_slot_characters[i] = kind;
     }
 
-    fn_80077428_init_leader_values();
+    battle_setup_members_and_formation_init_leader_values();
     party_spirit->event_05 = 0;
     party_spirit->event_04 = 0;
 
@@ -2346,7 +2351,7 @@ void battle_setup_members_and_formation(void)
         if (debug_battle_mode != 0) {
             battle_event_file = encounter_data;
         } else {
-            battle_event_file = fn_80077428_load("/battle/epevent.evp", skies_enemy_events_to_host);
+            battle_event_file = battle_setup_members_and_formation_load("/battle/epevent.evp", skies_enemy_events_to_host);
         }
         party_spirit->event_05 = battle_event_file->events_640[stage].entries_01[11].y;
         party_spirit->event_04 = battle_event_file->events_640[stage].entries_01[11].x;
@@ -2408,7 +2413,7 @@ void battle_setup_members_and_formation(void)
             }
             if (*known == -1) {
                 battle_enemy_kinds_loaded[slot] = enemy;
-                configs[slot] = fn_80077428_config(enemy);
+                configs[slot] = battle_setup_members_and_formation_config(enemy);
                 break;
             }
             slot++;
@@ -2417,7 +2422,7 @@ void battle_setup_members_and_formation(void)
         object = arena_allocate_counted_flagged_list0(1, 0x114);
         battle_members[i] = object;
         /* A fifth distinct kind: retail reads configs[4], past the array. */
-        battle_member_init_enemy(object, slot < 4 ? configs[slot] : fn_80077428_config(enemy));
+        battle_member_init_enemy(object, slot < 4 ? configs[slot] : battle_setup_members_and_formation_config(enemy));
     }
     skies_easy_battles_battle_set_up(); /* skies: --easy-battles (src/features/cheats/easy_battles.c) */
 }
@@ -2428,7 +2433,7 @@ void battle_setup_members_and_formation(void)
  * Departure from the decomp: returns a pointer instead of a u32 (retail adds the table's address to a u32, which
  * cuts a host pointer to 32 bits), and a config file it loads itself is put into host
  * byte order right after the load (battle_data.h; plan section 5.3), with its length
- * from the loader record (loader.h). The matching-only fn_80077B88_names is dropped.
+ * from the loader record (loader.h). The matching-only battle_enemy_config_lookup_names is dropped.
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0010 (battle data).
  *
@@ -2701,7 +2706,7 @@ s32 battle_member_can_equip(s32 member, int item_wide) { s16 item = (s16)item_wi
     case 1:
         if (((1 << shift) & armor_records[(s16)(item - 0x50)].mask_11) != 0) {
             for (i = 0; i < 4; i++) {
-                if (battle_members[i] != 0 && item == battle_members[i]->field_102 && member != i) {
+                if (battle_members[i] != 0 && item == battle_members[i]->armor && member != i) {
                     count--;
                     if (count <= 0) {
                         return 0;
@@ -2714,7 +2719,7 @@ s32 battle_member_can_equip(s32 member, int item_wide) { s16 item = (s16)item_wi
     case 2:
         if (((1 << shift) & accessory_records[(s16)(item - 0xA0)].mask_11) != 0) {
             for (i = 0; i < 4; i++) {
-                if (battle_members[i] != 0 && item == battle_members[i]->field_104 && member != i) {
+                if (battle_members[i] != 0 && item == battle_members[i]->accessory && member != i) {
                     count--;
                     if (count <= 0) {
                         return 0;
@@ -2909,7 +2914,7 @@ s32 battle_slot_command_class(s32 index) {
     switch (battle_command_records[index].kind) {
     case 3:
         if (index <= 3) {
-            value = ((s8 *)&weapon_records)[battle_members[index]->field_B6 * 0x20 + 0x15];
+            value = ((s8 *)&weapon_records)[battle_members[index]->weapon * 0x20 + 0x15];
             if (value == -1) {
                 return 0;
             }
@@ -3028,7 +3033,7 @@ int battle_slot_is_able(int index_wide) { signed char index = (signed char)index
 /* --- 0x80078658: spawn one of two battle helper tasks --- */
 
 /* Spawns a child task of pool task_layer4 into battle_helper_task:
-   battle_music_mood_task for arg0 == 1, battle_helper_task_small for arg0 == 0, nothing
+   battle_music_mood_task for which == 1, battle_helper_task_small for which == 0, nothing
    otherwise. Caller: battle_setup_members_and_formation. */
 /*
  * battle_helper_task_spawn: spawn one of two battle helper tasks.
@@ -3040,10 +3045,10 @@ int battle_slot_is_able(int index_wide) { signed char index = (signed char)index
  * Side effects: creates a task.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_helper_task_spawn(int arg0) {
-    if (arg0 == 1) {
+void battle_helper_task_spawn(int which) {
+    if (which == 1) {
         battle_helper_task = task_set_task(task_layer4, battle_music_mood_task);
-    } else if (arg0 == 0) {
+    } else if (which == 0) {
         battle_helper_task = task_set_task(task_layer4, battle_helper_task_small);
     }
 }
@@ -3052,8 +3057,8 @@ void battle_helper_task_spawn(int arg0) {
 
 /* qsort comparator (game_qsort) for skill menu entries: ascending by the
    s16 at +2 (SkillEntry.cost in the callers battle_skill_menu_fill/battle_smove_list). */
-int battle_skill_menu_compare(short *arg0, short *arg1) {
-    return arg0[1] - arg1[1];
+int battle_skill_menu_compare(short *left, short *right) {
+    return left[1] - right[1];
 }
 
 /* --- 0x800786C0: step the battle log message --- */
@@ -3077,7 +3082,7 @@ BattleLogMessage *battle_log_message_step(void)
         return 0;
     }
     index = acting_battle_slot;
-    if (lbl_80347376 & 0x2000) {
+    if (battle_step_wait_bits & 0x2000) {
         battle_log_message->action = battle_slots[index].state;
         battle_log_message->target = battle_slots[index].value_06;
         battle_log_message->flag_0A = 0;
@@ -3141,7 +3146,7 @@ BattleLogMessage *battle_log_message_step(void)
         }
         break;
     case 1:
-        switch (battle_slot_payload_value_06(battle_slots[index].value_04)) {
+        switch (battle_slot_payload_value_06(battle_slots[index].target)) {
         case 4:
             battle_message_banner_text((char *)skies_language_text_at(0x802B0C4C, "Counter Attack")); /* skies: language */
             break;
@@ -3189,7 +3194,7 @@ BattleLogMessage *battle_log_message_step(void)
  * Side effects: writes the shared message state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_log_message_submit_for_category(s32 arg0, s32 target, s32 action) {
+void battle_log_message_submit_for_category(s32 category, s32 target, s32 action) {
     char *message;
 
     switch (action) {
@@ -3197,7 +3202,7 @@ void battle_log_message_submit_for_category(s32 arg0, s32 target, s32 action) {
         message = (char *)(((u8 *)&enemy_moves) + (target + 0x24) * 0x24);
         break;
     case 12:
-        if (arg0 <= 3) {
+        if (category <= 3) {
             message = magic_records[target].name;
             (*(BattleLogMessage * *)&battle_log_message)->flag_0A = 1;
         } else {
@@ -3206,7 +3211,7 @@ void battle_log_message_submit_for_category(s32 arg0, s32 target, s32 action) {
         break;
     case 13:
     default:
-        if (arg0 <= 3) {
+        if (category <= 3) {
             (*(BattleLogMessage * *)&battle_log_message)->flag_0A = 1;
         }
         message = item_records[target].name;
@@ -3235,7 +3240,7 @@ void battle_log_message_submit_for_category(s32 arg0, s32 target, s32 action) {
  * is counted in steps of two (at most 0x12), and spaces pad both sides.
  */
 
-void battle_message_banner_text(char *arg0) {
+void battle_message_banner_text(char *text) {
     int length;
     int first_padding;
     int second_padding;
@@ -3246,10 +3251,10 @@ void battle_message_banner_text(char *arg0) {
     while (length < 0x12) {
         /* A terminator at the odd offset just passed ends the message: retail reads
          * on past it (see the header comment). */
-        if (length > 0 && ((signed char *)arg0)[length - 1] == 0) {
+        if (length > 0 && ((signed char *)text)[length - 1] == 0) {
             break;
         }
-        if (((signed char *)arg0)[length] == 0) {
+        if (((signed char *)text)[length] == 0) {
             break;
         }
         length += 2;
@@ -3267,7 +3272,7 @@ void battle_message_banner_text(char *arg0) {
 
     index = 0;
     while (index < length) {
-        *destination++ = *arg0++;
+        *destination++ = *text++;
         index++;
     }
 
@@ -3333,7 +3338,7 @@ s32 battle_slot_party_screen_index(s32 slot)
 
 /*
  * Departure from the decomp: the menu task
- * global lbl_8034730C is a task pointer (battle_menu_dispatch_mode stores task_set_task's result;
+ * global battle_item_menu is a task pointer (battle_menu_dispatch_mode stores task_set_task's result;
  * config/retail_data.json lays it out as a host pointer), so it is declared as one
  * and cleared whole; as an s32 the clear left the pointer's high half behind.
  * Port rule: preserve retail ABI and data assumptions (see
@@ -3341,7 +3346,7 @@ s32 battle_slot_party_screen_index(s32 slot)
  *
  * Builds the item menu (0x88-byte menu data, arena_allocate_tracked), moves the cursor on input
  * and applies or cancels the choice; on exit it records whether any later party slot
- * can still act (battle_party_left_to_act), finishes the task and clears lbl_8034730C.
+ * can still act (battle_party_left_to_act), finishes the task and clears battle_item_menu.
  */
 
 static inline s32 collect_members(void)
@@ -3385,7 +3390,7 @@ static inline void refund(s32 index)
         }
         break;
     case 1:
-        battle_members[index]->field_FE++;
+        battle_members[index]->mp++;
         /* fall through */
     case 2:
     case 8:
@@ -3413,7 +3418,7 @@ static inline void finish(BattleItemMenuTaskTask *task)
     }
     battle_party_left_to_act = ok;
     task->flags_18 |= 0x40;
-    (*(void * *)&lbl_8034730C) = 0;
+    (*(void * *)&battle_item_menu) = 0;
 }
 
 void battle_item_menu_task(BattleItemMenuTaskTask *task)
@@ -3437,11 +3442,11 @@ void battle_item_menu_task(BattleItemMenuTaskTask *task)
     case 2:
         menu = task->menu_24;
         if (menu->count_00 > 1) {
-            if (((BattleItemMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].buttons_0C & 8) {
+            if (((BattleItemMenuTaskInput *)&pad_inputs)[active_pad_index].buttons_0C & 8) {
                 menu->cursor_03--;
                 ((u8 * (*)(s32, s8, s8))sound_effect_play)(0, 1, 0);
             }
-            if (((BattleItemMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].buttons_0C & 4) {
+            if (((BattleItemMenuTaskInput *)&pad_inputs)[active_pad_index].buttons_0C & 4) {
                 menu->cursor_03++;
                 ((u8 * (*)(s32, s8, s8))sound_effect_play)(0, 1, 0);
             }
@@ -3453,11 +3458,11 @@ void battle_item_menu_task(BattleItemMenuTaskTask *task)
             menu->cursor_03 = 0;
         }
         battle_previous_selected_slot = battle_item_targets[menu->cursor_03];
-        flags = ((BattleItemMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].flags_08;
+        flags = ((BattleItemMenuTaskInput *)&pad_inputs)[active_pad_index].flags_08;
         if (flags & 0x100) {
             switch (kind) {
             case 1:
-                battle_menu_task_finish((*(BattleItemMenuTaskOwner * *)&lbl_80347314));
+                battle_menu_task_finish((*(BattleItemMenuTaskOwner * *)&battle_skill_category_menu));
                 break;
             case 5:
                 battle_menu_task_finish((*(BattleItemMenuTaskOwner * *)&battle_category_menu));
@@ -3479,7 +3484,7 @@ void battle_item_menu_task(BattleItemMenuTaskTask *task)
             switch (kind) {
             case 1:
                 refund(index);
-                (*(BattleItemMenuTaskOwner * *)&lbl_80347314)->state_19 = 2;
+                (*(BattleItemMenuTaskOwner * *)&battle_skill_category_menu)->state_19 = 2;
                 break;
             case 5:
                 refund(index);
@@ -3524,7 +3529,7 @@ static inline void release_pending(s32 index)
         }
         break;
     case 1:
-        battle_members[index]->field_FE++;
+        battle_members[index]->mp++;
     case 2:
     case 8:
         party_spirit->display += pending;
@@ -3626,11 +3631,11 @@ void battle_slot_refund_pending_cost(BattleSlotRefundPendingCostObject *object) 
     case 2:
         data = object->data_24;
         if (data->count > 1) {
-            if ((lbl_8030A6D4[active_pad_index].direction_flags_0C & 8) != 0) {
+            if ((pad_inputs[active_pad_index].direction_flags_0C & 8) != 0) {
                 sound_effect_play(0, 1, 0);
                 data->selected--;
             }
-            if ((lbl_8030A6D4[active_pad_index].direction_flags_0C & 4) != 0) {
+            if ((pad_inputs[active_pad_index].direction_flags_0C & 4) != 0) {
                 sound_effect_play(0, 1, 0);
                 data->selected++;
             }
@@ -3643,7 +3648,7 @@ void battle_slot_refund_pending_cost(BattleSlotRefundPendingCostObject *object) 
         }
 
         battle_previous_selected_slot = battle_item_target_flags[data->selected];
-        flags = lbl_8030A6D4[active_pad_index].flags_08;
+        flags = pad_inputs[active_pad_index].flags_08;
         if ((flags & 0x100) != 0) {
             switch (type) {
             case 3:
@@ -3654,7 +3659,7 @@ void battle_slot_refund_pending_cost(BattleSlotRefundPendingCostObject *object) 
                 }
                 break;
             case 1:
-                battle_menu_task_finish((*(BattleSlotRefundPendingCostObject * *)&lbl_80347314));
+                battle_menu_task_finish((*(BattleSlotRefundPendingCostObject * *)&battle_skill_category_menu));
                 break;
             case 5:
                 battle_menu_task_finish((*(BattleSlotRefundPendingCostObject * *)&battle_category_menu));
@@ -3682,7 +3687,7 @@ void battle_slot_refund_pending_cost(BattleSlotRefundPendingCostObject *object) 
             (*(BattleSlotRefundPendingCostObject * *)&command_ring_task)->state_19 = 2;
             break;
         case 1:
-            (*(BattleSlotRefundPendingCostObject * *)&lbl_80347314)->state_19 = 2;
+            (*(BattleSlotRefundPendingCostObject * *)&battle_skill_category_menu)->state_19 = 2;
             release_pending(current);
             break;
         case 5:
@@ -3735,7 +3740,7 @@ void battle_menu_task_choose_member(MenuTask *task) {
         data->selected = -1;
         data->count = 6;
         data->available_players = moon_stones_owned_mask();
-        data->player = battle_members[(*(u32 *)&battle_turn_slot)]->field_100;
+        data->player = battle_members[(*(u32 *)&battle_turn_slot)]->weapon_element;
         data->flags |= 1;
         battle_menu_icon_create_task(data);
         task->state = 2;
@@ -3743,7 +3748,7 @@ void battle_menu_task_choose_member(MenuTask *task) {
 
     case 2:
         data = task->data;
-        flags = ((InputState *)&lbl_8030A6D4)[(*(u32 *)&active_pad_index)].repeat;
+        flags = ((InputState *)&pad_inputs)[(*(u32 *)&active_pad_index)].repeat;
         if ((flags & 1) != 0) {
             old_value = data->player;
             value = old_value;
@@ -3759,7 +3764,7 @@ void battle_menu_task_choose_member(MenuTask *task) {
             }
         }
 
-        flags = ((InputState *)&lbl_8030A6D4)[(*(u32 *)&active_pad_index)].repeat;
+        flags = ((InputState *)&pad_inputs)[(*(u32 *)&active_pad_index)].repeat;
         if ((flags & 2) != 0) {
             old_value = data->player;
             value = old_value;
@@ -3775,14 +3780,14 @@ void battle_menu_task_choose_member(MenuTask *task) {
             }
         }
 
-        flags = ((InputState *)&lbl_8030A6D4)[(*(u32 *)&active_pad_index)].pressed;
+        flags = ((InputState *)&pad_inputs)[(*(u32 *)&active_pad_index)].pressed;
         if ((flags & 0x100) != 0) {
             (*(MenuTask * *)&battle_category_menu)->state = 3;
             task->state = 7;
-            battle_members[(*(u32 *)&battle_turn_slot)]->field_100 = data->player;
+            battle_members[(*(u32 *)&battle_turn_slot)]->weapon_element = data->player;
             data = (*(MenuTask * *)&battle_category_menu)->data;
             entries = (MenuEntry *)data;
-            battle_members[(*(u32 *)&battle_turn_slot)]->field_B6 = entries[data->selected].field_0C;
+            battle_members[(*(u32 *)&battle_turn_slot)]->weapon = entries[data->selected].field_0C;
             old_selection = data->selected;
             battle_item_menu_fill_page((*(MenuTask * *)&battle_category_menu)->data);
             data->selected = old_selection;
@@ -3792,7 +3797,7 @@ void battle_menu_task_choose_member(MenuTask *task) {
             output = (*(ParentTask * *)&command_ring_task)->data_28;
             for (player = 0; player < 4; player++) {
                 if (records[player] != 0) {
-                    output->player_selections[player].value = records[player]->field_100;
+                    output->player_selections[player].value = records[player]->weapon_element;
                 }
             }
             sound_effect_play(0, 1, 22);
@@ -3912,7 +3917,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                     data->entries[shown].id = id;
                     data->entries[shown].data = GUEST(&((ItemDef *)&weapon_records)[id]);
                     data->entries[shown].text = GUEST(weapon_descriptions[id]);
-                    if (id == battle_members[battle_turn_slot]->field_B6) {
+                    if (id == battle_members[battle_turn_slot]->weapon) {
                         data->entries[shown].marker = -1;
                     } else {
                         data->entries[shown].marker = -2;
@@ -3940,7 +3945,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                 remaining = slot->count;
                 for (j = 0; j <= 3; j++) {
                     if (((s32 (*)(s8))battle_slot_is_able)(j) != 0 && battle_turn_slot != j &&
-                        id == battle_members[j]->field_102) {
+                        id == battle_members[j]->armor) {
                         remaining--;
                     }
                 }
@@ -3966,7 +3971,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                 index = id - 0x50;
                 for (j = 0; j <= 3; j++) {
                     if (((s32 (*)(s8))battle_slot_is_able)(j) != 0 && battle_turn_slot != j &&
-                        id == battle_members[j]->field_102) {
+                        id == battle_members[j]->armor) {
                         remaining--;
                     }
                 }
@@ -3974,7 +3979,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                     data->entries[shown].id = id;
                     data->entries[shown].data = GUEST(&((GearDef *)&armor_records)[index]);
                     data->entries[shown].text = GUEST(armor_descriptions[index]);
-                    if (id == battle_members[battle_turn_slot]->field_102) {
+                    if (id == battle_members[battle_turn_slot]->armor) {
                         data->entries[shown].marker = -1;
                     } else {
                         data->entries[shown].marker = -2;
@@ -4002,7 +4007,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                 remaining = slot->count;
                 for (j = 0; j <= 3; j++) {
                     if (((s32 (*)(s8))battle_slot_is_able)(j) != 0 && battle_turn_slot != j &&
-                        id == battle_members[j]->field_104) {
+                        id == battle_members[j]->accessory) {
                         remaining--;
                     }
                 }
@@ -4028,7 +4033,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                 index = id - 0xA0;
                 for (j = 0; j <= 3; j++) {
                     if (((s32 (*)(s8))battle_slot_is_able)(j) != 0 && battle_turn_slot != j &&
-                        id == battle_members[j]->field_104) {
+                        id == battle_members[j]->accessory) {
                         remaining--;
                     }
                 }
@@ -4036,7 +4041,7 @@ void battle_item_menu_fill_page(BattleItemMenuFillPageMenuData *data) {
                     data->entries[shown].id = id;
                     data->entries[shown].data = GUEST(&((GearDef *)&accessory_records)[index]);
                     data->entries[shown].text = GUEST(accessory_descriptions[index]);
-                    if (id == battle_members[battle_turn_slot]->field_104) {
+                    if (id == battle_members[battle_turn_slot]->accessory) {
                         data->entries[shown].marker = -1;
                     } else {
                         data->entries[shown].marker = -2;
@@ -4143,18 +4148,18 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
         break;
 
     case 1:
-        if (lbl_80346C10 != 0) {
+        if (battle_menu_display_open != 0) {
             break;
         }
         battle_menu_display_create_task(task->data);
         task->state = 2;
-        lbl_80346C10 = 1;
+        battle_menu_display_open = 1;
         task->data->page = 0;
         break;
 
     case 2:
         data = task->data;
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].repeat;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].repeat;
         if ((flags & 1) != 0) {
             old_value = data->category;
             value = old_value;
@@ -4173,7 +4178,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
                 sound_effect_play(0, 1, 0);
             }
         }
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].repeat;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].repeat;
         if ((flags & 2) != 0) {
             old_value = data->category;
             value = old_value;
@@ -4193,7 +4198,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
             }
         }
 
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].pressed;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].pressed;
         if ((flags & 0x100) != 0) {
             data->selected = 0;
             task->state = 3;
@@ -4206,13 +4211,13 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
             sound_effect_play(0, 1, 7);
             break;
         }
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].repeat;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].repeat;
         if ((flags & 8) != 0) {
             data->selected = data->count - 1;
             task->state = 3;
             sound_effect_play(0, 1, 0);
         }
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].repeat;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].repeat;
         if ((flags & 4) != 0) {
             data->selected = 0;
             task->state = 3;
@@ -4223,7 +4228,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
     case 3:
         data = task->data;
         data->transition = 0;
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].pressed;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].pressed;
         if ((flags & 0x200) != 0) {
             task->state = 2;
             data->selected = -1;
@@ -4233,7 +4238,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
             break;
         }
 
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].repeat;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].repeat;
         if ((flags & 8) != 0) {
             sound_effect_play(0, 1, 0);
             data->transition = 1;
@@ -4281,7 +4286,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
                 data->flags |= 1;
                 break;
             }
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].pressed;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].pressed;
         if ((flags & 0x100) != 0) {
             current = battle_turn_slot;
             entry = &data->entries[data->selected];
@@ -4299,9 +4304,9 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
             case 11:
                 row = (MenuRow *)((u8 *)data + data->selected * 0x10);
                 if (row->value_09 == -1) {
-                    battle_members[current]->field_102 = -1;
+                    battle_members[current]->armor = -1;
                 } else {
-                    battle_members[current]->field_102 = row->value_0C;
+                    battle_members[current]->armor = row->value_0C;
                     sound_effect_play(0, 1, 0x16);
                 }
                 old_selection = data->selected;
@@ -4315,9 +4320,9 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
             case 12:
                 row = (MenuRow *)((u8 *)data + data->selected * 0x10);
                 if (row->value_09 == -1) {
-                    battle_members[current]->field_104 = -1;
+                    battle_members[current]->accessory = -1;
                 } else {
-                    battle_members[current]->field_104 = row->value_0C;
+                    battle_members[current]->accessory = row->value_0C;
                     sound_effect_play(0, 1, 0x16);
                 }
                 old_selection = data->selected;
@@ -4348,7 +4353,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
         break;
 
     case 6:
-        if (((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].pressed != 0) {
+        if (((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].pressed != 0) {
             task->state = 3;
             task->data->flags &= ~2;
             sound_effect_play(0, 1, 7);
@@ -4359,7 +4364,7 @@ void battle_menu_task_choose_category_entry(BattleMenuTaskChooseCategoryEntryMen
         task->flags |= 0x40;
         (*(BattleMenuTaskChooseCategoryEntryMenuTask * *)&battle_category_menu) = 0;
         battle_menu_display_request_release(task->data);
-        lbl_80346C10 = 0;
+        battle_menu_display_open = 0;
         break;
     }
 }
@@ -4436,7 +4441,7 @@ void battle_skill_menu_fill(SkillMenu *menu) {
             menu->entries[count].cost = magic_records[id].value_12;
             menu->entries[count].level = need;
             menu->entries[count].text = GUEST(magic_descriptions[id]);
-            if (level >= need && battle_members[battle_turn_slot]->field_FE > 0) {
+            if (level >= need && battle_members[battle_turn_slot]->mp > 0) {
                 menu->entries[count].active = 1;
             } else {
                 menu->entries[count].active = 0;
@@ -4460,7 +4465,7 @@ void battle_skill_menu_fill(SkillMenu *menu) {
 /* --- 0x8007B328: returns a pending item reservation of the acting slot --- */
 
 /* Returns a pending item reservation of the acting slot. */
-static inline void release_pending_8007B328(s32 index)
+static inline void battle_slot_pending_item_reservation_release_pending(s32 index)
 {
     s8 pending;
     s16 resource;
@@ -4481,7 +4486,7 @@ static inline void release_pending_8007B328(s32 index)
         }
         break;
     case 1:
-        battle_members[index]->field_FE++;
+        battle_members[index]->mp++;
     case 2:
     case 8:
         party_spirit->display += pending;
@@ -4498,7 +4503,7 @@ void battle_slot_pending_item_reservation(s32 index, int value_wide, s32 type)
 
     switch (type) {
     case 5:
-        release_pending_8007B328(index);
+        battle_slot_pending_item_reservation_release_pending(index);
         menu = ((BattleSlotPendingItemReservationEntry *)TASK_SLOT0(*(SkiesTask * *)&battle_category_menu));
         item = menu[menu->cursor_03].item_0C;
         battle_command_records[battle_turn_slot].value = item;
@@ -4509,10 +4514,10 @@ void battle_slot_pending_item_reservation(s32 index, int value_wide, s32 type)
         battle_command_records[index].field_0D = 1;
         break;
     case 1:
-        battle_members[index]->field_FE--;
+        battle_members[index]->mp--;
     case 2:
     case 8:
-        release_pending_8007B328(index);
+        battle_slot_pending_item_reservation_release_pending(index);
         party_spirit->display -= value;
         battle_command_records[index].field_0D = value;
         break;
@@ -4563,12 +4568,12 @@ void battle_skill_category_menu_task(BattleSkillCategoryMenuTaskObject *object)
         data->field_05 = 1;
         break;
     case 1:
-        if (lbl_80346C10 != 0) {
+        if (battle_menu_display_open != 0) {
             break;
         }
         battle_menu_display_create_task(object->data_24);
         object->state_19 = 2;
-        lbl_80346C10 = 1;
+        battle_menu_display_open = 1;
         break;
     case 2:
         data = object->data_24;
@@ -4580,7 +4585,7 @@ void battle_skill_category_menu_task(BattleSkillCategoryMenuTaskObject *object)
 
         if (data->count > 1) {
             current = active_pad_index;
-            flags = lbl_8030A6D4[current].direction_flags_0C;
+            flags = pad_inputs[current].direction_flags_0C;
             if ((flags & 0x8) != 0) {
                 sound_effect_play(0, 1, 0);
                 data->state = 1;
@@ -4594,7 +4599,7 @@ void battle_skill_category_menu_task(BattleSkillCategoryMenuTaskObject *object)
         }
 
         current = active_pad_index;
-        flags = lbl_8030A6D4[current].direction_flags_0C;
+        flags = pad_inputs[current].direction_flags_0C;
         if ((flags & 1) != 0) {
             index = data->selected;
             candidate = index;
@@ -4634,7 +4639,7 @@ void battle_skill_category_menu_task(BattleSkillCategoryMenuTaskObject *object)
             break;
         }
 
-        flags = lbl_8030A6D4[current].flags_08;
+        flags = pad_inputs[current].flags_08;
         if ((flags & 0x100) != 0) {
             index = direction;
             entry = &data->entries[index];
@@ -4664,7 +4669,7 @@ void battle_skill_category_menu_task(BattleSkillCategoryMenuTaskObject *object)
         break;
     case 6:
         current = active_pad_index;
-        if (lbl_8030A6D4[current].flags_08 == 0) {
+        if (pad_inputs[current].flags_08 == 0) {
             break;
         }
         object->state_19 = 2;
@@ -4674,9 +4679,9 @@ void battle_skill_category_menu_task(BattleSkillCategoryMenuTaskObject *object)
         break;
     case 7:
         object->flags_18 |= 0x40;
-        (*(BattleSkillCategoryMenuTaskObject * *)&lbl_80347314) = 0;
+        (*(BattleSkillCategoryMenuTaskObject * *)&battle_skill_category_menu) = 0;
         battle_menu_display_request_release(object->data_24);
-        lbl_80346C10 = 0;
+        battle_menu_display_open = 0;
         break;
     }
 }
@@ -4734,8 +4739,8 @@ void battle_command_store_and_open_cursor(BattleCommandStoreAndOpenCursorObject 
 
     switch ((u8)state) {
     case 1:
-        if ((*(BattleCommandStoreAndOpenCursorObject * *)&lbl_8034730C) == 0) {
-            (*(BattleCommandStoreAndOpenCursorObject * *)&lbl_8034730C) = task_set_task(target, battle_item_menu_task);
+        if ((*(BattleCommandStoreAndOpenCursorObject * *)&battle_item_menu) == 0) {
+            (*(BattleCommandStoreAndOpenCursorObject * *)&battle_item_menu) = task_set_task(target, battle_item_menu_task);
             target->field_19 = 4;
         }
         return;
@@ -4753,7 +4758,7 @@ void battle_command_store_and_open_cursor(BattleCommandStoreAndOpenCursorObject 
         *((u8 *)battle_command_records + offset + 4) = (u8)slot;
         switch (mode) {
         case 1:
-            battle_menu_task_finish((*(BattleCommandStoreAndOpenCursorObject * *)&lbl_80347314));
+            battle_menu_task_finish((*(BattleCommandStoreAndOpenCursorObject * *)&battle_skill_category_menu));
             break;
         case 2:
             if ((*(BattleCommandStoreAndOpenCursorObject * *)&battle_skill_menu) != 0) {
@@ -4784,7 +4789,7 @@ void battle_command_store_and_open_cursor(BattleCommandStoreAndOpenCursorObject 
         current_battle_phase_step = 3;
         switch (mode) {
         case 1:
-            battle_menu_task_finish((*(BattleCommandStoreAndOpenCursorObject * *)&lbl_80347314));
+            battle_menu_task_finish((*(BattleCommandStoreAndOpenCursorObject * *)&battle_skill_category_menu));
             break;
         case 2:
             if ((*(BattleCommandStoreAndOpenCursorObject * *)&battle_skill_menu) != 0) {
@@ -4798,8 +4803,8 @@ void battle_command_store_and_open_cursor(BattleCommandStoreAndOpenCursorObject 
     }
 
     if ((u8)state >= 0x60 && (u8)state < 0xC8) {
-        if ((*(BattleCommandStoreAndOpenCursorObject * *)&lbl_8034730C) == 0) {
-            (*(BattleCommandStoreAndOpenCursorObject * *)&lbl_8034730C) = task_set_task(target, battle_item_menu_task);
+        if ((*(BattleCommandStoreAndOpenCursorObject * *)&battle_item_menu) == 0) {
+            (*(BattleCommandStoreAndOpenCursorObject * *)&battle_item_menu) = task_set_task(target, battle_item_menu_task);
             target->field_19 = 4;
         }
     }
@@ -4808,7 +4813,7 @@ void battle_command_store_and_open_cursor(BattleCommandStoreAndOpenCursorObject 
         current_battle_phase_step = 3;
         switch (mode) {
         case 1:
-            battle_menu_task_finish((*(BattleCommandStoreAndOpenCursorObject * *)&lbl_80347314));
+            battle_menu_task_finish((*(BattleCommandStoreAndOpenCursorObject * *)&battle_skill_category_menu));
             break;
         case 2:
             if ((*(BattleCommandStoreAndOpenCursorObject * *)&battle_skill_menu) != 0) {
@@ -4927,10 +4932,10 @@ void battle_skill_menu_task(Task *task)
         s->mode = 1;
         s->flags |= 1;
     case 1:
-        if (lbl_80346C10 == 0) {
+        if (battle_menu_display_open == 0) {
             battle_menu_display_create_task(task->data);
             task->state = 2;
-            lbl_80346C10 = 1;
+            battle_menu_display_open = 1;
         }
         break;
     case 2:
@@ -4939,18 +4944,18 @@ void battle_skill_menu_task(Task *task)
         selected = s->selected;
         if (selected >= 0) {
             if (s->count > 1) {
-                if (((Input *)&lbl_8030A6D4)[active_pad_index].repeat & 8) {
+                if (((Input *)&pad_inputs)[active_pad_index].repeat & 8) {
                     s->event = 1;
                     sound_effect_play(0, 1, 0);
                     break;
                 }
-                if (((Input *)&lbl_8030A6D4)[active_pad_index].repeat & 4) {
+                if (((Input *)&pad_inputs)[active_pad_index].repeat & 4) {
                     s->event = 2;
                     sound_effect_play(0, 1, 0);
                     break;
                 }
             }
-            if (((Input *)&lbl_8030A6D4)[active_pad_index].pressed & 0x100) {
+            if (((Input *)&pad_inputs)[active_pad_index].pressed & 0x100) {
                 entry = &s->entries[selected];
                 if (entry->active) {
                     sound_effect_play(0, 1, 2);
@@ -4959,13 +4964,13 @@ void battle_skill_menu_task(Task *task)
                     ((u32 (*)[8])&battle_command_records)[battle_turn_slot][0] = 2;
                 } else
                     sound_effect_play(0, 1, 3);
-            } else if (((Input *)&lbl_8030A6D4)[active_pad_index].pressed & 0x200) {
+            } else if (((Input *)&pad_inputs)[active_pad_index].pressed & 0x200) {
                 (*(Task * *)&command_ring_task)->state = 2;
                 s->event = 4;
                 task->state = 7;
                 s->flags &= ~1;
                 sound_effect_play(0, 1, 7);
-            } else if (((Input *)&lbl_8030A6D4)[active_pad_index].pressed & 0x400) {
+            } else if (((Input *)&pad_inputs)[active_pad_index].pressed & 0x400) {
                 s->flags |= 2;
                 task->state = 6;
                 sound_effect_play(0, 1, 6);
@@ -4975,7 +4980,7 @@ void battle_skill_menu_task(Task *task)
     case 3:
         break;
     case 6:
-        if (((Input *)&lbl_8030A6D4)[active_pad_index].pressed) {
+        if (((Input *)&pad_inputs)[active_pad_index].pressed) {
             task->state = 2;
             task->data->flags &= ~2;
             sound_effect_play(0, 1, 7);
@@ -4985,7 +4990,7 @@ void battle_skill_menu_task(Task *task)
         task->flags |= 0x40;
         (*(void * *)&battle_skill_menu) = 0;
         battle_menu_display_request_release(task->data);
-        lbl_80346C10 = 0;
+        battle_menu_display_open = 0;
         break;
     }
 }
@@ -5086,10 +5091,10 @@ void battle_special_menu_task(BattleSpecialMenuTaskMenuTask *task)
         data->page_count = 1;
         data->flags |= 1;
     case 1:
-        if (lbl_80346C10 == 0) {
+        if (battle_menu_display_open == 0) {
             battle_menu_display_create_task(task->data);
             task->state = 2;
-            lbl_80346C10 = 1;
+            battle_menu_display_open = 1;
         }
         break;
 
@@ -5101,7 +5106,7 @@ void battle_special_menu_task(BattleSpecialMenuTaskMenuTask *task)
             break;
         }
         if (data->count > 1) {
-            flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].repeat;
+            flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].repeat;
             if ((flags & 8) != 0) {
                 data->transition = 1;
                 sound_effect_play(0, 1, 0);
@@ -5113,7 +5118,7 @@ void battle_special_menu_task(BattleSpecialMenuTaskMenuTask *task)
                 break;
             }
         }
-        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].pressed;
+        flags = ((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].pressed;
         if ((flags & 0x100) != 0) {
             entry = &data->entries[selected];
             if (entry->active != 0) {
@@ -5141,7 +5146,7 @@ void battle_special_menu_task(BattleSpecialMenuTaskMenuTask *task)
         break;
 
     case 6:
-        if (((BattleMenuTaskChooseCategoryEntryInputState *)&lbl_8030A6D4)[active_pad_index].pressed != 0) {
+        if (((BattleMenuTaskChooseCategoryEntryInputState *)&pad_inputs)[active_pad_index].pressed != 0) {
             task->state = 2;
             task->data->flags &= ~2;
             sound_effect_play(0, 1, 7);
@@ -5152,7 +5157,7 @@ void battle_special_menu_task(BattleSpecialMenuTaskMenuTask *task)
         task->flags |= 0x40;
         (*(void * *)&battle_special_menu_running) = 0;
         battle_menu_display_request_release(task->data);
-        lbl_80346C10 = 0;
+        battle_menu_display_open = 0;
         break;
     }
 }
@@ -5216,9 +5221,9 @@ void battle_menu_dispatch_mode(s32 index) {
         }
         break;
     case 1:
-        if (lbl_80347314 == 0) {
+        if (battle_skill_category_menu == 0) {
             command_ring_task->field_19 = 4;
-            lbl_80347314 = task_set_task(command_ring_task, battle_skill_category_menu_task);
+            battle_skill_category_menu = task_set_task(command_ring_task, battle_skill_category_menu_task);
         }
         break;
     case 5:
@@ -5256,9 +5261,9 @@ void battle_party_slot_character_id(Panel *panel)
             row->character = *(s8 *)(((u8 *)&game_progress) + character * 92 + 0xB);
             row->value_14 = actor->hp;
             row->value_18 = actor->hp_max;
-            row->value_FE = actor->field_FE;
-            row->value_FF = actor->field_FF;
-            row->choice = battle_members[i]->field_100;
+            row->value_FE = actor->mp;
+            row->value_FF = actor->max_mp;
+            row->choice = battle_members[i]->weapon_element;
             flags = actor->status;
             if (flags & 0x80) status += 1;
             if (flags & 0x100) status += 2;
@@ -5345,6 +5350,9 @@ s32 battle_menu_readiness_score(void) {
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
+ *
+ * With --battle-buttons (port only, off by default; docs/controls.md) each command also has
+ * a button of its own, and B, X and Y's own jobs here move to the D-pad and Start.
  */
 
 static inline ItemRecord *item_record(int identifier_wide)
@@ -5360,6 +5368,8 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
     s8 pending;
     u8 *character;
     Menu *menu;
+    u32 held, pressed, repeat; /* skies: the pad's words, once --battle-buttons has read them */
+    int skies_command;
 
     switch (task->state) {
     case 0:
@@ -5367,7 +5377,7 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         task->menu = arena_allocate_tracked(sizeof(Menu));
         task->panel = arena_allocate_tracked(58);
         battle_wheel_flags = arena_allocate_tracked(7);
-        lbl_80346C10 = 0;
+        battle_menu_display_open = 0;
         battle_wheel_menu_create_task(task->menu);
         battle_party_slot_character_id(task->panel);
         battle_command_records[current = battle_turn_slot].kind = 3;
@@ -5383,9 +5393,9 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         }
         battle_party_left_to_act = available;
         if (party_spirit->event_05 == 1)
-            lbl_80346C0D = 0;
+            battle_wheel_option6_ready = 0;
         else
-            lbl_80346C0D = 1;
+            battle_wheel_option6_ready = 1;
         /* Initialization immediately prepares this actor's menu. */
     case 1:
         character = ((u8 *)&game_progress) + (s8)((u8 *)&game_progress)[0x328 + battle_turn_slot] * 92;
@@ -5396,7 +5406,7 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
                     break;
             }
             if (i == battle_turn_slot && party_spirit->event_05 == 0)
-                lbl_80346C0D = 1;
+                battle_wheel_option6_ready = 1;
         }
         current = battle_turn_slot;
         pending = battle_command_records[battle_turn_slot].field_0D;
@@ -5408,7 +5418,7 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
                     ((void (*)(s16))battle_id_table_add)(battle_command_records[battle_turn_slot].value);
                 break;
             case 1:
-                battle_members[current]->field_FE++;
+                battle_members[current]->mp++;
             case 2:
             case 8:
                 party_spirit->display += pending;
@@ -5437,10 +5447,10 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         if (battle_members[battle_turn_slot]->status & 0x1000)
             battle_wheel_flags[0] = 0;
         battle_wheel_flags[4] = 1;
-        switch (lbl_80346C0D) {
+        switch (battle_wheel_option6_ready) {
         case 1:
             battle_wheel_flags[6] = 1;
-            lbl_80346C0D = 0;
+            battle_wheel_option6_ready = 0;
             break;
         case 0:
             battle_wheel_flags[6] = 0;
@@ -5448,7 +5458,7 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         }
         if (battle_menu_readiness != 0) {
             battle_wheel_flags[6] = 2;
-            lbl_80346C0D = 0;
+            battle_wheel_option6_ready = 0;
         }
         battle_wheel_flags[2] = 0;
         for (i = 36; i < 60; i++) {
@@ -5475,48 +5485,68 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         menu->command = 0;
         menu->hint = 0;
         menu->active = 1;
-        if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].held & 8) {
+        held = ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].held;
+        pressed = ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed;
+        repeat = ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].repeat;
+        /* skies: --battle-buttons: a command's own button is the wheel turned to it and A. */
+        skies_command = skies_battle_buttons_command(menu->selected >= 0, &held, &pressed, &repeat);
+        if (skies_command >= 0) {
+            if (menu->availability[skies_command] == 0) {
+                sound_effect_play(0, 1, 3);
+                break;
+            }
+            skies_battle_buttons_spin(skies_command - menu->selected);
+            menu->selected = skies_command;
+            pressed = 0x100;
+        }
+        if (skies_battle_buttons()) {
+            s32 skies_stones = moon_stones_owned_mask() & 0x3F;
+            for (i = battle_turn_slot - 1; i >= 0 && (battle_members[i]->status & 0x6D00) != 0; i--) {
+            }
+            skies_battle_buttons_extras(i >= 0, (skies_stones & (skies_stones - 1)) != 0);
+        }
+        if (held & 8) {
             if (menu->selected != 6) menu->hint = 2;
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].held & 4) {
+        } else if (held & 4) {
             if (menu->selected != 0) menu->hint = 1;
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].held & 1) {
+        } else if (held & 1) {
             if (menu->selected != 6) menu->hint = 2;
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].held & 2) {
+        } else if (held & 2) {
             if (menu->selected != 0) menu->hint = 2;
         }
         if (menu->selected < 0) break;
-        if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].repeat & 8) {
+        if (repeat & 8) {
             if (menu->selected != 6) {
                 sound_effect_play(0, 1, 15);
-                ((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].counter = 0;
+                ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 2;
             }
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].repeat & 4) {
+        } else if (repeat & 4) {
             if (menu->selected != 0) {
                 sound_effect_play(0, 1, 15);
-                ((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].counter = 0;
+                ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 1;
             }
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].repeat & 1) {
+        } else if (repeat & 1) {
             if (menu->selected != 6) {
                 sound_effect_play(0, 1, 15);
-                ((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].counter = 0;
+                ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 2;
             }
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].repeat & 2) {
+        } else if (repeat & 2) {
             if (menu->selected != 0) {
                 sound_effect_play(0, 1, 15);
-                ((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].counter = 0;
+                ((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].counter = 0;
                 menu->command = 1;
             }
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].pressed & 0x100) {
+        } else if (pressed & 0x100) {
             if (menu->availability[menu->selected] != 0) {
                 battle_menu_dispatch_mode(menu->selected);
                 sound_effect_play(0, 1, 2);
             } else {
                 sound_effect_play(0, 1, 3);
             }
-        } else if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].pressed & 0x200) {
+        } else if (pressed & 0x200) {
             i = battle_turn_slot;
             for (;;) {
                 if (i <= 0) return;
@@ -5527,17 +5557,17 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
             task->state = 4;
             sound_effect_play(0, 1, 15);
         } else {
-            if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].pressed & 0x400) {
+            if (pressed & 0x400) {
                 task->panel[0] = 1;
                 task->state = 6;
                 sound_effect_play(0, 1, 6);
             }
-            if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].pressed & 0x800) {
+            if (pressed & 0x800) {
                 s32 mask = moon_stones_owned_mask();
                 battle_command_menu_mask = mask;
                 if (mask != 0) {
                     s32 old, next;
-                    old = battle_command_menu_value = battle_members[battle_turn_slot]->field_100;
+                    old = battle_command_menu_value = battle_members[battle_turn_slot]->weapon_element;
                     next = old;
                     do {
                         next++;
@@ -5546,7 +5576,7 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
                     if (next != old) {
                         battle_command_menu_value = next;
                         sound_effect_play(0, 1, 0);
-                        battle_members[battle_turn_slot]->field_100 = battle_command_menu_value;
+                        battle_members[battle_turn_slot]->weapon_element = battle_command_menu_value;
                         task->panel[battle_turn_slot * 14 + 14] = battle_command_menu_value;
                         sound_effect_play(0, 1, 22);
                     }
@@ -5555,7 +5585,7 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
         }
         break;
     case 6:
-        if (((BattleCommandMenuTaskInput *)&lbl_8030A6D4)[active_pad_index].pressed != 0) {
+        if (((BattleCommandMenuTaskInput *)&pad_inputs)[active_pad_index].pressed != 0) {
             task->state = 2;
             task->panel[0] = 0;
             sound_effect_play(0, 1, 7);
@@ -5593,9 +5623,9 @@ void battle_command_menu_task(BattleCommandMenuTaskTask *task)
  * Side effects: writes the task.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_menu_task_finish(BattleMenuDispatchModeObject *arg0) {
-    if (arg0 != 0) {
-        arg0->field_19 = 7;
+void battle_menu_task_finish(BattleMenuDispatchModeObject *task) {
+    if (task != 0) {
+        task->field_19 = 7;
     }
 }
 
@@ -5607,14 +5637,14 @@ void battle_menu_tasks_finish(void) {
     if (command_ring_task != 0) {
         command_ring_task->field_19 = 7;
     }
-    if (lbl_80347314 != 0) {
-        lbl_80347314->field_19 = 7;
+    if (battle_skill_category_menu != 0) {
+        battle_skill_category_menu->field_19 = 7;
     }
     if (battle_refund_task != 0) {
         battle_refund_task->field_19 = 7;
     }
-    if (lbl_8034730C != 0) {
-        lbl_8034730C->field_19 = 7;
+    if (battle_item_menu != 0) {
+        battle_item_menu->field_19 = 7;
     }
     if (battle_category_menu != 0) {
         battle_category_menu->field_19 = 7;
@@ -5652,12 +5682,12 @@ void battle_command_menu_open(void) {
         }
     }
 
-    lbl_80347314 = 0;
+    battle_skill_category_menu = 0;
     battle_category_menu = 0;
     battle_skill_menu = 0;
     battle_category_menu_task = 0;
     battle_refund_task = 0;
-    lbl_8034730C = 0;
+    battle_item_menu = 0;
     battle_special_menu_running = 0;
 }
 
@@ -6015,7 +6045,7 @@ void battle_stage_lights_start_from_record(PlayerTask *task) {
  * entry's node at +0x10 and creates its stage object (battle_stage_object_create_for_record).
  */
 
-void battle_stage_load_entry_records(SlotStateInput *arg0) {
+void battle_stage_load_entry_records(SlotStateInput *header) {
     int i;
     SlotStateInput *records;
     BattleStageLoadEntryRecordsDescriptor *descriptor;
@@ -6024,11 +6054,11 @@ void battle_stage_load_entry_records(SlotStateInput *arg0) {
         ((BattleStageLoadEntryRecordsDescriptor *)HOST((*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].resource))->values_08[0];
     (*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].records =
         GUEST(arena_allocate_tracked((*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].count * 0x4C));
-    arg0 = (SlotStateInput *)HOST(arg0->records);
+    header = (SlotStateInput *)HOST(header->records);
 
     for (i = 0; i < (*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].count; i++) {
         ((SlotStateInput *)HOST((*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].records))[i] =
-            ((SlotStateInput *)arg0)[i];
+            ((SlotStateInput *)header)[i];
         descriptor = (BattleStageLoadEntryRecordsDescriptor *)HOST((*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].resource);
         records = (SlotStateInput *)HOST((*(BattleStageState *)&battle_stage_state).entries[(*(BattleStageState *)&battle_stage_state).selected].records);
         records[i].field_10 = GUEST(descriptor);

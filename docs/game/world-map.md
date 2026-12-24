@@ -227,7 +227,8 @@ the development notes.
 
 ## The Z menu shares a texture with a screen capture
 
-Z on the world map opens the Map / To Bridge / Save panel (`fn_800D7B28`). Its
+Z or START on the world map opens the Map / To Bridge / Save panel (`fn_800D7B28`; the pad
+code gives every Z a START). Its
 parchment buttons come from the right half of a 1024×512 RGB5A3 atlas. The left
 of the same texture is where the game copies the screen (`fn_80226D14`), the frame the
 battle-intro swirl distorts. Dolphin's texture dump shows both halves in one texture.

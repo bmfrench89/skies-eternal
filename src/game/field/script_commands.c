@@ -71,7 +71,7 @@ typedef struct ScriptCmdSpawnOnActorRecord {
     void *actor_24;
 } ScriptCmdSpawnOnActorRecord;
 
-typedef struct ParserState_801FD850 ParserState_801FD850;
+typedef struct ScriptCmdSetExploredGridParserState ScriptCmdSetExploredGridParserState;
 
 typedef struct ScriptCmdPartyRestoreMpParserState {
     u8 pad_00[0x1C];
@@ -842,80 +842,79 @@ _Static_assert(sizeof(ScriptCmdMessageOffsetState) == 0x34, "a task record is 0x
 _Static_assert(sizeof(ScriptCmdPrintMesBlock) == 0xC, "the posted block is 0xC bytes");
 _Static_assert(sizeof(ScriptCmdPrintTextBlock) == 0xC, "the posted block is 0xC bytes");
 
-extern void skies_widescreen_camera_shot(float x, float y, float z); /* src/features/graphics/widescreen.c */
-extern ResourceSlotsPostCreateInput lbl_802D4D40;
-extern ResourceSlotsPostCreateInput lbl_802D4D54;
-extern ResourceSlotsPostCreateInput lbl_802D4D68;
-extern char lbl_802D4D7C[];
-extern char lbl_802D4DA0[];
-extern char lbl_802D4DC0[];
-extern char lbl_802D4DDC[];
-extern char lbl_802D4DFC[];
-extern char lbl_802D4E18[];
-extern char lbl_802D4E34[];
-extern char lbl_802D4E50[];
-extern char lbl_802D4E70[];
-extern char lbl_802D4E84[];
-extern char lbl_802D4EA4[];
-extern char lbl_802D4EBC[];
-extern char lbl_802D4EDC[];
-extern char lbl_802D4EF8[];
-extern char lbl_802D4F1C[];
-extern char lbl_802D4F38[];
-extern char lbl_802D4F5C[];
-extern char lbl_802D4F78[];
-extern char lbl_802D4F9C[];
-extern char lbl_802D4FB8[];
-extern char lbl_802D4FDC[];
-extern char lbl_802D4FF8[];
-extern char lbl_802D501C[];
-extern char lbl_802D5038[];
-extern char lbl_802D5054[];
-extern char lbl_802D506C[];
-extern char lbl_802D5088[];
-extern char lbl_802D50A0[];
-extern char lbl_802D50B8[];
-extern char lbl_802D50D8[];
-extern char lbl_802D50FC[];
-extern char lbl_802D5124[];
-extern char lbl_802D5138[];
-extern char lbl_802D5158[];
-extern char lbl_802D5170[];
-extern char lbl_802D5190[];
-extern char lbl_802D51A8[];
-extern char lbl_802D51C8[];
-extern char lbl_802D51E0[];
-extern char lbl_802D5200[];
-extern char lbl_802D5220[];
-extern char lbl_802D5248[];
-extern char lbl_802D5260[];
-extern char lbl_802D5280[];
-extern char lbl_802D52A0[];
-extern char lbl_802D52C4[];
-extern char lbl_802D52E8[];
-extern char lbl_802D5308[];
-extern char lbl_802D532C[];
-extern char lbl_802D5348[];
-extern char lbl_802D536C[];
-extern char lbl_802D5384[];
-extern char lbl_802D53A4[];
-extern char lbl_802D53BC[];
-extern char lbl_802D53DC[];
-extern char lbl_802D53F4[];
-extern char lbl_802D5414[];
-extern char lbl_802D542C[];
-extern char lbl_802D544C[];
-extern char lbl_802D5468[];
-extern char lbl_802D548C[];
-extern char lbl_802D54A8[];
-extern char lbl_802D54CC[];
-extern char lbl_802D54E4[];
-extern char lbl_802D5504[];
-extern char lbl_802D5520[];
-extern char lbl_802D5544[];
-extern char lbl_802D5584[];
-extern char lbl_802D55A0[];
-extern char lbl_802D5628[];
+extern ResourceSlotsPostCreateInput script_print_command_template;
+extern ResourceSlotsPostCreateInput script_create_command_template;
+extern ResourceSlotsPostCreateInput resource_slots_command_template;
+extern char script_cmd_parent_off_message[];
+extern char script_cmd_spawn_on_actor_message[];
+extern char script_cmd_wait_button_message[];
+extern char script_cmd_delete_bg_stub_message[];
+extern char script_cmd_insert_bg_stub_message[];
+extern char script_cmd_kill_stub_message[];
+extern char script_cmd_queue_type9_tag2_message1[];
+extern char script_cmd_queue_type9_tag2_message2[];
+extern char script_cmd_queue_type6_tag27_message1[];
+extern char script_cmd_queue_type6_tag27_message2[];
+extern char script_cmd_queue_type7_tag2_message1[];
+extern char script_cmd_queue_type7_tag2_message2[];
+extern char script_cmd_queue_type7_tag5_message1[];
+extern char script_cmd_queue_type7_tag5_message2[];
+extern char script_cmd_queue_type7_tag3_message1[];
+extern char script_cmd_queue_type7_tag3_message2[];
+extern char script_cmd_queue_type7_tag4_message1[];
+extern char script_cmd_queue_type7_tag4_message2[];
+extern char script_cmd_queue_type7_tag1_message1[];
+extern char script_cmd_queue_type7_tag1_message2[];
+extern char script_cmd_queue_type7_tag0_message1[];
+extern char script_cmd_queue_type7_tag0_message2[];
+extern char script_cmd_camera_path_eased_message[];
+extern char script_cmd_camera_path_build_message[];
+extern char script_cmd_camera_path_from_view_message[];
+extern char script_cmd_camera_path_targets_message[];
+extern char script_cmd_camera_pull_back_message[];
+extern char script_cmd_create_objects_tag0f_message1[];
+extern char script_cmd_create_objects_tag0f_message2[];
+extern char script_cmd_create_event_object_message1[];
+extern char script_cmd_create_event_object_message2[];
+extern char script_cmd_post_object_tag1b_message1[];
+extern char script_cmd_post_object_tag1b_message2[];
+extern char script_cmd_post_object_tag08_message1[];
+extern char script_cmd_post_object_tag08_message2[];
+extern char script_cmd_post_object_tag05_message1[];
+extern char script_cmd_post_object_tag05_message2[];
+extern char script_cmd_post_object_tag04_message1[];
+extern char script_cmd_post_object_tag04_message2[];
+extern char script_cmd_post_object_tag2d_message1[];
+extern char script_cmd_post_object_tag2d_message2[];
+extern char script_cmd_post_object_tag03_message1[];
+extern char script_cmd_post_object_tag03_message2[];
+extern char script_cmd_post_object_tag11_message1[];
+extern char script_cmd_post_object_tag11_message2[];
+extern char script_cmd_create_slot_object_message[];
+extern char script_cmd_change_parts_message1[];
+extern char script_cmd_change_parts_message2[];
+extern char script_cmd_text_change_message1[];
+extern char script_cmd_text_change_message2[];
+extern char script_cmd_cwait_message1[];
+extern char script_cmd_cwait_message2[];
+extern char script_cmd_create_objects_tag1e_message1[];
+extern char script_cmd_create_objects_tag1e_message2[];
+extern char script_cmd_create_objects_tag1d_message1[];
+extern char script_cmd_create_objects_tag1d_message2[];
+extern char script_cmd_post_object_tag22_message1[];
+extern char script_cmd_post_object_tag22_message2[];
+extern char script_cmd_post_object_tag2a_message1[];
+extern char script_cmd_post_object_tag2a_message2[];
+extern char script_cmd_post_object_tag29_message1[];
+extern char script_cmd_post_object_tag29_message2[];
+extern char script_cmd_post_object_tag23_message1[];
+extern char script_cmd_post_object_tag23_message2[];
+extern char script_cmd_post_object_tag2c_message1[];
+extern char script_cmd_post_object_tag2c_message2[];
+extern char script_cmd_post_object_tag2b_message[];
+extern char script_cmd_message_offset_message1[];
+extern char script_cmd_message_offset_message2[];
+extern char script_cmd_print_text_message[];
 extern ScalarInput script_camera_pull_back_vector;
 extern u8 party_derived_stats[];
 extern FieldScriptState field_script_state;
@@ -956,9 +955,9 @@ extern void camera_request_flag2_set(s8 enabled);
 extern void camera_request_set_flag0(s8 enabled);
 extern s32 camera_kind_current(void);
 extern void camera_selector_set_idle(u32 flags);
-extern void encounter_request_battle(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern void encounter_request_battle(s32 value0, s32 value1, s32 value2, s32 value3);
 extern void world_map_warp_to_position(f32 x, f32 y, f32 z);
-extern s32 field_message_post(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+extern s32 field_message_post(u32 field0, u32 field4, u32 field8, u32 fieldC);
 extern void fade_layer_range_set(f32 first, f32 second);
 extern void fade_layer_tween_start(s32 count, f32 first, f32 second);
 extern void fade_layer_colour_tween_start(u32 packed, s32 count);
@@ -1042,7 +1041,7 @@ s32 script_cmd_run_entity_callbacks(u32 flags, ScriptCmdLoadPairTableParserState
 int script_cmd_publish_warp_state(u32 active, ScriptCmdPublishWarpStateState *state);
 s32 script_cmd_parent_off(u32 flags, ScriptCmdParentOffState *state);
 s32 script_cmd_spawn_on_actor(u32 flags, ScriptCmdLoadPairTableParserState *state);
-s32 script_cmd_set_explored_grid(u32 flags, ParserState_801FD850* state);
+s32 script_cmd_set_explored_grid(u32 flags, ScriptCmdSetExploredGridParserState* state);
 s32 script_cmd_party_restore_mp(int flags_wide, ScriptCmdPartyRestoreMpParserState *state);
 s32 script_cmd_party_restore_hp(int flags_wide, ScriptCmdPartyRestoreMpParserState *state);
 int script_cmd_ship_restore_hp(u32 flags, u8 *object);
@@ -1086,7 +1085,7 @@ s32 script_cmd_queue_type9_tag2_flagged(u32 flags, ScriptCmdQueueType9Tag2Flagge
 s32 script_cmd_queue_type9_tag1_flagged(u32 flags, ScriptCmdQueueType9Tag1FlaggedState *state);
 s32 script_cmd_queue_type9_tag2(u32 flags, ScriptCmdQueueType9Tag2FlaggedState *state);
 s32 script_cmd_queue_type9_tag1(u32 flags, ScriptCmdQueueType9Tag1FlaggedState *state);
-s32 script_cmd_fog_fade_value(u32 flags, ParserState_801FD850* state);
+s32 script_cmd_fog_fade_value(u32 flags, ScriptCmdSetExploredGridParserState* state);
 s32 script_cmd_fade_layer_level(u32 flags, ScriptCmdLoadPairTableParserState *state);
 s32 script_cmd_fade_layer_enabled(u32 flags, ScriptCmdLoadPairTableParserState *state);
 s32 script_cmd_set_indexed_value_mode(u32 flags, ScriptCmdLoadPairTableParserState *state);
@@ -1155,7 +1154,7 @@ s32 script_cmd_start_object_done(u32 flags, ScriptCmdLoadPairTableParserState* c
 s32 script_cmd_set_route_destination(u32 flags, ParserState *state);
 s32 script_cmd_destroy_kind5_tasks(u32 flags, ParserState *state);
 s32 script_cmd_reset_routes(u32 flags, ParserState *state);
-void resource_slots_post_create(u32 arg0, u32 arg1);
+void resource_slots_post_create(u32 tag, u32 owner);
 s32 script_cmd_create_objects_tag0f(u32 flags, ScriptCmdCreateObjectsTag0fState *state);
 s32 script_cmd_create_event_object(u32 flags, ScriptCmdCreateEventObjectState *state);
 s32 script_cmd_player_change(u32 flags, ParserState *state);
@@ -1170,9 +1169,9 @@ s32 script_cmd_create_slot_object(u32 flags, ScriptCmdQueueType6Tag27State *stat
 s32 script_cmd_change_parts(u32 flags, ScriptCmdQueueType6Tag27State *state);
 s32 script_cmd_text_change(u32 flags, ScriptCmdQueueType6Tag27State *state);
 s32 script_cmd_cwait(u32 flags, ScriptCmdQueueType6Tag27State *state);
-void script_create_objects_tag1e_all_slots(u32 arg0, u32 arg1);
+void script_create_objects_tag1e_all_slots(u32 command, u32 operand);
 s32 script_cmd_create_objects_tag1e(u32 flags, ScriptCmdCreateObjectsTag0fState *state);
-void script_create_objects_tag1d_all_slots(u32 arg0, u32 arg1);
+void script_create_objects_tag1d_all_slots(u32 command, u32 operand);
 s32 script_cmd_create_objects_tag1d(u32 flags, ScriptCmdCreateObjectsTag1dRecord *record);
 s32 script_cmd_post_object_tag22(int flags_wide, ScriptCmdQueueType6Tag27State *state);
 s32 script_cmd_post_object_tag2a(int flags_wide, ScriptCmdQueueType6Tag27State *state);
@@ -1517,7 +1516,7 @@ s32 script_cmd_parent_off(u32 flags, ScriptCmdParentOffState *state) {
         state->cursor = GUEST(cursor);
         obj = field_index_spawned_object(id);
         if (obj == 0) {
-            debug_print_compiled_out(lbl_802D4D7C, id); /* "task nothing #%d"; no-op sink, obj stays null */
+            debug_print_compiled_out(script_cmd_parent_off_message, id); /* "task nothing #%d"; no-op sink, obj stays null */
         }
         pose_link_end(obj->field_24);
         return 0;
@@ -1538,7 +1537,7 @@ s32 script_cmd_parent_off(u32 flags, ScriptCmdParentOffState *state) {
  * On parse (flag 1) reads three sentinel-aware operands (u16 id, s32 value, u16
  * kind), a position and an offset triple, scales the offsets to ints by
  * lbl_8034C1F0 and stores the advanced cursor. It looks the kind up (field_index_spawned_object,
- * logging lbl_802D4DA0 when that fails) and calls pose_link_start with the record's
+ * logging script_cmd_spawn_on_actor_message when that fails) and calls pose_link_start with the record's
  * +0x24 actor, the id, the value, the position and the scaled offsets. It returns
  * 0, or 1 without flag 1.
  */
@@ -1590,7 +1589,7 @@ s32 script_cmd_spawn_on_actor(u32 flags, ScriptCmdLoadPairTableParserState *stat
 
         record = field_index_spawned_object(params.kind);
         if (record == 0) {
-            debug_print_compiled_out(lbl_802D4DA0, params.kind);
+            debug_print_compiled_out(script_cmd_spawn_on_actor_message, params.kind);
         }
         pose_link_start(record->actor_24, params.id, params.value, params.position, scaled);
         return 0;
@@ -1614,12 +1613,12 @@ s32 script_cmd_spawn_on_actor(u32 flags, ScriptCmdLoadPairTableParserState *stat
  * when flag 8 is set, else 0.
  */
 
-static inline u8* Cursor(ParserState_801FD850* state)
+static inline u8* Cursor(ScriptCmdSetExploredGridParserState* state)
 {
     return (u8*)HOST(*(GuestPtr*)((u8*)state + 0x1C));
 }
 
-static inline void SetCursor(ParserState_801FD850* state, u8* cursor)
+static inline void SetCursor(ScriptCmdSetExploredGridParserState* state, u8* cursor)
 {
     *(GuestPtr*)((u8*)state + 0x1C) = GUEST(cursor);
 }
@@ -1636,7 +1635,7 @@ static inline void SetCursor(ParserState_801FD850* state, u8* cursor)
  * Side effects: rewrites the explored cell flags. Steps the cursor past the command.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 script_cmd_set_explored_grid(u32 flags, ParserState_801FD850* state)
+s32 script_cmd_set_explored_grid(u32 flags, ScriptCmdSetExploredGridParserState* state)
 {
     u16 masked_flags = flags;
     u8* cursor;
@@ -1803,7 +1802,7 @@ s32 script_cmd_wait_button(u32 flags, ScriptCmdWaitButtonState *state)
         s32 value;
 
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4DC0);
+            debug_print_compiled_out(script_cmd_wait_button_message);
         }
         state->object = skies_guest_address(object);
 
@@ -2158,11 +2157,11 @@ s32 script_cmd_copy_actor_transform(int flags_wide, ScriptCmdLoadPairTableParser
         *(u32 *)(((u8 *)&field_script_state) + 0x15A8) = *(u32 *)&value;
         value = record->position.z;
         *(u32 *)(((u8 *)&field_script_state) + 0x15AC) = *(u32 *)&value;
-        value = 0.005493164f * (s32)(u16)record->field_44;
+        value = 0.005493164f * (s32)(u16)record->angle_x;
         *(u32 *)(((u8 *)&field_script_state) + 0x15B0) = *(u32 *)&value;
         value = 0.005493164f * (s32)(u16)record->angle_u32;
         *(u32 *)(((u8 *)&field_script_state) + 0x15B4) = *(u32 *)&value;
-        value = 0.005493164f * (s32)(u16)record->field_4C;
+        value = 0.005493164f * (s32)(u16)record->angle_z;
         *(u32 *)(((u8 *)&field_script_state) + 0x15B8) = *(u32 *)&value;
         value = record->scale.x;
         *(u32 *)(((u8 *)&field_script_state) + 0x15BC) = *(u32 *)&value;
@@ -2989,7 +2988,7 @@ s32 script_cmd_request_stream(u32 flags, ScriptCmdRequestStreamState *state) {
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 int script_cmd_delete_bg_stub(void) {
-    debug_print_compiled_out(lbl_802D4DDC);
+    debug_print_compiled_out(script_cmd_delete_bg_stub_message);
     return 0;
 }
 
@@ -3010,7 +3009,7 @@ int script_cmd_delete_bg_stub(void) {
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 int script_cmd_insert_bg_stub(void) {
-    debug_print_compiled_out(lbl_802D4DFC);
+    debug_print_compiled_out(script_cmd_insert_bg_stub_message);
     return 0;
 }
 
@@ -3242,7 +3241,7 @@ s32 script_cmd_request_file_wait(u32 flags, ScriptCmdRequestFileWaitState *state
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 int script_cmd_kill_stub(void) {
-    debug_print_compiled_out(lbl_802D4E18);
+    debug_print_compiled_out(script_cmd_kill_stub_message);
     return 0;
 }
 
@@ -3265,10 +3264,10 @@ s32 script_cmd_request_battle(u32 flags, ScriptCmdRequestBattleState *state)
 {
     u8 *cursor;
     s32 value;
-    s32 first_value;
-    s32 arg1;
-    s32 arg2;
-    s32 arg3;
+    s32 setup_event;
+    s32 event;
+    s32 battle_index;
+    s32 transition;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor) + 4;
@@ -3278,7 +3277,7 @@ s32 script_cmd_request_battle(u32 flags, ScriptCmdRequestBattleState *state)
         } else {
             value = ppc_fctiwz(script_eval_expression(&cursor));
         }
-        first_value = value;
+        setup_event = value;
 
         if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
@@ -3286,7 +3285,7 @@ s32 script_cmd_request_battle(u32 flags, ScriptCmdRequestBattleState *state)
         } else {
             value = ppc_fctiwz(script_eval_expression(&cursor));
         }
-        arg1 = value;
+        event = value;
 
         if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
@@ -3294,7 +3293,7 @@ s32 script_cmd_request_battle(u32 flags, ScriptCmdRequestBattleState *state)
         } else {
             value = ppc_fctiwz(script_eval_expression(&cursor));
         }
-        arg2 = value;
+        battle_index = value;
 
         if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
@@ -3302,11 +3301,11 @@ s32 script_cmd_request_battle(u32 flags, ScriptCmdRequestBattleState *state)
         } else {
             value = ppc_fctiwz(script_eval_expression(&cursor));
         }
-        arg3 = value;
+        transition = value;
 
         state->cursor = GUEST(cursor);
-        encounter_request_battle(first_value, arg1, arg2, arg3);
-        skies_event_battle(first_value, arg1, arg2, arg3); /* skies: --trace-events */
+        encounter_request_battle(setup_event, event, battle_index, transition);
+        skies_event_battle(setup_event, event, battle_index, transition); /* skies: --trace-events */
         state->field_04 = 0;
     }
 
@@ -3608,7 +3607,7 @@ s32 script_cmd_queue_type9_tag2_flagged(u32 flags, ScriptCmdQueueType9Tag2Flagge
         while (index < count) {
             block = arena_allocate_counted_list0(1, 0x44);
             if (block == 0) {
-                debug_print_compiled_out(lbl_802D4E34, index);
+                debug_print_compiled_out(script_cmd_queue_type9_tag2_message1, index);
             }
             state->block = GUEST(block);
             block->field_00 = 0;
@@ -3640,7 +3639,7 @@ s32 script_cmd_queue_type9_tag2_flagged(u32 flags, ScriptCmdQueueType9Tag2Flagge
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4E50);
+                debug_print_compiled_out(script_cmd_queue_type9_tag2_message2);
             }
         } else if (block->field_00 == 2) {
             return 0;
@@ -3812,7 +3811,7 @@ s32 script_cmd_queue_type9_tag2(u32 flags, ScriptCmdQueueType9Tag2FlaggedState *
         while (index < count) {
             block = arena_allocate_counted_list0(1, 0x44);
             if (block == 0) {
-                debug_print_compiled_out(lbl_802D4E34, index);
+                debug_print_compiled_out(script_cmd_queue_type9_tag2_message1, index);
             }
             state->block = GUEST(block);
             block->field_00 = 0;
@@ -3844,7 +3843,7 @@ s32 script_cmd_queue_type9_tag2(u32 flags, ScriptCmdQueueType9Tag2FlaggedState *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4E50);
+                debug_print_compiled_out(script_cmd_queue_type9_tag2_message2);
             }
         } else if (block->field_00 == 2) {
             return 0;
@@ -3984,7 +3983,7 @@ s32 script_cmd_queue_type9_tag1(u32 flags, ScriptCmdQueueType9Tag1FlaggedState *
  * Side effects: what the callee does. Steps the cursor past the command.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 script_cmd_fog_fade_value(u32 flags, ParserState_801FD850* state)
+s32 script_cmd_fog_fade_value(u32 flags, ScriptCmdSetExploredGridParserState* state)
 {
     if ((flags & 1) != 0) {
         u8* cursor = Cursor(state) + 4;
@@ -5204,7 +5203,7 @@ s32 script_cmd_queue_type6_tag27(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, sizeof(ScriptCmdQueueType6Tag27Object));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4E70);
+            debug_print_compiled_out(script_cmd_queue_type6_tag27_message1);
         }
         state->object = GUEST(object);
         object->state = 0;
@@ -5237,7 +5236,7 @@ s32 script_cmd_queue_type6_tag27(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4E84);
+                debug_print_compiled_out(script_cmd_queue_type6_tag27_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5289,7 +5288,7 @@ s32 script_cmd_queue_type7_tag2(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
         cursor += 4;
         object = arena_allocate_counted_list0(1, sizeof(CommandObject));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4EA4);
+            debug_print_compiled_out(script_cmd_queue_type7_tag2_message1);
         }
         state->object = GUEST(object);
 
@@ -5315,7 +5314,7 @@ s32 script_cmd_queue_type7_tag2(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4EBC);
+                debug_print_compiled_out(script_cmd_queue_type7_tag2_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5367,7 +5366,7 @@ s32 script_cmd_queue_type7_tag5(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
         cursor += 4;
         object = arena_allocate_counted_list0(1, sizeof(CommandObject));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4EDC);
+            debug_print_compiled_out(script_cmd_queue_type7_tag5_message1);
         }
         state->object = GUEST(object);
 
@@ -5393,7 +5392,7 @@ s32 script_cmd_queue_type7_tag5(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4EF8);
+                debug_print_compiled_out(script_cmd_queue_type7_tag5_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5445,7 +5444,7 @@ s32 script_cmd_queue_type7_tag3(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
         cursor += 4;
         object = arena_allocate_counted_list0(1, sizeof(CommandObject));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4F1C);
+            debug_print_compiled_out(script_cmd_queue_type7_tag3_message1);
         }
         state->object = GUEST(object);
 
@@ -5471,7 +5470,7 @@ s32 script_cmd_queue_type7_tag3(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4F38);
+                debug_print_compiled_out(script_cmd_queue_type7_tag3_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5524,7 +5523,7 @@ s32 script_cmd_queue_type7_tag4(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
         cursor += 4;
         object = arena_allocate_counted_list0(1, sizeof(ScriptCmdQueueType7Tag4CommandObject));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4F5C);
+            debug_print_compiled_out(script_cmd_queue_type7_tag4_message1);
         }
         state->object = GUEST(object);
 
@@ -5557,7 +5556,7 @@ s32 script_cmd_queue_type7_tag4(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4F78);
+                debug_print_compiled_out(script_cmd_queue_type7_tag4_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5611,7 +5610,7 @@ s32 script_cmd_queue_type7_tag1(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
         cursor += 4;
         object = arena_allocate_counted_list0(1, sizeof(ScriptCmdQueueType7Tag1CommandObject));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4F9C);
+            debug_print_compiled_out(script_cmd_queue_type7_tag1_message1);
         }
         state->object = GUEST(object);
 
@@ -5646,7 +5645,7 @@ s32 script_cmd_queue_type7_tag1(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4FB8);
+                debug_print_compiled_out(script_cmd_queue_type7_tag1_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5699,7 +5698,7 @@ s32 script_cmd_queue_type7_tag0(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
         cursor += 4;
         object = arena_allocate_counted_list0(1, sizeof(ScriptCmdQueueType7Tag0CommandObject));
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4FDC);
+            debug_print_compiled_out(script_cmd_queue_type7_tag0_message1);
         }
         state->object = GUEST(object);
 
@@ -5742,7 +5741,7 @@ s32 script_cmd_queue_type7_tag0(int flags_wide, ScriptCmdQueueType7Tag2ParserSta
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4FF8);
+                debug_print_compiled_out(script_cmd_queue_type7_tag0_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -5801,7 +5800,7 @@ s16 script_cmd_camera_path_eased(u32 flags, ScriptCmdCameraPathEasedParserState 
         script_camera_path_free();
         cursor += 4;
         path = arena_allocate_counted_list0(1, sizeof(Path));
-        if (!path) debug_print_compiled_out(lbl_802D501C);
+        if (!path) debug_print_compiled_out(script_cmd_camera_path_eased_message);
         state->path = GUEST(path);
         path->index = 0;
         countCursor = cursor;
@@ -5848,11 +5847,6 @@ s16 script_cmd_camera_path_eased(u32 flags, ScriptCmdCameraPathEasedParserState 
         }
         bezier_handles_from_points(path->count, path->points, path->pointControls);
         bezier_handles_from_points(path->count, path->targets, path->targetControls);
-        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts at the
-         * path's first point. */
-        if (path->count != 0) {
-            skies_widescreen_camera_shot(path->points[0]->x, path->points[0]->y, path->points[0]->z);
-        }
         state->cursor = GUEST(cursor);
         (*(FieldScriptState *)&field_script_state).active = 1;
     }
@@ -5973,7 +5967,7 @@ s32 script_cmd_camera_path_build(u32 flags, ScriptCmdCameraPathBuildParser *pars
         path = arena_allocate_counted_list0(1, sizeof(ScriptCmdCameraPathBuildPath));
         (*(FieldScriptState *)&field_script_state).path = GUEST(path);
         if (path == 0) {
-            debug_print_compiled_out(lbl_802D5038);
+            debug_print_compiled_out(script_cmd_camera_path_build_message);
         }
         parser->path = GUEST(path);
 
@@ -6149,7 +6143,7 @@ s16 script_cmd_camera_path_from_view(u32 flags, ScriptCmdCameraPathEasedParserSt
         script_camera_path_free();
         cursor += 4;
         path = arena_allocate_counted_list0(1, sizeof(ScriptCmdCameraPathFromViewPath));
-        if (path == 0) debug_print_compiled_out(lbl_802D5054);
+        if (path == 0) debug_print_compiled_out(script_cmd_camera_path_from_view_message);
         state->path = GUEST(path);
         countCursor = cursor;
         cursor = countCursor + 4;
@@ -6206,11 +6200,6 @@ s16 script_cmd_camera_path_from_view(u32 flags, ScriptCmdCameraPathEasedParserSt
         }
         bezier_handles_from_points(path->count, path->points, path->pointControls);
         bezier_handles_from_points(path->count, path->targets, path->targetControls);
-        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts at the
-         * path's first point. */
-        if (path->count != 0) {
-            skies_widescreen_camera_shot(path->points[0]->x, path->points[0]->y, path->points[0]->z);
-        }
         state->cursor = GUEST(cursor);
         (*(FieldScriptState *)&field_script_state).active = 1;
     }
@@ -6332,7 +6321,7 @@ s16 script_cmd_camera_path_targets(u32 flags, ScriptCmdCameraPathEasedParserStat
         script_camera_path_free();
         cursor += 4;
         path = arena_allocate_counted_list0(1, sizeof(ScriptCmdCameraPathTargetsPath));
-        if (path == 0) debug_print_compiled_out(lbl_802D506C);
+        if (path == 0) debug_print_compiled_out(script_cmd_camera_path_targets_message);
         state->path = GUEST(path);
         countCursor = cursor;
         cursor = countCursor + 4;
@@ -6382,11 +6371,6 @@ s16 script_cmd_camera_path_targets(u32 flags, ScriptCmdCameraPathEasedParserStat
         }
         bezier_handles_from_points(path->count, path->points, path->pointControls);
         bezier_handles_from_points(path->count, path->targets, path->targetControls);
-        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts at the
-         * path's first point. */
-        if (path->count != 0) {
-            skies_widescreen_camera_shot(path->points[0]->x, path->points[0]->y, path->points[0]->z);
-        }
         state->cursor = GUEST(cursor);
         (*(FieldScriptState *)&field_script_state).active = 1;
     }
@@ -6581,8 +6565,6 @@ s16 script_cmd_camera_place_aim(u32 flags, ScriptCmdLoadPairTableParserState *st
         (*(FieldScriptState *)&field_script_state).vector.x = first.x;
         (*(FieldScriptState *)&field_script_state).vector.y = first.y;
         (*(FieldScriptState *)&field_script_state).vector.z = first.z;
-        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts here. */
-        skies_widescreen_camera_shot(first.x, first.y, first.z);
         points_to_rotation(&second, &first,
                     (*(FieldScriptState *)&field_script_state).angles);
     }
@@ -6606,8 +6588,6 @@ s16 script_cmd_camera_place_aim(u32 flags, ScriptCmdLoadPairTableParserState *st
  * after the opcode word and steps the cursor past them. The first three go to
  * field_script_state+0x18FC as the position and the last three, scaled by lbl_8034C1F0 to
  * angle units, to +0x1908. It returns 1 on destruct (flag 8), else 0.
- * Port: it then tells --cutscene-bars a shot starts at that position
- * (skies_widescreen_camera_shot), which puts a listed shot at 4:3.
  */
 
 s32 script_cmd_camera_set_pose(u32 flags, ParserState *state)
@@ -6639,8 +6619,6 @@ s32 script_cmd_camera_set_pose(u32 flags, ParserState *state)
         (*(FieldScriptState *)&field_script_state).angles[0] = (s32)(182.04445f * fourth);
         (*(FieldScriptState *)&field_script_state).angles[1] = (s32)(182.04445f * fifth);
         (*(FieldScriptState *)&field_script_state).angles[2] = (s32)(182.04445f * sixth);
-        /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a shot starts here. */
-        skies_widescreen_camera_shot(first, second, third);
     }
 
     if ((masked_flags & 8) != 0) {
@@ -6945,7 +6923,7 @@ s16 script_cmd_camera_pull_back(u32 flags, State *state)
         (*(FieldScriptState *)&field_script_state).active = 1;
         interpolation = arena_allocate_counted_list0(1, 0x44);
         if (interpolation == 0) {
-            debug_print_compiled_out(lbl_802D5088);
+            debug_print_compiled_out(script_cmd_camera_pull_back_message);
         }
         state->interpolation_30 = GUEST(interpolation);
         interpolation->field_00 = 0;
@@ -8673,7 +8651,7 @@ s32 script_cmd_reset_routes(u32 flags, ParserState *state)
  * allocates 0x180 of them in 0x4E00 bytes), so its linked object at +0x0C and its
  * cursor at +0x1C are guest addresses (guest.h), as in script_command_parse's override. A
  * guest address cannot name the stack, so the command words are built in the
- * template lbl_802D4D68 itself (a retail-image label, so its guest address is its
+ * template resource_slots_command_template itself (a retail-image label, so its guest address is its
  * retail address) instead of in a stack copy: only this unit uses the template, it
  * rewrites words 0, 1 and 3 before every use and never writes words 2 and 4, so
  * script_cmd_create_objects_tag0f reads the same five words as in retail.
@@ -8686,7 +8664,7 @@ s32 script_cmd_reset_routes(u32 flags, ParserState *state)
  * answers 1 is activated and inserted (script_task_record_insert).
  */
 
-void resource_slots_post_create(u32 arg0, u32 arg1)
+void resource_slots_post_create(u32 tag, u32 owner)
 {
     ResourceSlotsPostCreateRecord record;
     ResourceSlotsPostCreateInput *input;
@@ -8695,14 +8673,14 @@ void resource_slots_post_create(u32 arg0, u32 arg1)
     for (index = 0; index < 0x100; index++) {
         if ((*(ResourceSlotsPostCreateGlobal *)&field_script_state).entries[index].active != 0) {
             /* Retail copies the template to the stack; see the header. */
-            input = &lbl_802D4D68;
+            input = &resource_slots_command_template;
             record.cursor_1C = GUEST(input);
-            input->field_00 = arg0;
-            input->field_04 = arg1 + 0x08000000;
+            input->field_00 = tag;
+            input->field_04 = owner + 0x08000000;
             input->field_0C = index + 0x08000000;
 
             record.field_30 = 0;
-            record.field_18 = arg0;
+            record.field_18 = tag;
             if (((s16 (*)(u32, ResourceSlotsPostCreateRecord *))script_cmd_create_objects_tag0f)(1, &record) == 1) {
                 record.active = 1;
                 record.field_10 = 0;
@@ -8775,7 +8753,7 @@ s32 script_cmd_create_objects_tag0f(u32 flags, ScriptCmdCreateObjectsTag0fState 
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D50A0, index);
+                debug_print_compiled_out(script_cmd_create_objects_tag0f_message1, index);
             }
             state->object = GUEST(object);
             object->state = 0;
@@ -8809,7 +8787,7 @@ s32 script_cmd_create_objects_tag0f(u32 flags, ScriptCmdCreateObjectsTag0fState 
                                         state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D50B8);
+                debug_print_compiled_out(script_cmd_create_objects_tag0f_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -8884,14 +8862,14 @@ s32 script_cmd_create_event_object(u32 flags, ScriptCmdCreateEventObjectState *s
                                         state->tagged_id, state->object_2C);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D50D8, object->identifier);
+                debug_print_compiled_out(script_cmd_create_event_object_message1, object->identifier);
             }
         } else if (object->state == 2) {
             index = script_slot_find_by_id(object->identifier);
             if (index != -1) {
                 (*(ScriptCmdCreateEventObjectGlobal *)&field_script_state).entries[index].active = 0;
             } else {
-                debug_print_compiled_out(lbl_802D50FC, object->identifier);
+                debug_print_compiled_out(script_cmd_create_event_object_message2, object->identifier);
             }
             return 0;
         }
@@ -8903,7 +8881,7 @@ s32 script_cmd_create_event_object(u32 flags, ScriptCmdCreateEventObjectState *s
         if (index != -1) {
             (*(ScriptCmdCreateEventObjectGlobal *)&field_script_state).entries[index].active = 0;
         } else {
-            debug_print_compiled_out(lbl_802D50FC, cleanup_object->identifier);
+            debug_print_compiled_out(script_cmd_create_event_object_message2, cleanup_object->identifier);
         }
     }
     return 1;
@@ -9006,7 +8984,7 @@ s32 script_cmd_post_object_tag1b(u32 flags, ScriptCmdQueueType6Tag27State *state
         state->cursor = GUEST(cursor);
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5124);
+            debug_print_compiled_out(script_cmd_post_object_tag1b_message1);
         }
         state->object = GUEST(object);
         object->state = 0;
@@ -9026,7 +9004,7 @@ s32 script_cmd_post_object_tag1b(u32 flags, ScriptCmdQueueType6Tag27State *state
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5138);
+                debug_print_compiled_out(script_cmd_post_object_tag1b_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9077,7 +9055,7 @@ s32 script_cmd_post_object_tag08(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor += 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5158);
+            debug_print_compiled_out(script_cmd_post_object_tag08_message1);
         }
         state->object = GUEST(object);
 
@@ -9102,7 +9080,7 @@ s32 script_cmd_post_object_tag08(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5170);
+                debug_print_compiled_out(script_cmd_post_object_tag08_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9150,7 +9128,7 @@ s32 script_cmd_post_object_tag05(u32 flags, ScriptCmdQueueType6Tag27State *state
         cursor += 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5190);
+            debug_print_compiled_out(script_cmd_post_object_tag05_message1);
         }
         state->object = GUEST(object);
 
@@ -9187,7 +9165,7 @@ s32 script_cmd_post_object_tag05(u32 flags, ScriptCmdQueueType6Tag27State *state
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D51A8);
+                debug_print_compiled_out(script_cmd_post_object_tag05_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9235,7 +9213,7 @@ s32 script_cmd_post_object_tag04(u32 flags, ScriptCmdQueueType6Tag27State *state
         cursor += 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D51C8);
+            debug_print_compiled_out(script_cmd_post_object_tag04_message1);
         }
         state->object = GUEST(object);
 
@@ -9272,7 +9250,7 @@ s32 script_cmd_post_object_tag04(u32 flags, ScriptCmdQueueType6Tag27State *state
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D51E0);
+                debug_print_compiled_out(script_cmd_post_object_tag04_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9318,7 +9296,7 @@ s32 script_cmd_post_object_tag2d(u32 flags, ScriptCmdQueueType6Tag27State *state
         cursor += 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5200);
+            debug_print_compiled_out(script_cmd_post_object_tag2d_message1);
         }
         state->object = GUEST(object);
 
@@ -9351,7 +9329,7 @@ s32 script_cmd_post_object_tag2d(u32 flags, ScriptCmdQueueType6Tag27State *state
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5220);
+                debug_print_compiled_out(script_cmd_post_object_tag2d_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9412,7 +9390,7 @@ s32 script_cmd_post_object_tag03(u32 flags, ScriptCmdQueueType6Tag27State *state
         cursor += 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5248);
+            debug_print_compiled_out(script_cmd_post_object_tag03_message1);
         }
         state->object = GUEST(object);
 
@@ -9445,7 +9423,7 @@ s32 script_cmd_post_object_tag03(u32 flags, ScriptCmdQueueType6Tag27State *state
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5260);
+                debug_print_compiled_out(script_cmd_post_object_tag03_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9490,7 +9468,7 @@ s32 script_cmd_post_object_tag11(u32 flags, ScriptCmdQueueType6Tag27State *state
         cursor = (u8 *)HOST(state->cursor);
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5280);
+            debug_print_compiled_out(script_cmd_post_object_tag11_message1);
         }
         state->object = GUEST(object);
 
@@ -9515,7 +9493,7 @@ s32 script_cmd_post_object_tag11(u32 flags, ScriptCmdQueueType6Tag27State *state
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D52A0);
+                debug_print_compiled_out(script_cmd_post_object_tag11_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -9575,7 +9553,7 @@ s32 script_cmd_create_slot_object(u32 flags, ScriptCmdQueueType6Tag27State *stat
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D52C4, object->identifier);
+                debug_print_compiled_out(script_cmd_create_slot_object_message, object->identifier);
             }
         } else if (object->state == 2) {
             (*(ScriptCmdCreateSlotObjectGlobal *)&field_script_state).entries[object->slot].state = 2;
@@ -9628,7 +9606,7 @@ s32 script_cmd_change_parts(u32 flags, ScriptCmdQueueType6Tag27State *state)
 
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D52E8);
+            debug_print_compiled_out(script_cmd_change_parts_message1);
         }
         state->object = GUEST(object);
 
@@ -9670,7 +9648,7 @@ s32 script_cmd_change_parts(u32 flags, ScriptCmdQueueType6Tag27State *state)
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) { /* logs once at the fifth failed post, keeps retrying */
-                debug_print_compiled_out(lbl_802D5308);
+                debug_print_compiled_out(script_cmd_change_parts_message2);
             }
         } else if (object->state == 2) { /* receiver finished: record is removed */
             return 0;
@@ -9740,7 +9718,7 @@ s32 script_cmd_text_change(u32 flags, ScriptCmdQueueType6Tag27State *state)
 
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D532C);
+            debug_print_compiled_out(script_cmd_text_change_message1);
         }
         state->object = GUEST(object);
         object->state = 0;
@@ -9758,7 +9736,7 @@ s32 script_cmd_text_change(u32 flags, ScriptCmdQueueType6Tag27State *state)
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) { /* logs once at the fifth failed post, keeps retrying */
-                debug_print_compiled_out(lbl_802D5348);
+                debug_print_compiled_out(script_cmd_text_change_message2);
             }
         } else if (object->state == 2) { /* receiver finished: record is removed */
             return 0;
@@ -9828,7 +9806,7 @@ s32 script_cmd_cwait(u32 flags, ScriptCmdQueueType6Tag27State *state)
 
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D536C);
+            debug_print_compiled_out(script_cmd_cwait_message1);
         }
         state->object = GUEST(object);
         object->state = 0;
@@ -9846,7 +9824,7 @@ s32 script_cmd_cwait(u32 flags, ScriptCmdQueueType6Tag27State *state)
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) { /* logs once at the fifth failed post, keeps retrying */
-                debug_print_compiled_out(lbl_802D5384);
+                debug_print_compiled_out(script_cmd_cwait_message2);
             }
         } else if (object->state == 2) { /* receiver finished: record is removed */
             return 0;
@@ -9866,7 +9844,7 @@ s32 script_cmd_cwait(u32 flags, ScriptCmdQueueType6Tag27State *state)
  * allocates 0x180 of them in 0x4E00 bytes), so its linked object at +0x0C and its
  * cursor at +0x1C are guest addresses (guest.h), as in script_command_parse's override. A
  * guest address cannot name the stack, so the command words are built in the
- * template lbl_802D4D54 itself (a retail-image label, so its guest address is its
+ * template script_create_command_template itself (a retail-image label, so its guest address is its
  * retail address) instead of in a stack copy: only this unit uses the template, it
  * rewrites words 0, 1 and 3 before every use and never writes words 2 and 4, so
  * script_cmd_create_objects_tag1e reads the same five words as in retail.
@@ -9884,13 +9862,13 @@ s32 script_cmd_cwait(u32 flags, ScriptCmdQueueType6Tag27State *state)
  *
  * Game: builds the command for each active entry of the 256 script object slots (field_script_state
  *   +0x18) and runs it through script_cmd_create_objects_tag1e, inserting the records that parse.
- * In: arg0 (the command word), arg1 (its second operand).
+ * In: command (the command word), operand (its second operand).
  * Out: none.
- * Side effects: writes the command template (lbl_802D4D54 or lbl_802D4D40) and inserts script task
+ * Side effects: writes the command template (script_create_command_template or script_print_command_template) and inserts script task
  *   records.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void script_create_objects_tag1e_all_slots(u32 arg0, u32 arg1)
+void script_create_objects_tag1e_all_slots(u32 command, u32 operand)
 {
     ResourceSlotsPostCreateRecord record;
     ResourceSlotsPostCreateInput *input;
@@ -9899,14 +9877,14 @@ void script_create_objects_tag1e_all_slots(u32 arg0, u32 arg1)
     for (index = 0; index < 0x100; index++) {
         if ((*(ResourceSlotsPostCreateGlobal *)&field_script_state).entries[index].active != 0) {
             /* Retail copies the template to the stack; see the header. */
-            input = &lbl_802D4D54;
+            input = &script_create_command_template;
             record.cursor_1C = GUEST(input);
-            input->field_00 = arg0;
-            input->field_04 = arg1 + 0x08000000;
+            input->field_00 = command;
+            input->field_04 = operand + 0x08000000;
             input->field_0C = index + 0x08000000;
 
             record.field_30 = 0;
-            record.field_18 = arg0;
+            record.field_18 = command;
             if (((s16 (*)(u32, ResourceSlotsPostCreateRecord *))script_cmd_create_objects_tag1e)(1, &record) == 1) {
                 record.active = 1;
                 record.field_10 = 0;
@@ -9979,7 +9957,7 @@ s32 script_cmd_create_objects_tag1e(u32 flags, ScriptCmdCreateObjectsTag0fState 
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D53A4, index);
+                debug_print_compiled_out(script_cmd_create_objects_tag1e_message1, index);
             }
             state->object = GUEST(object);
             object->state = 0;
@@ -10013,7 +9991,7 @@ s32 script_cmd_create_objects_tag1e(u32 flags, ScriptCmdCreateObjectsTag0fState 
                                         state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D53BC);
+                debug_print_compiled_out(script_cmd_create_objects_tag1e_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10033,7 +10011,7 @@ s32 script_cmd_create_objects_tag1e(u32 flags, ScriptCmdCreateObjectsTag0fState 
  * allocates 0x180 of them in 0x4E00 bytes), so its linked object at +0x0C and its
  * cursor at +0x1C are guest addresses (guest.h), as in script_command_parse's override. A
  * guest address cannot name the stack, so the command words are built in the
- * template lbl_802D4D40 itself (a retail-image label, so its guest address is its
+ * template script_print_command_template itself (a retail-image label, so its guest address is its
  * retail address) instead of in a stack copy: only this unit uses the template, it
  * rewrites words 0, 1 and 3 before every use and never writes words 2 and 4, so
  * script_cmd_create_objects_tag1d reads the same five words as in retail.
@@ -10051,13 +10029,13 @@ s32 script_cmd_create_objects_tag1e(u32 flags, ScriptCmdCreateObjectsTag0fState 
  *
  * Game: builds the command for each active entry of the 256 script object slots (field_script_state
  *   +0x18) and runs it through script_cmd_create_objects_tag1d, inserting the records that parse.
- * In: arg0 (the command word), arg1 (its second operand).
+ * In: command (the command word), operand (its second operand).
  * Out: none.
- * Side effects: writes the command template (lbl_802D4D54 or lbl_802D4D40) and inserts script task
+ * Side effects: writes the command template (script_create_command_template or script_print_command_template) and inserts script task
  *   records.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void script_create_objects_tag1d_all_slots(u32 arg0, u32 arg1)
+void script_create_objects_tag1d_all_slots(u32 command, u32 operand)
 {
     ResourceSlotsPostCreateRecord record;
     ResourceSlotsPostCreateInput *input;
@@ -10066,14 +10044,14 @@ void script_create_objects_tag1d_all_slots(u32 arg0, u32 arg1)
     for (index = 0; index < 0x100; index++) {
         if ((*(ResourceSlotsPostCreateGlobal *)&field_script_state).entries[index].active != 0) {
             /* Retail copies the template to the stack; see the header. */
-            input = &lbl_802D4D40;
+            input = &script_print_command_template;
             record.cursor_1C = GUEST(input);
-            input->field_00 = arg0;
-            input->field_04 = arg1 + 0x08000000;
+            input->field_00 = command;
+            input->field_04 = operand + 0x08000000;
             input->field_0C = index + 0x08000000;
 
             record.field_30 = 0;
-            record.field_18 = arg0;
+            record.field_18 = command;
             if (((s16 (*)(u32, ResourceSlotsPostCreateRecord *))script_cmd_create_objects_tag1d)(1, &record) == 1) {
                 record.active = 1;
                 record.field_10 = 0;
@@ -10143,7 +10121,7 @@ s32 script_cmd_create_objects_tag1d(u32 flags, ScriptCmdCreateObjectsTag1dRecord
         for (index = 0; index < count; index++) {
             object = arena_allocate_counted_list0(1, 0x44);
             if (object == 0) {
-                debug_print_compiled_out(lbl_802D53DC, index);
+                debug_print_compiled_out(script_cmd_create_objects_tag1d_message1, index);
             }
             record->object = GUEST(object);
             object->state = 0;
@@ -10174,7 +10152,7 @@ s32 script_cmd_create_objects_tag1d(u32 flags, ScriptCmdCreateObjectsTag1dRecord
                                            record->handle_arg3);
             record->field_10++;
             if (record->field_10 == 5) {
-                debug_print_compiled_out(lbl_802D53F4);
+                debug_print_compiled_out(script_cmd_create_objects_tag1d_message2);
             }
         }
         if (object->state == 2) {
@@ -10226,7 +10204,7 @@ s32 script_cmd_post_object_tag22(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5414);
+            debug_print_compiled_out(script_cmd_post_object_tag22_message1);
         }
         state->object = GUEST(object);
 
@@ -10281,7 +10259,7 @@ s32 script_cmd_post_object_tag22(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D542C);
+                debug_print_compiled_out(script_cmd_post_object_tag22_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10332,7 +10310,7 @@ s32 script_cmd_post_object_tag2a(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor);
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D544C);
+            debug_print_compiled_out(script_cmd_post_object_tag2a_message1);
         }
         state->object = GUEST(object);
 
@@ -10366,7 +10344,7 @@ s32 script_cmd_post_object_tag2a(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5468);
+                debug_print_compiled_out(script_cmd_post_object_tag2a_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10417,7 +10395,7 @@ s32 script_cmd_post_object_tag29(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D548C);
+            debug_print_compiled_out(script_cmd_post_object_tag29_message1);
         }
         state->object = GUEST(object);
 
@@ -10462,7 +10440,7 @@ s32 script_cmd_post_object_tag29(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D54A8);
+                debug_print_compiled_out(script_cmd_post_object_tag29_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10513,7 +10491,7 @@ s32 script_cmd_post_object_tag23(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D54CC);
+            debug_print_compiled_out(script_cmd_post_object_tag23_message1);
         }
         state->object = GUEST(object);
 
@@ -10550,7 +10528,7 @@ s32 script_cmd_post_object_tag23(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D54E4);
+                debug_print_compiled_out(script_cmd_post_object_tag23_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10600,7 +10578,7 @@ s32 script_cmd_post_object_tag2c(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D5504);
+            debug_print_compiled_out(script_cmd_post_object_tag2c_message1);
         }
         state->object = GUEST(object);
 
@@ -10624,7 +10602,7 @@ s32 script_cmd_post_object_tag2c(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5520);
+                debug_print_compiled_out(script_cmd_post_object_tag2c_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10675,7 +10653,7 @@ s32 script_cmd_post_object_tag2b(int flags_wide, ScriptCmdQueueType6Tag27State *
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D54CC);
+            debug_print_compiled_out(script_cmd_post_object_tag23_message1);
         }
         state->object = GUEST(object);
 
@@ -10700,7 +10678,7 @@ s32 script_cmd_post_object_tag2b(int flags_wide, ScriptCmdQueueType6Tag27State *
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D5544);
+                debug_print_compiled_out(script_cmd_post_object_tag2b_message);
             }
         } else if (object->state == 2) {
             return 0;
@@ -10888,7 +10866,7 @@ s32 script_cmd_message_payload(u32 flags, ScriptCmdMessagePayloadState *state) {
     u16 flag_bits;
     u8 *payload;
     char *message_base;
-    message_base = ((char *)&lbl_802D4D40);
+    message_base = ((char *)&script_print_command_template);
     flag_bits = (u16)flags;
 
     if (flags & 1) {
@@ -11018,7 +10996,7 @@ s32 script_cmd_message_offset(u32 flags, ScriptCmdMessageOffsetState *state) {
         (*(FieldScriptState *)&field_script_state).paused = 1;
         block = arena_allocate_counted_list0(1, 0x10);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D5584);
+            debug_print_compiled_out(script_cmd_message_offset_message1);
         }
 
         state->block_30 = GUEST(block);
@@ -11035,7 +11013,7 @@ s32 script_cmd_message_offset(u32 flags, ScriptCmdMessageOffsetState *state) {
                                           state->field_28, state->field_2C);
             state->count_10++;
             if (state->count_10 == 5) {
-                debug_print_compiled_out(lbl_802D55A0);
+                debug_print_compiled_out(script_cmd_message_offset_message2);
             }
         } else if (block->state_00 == 2) {
             (*(FieldScriptState *)&field_script_state).paused = 0;
@@ -11105,7 +11083,7 @@ s32 script_cmd_print_mes(u32 flags, ScriptCmdMessagePayloadState *state) {
     char *message_base;
     u16 flag_bits;
 
-    message_base = ((char *)&lbl_802D4D40);
+    message_base = ((char *)&script_print_command_template);
     flag_bits = (u16)flags;
 
     /* Message 1 (parse, from script_command_parse): read operands, build and post the message block. */
@@ -11227,7 +11205,7 @@ s32 script_cmd_print_text(u32 flags, ScriptCmdMessagePayloadState *state) {
         (*(FieldScriptState *)&field_script_state).paused = 1;
         block = arena_allocate_counted_list0(1, 0xC);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D5628);
+            debug_print_compiled_out(script_cmd_print_text_message);
         }
 
         state->block_30 = GUEST(block);
@@ -11245,7 +11223,7 @@ s32 script_cmd_print_text(u32 flags, ScriptCmdMessagePayloadState *state) {
             state->count_10++;
             /* Logged once on the fifth failed post; retries continue. */
             if (state->count_10 == 5) {
-                debug_print_compiled_out(lbl_802D55A0);
+                debug_print_compiled_out(script_cmd_message_offset_message2);
             }
         } else if (block->field_00 == 2) {
             (*(FieldScriptState *)&field_script_state).paused = 0;

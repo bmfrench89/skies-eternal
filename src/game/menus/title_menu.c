@@ -2,9 +2,9 @@
  * title_menu: the start-up sequence and the title screen's menu.
  *
  * Both are tasks made with task_set_task whose state is the task's first slot.
- * 0x801D8B2C to 0x801D8D18: the start-up sequence (task lbl_80347654, state
- *   lbl_80347650): startup_sequence_step steps it, startup_sequence_result reads its result.
- * 0x801D8D3C to 0x801D9508: the title menu (task lbl_80347660, state lbl_8034765C):
+ * 0x801D8B2C to 0x801D8D18: the start-up sequence (task startup_task, state
+ *   startup_state): startup_sequence_step steps it, startup_sequence_result reads its result.
+ * 0x801D8D3C to 0x801D9508: the title menu (task title_menu_task, state title_menu_state):
  *   title_menu_step steps it, title_menu_setup sets it up, title_menu_input reads the pad and
  *   moves the selection over the enabled entries, title_menu_draw_entries advances the fades and
  *   draws the three entries. title_menu_choice gives the choice.
@@ -72,21 +72,20 @@ typedef struct TitleMenu {
     u32 tick;
 } TitleMenu;
 
-extern u8 lbl_802F8CF0[];
-extern u8 lbl_802F8D40[];
-extern u8 lbl_802F8D90[];
-extern u8 lbl_802F8E80[];
-extern f32 lbl_80311DF0[3];
+extern u8 title_menu_sprite1[];
+extern u8 title_menu_sprite2[];
+extern u8 title_menu_sprite3[];
+extern u8 title_menu_sprite4[];
+extern f32 title_menu_brightness[3];
 extern s32 card_menu_result;
 extern s32 screen_fading;
 extern void* task_layer4;
-extern StartupState *lbl_80347650;
-extern SkiesTask *lbl_80347654;
-extern int lbl_80347658;
-extern TitleMenu *lbl_8034765C;
-extern SkiesTask *lbl_80347660;
-extern char lbl_8034BE48;
-extern f32 lbl_8034BE50;
+extern StartupState *startup_state;
+extern SkiesTask *startup_task;
+extern int title_menu_sound;
+extern TitleMenu *title_menu_state;
+extern SkiesTask *title_menu_task;
+extern char startup_disc_directory;
 
 extern void card_menu_open_to_load(void* owner, s32 value);
 extern s32 memory_card_service_channel(void);
@@ -122,11 +121,11 @@ void title_menu_draw_entries(void);
 void startup_task_make(void) {
     StartupState *result;
 
-    lbl_80347654 = task_set_task(task_layer4, startup_sequence_step);
-    lbl_80347654->slots[0] = arena_allocate_tracked(sizeof(StartupState));
-    ((StartupState *)lbl_80347654->slots[0])->state = 0;
-    result = lbl_80347654->slots[0];
-    lbl_80347650 = result;
+    startup_task = task_set_task(task_layer4, startup_sequence_step);
+    startup_task->slots[0] = arena_allocate_tracked(sizeof(StartupState));
+    ((StartupState *)startup_task->slots[0])->state = 0;
+    result = startup_task->slots[0];
+    startup_state = result;
     memset(result, 0, sizeof(StartupState));
 }
 
@@ -135,18 +134,18 @@ void startup_task_make(void) {
 void startup_sequence_step(void) {
     SkiesTask *task;
 
-    task = lbl_80347654;
+    task = startup_task;
     switch (task->state) {
     case 0:
     case 0xFE:
-        disc_change_directory(&lbl_8034BE48);
+        disc_change_directory(&startup_disc_directory);
         capture_find_or_setup_texture(0);
-        lbl_80347650->state = 0;
+        startup_state->state = 0;
         fade_set_black_now();
         task->state = 3;
         break;
     case 1:
-        fade_start_from_black(lbl_8034BE50);
+        fade_start_from_black(10.0f);
         task->state = 2;
         break;
     case 2:
@@ -169,7 +168,7 @@ void startup_sequence_step(void) {
         }
         break;
     case 5:
-        fade_start_to_black(lbl_8034BE50);
+        fade_start_to_black(10.0f);
         task->state = 6;
         break;
     case 6:
@@ -192,8 +191,8 @@ void startup_sequence_step(void) {
 /* --- 0x801D8D18: the start-up sequence's result, or -1 --- */
 
 s32 startup_sequence_result(void) {
-    if (lbl_80347654->state == 7) {
-        return ((StartupState *)lbl_80347654->slots[0])->value;
+    if (startup_task->state == 7) {
+        return ((StartupState *)startup_task->slots[0])->value;
     }
     return -1;
 }
@@ -201,8 +200,8 @@ s32 startup_sequence_result(void) {
 /* --- 0x801D8D3C: ask the title menu to end --- */
 
 void title_menu_request_end(void) {
-    if (lbl_80347660 != 0) {
-        lbl_80347660->state = 10;
+    if (title_menu_task != 0) {
+        title_menu_task->state = 10;
     }
 }
 
@@ -211,18 +210,18 @@ void title_menu_request_end(void) {
 void title_menu_make_task(void) {
     TitleMenu *result;
 
-    lbl_80347660 = task_set_task(task_layer4, title_menu_step);
-    lbl_80347660->slots[0] = arena_allocate_tracked(sizeof(TitleMenu));
-    ((TitleMenu *)lbl_80347660->slots[0])->controls.flags_00 = 0;
-    result = lbl_80347660->slots[0];
-    lbl_8034765C = result;
+    title_menu_task = task_set_task(task_layer4, title_menu_step);
+    title_menu_task->slots[0] = arena_allocate_tracked(sizeof(TitleMenu));
+    ((TitleMenu *)title_menu_task->slots[0])->controls.flags_00 = 0;
+    result = title_menu_task->slots[0];
+    title_menu_state = result;
     memset(result, 0, sizeof(TitleMenu));
 }
 
 /* --- 0x801D8DBC: step the title menu --- */
 
 void title_menu_step(void) {
-    SkiesTask *task = lbl_80347660;
+    SkiesTask *task = title_menu_task;
     u16 run_cleanup = 1;
 
     switch (task->state) {
@@ -253,7 +252,7 @@ void title_menu_step(void) {
     case 11:
     case 0xff:
         task->flags |= 0x40;
-        lbl_80347660 = 0;
+        title_menu_task = 0;
         run_cleanup = 0;
         break;
     default:
@@ -264,16 +263,16 @@ void title_menu_step(void) {
     if (run_cleanup == 1) {
         title_menu_draw_entries();
     }
-    lbl_8034765C->tick++;
+    title_menu_state->tick++;
 }
 
 /* --- 0x801D8EE8: the title menu's choice --- */
 
 s32 title_menu_choice(void) {
-    if (lbl_80347660->state == 10) {
-        return ((TitleMenu *)lbl_80347660->slots[0])->controls.selector;
+    if (title_menu_task->state == 10) {
+        return ((TitleMenu *)title_menu_task->slots[0])->controls.selector;
     }
-    return ((TitleMenu *)lbl_80347660->slots[0])->controls.state;
+    return ((TitleMenu *)title_menu_task->slots[0])->controls.state;
 }
 
 /* --- 0x801D8F18: set the title menu up --- */
@@ -281,57 +280,57 @@ s32 title_menu_choice(void) {
 void title_menu_setup(void) {
     s32 i;
 
-    lbl_8034765C->controls.flags_00 = 0;
-    lbl_8034765C->controls.selector = 0;
-    lbl_8034765C->controls.ready_02 = 0;
-    lbl_8034765C->controls.field_03 = 0;
-    lbl_8034765C->controls.field_04 = 0;
-    lbl_8034765C->controls.state = -1;
-    lbl_8034765C->controls.field_0C = -1;
-    lbl_8034765C->tick = 0;
-    stepped_values_start_four(&lbl_8034765C->primary, 10, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+    title_menu_state->controls.flags_00 = 0;
+    title_menu_state->controls.selector = 0;
+    title_menu_state->controls.ready_02 = 0;
+    title_menu_state->controls.field_03 = 0;
+    title_menu_state->controls.field_04 = 0;
+    title_menu_state->controls.state = -1;
+    title_menu_state->controls.field_0C = -1;
+    title_menu_state->tick = 0;
+    stepped_values_start_four(&title_menu_state->primary, 10, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f);
 
     for (i = 0; i < 3; i++) {
-        stepped_values_start_four(&lbl_8034765C->records_a[i], 10, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-        stepped_values_start_four(&lbl_8034765C->records_b[i], 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-        lbl_80311DF0[i] = 1.0f;
+        stepped_values_start_four(&title_menu_state->records_a[i], 10, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+        stepped_values_start_four(&title_menu_state->records_b[i], 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+        title_menu_brightness[i] = 1.0f;
     }
 
     if (memory_card_service_channel() == 1) {
-        lbl_8034765C->controls.field_03 = 1;
-        stepped_values_start_one(&lbl_8034765C->records_b[1], 1, 0, 1.0f, 1.0f);
-        lbl_80311DF0[1] = 1.0f;
-        if (lbl_8034765C->controls.enabled[1] == 0) {
-            lbl_8034765C->controls.selector = 1;
+        title_menu_state->controls.field_03 = 1;
+        stepped_values_start_one(&title_menu_state->records_b[1], 1, 0, 1.0f, 1.0f);
+        title_menu_brightness[1] = 1.0f;
+        if (title_menu_state->controls.enabled[1] == 0) {
+            title_menu_state->controls.selector = 1;
         }
-        lbl_8034765C->controls.enabled[1] = 1;
+        title_menu_state->controls.enabled[1] = 1;
     } else {
-        lbl_8034765C->controls.field_03 = 0;
-        lbl_8034765C->controls.enabled[1] = 0;
-        stepped_values_start_one(&lbl_8034765C->records_b[1], 1, 0, 0.7f, 0.7f);
-        lbl_80311DF0[1] = 0.7f;
+        title_menu_state->controls.field_03 = 0;
+        title_menu_state->controls.enabled[1] = 0;
+        stepped_values_start_one(&title_menu_state->records_b[1], 1, 0, 0.7f, 0.7f);
+        title_menu_brightness[1] = 0.7f;
     }
 
-    if (lbl_8034765C->controls.field_03 == 1) {
-        lbl_8034765C->controls.selector = 1;
+    if (title_menu_state->controls.field_03 == 1) {
+        title_menu_state->controls.selector = 1;
     }
-    lbl_8034765C->controls.field_04 = 0;
-    lbl_8034765C->controls.enabled[0] = 1;
-    if (lbl_8034765C->controls.field_03 == 1) {
-        lbl_8034765C->controls.enabled[1] = 1;
+    title_menu_state->controls.field_04 = 0;
+    title_menu_state->controls.enabled[0] = 1;
+    if (title_menu_state->controls.field_03 == 1) {
+        title_menu_state->controls.enabled[1] = 1;
     } else {
-        lbl_8034765C->controls.enabled[1] = 0;
-        stepped_values_start_one(&lbl_8034765C->records_b[1], 1, 0, 0.7f, 0.7f);
-        lbl_80311DF0[1] = 0.7f;
+        title_menu_state->controls.enabled[1] = 0;
+        stepped_values_start_one(&title_menu_state->records_b[1], 1, 0, 0.7f, 0.7f);
+        title_menu_brightness[1] = 0.7f;
     }
-    if (lbl_8034765C->controls.field_04 == 1) {
-        lbl_8034765C->controls.enabled[2] = 1;
+    if (title_menu_state->controls.field_04 == 1) {
+        title_menu_state->controls.enabled[2] = 1;
     } else {
-        lbl_8034765C->controls.enabled[2] = 0;
-        stepped_values_start_one(&lbl_8034765C->records_b[2], 1, 0, 0.7f, 0.7f);
-        lbl_80311DF0[2] = 0.7f;
+        title_menu_state->controls.enabled[2] = 0;
+        stepped_values_start_one(&title_menu_state->records_b[2], 1, 0, 0.7f, 0.7f);
+        title_menu_brightness[2] = 0.7f;
     }
-    lbl_8034765C->controls.selector_max = 2;
+    title_menu_state->controls.selector_max = 2;
 }
 
 /* --- 0x801D91F4: title screen menu input --- */
@@ -339,56 +338,56 @@ void title_menu_setup(void) {
 int title_menu_input(void) {
     s16 i;
     if (memory_card_service_channel() == 1) {
-        lbl_8034765C->controls.field_03 = 1;
-        stepped_values_start_one(&lbl_8034765C->records_b[1], 1, 0, 1.0f, 1.0f);
-        lbl_80311DF0[1] = 1.0f;
-        if (lbl_8034765C->controls.enabled[1] == 0) {
-            lbl_8034765C->controls.selector = 1;
+        title_menu_state->controls.field_03 = 1;
+        stepped_values_start_one(&title_menu_state->records_b[1], 1, 0, 1.0f, 1.0f);
+        title_menu_brightness[1] = 1.0f;
+        if (title_menu_state->controls.enabled[1] == 0) {
+            title_menu_state->controls.selector = 1;
         }
-        lbl_8034765C->controls.enabled[1] = 1;
+        title_menu_state->controls.enabled[1] = 1;
     } else {
-        lbl_8034765C->controls.field_03 = 0;
-        lbl_8034765C->controls.enabled[1] = 0;
-        stepped_values_start_one(&lbl_8034765C->records_b[1], 1, 0, 0.7f, 0.7f);
-        lbl_80311DF0[1] = 0.7f;
+        title_menu_state->controls.field_03 = 0;
+        title_menu_state->controls.enabled[1] = 0;
+        stepped_values_start_one(&title_menu_state->records_b[1], 1, 0, 0.7f, 0.7f);
+        title_menu_brightness[1] = 0.7f;
     }
 
-    lbl_8034765C->controls.state=-1;
+    title_menu_state->controls.state=-1;
     if(pad_record_table[0]->pressed&0x100) {
-        lbl_80347658=sound_effect_play(1,1,2);
-        switch(lbl_8034765C->controls.selector) {
-        case 0:return lbl_8034765C->controls.selector;
-        case 1:return lbl_8034765C->controls.selector;
-        case 2:return lbl_8034765C->controls.selector;
+        title_menu_sound=sound_effect_play(1,1,2);
+        switch(title_menu_state->controls.selector) {
+        case 0:return title_menu_state->controls.selector;
+        case 1:return title_menu_state->controls.selector;
+        case 2:return title_menu_state->controls.selector;
         }
-        lbl_8034765C->controls.state=-2;
+        title_menu_state->controls.state=-2;
     } else if(pad_record_table[0]->pressed&8) {
-        lbl_80347658=sound_effect_play(1,1,0);
-        if(lbl_8034765C->controls.selector>0) lbl_8034765C->controls.selector--;
-        else lbl_8034765C->controls.selector=lbl_8034765C->controls.selector_max;
-        if(lbl_8034765C->controls.enabled[lbl_8034765C->controls.selector]==0) {
+        title_menu_sound=sound_effect_play(1,1,0);
+        if(title_menu_state->controls.selector>0) title_menu_state->controls.selector--;
+        else title_menu_state->controls.selector=title_menu_state->controls.selector_max;
+        if(title_menu_state->controls.enabled[title_menu_state->controls.selector]==0) {
             for(i=0;i<3;i++) {
-                if(lbl_8034765C->controls.selector>0) lbl_8034765C->controls.selector--;
-                else lbl_8034765C->controls.selector=lbl_8034765C->controls.selector_max;
-                if(lbl_8034765C->controls.enabled[lbl_8034765C->controls.selector]==1)break;
+                if(title_menu_state->controls.selector>0) title_menu_state->controls.selector--;
+                else title_menu_state->controls.selector=title_menu_state->controls.selector_max;
+                if(title_menu_state->controls.enabled[title_menu_state->controls.selector]==1)break;
             }
         }
-        lbl_8034765C->controls.state=-2;
+        title_menu_state->controls.state=-2;
     } else if(pad_record_table[0]->pressed&4) {
-        lbl_80347658=sound_effect_play(1,1,0);
-        if(lbl_8034765C->controls.selector<lbl_8034765C->controls.selector_max) lbl_8034765C->controls.selector++;
-        else lbl_8034765C->controls.selector=0;
-        if(lbl_8034765C->controls.enabled[lbl_8034765C->controls.selector]==0) {
+        title_menu_sound=sound_effect_play(1,1,0);
+        if(title_menu_state->controls.selector<title_menu_state->controls.selector_max) title_menu_state->controls.selector++;
+        else title_menu_state->controls.selector=0;
+        if(title_menu_state->controls.enabled[title_menu_state->controls.selector]==0) {
             for(i=0;i<3;i++) {
-                if(lbl_8034765C->controls.selector<lbl_8034765C->controls.selector_max) lbl_8034765C->controls.selector++;
-                else lbl_8034765C->controls.selector=0;
-                if(lbl_8034765C->controls.enabled[lbl_8034765C->controls.selector]==1)break;
+                if(title_menu_state->controls.selector<title_menu_state->controls.selector_max) title_menu_state->controls.selector++;
+                else title_menu_state->controls.selector=0;
+                if(title_menu_state->controls.enabled[title_menu_state->controls.selector]==1)break;
             }
         }
-        lbl_8034765C->controls.state=-2;
+        title_menu_state->controls.state=-2;
     }
-    if(lbl_8034765C->controls.enabled[lbl_8034765C->controls.selector]==0) lbl_8034765C->controls.selector=0;
-    return lbl_8034765C->controls.state;
+    if(title_menu_state->controls.enabled[title_menu_state->controls.selector]==0) title_menu_state->controls.selector=0;
+    return title_menu_state->controls.state;
 }
 
 /* --- 0x801D9508: advance the fades and draw the entries --- */
@@ -399,20 +398,20 @@ void title_menu_draw_entries(void) {
     f32 cursor;
     TitleMenu *state;
 
-    stepped_values_advance_four((u8*)lbl_8034765C + 0x14);
+    stepped_values_advance_four((u8*)title_menu_state + 0x14);
 
     i = 0;
     offset = 0;
     while ((s16)i < 3) {
-        stepped_values_advance_four((u8*)lbl_8034765C + offset + 0x64);
-        stepped_values_advance_four((u8*)lbl_8034765C + offset + 0x154);
+        stepped_values_advance_four((u8*)title_menu_state + offset + 0x64);
+        stepped_values_advance_four((u8*)title_menu_state + offset + 0x154);
         offset += 0x50;
         i += 1;
     }
 
-    state = lbl_8034765C;
+    state = title_menu_state;
     cursor = title_submit_sprite(
-        lbl_802F8CF0,
+        title_menu_sprite1,
         -1.001f,
         0.0f,
         state->records_b[0].current.x,
@@ -420,9 +419,9 @@ void title_menu_draw_entries(void) {
         0,
         0);
 
-    state = lbl_8034765C;
+    state = title_menu_state;
     cursor = title_submit_sprite(
-        lbl_802F8E80,
+        title_menu_sprite4,
         cursor,
         0.0f,
         state->records_b[1].current.x,
@@ -430,11 +429,11 @@ void title_menu_draw_entries(void) {
         0,
         0);
 
-    state = lbl_8034765C;
+    state = title_menu_state;
     switch (state->controls.selector) {
     case 0:
         title_submit_sprite(
-            lbl_802F8D40,
+            title_menu_sprite2,
             cursor,
             0.0f,
             1.0f,
@@ -444,7 +443,7 @@ void title_menu_draw_entries(void) {
         break;
     case 1:
         title_submit_sprite(
-            lbl_802F8D90,
+            title_menu_sprite3,
             cursor,
             0.0f,
             1.0f,

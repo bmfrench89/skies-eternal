@@ -104,8 +104,8 @@ _Static_assert(sizeof(CommandColumnResetForMemberQuery) == 0x88, "the query is 0
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, int value, float first, float second, float third);
 extern void command_list_entry_init(void *record, s8 selected, s8 index, s8 flag, s8 mode);
@@ -119,8 +119,8 @@ extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
 extern void menu_record_set_five_flags(void *record, int first, int second, int third, int fourth, int fifth);
-extern int inventory_query_row_count(s8 arg0, s8 selected, int mode, s8 arg3);
-extern void inventory_query_run(void *entry, s8 selector, int arg2, int selected, int mode);
+extern int inventory_query_row_count(s8 member_wide, s8 selected, int mode, s8 page_wide);
+extern void inventory_query_run(void *entry, s8 selector, int category, int selected, int mode);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
 extern void panel_record_set_target(PanelRecord *record, float x, float y);
 extern int menu_mask_next_enabled(u32 mask, int step, int value, int minimum, int maximum);
@@ -211,8 +211,8 @@ int command_column_run_phases(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x308) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x308) = 3;
         }
@@ -248,13 +248,13 @@ int command_column_run_phases(void)
     case 18:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x30C) = 0;
-            lbl_80347110 = 6;
+            field_menu_screen = 6;
             field_menu_select_screen_record(6);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x30C) = 0;
-            lbl_80347110 = 6;
+            field_menu_screen = 6;
             field_menu_select_screen_record(6);
         }
         break;
@@ -271,13 +271,13 @@ int command_column_run_phases(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x300) = 0;
-            lbl_80347110 = 3;
+            field_menu_screen = 3;
             field_menu_select_screen_record(3);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x300) = 0;
-            lbl_80347110 = 3;
+            field_menu_screen = 3;
             field_menu_select_screen_record(3);
         }
         break;
@@ -412,7 +412,7 @@ int command_column_run_selection(void)
     }
 
 handle_input:
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected++;
         if (state->lists[0].selected >= count) {
@@ -421,7 +421,7 @@ handle_input:
         goto update_first;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         state->lists[0].previous = state->lists[0].selected;
         state->lists[0].selected--;
         if (state->lists[0].selected < 0) {
@@ -430,35 +430,35 @@ handle_input:
         goto update_first;
     }
 
-    if (menu_input_fires(lbl_80347154, 7) != 0) {
+    if (menu_input_fires(menu_pad_index, 7) != 0) {
         state->lists[1].previous = state->lists[1].selected;
         state->lists[1].selected = menu_mask_next_enabled(state->lists[1].enabled, 1, state->lists[1].selected,
                                       0, 7);
         goto update_second;
     }
 
-    if (menu_input_fires(lbl_80347154, 6) != 0) {
+    if (menu_input_fires(menu_pad_index, 6) != 0) {
         state->lists[1].previous = state->lists[1].selected;
         state->lists[1].selected = menu_mask_next_enabled(state->lists[1].enabled, -1, state->lists[1].selected,
                                       0, 7);
         goto update_second;
     }
 
-    if (menu_input_fires(lbl_80347154, 0x10) != 0) {
+    if (menu_input_fires(menu_pad_index, 0x10) != 0) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, 1, state->lists[2].selected,
                                       0, 7);
         goto complete;
     }
 
-    if (menu_input_fires(lbl_80347154, 0x11) != 0) {
+    if (menu_input_fires(menu_pad_index, 0x11) != 0) {
         state->lists[2].previous = state->lists[2].selected;
         state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, -1, state->lists[2].selected,
                                       0, 7);
         goto complete;
     }
 
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         if (field_menu_refresh_query(&query) == 1) {
             field_menu_resolve_resource_slot(2);
             return 1;
@@ -467,7 +467,7 @@ handle_input:
         goto done;
     }
 
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         field_menu_resolve_resource_slot(5);
         return -1;
     }
@@ -520,62 +520,62 @@ done:
  * companion mode +0x6C to 2.
  */
 
-static inline MenuPageRecord *Fn80178A60State(void) {
+static inline MenuPageRecord *CommandColumnRunPageSwitchState(void) {
     MenuPageRecord **holder = (MenuPageRecord **)field_menu_root->slots[0];
     return *holder;
 }
 
-static inline int Fn80178A60Phase(MenuPageRecord *state) {
+static inline int CommandColumnRunPageSwitchPhase(MenuPageRecord *state) {
     return state->step;
 }
 
-static inline int Fn80178A60Selector(MenuPageRecord *state) {
+static inline int CommandColumnRunPageSwitchSelector(MenuPageRecord *state) {
     return state->lists[4].selected;
 }
 
-static inline void Fn80178A60SetPhase(MenuPageRecord *state, int value) {
+static inline void CommandColumnRunPageSwitchSetPhase(MenuPageRecord *state, int value) {
     state->step = value;
 }
 
-static inline void Fn80178A60SetCompanion(MenuPageRecord *state, int value) {
+static inline void CommandColumnRunPageSwitchSetCompanion(MenuPageRecord *state, int value) {
     state->mode = value;
 }
 
 void command_column_run_page_switch(void) {
-    MenuPageRecord *state = Fn80178A60State();
+    MenuPageRecord *state = CommandColumnRunPageSwitchState();
 
-    switch (Fn80178A60Phase(state)) {
+    switch (CommandColumnRunPageSwitchPhase(state)) {
     case 0:
-        ((void (*)(s8, int))command_column_animate_page)((s8)Fn80178A60Selector(state), 1);
-        Fn80178A60SetPhase(state, Fn80178A60Phase(state) + 1);
+        ((void (*)(s8, int))command_column_animate_page)((s8)CommandColumnRunPageSwitchSelector(state), 1);
+        CommandColumnRunPageSwitchSetPhase(state, CommandColumnRunPageSwitchPhase(state) + 1);
         break;
     case 1:
         if (field_menu_any_node_box_busy() == 0) {
             command_column_rebuild_page();
-            Fn80178A60SetPhase(state, Fn80178A60Phase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            CommandColumnRunPageSwitchSetPhase(state, CommandColumnRunPageSwitchPhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
             command_column_rebuild_page();
-            Fn80178A60SetPhase(state, Fn80178A60Phase(state) + 1);
+            CommandColumnRunPageSwitchSetPhase(state, CommandColumnRunPageSwitchPhase(state) + 1);
         }
         break;
     case 2:
-        ((void (*)(s8, int))command_column_animate_page)((s8)Fn80178A60Selector(state), 0);
-        Fn80178A60SetPhase(state, Fn80178A60Phase(state) + 1);
+        ((void (*)(s8, int))command_column_animate_page)((s8)CommandColumnRunPageSwitchSelector(state), 0);
+        CommandColumnRunPageSwitchSetPhase(state, CommandColumnRunPageSwitchPhase(state) + 1);
         break;
     case 3:
         if (field_menu_any_node_box_busy() == 0) {
-            Fn80178A60SetPhase(state, Fn80178A60Phase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            CommandColumnRunPageSwitchSetPhase(state, CommandColumnRunPageSwitchPhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
-            Fn80178A60SetPhase(state, Fn80178A60Phase(state) + 1);
+            CommandColumnRunPageSwitchSetPhase(state, CommandColumnRunPageSwitchPhase(state) + 1);
         }
         break;
     case 4:
-        Fn80178A60SetPhase(state, 0);
-        Fn80178A60SetCompanion(state, 2);
+        CommandColumnRunPageSwitchSetPhase(state, 0);
+        CommandColumnRunPageSwitchSetCompanion(state, 2);
         break;
     }
 }

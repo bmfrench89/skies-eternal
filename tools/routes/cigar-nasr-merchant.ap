@@ -1,0 +1,6 @@
+# From the gate (cigar-nasr-merchant.cheat) to the Nasr merchant at (0, 33, -406).
+at 2700
+walkto 0 -374 4
+face 32768
+press A
+wait 300

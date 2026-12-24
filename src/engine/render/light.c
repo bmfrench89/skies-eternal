@@ -93,10 +93,10 @@ void light_bank1_to_view_space(void)
         }
     }
     if (light_bank1.active != 0) {
-        light_bank1.word310 = 2;
-        light_bank1.word314 = 1;
-        light_bank1.word31C = 2;
-        light_bank1.word320 = 1;
+        light_bank1.diffuse_function = 2;
+        light_bank1.attenuation_function = 1;
+        light_bank1.pending_diffuse_function = 2;
+        light_bank1.pending_attenuation_function = 1;
     }
     light_bank1.word08 = 1;
     light_bank1.lit = 1;
@@ -240,8 +240,8 @@ void light_bank1_switch(s32 index, s32 mode)
 
 /* --- 0x802872C4: set the first bank's second word --- */
 
-void light_bank1_set_second_word(s32 arg0) {
-    light_bank1.word04 = arg0;
+void light_bank1_set_second_word(s32 second_word) {
+    light_bank1.word04 = second_word;
 }
 
 /* --- 0x8028B498: bring the second bank's lights into view space before a draw --- */
@@ -269,10 +269,10 @@ void light_bank2_to_view_space(void)
         }
     }
     if (*active != 0) {
-        light_bank2.word310 = 2;
-        light_bank2.word314 = 1;
-        light_bank2.word31C = 2;
-        light_bank2.word320 = 1;
+        light_bank2.diffuse_function = 2;
+        light_bank2.attenuation_function = 1;
+        light_bank2.pending_diffuse_function = 2;
+        light_bank2.pending_attenuation_function = 1;
     }
     light_bank2.word08 = 1;
     light_bank2.lit = 1;
@@ -416,6 +416,6 @@ void light_bank2_switch(s32 index, s32 mode)
 
 /* --- 0x8028B870: set the second bank's second word --- */
 
-void light_bank2_set_second_word(s32 arg0) {
-    light_bank2.word04 = arg0;
+void light_bank2_set_second_word(s32 second_word) {
+    light_bank2.word04 = second_word;
 }

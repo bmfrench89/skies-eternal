@@ -7,6 +7,7 @@
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#include <process.h>
 #include <windows.h>
 #else
 #include <csignal>
@@ -101,6 +102,26 @@ int Child::wait() {
 void Child::kill() {
   if (process_ != nullptr) {
     TerminateProcess(process_, 1);
+  }
+}
+
+extern "C" void skies_replace_process(char *const args[]) {
+  /* The path itself, not args[0], which may be a bare name found on the PATH. */
+  std::wstring program(32768, L'\0');
+  const DWORD length = GetModuleFileNameW(nullptr, program.data(), (DWORD)program.size());
+  if (length == 0 || length >= program.size() || args[0] == nullptr) {
+    return;
+  }
+  program.resize(length);
+  std::wstring line = quoted(program);
+  for (size_t i = 1; args[i] != nullptr; ++i) {
+    line += L" " + quoted(widen(args[i]));
+  }
+  STARTUPINFOW startup{};
+  startup.cb = sizeof startup;
+  PROCESS_INFORMATION info{};
+  if (CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &startup, &info)) {
+    _exit(0); /* as _execv leaves: the caller has shut everything down */
   }
 }
 #else

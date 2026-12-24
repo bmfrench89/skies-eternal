@@ -23,7 +23,7 @@ extern void fn_8023272C(OSAlarm *alarm, u64 start, u64 period, OSAlarmHandler ha
 extern void fn_802327A8(void* arg0);
 
 void play_time_reset(void);
-void play_time_set(int arg0);
+void play_time_set(int seconds);
 int play_time_read(void);
 void play_time_resume(void);
 void play_time_pause(void);
@@ -41,8 +41,8 @@ void play_time_reset(void) {
 /* --- 0x80228920: set the play time --- */
 
 /* Sets the play-time seconds counter (restored from a save). */
-void play_time_set(int arg0) {
-    play_time_seconds = arg0;
+void play_time_set(int seconds) {
+    play_time_seconds = seconds;
 }
 
 /* --- 0x80228928: read the play time --- */

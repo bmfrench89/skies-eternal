@@ -136,10 +136,10 @@ extern FontFile *font_file;
 extern s32 font_loader_state;
 extern FontLoaderStep font_loader_steps[];
 extern char font_file_info[];
-extern char lbl_802C4790[];
+extern char font_file_path[];
 extern FontRange font_glyph_ranges[];
 extern FontSpecial font_special_glyphs[];
-extern u32 lbl_8034BF80;              /* "AFNT" */
+extern u32 font_file_magic;              /* "AFNT" */
 extern s32 screen_height_pixels;
 extern s32 screen_width_pixels;
 
@@ -174,7 +174,7 @@ extern void fn_80251290(s32 arg0, TextColor value);
 extern void fn_802513DC(s32 arg0, s32 arg1, s32 arg2);
 extern void fn_802515A0(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
 extern void fn_80251778(s32 arg0);
-extern void render_set_blend_side(s32 arg0, s32 arg1);
+extern void render_set_blend_side(s32 side, s32 kind);
 extern void render_forget_loaded_state(void);
 extern void view_load_screen_projection(void);
 extern void *memcpy(void *destination, const void *source, u32 count);
@@ -195,7 +195,7 @@ extern int skies_language_japanese(void);
 extern void *memset(void *destination, int value, u32 count);
 extern u32 strlen(const char *string);
 
-void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *arg3);
+void text_draw_queued_character(s32 code, const TextPen *input, f32 *width_out, f32 *height_out);
 void text_draw_queued_record(TextRecord *node);
 void text_place_character_quad(s32 mode, s32 glyph, const TextPen *input, TextQuad *quad, f32 *width, f32 *height,
                  f32 glyph_width, f32 glyph_height);
@@ -370,7 +370,7 @@ static inline TextColor rgba(u32 value) {
  *   (the development notes). Control bytes such as 0x01 get no glyph
  *   (the development notes, "A text control byte gets no glyph").
  */
-void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *arg3) {
+void text_draw_queued_character(s32 code, const TextPen *input, f32 *width_out, f32 *height_out) {
     f32 z;
     TextVertex *vertices;
     TextGlyph *destination;
@@ -383,7 +383,7 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *
     if (font_loader_state >= 3) {
         f32 one = 24.0f;
 
-        text_place_character_quad(0, code, input, (TextQuad *)text_character_quad, arg2, arg3, one, one);
+        text_place_character_quad(0, code, input, (TextQuad *)text_character_quad, width_out, height_out, one, one);
         {
             TextGlyph *glyph = text_find_glyph(code, &fallback);
 
@@ -416,7 +416,7 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *arg2, f32 *
         memset(destination, 0, 0x120);
         fn_80235270(code_buffer, destination, 0, 6, &width);
         glyph_width = (f32)width;
-        text_place_character_quad(1, code, input, (TextQuad *)text_character_quad, arg2, arg3, glyph_width, 24.0f);
+        text_place_character_quad(1, code, input, (TextQuad *)text_character_quad, width_out, height_out, glyph_width, 24.0f);
     }
 
     fn_8024FDD0(text_glyph_texture_object, destination, 0x18, 0x18, 0, 0, 0, 0);
@@ -786,7 +786,7 @@ void *text_find_glyph(int code_wide, s32 *packed)
  * Confirmed: read from code; docs/widescreen.md "Edge pinning".
  */
 
-static inline u32 fn_801E2800_next(u8 **cursor)
+static inline u32 text_allocate_record_next(u8 **cursor)
 {
     u32 result;
     u8 lead;
@@ -817,7 +817,7 @@ TextRecord *text_allocate_record(u8 *text, int limit_wide)
     u16 *output;
     s32 i;
 
-    while (((code = fn_801E2800_next(&cursor)) & 0xFFFF) != 0) {
+    while (((code = text_allocate_record_next(&cursor)) & 0xFFFF) != 0) {
         if ((u16)code != 0xA) {
             limit--;
             if (limit <= 0) {
@@ -837,7 +837,7 @@ TextRecord *text_allocate_record(u8 *text, int limit_wide)
     buffer->count_30 = count;
     output = buffer->codes_32;
     for (i = 0; i < count; i++) {
-        *output++ = (u16)fn_801E2800_next(&cursor);
+        *output++ = (u16)text_allocate_record_next(&cursor);
     }
     skies_widescreen_text_queued(buffer); /* skies: --widescreen edge pin */
     return buffer;
@@ -866,7 +866,7 @@ TextRecord *text_allocate_record(u8 *text, int limit_wide)
  * Confirmed: read from code; docs/widescreen.md "Edge pinning".
  */
 
-static inline u32 fn_801E2944_next(u8 **cursor)
+static inline u32 text_allocate_record_for_string_next(u8 **cursor)
 {
     u32 result;
     u8 lead;
@@ -887,7 +887,7 @@ static inline u32 fn_801E2944_next(u8 **cursor)
     return result;
 }
 
-static inline s32 fn_801E2944_count(u8 *text, s32 length)
+static inline s32 text_allocate_record_for_string_count(u8 *text, s32 length)
 {
     s32 count;
     s32 i;
@@ -906,7 +906,7 @@ static inline s32 fn_801E2944_count(u8 *text, s32 length)
     return count;
 }
 
-static inline void fn_801E2944_decode(TextRecord *buffer, u8 *text, s32 count)
+static inline void text_allocate_record_for_string_decode(TextRecord *buffer, u8 *text, s32 count)
 {
     u8 *cursor;
     u16 *code;
@@ -916,7 +916,7 @@ static inline void fn_801E2944_decode(TextRecord *buffer, u8 *text, s32 count)
     buffer->count_30 = count;
     code = buffer->codes_32;
     for (i = 0; i < count; i++) {
-        *code++ = fn_801E2944_next(&cursor);
+        *code++ = text_allocate_record_for_string_next(&cursor);
     }
 }
 
@@ -930,7 +930,7 @@ TextRecord *text_allocate_record_for_string(u8 *text)
         return 0;
     }
     length = strlen((const char *)text);
-    count = fn_801E2944_count(text, length);
+    count = text_allocate_record_for_string_count(text, length);
     if (count == 0) {
         return 0;
     }
@@ -938,7 +938,7 @@ TextRecord *text_allocate_record_for_string(u8 *text)
     if (buffer == 0) {
         return 0;
     }
-    fn_801E2944_decode(buffer, text, count);
+    text_allocate_record_for_string_decode(buffer, text, count);
     skies_widescreen_text_queued(buffer); /* skies: --widescreen edge pin */
     return buffer;
 }
@@ -1343,9 +1343,9 @@ void text_style_copy(TextStyle* destination) {
  * Sets the text template's two scale floats (+0x10, +0x14; default 1.0f)
  * used by records queued afterwards.
  */
-void text_style_set_scales(f32 arg0, f32 arg1) {
-    text_style.pen_04.scale_x = arg0;
-    text_style.pen_04.scale_y = arg1;
+void text_style_set_scales(f32 scale_x, f32 scale_y) {
+    text_style.pen_04.scale_x = scale_x;
+    text_style.pen_04.scale_y = scale_y;
 }
 
 /* --- 0x801E3334: set the style's depth --- */
@@ -1407,7 +1407,7 @@ void text_colour_stack_push(void) {
  * Override for src/matching/fn_801E33C8.c (relocate the loaded FontData.US): the file
  * is put into host byte order first (font_data.h), and its table, glyph-table and
  * bitmap offsets become guest addresses (guest.h) in their 4-byte slots, which cannot
- * hold a host pointer. The magic's bytes come from the value of lbl_8034BF80, which
+ * hold a host pointer. The magic's bytes come from the value of font_file_magic, which
  * the retail image keeps in host order, most significant byte first as the console
  * reads them.
  * Port rule: preserve retail ABI and data assumptions;
@@ -1428,8 +1428,8 @@ void font_relocate(FontFile *header) {
     int matched;
     u8 magic_bytes[4];
 
-    /* lbl_8034BF80 holds "AFNT" ('A' in the most significant byte). */
-    magic = lbl_8034BF80;
+    /* font_file_magic holds "AFNT" ('A' in the most significant byte). */
+    magic = font_file_magic;
     magic_bytes[0] = (u8)(magic >> 24);
     magic_bytes[1] = (u8)(magic >> 16);
     magic_bytes[2] = (u8)(magic >> 8);
@@ -1499,10 +1499,10 @@ void text_reset_display_state(void) {
     text_style.color_00 = -0x3F3F40;
     text_style.pen_04.scale_y = field_10_14;
     text_style.pen_04.scale_x = field_10_14;
-    text_style.pen_04.field_18 = field_18_20;
-    text_style.pen_04.field_1C = screen_width_pixels;
-    text_style.pen_04.field_20 = field_18_20;
-    text_style.pen_04.field_24 = screen_height_pixels;
+    text_style.pen_04.left = field_18_20;
+    text_style.pen_04.right = screen_width_pixels;
+    text_style.pen_04.top = field_18_20;
+    text_style.pen_04.bottom = screen_height_pixels;
     text_style.pen_04.depth = -1.0699999f;
     text_queue_tail = 0;
     text_queue_head = 0;
@@ -1617,7 +1617,7 @@ extern const char *skies_language_font_file(void);
  *   0048).
  */
 void font_loader_open(void) {
-    const char *path = single_byte_text() || skies_language_japanese() ? skies_language_font_file() : lbl_802C4790;
+    const char *path = single_byte_text() || skies_language_japanese() ? skies_language_font_file() : font_file_path;
 
     disc_change_to_saved_directory();
     if (fn_8023A818((char *)path, font_file_info) != 0) {
@@ -1694,10 +1694,10 @@ void text_setup_console_font(void) {
     text_style.color_00 = 0xFFC0C0C0;
     text_style.pen_04.scale_y = one;
     text_style.pen_04.scale_x = one;
-    text_style.pen_04.field_18 = zero;
-    text_style.pen_04.field_1C = screen_width_pixels;
-    text_style.pen_04.field_20 = zero;
-    text_style.pen_04.field_24 = screen_height_pixels;
+    text_style.pen_04.left = zero;
+    text_style.pen_04.right = screen_width_pixels;
+    text_style.pen_04.top = zero;
+    text_style.pen_04.bottom = screen_height_pixels;
     text_style.pen_04.depth = -1.0699999f;
     text_queue_tail = 0;
     text_queue_head = 0;

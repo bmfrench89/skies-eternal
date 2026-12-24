@@ -93,8 +93,8 @@ typedef struct MenuDraw {
     unsigned int render_flags;      /* payload +0x80, ORed into the draw context's render state */
     float field_10;
     float field_14;
-    float field_18;                 /* field_18 + field_1C is the alpha the sprites draw with */
-    float field_1C;
+    float alpha;                 /* alpha + alpha_offset is the alpha the sprites draw with */
+    float alpha_offset;
     MenuLayer first;                /* payload +0x94 */
     MenuLayer third;                /* payload +0xA0 */
     MenuLayer second;               /* payload +0xAC */

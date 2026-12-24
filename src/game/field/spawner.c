@@ -433,7 +433,7 @@ typedef struct FieldRecordFindLowestFromRecord {
     u32 value_0C;
 } FieldRecordFindLowestFromRecord;
 
-typedef int (*Fn800CCAE4Predicate)(
+typedef int (*FieldRecordFindMatchingBelowPredicate)(
     FieldRecordFindLowestFromRecord *record, void *context);
 
 typedef struct FieldRecordRemoveTable {
@@ -567,7 +567,6 @@ _Static_assert(sizeof(FieldMessagePostRecord) == 0x10, "a queue record is 0x10 b
 extern char particle_spawner_commands[];
 extern FieldMessageQueue field_message_queue;
 extern int field_record_scan_count;
-extern const f32 lbl_803492A0;
 
 extern s32 angle_difference_wrapped(s32 angle, s32 offset);
 extern void route_task_release_models(ParticleSpawnerTaskTask *task);
@@ -587,7 +586,7 @@ extern FieldMessagePostRecord *arena_allocate_counted_list0(int count, u32 size)
 extern void *arena_allocate_tracked(s32 size);
 extern void route_object_draw_plain_wrapped(FallingParticleMoveObject *object);
 extern int ground_floor_position(Vec3f *position, void *collision);
-extern void *ground_probe_state_new(s32 arg0, s32 arg1, s32 arg2);
+extern void *ground_probe_state_new(s32 first, s32 second, s32 third);
 extern int game_rand(void);
 extern void light_bank1_to_view_space(void);
 extern void light_bank2_to_view_space(void);
@@ -603,11 +602,11 @@ extern void primitive_begin_points_or_lines(u32 value);
 void falling_particle_move(FallingParticleMoveObject *object);
 void particle_grid_move_draw(ParticleGridMoveDrawObject *object);
 void particle_grid_move_and_release(Owner *owner);
-s32 spawner_cmd_sequence(void *arg0, SpawnerCmdSequenceDest *dest, SpawnerCmdSequenceSource *source, int index_wide);
-s32 spawner_cmd_kind_falling_particle(void *arg0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length);
-s32 spawner_cmd_kind_particle_grid(void *arg0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length);
-s32 spawner_cmd_kind_particle(void *arg0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length);
-s32 spawner_command_timing(void *arg0, SpawnerCommandTimingDest *dest, SpawnerCommandTimingSource *source, s32 length);
+s32 spawner_cmd_sequence(void *unused0, SpawnerCmdSequenceDest *dest, SpawnerCmdSequenceSource *source, int index_wide);
+s32 spawner_cmd_kind_falling_particle(void *unused0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length);
+s32 spawner_cmd_kind_particle_grid(void *unused0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length);
+s32 spawner_cmd_kind_particle(void *unused0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length);
+s32 spawner_command_timing(void *unused0, SpawnerCommandTimingDest *dest, SpawnerCommandTimingSource *source, s32 length);
 void particle_grid_allocate_sphere(ParticleGridAllocateSphereActor *actor);
 void spawned_falling_particle_task(SpawnedFallingParticleTaskTask *task);
 void spawned_particle_grid_task(SpawnedParticleGridTaskTask *task);
@@ -618,8 +617,8 @@ void spawner_emit_particles(SpawnerEmitParticlesOwner *owner, SpawnerEmitParticl
 void particle_spawner_task(ParticleSpawnerTaskTask *task);
 FieldRecordFindLowestFromRecord *field_record_find_lowest_from(u32 kind, u32 id, u32 minimum);
 FieldRecordFindLowestFromRecord *field_record_find_lowest(u32 kind, u32 id);
-FieldRecordFindLowestFromRecord *field_record_find_matching_below( Fn800CCAE4Predicate predicate, void *context, u32 maximum);
-FieldRecordFindLowestFromRecord *field_record_find_matching( Fn800CCAE4Predicate predicate, void *context);
+FieldRecordFindLowestFromRecord *field_record_find_matching_below( FieldRecordFindMatchingBelowPredicate predicate, void *context, u32 maximum);
+FieldRecordFindLowestFromRecord *field_record_find_matching( FieldRecordFindMatchingBelowPredicate predicate, void *context);
 FieldRecordFindLowestFromRecord *field_record_find_first(u32 kind, u32 id);
 int field_record_remove(u32 kind, u32 id, u32 value);
 int field_record_remove_by_kind_id(u32 kind, u32 id);
@@ -904,7 +903,7 @@ void particle_grid_move_and_release(Owner *owner)
  * Side effects: writes the object.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 spawner_cmd_sequence(void *arg0, SpawnerCmdSequenceDest *dest, SpawnerCmdSequenceSource *source, int index_wide) {
+s32 spawner_cmd_sequence(void *unused0, SpawnerCmdSequenceDest *dest, SpawnerCmdSequenceSource *source, int index_wide) {
     s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 result = 0;
     s32 value = (((source->field_0 - 1) << 3) + 12) / 4;
@@ -931,7 +930,7 @@ s32 spawner_cmd_sequence(void *arg0, SpawnerCmdSequenceDest *dest, SpawnerCmdSeq
  * Side effects: writes the kind byte at +0x1ED and the payload's guest address at +0x268.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 spawner_cmd_kind_falling_particle(void *arg0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length) {
+s32 spawner_cmd_kind_falling_particle(void *unused0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length) {
     s32 result;
 
     dest->field_1ed = 2;
@@ -952,7 +951,7 @@ s32 spawner_cmd_kind_falling_particle(void *arg0, SpawnerCmdKindFallingParticleD
  * Side effects: writes the kind byte at +0x1ED and the payload's guest address at +0x268.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 spawner_cmd_kind_particle_grid(void *arg0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length) {
+s32 spawner_cmd_kind_particle_grid(void *unused0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length) {
     s32 result;
 
     dest->field_1ed = 1;
@@ -973,7 +972,7 @@ s32 spawner_cmd_kind_particle_grid(void *arg0, SpawnerCmdKindFallingParticleDest
  * Side effects: writes the kind byte at +0x1ED and the payload's guest address at +0x268.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-s32 spawner_cmd_kind_particle(void *arg0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length) {
+s32 spawner_cmd_kind_particle(void *unused0, SpawnerCmdKindFallingParticleDest *dest, SpawnerCmdSequenceSource *source, s32 length) {
     s32 result;
 
     dest->field_1ed = 0;
@@ -1008,7 +1007,7 @@ s32 spawner_cmd_kind_particle(void *arg0, SpawnerCmdKindFallingParticleDest *des
 
 /* Spawner command key 2: copies the spawn timing and capacity fields used
  * by spawner_emit_particles from the payload and clears the active byte +0x1EC. */
-s32 spawner_command_timing(void *arg0, SpawnerCommandTimingDest *dest, SpawnerCommandTimingSource *source, s32 length) {
+s32 spawner_command_timing(void *unused0, SpawnerCommandTimingDest *dest, SpawnerCommandTimingSource *source, s32 length) {
     s32 zero;
     s32 result;
 
@@ -1521,10 +1520,10 @@ void spawned_particle_randomize(SpawnedParticleRandomizeObject *object, SpawnedP
                               (3.0517578e-5f * (f32)game_rand())));
 
     output->field_44 = (s32)(182.04445f *
-                             (lbl_803492A0 *
+                             (360.0f *
                               (3.0517578e-5f * (f32)game_rand())));
     output->field_48 = (s32)(182.04445f *
-                             (lbl_803492A0 *
+                             (360.0f *
                               (3.0517578e-5f * (f32)game_rand())));
 }
 #pragma STDC FP_CONTRACT OFF
@@ -1847,7 +1846,7 @@ FieldRecordFindLowestFromRecord *field_record_find_lowest(u32 kind, u32 id) {
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 FieldRecordFindLowestFromRecord *field_record_find_matching_below(
-    Fn800CCAE4Predicate predicate, void *context, u32 maximum) {
+    FieldRecordFindMatchingBelowPredicate predicate, void *context, u32 maximum) {
     FieldRecordFindLowestFromRecord *record;
     FieldRecordFindLowestFromRecord *result = 0;
 
@@ -1887,7 +1886,7 @@ FieldRecordFindLowestFromRecord *field_record_find_matching_below(
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 FieldRecordFindLowestFromRecord *field_record_find_matching(
-    Fn800CCAE4Predicate predicate, void *context) {
+    FieldRecordFindMatchingBelowPredicate predicate, void *context) {
     FieldRecordFindLowestFromRecord *record;
     FieldRecordFindLowestFromRecord *result = 0;
     u32 bestValue = 0xFFFF;
@@ -2144,7 +2143,7 @@ void field_message_merge_pending(void) {
 /*
  * Departure from the decomp: the
  * queue descriptor field_message_queue has one host layout that nine units declare as
- * {records, u32 +0x04, four s16} (retail_data.json, type Fn800CC9ECTable) and that
+ * {records, u32 +0x04, four s16} (retail_data.json, type FieldRecordFindLowestFromTable) and that
  * field_record_table_free agrees with, while this unit and field_message_merge_pending declare +0x04 a second
  * record pointer, which on the host moves the four indices by four bytes. The
  * pending-range pointer at +0x04 is therefore a guest address (guest.h) in the u32

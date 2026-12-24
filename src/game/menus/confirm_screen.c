@@ -21,8 +21,8 @@ typedef struct ConfirmScreenSetupSkillTablePair {
 } ConfirmScreenSetupSkillTablePair;
 
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void skill_table_copy_pairs(void *state, ConfirmScreenSetupSkillTablePair *source);
 extern void *field_menu_resolve_resource_slot(int slot);
@@ -98,8 +98,8 @@ int confirm_screen_step(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x328) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x328) = 3;
         }
@@ -132,13 +132,13 @@ int confirm_screen_step(void)
     case 18:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x32C) = 0;
-            lbl_80347110 = 0x0E;
+            field_menu_screen = 0x0E;
             field_menu_select_screen_record(0x0E);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x32C) = 0;
-            lbl_80347110 = 0x0E;
+            field_menu_screen = 0x0E;
             field_menu_select_screen_record(0x0E);
         }
         break;
@@ -157,13 +157,13 @@ int confirm_screen_step(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
         }
         break;
@@ -195,24 +195,24 @@ int confirm_screen_step_selection(void) {
 
     ((ConfirmScreenStepSelectionPayload *)TASK_SLOT0(TASK_1A8))->state_00 = 1;
 
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, 1, record->lists[0].selected, 0, 0x18);
         goto dispatch_zero;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, -1, record->lists[0].selected, 0, 0x18);
         goto dispatch_zero;
     }
 
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         field_menu_resolve_resource_slot(2);
         return 1;
     }
 
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         field_menu_resolve_resource_slot(5);
         return -1;
     }

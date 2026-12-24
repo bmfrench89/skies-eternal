@@ -225,6 +225,11 @@ FogColour fog_colours[FogColours];
 int fog_colour_count;
 bool sky_last_frame;     /* the last frame drew the sky */
 bool perspective;
+/* The perspective projection loaded last, and this frame's farthest-seeing one that a draw
+ * wrote depth under (its far plane 0 while none has): see scene_projection. */
+float loaded_projection[16];
+float drawn_projection[16];
+float drawn_far;
 bool sky_model;      /* inside a backdrop model's draw (src/engine/render/chunk_cpu.c) */
 bool field_model;    /* inside any model's draw through chunk_cpu_draw_model_plain */
 unsigned sky_draws;  /* its primitives since the last post pass */
@@ -1364,12 +1369,43 @@ extern "C" int skies_real_clouds_enabled(void) {
     return enabled;
 }
 
+namespace {
+
+/* The far plane of a perspective projection (row-major Mtx44), 0 when it has none. */
+float far_plane(const float *m) {
+    return m[10] != 0.0f ? m[11] / m[10] : 0.0f;
+}
+
+/*
+ * scene_projection (port).
+ * Game: none; the projection the frame's depth is read back with.
+ * In: the frame's last perspective projection (row-major Mtx44).
+ * Out: the farthest-seeing one that wrote depth this frame, when the two are one lens and differ
+ *   only in how far they see; else the last one.
+ * Side effects: none.
+ * Confirmed: the world map draws a frame under far planes of 1,200, 2,200, 25,000 and 60,000.
+ *   The 60,000 one is usually loaded last, but in pictures 2402 to 2407 and 2463 to 2468 of a
+ *   Mac run (2026-12-23) the 1,200 one was, and the scenery's depth read with it put the swirl
+ *   low in the clouds in front of them, a flat grey sheet (docs/real-clouds.md).
+ *   With this, those 12 pictures of 99 are soft like their neighbours and the other 87 are
+ *   byte-identical; a walk through Crescent Isle's village looks the same (at most 54 pixels of
+ *   a picture one step of 255 apart).
+ */
+const float *scene_projection(const float *last) {
+    const bool one_lens = last[0] == drawn_projection[0] && last[5] == drawn_projection[5] &&
+                          last[2] == drawn_projection[2] && last[6] == drawn_projection[6];
+    return one_lens && drawn_far > far_plane(last) ? drawn_projection : last;
+}
+
+} // namespace
+
 /*
  * Draws the clouds over the 3D scene drawn so far (src/features/graphics/cel_shade.cpp calls it
  * at the frame's switch to 2D, before the god rays). Game thread.
  * In: the frame's last perspective projection (row-major Mtx44).
  */
-extern "C" void skies_real_clouds_scene(const float *m) {
+extern "C" void skies_real_clouds_scene(const float *last_projection) {
+    const float *m = scene_projection(last_projection);
     SkiesSkyFrame sky;
     if (!skies_sky_frame(&sky)) {
         return;
@@ -1549,11 +1585,13 @@ void set_sky_depth(bool on) {
 /*
  * skies_real_clouds_projection (port; called by GXSetProjection's adapter,
  * src/features/graphics/cel_shade.cpp): the projection now loaded; only a perspective one's
- * draws can be backdrops.
+ * draws can be backdrops, and it is kept for scene_projection.
  */
 extern "C" void skies_real_clouds_projection(const float *m, int is_perspective) {
-    (void)m;
     perspective = is_perspective;
+    if (is_perspective) {
+        memcpy(loaded_projection, m, sizeof(loaded_projection));
+    }
 }
 
 /*
@@ -1662,6 +1700,7 @@ extern "C" void skies_real_clouds_frame_end(void) {
     set_sky_depth(false);
     frame_start = true;
     fog_colour_count = 0;
+    drawn_far = 0.0f;
 }
 
 /*
@@ -1770,6 +1809,11 @@ extern "C" void skies_real_clouds_begin(unsigned vertices, int format) {
     const bool sprite = format == 0 && vertices == 4;
     apply_zmode(t.soft > 0.5f && perspective && blending && (sprite || field_model) && !sky && !sky_depth);
     sky_draws += sky;
+    if (perspective && game_zmode.compare && game_zmode.update && !soft_depth &&
+        far_plane(loaded_projection) > drawn_far) {
+        drawn_far = far_plane(loaded_projection);
+        memcpy(drawn_projection, loaded_projection, sizeof(drawn_projection));
+    }
     static const char *trace = getenv("SKIES_REAL_CLOUDS_MTX_TRACE");
     if (trace == nullptr || skies_vi_frames() != unsigned(atoi(trace)) || matrix_stack_top == nullptr) {
         return;

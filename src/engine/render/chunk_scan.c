@@ -20,7 +20,7 @@ typedef unsigned int u32;
 typedef void (*ModelDrawer)(NjChunkModel *model);
 
 extern s16 *define_chunk_strips[];   /* the strip lists a model's "define" chunks cached */
-extern s32 lbl_80347F24;
+extern s32 open_define_chunks;
 extern s32 chunk_scan_weighted_seen;      /* a weighted vertex chunk was seen */
 extern s32 chunk_scan_attribute_8_seen;      /* a strip with attribute bit 8 was seen */
 
@@ -100,11 +100,11 @@ void chunk_scan_flagged_strip(s16 *cursor) {
             switch (op) {
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = cursor;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_scan_flagged_strip(define_chunk_strips[(s16)((word >> 8) & 0xFF)]);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             case 3:
                 break;

@@ -51,6 +51,7 @@ One per line; `#` starts a comment.
 | `attack-until F` | For `cast`: before frame F, a member whose queue is empty attacks (A once the ring's cursor rests, then A on the target menu until it closes) instead of guarding. Not a step. `oracle.py replay --cast` reads the same line, so a full-phase boss fight (the party held with `--invincible-from`, the boss losing HP) plays alike in both games. |
 | `sail N` | `roam` on the world map: with free control it also holds R, so the ship flies forward. |
 | `roam N guard`, `sail N guard` | As `roam` and `sail`, but in battle each character chooses Guard (one step left on the command ring, then A). With `--invincible` the enemies then go through everything they do. |
+| `tour WAIT N` | The map tour's step ([bot.md](bot.md)): waits up to WAIT frames for free control, then `roam`s N frames from it, as `sail` when the player is the ship. Before control it presses nothing at the title (a load that failed stays there instead of starting a new game) and A as `roam` does elsewhere. Logs `tour:` lines: control and where, each map entered, and its watchdogs (no control in WAIT frames, which ends the autopilot; 900 free frames within 10 units of one spot; 1,800 frames without control outside a battle). |
 
 ## How it steers
 

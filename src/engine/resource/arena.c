@@ -14,6 +14,8 @@
 
 #include "guest.h"
 
+extern int skies_task_list_freed; /* task.h */
+
 typedef signed char s8;
 
 typedef unsigned int u32;
@@ -100,13 +102,13 @@ _Static_assert(sizeof(ArenaFindOrAllocateStageBlockNode) == 0x20, "arena node he
 _Static_assert(sizeof(ArenaFreeAllList1Node) == 0x20, "arena node header is 0x20 bytes");
 _Static_assert(sizeof(ArenaMoveToListNode) == 0x20, "arena node header is 0x20 bytes");
 
-extern char lbl_802C46C0[];
-extern char lbl_802C46DC[];
-extern char lbl_802C46EC[];
-extern char lbl_802C4710[];
-extern char lbl_802C4734[];
-extern char lbl_802C4754[];
-extern char lbl_802C4774[];
+extern char arena_resize_any_list_message[];
+extern char arena_free_tracked_message[];
+extern char arena_free_list2_message[];
+extern char arena_free_list0_message[];
+extern char arena_free_list0_clone_message[];
+extern char stage_block_key_message[];
+extern char arena_find_or_allocate_stage_block_message[];
 extern GuestPtr arena_list_heads[];
 extern volatile int heap_current_index;
 extern unsigned int stage_block_found;
@@ -173,8 +175,8 @@ void arena_reset(void);
  */
 
 /* Recovered volatile qualifier. */
-__declspec(section ".sdata2") extern const char lbl_8034BF60[];
-__declspec(section ".sdata2") extern const char lbl_8034BF68[];
+__declspec(section ".sdata2") extern const char arena_allocated_mark[];
+__declspec(section ".sdata2") extern const char arena_resized_mark[];
 
 static inline int current_heap(void) {
     return heap_current_index;
@@ -243,7 +245,7 @@ void *arena_resize_tracked(GuestPtr *head, void *value, u32 size, int mode) {
             }
             node = allocation;
         }
-        fn_8025F0DC(node->state_1D, lbl_8034BF60, 3);
+        fn_8025F0DC(node->state_1D, arena_allocated_mark, 3);
         if (arena_fallback_taken == 1) {
             arena_fallback_taken = 0;
         } else {
@@ -281,7 +283,7 @@ void *arena_resize_tracked(GuestPtr *head, void *value, u32 size, int mode) {
     if ((int)old->allocator_1F == 1) {
         heap_current_index = arena_heap;
     }
-    fn_8025F0DC(old->state_1D, lbl_8034BF68, 2);
+    fn_8025F0DC(old->state_1D, arena_resized_mark, 2);
     heap_free(current_heap(), old);
     heap_current_index = saved_allocator;
     return HOST(node->value_00);
@@ -339,7 +341,7 @@ void *arena_resize_any_list(void *value, u32 size) {
     }
 
     if (arena_index == -1) {
-        debug_print_compiled_out(lbl_802C46C0);
+        debug_print_compiled_out(arena_resize_any_list_message);
     }
 
     return arena_resize_tracked(&arena_list_heads[arena_index], value, size, 1);
@@ -400,8 +402,8 @@ u32 *arena_allocate_or_move_list0(void *value, u32 size) {
  * when header byte 0x1F says so, poisons the state marker and frees the node.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BF70[];
-__declspec(section ".sdata2") extern const char lbl_8034BF78[];
+__declspec(section ".sdata2") extern const char arena_live_marker[];
+__declspec(section ".sdata2") extern const char arena_freed_mark[];
 
 /*
  * arena_free_tracked: unlinks and frees a tracked-arena allocation.
@@ -427,8 +429,8 @@ void arena_free_tracked(GuestPtr *head, void *value) {
     }
 
     node = (ArenaFreeTrackedArenaNode *)((char *)value - 0x20);
-    if (words_blocks_equal(node->marker_1E, lbl_8034BF70, 1) != 1) {
-        debug_print_compiled_out(lbl_802C46DC);
+    if (words_blocks_equal(node->marker_1E, arena_live_marker, 1) != 1) {
+        debug_print_compiled_out(arena_free_tracked_message);
     }
 
     if (node->state_1D != 'M' && node->state_1D != 'R') {
@@ -452,7 +454,7 @@ void arena_free_tracked(GuestPtr *head, void *value) {
     if (node->allocator_1F == 1) {
         heap_current_index = arena_heap;
     }
-    fn_8025F0DC(&node->state_1D, lbl_8034BF78, 2);
+    fn_8025F0DC(&node->state_1D, arena_freed_mark, 2);
     heap_free(heap_current_index, node);
     heap_current_index = saved_allocator;
 }
@@ -462,7 +464,7 @@ void arena_free_tracked(GuestPtr *head, void *value) {
 void arena_free_list2(void *value) {
     if (value != 0) {
         if (((u32 *)value)[-4] != 2) {
-            debug_print_compiled_out(lbl_802C46EC, value);
+            debug_print_compiled_out(arena_free_list2_message, value);
         }
         arena_free_tracked(&arena_list_heads[2], value);
         arena_list2_live_count--;
@@ -474,7 +476,7 @@ void arena_free_list2(void *value) {
 void arena_free_list0(void *value) {
     if (value != 0) {
         if (((u32 *)value)[-4] != 0) {
-            debug_print_compiled_out(lbl_802C4710, value);
+            debug_print_compiled_out(arena_free_list0_message, value);
         }
         arena_free_tracked(arena_list_heads, value);
     }
@@ -485,7 +487,7 @@ void arena_free_list0(void *value) {
 void arena_free_list0_clone(void *value) {
     if (value != 0) {
         if (((u32 *)value)[-4] != 0) {
-            debug_print_compiled_out(lbl_802C4734, value);
+            debug_print_compiled_out(arena_free_list0_clone_message, value);
         }
         arena_free_tracked(arena_list_heads, value);
     }
@@ -519,7 +521,7 @@ int arena_stage_block_was_allocated(void) {
  * returns the payload at node + 0x20.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034BF60[];
+__declspec(section ".sdata2") extern const char arena_allocated_mark[];
 
 void *arena_allocate_node(GuestPtr *head, int tag, u32 count, u32 size) {
     ArenaAllocateNodeArenaNode *node;
@@ -568,7 +570,7 @@ void *arena_allocate_node(GuestPtr *head, int tag, u32 count, u32 size) {
     }
 
     node->tag_0C = tag;
-    fn_8025F0DC(node->state_1D, lbl_8034BF60, 2);
+    fn_8025F0DC(node->state_1D, arena_allocated_mark, 2);
     node->value_00 = GUEST((char *)node + 0x20);
 
     if (count != 0) {
@@ -660,7 +662,7 @@ static inline ArenaFindOrAllocateStageBlockNode *find_stage_block(GuestPtr head,
     ArenaFindOrAllocateStageBlockNode *node = HOST(head);
 
     if (key + 0x10000 == 0xFFFF) {
-        debug_print_compiled_out(lbl_802C4754);
+        debug_print_compiled_out(stage_block_key_message);
     }
     if (node != 0) {
         do {
@@ -693,7 +695,7 @@ void *arena_find_or_allocate_stage_block(int kind_wide, int letter_wide, int ind
     if (node != 0) {
         data = HOST(node->data_00);
         if (((size + 0x1F) & ~0x1F) != node->size_04) {
-            debug_print_compiled_out(lbl_802C4774, (u32)kind, letter, index);
+            debug_print_compiled_out(arena_find_or_allocate_stage_block_message, (u32)kind, letter, index);
             data = 0;
         }
         stage_block_found = 1;
@@ -800,6 +802,7 @@ void arena_free_all_list0(void) {
         node = next;
     }
     arena_list_heads[0] = 0;
+    skies_task_list_freed = 1; /* skies: the tasks were on it (task.h) */
 }
 
 /* --- 0x801E1D94: free every allocation on arena list zero (a retail clone of arena_free_all_list0) --- */
@@ -825,6 +828,7 @@ void arena_free_all_list0_clone(void) {
         node = next;
     }
     arena_list_heads[0] = 0;
+    skies_task_list_freed = 1; /* skies: the tasks were on it (task.h) */
 }
 
 /* --- 0x801E1DF8: move an allocation to another arena list --- */

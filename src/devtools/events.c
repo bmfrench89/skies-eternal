@@ -40,6 +40,8 @@
  *   save done N               the card menu finished (card_menu_result: 1 saved, 2 loaded or
  *                             cancelled)
  *   player ship|foot          the player is the ship (flown) or on foot, at each change
+ *   floor Z [off]             on foot, the floor's encounter zone (floor_encounter_zone, 0 none)
+ *                             or the flag that turns random battles off (0x401) changed
  *   act ground|ladder|rope|bars X Y Z H
  *                             the player's action state (+0x170) changed class
  *   jump X Y Z                the player moved more than 50 units in one frame without
@@ -58,6 +60,7 @@
  * the last answer. Its per-frame step runs whether or not the file is open.
  */
 
+#include "bot.h"
 #include "platform.h"
 #include "../game/include/battle_data.h"
 
@@ -100,6 +103,7 @@ void *skies_events_window_block;
 void *skies_events_ship;
 extern int current_battle_phase;               /* the battle phase */
 extern unsigned int card_menu_result;      /* the card menu's completion: 1 saved, 2 loaded or cancelled */
+extern unsigned short floor_encounter_zone; /* the encounter zone of the floor underfoot, 0 for none */
 extern unsigned int event_flag_bits[];    /* the event flags, a bit array */
 extern unsigned char battle_round_counter; /* the battle's round, from 1 (board_ai.c) */
 extern SkiesBattleMember *battle_members[]; /* the battle's 12 members (battle_data.h) */
@@ -110,6 +114,7 @@ static FILE *events_file;
 static unsigned int entries_started, last_entry, last_entry_frame;
 static int last_answer = -1;
 static unsigned int answers;
+static unsigned int asks, last_ask; /* choices posted, and the last one's text hash */
 
 /* The dialog window's state block while the window shows (its state, dialog_window_state, in 2..7),
  * else NULL: flags +0x00, choice cursor +0x1C, count +0x20, delay +0x22. */
@@ -124,6 +129,7 @@ int skies_events_on_ship(void) {
 
 static int seen; /* the first frame's state is logged as changes from nothing */
 static int last_ship = -1;
+static int last_floor = -1, last_off = -1;
 static int last_mode, last_number, last_route, last_letter;
 static int last_control = -1;
 static int last_window = -1;
@@ -200,6 +206,18 @@ static void emit_round(int round) {
         used += (size_t)n;
     }
     emit("round %d%s", round, line);
+}
+
+/* A line from another part of the bot (battle_watch.c, battle_driver.c). */
+void skies_events_note(const char *format, ...) SKIES_PRINTF(1, 2);
+
+void skies_events_note(const char *format, ...) {
+    char line[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    emit("%s", line);
 }
 
 /* Whether there is a player actor: only the field and a battle over it have one. The ending and the
@@ -284,6 +302,8 @@ void skies_event_ask(const char *text) {
         line[n++] = c <= ' ' || c >= 0x7F ? '_' : (char)c;
     }
     line[n] = '\0';
+    asks++;
+    last_ask = hash;
     emit("ask %08x %s", hash, n ? line : "-");
 }
 
@@ -333,6 +353,14 @@ unsigned int skies_events_entries(unsigned int *number, unsigned int *frame) {
 /* How many warps inside one route (jump lines) there have been. */
 unsigned int skies_events_jumps(void) {
     return jumps;
+}
+
+/* How many choices have been posted, and the last one's hash (its "ask" line's). */
+unsigned int skies_events_asks(unsigned int *hash) {
+    if (hash != NULL) {
+        *hash = last_ask;
+    }
+    return asks;
 }
 
 unsigned int skies_events_answers(int *answer) {
@@ -463,6 +491,8 @@ void skies_events_frame(void) {
         emit_round(0);
         last_round = -1;
     }
+    skies_battle_watch_frame();
+    skies_ship_watch_frame();
     if (card_menu_result != last_save_done) {
         if (card_menu_result != 0) {
             emit("save done %u", card_menu_result);
@@ -472,6 +502,15 @@ void skies_events_frame(void) {
     if (player_actor != NULL && skies_events_on_ship() != last_ship) {
         last_ship = skies_events_on_ship();
         emit("player %s", last_ship ? "ship" : "foot");
+    }
+    /* The floor's encounter zone underfoot, and the flag that turns random battles off. */
+    if (main_mode == 6 && player_actor != NULL && !last_ship) {
+        int floor = floor_encounter_zone <= 8 ? floor_encounter_zone : 0, off = (event_flag_bits[0x80 / 4] & 2) != 0;
+        if (floor != last_floor || off != last_off) {
+            emit("floor %d%s", floor, off ? " off" : "");
+            last_floor = floor;
+            last_off = off;
+        }
     }
     klass = action_class();
     if (klass >= 0 && klass != last_class) {

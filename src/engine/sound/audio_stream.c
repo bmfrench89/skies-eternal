@@ -62,11 +62,11 @@ extern u32 OSDisableInterrupts(void);
 extern void OSRestoreInterrupts(u32 enabled);
 extern s32 disc_error_show_until_recovered(void);
 extern s32 disc_error_message_for_status(void);
-extern void system_poll_reset_and_disc(s32 arg0);
-extern void sound_handle_fade_volume(u32 arg0, int arg1, void *arg2);
+extern void system_poll_reset_and_disc(s32 reset);
+extern void sound_handle_fade_volume(u32 object, int value_wide, void *mode_wide);
 extern void sound_request_stop_by_id(unsigned int handle);
 extern void *sound_effect_play(int, int, int);
-extern void sound_track_load_stream(void* arg0, int arg1);
+extern void sound_track_load_stream(void* name, int buffer);
 extern int sound_bank_complete_load(void);
 extern s32 fn_8023A818(char *path, void *file_info);
 extern int fn_8023A8E0(void *block);
@@ -83,13 +83,13 @@ extern void fn_802717C4(u32 handle);
 extern void *memcpy(void *dst, const void *src, u32 size);
 extern void *memset(void *destination, int value, u32 size);
 
-u32 audio_stream_request(u32 mode, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, u32 arg6, char *name);
-u32 audio_stream_request_mode1(u32 arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, const char *path, u32 size);
-void *audio_stream_request_mode1_large(u32 arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, const char *path);
+u32 audio_stream_request(u32 mode, u32 kind, u32 rate, u32 channels, u32 unused4, u32 unused5, u32 unused6, char *name);
+u32 audio_stream_request_mode1(u32 kind, u32 rate, u32 channels, u32 unused3, u32 unused4, u32 unused5, const char *path, u32 size);
+void *audio_stream_request_mode1_large(u32 kind, u32 rate, u32 channels, u32 unused3, u32 unused4, u32 unused5, const char *path);
 int audio_stream_always_ready(void);
 void audio_stream_start_by_handle(u32 state);
 void audio_stream_dvd_callback(s32 result, void *file_info);
-u32 audio_stream_transfer_callback(u32 arg0, u32 position, u32 arg2, u32 length, u32 user);
+u32 audio_stream_transfer_callback(u32 unused0, u32 position, u32 unused2, u32 length, u32 user);
 void audio_stream_refill_half(void *stream);
 u32 audio_stream_open_paired(void *owner_a, void *owner_b, int kind_wide);
 int audio_stream_configure_slot(void *entry, void *owner, int first_wide, int second_wide);
@@ -97,11 +97,11 @@ s32 audio_stream_claim_slot(AudioStream **out);
 int sound_track_none_loading(void *unused_argument);
 void sound_track_start_loading(void* path);
 void sound_track_wait_loads(void);
-void audio_stream_stop_request(void *arg0);
+void audio_stream_stop_request(void *fade_time);
 void audio_stream_start_request(void);
 void audio_stream_request_by_name(u32 mode, u8 *suffix);
 void sound_handle_stop(unsigned int handle);
-void *sound_effect_play_kind15(int arg0, int arg1);
+void *sound_effect_play_kind15(int effect, int sequence);
 
 /* --- 0x802159E0: stream request --- */
 
@@ -131,8 +131,8 @@ void *sound_effect_play_kind15(int arg0, int arg1);
  * does not open.
  */
 
-__declspec(section ".sdata2") extern const char lbl_8034C398[];
-__declspec(section ".sdata2") extern const char lbl_8034C3A0[];
+__declspec(section ".sdata2") extern const char audio_left_channel_suffix[];
+__declspec(section ".sdata2") extern const char audio_right_channel_suffix[];
 
 static inline void lock_pool(AudioStreamPool *pool)
 {
@@ -279,7 +279,7 @@ static inline u32 load_streams(s32 index)
  * Game: starts a streamed song or sound on the next of the two stream channels: stops that
  *   channel's previous stream, builds the _L/_R .dsp names from the request name and reads
  *   each file's DSPADPCM header.
- * In: mode and arg1..arg6 (not read here); name, the stream's name (the part before '.'
+ * In: mode, kind, rate, channels and three more words (not read here); name, the stream's name (the part before '.'
  *   is used). Reads the stream pool and audio_stream_channel_next (the channel to use, toggled).
  * Out: the channel + 0x10, or 0 when a file does not open.
  * Side effects: stops streams under the pool's interrupt lock, resets the channel key,
@@ -289,7 +289,7 @@ static inline u32 load_streams(s32 index)
  *   crashed here (the development notes "Integer types truncate host addresses"), and
  *   headers read natively gave rate 0, so the stream never advanced (header comment).
  */
-u32 audio_stream_request(u32 mode, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, u32 arg6,
+u32 audio_stream_request(u32 mode, u32 kind, u32 rate, u32 channels, u32 unused4, u32 unused5, u32 unused6,
                 char *name)
 {
     s32 index;
@@ -313,8 +313,8 @@ u32 audio_stream_request(u32 mode, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 a
     }
     audio_stream_left_names[index][count - 1] = 0;
     audio_stream_right_names[index][count - 1] = 0;
-    fn_8025F0B0(audio_stream_left_names[index], lbl_8034C398);
-    fn_8025F0B0(audio_stream_right_names[index], lbl_8034C3A0);
+    fn_8025F0B0(audio_stream_left_names[index], audio_left_channel_suffix);
+    fn_8025F0B0(audio_stream_right_names[index], audio_right_channel_suffix);
     return load_streams(index);
 }
 
@@ -331,10 +331,10 @@ u32 audio_stream_request(u32 mode, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 a
  * size its callers pass) goes past what audio_stream_request reads, on the console as here.
  */
 
-u32 audio_stream_request_mode1(u32 arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, const char *path, u32 size)
+u32 audio_stream_request_mode1(u32 kind, u32 rate, u32 channels, u32 unused3, u32 unused4, u32 unused5, const char *path, u32 size)
 {
     (void)size;
-    return audio_stream_request(1, arg0, arg1, arg2, arg3, arg4, arg5, (char *)path);
+    return audio_stream_request(1, kind, rate, channels, unused3, unused4, unused5, (char *)path);
 }
 
 /* --- 0x80215F14: request an audio stream in mode 1, with a 0x8000-byte buffer --- */
@@ -352,9 +352,9 @@ u32 audio_stream_request_mode1(u32 arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4,
  * buffer size) goes past what audio_stream_request reads, on the console as here.
  */
 
-void *audio_stream_request_mode1_large(u32 arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, const char *path)
+void *audio_stream_request_mode1_large(u32 kind, u32 rate, u32 channels, u32 unused3, u32 unused4, u32 unused5, const char *path)
 {
-    return (void *)(uptr)audio_stream_request(1, arg0, arg1, arg2, arg3, arg4, arg5, (char *)path);
+    return (void *)(uptr)audio_stream_request(1, kind, rate, channels, unused3, unused4, unused5, (char *)path);
 }
 
 /* --- 0x80215F8C: always-ready stub --- */
@@ -563,14 +563,14 @@ found:
  * the other half through audio_stream_refill_half and returns half the sample count.
  */
 
-static inline void lock_pool_802163FC(AudioStreamPool *pool)
+static inline void audio_stream_transfer_callback_lock_pool(AudioStreamPool *pool)
 {
     if (pool->lock_depth++ == 0) {
         (*(AudioStreamPool *)&audio_stream_pool).saved_interrupts = OSDisableInterrupts();
     }
 }
 
-static inline void unlock_pool_802163FC(AudioStreamPool *pool)
+static inline void audio_stream_transfer_callback_unlock_pool(AudioStreamPool *pool)
 {
     if (pool->lock_depth != 0) {
         if (--pool->lock_depth == 0) {
@@ -579,7 +579,7 @@ static inline void unlock_pool_802163FC(AudioStreamPool *pool)
     }
 }
 
-static inline void stop_stream_802163FC(AudioStream *stream)
+static inline void audio_stream_transfer_callback_stop_stream(AudioStream *stream)
 {
     if (stream->state != 0 && stream->stopped == 0) {
         fn_8026FED4(stream->musyx_handle, 0, stream->pan, 0, 0, 0);
@@ -594,7 +594,7 @@ static inline void stop_stream_802163FC(AudioStream *stream)
     }
 }
 
-u32 audio_stream_transfer_callback(u32 arg0, u32 position, u32 arg2, u32 length, u32 user)
+u32 audio_stream_transfer_callback(u32 unused0, u32 position, u32 unused2, u32 length, u32 user)
 {
     AudioStream *stream = (AudioStream *)HOST(user);
     s32 status;
@@ -606,19 +606,19 @@ u32 audio_stream_transfer_callback(u32 arg0, u32 position, u32 arg2, u32 length,
         /* The transfer is over: the length argument is reused for the
          * stream id while the slot pool is locked. */
         length = stream->id;
-        lock_pool_802163FC(&(*(AudioStreamPool *)&audio_stream_pool));
+        audio_stream_transfer_callback_lock_pool(&(*(AudioStreamPool *)&audio_stream_pool));
         found = find_stream(length);
         if (found != 0xFFFFFFFF) {
             slot = &(*(AudioStreamPool *)&audio_stream_pool).streams[found];
-            stop_stream_802163FC(slot);
+            audio_stream_transfer_callback_stop_stream(slot);
             if ((*(AudioStreamPool *)&audio_stream_pool).streams[found].right_stream != 0) {
-                stop_stream_802163FC((AudioStream *)HOST((*(AudioStreamPool *)&audio_stream_pool).streams[found].right_stream));
+                audio_stream_transfer_callback_stop_stream((AudioStream *)HOST((*(AudioStreamPool *)&audio_stream_pool).streams[found].right_stream));
             }
             if ((*(AudioStreamPool *)&audio_stream_pool).streams[found].left_stream != 0) {
-                stop_stream_802163FC((AudioStream *)HOST((*(AudioStreamPool *)&audio_stream_pool).streams[found].left_stream));
+                audio_stream_transfer_callback_stop_stream((AudioStream *)HOST((*(AudioStreamPool *)&audio_stream_pool).streams[found].left_stream));
             }
         }
-        unlock_pool_802163FC(&(*(AudioStreamPool *)&audio_stream_pool));
+        audio_stream_transfer_callback_unlock_pool(&(*(AudioStreamPool *)&audio_stream_pool));
         return 0;
     }
     if (stream->stopped != 0) {
@@ -725,13 +725,13 @@ void audio_stream_refill_half(void *stream)
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline void lock_pool_802168CC(AudioStreamPool *pool) {
+static inline void audio_stream_open_paired_lock_pool(AudioStreamPool *pool) {
     if (pool->lock_depth++ == 0) {
         (*(AudioStreamPool *)&audio_stream_pool).saved_interrupts = OSDisableInterrupts();
     }
 }
 
-static inline void unlock_pool_802168CC(AudioStreamPool *pool) {
+static inline void audio_stream_open_paired_unlock_pool(AudioStreamPool *pool) {
     if (pool->lock_depth != 0) {
         if (--pool->lock_depth == 0) {
             OSRestoreInterrupts((*(AudioStreamPool *)&audio_stream_pool).saved_interrupts);
@@ -749,7 +749,7 @@ static inline void start_stream_pair(AudioStream **first_slot, AudioStream **sec
     (*second_slot)->left_stream = GUEST(*first_slot);
     length_a = ((u32 (*)(AudioStream *, void *, u8, u8))audio_stream_configure_slot)(*first_slot, owner_a, kind, 0);
     length_b = ((u32 (*)(AudioStream *, void *, u8, u8))audio_stream_configure_slot)(*second_slot, owner_b, kind, 0x7F);
-    unlock_pool_802168CC(&(*(AudioStreamPool *)&audio_stream_pool));
+    audio_stream_open_paired_unlock_pool(&(*(AudioStreamPool *)&audio_stream_pool));
     fn_8023A818(HOST(((AudioStreamChannel *)HOST((*first_slot)->channel))->file_name),
                 (*first_slot)->file_info);
     fn_8023A818(HOST(((AudioStreamChannel *)HOST((*second_slot)->channel))->file_name),
@@ -772,7 +772,7 @@ u32 audio_stream_open_paired(void *owner_a, void *owner_b, int kind_wide) {
         return 0xFFFFFFFFU;
     }
 
-    lock_pool_802168CC(&(*(AudioStreamPool *)&audio_stream_pool));
+    audio_stream_open_paired_lock_pool(&(*(AudioStreamPool *)&audio_stream_pool));
     id = audio_stream_claim_slot(&first);
     if (id != 0xFFFFFFFFU) {
         if (audio_stream_claim_slot(&second) != 0xFFFFFFFFU) {
@@ -782,7 +782,7 @@ u32 audio_stream_open_paired(void *owner_a, void *owner_b, int kind_wide) {
         id = 0xFFFFFFFFU;
         first->state = 0;
     }
-    unlock_pool_802168CC(&(*(AudioStreamPool *)&audio_stream_pool));
+    audio_stream_open_paired_unlock_pool(&(*(AudioStreamPool *)&audio_stream_pool));
     return id;
 }
 
@@ -916,7 +916,7 @@ void sound_track_wait_loads(void) {
 /* Stop the current stream request audio_stream_current_handle: a loaded-but-unstarted slot
  * (0x10/0x11) is flagged for release, any other handle is faded out over
  * `duration`; the handle is then cleared. */
-void audio_stream_stop_request(void *arg0) {
+void audio_stream_stop_request(void *fade_time) {
     u32 state = audio_stream_current_handle;
 
     if (state != 0) {
@@ -925,8 +925,8 @@ void audio_stream_stop_request(void *arg0) {
             audio_stream_fade_frames = 0x20;
             audio_stream_fade_channel = state - 0x10;
         } else {
-            /* Value -127 fades out; arg0 is the duration. */
-            sound_handle_fade_volume(state, -0x7f, arg0);
+            /* Value -127 fades out; fade_time is the duration. */
+            sound_handle_fade_volume(state, -0x7f, fade_time);
             if (state == 1) {
                 *(u32 *)(music_request_current + 4) = 0;
             }
@@ -964,14 +964,14 @@ void audio_stream_start_request(void) {
 
 /* --- 0x80216E38: request the stream /sound/<name> --- */
 
-__declspec(section ".sdata2") extern const u8 lbl_8034C3A8[];
+__declspec(section ".sdata2") extern const u8 audio_stream_path_start[];
 
 /* Request the stream "/sound/<suffix>": mode 0 at 22050 Hz, mode 1 at 44100 Hz.
  * The handle (0 or slot + 0x10) is stored in audio_stream_current_handle. */
 void audio_stream_request_by_name(u32 mode, u8 *suffix) {
     u8 path[0x48];
 
-    fn_8025F120(path, lbl_8034C3A8);
+    fn_8025F120(path, audio_stream_path_start);
     /* Unbounded strcat into the 0x48-byte buffer (retail). */
     fn_8025F0B0(path, suffix);
 
@@ -1002,6 +1002,6 @@ void sound_handle_stop(unsigned int handle) {
  * Side effects: as sound_effect_play.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void *sound_effect_play_kind15(int arg0, int arg1) {
-    return sound_effect_play(0xF, arg0, arg1);
+void *sound_effect_play_kind15(int effect, int sequence) {
+    return sound_effect_play(0xF, effect, sequence);
 }

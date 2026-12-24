@@ -37,11 +37,11 @@ typedef struct LightBank {
     signed int word08;
     Light lights[8];
     signed int active;          /* the mask bits of the lights in use */
-    signed int word310;
-    signed int word314;
+    signed int diffuse_function;
+    signed int attenuation_function;
     signed int pending;
-    signed int word31C;
-    signed int word320;
+    signed int pending_diffuse_function;
+    signed int pending_attenuation_function;
     unsigned char unknown324[0x18];
     unsigned char ambient[4];
 } LightBank;

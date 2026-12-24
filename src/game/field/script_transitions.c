@@ -306,33 +306,33 @@ _Static_assert(__builtin_offsetof(ScriptCmdRoutePathTag17Node, target_08) == 0x0
 _Static_assert(sizeof(ScriptCmdPostType6Tag12State) == 0x34, "a task record is 0x34 bytes");
 _Static_assert(sizeof(ScriptCmdPostType6Tag13State) == 0x34, "a task record is 0x34 bytes");
 
-extern char lbl_802D4838[];
-extern char lbl_802D488C[];
-extern char lbl_802D48A8[];
-extern char lbl_802D491C[];
-extern char lbl_802D4938[];
-extern char lbl_802D4958[];
-extern char lbl_802D4978[];
-extern char lbl_802D49A0[];
-extern char lbl_802D49BC[];
-extern char lbl_802D4B54[];
-extern char lbl_802D4B70[];
-extern char lbl_802D4B94[];
-extern char lbl_802D4BB4[];
-extern char lbl_802D4BDC[];
-extern char lbl_802D4BF8[];
-extern char lbl_802D4C18[];
-extern char lbl_802D4C34[];
-extern char lbl_802D4C58[];
-extern char lbl_802D4C74[];
+extern char script_transition_messages[];
+extern char script_cmd_post_tag25_message1[];
+extern char script_cmd_post_tag25_message2[];
+extern char script_cmd_post_type6_tag20_message1[];
+extern char script_cmd_post_type6_tag20_message2[];
+extern char script_cmd_post_type6_tag1a_message1[];
+extern char script_cmd_post_type6_tag1a_message2[];
+extern char script_cmd_post_type6_tag19_message1[];
+extern char script_cmd_post_type6_tag19_message2[];
+extern char script_cmd_post_type6_tag12_message1[];
+extern char script_cmd_post_type6_tag12_message2[];
+extern char script_cmd_post_type6_tag14_message1[];
+extern char script_cmd_post_type6_tag14_message2[];
+extern char script_cmd_post_type6_tag13_message1[];
+extern char script_cmd_post_type6_tag13_message2[];
+extern char script_cmd_post_type6_tag0b_message1[];
+extern char script_cmd_post_type6_tag0b_message2[];
+extern char script_cmd_post_type6_tag0a_message1[];
+extern char script_cmd_post_type6_tag0a_message2[];
 extern ScriptFadeWave script_fade_wave;
 extern FieldScriptState field_script_state;
 extern char *sound_file_path_prefix;
 extern FieldActor *player_actor;
 extern s32 vsyncs_per_frame;
-extern const char lbl_8034C198[];
-extern const char lbl_8034C1CC[];
-extern const char lbl_8034C1D4[];
+extern const char script_sound_path_suffix[];
+extern const char script_bpms_path_suffix[];
+extern const char script_bsms_path_suffix[];
 
 extern void screen_transition_start_grid(float depth, float x, float y, float time, float z, int mode, signed char variant);
 extern void *screen_transition_start_wave(float depth, float x, float y, float time, float first, signed char kind, signed char flagged);
@@ -361,9 +361,9 @@ extern void sound_slots_stop(u8 *cursor);
 extern void audio_manager_stream_shutdown(u8 *cursor);
 extern void *sound_effect_play_wrapper(s32 first, s32 second, int third);
 extern void *sound_effect_play(s32 value, s8 first, s8 second);
-extern void music_queue_request(s32 arg0, s32 arg1, s32 arg2);
+extern void music_queue_request(s32 owner, s32 kind_wide, s32 mode_wide);
 extern void sound_manager_empty_stub(void *resource, u32 type, s32 value);
-extern void sound_bank_load_and_wait(void *arg0);
+extern void sound_bank_load_and_wait(void *path);
 extern char *fn_8025F0B0(char *dst, const char *src);
 extern char *fn_8025F120(char *dst, const char *src);
 extern double fn_8026216C(double value);
@@ -826,7 +826,7 @@ s32 script_cmd_post_tag25(u32 flags, ScriptCmdMv3RouteState *state)
         cursor = (u8 *)HOST(state->cursor);
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D488C);
+            debug_print_compiled_out(script_cmd_post_tag25_message1);
         }
         state->object = GUEST(object);
         cursor += 4;
@@ -896,7 +896,7 @@ s32 script_cmd_post_tag25(u32 flags, ScriptCmdMv3RouteState *state)
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D48A8);
+                debug_print_compiled_out(script_cmd_post_tag25_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -961,7 +961,7 @@ s32 script_cmd_load_route_path(u32 flags, ScriptCmdMv3RouteState *state) {
     f32 saved_z;
 
     flag_bits = (u16)flags;
-    messages = lbl_802D4838;
+    messages = script_transition_messages;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor);
@@ -1131,7 +1131,7 @@ s32 script_cmd_post_type6_tag20(u32 flags, ParserState *state)
         cursor = (u8 *)HOST(state->cursor);
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D491C);
+            debug_print_compiled_out(script_cmd_post_type6_tag20_message1);
         }
         state->object = GUEST(object);
         cursor += 4;
@@ -1191,7 +1191,7 @@ s32 script_cmd_post_type6_tag20(u32 flags, ParserState *state)
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4938);
+                debug_print_compiled_out(script_cmd_post_type6_tag20_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -1235,7 +1235,7 @@ s32 script_cmd_post_type6_tag1a(u32 flags, ScriptCmdPostParamBlockState *state)
         cursor = (u8 *)HOST(state->cursor_1C) + 4;
         block = arena_allocate_counted_list0(1, 0x44);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D4958);
+            debug_print_compiled_out(script_cmd_post_type6_tag1a_message1);
         }
         state->block_30 = GUEST(block);
 
@@ -1267,7 +1267,7 @@ s32 script_cmd_post_type6_tag1a(u32 flags, ScriptCmdPostParamBlockState *state)
                                           state->field_28, state->field_2C);
             state->count_10++;
             if (state->count_10 == 5) {
-                debug_print_compiled_out(lbl_802D4978);
+                debug_print_compiled_out(script_cmd_post_type6_tag1a_message2);
             }
         } else if (block->field_00 == 2) {
             return 0;
@@ -1313,7 +1313,7 @@ s32 script_cmd_post_type6_tag19(u32 flags, ScriptCmdMv3RouteState *state)
         cursor = (u8 *)HOST(state->cursor) + 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D49A0);
+            debug_print_compiled_out(script_cmd_post_type6_tag19_message1);
         }
         state->object = GUEST(object);
 
@@ -1361,7 +1361,7 @@ s32 script_cmd_post_type6_tag19(u32 flags, ScriptCmdMv3RouteState *state)
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D49BC);
+                debug_print_compiled_out(script_cmd_post_type6_tag19_message2);
             }
         } else if (object->state == 2) {
             return 0;
@@ -2151,7 +2151,7 @@ s16 script_cmd_sound_effect_priority(u32 flags, ScriptCmdTransitionFadeParserSta
  *
  * On parse (flag 1) it reads the name at the offset word's address plus the offset,
  * steps the cursor past the word, allocates prefix + name + 5 bytes, builds
- * sound_file_path_prefix + name + the lbl_8034C198 suffix, dispatches it through sound_bank_load_and_wait and
+ * sound_file_path_prefix + name + the script_sound_path_suffix suffix, dispatches it through sound_bank_load_and_wait and
  * frees it. It returns the flag-8 bit.
  */
 
@@ -2176,7 +2176,7 @@ s32 script_cmd_dispatch_prefixed(u32 flags, ScriptCmdDispatchPrefixedState *stat
             1, strlen(sound_file_path_prefix) + strlen(name) + 5);
         fn_8025F120(path, sound_file_path_prefix);
         fn_8025F0B0(path, name);
-        fn_8025F0B0(path, lbl_8034C198);
+        fn_8025F0B0(path, script_sound_path_suffix);
         sound_bank_load_and_wait(path);
         if (path != 0) {
             arena_free_list0(path);
@@ -2315,7 +2315,7 @@ s16 script_cmd_music_request(u32 flags, ScriptCmdTransitionFadeParserState *stat
  * On parse (flag 1) it reads a sentinel-aware value (sentinel lbl_8034C1A0 means
  * 0x7FFFFFFF, otherwise script_eval_expression evaluates an expression) and the name at the
  * following offset word's address plus the offset, and steps the cursor past the word.
- * It builds sound_file_path_prefix + name + lbl_8034C1CC and sound_file_path_prefix + name + lbl_8034C1D4,
+ * It builds sound_file_path_prefix + name + script_bpms_path_suffix and sound_file_path_prefix + name + script_bsms_path_suffix,
  * dispatches them through sound_manager_empty_stub as types 'BPMS' and 'BSMS' with the value, and
  * frees both. It returns the flag-8 bit.
  */
@@ -2347,13 +2347,13 @@ s16 script_cmd_dispatch_bpms_bsms(u32 flags, ScriptCmdTransitionFadeParserState 
             1, strlen(sound_file_path_prefix) + strlen(path) + 5);
         fn_8025F120(first, sound_file_path_prefix);
         fn_8025F0B0(first, path);
-        fn_8025F0B0(first, lbl_8034C1CC);
+        fn_8025F0B0(first, script_bpms_path_suffix);
 
         second = arena_allocate_counted_list0(
             1, strlen(sound_file_path_prefix) + strlen(path) + 4);
         fn_8025F120(second, sound_file_path_prefix);
         fn_8025F0B0(second, path);
-        fn_8025F0B0(second, lbl_8034C1D4);
+        fn_8025F0B0(second, script_bsms_path_suffix);
 
         sound_manager_empty_stub(first, 0x42504D53, value);
         sound_manager_empty_stub(second, 0x42534D53, value);
@@ -2426,7 +2426,7 @@ s32 script_cmd_jump_to_actor(u32 flags, ScriptCmdMv3RouteState *state) {
     s32 value;
     char *message_base;
 
-    message_base = lbl_802D4838;
+    message_base = script_transition_messages;
     flag_bits = (u16)flags;
 
     if (flags & 1) {
@@ -2666,7 +2666,7 @@ s32 script_cmd_route_path_tag17(u32 flags, ScriptCmdMv3RouteState *state) {
     f32 saved_z;
 
     flag_bits = (u16)flags;
-    messages = lbl_802D4838;
+    messages = script_transition_messages;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor);
@@ -2890,7 +2890,7 @@ s32 script_cmd_route_path_b(u32 flags, ScriptCmdMv3RouteState *state) {
     f32 saved_z;
 
     flag_bits = (u16)flags;
-    messages = lbl_802D4838;
+    messages = script_transition_messages;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor);
@@ -3114,7 +3114,7 @@ s32 script_cmd_route_path_c(u32 flags, ScriptCmdMv3RouteState *state) {
     f32 saved_z;
 
     flag_bits = (u16)flags;
-    messages = lbl_802D4838;
+    messages = script_transition_messages;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor);
@@ -3321,7 +3321,7 @@ s32 script_cmd_post_type6_tag12(u32 flags, ScriptCmdPostType6Tag12State *state)
         cursor = (u8 *)HOST(state->cursor_1C);
         block = arena_allocate_counted_list0(1, 0x44);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D4B54);
+            debug_print_compiled_out(script_cmd_post_type6_tag12_message1);
         }
         state->block_30 = GUEST(block);
         cursor += 4;
@@ -3363,7 +3363,7 @@ s32 script_cmd_post_type6_tag12(u32 flags, ScriptCmdPostType6Tag12State *state)
                                           state->field_28, state->field_2C);
             state->field_10++;
             if (state->field_10 == 5) {
-                debug_print_compiled_out(lbl_802D4B70);
+                debug_print_compiled_out(script_cmd_post_type6_tag12_message2);
             }
         } else if (block->field_00 == 2) {
             return 0;
@@ -3420,7 +3420,7 @@ s32 script_cmd_post_type6_tag14(u32 flags, ScriptCmdPostParamBlockState *state) 
         cursor = (u8 *)HOST(state->cursor_1C);
         block = arena_allocate_counted_list0(1, 0x44);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D4B94);
+            debug_print_compiled_out(script_cmd_post_type6_tag14_message1);
         }
         state->block_30 = GUEST(block);
         cursor += 4;
@@ -3464,7 +3464,7 @@ s32 script_cmd_post_type6_tag14(u32 flags, ScriptCmdPostParamBlockState *state) 
                                           state->field_28, state->field_2C);
             state->count_10++;
             if (state->count_10 == 5) {
-                debug_print_compiled_out(lbl_802D4BB4);
+                debug_print_compiled_out(script_cmd_post_type6_tag14_message2);
             }
         } else if (block->field_00 == 2) {
             return 0;
@@ -3521,7 +3521,7 @@ s32 script_cmd_post_type6_tag13(u32 flags, ScriptCmdPostType6Tag13State *state) 
         cursor = (u8 *)HOST(state->cursor);
         block = arena_allocate_counted_list0(1, 0x44);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D4BDC);
+            debug_print_compiled_out(script_cmd_post_type6_tag13_message1);
         }
         state->block = GUEST(block);
 
@@ -3563,7 +3563,7 @@ s32 script_cmd_post_type6_tag13(u32 flags, ScriptCmdPostType6Tag13State *state) 
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4BF8);
+                debug_print_compiled_out(script_cmd_post_type6_tag13_message2);
             }
         } else if (block->state == 2) {
             return 0;
@@ -3623,7 +3623,7 @@ s32 script_cmd_post_type6_tag0b(u32 flags, ScriptCmdPostType6Tag13State *state) 
         cursor += 4;
         block = arena_allocate_counted_list0(1, 0x44);
         if (block == 0) {
-            debug_print_compiled_out(lbl_802D4C18);
+            debug_print_compiled_out(script_cmd_post_type6_tag0b_message1);
         }
         state->block = GUEST(block);
 
@@ -3686,7 +3686,7 @@ s32 script_cmd_post_type6_tag0b(u32 flags, ScriptCmdPostType6Tag13State *state) 
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4C34);
+                debug_print_compiled_out(script_cmd_post_type6_tag0b_message2);
             }
         } else if (current->state == 2) {
             return 0;
@@ -3745,7 +3745,7 @@ s32 script_cmd_post_type6_tag0a(u32 flags, ScriptCmdMv3RouteState *state) {
         cursor += 4;
         object = arena_allocate_counted_list0(1, 0x44);
         if (object == 0) {
-            debug_print_compiled_out(lbl_802D4C58);
+            debug_print_compiled_out(script_cmd_post_type6_tag0a_message1);
         }
         state->object = GUEST(object);
 
@@ -3806,7 +3806,7 @@ s32 script_cmd_post_type6_tag0a(u32 flags, ScriptCmdMv3RouteState *state) {
                                         state->handle_arg2, state->handle_arg3);
             state->retry_count++;
             if (state->retry_count == 5) {
-                debug_print_compiled_out(lbl_802D4C74);
+                debug_print_compiled_out(script_cmd_post_type6_tag0a_message2);
             }
         } else if (current->state == 2) {
             return 0;
@@ -3833,7 +3833,7 @@ s32 script_cmd_post_type6_tag0a(u32 flags, ScriptCmdMv3RouteState *state) {
  * end.
  * Port rule: preserve retail ABI and data assumptions; decision 0008.
  *
- * On parse (flag 1) allocates the 0x44-byte object (diagnostic lbl_802D4838+0x460),
+ * On parse (flag 1) allocates the 0x44-byte object (diagnostic script_transition_messages+0x460),
  * reads the optional identifier, the entry count and count x 0x30-byte entries
  * (diagnostic +0x478): four floats (+0x0/+0x4/+0x8/+0x18), two optional ints
  * (+0x1C/+0x20), a float (+0x24) and two optional ints (+0x28/+0x2C), with
@@ -3855,7 +3855,7 @@ s32 script_cmd_parse_route_object(u32 flags, ScriptCmdMv3RouteState *state) {
     s32 value;
 
     flag_bits = (u16)flags;
-    messages = lbl_802D4838;
+    messages = script_transition_messages;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor);
@@ -4046,7 +4046,7 @@ s32 script_cmd_route_path_tag6(u32 flags, ScriptCmdMv3RouteState *state) {
     f32 saved_z;
 
     flag_bits = (u16)flags;
-    messages = lbl_802D4838;
+    messages = script_transition_messages;
 
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor);

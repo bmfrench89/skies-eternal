@@ -2318,13 +2318,13 @@ _Static_assert(sizeof(SoundFadeEffectTaskOwner) <= 0x270, "the actor payload is 
 _Static_assert(__builtin_offsetof(SoundFadeEffectTaskObject, state_19) == 0x19, "task state at +0x19 (task.h)");
 _Static_assert(__builtin_offsetof(SoundFadeEffectTaskObject, owner_24) == 0x28, "task slot 0 is host +0x28 (task.h)");
 
-extern ModelEffectPlaceParticleConstants lbl_802B0FD0;
-extern const Vec3f lbl_802B0FDC;
-extern Vec3f lbl_802B0FE8;
-extern Vec3f lbl_802B0FF4;
-extern Vec3f lbl_802B1018;
-extern Vec3f lbl_802B103C;
-extern const char lbl_802B10FC[];
+extern ModelEffectPlaceParticleConstants particle_vector_constants;
+extern const Vec3f particle_burst_child_origin;
+extern Vec3f smoke_emitter_base;
+extern Vec3f smoke_emitter_setup_base;
+extern Vec3f particle_burst_child_step_origin;
+extern Vec3f smoke2_child_origin;
+extern const char smoke2_child_particle_message[];
 extern f32 camera_view[3];
 extern s32 party_route[];
 extern s32 object_draw_cull_off;
@@ -2338,7 +2338,7 @@ extern void camera_request_set_opt1000_values_scalar(u16 identifier, int value, 
 extern void camera_view_request_start(u8 value);
 extern void camera_request_set_kind15(void);
 extern void texcoord_translate_tree_forward(void *handle, s16 x, s16 y, s32 mode);
-extern void *model_uv_table_build(void *arg0);
+extern void *model_uv_table_build(void *owner);
 extern void effect_chunk_select(ParticleEffectTaskObject *object, s32 mode);
 extern void effect_motion_start(ParticleEffectTaskObject *object, s32 mode, f32 speed);
 extern TrailBurstEmitterTaskObject *effect_child_spawn(TrailBurstEmitterTaskObject *self, void (*callback)(void), u16 value, TrailBurstEmitterTaskMid *mid);
@@ -2369,7 +2369,7 @@ extern void *effect_parameter_address(void *owner, s32 type);
 extern u32 effect_param_pairs_count(ModelParticleEmitterTaskOwner *owner, s32 type);
 extern void *object_texture_list(ParticleEffectTaskObject *object);
 extern void effect_quad_draw_fullscreen(f32 depth, FullscreenQuadEffectTaskData *data, s32 triangle, s32 flags, s32 masked);
-extern void effect_sprite_draw_facing(RenderParams *params, Record *record, s32 resource, Vec3f *vector, s32 arg4, s32 arg5);
+extern void effect_sprite_draw_facing(RenderParams *params, Record *record, s32 resource, Vec3f *vector, s32 draw_flags, s32 additive_flag);
 extern void fade_layer_object_shown(Smoke2ChildParticleTaskParent *);
 extern void route_task_release(FullscreenQuadEffectTaskTask *task);
 extern s32 script_actor_step(FullscreenQuadEffectTaskOwner *owner);
@@ -2432,7 +2432,7 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task);
 void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self);
 void spark_trail_child_acquire(SparkTrailChildAcquireObject *self);
 void spark_trail_emitter_task(SparkTrailEmitterTaskTask *self);
-void particle_emitter_callback13(ParentFlagRecord *arg0);
+void particle_emitter_callback13(ParentFlagRecord *emitter);
 void effect_callback0_empty(void);
 void effect_owner_reset_spawn(EffectOwnerResetSpawnSelf *self);
 void model_particle_emitter_task(ModelParticleEmitterTaskObject *self);
@@ -2451,7 +2451,7 @@ void sound_fade_effect_task(SoundFadeEffectTaskObject *self);
 
 /* --- 0x800A432C: draw one particle of an effect object --- */
 
-#define RESOURCE_800A432C(object) ((Resource *)HOST((object)->resource_0E8))
+#define EFFECT_PARTICLE_DRAW_RESOURCE(object) ((Resource *)HOST((object)->resource_0E8))
 
 /*
  * Departure from the decomp: the
@@ -2560,10 +2560,10 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
                 if (0.0f > object->frame_18C) {
                     object->done_198 = 1;
                     object->frame_18C =
-                        (f32)RESOURCE_800A432C(object)->count_04 - 1.0f;
+                        (f32)EFFECT_PARTICLE_DRAW_RESOURCE(object)->count_04 - 1.0f;
                 }
             } else if (object->frame_18C >
-                       (f32)RESOURCE_800A432C(object)->count_04 - 1.0f) {
+                       (f32)EFFECT_PARTICLE_DRAW_RESOURCE(object)->count_04 - 1.0f) {
                 object->done_198 = 1;
                 object->frame_18C = 0.0f;
             }
@@ -2624,16 +2624,16 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
                 object->frame_18C = 0.0f;
             } else if (object->state_21D == 2) {
                 object->frame_18C =
-                    (f32)RESOURCE_800A432C(object)->count_04 - 1.0f;
+                    (f32)EFFECT_PARTICLE_DRAW_RESOURCE(object)->count_04 - 1.0f;
             }
 
             if (0.0f < object->step_190) {
                 if (object->frame_18C >=
-                    (f32)RESOURCE_800A432C(object)->count_04 - 1.001f) {
+                    (f32)EFFECT_PARTICLE_DRAW_RESOURCE(object)->count_04 - 1.001f) {
                     object->step_190 = 0.0f;
                     object->state_21D = 3;
                 } else if (object->frame_18C + object->step_190 >
-                           (f32)RESOURCE_800A432C(object)->count_04 -
+                           (f32)EFFECT_PARTICLE_DRAW_RESOURCE(object)->count_04 -
                                1.0f) {
                     object->state_21D = 2;
                 }
@@ -2659,7 +2659,7 @@ done:
 
 /* --- 0x800A4924: trail-particle child effect task --- */
 
-#define CONFIG_800A4924(object) ((TrailParticleChildTaskConfig *)HOST(((TrailParticleChildTaskHolder *)HOST((object)->holder_1c8))->config_10))
+#define TRAIL_PARTICLE_CHILD_TASK_CONFIG(object) ((TrailParticleChildTaskConfig *)HOST(((TrailParticleChildTaskHolder *)HOST((object)->holder_1c8))->config_10))
 
 /*
  * Departure from the decomp: the
@@ -2696,25 +2696,25 @@ static inline f64 fabs(f64 value)
     return __fabs(value);
 }
 
-static inline s32 fn_800A4924_plain(TrailParticleChildTaskObject *object)
+static inline s32 trail_particle_child_task_plain(TrailParticleChildTaskObject *object)
 {
     s32 plain = 0;
 
-    if (CONFIG_800A4924(object)->render_48 == 0 ||
-        (CONFIG_800A4924(object)->render_48 != 0 && object->handle_e4 == 0)) {
+    if (TRAIL_PARTICLE_CHILD_TASK_CONFIG(object)->render_48 == 0 ||
+        (TRAIL_PARTICLE_CHILD_TASK_CONFIG(object)->render_48 != 0 && object->handle_e4 == 0)) {
         plain = 1;
     }
     return plain;
 }
 
-static inline void fn_800A4924_release(void *pointer)
+static inline void trail_particle_child_task_release(void *pointer)
 {
     if (pointer != 0) {
         arena_free_list0(pointer);
     }
 }
 
-static inline s32 fn_800A4924_battle_scene(void)
+static inline s32 trail_particle_child_task_battle_scene(void)
 {
     s32 scene = 0;
 
@@ -2725,13 +2725,13 @@ static inline s32 fn_800A4924_battle_scene(void)
     return scene;
 }
 
-static inline void fn_800A4924_copy_placement(TrailParticleChildTaskObject *object, TrailParticleChildTaskObject *source)
+static inline void trail_particle_child_task_copy_placement(TrailParticleChildTaskObject *object, TrailParticleChildTaskObject *source)
 {
     object->position_24c = source->position_24c;
     object->rotation_20c = source->rotation_20c;
 }
 
-static inline void fn_800A4924_emit(TrailParticleChildTaskObject *object, TrailParticleChildTaskParticle *particles,
+static inline void trail_particle_child_task_emit(TrailParticleChildTaskObject *object, TrailParticleChildTaskParticle *particles,
                                     TrailParticleChildTaskParticle *draw, s32 count)
 {
     f32 alpha_step;
@@ -2797,7 +2797,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
     done = 0;
     object = task->object_24;
     parent = task->parent_08;
-    config = CONFIG_800A4924(object);
+    config = TRAIL_PARTICLE_CHILD_TASK_CONFIG(object);
     strands = (TrailParticleChildTaskStrand *)HOST(object->strands_260);
     if (parent->flags_18 & 0x40) {
         task->state_19 = 0xFF;
@@ -2806,7 +2806,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
         anim_frames = ((s32 (*)(TrailParticleChildTaskObject *, s32))effect_param_pairs_count)(source, 0x31);
         object->anim_frames_218 = anim_frames;
         frames = effect_parameter_address(source, 0x31);
-        object->plain_222 = fn_800A4924_plain(source);
+        object->plain_222 = trail_particle_child_task_plain(source);
     }
     if (task->flags_18 & 0x20) {
         task->state_19 = 0xFF;
@@ -2828,7 +2828,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
             task->state_19 = 2;
             break;
         }
-        if (config->check_70 != 0 && (u32)CONFIG_800A4924(source)->count_00 >= 0xB1) {
+        if (config->check_70 != 0 && (u32)TRAIL_PARTICLE_CHILD_TASK_CONFIG(source)->count_00 >= 0xB1) {
             object->colored_221 = 1;
         } else {
             object->colored_221 = 0;
@@ -2847,13 +2847,13 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
         } else {
             object->draw_176 = 3;
         }
-        fn_800A4924_copy_placement(object, source);
+        trail_particle_child_task_copy_placement(object, source);
         buffer = arena_allocate_counted_list0(1, object->segments_234 * 0x34);
         particle = arena_allocate_counted_list0(1, object->strand_count_206 * object->segments_234 * 0x34);
         object->draw_268 = GUEST(buffer);
         object->particles_264 = GUEST(particle);
         object->alpha_21c = 0xFF;
-        if (!fn_800A4924_battle_scene()) {
+        if (!trail_particle_child_task_battle_scene()) {
             offset = object->position_24c;
             object->floor_1ec = ground_snap_point_surface_id(&offset);
             floor = offset.y;
@@ -2929,7 +2929,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
                     particle->delay_24 = pair_table_second_word(frames, 0, anim_frames) + 1;
                     particle->frame_28 = 0;
                 }
-                if (fn_800A4924_plain(object)) {
+                if (trail_particle_child_task_plain(object)) {
                     strands->radius_1c = math_signed_sqrt((f32)fn_802629F0(particle->scale.x, 2.0) + (f32)fn_802629F0(particle->scale.y, 2.0));
                     strands->floor_18 = 0.5f * strands->radius_1c + floor;
                 } else {
@@ -2953,7 +2953,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
         }
         source->children_232++;
         task->state_19 = 1;
-        task->depth_20 = (CONFIG_800A4924(object)->count_00 > 3 ? CONFIG_800A4924(object)->value_10 : 0) == 0
+        task->depth_20 = (TRAIL_PARTICLE_CHILD_TASK_CONFIG(object)->count_00 > 3 ? TRAIL_PARTICLE_CHILD_TASK_CONFIG(object)->value_10 : 0) == 0
                              ? -100.0f
                              : -300.0f;
         break;
@@ -2965,9 +2965,9 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
         particles = (TrailParticleChildTaskParticle *)HOST(object->particles_264);
         strand = (TrailParticleChildTaskStrand *)HOST(object->strands_260);
         if (config->follow_44 <= -1) {
-            fn_800A4924_copy_placement(object, source);
+            trail_particle_child_task_copy_placement(object, source);
         }
-        if (fn_800A4924_plain(object)) {
+        if (trail_particle_child_task_plain(object)) {
             /* Retail builds the context on this function's stack. A host stack address
              * has no guest address for the +0x25C slot, so it lives in the game heap
              * (MEM1) until the strands are drawn, as the stack frame does on the console.
@@ -3004,7 +3004,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
                                 j++;
                             }
                         }
-                        fn_800A4924_emit(object, first, draw, count);
+                        trail_particle_child_task_emit(object, first, draw, count);
                     }
                 } else {
                     f32 decay;
@@ -3025,7 +3025,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
                     base_y = first->position.y;
                     origin_y = object->position_24c.y;
                     next_y = origin_y + (offset.y + base_y);
-                    if (!fn_800A4924_battle_scene() && object->floor_1ec != -1 && next_y < strand->floor_18 &&
+                    if (!trail_particle_child_task_battle_scene() && object->floor_1ec != -1 && next_y < strand->floor_18 &&
                         config->no_floor_8c == 0) {
                         f32 scale = origin_y + base_y - strand->floor_18;
 
@@ -3053,7 +3053,7 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
                             j++;
                         }
                     }
-                    fn_800A4924_emit(object, first, draw, count);
+                    trail_particle_child_task_emit(object, first, draw, count);
                 }
                 if (strand->done_04 == 0) {
                     if (anim_frames != 0) {
@@ -3101,12 +3101,12 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
             }
             strand++;
         }
-        if (fn_800A4924_plain(object)) {
+        if (trail_particle_child_task_plain(object)) {
             draw_context_pop(0);
         }
         if (context != 0) {
             object->context_25c = 0;
-            fn_800A4924_release(context);
+            trail_particle_child_task_release(context);
         }
         break;
     }
@@ -3121,11 +3121,11 @@ void trail_particle_child_task(TrailParticleChildTaskTask *task)
         strands = (TrailParticleChildTaskStrand *)HOST(object->strands_260);
 
         if (object->draw_268 != 0) {
-            fn_800A4924_release(HOST(object->draw_268));
+            trail_particle_child_task_release(HOST(object->draw_268));
         }
         if (strands != 0) {
-            fn_800A4924_release(strands);
-            fn_800A4924_release(particles);
+            trail_particle_child_task_release(strands);
+            trail_particle_child_task_release(particles);
         }
         object->draw_268 = 0;
         object->particles_264 = 0;
@@ -3555,7 +3555,7 @@ void spark_trail_child_task(Task *task)
 
 /* --- 0x800A6F30: place one particle of a model effect --- */
 
-#define ENTRY_800A6F30(object) ((Entry *)HOST(((ModelEffectPlaceParticleContext *)HOST((object)->context_1C8))->entry_10))
+#define MODEL_EFFECT_PLACE_PARTICLE_ENTRY(object) ((Entry *)HOST(((ModelEffectPlaceParticleContext *)HOST((object)->context_1C8))->entry_10))
 
 /*
  * Departure from the decomp: the
@@ -3579,21 +3579,21 @@ void spark_trail_child_task(Task *task)
 
 /*
  * Initial values for this function's local vectors. The compiler addresses
- * them from the unit's shared .rodata base (lbl_802B0FD0), so the images of
+ * them from the unit's shared .rodata base (particle_vector_constants), so the images of
  * the unit's other functions precede them.
  */
 
 /* True unless the source effect is in handle mode 1 with a live handle. */
 static inline s32 UsesDirectPath(ModelEffectPlaceParticleObject *object, Work *work)
 {
-    return ENTRY_800A6F30(work->source_task_00->owner_24)->render_mode_48 == 0 ||
-           (ENTRY_800A6F30(work->source_task_00->owner_24)->render_mode_48 == 1 &&
+    return MODEL_EFFECT_PLACE_PARTICLE_ENTRY(work->source_task_00->owner_24)->render_mode_48 == 0 ||
+           (MODEL_EFFECT_PLACE_PARTICLE_ENTRY(work->source_task_00->owner_24)->render_mode_48 == 1 &&
             object->handle_0E4 == 0);
 }
 
 void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *work)
 {
-    ModelEffectPlaceParticleConstants *constants = &lbl_802B0FD0;
+    ModelEffectPlaceParticleConstants *constants = &particle_vector_constants;
     f32 matrix[0x10];
     Vec3f motion = constants->motion_9C;
     Vec3f origin;
@@ -3619,7 +3619,7 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
     u16 mode_y;
 
     source = work->source_task_00->owner_24;
-    distance = ENTRY_800A6F30(source)->distance_90;
+    distance = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->distance_90;
     if (distance < 0.0f) {
         distance *= -1.0f;
     }
@@ -3653,24 +3653,24 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
         scale.z = anim_scale.z;
     }
 
-    start = ENTRY_800A6F30(source)->motion_start_70;
-    end = ENTRY_800A6F30(source)->motion_end_74;
+    start = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_start_70;
+    end = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_end_74;
     if (work->frame_14 >= start && (work->frame_14 < end || end == 0)) {
-        motion.x += ENTRY_800A6F30(source)->motion_step_94.x * (f32)(work->frame_14 - start + 1);
-        motion.y += ENTRY_800A6F30(source)->motion_step_94.y * (f32)(work->frame_14 - start + 1);
-        motion.z += ENTRY_800A6F30(source)->motion_step_94.z * (f32)(work->frame_14 - start + 1);
+        motion.x += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_step_94.x * (f32)(work->frame_14 - start + 1);
+        motion.y += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_step_94.y * (f32)(work->frame_14 - start + 1);
+        motion.z += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_step_94.z * (f32)(work->frame_14 - start + 1);
     } else if (work->frame_14 >= start && work->frame_14 >= end && end != 0) {
-        motion.x += ENTRY_800A6F30(source)->motion_step_94.x * (f32)(end - start + 1);
-        motion.y += ENTRY_800A6F30(source)->motion_step_94.y * (f32)(end - start + 1);
-        motion.z += ENTRY_800A6F30(source)->motion_step_94.z * (f32)(end - start + 1);
+        motion.x += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_step_94.x * (f32)(end - start + 1);
+        motion.y += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_step_94.y * (f32)(end - start + 1);
+        motion.z += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->motion_step_94.z * (f32)(end - start + 1);
     }
 
-    start = ENTRY_800A6F30(source)->color_start_78;
-    count = ENTRY_800A6F30(source)->color_span_7C + 1;
+    start = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color_start_78;
+    count = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color_span_7C + 1;
     if (work->frame_14 >= start && work->frame_14 < start + count) {
-        object->color_050.x += ENTRY_800A6F30(source)->color_step_AC.x;
-        object->color_050.y += ENTRY_800A6F30(source)->color_step_AC.y;
-        object->color_050.z += ENTRY_800A6F30(source)->color_step_AC.z;
+        object->color_050.x += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color_step_AC.x;
+        object->color_050.y += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color_step_AC.y;
+        object->color_050.z += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color_step_AC.z;
     }
     if (object->color_050.x < 0.0f) {
         object->color_050.x = 0.0f;
@@ -3682,12 +3682,12 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
         object->color_050.z = 0.0f;
     }
 
-    start = ENTRY_800A6F30(source)->color2_start_80;
-    count = ENTRY_800A6F30(source)->color2_span_84 + 1;
+    start = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color2_start_80;
+    count = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color2_span_84 + 1;
     if (work->frame_14 >= start && work->frame_14 < start + count) {
-        object->color_050.x += ENTRY_800A6F30(source)->color2_step_B8.x;
-        object->color_050.y += ENTRY_800A6F30(source)->color2_step_B8.y;
-        object->color_050.z += ENTRY_800A6F30(source)->color2_step_B8.z;
+        object->color_050.x += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color2_step_B8.x;
+        object->color_050.y += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color2_step_B8.y;
+        object->color_050.z += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->color2_step_B8.z;
     }
     if (object->color_050.x < 0.0f) {
         object->color_050.x = 0.0f;
@@ -3699,8 +3699,8 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
         object->color_050.z = 0.0f;
     }
 
-    fade_start = ENTRY_800A6F30(source)->fade_in_start_60;
-    count = ENTRY_800A6F30(source)->fade_in_span_64 + 1;
+    fade_start = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_in_start_60;
+    count = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_in_span_64 + 1;
     if (work->frame_14 >= fade_start && work->frame_14 < fade_start + count) {
         object->scale_01C = -1.0f + 1.0f / (f32)count * (f32)(work->frame_14 - fade_start + 1);
     } else if (work->frame_14 < fade_start) {
@@ -3709,9 +3709,9 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
         object->scale_01C = 0.0f;
     }
 
-    count = ENTRY_800A6F30(source)->fade_out_span_68 + 1;
-    if (ENTRY_800A6F30(source)->fade_out_start_6C != 0 && work->frame_14 > ENTRY_800A6F30(source)->fade_out_start_6C) {
-        object->scale_01C = -1.0f / (f32)count * (f32)(work->frame_14 - ENTRY_800A6F30(source)->fade_out_start_6C);
+    count = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_out_span_68 + 1;
+    if (MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_out_start_6C != 0 && work->frame_14 > MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_out_start_6C) {
+        object->scale_01C = -1.0f / (f32)count * (f32)(work->frame_14 - MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_out_start_6C);
     }
     if (object->scale_01C < -1.0f) {
         object->scale_01C = -1.0f;
@@ -3734,33 +3734,33 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
         }
     }
 
-    if (UsesDirectPath(object, work) || ENTRY_800A6F30(work->source_task_00->owner_24)->transform_mode_54 == 1) {
-        start = ENTRY_800A6F30(source)->rotation_start_88;
-        end = ENTRY_800A6F30(source)->rotation_end_8C;
+    if (UsesDirectPath(object, work) || MODEL_EFFECT_PLACE_PARTICLE_ENTRY(work->source_task_00->owner_24)->transform_mode_54 == 1) {
+        start = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_start_88;
+        end = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_end_8C;
         if (work->frame_14 >= start && (work->frame_14 < end || end == 0)) {
-            rotation.z += ENTRY_800A6F30(source)->rotation_step_A0.z * (work->frame_14 - start + 1);
+            rotation.z += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.z * (work->frame_14 - start + 1);
         } else if (work->frame_14 >= start && work->frame_14 >= end && end != 0) {
-            rotation.z += ENTRY_800A6F30(source)->rotation_step_A0.z * (end - start + 1);
+            rotation.z += MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.z * (end - start + 1);
         }
-    } else if (ENTRY_800A6F30(work->source_task_00->owner_24)->transform_mode_54 == 0) {
-        start = ENTRY_800A6F30(source)->rotation_start_88;
-        end = ENTRY_800A6F30(source)->rotation_end_8C;
+    } else if (MODEL_EFFECT_PLACE_PARTICLE_ENTRY(work->source_task_00->owner_24)->transform_mode_54 == 0) {
+        start = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_start_88;
+        end = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_end_8C;
         if (work->frame_14 >= start && (work->frame_14 < end || end == 0)) {
             count = work->frame_14 - start + 1;
-            rotation.x = ENTRY_800A6F30(source)->rotation_step_A0.x * count;
-            rotation.y = ENTRY_800A6F30(source)->rotation_step_A0.y * count;
-            rotation.z = ENTRY_800A6F30(source)->rotation_step_A0.z * count;
+            rotation.x = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.x * count;
+            rotation.y = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.y * count;
+            rotation.z = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.z * count;
         } else if (work->frame_14 >= start && work->frame_14 >= end && end != 0) {
             count = end - start + 1;
-            rotation.x = ENTRY_800A6F30(source)->rotation_step_A0.x * count;
-            rotation.y = ENTRY_800A6F30(source)->rotation_step_A0.y * count;
-            rotation.z = ENTRY_800A6F30(source)->rotation_step_A0.z * count;
+            rotation.x = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.x * count;
+            rotation.y = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.y * count;
+            rotation.z = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation_step_A0.z * count;
         }
     }
 
     mode = -1;
-    mode_x = ENTRY_800A6F30(source)->mode_x_C4;
-    mode_y = ENTRY_800A6F30(source)->mode_y_C8;
+    mode_x = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->mode_x_C4;
+    mode_y = MODEL_EFFECT_PLACE_PARTICLE_ENTRY(source)->mode_y_C8;
     if (!UsesDirectPath(object, work)) {
         if (mode_x != 0 && mode_y != 0) {
             mode = 2;
@@ -3793,7 +3793,7 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
 
 /* --- 0x800A7860: place one particle of a geometry effect --- */
 
-#define ENTRY_800A7860(object) ((GeometryConfig *)HOST(((Holder *)HOST((object)->holder))->entry))
+#define GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(object) ((GeometryConfig *)HOST(((Holder *)HOST((object)->holder))->entry))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -3821,7 +3821,7 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
 
 /*
  * Initial values for this function's local vectors. The compiler addresses
- * them from the unit's shared .rodata base (lbl_802B0FD0); the images of the
+ * them from the unit's shared .rodata base (particle_vector_constants); the images of the
  * unit's later functions precede them, so pad_00 is a matching-only layout
  * declaration, as in the accepted twin model_effect_place_particle
  * (+0x9C) and putmodel_ex_step_pose. This unit does not own that data.
@@ -3834,7 +3834,7 @@ void model_effect_place_particle(ModelEffectPlaceParticleObject *object, Work *w
  * frame animation and transforms the movement into world space.
  */
 void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, State *state) {
-    GeometryEffectPlaceParticleConstants *constants = &(*(GeometryEffectPlaceParticleConstants *)&lbl_802B0FD0);
+    GeometryEffectPlaceParticleConstants *constants = &(*(GeometryEffectPlaceParticleConstants *)&particle_vector_constants);
     Vec3f movement = constants->movement_78;
     Vec3f origin;
     Vec3f difference;
@@ -3845,7 +3845,7 @@ void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, S
     f32 distance;
     u8 matrix[0x40];
     source = state->task->owner;
-    distance = ENTRY_800A7860(source)->distance;
+    distance = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->distance;
     if (distance < 0.0f) distance *= -1.0f;
     object->position.x = source->origin.x;
     object->position.y = source->origin.y;
@@ -3862,37 +3862,37 @@ void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, S
     difference.z = origin.z - source->origin.z;
     {
         u32 tick = state->tick;
-        u32 start = ENTRY_800A7860(source)->move_start;
-        u32 end = ENTRY_800A7860(source)->move_end;
+        u32 start = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->move_start;
+        u32 end = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->move_end;
         if (tick >= start && (tick < end || end == 0)) {
-            movement.x = ENTRY_800A7860(source)->movement.x * (f32)(state->tick - start + 1);
-            movement.y = ENTRY_800A7860(source)->movement.y * (f32)(state->tick - start + 1);
-            movement.z = ENTRY_800A7860(source)->movement.z * (f32)(state->tick - start + 1);
+            movement.x = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->movement.x * (f32)(state->tick - start + 1);
+            movement.y = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->movement.y * (f32)(state->tick - start + 1);
+            movement.z = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->movement.z * (f32)(state->tick - start + 1);
         } else if (tick >= start && tick >= end && end != 0) {
-            movement.x = ENTRY_800A7860(source)->movement.x * (f32)(end - start + 1);
-            movement.y = ENTRY_800A7860(source)->movement.y * (f32)(end - start + 1);
-            movement.z = ENTRY_800A7860(source)->movement.z * (f32)(end - start + 1);
+            movement.x = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->movement.x * (f32)(end - start + 1);
+            movement.y = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->movement.y * (f32)(end - start + 1);
+            movement.z = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->movement.z * (f32)(end - start + 1);
         }
     }
     {
-    u32 start = ENTRY_800A7860(source)->scale_start;
-    u32 duration = ENTRY_800A7860(source)->scale_length + 1;
+    u32 start = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale_start;
+    u32 duration = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale_length + 1;
     if (state->tick >= start && state->tick < start + duration) {
-        object->scale.x += ENTRY_800A7860(source)->scale_delta.x;
-        object->scale.y += ENTRY_800A7860(source)->scale_delta.y;
-        object->scale.z += ENTRY_800A7860(source)->scale_delta.z;
+        object->scale.x += GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale_delta.x;
+        object->scale.y += GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale_delta.y;
+        object->scale.z += GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale_delta.z;
     }
     }
     if (object->scale.x < 0.0f) object->scale.x = 0.0f;
     if (object->scale.y < 0.0f) object->scale.y = 0.0f;
     if (object->scale.z < 0.0f) object->scale.z = 0.0f;
     {
-    u32 start = ENTRY_800A7860(source)->scale2_start;
-    u32 duration = ENTRY_800A7860(source)->scale2_length + 1;
+    u32 start = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale2_start;
+    u32 duration = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale2_length + 1;
     if (state->tick >= start && state->tick < start + duration) {
-        object->scale.x += ENTRY_800A7860(source)->scale2_delta.x;
-        object->scale.y += ENTRY_800A7860(source)->scale2_delta.y;
-        object->scale.z += ENTRY_800A7860(source)->scale2_delta.z;
+        object->scale.x += GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale2_delta.x;
+        object->scale.y += GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale2_delta.y;
+        object->scale.z += GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->scale2_delta.z;
     }
     }
     if (object->scale.x < 0.0f) object->scale.x = 0.0f;
@@ -3900,8 +3900,8 @@ void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, S
     if (object->scale.z < 0.0f) object->scale.z = 0.0f;
     {
         u32 tick = state->tick;
-        u32 duration = ENTRY_800A7860(source)->fade_length + 1;
-        u32 start = ENTRY_800A7860(source)->fade_start;
+        u32 duration = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_length + 1;
+        u32 start = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_start;
         if (tick >= start && tick < start + duration) {
             object->opacity = (1.0f / (f32)duration) * (f32)(tick - start + 1) + -1.0f;
         } else if (tick < start) {
@@ -3911,8 +3911,8 @@ void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, S
         }
     }
     {
-        u32 duration = ENTRY_800A7860(source)->fade_out_length + 1;
-        u32 end = ENTRY_800A7860(source)->fade_end;
+        u32 duration = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_out_length + 1;
+        u32 end = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->fade_end;
         if (state->tick > end) {
             object->opacity = (-1.0f / (f32)duration) * (f32)(state->tick - end);
         }
@@ -3930,36 +3930,36 @@ void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, S
         if (state->index == state->count && state->index > 0) state->index = state->count - 1;
     }
     {
-        u32 render_mode = ENTRY_800A7860(state->task->owner)->render_mode;
+        u32 render_mode = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(state->task->owner)->render_mode;
         s32 render_path = render_mode == 0 || (render_mode == 1 && object->handle == 0);
-        if (render_path || ENTRY_800A7860(state->task->owner)->transform_mode == 1) {
+        if (render_path || GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(state->task->owner)->transform_mode == 1) {
             u32 tick = state->tick;
-            u32 start = ENTRY_800A7860(source)->rotate_start;
-            u32 end = ENTRY_800A7860(source)->rotate_end;
+            u32 start = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotate_start;
+            u32 end = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotate_end;
             if (tick >= start && (tick < end || end == 0)) {
-                rotation.z = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.z) * (tick - start + 1);
+                rotation.z = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.z) * (tick - start + 1);
             } else if (tick >= start && tick >= end && end != 0) {
-                rotation.z = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.z) * (end - start + 1);
+                rotation.z = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.z) * (end - start + 1);
             }
-        } else if (ENTRY_800A7860(state->task->owner)->transform_mode == 0) {
+        } else if (GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(state->task->owner)->transform_mode == 0) {
             u32 tick = state->tick;
-            u32 start = ENTRY_800A7860(source)->rotate_start;
-            u32 end = ENTRY_800A7860(source)->rotate_end;
+            u32 start = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotate_start;
+            u32 end = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotate_end;
             if (tick >= start && (tick < end || end == 0)) {
-                rotation.x = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.x) * (tick - start + 1);
-                rotation.y = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.y) * (tick - start + 1);
-                rotation.z = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.z) * (tick - start + 1);
+                rotation.x = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.x) * (tick - start + 1);
+                rotation.y = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.y) * (tick - start + 1);
+                rotation.z = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.z) * (tick - start + 1);
             } else if (tick >= start && tick >= end && end != 0) {
-                rotation.x = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.x) * (end - start + 1);
-                rotation.y = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.y) * (end - start + 1);
-                rotation.z = (s32)(182.04445f * (f32)ENTRY_800A7860(source)->rotation.z) * (end - start + 1);
+                rotation.x = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.x) * (end - start + 1);
+                rotation.y = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.y) * (end - start + 1);
+                rotation.z = (s32)(182.04445f * (f32)GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->rotation.z) * (end - start + 1);
             }
         }
         render_path = render_mode == 0 || (render_mode == 1 && object->handle == 0);
         if (!render_path) {
             s32 mode = -1;
-            u16 first = ENTRY_800A7860(source)->first;
-            u16 second = ENTRY_800A7860(source)->second;
+            u16 first = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->first;
+            u16 second = GEOMETRY_EFFECT_PLACE_PARTICLE_ENTRY(source)->second;
             if (first != 0 && second != 0) mode = 2;
             else if (first != 0) mode = 0;
             else if (second != 0) mode = 1;
@@ -3984,11 +3984,11 @@ void geometry_effect_place_particle(GeometryEffectPlaceParticleObject *object, S
 
 /* --- 0x800A816C: particle effect task --- */
 
-#define ENTRY_800A816C(object) ((ParticleEffectTaskEntry *)HOST(((ModelEffectPlaceParticleContext *)HOST((object)->context_1C8))->entry_10))
+#define PARTICLE_EFFECT_TASK_ENTRY(object) ((ParticleEffectTaskEntry *)HOST(((ModelEffectPlaceParticleContext *)HOST((object)->context_1C8))->entry_10))
 
 #define RESOURCE_0E8(object) ((ParticleEffectTaskResource *)HOST((object)->resource_0E8))
 
-#define TEXTURES_800A816C(object) ((ParticleEffectTaskResource *)HOST((object)->resource_100))
+#define PARTICLE_EFFECT_TASK_TEXTURES(object) ((ParticleEffectTaskResource *)HOST((object)->resource_100))
 
 /*
  * Departure from the decomp: the particle and its source effect (0x270-byte actor payloads) keep their retail
@@ -4053,10 +4053,10 @@ void particle_effect_task(ParticleEffectTaskTask *task)
             object->resource_100 = GUEST(work->cached_08);
         } else {
             object->resource_100 = GUEST(object_texture_list(object));
-            work->cached_08 = TEXTURES_800A816C(object);
+            work->cached_08 = PARTICLE_EFFECT_TASK_TEXTURES(object);
         }
         if (object->resource_100 != 0) {
-            texture_cache_register_list(TEXTURES_800A816C(object));
+            texture_cache_register_list(PARTICLE_EFFECT_TASK_TEXTURES(object));
         }
         object->vector_050.x = work->source_task_00->owner_24->vector_050.x;
         object->vector_050.y = work->source_task_00->owner_24->vector_050.y;
@@ -4064,19 +4064,19 @@ void particle_effect_task(ParticleEffectTaskTask *task)
         object->vector_044.x = object->vector_044.y = object->vector_044.z = 0;
         object->angle_x_208 = object->angle_y_20A = 0;
         object->flags_018 |= 0x1000;
-        effect_motion_start(object, 0, ENTRY_800A816C(work->source_task_00->owner_24)->speed_D0);
+        effect_motion_start(object, 0, PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->speed_D0);
         effect_chunk_select(object, 1);
         object->flags_176 &= 0xFF00;
-        if (ENTRY_800A816C(work->source_task_00->owner_24)->flag_50 == 0) {
+        if (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->flag_50 == 0) {
             object->flags_176 |= 3;
         }
-        if (ENTRY_800A816C(work->source_task_00->owner_24)->mode_4C != 0) {
+        if (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->mode_4C != 0) {
             object->field_030 = 8;
             object->field_034 = 10;
         }
         {
             s32 value =
-                ENTRY_800A816C(object)->kind_00 > 3 ? ENTRY_800A816C(object)->value_10 : 0;
+                PARTICLE_EFFECT_TASK_ENTRY(object)->kind_00 > 3 ? PARTICLE_EFFECT_TASK_ENTRY(object)->value_10 : 0;
             if (value >= 0) {
                 task->projected_20 = -10000.0f + (f32)value;
             }
@@ -4088,7 +4088,7 @@ void particle_effect_task(ParticleEffectTaskTask *task)
             task->state_19 = 2;
         }
         model_effect_place_particle(object, work);
-        if ((ENTRY_800A816C(object)->kind_00 > 3 ? ENTRY_800A816C(object)->value_10 : 0) == 0) {
+        if ((PARTICLE_EFFECT_TASK_ENTRY(object)->kind_00 > 3 ? PARTICLE_EFFECT_TASK_ENTRY(object)->value_10 : 0) == 0) {
             Vec3f projected;
             render_matrix_transform_point(0, &object->vector_038, &projected);
             task->projected_20 = -200.0f + projected.z;
@@ -4096,8 +4096,8 @@ void particle_effect_task(ParticleEffectTaskTask *task)
         if ((work->source_task_00->owner_24->payload_1D8 != 0
                  ? (s32)((ParticleEffectTaskPayload *)HOST(work->source_task_00->owner_24->payload_1D8))->active_1A0
                  : 1) == 0) {
-            s32 render_path = ENTRY_800A816C(work->source_task_00->owner_24)->render_mode_48 == 0 ||
-                              (ENTRY_800A816C(work->source_task_00->owner_24)->render_mode_48 == 1 &&
+            s32 render_path = PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->render_mode_48 == 0 ||
+                              (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->render_mode_48 == 1 &&
                                object->handle_0E4 == 0);
             if (render_path) {
                 if (object->resource_100 != 0) {
@@ -4105,9 +4105,9 @@ void particle_effect_task(ParticleEffectTaskTask *task)
                     RenderContext context;
 
                     object->angle_x_208 +=
-                        (s16)ENTRY_800A816C(work->source_task_00->owner_24)->delta_x_C4;
+                        (s16)PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->delta_x_C4;
                     object->angle_y_20A +=
-                        (s16)ENTRY_800A816C(work->source_task_00->owner_24)->delta_y_C8;
+                        (s16)PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->delta_y_C8;
                     if (object->angle_x_208 < -255)
                         object->angle_x_208 += 510;
                     if (object->angle_x_208 > 255)
@@ -4135,16 +4135,16 @@ void particle_effect_task(ParticleEffectTaskTask *task)
                     render->intensity_14 = (u8)(255.0f * (1.0f + object->scale_01C));
                     render->mode_0C = 0;
                     render->flag_10 = 0;
-                    render->resource_1C = TEXTURES_800A816C(object);
+                    render->resource_1C = PARTICLE_EFFECT_TASK_TEXTURES(object);
                     draw_context_init_default(&context);
-                    if (ENTRY_800A816C(work->source_task_00->owner_24)->mode_4C != 0) {
+                    if (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->mode_4C != 0) {
                         context.x_1C = 8;
                         context.y_20 = 10;
                     }
                     context.value_24 = object->context_value_02C;
                     draw_context_push(&context);
                     render_set_clamped_wrap(0);
-                    if ((ENTRY_800A816C(object)->flags_18 & 0x80000) != 0) {
+                    if ((PARTICLE_EFFECT_TASK_ENTRY(object)->flags_18 & 0x80000) != 0) {
                         ((void (*)(ParticleEffectTaskRenderParams *, Vec3f *, u32, Vec3f *, int, s32))effect_sprite_draw_facing)(render, &object->vector_038, (u32)object->vector_044.z,
                                     &object->vector_050, object->flags_176, 1);
                     } else {
@@ -4176,12 +4176,12 @@ void particle_effect_task(ParticleEffectTaskTask *task)
                 u32 resource;
                 u8 matrix[0x40];
 
-                if (ENTRY_800A816C(work->source_task_00->owner_24)->transform_54 == 1) {
+                if (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->transform_54 == 1) {
                     render_matrix_set_identity(matrix);
                     camera_angles_copy_masked(&object->vector_038, &object->vector_044, 3);
                 }
                 if (object->resource_100 != 0) {
-                    render_texture_select_list(TEXTURES_800A816C(object));
+                    render_texture_select_list(PARTICLE_EFFECT_TASK_TEXTURES(object));
                     if (work->table_10 != 0) {
                         render_texture_bind_current_list(pair_table_first_word(work->table_10, work->index_1C, work->count_0C));
                     } else {
@@ -4192,7 +4192,7 @@ void particle_effect_task(ParticleEffectTaskTask *task)
                 saved_y = object->vector_044.y;
                 saved_z = object->vector_044.z;
                 render_matrix_set_identity(matrix);
-                if (ENTRY_800A816C(work->source_task_00->owner_24)->transform_54 == 0)
+                if (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->transform_54 == 0)
                     render_matrix_rotate_zyx(matrix, work->source_task_00->owner_24->vector_20C.x,
                                 work->source_task_00->owner_24->vector_20C.y,
                                 work->source_task_00->owner_24->vector_20C.z);
@@ -4201,7 +4201,7 @@ void particle_effect_task(ParticleEffectTaskTask *task)
                 saved_global = object_draw_cull_off;
                 object_draw_cull_off = 1;
                 if (object->resource_100 != 0) {
-                    resource = TEXTURES_800A816C(object)->count_04;
+                    resource = PARTICLE_EFFECT_TASK_TEXTURES(object)->count_04;
                 } else {
                     resource = 0;
                 }
@@ -4217,13 +4217,13 @@ void particle_effect_task(ParticleEffectTaskTask *task)
                 object->vector_044.z = saved_z;
             }
         }
-        if (work->frame_14 > ENTRY_800A816C(work->source_task_00->owner_24)->frame_limit_6C &&
+        if (work->frame_14 > PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->frame_limit_6C &&
             -1.0f == object->scale_01C) {
             task->state_19 = 2;
         } else {
             work->frame_14++;
         }
-        if (ENTRY_800A816C(work->source_task_00->owner_24)->animation_gate_58 == 0 &&
+        if (PARTICLE_EFFECT_TASK_ENTRY(work->source_task_00->owner_24)->animation_gate_58 == 0 &&
             object->resource_0E8 != 0 && object->state_21D != 3) {
             if (object->state_21D == 1)
                 object->frame_18C = 0.0f;
@@ -4263,8 +4263,8 @@ void particle_effect_task(ParticleEffectTaskTask *task)
         slot_list_clear_slot(HOST(work->source_task_00->owner_24->list_264), object->field_238);
         /* fall through */
     case 0xFF:
-        if (object->resource_100 != 0 && ((ResourceData *)HOST(TEXTURES_800A816C(object)->inner_00))->data_08 != 0) {
-            texture_cache_release_list(TEXTURES_800A816C(object), 0);
+        if (object->resource_100 != 0 && ((ResourceData *)HOST(PARTICLE_EFFECT_TASK_TEXTURES(object)->inner_00))->data_08 != 0) {
+            texture_cache_release_list(PARTICLE_EFFECT_TASK_TEXTURES(object), 0);
         }
         if (work != 0)
             arena_free_list0(work);
@@ -4281,7 +4281,7 @@ void particle_effect_task(ParticleEffectTaskTask *task)
 
 /* --- 0x800A8A80: geometry particle child effect task --- */
 
-#define TEXTURES_800A8A80(o) ((GeometryParticleChildTaskResource *)HOST((o)->resource))
+#define GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o) ((GeometryParticleChildTaskResource *)HOST((o)->resource))
 
 /*
  * Departure from the decomp: the
@@ -4325,10 +4325,10 @@ static inline void attach(Owner *o, Storage *s)
         o->resource = GUEST(s->resource);
     else {
         o->resource = GUEST(((GeometryParticleChildTaskResource * (*)(Owner *))object_texture_list)(o));
-        s->resource = TEXTURES_800A8A80(o);
+        s->resource = GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o);
     }
     if (o->resource)
-        texture_cache_register_list(TEXTURES_800A8A80(o));
+        texture_cache_register_list(GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o));
 }
 static inline void place(Owner *o, Storage *s, f32 *matrix)
 {
@@ -4345,7 +4345,7 @@ static inline void place(Owner *o, Storage *s, f32 *matrix)
         ((void (*)(void *, s32 *))matrix_rotation_angles_zyx)(matrix, o->rotation);
     }
     if (o->resource) {
-        render_texture_select_list(TEXTURES_800A8A80(o));
+        render_texture_select_list(GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o));
         if (s->table)
             render_texture_bind_current_list(pair_table_first_word(s->table, s->index, s->count));
         else
@@ -4363,9 +4363,9 @@ static inline void place(Owner *o, Storage *s, f32 *matrix)
     if (!unavailable(s->source->owner)) {
         if (s->table) {
             void *v = pair_table_first_word(s->table, s->index, s->count);
-            route_object_draw_animated_model(o, v, (void *)(__UINTPTR_TYPE__)TEXTURES_800A8A80(o)->payload);
+            route_object_draw_animated_model(o, v, (void *)(__UINTPTR_TYPE__)GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o)->payload);
         } else
-            route_object_draw_animated_model(o, 0, (void *)(__UINTPTR_TYPE__)TEXTURES_800A8A80(o)->payload);
+            route_object_draw_animated_model(o, 0, (void *)(__UINTPTR_TYPE__)GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o)->payload);
     }
     o->rotation[0] = x;
     o->rotation[1] = y;
@@ -4426,7 +4426,7 @@ void geometry_particle_child_task(GeometryParticleChildTaskTask *self)
                 r->alpha = (s32)(255.0f * (1.0f + o->alpha));
                 r->a = 0;
                 r->b = 0;
-                r->resource = TEXTURES_800A8A80(o);
+                r->resource = GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o);
                 draw_context_init_default(context);
                 if (input(s)->mode28 == 1) {
                     context[7] = 8;
@@ -4453,8 +4453,8 @@ void geometry_particle_child_task(GeometryParticleChildTaskTask *self)
         if (s->source->owner->count == 65535)
             s->source->owner->count = 0;
     case 255:
-        if (o->resource && *(u32 *)((u8 *)HOST(TEXTURES_800A8A80(o)->data) + 8))
-            texture_cache_release_list(TEXTURES_800A8A80(o), 0);
+        if (o->resource && *(u32 *)((u8 *)HOST(GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o)->data) + 8))
+            texture_cache_release_list(GEOMETRY_PARTICLE_CHILD_TASK_TEXTURES(o), 0);
         if (s)
             arena_free_list0(s);
         o->children = 0;
@@ -4470,7 +4470,7 @@ void geometry_particle_child_task(GeometryParticleChildTaskTask *self)
 
 /* --- 0x800A8FE0: eff_smoke2 child particle task --- */
 
-#define TEXTURES_800A8FE0(object) ((Smoke2ChildParticleTaskModelRef *)HOST((object)->model_100))
+#define SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object) ((Smoke2ChildParticleTaskModelRef *)HOST((object)->model_100))
 
 #define REFERENCE(work) (*(u16 *)HOST((work)->reference_00))
 
@@ -4581,14 +4581,14 @@ void smoke2_child_particle_task(Smoke2ChildParticleTaskTask *task)
             object->rotation_20C.z = parent->rotation_20C.z;
         }
         if (object->model_100 != 0) {
-            render_texture_select_list(TEXTURES_800A8FE0(object));
+            render_texture_select_list(SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object));
             if (work->frames_64 != 0) {
                 texture = (u32)(__UINTPTR_TYPE__)pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60);
                 /* Out of range: "eff_smoke2: Texture No.%d not found.". */
-                if (texture < TEXTURES_800A8FE0(object)->resource_04) {
+                if (texture < SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object)->resource_04) {
                     render_texture_bind_current_list((void *)(__UINTPTR_TYPE__)texture);
                 } else {
-                    debug_print_compiled_out(lbl_802B10FC, texture);
+                    debug_print_compiled_out(smoke2_child_particle_message, texture);
                 }
             } else {
                 render_texture_bind_current_list(0);
@@ -4628,15 +4628,15 @@ void smoke2_child_particle_task(Smoke2ChildParticleTaskTask *task)
                 screen.y < 480.0f + radius && screen.y > -radius) {
                 render_set_depth_test(1, 3, 0);
                 if (work->frames_64 != 0) {
-                    route_object_draw_animated_model(object, pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60), (void *)(__UINTPTR_TYPE__)TEXTURES_800A8FE0(object)->resource_04);
+                    route_object_draw_animated_model(object, pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60), (void *)(__UINTPTR_TYPE__)SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object)->resource_04);
                 } else {
-                    route_object_draw_animated_model(object, 0, (void *)(__UINTPTR_TYPE__)TEXTURES_800A8FE0(object)->resource_04);
+                    route_object_draw_animated_model(object, 0, (void *)(__UINTPTR_TYPE__)SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object)->resource_04);
                 }
                 render_set_depth_test(1, 3, 1);
             }
         }
 
-        origin = lbl_802B103C;
+        origin = smoke2_child_origin;
         work->offset_0C.y = work->velocity_24 * angle_cosine_16bit((s32)(182.04445f * (f32)work->phase_44)) + work->offset_0C.y;
         point_push_from_origin(&work->offset_0C, &origin, work->velocity_24 * angle_sine_16bit((s32)(182.04445f * (f32)work->phase_44)));
         work->velocity_24 += work->acceleration_2C;
@@ -4698,7 +4698,7 @@ void smoke2_child_particle_task(Smoke2ChildParticleTaskTask *task)
 
 /* --- 0x800A9708: particle burst child effect task --- */
 
-#define TEXTURES_800A9708(object) ((Smoke2ChildParticleTaskModelRef *)HOST((object)->model_100))
+#define PARTICLE_BURST_CHILD_TASK_TEXTURES(object) ((Smoke2ChildParticleTaskModelRef *)HOST((object)->model_100))
 
 #define ORIGIN(work) ((Vec3f *)HOST((work)->origin_04))
 
@@ -4768,7 +4768,7 @@ void particle_burst_child_task(ParticleBurstChildTaskTask *task)
             work->cached_5C = object->model_100;
         }
         if (object->model_100 != 0) {
-            texture_cache_register_list(TEXTURES_800A9708(object));
+            texture_cache_register_list(PARTICLE_BURST_CHILD_TASK_TEXTURES(object));
         }
         if (work->fade_in_48 > 0) {
             object->scale_01C = -1.0f;
@@ -4783,7 +4783,7 @@ void particle_burst_child_task(ParticleBurstChildTaskTask *task)
         task->state_19 = 1;
     case 1:
         if (object->model_100 != 0) {
-            render_texture_select_list(TEXTURES_800A9708(object));
+            render_texture_select_list(PARTICLE_BURST_CHILD_TASK_TEXTURES(object));
             if (work->frames_64 != 0) {
                 render_texture_bind_current_list(pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60));
             } else {
@@ -4815,13 +4815,13 @@ void particle_burst_child_task(ParticleBurstChildTaskTask *task)
             object->position_038.z = object->position_038.z + ORIGIN(work)->z;
             camera_angles_copy_masked(&object->position_038, &object->previous_044, 3);
             if (work->frames_64 != 0) {
-                route_object_draw_animated_model(object, pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60), (void *)(__UINTPTR_TYPE__)TEXTURES_800A9708(object)->resource_04);
+                route_object_draw_animated_model(object, pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60), (void *)(__UINTPTR_TYPE__)PARTICLE_BURST_CHILD_TASK_TEXTURES(object)->resource_04);
             } else {
-                route_object_draw_animated_model(object, 0, (void *)(__UINTPTR_TYPE__)TEXTURES_800A9708(object)->resource_04);
+                route_object_draw_animated_model(object, 0, (void *)(__UINTPTR_TYPE__)PARTICLE_BURST_CHILD_TASK_TEXTURES(object)->resource_04);
             }
         }
 
-        origin = lbl_802B1018;
+        origin = particle_burst_child_step_origin;
         work->offset_0C.y = work->velocity_24 * angle_cosine_16bit((s32)(182.04445f * (f32)work->phase_44)) + work->offset_0C.y;
         point_push_from_origin(&work->offset_0C, &origin, work->velocity_24 * angle_sine_16bit((s32)(182.04445f * (f32)work->phase_44)));
         work->velocity_24 += work->acceleration_2C;
@@ -4866,8 +4866,8 @@ void particle_burst_child_task(ParticleBurstChildTaskTask *task)
             REFERENCE(work) = 0;
         }
     case 0xFF:
-        if (object->model_100 != 0 && ((Smoke2ChildParticleTaskModel *)HOST(TEXTURES_800A9708(object)->model_00))->flag_08 != 0) {
-            texture_cache_release_list(TEXTURES_800A9708(object), 0);
+        if (object->model_100 != 0 && ((Smoke2ChildParticleTaskModel *)HOST(PARTICLE_BURST_CHILD_TASK_TEXTURES(object)->model_00))->flag_08 != 0) {
+            texture_cache_release_list(PARTICLE_BURST_CHILD_TASK_TEXTURES(object), 0);
         }
         if (work != 0) {
             arena_free_list0(work);
@@ -4884,10 +4884,10 @@ void particle_burst_child_task(ParticleBurstChildTaskTask *task)
 
 /* --- 0x800A9D24: full-screen textured quad effect task --- */
 
-#define CONFIG_800A9D24(owner) \
+#define FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner) \
     ((FullscreenQuadEffectTaskConfig *)HOST(((TrailParticleChildTaskHolder *)HOST((owner)->holder_1c8))->config_10))
 
-#define TEXTURES_800A9D24(owner) ((ParticleEffectTaskResource *)HOST((owner)->texture_100))
+#define FULLSCREEN_QUAD_EFFECT_TASK_TEXTURES(owner) ((ParticleEffectTaskResource *)HOST((owner)->texture_100))
 
 #define RELATION(owner) ((TrailParticleChildTaskRelation *)HOST((owner)->relation_1d8))
 
@@ -4929,7 +4929,7 @@ enum { ARGB_B = 0, ARGB_G = 1, ARGB_R = 2, ARGB_A = 3 };
 
 /* The draw data keeps effect_quad_draw_fullscreen's host view: the texture list at host +0x40. */
 
-static inline void fn_800A9D24_restart(FullscreenQuadEffectTaskOwner *owner)
+static inline void fullscreen_quad_effect_task_restart(FullscreenQuadEffectTaskOwner *owner)
 {
     owner->done_1fb = 0;
     owner->restart_1fa = 1;
@@ -4975,16 +4975,16 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
     case 0:
         task->kind_1b = 0xFA;
         owner->field_26c = 1;
-        if (CONFIG_800A9D24(owner)->count_00 < 0x42) {
+        if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->count_00 < 0x42) {
             task->state_19 = 4;
             break;
         }
-        fn_800A9D24_restart(owner);
+        fullscreen_quad_effect_task_restart(owner);
         /* Retail allocates 0x44 bytes; the host view (effect_quad_draw_fullscreen) is larger. */
         owner->data_25c = GUEST(arena_allocate_counted_list0(1, sizeof(FullscreenQuadEffectTaskData)));
         owner->texture_100 = GUEST(((ParticleEffectTaskResource * (*)(FullscreenQuadEffectTaskOwner *))object_texture_list)(owner));
         if (owner->texture_100 != 0) {
-            texture_cache_register_list(TEXTURES_800A9D24(owner));
+            texture_cache_register_list(FULLSCREEN_QUAD_EFFECT_TASK_TEXTURES(owner));
         }
         actor_script_state_create(task);
         script_handler_install(owner, 0, effect_callback0_empty);
@@ -4992,7 +4992,7 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
         if (owner->relation_1d8 != 0) {
             RELATION(owner)->mode_1a0 = 0;
         }
-        task->depth_20 = -0.03125f * CONFIG_800A9D24(owner)->depth_54 + -1.5f;
+        task->depth_20 = -0.03125f * FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->depth_54 + -1.5f;
         task->state_19 = 1;
     case 1:
         script_actor_step(owner);
@@ -5007,12 +5007,12 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
 
         data = (FullscreenQuadEffectTaskData *)HOST(owner->data_25c);
         if (owner->restart_1fa == 1) {
-            fn_800A9D24_restart(owner);
+            fullscreen_quad_effect_task_restart(owner);
             owner->restart_1fa = 0;
         }
         {
             s32 frame = owner->frame_1fc;
-            FullscreenQuadEffectTaskConfig *config = CONFIG_800A9D24(owner);
+            FullscreenQuadEffectTaskConfig *config = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner);
             u32 fade_in = config->fade_in_40;
 
             if (frame < fade_in) {
@@ -5036,7 +5036,7 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             if (owner->anim_delay_234 == 0 && owner->anim_frame_218 < ((s32 (*)(FullscreenQuadEffectTaskOwner *, s32))effect_param_pairs_count)(owner, 0x41)) {
                 owner->anim_frame_218++;
                 if (owner->anim_frame_218 == ((s32 (*)(FullscreenQuadEffectTaskOwner *, s32))effect_param_pairs_count)(owner, 0x41) &&
-                    CONFIG_800A9D24(owner)->loop_34 == 1) {
+                    FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->loop_34 == 1) {
                     owner->anim_frame_218 = 0;
                 }
                 if (owner->anim_frame_218 < ((s32 (*)(FullscreenQuadEffectTaskOwner *, s32))effect_param_pairs_count)(owner, 0x41)) {
@@ -5051,7 +5051,7 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             }
         }
 
-        if (CONFIG_800A9D24(owner)->default_uv_28 == 1) {
+        if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->default_uv_28 == 1) {
             data->vertices[0].s = 0.0f;
             data->vertices[0].t = 0.0f;
             data->vertices[1].s = 640.0f;
@@ -5061,50 +5061,50 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             data->vertices[3].s = 0.0f;
             data->vertices[3].t = 480.0f;
         } else {
-            data->vertices[0].s = CONFIG_800A9D24(owner)->start[0].s;
-            data->vertices[0].t = CONFIG_800A9D24(owner)->start[0].t;
-            data->vertices[1].s = CONFIG_800A9D24(owner)->start[1].s;
-            data->vertices[1].t = CONFIG_800A9D24(owner)->start[1].t;
-            data->vertices[2].s = CONFIG_800A9D24(owner)->start[2].s;
-            data->vertices[2].t = CONFIG_800A9D24(owner)->start[2].t;
-            data->vertices[3].s = CONFIG_800A9D24(owner)->start[3].s;
-            data->vertices[3].t = CONFIG_800A9D24(owner)->start[3].t;
-            if (owner->delay_200 >= (s16)CONFIG_800A9D24(owner)->delay_a8 && owner->blend_202 != 0) {
+            data->vertices[0].s = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].s;
+            data->vertices[0].t = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].t;
+            data->vertices[1].s = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].s;
+            data->vertices[1].t = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].t;
+            data->vertices[2].s = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].s;
+            data->vertices[2].t = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].t;
+            data->vertices[3].s = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].s;
+            data->vertices[3].t = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].t;
+            if (owner->delay_200 >= (s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->delay_a8 && owner->blend_202 != 0) {
                 data->vertices[0].s = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[0].s - CONFIG_800A9D24(owner)->start[0].s) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[0].s - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].s) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[0].s;
                 data->vertices[0].t = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[0].t - CONFIG_800A9D24(owner)->start[0].t) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[0].t - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].t) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[0].t;
                 data->vertices[1].s = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[1].s - CONFIG_800A9D24(owner)->start[1].s) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[1].s - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].s) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[1].s;
                 data->vertices[1].t = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[1].t - CONFIG_800A9D24(owner)->start[1].t) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[1].t - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].t) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[1].t;
                 data->vertices[2].s = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[2].s - CONFIG_800A9D24(owner)->start[2].s) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[2].s - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].s) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[2].s;
                 data->vertices[2].t = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[2].t - CONFIG_800A9D24(owner)->start[2].t) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[2].t - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].t) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[2].t;
                 data->vertices[3].s = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[3].s - CONFIG_800A9D24(owner)->start[3].s) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[3].s - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].s) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[3].s;
                 data->vertices[3].t = (f32)owner->blend_202 *
-                                          ((CONFIG_800A9D24(owner)->end[3].t - CONFIG_800A9D24(owner)->start[3].t) /
-                                           (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                                          ((FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[3].t - FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].t) /
+                                           (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                                       data->vertices[3].t;
             }
         }
-        if (CONFIG_800A9D24(owner)->uv_mode_2c == 2) {
+        if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->uv_mode_2c == 2) {
             data->vertices[1].s = data->vertices[2].s;
             data->vertices[1].t = data->vertices[0].t;
             data->vertices[3].s = data->vertices[0].s;
@@ -5115,79 +5115,79 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
         data->vertices[2].s = 1.1f * (data->vertices[2].s - 320.0f) + 320.0f;
         data->vertices[3].s = 1.1f * (data->vertices[3].s - 320.0f) + 320.0f;
 
-        if (CONFIG_800A9D24(owner)->use_color_3c == 1) {
-            data->vertices[0].color[ARGB_R] = CONFIG_800A9D24(owner)->start[0].color[0];
-            data->vertices[0].color[ARGB_G] = CONFIG_800A9D24(owner)->start[0].color[1];
-            data->vertices[0].color[ARGB_B] = CONFIG_800A9D24(owner)->start[0].color[2];
-            data->vertices[1].color[ARGB_R] = CONFIG_800A9D24(owner)->start[1].color[0];
-            data->vertices[1].color[ARGB_G] = CONFIG_800A9D24(owner)->start[1].color[1];
-            data->vertices[1].color[ARGB_B] = CONFIG_800A9D24(owner)->start[1].color[2];
-            data->vertices[2].color[ARGB_R] = CONFIG_800A9D24(owner)->start[2].color[0];
-            data->vertices[2].color[ARGB_G] = CONFIG_800A9D24(owner)->start[2].color[1];
-            data->vertices[2].color[ARGB_B] = CONFIG_800A9D24(owner)->start[2].color[2];
-            data->vertices[3].color[ARGB_R] = CONFIG_800A9D24(owner)->start[3].color[0];
-            data->vertices[3].color[ARGB_G] = CONFIG_800A9D24(owner)->start[3].color[1];
-            data->vertices[3].color[ARGB_B] = CONFIG_800A9D24(owner)->start[3].color[2];
-            if (owner->delay_200 >= (s16)CONFIG_800A9D24(owner)->delay_a8 && owner->blend_202 != 0) {
+        if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->use_color_3c == 1) {
+            data->vertices[0].color[ARGB_R] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].color[0];
+            data->vertices[0].color[ARGB_G] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].color[1];
+            data->vertices[0].color[ARGB_B] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].color[2];
+            data->vertices[1].color[ARGB_R] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].color[0];
+            data->vertices[1].color[ARGB_G] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].color[1];
+            data->vertices[1].color[ARGB_B] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].color[2];
+            data->vertices[2].color[ARGB_R] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].color[0];
+            data->vertices[2].color[ARGB_G] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].color[1];
+            data->vertices[2].color[ARGB_B] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].color[2];
+            data->vertices[3].color[ARGB_R] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].color[0];
+            data->vertices[3].color[ARGB_G] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].color[1];
+            data->vertices[3].color[ARGB_B] = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].color[2];
+            if (owner->delay_200 >= (s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->delay_a8 && owner->blend_202 != 0) {
                 data->vertices[0].color[ARGB_R] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[0].color[0] - (u8)CONFIG_800A9D24(owner)->start[0].color[0]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[0].color[0] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].color[0]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[0].color[ARGB_R];
                 data->vertices[0].color[ARGB_G] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[0].color[1] - (u8)CONFIG_800A9D24(owner)->start[0].color[1]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[0].color[1] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].color[1]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[0].color[ARGB_G];
                 data->vertices[0].color[ARGB_B] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[0].color[2] - (u8)CONFIG_800A9D24(owner)->start[0].color[2]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[0].color[2] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[0].color[2]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[0].color[ARGB_B];
                 data->vertices[1].color[ARGB_R] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[1].color[0] - (u8)CONFIG_800A9D24(owner)->start[1].color[0]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[1].color[0] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].color[0]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[1].color[ARGB_R];
                 data->vertices[1].color[ARGB_G] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[1].color[1] - (u8)CONFIG_800A9D24(owner)->start[1].color[1]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[1].color[1] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].color[1]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[1].color[ARGB_G];
                 data->vertices[1].color[ARGB_B] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[1].color[2] - (u8)CONFIG_800A9D24(owner)->start[1].color[2]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[1].color[2] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[1].color[2]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[1].color[ARGB_B];
                 data->vertices[2].color[ARGB_R] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[2].color[0] - (u8)CONFIG_800A9D24(owner)->start[2].color[0]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[2].color[0] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].color[0]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[2].color[ARGB_R];
                 data->vertices[2].color[ARGB_G] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[2].color[1] - (u8)CONFIG_800A9D24(owner)->start[2].color[1]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[2].color[1] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].color[1]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[2].color[ARGB_G];
                 data->vertices[2].color[ARGB_B] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[2].color[2] - (u8)CONFIG_800A9D24(owner)->start[2].color[2]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[2].color[2] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[2].color[2]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[2].color[ARGB_B];
                 data->vertices[3].color[ARGB_R] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[3].color[0] - (u8)CONFIG_800A9D24(owner)->start[3].color[0]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[3].color[0] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].color[0]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[3].color[ARGB_R];
                 data->vertices[3].color[ARGB_G] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[3].color[1] - (u8)CONFIG_800A9D24(owner)->start[3].color[1]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[3].color[1] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].color[1]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[3].color[ARGB_G];
                 data->vertices[3].color[ARGB_B] =
                     (f32)owner->blend_202 *
-                        ((f32)((u8)CONFIG_800A9D24(owner)->end[3].color[2] - (u8)CONFIG_800A9D24(owner)->start[3].color[2]) /
-                         (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                        ((f32)((u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->end[3].color[2] - (u8)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->start[3].color[2]) /
+                         (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                     (f32)data->vertices[3].color[ARGB_B];
             }
         } else {
@@ -5202,22 +5202,22 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             s32 i;
 
             for (i = 0; i < 4; i++) {
-                if (CONFIG_800A9D24(owner)->brightness_mode_30 == 3) {
+                if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->brightness_mode_30 == 3) {
                     data->vertices[i].color[ARGB_R] = (f32)data->vertices[i].color[ARGB_R] * (1.0f + owner->fade_1c);
                     data->vertices[i].color[ARGB_G] = (f32)data->vertices[i].color[ARGB_G] * (1.0f + owner->fade_1c);
                     data->vertices[i].color[ARGB_B] = (f32)data->vertices[i].color[ARGB_B] * (1.0f + owner->fade_1c);
                 }
             }
         }
-        if (CONFIG_800A9D24(owner)->use_texture_24 == 1) {
-            data->texture_40 = TEXTURES_800A9D24(owner);
+        if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->use_texture_24 == 1) {
+            data->texture_40 = FULLSCREEN_QUAD_EFFECT_TASK_TEXTURES(owner);
         } else {
             data->texture_40 = 0;
         }
         data->frame_08 = (u32)(__UINTPTR_TYPE__)pair_table_first_word(effect_parameter_address(owner, 0x41), owner->anim_frame_218, ((s32 (*)(FullscreenQuadEffectTaskOwner *, s32))effect_param_pairs_count)(owner, 0x41));
         data->scroll_u_3c = owner->scroll_u_208;
         {
-            FullscreenQuadEffectTaskConfig *config = CONFIG_800A9D24(owner);
+            FullscreenQuadEffectTaskConfig *config = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner);
             u32 flags;
 
             if ((s32)config->count_00 > 4) {
@@ -5227,21 +5227,21 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             }
             data->scroll_v_3e = (flags & 4) ? -2 : owner->scroll_v_20a;
         }
-        data->alpha_0a = CONFIG_800A9D24(owner)->alpha_38;
+        data->alpha_0a = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->alpha_38;
         if (data->alpha_0a > 100) {
             data->alpha_0a = 100;
         }
         data->alpha_0a = 255.0f * ((f32)data->alpha_0a / 100.0f);
         shade = data->alpha_0a;
         draw_context_init_default(&context);
-        effect_blend_mode_apply(&context, CONFIG_800A9D24(owner)->brightness_mode_30, &shade);
+        effect_blend_mode_apply(&context, FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->brightness_mode_30, &shade);
         data->alpha_0a = shade;
         context.value_24 = owner->value_2c;
-        depth = -0.03125f * CONFIG_800A9D24(owner)->depth_54 + -1.5f;
+        depth = -0.03125f * FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->depth_54 + -1.5f;
         if (depth < -2.0f) {
             depth = -2.0f;
         }
-        triangle = CONFIG_800A9D24(owner)->uv_mode_2c == 1;
+        triangle = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->uv_mode_2c == 1;
         /* Port: under --widescreen --no-letterbox, a cutscene's black bar over the top or
          * bottom of the screen is not drawn (skies_widescreen_letterbox_bar); its script
          * still runs. Not the console's: a port option, off by default. */
@@ -5252,7 +5252,7 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
 
             draw_context_push(&context);
             render_set_clamped_wrap(0);
-            draw_flags = CONFIG_800A9D24(owner)->draw_flags_18;
+            draw_flags = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->draw_flags_18;
             if (draw_flags & 0x80000) {
                 owner->draw_176 = draw_flags;
                 effect_quad_draw_fullscreen(depth, data, triangle, owner->draw_176, 1);
@@ -5275,14 +5275,14 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
             draw_context_pop(0);
         }
         script_actor_step(owner);
-        scroll_u = CONFIG_800A9D24(owner)->scroll_u_4c;
-        scroll_v = CONFIG_800A9D24(owner)->scroll_v_50;
-        if (owner->delay_200 >= (s16)CONFIG_800A9D24(owner)->delay_a8 && owner->blend_202 != 0) {
+        scroll_u = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->scroll_u_4c;
+        scroll_v = FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->scroll_v_50;
+        if (owner->delay_200 >= (s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->delay_a8 && owner->blend_202 != 0) {
             scroll_u = (f32)owner->blend_202 *
-                           ((f32)((s16)CONFIG_800A9D24(owner)->scroll_u_end_b0 - (s16)CONFIG_800A9D24(owner)->scroll_u_4c) / (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                           ((f32)((s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->scroll_u_end_b0 - (s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->scroll_u_4c) / (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                        (f32)scroll_u;
             scroll_v = (f32)owner->blend_202 *
-                           ((f32)((s16)CONFIG_800A9D24(owner)->scroll_v_end_b4 - (s16)CONFIG_800A9D24(owner)->scroll_v_50) / (f32)CONFIG_800A9D24(owner)->blend_frames_ac) +
+                           ((f32)((s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->scroll_v_end_b4 - (s16)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->scroll_v_50) / (f32)FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) +
                        (f32)scroll_v;
         }
         owner->scroll_u_208 += scroll_u;
@@ -5299,17 +5299,17 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
         if (owner->scroll_v_20a > 0xFF) {
             owner->scroll_v_20a -= 0x200;
         }
-        if (owner->frame_1fc >= CONFIG_800A9D24(owner)->duration_44 && CONFIG_800A9D24(owner)->duration_44 != 0) {
+        if (owner->frame_1fc >= FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->duration_44 && FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->duration_44 != 0) {
             owner->frame_1fc = 0;
             owner->restart_1fa = 1;
             task->state_19 = 1;
-        } else if ((owner->frame_1fc < CONFIG_800A9D24(owner)->fade_in_40 && CONFIG_800A9D24(owner)->duration_44 == 0) ||
-                   CONFIG_800A9D24(owner)->duration_44 != 0) {
+        } else if ((owner->frame_1fc < FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->fade_in_40 && FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->duration_44 == 0) ||
+                   FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->duration_44 != 0) {
             owner->frame_1fc++;
         }
-        if (owner->delay_200 < CONFIG_800A9D24(owner)->delay_a8) {
+        if (owner->delay_200 < FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->delay_a8) {
             owner->delay_200++;
-        } else if (owner->blend_202 < CONFIG_800A9D24(owner)->blend_frames_ac) {
+        } else if (owner->blend_202 < FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->blend_frames_ac) {
             owner->blend_202++;
         }
         break;
@@ -5319,8 +5319,8 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
         data = (FullscreenQuadEffectTaskData *)HOST(owner->data_25c);
         actor_script_state_free(owner);
         if (owner->texture_100 != 0 &&
-            ((FullscreenQuadEffectTaskModelInner *)HOST(TEXTURES_800A9D24(owner)->inner_00))->field_08 != 0) {
-            texture_cache_release_list(TEXTURES_800A9D24(owner), 0);
+            ((FullscreenQuadEffectTaskModelInner *)HOST(FULLSCREEN_QUAD_EFFECT_TASK_TEXTURES(owner)->inner_00))->field_08 != 0) {
+            texture_cache_release_list(FULLSCREEN_QUAD_EFFECT_TASK_TEXTURES(owner), 0);
         }
         if (data != 0) {
             arena_free_list0(data);
@@ -5331,7 +5331,7 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
         route_task_release(task);
         break;
     case 4:
-        if (CONFIG_800A9D24(owner)->count_00 >= 0x42) {
+        if (FULLSCREEN_QUAD_EFFECT_TASK_CONFIG(owner)->count_00 >= 0x42) {
             task->state_19 = 0;
         }
         break;
@@ -5342,11 +5342,11 @@ void fullscreen_quad_effect_task(FullscreenQuadEffectTaskTask *task)
 
 /* --- 0x800AB280: trail particle burst emitter task --- */
 
-#define MID_800AB280(owner) ((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))
+#define TRAIL_BURST_EMITTER_TASK_MID(owner) ((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))
 
-#define INPUT_800AB280(owner) ((TrailBurstEmitterTaskInput *)HOST(MID_800AB280(owner)->input_10))
+#define TRAIL_BURST_EMITTER_TASK_INPUT(owner) ((TrailBurstEmitterTaskInput *)HOST(TRAIL_BURST_EMITTER_TASK_MID(owner)->input_10))
 
-#define RESOURCE_800AB280(owner) ((TrailBurstEmitterTaskResource *)HOST((owner)->resource_100))
+#define TRAIL_BURST_EMITTER_TASK_RESOURCE(owner) ((TrailBurstEmitterTaskResource *)HOST((owner)->resource_100))
 
 /*
  * Departure from the decomp: the
@@ -5386,9 +5386,9 @@ static inline void start_cycle(TrailBurstEmitterTaskOwner *owner)
     owner->pending_1FA = 1;
     owner->count_232 = 0;
     owner->wait_22E = 0;
-    owner->limit_234 = INPUT_800AB280(owner)->limit_74 + 1;
+    owner->limit_234 = TRAIL_BURST_EMITTER_TASK_INPUT(owner)->limit_74 + 1;
     owner->bursts_1FC = 0;
-    input = INPUT_800AB280(owner);
+    input = TRAIL_BURST_EMITTER_TASK_INPUT(owner);
     period = input->period_C0;
     if (period <= 0) {
         period = 1;
@@ -5404,17 +5404,17 @@ static inline void spawn_burst(TrailBurstEmitterTaskObject *self)
     TrailBurstEmitterTaskOwner *source = self->owner_24;
     s32 burst;
 
-    burst = INPUT_800AB280(source)->burst_64;
+    burst = TRAIL_BURST_EMITTER_TASK_INPUT(source)->burst_64;
 
     if (burst <= 0) {
         burst = 1;
     }
-    child = effect_child_spawn(self, trail_particle_child_task, source->value_178, MID_800AB280(source));
+    child = effect_child_spawn(self, trail_particle_child_task, source->value_178, TRAIL_BURST_EMITTER_TASK_MID(source));
     child->owner_24->record_260 = GUEST(arena_allocate_counted_list0(1, burst * 0x4C));
     child->owner_24->slot_238 = slot_list_insert(HOST(source->field_264), child, source->slots_236);
     child->owner_24->burst_206 = burst;
     child->owner_24->limit_234 = source->limit_234;
-    child->owner_24->lead_204 = INPUT_800AB280(source)->lead_7C;
+    child->owner_24->lead_204 = TRAIL_BURST_EMITTER_TASK_INPUT(source)->lead_7C;
     if (child->owner_24->lead_204 < 0) {
         child->owner_24->lead_204 = 0;
     }
@@ -5444,7 +5444,7 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
 
         self->kind_1B = 0xFA;
         owner->field_26C = 1;
-        if (INPUT_800AB280(owner)->frame_00 < 50) {
+        if (TRAIL_BURST_EMITTER_TASK_INPUT(owner)->frame_00 < 50) {
             self->state_19 = 4;
             break;
         }
@@ -5456,13 +5456,13 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
             task->callback_260 = GUEST((void *)effect_callback0_empty);
             task->callback_31C = GUEST((void *)particle_emitter_callback13);
         }
-        input = INPUT_800AB280(owner);
+        input = TRAIL_BURST_EMITTER_TASK_INPUT(owner);
         if ((s32)(f32)__fabs((f32)input->mode_44) == 1) {
             effect_attach_record_apply(owner, input->transform_24);
         }
         owner->resource_100 = GUEST(((TrailBurstEmitterTaskResource * (*)(TrailBurstEmitterTaskOwner *))object_texture_list)(owner));
         if (owner->resource_100 != 0) {
-            texture_cache_register_list(RESOURCE_800AB280(owner));
+            texture_cache_register_list(TRAIL_BURST_EMITTER_TASK_RESOURCE(owner));
         }
         self->state_19 = 1;
     }
@@ -5483,7 +5483,7 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
         TrailBurstEmitterTaskRecordTask *task = (TrailBurstEmitterTaskRecordTask *)HOST(owner->record_task_1D8);
 
         if (owner->pending_1FA != 0) {
-            TrailBurstEmitterTaskInput *input = INPUT_800AB280(owner);
+            TrailBurstEmitterTaskInput *input = TRAIL_BURST_EMITTER_TASK_INPUT(owner);
             s32 mode = (s32)(f32)__fabs((f32)input->mode_44);
 
             if (mode == 1) {
@@ -5500,7 +5500,7 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
             owner->field_264 = 0;
             start_cycle(owner);
             owner->pending_1FA = 0;
-            owner->period_230 = INPUT_800AB280(owner)->period_C0;
+            owner->period_230 = TRAIL_BURST_EMITTER_TASK_INPUT(owner)->period_C0;
         }
         script_actor_step(owner);
         effect_object_resolve_placement(owner);
@@ -5519,8 +5519,8 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
         }
         spawn_burst(self);
         owner->bursts_1FC++;
-        if ((owner->bursts_1FC >= (s16)INPUT_800AB280(owner)->bursts_C4 &&
-             INPUT_800AB280(owner)->bursts_C4 != 0) ||
+        if ((owner->bursts_1FC >= (s16)TRAIL_BURST_EMITTER_TASK_INPUT(owner)->bursts_C4 &&
+             TRAIL_BURST_EMITTER_TASK_INPUT(owner)->bursts_C4 != 0) ||
             (owner->period_230 == 0 && owner->bursts_1FC == 1)) {
             owner->active_1FB = 1;
         } else {
@@ -5533,8 +5533,8 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
         actor_script_state_free(owner);
         slot_list_free(HOST(owner->field_264), owner->slots_236);
         if (owner->resource_100 != 0 &&
-            ((TrailBurstEmitterTaskModel *)HOST(RESOURCE_800AB280(owner)->model_00))->data_08 != 0) {
-            texture_cache_release_list(RESOURCE_800AB280(owner), 0);
+            ((TrailBurstEmitterTaskModel *)HOST(TRAIL_BURST_EMITTER_TASK_RESOURCE(owner)->model_00))->data_08 != 0) {
+            texture_cache_release_list(TRAIL_BURST_EMITTER_TASK_RESOURCE(owner), 0);
         }
         owner->field_264 = 0;
         owner->record_260 = 0;
@@ -5542,7 +5542,7 @@ void trail_burst_emitter_task(TrailBurstEmitterTaskObject *self)
         route_task_release(self);
         break;
     case 4:
-        if (INPUT_800AB280(owner)->frame_00 >= 50) {
+        if (TRAIL_BURST_EMITTER_TASK_INPUT(owner)->frame_00 >= 50) {
             self->state_19 = 0;
         }
         break;
@@ -5761,10 +5761,10 @@ void spark_trail_emitter_task(SparkTrailEmitterTaskTask *self)
 
 /* Route callback slot 13 (model_particle_emitter_task): sets the owner's pending byte
  * +0x1FB and puts the task in state 1. */
-void particle_emitter_callback13(ParentFlagRecord *arg0) {
-    ChildFlagRecord *child = arg0->field_24;
+void particle_emitter_callback13(ParentFlagRecord *emitter) {
+    ChildFlagRecord *child = emitter->field_24;
     child->field_1fb = 1;
-    arg0->field_19 = 1;
+    emitter->field_19 = 1;
 }
 
 /* --- 0x800ABEB0: empty route callback registered as slot 0 by many effect tasks --- */
@@ -5816,7 +5816,7 @@ void effect_owner_reset_spawn(EffectOwnerResetSpawnSelf *self) {
 
 /* --- 0x800ABFD4: model/sprite particle emitter task --- */
 
-#define INPUT_800ABFD4(owner) \
+#define MODEL_PARTICLE_EMITTER_TASK_INPUT(owner) \
     ((ModelParticleEmitterTaskInput *)HOST(((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))->input_10))
 
 #define RECORD_TASK(owner) ((ModelParticleEmitterTaskRecordTask *)HOST((owner)->record_task_1D8))
@@ -5862,7 +5862,7 @@ static inline void setup_record(ModelParticleEmitterTaskObject *self, ModelParti
 
     if (owner != 0 && record != 0) {
         record->self_00 = self;
-        record->value_04 = INPUT_800ABFD4(owner)->value_5C;
+        record->value_04 = MODEL_PARTICLE_EMITTER_TASK_INPUT(owner)->value_5C;
         record->resource_08 = object_texture_list(owner);
         record->entry_0C = effect_param_pairs_count(owner, 0x35);
         record->entry_10 = effect_parameter_address(owner, 0x35);
@@ -5899,7 +5899,7 @@ void model_particle_emitter_task(ModelParticleEmitterTaskObject *self)
         if (owner->record_task_1D8 != 0) {
             RECORD_TASK(owner)->field_1A0 = 0;
         }
-        input = INPUT_800ABFD4(owner);
+        input = MODEL_PARTICLE_EMITTER_TASK_INPUT(owner);
         if ((s32)(f32)__fabs((f32)input->mode_44) == 1) {
             effect_attach_record_apply(owner, input->transform_24);
         }
@@ -5911,7 +5911,7 @@ void model_particle_emitter_task(ModelParticleEmitterTaskObject *self)
             f32 sound;
             slot_list_free(HOST(owner->field_264), owner->slots_236);
             owner->field_264 = 0;
-            sound = INPUT_800ABFD4(owner)->sound_D0;
+            sound = MODEL_PARTICLE_EMITTER_TASK_INPUT(owner)->sound_D0;
             if (route_chain_list_word(owner, 0) != 0) {
                 ((void (*)(s32, ModelParticleEmitterTaskOwner *, f32))actor_route_animation)(0, owner, sound);
             }
@@ -5926,7 +5926,7 @@ void model_particle_emitter_task(ModelParticleEmitterTaskObject *self)
         script_actor_step(owner);
         break;
     case 2: {
-        ModelParticleEmitterTaskInput *input = INPUT_800ABFD4(owner);
+        ModelParticleEmitterTaskInput *input = MODEL_PARTICLE_EMITTER_TASK_INPUT(owner);
         ModelParticleEmitterTaskRecordTask *task = RECORD_TASK(owner);
         s32 mode = (s32)(f32)__fabs((f32)input->mode_44);
         if (mode == 1) {
@@ -5956,8 +5956,8 @@ void model_particle_emitter_task(ModelParticleEmitterTaskObject *self)
             setup_record(self, record);
             owner->pending_1FA = 0;
             owner->count_232++;
-            child->owner_24->field_176 = INPUT_800ABFD4(child->owner_24)->flags_18;
-            input = INPUT_800ABFD4(owner);
+            child->owner_24->field_176 = MODEL_PARTICLE_EMITTER_TASK_INPUT(child->owner_24)->flags_18;
+            input = MODEL_PARTICLE_EMITTER_TASK_INPUT(owner);
             if ((s32)input->frame_00 > 3) {
                 flags = input->flags_10;
             } else {
@@ -5987,7 +5987,7 @@ void model_particle_emitter_task(ModelParticleEmitterTaskObject *self)
         route_task_release(self);
         break;
     case 4:
-        if (INPUT_800ABFD4(owner)->frame_00 >= 0x36) {
+        if (MODEL_PARTICLE_EMITTER_TASK_INPUT(owner)->frame_00 >= 0x36) {
             self->state_19 = 0;
         }
         break;
@@ -6019,7 +6019,7 @@ void emitter_inner_start(EmitterInnerStartOwner *owner) {
 
 /* --- 0x800AC474: geometry particle emitter task --- */
 
-#define INPUT_800AC474(owner) \
+#define GEOMETRY_PARTICLE_EMITTER_TASK_INPUT(owner) \
     ((GeometryParticleEmitterTaskInput *)HOST(((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))->input_10))
 
 /*
@@ -6053,7 +6053,7 @@ void emitter_inner_start(EmitterInnerStartOwner *owner) {
 
 /* The child's storage record in geometry_particle_child_task's host view. */
 
-static inline void setup_record_800AC474(GeometryParticleEmitterTaskObject *self, GeometryParticleEmitterTaskObject *child) {
+static inline void geometry_particle_emitter_task_setup_record(GeometryParticleEmitterTaskObject *self, GeometryParticleEmitterTaskObject *child) {
     GeometryParticleEmitterTaskRecord *record;
     GeometryParticleEmitterTaskOwner *owner;
 
@@ -6062,7 +6062,7 @@ static inline void setup_record_800AC474(GeometryParticleEmitterTaskObject *self
 
     if (owner != 0 && record != 0) {
         record->self_00 = self;
-        record->value_04 = INPUT_800AC474(owner)->value_38;
+        record->value_04 = GEOMETRY_PARTICLE_EMITTER_TASK_INPUT(owner)->value_38;
         record->resource_08 = object_texture_list(owner);
         record->entry_0C = effect_param_pairs_count(owner, 0x2F);
         record->entry_10 = effect_parameter_address(owner, 0x2F);
@@ -6118,7 +6118,7 @@ void geometry_particle_emitter_task(GeometryParticleEmitterTaskObject *self) {
             /* Retail allocates the record's 0x2C bytes; its host view is larger. */
             child->owner_24->record_260 = GUEST(arena_allocate_counted_list0(1, sizeof(GeometryParticleEmitterTaskRecord)));
             child->owner_24->child_25C = GUEST(self);
-            setup_record_800AC474(self, child);
+            geometry_particle_emitter_task_setup_record(self, child);
             owner->child_25C = GUEST(child);
             owner->pending_1FA = 0;
             owner->count_232++;
@@ -6141,7 +6141,7 @@ void geometry_particle_emitter_task(GeometryParticleEmitterTaskObject *self) {
         route_task_release(self);
         break;
     case 4:
-        if (INPUT_800AC474(owner)->frame_00 >= 0x30) {
+        if (GEOMETRY_PARTICLE_EMITTER_TASK_INPUT(owner)->frame_00 >= 0x30) {
             self->state_19 = 0;
         }
         break;
@@ -6153,7 +6153,7 @@ void geometry_particle_emitter_task(GeometryParticleEmitterTaskObject *self) {
 
 /* --- 0x800AC728: set up a smoke emitter and its spawn record --- */
 
-#define INPUT_800AC728(owner) \
+#define SMOKE_EMITTER_SETUP_INPUT(owner) \
     ((SmokeEmitterSetupInput *)HOST(((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))->input_10))
 
 /*
@@ -6181,7 +6181,7 @@ void geometry_particle_emitter_task(GeometryParticleEmitterTaskObject *self) {
 
 void smoke_emitter_setup(SmokeEmitterSetupOwner *owner, SmokeEmitterSetupRecord *record)
 {
-    f32 scale = INPUT_800AC728(owner)->scale_48;
+    f32 scale = SMOKE_EMITTER_SETUP_INPUT(owner)->scale_48;
     SmokeEmitterSetupEntry *entry;
     s32 mode;
     s32 i;
@@ -6189,34 +6189,34 @@ void smoke_emitter_setup(SmokeEmitterSetupOwner *owner, SmokeEmitterSetupRecord 
     s32 slots;
     f32 spread;
 
-    owner->count_22C = INPUT_800AC728(owner)->count_4C;
+    owner->count_22C = SMOKE_EMITTER_SETUP_INPUT(owner)->count_4C;
     if (owner->count_22C != 0) {
         owner->entries_25C = GUEST(arena_allocate_counted_list0(1, owner->count_22C * 0x18));
     }
     entry = (SmokeEmitterSetupEntry *)HOST(owner->entries_25C);
-    mode = INPUT_800AC728(owner)->spread_mode_50;
-    owner->value_258 = INPUT_800AC728(owner)->value_54;
-    owner->value_22E = INPUT_800AC728(owner)->value_80;
-    owner->value_230 = INPUT_800AC728(owner)->value_84;
+    mode = SMOKE_EMITTER_SETUP_INPUT(owner)->spread_mode_50;
+    owner->value_258 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_54;
+    owner->value_22E = SMOKE_EMITTER_SETUP_INPUT(owner)->value_80;
+    owner->value_230 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_84;
     if (owner->value_22E == 0) {
         owner->value_22E = 1;
     }
-    owner->delay_1FC = INPUT_800AC728(owner)->delay_90 != 0 ? INPUT_800AC728(owner)->delay_90 : -1;
-    record->x_24 = INPUT_800AC728(owner)->x_58;
-    record->y_28 = INPUT_800AC728(owner)->y_5C;
-    record->z_2C = INPUT_800AC728(owner)->z_60;
-    record->w_30 = INPUT_800AC728(owner)->w_64;
-    record->pitch_3C = (s32)(182.04445f * INPUT_800AC728(owner)->pitch_68);
-    record->yaw_40 = (s32)(182.04445f * INPUT_800AC728(owner)->yaw_6C);
-    record->value_44 = INPUT_800AC728(owner)->value_70;
-    record->value_48 = INPUT_800AC728(owner)->value_74;
-    record->value_4C = INPUT_800AC728(owner)->value_78;
-    record->value_50 = INPUT_800AC728(owner)->value_7C;
-    record->value_54 = INPUT_800AC728(owner)->value_88;
+    owner->delay_1FC = SMOKE_EMITTER_SETUP_INPUT(owner)->delay_90 != 0 ? SMOKE_EMITTER_SETUP_INPUT(owner)->delay_90 : -1;
+    record->x_24 = SMOKE_EMITTER_SETUP_INPUT(owner)->x_58;
+    record->y_28 = SMOKE_EMITTER_SETUP_INPUT(owner)->y_5C;
+    record->z_2C = SMOKE_EMITTER_SETUP_INPUT(owner)->z_60;
+    record->w_30 = SMOKE_EMITTER_SETUP_INPUT(owner)->w_64;
+    record->pitch_3C = (s32)(182.04445f * SMOKE_EMITTER_SETUP_INPUT(owner)->pitch_68);
+    record->yaw_40 = (s32)(182.04445f * SMOKE_EMITTER_SETUP_INPUT(owner)->yaw_6C);
+    record->value_44 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_70;
+    record->value_48 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_74;
+    record->value_4C = SMOKE_EMITTER_SETUP_INPUT(owner)->value_78;
+    record->value_50 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_7C;
+    record->value_54 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_88;
     if (record->value_54 == 0.0f) {
         record->value_54 = 1.0f;
     }
-    record->value_58 = INPUT_800AC728(owner)->value_8C;
+    record->value_58 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_8C;
     record->entry_64 = GUEST(effect_parameter_address(owner, 0x24));
     record->entry_60 = effect_param_pairs_count(owner, 0x24);
     record->resource_5C = owner->texture_100;
@@ -6232,7 +6232,7 @@ void smoke_emitter_setup(SmokeEmitterSetupOwner *owner, SmokeEmitterSetupRecord 
     owner->active_1FB = 0;
     owner->pending_1FA = 0;
     for (i = 0, angle = 0; i < owner->count_22C; entry++, i++) {
-        Vec3f base = lbl_802B0FF4;
+        Vec3f base = smoke_emitter_setup_base;
         if (i == 0) {
             entry->value_10 = 0;
         } else {
@@ -6245,13 +6245,13 @@ void smoke_emitter_setup(SmokeEmitterSetupOwner *owner, SmokeEmitterSetupRecord 
             angle += 0x168 / owner->count_22C;
         }
     }
-    if (INPUT_800AC728(owner)->mode_44 == 1) {
-        owner->x_B4 = INPUT_800AC728(owner)->x_2C;
-        owner->y_B8 = INPUT_800AC728(owner)->y_30;
-        owner->z_BC = INPUT_800AC728(owner)->z_34;
-        owner->value_C0 = INPUT_800AC728(owner)->value_38;
-        owner->value_C4 = INPUT_800AC728(owner)->value_3C;
-        owner->value_C8 = INPUT_800AC728(owner)->value_40;
+    if (SMOKE_EMITTER_SETUP_INPUT(owner)->mode_44 == 1) {
+        owner->x_B4 = SMOKE_EMITTER_SETUP_INPUT(owner)->x_2C;
+        owner->y_B8 = SMOKE_EMITTER_SETUP_INPUT(owner)->y_30;
+        owner->z_BC = SMOKE_EMITTER_SETUP_INPUT(owner)->z_34;
+        owner->value_C0 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_38;
+        owner->value_C4 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_3C;
+        owner->value_C8 = SMOKE_EMITTER_SETUP_INPUT(owner)->value_40;
         owner->field_16C = 1;
     } else {
         owner->x_B4 = owner->y_B8 = owner->z_BC = 0.0f;
@@ -6270,7 +6270,7 @@ void smoke_emitter_setup(SmokeEmitterSetupOwner *owner, SmokeEmitterSetupRecord 
 
 #define SETTINGS(owner) ((Settings *)HOST(CONTAINER(owner)->settings_10))
 
-#define RESOURCE_800ACBC8(owner) ((ParticleEffectTaskResource *)HOST((owner)->resource_100))
+#define SMOKE_EMITTER_TASK_RESOURCE(owner) ((ParticleEffectTaskResource *)HOST((owner)->resource_100))
 
 #define HOLDER(owner) ((Holder7C *)HOST((owner)->holder_260))
 
@@ -6366,7 +6366,7 @@ void smoke_emitter_task(SmokeEmitterTaskTask *task) {
             if ((s32)magnitude == 1) effect_attach_record_apply(owner, settings->descriptor_024);
         }
         owner->resource_100 = GUEST(object_texture_list(owner));
-        if (owner->resource_100 != 0) texture_cache_register_list(RESOURCE_800ACBC8(owner));
+        if (owner->resource_100 != 0) texture_cache_register_list(SMOKE_EMITTER_TASK_RESOURCE(owner));
         {
             Holder7C *allocated = (Holder7C *)arena_allocate_counted_list0(1, sizeof(Holder7C));
             smoke_emitter_setup(owner, allocated);
@@ -6465,7 +6465,7 @@ void smoke_emitter_task(SmokeEmitterTaskTask *task) {
                 child->value_20 = -200.0f;
                 if (SETTINGS(owner)->optional_mode_050 == 1) {
                     f32 scale = SETTINGS(owner)->scale_048;
-                    Vec3f base = lbl_802B0FE8;
+                    Vec3f base = smoke_emitter_base;
                     s32 angle = (s32)(360.0f *
                                       ((1.0f / 32768.0f) * (f32)game_rand()));
                     point_on_horizontal_circle(&spawn_slot->offset_00, &base, scale, angle);
@@ -6500,8 +6500,8 @@ void smoke_emitter_task(SmokeEmitterTaskTask *task) {
         actor_script_state_free(owner);
         slot_list_free(HOST(owner->resource_list_264), owner->resource_count_236);
         if (owner->resource_100 != 0 &&
-            ((ResourceInner *)HOST(RESOURCE_800ACBC8(owner)->inner_00))->field_08 != 0) {
-            texture_cache_release_list(RESOURCE_800ACBC8(owner), 0);
+            ((ResourceInner *)HOST(SMOKE_EMITTER_TASK_RESOURCE(owner)->inner_00))->field_08 != 0) {
+            texture_cache_release_list(SMOKE_EMITTER_TASK_RESOURCE(owner), 0);
         }
         slots = (SpawnSlot *)HOST(owner->link_25C);
         holder = HOLDER(owner);
@@ -6606,7 +6606,7 @@ void particle_burst_spawn_children(ParticleBurstSpawnChildrenOwner *owner)
                 child = effect_child_spawn(emitter, particle_burst_child_task, owner->id, (Controller *)HOST(owner->controller));
                 child->data->effect = GUEST(arena_allocate_counted_list0(1, 0x7C));
                 particle_burst_state_copy_jittered(effect, EFFECT(child->data));
-                point = lbl_802B0FDC;
+                point = particle_burst_child_origin;
                 render_matrix_set_identity(matrix);
                 render_matrix_translate(matrix, owner->position.x, owner->position.y, owner->position.z);
                 render_matrix_rotate_zyx(matrix, owner->rotation.x, owner->rotation.y, owner->rotation.z);
@@ -6680,7 +6680,7 @@ void particle_burst_state_copy_jittered(ParticleBurstStateCopyJitteredState *src
 
 /* --- 0x800AD6D8: set up a particle burst emitter and its spawn record --- */
 
-#define INPUT_800AD6D8(owner) \
+#define PARTICLE_BURST_EMITTER_SETUP_INPUT(owner) \
     ((ParticleBurstEmitterSetupInput *)HOST(((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))->input_10))
 
 /*
@@ -6706,37 +6706,37 @@ void particle_burst_state_copy_jittered(ParticleBurstStateCopyJitteredState *src
  */
 
 void particle_burst_emitter_setup(ParticleBurstEmitterSetupOwner *owner, ParticleBurstEmitterSetupRecord *record) {
-    f32 scale = INPUT_800AD6D8(owner)->scale_24;
+    f32 scale = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->scale_24;
     SmokeEmitterSetupEntry *entries;
     s32 mode;
     s32 i;
     s32 angle;
 
-    owner->count_22C = INPUT_800AD6D8(owner)->count_28;
+    owner->count_22C = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->count_28;
     if (owner->count_22C != 0) {
         owner->entries_25C = GUEST(arena_allocate_counted_list0(1, owner->count_22C * 0x18));
     }
     entries = (SmokeEmitterSetupEntry *)HOST(owner->entries_25C);
-    mode = INPUT_800AD6D8(owner)->mode_2C;
-    owner->value_258 = INPUT_800AD6D8(owner)->value_30;
-    owner->value_22E = INPUT_800AD6D8(owner)->value_5C;
-    owner->value_230 = INPUT_800AD6D8(owner)->value_60;
+    mode = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->mode_2C;
+    owner->value_258 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_30;
+    owner->value_22E = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_5C;
+    owner->value_230 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_60;
     if (owner->value_22E == 0) {
         owner->value_22E = 1;
     }
-    owner->delay_1FC = INPUT_800AD6D8(owner)->value_6C != 0 ? INPUT_800AD6D8(owner)->value_6C : -1;
-    record->x_24 = INPUT_800AD6D8(owner)->x_34;
-    record->y_28 = INPUT_800AD6D8(owner)->y_38;
-    record->z_2C = INPUT_800AD6D8(owner)->z_3C;
-    record->w_30 = INPUT_800AD6D8(owner)->w_40;
-    record->value_34 = INPUT_800AD6D8(owner)->value_44;
-    record->value_38 = INPUT_800AD6D8(owner)->value_48;
-    record->value_44 = INPUT_800AD6D8(owner)->value_4C;
-    record->value_48 = INPUT_800AD6D8(owner)->value_50;
-    record->value_4C = INPUT_800AD6D8(owner)->value_54;
-    record->value_50 = INPUT_800AD6D8(owner)->value_58;
-    record->value_54 = INPUT_800AD6D8(owner)->value_64;
-    record->value_58 = INPUT_800AD6D8(owner)->value_68;
+    owner->delay_1FC = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_6C != 0 ? PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_6C : -1;
+    record->x_24 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->x_34;
+    record->y_28 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->y_38;
+    record->z_2C = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->z_3C;
+    record->w_30 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->w_40;
+    record->value_34 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_44;
+    record->value_38 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_48;
+    record->value_44 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_4C;
+    record->value_48 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_50;
+    record->value_4C = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_54;
+    record->value_50 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_58;
+    record->value_54 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_64;
+    record->value_58 = PARTICLE_BURST_EMITTER_SETUP_INPUT(owner)->value_68;
     record->entry_64 = GUEST(effect_parameter_address(owner, 0x1B));
     record->entry_60 = effect_param_pairs_count(owner, 0x1B);
     record->resource_5C = GUEST(object_texture_list(owner));
@@ -6758,7 +6758,7 @@ void particle_burst_emitter_setup(ParticleBurstEmitterSetupOwner *owner, Particl
     owner->active_1FB = 0;
     owner->pending_1FA = 0;
     for (i = 0, angle = 0; i < owner->count_22C; i++) {
-        Vec3f base = (*(Vec3f *)&lbl_802B0FD0);
+        Vec3f base = (*(Vec3f *)&particle_vector_constants);
         entries[i].value_10 = (s32)((f32)owner->value_230 * (3.0517578125e-05f * (f32)game_rand()));
         if (mode == 1) {
             point_on_horizontal_circle(&entries[i], &base, scale, (s32)(360.0f * (3.0517578125e-05f * (f32)game_rand())));
@@ -6771,9 +6771,9 @@ void particle_burst_emitter_setup(ParticleBurstEmitterSetupOwner *owner, Particl
 
 /* --- 0x800ADA60: particle burst emitter task --- */
 
-#define MID_800ADA60(owner) ((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))
+#define PARTICLE_BURST_EMITTER_TASK_MID(owner) ((TrailBurstEmitterTaskMid *)HOST((owner)->mid_1C8))
 
-#define INPUT_800ADA60(owner) ((ParticleBurstEmitterTaskInput *)HOST(MID_800ADA60(owner)->input_10))
+#define PARTICLE_BURST_EMITTER_TASK_INPUT(owner) ((ParticleBurstEmitterTaskInput *)HOST(PARTICLE_BURST_EMITTER_TASK_MID(owner)->input_10))
 
 #define RECORD(owner) ((ParticleBurstEmitterTaskRecord *)HOST((owner)->record_260))
 
@@ -6803,7 +6803,7 @@ void particle_burst_emitter_setup(ParticleBurstEmitterSetupOwner *owner, Particl
  * task. Every pass ends in effect_particles_run(link).
  */
 
-static inline void fn_800ADA60_spawn(ParticleBurstEmitterTaskObject *self, ParticleBurstEmitterTaskOwner *owner, ParticleBurstEmitterTaskEntry *entry, ParticleBurstEmitterTaskRecord *record)
+static inline void particle_burst_emitter_task_spawn(ParticleBurstEmitterTaskObject *self, ParticleBurstEmitterTaskOwner *owner, ParticleBurstEmitterTaskEntry *entry, ParticleBurstEmitterTaskRecord *record)
 {
     u32 rotation_z;
     u32 rotation_y;
@@ -6819,7 +6819,7 @@ static inline void fn_800ADA60_spawn(ParticleBurstEmitterTaskObject *self, Parti
     rotation_x = owner->rotation_44;
     rotation_y = owner->rotation_48;
     rotation_z = owner->rotation_4C;
-    child = effect_child_spawn(self, particle_burst_child_task, owner->value_178, MID_800ADA60(owner));
+    child = effect_child_spawn(self, particle_burst_child_task, owner->value_178, PARTICLE_BURST_EMITTER_TASK_MID(owner));
     child->owner_24->record_260 = GUEST(arena_allocate_counted_list0(1, 0x7C));
     particle_burst_state_copy_jittered(record, RECORD(child->owner_24));
     child->owner_24->position_38.x = owner->position_38.x + entry->offset_00.x;
@@ -6830,8 +6830,8 @@ static inline void fn_800ADA60_spawn(ParticleBurstEmitterTaskObject *self, Parti
     point_push_from_origin(&child->owner_24->position_38, HOST(record->origin_04), owner->radius_258 * (0.000030517578f * (f32)game_rand()));
     /* The child's +0x25C holds the emitter task (particle_burst_child_task only clears it). */
     child->owner_24->entries_25C = GUEST(self);
-    if (INPUT_800ADA60(owner)->flags_18 & 0x80000) {
-        child->owner_24->field_176 = INPUT_800ADA60(child->owner_24)->flags_18;
+    if (PARTICLE_BURST_EMITTER_TASK_INPUT(owner)->flags_18 & 0x80000) {
+        child->owner_24->field_176 = PARTICLE_BURST_EMITTER_TASK_INPUT(child->owner_24)->flags_18;
     }
     entry->timer_10 = owner->timer_22E;
     owner->position_38.x = x;
@@ -6859,7 +6859,7 @@ void particle_burst_emitter_task(ParticleBurstEmitterTaskObject *self)
         ParticleBurstEmitterTaskRecord *record;
         self->kind_1B = 0xFA;
         owner->field_26C = 1;
-        if (INPUT_800ADA60(owner)->frame_00 < 0x1C) {
+        if (PARTICLE_BURST_EMITTER_TASK_INPUT(owner)->frame_00 < 0x1C) {
             self->state_19 = 4;
             break;
         }
@@ -6898,7 +6898,7 @@ void particle_burst_emitter_task(ParticleBurstEmitterTaskObject *self)
                     entry->timer_10 = (s32)((f32)owner->spread_230 * (0.000030517578f * (f32)game_rand()));
                 }
             }
-            delay = INPUT_800ADA60(owner)->delay_6C != 0 ? INPUT_800ADA60(owner)->delay_6C : -1;
+            delay = PARTICLE_BURST_EMITTER_TASK_INPUT(owner)->delay_6C != 0 ? PARTICLE_BURST_EMITTER_TASK_INPUT(owner)->delay_6C : -1;
             owner->delay_1FC = delay;
             owner->active_1FB = 1;
             owner->pending_1FA = 1;
@@ -6910,7 +6910,7 @@ void particle_burst_emitter_task(ParticleBurstEmitterTaskObject *self)
 
             for (i = 0; i < owner->count_22C; i++) {
                 if (entry[i].timer_10 == 0) {
-                    fn_800ADA60_spawn(self, owner, &entry[i], record);
+                    particle_burst_emitter_task_spawn(self, owner, &entry[i], record);
                 } else {
                     entry[i].timer_10--;
                 }
@@ -6936,7 +6936,7 @@ void particle_burst_emitter_task(ParticleBurstEmitterTaskObject *self)
         break;
     }
     case 4:
-        if (INPUT_800ADA60(owner)->frame_00 >= 0x1C) {
+        if (PARTICLE_BURST_EMITTER_TASK_INPUT(owner)->frame_00 >= 0x1C) {
             self->state_19 = 0;
         }
         break;
@@ -7001,11 +7001,11 @@ void effect_attach_apply_if_fixed(FieldActor *owner) {
 
 /* --- 0x800AE000: script-driven sound fade effect task --- */
 
-#define MID_800AE000(actor) ((SoundFadeEffectTaskMid *)HOST((actor)->mid_1C8))
+#define SOUND_FADE_EFFECT_TASK_MID(actor) ((SoundFadeEffectTaskMid *)HOST((actor)->mid_1C8))
 
-#define INPUT_800AE000(actor) ((SoundFadeEffectTaskInput *)HOST(MID_800AE000(actor)->input_10))
+#define SOUND_FADE_EFFECT_TASK_INPUT(actor) ((SoundFadeEffectTaskInput *)HOST(SOUND_FADE_EFFECT_TASK_MID(actor)->input_10))
 
-#define LIST_800AE000(actor) ((SoundFadeEffectTaskList *)HOST(MID_800AE000(actor)->list_1C))
+#define SOUND_FADE_EFFECT_TASK_LIST(actor) ((SoundFadeEffectTaskList *)HOST(SOUND_FADE_EFFECT_TASK_MID(actor)->list_1C))
 
 #define ROUTE_INPUT(route) \
     ((SoundFadeEffectTaskRouteInput *)HOST(((TrailBurstEmitterTaskMid *)HOST((route)->mid_1C8))->input_10))
@@ -7051,7 +7051,7 @@ void sound_fade_effect_task(SoundFadeEffectTaskObject *self)
         owner->phase_170 = 0;
         owner->active_1FB = 0;
         actor_script_state_create(self);
-        if (INPUT_800AE000(owner)->count_00 < 10) {
+        if (SOUND_FADE_EFFECT_TASK_INPUT(owner)->count_00 < 10) {
             self->state_19 = 4;
             break;
         }
@@ -7070,8 +7070,8 @@ void sound_fade_effect_task(SoundFadeEffectTaskObject *self)
         break;
     case 2:
         script_actor_step(owner);
-        first = LIST_800AE000(owner)->count_00 > 0 ? (SoundFadeEffectTaskEntry *)HOST(LIST_800AE000(owner)->first_04) : 0;
-        if (first == 0 || (LIST_800AE000(owner)->count_00 > 1 ? LIST_800AE000(owner)->second_08 : 0) == 0) {
+        first = SOUND_FADE_EFFECT_TASK_LIST(owner)->count_00 > 0 ? (SoundFadeEffectTaskEntry *)HOST(SOUND_FADE_EFFECT_TASK_LIST(owner)->first_04) : 0;
+        if (first == 0 || (SOUND_FADE_EFFECT_TASK_LIST(owner)->count_00 > 1 ? SOUND_FADE_EFFECT_TASK_LIST(owner)->second_08 : 0) == 0) {
             self->state_19 = 1;
             break;
         }
@@ -7082,7 +7082,7 @@ void sound_fade_effect_task(SoundFadeEffectTaskObject *self)
             camera_view_request_start(7);
             camera_request_set_opt1000_values_scalar(owner->identifier_17A, 0, rate);
             camera_request_set_opt2000_values_scalar(owner->identifier_17A, 1, rate);
-            list = LIST_800AE000(owner);
+            list = SOUND_FADE_EFFECT_TASK_LIST(owner);
             first = list->count_00 > 0 ? (SoundFadeEffectTaskEntry *)HOST(list->first_04) : 0;
             first_length = first->length_04;
             second = list->count_00 > 1 ? (SoundFadeEffectTaskEntry *)HOST(list->second_08) : 0;
@@ -7115,7 +7115,7 @@ void sound_fade_effect_task(SoundFadeEffectTaskObject *self)
         route_task_release(self);
         break;
     case 4:
-        if (INPUT_800AE000(owner)->count_00 >= 10) {
+        if (SOUND_FADE_EFFECT_TASK_INPUT(owner)->count_00 >= 10) {
             self->state_19 = 1;
         }
         break;

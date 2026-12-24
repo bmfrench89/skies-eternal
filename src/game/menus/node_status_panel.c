@@ -189,35 +189,35 @@ _Static_assert(__builtin_offsetof(StatusPanelFillMemberRecordPanel, weapon_name_
 _Static_assert(__builtin_offsetof(StatusPanelFillMemberRecordPanel, title_name_7C) == 0x7C, "the title name is retail +0x7C");
 _Static_assert(sizeof(StatusPanelFillMemberRecordPanel) == 0xB0, "the panel's fields end at retail +0xB0 of its 0xB4-byte block");
 
-extern const char lbl_802B45CC[];
+extern const char level_max_next_text[];
 extern u8 armor_records[];
 extern u8 accessory_records[];
-extern char lbl_802EBB20[];
-extern u8 lbl_803072E8[];
+extern char menu_empty_name[];
+extern u8 item_stat_rows[];
 extern u8 menu_page_records[];
 extern StatusPanelPreviewEquipmentStats party_derived_stats[];
-extern char *lbl_803467C0[2];
+extern char *status_detail_labels[2];
 extern void* field_menu_sprites0;
 extern void* field_menu_sprites2;
 extern void* field_menu_sprites3;
 extern u8 *field_menu_root;
-extern s32 lbl_80347128;
+extern s32 equipment_changes_shown;
 extern s32 reset_in_progress;
-extern const char lbl_8034B3D8[4];
-extern char lbl_8034B3F4[2];
+extern const char status_detail_blank_text[4];
+extern char status_panel_seven_slot_values_text[2];
 
 extern void field_menu_node_queue(const void *payload);
-extern void field_menu_draw_selection_marker(MenuPayload *arg0);
+extern void field_menu_draw_selection_marker(MenuPayload *marker);
 extern void field_menu_tint_icon_by_member(u8, void *);
-extern void panel_record_set_position(PanelRecord *record, float arg1, float arg2);
-extern void panel_record_set_target(PanelRecord *record, float arg1, float arg2);
-extern void menu_node_draw_sprite_layers(MenuPayload *arg0);
+extern void panel_record_set_position(PanelRecord *record, float x, float y);
+extern void panel_record_set_target(PanelRecord *record, float x, float y);
+extern void menu_node_draw_sprite_layers(MenuPayload *menu);
 extern void node_panel_record_step(PanelRecord *panel);
 extern void menu_node_free_record(MenuPayload *payload);
 extern void menu_draw_state_set_layer_entry(MenuDraw*, int, u32, int, int, int);
 extern void menu_draw_state_allocate_layers(MenuDraw*, int, int, int);
 extern void menu_draw_eight_digit_number(int value, u32 color, int mode, f32 x, f32 y, f32 depth);
-extern void panel_record_update_corners(PanelRecord *arg0);
+extern void panel_record_update_corners(PanelRecord *record);
 extern void sprite_group_emit_menu_fourth(SpriteGroup *sprite, u32 flags_a, u32 flags_b, f32 depth, f32 left, f32 scale, f32 amount);
 extern void *sprite_file_find_group(void*, int);
 extern void *text_queue_at_position(s16, s16, const char *);
@@ -232,9 +232,9 @@ extern s32 party_member_magic_exp_to_next(s32 index, s32 kind);
 extern s32 party_member_exp_to_next_level(s32 index);
 extern void *item_data_row(s32 weapon);
 extern s32 item_category(int id);
-extern void render_set_depth_test(s32 arg0, s32 arg1, s32 arg2);
+extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
 
-void status_panel_node_task(SkiesTask *arg0);
+void status_panel_node_task(SkiesTask *task);
 void status_panel_detail(u8 *payload);
 void status_panel_setup_state_by_group(Owner *owner, int group_wide, int slot_wide, float value);
 void status_panel_setup_state_by_mode(Owner* owner, int unused, int mode_wide, float value);
@@ -243,7 +243,7 @@ void status_panel_seven_slot_values(MenuPayload *panel);
 void status_panel_text_page(MenuPayload *panel);
 void status_panel_preview_equipment(StatusPanelPreviewEquipmentState *state);
 void status_panel_fill_member_record(StatusPanelFillMemberRecordPanel *panel, int index_wide, int flag_a_wide, int flag_b_wide, int kind_wide);
-void status_panel_list_cursor_callback(SkiesTask *arg0);
+void status_panel_list_cursor_callback(SkiesTask *task);
 
 /* --- 0x8018A16C: status panel node task --- */
 
@@ -269,8 +269,8 @@ void status_panel_list_cursor_callback(SkiesTask *arg0);
  * draws the menu text page and the kind-specific panel while visible, and
  * releases the payload in state 0xFF.
  */
-void status_panel_node_task(SkiesTask *arg0) {
-    SkiesTask *self = arg0;
+void status_panel_node_task(SkiesTask *task) {
+    SkiesTask *self = task;
     MenuPayload *payload = MENU_PAYLOAD(self);
     void *panel = (void *)((char *)payload + 8);
     StatusPanelNodeTaskSub *sub = (StatusPanelNodeTaskSub *)HOST(payload->kind_data);
@@ -383,13 +383,13 @@ void status_panel_detail(u8 *payload)
             NUMBER(0x38, 0x8B, 0x22);
             break;
         case 3:
-            TEXT(lbl_803467C0[0], 0x1C, 6);
-            TEXT(lbl_803467C0[1], 0x1C, 0x1E);
+            TEXT(status_detail_labels[0], 0x1C, 6);
+            TEXT(status_detail_labels[1], 0x1C, 0x1E);
             NUMBER(0x58, 0x110, 10);
             if ((s8)detail[4] != 99) {
                 NUMBER(0x5C, 0x110, 0x22);
             } else {
-                TEXT(lbl_802B45CC, 0xBC, 0x22);
+                TEXT(level_max_next_text, 0xBC, 0x22);
             }
             break;
         }
@@ -400,19 +400,19 @@ void status_panel_detail(u8 *payload)
             if (NAME(0x4C) != 0) {
                 TEXT(NAME(0x4C), 0x32, 6);
             } else {
-                TEXT(lbl_802EBB20, 0x32, 6);
+                TEXT(menu_empty_name, 0x32, 6);
             }
             if (NAME(0x50) != 0) {
                 TEXT(NAME(0x50), 0x32, 30);
             } else {
-                TEXT(lbl_802EBB20, 0x32, 30);
+                TEXT(menu_empty_name, 0x32, 30);
             }
             break;
         case 1:
             if (NAME(0x54) != 0) {
                 TEXT(NAME(0x54), 0x32, 6);
             } else {
-                TEXT(lbl_802EBB20, 0x32, 6);
+                TEXT(menu_empty_name, 0x32, 6);
             }
             break;
         case 2:
@@ -427,13 +427,13 @@ void status_panel_detail(u8 *payload)
             NUMBER(0x38, 0x8B, 0x22);
             break;
         case 4:
-            TEXT(lbl_803467C0[0], 0x1C, 6);
-            TEXT(lbl_803467C0[1], 0x1C, 0x1E);
+            TEXT(status_detail_labels[0], 0x1C, 6);
+            TEXT(status_detail_labels[1], 0x1C, 0x1E);
             NUMBER(0x58, 0x110, 10);
             if ((s8)detail[4] != 99) {
                 NUMBER(0x5C, 0x110, 0x22);
             } else {
-                TEXT(lbl_802B45CC, 0xBC, 0x22);
+                TEXT(level_max_next_text, 0xBC, 0x22);
             }
             break;
         }
@@ -445,7 +445,7 @@ void status_panel_detail(u8 *payload)
             if (VALUE(0x98) > 0) {
                 NUMBER(0x98, 0x104, 0x22);
             } else {
-                TEXT(lbl_8034B3D8, 0xE0, 0x22);
+                TEXT(status_detail_blank_text, 0xE0, 0x22);
             }
             break;
         case 1:
@@ -453,7 +453,7 @@ void status_panel_detail(u8 *payload)
             if (VALUE(0x9C) > 0) {
                 NUMBER(0x9C, 0x104, 0x22);
             } else {
-                TEXT(lbl_8034B3D8, 0xE0, 0x22);
+                TEXT(status_detail_blank_text, 0xE0, 0x22);
             }
             break;
         case 2:
@@ -461,7 +461,7 @@ void status_panel_detail(u8 *payload)
             if (VALUE(0xA0) > 0) {
                 NUMBER(0xA0, 0x104, 0x22);
             } else {
-                TEXT(lbl_8034B3D8, 0xE0, 0x22);
+                TEXT(status_detail_blank_text, 0xE0, 0x22);
             }
             break;
         case 3:
@@ -469,7 +469,7 @@ void status_panel_detail(u8 *payload)
             if (VALUE(0xA4) > 0) {
                 NUMBER(0xA4, 0x104, 0x22);
             } else {
-                TEXT(lbl_8034B3D8, 0xE0, 0x22);
+                TEXT(status_detail_blank_text, 0xE0, 0x22);
             }
             break;
         case 4:
@@ -477,7 +477,7 @@ void status_panel_detail(u8 *payload)
             if (VALUE(0xA8) > 0) {
                 NUMBER(0xA8, 0x104, 0x22);
             } else {
-                TEXT(lbl_8034B3D8, 0xE0, 0x22);
+                TEXT(status_detail_blank_text, 0xE0, 0x22);
             }
             break;
         case 5:
@@ -485,7 +485,7 @@ void status_panel_detail(u8 *payload)
             if (VALUE(0xAC) > 0) {
                 NUMBER(0xAC, 0x104, 0x22);
             } else {
-                TEXT(lbl_8034B3D8, 0xE0, 0x22);
+                TEXT(status_detail_blank_text, 0xE0, 0x22);
             }
             break;
         }
@@ -538,8 +538,8 @@ void status_panel_setup_state_by_group(Owner *owner, int group_wide, int slot_wi
     state->auxiliary_04 = 0.0f;
     state->field_10 = 1.0f;
     state->field_14 = value;
-    state->field_18 = 1.0f;
-    state->field_1C = 0.0f;
+    state->alpha = 1.0f;
+    state->alpha_offset = 0.0f;
     state->mode = 0;
     state->render_flags = 0;
 
@@ -733,8 +733,8 @@ void status_panel_setup_state_by_mode(Owner* owner, int unused, int mode_wide, f
     state->auxiliary_04 = 0.0f;
     state->field_10 = 1.0f;
     state->field_14 = value;
-    state->field_18 = 1.0f;
-    state->field_1C = 0.0f;
+    state->alpha = 1.0f;
+    state->alpha_offset = 0.0f;
     state->mode = 0;
     state->render_flags = 0;
 
@@ -830,8 +830,8 @@ void status_panel_setup_seven_slot_state(StatusPanelSetupSevenSlotStateOwner* ow
     state->auxiliary_04 = 0.0f;
     state->field_10 = 1.0f;
     state->field_14 = value;
-    state->field_18 = 1.0f;
-    state->field_1C = 0.0f;
+    state->alpha = 1.0f;
+    state->alpha_offset = 0.0f;
     state->mode = 0;
     state->render_flags = 0;
     menu_draw_state_allocate_layers(state, 1, 8, 1);
@@ -866,7 +866,7 @@ void status_panel_setup_seven_slot_state(StatusPanelSetupSevenSlotStateOwner* ow
  * Decision 0008 and Decision 0012.
  *
  * Refreshes the record (status_panel_fill_member_record); kind 3 recomputes the changes (status_panel_preview_equipment), as
- * does kind 2 when lbl_80347128 is one, also clearing the pending (1) states. Then for
+ * does kind 2 when equipment_changes_shown is one, also clearing the pending (1) states. Then for
  * each slot it draws sprite 0x10 + i of field_menu_sprites3 (sprite_group_emit_menu_fourth) and beside it a dash
  * for state 1, or else the number coloured by the state (the colour carries over for
  * other states), and restores the text depth.
@@ -888,7 +888,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     ((void (*)(StatusPanelSevenSlotValuesRecord *, u8, s8, s8, u8))status_panel_fill_member_record)(record, record->flag_03, 0, 0, record->kind_00);
     switch ((s8)record->kind_00) {
     case 2:
-        if (lbl_80347128 == 1) {
+        if (equipment_changes_shown == 1) {
             status_panel_preview_equipment(record);
             if (record->slots_08[0].state_04 == 1) {
                 record->slots_08[0].state_04 = 0;
@@ -930,7 +930,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[0].state_04 == 1) {
-        text_queue_at_position(x + 0x3F, y + 10, lbl_8034B3F4);
+        text_queue_at_position(x + 0x3F, y + 10, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[0].state_04) {
         case 2:
@@ -951,7 +951,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[1].state_04 == 1) {
-        text_queue_at_position(x + 0x87, y + 10, lbl_8034B3F4);
+        text_queue_at_position(x + 0x87, y + 10, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[1].state_04) {
         case 2:
@@ -972,7 +972,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[2].state_04 == 1) {
-        text_queue_at_position(x + 0xCF, y + 10, lbl_8034B3F4);
+        text_queue_at_position(x + 0xCF, y + 10, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[2].state_04) {
         case 2:
@@ -993,7 +993,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[3].state_04 == 1) {
-        text_queue_at_position(x + 0x117, y + 10, lbl_8034B3F4);
+        text_queue_at_position(x + 0x117, y + 10, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[3].state_04) {
         case 2:
@@ -1014,7 +1014,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[4].state_04 == 1) {
-        text_queue_at_position(x + 0x3F, y + 0x22, lbl_8034B3F4);
+        text_queue_at_position(x + 0x3F, y + 0x22, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[4].state_04) {
         case 2:
@@ -1035,7 +1035,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[5].state_04 == 1) {
-        text_queue_at_position(x + 0x87, y + 0x22, lbl_8034B3F4);
+        text_queue_at_position(x + 0x87, y + 0x22, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[5].state_04) {
         case 2:
@@ -1056,7 +1056,7 @@ void status_panel_seven_slot_values(MenuPayload *panel)
     sprite_group_emit_menu_fourth(sprite, panel->draw.render_flags, panel->draw.mode, 10.0f + panel->draw.depth, panel->draw.auxiliary_04,
                 1.0f, 1.0f);
     if (record->slots_08[6].state_04 == 1) {
-        text_queue_at_position(x + 0xCF, y + 0x22, lbl_8034B3F4);
+        text_queue_at_position(x + 0xCF, y + 0x22, status_panel_seven_slot_values_text);
     } else {
         switch (record->slots_08[6].state_04) {
         case 2:
@@ -1133,24 +1133,24 @@ void status_panel_text_page(MenuPayload *panel) {
         if (record->name_4C != 0) {
             text_queue_at_position(x + 50, y + 6, HOST(record->name_4C));
         } else {
-            text_queue_at_position(x + 50, y + 6, lbl_802EBB20);
+            text_queue_at_position(x + 50, y + 6, menu_empty_name);
         }
         if (record->name_50 != 0) {
             text_queue_at_position(x + 50, y + 30, HOST(record->name_50));
         } else {
-            text_queue_at_position(x + 50, y + 30, lbl_802EBB20);
+            text_queue_at_position(x + 50, y + 30, menu_empty_name);
         }
         break;
     case 3:
         if (record->name_54 != 0) {
             text_queue_at_position(x + 50, y + 6, HOST(record->name_54));
         } else {
-            text_queue_at_position(x + 50, y + 6, lbl_802EBB20);
+            text_queue_at_position(x + 50, y + 6, menu_empty_name);
         }
         break;
     case 4:
-        text_queue_at_position(x + 28, y + 6, lbl_803467C0[0]);
-        text_queue_at_position(x + 28, y + 30, lbl_803467C0[1]);
+        text_queue_at_position(x + 28, y + 6, status_detail_labels[0]);
+        text_queue_at_position(x + 28, y + 30, status_detail_labels[1]);
         menu_draw_eight_digit_number(record->text_58, 0xFF201008, 0, x + 272, y + 10, 10.0f + panel->draw.depth);
         rank = record->rank_04;
         if (rank != 99) {
@@ -1208,7 +1208,7 @@ static inline void compare_stat_block(StatusPanelPreviewEquipmentState *state, S
 /*
  * status_panel_preview_equipment: preview an equipment change on the status panel.
  *
- * Game: works out the arrows of the equipment screen: puts the item under the cursor (lbl_803072E8
+ * Game: works out the arrows of the equipment screen: puts the item under the cursor (item_stat_rows
  *   +0xB4) on the member in place of the weapon, armour or accessory (the same armour or
  *   accessory again means taking it off), recomputes the member's numbers, records each of seven
  *   stats with whether it stays (1), rises (2) or falls (3), then puts the old piece back.
@@ -1229,7 +1229,7 @@ void status_panel_preview_equipment(StatusPanelPreviewEquipmentState *state) {
     state->weapon_40 = equipment->weapon;
     state->armor_44 = equipment->armor;
     state->accessory_48 = equipment->accessory;
-    item = *(s32 *)(lbl_803072E8 + 0xB4);
+    item = *(s32 *)(item_stat_rows + 0xB4);
     category = item_category((s16)item);
     switch (category) {
     case 0:
@@ -1353,8 +1353,8 @@ void status_panel_fill_member_record(StatusPanelFillMemberRecordPanel *panel, in
     panel->next_level_5C = party_member_exp_to_next_level(index);
     panel->value_60 = member->max_hp;
     panel->rank_64 = member->max_mp;
-    panel->value_68 = member->value_1C;
-    panel->value_6C = member->value_1E;
+    panel->value_68 = member->spirit;
+    panel->value_6C = member->max_spirit;
     panel->value_70 = character->value_48;
     panel->value_74 = character->value_4C;
     panel->value_78 = character->value_4E;
@@ -1389,14 +1389,14 @@ void status_panel_fill_member_record(StatusPanelFillMemberRecordPanel *panel, in
  * the payload and sets flag 0x40.
  */
 
-void status_panel_list_cursor_callback(SkiesTask *arg0) {
-    PanelRecord *record = &MENU_PAYLOAD(arg0)->panel;
+void status_panel_list_cursor_callback(SkiesTask *task) {
+    PanelRecord *record = &MENU_PAYLOAD(task)->panel;
     s32 index;
     signed short row_offset, column_x;
     float x, y;
 
     /* Registration selects this callback only for payload type 0x67. */
-    switch (MENU_PAYLOAD(arg0)->id) {
+    switch (MENU_PAYLOAD(task)->id) {
     case 0x67:
         if (*(s32 *)(menu_page_records + 0x70C) == 0) {
             row_offset = 0x18;
@@ -1413,27 +1413,27 @@ void status_panel_list_cursor_callback(SkiesTask *arg0) {
     panel_record_set_target(record, x, y);
     panel_record_set_position(record, x, y);
 
-    switch (arg0->state) {
+    switch (task->state) {
     case 0:
     case 0xFE:
-        arg0->state = 1;
+        task->state = 1;
     case 1:
         node_panel_record_step(record);
         panel_record_update_corners(record);
-        if (MENU_PAYLOAD(arg0)->shown == 1) {
+        if (MENU_PAYLOAD(task)->shown == 1) {
             MenuPageRecord **holder = (MenuPageRecord **)((SkiesTask *)field_menu_root)->slots[0];
             float pulse = (*holder)->pulse;
 
-            MENU_PAYLOAD(arg0)->draw.field_18 = pulse;
-            field_menu_node_queue(MENU_PAYLOAD(arg0));
+            MENU_PAYLOAD(task)->draw.alpha = pulse;
+            field_menu_node_queue(MENU_PAYLOAD(task));
         }
         break;
     case 0x64:
-        arg0->state = 0xFF;
+        task->state = 0xFF;
         break;
     case 0xFF:
-        menu_node_free_record(MENU_PAYLOAD(arg0));
-        arg0->flags |= 0x40;
+        menu_node_free_record(MENU_PAYLOAD(task));
+        task->flags |= 0x40;
         break;
     }
 }

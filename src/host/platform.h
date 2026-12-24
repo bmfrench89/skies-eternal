@@ -86,11 +86,23 @@ int skies_steam_deck(void);
 
 /* Ends the session from inside the game: shuts aurora down and exits. */
 SKIES_NORETURN void skies_exit(int status);
+/* Runs handler as the session ends: use it instead of atexit, whose handlers skies_exit skips
+ * on Android (log.c). */
+void skies_at_exit(void (*handler)(void));
 
 /* The game's soft reset (a game over): restarts the process with the arguments main
  * recorded, less those tied to the first session's frames (log.c). */
 void skies_restart_configure(int argc, char *argv[]);
 SKIES_NORETURN void skies_restart(void);
+/* Starts the process again as it was first started, with the launcher open on `deck` (the
+ * cutscene viewer, after a scene). */
+SKIES_NORETURN void skies_restart_launcher(const char *deck);
+
+/* The cutscene viewer (--scene <id>, src/features/scenes, docs/cutscene-viewer.md): the title's
+ * hook, the frame boundary's, and whether one is playing, when no save may be written. */
+int skies_scene_configure(const char *id, int launched);
+int skies_scene_active(void);
+void skies_scene_frame(void);
 
 /*
  * Interrupts. Hardware completions (DVD, ARQ, alarms, audio DMA, retrace) are
@@ -299,6 +311,8 @@ int skies_autopilot_open(const char *path);
 /* --route (src/devtools/pilot.c, docs/routes.md): follows a route of goals by reading the
  * game's state. skies_pilot_pad fills the pad and returns 1 while it is driving. */
 int skies_pilot_open(const char *path, const char *log_path);
+/* --explore-log: where the explorer (src/devtools/explore.c) writes its picks; NULL keeps explore-log.txt. */
+void skies_explore_set_log(const char *path);
 /* events.c, as the player starts a script entry: the route log takes its waiting digests. */
 void skies_pilot_entry_starts(void);
 /* --trace-events (src/devtools/events.c, docs/routes.md): the game's events, one a line.
@@ -451,6 +465,10 @@ const char *skies_capture_directory(void);
 void skies_photo_script(const char *spec);
 /* Whether the cheats menu is open (cheat_menu.cpp). */
 int skies_cheat_menu_open(void);
+/* Whether the player picked Quit game in it and the session can end now (cheat_menu.cpp). */
+int skies_cheat_menu_quits(void);
+/* Whether the menu has its Quit game line: always, but for a replay recorded without it (pad.c). */
+int skies_pad_menu_has_quit(void);
 
 /* --check-converters <report> (src/devtools/convcheck.c): every disc converter over
  * every file of its format; returns 0 when the report cannot be written. */
@@ -579,6 +597,9 @@ int skies_trace_pos_open(const char *path);
  * motion frame and position whenever one changes. */
 int skies_trace_action_open(const char *path);
 void skies_trace_action_frame(unsigned int frame);
+/* --trace-actors FIRST:LAST:<file> (src/devtools/trace.c): every actor's record. */
+int skies_trace_actors_open(const char *spec);
+void skies_trace_actors_frame(unsigned int frame);
 int skies_trace_frame_time_open(const char *path); /* vi.c */
 int skies_trace_seeds_open(const char *path);
 /* The function trace build (src/devtools/coverage.c, docs/coverage.md): --trace-coverage,
@@ -632,6 +653,7 @@ int skies_save_anywhere_ready(void);
 int skies_save_anywhere_request(unsigned int frame);
 /* Whether a cutscene, a dialogue or a menu holds the player (the second screen dims). */
 int skies_save_anywhere_scene(void);
+int skies_save_anywhere_combo(void); /* on, with the three buttons down: the world map's panel goes to Save */
 
 /* Load where saved (--load-where-saved, src/features/saves/load_where_saved.c, decision
  * 0033): a loaded save puts the player on the spot he saved on instead of where the
@@ -652,6 +674,13 @@ void skies_save_files_enable(void);
 void skies_save_files_import_from(const char *path);
 int skies_save_files_import(void);
 
+/* Start in a scene (--start-scene, src/features/startscene/start_scene.c,
+ * docs/start-scene.md): _configure takes "me002a" and returns 0 for a name that is not a
+ * scene's. The title (src/game/menus/title_front.c) calls the other two. */
+int skies_start_scene_configure(const char *name);
+int skies_start_scene_pending(void);
+char *skies_start_scene_take(void);
+
 /* Quick moves (src/features/quickmove/quick_move.c, docs/quick-move.md): --quick-ladders,
  * --quick-doors, --quick-diving and --quick-moonfish, each off by default. Enable before the game starts;
  * the game's hooks ask the getters and the helpers there. */
@@ -666,10 +695,33 @@ int skies_quick_diving(void);
 int skies_quick_moonfish(void);
 
 /* --cigar (src/features/scripting/cigar.c, docs/restorations.md): Gilder's introduction
- * with the cigar Legends cut, and his parrot's (src/features/restorations/parrot_cigar.c).
+ * with the cigar Legends cut, and the cigars of his parrot, Dyne, a man in Nasrad and two merchants
+ * (src/features/restorations/restored_models.c).
  * Off by default; enable before the game starts. */
 void skies_cigar_enable(void);
 int skies_cigar(void);
+
+/* --dreamcast-scenes (src/features/scripting/dreamcast_scenes.c, docs/restorations.md): the
+ * blood on Ramirez's hand before the last battle and the Nasr merchant's greeting, which
+ * Legends cut. Off by default; enable before the game starts. */
+void skies_dreamcast_scenes_enable(void);
+int skies_dreamcast_scenes(void);
+
+/* --dreamcast-dancer (src/features/restorations/restored_models.c, docs/restorations.md): the
+ * dancer Belleza plays in see-through trousers, as on the Dreamcast. Off by default; enable
+ * before the game starts. */
+void skies_dreamcast_dancer_enable(void);
+
+/* --dreamcast-victory-pose (src/features/restorations/smoking_pose.c, docs/restorations.md):
+ * Gilder's smoking victory pose, from the folder --dreamcast-textures names, in about half the
+ * battles won with someone hurt. Off by default; enable before the game starts.
+ * --victory-pose <cigar|parrot> has it in every battle or in none; 0 for another word. */
+void skies_smoking_pose_enable(const char *textures_folder);
+int skies_smoking_pose_force(const char *pose);
+/* A battle is being set up: tosses for its pose. */
+void skies_smoking_pose_battle(void);
+/* The disc path a file is to be read from: `path`, or this battle's own version of it. */
+const char *skies_smoking_pose_path(const char *path);
 
 /* --dreamcast-fog (src/features/restorations/dreamcast_fog.c, docs/restorations.md): the scene
  * fog Legends turns off, drawn as the Dreamcast draws it where GX can match it. Off by default;
@@ -739,7 +791,36 @@ void skies_touch_prepare(void);
 void skies_touch_event(const union SDL_Event *event);
 int skies_touch_pad(struct PADStatus *pad);
 int skies_touch_fast_forward_held(void);
+int skies_touch_shown(void); /* whether the pad is on the screen now */
 void skies_touch_draw(void);
+
+/* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md "Battle
+ * buttons"): --battle-buttons gives each command on a field battle's wheel its own button,
+ * drawn on its gear. PADRead calls _pad; battle_command_menu_task asks _command;
+ * battle_wheel_menu_task turns by _spin_frame and reports the wheel to _wheel; main.c calls
+ * _prepare, and vi.c _event and _draw, as for the touch controls. */
+void skies_battle_buttons_enable(void);
+int skies_battle_buttons(void);
+void skies_battle_buttons_pad(const struct PADStatus *pad);
+int skies_battle_buttons_command(int ready, unsigned int *held_word, unsigned int *pressed, unsigned int *repeat);
+void skies_battle_buttons_spin(int steps);
+int skies_battle_buttons_spin_frame(void);
+void skies_battle_buttons_wheel(const float *x, const float *y, const signed char *ready, int selection, float shift);
+void skies_battle_buttons_extras(int back, int colour);
+/* The ship battle's: ship_command_list_cursor_step asks _ship_command and _ship_gear,
+ * ship_command_wheel_draw reports to _ship_wheel, and the grid's round pickers ask _round and
+ * report to _rounds. */
+int skies_battle_buttons_ship_command(int ready, unsigned int *pressed, unsigned int *repeat);
+int skies_battle_buttons_ship_gear(int command);
+void skies_battle_buttons_ship_wheel(const float *x, const float *y, const signed char *there,
+                                     const signed char *ready, int selection, float shift);
+#define SKIES_ROUND_NONE -1    /* no round's button was pressed */
+#define SKIES_ROUND_REFUSED -2 /* one was, and the command can't go there */
+int skies_battle_buttons_round(unsigned int *pressed, int turn, unsigned int open);
+void skies_battle_buttons_rounds(int member, int first, int last, int turn, unsigned int open);
+void skies_battle_buttons_prepare(void);
+void skies_battle_buttons_event(const union SDL_Event *event);
+void skies_battle_buttons_draw(void);
 
 /* Fast-forward (src/features/fastforward/fast_forward.cpp, docs/fast-forward.md): the
  * game's ticks faster than the console's, the sound at real time. --fast-forward <n> while
@@ -780,6 +861,19 @@ unsigned int skies_game_speed_now(void);
 unsigned int skies_pace_lag_ms(void);
 /* --fast: the AI ends its buffers on the virtual clock divided by speed (audio.c). */
 void skies_ai_speed(unsigned int speed);
+/* Display sync (docs/display-sync.md): the game's fields made a share of the display's
+ * refresh when the two are within half a percent. vi.c turns it on unless --no-display-sync
+ * (skies_display_sync_set); display_clock.c times the refreshes; the AI's buffers on the
+ * host's clock last period_ns (audio.c) and the output plays at rate (audio_output.c). */
+void skies_display_sync_set(int on);
+int skies_display_clock_start(void);
+int skies_display_clock(double *period_ns, unsigned long long *vsync_ns);
+unsigned int skies_display_clock_restarts(void);
+int skies_display_clock_deadline(double *deadline_ns, double *present_ns);
+void skies_display_clock_stats(char *text, size_t size);
+void skies_ai_host_period(unsigned int period_ns);
+void skies_audio_output_rate(float rate);
+void skies_audio_output_state(float *queued_ms, float *ratio);
 /* --fps: fast-forward is on; every tick is shown as it is (frame_rate.c). */
 void skies_frame_rate_fast_forward(int on);
 /* --record-pad notes a change of speed; --replay-pad's recorded speed while it plays
@@ -837,6 +931,8 @@ void skies_cel_shade_before_copy(void);
 int skies_cel_shade_perspective(void);
 void skies_cel_shade_draw(void); /* a draw starts (GXBegin's and GXCallDisplayList's adapters) */
 int skies_cel_shade_outlines(void); /* --cel-shade's outlines (or --valkyria's pencil) are on */
+void skies_cel_shade_leave_model(int which, const void *model); /* a model the ink leaves alone */
+void skies_cel_shade_model(const void *model); /* a lit model draws; null: done */
 
 /* The renderer's options (src/features/graphics/render_options.cpp, docs/graphics-options.md):
  * --texture-filter, --anisotropy, --msaa, --resolution, --renderer and --show-fps, each off
@@ -854,6 +950,12 @@ void skies_fps_counter_draw(void); /* before aurora_end_frame, beside the shader
 int skies_renderer_choose(const char *name, int *fell_back);
 void skies_renderer_started(void);
 const char *skies_renderer_name(int backend);
+
+/* The GameCube's softening (--soften, src/features/graphics/soften.cpp,
+ * docs/graphics-options.md): each line of the finished picture blended with the ones above
+ * and below it, as the console's copy to the screen does. Off by default. */
+void skies_soften_enable(void);
+void skies_soften_picture(void); /* a picture about to be shown, before its capture and overlays */
 
 /* Painterly mode (--valkyria, src/features/graphics/painterly.cpp, docs/valkyria.md): the 3D
  * scene repainted as a coloured sketch on paper, after Valkyria Chronicles' look, at the
@@ -957,14 +1059,15 @@ void skies_widescreen_clip(int mode);
 int skies_widescreen_hud_aspect(const char *text);
 void skies_widescreen_scissor_set(void);
 void skies_widescreen_backdrop(int mode);
-/* Cutscene bars (--cutscene-bars, docs/widescreen.md): shots whose set ends at the old
- * 4:3 edge are shown at 4:3 with black side bars (widescreen_bars.cpp paints them). */
+/* Cutscene shots (--cutscene-bars, docs/widescreen.md): listed shots whose set ends near
+ * the old 4:3 edge are zoomed in until it is out of the wide frame; "all" shows every shot
+ * at 4:3 with black side bars instead (widescreen_bars.cpp paints them). */
 int skies_widescreen_cutscene_bars(const char *text);
 /* --no-letterbox: the black bars some cutscenes draw over the picture's top and bottom are
  * left out (skies_widescreen_letterbox_bar, from fullscreen_quad_effect_task). */
 void skies_widescreen_hide_letterbox(void);
 void skies_widescreen_script(const char *path);
-void skies_widescreen_camera_shot(float x, float y, float z);
+void skies_widescreen_script_command(unsigned int opcode, const void *start, const void *end);
 int skies_widescreen_bars_wanted(void);
 void skies_widescreen_bars(void);
 /* HUD edge pinning (src/features/graphics/widescreen.c, skies_widescreen_pin). */
@@ -1037,6 +1140,10 @@ void skies_gx_drained(void);
 unsigned int skies_gx_drains(void);
 void skies_gx_drain_for_reuse(void);
 int skies_gx_handed(const void *data, size_t size);
+/* Whether a range was handed to aurora since skies_gx_hand_mark gave the mark, or could still be
+ * read then (--fps's copies of freed blocks, src/features/graphics/frame_rate.c). */
+unsigned int skies_gx_hand_mark(void);
+int skies_gx_handed_from(const void *data, size_t size, unsigned int mark);
 /* While gx_draw.c holds commands back from aurora (late array copies): whether a range was
  * handed since the hold began; the hold's start; a wait for the commands before it; and the
  * hold itself (src/sdk/gx_objects.c, src/sdk/gx_draw.c). */
@@ -1054,19 +1161,23 @@ void skies_gx_arrays_freeing(const void *block, size_t size);
  * (src/sdk/gx_objects.c). */
 void skies_gx_check_rewrites(void);
 void skies_gx_rewrites_freeing(const void *block, size_t size);
-int skies_frame_rate_frees_unchanged(void);
+int skies_frame_rate_replayable(void);
 void skies_frame_rate_note_copy_disp(void);
 int skies_frame_rate_copied(void);
 void skies_frame_rate_tick_begin(void);
 int skies_frame_rate_tick_close(void);
 void skies_frame_rate_hidden_frame(unsigned long long ns);
 void skies_frame_rate_picture(int shown, unsigned long long ns);
+void skies_frame_rate_presented(unsigned int frame, int picture);
 /* Whether in-between pictures are blended by the display slot they fill (SKIES_FPS=slots; on by
  * default where Android took the rate request); and an in-between picture's lateness past its
  * slot, with the slots skipped before it, for the governor (src/host/vi.c). */
 int skies_frame_rate_slots(void);
 void skies_frame_rate_picture_slot(unsigned long long late_ns, int skipped);
 void skies_frame_rate_tick_end(int replayed);
+/* A tick's pictures are done, and their work took this long: on Android a heavy scene's busiest
+ * threads go to the fast cores (src/host/fast_cores.c). Nothing elsewhere. */
+void skies_fast_cores_tick(unsigned long long work_ns);
 /* Photo mode's tick (src/features/photo/photo_mode.cpp): kept for replays with or without the
  * option; the tick's last view marked, with its far plane; the tick's tasks, one by one;
  * whether views, tasks and frees are being noted. */
@@ -1082,6 +1193,15 @@ void skies_frame_rate_view(const float *view);
 void *skies_frame_rate_task(void *task);
 void skies_frame_rate_list_begin(const void *list);
 void *skies_frame_rate_list_call(const void *list);
+void skies_frame_rate_list_end(void *outer);
+/* Names for what a task's translucent lists draw (src/features/graphics/draw_names.h): a task's life begins,
+ * the child an effect runs itself, the piece about to be filed (0 none), and a list filed for the object drawn
+ * (NULL: none). Nothing is done without the option. */
+void skies_frame_rate_born(const void *task);
+void *skies_frame_rate_child(void *child);
+void skies_frame_rate_part(unsigned int part);
+void skies_frame_rate_piece(unsigned int piece);
+void skies_frame_rate_list_filed(const void *object);
 /* The step clock: which picture of the tick src/host/vi.c is making (step from 0, of steps)
  * and where it shows the game (motion: 0 the tick before, 1 the tick, above 1 ahead of it).
  * Movement that runs between ticks reads it (none yet). skies_frame_rate_before_picture sets

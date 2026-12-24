@@ -130,8 +130,8 @@ typedef struct LightWithBody {
     LightBody body;
 } LightWithBody;
 
-extern const char lbl_802C4490[];
-extern const char lbl_802C44A8[];
+extern const char scene_light_restore_set_message[];
+extern const char scene_light_save_set_message[];
 extern u8 scene_lights[0x1E0];
 extern u8 scene_light_set_stack[];
 extern s32 actor_draw_state_applied;
@@ -342,7 +342,7 @@ void scene_light_restore_set(void)
     s32 index;
 
     if (scene_light_save_depth == 0) {
-        debug_print_compiled_out(lbl_802C4490);
+        debug_print_compiled_out(scene_light_restore_set_message);
     }
 
     scene_light_save_depth--;
@@ -366,7 +366,7 @@ void scene_light_restore_set(void)
 void scene_light_save_set(void)
 {
     if (scene_light_save_depth == 8) {
-        debug_print_compiled_out(lbl_802C44A8);
+        debug_print_compiled_out(scene_light_save_set_message);
     }
 
     words_copy_block(((u8 (*)[0x1E0])&scene_light_set_stack)[scene_light_save_depth], scene_lights, 0x1E0);

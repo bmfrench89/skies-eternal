@@ -477,7 +477,7 @@ typedef struct ActorMorphStepMorph {
 } ActorMorphStepMorph;
 
 typedef struct ActorMorphStepObject ActorMorphStepObject;
-typedef void (*Fn8015DC8CCallback)(void *argument, ActorMorphStepObject *target);
+typedef void (*ActorMorphStepCallback)(void *argument, ActorMorphStepObject *target);
 
 typedef struct ActorMorphStepObject {
     u8 pad_00[0x1C];
@@ -647,11 +647,11 @@ typedef struct ScriptActorStepState {
     GuestPtr callbacks_260[48];
 } ScriptActorStepState;
 
-typedef s32 (*Fn8015E600Handler)(FieldActor *actor, ScriptActorStepMessage *message);
+typedef s32 (*ScriptActorStepHandler)(FieldActor *actor, ScriptActorStepMessage *message);
 
-typedef void (*Fn8015E600Update)(FieldActor *actor, ScriptActorStepTarget *target);
+typedef void (*ScriptActorStepUpdate)(FieldActor *actor, ScriptActorStepTarget *target);
 
-typedef void (*Fn8015E600Finish)(FieldActor *actor, ScriptActorStepMessage *message);
+typedef void (*ScriptActorStepFinish)(FieldActor *actor, ScriptActorStepMessage *message);
 
 typedef struct ScriptActorStepKind {
     u32 value_00;
@@ -722,7 +722,7 @@ typedef struct ActorScriptStateFreeState {
     GuestPtr callback_31c;
 } ActorScriptStateFreeState;
 
-typedef void (*Fn8015EBF4Hook)(void *, void *);
+typedef void (*ActorScriptStateFreeHook)(void *, void *);
 
 typedef struct ActorScriptStateFreeNodeValue {
     u8 pad_00[0x2c];
@@ -908,7 +908,7 @@ typedef struct ActorDrawAttachmentsRoot {
     GuestPtr callback_260;
 } ActorDrawAttachmentsRoot;
 
-typedef void (*Fn8015F3B0Callback)(FieldActor*, s32);
+typedef void (*ActorDrawAttachmentsCallback)(FieldActor*, s32);
 
 typedef struct PoseLinkEndChild {
     char pad_000[0x178];
@@ -1046,9 +1046,9 @@ _Static_assert(__builtin_offsetof(ActorDrawAttachmentsRoot, callback_260) == 0x2
 _Static_assert(sizeof(ActorDrawAttachmentsRoot) <= 0x320, "the script state is 0x320 bytes");
 
 extern CallbackPair actor_message_table[];
-extern char lbl_802B4290[];
-extern char lbl_802B42B0[];
-extern const char lbl_802B42C8[];
+extern char script_target_face_player_message[];
+extern char script_cmd_move_part_timed_message[];
+extern const char script_cmd_install_texture_slot_message[];
 extern ActorScriptStateFreeTable field_script_state;
 extern ScriptActorStepRuntime event_flag_bits;
 extern LiveCamera live_camera;
@@ -1115,7 +1115,7 @@ extern f32 easing_ratio(f32 value, f32 duration, s32 mode);
 extern void direction_to_rotation(Vec3f *delta, Vec3f *out);
 extern void collision_list_unlink(void *resource);
 extern void collision_sorted_node_insert(void *resource);
-extern int ground_heights_below(int arg0, ScriptCmdPlaceFacingGroundQuery *query, int arg2);
+extern int ground_heights_below(int selector, ScriptCmdPlaceFacingGroundQuery *query, int count);
 extern int ground_floor_position(float *vec, void *arg);
 extern void *ground_probe_state_new(s32 first, s32 second, s32 third);
 extern void texture_cache_release_list(void *resource, s32 mode);
@@ -1223,7 +1223,7 @@ s32 script_target_face_player(FieldActor *self)
             delta.z = goal.z - mine.z;
             direction_to_rotation(&delta, &direction);
             if (actor_look_angles_clamp(self, &direction) == 0) {
-                debug_print_compiled_out(lbl_802B4290, self->id_17A);
+                debug_print_compiled_out(script_target_face_player_message, self->id_17A);
             }
             script_object_queue_tag22(self->id_17A, 0, 3, 0xA, 0.005493164f * (f32)inner->goal_110, 0.005493164f * (f32)inner->goal_114, 0.005493164f * (f32)inner->goal_118);
             return 0;
@@ -1395,7 +1395,7 @@ s32 script_cmd_move_part_timed(ScriptCmdMovePartTimedSelf *self, ScriptCmdMovePa
         parts = ((ScriptCmdMovePartTimedParts * (*)(ScriptCmdTweenNodeAnglesInner *, s32, void *, s32, void *, void *, u32))actor_node_pose_sample_at)(inner, arg->part_1A, 0, 0, 0, 0, 1);
         arg->parts_2C = parts;
         if (parts == 0) {
-            debug_print_compiled_out(lbl_802B42B0, self->id_17A);
+            debug_print_compiled_out(script_cmd_move_part_timed_message, self->id_17A);
             return 0;
         }
         /* setup reuses the case-1 locals: x/vz hold the target's y/z */
@@ -1680,7 +1680,7 @@ s32 script_cmd_install_texture_slot(ScriptCmdInstallTextureSlotSelf *self, Scrip
     void *request = actor_chain_chunk_first_word(self, args->index_020);
 
     if (request == 0) {
-        debug_print_compiled_out(lbl_802B42C8, self->id_17A);
+        debug_print_compiled_out(script_cmd_install_texture_slot_message, self->id_17A);
         return 0;
     }
 
@@ -2323,7 +2323,7 @@ s32 actor_morph_step(ActorMorphStepObject *object)
             morph->flags_00 &= 0xFFFFFFFD;
         }
         if (morph->callback_31C != 0) {
-            ((Fn8015DC8CCallback)HOST(morph->callback_31C))(HOST(morph->argument_04), target);
+            ((ActorMorphStepCallback)HOST(morph->callback_31C))(HOST(morph->argument_04), target);
         }
         /* Retail clears +0x1D4 after it frees the target, which is the object itself
            when the caller passed the target (actor_script_target): cleared first, so the freed
@@ -2680,7 +2680,7 @@ static inline double inline_sqrt(double value)
     return HUGE_VALUE;
 }
 
-static inline u32 fn_8015E600_install(ScriptActorStepState *state, FieldActor *actor, u32 id, s32 *kind_out)
+static inline u32 script_actor_step_install(ScriptActorStepState *state, FieldActor *actor, u32 id, s32 *kind_out)
 {
     u32 count;
     GuestPtr *slot;
@@ -2791,7 +2791,7 @@ s32 script_actor_step(FieldActor *object)
         TARGET(state)->value_184 = 0;
         TARGET(state)->value_2C = actor->render_value_2C;
         actor_draw_attachments(TARGET(state), state);
-        ((Fn8015E600Update)HOST(state->callbacks_260[1]))(actor, TARGET(state));
+        ((ScriptActorStepUpdate)HOST(state->callbacks_260[1]))(actor, TARGET(state));
     } else {
         missing = 1;
     }
@@ -2808,7 +2808,7 @@ s32 script_actor_step(FieldActor *object)
             } else {
                 id = actor->id_17A;
             }
-            index = fn_8015E600_install(state, actor, id, &kind);
+            index = script_actor_step_install(state, actor, id, &kind);
             if (index != 0) {
                 index = 0;
                 for (;;) {
@@ -2835,7 +2835,7 @@ s32 script_actor_step(FieldActor *object)
                                 /* skies: --load-where-saved (src/features/saves/load_where_saved.c, decision
                                  * 0033): a loaded scene's walk-in is taken as done. */
                                 if (skies_load_where_saved_skip_move(actor, kind, (const u8 *)message) ||
-                                    ((Fn8015E600Handler)HOST(state->callbacks_260[kind]))(actor, message) == 0) {
+                                    ((ScriptActorStepHandler)HOST(state->callbacks_260[kind]))(actor, message) == 0) {
                                     if (state->target_08 != 0) {
                                         TARGET(state)->value_168 = 0;
                                     }
@@ -2862,7 +2862,7 @@ s32 script_actor_step(FieldActor *object)
                             message->state_00 = 2;
                         }
                     } else if (current == 2) {
-                        ((Fn8015E600Finish)HOST(state->callbacks_260[2]))(actor, message);
+                        ((ScriptActorStepFinish)HOST(state->callbacks_260[2]))(actor, message);
                         message->state_00 = 2;
                         state->slots_1A4[2] = 0;
                         script_task_destruct_detach(message->owner_04, actor);
@@ -3003,7 +3003,7 @@ void actor_script_state_free(FieldActor *owner)
     }
 
     if (state->callback_31c != 0 && resource != 0) {
-        ((Fn8015EBF4Hook)HOST(state->callback_31c))(HOST(state->callback_arg), resource);
+        ((ActorScriptStateFreeHook)HOST(state->callback_31c))(HOST(state->callback_arg), resource);
     }
 
     if (state->resource_08 != 0) {
@@ -3374,7 +3374,7 @@ void actor_draw_attachments(FieldActor* target, ActorDrawAttachmentsRoot* root) 
     void* saved;
 
     if (root->callback_260 != 0) {
-        ((Fn8015F3B0Callback)HOST(root->callback_260))(target, 0);
+        ((ActorDrawAttachmentsCallback)HOST(root->callback_260))(target, 0);
         return;
     }
 

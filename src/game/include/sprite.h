@@ -6,7 +6,7 @@
  * the development notes); Decision 0008.
  *
  * - A sprite group (0x1C bytes) and its tables are game data in retail layout: the
- *   title's groups are .data objects in the retail image (lbl_802F8C50 and its
+ *   title's groups are .data objects in the retail image (title_start_group and its
  *   neighbours), so the words at +0x00 (texture records) and +0x04 (entries) hold
  *   guest addresses (guest.h) and are read through HOST().
  * - A frame table is built by sprite_frame_table_build_small/sprite_frame_table_build: 0x14-byte records of s16

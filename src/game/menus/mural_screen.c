@@ -70,23 +70,22 @@ _Static_assert(__builtin_offsetof(MuralScreenDrawHeaderOwner, texture_04) == 0x0
 _Static_assert(__builtin_offsetof(MuralScreenLoadArchiveResourceOwner, model_20) == 0x20, "texture list at record +0x20 (model_data.h)");
 _Static_assert(__builtin_offsetof(MuralScreenLoadArchiveResource, owner_04) == 0x04, "records word at file +0x04 (model_data.h)");
 
-extern const s32 lbl_802B4450[11];
-extern const s32 lbl_802B447C[];
-extern const char lbl_802B4494[];
-extern char lbl_802B44A8[];
+extern const s32 mural_header_textured_flags[11];
+extern const s32 mural_header_sprite_ids[];
+extern const char mural_picture_path_format[];
+extern char mural_screen_load_archive_path[];
 extern u8 script_byte_variables[];
 extern u8 event_flag_bits[];
-extern MuralScreenRunResource *lbl_803470D0;
-extern s16 lbl_803470D4;
-extern s16 lbl_803470D6;
-extern void *lbl_803470D8;
-extern void *lbl_803470DC;
-extern void *lbl_803470E0;
-extern MuralScreenReleaseResourcesOuter *lbl_803470E4;
+extern MuralScreenRunResource *mural_picture;
+extern s16 mural_picture_x;
+extern s16 mural_index;
+extern void *mural_sprites2;
+extern void *mural_sprites;
+extern void *mural_archive;
+extern MuralScreenReleaseResourcesOuter *mural_sprite_model;
 extern u8 *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
-extern const f32 lbl_8034B280;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void screen_rectangle_draw_textured(s16 x0, s16 y0, s16 x1, s16 y1, void *texture, s16 frame, f32 opacity, f32 depth);
 extern void field_menu_release_node_boxes(void);
@@ -98,12 +97,12 @@ extern void shop_set_entry_texture_record(void *record, s32 kind);
 extern s32 menu_input_fires(void *table, s32 value);
 extern void panel_record_set_animation_state(PanelRecord *record, int state, unsigned short delay);
 extern void panel_record_start_two_axis(PanelRecord *record, int duration, int sound, float target_x, float target_y);
-extern void sprite_group_draw_quads_state_default(void *record, void *arg1, void *arg2, void *arg3, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_draw_quads_state_default(void *record, void *state_flags, void *mode, void *flags, f32 value0, f32 value1, f32 value2, f32 value3);
 extern void sprite_group_emit_to_ring_state2(void *group, u32 state_flags, u32 state_mode, f32 scale_x, f32 scale_y, f32 depth, f32 angle, f32 rgb, f32 alpha, void *draw_arg);
 extern void *sprite_file_find_group(void *table, u32 index);
-extern void sprite_file_release_table(void *arg0);
-extern void sprite_file_index(void *arg0, void *arg1);
-extern MuralScreenLoadArchiveResource *model_load_register_textures(void *arg0);
+extern void sprite_file_release_table(void *state);
+extern void sprite_file_index(void *resource, void *file);
+extern MuralScreenLoadArchiveResource *model_load_register_textures(void *resource);
 extern MuralScreenRunResource *model_load_with_textures(char *path);
 extern void words_copy_block(void *dst, void *src, s32 size);
 extern DiscoveryArchive *arena_allocate_or_move_list0(DiscoveryArchive *archive, s32 size);
@@ -153,10 +152,10 @@ void mural_screen_load_archive(void);
  * entry and 0x16/0x17 reload and slide it in. Returns 0.
  */
 
-__declspec(section ".sdata2") extern char lbl_8034B248[];
-__declspec(section ".sdata2") extern char lbl_8034B250[];
+__declspec(section ".sdata2") extern char mural_picture_early_suffix[];
+__declspec(section ".sdata2") extern char mural_picture_full_suffix[];
 
-static inline u8 fn_80185C00_flag(u32 *table, u32 bit)
+static inline u8 mural_screen_run_flag(u32 *table, u32 bit)
 {
     return (table[bit >> 5] & (1U << (bit & 0x1F))) != 0;
 }
@@ -164,7 +163,7 @@ static inline u8 fn_80185C00_flag(u32 *table, u32 bit)
 /* Retail materialises the bit test (neg/or/srwi.) before the loop test with the
  * and result in a scratch temp (r3): a boolean expression normalised again
  * through a variable, as the head loop's unrolled `set = flag; if (set)`. */
-static inline s32 fn_80185C00_flag_set(u32 *table, u32 bit)
+static inline s32 mural_screen_run_flag_set(u32 *table, u32 bit)
 {
     s32 set;
 
@@ -173,23 +172,23 @@ static inline s32 fn_80185C00_flag_set(u32 *table, u32 bit)
     return set;
 }
 
-static inline void fn_80185C00_load(char *path)
+static inline void mural_screen_run_load(char *path)
 {
-    fn_8025CB24(path, lbl_802B4494, lbl_803470D6 + 1);
-    if ((s8)script_byte_variables[0x64 + lbl_803470D6] < 3) {
-        fn_8025F0B0(path, lbl_8034B248);
+    fn_8025CB24(path, mural_picture_path_format, mural_index + 1);
+    if ((s8)script_byte_variables[0x64 + mural_index] < 3) {
+        fn_8025F0B0(path, mural_picture_early_suffix);
     } else {
-        fn_8025F0B0(path, lbl_8034B250);
+        fn_8025F0B0(path, mural_picture_full_suffix);
     }
-    lbl_803470D0 = model_load_with_textures(path);
-    texture_cache_register_list(MODEL(lbl_803470D0));
+    mural_picture = model_load_with_textures(path);
+    texture_cache_register_list(MODEL(mural_picture));
 }
 
-static inline void fn_80185C00_unload(void)
+static inline void mural_screen_run_unload(void)
 {
-    texture_cache_release_list(MODEL(lbl_803470D0), 1);
-    arena_free_list0_clone(lbl_803470D0);
-    lbl_803470D0 = 0;
+    texture_cache_release_list(MODEL(mural_picture), 1);
+    arena_free_list0_clone(mural_picture);
+    mural_picture = 0;
 }
 
 s32 mural_screen_run(void)
@@ -204,7 +203,7 @@ s32 mural_screen_run(void)
     first = 0;
     count = 0;
     for (i = 0; i < 8; i++) {
-        set = fn_80185C00_flag((u32 *)event_flag_bits, i + 0xAC8);
+        set = mural_screen_run_flag((u32 *)event_flag_bits, i + 0xAC8);
         if (set) {
             if (first == 0) {
                 first = i + 1;
@@ -217,101 +216,101 @@ s32 mural_screen_run(void)
     case 0:
         *(u32 *)(MENU_BYTES + 0x340) = 2;
         mural_screen_load_archive();
-        lbl_803470D4 = 0x280;
-        lbl_803470D6 = first - 1;
-        fn_80185C00_load(path);
+        mural_picture_x = 0x280;
+        mural_index = first - 1;
+        mural_screen_run_load(path);
         sound_effect_play(2, 1, 4);
         break;
     case 2:
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, 0);
-        lbl_803470D4 -= 0x60;
-        if (lbl_803470D4 <= 0) {
-            lbl_803470D4 = 0;
+        mural_screen_draw_header(mural_picture_x, mural_index, 0);
+        mural_picture_x -= 0x60;
+        if (mural_picture_x <= 0) {
+            mural_picture_x = 0;
             *(u32 *)(MENU_BYTES + 0x340) = 3;
         }
         break;
     case 3:
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, count);
+        mural_screen_draw_header(mural_picture_x, mural_index, count);
         flags = pad_record_table[0]->pressed;
         if (flags & 0x200) {
             *(u32 *)(MENU_BYTES + 0x340) = 0x18;
             sound_effect_play(2, 1, 4);
         } else if ((flags & 0x40) && count > 1) {
             *(u32 *)(MENU_BYTES + 0x340) = 0x14;
-            lbl_803470D4 = 0;
+            mural_picture_x = 0;
             sound_effect_play(2, 1, 4);
         } else if ((flags & 0x20) && count > 1) {
             *(u32 *)(MENU_BYTES + 0x340) = 0x15;
-            lbl_803470D4 = 0;
+            mural_picture_x = 0;
             sound_effect_play(2, 1, 4);
         }
         break;
     case 0x18:
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, 0);
+        mural_screen_draw_header(mural_picture_x, mural_index, 0);
         mural_screen_place_rows();
         *(u32 *)(MENU_BYTES + 0x340) = 0x12;
         break;
     case 0x12:
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, 0);
-        lbl_803470D4 += 0x60;
-        if (lbl_803470D4 >= 0x280) {
-            lbl_803470D4 = 0;
+        mural_screen_draw_header(mural_picture_x, mural_index, 0);
+        mural_picture_x += 0x60;
+        if (mural_picture_x >= 0x280) {
+            mural_picture_x = 0;
             *(u32 *)(MENU_BYTES + 0x340) = 0x13;
-            fn_80185C00_unload();
+            mural_screen_run_unload();
             mural_screen_release_resources();
         }
         break;
     case 0x13:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
         }
         break;
     case 0x14:
-        lbl_803470D4 += 0x60;
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, 0);
-        if (lbl_803470D4 >= 0x2E0) {
-            lbl_803470D4 = 0x280;
+        mural_picture_x += 0x60;
+        mural_screen_draw_header(mural_picture_x, mural_index, 0);
+        if (mural_picture_x >= 0x2E0) {
+            mural_picture_x = 0x280;
             do {
-                lbl_803470D6--;
-                if (lbl_803470D6 < 0) {
-                    lbl_803470D6 = 7;
+                mural_index--;
+                if (mural_index < 0) {
+                    mural_index = 7;
                 }
-            } while (!fn_80185C00_flag_set((u32 *)event_flag_bits, lbl_803470D6 + 0xAC8));
+            } while (!mural_screen_run_flag_set((u32 *)event_flag_bits, mural_index + 0xAC8));
             *(u32 *)(MENU_BYTES + 0x340) = 0x16;
         }
         break;
     case 0x15:
-        lbl_803470D4 += 0x60;
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, 0);
-        if (lbl_803470D4 >= 0x2E0) {
-            lbl_803470D4 = 0x280;
+        mural_picture_x += 0x60;
+        mural_screen_draw_header(mural_picture_x, mural_index, 0);
+        if (mural_picture_x >= 0x2E0) {
+            mural_picture_x = 0x280;
             do {
-                lbl_803470D6++;
-                if (lbl_803470D6 > 7) {
-                    lbl_803470D6 = 0;
+                mural_index++;
+                if (mural_index > 7) {
+                    mural_index = 0;
                 }
-            } while (!fn_80185C00_flag_set((u32 *)event_flag_bits, lbl_803470D6 + 0xAC8));
+            } while (!mural_screen_run_flag_set((u32 *)event_flag_bits, mural_index + 0xAC8));
             *(u32 *)(MENU_BYTES + 0x340) = 0x16;
         }
         break;
     case 0x16:
-        fn_80185C00_unload();
-        fn_80185C00_load(path);
+        mural_screen_run_unload();
+        mural_screen_run_load(path);
         *(u32 *)(MENU_BYTES + 0x340) = 0x17;
         sound_effect_play(2, 1, 4);
     case 0x17:
-        mural_screen_draw_header(lbl_803470D4, lbl_803470D6, 0);
-        lbl_803470D4 -= 0x60;
-        if (lbl_803470D4 <= 0) {
-            lbl_803470D4 = 0;
+        mural_screen_draw_header(mural_picture_x, mural_index, 0);
+        mural_picture_x -= 0x60;
+        if (mural_picture_x <= 0) {
+            mural_picture_x = 0;
             *(u32 *)(MENU_BYTES + 0x340) = 3;
         }
         break;
@@ -368,7 +367,7 @@ void mural_screen_place_rows(void)
 
 /*
  * Departure from the decomp: the
- * model file in lbl_803470E4 (mural_screen_load_archive) keeps its retail layout with guest addresses
+ * model file in mural_sprite_model (mural_screen_load_archive) keeps its retail layout with guest addresses
  * (model_data.h), so its records word (+0x04) and the first record's texture list (+0x20)
  * are read through HOST(), as src/game/battle/fn_8000AA58.c reads them; the decomp's 8-byte
  * pointers read the records word at host +0x08 and the list as 8 bytes.
@@ -381,27 +380,27 @@ void mural_screen_place_rows(void)
  */
 
 void mural_screen_release_resources(void) {
-    if (lbl_803470DC != 0) {
-        sprite_file_release_table(lbl_803470DC);
-        arena_free_list0_clone(lbl_803470DC);
-        lbl_803470DC = 0;
+    if (mural_sprites != 0) {
+        sprite_file_release_table(mural_sprites);
+        arena_free_list0_clone(mural_sprites);
+        mural_sprites = 0;
     }
 
-    if (lbl_803470D8 != 0) {
-        sprite_file_release_table(lbl_803470D8);
-        arena_free_list0_clone(lbl_803470D8);
-        lbl_803470D8 = 0;
+    if (mural_sprites2 != 0) {
+        sprite_file_release_table(mural_sprites2);
+        arena_free_list0_clone(mural_sprites2);
+        mural_sprites2 = 0;
     }
 
-    if (lbl_803470E4 != 0) {
-        texture_cache_release_list(HOST(((MuralScreenReleaseResourcesInner *)HOST(lbl_803470E4->field_4))->field_20), 0);
-        arena_free_list0_clone(lbl_803470E4);
-        lbl_803470E4 = 0;
+    if (mural_sprite_model != 0) {
+        texture_cache_release_list(HOST(((MuralScreenReleaseResourcesInner *)HOST(mural_sprite_model->field_4))->field_20), 0);
+        arena_free_list0_clone(mural_sprite_model);
+        mural_sprite_model = 0;
     }
 
-    if (lbl_803470E0 != 0) {
-        arena_free_list0_clone(lbl_803470E0);
-        lbl_803470E0 = 0;
+    if (mural_archive != 0) {
+        arena_free_list0_clone(mural_archive);
+        mural_archive = 0;
     }
 }
 
@@ -411,7 +410,7 @@ void mural_screen_release_resources(void) {
 
 /*
  * Departure from the decomp: the
- * model files in lbl_803470E4 (mural_screen_load_archive) and lbl_803470D0 (mural_screen_run) keeps its
+ * model files in mural_sprite_model (mural_screen_load_archive) and mural_picture (mural_screen_run) keeps its
  * retail layout with guest addresses (model_data.h), so its records word (+0x04) and the
  * first record's texture list (+0x20) are read through HOST(), as src/game/battle/fn_8000AA58.c
  * reads them; the decomp's 8-byte pointers read the records word at host +0x08 and the
@@ -419,10 +418,10 @@ void mural_screen_release_resources(void) {
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Draws the six header resources (lbl_802B447C ids in lbl_803470DC) shifted by x_offset,
- * the textured ones with lbl_803470E4's texture list and plain ones hidden for ids 9/10
+ * Draws the six header resources (mural_header_sprite_ids ids in mural_sprites) shifted by x_offset,
+ * the textured ones with mural_sprite_model's texture list and plain ones hidden for ids 9/10
  * when mode <= 1, then the member labels (shop_panel_draw_indexed_variant, wanted_list_draw_poster_text) and the record picture
- * from lbl_803470D0's texture list (screen_rectangle_draw_textured).
+ * from mural_picture's texture list (screen_rectangle_draw_textured).
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -443,23 +442,23 @@ void mural_screen_draw_header(int x_offset_wide, s32 member, s32 mode)
     s32 i;
 
     offset = x_offset;
-    textured[0] = lbl_802B4450[0];
-    textured[1] = lbl_802B4450[1];
-    textured[2] = lbl_802B4450[2];
-    textured[3] = lbl_802B4450[3];
-    textured[4] = lbl_802B4450[4];
-    textured[5] = lbl_802B4450[5];
-    textured[6] = lbl_802B4450[6];
-    textured[7] = lbl_802B4450[7];
-    textured[8] = lbl_802B4450[8];
-    textured[9] = lbl_802B4450[9];
-    textured[10] = lbl_802B4450[10];
-    ids[0] = lbl_802B447C[0];
-    ids[1] = lbl_802B447C[1];
-    ids[2] = lbl_802B447C[2];
-    ids[3] = lbl_802B447C[3];
-    ids[4] = lbl_802B447C[4];
-    ids[5] = lbl_802B447C[5];
+    textured[0] = mural_header_textured_flags[0];
+    textured[1] = mural_header_textured_flags[1];
+    textured[2] = mural_header_textured_flags[2];
+    textured[3] = mural_header_textured_flags[3];
+    textured[4] = mural_header_textured_flags[4];
+    textured[5] = mural_header_textured_flags[5];
+    textured[6] = mural_header_textured_flags[6];
+    textured[7] = mural_header_textured_flags[7];
+    textured[8] = mural_header_textured_flags[8];
+    textured[9] = mural_header_textured_flags[9];
+    textured[10] = mural_header_textured_flags[10];
+    ids[0] = mural_header_sprite_ids[0];
+    ids[1] = mural_header_sprite_ids[1];
+    ids[2] = mural_header_sprite_ids[2];
+    ids[3] = mural_header_sprite_ids[3];
+    ids[4] = mural_header_sprite_ids[4];
+    ids[5] = mural_header_sprite_ids[5];
 
     depth = -4090.0f;
     saved = text_style_get_depth();
@@ -467,7 +466,7 @@ void mural_screen_draw_header(int x_offset_wide, s32 member, s32 mode)
     text_style_set_colour(0xFF201008);
 
     for (i = 0; i < 6; i++) {
-        record = (MuralScreenDrawHeaderRecord *)sprite_file_find_group(lbl_803470DC, ids[i]);
+        record = (MuralScreenDrawHeaderRecord *)sprite_file_find_group(mural_sprites, ids[i]);
         record->x_14 = (f32)((s32)record->x_14 + offset);
         if (textured[ids[i]] == 0) {
             if (mode > 1 || (mode <= 1 && ids[i] != 9 && ids[i] != 10)) {
@@ -476,7 +475,7 @@ void mural_screen_draw_header(int x_offset_wide, s32 member, s32 mode)
         } else {
             shop_set_entry_texture_record(record, 0x5D);
             sprite_group_emit_to_ring_state2(record, 0, 0, 1.0f, 1.0f, depth, 0.0f, 1.0f, 1.0f,
-                        TEXTURES((*(MuralScreenDrawHeaderOwner * *)&lbl_803470E4)));
+                        TEXTURES((*(MuralScreenDrawHeaderOwner * *)&mural_sprite_model)));
         }
         record->x_14 = (f32)((s32)record->x_14 - offset);
         depth += 0.010000001f;
@@ -484,9 +483,9 @@ void mural_screen_draw_header(int x_offset_wide, s32 member, s32 mode)
 
     shop_panel_draw_indexed_variant((s16)(offset + 0x134), 0xC1, (s16)member);
     wanted_list_draw_poster_text((s16)(offset + 0x14E), 0x8A, (s16)(offset + 0x203), 0xA9, (s16)member);
-    screen_rectangle_draw_textured((s16)(offset + 0x2A), 0xA1, (s16)(offset + 0x12A), 0x1A1, TEXTURES((*(MuralScreenDrawHeaderOwner * *)&lbl_803470D0)), 0,
+    screen_rectangle_draw_textured((s16)(offset + 0x2A), 0xA1, (s16)(offset + 0x12A), 0x1A1, TEXTURES((*(MuralScreenDrawHeaderOwner * *)&mural_picture)), 0,
                 1.0f, depth);
-    text_style_set_depth(lbl_8034B280);
+    text_style_set_depth(-27.5f);
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
 }
@@ -504,7 +503,7 @@ void mural_screen_draw_header(int x_offset_wide, s32 member, s32 mode)
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Opens lbl_802B44A8, copies its entry 2 and truncates the archive past it, parses the
+ * Opens mural_screen_load_archive_path, copies its entry 2 and truncates the archive past it, parses the
  * copy's model and registers its textures (texture_cache_register_list), then allocates two 0x14-byte
  * sprite resources and indexes them from entries 0 and 1 (sprite_file_index).
  */
@@ -517,26 +516,26 @@ void mural_screen_load_archive(void) {
     s32 first;
     s32 end;
 
-    archive = archive_load_whole(lbl_802B44A8);
-    (*(DiscoveryArchive * *)&lbl_803470E0) = archive;
+    archive = archive_load_whole(mural_screen_load_archive_path);
+    (*(DiscoveryArchive * *)&mural_archive) = archive;
 
     first = archive_member_size(archive, 2);
-    end = archive_total_size((*(DiscoveryArchive * *)&lbl_803470E0));
+    end = archive_total_size((*(DiscoveryArchive * *)&mural_archive));
 
     copy = arena_allocate_tracked(first);
-    entry = archive_member_data((*(DiscoveryArchive * *)&lbl_803470E0), 2);
+    entry = archive_member_data((*(DiscoveryArchive * *)&mural_archive), 2);
     words_copy_block(copy, entry, first);
 
-    (*(DiscoveryArchive * *)&lbl_803470E0) = arena_allocate_or_move_list0((*(DiscoveryArchive * *)&lbl_803470E0), end - first);
+    (*(DiscoveryArchive * *)&mural_archive) = arena_allocate_or_move_list0((*(DiscoveryArchive * *)&mural_archive), end - first);
 
-    (*(MuralScreenLoadArchiveResource * *)&lbl_803470E4) = model_load_register_textures(copy);
-    texture_cache_register_list(HOST(((MuralScreenLoadArchiveResourceOwner *)HOST((*(MuralScreenLoadArchiveResource * *)&lbl_803470E4)->owner_04))->model_20));
+    (*(MuralScreenLoadArchiveResource * *)&mural_sprite_model) = model_load_register_textures(copy);
+    texture_cache_register_list(HOST(((MuralScreenLoadArchiveResourceOwner *)HOST((*(MuralScreenLoadArchiveResource * *)&mural_sprite_model)->owner_04))->model_20));
 
-    lbl_803470DC = arena_allocate_tracked(0x14);
-    first_entry = archive_member_data((*(DiscoveryArchive * *)&lbl_803470E0), 0);
-    sprite_file_index(lbl_803470DC, first_entry);
+    mural_sprites = arena_allocate_tracked(0x14);
+    first_entry = archive_member_data((*(DiscoveryArchive * *)&mural_archive), 0);
+    sprite_file_index(mural_sprites, first_entry);
 
-    lbl_803470D8 = arena_allocate_tracked(0x14);
-    entry = archive_member_data((*(DiscoveryArchive * *)&lbl_803470E0), 1);
-    sprite_file_index(lbl_803470D8, entry);
+    mural_sprites2 = arena_allocate_tracked(0x14);
+    entry = archive_member_data((*(DiscoveryArchive * *)&mural_archive), 1);
+    sprite_file_index(mural_sprites2, entry);
 }

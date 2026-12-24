@@ -153,8 +153,8 @@ All of this is game code, so it applies to any replacement for the music (decisi
   segments) they are 0 to 7 (even, and danger) and 8 to 11 (winning), with
   transitions 12 to 14. The game-over retry (fn_80009874) queues the same lists. The
   transitions are short stingers: rendered for two minutes, most of each is silence.
-  No route reaches one of these battles yet, so this is from the decomp (fn_8007D42C
-  matches retail) rather than from a run.
+  Antonio's fight (m0460) goes through all three moods in a run ("Boss segments", below);
+  m0462's layout is from the decomp (fn_8007D42C matches retail).
 - **World-map layers.** fn_8009C518, the field ambience task, sets tracks 10 to 17 of
   the background music with sndSeqSetMidiCtrl14(handle, track, 7, level), from the
   player's distance to three points (fn_8009CDB8: tracks 12 to 14, and 17 with the third)
@@ -239,6 +239,79 @@ second point, then neither away from both.
 Open: per-song levels (the gain is the game's volume alone; the recordings are as
 loud as the Dreamcast made them), and a Dreamcast transition's length (its phrase is
 shorter than the GameCube segment).
+
+### Boss segments
+
+The boss banks m0460 and m0462 are lists of segments ("Battle mood", above), and the sound
+manager goes on to the next only when one ends. On the GameCube all 29 sequences end
+(every track's last region index in their `.info` song data is -1; a looping song's is
+-2). The Dreamcast's driver starts most of them over instead, so dcaudio's manifest has
+them as loops, and until 2026-12-23 the first segment of a list played for the whole
+fight: a player's clip of Antonio's fight (Alfonso's ship) is m0460_0 from 6.65 s on, over
+and over (sample correlation 0.80 to 0.87 in every 1 s window). `boss_segments` in
+`dc_music.c` now ends each after one pass, whatever the manifest says, so a folder imported
+before needs no new import.
+
+The ends come from the driver: the frame at which port 0's status word 6 (the pass count)
+first goes up. They agree with the GameCube sequences' lengths, whose tempo is a little
+slower:
+
+| Segments | Dreamcast | GameCube |
+|---|---|---|
+| m0460_0 | 19.87 s | 19.98 s |
+| m0460_1 to 3, 6, 7 | 13.25 s | 13.32 to 13.36 s |
+| m0462_0, 1, 3, 4, 13 | 6.20 s | 6.26 s |
+| m0462_2, 5 to 11, 14 | 12.40 s | 12.52 to 12.59 s |
+| m0462_12 | 26.33 s | 26.61 s |
+
+Checked by running `dc_music.c` against `sound_manager_update`'s list logic outside the
+game, with the recordings: the old code stays on m0460_0, the new one plays 9, 0, 1, 2, 3,
+0, ...; 13, 6, 7, 6, ...; 12, 0 to 7, 0, ... and 14, 8 to 11, 8, ... (m0462).
+
+And in the game (Mac, 2026-12-23, `opening-antonio-battle.txt` with cheats that heal the
+party and move both sides' HP): Antonio's fight played 10, 0, 1, 2, 3, 0, 1, 2 while even,
+13, 6, 7, 6, 7, 6 with Antonio at 200 of 565 HP, 9, 0, 1, 2, 3 with him healed, and 12, 4,
+5, 4, 5 with Vyse at 10 HP. Full passes took 19.87 to 19.89 s for segment 0, 13.25 to
+13.28 s for 1, 2, 3, 6 and 7 and 6.64 s for 4 and 5, and each matched its recording (0.98
+or better). m0462's battle has not been run.
+
+### The loops, checked
+
+Every song of the imported soundtrack against the GameCube's sequences and the Dreamcast's
+driver (2026-12-23): 105 songs, the 29 boss segments (above), five that end and 71 that
+loop. All five that end (m0282_1, m0367_0, m0371_0, m0377_0, m0380_0) end on the GameCube
+too, and all 71 that loop loop there too.
+
+For each of the 71 the recording's jump was held against the driver: the loop's length
+against the time between the pass count's first two steps, and the read position through
+the 10 s after the loop's end against the 10 s after its start. 62 are right: a whole
+number of passes (one, two or three) and the same positions 98 to 100% of the time.
+m0311's loop is 100.0 s where the GameCube's is 161.0 s, m0282_0's 18.7 s against 22.6 s and
+m0367_1's 103.7 s against 62.8 s: the driver says so too, so those are the Dreamcast's own
+arrangements.
+
+Nine were wrong, because `find_loop` needs two passes in the 360 s render, and passes that
+sound alike:
+
+| Song | Was | Driver's loop | GameCube's |
+|---|---|---|---|
+| m0243 | none | 95.2 s from 21.8 s | 96.5 s |
+| m0254 | none | 184.5 s from 27.0 s | 185.2 s |
+| m0255 | none | 240.0 s from 0.0 s | 240.9 s |
+| m0310 | none | 183.5 s from 29.4 s | 183.3 s |
+| m0314 | none | 95.4 s from 5.4 s | 97.3 s |
+| m0325 | none | 76.5 s from 7.1 s | 76.9 s |
+| m0381 | none | 64.0 s from 22.2 s | 65.1 s |
+| m0465 | none | 99.6 s from 9.3 s | 100.0 s |
+| m0315 | 85.3 s | 181.3 s from 21.3 s | 184.5 s |
+
+"None" played the 360 s render and started again from the top, wherever in the song that
+was. m0315 left out more than half its loop on every pass. dcaudio now takes the loop from
+the driver when the envelope finds none or its loop doesn't read the same
+(`loop_from_driver` in `cut.c`). `missed_loops` in `dc_music.c` gives the first eight
+their loops in a folder imported before; m0315's old file stops at 106.7 s, so that song
+needs a new import. A sound test of m0325 in the game (2026-12-23) jumps from 83.6 s back to
+7.1 s; the other seven were not played in the game.
 
 ### The opening's song
 

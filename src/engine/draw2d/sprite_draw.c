@@ -297,7 +297,6 @@ _Static_assert(sizeof(ListName) == 0xC, "name records are 12 bytes");
 _Static_assert(__builtin_offsetof(ListSlot, field_0C) == 0x0C, "the slot's texture word is +0x0C");
 
 extern SpriteQuadVertex sprite_texture_list_quad[4];
-extern const f32 lbl_8034BE40;
 
 extern void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth);
 extern void draw_context_reapply_full(void);
@@ -326,12 +325,12 @@ void plain_sprite_set_placement( PlainSpriteFields* record, f32 value_08, f32 va
 void plain_sprite_draw(void *owner, PlainSprite *record);
 void sprite_draw_textured_quad(QuadTextureList *resource, TexturedQuad *sprite);
 void sprite_group_draw_marker(SpriteGroup *group, f32 z, f32 scale_rgb, f32 scale_alpha);
-void sprite_forward_to_80291424(void);
+void sprite_rect_empty_forward(void);
 int sprite_select_loaded_texture_list(ListOwner *object);
-void sprite_group_draw_temporary(void *arg0, int field_04_wide, int field_06_wide, s32 arg3, s32 arg4, void *arg5, f32 value_1, f32 value_2, f32 value_3, f32 value_4);
+void sprite_group_draw_temporary(void *table, int field_04_wide, int field_06_wide, s32 draw_flags, s32 stretch, void *resources, f32 value_1, f32 value_2, f32 value_3, f32 value_4);
 void sprite_group_draw_through_ring(SpriteGroup *table, RingInput *input, u32 flags, u32 stretch, void *owner, f32 depth, f32 rgb, f32 alpha);
 void sprite_group_draw_with_texture_list(SpriteGroup *table, u32 flags, s32 mode, s32 draw_flags, u32 alternate, SpriteQuadList *resources, f32 depth, f32 unused, f32 left, f32 right);
-void sprite_group_forward_marker_draw( void *arg0, u32 arg1, u32 arg2, u32 arg3, void *arg4, f32 value0, f32 value1, f32 value2, f32 value3 );
+void sprite_group_forward_marker_draw( void *table, u32 flags, u32 mode, u32 draw_flags, void *resources, f32 value0, f32 value1, f32 value2, f32 value3 );
 void stepped_values_advance_four(SteppedValues* descriptor);
 void stepped_values_start_four( Interpolation4Record* record, u32 duration, s32 delay, f32 start_x, f32 start_y, f32 start_z, f32 start_w, f32 end_x, f32 end_y, f32 end_z, f32 end_w );
 void stepped_values_start_one( InterpolationRecord* record, u32 duration, s32 delay, f32 start_value, f32 end_value );
@@ -682,7 +681,7 @@ void sprite_draw_textured_quad(QuadTextureList *resource, TexturedQuad *sprite)
  * sprite_group_draw_marker: draws a sprite group's first entry as one marker quad.
  *
  * Game: draws the route markers on the world map's Map screen (route_camera_marker_grid_draw draws the 21
- *   route markers of lbl_802B1E2C, each by its route's state).
+ *   route markers of worldmap_marker_sprite_indices, each by its route's state).
  * In: group, a sprite group (retail layout, sprite.h; origin +0x14/+0x18); z, the depth;
  *   scale_rgb and scale_alpha, colour scales (clamped against lbl_8034BE28 and the shared
  *   bounds).
@@ -741,7 +740,7 @@ void sprite_group_draw_marker(SpriteGroup *group, f32 z, f32 scale_rgb, f32 scal
 
 /* --- 0x801D8080: forward to sprite_rect_empty_stub --- */
 
-void sprite_forward_to_80291424(void) {
+void sprite_rect_empty_forward(void) {
     sprite_rect_empty_stub();
 }
 
@@ -792,8 +791,8 @@ int sprite_select_loaded_texture_list(ListOwner *object)
 /* --- 0x801D8118: draw a sprite group through a temporary 0xC-byte record --- */
 
 /*
- * Departure from the decomp: the sprite group (arg0) and the owner passed on to sprite_group_draw_through_ring
- * (arg5, a model file's first-record texture list from route_marker_draw_coordinator) are pointers, where
+ * Departure from the decomp: the sprite group (table) and the owner passed on to sprite_group_draw_through_ring
+ * (resources, a model file's first-record texture list from route_marker_draw_coordinator) are pointers, where
  * the decomp passed them as s32 words, truncating the host addresses.
  * Port rule: preserve retail ABI and data assumptions.
  *
@@ -805,8 +804,8 @@ int sprite_select_loaded_texture_list(ListOwner *object)
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-void sprite_group_draw_temporary(void *arg0, int field_04_wide, int field_06_wide, s32 arg3, s32 arg4,
-                 void *arg5, f32 value_1, f32 value_2, f32 value_3,
+void sprite_group_draw_temporary(void *table, int field_04_wide, int field_06_wide, s32 draw_flags, s32 stretch,
+                 void *resources, f32 value_1, f32 value_2, f32 value_3,
                  f32 value_4) {
     s16 field_04 = (s16)field_04_wide; s16 field_06 = (s16)field_06_wide; /* skies: narrowed on entry, as on PowerPC */
     RingInput12 *record = arena_allocate_tracked(0xC);
@@ -815,7 +814,7 @@ void sprite_group_draw_temporary(void *arg0, int field_04_wide, int field_06_wid
     record->field_06 = field_06;
     record->type_00 = 0x23;
     record->value_08 = value_2;
-    sprite_group_draw_through_ring(arg0, record, arg3, arg4, arg5, value_1, value_3, value_4);
+    sprite_group_draw_through_ring(table, record, draw_flags, stretch, resources, value_1, value_3, value_4);
     arena_free_list0_clone(record);
 }
 
@@ -1007,7 +1006,7 @@ void sprite_group_draw_with_texture_list(SpriteGroup *table, u32 flags, s32 mode
             add_y = 1.0f;
         } else {
             add_x = 32.0f;
-            add_y = lbl_8034BE40;
+            add_y = 0.9090909f;
         }
 
         offset = 0.05f * (f32)i + depth;
@@ -1073,7 +1072,7 @@ void sprite_group_draw_with_texture_list(SpriteGroup *table, u32 flags, s32 mode
 
 /*
  * Departure from the decomp: the
- * sprite group (arg0) and the texture list (arg4, a model file's first-record list from
+ * sprite group (table) and the texture list (resources, a model file's first-record list from
  * text_object_draw) are passed as pointers, where the decomp passed them as u32 words,
  * truncating the host addresses.
  * Port rule: preserve retail ABI and data assumptions.
@@ -1083,17 +1082,17 @@ void sprite_group_draw_with_texture_list(SpriteGroup *table, u32 flags, s32 mode
  */
 
 void sprite_group_forward_marker_draw(
-    void *arg0,
-    u32 arg1,
-    u32 arg2,
-    u32 arg3,
-    void *arg4,
+    void *table,
+    u32 flags,
+    u32 mode,
+    u32 draw_flags,
+    void *resources,
     f32 value0,
     f32 value1,
     f32 value2,
     f32 value3
 ) {
-    sprite_group_draw_with_texture_list(arg0, arg1, arg2, arg3, 0, arg4, value0, value1, value2, value3);
+    sprite_group_draw_with_texture_list(table, flags, mode, draw_flags, 0, resources, value0, value1, value2, value3);
 }
 
 /* --- 0x801D8840: advance four stepped values --- */

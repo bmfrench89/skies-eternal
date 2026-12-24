@@ -94,15 +94,15 @@ typedef struct ShipTwoCannonAttackTaskEntityData {
     s8 hit_1ef;
 } ShipTwoCannonAttackTaskEntityData;
 
-typedef SkiesDisplayControl Fn8014B6F8Cannon;
+typedef SkiesDisplayControl ShipTwoCannonAttackTaskCannon;
 
 typedef struct ShipTwoCannonAttackTaskWork {
     s32 active;
     ShipTwoCannonAttackTaskLeader *leader;
     s32 slot;
     ShipTwoCannonAttackTaskSelfController controller;
-    Fn8014B6F8Cannon first_28;
-    Fn8014B6F8Cannon second_98;
+    ShipTwoCannonAttackTaskCannon first_28;
+    ShipTwoCannonAttackTaskCannon second_98;
     void *projectile_108;
     s32 armed_10c;
 } ShipTwoCannonAttackTaskWork;
@@ -267,7 +267,7 @@ typedef struct Work {
     s32 targets[2];
     s8 skip;
     u8 unknown_095[3];
-    Fn8014B6F8Cannon first, second;
+    ShipTwoCannonAttackTaskCannon first, second;
     void *first_handle, *second_handle;
     u32 unknown_180;
 } Work;
@@ -1769,7 +1769,7 @@ extern s8 ship_effect_flags_previous[];
 extern s8 ship_effect_flags_current[];
 extern ShipCameraPushPoseHistoryHistory ship_camera_pose_history;
 extern Vec3f camera_view;
-extern s32 lbl_80346F90;
+extern s32 player_ship_spawned;
 extern void *ship_camera_pose_entry;
 extern void *ship_camera_step_codes;
 extern void *ship_camera_block;
@@ -1783,14 +1783,12 @@ extern s32 ship_round_phase;
 extern s32 ship_round_start_clock;
 extern u8 *ship_channel_flags;
 extern s8 *ship_lane_table;
-extern s32 lbl_803472B8;
+extern s32 ship_view_side;
 extern s32 ship_rule_turn;
 extern s32 ship_round_counter;
 extern float ship_battle_clock;
 extern Actor *player_actor;
-extern const char lbl_8034A740[];
-extern const f32 lbl_8034A7D0;
-extern const float lbl_8034A8A0;
+extern const char ship_leader_object_name[];
 
 extern void camera_task_request_shutdown(void);
 extern s32 sync_sequence_destroy(u16 handle);
@@ -1801,20 +1799,20 @@ extern void *field_data_take_result(void *resource);
 extern void *field_data_request(char *name, s32 limit);
 extern void *field_index_spawned_object(u32 id);
 extern s32 ship_resource_name_prefix_class(ResourceData *);
-extern s32 ship_pick_slot_facing_farthest(s32 arg0, s32 arg1);
+extern s32 ship_pick_slot_facing_farthest(s32 side, s32 target);
 extern void ship_records_clear_pending_flags(void);
-extern void ship_owner_mark_output_pending(s32 arg0, s32 arg1);
+extern void ship_owner_mark_output_pending(s32 index, s32 slot);
 extern void ship_combination_queue_add(s16 first, s16 second);
 extern void ship_record20_clear(void *self);
-extern void *ship_pcm_stream_take_and_start(s32 arg0);
-extern int ship_pcm_stream_prepare(int arg0);
+extern void *ship_pcm_stream_take_and_start(s32 stream_number);
+extern int ship_pcm_stream_prepare(int stream_number);
 extern void ship_pcm_stream_release_current(void);
 extern void ship_multi_se_stop(void);
-extern void *ship_multi_se_start(s32 arg0, s32 arg1);
-extern void ship_sound_bank_select(int arg0, int arg1);
+extern void *ship_multi_se_start(s32 effect, s32 sequence);
+extern void ship_sound_bank_select(int group, int number);
 extern void ship_effect_slot_stop_sound(s32 handle);
 extern s32 ship_sound_event_post(s32 group, s32 kind, s32 limit, s32 flags);
-extern void ship_owner_bind_matrices(int index, void *arg1, void *arg2);
+extern void ship_owner_bind_matrices(int index, void *matrix_a, void *matrix_b);
 extern void ship_aim_relative_angles(s32 target, s32 index, s32 *yaw_out, s32 *pitch_out, f32 value);
 extern float ship_direction_negated_submit(void *first, void *second, float first_angle, float second_angle);
 extern void ship_route_owner_register(s32 index, void *primary, void *secondary, void *callback);
@@ -1826,7 +1824,7 @@ extern void ship_actor_sample_animation_into(void *object, void *transform);
 extern void ship_actor_draw_static(ShipTwoCannonAttackTaskContext *context, void *nested);
 extern void ship_actor_draw_animated(ShipTwoCannonAttackTaskContext *context, void *nested);
 extern void ship_diagnostic_record(char *, int, int);
-extern void ship_diagnostic_format(char *arg0, int arg1);
+extern void ship_diagnostic_format(char *message, int value);
 extern void ship_resource_hook_loaded_empty(s32 resource);
 extern void ship_resource_hook_missing_empty(s32 resource);
 extern void ship_lane_sample_with_facing(Transform *transform, int index, double frame);
@@ -1896,7 +1894,7 @@ void ship_actor_follow_slot_rotated_task(ShipActorFollowSlotRotatedTaskSelf *sel
 void ship_route_callback(void *object);
 void ship_shp_task(ShipShpTaskSelf *self);
 void ship_route_reset_callback(void *object);
-void ship_object_step_route_playback(ShipObjectStepRoutePlaybackStruct *arg0, f32 arg1);
+void ship_object_step_route_playback(ShipObjectStepRoutePlaybackStruct *playback, f32 value);
 void ship_object_start_route_playback(ShipObjectStartRoutePlaybackSelf *self, s32 target, s32 value, s32 wrap_phase, s32 timer);
 void ship_record_update_from_input(void *arg);
 void ship_record_reset_frame_fields(ShipRecordResetFrameFieldsUnk *secondary);
@@ -1928,8 +1926,8 @@ void ship_camera_state_register(s32 *state, ShipCameraStateRegisterInput *input)
 void ship_camera_slot_dispatch_checked(unsigned char *slots, ShipCameraSlotDispatchCheckedInput *input);
 void ship_camera_slot_setup(u8 *slot, ShipCameraSlotSetupInput *input);
 void ship_camera_track_step(ShipCameraTrackStepObject *object, s32 apply);
-void ship_camera_state_clear_word_168(u8 *arg0);
-void ship_camera_track_store_references(u8 *arg0, void *arg1, void *arg2, void *arg3, void *arg4, void *arg5);
+void ship_camera_state_clear_word_168(u8 *camera_state);
+void ship_camera_track_store_references(u8 *track, void *position, void *rotation, void *second_offset, void *first_offset, void *target);
 void ship_camera_clamp_parameter_banks(ShipCameraClampParameterBanksParams *params, int update_second);
 void ship_camera_save_working_block(void* object);
 void ship_camera_restore_working_block(void* object);
@@ -1946,9 +1944,9 @@ void ship_cannon_display_pose(SkiesDisplayControl *self, void *matrix);
 void ship_cannon_display_fire(SkiesDisplayControl *self, void *matrix, s32 value, s32 enabled);
 void ship_cannon_display_reset(SkiesDisplayControl *owner);
 void ship_effect_slot_bind(SkiesDisplayControl *self, s32 value, s32 value_2, s32 value_3, s32 mode, s32 resource_object, s32 resource_b, s32 resource_a, s32 resource_c, s32 resource_d, s32 resource_e, s32 unused);
-void ship_cannon_display_set_enabled(int *arg0, int enabled);
+void ship_cannon_display_set_enabled(int *control, int enabled);
 void ship_cannon_display_init(SkiesDisplayControl *self);
-void ship_impact_spell_spawn_effect(int index, void *arg1, int arg2);
+void ship_impact_spell_spawn_effect(int index, void *owner, int side);
 int ship_impact_spell_pcm_number(int index);
 int ship_impact_spell_effect_number(int index);
 void ship_timed_attachment_update(ShipTimedAttachmentUpdateState *self, void *matrix);
@@ -1976,21 +1974,21 @@ void ship_hit_cells_allocate(void);
 void ship_script_set_hit_cell_kinds(void *unused, float *values);
 s32 ship_resource_slots_refresh(void);
 int ship_hit_cells_get_selector(int side);
-void ship_hit_cells_set_selector(int arg0, int arg1);
+void ship_hit_cells_set_selector(int side, int selector);
 void ship_follow_side_transform(ShipFollowSideTransformSelf *self);
 void ship_route_owner_register_motion(s32 index, s32 mode, s32 slot, void *context, f32 value_a, f32 value_b);
 
 /* --- 0x8014B6F8: two-cannon attack task --- */
 
-#define ENTITY_8014B6F8(cannon) ((SkiesTask *)HOST((cannon)->object_28))
+#define SHIP_TWO_CANNON_ATTACK_TASK_ENTITY(cannon) ((SkiesTask *)HOST((cannon)->object_28))
 
-#define STREAM_8014B6F8(context) ((ShipTwoCannonAttackTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
+#define SHIP_TWO_CANNON_ATTACK_TASK_STREAM(context) ((ShipTwoCannonAttackTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
 
-#define LEADER_8014B6F8(context) ((ShipTwoCannonAttackTaskResource *)HOST((context)->resource_1e8))
+#define SHIP_TWO_CANNON_ATTACK_TASK_LEADER(context) ((ShipTwoCannonAttackTaskResource *)HOST((context)->resource_1e8))
 
-#define STREAM_VALUE_8014B6F8(context, index)                                        \
-    (STREAM_8014B6F8(context)->count > (index)                                       \
-         ? STREAM_8014B6F8(context)->values[index]                                   \
+#define SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, index)                                        \
+    (SHIP_TWO_CANNON_ATTACK_TASK_STREAM(context)->count > (index)                                       \
+         ? SHIP_TWO_CANNON_ATTACK_TASK_STREAM(context)->values[index]                                   \
          : 0)
 
 /*
@@ -2051,8 +2049,8 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
     ShipTwoCannonAttackTaskResource *resource;
     ShipTwoCannonAttackTaskWork *work;
     FieldActor *inner;
-    Fn8014B6F8Cannon *front;
-    Fn8014B6F8Cannon *rear;
+    ShipTwoCannonAttackTaskCannon *front;
+    ShipTwoCannonAttackTaskCannon *rear;
     u8 callback[0x40];
     s32 sound_a;
     s32 sound_b;
@@ -2069,7 +2067,7 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
         break;
 
     case 1:
-        resource = field_index_spawned_object(STREAM_VALUE_8014B6F8(context, 14));
+        resource = field_index_spawned_object(SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 14));
         context->resource_1e8 = GUEST(resource);
         if (resource == 0) {
             debug_print_compiled_out(ship_missing_resource_message, context->id_17a);
@@ -2081,10 +2079,10 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
         front = &work->first_28;
         rear = &work->second_98;
         memset(work, 0, sizeof(ShipTwoCannonAttackTaskWork));
-        work->leader = HOST(LEADER_8014B6F8(context)->data->leader_23c);
+        work->leader = HOST(SHIP_TWO_CANNON_ATTACK_TASK_LEADER(context)->data->leader_23c);
         if (work->leader == 0 ||
-            (work->leader != 0 && fn_8025EF88((char *)work->leader, lbl_8034A740) != 0)) {
-            debug_print_compiled_out(ship_leader_mismatch_message, context->id_17a, LEADER_8014B6F8(context)->data->id);
+            (work->leader != 0 && fn_8025EF88((char *)work->leader, ship_leader_object_name) != 0)) {
+            debug_print_compiled_out(ship_leader_mismatch_message, context->id_17a, SHIP_TWO_CANNON_ATTACK_TASK_LEADER(context)->data->id);
         }
         ship_record_set_value_48(work->leader->script_214, 2, 0x46);
         work->active = 1;
@@ -2095,9 +2093,9 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
         work->controller.index = 0;
         ship_object_start_route_playback(&work->controller, 0, 1, 0, 10);
 
-        sound_a = STREAM_VALUE_8014B6F8(context, 18);
-        sound_b = STREAM_VALUE_8014B6F8(context, 19);
-        sound_c = STREAM_VALUE_8014B6F8(context, 20);
+        sound_a = SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 18);
+        sound_b = SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 19);
+        sound_c = SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 20);
         if (sound_a == 0) {
             sound_a = 0x87F0;
         }
@@ -2109,11 +2107,11 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
         }
         ship_cannon_display_init(front);
         ship_effect_slot_bind(front, context->id_17a, work->leader->side_008 ^ 1,
-                    LEADER_8014B6F8(context)->data->group_1e4, 2,
-                    STREAM_VALUE_8014B6F8(context, 15), STREAM_VALUE_8014B6F8(context, 16), 0, 0, 0, 0, 0);
+                    SHIP_TWO_CANNON_ATTACK_TASK_LEADER(context)->data->group_1e4, 2,
+                    SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 15), SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 16), 0, 0, 0, 0, 0);
         ship_cannon_display_init(rear);
         ship_effect_slot_bind(rear, context->id_17a, work->leader->side_008 ^ 1,
-                    LEADER_8014B6F8(context)->data->group_1e4, 3, STREAM_VALUE_8014B6F8(context, 17), 0,
+                    SHIP_TWO_CANNON_ATTACK_TASK_LEADER(context)->data->group_1e4, 3, SHIP_TWO_CANNON_ATTACK_TASK_STREAM_VALUE(context, 17), 0,
                     sound_a, sound_b, sound_c, 0, 0);
         work->leader->joined_3a4++;
         /* fall through */
@@ -2169,8 +2167,8 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
         ship_cannon_display_pose(front, callback);
         ship_cannon_display_pose(rear, callback);
         if (work->projectile_108 != 0 && rear->object_28 != 0 &&
-            ((ShipTwoCannonAttackTaskEntityData *)TASK_SLOT0(ENTITY_8014B6F8(rear)))->hit_1ef != 0) {
-            ((ShipTwoCannonAttackTaskEntityData *)TASK_SLOT0(ENTITY_8014B6F8(rear)))->hit_1ef = 0;
+            ((ShipTwoCannonAttackTaskEntityData *)TASK_SLOT0(SHIP_TWO_CANNON_ATTACK_TASK_ENTITY(rear)))->hit_1ef != 0) {
+            ((ShipTwoCannonAttackTaskEntityData *)TASK_SLOT0(SHIP_TWO_CANNON_ATTACK_TASK_ENTITY(rear)))->hit_1ef = 0;
             ((void (*)(void *))ship_effects_stop_all_forward)(work->projectile_108);
             work->projectile_108 = 0;
         }
@@ -2217,16 +2215,16 @@ void ship_two_cannon_attack_task(ShipTwoCannonAttackTaskSelf *self) {
 
 /* --- 0x8014BD90: ship gun turret task --- */
 
-#define STREAM_8014BD90(context) ((Stream *)HOST(((StreamOwner *)HOST((context)->stream_owner))->stream))
+#define SHIP_GUN_TURRET_TASK_STREAM(context) ((Stream *)HOST(((StreamOwner *)HOST((context)->stream_owner))->stream))
 
 #define OWNER_ANGLE(context) (((StreamOwner *)HOST((context)->stream_owner))->angle)
 
-#define LEADER_8014BD90(context) ((Resource *)HOST((context)->leader))
+#define SHIP_GUN_TURRET_TASK_LEADER(context) ((Resource *)HOST((context)->leader))
 
-#define ENTITY_8014BD90(control) ((Resource *)HOST((control)->object_28))
+#define SHIP_GUN_TURRET_TASK_ENTITY(control) ((Resource *)HOST((control)->object_28))
 
-#define STREAM_VALUE_8014BD90(context, index) \
-    (STREAM_8014BD90(context)->count > (index) ? STREAM_8014BD90(context)->values[index] : 0)
+#define SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, index) \
+    (SHIP_GUN_TURRET_TASK_STREAM(context)->count > (index) ? SHIP_GUN_TURRET_TASK_STREAM(context)->values[index] : 0)
 
 /*
  * Departure from the decomp: the decomp checks
@@ -2327,7 +2325,7 @@ void ship_gun_turret_task(Self *self)
     case 1: {
         Work *work;
         Resource *resource;
-        Fn8014B6F8Cannon *second, *first;
+        ShipTwoCannonAttackTaskCannon *second, *first;
         GuestPtr leader;
         s32 id;
         s32 negative;
@@ -2335,22 +2333,22 @@ void ship_gun_turret_task(Self *self)
         s32 c;
         s32 b;
 
-        resource = field_index_spawned_object(STREAM_VALUE_8014BD90(context, 14));
+        resource = field_index_spawned_object(SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 14));
         context->leader = GUEST(resource);
         if (!resource) debug_print_compiled_out(messages + 0x24, context->id);
-        leader = LEADER_8014BD90(context)->data->payload;
+        leader = SHIP_GUN_TURRET_TASK_LEADER(context)->data->payload;
         self->state = 2;
         work = arena_allocate_counted_flagged_list0(1, sizeof(Work));
         context->work = GUEST(work);
         first = &work->first;
         second = &work->second;
         memset(work, 0, sizeof(Work));
-        work->alternate = ship_resource_name_prefix_class(LEADER_8014BD90(context)->data);
+        work->alternate = ship_resource_name_prefix_class(SHIP_GUN_TURRET_TASK_LEADER(context)->data);
         if (!work->alternate) {
-            if (!LEADER_8014BD90(context)->data->object ||
-                (LEADER_8014BD90(context)->data->object && fn_8025EF88(HOST(LEADER_8014BD90(context)->data->object), lbl_8034A740)))
-                debug_print_compiled_out(messages + 0x40, context->id, LEADER_8014BD90(context)->data->id);
-            if (LEADER_8014BD90(context)->data->id == 0) work->side = 0;
+            if (!SHIP_GUN_TURRET_TASK_LEADER(context)->data->object ||
+                (SHIP_GUN_TURRET_TASK_LEADER(context)->data->object && fn_8025EF88(HOST(SHIP_GUN_TURRET_TASK_LEADER(context)->data->object), ship_leader_object_name)))
+                debug_print_compiled_out(messages + 0x40, context->id, SHIP_GUN_TURRET_TASK_LEADER(context)->data->id);
+            if (SHIP_GUN_TURRET_TASK_LEADER(context)->data->id == 0) work->side = 0;
             else work->side = 1;
         } else work->side = 1;
         work->model = (Model *)route_owners[work->side]->secondary;
@@ -2358,21 +2356,21 @@ void ship_gun_turret_task(Self *self)
         interp_track_setup(work->interpolation, 0, 2, 0.0f, 0, 0,
                     0.0f, 0.0f, 0.0f, 0.0f);
         work->active = 1;
-        work->channel = STREAM_VALUE_8014BD90(context, 15);
+        work->channel = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 15);
         if (work->channel < 0 || work->channel > 1) {
             ship_diagnostic_record(messages + 0x60, context->id, work->channel);
             work->channel = 0;
         }
-        work->angle_034 = (s32)((65536.0f / 360.0f) * (f32)(u32)STREAM_VALUE_8014BD90(context, 16));
-        work->angle_038 = -(s32)((65536.0f / 360.0f) * (f32)(u32)STREAM_VALUE_8014BD90(context, 17));
-        work->angle_03c = (s32)((65536.0f / 360.0f) * (f32)(u32)STREAM_VALUE_8014BD90(context, 18));
-        work->angle_040 = (s32)((65536.0f / 360.0f) * (f32)(u32)STREAM_VALUE_8014BD90(context, 19));
-        work->upper = (s32)((65536.0f / 360.0f) * (f32)(u32)STREAM_VALUE_8014BD90(context, 20));
-        work->lower = -(s32)((65536.0f / 360.0f) * (f32)(u32)STREAM_VALUE_8014BD90(context, 21));
-        work->first_id = STREAM_VALUE_8014BD90(context, 22);
-        work->first_delay = STREAM_VALUE_8014BD90(context, 23);
-        work->second_id = STREAM_VALUE_8014BD90(context, 24);
-        work->second_delay = STREAM_VALUE_8014BD90(context, 25);
+        work->angle_034 = (s32)((65536.0f / 360.0f) * (f32)(u32)SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 16));
+        work->angle_038 = -(s32)((65536.0f / 360.0f) * (f32)(u32)SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 17));
+        work->angle_03c = (s32)((65536.0f / 360.0f) * (f32)(u32)SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 18));
+        work->angle_040 = (s32)((65536.0f / 360.0f) * (f32)(u32)SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 19));
+        work->upper = (s32)((65536.0f / 360.0f) * (f32)(u32)SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 20));
+        work->lower = -(s32)((65536.0f / 360.0f) * (f32)(u32)SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 21));
+        work->first_id = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 22);
+        work->first_delay = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 23);
+        work->second_id = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 24);
+        work->second_delay = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 25);
         {
             s32 angle = (s32)((65536.0f / 360.0f) * OWNER_ANGLE(context));
             s32 margin;
@@ -2398,11 +2396,11 @@ void ship_gun_turret_task(Self *self)
             ship_record_set_value_48(work->model, work->channel, 0x78);
         }
         {
-            a = STREAM_VALUE_8014BD90(context, 27);
-            b = STREAM_VALUE_8014BD90(context, 28);
-            c = STREAM_VALUE_8014BD90(context, 29);
-            if (STREAM_8014BD90(context)->count > 22) {
-                id = STREAM_8014BD90(context)->values[22];
+            a = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 27);
+            b = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 28);
+            c = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 29);
+            if (SHIP_GUN_TURRET_TASK_STREAM(context)->count > 22) {
+                id = SHIP_GUN_TURRET_TASK_STREAM(context)->values[22];
             } else {
                 id = 0;
             }
@@ -2417,13 +2415,13 @@ void ship_gun_turret_task(Self *self)
             }
             ship_cannon_display_init(first);
             ship_effect_slot_bind(first, context->id, work->side ^ 1, (s32)leader, work->channel,
-                        id, STREAM_VALUE_8014BD90(context, 26), a, b, c, 0, negative);
+                        id, SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 26), a, b, c, 0, negative);
         }
         {
-            a = STREAM_VALUE_8014BD90(context, 27);
-            b = STREAM_VALUE_8014BD90(context, 28);
-            c = STREAM_VALUE_8014BD90(context, 29);
-            id = STREAM_VALUE_8014BD90(context, 24);
+            a = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 27);
+            b = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 28);
+            c = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 29);
+            id = SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 24);
             negative = 0;
             if (id < -1) {
                 id = -id;
@@ -2436,7 +2434,7 @@ void ship_gun_turret_task(Self *self)
             if (id > 0) {
                 ship_cannon_display_init(second);
                 ship_effect_slot_bind(second, context->id, work->side ^ 1, (s32)leader, work->channel,
-                            id, STREAM_VALUE_8014BD90(context, 26), a, b, c, 0, negative);
+                            id, SHIP_GUN_TURRET_TASK_STREAM_VALUE(context, 26), a, b, c, 0, negative);
             }
         }
         memset(&work->motion, 0, sizeof(MotionControl));
@@ -2460,8 +2458,8 @@ void ship_gun_turret_task(Self *self)
     case 2:
         {
             s32 fire_first = 0;
-            Fn8014B6F8Cannon *second;
-            Fn8014B6F8Cannon *first;
+            ShipTwoCannonAttackTaskCannon *second;
+            ShipTwoCannonAttackTaskCannon *first;
             Work *work;
             LeaderData *leader;
             s32 fire_second = 0;
@@ -2473,7 +2471,7 @@ void ship_gun_turret_task(Self *self)
             work = (Work *)HOST(context->work);
             first = &work->first;
             second = &work->second;
-            leader = (LeaderData *)HOST(LEADER_8014BD90(context)->data->payload);
+            leader = (LeaderData *)HOST(SHIP_GUN_TURRET_TASK_LEADER(context)->data->payload);
             if (work->model->reset) {
                 work->eligible = 0;
                 work->skip = 0;
@@ -2662,16 +2660,16 @@ void ship_gun_turret_task(Self *self)
             }
             /* retail also passed work->firing, which ship_cannon_display_pose never reads */
             ship_cannon_display_pose(first, matrix);
-            if (work->first_id >= 0 && work->first_handle && first->object_28 && ENTITY_8014BD90(first)->data->finished) {
-                ENTITY_8014BD90(first)->data->finished = 0;
+            if (work->first_id >= 0 && work->first_handle && first->object_28 && SHIP_GUN_TURRET_TASK_ENTITY(first)->data->finished) {
+                SHIP_GUN_TURRET_TASK_ENTITY(first)->data->finished = 0;
                 ((void (*)(void *))ship_effects_stop_all_forward)(work->first_handle);
                 work->first_handle = 0;
             }
             if (work->second_id >= 0) {
                 /* retail also passed work->firing | work->second_timer */
                 ship_cannon_display_pose(second, matrix);
-                if (work->second_handle && second->object_28 && ENTITY_8014BD90(second)->data->finished) {
-                    ENTITY_8014BD90(second)->data->finished = 0;
+                if (work->second_handle && second->object_28 && SHIP_GUN_TURRET_TASK_ENTITY(second)->data->finished) {
+                    SHIP_GUN_TURRET_TASK_ENTITY(second)->data->finished = 0;
                     ((void (*)(void *))ship_effects_stop_all_forward)(work->second_handle);
                     work->second_handle = 0;
                 }
@@ -2709,9 +2707,9 @@ void ship_gun_turret_task(Self *self)
 
 /* --- 0x8014D1F4: ship actor task that follows its leader's work matrix --- */
 
-#define STREAM_8014D1F4(context) ((ShipActorFollowLeaderTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
+#define SHIP_ACTOR_FOLLOW_LEADER_TASK_STREAM(context) ((ShipActorFollowLeaderTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
 
-#define LEADER_8014D1F4(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
+#define SHIP_ACTOR_FOLLOW_LEADER_TASK_LEADER(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
 
 /*
  * ship_actor_follow_leader_task: a ship part that rides on its ship.
@@ -2760,7 +2758,7 @@ void ship_actor_follow_leader_task(ShipActorFollowLeaderTaskSelf *self) {
         return;
 
     case 1:
-        stream = STREAM_8014D1F4(context);
+        stream = SHIP_ACTOR_FOLLOW_LEADER_TASK_STREAM(context);
         resource = field_index_spawned_object(stream->kind > 14 ? stream->value_03c : 0);
         context->resource_1e8 = GUEST(resource);
         if (resource == 0) {
@@ -2771,9 +2769,9 @@ void ship_actor_follow_leader_task(ShipActorFollowLeaderTaskSelf *self) {
         work = arena_allocate_counted_flagged_list0(1, 12);
         context->work_23c = GUEST(work);
         memset(work, 0, 12);
-        work->object_004 = HOST(LEADER_8014D1F4(context)->data->object_23c);
+        work->object_004 = HOST(SHIP_ACTOR_FOLLOW_LEADER_TASK_LEADER(context)->data->object_23c);
 
-        if (STREAM_8014D1F4(context)->kind >= 15) {
+        if (SHIP_ACTOR_FOLLOW_LEADER_TASK_STREAM(context)->kind >= 15) {
             work->active = 1;
             actor_switch_motion(0, context, 1.0f);
         }
@@ -2807,9 +2805,9 @@ void ship_actor_follow_leader_task(ShipActorFollowLeaderTaskSelf *self) {
 
 /* --- 0x8014D398: ship actor task that follows its leader's work matrix and plays its route animation --- */
 
-#define STREAM_8014D398(context) ((ShipActorFollowLeaderAnimatedTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
+#define SHIP_ACTOR_FOLLOW_LEADER_ANIMATED_TASK_STREAM(context) ((ShipActorFollowLeaderAnimatedTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
 
-#define LEADER_8014D398(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
+#define SHIP_ACTOR_FOLLOW_LEADER_ANIMATED_TASK_LEADER(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -2846,7 +2844,7 @@ void ship_actor_follow_leader_animated_task(ShipActorFollowLeaderAnimatedTaskSel
         break;
 
     case 1:
-        stream = STREAM_8014D398(context);
+        stream = SHIP_ACTOR_FOLLOW_LEADER_ANIMATED_TASK_STREAM(context);
         resource = field_index_spawned_object(stream->kind > 14 ? stream->value_03c : 0);
         context->resource_1e8 = GUEST(resource);
         if (resource == 0) {
@@ -2857,14 +2855,14 @@ void ship_actor_follow_leader_animated_task(ShipActorFollowLeaderAnimatedTaskSel
         work = arena_allocate_counted_flagged_list0(1, 0x24);
         context->work_23c = GUEST(work);
         memset(work, 0, 0x24);
-        work->object = HOST(LEADER_8014D398(context)->data->object_23c);
+        work->object = HOST(SHIP_ACTOR_FOLLOW_LEADER_ANIMATED_TASK_LEADER(context)->data->object_23c);
         if (work->object == 0 ||
             (work->object != 0 &&
-             fn_8025EF88((char *)work->object, lbl_8034A740) != 0)) {
+             fn_8025EF88((char *)work->object, ship_leader_object_name) != 0)) {
             debug_print_compiled_out(ship_leader_mismatch_message, context->id_17a,
-                        LEADER_8014D398(context)->data->id);
+                        SHIP_ACTOR_FOLLOW_LEADER_ANIMATED_TASK_LEADER(context)->data->id);
         }
-        stream = STREAM_8014D398(context);
+        stream = SHIP_ACTOR_FOLLOW_LEADER_ANIMATED_TASK_STREAM(context);
         if (stream->kind >= 15) {
             work->active = 1;
             memset(&work->controller, 0, 0x1c);
@@ -2923,9 +2921,9 @@ void ship_actor_follow_leader_animated_task(ShipActorFollowLeaderAnimatedTaskSel
 
 #define OWNER(context) ((ShipActorFollowLeaderSwingTaskStreamOwner *)HOST((context)->stream_owner_1c8))
 
-#define STREAM_8014D658(context) ((ShipActorFollowLeaderSwingTaskStream *)HOST(OWNER(context)->stream))
+#define SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_STREAM(context) ((ShipActorFollowLeaderSwingTaskStream *)HOST(OWNER(context)->stream))
 
-#define LEADER_8014D658(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
+#define SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_LEADER(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -2981,8 +2979,8 @@ void ship_actor_follow_leader_swing_task(ShipActorFollowLeaderSwingTaskSelf *sel
         return;
 
     case 1:
-        resource = field_index_spawned_object(STREAM_8014D658(context)->kind > 14
-                                   ? STREAM_8014D658(context)->value_03c
+        resource = field_index_spawned_object(SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_STREAM(context)->kind > 14
+                                   ? SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_STREAM(context)->value_03c
                                    : 0);
         context->resource_1e8 = GUEST(resource);
         if (resource == 0) {
@@ -2993,21 +2991,21 @@ void ship_actor_follow_leader_swing_task(ShipActorFollowLeaderSwingTaskSelf *sel
         work = arena_allocate_counted_flagged_list0(1, 0x3c);
         context->work_23c = GUEST(work);
         memset(work, 0, 0x3c);
-        work->object_004 = HOST(LEADER_8014D658(context)->data->object_23c);
+        work->object_004 = HOST(SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_LEADER(context)->data->object_23c);
         if (work->object_004 == 0 ||
-            (work->object_004 != 0 && fn_8025EF88(work->object_004, lbl_8034A740) != 0)) {
-            debug_print_compiled_out(ship_leader_mismatch_message, context->id_17a, LEADER_8014D658(context)->data->id);
+            (work->object_004 != 0 && fn_8025EF88(work->object_004, ship_leader_object_name) != 0)) {
+            debug_print_compiled_out(ship_leader_mismatch_message, context->id_17a, SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_LEADER(context)->data->id);
         }
 
-        if (STREAM_8014D658(context)->kind >= 20) {
+        if (SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_STREAM(context)->kind >= 20) {
             work->active = 1;
             name = work->name_008;
             i = 0;
 
             count = 5;
             while (count-- != 0) {
-                u32 value = STREAM_8014D658(context)->kind > i + 15
-                                ? *(u32 *)((u8 *)STREAM_8014D658(context)->params_040 + i * 4)
+                u32 value = SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_STREAM(context)->kind > i + 15
+                                ? *(u32 *)((u8 *)SHIP_ACTOR_FOLLOW_LEADER_SWING_TASK_STREAM(context)->params_040 + i * 4)
                                 : 0;
                 const u8 *pair = &ship_swing_name_pairs[value * 2];
 
@@ -3077,9 +3075,9 @@ void ship_actor_follow_leader_swing_task(ShipActorFollowLeaderSwingTaskSelf *sel
 
 /* --- 0x8014D9FC: ship actor task that follows a slot of its leader's work and plays its route animation --- */
 
-#define STREAM_8014D9FC(context) ((ShipActorFollowLeaderAnimatedTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
+#define SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_STREAM(context) ((ShipActorFollowLeaderAnimatedTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
 
-#define LEADER_8014D9FC(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
+#define SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_LEADER(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -3121,7 +3119,7 @@ void ship_actor_follow_slot_animated_task(ShipActorFollowLeaderAnimatedTaskSelf 
         break;
 
     case 1:
-        stream = STREAM_8014D9FC(context);
+        stream = SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_STREAM(context);
         resource = field_index_spawned_object(stream->kind > 14 ? stream->value_03c : 0);
         context->resource_1e8 = GUEST(resource);
         if (resource == 0) {
@@ -3132,23 +3130,23 @@ void ship_actor_follow_slot_animated_task(ShipActorFollowLeaderAnimatedTaskSelf 
         work = arena_allocate_counted_flagged_list0(1, 0x2c);
         context->work_23c = GUEST(work);
         memset(work, 0, 0x2c);
-        work->object = HOST(LEADER_8014D9FC(context)->data->object_23c);
+        work->object = HOST(SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_LEADER(context)->data->object_23c);
         if (work->object == 0 ||
             (work->object != 0 &&
-             fn_8025EF88((char *)work->object, lbl_8034A740) != 0)) {
+             fn_8025EF88((char *)work->object, ship_leader_object_name) != 0)) {
             debug_print_compiled_out((char *)messages + 0x40, context->id_17a,
-                        LEADER_8014D9FC(context)->data->id);
+                        SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_LEADER(context)->data->id);
         }
         context->field_e8 = 0;
-        stream = STREAM_8014D9FC(context);
+        stream = SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_STREAM(context);
         if (stream->kind >= 18) {
             work->active = 1;
-            stream = STREAM_8014D9FC(context);
+            stream = SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_STREAM(context);
             work->index = stream->kind > 15 ? stream->value_040 : 0;
-            stream = STREAM_8014D9FC(context);
+            stream = SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_STREAM(context);
             stream_value = stream->kind > 17 ? stream->value_048 : 0;
             work->scale = (f32)stream_value / 10.0f;
-            stream = STREAM_8014D9FC(context);
+            stream = SHIP_ACTOR_FOLLOW_SLOT_ANIMATED_TASK_STREAM(context);
             stream_value = stream->kind > 16 ? stream->value_044 : 0;
             if (stream_value != 0) {
                 work->scale = -work->scale;
@@ -3224,9 +3222,9 @@ void ship_actor_follow_slot_animated_task(ShipActorFollowLeaderAnimatedTaskSelf 
 
 /* --- 0x8014DDF4: ship actor task that follows a slot of its leader's work with a rotation --- */
 
-#define STREAM_8014DDF4(context) ((ShipActorFollowLeaderAnimatedTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
+#define SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_STREAM(context) ((ShipActorFollowLeaderAnimatedTaskStream *)HOST(((ShipTwoCannonAttackTaskStreamOwner *)HOST((context)->stream_owner_1c8))->stream))
 
-#define LEADER_8014DDF4(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
+#define SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_LEADER(context) ((ShipActorFollowLeaderTaskResource *)HOST((context)->resource_1e8))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -3262,7 +3260,7 @@ void ship_actor_follow_slot_rotated_task(ShipActorFollowSlotRotatedTaskSelf *sel
         self->state = 1;
         break;
     case 1:
-        stream = STREAM_8014DDF4(context);
+        stream = SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_STREAM(context);
         resource = field_index_spawned_object(stream->kind > 14 ? stream->value_03c : 0);
         context->resource_1e8 = GUEST(resource);
         if (resource == 0) {
@@ -3272,22 +3270,22 @@ void ship_actor_follow_slot_rotated_task(ShipActorFollowSlotRotatedTaskSelf *sel
         work = arena_allocate_counted_flagged_list0(1, sizeof(ShipActorFollowSlotRotatedTaskWork));
         context->work_23c = GUEST(work);
         memset(work, 0, sizeof(ShipActorFollowSlotRotatedTaskWork));
-        work->object = HOST(LEADER_8014DDF4(context)->data->object_23c);
+        work->object = HOST(SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_LEADER(context)->data->object_23c);
         if (work->object == 0 ||
             (work->object != 0 &&
-             fn_8025EF88((char *)work->object, lbl_8034A740) != 0)) {
+             fn_8025EF88((char *)work->object, ship_leader_object_name) != 0)) {
             debug_print_compiled_out(ship_leader_mismatch_message, context->id_17a,
-                        LEADER_8014DDF4(context)->data->id);
+                        SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_LEADER(context)->data->id);
         }
-        stream = STREAM_8014DDF4(context);
+        stream = SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_STREAM(context);
         if (stream->kind >= 18) {
             work->active = 1;
-            stream = STREAM_8014DDF4(context);
+            stream = SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_STREAM(context);
             work->index = stream->kind > 15 ? stream->value_040 : 0;
-            stream = STREAM_8014DDF4(context);
+            stream = SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_STREAM(context);
             stream_value = stream->kind > 17 ? stream->value_048 : 0;
             work->scale = 65536.0f * (((f32)stream_value / 30.0f) / 360.0f);
-            stream = STREAM_8014DDF4(context);
+            stream = SHIP_ACTOR_FOLLOW_SLOT_ROTATED_TASK_STREAM(context);
             stream_value = stream->kind > 16 ? stream->value_044 : 0;
             if (stream_value != 0) {
                 work->scale = -work->scale;
@@ -3431,10 +3429,10 @@ void ship_shp_task(ShipShpTaskSelf *self) {
         actor->resource_1e4 = GUEST(arena_allocate_counted_flagged_list0(1, 0x88));
         actor_script_state_create(self);
         script_handler_install(actor, 1, ship_route_callback);
-        if (lbl_80346F90 == 0 && actor->id == 0) {
+        if (player_ship_spawned == 0 && actor->id == 0) {
             player_actor = actor;
             self->state = 1;
-            lbl_80346F90 = 1;
+            player_ship_spawned = 1;
         } else {
             actor->transform.position.x -= 100.0f;
             self->state = 2;
@@ -3446,7 +3444,7 @@ void ship_shp_task(ShipShpTaskSelf *self) {
         work->owner = actor;
         ship_route_owner_register(route, actor, &work->ship, ship_route_reset_callback);
         ship_owner_bind_matrices(route, work->matrix_194, work->matrix_1d4);
-        fn_8025F120(work->name, lbl_8034A740);
+        fn_8025F120(work->name, ship_leader_object_name);
         work->route = route;
         if (((Params *)HOST(((ParamsOwner *)HOST(actor->params_owner))->params))->count >= 23) {
             work->active = 1;
@@ -3652,7 +3650,7 @@ void ship_shp_task(ShipShpTaskSelf *self) {
         arena_free_list0_clone(((Resource1E4 *)HOST(actor->resource_1e4)));
         if (actor->id == 0) {
             camera_task_request_shutdown();
-            lbl_80346F90 = 0;
+            player_ship_spawned = 0;
         }
         actor_script_state_free(self->context);
         if (actor->resource_100 != 0) {
@@ -3712,29 +3710,29 @@ void ship_route_reset_callback(void *object) {
  * playback's index (ship_object_start_route_playback) when it has one.
  */
 
-void ship_object_step_route_playback(ShipObjectStepRoutePlaybackStruct *arg0, f32 arg1) {
-    if (arg0->index == arg0->target) {
-        arg0->inner->value = arg1;
+void ship_object_step_route_playback(ShipObjectStepRoutePlaybackStruct *playback, f32 value) {
+    if (playback->index == playback->target) {
+        playback->inner->value = value;
     } else {
-        arg0->inner->value = arg0->fallback;
+        playback->inner->value = playback->fallback;
     }
 
     /* end of the current entry reached */
-    if (arg0->inner->state == 1) {
-        arg0->timer = 0;
-        if (arg0->wrap_phase != 0) {
-            ShipObjectStepRoutePlaybackInner *inner = arg0->inner;
+    if (playback->inner->state == 1) {
+        playback->timer = 0;
+        if (playback->wrap_phase != 0) {
+            ShipObjectStepRoutePlaybackInner *inner = playback->inner;
             s32 phase = (s32)(100.0f * inner->phase);
             s32 span = (((ShipObjectStepRoutePlaybackCount *)HOST(inner->count))->count - 1) * 100;
             /* span is 0 when the entry has one key */
             phase = phase % span;
             inner->phase = (f32)phase / 100.0f;
         } else {
-            arg0->inner->value = 0.0f;
+            playback->inner->value = 0.0f;
         }
 
-        if (arg0->index >= 0) {
-            ship_object_start_route_playback(arg0, arg0->index, 1, 1, 10);
+        if (playback->index >= 0) {
+            ship_object_start_route_playback(playback, playback->index, 1, 1, 10);
         }
     }
 }
@@ -4452,7 +4450,7 @@ s32 ship_side_status_bits(ShipSideStatusBitsSelf *self, s32 mode) {
         + (ship_round_phase << 1);
     second = ship_lane_table + index * 0x211A4
         + ship_round_phase * 0x8468 + 0x8454;
-    side = lbl_803472B8;
+    side = ship_view_side;
     if (index != 0) {
         side ^= 1;
     }
@@ -4600,7 +4598,7 @@ void ship_camera_blocks_free(void) {
  * body at +0x1C8 of pool entry i) and the 0x1616-byte block ship_camera_block.
  */
 
-static inline void fn_8014FDFC_body(void)
+static inline void ship_camera_blocks_allocate_body(void)
 {
     ShipCameraBlocksAllocatePoolEntry *pool;
     ShipCameraBlocksAllocateTable *table;
@@ -4653,7 +4651,7 @@ static inline void fn_8014FDFC_body(void)
  */
 void ship_camera_blocks_allocate(void)
 {
-    fn_8014FDFC_body();
+    ship_camera_blocks_allocate_body();
 }
 
 /* --- 0x80150014: camera pose history push and camera entry selection --- */
@@ -4772,7 +4770,7 @@ void ship_route_reset_frame_state(void)
 
 /* Blends three 16-bit angles: out = wrap(base) + wrap(from - origin) * weight, where wrap
    maps an angle into [-0x8000, 0x7FFF]. */
-static inline void fn_801502B8_blend(ShipBlendThreeAnglesAngles *out, ShipBlendThreeAnglesAngles *base, ShipBlendThreeAnglesAngles *from, ShipBlendThreeAnglesAngles *origin, f32 weight)
+static inline void ship_blend_three_angles_blend(ShipBlendThreeAnglesAngles *out, ShipBlendThreeAnglesAngles *base, ShipBlendThreeAnglesAngles *from, ShipBlendThreeAnglesAngles *origin, f32 weight)
 {
     s32 base_a;
     s32 base_b;
@@ -4851,9 +4849,9 @@ void ship_blend_three_angles(ShipBlendThreeAnglesAnim *anim)
         current->field_2C = weight * (from->field_2C - to->field_2C) + to->field_2C;
         current->field_30 = weight * (from->field_30 - to->field_30) + to->field_30;
         current->field_18 = weight * (from->field_18 - to->field_18) + to->field_18;
-        fn_801502B8_blend(&current->angles_0C, &to->angles_0C, &from->angles_0C, &to->angles_0C, weight);
+        ship_blend_three_angles_blend(&current->angles_0C, &to->angles_0C, &from->angles_0C, &to->angles_0C, weight);
         /* Retail bug: the second set measures its delta from the first set's target angles. */
-        fn_801502B8_blend(&current->angles_40, &to->angles_40, &from->angles_40, &to->angles_0C, weight);
+        ship_blend_three_angles_blend(&current->angles_40, &to->angles_40, &from->angles_40, &to->angles_0C, weight);
     }
 }
 #pragma STDC FP_CONTRACT OFF
@@ -4889,7 +4887,7 @@ void ship_camera_init_current_entry(ShipCameraInitCurrentEntryState *state, void
     value = *(s16 *)((u8 *)table
         + ship_rule_turn * 0xC80
         + ship_round_phase * 0x320
-        + lbl_803472B8 * 0x190
+        + ship_view_side * 0x190
         + entry->field_04 * 0x32
         + state->field_00 * 2);
     if (value == -1) {
@@ -4944,10 +4942,10 @@ s32 ship_route_advance_progress(ShipRouteAdvanceProgressState *state)
     }
 
     if (next == 0) {
-        state->field_1C = lbl_803472B8;
+        state->field_1C = ship_view_side;
     }
     if (next == 11) {
-        state->field_1C = lbl_803472B8 ^ 1;
+        state->field_1C = ship_view_side ^ 1;
     }
 
     if (state->field_68 != 0) {
@@ -5554,8 +5552,8 @@ void ship_camera_track_step(ShipCameraTrackStepObject *object, s32 apply)
  * Side effects: writes the state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_camera_state_clear_word_168(u8 *arg0) {
-    *(u32 *)(arg0 + 0x168) = 0;
+void ship_camera_state_clear_word_168(u8 *camera_state) {
+    *(u32 *)(camera_state + 0x168) = 0;
 }
 
 /* --- 0x801515F8: store a camera track's five reference words --- */
@@ -5572,12 +5570,12 @@ void ship_camera_state_clear_word_168(u8 *arg0) {
  * (+0x158/+0x154, +0x160/+0x15C), then a5 at +0x164.
  */
 
-void ship_camera_track_store_references(u8 *arg0, void *arg1, void *arg2, void *arg3, void *arg4, void *arg5) {
-    *(GuestPtr *)(arg0 + 0x154) = GUEST(arg2);
-    *(GuestPtr *)(arg0 + 0x158) = GUEST(arg1);
-    *(GuestPtr *)(arg0 + 0x160) = GUEST(arg3);
-    *(GuestPtr *)(arg0 + 0x15c) = GUEST(arg4);
-    *(GuestPtr *)(arg0 + 0x164) = GUEST(arg5);
+void ship_camera_track_store_references(u8 *track, void *position, void *rotation, void *second_offset, void *first_offset, void *target) {
+    *(GuestPtr *)(track + 0x154) = GUEST(rotation);
+    *(GuestPtr *)(track + 0x158) = GUEST(position);
+    *(GuestPtr *)(track + 0x160) = GUEST(second_offset);
+    *(GuestPtr *)(track + 0x15c) = GUEST(first_offset);
+    *(GuestPtr *)(track + 0x164) = GUEST(target);
 }
 
 /* --- 0x80151610: clamp the camera parameter banks --- */
@@ -6001,13 +5999,13 @@ void ship_input_limits_init(ShipInputLimitsInitState *state) {
     state->field_110 = -4.0f;
     state->field_140 = 4.0f;
     state->field_114 = 0.91f;
-    state->field_144 = lbl_8034A8A0;
+    state->field_144 = 1.1f;
     state->field_118 = -50.0f;
     state->field_148 = 50.0f;
     state->field_11C = -4.0f;
     state->field_14C = 4.0f;
     state->field_120 = 0.91f;
-    state->field_150 = lbl_8034A8A0;
+    state->field_150 = 1.1f;
 }
 
 /* --- 0x80152284: start a mode-1 effect slot's deferred effect --- */
@@ -6245,7 +6243,7 @@ void ship_display_control_release_emitter(SkiesDisplayControl *owner) {
 
 /* --- 0x8015275C: pose a cannon display control's effect and run its emitter --- */
 
-#define MODEL_8015275C(self) ((ShipCannonDisplayPoseModel *)((SkiesTask *)HOST((self)->entry_b_44))->slots[0])
+#define SHIP_CANNON_DISPLAY_POSE_MODEL(self) ((ShipCannonDisplayPoseModel *)((SkiesTask *)HOST((self)->entry_b_44))->slots[0])
 
 /*
  * Departure from the decomp: the control keeps its retail layout (display_control.h). The
@@ -6269,9 +6267,9 @@ void ship_cannon_display_pose(SkiesDisplayControl *self, void *matrix) {
 
     render_matrix_transform_point(matrix, &self->source_0c, &self->input_18);
     if (self->entry_b_44 != 0) {
-        MODEL_8015275C(self)->position.x = self->input_18.x;
-        MODEL_8015275C(self)->position.y = self->input_18.y;
-        MODEL_8015275C(self)->position.z = self->input_18.z;
+        SHIP_CANNON_DISPLAY_POSE_MODEL(self)->position.x = self->input_18.x;
+        SHIP_CANNON_DISPLAY_POSE_MODEL(self)->position.y = self->input_18.y;
+        SHIP_CANNON_DISPLAY_POSE_MODEL(self)->position.z = self->input_18.z;
 
         render_matrix_copy(&localMatrix, matrix);
         render_matrix_clear_translation(&localMatrix.m[0][0]);
@@ -6281,9 +6279,9 @@ void ship_cannon_display_pose(SkiesDisplayControl *self, void *matrix) {
         out.y = -out.y;
         out.z = -out.z;
         direction_to_masked_rotation(&rotation.x, &out);
-        MODEL_8015275C(self)->rotation.x = rotation.x;
-        MODEL_8015275C(self)->rotation.y = rotation.y;
-        MODEL_8015275C(self)->rotation.z = rotation.z;
+        SHIP_CANNON_DISPLAY_POSE_MODEL(self)->rotation.x = rotation.x;
+        SHIP_CANNON_DISPLAY_POSE_MODEL(self)->rotation.y = rotation.y;
+        SHIP_CANNON_DISPLAY_POSE_MODEL(self)->rotation.z = rotation.z;
     }
 
     if (((SkiesEmitterState *)HOST(self->state_6c))->active_00 != 0) {
@@ -6293,7 +6291,7 @@ void ship_cannon_display_pose(SkiesDisplayControl *self, void *matrix) {
 
 /* --- 0x801528AC: fire a cannon display control: pose and arm its bound actor and emitter --- */
 
-#define MODEL_801528AC(self) ((ShipCannonDisplayFireModel *)((SkiesTask *)HOST((self)->object_28))->slots[0])
+#define SHIP_CANNON_DISPLAY_FIRE_MODEL(self) ((ShipCannonDisplayFireModel *)((SkiesTask *)HOST((self)->object_28))->slots[0])
 
 /*
  * Departure from the decomp: the control keeps its retail layout
@@ -6326,9 +6324,9 @@ void ship_cannon_display_fire(SkiesDisplayControl *self, void *matrix, s32 value
 
     render_matrix_transform_point(matrix, &self->source_0c, &self->input_18);
     if (self->active_2c != 0) {
-        MODEL_801528AC(self)->position.x = self->input_18.x;
-        MODEL_801528AC(self)->position.y = self->input_18.y;
-        MODEL_801528AC(self)->position.z = self->input_18.z;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->position.x = self->input_18.x;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->position.y = self->input_18.y;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->position.z = self->input_18.z;
 
         render_matrix_copy(&localMatrix, matrix);
         render_matrix_clear_translation(&localMatrix.m[0][0]);
@@ -6338,22 +6336,22 @@ void ship_cannon_display_fire(SkiesDisplayControl *self, void *matrix, s32 value
         out.y = -out.y;
         out.z = -out.z;
         direction_to_masked_rotation(&rotation.x, &out);
-        MODEL_801528AC(self)->rotation.x = rotation.x;
-        MODEL_801528AC(self)->rotation.y = rotation.y;
-        MODEL_801528AC(self)->rotation.z = rotation.z;
-        MODEL_801528AC(self)->enabled_1EC = 1;
-        MODEL_801528AC(self)->index_1ED = self->mode_08;
-        MODEL_801528AC(self)->enabled_1EE = 0;
-        MODEL_801528AC(self)->clear_1EF = 0;
-        MODEL_801528AC(self)->value_1F0 = self->resource_c_48;
-        MODEL_801528AC(self)->value_1F1 = self->value_00;
-        MODEL_801528AC(self)->value_22C = self->handle_a_34;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->rotation.x = rotation.x;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->rotation.y = rotation.y;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->rotation.z = rotation.z;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->enabled_1EC = 1;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->index_1ED = self->mode_08;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->enabled_1EE = 0;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->clear_1EF = 0;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->value_1F0 = self->resource_c_48;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->value_1F1 = self->value_00;
+        SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->value_22C = self->handle_a_34;
         if (enabled != 0) {
-            MODEL_801528AC(self)->value_22E = self->handle_d_58;
-            MODEL_801528AC(self)->enabled_230 = 1;
+            SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->value_22E = self->handle_d_58;
+            SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->enabled_230 = 1;
         } else {
-            MODEL_801528AC(self)->value_22E = self->handle_c_50;
-            MODEL_801528AC(self)->enabled_230 = 0;
+            SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->value_22E = self->handle_c_50;
+            SHIP_CANNON_DISPLAY_FIRE_MODEL(self)->enabled_230 = 0;
         }
 
         ship_emitter_arm((SkiesEmitterState *)HOST(self->state_6c), &self->input_18, &rotation.x);
@@ -6555,8 +6553,8 @@ void ship_effect_slot_bind(SkiesDisplayControl *self, s32 value, s32 value_2,
  * Side effects: writes the control.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_cannon_display_set_enabled(int *arg0, int enabled) {
-    arg0[0x12] = enabled;
+void ship_cannon_display_set_enabled(int *control, int enabled) {
+    control[0x12] = enabled;
 }
 
 /* --- 0x80152EF0: initialise a cannon display control --- */
@@ -6599,14 +6597,14 @@ void ship_cannon_display_init(SkiesDisplayControl *self) {
  * 0x18 is reported and falls back to entry 0.
  */
 
-void ship_impact_spell_spawn_effect(int index, void *arg1, int arg2) {
+void ship_impact_spell_spawn_effect(int index, void *owner, int side) {
     if (index != -1) {
         if (index > 0x18) {
             /* "impact-spell SE selection error %d" */
             ship_diagnostic_format(ship_impact_spell_se_error, index);
             index = 0;
         }
-        ship_numbered_effect_spawn(ship_impact_spell_effects[index]->field0, arg1, arg2);
+        ship_numbered_effect_spawn(ship_impact_spell_effects[index]->field0, owner, side);
     }
 }
 
@@ -7224,7 +7222,7 @@ void ship_script_set_hit_cell_kinds(void *unused, float *values) {
  * Decision 0010 (private payloads).
  *
  * Returns 0 when the cell record ship_hit_cells is absent or its cached coordinates match
- * ship_rule_turn/ship_round_counter/lbl_803472B8; otherwise copies the four input records the
+ * ship_rule_turn/ship_round_counter/ship_view_side; otherwise copies the four input records the
  * cell names into the second owner's output records 0..3, caches the coordinates and
  * returns 1.
  */
@@ -7241,7 +7239,7 @@ s32 ship_resource_slots_refresh(void)
     }
     a = ship_rule_turn;
     b = ship_round_counter;
-    c = lbl_803472B8;
+    c = ship_view_side;
     if ((*(s8 * *)&ship_hit_cells)[1] == a && (*(s8 * *)&ship_hit_cells)[2] == b && (*(s8 * *)&ship_hit_cells)[3] == c) {
         return 0;
     }
@@ -7252,29 +7250,29 @@ s32 ship_resource_slots_refresh(void)
     }
     (*(s8 * *)&ship_hit_cells)[1] = ship_rule_turn;
     (*(s8 * *)&ship_hit_cells)[2] = ship_round_counter;
-    (*(s8 * *)&ship_hit_cells)[3] = lbl_803472B8;
+    (*(s8 * *)&ship_hit_cells)[3] = ship_view_side;
     return 1;
 }
 
-/* --- 0x80153DA8: returns side `arg0`'s selector byte from the hit-collision buffer --- */
+/* --- 0x80153DA8: returns side `side`'s selector byte from the hit-collision buffer --- */
 
-/* Returns side `arg0`'s selector byte from the hit-collision buffer. */
+/* Returns side `side`'s selector byte from the hit-collision buffer. */
 int ship_hit_cells_get_selector(int side) {
     return ship_hit_cells[side + 4];
 }
 
-/* --- 0x80153DB8: writes side `arg0`'s selector byte in the hit-collision buffer --- */
+/* --- 0x80153DB8: writes side `side`'s selector byte in the hit-collision buffer --- */
 
-/* Writes side `arg0`'s selector byte in the hit-collision buffer. */
-void ship_hit_cells_set_selector(int arg0, int arg1) {
-    ship_hit_cells[arg0 + 4] = arg1;
+/* Writes side `side`'s selector byte in the hit-collision buffer. */
+void ship_hit_cells_set_selector(int side, int selector) {
+    ship_hit_cells[side + 4] = selector;
 }
 
 /* --- 0x80153DC8: ship follows its side's transform --- */
 
-#define STREAM_80153DC8(context) ((ShipFollowSideTransformStream *)HOST(((ShipFollowSideTransformStreamOwner *)HOST((context)->stream_owner))->stream))
+#define SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context) ((ShipFollowSideTransformStream *)HOST(((ShipFollowSideTransformStreamOwner *)HOST((context)->stream_owner))->stream))
 
-#define LEADER_80153DC8(context) ((SkiesTask *)HOST((context)->resource))
+#define SHIP_FOLLOW_SIDE_TRANSFORM_LEADER(context) ((SkiesTask *)HOST((context)->resource))
 
 /*
  * Departure from the decomp: the actor (the task's 0x270-byte payload) keeps its retail
@@ -7327,7 +7325,7 @@ void ship_follow_side_transform(ShipFollowSideTransformSelf *self) {
         break;
 
     case 1:
-        stream = STREAM_80153DC8(context);
+        stream = SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context);
         resource = field_index_spawned_object(stream->count > 14 ? stream->field_03c : 0);
         context->resource = GUEST(resource);
         if (resource == 0) {
@@ -7339,33 +7337,33 @@ void ship_follow_side_transform(ShipFollowSideTransformSelf *self) {
         context->work = GUEST(work);
         memset(work, 0, sizeof(ShipFollowSideTransformWork));
 
-        table_index = ((u32 (*)(int))ship_entry_index_by_id)(((ShipFollowSideTransformResourceData *)TASK_SLOT0(LEADER_80153DC8(context)))->id);
+        table_index = ((u32 (*)(int))ship_entry_index_by_id)(((ShipFollowSideTransformResourceData *)TASK_SLOT0(SHIP_FOLLOW_SIDE_TRANSFORM_LEADER(context)))->id);
         table = route_owners;
         if (table[table_index]->primary == 0) {
-            debug_print_compiled_out(ship_follow_side_leader_error, context->id, ((ShipFollowSideTransformResourceData *)TASK_SLOT0(LEADER_80153DC8(context)))->id);
+            debug_print_compiled_out(ship_follow_side_leader_error, context->id, ((ShipFollowSideTransformResourceData *)TASK_SLOT0(SHIP_FOLLOW_SIDE_TRANSFORM_LEADER(context)))->id);
         }
 
         work->table_index = table_index;
-        work->data = ((ShipFollowSideTransformResourceData *)TASK_SLOT0(LEADER_80153DC8(context)));
+        work->data = ((ShipFollowSideTransformResourceData *)TASK_SLOT0(SHIP_FOLLOW_SIDE_TRANSFORM_LEADER(context)));
         work->field_020 = table[table_index]->matrix_b;
         work->field_01c = table[table_index]->matrix_a;
 
-        if (STREAM_80153DC8(context)->count >= 19) {
+        if (SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context)->count >= 19) {
             work->active = 1;
-            stream = STREAM_80153DC8(context);
+            stream = SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context);
             work->field_004 = stream->count > 15 ? stream->field_040 : 0;
-            stream = STREAM_80153DC8(context);
+            stream = SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context);
             work->field_008 = stream->count > 16 ? stream->field_044 : 0;
-            stream = STREAM_80153DC8(context);
+            stream = SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context);
             value = stream->count > 17 ? stream->field_048 : 0;
             work->field_00c = (f32)value;
-            stream = STREAM_80153DC8(context);
+            stream = SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context);
             value = stream->count > 18 ? stream->field_04c : 0;
             work->field_010 = (f32)value;
             work->field_00c = work->field_00c > 1.0f ? work->field_00c : 1.0f;
             work->field_010 = work->field_010 > 1.0f ? work->field_010 : 1.0f;
-            if (STREAM_80153DC8(context)->count >= 20) {
-                stream = STREAM_80153DC8(context);
+            if (SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context)->count >= 20) {
+                stream = SHIP_FOLLOW_SIDE_TRANSFORM_STREAM(context);
                 work->field_024 = stream->count > 19 ? stream->field_050 : 0;
             } else {
                 work->field_024 = 0;

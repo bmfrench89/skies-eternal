@@ -22,7 +22,9 @@
  * Fast-forward (src/features/fastforward, docs/fast-forward.md) changes how many sound
  * frames the game makes a tick, so a recording notes each change of its speed as a comment
  * line, "# fast-forward FRAME SPEED", and a replay plays those back with the buttons
- * (skies_pad_replay_fast_forward). Readers of the file that skip '#' lines ignore them.
+ * (skies_pad_replay_fast_forward). The line "# cheats-menu quit" before the first change says the
+ * cheats menu had its Quit game line, which moves where Up and Down wrap; a replay of a file
+ * without it leaves the line out (skies_pad_menu_has_quit). Readers of the file that skip '#' lines ignore them.
  *
  * The touch controls (src/features/controls/touch_controls.cpp) add what a touch screen's fingers
  * hold to controller 1 first, so everything after reads them as the controller's.
@@ -70,6 +72,7 @@ static int recorded_any;
 static PadRecord *replay;
 static size_t replay_count, replay_next;
 static int replay_handed_back;
+static int replay_menu_quit; /* the replay says "# cheats-menu quit" */
 static int replay_then_pace;
 
 void skies_pad_pace_after_replay(void) { replay_then_pace = 1; }
@@ -228,6 +231,10 @@ int skies_pad_replay(const char *path) {
                 continue;
             }
         }
+        if (strncmp(line, "# cheats-menu quit", 18) == 0) {
+            replay_menu_quit = 1;
+            continue;
+        }
         if (line[0] == '#' || sscanf(line, "%u %x %d %d %d %d %d %d %d %d", &record.frame, &button, &v[0], &v[1],
                                      &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) != 10) {
             continue;
@@ -290,6 +297,18 @@ int skies_pad_replay_fast_forward(unsigned int *speed) {
     *speed = replay_ff_speed;
     return 1;
 }
+
+/*
+ * skies_pad_menu_has_quit (port; the cheats menu's Quit game line).
+ * Game: none.
+ * In: the --replay-pad file, if there is one.
+ * Out: 0 for the whole session when the file was recorded before the menu had the line, so its
+ *   presses land on the lines they landed on then; otherwise 1.
+ * Side effects: none.
+ * Confirmed: Mac runs, 2026-12-23: a replay with the line quits on the recording's frame, and one
+ *   without it wraps from the second line to the first (docs/cheats.md "Quit game").
+ */
+int skies_pad_menu_has_quit(void) { return replay == NULL || replay_menu_quit; }
 
 int skies_pad_replaying(void) { return replay != NULL && !replay_handed_back; }
 
@@ -378,6 +397,9 @@ u32 fn_8024084C(GamePADStatus *game) {
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
     if (record_file != NULL && (!recorded_any || !same_pad(&recorded, &host[0]))) {
+        if (!recorded_any && skies_pad_menu_has_quit()) {
+            fputs("# cheats-menu quit\n", record_file);
+        }
         recorded = host[0];
         recorded_any = 1;
         fprintf(record_file, "%u %04x %d %d %d %d %d %d %d %d\n", skies_vi_frames(), host[0].button, host[0].stickX,
@@ -399,6 +421,7 @@ u32 fn_8024084C(GamePADStatus *game) {
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
+    skies_battle_buttons_pad(&host[0]); /* --battle-buttons (src/features/controls/battle_buttons.c) */
     to_game(game, host);
     return result;
 }

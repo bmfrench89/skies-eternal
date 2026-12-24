@@ -13,22 +13,22 @@
 typedef struct CharacterRecord {
     char name[0xB];              /* the menus show it; a shop slot keeps its address */
     signed char level;
-    unsigned char value_0C;
+    unsigned char knock_outs;
     signed char mp;              /* the magic points item effects 48 to 51 restore, up to max_mp (party_data) */
     signed char max_mp;
-    signed char value_0F;
+    signed char weapon_element;
     short weapon;                /* the item ids equipped, or -1 (inventory_item_value_by_kind sums their bonuses) */
     short armor;
     short accessory;
-    short value_16;
+    short moonberries;
     short hp;                    /* item effects 31, 32, 50 and 51 restore it up to max_hp (party_data) */
     short max_hp;
-    short value_1C;
-    short value_1E;
+    short spirit;
+    short max_spirit;
     short value_20;
-    short value_22;
+    short enemies_defeated;
     int exp;                     /* experience */
-    float value_28;
+    float max_mp_exact;
     unsigned char learned[8];    /* a bit per magic table record: the spells and S-moves learned */
     signed char grades[6];       /* the magic grade per element */
     short stats_3A[5];

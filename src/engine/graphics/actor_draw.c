@@ -209,9 +209,9 @@ typedef struct RouteObjectSetAnimationDirectionRouteAnimState {
     s16 step_12;
 } RouteObjectSetAnimationDirectionRouteAnimState;
 
-typedef struct RouteFloatState801E5F8C RouteFloatState801E5F8C;
+typedef struct ActorStepMotionAndTextureRouteFloatState ActorStepMotionAndTextureRouteFloatState;
 
-typedef struct RouteObject801E5F8C RouteObject801E5F8C;
+typedef struct ActorStepMotionAndTextureRouteObject ActorStepMotionAndTextureRouteObject;
 
 typedef struct RouteObjectDrawScrollSlotMotionRouteAnimState {
     s16 value_00;
@@ -413,7 +413,7 @@ extern RouteObjectDrawAnimatedModelMapState party_route;
 extern s32 object_draw_cull_off;
 extern s32 actor_draw_state_applied;
 extern s32 actor_draw_state;
-extern s32 lbl_8034753C;
+extern s32 route_fog_draw_unlit;
 extern s32 actor_draw_state_latched;
 extern s32 main_mode;
 extern void *vertex_stream_buffer;
@@ -421,22 +421,22 @@ extern s32 model_draw_current_handle;
 extern int motion_angle_no_wrap;
 
 extern u32 route_chain_list_word(FieldActor* state, u32 selector);
-extern void frame_callbacks_run_2_and_5(void *arg0);
-extern void frame_callbacks_run_0_and_3(void *arg0);
+extern void frame_callbacks_run_2_and_5(void *context);
+extern void frame_callbacks_run_0_and_3(void *context);
 extern void *model_chunk_skip_known_header(void *value);
 extern s32 model_chunk_skip_ninja_header(u32 *handle);
 extern void draw_context_copy_current(RouteObjectPushDrawContextContext* context);
-extern void draw_context_pop(s32 arg0);
+extern void draw_context_pop(s32 destination);
 extern void draw_context_push(RouteObjectPushDrawContextContext* context);
 extern void flags_hook_return_one(void (*callback)(void), s32 arg1);
-extern void render_command_run_04000000(void *arg0, void *arg1, f32 arg2, void *pair, u32 adjusted);
-extern void render_command_run_02000000(void *arg0, void *arg1, f32 arg2, void *arg3, u32 arg4);
-extern void render_command_run_01000000(void *arg0, void *arg1, f32 arg2, void *arg3, u32 arg4);
-extern void render_command_run_00400000(void *arg0, void *arg1, f32 arg2, u32 kind);
-extern void render_command_run_00200000(void *arg0, void *arg1, f32 arg2, u32 arg3);
-extern void render_command_run_00100000(void *arg0, void *arg1, f32 arg2, u32 arg3);
+extern void render_command_run_04000000(void *object_tree, void *motion_link, f32 scalar, void *pair, u32 adjusted);
+extern void render_command_run_02000000(void *object_tree, void *motion_link, f32 scalar, void *link_shape_motion, u32 render_flags);
+extern void render_command_run_01000000(void *object_tree, void *motion_link, f32 scalar, void *link_shape_motion, u32 render_flags);
+extern void render_command_run_00400000(void *object_tree, void *motion_link, f32 scalar, u32 kind);
+extern void render_command_run_00200000(void *object_tree, void *motion_link, f32 scalar, u32 render_flags);
+extern void render_command_run_00100000(void *object_tree, void *motion_link, f32 scalar, u32 render_flags);
 extern void render_command_run_00040000(void *handle, void *value0, void *value1, f32 amount, u32 kind);
-extern void render_command_run_00020000(void *arg0, void *arg1, void *arg2, f32 arg3, u32 arg4);
+extern void render_command_run_00020000(void *object_tree, void *motion, void *shape_motion, f32 scalar, u32 render_flags);
 extern void render_command_run_00010000(void *handle, void *value0, void *value1, f32 amount, u32 kind);
 extern void render_command_run_00004000(void *handle, void *value, f32 amount, u32 kind);
 extern void render_command_run_00002000(void *handle, void *value, f32 amount, u32 kind);
@@ -464,16 +464,16 @@ extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
 extern void motion_set_unwrapped_blend(int value);
 extern void vertex_stream_set_work_area(void *buffer, s32 size);
-extern void render_set_depth_test(s32 arg0, s32 arg1, s32 arg2);
+extern void render_set_depth_test(s32 enabled, s32 mode, s32 update);
 extern void render_texture_select_list(Context *context);
 
-void route_object_push_draw_context(RouteObjectPushDrawContextArg* arg0);
+void route_object_push_draw_context(RouteObjectPushDrawContextArg* object);
 void route_object_draw_blended(RouteObjectDrawBlendedRouteRenderState *state);
-void route_object_draw_animated_model(RouteObjectDrawAnimatedModelObject* object, int arg1, void* arg2);
+void route_object_draw_animated_model(RouteObjectDrawAnimatedModelObject* object, int frame_index, void* motion);
 void route_object_draw_animated(RouteObjectDrawAnimatedState *state, s32 index, void *value, u32 end_adjust);
 void route_object_draw_with_textures(FieldActor* route);
-void route_update_detailed_draw_and_animate(void* arg0);
-void route_update_detailed_draw_and_advance(void* arg0);
+void route_update_detailed_draw_and_animate(void* route);
+void route_update_detailed_draw_and_advance(void* route);
 void route_update_simple_draw_and_animate(void* route);
 void route_object_restart_frame_animation(FieldActor* route, int index_wide);
 void route_object_set_animation_direction(FieldActor* route, int step_wide);
@@ -492,18 +492,18 @@ void model_draw_blended_motions(u32 kind, u32 handle, f32 value, ModelDrawBlende
 void model_draw_with_motions(int kind, u32 handle, f32 amount, void *value0, void *value1);
 void actor_switch_motion(s32 index, FieldActor *state, f32 value);
 void actor_note_selected_change(u32 selector, FieldActor* state);
-void deferred_publish_four_floats(f32 *arg0);
+void deferred_publish_four_floats(f32 *vector);
 void actor_draw_empty_callback(void);
-void actor_draw_set_state_word(int arg0);
+void actor_draw_set_state_word(int state_word);
 void actor_draw_init_float_records(void);
 s32 route_transition_is_active(void);
-void hierarchy_level_set_rotation_y(u8* arg0, s32 arg1, s32 arg2);
-void hierarchy_level_set_rotation_x(u8* arg0, s32 arg1, s32 arg2);
-void hierarchy_level_mask_flags(u8* arg0, s32 arg1, u32 and_mask, u32 or_mask);
+void hierarchy_level_set_rotation_y(u8* hierarchy, s32 level, s32 angle);
+void hierarchy_level_set_rotation_x(u8* hierarchy, s32 level, s32 angle);
+void hierarchy_level_mask_flags(u8* hierarchy, s32 level, u32 and_mask, u32 or_mask);
 
 /* --- 0x801E4FD4: push a route object's draw context --- */
 
-void route_object_push_draw_context(RouteObjectPushDrawContextArg* arg0) {
+void route_object_push_draw_context(RouteObjectPushDrawContextArg* object) {
     RouteObjectPushDrawContextContext context;
 
     draw_context_copy_current(&context);
@@ -514,14 +514,14 @@ void route_object_push_draw_context(RouteObjectPushDrawContextArg* arg0) {
 
     context.flags_00 = (context.flags_00 & ~4) | 0x800;
 
-    if (0.0f == arg0->payload.value_1C.f) {
+    if (0.0f == object->payload.value_1C.f) {
         context.flags_08 &= ~0x800;
     } else {
         context.flags_08 |= 0x800;
     }
 
-    if (arg0->mode_04 == 1) {
-        if ((arg0->field_176 & 0x7F) < 5) {
+    if (object->mode_04 == 1) {
+        if ((object->field_176 & 0x7F) < 5) {
             if (actor_draw_state_latched != -1) {
                 context.flags_00 |= 0x400;
             } else {
@@ -534,20 +534,20 @@ void route_object_push_draw_context(RouteObjectPushDrawContextArg* arg0) {
         context.flags_00 &= ~0x400;
     }
 
-    context.payload = arg0->payload;
-    context.mask_04 &= arg0->mask_14;
+    context.payload = object->payload;
+    context.mask_04 &= object->mask_14;
     context.flags_08 &= ~0x6000;
-    context.flags_08 |= arg0->flags_18;
+    context.flags_08 |= object->flags_18;
 
-    if (arg0->flag_08 == 1) {
+    if (object->flag_08 == 1) {
         context.flags_00 |= 0x40;
     } else {
         context.flags_00 &= ~0x40;
     }
 
-    context.word_1C = arg0->word_30;
-    context.word_20 = arg0->word_34;
-    context.word_24 = arg0->word_2C;
+    context.word_1C = object->word_30;
+    context.word_20 = object->word_34;
+    context.word_24 = object->word_2C;
 
     draw_context_push(&context);
 }
@@ -743,7 +743,7 @@ void route_object_draw_blended(RouteObjectDrawBlendedRouteRenderState *state)
    area letter) are drawn with motion_angle_no_wrap cleared via motion_set_unwrapped_blend(0), some
    of them with route_object_draw_animated's final flag set; the saved value is restored
    afterwards. */
-void route_object_draw_animated_model(RouteObjectDrawAnimatedModelObject* object, int arg1, void* arg2) {
+void route_object_draw_animated_model(RouteObjectDrawAnimatedModelObject* object, int frame_index, void* motion) {
     int special;
     int flag;
     int saved;
@@ -820,7 +820,7 @@ void route_object_draw_animated_model(RouteObjectDrawAnimatedModelObject* object
         motion_set_unwrapped_blend(0);
     }
 
-    route_object_draw_animated(object, arg1, arg2, flag);
+    route_object_draw_animated(object, frame_index, motion, flag);
     motion_set_unwrapped_blend(saved);
 }
 
@@ -1051,15 +1051,15 @@ void route_object_draw_with_textures(FieldActor* route) {
    leaves whatever actor_step_motion_and_texture left in r3, and no caller reads it, so this
    and the two below return nothing (they returned that register until
    tools/port/voidresult.py flagged it, 2026-11-16). */
-void route_update_detailed_draw_and_animate(void* arg0) {
-    actor_step_motion_and_texture(arg0, 1, 1);
+void route_update_detailed_draw_and_animate(void* route) {
+    actor_step_motion_and_texture(route, 1, 1);
 }
 
 /* --- 0x801E5E54: route update: detailed draw and frame advance --- */
 
 /* Route update: detailed draw and float-frame advance, no animation step. */
-void route_update_detailed_draw_and_advance(void* arg0) {
-    actor_step_motion_and_texture(arg0, 0, 1);
+void route_update_detailed_draw_and_advance(void* route) {
+    actor_step_motion_and_texture(route, 0, 1);
 }
 
 /* --- 0x801E5E7C: route update: simple draw and animation step --- */
@@ -1130,7 +1130,7 @@ void route_object_set_animation_direction(FieldActor* route, int step_wide) { s1
 
 /* --- 0x801E5F8C: step actor motion and texture animation --- */
 
-#define FLOAT_STATE(obj) ((RouteFloatState801E5F8C*)HOST(*(GuestPtr*)((u8*)(obj) + 0xE8)))
+#define FLOAT_STATE(obj) ((ActorStepMotionAndTextureRouteFloatState*)HOST(*(GuestPtr*)((u8*)(obj) + 0xE8)))
 
 #define FLOAT_COUNT(state) (*(u32*)((u8*)(state) + 4))
 
@@ -1178,7 +1178,7 @@ void route_object_set_animation_direction(FieldActor* route, int step_wide) { s1
  *   ASan run of opening-antonio.txt to frame 28400 then had no report.
  */
 void actor_step_motion_and_texture(void* route, int update_anim, int update_float) {
-    RouteObject801E5F8C* obj = (RouteObject801E5F8C*)route;
+    ActorStepMotionAndTextureRouteObject* obj = (ActorStepMotionAndTextureRouteObject*)route;
     int animate = update_anim;
 
     if (update_float != 0) {
@@ -1585,7 +1585,7 @@ void route_object_draw_three_ways(s32 mode, RouteObjectDrawThreeWaysState *state
             f32 vector[4];
 
             draw_context_copy_current(&context);
-            if (lbl_8034753C != 0) {
+            if (route_fog_draw_unlit != 0) {
                 context.words[0] |= 0x2000;
             }
             draw_context_push(&context);
@@ -2066,11 +2066,11 @@ void actor_note_selected_change(u32 selector, FieldActor* state) {
  * Publishes the four-float vector that model_draw_with_staged_command passes to deferred_record_model
  * for render kinds 5..8.
  */
-void deferred_publish_four_floats(f32 *arg0) {
-    deferred_model_script_vector[0] = arg0[0];
-    deferred_model_script_vector[1] = arg0[1];
-    deferred_model_script_vector[2] = arg0[2];
-    deferred_model_script_vector[3] = arg0[3];
+void deferred_publish_four_floats(f32 *vector) {
+    deferred_model_script_vector[0] = vector[0];
+    deferred_model_script_vector[1] = vector[1];
+    deferred_model_script_vector[2] = vector[2];
+    deferred_model_script_vector[3] = vector[3];
 }
 
 /* --- 0x801E74C4: empty callback --- */
@@ -2082,8 +2082,8 @@ void actor_draw_empty_callback(void) {
 /* --- 0x801E74C8: set the state word actor_draw_state --- */
 
 /* Sets state word actor_draw_state (script command script_cmd_set_actor_draw_state passes 0 or -1). */
-void actor_draw_set_state_word(int arg0) {
-    actor_draw_state = arg0;
+void actor_draw_set_state_word(int state_word) {
+    actor_draw_state = state_word;
 }
 
 /* --- 0x801E74D0: initialise two float records and their state --- */
@@ -2120,7 +2120,7 @@ void actor_draw_init_float_records(void) {
     deferred_model_script_vector[2] = zero;
     deferred_model_script_vector[1] = zero;
     deferred_model_script_vector[0] = zero;
-    lbl_8034753C = 0;
+    route_fog_draw_unlit = 0;
 }
 
 /* --- 0x801E7554: whether main mode 6 is in its route transition --- */
@@ -2159,10 +2159,10 @@ s32 route_transition_is_active(void) {
  * Descends depth levels through child (+0x2C) from the display root, then
  * sets rotation Y (+0x18) on that node and all its next (+0x30) siblings.
  */
-void hierarchy_level_set_rotation_y(u8* arg0, s32 arg1, s32 arg2) {
-    u8* node = arg0 + 8;
+void hierarchy_level_set_rotation_y(u8* hierarchy, s32 level, s32 angle) {
+    u8* node = hierarchy + 8;
     s32 index = 0;
-    s32 limit = (s16)arg1;
+    s32 limit = (s16)level;
 
     while (index != limit && node != 0) {
         node = (u8*)HOST(*(GuestPtr*)(node + 0x2C));
@@ -2170,7 +2170,7 @@ void hierarchy_level_set_rotation_y(u8* arg0, s32 arg1, s32 arg2) {
     }
 
     while (node != 0) {
-        *(s32*)(node + 0x18) = arg2;
+        *(s32*)(node + 0x18) = angle;
         node = (u8*)HOST(*(GuestPtr*)(node + 0x30));
     }
 }
@@ -2193,10 +2193,10 @@ void hierarchy_level_set_rotation_y(u8* arg0, s32 arg1, s32 arg2) {
  * Descends depth levels through child (+0x2C) from the display root, then
  * sets rotation X (+0x14) on that node and all its next (+0x30) siblings.
  */
-void hierarchy_level_set_rotation_x(u8* arg0, s32 arg1, s32 arg2) {
-    u8* node = arg0 + 8;
+void hierarchy_level_set_rotation_x(u8* hierarchy, s32 level, s32 angle) {
+    u8* node = hierarchy + 8;
     s32 index = 0;
-    s32 limit = (s16)arg1;
+    s32 limit = (s16)level;
 
     while (index != limit && node != 0) {
         node = (u8*)HOST(*(GuestPtr*)(node + 0x2C));
@@ -2204,7 +2204,7 @@ void hierarchy_level_set_rotation_x(u8* arg0, s32 arg1, s32 arg2) {
     }
 
     while (node != 0) {
-        *(s32*)(node + 0x14) = arg2;
+        *(s32*)(node + 0x14) = angle;
         node = (u8*)HOST(*(GuestPtr*)(node + 0x30));
     }
 }
@@ -2227,10 +2227,10 @@ void hierarchy_level_set_rotation_x(u8* arg0, s32 arg1, s32 arg2) {
  * Descends depth levels through child (+0x2C) from the display root, then
  * masks the flags word of that node and all its next (+0x30) siblings.
  */
-void hierarchy_level_mask_flags(u8* arg0, s32 arg1, u32 and_mask, u32 or_mask) {
-    u8* node = arg0 + 8;
+void hierarchy_level_mask_flags(u8* hierarchy, s32 level, u32 and_mask, u32 or_mask) {
+    u8* node = hierarchy + 8;
     s32 index = 0;
-    s32 limit = (s16)arg1;
+    s32 limit = (s16)level;
 
     while (index != limit && node != 0) {
         node = (u8*)HOST(*(GuestPtr*)(node + 0x2C));

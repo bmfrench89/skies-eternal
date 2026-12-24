@@ -18,7 +18,7 @@ typedef struct SettingsScreenRunPhasesInitialEntry {
     GuestPtr value_10; /* the help text */
 } SettingsScreenRunPhasesInitialEntry;
 
-typedef int (*Fn8017A6A4Callback)(void);
+typedef int (*SettingsScreenRefreshOptionsCallback)(void);
 
 typedef struct SettingsScreenRefreshOptionsState {
     u32 flags_00;
@@ -30,13 +30,13 @@ typedef struct SettingsScreenRefreshOptionsState {
 
 _Static_assert(sizeof(SettingsScreenRunPhasesInitialEntry) == 0x14, "an option entry is 0x14 retail bytes");
 
-extern Fn8017A6A4Callback lbl_802E9418[];
-extern void (*lbl_802E9428[])(void);
+extern SettingsScreenRefreshOptionsCallback settings_option_available[];
+extern void (*settings_option_apply[])(void);
 extern SettingsScreenRunPhasesInitialEntry settings_options[];
 extern void *field_menu_sprites3;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_sprite_group_queue(const void *source, int value, float first, float second, float third);
 extern void field_menu_resolve_resource_slot(int slot);
@@ -47,7 +47,7 @@ extern void field_menu_release_node_boxes_and_modes(void);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
-extern void menu_record_set_five_flags(u32 *flags, int arg1, int arg2, int arg3, int arg4, int arg5);
+extern void menu_record_set_five_flags(u32 *flags, int first_wide, int second_wide, int third_wide, int fourth_wide, int fifth_wide);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
 extern void panel_record_set_target(PanelRecord *record, float x, float y);
 extern int menu_mask_next_enabled(u32 mask, int step, int value, int minimum, int maximum);
@@ -83,17 +83,17 @@ void settings_screen_place_records(void);
  * 3, 12, 18, 24 and 19 of table word +0x33C: marks table words 0x21, 0x95..0x97 and 0x64
  * ready and sets up the panels; waits for field_menu_any_node_box_busy or inputs 1/2; runs settings_screen_step_cursor,
  * placing cursor 0x49 at the selected row's payload (+0x2C/+0x30/+0x74) in phases 3, 12
- * and 18 and mapping its result to phases 24 and 12; runs the entry's lbl_802E9428
+ * and 18 and mapping its result to phases 24 and 12; runs the entry's settings_option_apply
  * handler after phase 18 and publishes mode 2 after phase 19. Returns 0.
  *
  * Game: the field menu's Options screen (message speed, sound, vibration, camera): shows
  *   the selected option's help line, places the cursor on its row, and applies a change.
  * In: none. Reads the menu root field_menu_root's slot 0 record (selected option +4, cursor
  *   column +0x44, cursor scale +0x74), the screen table menu_screen_table (phase +0x33C, the
- *   option rows' nodes at words 0x95..0x97), settings_options and the pad (lbl_80347154).
+ *   option rows' nodes at words 0x95..0x97), settings_options and the pad (menu_pad_index).
  * Out: 0.
  * Side effects: advances the phase word; queues the cursor sprite group 0x49 of
- *   field_menu_sprites3; calls the selected option's lbl_802E9428 handler.
+ *   field_menu_sprites3; calls the selected option's settings_option_apply handler.
  * Confirmed: Endymion's play session of 2026-11-18 (pad38) crashed on opening Options at
  *   the slot 0 record read in phase 3: phases 3, 12 and 18 read the record as
  *   *(u8 **)slot_24[0], one load more than retail's *(*(owner + 0x24)), so they took the
@@ -134,8 +134,8 @@ int settings_screen_run_phases(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x33C) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x33C) = 3;
         }
@@ -216,14 +216,14 @@ int settings_screen_run_phases(void)
 
         if (field_menu_any_node_box_busy() == 0) {
             state18 = MENU_PAGE();
-            lbl_802E9428[(u32)state18->lists[0].selected]();
+            settings_option_apply[(u32)state18->lists[0].selected]();
             settings_refresh_option_bytes();
             *(u32 *)(global + 0x33C) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             state18 = MENU_PAGE();
-            lbl_802E9428[(u32)state18->lists[0].selected]();
+            settings_option_apply[(u32)state18->lists[0].selected]();
             settings_refresh_option_bytes();
             *(u32 *)(global + 0x33C) = 3;
         }
@@ -236,14 +236,14 @@ int settings_screen_run_phases(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
             field_menu_apply_sound_mode();
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
             field_menu_apply_sound_mode();
         }
@@ -277,36 +277,36 @@ int settings_screen_step_cursor(void)
 
     record = MENU_PAGE();
 
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, 1,
                                        record->lists[0].selected, 0, 7);
         goto dispatch_zero;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, -1,
                                        record->lists[0].selected, 0, 7);
         goto dispatch_zero;
     }
 
-    if (menu_input_fires(lbl_80347154, 7) != 0) {
+    if (menu_input_fires(menu_pad_index, 7) != 0) {
         record->lists[4].previous = record->lists[4].selected;
         record->lists[4].selected = 1;
         if (record->lists[4].previous != record->lists[4].selected) {
             goto notify_zero;
         }
-    } else if (menu_input_fires(lbl_80347154, 6) != 0) {
+    } else if (menu_input_fires(menu_pad_index, 6) != 0) {
         record->lists[4].previous = record->lists[4].selected;
         record->lists[4].selected = 0;
         if (record->lists[4].previous != record->lists[4].selected) {
             goto notify_zero;
         }
-    } else if (menu_input_fires(lbl_80347154, 2) != 0) {
+    } else if (menu_input_fires(menu_pad_index, 2) != 0) {
         field_menu_resolve_resource_slot(2);
         return 1;
-    } else if (menu_input_fires(lbl_80347154, 1) != 0) {
+    } else if (menu_input_fires(menu_pad_index, 1) != 0) {
         field_menu_resolve_resource_slot(5);
         return -1;
     }
@@ -330,7 +330,7 @@ done:
 /*
  * settings_screen_refresh_options: refresh the settings screen's options.
  *
- * Game: asks each of the screen's three option checks (lbl_802E9418) whether its option is
+ * Game: asks each of the screen's three option checks (settings_option_available) whether its option is
  *   available and stores the answers as a bit mask, so unavailable options are greyed out.
  * In: none. Reads the active screen record (field_menu_root +0x24, first entry).
  * Out: none.
@@ -352,7 +352,7 @@ void settings_screen_refresh_options(void)
     i = 0;
     bit = 1;
     do {
-        if (lbl_802E9418[i]()) {
+        if (settings_option_available[i]()) {
             mask |= bit << i;
             if (index != -1) {
                 index = i;
@@ -377,7 +377,7 @@ void settings_screen_refresh_options(void)
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
  * Initializes node 0x1D's record (duration 6, mode -1), the three option records of nodes
- * 0x91..0x93 with mode 5 and y = (i + 1) * 0x40 + 0x3D, marked 0x0A when lbl_802E9418[i]
+ * 0x91..0x93 with mode 5 and y = (i + 1) * 0x40 + 0x3D, marked 0x0A when settings_option_available[i]
  * reports 1 and 0x0F otherwise, then node 0x60's closing record.
  */
 
@@ -395,7 +395,7 @@ void settings_screen_publish_endpoints(void)
         record = &MENU_PAYLOAD(HOST(MENU_WORD(0x95 + i)))->panel;
         value = (f32)((i + 1) * 0x40 + 0x3D);
         panel_record_start_two_axis(record, 6, 5, -398.0f, value);
-        if (lbl_802E9418[i]() == 1) {
+        if (settings_option_available[i]() == 1) {
             panel_record_set_animation_state(record, 0x0A, 0);
         } else {
             panel_record_set_animation_state(record, 0x0F, 0);
@@ -418,7 +418,7 @@ void settings_screen_publish_endpoints(void)
  * Decision 0008, Decision 0009 (task header) and Decision 0012.
  *
  * Initializes node 0x91's record (mode 4), updates the option records of nodes 0x91..0x93
- * with mode -1 and y = (i + 1) * 0x40 + 0x3D, marked 0x0A when lbl_802E9418[i] reports 1
+ * with mode -1 and y = (i + 1) * 0x40 + 0x3D, marked 0x0A when settings_option_available[i] reports 1
  * and 0x0F otherwise, then node 0x60's closing record.
  */
 
@@ -436,7 +436,7 @@ void settings_screen_publish_reverse_endpoints(void)
         record = &MENU_PAYLOAD(HOST(MENU_WORD(0x95 + i)))->panel;
         value = (f32)((i + 1) * 0x40 + 0x3D);
         panel_record_start_two_axis(record, 6, -1, -8.0f, value);
-        if (lbl_802E9418[i]() == 1) {
+        if (settings_option_available[i]() == 1) {
             panel_record_set_animation_state(record, 0x0A, 0);
         } else {
             panel_record_set_animation_state(record, 0x0F, 0);

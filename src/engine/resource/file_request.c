@@ -14,21 +14,21 @@
 
 typedef unsigned int skies_size_t;
 
-struct Fn801C6BC8Entry;
-struct Fn801C63ECOwner;
+struct LoaderStartSteppedEntry;
+struct LoaderOpenSteppedOwner;
 
 typedef struct FileLoadIntoBufferWaitingOwner {
     char pad_00[0x48];
     void *field_48;
 } FileLoadIntoBufferWaitingOwner;
 
-typedef struct Fn801C6384Owner Fn801C6384Owner;
+typedef struct LoaderReleaseOwner LoaderReleaseOwner;
 
-extern const char lbl_802C4180[];
-extern const char lbl_802C41A8[];
-extern const char lbl_802C41D0[];
-extern const char lbl_8034BD08[];
-extern char lbl_8034BD14;
+extern const char file_request_queue_read_message1[];
+extern const char file_request_queue_read_message2[];
+extern const char file_request_null_message[];
+extern const char file_request_source_name[];
+extern char disc_saved_directory;
 
 extern s32 loader_cancel(SkiesLoader *entry);
 extern void loader_release(SkiesLoader *entry);
@@ -40,7 +40,7 @@ extern void boot_report_fatal_error(const char *file, int line, const char *mess
 extern void debug_print_compiled_out(const char *format, ...);
 extern void string_to_lower(char *str);
 extern void arena_free_list2(void *block);
-extern void arena_free_list0_clone(void *arg0);
+extern void arena_free_list0_clone(void *value);
 extern void *arena_allocate_list2(u32 size);
 extern void *arena_allocate_tracked(int size);
 extern void skies_log(int level, const char *module, const char *format, ...);
@@ -63,12 +63,12 @@ void *file_load_whole(const char *path);
 void file_path_join_or_split(char *path, char *parent, char *basename);
 int disc_change_directory(const char *path);
 int disc_change_to_saved_directory(void);
-int stepped_loader_state(struct Fn801C6BC8Entry *entry);
+int stepped_loader_state(struct LoaderStartSteppedEntry *entry);
 void stepped_loader_set_result(SkiesLoader *loader, void **slot);
 int file_load_into_buffer_waiting(FileLoadIntoBufferWaitingOwner *owner, void *buffer, int size);
 int file_exists_on_disc(const char *path);
-void stepped_loader_release_forward(Fn801C6384Owner *arg0);
-struct Fn801C63ECOwner *stepped_loader_open_forward(const char *path);
+void stepped_loader_release_forward(LoaderReleaseOwner *loader);
+struct LoaderOpenSteppedOwner *stepped_loader_open_forward(const char *path);
 void *file_open_forward(const char *path);
 
 /* --- 0x801CBD48: step one file request --- */
@@ -299,22 +299,22 @@ void *file_request_take_result(void *handle)
  * queue once, then frees its data buffer and the owner itself.
  */
 void file_request_cancel_owner(void *handle) {
-    RequestOwner *arg0 = request_owner(handle);
+    RequestOwner *owner = request_owner(handle);
     Request *node;
 
-    if (arg0 == 0) {
-        boot_report_fatal_error(lbl_8034BD08, 0x2C7, lbl_802C41D0);
+    if (owner == 0) {
+        boot_report_fatal_error(file_request_source_name, 0x2C7, file_request_null_message);
     }
 
     node = file_request_queue;
     if (node != 0) {
-        if (node->owner_24 == arg0 && node->entry_04 != 0) {
+        if (node->owner_24 == owner && node->entry_04 != 0) {
             loader_cancel(node->entry_04);
         }
 
         node = file_request_queue;
         while (node != 0) {
-            if (node->owner_24 == arg0) {
+            if (node->owner_24 == owner) {
                 /* +0x10 result, +0x20 cancel flag. */
                 node->result_10 = -1;
                 node->cancelled_20 = 1;
@@ -325,12 +325,12 @@ void file_request_cancel_owner(void *handle) {
         file_request_pump_queue();
     }
 
-    if (arg0->buffer_04 != 0) {
-        arena_free_list0_clone(arg0->buffer_04);
-        arg0->buffer_04 = 0;
+    if (owner->buffer_04 != 0) {
+        arena_free_list0_clone(owner->buffer_04);
+        owner->buffer_04 = 0;
     }
 
-    arena_free_list2(arg0);
+    arena_free_list2(owner);
 }
 
 /* --- 0x801CC1A4: has a file request completed? --- */
@@ -381,7 +381,7 @@ void *file_request_queue_read(const char *path) {
     /* 8-byte owner header, then the path and its terminator. */
     owner = arena_allocate_list2(sizeof(RequestOwner) + strlen(path) + 1);
     if (owner == 0) {
-        debug_print_compiled_out(lbl_802C41A8, path);
+        debug_print_compiled_out(file_request_queue_read_message2, path);
     }
 
     owner->path_00 = (char *)(owner + 1);
@@ -390,7 +390,7 @@ void *file_request_queue_read(const char *path) {
 
     node = arena_allocate_list2(sizeof(Request));
     if (node == 0) {
-        debug_print_compiled_out(lbl_802C4180);
+        debug_print_compiled_out(file_request_queue_read_message1);
     }
 
     node->field_00 = 0;
@@ -445,7 +445,7 @@ void *file_request_queue_read_with_callback(const char *path, RequestCallback ca
 
     owner = arena_allocate_list2(sizeof(RequestOwner) + strlen(path) + 1);
     if (owner == 0) {
-        debug_print_compiled_out(lbl_802C41A8, path);
+        debug_print_compiled_out(file_request_queue_read_message2, path);
     }
 
     owner->path_00 = (char *)(owner + 1);
@@ -454,7 +454,7 @@ void *file_request_queue_read_with_callback(const char *path, RequestCallback ca
 
     node = arena_allocate_list2(sizeof(Request));
     if (node == 0) {
-        debug_print_compiled_out(lbl_802C4180);
+        debug_print_compiled_out(file_request_queue_read_message1);
     }
 
     node->field_00 = 0;
@@ -543,7 +543,7 @@ void *file_load_whole(const char *path)
 
 /* --- 0x801CC434: join or split a path at its last slash --- */
 
-__declspec(section ".sdata2") extern char lbl_8034BD10[];
+__declspec(section ".sdata2") extern char file_path_separator[];
 
 void file_path_join_or_split(char *path, char *parent, char *basename) {
     int slash_index;
@@ -556,7 +556,7 @@ void file_path_join_or_split(char *path, char *parent, char *basename) {
     }
 
     do {
-        slash = fn_8025ED74(path, lbl_8034BD10);
+        slash = fn_8025ED74(path, file_path_separator);
         if (slash == 0) {
             replacing = 0;
         } else {
@@ -607,15 +607,15 @@ int disc_change_directory(const char *path) {
     return fn_8023AB28(path);
 }
 
-/* --- 0x801CC598: change to the directory lbl_8034BD14 --- */
+/* --- 0x801CC598: change to the directory disc_saved_directory --- */
 
 int disc_change_to_saved_directory(void) {
-    return fn_8023AB28(&lbl_8034BD14);
+    return fn_8023AB28(&disc_saved_directory);
 }
 
 /* --- 0x801CC5BC: a stepped loader's state as running, done or failed --- */
 
-int stepped_loader_state(struct Fn801C6BC8Entry *entry) {
+int stepped_loader_state(struct LoaderStartSteppedEntry *entry) {
     int state = loader_start_stepped(entry);
     int result;
 
@@ -660,13 +660,13 @@ int file_exists_on_disc(const char *path) {
 
 /* --- 0x801CC65C: release a loader (forwarder) --- */
 
-void stepped_loader_release_forward(Fn801C6384Owner *arg0) {
-    loader_release(arg0);
+void stepped_loader_release_forward(LoaderReleaseOwner *loader) {
+    loader_release(loader);
 }
 
 /* --- 0x801CC67C: open a stepped loader (forwarder) --- */
 
-struct Fn801C63ECOwner *stepped_loader_open_forward(const char *path) {
+struct LoaderOpenSteppedOwner *stepped_loader_open_forward(const char *path) {
     return loader_open_stepped(path);
 }
 

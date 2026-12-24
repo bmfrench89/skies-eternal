@@ -21,6 +21,8 @@
 
 #include "dreamcast_textures.h"
 
+#include "pose_files.h"
+
 #include "../../formats/texture_images.h"
 
 extern "C" {
@@ -65,6 +67,8 @@ constexpr const char *const originals[] = {
     "tc020610", "tc063010", "tc070710", "tc070711", "tc070712", "tc070713", "tkcr1200",
     /* The men with a cigar in the corner of the mouth. */
     "tc071310", "tc071311",
+    /* The weapons merchant's mouth, open round his cigar; Legends clenched his teeth. */
+    "tc011310",
     /* Wine and spirits, which Legends turned to blue and green: the glasses and bottles, and
      * the crew's. */
     "cr1001", "cr1002", "tg027012", "tg027013", "tc904301", "tc904303", "tc002003", "tc010302", "tc020601",
@@ -101,6 +105,9 @@ constexpr const char *const clouds[] = {
 /* Two faces the face rule (is_face) names that are not faces: an eye-like orb and a
  * pattern. */
 constexpr const char *const not_faces[] = {"tc901910", "tc901917"};
+
+/* The files of Gilder's smoking victory pose (smoking_pose.c), kept whole. */
+constexpr const char *const pose_files[] = {"beff/pcwin.mlk", "bchara/ma005.std", "bchara/ma0050.std"};
 
 constexpr uint32_t kSmall = 16;     /* the side of the pictures compared */
 constexpr int kChanged = 24;        /* the least difference in a changed one's most changed cell, of 255 */
@@ -419,6 +426,11 @@ private:
     uint32_t texels;
     Image small;
   };
+  struct WholeFile {
+    std::string path;
+    size_t offset, size;
+  };
+  std::vector<WholeFile> whole_; /* the pose's files */
   std::vector<Picture> pictures_;
   std::unordered_map<std::string, uint32_t> by_place_;
   std::unordered_map<std::string, std::vector<uint32_t>> by_name_;
@@ -497,6 +509,9 @@ bool Import::read_dreamcast(const fs::path &folder) {
         out << name << ' ' << texels << '\n';
       }
     }
+    for (const char *file : pose_files) {
+      out << "file " << file << '\n';
+    }
     if (!out.flush()) {
       result_.error = "Couldn't write to " + from_path(folder) + ".";
       return false;
@@ -555,6 +570,11 @@ bool Import::parse_pictures() {
           named.push_back(index);
         }
         at += 7 + place.size();
+      } else if (p[0] == 'F' && room >= 7 && le16(p + 1) <= room - 7 &&
+                 le32(p + 3 + le16(p + 1)) <= room - 7 - le16(p + 1)) {
+        const size_t name = le16(p + 1), size = le32(p + 3 + name);
+        whole_.push_back({std::string((const char *)p + 3, name), at + 7 + name, size});
+        at += 7 + name + size;
       } else {
         ended = p[0] == 'E';
         break;
@@ -722,6 +742,20 @@ bool Import::write(const fs::path &folder) {
     std::lock_guard<std::mutex> guard(lock);
     progress(0.8f + 0.2f * (float)++done / (float)jobs.size(), "Writing the textures");
   });
+  /* The pose's files, as they are on the disc: all of them, or none. */
+  bool smokes = false; /* only the Japanese discs' */
+  for (const WholeFile &file : whole_) {
+    smokes = smokes || (file.path == "bchara/ma0050.std" && skies_pose_smokes({&file_[file.offset], file.size}));
+  }
+  if (smokes && whole_.size() == std::size(pose_files) && failed == 0) {
+    fs::create_directories(folder / "pose", error);
+    for (const WholeFile &file : whole_) {
+      std::ofstream out(folder / "pose" / file.path.substr(file.path.rfind('/') + 1), std::ios::binary);
+      out.write((const char *)&file_[file.offset], (std::streamsize)file.size);
+      failed += out.flush() ? 0 : 1;
+    }
+    result_.pose = failed == 0;
+  }
   /* What each file is, for whoever wants to know. */
   std::ofstream list(folder / "contents.txt", std::ios::binary);
   for (const Job &job : jobs) {

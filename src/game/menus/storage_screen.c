@@ -3,8 +3,8 @@
  *
  * storage_screen_run_frame runs a frame: the state (1 to 7: card messages, the format prompt,
  * formatting and its result, release) and, beside it, the fade phase
- * (lbl_802F92BC, 0 to 5). storage_screen_setup sets the screen up and storage_screen_clear_record clears
- * its record lbl_803167F0.
+ * (storage_phases, 0 to 5). storage_screen_setup sets the screen up and storage_screen_clear_record clears
+ * its record storage_screen_state.
  */
 
 #include "guest.h"
@@ -117,9 +117,9 @@ typedef struct StorageState3FormatPromptDescriptor {
 } StorageState3FormatPromptDescriptor;
 
 typedef enum StorageState2CardErrorText {
-    FN8022B4D8_TEXT_INPUT_1 = 0x10,
-    FN8022B4D8_TEXT_DEFAULT = 0x11,
-    FN8022B4D8_TEXT_INVALID = 0x7FFFFFFF
+    STORAGE_STATE2_CARD_ERROR_TEXT_INPUT_1 = 0x10,
+    STORAGE_STATE2_CARD_ERROR_TEXT_DEFAULT = 0x11,
+    STORAGE_STATE2_CARD_ERROR_TEXT_INVALID = 0x7FFFFFFF
 } StorageState2CardErrorText;
 
 typedef struct StorageState {
@@ -154,26 +154,26 @@ _Static_assert(sizeof(StorageState7ReleaseAndApplyModelOwner) == 0x24, "the mode
 _Static_assert(sizeof(StorageState7ReleaseAndApplyResource) == 8, "the model file's record word is at +0x4");
 _Static_assert(sizeof(StorageScreenSetupInner) == 0x24, "the model record's texture list word is at +0x20");
 
-extern const char lbl_802D98B8[];
-extern char lbl_802D9F9C[];
-extern void* lbl_802F9238[];
-extern void (*lbl_802F929C[])(MenuState *state);
-extern void (*lbl_802F92BC[])(MenuState *state);
-extern SourceEntry lbl_802F92D8;
+extern const char storage_screen_strings[];
+extern char storage_screen_setup_path[];
+extern void* storage_messages[];
+extern void (*storage_states[])(MenuState *state);
+extern void (*storage_phases[])(MenuState *state);
+extern SourceEntry storage_rumble_sequence;
 extern u8 event_flag_bits[];
 
-extern MenuState lbl_803167F0;
+extern MenuState storage_screen_state;
 extern s32 screen_fading;
 extern s32 card_write_in_progress;
-extern Resource *lbl_80347854;
-extern const s8 lbl_8034C6C4[3];
+extern Resource *boot_screen_model;
+extern const s8 storage_slot_letters[3];
 
 extern void *ship_handle_sequence_task_create(s32 handle, SourceEntry *source);
-extern s32 memory_card_format_step(s32 arg0, s32* arg1);
+extern s32 memory_card_format_step(s32 index, s32* result);
 extern void memory_card_reset_format_state(void);
-extern s32 memory_card_poll_both_slots(void* arg0);
+extern s32 memory_card_poll_both_slots(void* out_changed);
 extern void memory_card_reset_poll_state(void);
-extern void menu_sound_play(s32 arg0);
+extern void menu_sound_play(s32 index_wide);
 extern void fade_start_from_black(f32 value);
 extern void fade_start_to_black(f32 value);
 extern void fade_set_black_now(void);
@@ -183,7 +183,7 @@ extern void plain_sprite_set_placement(FloatRecord *, f32, f32, f32, f32, f32, f
 extern void sprite_draw_textured_quad(void *, FloatRecord *);
 extern SpriteModel* model_load_with_textures(char* name);
 extern void arena_free_list0_clone(void* resource);
-extern void text_queue_at_position(s32 arg0, s32 arg1, void* arg2);
+extern void text_queue_at_position(s32 x, s32 y, void* text);
 extern void *text_add_debug_line(int x, int y, const char *format, ...);
 extern void text_style_set_depth(f32);
 extern f32 text_style_get_depth(void);
@@ -227,10 +227,10 @@ void storage_screen_send_script_payload(s32 mode, s32 payload);
  */
 
 /* One frame of the memory-card (storage) screen: background quad, state
- * handler (lbl_802F929C) and fade-phase handler (lbl_802F92BC). Returns 2
+ * handler (storage_states) and fade-phase handler (storage_phases). Returns 2
  * while running, else the result (0 = continue, 1 = back to boot screens). */
 s32 storage_screen_run_frame(void) {
-  MenuState *state = &lbl_803167F0;
+  MenuState *state = &storage_screen_state;
   f32 saved_depth;
   if (state->state_00 != 0 && state->state_00 != 7) { /* not first poll / exit */
     FloatRecord rectangle;
@@ -240,15 +240,15 @@ s32 storage_screen_run_frame(void) {
     rectangle.field_28 = 0xFF808080;
     rectangle.field_2c = 0xFF808080;
     rectangle.field_30 = 0xFF000000;
-    sprite_draw_textured_quad(HOST(((Inner *)HOST(lbl_80347854->inner_04))->resource_20), &rectangle);
+    sprite_draw_textured_quad(HOST(((Inner *)HOST(boot_screen_model->inner_04))->resource_20), &rectangle);
   }
   text_style_set_colour(-1); /* text colour white */
   saved_depth = text_style_get_depth();
   text_style_set_depth(-100.0f);
-  lbl_802F929C[state->state_00](state);
+  storage_states[state->state_00](state);
   text_style_set_depth(saved_depth);
   if (state->active_18 != 0) {
-    lbl_802F92BC[state->phase_1C](state);
+    storage_phases[state->phase_1C](state);
     if (state->phase_1C != 5) /* phase 5 = fade-out finished */
       return 2;
     else
@@ -260,13 +260,13 @@ s32 storage_screen_run_frame(void) {
 /* --- 0x8022AFD0: clear the storage screen's record --- */
 
 void storage_screen_clear_record(void) {
-    memset(((u32 *)&lbl_803167F0), 0, 0x20);
-    ((u32 *)&lbl_803167F0)[1] = (u32)-1;
+    memset(((u32 *)&storage_screen_state), 0, 0x20);
+    ((u32 *)&storage_screen_state)[1] = (u32)-1;
 }
 
 /* --- 0x8022B010: fade phase 5: done --- */
 
-/* Storage fade phase 5 (lbl_802F92BC[5]): terminal, nothing to do. */
+/* Storage fade phase 5 (storage_phases[5]): terminal, nothing to do. */
 void storage_fade_phase5_done(void) {
 }
 
@@ -305,7 +305,7 @@ void storage_fade_phase1_start_in(StorageFadePhase4WaitOutDescriptor* descriptor
 
 /* --- 0x8022B0B4: fade phase 0: idle --- */
 
-/* Storage fade phase 0 (lbl_802F92BC[0]): idle, nothing to do. */
+/* Storage fade phase 0 (storage_phases[0]): idle, nothing to do. */
 void storage_fade_phase0_idle(void) {
 }
 
@@ -326,12 +326,12 @@ void storage_fade_phase0_idle(void) {
 /* Storage state 7 (card fine on the first poll): release the storage
  * model, retire the fade task, and apply the result override (+0x04). */
 void storage_state7_release_and_apply(StorageState7ReleaseAndApplyDescriptor* descriptor) {
-    StorageState7ReleaseAndApplyResource* resource = (*(StorageState7ReleaseAndApplyResource* *)&lbl_80347854);
+    StorageState7ReleaseAndApplyResource* resource = (*(StorageState7ReleaseAndApplyResource* *)&boot_screen_model);
 
     if (resource != 0) {
         texture_cache_release_list(HOST(((StorageState7ReleaseAndApplyModelOwner *)HOST(resource->owner_04))->model_20), 1);
-        arena_free_list0_clone((*(StorageState7ReleaseAndApplyResource* *)&lbl_80347854));
-        (*(StorageState7ReleaseAndApplyResource* *)&lbl_80347854) = 0;
+        arena_free_list0_clone((*(StorageState7ReleaseAndApplyResource* *)&boot_screen_model));
+        (*(StorageState7ReleaseAndApplyResource* *)&boot_screen_model) = 0;
     }
 
     fade_request_step_flag();
@@ -348,7 +348,7 @@ void storage_state7_release_and_apply(StorageState7ReleaseAndApplyDescriptor* de
 /* Storage state 6: "Formatting failed"; on A, re-poll the cards and go to
  * state 1 (ok), 3 (format prompt) or 2 (error). */
 void storage_state6_format_failed(StorageState6FormatFailedDescriptor* descriptor) {
-    text_queue_at_position(0x18, 0xF8, lbl_802F9238[0x18]); /* "Formatting failed..." */
+    text_queue_at_position(0x18, 0xF8, storage_messages[0x18]); /* "Formatting failed..." */
 
     if (descriptor->field_1C == 0) { /* fade phase idle */
         if ((pad_record_table[0]->pressed & 0x100) != 0) { /* A pressed */
@@ -375,7 +375,7 @@ void storage_state6_format_failed(StorageState6FormatFailedDescriptor* descripto
 
 /* Storage state 5: "Formatting completed"; on A, fade out with result 0. */
 void storage_state5_format_completed(StorageState5FormatCompletedDescriptor* descriptor) {
-    text_queue_at_position(0x18, 0xF8, lbl_802F9238[0x17]);
+    text_queue_at_position(0x18, 0xF8, storage_messages[0x17]);
 
     if (descriptor->field_1C == 0) {
         if ((pad_record_table[0]->pressed & 0x100) != 0) { /* A pressed */
@@ -392,8 +392,8 @@ void storage_state5_format_completed(StorageState5FormatCompletedDescriptor* des
 void storage_state4_formatting(StorageState4FormattingDescriptor* descriptor) {
     s32 status;
 
-    text_queue_at_position(0x18, 0xF8, lbl_802F9238[0x14 + descriptor->field_10]);
-    text_queue_at_position(0x18, 0x128, lbl_802F9238[0x16]);
+    text_queue_at_position(0x18, 0xF8, storage_messages[0x14 + descriptor->field_10]);
+    text_queue_at_position(0x18, 0x128, storage_messages[0x16]);
 
     if (memory_card_format_step(descriptor->field_10, &status) != 0) {
         if (status == 0) {
@@ -420,9 +420,9 @@ void storage_state3_format_prompt(StorageState3FormatPromptDescriptor* descripto
     s32 color;
     u32 flags;
 
-    text_queue_at_position(0x18, 0xB0, lbl_802F9238[0xB + descriptor->field_10]);
-    text_queue_at_position(0x18, 0xF8, lbl_802F9238[0xF]);
-    text_queue_at_position(0x18, 0x140, lbl_802F9238[0x13]);
+    text_queue_at_position(0x18, 0xB0, storage_messages[0xB + descriptor->field_10]);
+    text_queue_at_position(0x18, 0xF8, storage_messages[0xF]);
+    text_queue_at_position(0x18, 0x140, storage_messages[0x13]);
 
     /* selected answer white, the other grey */
     color = 0xFF808080;
@@ -431,7 +431,7 @@ void storage_state3_format_prompt(StorageState3FormatPromptDescriptor* descripto
     }
     text_style_set_colour(color);
 
-    text_queue_at_position(0xE0, 0x188, lbl_802F9238[0]);
+    text_queue_at_position(0xE0, 0x188, storage_messages[0]);
 
     color = 0xFF808080;
     if (descriptor->field_14 == 1) {
@@ -439,7 +439,7 @@ void storage_state3_format_prompt(StorageState3FormatPromptDescriptor* descripto
     }
     text_style_set_colour(color);
 
-    text_queue_at_position(0x158, 0x188, lbl_802F9238[1]);
+    text_queue_at_position(0x158, 0x188, storage_messages[1]);
 
     if (descriptor->field_1C == 0) {
         descriptor->input_state_0C = memory_card_poll_both_slots(&descriptor->field_10);
@@ -504,39 +504,39 @@ void storage_state2_card_error(StorageState3FormatPromptDescriptor *descriptor) 
 
     switch (descriptor->input_state_0C) {
     case 3:
-        text_queue_at_position(0x18, 0xf8, lbl_802F9238[3 + descriptor->field_10]);
+        text_queue_at_position(0x18, 0xf8, storage_messages[3 + descriptor->field_10]);
         y = 0x140;
         break;
     case 4:
-        text_queue_at_position(0x18, 0xf8, lbl_802F9238[5 + descriptor->field_10]);
+        text_queue_at_position(0x18, 0xf8, storage_messages[5 + descriptor->field_10]);
         y = 0x140;
         break;
     case 5:
-        text_queue_at_position(0x18, 0xf8, lbl_802F9238[7 + descriptor->field_10]);
+        text_queue_at_position(0x18, 0xf8, storage_messages[7 + descriptor->field_10]);
         y = 0x140;
         break;
     case 6:
-        text_queue_at_position(0x18, 0x98, lbl_802F9238[9 + descriptor->field_10]);
+        text_queue_at_position(0x18, 0x98, storage_messages[9 + descriptor->field_10]);
         y = 0xe0;
         break;
     default:
-        text_queue_at_position(0x18, 0xf8, lbl_802F9238[2]);
+        text_queue_at_position(0x18, 0xf8, storage_messages[2]);
         y = 0x128;
         break;
     }
 
-    text_queue_at_position(0x18, y, lbl_802F9238[0xe]);
+    text_queue_at_position(0x18, y, storage_messages[0xe]);
     y += 0x48;
 
     if (descriptor->input_state_0C == 6) {
-        text_queue_at_position(0x18, y, lbl_802F9238[0xd]);
+        text_queue_at_position(0x18, y, storage_messages[0xd]);
         y += 0x48;
     }
 
     text_queue_at_position(0x18, y,
-                lbl_802F9238[descriptor->input_state_0C == 1
-                                 ? FN8022B4D8_TEXT_INPUT_1
-                                 : FN8022B4D8_TEXT_DEFAULT]);
+                storage_messages[descriptor->input_state_0C == 1
+                                 ? STORAGE_STATE2_CARD_ERROR_TEXT_INPUT_1
+                                 : STORAGE_STATE2_CARD_ERROR_TEXT_DEFAULT]);
 }
 #pragma STDC FP_CONTRACT OFF
 
@@ -545,14 +545,14 @@ void storage_state2_card_error(StorageState3FormatPromptDescriptor *descriptor) 
 /* Storage state 1: "insufficient space" messages (status 7) or "card
  * detected"; re-polls every frame and fades out with result 0 on A. */
 void storage_state1_no_space_or_card(StorageState *state) {
-  const char *messages = lbl_802D98B8; /* skies: language: its strings may have moved */
+  const char *messages = storage_screen_strings; /* skies: language: its strings may have moved */
   if (state->input_state_0C == 7) { /* no room, existing save present */
-    text_add_debug_line(24, 200, (char *)skies_language_string(messages + 0x5D4), lbl_8034C6C4[state->field_10]); /* 'A' or 'B' */
+    text_add_debug_line(24, 200, (char *)skies_language_string(messages + 0x5D4), storage_slot_letters[state->field_10]); /* 'A' or 'B' */
     ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 272, skies_language_string(messages + 0x624));
     ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 344, skies_language_string(messages + 0x678));
     ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 392, skies_language_string(messages + 0x6A8));
   } else {
-    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 320, ((const char * *)&lbl_802F9238)[18]);
+    ((void * (*)(s16, s16, const char *))text_queue_at_position)(24, 320, ((const char * *)&storage_messages)[18]);
   }
   state->input_state_0C = memory_card_poll_both_slots(&state->field_10);
   if (state->input_state_0C != 0 && state->input_state_0C != 7) {
@@ -587,8 +587,8 @@ void storage_screen_setup(StorageScreenSetupState* state) {
         state->state_00 = 7;
     } else {
         state->mode_08 = 2;
-        (*(SpriteModel* *)&lbl_80347854) = model_load_with_textures(lbl_802D9F9C);
-        texture_cache_register_list(HOST(((StorageScreenSetupInner *)HOST((*(SpriteModel* *)&lbl_80347854)->records_04))->value_20));
+        (*(SpriteModel* *)&boot_screen_model) = model_load_with_textures(storage_screen_setup_path);
+        texture_cache_register_list(HOST(((StorageScreenSetupInner *)HOST((*(SpriteModel* *)&boot_screen_model)->records_04))->value_20));
         fade_restart_with_idle_dimmer();
         fade_set_black_now();
         state->flag_18 = 1;
@@ -613,16 +613,16 @@ void storage_screen_send_script_payload(s32 mode, s32 payload) {
 
         switch (mode) {
             case 0:
-                lbl_802F92D8.duration_08_s32 = payload;
-                ship_handle_sequence_task_create(handle, &lbl_802F92D8);
+                storage_rumble_sequence.duration_08_s32 = payload;
+                ship_handle_sequence_task_create(handle, &storage_rumble_sequence);
                 break;
             case 1:
-                lbl_802F92D8.duration_08_s32 = payload;
-                ship_handle_sequence_task_create(handle, &lbl_802F92D8);
+                storage_rumble_sequence.duration_08_s32 = payload;
+                ship_handle_sequence_task_create(handle, &storage_rumble_sequence);
                 break;
             default:
-                lbl_802F92D8.duration_08_s32 = payload;
-                ship_handle_sequence_task_create(handle, &lbl_802F92D8);
+                storage_rumble_sequence.duration_08_s32 = payload;
+                ship_handle_sequence_task_create(handle, &storage_rumble_sequence);
                 break;
         }
     }

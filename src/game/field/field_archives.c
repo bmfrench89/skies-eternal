@@ -123,7 +123,7 @@ _Static_assert(sizeof(FieldObjectRegisterTexturesOuter) <= 0x270, "the actor pay
 _Static_assert(sizeof(SelectionEntry) == 0x10, "a resolved model reference is 0x10 bytes");
 _Static_assert(__builtin_offsetof(SelectionTable, entries) == 0x04, "model list items start at +0x04");
 
-extern char lbl_802B13A0[];
+extern char discovery_archive_load_path[];
 extern char route_archive_path[];
 extern void *discovery_sprites_1;
 extern void *discovery_sprites_0;
@@ -145,16 +145,16 @@ extern s32 angle_difference_wrapped(s32 first, s32 second);
 extern void field_sprite_group_queue(const void *source, s32 value, f32 first, f32 second, f32 third);
 extern void route_task_release(void *object);
 extern s32 actor_has_script_target(void *object);
-extern void sprite_group_draw_quads_state_default(void *arg0, void *arg1, void *arg2, void *arg3, f32 value0, f32 value1, f32 value2, f32 value3);
-extern void sprite_group_draw_quads_state2_default(void *resource, void *arg1, void *arg2, void *arg3, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_draw_quads_state_default(void *list, void *state_flags, void *mode, void *flags, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_draw_quads_state2_default(void *resource, void *state_flags, void *mode, void *flags, f32 value0, f32 value1, f32 value2, f32 value3);
 /* skies: the definition's unused fourth pointer is passed (0), so the floats reach the registers Windows x64 reads them from (the development notes, "Windows x64 numbers argument registers by position") */
-extern void sprite_group_emit_menu_second(void *arg0, void *arg1, void *arg2, void *unused, f32 value0, f32 value1, f32 value2, f32 value3);
-extern void sprite_group_emit_menu_fourth(void *resource, void *depth, void *arg2, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_emit_menu_second(void *group, void *state_flags, void *state_mode, void *unused, f32 value0, f32 value1, f32 value2, f32 value3);
+extern void sprite_group_emit_menu_fourth(void *resource, void *depth, void *state_mode, f32 value0, f32 value1, f32 value2, f32 value3);
 extern void sprite_group_emit_to_ring_state2(Resource *, int, int, float, float, float, float, float, float, void *);
 extern u8 *sprite_file_find_group(void *table, u32 index);
 extern void sprite_file_release_table(void *object);
-extern void sprite_file_index(void *arg0, void *arg1);
-extern DiscoveryArchiveLoadResource *model_load_register_textures(void *arg0);
+extern void sprite_file_index(void *resource, void *file);
+extern DiscoveryArchiveLoadResource *model_load_register_textures(void *resource);
 extern void rotation_length_vector(void *output, void *input, float angle);
 extern void texture_slot_free_allocation(void *allocation);
 extern void texture_slot_release(void *owner, void *allocation);
@@ -471,7 +471,7 @@ DiscoveryArchive *discovery_archive_load(void) {
     s32 first;
     s32 end;
 
-    archive = archive_load_whole(lbl_802B13A0);
+    archive = archive_load_whole(discovery_archive_load_path);
     (*(DiscoveryArchive * *)&discovery_archive) = archive;
 
     /* entry 2 size and total archive size */
@@ -501,7 +501,7 @@ DiscoveryArchive *discovery_archive_load(void) {
 
 /* --- 0x800C3054: draw the resource strip shifted by an offset --- */
 
-#define MODEL_TEXTURES_800C3054(model) HOST(((ResourceStripDrawShiftedRecord *)HOST(((ResourceStripDrawShiftedModel *)(model))->records_04))->textures_20)
+#define RESOURCE_STRIP_DRAW_SHIFTED_MODEL_TEXTURES(model) HOST(((ResourceStripDrawShiftedRecord *)HOST(((ResourceStripDrawShiftedModel *)(model))->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the sprite groups are at retail layout (sprite.h), whose origin x (+0x14) the decomp's
@@ -542,7 +542,7 @@ float resource_strip_draw_shifted(float offset, float scale)
         resource = sprite_file_find_group(route_archive_sprites, i);
         resource->x = (float)((int)resource->x + (int)offset);
         sprite_group_emit_to_ring_state2(resource, 0, 0, 1.0f, 1.0f, position, 0.0f,
-                    1.0f, scale, MODEL_TEXTURES_800C3054(route_archive_model));
+                    1.0f, scale, RESOURCE_STRIP_DRAW_SHIFTED_MODEL_TEXTURES(route_archive_model));
         resource->x = (float)((int)resource->x - (int)offset);
         position += 0.010000001f;
     }
@@ -551,7 +551,7 @@ float resource_strip_draw_shifted(float offset, float scale)
 
 /* --- 0x800C32D8: release the route archive --- */
 
-#define MODEL_TEXTURES_800C32D8(model) HOST(((ResourceStripDrawShiftedRecord *)HOST(((ResourceStripDrawShiftedModel *)(model))->records_04))->textures_20)
+#define ROUTE_ARCHIVE_RELEASE_MODEL_TEXTURES(model) HOST(((ResourceStripDrawShiftedRecord *)HOST(((ResourceStripDrawShiftedModel *)(model))->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the model file
@@ -579,7 +579,7 @@ void route_archive_release(void) {
         route_archive_sprites = 0;
     }
 
-    texture_cache_release_list(MODEL_TEXTURES_800C32D8(route_archive_model), 0);
+    texture_cache_release_list(ROUTE_ARCHIVE_RELEASE_MODEL_TEXTURES(route_archive_model), 0);
     arena_free_list0_clone(route_archive_model);
     route_archive_model = 0;
 
@@ -589,7 +589,7 @@ void route_archive_release(void) {
 
 /* --- 0x800C3348: load the route archive --- */
 
-#define MODEL_TEXTURES_800C3348(model) HOST(((ResourceStripDrawShiftedRecord *)HOST(((ResourceStripDrawShiftedModel *)(model))->records_04))->textures_20)
+#define ROUTE_ARCHIVE_LOAD_MODEL_TEXTURES(model) HOST(((ResourceStripDrawShiftedRecord *)HOST(((ResourceStripDrawShiftedModel *)(model))->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the model file
@@ -633,7 +633,7 @@ void route_archive_load(void) {
     route_archive = arena_allocate_or_move_list0(route_archive, end - first);
 
     (*(void * *)&route_archive_model) = model_load_register_textures(copy);
-    texture_cache_register_list(MODEL_TEXTURES_800C3348((*(void * *)&route_archive_model)));
+    texture_cache_register_list(ROUTE_ARCHIVE_LOAD_MODEL_TEXTURES((*(void * *)&route_archive_model)));
 
     route_archive_sprites = arena_allocate_tracked(0x14);
     first_entry = archive_member_data(route_archive, 0);

@@ -141,11 +141,11 @@ typedef struct ShopBuyMenuTaskItemText {
     void *text_08;
 } ShopBuyMenuTaskItemText;
 
-typedef struct Fn801BC490Visual Fn801BC490Visual;
+typedef struct ShopWantedPosterViewVisual ShopWantedPosterViewVisual;
 
 typedef struct ShopWantedPosterViewObject {
     char pad_00[0x30];
-    Fn801BC490Visual *field_28;
+    ShopWantedPosterViewVisual *field_28;
 } ShopWantedPosterViewObject;
 
 typedef struct ShopWantedPosterViewState {
@@ -271,34 +271,33 @@ _Static_assert(__builtin_offsetof(ShopWantedListChoiceObject, field_30) == 0x40,
 _Static_assert(__builtin_offsetof(ShopWantedListChoiceModel, records_04) == 0x04, "the model file's records word is +0x04 (model_data.h)");
 _Static_assert(__builtin_offsetof(ShopWantedListChoiceRecord, textures_20) == 0x20, "a record's texture list is +0x20 (model_data.h)");
 
-extern char lbl_802C398C[];
-extern Messages lbl_802ED218[];
+extern char shop_wanted_list_choice_format[];
+extern Messages exchange_messages[];
 extern Rank discovery_entries[];
 extern ShopBuyMenuTaskItemText item_texts[];
 extern s8 script_byte_variables[];
 extern u32 event_flag_bits[];
-extern ShopWantedPosterViewLoaded *lbl_803471A0;
-extern s16 lbl_803471A4;
-extern s16 lbl_803471A6;
-extern void *lbl_803471A8;
-extern ShopDrawCommandListPanelOwner *lbl_803471B4;
-extern u16 lbl_803473BC;
-extern u8 lbl_803473BE;
+extern ShopWantedPosterViewLoaded *wanted_poster_picture;
+extern s16 wanted_poster_y;
+extern s16 wanted_poster_x;
+extern void *wanted_list_sprites2;
+extern ShopDrawCommandListPanelOwner *wanted_list_sprite_model;
+extern u16 shop_number;
+extern u8 discovery_price_stage;
 extern s32 reset_in_progress;
-extern char lbl_8034BB30;
-extern char lbl_8034BB38;
-extern const float lbl_8034BB68;
+extern char wanted_poster_early_suffix;
+extern char wanted_poster_full_suffix;
 
 extern void screen_rectangle_draw_textured(s16 x0, s32 y0, s16 x1, s32 y1, void *texture, s16 frame, f32 opacity, f32 depth);
 extern void list_cursor_reset_display_position(Widget *);
 extern Widget *shop_label_window_create(Owner *);
 extern ShopBuyMenuTaskObject *shop_icon_window_create(ShopBuyMenuTaskRoot *root);
 extern ShopBuyMenuTaskObject *discovery_detail_create_window_task(ShopBuyMenuTaskRoot *root);
-extern ShopWantedListChoiceObject *shop_wanted_list_window_create(ShopWantedListChoiceRoot *root, s32 arg1);
+extern ShopWantedListChoiceObject *shop_wanted_list_window_create(ShopWantedListChoiceRoot *root, s32 value_wide);
 extern Widget *discovery_list_window_create(Owner *, u16);
 extern Widget *shop_price_panel_create(Owner *, u16);
 extern void menu_draw_cursor_triangle(Widget *);
-extern ShopWantedListChoiceObject *shop_equipment_detail_window_create(ShopWantedListChoiceRoot *root, float arg1);
+extern ShopWantedListChoiceObject *shop_equipment_detail_window_create(ShopWantedListChoiceRoot *root, float value);
 extern Widget *shop_text_window_create(Owner *, f32);
 extern void shop_set_description_text(void *);
 extern void shop_panel_draw_indexed_variant(s16 x, s16 y, s16 index);
@@ -318,9 +317,9 @@ extern void panel_record_set_animation_state(PanelRecord *record, s16, s16);
 extern s32 panel_record_is_animating(PanelRecord *record);
 extern void panel_record_start_two_axis(PanelRecord *record, u16, u16, f32, f32);
 extern void panel_record_start_transition(PanelRecord *record, s32 duration, s32 sound, f32 target);
-extern void panel_record_start_y_move(Fn801BC490Visual *visual, s16 arg1, s32 arg3, f32 arg2);
+extern void panel_record_start_y_move(ShopWantedPosterViewVisual *visual, s16 duration_wide, s32 sound_wide, f32 target);
 extern void shop_release_child_task_slot(ShopBuyMenuTaskRoot *root, s32 index);
-extern void sprite_group_draw_quads_state_default(SpriteGroup *resource, s32 arg1, s32 arg2, s32 arg3, f32 depth, f32 a, f32 b, f32 scale);
+extern void sprite_group_draw_quads_state_default(SpriteGroup *resource, s32 state_flags, s32 mode, s32 flags, f32 depth, f32 a, f32 b, f32 scale);
 extern void sprite_group_emit_to_ring_state2(SpriteGroup *resource, u32 state_flags, u32 state_mode, f32 scale_x, f32 scale_y, f32 depth, f32 angle, f32 rgb, f32 alpha, void *draw_arg);
 extern SpriteGroup *sprite_file_find_group(void *table, s32 index);
 extern ShopWantedPosterViewLoaded *model_load_with_textures(char *path);
@@ -331,8 +330,8 @@ extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(u32 color);
 extern void text_colour_stack_pop(s32 mode);
 extern void text_colour_stack_push(void);
-extern void sound_effect_play(s32 arg0, s32 arg1, s32 arg2);
-extern void texture_cache_release_list(void *handle, s32 arg1);
+extern void sound_effect_play(s32 priority, s32 index_wide, s32 variant_wide);
+extern void texture_cache_release_list(void *handle, s32 force);
 extern void texture_cache_register_list(void *handle);
 extern void fn_8025CB24(char *dst, char *fmt, ...);
 extern void fn_8025F0B0(char *dst, char *suffix);
@@ -341,7 +340,7 @@ void shop_item_exchange_menu(Owner *owner);
 void shop_buy_menu_task(ShopBuyMenuTaskRoot *root);
 void shop_wanted_poster_view(ShopWantedPosterViewRoot *root);
 void shop_draw_command_list_panel(int x_wide, int y_wide, f32 scale, s32 choice, s32 count);
-void shop_set_entry_texture_record(SpriteGroup *arg0, s32 arg1);
+void shop_set_entry_texture_record(SpriteGroup *sprite_group, s32 entry_index);
 void shop_wanted_list_choice(ShopWantedListChoiceRoot *root);
 
 /* --- 0x801B9B48: the shop's item exchange menu --- */
@@ -390,7 +389,7 @@ static inline s32 flag(u32 bit) {
 }
 static inline s32 rank(int id_wide) {
     s16 id = (s16)id_wide; /* skies: narrowed on entry, as on PowerPC */
-    u8 level = lbl_803473BE;
+    u8 level = discovery_price_stage;
     s8 result;
     if (id == -1) return -1;
     if (level >= 0x18) return -1;
@@ -404,12 +403,12 @@ static inline void *message(int id_wide) {
     s8 level;
     if (id == -1) return 0;
     if (flag(id + 0xC62)) return 0;
-    if (flag(id + 0xBAE)) return lbl_802ED218[lbl_803473BC].available;
+    if (flag(id + 0xBAE)) return exchange_messages[shop_number].available;
     level = rank(id);
     switch (level) {
-    case 0: return lbl_802ED218[lbl_803473BC].low;
-    case 1: return lbl_802ED218[lbl_803473BC].ranked;
-    case 2: return lbl_802ED218[lbl_803473BC].ranked;
+    case 0: return exchange_messages[shop_number].low;
+    case 1: return exchange_messages[shop_number].ranked;
+    case 2: return exchange_messages[shop_number].ranked;
     }
     return 0;
 }
@@ -617,7 +616,7 @@ close:
 
 /* --- 0x801BA9CC: shop Buy menu task --- */
 
-#define OBJECT_801BA9CC(word) ((ShopBuyMenuTaskObject *)HOST(word))
+#define SHOP_BUY_MENU_TASK_OBJECT(word) ((ShopBuyMenuTaskObject *)HOST(word))
 
 /*
  * Departure from the decomp: the screen state (slot 0
@@ -644,23 +643,23 @@ close:
 
 /* item_texts: 12-byte text record per catalogue entry (text_08 read by panel_label_draw/discovery_banner_draw). */
 
-static inline s32 fn_801BA9CC_flag(u32 bit)
+static inline s32 shop_buy_menu_task_flag(u32 bit)
 {
     s32 active = event_flag_bits[bit >> 5] & (1 << (bit & 0x1F));
     return (u32)(-active | active) >> 31;
 }
 
-static inline void fn_801BA9CC_set(u32 bit)
+static inline void shop_buy_menu_task_set(u32 bit)
 {
     event_flag_bits[bit >> 5] |= 1 << (bit & 0x1F);
 }
 
-static inline u8 fn_801BA9CC_level(void)
+static inline u8 shop_buy_menu_task_level(void)
 {
-    return lbl_803473BE;
+    return discovery_price_stage;
 }
 
-static inline s32 fn_801BA9CC_rank(int id_wide, int level_wide)
+static inline s32 shop_buy_menu_task_rank(int id_wide, int level_wide)
 {
     s16 id = (s16)id_wide; u8 level = (u8)level_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 result;
@@ -680,7 +679,7 @@ static inline s32 fn_801BA9CC_rank(int id_wide, int level_wide)
     return result;
 }
 
-static inline void *fn_801BA9CC_item_text(int id_wide)
+static inline void *shop_buy_menu_task_item_text(int id_wide)
 {
     s16 id = (s16)id_wide; /* skies: narrowed on entry, as on PowerPC */
     u8 level;
@@ -688,18 +687,18 @@ static inline void *fn_801BA9CC_item_text(int id_wide)
     if (id == -1) {
         return 0;
     }
-    level = fn_801BA9CC_level();
-    if (fn_801BA9CC_flag(id + 0xC62)) {
+    level = shop_buy_menu_task_level();
+    if (shop_buy_menu_task_flag(id + 0xC62)) {
         return item_texts[id].text_00;
     }
-    if (fn_801BA9CC_flag(id + 0xC08)) {
+    if (shop_buy_menu_task_flag(id + 0xC08)) {
         s8 rank;
 
-        rank = fn_801BA9CC_rank(id, level);
+        rank = shop_buy_menu_task_rank(id, level);
         if (rank == 2) {
             return item_texts[id].text_00;
         }
-        rank = fn_801BA9CC_rank(id, level);
+        rank = shop_buy_menu_task_rank(id, level);
         if (rank == 1) {
             return item_texts[id].text_04;
         }
@@ -707,42 +706,42 @@ static inline void *fn_801BA9CC_item_text(int id_wide)
     return 0;
 }
 
-static inline void fn_801BA9CC_mark_bought(int id_wide, int level_wide)
+static inline void shop_buy_menu_task_mark_bought(int id_wide, int level_wide)
 {
     u16 id = (u16)id_wide; u8 level = (u8)level_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 rank;
 
-    fn_801BA9CC_set(id + 0xC08);
-    rank = fn_801BA9CC_rank(id, level);
+    shop_buy_menu_task_set(id + 0xC08);
+    rank = shop_buy_menu_task_rank(id, level);
     if (rank == 1) {
-        fn_801BA9CC_set(id + 0x8A2);
+        shop_buy_menu_task_set(id + 0x8A2);
     }
 }
 
-static inline s8 fn_801BA9CC_status(int id_wide)
+static inline s8 shop_buy_menu_task_status(int id_wide)
 {
     s16 id = (s16)id_wide; /* skies: narrowed on entry, as on PowerPC */
     if (id == -1) {
         return -1;
     }
-    if (fn_801BA9CC_flag(id + 0xBAE)) {
+    if (shop_buy_menu_task_flag(id + 0xBAE)) {
         return 1;
     }
-    if (fn_801BA9CC_flag(id + 0xC62)) {
+    if (shop_buy_menu_task_flag(id + 0xC62)) {
         return 0;
     }
     return -1;
 }
 
-static inline void fn_801BA9CC_update_badge(ShopBuyMenuTaskRoot *root, int id_wide)
+static inline void shop_buy_menu_task_update_badge(ShopBuyMenuTaskRoot *root, int id_wide)
 {
     s16 id = (s16)id_wide; /* skies: narrowed on entry, as on PowerPC */
-    ShopBuyMenuTaskObject *badge = OBJECT_801BA9CC(root->state_24->object_238);
+    ShopBuyMenuTaskObject *badge = SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_238);
     ShopBuyMenuTaskVisual *visual = badge->visual_28;
     s8 status;
 
     if (-8.0f == visual->x_04) {
-        status = fn_801BA9CC_status(id);
+        status = shop_buy_menu_task_status(id);
         if (status == -1) {
             panel_record_start_transition(visual, 3, -1, -260.0f);
             ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(badge->visual_28, 15, 0);
@@ -750,7 +749,7 @@ static inline void fn_801BA9CC_update_badge(ShopBuyMenuTaskRoot *root, int id_wi
             visual->field_56 = status;
         }
     } else {
-        status = fn_801BA9CC_status(id);
+        status = shop_buy_menu_task_status(id);
         if (status != -1) {
             visual->field_56 = status;
             panel_record_start_transition(badge->visual_28, 3, -1, -8.0f);
@@ -759,12 +758,12 @@ static inline void fn_801BA9CC_update_badge(ShopBuyMenuTaskRoot *root, int id_wi
     }
 }
 
-static inline ShopBuyMenuTaskItem *fn_801BA9CC_selected(ShopBuyMenuTaskRoot *root, ShopBuyMenuTaskCursor *cursor)
+static inline ShopBuyMenuTaskItem *shop_buy_menu_task_selected(ShopBuyMenuTaskRoot *root, ShopBuyMenuTaskCursor *cursor)
 {
     return &root->catalog_2c->items[(u8)cursor->row_1a + (u8)cursor->page_18 * 6];
 }
 
-static inline s32 fn_801BA9CC_selected_id(ShopBuyMenuTaskRoot *root, ShopBuyMenuTaskCursor *cursor)
+static inline s32 shop_buy_menu_task_selected_id(ShopBuyMenuTaskRoot *root, ShopBuyMenuTaskCursor *cursor)
 {
     return root->catalog_2c->items[(u8)cursor->row_1a + (u8)cursor->page_18 * 6].id_02;
 }
@@ -797,37 +796,37 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
     case 0:
         root->state_24->tab_36 = 0;
         discovery_list_build_sorted_stage(root, root->state_24->tab_36);
-        *OBJECT_801BA9CC(root->state_24->object_208)->flag_24 = 1;
-        *OBJECT_801BA9CC(root->state_24->object_20c)->flag_24 = 1;
+        *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_208)->flag_24 = 1;
+        *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_20c)->flag_24 = 1;
         root->state_24->object_214 = GUEST(shop_text_window_create(root, -4450.0f));
         root->state_24->object_218 = GUEST(((ShopBuyMenuTaskObject * (*)(ShopBuyMenuTaskRoot *, s32))discovery_list_window_create)(root, 0));
         root->state_24->object_200 = GUEST(shop_price_panel_create(root, 0));
         root->state_24->object_238 = GUEST(shop_label_window_create(root));
         if (root->catalog_2c->count_06 >= 7) {
-            OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0a = 1;
+            SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0a = 1;
         }
-        *OBJECT_801BA9CC(root->state_24->object_200)->flag_24 = 1;
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, s16, f32, f32))panel_record_start_two_axis)(OBJECT_801BA9CC(root->state_24->object_214)->visual_28, 6, 4, 24.0f, 384.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_214)->visual_28, 15, 0);
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 6, -1, 240.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 15, 2);
+        *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->flag_24 = 1;
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, s16, f32, f32))panel_record_start_two_axis)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214)->visual_28, 6, 4, 24.0f, 384.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214)->visual_28, 15, 0);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 6, -1, 240.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 15, 2);
         root->state_24->mode_03 = 1;
         break;
     case 1:
-        if (panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_214)->visual_28) != 0 ||
-            panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_218)->visual_28) != 0) {
+        if (panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214)->visual_28) != 0 ||
+            panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28) != 0) {
             if ((pad_record_table[0]->pressed & 0x100) == 0) {
                 break;
             }
             shop_release_child_visuals(root);
         }
         root->state_24->mode_03 = 2;
-        id = fn_801BA9CC_selected_id(root, OBJECT_801BA9CC(root->state_24->object_218)->cursor_30);
-        shop_set_description_text(fn_801BA9CC_item_text(id));
-        fn_801BA9CC_update_badge(root, id);
+        id = shop_buy_menu_task_selected_id(root, SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->cursor_30);
+        shop_set_description_text(shop_buy_menu_task_item_text(id));
+        shop_buy_menu_task_update_badge(root, id);
         break;
     case 2:
-        list = OBJECT_801BA9CC(root->state_24->object_218);
+        list = SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218);
         if (root->catalog_2c->count_06 == 0) {
             if ((pad_record_table[0]->pressed & 0x300) != 0) {
                 goto cancel;
@@ -839,16 +838,16 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
         }
     cancel:
         root->state_24->mode_03 = 11;
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, s16, f32, f32))panel_record_start_two_axis)(OBJECT_801BA9CC(root->state_24->object_214)->visual_28, 6, 5, 640.0f, 480.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_214)->visual_28, 15, 0);
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 6, -1, 648.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 15, 0);
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_238)->visual_28, 6, -1, -260.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_238)->visual_28, 15, 6);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, s16, f32, f32))panel_record_start_two_axis)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214)->visual_28, 6, 5, 640.0f, 480.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214)->visual_28, 15, 0);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 6, -1, 648.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 15, 0);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_238)->visual_28, 6, -1, -260.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_238)->visual_28, 15, 6);
         break;
     input:
         if ((pad_record_table[0]->pressed & 0x100) != 0) {
-            ShopBuyMenuTaskItem *item = fn_801BA9CC_selected(root, OBJECT_801BA9CC(root->state_24->object_218)->cursor_30);
+            ShopBuyMenuTaskItem *item = shop_buy_menu_task_selected(root, SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->cursor_30);
 
             if (item->unavailable_01 == 0) {
                 root->state_24->price_11c = ((u32 (*)(u16, s32))discovery_entry_text)(item->id_02, 0);
@@ -859,12 +858,12 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
                 root->state_24->remaining_120 = game_progress.gold - root->state_24->price_11c;
                 root->state_24->id_06 = item->id_02;
                 shop_counter_set_step(root);
-                *OBJECT_801BA9CC(root->state_24->object_200)->flag_24 = 0;
-                panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_200)->visual_28, 6, 4, -8.0f);
-                ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_200)->visual_28, 15, 1);
+                *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->flag_24 = 0;
+                panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28, 6, 4, -8.0f);
+                ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28, 15, 1);
                 root->state_24->mode_03 = 3;
                 ((void (*)(s32))menu_sound_play_replacing)(2);
-                OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0a = 0;
+                SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0a = 0;
             } else {
                 ((void (*)(s32))menu_sound_play_replacing)(3);
             }
@@ -892,7 +891,7 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
             if (list->cursor_30->row_1a == 6) {
                 list->cursor_30->row_1a = 0;
             }
-            if (fn_801BA9CC_selected_id(root, list->cursor_30) == -1) {
+            if (shop_buy_menu_task_selected_id(root, list->cursor_30) == -1) {
                 list->cursor_30->row_1a = 0;
             }
         } else {
@@ -908,7 +907,7 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
                 }
                 list->cursor_30->page_18--;
                 if (page != list->cursor_30->page_18) {
-                    OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0c = 0;
+                    SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0c = 0;
                 }
             } else if (menu_input_fires(0, 7) != 0) {
                 page = list->cursor_30->page_18;
@@ -920,12 +919,12 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
                     list->cursor_30->page_18 = 0;
                 }
                 if (page != list->cursor_30->page_18) {
-                    OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0c = 0;
+                    SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0c = 0;
                 }
             } else {
                 break;
             }
-            if (fn_801BA9CC_selected_id(root, list->cursor_30) == -1) {
+            if (shop_buy_menu_task_selected_id(root, list->cursor_30) == -1) {
                 s32 i;
 
                 for (i = 0; i < 6 - list->cursor_30->row_1a; i++) {
@@ -938,13 +937,13 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
             }
         }
         list_cursor_reset_display_position(list);
-        id = fn_801BA9CC_selected_id(root, list->cursor_30);
-        shop_set_description_text(fn_801BA9CC_item_text(id));
-        fn_801BA9CC_update_badge(root, id);
+        id = shop_buy_menu_task_selected_id(root, list->cursor_30);
+        shop_set_description_text(shop_buy_menu_task_item_text(id));
+        shop_buy_menu_task_update_badge(root, id);
         ((void * (*)(s32))menu_sound_play)(4);
         break;
     case 3:
-        if (panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_200)->visual_28) == 0) {
+        if (panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28) == 0) {
             root->state_24->mode_03 = 4;
         } else if ((pad_record_table[0]->pressed & 0x100) != 0) {
             shop_release_child_visuals(root);
@@ -957,24 +956,24 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
             ((void * (*)(s32))menu_sound_play)(2);
             ((void (*)(s32))menu_sound_play_replacing)(0x19);
         } else if ((pad_record_table[0]->pressed & 0x200) != 0) {
-            panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_200)->visual_28, 6, 5, -240.0f);
-            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_200)->visual_28, 15, 0);
+            panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28, 6, 5, -240.0f);
+            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28, 15, 0);
             root->state_24->mode_03 = 5;
         }
         break;
     case 5:
-        if (panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_200)->visual_28) == 0) {
-            *OBJECT_801BA9CC(root->state_24->object_200)->flag_24 = 1;
+        if (panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28) == 0) {
+            *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->flag_24 = 1;
             root->state_24->mode_03 = 2;
             if (root->catalog_2c->count_06 >= 7) {
-                OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0a = 1;
+                SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0a = 1;
             }
         } else if ((pad_record_table[0]->pressed & 0x200) != 0) {
             shop_release_child_visuals(root);
-            *OBJECT_801BA9CC(root->state_24->object_200)->flag_24 = 1;
+            *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->flag_24 = 1;
             root->state_24->mode_03 = 2;
             if (root->catalog_2c->count_06 >= 7) {
-                OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0a = 1;
+                SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0a = 1;
             }
         }
         break;
@@ -996,50 +995,50 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
         }
         root->state_24->mode_03 = 7;
         ((void (*)(s32))menu_sound_play_replacing)(0x18);
-        fn_801BA9CC_mark_bought(root->state_24->id_06, fn_801BA9CC_level());
+        shop_buy_menu_task_mark_bought(root->state_24->id_06, shop_buy_menu_task_level());
         discovery_list_build_sorted_stage(root, root->state_24->tab_36);
-        list = OBJECT_801BA9CC(root->state_24->object_218);
-        id = fn_801BA9CC_selected_id(root, list->cursor_30);
-        fn_801BA9CC_update_badge(root, id);
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 6, -1, 648.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 15, 0);
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_200)->visual_28, 6, 4, -240.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_200)->visual_28, 15, 0);
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_1f8)->visual_28, 6, 4, -260.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_1f8)->visual_28, 15, 0);
+        list = SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218);
+        id = shop_buy_menu_task_selected_id(root, list->cursor_30);
+        shop_buy_menu_task_update_badge(root, id);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 6, -1, 648.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 15, 0);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28, 6, 4, -240.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->visual_28, 15, 0);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_1f8)->visual_28, 6, 4, -260.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_1f8)->visual_28, 15, 0);
         root->state_24->object_230 = GUEST(discovery_detail_create_window_task(root));
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_230)->visual_28, 6, -1, -8.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_230)->visual_28, 15, 0);
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_230)->visual_28, 6, -1, -8.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_230)->visual_28, 15, 0);
         root->state_24->object_234 = GUEST(shop_icon_window_create(root));
-        panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_234)->visual_28, 6, -1, 320.0f);
-        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_234)->visual_28, 15, 2);
-        shop_set_description_text(fn_801BA9CC_item_text(id));
+        panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_234)->visual_28, 6, -1, 320.0f);
+        ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_234)->visual_28, 15, 2);
+        shop_set_description_text(shop_buy_menu_task_item_text(id));
         break;
     }
     case 7:
-        if (panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_234)->visual_28) == 0 ||
+        if (panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_234)->visual_28) == 0 ||
             (pad_record_table[0]->pressed & 0x100) != 0) {
             shop_release_child_visuals(root);
             root->state_24->mode_03 = 8;
-            *OBJECT_801BA9CC(root->state_24->object_200)->flag_24 = 1;
+            *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_200)->flag_24 = 1;
         }
         break;
     case 8:
         if ((pad_record_table[0]->pressed & 0x100) != 0) {
-            panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 6, -1, 240.0f);
-            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_218)->visual_28, 15, 0);
-            panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_1f8)->visual_28, 6, 5, -8.0f);
-            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_1f8)->visual_28, 15, 0);
-            panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_230)->visual_28, 6, -1, -348.0f);
-            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_230)->visual_28, 5, 2);
-            panel_record_start_transition(OBJECT_801BA9CC(root->state_24->object_234)->visual_28, 6, -1, 640.0f);
-            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(OBJECT_801BA9CC(root->state_24->object_234)->visual_28, 15, 0);
+            panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 6, -1, 240.0f);
+            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->visual_28, 15, 0);
+            panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_1f8)->visual_28, 6, 5, -8.0f);
+            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_1f8)->visual_28, 15, 0);
+            panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_230)->visual_28, 6, -1, -348.0f);
+            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_230)->visual_28, 5, 2);
+            panel_record_start_transition(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_234)->visual_28, 6, -1, 640.0f);
+            ((void (*)(ShopBuyMenuTaskVisual *, u16, u16))panel_record_set_animation_state)(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_234)->visual_28, 15, 0);
             root->state_24->mode_03 = 10;
         }
-        menu_draw_cursor_triangle(OBJECT_801BA9CC(root->state_24->object_214));
+        menu_draw_cursor_triangle(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214));
         break;
     case 10:
-        if (panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_234)->visual_28) != 0) {
+        if (panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_234)->visual_28) != 0) {
             if ((pad_record_table[0]->pressed & 0x100) == 0) {
                 break;
             }
@@ -1049,17 +1048,17 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
         shop_release_child_task_slot(root, 15);
         root->state_24->mode_03 = 2;
         if (root->catalog_2c->count_06 >= 7) {
-            OBJECT_801BA9CC(root->state_24->object_218)->extra_38->field_0a = 1;
+            SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->extra_38->field_0a = 1;
         }
-        id = fn_801BA9CC_selected_id(root, OBJECT_801BA9CC(root->state_24->object_218)->cursor_30);
-        shop_set_description_text(fn_801BA9CC_item_text(id));
-        fn_801BA9CC_update_badge(root, id);
+        id = shop_buy_menu_task_selected_id(root, SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_218)->cursor_30);
+        shop_set_description_text(shop_buy_menu_task_item_text(id));
+        shop_buy_menu_task_update_badge(root, id);
         break;
     case 11:
         if ((pad_record_table[0]->pressed & 0x200) != 0) {
             shop_release_child_visuals(root);
             root->state_24->mode_03 = 12;
-        } else if (panel_record_is_animating(OBJECT_801BA9CC(root->state_24->object_214)->visual_28) == 0) {
+        } else if (panel_record_is_animating(SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_214)->visual_28) == 0) {
             root->state_24->mode_03 = 12;
         }
         break;
@@ -1068,8 +1067,8 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
         shop_release_child_task_slot(root, 8);
         shop_release_child_task_slot(root, 2);
         shop_release_child_task_slot(root, 16);
-        *OBJECT_801BA9CC(root->state_24->object_208)->flag_24 = 0;
-        *OBJECT_801BA9CC(root->state_24->object_20c)->flag_24 = 0;
+        *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_208)->flag_24 = 0;
+        *SHOP_BUY_MENU_TASK_OBJECT(root->state_24->object_20c)->flag_24 = 0;
         root->state_19 = 5;
         break;
     }
@@ -1077,9 +1076,9 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
 
 /* --- 0x801BC490: the shop screen's wanted-poster view --- */
 
-#define OBJECT_801BC490(word) ((ShopWantedPosterViewObject *)HOST(word))
+#define SHOP_WANTED_POSTER_VIEW_OBJECT(word) ((ShopWantedPosterViewObject *)HOST(word))
 
-#define MODEL_TEXTURES_801BC490(model) HOST(((ShopWantedPosterViewLoadedInner *)HOST((model)->inner_04))->handle_20)
+#define SHOP_WANTED_POSTER_VIEW_MODEL_TEXTURES(model) HOST(((ShopWantedPosterViewLoadedInner *)HOST((model)->inner_04))->handle_20)
 
 /*
  * Departure from the decomp: the
@@ -1088,7 +1087,7 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
  * (guest.h; tasks live in MEM1), read through HOST(); the decomp's view declared 8-byte
  * pointers, putting word 5 at host +0x210. A child is a task with the host header
  * (task.h), whose visual is slot 1 (retail +0x28, host +0x30); the decomp's view read
- * host +0x28, slot 0. The model file lbl_803471A0 (model_load_with_textures) keeps its retail layout
+ * host +0x28, slot 0. The model file wanted_poster_picture (model_load_with_textures) keeps its retail layout
  * with guest addresses (model_data.h), so its records word (+0x04) and the first
  * record's texture list (+0x20) are read through HOST(); the decomp's view read 8 bytes
  * at host +0x08 and +0x20.
@@ -1099,9 +1098,9 @@ void shop_buy_menu_task(ShopBuyMenuTaskRoot *root)
  * (mode 2; left/right with more than one entry slide it out, 3 and 4, cancel goes to
  * 9), slides it out (9) and on 10 restores the screen's children, releases the model
  * file's textures and frees it, and returns the screen to state 10. Modes 3 and 4 step
- * the choice to the previous or next available entry; mode 5 swaps lbl_803471A0 for
- * the new entry's model (lbl_802C398C with its number and the suffix lbl_8034BB30 below
- * level 3, else lbl_8034BB38) and falls into 6, which slides it in.
+ * the choice to the previous or next available entry; mode 5 swaps wanted_poster_picture for
+ * the new entry's model (shop_wanted_list_choice_format with its number and the suffix wanted_poster_early_suffix below
+ * level 3, else wanted_poster_full_suffix) and falls into 6, which slides it in.
  */
 
 /* A child task (task.h): its visual is slot 1, retail +0x28, host +0x30. */
@@ -1139,21 +1138,21 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
     case 0:
         root->state_24->field_36 = 0;
         root->state_24->mode_03 = 1;
-        lbl_803471A6 = 0x280;
-        lbl_803471A4 = -0x280;
+        wanted_poster_x = 0x280;
+        wanted_poster_y = -0x280;
         sound_effect_play(2, 1, 4);
         break;
     case 1:
-        shop_draw_command_list_panel(lbl_803471A6, lbl_803471A4, 1.0f, root->state_24->choice_04, 0);
-        lbl_803471A6 -= 0x60;
-        lbl_803471A4 += 0x60;
-        if (lbl_803471A6 <= 0) {
-            lbl_803471A6 = 0;
+        shop_draw_command_list_panel(wanted_poster_x, wanted_poster_y, 1.0f, root->state_24->choice_04, 0);
+        wanted_poster_x -= 0x60;
+        wanted_poster_y += 0x60;
+        if (wanted_poster_x <= 0) {
+            wanted_poster_x = 0;
         }
-        if (lbl_803471A4 >= 0) {
-            lbl_803471A4 = 0;
+        if (wanted_poster_y >= 0) {
+            wanted_poster_y = 0;
         }
-        if (lbl_803471A6 == 0 && lbl_803471A4 == 0) {
+        if (wanted_poster_x == 0 && wanted_poster_y == 0) {
             root->state_24->mode_03 = 2;
         }
         break;
@@ -1164,11 +1163,11 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
         buttons = pad_record_table[0]->pressed;
         if ((buttons & 0x40) && count > 1) {
             root->state_24->mode_03 = 3;
-            lbl_803471A6 = 0;
+            wanted_poster_x = 0;
             sound_effect_play(2, 1, 4);
         } else if ((buttons & 0x20) && count > 1) {
             root->state_24->mode_03 = 4;
-            lbl_803471A6 = 0;
+            wanted_poster_x = 0;
             sound_effect_play(2, 1, 4);
         } else if (buttons & 0x200) {
             root->state_24->mode_03 = 9;
@@ -1176,42 +1175,42 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
         }
         break;
     case 9:
-        shop_draw_command_list_panel(lbl_803471A6, lbl_803471A4, 1.0f, root->state_24->choice_04, 0);
-        lbl_803471A6 += 0x60;
-        lbl_803471A4 -= 0x60;
-        if (lbl_803471A6 >= 0x280) {
-            lbl_803471A6 = 0x280;
+        shop_draw_command_list_panel(wanted_poster_x, wanted_poster_y, 1.0f, root->state_24->choice_04, 0);
+        wanted_poster_x += 0x60;
+        wanted_poster_y -= 0x60;
+        if (wanted_poster_x >= 0x280) {
+            wanted_poster_x = 0x280;
         }
-        if (lbl_803471A4 <= -0x280) {
-            lbl_803471A4 = -0x280;
+        if (wanted_poster_y <= -0x280) {
+            wanted_poster_y = -0x280;
         }
-        if (lbl_803471A6 == 0x280 && lbl_803471A4 == -0x280) {
+        if (wanted_poster_x == 0x280 && wanted_poster_y == -0x280) {
             root->state_24->mode_03 = 10;
         }
         break;
     case 10:
         root->state_19 = 10;
         root->state_24->mode_03 = 0;
-        panel_record_start_transition(OBJECT_801BC490(root->state_24->object_1F8)->field_28, 6, 4, -8.0f);
-        panel_record_set_animation_state(OBJECT_801BC490(root->state_24->object_1F8)->field_28, 15, 0);
-        panel_record_start_y_move(OBJECT_801BC490(root->state_24->object_20C)->field_28, 6, -1, 100.0f);
-        panel_record_set_animation_state(OBJECT_801BC490(root->state_24->object_20C)->field_28, 15, 1);
-        texture_cache_release_list(MODEL_TEXTURES_801BC490(lbl_803471A0), 1);
-        arena_free_list0_clone(lbl_803471A0);
-        lbl_803471A0 = 0;
+        panel_record_start_transition(SHOP_WANTED_POSTER_VIEW_OBJECT(root->state_24->object_1F8)->field_28, 6, 4, -8.0f);
+        panel_record_set_animation_state(SHOP_WANTED_POSTER_VIEW_OBJECT(root->state_24->object_1F8)->field_28, 15, 0);
+        panel_record_start_y_move(SHOP_WANTED_POSTER_VIEW_OBJECT(root->state_24->object_20C)->field_28, 6, -1, 100.0f);
+        panel_record_set_animation_state(SHOP_WANTED_POSTER_VIEW_OBJECT(root->state_24->object_20C)->field_28, 15, 1);
+        texture_cache_release_list(SHOP_WANTED_POSTER_VIEW_MODEL_TEXTURES(wanted_poster_picture), 1);
+        arena_free_list0_clone(wanted_poster_picture);
+        wanted_poster_picture = 0;
         wanted_list_release_resources();
         break;
     case 3:
-        x = lbl_803471A6 + 0x60;
-        y = lbl_803471A4 - 0x60;
-        lbl_803471A6 = x;
-        lbl_803471A4 = y;
+        x = wanted_poster_x + 0x60;
+        y = wanted_poster_y - 0x60;
+        wanted_poster_x = x;
+        wanted_poster_y = y;
         shop_draw_command_list_panel(x, y, 1.0f, root->state_24->choice_04, 0);
-        if (lbl_803471A4 <= -0x280) {
-            lbl_803471A4 = -0x280;
+        if (wanted_poster_y <= -0x280) {
+            wanted_poster_y = -0x280;
         }
-        if (lbl_803471A6 >= 0x2E0) {
-            lbl_803471A6 = 0x280;
+        if (wanted_poster_x >= 0x2E0) {
+            wanted_poster_x = 0x280;
             do {
                 root->state_24->choice_04--;
                 if (root->state_24->choice_04 < 0) {
@@ -1222,16 +1221,16 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
         }
         break;
     case 4:
-        x = lbl_803471A6 + 0x60;
-        y = lbl_803471A4 - 0x60;
-        lbl_803471A6 = x;
-        lbl_803471A4 = y;
+        x = wanted_poster_x + 0x60;
+        y = wanted_poster_y - 0x60;
+        wanted_poster_x = x;
+        wanted_poster_y = y;
         shop_draw_command_list_panel(x, y, 1.0f, root->state_24->choice_04, 0);
-        if (lbl_803471A4 <= -0x280) {
-            lbl_803471A4 = -0x280;
+        if (wanted_poster_y <= -0x280) {
+            wanted_poster_y = -0x280;
         }
-        if (lbl_803471A6 >= 0x2E0) {
-            lbl_803471A6 = 0x280;
+        if (wanted_poster_x >= 0x2E0) {
+            wanted_poster_x = 0x280;
             do {
                 root->state_24->choice_04++;
                 if (root->state_24->choice_04 > 7) {
@@ -1242,29 +1241,29 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
         }
         break;
     case 5:
-        texture_cache_release_list(MODEL_TEXTURES_801BC490(lbl_803471A0), 1);
-        arena_free_list0_clone(lbl_803471A0);
-        lbl_803471A0 = 0;
-        fn_8025CB24(path, lbl_802C398C, root->state_24->choice_04 + 1);
+        texture_cache_release_list(SHOP_WANTED_POSTER_VIEW_MODEL_TEXTURES(wanted_poster_picture), 1);
+        arena_free_list0_clone(wanted_poster_picture);
+        wanted_poster_picture = 0;
+        fn_8025CB24(path, shop_wanted_list_choice_format, root->state_24->choice_04 + 1);
         if (script_byte_variables[root->state_24->choice_04 + 0x64] < 3) {
-            fn_8025F0B0(path, &lbl_8034BB30);
+            fn_8025F0B0(path, &wanted_poster_early_suffix);
         } else {
-            fn_8025F0B0(path, &lbl_8034BB38);
+            fn_8025F0B0(path, &wanted_poster_full_suffix);
         }
-        lbl_803471A0 = model_load_with_textures(path);
-        texture_cache_register_list(MODEL_TEXTURES_801BC490(lbl_803471A0));
-        lbl_803471A6 = 0x280;
+        wanted_poster_picture = model_load_with_textures(path);
+        texture_cache_register_list(SHOP_WANTED_POSTER_VIEW_MODEL_TEXTURES(wanted_poster_picture));
+        wanted_poster_x = 0x280;
         root->state_24->mode_03 = 6;
         sound_effect_play(2, 1, 4);
     case 6:
-        shop_draw_command_list_panel(lbl_803471A6, lbl_803471A4, 1.0f, root->state_24->choice_04, 0);
-        lbl_803471A6 -= 0x60;
-        lbl_803471A4 += 0x60;
-        if (lbl_803471A4 >= 0) {
-            lbl_803471A4 = 0;
+        shop_draw_command_list_panel(wanted_poster_x, wanted_poster_y, 1.0f, root->state_24->choice_04, 0);
+        wanted_poster_x -= 0x60;
+        wanted_poster_y += 0x60;
+        if (wanted_poster_y >= 0) {
+            wanted_poster_y = 0;
         }
-        if (lbl_803471A6 <= 0) {
-            lbl_803471A6 = 0;
+        if (wanted_poster_x <= 0) {
+            wanted_poster_x = 0;
             root->state_24->mode_03 = 2;
         }
         break;
@@ -1273,14 +1272,14 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
 
 /* --- 0x801BCAF4: draw the command list panel --- */
 
-#define MODEL_TEXTURES_801BCAF4(model) HOST(((ShopDrawCommandListPanelTexture *)HOST((model)->texture_04))->data_20)
+#define SHOP_DRAW_COMMAND_LIST_PANEL_MODEL_TEXTURES(model) HOST(((ShopDrawCommandListPanelTexture *)HOST((model)->texture_04))->data_20)
 
 /*
  * Departure from the decomp: the sprite groups
  * sprite_file_find_group returns are at retail layout (src/game/include/sprite.h), so a group's texture
  * records (+0x00) and entries (+0x04) words are guest addresses, read through HOST(); the
  * decomp's view declared them pointers, which put the origin at host +0x1C/+0x20. The
- * model files lbl_803471B4 and lbl_803471A0 (model_load_register_textures / model_load_with_textures) keep their
+ * model files wanted_list_sprite_model and wanted_poster_picture (model_load_register_textures / model_load_with_textures) keep their
  * retail layout with guest addresses too (model_data.h), so the records word (+0x04)
  * and the first record's texture list (+0x20) are read through HOST(); the decomp's
  * `pad[4]; T *` and `pad[0x20]; void *` views read 8 bytes at host +0x08 and +0x20.
@@ -1299,7 +1298,7 @@ void shop_wanted_poster_view(ShopWantedPosterViewRoot *root)
 
 /* The texture list of a model file's first record. */
 
-/* Draws the command list panel: the six header resources of lbl_803471A8 shifted by x, the
+/* Draws the command list panel: the six header resources of wanted_list_sprites2 shifted by x, the
  * selected command title and its frame, then the four footer resources shifted by y and 12
  * units down, and the command label. Plain resources 12 and 13 are skipped when count <= 1;
  * textured footer resources get their frame's fourth colour word set to 0.59 first. */
@@ -1319,14 +1318,14 @@ void shop_draw_command_list_panel(int x_wide, int y_wide, f32 scale, s32 choice,
     text_colour_stack_push();
     text_style_set_colour(0xFF201008);
     for (i = 0; i < 6; i++) {
-        resource = sprite_file_find_group(lbl_803471A8, first[i]);
+        resource = sprite_file_find_group(wanted_list_sprites2, first[i]);
         resource->origin_x_14 = (f32)((s32)resource->origin_x_14 + x);
         if (flags[first[i]] == 0) {
             if (count > 1 || (count <= 1 && first[i] != 12 && first[i] != 13)) {
                 sprite_group_draw_quads_state_default(resource, 0, 0, 1, depth, 0.0f, 1.0f, scale);
             }
         } else {
-            sprite_group_emit_to_ring_state2(resource, 0, 0, 1.0f, 1.0f, depth, 0.0f, 1.0f, scale, MODEL_TEXTURES_801BCAF4(lbl_803471B4));
+            sprite_group_emit_to_ring_state2(resource, 0, 0, 1.0f, 1.0f, depth, 0.0f, 1.0f, scale, SHOP_DRAW_COMMAND_LIST_PANEL_MODEL_TEXTURES(wanted_list_sprite_model));
         }
         depth += 0.010000001f;
         resource->origin_x_14 = (f32)((s32)resource->origin_x_14 - x);
@@ -1335,17 +1334,17 @@ void shop_draw_command_list_panel(int x_wide, int y_wide, f32 scale, s32 choice,
      * `extsh r3, r28` for the label column instead of reusing the loop's extended x. */
     shop_panel_draw_indexed_variant((s16)x + 0x134, (s32)resource->origin_y_18 + 0x1A, choice);
     screen_rectangle_draw_textured(x + 0x25, 38.0f + resource->origin_y_18, x + 0x125, 256.0f + (38.0f + resource->origin_y_18),
-                MODEL_TEXTURES_801BCAF4((*(ShopDrawCommandListPanelOwner * *)&lbl_803471A0)), 0, 1.0f, depth);
+                SHOP_DRAW_COMMAND_LIST_PANEL_MODEL_TEXTURES((*(ShopDrawCommandListPanelOwner * *)&wanted_poster_picture)), 0, 1.0f, depth);
     depth += 0.010000001f;
     for (i = 0; i < 4; i++) {
-        resource = sprite_file_find_group(lbl_803471A8, second[i]);
+        resource = sprite_file_find_group(wanted_list_sprites2, second[i]);
         resource->origin_x_14 = (f32)((s32)resource->origin_x_14 + y);
         resource->origin_y_18 += 12.0f;
         if (flags[second[i]] == 0) {
             sprite_group_draw_quads_state_default(resource, 0, 0, 1, depth, 0.0f, 1.0f, scale);
         } else {
             ((f32 *)HOST(resource->textures_00))[((ShopDrawCommandListPanelInner *)HOST(resource->entries_04))->frame_208 * 5 + 3] = 0.59f;
-            sprite_group_emit_to_ring_state2(resource, 0, 0, 1.0f, 1.0f, depth, 0.0f, 1.0f, scale, MODEL_TEXTURES_801BCAF4(lbl_803471B4));
+            sprite_group_emit_to_ring_state2(resource, 0, 0, 1.0f, 1.0f, depth, 0.0f, 1.0f, scale, SHOP_DRAW_COMMAND_LIST_PANEL_MODEL_TEXTURES(wanted_list_sprite_model));
         }
         depth += 0.010000001f;
         resource->origin_x_14 = (f32)((s32)resource->origin_x_14 - y);
@@ -1372,20 +1371,20 @@ void shop_draw_command_list_panel(int x_wide, int y_wide, f32 scale, s32 choice,
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Takes the texture index of entry `arg1` and sets float +0x0C of that texture record
+ * Takes the texture index of entry `entry_index` and sets float +0x0C of that texture record
  * to lbl_8034BB58.
  */
 
-void shop_set_entry_texture_record(SpriteGroup *arg0, s32 arg1) {
-    s32 index = *(s32 *)((u8 *)HOST(arg0->entries_04) + arg1 * 0x34);
-    *(float *)((u8 *)HOST(arg0->textures_00) + index * 0x14 + 0xC) = 0.59f;
+void shop_set_entry_texture_record(SpriteGroup *sprite_group, s32 entry_index) {
+    s32 index = *(s32 *)((u8 *)HOST(sprite_group->entries_04) + entry_index * 0x34);
+    *(float *)((u8 *)HOST(sprite_group->textures_00) + index * 0x14 + 0xC) = 0.59f;
 }
 
 /* --- 0x801BCFD0: the shop screen's wanted-list choice --- */
 
-#define OBJECT_801BCFD0(word) ((ShopWantedListChoiceObject *)HOST(word))
+#define SHOP_WANTED_LIST_CHOICE_OBJECT(word) ((ShopWantedListChoiceObject *)HOST(word))
 
-#define MODEL_TEXTURES_801BCFD0(model) HOST(((ShopWantedListChoiceRecord *)HOST(((ShopWantedListChoiceModel *)(model))->records_04))->textures_20)
+#define SHOP_WANTED_LIST_CHOICE_MODEL_TEXTURES(model) HOST(((ShopWantedListChoiceRecord *)HOST(((ShopWantedListChoiceModel *)(model))->records_04))->textures_20)
 
 /*
  * Departure from the decomp: the
@@ -1394,7 +1393,7 @@ void shop_set_entry_texture_record(SpriteGroup *arg0, s32 arg1) {
  * (guest.h; tasks live in MEM1), written with GUEST() and read through HOST(); the
  * decomp's view declared 8-byte pointers, putting words 3..8 at host +0x208 .. +0x230.
  * The children are tasks with the host header (task.h), whose slots the decomp's
- * child view already reads. The model file lbl_803471A0 (model_load_with_textures) keeps its retail
+ * child view already reads. The model file wanted_poster_picture (model_load_with_textures) keeps its retail
  * layout with guest addresses (model_data.h), so its records word (+0x04) and the first
  * record's texture list (+0x20) are read through HOST(); the decomp's raw reads took 8
  * bytes at +0x04 and +0x20.
@@ -1406,8 +1405,8 @@ void shop_set_entry_texture_record(SpriteGroup *arg0, s32 arg1) {
  * entries and, on confirm of an available entry, starts the closing tweens and goes to
  * 11 (cancel: 9); modes 9 and 11 wait for the tweens or a skip; mode 10 releases
  * children 7 and 8, shows the three again and returns the screen to state 5; mode 12
- * releases them, loads the chosen entry's model (lbl_802C398C with its number and the
- * suffix lbl_8034BB30 below level 3, else lbl_8034BB38) into lbl_803471A0, registers
+ * releases them, loads the chosen entry's model (shop_wanted_list_choice_format with its number and the
+ * suffix wanted_poster_early_suffix below level 3, else wanted_poster_full_suffix) into wanted_poster_picture, registers
  * its textures, loads the wanted-list archive (wanted_list_load_archive) and moves the screen to
  * state 11.
  */
@@ -1432,27 +1431,27 @@ void shop_wanted_list_choice(ShopWantedListChoiceRoot *root) {
     switch (root->state_24->mode_03) {
     case 0:
         root->state_24->field_36 = 0;
-        OBJECT_801BCFD0(root->state_24->object_204)->field_24[0] = 1;
-        OBJECT_801BCFD0(root->state_24->object_208)->field_24[0] = 1;
-        OBJECT_801BCFD0(root->state_24->object_210)->field_24[0] = 1;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_204)->field_24[0] = 1;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_208)->field_24[0] = 1;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_210)->field_24[0] = 1;
         root->state_24->object_214 = GUEST(shop_equipment_detail_window_create(root, -4450.0f));
         root->state_24->object_218 = GUEST(shop_wanted_list_window_create(root, 1));
-        ((void (*)(ShopWantedListChoiceVisual *, s16, s16, float, float))panel_record_start_two_axis)(OBJECT_801BCFD0(root->state_24->object_214)->field_28, 6, 4, 24.0f, 384.0f);
-        panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_214)->field_28, 15, 0);
-        panel_record_start_transition(OBJECT_801BCFD0(root->state_24->object_218)->field_28, 6, -1, 240.0f);
-        panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_218)->field_28, 15, 2);
+        ((void (*)(ShopWantedListChoiceVisual *, s16, s16, float, float))panel_record_start_two_axis)(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28, 6, 4, 24.0f, 384.0f);
+        panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28, 15, 0);
+        panel_record_start_transition(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_28, 6, -1, 240.0f);
+        panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_28, 15, 2);
         root->state_24->mode_03 = 2;
-        OBJECT_801BCFD0(root->state_24->object_218)->field_30->field_1A = root->state_24->choice_04;
-        OBJECT_801BCFD0(root->state_24->object_214)->field_28->field_56 = root->state_24->choice_04;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_30->field_1A = root->state_24->choice_04;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28->field_56 = root->state_24->choice_04;
         break;
     case 2:
-        object = OBJECT_801BCFD0(root->state_24->object_218);
+        object = SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218);
         if ((pad_record_table[0]->pressed & 0x200) != 0) {
             root->state_24->mode_03 = 9;
-            ((void (*)(ShopWantedListChoiceVisual *, s16, s16, float, float))panel_record_start_two_axis)(OBJECT_801BCFD0(root->state_24->object_214)->field_28, 6, 5, 640.0f, 480.0f);
-            panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_214)->field_28, 15, 0);
-            panel_record_start_transition(OBJECT_801BCFD0(root->state_24->object_218)->field_28, 6, -1, 648.0f);
-            panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_218)->field_28, 15, 0);
+            ((void (*)(ShopWantedListChoiceVisual *, s16, s16, float, float))panel_record_start_two_axis)(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28, 6, 5, 640.0f, 480.0f);
+            panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28, 15, 0);
+            panel_record_start_transition(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_28, 6, -1, 648.0f);
+            panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_28, 15, 0);
             break;
         }
         if (menu_input_fires(0, 4) != 0) {
@@ -1477,15 +1476,15 @@ void shop_wanted_list_choice(ShopWantedListChoiceRoot *root) {
             if (script_byte_variables[(choice = object->field_30->field_1A) + 0x64] != 0) {
                 root->state_24->choice_04 = choice;
                 root->state_24->mode_03 = 11;
-                ((void (*)(ShopWantedListChoiceVisual *, s16, s16, float, float))panel_record_start_two_axis)(OBJECT_801BCFD0(root->state_24->object_214)->field_28, 6, 5, 640.0f, 480.0f);
-                panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_214)->field_28, 15, 0);
-                panel_record_start_transition(OBJECT_801BCFD0(root->state_24->object_218)->field_28, 6, -1, 648.0f);
-                panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_218)->field_28, 15, 0);
-                panel_record_start_transition(OBJECT_801BCFD0(root->state_24->object_1F8)->field_28, 6, 5, -260.0f);
-                panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_1F8)->field_28, 15, 0);
-                panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_20C)->field_28, 21, 0);
-                panel_record_start_y_move(OBJECT_801BCFD0(root->state_24->object_20C)->field_28, 6, -1, lbl_8034BB68);
-                panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_20C)->field_28, 15, 2);
+                ((void (*)(ShopWantedListChoiceVisual *, s16, s16, float, float))panel_record_start_two_axis)(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28, 6, 5, 640.0f, 480.0f);
+                panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28, 15, 0);
+                panel_record_start_transition(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_28, 6, -1, 648.0f);
+                panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_218)->field_28, 15, 0);
+                panel_record_start_transition(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_1F8)->field_28, 6, 5, -260.0f);
+                panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_1F8)->field_28, 15, 0);
+                panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_20C)->field_28, 21, 0);
+                panel_record_start_y_move(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_20C)->field_28, 6, -1, 80.0f);
+                panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_20C)->field_28, 15, 2);
             } else {
                 sound_effect_play(0, 1, 3);
             }
@@ -1495,16 +1494,16 @@ void shop_wanted_list_choice(ShopWantedListChoiceRoot *root) {
         if ((pad_record_table[0]->pressed & 0x200) != 0) {
             shop_release_child_visuals(root);
             root->state_24->mode_03 = 10;
-        } else if (panel_record_is_animating(OBJECT_801BCFD0(root->state_24->object_214)->field_28) == 0) {
+        } else if (panel_record_is_animating(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28) == 0) {
             root->state_24->mode_03 = 10;
         }
         break;
     case 10:
         shop_release_child_task_slot(root, 7);
         shop_release_child_task_slot(root, 8);
-        OBJECT_801BCFD0(root->state_24->object_204)->field_24[0] = 0;
-        OBJECT_801BCFD0(root->state_24->object_208)->field_24[0] = 0;
-        OBJECT_801BCFD0(root->state_24->object_210)->field_24[0] = 0;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_204)->field_24[0] = 0;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_208)->field_24[0] = 0;
+        SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_210)->field_24[0] = 0;
         root->state_24->choice_04 = 0;
         root->state_19 = 5;
         break;
@@ -1512,10 +1511,10 @@ void shop_wanted_list_choice(ShopWantedListChoiceRoot *root) {
         if ((pad_record_table[0]->pressed & 0x100) != 0) {
             shop_release_child_visuals(root);
             root->state_24->mode_03 = 12;
-            panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_20C)->field_28, 20, 0);
-        } else if (panel_record_is_animating(OBJECT_801BCFD0(root->state_24->object_214)->field_28) == 0) {
+            panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_20C)->field_28, 20, 0);
+        } else if (panel_record_is_animating(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_214)->field_28) == 0) {
             root->state_24->mode_03 = 12;
-            panel_record_set_animation_state(OBJECT_801BCFD0(root->state_24->object_20C)->field_28, 20, 0);
+            panel_record_set_animation_state(SHOP_WANTED_LIST_CHOICE_OBJECT(root->state_24->object_20C)->field_28, 20, 0);
         }
         break;
     case 12:
@@ -1523,14 +1522,14 @@ void shop_wanted_list_choice(ShopWantedListChoiceRoot *root) {
         shop_release_child_task_slot(root, 8);
         root->state_19 = 11;
         root->state_24->mode_03 = 0;
-        fn_8025CB24(path, lbl_802C398C, root->state_24->choice_04 + 1);
+        fn_8025CB24(path, shop_wanted_list_choice_format, root->state_24->choice_04 + 1);
         if (script_byte_variables[root->state_24->choice_04 + 0x64] < 3) {
-            fn_8025F0B0(path, &lbl_8034BB30);
+            fn_8025F0B0(path, &wanted_poster_early_suffix);
         } else {
-            fn_8025F0B0(path, &lbl_8034BB38);
+            fn_8025F0B0(path, &wanted_poster_full_suffix);
         }
-        (*(void * *)&lbl_803471A0) = model_load_with_textures(path);
-        texture_cache_register_list(MODEL_TEXTURES_801BCFD0((*(void * *)&lbl_803471A0)));
+        (*(void * *)&wanted_poster_picture) = model_load_with_textures(path);
+        texture_cache_register_list(SHOP_WANTED_LIST_CHOICE_MODEL_TEXTURES((*(void * *)&wanted_poster_picture)));
         wanted_list_load_archive();
         break;
     default:

@@ -2,15 +2,15 @@
 """Turn a recorded play session into a route for the pilot (--route, docs/routes.md).
 
     tools/routes/extract.py --events events35.txt --pad pad35.txt --pos pos35.txt \\
-        [--replay-pos replay-pos.txt] [--first F] [--last F] [--saves skip|clip] > s35.route
+        [--replay-pos replay-pos.txt] [--first F] [--last F] [--saves save|skip|clip] > s35.route
 
 Reads what the game did (--trace-events, which play.sh records with every session, or a
 replay of an older session run with it), the controller (--record-pad) and the player's
 positions (--trace-pos), and writes the player's decisions as goals: walk points at the
 corners the player turned, the objects they used and the exits they took (by the script
-entry each started), ladders, answers to choices, flights and landings. Dialogue, scenes
-and battles are the pilot's reflexes and need no line. What has no goal yet (the title
-screen's load, a save menu) is a clip of the session's own input or is left out.
+entry each started), ladders, answers to choices, flights, landings and saves. Dialogue,
+scenes, battles and ship battles are the pilot's reflexes and need no line. What has no goal
+yet (the title screen's load) is a clip of the session's own input or is left out.
 
 --replay-pos is the --trace-pos of the replay the events came from, for a session recorded
 before --trace-events: the events are only trusted while the replay still follows the
@@ -141,10 +141,10 @@ def main() -> int:
     parser.add_argument("--replay-pos", type=Path)
     parser.add_argument("--first", type=int, default=0)
     parser.add_argument("--last", type=int)
-    parser.add_argument("--saves", choices=("skip", "clip"), default="skip",
-                        help="a save point's menu: leave it out (default) or play the session's keys")
-    parser.add_argument("--no-stop-at-ship-battle", action="store_true",
-                        help="go on past the first ship battle (the pilot has no ship-battle driver yet)")
+    parser.add_argument("--saves", choices=("save", "skip", "clip"), default="save",
+                        help="a save point's menu: save there (default), leave it out or play the session's keys")
+    parser.add_argument("--save-file", type=int, default=0, help="the file `save` lines write, 0 the first (default)")
+    parser.add_argument("--stop-at-ship-battle", action="store_true", help="end the route where the first ship battle starts")
     parser.add_argument("--pad-path", help="the pad file's path as the route names it (default --pad)")
     args = parser.parse_args()
     s = Session(args)
@@ -297,11 +297,17 @@ def main() -> int:
         if a < first_field:
             continue
         if k == "shipbattle":
-            if not args.no_stop_at_ship_battle:
+            if args.stop_at_ship_battle:
                 note(f"stop shipbattle    # the ship battle starts at {a}")
                 count("stop")
                 break
-            note(f"# ship battle, frames {a}-{b}: the pilot has no driver for it yet")
+            note(f"# ship battle on route {word[a]}, frames {a}-{b}: the pilot's ship battle driver plays it")
+            count("ship battle")
+            for af, answer in answers:
+                if a <= af <= b:
+                    note(f"choose {answer}    # answered at {af}")
+                    count("choose")
+            current_map = None  # wait for the map after it
             continue
         following = segments[index + 1] if index + 1 < len(segments) else None
         # A script battle started by an entry while the player keeps control until the
@@ -408,10 +414,19 @@ def main() -> int:
                 skip_answers_until = following[2]
                 continue
             p = s.where(a_press[0]) if a_press else where_end
+            if entry is None and args.saves == "save":  # the world map's own menu has it: no object to use
+                note(f"save {args.save_file}    # from the menu at {b}, which the pilot opens with L + R + Z (--save-anywhere)")
+                count("save")
+                continue
             note(f"interact {entry[1] if entry else 0} {p[0]:.1f} {p[2]:.1f} {p[3]}    # save point, A at "
                  f"{a_press[0] if a_press else b}")
-            note(f"clip {b + 1} {following[2]}    # the save menu, the session's own keys")
-            count("save clip")
+            if args.saves == "clip":
+                note(f"clip {b + 1} {following[2]}    # the save menu, the session's own keys")
+                count("save clip")
+                continue
+            note(f"save {args.save_file}    # the save menu opened at "
+                 f"{next(sf for sf in saves if b <= sf <= following[2] + 1)}")
+            count("save")
             continue
         if following[0] == "mode" and mode[following[1]] == 7 and entry is None:
             continue  # a battle met while walking: a reflex
@@ -420,6 +435,8 @@ def main() -> int:
             if sky:
                 note(f"land {entry[1]} {p[0]:.1f} {p[2]:.1f} {p[1]:.1f} {p[3]}    # A at {a_press[0]}")
                 count("land")
+            elif any(c[1] != "ground" and 0 <= c[0] - a_press[0] <= 5 for c in climb_at):
+                pass  # the A that took the ladder: the climb line above presses it
             else:
                 note(f"interact {entry[1]} {p[0]:.1f} {p[2]:.1f} {p[3]}    # A at {a_press[0]}")
                 count("interact")

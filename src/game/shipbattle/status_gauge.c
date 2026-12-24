@@ -47,7 +47,7 @@ typedef struct ShipStatusGaugeStateStepRoot {
     ShipStatusGaugeStateStepResource *field_28;
 } ShipStatusGaugeStateStepRoot;
 
-typedef f32 Fn8012B308Matrix[4][4];
+typedef f32 ShipCompassDialStepMatrix[4][4];
 
 typedef struct ShipCompassDialStepDial {
     u8 pad_00[4];
@@ -199,8 +199,8 @@ _Static_assert(__builtin_offsetof(ShipStatusGaugeDrawValuePayload, field_14) == 
 extern void *ship_hud_sprites2;
 extern char *ship_status_gauge;
 extern SkiesTask *ship_fade_overlay;
-extern const char lbl_8034A408;
-extern const char lbl_8034A40C;
+extern const char ship_status_gauge_draw_text;
+extern const char ship_status_gauge_draw_number_format;
 
 extern void ship_draw_sprite_group_context_f0(DrawArg *);
 extern int ship_command_wheel_get_entry6_variant(void);
@@ -211,9 +211,9 @@ extern void text_add_debug_line(int, int, const char *, ...);
 extern void text_style_set_scales(f32, f32);
 extern void text_style_set_depth(f32);
 extern f32 text_style_get_depth(void);
-extern void render_matrix_transform_point(Fn8012B308Matrix matrix, Vec3f *in, Vec3f *out);
-extern void render_matrix_rotate_about_axis(Fn8012B308Matrix matrix, Vec3f *axis, s32 angle);
-extern void render_matrix_set_identity(Fn8012B308Matrix matrix);
+extern void render_matrix_transform_point(ShipCompassDialStepMatrix matrix, Vec3f *in, Vec3f *out);
+extern void render_matrix_rotate_about_axis(ShipCompassDialStepMatrix matrix, Vec3f *axis, s32 angle);
+extern void render_matrix_set_identity(ShipCompassDialStepMatrix matrix);
 
 void ship_status_gauge_init_payload(void);
 void ship_status_gauge_task(ShipStatusGaugeTaskRoot *root);
@@ -221,7 +221,7 @@ int ship_status_gauge_state_step(void);
 void ship_compass_dial_step(int step_wide);
 void ship_status_gauge_draw(void);
 void ship_status_gauge_draw_value(ShipStatusGaugeDrawValueArg *arg);
-void *ship_gauge_digit_resource(int arg0_wide);
+void *ship_gauge_digit_resource(int digit_wide);
 void ship_status_gauge_animate_bar(void);
 void ship_fade_overlay_set_state(int value_wide);
 void ship_fade_overlay_request_shutdown(void);
@@ -381,7 +381,7 @@ int ship_status_gauge_state_step(void) {
  */
 void ship_compass_dial_step(int step_wide)
 { s8 step = (s8)step_wide; /* skies: narrowed on entry, as on PowerPC */
-    Fn8012B308Matrix matrix;
+    ShipCompassDialStepMatrix matrix;
     Vec3f in;
     Vec3f out;
     Vec3f axis;
@@ -596,8 +596,8 @@ void ship_status_gauge_draw(void) {
     old_scale = text_style_get_depth();
     text_style_set_depth(coordinate);
     text_style_set_scales(1.0f, 1.0f);
-    text_queue_at_position(0x45, 0x28, &lbl_8034A408);
-    text_add_debug_line(0x51, 0x28, &lbl_8034A40C,
+    text_queue_at_position(0x45, 0x28, &ship_status_gauge_draw_text);
+    text_add_debug_line(0x51, 0x28, &ship_status_gauge_draw_number_format,
                 (int)(*(Root * *)&ship_status_gauge)->inner->field_24);
     text_style_set_depth(old_scale);
     skies_widescreen_pin(skies_pin);
@@ -667,8 +667,8 @@ void ship_status_gauge_draw_value(ShipStatusGaugeDrawValueArg *arg) {
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void *ship_gauge_digit_resource(int arg0_wide) { s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    switch (arg0) {
+void *ship_gauge_digit_resource(int digit_wide) { s8 digit = (s8)digit_wide; /* skies: narrowed on entry, as on PowerPC */
+    switch (digit) {
     case 0:
         return sprite_file_find_group(ship_hud_sprites2, 0x21);
     case 1:

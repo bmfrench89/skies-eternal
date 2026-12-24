@@ -261,7 +261,7 @@ _Static_assert(__builtin_offsetof(MapDisplaySwitchShipRoute, callback_260) == 0x
 _Static_assert(sizeof(MapDisplaySwitchShipRoute) <= 0x270, "the actor payload is 0x270 bytes");
 _Static_assert(__builtin_offsetof(MapDisplaySwitchShipShip, route_24) == 0x28, "task slot 0 is at host +0x28 (task.h)");
 
-extern char lbl_802B19D4[];
+extern char map_display_switch_ship_message[];
 extern MapLabelSpriteGroup map_label_sprite_group;
 extern RouteMarkerProximityLabelRouteEntry route_label_entries[];
 extern WorldMarkerLabelState world_marker_label_state;
@@ -295,7 +295,7 @@ extern void minimap_layer_draw(MinimapTaskOwner *owner, f32 depth, s32 value);
 extern void route_task_release(MinimapTaskObject *self);
 extern MapDisplaySwitchShipShip *field_record_spawned_object(u32 id);
 extern s32 message_window_is_showing(void);
-extern void sprite_group_draw_quads_state_default(MapLabelSpriteGroup *panel, s32 arg1, s32 arg2, s32 arg3, f32 a, f32 b, f32 c, f32 alpha);
+extern void sprite_group_draw_quads_state_default(MapLabelSpriteGroup *panel, s32 state_flags, s32 mode, s32 flags, f32 a, f32 b, f32 c, f32 alpha);
 extern void debug_print_compiled_out(char *format, ...);
 extern s32 angle_yaw_of_xz(f32 x, f32 z);
 extern s32 angle_pitch_of_vector(const Vec3f *vector);
@@ -308,7 +308,7 @@ extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 color);
 extern void text_colour_stack_pop(s32 value);
 extern void text_colour_stack_push(void);
-extern void screen_rect_draw_flat(u32 arg0, s32 left, s32 top, s32 right, s32 bottom, f32 depth);
+extern void screen_rect_draw_flat(u32 color, s32 left, s32 top, s32 right, s32 bottom, f32 depth);
 extern void script_entry_select_number(int id);
 extern s32 texture_cache_release_list(MinimapTaskTable *table, s32 force);
 extern s32 texture_cache_register_list(MinimapTaskTable *table);
@@ -680,7 +680,7 @@ void minimap_toggle_on_start(void) {
 
 /* --- 0x800E1A58: copy the visited cells of the map texture --- */
 
-#define TYPE_DATA_800E1A58(state) ((MapTextureCopyVisitedTypeData *)HOST(((MapTextureCopyVisitedContainer *)HOST((state)->container))->type_data))
+#define MAP_TEXTURE_COPY_VISITED_TYPE_DATA(state) ((MapTextureCopyVisitedTypeData *)HOST(((MapTextureCopyVisitedContainer *)HOST((state)->container))->type_data))
 
 #define TILE_OFFSET(x, y, width) ((x) % 4 + (x) / 4 * 16 + (width) * 4 * ((y) / 4) + (y) % 4 * 4)
 
@@ -723,7 +723,7 @@ void map_texture_copy_visited(MapTextureCopyVisitedState *state)
     u32 offset;
 
     texture = (MapTextureCopyVisitedTexture *)HOST(state->texture);
-    bit = TYPE_DATA_800E1A58(state)->count > 15 ? TYPE_DATA_800E1A58(state)->params[15] : 0;
+    bit = MAP_TEXTURE_COPY_VISITED_TYPE_DATA(state)->count > 15 ? MAP_TEXTURE_COPY_VISITED_TYPE_DATA(state)->params[15] : 0;
     dest = (u16 *)HOST(state->dest);
     source = (u16 *)HOST(state->source);
     size = texture->width / 16;
@@ -746,11 +746,11 @@ void map_texture_copy_visited(MapTextureCopyVisitedState *state)
 
 /* --- 0x800E1E9C: mark the player's map cells as visited --- */
 
-#define TYPE_DATA_800E1E9C(state) ((MapTextureCopyVisitedTypeData *)HOST(((MapCellsMarkVisitedContainer *)HOST((state)->container))->type_data))
+#define MAP_CELLS_MARK_VISITED_TYPE_DATA(state) ((MapTextureCopyVisitedTypeData *)HOST(((MapCellsMarkVisitedContainer *)HOST((state)->container))->type_data))
 
-#define STATE_PARAM_800E1E9C(state, n)                                                   \
-    (TYPE_DATA_800E1E9C(state)->count > (n) - 1                                         \
-         ? TYPE_DATA_800E1E9C(state)->params[(n) - 1]                                   \
+#define MAP_CELLS_MARK_VISITED_STATE_PARAM(state, n)                                                   \
+    (MAP_CELLS_MARK_VISITED_TYPE_DATA(state)->count > (n) - 1                                         \
+         ? MAP_CELLS_MARK_VISITED_TYPE_DATA(state)->params[(n) - 1]                                   \
          : 0)
 
 /*
@@ -769,7 +769,7 @@ void map_texture_copy_visited(MapTextureCopyVisitedState *state)
 /* Parameter n (1-based) of the state's type data, or 0 when the list is shorter. */
 
 /* Sets the flag bit of the 16x16 map cell that contains world position (x, z). */
-static inline void fn_800E1E9C_mark_cell(MapCellsMarkVisitedState *state, f32 x, f32 z)
+static inline void map_cells_mark_visited_mark_cell(MapCellsMarkVisitedState *state, f32 x, f32 z)
 {
     s32 cell_x = (s32)x / 8;
     s32 cell_z = (s32)z / 8;
@@ -785,8 +785,8 @@ static inline void fn_800E1E9C_mark_cell(MapCellsMarkVisitedState *state, f32 x,
         cell_z = 15;
     }
 
-    event_flag_bits[(cell_x + STATE_PARAM_800E1E9C(state, 16) + cell_z * 16) >> 5] |=
-        1u << ((cell_x + STATE_PARAM_800E1E9C(state, 16) + cell_z * 16) & 31);
+    event_flag_bits[(cell_x + MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 16) + cell_z * 16) >> 5] |=
+        1u << ((cell_x + MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 16) + cell_z * 16) & 31);
 }
 
 s32 map_cells_mark_visited(MapCellsMarkVisitedState *state)
@@ -800,29 +800,29 @@ s32 map_cells_mark_visited(MapCellsMarkVisitedState *state)
     f32 z;
     u32 rotation;
 
-    minimap_point_from_world(STATE_PARAM_800E1E9C(state, 14), state, &position.x, &position.z, player_actor->position.x,
+    minimap_point_from_world(MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 14), state, &position.x, &position.z, player_actor->position.x,
                 player_actor->position.y, player_actor->position.z);
 
-    x_offset = 64.0f + (f32)STATE_PARAM_800E1E9C(state, 11);
-    z_offset = 64.0f + (f32)STATE_PARAM_800E1E9C(state, 12);
+    x_offset = 64.0f + (f32)MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 11);
+    z_offset = 64.0f + (f32)MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 12);
     position.x -= x_offset;
     position.y = 0.0f;
     position.z -= z_offset;
 
-    rotation = STATE_PARAM_800E1E9C(state, 15);
+    rotation = MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 15);
     render_matrix_set_identity(matrix);
     render_matrix_rotate_zyx(matrix, 0, (s32)(182.04445f * (f32)rotation), 0);
     render_matrix_transform_direction(matrix, &position, &transformed);
 
     x = transformed.x + x_offset;
     z = transformed.z + z_offset;
-    x -= (f32)STATE_PARAM_800E1E9C(state, 11);
-    z -= (f32)STATE_PARAM_800E1E9C(state, 12);
+    x -= (f32)MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 11);
+    z -= (f32)MAP_CELLS_MARK_VISITED_STATE_PARAM(state, 12);
 
-    fn_800E1E9C_mark_cell(state, 1.0f + x, 1.0f + z);
-    fn_800E1E9C_mark_cell(state, 1.0f + x, z - 5.0f);
-    fn_800E1E9C_mark_cell(state, x - 5.0f, 1.0f + z);
-    fn_800E1E9C_mark_cell(state, x - 5.0f, z - 5.0f);
+    map_cells_mark_visited_mark_cell(state, 1.0f + x, 1.0f + z);
+    map_cells_mark_visited_mark_cell(state, 1.0f + x, z - 5.0f);
+    map_cells_mark_visited_mark_cell(state, x - 5.0f, 1.0f + z);
+    map_cells_mark_visited_mark_cell(state, x - 5.0f, z - 5.0f);
 
     map_texture_copy_visited(state);
     return 1;
@@ -1071,7 +1071,7 @@ void map_display_switch_ship(u32 id) {
 
     ship = field_record_spawned_object(id);
     if (ship == 0) {
-        debug_print_compiled_out(lbl_802B19D4, id);
+        debug_print_compiled_out(map_display_switch_ship_message, id);
     }
 
     route = ship->route_24;

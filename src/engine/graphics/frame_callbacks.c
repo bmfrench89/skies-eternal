@@ -8,27 +8,27 @@
  * it; the field's actor_draw_attachments is the one user.
  */
 
-typedef void (*Fn801C83B4Callback)(void *value);
+typedef void (*FrameCallbacksRemoveCallback)(void *value);
 
 typedef struct SearchIndex {
     int index;
 } SearchIndex;
 
-typedef void (*Fn801C84ECCallback)(void *context);
+typedef void (*FrameCallbacksRun2And5Callback)(void *context);
 
 typedef struct CallbackSet {
-    Fn801C84ECCallback callbacks[6];
+    FrameCallbacksRun2And5Callback callbacks[6];
 } CallbackSet;
 
-extern const char lbl_802C3BE8[];
-extern const char lbl_802C3C00[];
+extern const char frame_callbacks_remove_message[];
+extern const char frame_callbacks_add_message[];
 extern CallbackSet frame_callback_registry[];
 
 extern void debug_print_compiled_out(const char *format, ...);
 extern void motion_set_node_callback(void (*callback)(void *value));
 
-void frame_callbacks_remove(Fn801C83B4Callback callback);
-void frame_callbacks_add(Fn801C83B4Callback callback);
+void frame_callbacks_remove(FrameCallbacksRemoveCallback callback);
+void frame_callbacks_add(FrameCallbacksRemoveCallback callback);
 void frame_callbacks_run_2_and_5(void *context);
 void frame_callbacks_run_1_and_4(void *context);
 void frame_callbacks_run_0_and_3(void *context);
@@ -36,11 +36,11 @@ void frame_callbacks_clear_and_hook(void);
 
 /* --- 0x801C83B4: remove a callback set by its second callback --- */
 
-void frame_callbacks_remove(Fn801C83B4Callback callback) {
+void frame_callbacks_remove(FrameCallbacksRemoveCallback callback) {
     SearchIndex search;
 
     if (callback == 0) {
-        debug_print_compiled_out(lbl_802C3BE8);
+        debug_print_compiled_out(frame_callbacks_remove_message);
     }
 
     for (search.index = 0; search.index < 8; search.index++) {
@@ -52,16 +52,16 @@ void frame_callbacks_remove(Fn801C83B4Callback callback) {
         }
     }
 
-    debug_print_compiled_out(lbl_802C3BE8);
+    debug_print_compiled_out(frame_callbacks_remove_message);
 }
 
 /* --- 0x801C8450: add a callback set with only its second callback --- */
 
-void frame_callbacks_add(Fn801C83B4Callback callback) {
+void frame_callbacks_add(FrameCallbacksRemoveCallback callback) {
     SearchIndex search;
 
     if (callback == 0) {
-        debug_print_compiled_out(lbl_802C3C00);
+        debug_print_compiled_out(frame_callbacks_add_message);
     }
 
     for (search.index = 0; search.index < 8; search.index++) {
@@ -73,7 +73,7 @@ void frame_callbacks_add(Fn801C83B4Callback callback) {
         }
     }
 
-    debug_print_compiled_out(lbl_802C3C00);
+    debug_print_compiled_out(frame_callbacks_add_message);
 }
 
 /* --- 0x801C84EC: run slots 2 and then 5 of every set --- */

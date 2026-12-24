@@ -622,6 +622,9 @@ bool present(const std::string *save_to) {
     apply_camera();
     apply_tasks(true);
     bool shown = aurora_replay_draw_at(1.0f, 1.0f);
+    if (shown) {
+        skies_soften_picture(); /* --soften: as the game's own pictures */
+    }
     if (shown && save_to != nullptr) {
         shoot(*save_to);
     }
@@ -854,7 +857,7 @@ extern "C" void skies_photo_hold(int kept) {
         return;
     }
     skies_photo_show_everything = 0;
-    if (!kept || !skies_frame_rate_frees_unchanged()) {
+    if (!kept || !skies_frame_rate_replayable()) {
         if (++tries >= kTriesMax) {
             skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: no tick could be kept in %d tries; photo mode gives up",
                       frame, kTriesMax);

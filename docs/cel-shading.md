@@ -133,6 +133,12 @@ brightest things in the room.
   The pass draws nothing on a backdrop pixel and takes no crease from one; scenery in
   front of a backdrop keeps its silhouette, which is inked on the scenery's side.
   `SKIES_CEL_BACKDROP=0` leaves the hint off, for comparing.
+- The swirl in the world map's low clouds (objects 5000 and 5001 of cell 2,2, two flat
+  discs drawn by `cued_scripted_actor_task`) carries the same hint. It is scenery, lit and
+  far from a sphere round the camera, so the backdrop test doesn't take it; with
+  `--real-clouds` its rim stood against the open clouds and was inked, a thin black line
+  across the foot of the picture. Its depth stays, so the new clouds still end at its rim:
+  a hard edge, seen with the outlines off too.
 - Without aurora's normal buffer (MSAA on, or a device without core features) only the
   depth edges are drawn. The first frame with the option on requests the buffer; it
   exists from the next frame.

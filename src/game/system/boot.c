@@ -63,20 +63,20 @@ typedef struct RenderMode {
     u8 vfilter[7];
 } RenderMode;
 
-extern char lbl_802C4518[];
-extern const char lbl_802C456C[];
-extern char lbl_802C4590[];
-extern char lbl_802C45A0[];
-extern char lbl_802C4628[];
-extern char lbl_802C4674[];
-extern u8 lbl_80302A00[];
+extern char reset_poll_strings[];
+extern const char depth_range_message[];
+extern char main_sound_bank_path1[];
+extern char main_sound_bank_path2[];
+extern char reset_button_message[];
+extern char game_boot_message[];
+extern u8 battle_wheel_angles[];
 extern BootSetDepthStateAndQuadVertex coloured_strip_vertices[4];
 extern u8 event_flag_bits[];
 extern RouteWarpMenuState party_route;
 extern BridgeArgumentRecord main_fade_quad_colors;
 extern char fatal_error_text[];
-extern u8 lbl_8031693C[];
-extern u8 lbl_80346A80[];
+extern u8 static_data_clear_end[];
+extern u8 game_over_choice[];
 extern s32 field_after_ship_battle;
 extern s32 minimap_hidden;
 extern s32 default_warp_reset_request;
@@ -112,10 +112,10 @@ extern s32 frame_loop_running;
 extern u8 heap_arena_end_retail[];
 extern const float text_draw_depth;
 extern const float projection_2d_near;
-extern const char lbl_8034BEBC[4];
-extern u8 lbl_8034D460[];
+extern const char reset_disc_ready_text[4];
+extern u8 fog_off_color[];
 extern Color boot_clear_colour;
-extern u8 lbl_8034D484[];
+extern u8 constants_clear_end[];
 
 extern void DVDInit(void);
 extern void *GXInit(void *base, u32 size);
@@ -208,7 +208,7 @@ void boot_clear_static_data_band(void);
 s32 game_is_running(void);
 void boot_set_depth_state_and_quad(void);
 float screen_depth_map_range(float value);
-void debug_print_compiled_out(int arg0, ...);
+void debug_print_compiled_out(int unused0, ...);
 void main_mode_enter(s32 index);
 void game_reset_every_system(void);
 void boot_empty_stub(void);
@@ -291,20 +291,20 @@ void boot_report_fatal_error(const char *file, int line, const char *format, ...
 /* --- 0x801DBBF0: clear the static data band for a soft reset --- */
 
 void boot_clear_static_data_band(void) {
-    static_clear_cursor = lbl_80302A00;
-    static_band_clear_count = lbl_8031693C - lbl_80302A00;
+    static_clear_cursor = battle_wheel_angles;
+    static_band_clear_count = static_data_clear_end - battle_wheel_angles;
     while (static_band_clear_count-- != 0) {
         *static_clear_cursor++ = 0;
     }
 
-    static_clear_cursor = lbl_80346A80;
-    static_band_clear_count = heap_arena_end_retail - lbl_80346A80;
+    static_clear_cursor = game_over_choice;
+    static_band_clear_count = heap_arena_end_retail - game_over_choice;
     while (static_band_clear_count-- != 0) {
         *static_clear_cursor++ = 0;
     }
 
-    static_clear_cursor = lbl_8034D460;
-    static_band_clear_count = lbl_8034D484 - lbl_8034D460;
+    static_clear_cursor = fog_off_color;
+    static_band_clear_count = constants_clear_end - fog_off_color;
     while (static_band_clear_count-- != 0) {
         *static_clear_cursor++ = 0;
     }
@@ -370,7 +370,7 @@ float screen_depth_map_range(float value)
     }
 
     if (value < -65535.0f) {
-        ((void (*)(const char *, ...))debug_print_compiled_out)(lbl_802C456C, value);
+        ((void (*)(const char *, ...))debug_print_compiled_out)(depth_range_message, value);
     }
 
     return text_draw_depth -
@@ -382,7 +382,7 @@ float screen_depth_map_range(float value)
 /* --- 0x801DBE1C: the debug print, compiled out --- */
 
 /* Disabled debug print: accepts a format and arguments and does nothing. */
-void debug_print_compiled_out(int arg0, ...) {
+void debug_print_compiled_out(int unused0, ...) {
 }
 
 /* --- 0x801DBE6C: enter a main mode --- */
@@ -448,7 +448,7 @@ void boot_empty_stub(void) {
 
 void system_poll_reset_and_disc(s32 reset)
 {
-    char *strings = lbl_802C4518;
+    char *strings = reset_poll_strings;
     s32 result = 0;
     s32 dvd_ready = fn_8023D160();
 
@@ -517,12 +517,12 @@ result_done:
         game_shut_down();
         if (devkit_report_enabled != 0) {
             const char *format = strings + 0x9C;
-            const char *message = lbl_8034BEBC;
+            const char *message = reset_disc_ready_text;
             if (dvd_ready == 0) {
                 message = strings + 0xB8;
             }
             OSReport(format, message);
-            OSReport(strings + 0xD4, lbl_8034BEC0, 0x6F8);
+            OSReport(strings + 0xD4, boot_source_name, 0x6F8);
         }
         OSResetSystem(1, 0, 0);
         for (;;) {
@@ -557,7 +557,7 @@ void reset_button_track(void) {
     } else if (reset != 0) {
         reset_button_state = state | 1;
         if (devkit_report_enabled != 0) {
-            OSReport(lbl_802C4628);
+            OSReport(reset_button_message);
         }
     }
 }
@@ -573,9 +573,9 @@ void main_mode_dispatch(void) {
         break;
     case 2:
         sound_initialised = 1;
-        sound_bank_load_and_wait(lbl_802C4590);
+        sound_bank_load_and_wait(main_sound_bank_path1);
         fn_8026DEB8((s32)(fn_80237328() == 1));
-        sound_bank_load_and_wait(lbl_802C45A0);
+        sound_bank_load_and_wait(main_sound_bank_path2);
         if (field_stage_requested == 0) {
             party_route.previous_route_id_00 = 2;
             party_route.route_id_04 = 2;
@@ -625,7 +625,7 @@ void reset_button_track_copy(void) {
     } else if (reset != 0) {
         reset_button_state = state | 1;
         if (devkit_report_enabled != 0) {
-            OSReport(lbl_802C4628);
+            OSReport(reset_button_message);
         }
     }
 }
@@ -719,8 +719,8 @@ void game_shut_down(void) {
     heap_destroy(deferred_heap);
 
     if (devkit_report_enabled != 0) {
-        mode = session_loop_running != 0 ? lbl_8034BED0 : lbl_802C4668;
-        OSReport(lbl_802C4644, mode, lbl_8034BEC0, 0x4BA);
+        mode = session_loop_running != 0 ? shut_down_mode_running : shut_down_mode_idle;
+        OSReport(shut_down_message, mode, boot_source_name, 0x4BA);
     }
 }
 
@@ -907,7 +907,7 @@ int game_boot(void)
 
     status = heap_check((*(s32 *)&main_heap));
     if (status == -1) {
-        ((void (*)(const char *, ...))debug_print_compiled_out)(lbl_802C4674);        /* "mem allocate error OSCheckHeap" */
+        ((void (*)(const char *, ...))debug_print_compiled_out)(game_boot_message);        /* "mem allocate error OSCheckHeap" */
     }
     boot_heap_check_result = status;
     lbl_80347554 = 0;

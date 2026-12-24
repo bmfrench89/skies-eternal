@@ -6,6 +6,7 @@
 #include "ground_pool.h"
 #include "vec3f.h"
 #include "field_actor.h"
+#include "njobject.h"
 
 typedef signed int s32;
 
@@ -379,9 +380,9 @@ _Static_assert(__builtin_offsetof(PlatformActorTaskRoute, controller_1C8) == 0x1
 _Static_assert(__builtin_offsetof(PlatformActorTaskRoute, resource_25C) == 0x25C, "actor allocation slot is retail +0x25C");
 _Static_assert(sizeof(PlatformActorTaskRoute) <= 0x270, "the actor payload is 0x270 bytes");
 
-extern char lbl_802B15E0[];
-extern const char lbl_802B1604[];
-extern const char lbl_802B1624[];
+extern char faded_sorted_scripted_actor_message[];
+extern const char faded_scripted_actor_message[];
+extern const char cued_scripted_actor_message[];
 extern unsigned int event_flag_bits[];
 extern unsigned char live_camera[];
 extern f32 fog_near;
@@ -398,7 +399,7 @@ extern void grid_cell_steps(const Vec3f *input, ProximityEventObjectTaskVec3i *o
 extern void route_task_release_models(PlatformActorTaskTask *task);
 extern void object_textures_register(PlatformActorTaskRoute *route);
 extern s32 fade_layer_object_shown(PlatformActorTaskRoute *route);
-extern void sound_category_nearest_distance(s32 category, f32 arg1);
+extern void sound_category_nearest_distance(s32 category, f32 distance);
 extern void route_task_release(ProximityEventObjectTaskTask *task);
 extern s32 script_actor_step(FieldActor *route);
 extern void actor_script_state_free(FieldActor *route);
@@ -418,6 +419,8 @@ extern void texture_cache_release_list(void *object, s32 value);
 extern void texture_cache_register_list(void *object);
 extern void render_matrix_transform_point(s32, const Vec3f *, Vec3f *);
 extern void view_set_near_far(f32, f32);
+extern int skies_cel_shade_outlines(void);
+extern void skies_cel_shade_leave_model(int which, const void *model);
 
 void proximity_event_object_task(ProximityEventObjectTaskTask *task);
 void faded_scripted_actor_task(FadedScriptedActorTaskTask *task);
@@ -463,7 +466,7 @@ void proximity_event_object_task(ProximityEventObjectTaskTask *task) {
     switch (task->state_19) {
     case 0:
         if (((ProximityEventObjectTaskControllerData *)skies_host_address(((ProximityEventObjectTaskController *)skies_host_address(route->input))->data_10))->id_00 != 0x11) {
-            debug_print_compiled_out(lbl_802B15E0);
+            debug_print_compiled_out(faded_sorted_scripted_actor_message);
         }
         if (route->resource_100 != 0) {
             texture_cache_register_list(((void *)skies_host_address(route->resource_100)));
@@ -519,9 +522,9 @@ void proximity_event_object_task(ProximityEventObjectTaskTask *task) {
         actor_poll_sync_record(route);
         texcoord_scroll_tree(((void *)skies_host_address(route->model_E4)),
                     (s32)data->x_28, (s32)data->y_2C);
-        route->field_44_s32 += data->dx_30;
+        route->angle_x_s32 += data->dx_30;
         route->angle += data->dy_34;
-        route->field_4C_s32 += data->dz_38;
+        route->angle_z_s32 += data->dz_38;
         if (script_actor_step(route) == 0) {
             route_object_draw_with_textures(route);
         }
@@ -559,7 +562,7 @@ void proximity_event_object_task(ProximityEventObjectTaskTask *task) {
 
 /* --- 0x800D8924: a distance-faded scripted actor task that follows the player across map cells --- */
 
-#define CONTROLLER_800D8924(route) ((FadedScriptedActorTaskController *)HOST((route)->controller_1C8))
+#define FADED_SCRIPTED_ACTOR_TASK_CONTROLLER(route) ((FadedScriptedActorTaskController *)HOST((route)->controller_1C8))
 
 /*
  * Departure from the decomp: the task's slot 0 is at host +0x28
@@ -589,7 +592,7 @@ void faded_scripted_actor_task(FadedScriptedActorTaskTask *task) {
     f32 grid_scale;
 
     route = task->route_24;
-    data = (ProximityEventObjectTaskControllerData *)HOST(CONTROLLER_800D8924(route)->data_10);
+    data = (ProximityEventObjectTaskControllerData *)HOST(FADED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->data_10);
     coords.x = route->byte_16A;
     coords.y = 0;
     coords.z = route->byte_16B;
@@ -620,8 +623,8 @@ void faded_scripted_actor_task(FadedScriptedActorTaskTask *task) {
     switch (task->state_19) {
     case 0:
         route->value_1EC = 1;
-        if (((ProximityEventObjectTaskControllerData *)HOST(CONTROLLER_800D8924(route)->data_10))->id_00 != 0x11) {
-            debug_print_compiled_out(lbl_802B1604);
+        if (((ProximityEventObjectTaskControllerData *)HOST(FADED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->data_10))->id_00 != 0x11) {
+            debug_print_compiled_out(faded_scripted_actor_message);
         }
         if (route->object_100 != 0) {
             texture_cache_register_list(HOST(route->object_100));
@@ -636,7 +639,7 @@ void faded_scripted_actor_task(FadedScriptedActorTaskTask *task) {
         route->backup_z_10C = route->z_40;
         actor_script_state_create(task);
         {
-            ProximityEventObjectTaskList *list = (ProximityEventObjectTaskList *)HOST(CONTROLLER_800D8924(route)->data_1C);
+            ProximityEventObjectTaskList *list = (ProximityEventObjectTaskList *)HOST(FADED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->data_1C);
             route->field_EC = list->count_00 > 1 ? list->value_08 : 0;
         }
         task->field_20 = (task->state_19 = 1, -15000.0f);
@@ -797,7 +800,7 @@ void faded_sorted_scripted_actor_task(FadedSortedScriptedActorTaskTask *task) {
     case 0:
         route->state_1EC = 1;
         if (((FadedSortedScriptedActorTaskResource *)HOST(MOTION(route)->resource_10))->state_00 != 0x11) {
-            debug_print_compiled_out(lbl_802B15E0);
+            debug_print_compiled_out(faded_sorted_scripted_actor_message);
         }
         if (route->resource_100 != 0) {
             texture_cache_register_list(HOST(route->resource_100));
@@ -914,7 +917,7 @@ void faded_sorted_scripted_actor_task(FadedSortedScriptedActorTaskTask *task) {
 
 /* --- 0x800D934C: a scripted actor task that follows the player across map cells, with an optional distance cue --- */
 
-#define CONTROLLER_800D934C(route) ((CuedScriptedActorTaskController *)HOST((route)->controller_1C8))
+#define CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route) ((CuedScriptedActorTaskController *)HOST((route)->controller_1C8))
 
 /*
  * Departure from the decomp: the task's slot 0 is at
@@ -935,6 +938,13 @@ void faded_sorted_scripted_actor_task(FadedSortedScriptedActorTaskTask *task) {
  * player's cell, spins, plays the distance cue of word 4 (sound_category_nearest_distance), runs its
  * script or draws it (skipping two special kinds outside their areas) and updates
  * its depth priority.
+ *
+ * Objects 5000 and 5001 (type_17A) are the swirl in the world map's low clouds: two flat
+ * discs, 1,615 and 296 units in radius, at a height of -250, turning by 20 and 60 angle units a
+ * tick (cell 2,2 of all seven world maps, field/fiel32a to g, and no other
+ * place on the disc). Port: --cel-shade's ink leaves both alone. With --real-clouds the rim
+ * of the large one stands against the open clouds and was inked, a thin black line across
+ * the foot of the picture (Mac, 2026-12-23).
  */
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
@@ -982,8 +992,8 @@ void cued_scripted_actor_task(CuedScriptedActorTaskTask *task) {
     switch (task->state) {
     case 0:
         route->active_1EC = 1;
-        if (((CuedScriptedActorTaskEntry *)HOST(CONTROLLER_800D934C(route)->entry))->count < 15) {
-            debug_print_compiled_out(lbl_802B1624);
+        if (((CuedScriptedActorTaskEntry *)HOST(CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->entry))->count < 15) {
+            debug_print_compiled_out(cued_scripted_actor_message);
         }
         if (route->resource_100 != 0) {
             texture_cache_register_list(HOST(route->resource_100));
@@ -997,11 +1007,11 @@ void cued_scripted_actor_task(CuedScriptedActorTaskTask *task) {
         route->base_y = route->y;
         route->base_z = route->z;
         actor_script_state_create(task);
-        route->state_0EC = ((CuedScriptedActorTaskSub *)HOST(CONTROLLER_800D934C(route)->sub))->count > 1
-                               ? ((CuedScriptedActorTaskSub *)HOST(CONTROLLER_800D934C(route)->sub))->value : 0;
-        count = ((CuedScriptedActorTaskEntry *)HOST(CONTROLLER_800D934C(route)->entry))->count;
-        mode_value = count > 3 ? ((CuedScriptedActorTaskEntry *)HOST(CONTROLLER_800D934C(route)->entry))->value_10 : 0;
-        flags = count > 4 ? ((CuedScriptedActorTaskEntry *)HOST(CONTROLLER_800D934C(route)->entry))->flags_14 : 0;
+        route->state_0EC = ((CuedScriptedActorTaskSub *)HOST(CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->sub))->count > 1
+                               ? ((CuedScriptedActorTaskSub *)HOST(CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->sub))->value : 0;
+        count = ((CuedScriptedActorTaskEntry *)HOST(CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->entry))->count;
+        mode_value = count > 3 ? ((CuedScriptedActorTaskEntry *)HOST(CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->entry))->value_10 : 0;
+        flags = count > 4 ? ((CuedScriptedActorTaskEntry *)HOST(CUED_SCRIPTED_ACTOR_TASK_CONTROLLER(route)->entry))->flags_14 : 0;
         if ((flags & 4) != 0) {
             task->value = *(f32 *)(live_camera + 0x14) > 160.0f
                               ? -250.0f : -260.0f;
@@ -1071,6 +1081,13 @@ void cued_scripted_actor_task(CuedScriptedActorTaskTask *task) {
                     player_actor->position.z < -3400.0f) {
                     break;
                 }
+            }
+            if ((route->type_17A == 5000 || route->type_17A == 5001) && route->resource_E4 != 0 &&
+                skies_cel_shade_outlines()) {
+                /* A model block: its tree starts after an 8-byte head. */
+                const NjObject *swirl = (const NjObject *)((const u8 *)HOST(route->resource_E4) + 8);
+
+                skies_cel_shade_leave_model(route->type_17A - 5000, HOST(swirl->model)); /* skies: no outline */
             }
             route_object_draw_with_textures(route);
         }

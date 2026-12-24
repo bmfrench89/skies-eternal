@@ -497,6 +497,8 @@ int skies_touch_pad(struct PADStatus *pad) {
   return 1;
 }
 
+int skies_touch_shown(void) { return mode != Mode::Off && visible; }
+
 int skies_touch_fast_forward_held(void) {
   if (mode == Mode::Off || !visible) {
     return 0;

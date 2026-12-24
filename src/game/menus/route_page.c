@@ -13,7 +13,7 @@ typedef unsigned int u32;
 typedef float f32;
 typedef signed char s8;
 
-typedef int (*Fn8017B0F8Callback)(void);
+typedef int (*RoutePageRefreshOptionsCallback)(void);
 
 typedef struct RoutePageRefreshOptionsState {
     u32 flags_00;
@@ -23,17 +23,17 @@ typedef struct RoutePageRefreshOptionsState {
     u32 field_4C;
 } RoutePageRefreshOptionsState;
 
-extern Fn8017B0F8Callback lbl_803467A8[];
+extern RoutePageRefreshOptionsCallback route_page_option_available[];
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 
 extern void field_menu_resolve_resource_slot(int slot);
 extern void field_menu_release_node_boxes_and_modes(void);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
-extern void menu_record_set_five_flags(u32 *flags, int arg1, int arg2, int arg3, int arg4, int arg5);
+extern void menu_record_set_five_flags(u32 *flags, int first_wide, int second_wide, int third_wide, int fourth_wide, int fifth_wide);
 extern void panel_record_set_position(PanelRecord *record, float x, float y);
 extern void panel_record_set_target(PanelRecord *record, float x, float y);
 extern int menu_mask_next_enabled(u32 mask, int step, int value, int minimum, int maximum);
@@ -71,7 +71,7 @@ void route_page_place_records_state0(void);
  * +0x334) or field_menu_select_screen_record(2) (clearing +0x2FC). Returns 0.
  */
 
-static inline void fn_8017AB38_place_entries(void)
+static inline void route_page_run_place_entries(void)
 {
     int i;
     PanelRecord *record;
@@ -105,7 +105,7 @@ int route_page_run(void)
         MENU_PAYLOAD(MENU_AT(0x22C))->draw.depth = -5290.0f;
         MENU_PAYLOAD(MENU_AT(0x230))->draw.depth = -5140.0f;
         route_page_place_records_state0();
-        fn_8017AB38_place_entries();
+        route_page_run_place_entries();
         route_page_refresh_options();
         *(u32 *)(global + 0x330) = 2;
         break;
@@ -124,8 +124,8 @@ int route_page_run(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x330) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x330) = 3;
         }
@@ -153,22 +153,22 @@ int route_page_run(void)
             switch (value) {
             case 0:
                 *(u32 *)(MENU_BYTES + 0x334) = 0;
-                lbl_80347110 = 0x10;
+                field_menu_screen = 0x10;
                 field_menu_select_screen_record(0x10);
                 break;
             case 1:
                 *(u32 *)(MENU_BYTES + 0x334) = 0;
-                lbl_80347110 = 0x10;
+                field_menu_screen = 0x10;
                 field_menu_select_screen_record(0x10);
                 break;
             default:
                 *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-                lbl_80347110 = 2;
+                field_menu_screen = 2;
                 field_menu_select_screen_record(2);
                 break;
             }
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             MenuPageRecord *state;
             int value;
 
@@ -178,17 +178,17 @@ int route_page_run(void)
             switch (value) {
             case 0:
                 *(u32 *)(MENU_BYTES + 0x334) = 0;
-                lbl_80347110 = 0x10;
+                field_menu_screen = 0x10;
                 field_menu_select_screen_record(0x10);
                 break;
             case 1:
                 *(u32 *)(MENU_BYTES + 0x334) = 0;
-                lbl_80347110 = 0x10;
+                field_menu_screen = 0x10;
                 field_menu_select_screen_record(0x10);
                 break;
             default:
                 *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-                lbl_80347110 = 2;
+                field_menu_screen = 2;
                 field_menu_select_screen_record(2);
                 break;
             }
@@ -201,13 +201,13 @@ int route_page_run(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x2FC) = 0;
-            lbl_80347110 = 2;
+            field_menu_screen = 2;
             field_menu_select_screen_record(2);
         }
         break;
@@ -238,26 +238,26 @@ int route_page_step_cursor(void)
     u8 *ui_record;
     MenuPageRecord *record = MENU_PAGE();
 
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, 1,
                                        record->lists[0].selected, 0, 7);
         goto dispatch;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, -1,
                                        record->lists[0].selected, 0, 7);
         goto dispatch;
     }
 
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         field_menu_resolve_resource_slot(2);
         return 1;
     }
 
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         field_menu_resolve_resource_slot(5);
         return -1;
     }
@@ -282,7 +282,7 @@ done:
 /*
  * route_page_refresh_options: refresh the route page's options.
  *
- * Game: asks each of the screen's two option checks (lbl_803467A8) whether its option is available
+ * Game: asks each of the screen's two option checks (route_page_option_available) whether its option is available
  *   and stores the answers as a bit mask, so unavailable options are greyed out.
  * In: none. Reads the active screen record (field_menu_root +0x24, first entry).
  * Out: none.
@@ -304,7 +304,7 @@ void route_page_refresh_options(void)
     i = 0;
     bit = 1;
     do {
-        if (lbl_803467A8[i]()) {
+        if (route_page_option_available[i]()) {
             mask |= bit << i;
             if (index != -1) {
                 index = i;

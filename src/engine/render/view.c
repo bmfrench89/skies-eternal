@@ -15,7 +15,7 @@
  * other loaders here, 5 the current matrix changed; matrix.c sets 5).
  *
  * The matrices sit together from projection_2d: the 2D projection, then at +0x40 the 3D
- * projection (model_projection), +0x80 lbl_80346440, +0xB0 a scratch inverse, +0xE0
+ * projection (model_projection), +0x80 screen_texture_base_matrix, +0xB0 a scratch inverse, +0xE0
  * projected_texture_matrix, and position_matrix_2d, the 2D position matrix. view_load_projection_lit reaches them from
  * the block's base, as retail does.
  *
@@ -36,7 +36,7 @@ typedef f32 Matrix44[4][4];
 
 extern unsigned char projection_2d[];
 extern f32 model_projection[4][4];
-extern Matrix34 lbl_80346440;
+extern Matrix34 screen_texture_base_matrix;
 extern unsigned char projected_texture_matrix[];
 extern unsigned char position_matrix_2d[];
 extern unsigned char identity_matrix[];  /* identity */
@@ -58,6 +58,9 @@ extern void fn_802521A0(s32 mode);
 extern void fn_802521D8(void *state, s32 duration, s32 value);
 extern f32 render_math_angle_function(s32 angle);
 extern void primitive_apply_pipeline_preset(s32 preset, s32 enabled);
+/* --cutscene-bars (src/features/graphics/widescreen.c). */
+extern const ProjectionState *skies_widescreen_framed(const ProjectionState *camera, ProjectionState *framed);
+extern void skies_widescreen_field_of_view(void);
 
 /* --- 0x80299188: set the near and far planes --- */
 
@@ -101,7 +104,7 @@ void view_set_aspect_scales(f32 width, f32 height)
 {
     projection_state.aspect_y = height;
     projection_state.aspect_x = width;
-    projection_state.field_24 = height / width;
+    projection_state.aspect = height / width;
     projection_state.scale_x = projection_state.aspect_x * projection_state.distance;
     projection_state.scale_y = -(projection_state.aspect_y * projection_state.distance);
     projection_state.inverse_x = 1.0f / projection_state.scale_x;
@@ -131,6 +134,9 @@ void view_set_field_of_view(s32 angle)
                 view_frustum.near_distance * (view_frustum.right * projection_state.inverse_x),
                 view_frustum.near_distance, view_frustum.far_distance);
     loaded_projection = 2;
+    /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a listed cutscene shot
+     * is zoomed in from this distance too. */
+    skies_widescreen_field_of_view();
 }
 
 /* --- 0x802993C8: set the projection's distance and centre --- */
@@ -148,10 +154,17 @@ void view_set_field_of_view(s32 angle)
  *   model_projection from them (fn_80239270) and marks it for loading (loaded_projection = 2).
  *   Given projection_state itself it changes only what follows from the bounds, which is
  *   how --widescreen widens the view (src/features/graphics/widescreen.c).
+ *   Port: with --widescreen, a listed cutscene shot's zoom (skies_widescreen_framed) changes
+ *   the distance and centre it takes.
  * Confirmed: read from code; the view culling (cull_test_bounding_sphere) takes the same sides.
  */
-void view_set_projection_centre(ProjectionState *camera)
+void view_set_projection_centre(ProjectionState *camera_given)
 {
+    ProjectionState framed;
+    /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a listed cutscene shot
+     * is zoomed in, so a wide frame stops where its set does. */
+    const ProjectionState *camera = skies_widescreen_framed(camera_given, &framed);
+
     projection_state.distance = camera->distance;
     projection_state.center_x = camera->center_x;
     projection_state.center_y = camera->center_y;
@@ -228,7 +241,7 @@ void view_load_screen_texture_matrix(s32 mode) {
                     view_frustum.near_distance, view_frustum.far_distance);
 
         fn_80238B60(projection, matrix, matrix);
-        fn_80238B60(lbl_80346440, matrix, matrix);
+        fn_80238B60(screen_texture_base_matrix, matrix, matrix);
         fn_802521D8(matrix, 30, 1);
         break;
     }

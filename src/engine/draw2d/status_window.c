@@ -78,15 +78,14 @@ typedef struct EffectQuad {
     s16 fourth;
 } EffectQuad;
 
-extern const u32 lbl_802D95A0[4];
-extern const char lbl_802D95B0[];
+extern const u32 status_number_colors[4];
+extern const char status_window_draw_item_icon_format[];
 extern void *texture_name_prefixes[];      /* texture name prefixes */
 extern void *effect_task_callbacks[];     /* the effect task callbacks */
 extern BlinkRecord *battle_members[];
-extern void *lbl_8034702C;
+extern void *ship_battle_model;
 extern void *task_layer4;
 extern s32 main_mode;
-extern const f32 lbl_8034C588;
 
 extern void *memset(void *destination, int value, unsigned int size);
 extern unsigned int strlen(const char *string);
@@ -109,8 +108,8 @@ extern s32 render_texture_select_list(void *resource);
 
 void status_window_spawn_digit_tasks(StatusWindow *owner, void *resource, s32 value, int count_wide, int kind_wide, f32 scale);
 void status_window_draw_number_strip(int x_wide, int y_wide, TextureList *resource, int index_wide, int alternate, int alpha_wide, f32 depth);
-void status_window_draw_gradient_rect(int arg0_wide, int arg1_wide, int arg2_wide, int arg3_wide, u32 *colors, f32 depth);
-void status_window_draw_flat_rect(int arg0_wide, int arg1_wide, int arg2_wide, int arg3_wide, u32 color, f32 depth);
+void status_window_draw_gradient_rect(int left_wide, int top_wide, int right_wide, int bottom_wide, u32 *colors, f32 depth);
+void status_window_draw_flat_rect(int left_wide, int top_wide, int right_wide, int bottom_wide, u32 color, f32 depth);
 void status_window_draw_ui_quad(f32 depth, int x_wide, int y_wide, int alternate_wide, TextureList *resource, int index, int alpha_wide);
 void status_window_draw_number(TextureList *resource, f32 depth, int x_wide, int y_wide, int value, int digits_wide, int palette_wide,
                  int alpha_wide);
@@ -186,7 +185,7 @@ void status_window_spawn_digit_tasks(StatusWindow *owner, void *resource, s32 va
 /*
  * Override for src/matching/fn_8021C0BC.c (draw a two-tile number strip): the texture
  * list it takes keeps its retail layout {entries, count} (model_data.h; the list
- * battle_member_find_secondary_texture or the battle's lbl_80346BB0 names, as texture_cache_register_list, battle_texture_find_by_prefix and
+ * battle_member_find_secondary_texture or the battle's status_window_textures names, as texture_cache_register_list, battle_texture_find_by_prefix and
  * render_texture_select_list read it), so its entries word is a guest address and the count is at
  * +0x04; the decomp's `void *` moved the count to host +0x08. This unit only reads the
  * count and hands the list on (render_texture_select_list, status_window_find_texture_by_prefix).
@@ -271,8 +270,8 @@ void status_window_draw_number_strip(int x_wide, int y_wide, TextureList *resour
 
 /* --- 0x8021C36C: draw a rectangle with four corner colours --- */
 
-void status_window_draw_gradient_rect(int arg0_wide, int arg1_wide, int arg2_wide, int arg3_wide, u32 *colors, f32 depth)
-{ s16 arg0 = (s16)arg0_wide; s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; s16 arg3 = (s16)arg3_wide; /* skies: narrowed on entry, as on PowerPC */
+void status_window_draw_gradient_rect(int left_wide, int top_wide, int right_wide, int bottom_wide, u32 *colors, f32 depth)
+{ s16 left = (s16)left_wide; s16 top = (s16)top_wide; s16 right = (s16)right_wide; s16 bottom = (s16)bottom_wide; /* skies: narrowed on entry, as on PowerPC */
     PolygonPacket packet;
     u32 color_values[4];
     Point2 points[4];
@@ -282,17 +281,17 @@ void status_window_draw_gradient_rect(int arg0_wide, int arg1_wide, int arg2_wid
     packet.flags = 0;
     packet.count = 4;
 
-    packet.points[0].x = arg0;
-    packet.points[0].y = arg1;
+    packet.points[0].x = left;
+    packet.points[0].y = top;
     packet.colors[0] = colors[0];
-    packet.points[1].x = arg2;
-    packet.points[1].y = arg1;
+    packet.points[1].x = right;
+    packet.points[1].y = top;
     packet.colors[1] = colors[1];
-    packet.points[2].x = arg2;
-    packet.points[2].y = arg3;
+    packet.points[2].x = right;
+    packet.points[2].y = bottom;
     packet.colors[2] = colors[2];
-    packet.points[3].x = arg0;
-    packet.points[3].y = arg3;
+    packet.points[3].x = left;
+    packet.points[3].y = bottom;
     packet.colors[3] = colors[3];
 
     sprite_draw_polygon(&packet, 4, 0, screen_depth_map_range(depth));
@@ -300,8 +299,8 @@ void status_window_draw_gradient_rect(int arg0_wide, int arg1_wide, int arg2_wid
 
 /* --- 0x8021C4D4: draw a rectangle in one colour --- */
 
-void status_window_draw_flat_rect(int arg0_wide, int arg1_wide, int arg2_wide, int arg3_wide, u32 color, f32 depth)
-{ s16 arg0 = (s16)arg0_wide; s16 arg1 = (s16)arg1_wide; s16 arg2 = (s16)arg2_wide; s16 arg3 = (s16)arg3_wide; /* skies: narrowed on entry, as on PowerPC */
+void status_window_draw_flat_rect(int left_wide, int top_wide, int right_wide, int bottom_wide, u32 color, f32 depth)
+{ s16 left = (s16)left_wide; s16 top = (s16)top_wide; s16 right = (s16)right_wide; s16 bottom = (s16)bottom_wide; /* skies: narrowed on entry, as on PowerPC */
     PolygonPacket packet;
     u32 colors[4];
     Point2 points[4];
@@ -311,20 +310,20 @@ void status_window_draw_flat_rect(int arg0_wide, int arg1_wide, int arg2_wide, i
     packet.flags = 0;
     packet.count = 4;
 
-    packet.points[0].x = arg0;
-    packet.points[0].y = arg1;
+    packet.points[0].x = left;
+    packet.points[0].y = top;
     packet.colors[0] = color;
 
-    packet.points[1].x = arg2;
-    packet.points[1].y = arg1;
+    packet.points[1].x = right;
+    packet.points[1].y = top;
     packet.colors[1] = color;
 
-    packet.points[2].x = arg2;
-    packet.points[2].y = arg3;
+    packet.points[2].x = right;
+    packet.points[2].y = bottom;
     packet.colors[2] = color;
 
-    packet.points[3].x = arg0;
-    packet.points[3].y = arg3;
+    packet.points[3].x = left;
+    packet.points[3].y = bottom;
     packet.colors[3] = color;
 
     sprite_draw_polygon(&packet, 4, 0, screen_depth_map_range(depth));
@@ -358,7 +357,7 @@ void status_window_draw_flat_rect(int arg0_wide, int arg1_wide, int arg2_wide, i
 
 /* Retail sets unused r8 = 0 at C75C/C780/C9FC/CA2C; both frame callees kill it before use. */
 
-static inline void fn_8021C62C_init_icon(SkiesTask *task, StatusWindow *window, void *resource, f32 depth, int id_wide,
+static inline void status_window_draw_layout_init_icon(SkiesTask *task, StatusWindow *window, void *resource, f32 depth, int id_wide,
                                          int frame_wide, int slot_wide)
 {
     /* skies: narrowed on entry, as on PowerPC */
@@ -380,14 +379,14 @@ static inline void fn_8021C62C_init_icon(SkiesTask *task, StatusWindow *window, 
     icon->depth_5C = depth;
 }
 
-static inline u32 fn_8021C62C_item_color(WindowBox *box, WindowItem *item)
+static inline u32 status_window_draw_layout_item_color(WindowBox *box, WindowItem *item)
 {
     u8 alpha = (f32)fn_802623AC(item->alpha_22 * (box->alpha_178 / 255.0f));
 
     return (alpha << 24) | 0xFFFFFF;
 }
 
-static inline u8 fn_8021C62C_part2(StatusWindow *window, WindowBox *box, void *resource)
+static inline u8 status_window_draw_layout_part2(StatusWindow *window, WindowBox *box, void *resource)
 {
     u8 alpha;
 
@@ -443,7 +442,7 @@ void status_window_draw_layout(StatusWindow *window, void *resource, int layout_
     }
     box = &window->box_78;
     text = box->text_00;
-    alpha = fn_8021C62C_part2(window, box, resource);
+    alpha = status_window_draw_layout_part2(window, box, resource);
     x = box->x_10;
     y = box->y_14;
 
@@ -566,9 +565,9 @@ void status_window_draw_layout(StatusWindow *window, void *resource, int layout_
 
                 box->items_24[slot].x_04 = left;
                 box->items_24[slot].y_08 = (s16)(y - 24);
-                box->items_24[slot].color_00 = fn_8021C62C_item_color(box, &box->items_24[slot]);
+                box->items_24[slot].color_00 = status_window_draw_layout_item_color(box, &box->items_24[slot]);
                 if (blink == 1) {
-                    fn_8021C62C_init_icon(task_create_after_parent(window->owner_1F8, window_effect_task_by_index(0)), window, resource, box->depth_170, box->items_24[slot].id_1A, 0, slot);
+                    status_window_draw_layout_init_icon(task_create_after_parent(window->owner_1F8, window_effect_task_by_index(0)), window, resource, box->depth_170, box->items_24[slot].id_1A, 0, slot);
                 } else if (!(window->flags_00 & 0x10000000)) {
                     status_window_draw_item_icon(left, y - 24, right, bottom, resource, box->depth_170, &box->items_24[slot], 0);
                 }
@@ -634,10 +633,10 @@ void status_window_draw_layout(StatusWindow *window, void *resource, int layout_
 
                 box->items_24[pos].x_04 = left;
                 box->items_24[pos].y_08 = (s16)(y - 24);
-                box->items_24[pos].color_00 = fn_8021C62C_item_color(box, &box->items_24[pos]);
+                box->items_24[pos].color_00 = status_window_draw_layout_item_color(box, &box->items_24[pos]);
                 if (layout == 9) {
                     if (window->flags_00 & 0x2000000) {
-                        fn_8021C62C_init_icon(task_create_after_parent(window->owner_1F8, window_effect_task_by_index(2)), window, resource, box->depth_170, box->items_24[pos].id_1A, 0, pos);
+                        status_window_draw_layout_init_icon(task_create_after_parent(window->owner_1F8, window_effect_task_by_index(2)), window, resource, box->depth_170, box->items_24[pos].id_1A, 0, pos);
                         window->flags_00 &= 0xFDFFFFFF;
                         window->timer_42 = 60;
                     } else if (!(window->flags_00 & 0x1000000)) {
@@ -649,7 +648,7 @@ void status_window_draw_layout(StatusWindow *window, void *resource, int layout_
                         window->flags_00 &= 0xFEFFFFFF;
                     }
                 } else if (i == 1) {
-                    fn_8021C62C_init_icon(task_create_after_parent(window->owner_1F8, window_effect_task_by_index(0)), window, resource, box->depth_170, box->items_24[pos].id_1A, 0, pos);
+                    status_window_draw_layout_init_icon(task_create_after_parent(window->owner_1F8, window_effect_task_by_index(0)), window, resource, box->depth_170, box->items_24[pos].id_1A, 0, pos);
                     window->flags_00 &= 0xDFFFFFFF;
                     window->timer_42 = 60;
                 } else if (!(window->flags_00 & 0x10000000)) {
@@ -688,14 +687,14 @@ void status_window_draw_layout(StatusWindow *window, void *resource, int layout_
 
                 box->items_24[cell].x_04 = (s16)pos;
                 box->items_24[cell].y_08 = (s16)grid_y;
-                box->items_24[cell].color_00 = fn_8021C62C_item_color(box, &box->items_24[cell]);
+                box->items_24[cell].color_00 = status_window_draw_layout_item_color(box, &box->items_24[cell]);
                 if (box->items_24[cell].type_1E != 2) {
                     status_window_draw_item_icon(pos, grid_y, grid_right, y1, resource, box->depth_170 - 2.0f,
                                 &box->items_24[cell], 0);
                 } else if (blink == 1) {
                     window->flags_00 |= 0x4000000u;
                     for (i = 0; i < 24; i++) {
-                        fn_8021C62C_init_icon(task_set_task(task_layer4, window_effect_task_by_index(1)), window, resource,
+                        status_window_draw_layout_init_icon(task_set_task(task_layer4, window_effect_task_by_index(1)), window, resource,
                                               box->depth_170, box->items_24[cell].id_1A, i, cell);
                     }
                 }
@@ -711,7 +710,7 @@ void status_window_draw_layout(StatusWindow *window, void *resource, int layout_
 /*
  * Override for src/matching/fn_8021D648.c (draw an indexed UI quad): the texture list
  * it takes keeps its retail layout {entries, count} (model_data.h; the list
- * battle_member_find_secondary_texture or the battle's lbl_80346BB0 names, as texture_cache_register_list, battle_texture_find_by_prefix and
+ * battle_member_find_secondary_texture or the battle's status_window_textures names, as texture_cache_register_list, battle_texture_find_by_prefix and
  * render_texture_select_list read it), so its entries word is a guest address and the count is at
  * +0x04; the decomp's `void *` moved the count to host +0x08. This unit only reads the
  * count and hands the list on (render_texture_select_list, status_window_find_texture_by_prefix).
@@ -812,7 +811,7 @@ void status_window_draw_ui_quad(f32 depth, int x_wide, int y_wide, int alternate
 /*
  * Override for src/matching/fn_8021D8D8.c (draw a number with a digit sprite font):
  * the texture list it takes keeps its retail layout {entries, count} (model_data.h;
- * the list battle_member_find_secondary_texture or the battle's lbl_80346BB0 names, as texture_cache_register_list, battle_texture_find_by_prefix
+ * the list battle_member_find_secondary_texture or the battle's status_window_textures names, as texture_cache_register_list, battle_texture_find_by_prefix
  * and render_texture_select_list read it), so its entries word is a guest address and the count is at
  * +0x04; the decomp's `void *` moved the count to host +0x08. This unit only reads the
  * count and hands the list on (render_texture_select_list, status_window_find_texture_by_prefix).
@@ -853,10 +852,10 @@ void status_window_draw_number(TextureList *resource, f32 depth, int x_wide,
     f32 y1;
     u32 color;
 
-    colors[0] = lbl_802D95A0[0];
-    colors[1] = lbl_802D95A0[1];
-    colors[2] = lbl_802D95A0[2];
-    colors[3] = lbl_802D95A0[3];
+    colors[0] = status_number_colors[0];
+    colors[1] = status_number_colors[1];
+    colors[2] = status_number_colors[2];
+    colors[3] = status_number_colors[3];
     divisor = 1;
     draw_context_init_default(&context);
     if (draw_context_push(&context) != 0) {
@@ -928,7 +927,7 @@ void status_window_draw_number(TextureList *resource, f32 depth, int x_wide,
 /*
  * Override for src/matching/fn_8021DC68.c (draw a gauge window): the texture list it
  * takes keeps its retail layout {entries, count} (model_data.h; the list battle_member_find_secondary_texture
- * or the battle's lbl_80346BB0 names, as texture_cache_register_list, battle_texture_find_by_prefix and render_texture_select_list read
+ * or the battle's status_window_textures names, as texture_cache_register_list, battle_texture_find_by_prefix and render_texture_select_list read
  * it), so its entries word is a guest address and the count is at +0x04; the decomp's
  * `void *` moved the count to host +0x08. This unit only reads the count and hands the
  * list on (render_texture_select_list, status_window_find_texture_by_prefix).
@@ -1183,7 +1182,7 @@ void status_window_draw_gauge(WindowBox *box, TextureList *resource)
 /*
  * Override for src/matching/fn_8021E75C.c (draw an item icon packet): the texture list
  * it takes keeps its retail layout {entries, count} (model_data.h; the list
- * battle_member_find_secondary_texture or the battle's lbl_80346BB0 names, as texture_cache_register_list, battle_texture_find_by_prefix and
+ * battle_member_find_secondary_texture or the battle's status_window_textures names, as texture_cache_register_list, battle_texture_find_by_prefix and
  * render_texture_select_list read it), so its entries word is a guest address and the count is at
  * +0x04; the decomp's `void *` moved the count to host +0x08. This unit only reads the
  * count and hands the list on (render_texture_select_list, status_window_find_texture_by_prefix).
@@ -1214,7 +1213,7 @@ void status_window_draw_item_icon(int x0_wide, int y0_wide, int x1_wide, int y1_
         context.blend_destination = 10;
     }
 
-    fn_8025CB24(name, lbl_802D95B0, item->id_1A);
+    fn_8025CB24(name, status_window_draw_item_icon_format, item->id_1A);
     render_texture_select_list(resource);
     {
         s16 index = status_window_find_texture_by_prefix(resource, (const signed char *)name);
@@ -1389,7 +1388,7 @@ void status_window_choose_blink_colours(u32 *colors, int index_wide, int value_w
  * Override for src/matching/fn_8021EDE0.c (select a texture by clamped index): the
  * texture list keeps its retail 8-byte layout {entries, count} (sprite_quads.h's
  * SpriteQuadList, status_window_find_texture_by_prefix); its callers pass HOST(payload->resource_74) or
- * lbl_80347034 (ship_gauge_window_draw_portraits). The decomp declares the entries word a pointer, which
+ * ship_gauge_textures (ship_gauge_window_draw_portraits). The decomp declares the entries word a pointer, which
  * on the host moves the count to +0x08, past the list, so the index would be clamped
  * to whatever follows it. The entries word is a guest address here (guest.h); this
  * unit reads only the count.
@@ -1576,7 +1575,7 @@ void window_effect_set_sprite_frame(WindowEffect *state, const EffectPair *pair,
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0009 (task header); Decision 0010 (private payloads).
  *
- * Without lbl_8034702C, states below 2 go to 2. State 0 ends the effect without a
+ * Without ship_battle_model, states below 2 go to 2. State 0 ends the effect without a
  * texture list or texture, else takes the event's duration as its count and the
  * payload's depth as the task priority; state 1 grows the scale by the event's steps
  * (kind 1), fades the alpha from the event's value toward 0 and ends when the count
@@ -1602,7 +1601,7 @@ void window_effect_fading_copy_task(SkiesTask *self)
     DrawContext context;
     f32 phase;
 
-    if (lbl_8034702C == 0 && self->state <= 1) {
+    if (ship_battle_model == 0 && self->state <= 1) {
         self->state = 2;
     }
     switch (self->state) {
@@ -1839,7 +1838,7 @@ void window_effect_digit_task(SkiesTask *self)
         status_window_set_alpha_and_tint(&context, inner->kind_72, inner->alpha_54);
         phase = inner->depth_5C - 0.05f;
         if (main_mode == 6) {
-            if (lbl_8034702C != 0 && main_mode_states[MAIN_MODE_FIELD] != 0x0f &&
+            if (ship_battle_model != 0 && main_mode_states[MAIN_MODE_FIELD] != 0x0f &&
                 draw_context_push(&context) != 0) {
                 phase = screen_depth_map_range(phase);
                 sprite_draw_record(&inner->sprite_18, 0, 0x22, phase);
@@ -2273,7 +2272,7 @@ void window_effect_popping_icon_task(SkiesTask *self) {
             /* Mode zero does not consume first or second (the scale steps). */
             input.kind = 0;
             input.duration = 10;
-            input.third = lbl_8034C588;
+            input.third = 0.5f;
             spawn_child(self, &input, (f32)inner->count_70);
         }
         updated = 1;

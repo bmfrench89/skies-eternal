@@ -42,11 +42,11 @@
     "drift_frames": 600
   },
   "devices": {
-    "about": "Per-device settings, matched on a substring of `getprop ro.product.model` (the first that matches): thresholds here override the ones above, and env is added to the game's.",
-    "Odin2": {"name": "AYN Odin 2 Portal"},
-    "Odin 2": {"name": "AYN Odin 2 Portal"},
-    "Odin3": {"name": "AYN Odin 3 Portal", "env": ["SKIES_LOG_AS_ERROR=1"], "care": {"shot_every_s": 0}, "why": "its firmware keeps only error and fatal log lines from apps; behind a hub its USB link is reset under load, mostly while a screenshot crosses it (2026-12-18), so it takes none"},
-    "Odin 3": {"name": "AYN Odin 3 Portal", "env": ["SKIES_LOG_AS_ERROR=1"], "care": {"shot_every_s": 0}, "why": "its firmware keeps only error and fatal log lines from apps; behind a hub its USB link is reset under load, mostly while a screenshot crosses it (2026-12-18), so it takes none"}
+    "about": "Per-device settings, matched on a substring of `getprop ro.product.model` (the first that matches): thresholds here override the ones above, and env is added to the game's. cpu_caps_mhz is what scaling_max_freq normally reads for the policies a shell may read (not the Odins' first), lowest policy first; a session that starts at others gets a device clocks warning.",
+    "Odin2": {"name": "AYN Odin 2 Portal", "thresholds": {"cpu_caps_mhz": [2707, 3187]}},
+    "Odin 2": {"name": "AYN Odin 2 Portal", "thresholds": {"cpu_caps_mhz": [2707, 3187]}},
+    "Odin3": {"name": "AYN Odin 3 Portal", "thresholds": {"cpu_caps_mhz": [2227, 3513]}, "env": ["SKIES_LOG_AS_ERROR=1"], "care": {"shot_every_s": 0}, "why": "its firmware keeps only error and fatal log lines from apps; behind a hub its USB link is reset under load, mostly while a screenshot crosses it (2026-12-18), so it takes none"},
+    "Odin 3": {"name": "AYN Odin 3 Portal", "thresholds": {"cpu_caps_mhz": [2227, 3513]}, "env": ["SKIES_LOG_AS_ERROR=1"], "care": {"shot_every_s": 0}, "why": "its firmware keeps only error and fatal log lines from apps; behind a hub its USB link is reset under load, mostly while a screenshot crosses it (2026-12-18), so it takes none"}
   },
   "device_care": {
     "about": "Between sessions the pass waits for a battery below min_battery to charge back to resume_battery (it never runs a session on a low battery), and for the GPU to cool below cooldown_c, at most cooldown_max_s.",

@@ -11,11 +11,15 @@
  *   sensing    the main mode, the no-control flag, the scheduler's limit, the dialog
  *              window's state, the battle phase, the player's position and action
  *              state, and the script entries the player started (events.c)
- *   reflexes   a battle: A every 20 frames (the party attacks; run with --easy-battles),
+ *   reflexes   a battle: the battle driver's presses once a `battles` line gave it one,
+ *              else A every 20 frames (the party attacks; run with --easy-battles),
  *              and a game over (phase 8) fails the run; a choice: the route's next
  *              `choose`; a page waiting for the confirm button, or the game waiting for
  *              it outside the dialog (the discovery card): A; after a battle, until
- *              control comes back: A every 20 frames (the results); anything else
+ *              control comes back: A every 20 frames (the results); a ship battle: its
+ *              driver's presses (ship_driver.c), and the party's ship sunk fails the run;
+ *              the save menu: its driver's (save_driver.c), to the next `save` line's
+ *              file, or out of it with no such line; anything else
  *              without free control (a scene, a fade, a load): nothing
  *   goals      the route's lines, one at a time, only while the player has free control
  *
@@ -43,6 +47,33 @@
  *                         entry ID starts or the map changes
  *   stop [shipbattle]     the route is done (with shipbattle, once a ship battle starts:
  *                         the route word 500 or more); the run ends with status 0
+ *   explore FRAMES [FROM] the explorer (explore.c, docs/bot.md): for FRAMES frames, or until
+ *                         the map has nothing left, take targets from the map's own data,
+ *                         go to each and start it (explore_target); one that fails is
+ *                         given up (logged in --explore-log), not the run. Choices
+ *                         get each option once; a menu with no window gets B. Until frame
+ *                         FROM and the field on a map other than the title, the pad is
+ *                         --press's (a load route)
+ *   from FRAME            until frame FRAME and the field on a map other than the title, the
+ *                         pad is --press's (a load route)
+ *   battles POLICY        from here on the battle driver (battle_driver.c) gives the party's
+ *                         commands: win, cover, endure or queue
+ *   order SLOT KIND [ID [TARGET]]   a turn for a member under `battles queue`: focus, magic,
+ *                         smove, attack, guard, item or special, with its id (0x for hex) and
+ *                         the slot to aim at. Read with the file, so it takes no turn here
+ *   fight N STAGE [event] ask the game for formation N of the map (with `event`, event battle N
+ *                         of battle/epevent.evp) at a stage, as a script would, and fight it
+ *   encounters [ZONE]     fight every formation of an encounter zone of the map, or of all
+ *                         eight, one after another
+ *   ships POLICY          how the ship battle driver plays from here on: win (without a line) or cover
+ *   ship N [L]            start ship battle N (its script field/meNNNL.sct, L `a` without one) as a
+ *                         script's own warp does, and play it until its script is through. A choice
+ *                         with no choose line ahead gets each answer in turn
+ *   save FILE             save to a file of the save menu's page (0 the first), whether the line before
+ *                         opened the menu (a save point) or, with none open, L + R + Z
+ *                         (--save-anywhere). Done once the save is written and the menu closed
+ *   moves N STAGE         fight formation N again and again until every spell and S-move the
+ *                         lineup knows has been done (with `battles cover`)
  *
  * A goal that gets no closer for STUCK_FRAMES frames of free control tries again by a
  * fixed ladder: a walk plans its way on the game's collision (navigate.c), an interact
@@ -63,6 +94,8 @@
  * random battles. The pilot does not wait for it.
  */
 
+#include "../game/include/battle_access.h"
+#include "bot.h"
 #include "bridge.h"
 #include "platform.h"
 
@@ -86,25 +119,53 @@
 #define NAV_AHEAD 5.0f
 #define CIRCLE_FRAMES 600    /* sail: the most a circle to the altitude takes */
 #define CHOICE_GRACE 60      /* choose: free frames with no choice before it is unused */
+#define EXPLORE_MENU 600     /* explore, and after a choice: frames held with nothing to press before B backs out */
+#define EXPLORE_HELD 9000    /* explore: frames without free control before the run fails */
+#define EXPLORE_IDLE 90      /* explore: free frames with nothing left before the goal ends */
+#define TITLE_ROUTE 299      /* the title screen's route word (map 299 a, in the field mode) */
+#define EXPLORE_SUB 2400     /* explore: free frames for one target, and one more for each unit of its first path, before it
+                              * counts as not reached */
+#define EXPLORE_STUCK 45     /* explore: free frames without progress along a path before another plan */
+#define EXPLORE_PLANS 6      /* explore: plans for one target before the way counts as blocked */
+#define EXPLORE_AIM 90       /* explore: frames of taps to learn a new place's camera before walking all the same */
+#define EXPLORE_WALKED 10    /* explore: points along a path (2 units apart) that make its end another place */
+#define EXPLORE_BLOCKED 3    /* explore: and this many when no path was found at all */
+#define EXPLORE_PRESSES 6    /* explore: A presses the game's own test says should start it */
+#define EXPLORE_CLIMB 3000   /* explore: free frames on a ladder, rope or bars before the run fails */
+#define TOUCHED 6            /* explore: free frames in a row the game's test takes it before stopping for A */
+#define PRESS_EVERY 16
+#define FIGHT_SETTLE 60      /* fight, encounters, moves: free frames before a battle is asked for */
+#define FIGHT_LIMIT 300      /* and the free frames it may take to begin */
+#define MOVES_FIGHTS 100     /* moves: battles before it gives up */
+#define MAX_FORMATIONS 256
+#define SHIP_BEGINS 9000     /* ship: frames for the battle to be set up */
+#define SHIP_AFTER 3600      /* and after one ends, before no other phase is taken to follow */
+#define SAVE_EVERY 60        /* save: free frames before L + R + Z, and between two tries */
+#define SAVE_TRIES 5
 
 typedef enum {
     GOAL_PAD, GOAL_CLIP, GOAL_MAP, GOAL_WALK, GOAL_INTERACT, GOAL_EXIT, GOAL_REACH, GOAL_CLIMB,
-    GOAL_CHOOSE, GOAL_SAIL, GOAL_LAND, GOAL_STOP
+    GOAL_CHOOSE, GOAL_SAIL, GOAL_LAND, GOAL_STOP, GOAL_EXPLORE, GOAL_FROM, GOAL_BATTLES, GOAL_FIGHT,
+    GOAL_ENCOUNTERS, GOAL_MOVES, GOAL_SHIPS, GOAL_SHIP, GOAL_SAVE
 } GoalKind;
 
 static const char *const kind_names[] = {"pad", "clip", "map", "walk", "interact", "exit", "reach",
-                                         "climb", "choose", "sail", "land", "stop"};
+                                         "climb", "choose", "sail", "land", "stop", "explore", "from",
+                                         "battles", "fight", "encounters", "moves", "ships", "ship", "save"};
 
 typedef struct {
     GoalKind kind;
     unsigned int line;
-    unsigned int id;     /* interact, exit, land: the entry; map: the route number; clip: A */
-    unsigned int until;  /* clip: B; map: the letter; stop: 1 for shipbattle */
+    unsigned int id;     /* interact, exit, land: the entry; map: the route number; clip: A;
+                          * from: the frame; battles: the policy; fight, moves: the formation;
+                          * encounters: the zone, 0 for all; ships: the policy; ship: the
+                          * route word; save: the file */
+    unsigned int until;  /* clip: B; map, ship: the letter; stop: 1 for shipbattle; fight, moves: the stage */
     float x, z, y, radius;
     float heading;       /* a world angle, NAN when none */
     int stick_x, stick_y; /* climb */
-    int answer;          /* choose */
-    int used;            /* choose: taken by the reflex (or passed) */
+    int answer;          /* choose; fight: 1 for an event battle */
+    int used;            /* choose: taken by the reflex (or passed); save: written */
 } Goal;
 
 typedef struct {
@@ -113,20 +174,17 @@ typedef struct {
 } PadLine;
 
 extern int main_mode;            /* main mode: 3 title, 6 field, 7 battle */
-extern int player_control_locked;            /* 1 while the player has no free control */
-extern int task_index_limit;            /* the scheduler's limit: 0x7FFFFFFF when free */
 extern unsigned char *player_actor; /* the player actor */
-extern short dialog_window_state;          /* the dialog window's state: 4 a page, 6 a choice */
 extern int current_battle_phase;            /* the battle phase: 8 the game over */
-extern unsigned char party_route[]; /* the route: number +0, word +4, letter +8 */
 
+void skies_events_note(const char *format, ...) SKIES_PRINTF(1, 2);
 float skies_autopilot_steer(float target);
 void skies_autopilot_stick(PADStatus *pad, float stick);
 float skies_autopilot_facing(void);
 float skies_autopilot_turn(void);
+void skies_autopilot_learn(float stick);
 int skies_autopilot_fly(PADStatus *pad, unsigned int frame, float tx, float tz, float radius, float y);
 void skies_autopilot_leg(unsigned int frame);
-int skies_nav_plan(float tx, float tz, float radius, float spacing, float *points, int max_points);
 
 static Goal *goals;
 static size_t goal_count, goal_next;
@@ -161,11 +219,46 @@ static unsigned int skips_in_a_row;
 /* The reflexes. */
 static unsigned int held_frames;      /* frames in a row without free control */
 static int after_battle;              /* left a battle, control not back yet */
+static int after_choice;              /* a choice was answered, control not back yet: it can open a menu */
 static unsigned int pulse_frame;      /* a reflex's button pulse: started at, and which */
 static u16 pulse_buttons;
 static int failed;
 static unsigned int exit_at;
 static Goal *answering;               /* the choose the choice on screen takes */
+
+/* The battles asked for. */
+int encounter_zone_formations(int zone, int *formations, int maximum, int *stage); /* effect_children.c */
+void encounter_request_battle(int setup_event, int event, int battle_index, int transition);
+static int formations[MAX_FORMATIONS], stages[MAX_FORMATIONS]; /* encounters: the zones' lists */
+static int formation_count, formation_at;
+static unsigned int fights_before;    /* skies_battle_watch_fights when the last was asked for */
+static unsigned int fights_asked;     /* moves: battles so far */
+void warp_request_stage_unparsed(char *name); /* field_runtime.c: a script's own warp */
+static unsigned int ship_asked, ship_over;    /* ship: the frames it was asked for, and the last phase ended */
+static unsigned int ship_fight;       /* the ship battle whose end has been seen */
+static int ship_choices;              /* ship: choices answered in turn */
+
+/* The explorer. */
+static int exploring;                 /* the explore goal has begun */
+static unsigned int explore_start;    /* the frame it began */
+static SkiesNavSpot target;           /* the target in hand */
+static int have_target;
+static unsigned int target_place;     /* the explorer's place when it was picked */
+static unsigned int blocked_until;    /* no path was found: the free frame to look again */
+static unsigned int allowance;           /* free frames for it (EXPLORE_SUB) */
+static unsigned int aimed_place = ~0u, aiming; /* the place whose camera the stick is learned for; frames spent on it */
+static unsigned int plans, plan_free; /* paths planned for it; the free frame of the last */
+static float plan_x, plan_z;          /* where that one goes */
+static float path_left;               /* the least distance left to the path's last point */
+static unsigned int presses;          /* A presses (climb: mounts tried) made at it */
+static unsigned int touching;         /* free frames in a row it was touched */
+static unsigned int approaches;       /* times at its place without the game's test touching it */
+static float climb_to[3], climb_y;    /* the climb's far end; the height at the last look */
+static float climb_from;              /* and where it began */
+static int climb_known, climb_push;   /* whether that end is known; the way the stick is held */
+static unsigned int climb_look;       /* the free frame of the last look */
+static unsigned int explore_idle;     /* free frames in a row the explorer had nothing to pick */
+static Goal explore_choice;           /* the answer the explorer gives the choice on screen */
 
 static float world_angle(unsigned int heading) {
     return PI_F / 2.0f - (float)(heading & 0xFFFF) * (2.0f * PI_F / 65536.0f);
@@ -217,6 +310,14 @@ static int load_pad(const char *path) {
     }
     fclose(file);
     return 1;
+}
+
+/* `order SLOT KIND [ID [TARGET]]`: the battle driver's (battle_driver.c). */
+static int read_order(const char *line) {
+    char kind[16];
+    int slot, id = -1, target = -1;
+    int fields = sscanf(line, "%*s %d %15s %i %d", &slot, kind, &id, &target);
+    return fields >= 2 && skies_driver_order(slot, kind, id, target);
 }
 
 int skies_pilot_open(const char *path, const char *log_path) {
@@ -302,6 +403,44 @@ int skies_pilot_open(const char *path, const char *log_path) {
             goal.y = c;
             goal.heading = world_angle((unsigned int)d);
             goal.radius = 20.0f;
+        } else if (strcmp(command, "explore") == 0 && (fields = sscanf(line, "%*s %u %u", &n, &m)) >= 1) {
+            goal.kind = GOAL_EXPLORE;
+            goal.id = n;
+            goal.until = fields == 2 ? m : 0;
+        } else if (strcmp(command, "from") == 0 && sscanf(line, "%*s %u", &n) == 1) {
+            goal.kind = GOAL_FROM;
+            goal.id = n;
+        } else if (strcmp(command, "battles") == 0 && sscanf(line, "%*s %255s", text) == 1 &&
+                   skies_driver_policy(text) != 0) {
+            goal.kind = GOAL_BATTLES;
+            goal.id = (unsigned int)skies_driver_policy(text);
+        } else if (strcmp(command, "order") == 0 && read_order(line)) {
+            continue;
+        } else if (strcmp(command, "fight") == 0 && (fields = sscanf(line, "%*s %u %u %255s", &n, &m, text)) >= 2 &&
+                   (fields == 2 || strcmp(text, "event") == 0)) {
+            goal.kind = GOAL_FIGHT;
+            goal.id = n;
+            goal.until = m;
+            goal.answer = fields == 3;
+        } else if (strcmp(command, "encounters") == 0) {
+            goal.kind = GOAL_ENCOUNTERS;
+            goal.id = sscanf(line, "%*s %u", &n) == 1 ? n : 0;
+        } else if (strcmp(command, "ships") == 0 && sscanf(line, "%*s %255s", text) == 1 &&
+                   skies_ship_driver_policy(text) != 0) {
+            goal.kind = GOAL_SHIPS;
+            goal.id = (unsigned int)skies_ship_driver_policy(text);
+        } else if (strcmp(command, "ship") == 0 && (fields = sscanf(line, "%*s %u %255s", &n, text)) >= 1 && n >= 500 &&
+                   n <= 999) {
+            goal.kind = GOAL_SHIP;
+            goal.id = n;
+            goal.until = fields == 2 ? (unsigned char)text[0] : 'a';
+        } else if (strcmp(command, "save") == 0 && sscanf(line, "%*s %u", &n) == 1 && n < 7) {
+            goal.kind = GOAL_SAVE;
+            goal.id = n;
+        } else if (strcmp(command, "moves") == 0 && sscanf(line, "%*s %u %u", &n, &m) == 2) {
+            goal.kind = GOAL_MOVES;
+            goal.id = n;
+            goal.until = m;
         } else if (strcmp(command, "stop") == 0) {
             goal.kind = GOAL_STOP;
             goal.until = strstr(line, "shipbattle") != NULL;
@@ -330,68 +469,6 @@ int skies_pilot_open(const char *path, const char *log_path) {
     active = goal_count != 0;
     skies_log(SKIES_LOG_INFO, MODULE, "--route: %zu goals from %s, %zu pad lines", goal_count, path, pad_count);
     return 1;
-}
-
-/* --- sensing --- */
-
-static int route_number(void) {
-    int number;
-    memcpy(&number, party_route, sizeof(number));
-    return number;
-}
-
-static int route_word(void) {
-    int word;
-    memcpy(&word, party_route + 4, sizeof(word));
-    return word;
-}
-
-static int route_letter(void) {
-    return (signed char)party_route[8];
-}
-
-static int player_xz(float *x, float *z) {
-    float position[3];
-    if (player_actor == NULL) {
-        return 0;
-    }
-    memcpy(position, player_actor + 0x38, sizeof(position));
-    if (fabsf(position[0]) > 1e6f || fabsf(position[2]) > 1e6f) {
-        return 0;
-    }
-    *x = position[0];
-    *z = position[2];
-    return 1;
-}
-
-static int action_class(void) {
-    unsigned short state;
-    if (player_actor == NULL) {
-        return -1;
-    }
-    memcpy(&state, player_actor + 0x170, sizeof(state));
-    return state >= 5 && state <= 9 ? 1 : state >= 10 && state <= 14 ? 2 : state >= 15 && state <= 20 ? 3 : 0;
-}
-
-static int window_state(void) {
-    return dialog_window_state;
-}
-
-static int window_waits(void) {
-    unsigned short flags;
-    unsigned char *block = skies_events_window();
-    if (dialog_window_state != 4 || block == NULL) {
-        return 0;
-    }
-    memcpy(&flags, block, sizeof(flags));
-    return (flags & 0x50) == 0; /* not timed, not a pause */
-}
-
-static int has_free_control(void) {
-    int window = window_state();
-    float x, z;
-    return main_mode == 6 && player_control_locked == 0 && task_index_limit == 0x7FFFFFFF && !(window >= 2 && window < 8) &&
-           player_xz(&x, &z);
 }
 
 /* --- the log --- */
@@ -458,7 +535,7 @@ static void log_goal(unsigned int frame, size_t index, const char *result) {
     line.index = index;
     line.result = result;
     line.x = line.z = 0;
-    line.have = player_xz(&line.x, &line.z);
+    line.have = skies_sense_player_xz(&line.x, &line.z);
     if (pending_count == pending_capacity) {
         pending_capacity = pending_capacity ? pending_capacity * 2 : 64;
         pending = realloc(pending, pending_capacity * sizeof(*pending));
@@ -476,13 +553,15 @@ static void begin_goal(unsigned int frame) {
     tries = 0;
     entries_at_start = skies_events_entries(NULL, NULL);
     jumps_at_start = skies_events_jumps();
-    number_at_start = route_number();
-    letter_at_start = route_letter();
+    number_at_start = skies_sense_route_number();
+    letter_at_start = skies_sense_route_letter();
     control_taken = 0;
     climbing_seen = 0;
     altitude_watch = 0;
     clip_at = 0;
     path_count = -1;
+    fights_asked = 0;
+    ship_choices = 0;
     skies_autopilot_leg(frame);
 }
 
@@ -492,6 +571,8 @@ static void finish_goal(unsigned int frame, const char *result) {
     begin_goal(frame);
     if (goal_next == goal_count) {
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the route is done", frame);
+        skies_driver_report();
+        skies_ship_driver_report();
         flush_log(1);
         active = 0;
     }
@@ -499,10 +580,12 @@ static void finish_goal(unsigned int frame, const char *result) {
 
 static void fail(unsigned int frame, const char *why) {
     float x = 0, z = 0;
-    player_xz(&x, &z);
+    skies_driver_report();
+    skies_ship_driver_report();
+    skies_sense_player_xz(&x, &z);
     skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: FAILED at line %u (%s): %s; at %.1f %.1f, map %d %c", frame,
-              goals[goal_next].line, kind_names[goals[goal_next].kind], why, x, z, route_number(),
-              route_letter() > ' ' ? route_letter() : '-');
+              goals[goal_next].line, kind_names[goals[goal_next].kind], why, x, z, skies_sense_route_number(),
+              skies_sense_route_letter() > ' ' ? skies_sense_route_letter() : '-');
     log_goal(frame, goal_next, "FAILED");
     flush_log(1);
     if (log_file != NULL) {
@@ -548,9 +631,24 @@ static void choice_reflex(PADStatus *pad, unsigned int frame) {
     if (block == NULL) {
         return;
     }
+    if (answering == NULL && goals[goal_next].kind == GOAL_EXPLORE) {
+        memcpy(&count, block + 0x20, sizeof(count));
+        memset(&explore_choice, 0, sizeof(explore_choice));
+        explore_choice.kind = GOAL_CHOOSE;
+        explore_choice.answer = skies_explore_answer(count);
+        answering = &explore_choice;
+    }
     if (answering == NULL) {
         answering = pending_choice();
-        if (answering == NULL) {
+        if (answering == NULL && goals[goal_next].kind == GOAL_SHIP) {
+            static Goal in_turn;
+            memcpy(&count, block + 0x20, sizeof(count));
+            in_turn.kind = GOAL_CHOOSE;
+            in_turn.answer = count > 0 ? ship_choices++ % count : 0;
+            answering = &in_turn;
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: a ship battle's choice of %d; answering %d", frame, count,
+                      in_turn.answer);
+        } else if (answering == NULL) {
             static Goal none;
             skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: a choice with no choose line ahead; answering 0", frame);
             none.kind = GOAL_CHOOSE;
@@ -581,7 +679,7 @@ static void choice_reflex(PADStatus *pad, unsigned int frame) {
 
 static float distance_to(float tx, float tz) {
     float x, z;
-    if (!player_xz(&x, &z)) {
+    if (!skies_sense_player_xz(&x, &z)) {
         return INFINITY;
     }
     return sqrtf((tx - x) * (tx - x) + (tz - z) * (tz - z));
@@ -589,7 +687,7 @@ static float distance_to(float tx, float tz) {
 
 static void steer_to(PADStatus *pad, float tx, float tz) {
     float x, z;
-    if (!player_xz(&x, &z)) {
+    if (!skies_sense_player_xz(&x, &z)) {
         return;
     }
     skies_autopilot_stick(pad, skies_autopilot_steer(atan2f(tz - z, tx - x)));
@@ -619,7 +717,7 @@ static int walk_to(PADStatus *pad, unsigned int frame, float tx, float tz, float
     if (distance <= radius) {
         return 1;
     }
-    if (!player_xz(&x, &z)) {
+    if (!skies_sense_player_xz(&x, &z)) {
         return 0;
     }
     note_progress(distance);
@@ -700,6 +798,28 @@ static int face(PADStatus *pad, unsigned int frame, float angle) {
     return 0;
 }
 
+/* face(), for the explorer: learns from each tap how the stick turns the player, as the
+ * autopilot's face step does. What walking taught is wrong once a camera has cut or swung,
+ * and then every tap faces the same wrong way (recorded routes keep face() as it was). */
+static int turn_to(PADStatus *pad, unsigned int frame, float angle) {
+    static float tap = NAN;
+    static unsigned int tap_frame;
+    if (!isnan(tap) && frame - tap_frame == 2) {
+        skies_autopilot_learn(tap);
+    }
+    if (fabsf(wrap(angle - skies_autopilot_facing())) < 0.15f) {
+        return 1;
+    }
+    if (frame - tap_frame >= 4) {
+        float turn = skies_autopilot_turn();
+        tap = isnan(turn) ? PI_F / 2.0f : wrap(turn - angle);
+        tap_frame = frame;
+        pad->stickX = (s8)lrintf(127.0f * cosf(tap));
+        pad->stickY = (s8)lrintf(127.0f * sinf(tap));
+    }
+    return 0;
+}
+
 static int entry_started(unsigned int id) {
     unsigned int number;
     unsigned int count = skies_events_entries(&number, NULL);
@@ -707,7 +827,7 @@ static int entry_started(unsigned int id) {
 }
 
 static int map_changed(void) {
-    return route_number() != number_at_start || route_letter() != letter_at_start;
+    return skies_sense_route_number() != number_at_start || skies_sense_route_letter() != letter_at_start;
 }
 
 /* --- the goals --- */
@@ -771,7 +891,7 @@ static int altitude_stalled(const Goal *goal, unsigned int frame) {
 static int walk_rejoin(unsigned int frame) {
     size_t ahead;
     float x, z;
-    if (!player_xz(&x, &z)) {
+    if (!skies_sense_player_xz(&x, &z)) {
         return 0;
     }
     for (ahead = goal_next + 1; ahead < goal_count && ahead <= goal_next + LOOKAHEAD && goals[ahead].kind == GOAL_WALK;
@@ -802,15 +922,436 @@ static int goal_done_anytime(Goal *goal, unsigned int frame) {
     case GOAL_REACH:
         return control_taken;
     case GOAL_CLIMB:
-        return climbing_seen && action_class() == 0;
+        return climbing_seen && skies_sense_action_class() == 0;
     case GOAL_MAP:
-        return route_number() == (int)goal->id && (goal->until == 0 || route_letter() == (int)goal->until);
+        return skies_sense_route_number() == (int)goal->id && (goal->until == 0 || skies_sense_route_letter() == (int)goal->until);
     case GOAL_STOP:
-        return !goal->until || route_word() >= 500;
+        return !goal->until || skies_sense_route_word() >= 500;
+    case GOAL_EXPLORE:
+        return exploring && frame - explore_start >= goal->id;
+    case GOAL_FROM:
+        return 1; /* skies_pilot_pad waited for it */
+    case GOAL_BATTLES:
+        skies_driver_begin((int)goal->id);
+        return 1;
+    case GOAL_SHIPS:
+        skies_ship_driver_begin((int)goal->id);
+        return 1;
+    case GOAL_SHIP: /* a script can set up another phase: over when the field is back, or none comes */
+        return phase == 1 && skies_ship_watch_fights() != fights_before && !skies_ship_watch_running() &&
+               ship_fight == skies_ship_watch_fights() &&
+               ((skies_sense_free_control() && skies_sense_route_word() < 500) || frame - ship_over > SHIP_AFTER);
+    case GOAL_SAVE:
+        return goal->used && !skies_save_driver_open();
+    case GOAL_MOVES: /* in the battle too, once the round with the last move has played out */
+        return skies_driver_moves_left() == 0 &&
+               !(main_mode == 7 && battle_running() && battle_phase() >= BATTLE_PHASE_START_ACTION &&
+                 battle_phase() <= BATTLE_PHASE_AFTER_ACTION);
     default:
-        (void)frame;
         return 0;
     }
+}
+
+/* --- the explorer's target (explore.c, docs/bot.md) --- */
+
+/* Walks to tx, tz on the floor at height ty along a path planned at once on the collision, keeping out of open exits
+ * other than the target. Progress is counted along the path, which may lead away from the
+ * target first; without any it is planned again from where the player stands, up to
+ * EXPLORE_PLANS times. Returns 1 there, -1 when there is no way, else 0. */
+static int follow_path(PADStatus *pad, unsigned int frame, float tx, float ty, float tz, float radius) {
+    float x, z, best = INFINITY, ahead, left, dx, dz;
+    int k, nearest;
+    if (!skies_sense_player_xz(&x, &z)) {
+        return 0;
+    }
+    if (distance_to(tx, tz) <= radius && fabsf(skies_sense_player_y() - ty) <= 8.0f) {
+        return 1;
+    }
+    if (path_count < 0 && free_frames < blocked_until) {
+        return 0;
+    }
+    if (path_count >= 0 && free_frames - best_free > EXPLORE_STUCK) {
+        path_count = -1;
+        if (path_at >= EXPLORE_WALKED) {
+            plans = 1; /* stuck somewhere new (the allowance ends a walk that goes round) */
+        }
+    }
+    /* a person walks: plan again once they are well away from where the path goes */
+    if (path_count >= 0 && hypotf(tx - plan_x, tz - plan_z) > 6.0f && free_frames - plan_free > 30) {
+        path_count = -1;
+        plans--; /* not a blocked way */
+    }
+    if (path_count < 0) {
+        if (plans++ >= EXPLORE_PLANS) {
+            return -1;
+        }
+        /* The place was found on a lattice laid from somewhere else, and a person's moves
+         * with them: when no point of this one is that near, the nearest will do. */
+        path_count = skies_nav_plan_past_exits(target.key, tx, ty, tz, radius, 2.0f, path, NAV_MAX);
+        if (path_count <= 0) {
+            path_count = skies_nav_plan_past_exits(target.key, tx, ty, tz, 5.0f, 2.0f, path, NAV_MAX);
+        }
+        if (path_count <= 0) {
+            path_count = skies_nav_plan_past_exits(target.key, tx, ty, tz, 3.0f, 1.0f, path, NAV_MAX);
+        }
+        if (path_count <= 0) {
+            path_count = skies_nav_plan_past_exits(target.key, target.at[0], ty, target.at[2], 12.0f, 2.0f, path,
+                                                   NAV_MAX);
+        }
+        path_at = 0;
+        plan_x = tx;
+        plan_z = tz;
+        plan_free = best_free = free_frames;
+        path_left = INFINITY;
+        if (path_count <= 0) {
+            /* someone may be standing in the way: they walk on */
+            path_count = -1;
+            blocked_until = free_frames + 45;
+            return plans >= EXPLORE_BLOCKED ? -1 : 0;
+        }
+        if (allowance == EXPLORE_SUB) {
+            allowance += 2 * (unsigned int)path_count; /* 2 units a point; the player makes over 1 a frame */
+        }
+        if (plans > 1) {
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: explore: plan %u, from %.1f %.1f", frame, plans, x, z);
+        }
+    }
+    nearest = path_at;
+    for (k = path_at; k < path_count && k < path_at + 12; k++) {
+        dx = path[2 * k] - x;
+        dz = path[2 * k + 1] - z;
+        if (dx * dx + dz * dz < best) {
+            best = dx * dx + dz * dz;
+            nearest = k;
+        }
+    }
+    if (nearest > path_at) {
+        path_at = nearest;
+        best_free = free_frames;
+    }
+    left = hypotf(path[2 * (path_count - 1)] - x, path[2 * (path_count - 1) + 1] - z);
+    if (path_at >= path_count - 3 && left < path_left - 0.5f) {
+        path_left = left;
+        best_free = free_frames;
+    }
+    if (path_at >= path_count - 2 && left < 1.8f) {
+        return 1;
+    }
+    /* a tighter hold on the path once a plan has failed: looking far ahead cuts corners */
+    ahead = plans > 1 ? NAV_AHEAD * 0.5f : NAV_AHEAD;
+    for (k = path_at; k < path_count - 1; k++) {
+        dx = path[2 * k] - x;
+        dz = path[2 * k + 1] - z;
+        if (dx * dx + dz * dz >= ahead * ahead) {
+            break;
+        }
+    }
+    /* In a new place the camera has cut, and the turn learned under the last one can walk the
+     * player straight back into the passage beside them: face along the path first, by taps. */
+    if (aimed_place != skies_explore_place()) {
+        if (aiming++ < EXPLORE_AIM && !turn_to(pad, frame, atan2f(path[2 * k + 1] - z, path[2 * k] - x))) {
+            best_free = free_frames;
+            return 0;
+        }
+        aimed_place = skies_explore_place();
+        aiming = 0;
+    }
+    steer_to(pad, path[2 * k], path[2 * k + 1]);
+    return 0;
+}
+
+/* On a ladder, rope or bars: to the other end; turned round if the height goes the wrong
+ * way. 1 when off at the other end, -1 when off at the same one. */
+static int climb_on(PADStatus *pad, unsigned int frame) {
+    float x, z, y = skies_sense_player_y();
+    if (skies_sense_action_class() <= 0) {
+        return !climb_known || fabsf(climb_to[1] - climb_from) < 10.0f || fabsf(y - climb_from) > 5.0f ? 1 : -1;
+    }
+    if (free_frames - phase_free > EXPLORE_CLIMB) {
+        fail(frame, "explore: still climbing after 3000 free frames");
+        return 0;
+    }
+    if (skies_sense_action_class() == 3) {
+        if (climb_known && skies_sense_player_xz(&x, &z)) {
+            steer_to(pad, climb_to[0], climb_to[2]);
+        } else {
+            steer_along(pad, skies_autopilot_facing());
+        }
+        return 0;
+    }
+    if (free_frames - climb_look >= 90) {
+        float moved = y - climb_y, wanted = climb_known ? climb_to[1] - y : 0.0f;
+        if (fabsf(moved) < 0.5f || moved * wanted < 0.0f) {
+            climb_push = -climb_push;
+        }
+        climb_look = free_frames;
+        climb_y = y;
+    }
+    pad->stickY = (s8)climb_push;
+    return 0;
+}
+
+/* One free frame of the target in hand: to the place skies_nav_reach found, then, once the
+ * game's own test says so (skies_nav_touch), A or a touch. Returns 0 to go on, 1 when done
+ * (a climb: the others are done when their entry starts), -1 when the way failed, -2 when
+ * the game did not start it although its test says it would (with *why set).
+ * phase 0: on the way; 1: facing it and pressing A; 2: climbing. */
+static int explore_target(PADStatus *pad, unsigned int frame, const char **why) {
+    float x, z, heading, gone;
+    int near_it, result;
+    float was_x = target.at[0], was_z = target.at[2];
+    if (phase == 2) {
+        *why = "got off at the end it got on at";
+        return climb_on(pad, frame);
+    }
+    if (target.kind == SKIES_NAV_CLIMB && skies_sense_action_class() > 0) {
+        phase = 2;
+        phase_free = climb_look = free_frames;
+        climb_y = skies_sense_player_y();
+        climb_known = skies_nav_far_end(&target, climb_to);
+        climb_from = climb_y;
+        /* The wrong way gets off at once at the end the player got on at. (The game's own
+         * record holds the stick's y negated: below zero is up, on ropes and ladders both.) */
+        climb_push = climb_known && climb_to[1] < climb_y ? -127 : 127;
+        return 0;
+    }
+    if (!skies_sense_player_xz(&x, &z)) {
+        return 0;
+    }
+    if (!skies_nav_locate(&target)) {
+        *why = "it left the map";
+        return -1;
+    }
+    /* the stand moves with the person until they have gone too far for it to mean anything */
+    gone = hypotf(target.at[0] - was_x, target.at[2] - was_z);
+    if (gone > 0.0f && target.kind == SKIES_NAV_TALK) {
+        target.stand[0] += target.at[0] - was_x;
+        target.stand[1] += target.at[2] - was_z;
+    }
+    near_it = distance_to(target.at[0], target.at[2]) < 80.0f;
+    if (target.kind == SKIES_NAV_EXIT) {
+        if (near_it && skies_nav_touch(&target, 0) == 2) {
+            if (++touching > 60) {
+                *why = "touched for 60 frames, nothing started";
+                return -2;
+            }
+            return 0;
+        }
+        touching = 0;
+        result = follow_path(pad, frame, target.stand[0], target.stand_y, target.stand[1], 1.0f);
+        if (result == 1) {
+            if (++presses > 60) {
+                *why = "at its place, the game's test does not touch it";
+                return -1;
+            }
+            steer_to(pad, target.at[0], target.at[2]);
+            return 0;
+        }
+        *why = "no way there";
+        return result;
+    }
+    heading = atan2f(target.at[2] - z, target.at[0] - x);
+    if (phase == 1) {
+        /* At the place: turn to it, press A while the game's test, asked the way the player
+         * really faces, takes it; without that, a step closer now and then. */
+        unsigned int in_phase = free_frames - phase_free;
+        int takes = skies_nav_touch(&target, 1);
+        if (takes == 2 || (takes == 1 && target.crowded)) {
+            if (frame - pulse_frame >= PRESS_EVERY || pulse_buttons != PAD_BUTTON_A) {
+                if (presses++ >= EXPLORE_PRESSES) {
+                    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: explore: %u pressed at from %.1f %.1f, facing %.2f of "
+                              "%.2f to %.1f %.1f", frame, target.key, x, z, skies_autopilot_facing(), heading,
+                              target.at[0], target.at[2]);
+                    *why = "A started nothing, though the game's test touches it";
+                    return -2;
+                }
+            }
+            pulse(pad, frame, PAD_BUTTON_A, PRESS_EVERY);
+            return 0;
+        }
+        if (in_phase > 90) {
+            if (++approaches >= 3) {
+                skies_log(SKIES_LOG_INFO, MODULE, "frame %u: explore: %u not touched from %.1f %.1f %.1f, facing %.2f of "
+                          "%.2f to %.1f %.1f %.1f; its place %.1f %.1f; as faced %d, facing it %d", frame, target.key, x,
+                          skies_sense_player_y(), z, skies_autopilot_facing(), heading, target.at[0], target.at[1],
+                          target.at[2], target.stand[0], target.stand[1], takes, skies_nav_touch(&target, 0));
+                *why = "at its place, the game's test does not touch it";
+                return -1;
+            }
+            phase = 0;
+            path_count = -1;
+            return 0;
+        }
+        if (turn_to(pad, frame, heading) && in_phase % 8 < 2) {
+            steer_to(pad, target.at[0], target.at[2]);
+        }
+        return 0;
+    }
+    /* The place itself is where it is touched best, but not always where the player can get
+     * to (people push back): touched for some frames on the way will do. */
+    touching = near_it && skies_nav_touch(&target, 0) == 2 ? touching + 1 : 0;
+    result = touching >= TOUCHED ? 1 : follow_path(pad, frame, target.stand[0], target.stand_y, target.stand[1], 1.5f);
+    if (result == 1) {
+        phase = 1;
+        phase_free = free_frames;
+        touching = 0;
+        return 0;
+    }
+    *why = "no way there";
+    return result;
+}
+
+/* Asks the game for a battle, as a script does (script_cmd_request_battle) through the same function: the encounter
+ * scheduler takes the request on its next step, random battles off or not. */
+static void ask_for(unsigned int frame, int event, int number, int stage) {
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: asking for %s %d at stage %d", frame, event ? "event battle" : "formation",
+              number, stage);
+    fights_before = skies_battle_watch_fights();
+    fights_asked++;
+    encounter_request_battle(event, number, stage, -1);
+    phase = 1;
+    phase_free = free_frames;
+}
+
+/* fight, encounters and moves: phase 0 the next battle is due, 1 it was asked for. Runs only
+ * with free control, so a battle that has begun is over when phase 1 is seen here. */
+static int fight_goal(const Goal *goal, unsigned int frame, const char **why) {
+    if (phase == 1) {
+        if (skies_battle_watch_fights() == fights_before) {
+            if (free_frames - phase_free > FIGHT_LIMIT) {
+                *why = "the battle asked for never began";
+                return -1;
+            }
+            return 0;
+        }
+        if (goal->kind == GOAL_FIGHT) {
+            return 1;
+        }
+        phase = 0;
+        phase_free = free_frames;
+        formation_at++;
+    }
+    if (free_frames - phase_free < FIGHT_SETTLE) {
+        return 0;
+    }
+    if (goal->kind == GOAL_FIGHT) {
+        ask_for(frame, goal->answer, (int)goal->id, (int)goal->until);
+        return 0;
+    }
+    if (goal->kind == GOAL_MOVES) {
+        if (fights_asked >= MOVES_FIGHTS) {
+            *why = "100 battles and moves left undone";
+            return -1;
+        }
+        ask_for(frame, 0, (int)goal->id, (int)goal->until);
+        return 0;
+    }
+    if (tries == 0) { /* encounters: the lists, once */
+        int zone, i, k, count, stage = 0, found[32];
+        tries = 1;
+        formation_count = formation_at = 0;
+        for (zone = goal->id ? (int)goal->id : 1; zone <= (goal->id ? (int)goal->id : 8); zone++) {
+            count = encounter_zone_formations(zone, found, 32, &stage);
+            for (i = 0; i < count; i++) {
+                for (k = 0; k < formation_count && (formations[k] != found[i] || stages[k] != stage); k++) {
+                }
+                if (k == formation_count && k < MAX_FORMATIONS) {
+                    formations[k] = found[i];
+                    stages[k] = stage;
+                    formation_count++;
+                }
+            }
+            skies_events_note("zone %d stage %d formations %d", zone, stage, count);
+        }
+        if (formation_count == 0) {
+            *why = "the map has no random battles";
+            return -1;
+        }
+    }
+    if (formation_at == formation_count) {
+        return 1;
+    }
+    ask_for(frame, 0, formations[formation_at], stages[formation_at]);
+    return 0;
+}
+
+
+/* ship: asks for the battle's map as a script does (script_cmd_warp); the rest is the reflex's
+ * and goal_done_anytime's. */
+static int ship_goal(const Goal *goal, unsigned int frame) {
+    char name[16];
+    if (phase != 0 || free_frames < FIGHT_SETTLE) {
+        return 0;
+    }
+    snprintf(name, sizeof(name), "me%u%c.sct", goal->id, (int)goal->until);
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: asking for ship battle %s", frame, name);
+    skies_events_note("ship asked %s", name);
+    fights_before = skies_ship_watch_fights();
+    ship_asked = frame;
+    phase = 1;
+    warp_request_stage_unparsed(name);
+    return 0;
+}
+
+/* save, with no menu open: the save menu wherever the player stands (--save-anywhere). */
+static int save_goal(PADStatus *pad, const char **why) {
+    unsigned int in_try = free_frames % SAVE_EVERY;
+    if (free_frames < SAVE_EVERY) {
+        return 0;
+    }
+    if (free_frames >= SAVE_EVERY * (SAVE_TRIES + 1)) {
+        *why = "no save menu opened (nothing before the line opens one, or --save-anywhere is off)";
+        return -1;
+    }
+    if (in_try < 4) {
+        pad->button = PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_TRIGGER_Z;
+        pad->triggerLeft = pad->triggerRight = 255;
+    }
+    return 0;
+}
+
+/* The save line the save menu on screen is for: the first not yet done, just ahead. */
+static Goal *pending_save(void) {
+    size_t i;
+    for (i = goal_next; i < goal_count && i <= goal_next + 2; i++) {
+        if (goals[i].kind == GOAL_SAVE && !goals[i].used) {
+            return &goals[i];
+        }
+    }
+    return NULL;
+}
+
+/* The save menu, and a ship battle: 1 when the frame was theirs. */
+static int menu_reflexes(PADStatus *pad, unsigned int frame) {
+    const char *why = NULL;
+    if (skies_save_driver_open()) {
+        Goal *save = pending_save();
+        unsigned int before = skies_save_driver_saves();
+        held_frames = 0;
+        pad->button |= skies_save_driver_buttons(frame, save != NULL ? (int)save->id : -1, &why);
+        if (save != NULL && skies_save_driver_saves() != before) {
+            save->used = 1;
+        }
+    } else if (skies_ship_watch_running()) {
+        after_battle = 1; /* until control is back: the results take A */
+        held_frames = 0;
+        if (goals[goal_next].kind == GOAL_MAP) {
+            goal_start++; /* a map line's wait does not count the battle */
+        }
+        if (skies_sense_window_state() == 6) {
+            choice_reflex(pad, frame);
+        } else if (skies_sense_window_waits()) {
+            pulse(pad, frame, PAD_BUTTON_A, 8);
+        } else {
+            pad->button |= skies_ship_driver_buttons(frame, &why);
+        }
+    } else {
+        return 0;
+    }
+    if (why != NULL) {
+        fail(frame, why);
+    }
+    return 1;
 }
 
 /* One frame of the goal in hand with free control. Returns 0 to go on, 1 when done, -1
@@ -916,7 +1457,7 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
         return 0;
     }
     case GOAL_CLIMB: {
-        int klass = action_class();
+        int klass = skies_sense_action_class();
         if (klass > 0) {
             climbing_seen = 1;
         }
@@ -1056,6 +1597,14 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
             return -1;
         }
         return 0;
+    case GOAL_FIGHT:
+    case GOAL_ENCOUNTERS:
+    case GOAL_MOVES:
+        return fight_goal(goal, frame, why);
+    case GOAL_SHIP:
+        return ship_goal(goal, frame);
+    case GOAL_SAVE:
+        return save_goal(pad, why);
     case GOAL_STOP:
     default:
         return 0;
@@ -1076,6 +1625,15 @@ int skies_pilot_pad(PADStatus *pad) {
         if (exit_at != 0 && frame >= exit_at) {
             skies_exit(0);
         }
+        return 0;
+    }
+    /* The explore goal starts from a save: until its frame (the load route's last press)
+     * and then until the field comes on a map other than the title's (299, in the field
+     * mode too), the pad is --press's or the controller's. */
+    if (((goals[goal_next].kind == GOAL_EXPLORE && !exploring) || goals[goal_next].kind == GOAL_FROM) &&
+        (frame < (goals[goal_next].kind == GOAL_FROM ? goals[goal_next].id : goals[goal_next].until) ||
+         (main_mode != 6 && main_mode != 7) ||
+         skies_sense_route_word() == TITLE_ROUTE || skies_sense_route_number() == TITLE_ROUTE)) {
         return 0;
     }
     memset(pad, 0, sizeof(*pad));
@@ -1101,7 +1659,7 @@ int skies_pilot_pad(PADStatus *pad) {
         return 1;
     }
 
-    free_now = has_free_control();
+    free_now = skies_sense_free_control();
     /* Back from a battle or a long scene: the ship's progress clock (autopilot.c's
      * fly_toward counts frames, not free ones) starts again, or a random battle in the
      * Rift fails the sail it interrupted at once. */
@@ -1119,12 +1677,56 @@ int skies_pilot_pad(PADStatus *pad) {
         restart_settle();
     }
     flush_log(0);
-    if (answering != NULL && window_state() != 6) {
+    if (answering != NULL && skies_sense_window_state() != 6) {
         answering->used = 1;
         answering = NULL;
+        after_choice = 1;
     }
-    if (action_class() > 0 && goal->kind == GOAL_CLIMB) {
+    if (skies_sense_action_class() > 0 && goal->kind == GOAL_CLIMB) {
         climbing_seen = 1;
+    }
+    if (goal->kind == GOAL_EXPLORE) {
+        if (!exploring) {
+            exploring = 1;
+            explore_start = frame;
+            have_target = 0;
+            skies_explore_begin(frame);
+        }
+        skies_explore_frame(frame);
+        if (have_target) {
+            unsigned int number, count = skies_events_entries(&number, NULL);
+            if (target.kind != SKIES_NAV_CLIMB && entry_started(target.key)) {
+                skies_explore_result(frame, "done", NULL);
+                have_target = 0;
+            } else if (map_changed()) {
+                skies_explore_result(frame, "interrupted", "the map changed on the way");
+                have_target = 0;
+            } else if (skies_explore_place() != target_place && skies_sense_action_class() <= 0 && phase != 2) {
+                skies_explore_result(frame, "interrupted", "carried to another place on the way");
+                have_target = 0;
+            } else if (count != entries_at_start) {
+                if (phase == 1 && number >= 3000 && number <= 4999) {
+                    skies_explore_diverted(frame, number); /* A started someone else */
+                    have_target = 0;
+                } else {
+                    entries_at_start = count; /* started on the way (explore.c credits it) */
+                }
+            }
+        }
+    }
+
+    if (!skies_ship_watch_running() && ship_fight != skies_ship_watch_fights()) {
+        ship_fight = skies_ship_watch_fights();
+        ship_over = frame;
+        if (skies_ship_watch_outcome() == SKIES_SHIP_LOST) {
+            fail(frame, "the party's ship sank");
+            return 1;
+        }
+    }
+    if (goal->kind == GOAL_SHIP && phase == 1 && skies_ship_watch_fights() == fights_before &&
+        frame - ship_asked > SHIP_BEGINS) {
+        fail(frame, "the ship battle asked for was never set up");
+        return 1;
     }
 
     /* Done-tests that hold in any state. */
@@ -1132,11 +1734,21 @@ int skies_pilot_pad(PADStatus *pad) {
         if (goal->kind == GOAL_STOP) {
             log_goal(frame, goal_next, "done");
             flush_log(1);
+            skies_driver_report();
+            skies_ship_driver_report();
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the route is done (story digest %08x)", frame,
                       skies_events_story_digest());
             active = 0;
             exit_at = frame + 30;
             return 0;
+        }
+        if (goal->kind == GOAL_EXPLORE) {
+            if (have_target) {
+                skies_explore_result(frame, "interrupted", "the explore goal's frames ran out");
+                have_target = 0;
+            }
+            skies_explore_end(frame, "its frames ran out");
+            exploring = 0;
         }
         finish_goal(frame, "done");
         if (!active) {
@@ -1154,18 +1766,27 @@ int skies_pilot_pad(PADStatus *pad) {
             fail(frame, "a game over");
             return 1;
         }
-        if (window_state() == 6) {
+        if (skies_sense_window_state() == 6) {
             choice_reflex(pad, frame);
+        } else if (skies_driver_active() && battle_running() && battle_phase() < BATTLE_PHASE_VICTORY) {
+            const char *why = NULL;
+            pad->button |= skies_driver_buttons(frame, &why);
+            if (why != NULL) {
+                fail(frame, why);
+            }
         } else {
             pulse(pad, frame, PAD_BUTTON_A, 20);
         }
         return 1;
     }
-    if (window_state() == 6) {
+    if (menu_reflexes(pad, frame)) {
+        return 1;
+    }
+    if (skies_sense_window_state() == 6) {
         choice_reflex(pad, frame);
         return 1;
     }
-    if (window_waits()) {
+    if (skies_sense_window_waits()) {
         pulse(pad, frame, PAD_BUTTON_A, 8);
         return 1;
     }
@@ -1175,20 +1796,79 @@ int skies_pilot_pad(PADStatus *pad) {
         return 1;
     }
     if (!free_now) {
+        explore_idle = 0;
         if (after_battle) {
             pulse(pad, frame, PAD_BUTTON_A, 20); /* the results */
+        } else if ((goal->kind == GOAL_EXPLORE || after_choice) && held_frames > EXPLORE_MENU) {
+            pulse(pad, frame, PAD_BUTTON_B, 30); /* a menu with no driver (a shop, a save point): back out, whatever window the shop left up */
         }
         if (++held_frames > HELD_LIMIT) {
             fail(frame, "no free control for 40000 frames");
+        } else if (goal->kind == GOAL_EXPLORE && held_frames > EXPLORE_HELD) {
+            fail(frame, "explore: no free control for 9000 frames");
         }
         if (goal->kind == GOAL_MAP && frame - goal_start > MAP_LIMIT) {
             fail(frame, "the map never came");
         }
         return 1;
     }
-    after_battle = 0;
+    if (after_battle && goal->kind == GOAL_EXPLORE) {
+        best_free = free_frames; /* the walk goes on from here: the field is only just back */
+    }
+    after_battle = after_choice = 0;
     held_frames = 0;
     free_frames++;
+
+    if (goal->kind == GOAL_EXPLORE) {
+        const char *why = "?";
+        int result;
+        if (!have_target && skies_explore_carried()) {
+            return 1;
+        }
+        if (!have_target) {
+            if (!skies_explore_next(frame, &target)) {
+                /* A map's records can come a few frames after control does: wait a moment. */
+                if (++explore_idle < EXPLORE_IDLE) {
+                    return 1;
+                }
+                skies_explore_end(frame, NULL);
+                exploring = 0;
+                finish_goal(frame, "done");
+                if (!active) {
+                    exit_at = frame + 30;
+                }
+                return 1;
+            }
+            explore_idle = 0;
+            have_target = 1;
+            target_place = skies_explore_place();
+            allowance = EXPLORE_SUB;
+            plans = presses = touching = approaches = blocked_until = 0;
+            begin_goal(frame);
+        }
+        if (free_frames > allowance && phase != 2) {
+            skies_explore_result(frame, "unreached", "not there in the free frames its path allows");
+            have_target = 0;
+            return 1;
+        }
+        result = explore_target(pad, frame, &why);
+        if (!active || failed) {
+            return 1;
+        }
+        if (result == 1) {
+            skies_explore_result(frame, "done", NULL);
+            have_target = 0;
+        } else if (result == -1) {
+            skies_explore_result(frame, "unreached", why); /* tried again from another place */
+            skies_capture_request(frame + 1);
+            have_target = 0;
+        } else if (result == -2) {
+            skies_explore_result(frame, "gave up", why);
+            skies_capture_request(frame + 1);
+            have_target = 0;
+        }
+        return 1;
+    }
 
     {
         const char *why = "?";

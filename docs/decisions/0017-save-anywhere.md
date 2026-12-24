@@ -27,6 +27,16 @@ any other buttons: `--press "25770:L+R+Z"`. A direct quick-save to a slot was no
 it would need the menu's file handling without the menu, and the menu's own path is the
 one that matches retail.
 
+Amended 2026-12-24: on the world map the combination was not clear. The pad code gives every
+Z a START (`controller_read_pads`, `mirror_start_z`), and START opens the world map's Map /
+To Bridge / Save panel, so L + R + Z opened the panel, and the poll at the end of that frame
+found the player held and refused. `field_ship_route_update` now reads the combination itself
+and starts the panel's task with Save already chosen (`ship_menu_open_to_map` 2, beside retail's 1,
+with which Y goes straight to the Map), so the save is the panel's own from there. Setting the
+request alone, as below, is not enough on route 99: the save task leaves the scheduler's limit to
+the panel there, and the ship's gauge and compass were drawn over the save menu. Where the story
+takes Save off the panel, L + R + Z opens the panel. Z alone, and START, open it as before.
+
 ## The request
 
 A save point's script command 0x8A (fn_801FED58 -> fn_800FF780 -> fn_80123E9C) and the

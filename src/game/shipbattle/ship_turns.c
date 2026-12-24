@@ -6,6 +6,7 @@
 #include "enemy_ship.h"
 #include "task.h"
 #include "ship_table.h"
+#include "ship_menu.h"
 #include "crew_entry.h"
 #include "ship_route.h"
 #include "pad_record.h"
@@ -20,6 +21,15 @@
 extern const char *skies_language_string(const char *us);
 
 extern const char *skies_language_text_at(unsigned int address, const char *us);
+
+/* skies: --battle-buttons (src/features/controls/battle_buttons.c) */
+extern int skies_battle_buttons(void);
+extern int skies_battle_buttons_ship_command(int ready, unsigned int *pressed, unsigned int *repeat);
+extern int skies_battle_buttons_ship_gear(int command);
+extern float skies_ship_panel_lift;
+extern void skies_battle_buttons_extras(int back, int colour);
+extern int skies_battle_buttons_round(unsigned int *pressed, int turn, unsigned int open);
+extern void skies_battle_buttons_rounds(int member, int first, int last, int turn, unsigned int open);
 
 typedef unsigned char u8;
 typedef unsigned int u32;
@@ -661,7 +671,8 @@ typedef struct ShipPartyColumnOpenPageItems {
 } ShipPartyColumnOpenPageItems;
 
 typedef struct ShipCommandListCursorStepState {
-    u8 pad_00[3];
+    u8 pad_00[2];
+    s8 member_02; /* skies: named for --battle-buttons */
     s8 selection_03;
     u8 pad_04[7];
     s8 moving_0B;
@@ -680,35 +691,6 @@ typedef struct ShipCommandEntryMenuTask {
     void *list_24;
     void *entry_28;
 } ShipCommandEntryMenuTask;
-
-/*
- * The ship battle's menu record ship_battle_menu (0x20 bytes, .bss, retail layout): the
- * command entry menu's state byte, the member being entered and the command chosen, six
- * page bytes, the message flag, the list task's guest address and the spirit points left
- * (ship_command_entry_menu; ship_party_menu_drop_list_task clears the task,
- * ship_menu_record_reset zeroes the record).
- */
-typedef struct ShipBattleMenu {
-    s8 state;
-    u8 pad_01;
-    s8 member;
-    s8 command;
-    s8 page_04;
-    s8 page_05;
-    s8 page_06;
-    s8 page_07;
-    s8 page_08;
-    s8 page_09;
-    s8 message;
-    s8 flag_0b;
-    GuestPtr task;
-    u8 pad_10[6];
-    s16 points;
-    s16 value_18;
-    s16 value_1a;
-    s16 value_1c;
-    s16 value_1e;
-} ShipBattleMenu;
 
 typedef struct ShipCommandEntryMenuFlags {
     u8 pad_00[0x84];
@@ -1141,7 +1123,7 @@ typedef struct ModeStateArray {
     s32 mode6_state_18;
 } ModeStateArray;
 
-typedef CrewEntry Fn80147EACFound;
+typedef CrewEntry ShipViewFiguresFound;
 
 typedef struct {
     char pad_0[0x8];
@@ -1298,7 +1280,7 @@ typedef struct ShipSequenceTaskRecord {
     GuestPtr payload_0C;
 } ShipSequenceTaskRecord;
 
-typedef void (*Fn801493ECCallback)(void);
+typedef void (*ShipActorCreateScriptStateCallback)(void);
 
 typedef struct ShipActorCreateScriptStateCallbackPair {
     GuestPtr primary;
@@ -1535,8 +1517,8 @@ extern s32 ship_card_kind_results[];
 extern char *item_descriptions[];
 extern char *ship_part_descriptions[];
 extern char *ship_item_descriptions[];
-extern char *lbl_802F7208[];
-extern void *lbl_802F7298[];
+extern char *item_category4_help_texts[];
+extern void *crew_help_texts[];
 extern ShipRecordInitFromTemplateTable ship_record_part_tables[];
 extern u8 ship_side_record_table[];
 extern ShipSummaryWriteBackPartyState shared_party_record;
@@ -1545,7 +1527,7 @@ extern RewardResult battle_result;
 extern ShipChoiceGridSetSlotAndRowCommand ship_command_window[];
 extern CrewEntry ship_crew_entries[];
 extern ShipRoute ship_route_table[];
-extern ShipCommandMenuSpecialMoveInput lbl_8030A6D4[];
+extern ShipCommandMenuSpecialMoveInput pad_inputs[];
 extern ShipSummarySnapshotConfig party_derived_stats;
 extern FieldScriptState field_script_state;
 extern ShipPartyMenuEnterOnceState script_byte_variables;
@@ -1567,8 +1549,8 @@ extern GuestPtr *ship_shared_table;
 extern void *ship_ai_rules;
 extern s32 ship_card_play_kind;
 extern ShipBattleTable *ship_battle_table;
-extern int lbl_8034728C;
-extern s32 lbl_80347290;
+extern int ship_orders_pending;
+extern s32 ship_party_menu_active;
 extern char ship_party_menu_handle;
 extern u32 ship_round_limit;
 extern s32 ship_crew_entry_count;
@@ -1591,7 +1573,7 @@ extern s32 player_control_locked;
 extern void *growth_tables;
 extern s32 active_pad_index;
 extern void *window_task_layer;
-extern char lbl_8034A690[2];
+extern char ship_blank_name_text[2];
 
 extern int __cntlzw(u32 value);
 extern void camera_view_request_start(int);
@@ -1612,8 +1594,8 @@ extern void ship_weighted_clock_run(void);
 extern void ship_weighted_clock_pause(void);
 extern void ship_weighted_clock_reset(void);
 extern void ship_clock_route_entry(void);
-extern Fn80147EACFound *ship_crew_entry_find(s32 arg0);
-extern void ship_draw_sprite_group_context_f4(ShipMenuPanelDrawStateIconsArg *arg0);
+extern ShipViewFiguresFound *ship_crew_entry_find(s32 id);
+extern void ship_draw_sprite_group_context_f4(ShipMenuPanelDrawStateIconsArg *arg);
 extern void ship_status_gauge_set_target(s32 value);
 extern void ship_status_gauge_set_current(s32 value);
 extern void ship_status_gauge_set_maximum(s32 value);
@@ -1650,8 +1632,8 @@ extern void ship_name_caption_set_hidden(s32 value);
 extern s32 ship_rank_panel_in_modes_13_16(void);
 extern void ship_rank_panel_set_row_count(s8 count);
 extern void ship_rank_panel_recolour_and_publish(void);
-extern void ship_rank_panel_cache_words(u32 *arg0);
-extern void ship_rank_panel_set_selection_block(u32 *arg0);
+extern void ship_rank_panel_cache_words(u32 *words);
+extern void ship_rank_panel_set_selection_block(u32 *source);
 extern void ship_rank_panel_set_selection(int value);
 extern s32 ship_rank_panel_flag_set(void);
 extern void ship_rank_panel_set_mode(int value);
@@ -1681,13 +1663,13 @@ extern void ship_lane_building(void);
 extern void ship_entry_register_value(int id, void *value);
 extern void ship_display_slots_hide_all(void);
 extern void ship_display_slots_rebuild(void);
-extern s32 ship_match_row_byte_3f_or_57(s32 arg0, s32 arg1);
-extern s32 ship_match_row_byte_3a_or_52(s32 arg0, s32 arg1);
+extern s32 ship_match_row_byte_3f_or_57(s32 selector, s32 index);
+extern s32 ship_match_row_byte_3a_or_52(s32 side, s32 row_index);
 extern void actor_script_state_free(FieldActor *child);
 extern ShipActorCreateScriptStateResource *ninja_tree_find_material_key(void *value, u32 mask);
 extern void *model_chunk_skip_known_header(void *value);
 extern void packed_colour_scale_bytes(u32 color, u8 *bytes, f32 rgb, f32 alpha);
-extern void *sprite_file_find_group(void *arg0, s32 arg1);
+extern void *sprite_file_find_group(void *table, s32 index);
 extern void debug_print_compiled_out(char *format, ...);
 extern void *words_copy_block(void *destination, const void *source, u32 size);
 extern void *words_clear_block(void *destination, s32 size);
@@ -1696,7 +1678,7 @@ extern void arena_free_list0_clone(void *object);
 extern void *arena_allocate_counted_list0(s32 heap, u32 size);
 extern void *arena_allocate_counted_flagged_list0(int value, unsigned int size);
 extern void *arena_allocate_tracked(s32 size);
-extern void text_queue_at_position(s32 x, s32 y, void *arg2);
+extern void text_queue_at_position(s32 x, s32 y, void *text);
 extern void text_style_set_depth(f32 value);
 extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 value);
@@ -1738,6 +1720,10 @@ extern int fn_8025EF88(char *lhs, char *rhs);
 extern u8 *fn_8025F0DC(u8 *destination, const u8 *source, u32 size);
 extern void *memset(void *destination, int value, u32 size);
 extern void skies_easy_battles_ship_set_up(void);
+/* skies: --trace-events and the pilot (src/devtools/ship_watch.c) */
+extern void skies_ship_watch_set_up(void);
+extern void skies_ship_watch_dealt(void);
+extern void skies_ship_watch_result(int phase);
 
 void ship_menu_panel_draw_state_icons(void);
 void ship_menu_panel_draw_numbers(void);
@@ -1756,7 +1742,7 @@ void ship_summary_refresh_records(void);
 void ship_summary_refresh_with_values(int count, int *values);
 u8 *ship_side_records(void);
 u8 *ship_party_record(void);
-void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0);
+void ship_resource_transfer_task(ShipResourceTransferTaskState *task);
 s32 ship_command_row_available(s32 target, s32 row, s32 kind, s32 member, s32 count);
 int ship_command_selection_adjust_endpoint(int first, int row, int column, int fallback);
 void ship_target_cursor_move(ShipTargetCursorMoveState *state);
@@ -1773,38 +1759,38 @@ void ship_option_menu_navigate(ShipOptionMenuNavigateMenu *menu);
 s32 ship_option_page_collect(s8 *output, s32 page);
 void ship_option_page_publish(s32 context, int page_wide, s8 *slots);
 s32 ship_command_menu_option(ShipCommandMenuOptionMenuState *data);
-int ship_command_page_enter_7(unsigned char *arg0);
-void ship_command_record_kind6(int arg0, int arg1);
+int ship_command_page_enter_7(unsigned char *page);
+void ship_command_record_kind6(int row, int column);
 s32 ship_command_menu_pick_slot_kind6(ShipCommandMenuPickSlotKind6Menu *menu);
-int ship_command_page_enter_5(unsigned char *arg0);
-void ship_command_record_kind5(int arg0, int arg1, int arg2);
-void ship_party_grid_cursor_step(ShipPartyGridCursorStepCursor *cursor, s32 unused, s32 arg2);
+int ship_command_page_enter_5(unsigned char *page);
+void ship_command_record_kind5(int row, int column, int extra);
+void ship_party_grid_cursor_step(ShipPartyGridCursorStepCursor *cursor, s32 unused, s32 unused2);
 int ship_state_map_six(int value);
 int ship_state_validate_six(int value);
-s32 ship_skill_compare_cost(ShipSkillCompareCostUnk *arg0, ShipSkillCompareCostUnk *arg1);
+s32 ship_skill_compare_cost(ShipSkillCompareCostUnk *left, ShipSkillCompareCostUnk *right);
 s32 ship_skill_collect_learned_sorted(u8 *out, s8 *mask, s32 kind);
 void ship_skill_menu_build_rows(s32 context, s32 sign, s8 *slots);
 s32 ship_command_menu_skill(SkillMenu *menu);
-s32 ship_command_page_enter_4(ShipCommandPageEnter4Unk *arg0);
+s32 ship_command_page_enter_4(ShipCommandPageEnter4Unk *page);
 s32 ship_command_menu_special_target(Payload *payload);
-s32 ship_command_page_enter_6(ShipCommandPageEnter4Unk *arg0);
-void ship_command_entry_clear(s32 arg0);
+s32 ship_command_page_enter_6(ShipCommandPageEnter4Unk *page);
+void ship_command_entry_clear(s32 entry_index);
 void ship_command_record_kind4_range(int first, int second, int value, int mode);
 s32 ship_command_bound_selection(s32 slot, s32 start, s32 value, s32 adjustment, s32 budget);
 int ship_command_adjust_value_by_pad(int first, int second, int value, int mode);
 void ship_party_member_show_name(ShipPartyMemberShowNameMember *member);
 void ship_menu_fill_member_lists(s32 limit);
 s32 ship_command_menu_special_move(Menu *menu);
-s32 ship_command_page_enter_3(ShipCommandPageEnter4Unk *arg0);
-void ship_command_record_kind3(int arg0, int arg1);
+s32 ship_command_page_enter_3(ShipCommandPageEnter4Unk *page);
+void ship_command_record_kind3(int row, int column);
 s32 ship_command_menu_pick_slot_kind3(ShipCommandMenuPickSlotKind3Menu *menu);
-s32 ship_command_page_enter_2(ShipCommandPageEnter4Unk *arg0);
+s32 ship_command_page_enter_2(ShipCommandPageEnter4Unk *page);
 s32 ship_item_usable_index(s32 mode, Item *items, s32 index);
 void ship_item_record_placement(void *column, void *row, s32 kind, s8 *values, s32 index);
-s32 ship_item_list_mode_find_usable(s32 value, s32 arg1);
+s32 ship_item_list_mode_find_usable(s32 value, s32 step);
 s32 ship_item_list_mode_step(s32 value);
 s32 ship_item_list_mode_first_usable(void);
-int ship_item_page_wrap(int arg0, int index);
+int ship_item_page_wrap(int mode, int index);
 s32 ship_item_page_step(s32 first, s32 value);
 void ship_item_menu_cursor_step(ShipItemMenuCursorStepMenu *menu);
 s32 ship_item_page_collect(s8 *output, s32 mode, s32 page);
@@ -1812,13 +1798,13 @@ void ship_item_menu_build_rows(s32 mode, int page_wide, s8 *slots);
 s32 ship_item_page_count(s32 mode);
 s32 ship_item_count_usable(s32 mode);
 s32 ship_item_lists_available_flags(void);
-void ship_item_menu_publish(s32 arg0, s32 arg1, s32 arg2, void *arg3);
+void ship_item_menu_publish(s32 mode, s32 page, s32 cursor_row, void *slots);
 s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu);
-s32 ship_command_page_enter_1(ShipCommandPageEnter4Unk *arg0);
-void ship_command_record_kind0(int arg0, int arg1);
-s32 ship_command_page_update_0(ShipCommandPageUpdate0Unk *arg0);
-s32 ship_command_page_enter_0(ShipCommandPageEnter4Unk *arg0);
-void ship_command_slot_clear(s32 arg0);
+s32 ship_command_page_enter_1(ShipCommandPageEnter4Unk *page);
+void ship_command_record_kind0(int row, int column);
+s32 ship_command_page_update_0(ShipCommandPageUpdate0Unk *page);
+s32 ship_command_page_enter_0(ShipCommandPageEnter4Unk *page);
+void ship_command_slot_clear(s32 slot);
 void ship_command_column_apply_and_replay(u8 *state);
 void ship_command_availability_mask(s32 row, s32 selection);
 void ship_command_column_replay(int column, int count);
@@ -1829,10 +1815,10 @@ void ship_command_window_clear_empty_cells(void);
 void ship_command_window_mark_target_cells(void);
 void ship_command_window_init(s32 column_count, s32 row_count);
 void ship_command_menu_open_at_first_free(s32 kind);
-void ship_command_records_decode(void *arg0, s32 arg1, u32 *arg2, u32 *arg3);
+void ship_command_records_decode(void *records, s32 count, u32 *kinds_out, u32 *values_out);
 void ship_party_column_open_page(ShipPartyColumnOpenPageMenu *menu);
 s32 ship_member4_second_kind_available(void);
-s32 ship_value_meets_threshold(s32 arg0);
+s32 ship_value_meets_threshold(s32 value);
 int ship_slots_either_positive(void);
 s32 ship_command_list_clamp_cursor(s32 count, s32 step);
 s32 ship_list_cursor_step(s32 value);
@@ -1874,16 +1860,16 @@ s16 *ship_ai_evaluate_rule(s32 slot, s32 target);
 int ship_status_counter_positive(int mode, int index, int kind);
 int ship_roll_run_away(ShipTablePlay *result, Value *first, Value *second);
 s32 ship_roll_card_miss(ShipTablePlay *action, s32 index);
-int ship_roll_table_percentage(s8 *arg0, int index);
+int ship_roll_table_percentage(s8 *card, int index);
 void ship_command_records_process_64_75(s8 *record, s32 index);
 void ship_card_apply_selector_amount(s8 *selector);
 void ship_card_effect_side_flag_40(void* object);
 void ship_card_effect_side_flag_20(void* object);
 void ship_card_effect_side_flag_10(void* object);
 void ship_card_effect_side_flag_08(void* object);
-void ship_card_effect_side_flag_04(s8* arg0);
-void ship_card_effect_side_flag_02(s8* arg0);
-void ship_card_effect_boost_gauge(s8* arg0);
+void ship_card_effect_side_flag_04(s8* card);
+void ship_card_effect_side_flag_02(s8* card);
+void ship_card_effect_boost_gauge(s8* card);
 void ship_card_effect_accumulate_damage(s8 *selector, s32 index);
 s32 ship_card_damage_roll(s32 first,s32 second,s32 category,s32 index,s8 *selector);
 void ship_record_apply_extent_delta(void *unused, int index);
@@ -1903,8 +1889,8 @@ void ship_route_warp_me099a(void);
 void ship_route_warp_start(char *route_name);
 void ship_script_command_empty_a(void);
 void ship_script_command_empty_b(void);
-void ship_view_figures(s32 arg0);
-s32 ship_card_kind_result_code(s32 arg0, s32 arg1);
+void ship_view_figures(s32 ship_id);
+s32 ship_card_kind_result_code(s32 side, s32 ship_id);
 void ship_scene_controller_clear_flag(void);
 void ship_scene_controller_set_flag_and_request(void);
 void ship_state_store_float_as_int(void);
@@ -1933,7 +1919,7 @@ void ship_shared_table_release_finished(void);
 void ship_sequence_task(ShipSequenceTaskObject *object);
 s32 ship_actor_create_script_state(SkiesTask *task);
 void ship_sequence_start_ships(ShipSequenceStartShipsOwner *owner);
-s32 ship_sequence_advance_ships(ShipSequenceAdvanceShipsOwner *owner, s32 arg1);
+s32 ship_sequence_advance_ships(ShipSequenceAdvanceShipsOwner *owner, s32 unused1);
 
 /* --- 0x8013360C: draw up to three state icons of the menu panel --- */
 
@@ -2049,7 +2035,7 @@ void ship_menu_panel_draw_numbers(void) {
         text_style_set_depth(-1.2989999f);
         text_colour_stack_push();
         text_style_set_colour(-0x373738);
-        text_queue_at_position(0x15, 0xE1, HOST((*(ShipMenuPanelDrawNumbersState * *)&ship_menu_panel)->field24->field18));
+        text_queue_at_position(0x15, 0xE1 - (s32)skies_ship_panel_lift, HOST((*(ShipMenuPanelDrawNumbersState * *)&ship_menu_panel)->field24->field18));
         text_colour_stack_pop(1);
         text_style_set_depth(saved);
     }
@@ -2074,7 +2060,7 @@ void ship_menu_panel_draw_numbers(void) {
  * ratio.
  */
 
-static inline u32 fn_80133900_pack(const u8 *bytes)
+static inline u32 ship_results_panel_draw_pack(const u8 *bytes)
 {
     return ((u32)bytes[0] << 24) + ((u32)bytes[1] << 16) + ((u32)bytes[2] << 8) + bytes[3];
 }
@@ -2116,7 +2102,7 @@ void ship_results_panel_draw(void)
                 bytes[1] = (s32)(30.0f * (1.0f - 2.0f * ratio)) + 0xDC;
                 bytes[2] = 0xC8 - (s32)(168.0f * (1.0f - 2.0f * ratio));
             }
-            CHILD(arg.list)->color_14 = fn_80133900_pack(bytes);
+            CHILD(arg.list)->color_14 = ship_results_panel_draw_pack(bytes);
             arg.field04 = 0.0001f * (f32)i + -1.3f;
             arg.field08 = 1.0f;
             arg.flags = 0;
@@ -2943,7 +2929,7 @@ u8 *ship_party_record(void) {
  * Side effects: writes the task.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
+void ship_resource_transfer_task(ShipResourceTransferTaskState *task)
 {
     u32 high_b[8];
     u32 high_a[8];
@@ -2955,24 +2941,24 @@ void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
     u8 *base;
     ShipResourceTransferTaskCallState call_state;
 
-    if (arg0 == 0) {
+    if (task == 0) {
         return;
     }
 
-    switch (arg0->state) {
+    switch (task->state) {
     case 0:
-        arg0->state = 1;
+        task->state = 1;
     case 1:
-        arg0->timer = 0x1E;
-        arg0->state = 2;
+        task->timer = 0x1E;
+        task->state = 2;
     case 2:
-        timer = arg0->timer;
+        timer = task->timer;
         if (timer != 0) {
             timer--;
         }
-        arg0->timer = timer;
+        task->timer = timer;
         if ((u8)timer == 0) {
-            arg0->state = 3;
+            task->state = 3;
         }
         break;
 
@@ -3001,16 +2987,16 @@ void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
                 }
             }
         }
-        if (arg0->slot_a != 0 && arg0->slot_b != 0) {
-            ship_command_records_decode(arg0->slot_a, count, high_b, high_a);
-            ship_command_records_decode(arg0->slot_b, count, high_b + count, high_a + count);
+        if (task->slot_a != 0 && task->slot_b != 0) {
+            ship_command_records_decode(task->slot_a, count, high_b, high_a);
+            ship_command_records_decode(task->slot_b, count, high_b + count, high_a + count);
             if (high_b != 0 && high_a != 0) {
                 ship_rank_panel_cache_words(high_b);
                 ship_rank_panel_set_selection_block(high_a);
             }
             ship_rank_panel_set_mode(0xD);
         }
-        arg0->state = 4;
+        task->state = 4;
         break;
 
     case 4:
@@ -3019,21 +3005,21 @@ void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
             ready = 1;
         }
         if (ready != 0) {
-            arg0->state = 5;
+            task->state = 5;
         }
         break;
 
     case 5:
-        arg0->timer = 0x1E;
-        arg0->state = 6;
+        task->timer = 0x1E;
+        task->state = 6;
     case 6:
-        timer = arg0->timer;
+        timer = task->timer;
         if (timer != 0) {
             timer--;
         }
-        arg0->timer = timer;
+        task->timer = timer;
         if ((u8)timer == 0) {
-            arg0->state = 7;
+            task->state = 7;
         }
         break;
 
@@ -3062,7 +3048,7 @@ void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
                 }
             }
         }
-        call_state.slot = arg0->slot_a;
+        call_state.slot = task->slot_a;
         call_state.doubled_count = count * 2;
         if (call_state.slot != 0) {
             if (call_state.slot != 0) {
@@ -3075,7 +3061,7 @@ void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
             }
             ship_rank_panel_set_mode(0xD);
         }
-        arg0->state = 8;
+        task->state = 8;
         break;
 
     case 8:
@@ -3084,7 +3070,7 @@ void ship_resource_transfer_task(ShipResourceTransferTaskState *arg0)
             ready = 1;
         }
         if (ready != 0) {
-            arg0->state = 1;
+            task->state = 1;
         }
         break;
 
@@ -3187,6 +3173,51 @@ s32 ship_command_row_available(s32 target, s32 row, s32 kind, s32 member, s32 co
     return result;
 }
 
+/*
+ * skies_ship_round_button (port; --battle-buttons): places a command in the round whose button
+ * was pressed.
+ * In: member, the grid's row; round, the one chosen now; first and last, the rounds the command
+ *   covers now; from and to, the rounds that can be chosen, for the last round of a cannon that
+ *   takes one (kind -1), else any this turn that ship_command_row_available allows for the kind
+ *   and its value.
+ * Out: the round, new or as it was.
+ * Side effects: a round that can be chosen is chosen as the stick and A would: the pad's pressed
+ *   word is left with A alone, for the caller to confirm with. One that can't be buzzes. Tells
+ *   skies_battle_buttons_rounds which rounds have a button.
+ * Confirmed: runs of battle 524 (me524a), 2026-12-22 and 23, the command window's slots logged.
+ *   Four members (session 37's save): left, down, up and right gave rounds 1 to 4 (frames 2,840,
+ *   2,940, 3,040, 3,140); a secondary cannon went to 3 to 4 (up, right), 1 to 3 (left, up) and 4 to 6
+ *   (right, left), a torpedo to 1 and 2, or 4 and 5; a taken round buzzed once. Three (session
+ *   43's): left, down, right gave 1 to 3 and up buzzed. A spell, an item, a crew command, a main
+ *   cannon and the special cannon's one C! round were run with the buttons in another order.
+ */
+static s32 skies_ship_round_button(s32 member, s32 round, s32 first, s32 last, s32 from, s32 to, s32 kind, s32 value)
+{
+    const s32 turn = party_count();
+    u32 open = 0;
+    s32 chosen;
+    s32 i;
+
+    if (!skies_battle_buttons()) {
+        return round;
+    }
+    for (i = from; i <= to && i < 8; i++) {
+        if (kind < 0 || ship_command_row_available(i, member, kind, value, to + 1) != 0) {
+            open |= 1u << i;
+        }
+    }
+    chosen = skies_battle_buttons_round(&pad_record_table[0]->pressed, turn, open);
+    if (chosen >= 0) {
+        pad_record_table[0]->pressed = 0x100;
+        return chosen;
+    }
+    if (chosen == -2) { /* SKIES_ROUND_REFUSED */
+        sound_effect_play(0xF, 1, 3);
+    }
+    skies_battle_buttons_rounds(member, first, last, turn, open);
+    return round;
+}
+
 /* --- 0x80135BE8: adjust a multi-row selection's end with the pad --- */
 
 static inline s32 member_allowance(s32 slot)
@@ -3207,7 +3238,7 @@ static inline s32 member_allowance(s32 slot)
     return allowance;
 }
 
-static inline s32 party_count_80135BE8(void)
+static inline s32 ship_command_selection_adjust_endpoint_party_count(void)
 {
     s32 count = 0;
     s8 *party = (s8 *)ship_party_record();
@@ -3247,7 +3278,7 @@ int ship_command_selection_adjust_endpoint(int first, int row, int column, int f
     int limit;
     int delta;
 
-    count = party_count_80135BE8();
+    count = ship_command_selection_adjust_endpoint_party_count();
 
     clear_initial_first.row = row;
     clear_initial_first.column = column;
@@ -3279,6 +3310,12 @@ int ship_command_selection_adjust_endpoint(int first, int row, int column, int f
 
     ship_command_column_replay(column, count);
 
+    /* skies: --battle-buttons: a round's own button. The shot lands after it is fired, within
+     * its reach and the two turns the grid shows. */
+    value = member_allowance(first) + row;
+    limit = count * 2 - 1;
+    fallback = skies_ship_round_button(column, fallback, row, fallback, row + 1, value < limit ? value : limit, -1, 0);
+
     flags = pad_record_table[0]->pressed;
     mode = 0;
     if ((flags & 1) != 0) {
@@ -3289,7 +3326,7 @@ int ship_command_selection_adjust_endpoint(int first, int row, int column, int f
     }
 
     value = member_allowance(first);
-    count = party_count_80135BE8();
+    count = ship_command_selection_adjust_endpoint_party_count();
     limit = count * 2;
 
     if (row + 1 < 0 || value - 1 < 0 || limit <= 0) {
@@ -3425,6 +3462,8 @@ void ship_target_cursor_move(ShipTargetCursorMoveState *state)
     ship_choice_grid_set_slot_and_row(&fourth_command);
 
     ship_command_column_replay(state->mode, count);
+    state->current = skies_ship_round_button(state->mode, state->current, state->current, state->current, 0, count - 1, 4,
+                                             state->row); /* skies: --battle-buttons */
 
     row = state->row;
     mode = state->mode;
@@ -3518,6 +3557,13 @@ int ship_command_columns_init_range(int first, int row, int column, int last_row
         ship_choice_grid_set_slot_and_row(&second_command);
     }
 
+    if (skies_battle_buttons()) { /* skies: a round's own button, for the last it fires in */
+        s32 to = row;
+        while (to < 7 && ship_command_bound_selection(first, row, to + 1, 0, mode) == to + 1) {
+            to++;
+        }
+        last_row = skies_ship_round_button(column, last_row, row, last_row, row, to, -1, 0);
+    }
     result = ship_command_adjust_value_by_pad(first, row, last_row, mode);
 
     third_command.row = row;
@@ -3628,6 +3674,8 @@ void ship_target_cursor_move_variant(ShipTargetCursorMoveVariantMenu *menu)
         set_mark(&clear_last, row, column, 3, -1, -1);
     }
     ship_command_column_replay(menu->column_02, count);
+    menu->cursor_08 = skies_ship_round_button(menu->column_02, menu->cursor_08, menu->cursor_08, menu->cursor_08, 0, count - 1,
+                                              4, menu->kind_04); /* skies: --battle-buttons */
 
     kind = menu->kind_04;
     cursor_column = menu->column_02;
@@ -3691,7 +3739,7 @@ void ship_target_cursor_move_variant(ShipTargetCursorMoveVariantMenu *menu)
 
 /* --- 0x801365D8: step a party row cursor and redraw the markers --- */
 
-static inline s32 party_count_801365D8(void)
+static inline s32 ship_party_row_cursor_step_party_count(void)
 {
     s32 count;
     s8 *party;
@@ -3714,7 +3762,7 @@ static inline int find_target(int current, int column, int kind, int member, int
     int result;
     int count;
     int value;
-    count = party_count_801365D8();
+    count = ship_party_row_cursor_step_party_count();
     if (count <= 0) {
         result = current;
     } else {
@@ -3779,7 +3827,7 @@ int ship_party_row_cursor_step(int current, int column, int kind, int member, in
     int result;
     int count;
 
-    count = party_count_801365D8();
+    count = ship_party_row_cursor_step_party_count();
     clear_first.row = current;
     clear_first.column = column;
     clear_first.slot = 1;
@@ -3793,6 +3841,7 @@ int ship_party_row_cursor_step(int current, int column, int kind, int member, in
     clear_last.value = -1;
     ship_choice_grid_set_slot_and_row(&clear_last);
     ship_command_column_replay(column, count);
+    current = skies_ship_round_button(column, current, current, current, 0, count - 1, kind, member); /* skies: --battle-buttons */
     result = find_target(current, column, kind, member, input_direction());
     if (result != current) {
         sound_effect_play(15, 1, 0);
@@ -4009,7 +4058,7 @@ static inline s32 spell_cost(CrewRecord *spell)
     return cost;
 }
 
-static inline s32 party_count_80136C14(void)
+static inline s32 ship_option_can_choose_party_count(void)
 {
     s32 count = 0;
     s8 *party = (s8 *)ship_party_record();
@@ -4042,7 +4091,7 @@ static inline s32 find_caster(s32 first, s32 last, s32 id)
 static inline s32 spell_queued(s32 id)
 {
     s32 queued = 1;
-    s32 count = party_count_80136C14();
+    s32 count = ship_option_can_choose_party_count();
     s32 index = -1;
 
     if (count > 0 && count <= 4) {
@@ -4215,7 +4264,7 @@ int ship_option_select_and_navigate(int current, int column, s8 *values, int ind
 
 /* --- 0x801370B0: navigate the option menu --- */
 
-static inline s32 fn_801370B0_item_enabled(s32 index)
+static inline s32 ship_option_menu_navigate_item_enabled(s32 index)
 {
     ShipOptionMenuNavigateQuery query;
     s32 valid;
@@ -4266,10 +4315,10 @@ static inline s32 next_cursor(ShipOptionMenuNavigateMenu *menu)
 
     direction = 0;
     cursor = menu->cursor_07;
-    if ((((ShipOptionMenuNavigateRecord *)&lbl_8030A6D4)[active_pad_index].buttons_0C & 8) != 0) {
+    if ((((ShipOptionMenuNavigateRecord *)&pad_inputs)[active_pad_index].buttons_0C & 8) != 0) {
         direction = -1;
     }
-    if ((((ShipOptionMenuNavigateRecord *)&lbl_8030A6D4)[active_pad_index].buttons_0C & 4) != 0) {
+    if ((((ShipOptionMenuNavigateRecord *)&pad_inputs)[active_pad_index].buttons_0C & 4) != 0) {
         direction++;
     }
     cursor = wrap_slot(cursor + direction);
@@ -4293,10 +4342,10 @@ static inline s32 next_page(ShipOptionMenuNavigateMenu *menu)
 
     direction = 0;
     current = menu->page_06;
-    if ((((ShipOptionMenuNavigateRecord *)&lbl_8030A6D4)[active_pad_index].buttons_0C & 1) != 0) {
+    if ((((ShipOptionMenuNavigateRecord *)&pad_inputs)[active_pad_index].buttons_0C & 1) != 0) {
         direction = -1;
     }
-    if ((((ShipOptionMenuNavigateRecord *)&lbl_8030A6D4)[active_pad_index].buttons_0C & 2) != 0) {
+    if ((((ShipOptionMenuNavigateRecord *)&pad_inputs)[active_pad_index].buttons_0C & 2) != 0) {
         direction++;
     }
     count = 0;
@@ -4304,7 +4353,7 @@ static inline s32 next_page(ShipOptionMenuNavigateMenu *menu)
     page = current + direction;
     pages = 1;
     for (; index < 0x16; index++) {
-        if (fn_801370B0_item_enabled(index) != 0) {
+        if (ship_option_menu_navigate_item_enabled(index) != 0) {
             count++;
         }
     }
@@ -4637,7 +4686,7 @@ static inline s32 selection_cost(ShipCommandMenuOptionMenuState *data)
     return cost;
 }
 
-static inline s32 party_count_801377C0(void)
+static inline s32 ship_command_menu_option_party_count(void)
 {
     s32 count;
     u8 *party;
@@ -4656,7 +4705,7 @@ static inline s32 party_count_801377C0(void)
 
 static inline s32 party_size(void)
 {
-    return party_count_801377C0();
+    return ship_command_menu_option_party_count();
 }
 
 static inline void hide_details(ShipCommandMenuOptionMenuState *data)
@@ -4681,11 +4730,11 @@ static inline void show_details(ShipCommandMenuOptionMenuState *data)
         if (selection_owned(data) != 0) {
             value = option_at(data->values, data->selection);
             if (option_valid(value) != 0) {
-                name = lbl_802F7298[value];
+                name = crew_help_texts[value];
             }
         }
         if (name == 0) {
-            name = &(*(u8 *)&lbl_8034A690);
+            name = &(*(u8 *)&ship_blank_name_text);
         }
         ((void (*)(s32))ship_name_caption_set_side)((s8)side);
         ship_name_caption_set_text(name);
@@ -4717,7 +4766,7 @@ static inline s32 first_target(ShipCommandMenuOptionMenuState *data, s32 option)
     s32 value;
 
     player = data->player;
-    count = party_count_801377C0();
+    count = ship_command_menu_option_party_count();
     for (slot = 0; slot >= 0 && slot < count &&
                    ship_command_row_available(slot, player, 7, option, count) == 0;
          slot++) {
@@ -4911,15 +4960,15 @@ s32 ship_command_menu_option(ShipCommandMenuOptionMenuState *data)
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int ship_command_page_enter_7(unsigned char *arg0) {
-    arg0[1] = 0;
+int ship_command_page_enter_7(unsigned char *page) {
+    page[1] = 0;
     return 2;
 }
 
 /* --- 0x801380E4: record a kind-6 command --- */
 
-/* Record a kind-6 command entry through ship_command_record_placement (entry arg1, byte 1 =
-   arg0). */
+/* Record a kind-6 command entry through ship_command_record_placement (entry column, byte 1 =
+   row). */
 /*
  * ship_command_record_kind6: record a kind-6 command.
  *
@@ -4929,8 +4978,8 @@ int ship_command_page_enter_7(unsigned char *arg0) {
  * Side effects: writes the window.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_record_kind6(int arg0, int arg1) {
-    ship_command_record_placement(arg0, arg1, 6, -1, -1, -1);
+void ship_command_record_kind6(int row, int column) {
+    ship_command_record_placement(row, column, 6, -1, -1, -1);
 }
 
 /* --- 0x80138114: command menu: pick a party slot (kind 6) --- */
@@ -5056,14 +5105,14 @@ s32 ship_command_menu_pick_slot_kind6(ShipCommandMenuPickSlotKind6Menu *menu)
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int ship_command_page_enter_5(unsigned char *arg0) {
-    arg0[1] = 0;
+int ship_command_page_enter_5(unsigned char *page) {
+    page[1] = 0;
     return 2;
 }
 
 /* --- 0x801383EC: record a kind-5 command --- */
 
-/* Record a kind-5 command entry through ship_command_record_placement, with arg2 as byte 3. */
+/* Record a kind-5 command entry through ship_command_record_placement, with extra as byte 3. */
 /*
  * ship_command_record_kind5: record a kind-5 command.
  *
@@ -5073,8 +5122,8 @@ int ship_command_page_enter_5(unsigned char *arg0) {
  * Side effects: writes the window.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_record_kind5(int arg0, int arg1, int arg2) {
-    ship_command_record_placement(arg0, arg1, 5, -1, arg2, -1);
+void ship_command_record_kind5(int row, int column, int extra) {
+    ship_command_record_placement(row, column, 5, -1, extra, -1);
 }
 
 /* --- 0x8013841C: step the party grid cursor --- */
@@ -5200,7 +5249,7 @@ static inline void move_column(ShipPartyGridCursorStepCursor *cursor, u32 repeat
  * Side effects: writes the cursor.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void ship_party_grid_cursor_step(ShipPartyGridCursorStepCursor *cursor, s32 unused, s32 arg2)
+void ship_party_grid_cursor_step(ShipPartyGridCursorStepCursor *cursor, s32 unused, s32 unused2)
 {
     s32 found;
     s32 t;
@@ -5214,7 +5263,7 @@ void ship_party_grid_cursor_step(ShipPartyGridCursorStepCursor *cursor, s32 unus
     if (cursor == 0) {
         return;
     }
-    repeat = ((ShipPartyGridCursorStepInput *)&lbl_8030A6D4)[active_pad_index].repeat_0C;
+    repeat = ((ShipPartyGridCursorStepInput *)&pad_inputs)[active_pad_index].repeat_0C;
     current = cursor->row_07;
     row_step = 0;
     if (repeat & 8) {
@@ -5353,9 +5402,9 @@ int ship_state_validate_six(int value) {
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_skill_compare_cost(ShipSkillCompareCostUnk *arg0, ShipSkillCompareCostUnk *arg1) {
-    s32 rhs = arg1->value;
-    s32 lhs = arg0->value;
+s32 ship_skill_compare_cost(ShipSkillCompareCostUnk *left, ShipSkillCompareCostUnk *right) {
+    s32 rhs = right->value;
+    s32 lhs = left->value;
 
     return lhs - rhs;
 }
@@ -5411,7 +5460,7 @@ s32 ship_skill_collect_learned_sorted(u8 *out, s8 *mask, s32 kind)
 
 /* --- 0x80138ADC: build the skill menu's six rows --- */
 
-static inline void initialize_80138ADC(MagicRecord **entries, s8 *levels, s8 *values, s8 *flags) {
+static inline void ship_skill_menu_build_rows_initialize(MagicRecord **entries, s8 *levels, s8 *values, s8 *flags) {
     s32 i;
     if (entries == 0)
         return;
@@ -5429,7 +5478,7 @@ static inline void initialize_80138ADC(MagicRecord **entries, s8 *levels, s8 *va
     }
 }
 
-static inline s32 get_slot_80138ADC(s8 *slots, s32 index) {
+static inline s32 ship_skill_menu_build_rows_get_slot(s8 *slots, s32 index) {
     s32 result = 0x24;
     s32 valid = index >= 0 && index < 6;
     if (valid)
@@ -5437,7 +5486,7 @@ static inline s32 get_slot_80138ADC(s8 *slots, s32 index) {
     return result;
 }
 
-static inline s32 valid_entry_80138ADC(s32 index) { return index >= 0 && index < 0x24; }
+static inline s32 ship_skill_menu_build_rows_valid_entry(s32 index) { return index >= 0 && index < 0x24; }
 
 static inline ShipSkillMenuBuildRowsSlot *get_items(void) {
     ShipSkillMenuBuildRowsSlot *items = 0;
@@ -5517,10 +5566,10 @@ void ship_skill_menu_build_rows(s32 context, s32 sign, s8 *slots) {
     s32 mask;
     MagicRecord *table = magic_records;
     s32 special = has_special();
-    initialize_80138ADC(entries, levels, values, flags);
+    ship_skill_menu_build_rows_initialize(entries, levels, values, flags);
     for (i = 0; i < 6; i++) {
-        s32 index = get_slot_80138ADC(slots, i);
-        if (valid_entry_80138ADC(index)) {
+        s32 index = ship_skill_menu_build_rows_get_slot(slots, i);
+        if (ship_skill_menu_build_rows_valid_entry(index)) {
             entries[i] = &table[index];
             values[i] = ship_state_validate_six(table[index].element);
             if (usable_entry(index, special) != 0) {
@@ -5547,7 +5596,7 @@ static inline u8 *player_record(s32 player)
     return record;
 }
 
-static inline s32 party_count_80138E80(void)
+static inline s32 ship_command_menu_skill_party_count(void)
 {
     s32 count = 0;
     u8 *party = ship_party_record();
@@ -5561,7 +5610,7 @@ static inline s32 party_count_80138E80(void)
     return count;
 }
 
-static inline s32 first_target_80138E80(SkillMenu *menu)
+static inline s32 ship_command_menu_skill_first_target(SkillMenu *menu)
 {
     s32 count;
     s32 column;
@@ -5569,7 +5618,7 @@ static inline s32 first_target_80138E80(SkillMenu *menu)
     s32 value;
 
     column = menu->player_02;
-    count = party_count_80138E80();
+    count = ship_command_menu_skill_party_count();
     for (slot = 0; slot >= 0 && slot < count && ship_command_row_available(slot, column, 5, -1, count) == 0; slot++) {
     }
     value = slot > -1 ? slot : -1;
@@ -5761,11 +5810,11 @@ static inline void show_skill_name(SkillMenu *menu)
         if (has_selection(menu)) {
             s32 skill = selected_skill(menu);
             if (valid_skill(skill)) {
-                text = lbl_802F7208[skill];
+                text = item_category4_help_texts[skill];
             }
         }
         if (text == 0) {
-            text = lbl_8034A690;
+            text = ship_blank_name_text;
         }
         ship_name_caption_set_side(flag);
         ship_name_caption_set_text(text);
@@ -5783,7 +5832,7 @@ static inline s32 close_pressed(SkillMenu *menu)
     return closed;
 }
 
-static inline void show_list_80138E80(SkillMenu *menu, s8 *scan)
+static inline void ship_command_menu_skill_show_list(SkillMenu *menu, s8 *scan)
 {
     s32 points;
     s32 selection;
@@ -5817,9 +5866,9 @@ static inline void use_skill(SkillMenu *menu, s32 skill)
     }
 }
 
-static inline void set_first_target_80138E80(SkillMenu *menu)
+static inline void ship_command_menu_skill_set_first_target(SkillMenu *menu)
 {
-    menu->target_08 = first_target_80138E80(menu);
+    menu->target_08 = ship_command_menu_skill_first_target(menu);
 }
 
 s32 ship_command_menu_skill(SkillMenu *menu)
@@ -5837,7 +5886,7 @@ s32 ship_command_menu_skill(SkillMenu *menu)
         menu->state_01 = 1;
     case 1: {
         load_skills(menu);
-        show_list_80138E80(menu, scan);
+        ship_command_menu_skill_show_list(menu, scan);
         ship_battle_list_set_hidden(0);
         ship_rank_panel_set_selection(-1);
         set_active(menu, 0);
@@ -5881,7 +5930,7 @@ s32 ship_command_menu_skill(SkillMenu *menu)
         }
         break;
     case 4:
-        set_first_target_80138E80(menu);
+        ship_command_menu_skill_set_first_target(menu);
         menu->state_01 = 5;
     case 5: {
         u32 flags;
@@ -5965,20 +6014,20 @@ s32 ship_command_menu_skill(SkillMenu *menu)
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_enter_4(ShipCommandPageEnter4Unk *arg0) {
-    arg0->value = 0;
+s32 ship_command_page_enter_4(ShipCommandPageEnter4Unk *page) {
+    page->value = 0;
 
     return 2;
 }
 
 /* --- 0x80139AA4: command menu: choose the special move's target column --- */
 
-static inline s32 party_size_80139AA4(void)
+static inline s32 ship_command_menu_special_target_party_size(void)
 {
     return party_count();
 }
 
-static inline s32 valid_slot_80139AA4(s8 *slots, s32 slot)
+static inline s32 ship_command_menu_special_target_valid_slot(s8 *slots, s32 slot)
 {
     s32 valid = 0;
     if (slots != 0 && slot >= 0 && slot < 5 && slots[slot * 34 + 116] >= 0)
@@ -5993,7 +6042,7 @@ static inline s32 slot_mode(s32 slot)
     s8 *slots;
     slots = ship_party_record() + 0x238;
     mode = 4;
-    found = valid_slot_80139AA4(slots, slot);
+    found = ship_command_menu_special_target_valid_slot(slots, slot);
     if (found != 0) mode = slots[slot * 34 + 116];
     return mode;
 }
@@ -6009,12 +6058,12 @@ static inline s32 slot_cost(s32 slot)
 {
     s32 cost = 100;
     s8 *state = ship_party_record();
-    if (valid_slot_80139AA4(state + 0x238, slot))
+    if (ship_command_menu_special_target_valid_slot(state + 0x238, slot))
         cost = record_cost(state + 0x298 + slot * 34);
     return cost;
 }
 
-static inline s32 first_free_slot_80139AA4(Payload *payload)
+static inline s32 ship_command_menu_special_target_first_free_slot(Payload *payload)
 {
     s32 slot;
     s32 column;
@@ -6037,13 +6086,13 @@ static inline s32 first_free_slot_80139AA4(Payload *payload)
 
 static inline void set_first_slot(Payload *payload)
 {
-    payload->selected = first_free_slot_80139AA4(payload);
+    payload->selected = ship_command_menu_special_target_first_free_slot(payload);
 }
 
 static inline s32 kind_two(s32 index)
 {
     s32 result = 0;
-    s32 count = party_size_80139AA4();
+    s32 count = ship_command_menu_special_target_party_size();
     if (index >= 0 && index < count && ((SelectionKind * (*)(void))ship_weighted_record_slot_base)()[index].kind == 2)
         result = 1;
     return result;
@@ -6065,7 +6114,7 @@ static inline s32 flags_set(s32 flags)
 
 static inline void mark_member(s32 i, s32 column)
 {
-    s32 flags = ship_command_row_level_rules(i, column, party_size_80139AA4());
+    s32 flags = ship_command_row_level_rules(i, column, ship_command_menu_special_target_party_size());
     if (flags_clear(flags & 12)) ship_choice_grid_set_slot(i, column, 16);
     else if (flags_set(flags & 12)) ship_choice_grid_set_slot(i, column, 17);
 }
@@ -6075,7 +6124,7 @@ static inline void prepare_column(Payload *payload)
     s32 column;
     s32 i;
 
-    count = party_size_80139AA4();
+    count = ship_command_menu_special_target_party_size();
     column = payload->column;
     for (i = 0; i < count; i++) {
         if (!kind_two(i)) mark_member(i, column);
@@ -6131,7 +6180,7 @@ static inline void clear_column(Payload *payload)
     s32 column;
     s32 i;
 
-    last = party_size_80139AA4() - 1;
+    last = ship_command_menu_special_target_party_size() - 1;
     column = payload->column;
     for (i = 0; i <= last; i++) {
         s32 flags = ship_command_cell_flags(i, column) & 3;
@@ -6142,7 +6191,7 @@ static inline void clear_column(Payload *payload)
 
 static inline void restore_selection(Payload *payload)
 {
-    s32 count = party_size_80139AA4();
+    s32 count = ship_command_menu_special_target_party_size();
     ship_rank_panel_set_selection(-1);
     ship_grid_panel_set_byte_02(1);
     if (payload != 0) {
@@ -6175,7 +6224,7 @@ static inline void commit_selection(Payload *payload)
     if (slot_mode(payload->slot) == 1) {
         last = payload->last;
         span = payload->selected;
-        navigation = party_size_80139AA4() - 1;
+        navigation = ship_command_menu_special_target_party_size() - 1;
         if (last > navigation) last = navigation;
         span = last - span + 1;
         if (span < 0) span = 0;
@@ -6260,16 +6309,16 @@ s32 ship_command_menu_special_target(Payload *payload)
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_enter_6(ShipCommandPageEnter4Unk *arg0) {
-    arg0->value = 0;
+s32 ship_command_page_enter_6(ShipCommandPageEnter4Unk *page) {
+    page->value = 0;
 
     return 2;
 }
 
 /* --- 0x8013A320: clear one command entry --- */
 
-/* Type-4 entry of the clear table ship_command_type_callbacks: set command entry arg0 (five
-   bytes at ship_command_window + 0x14 + arg0 * 5) to -1. */
+/* Type-4 entry of the clear table ship_command_type_callbacks: set command entry entry_index (five
+   bytes at ship_command_window + 0x14 + entry_index * 5) to -1. */
 /*
  * ship_command_entry_clear: clear one command entry.
  *
@@ -6281,20 +6330,20 @@ s32 ship_command_page_enter_6(ShipCommandPageEnter4Unk *arg0) {
  * Side effects: writes the window.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_entry_clear(s32 arg0) {
+void ship_command_entry_clear(s32 entry_index) {
     s32 offset;
     s32 value;
 
     /* retail also accepts -4..-1; the dispatcher only passes 0..3 */
-    if (arg0 < -4) {
+    if (entry_index < -4) {
         return;
     }
 
-    if (arg0 >= 4) {
+    if (entry_index >= 4) {
         return;
     }
 
-    offset = arg0 * 5;
+    offset = entry_index * 5;
     value = -1;
     ((s8 *)&ship_command_window)[offset + 0x14] = value;
     ((s8 *)&ship_command_window)[offset + 0x15] = value;
@@ -6429,7 +6478,7 @@ static inline s32 member_cost(s32 slot)
     return cost;
 }
 
-static inline s32 party_count_8013A538(void)
+static inline s32 ship_command_bound_selection_party_count(void)
 {
     s32 count = 0;
     s8 *party = (s8 *)ship_party_record();
@@ -6469,7 +6518,7 @@ s32 ship_command_bound_selection(s32 slot, s32 start, s32 value, s32 adjustment,
 
     allowance = member_allowance(slot);
     cost = member_cost(slot);
-    count = party_count_8013A538();
+    count = ship_command_bound_selection_party_count();
 
     limit = count * 2;
     if (start < 0 || allowance < 0 || limit <= 0) {
@@ -6489,7 +6538,7 @@ s32 ship_command_bound_selection(s32 slot, s32 start, s32 value, s32 adjustment,
         }
     }
 
-    count = party_count_8013A538();
+    count = ship_command_bound_selection_party_count();
     clamped = result;
     if (result > count - 1) {
         clamped = count - 1;
@@ -6572,7 +6621,7 @@ void ship_party_member_show_name(ShipPartyMemberShowNameMember *member)
             text = ship_part_descriptions[index];
         }
         if (text == 0) {
-            text = lbl_8034A690;
+            text = ship_blank_name_text;
         }
         ship_name_caption_set_side(flag);
         ship_name_caption_set_text(text);
@@ -6581,7 +6630,7 @@ void ship_party_member_show_name(ShipPartyMemberShowNameMember *member)
 
 /* --- 0x8013A8FC: fills the battle menu's member lists --- */
 
-static inline s32 party_count_8013A8FC(void)
+static inline s32 ship_menu_fill_member_lists_party_count(void)
 {
     s32 count = 0;
     ShipMenuFillMemberListsParty *party = ((ShipMenuFillMemberListsParty * (*)(void))ship_party_record)();
@@ -6598,7 +6647,7 @@ static inline s32 party_count_8013A8FC(void)
 static inline s32 member_selected(s32 index)
 {
     s32 selected = 0;
-    s32 count = party_count_8013A8FC();
+    s32 count = ship_menu_fill_member_lists_party_count();
     if (index >= 0 && index < count && ((ShipMenuFillMemberListsRecord * (*)(void))ship_weighted_record_slot_base)()[index].state_00 == 2) {
         selected = 1;
     }
@@ -6607,7 +6656,7 @@ static inline s32 member_selected(s32 index)
 
 static inline s32 any_selected(void)
 {
-    s32 count = party_count_8013A8FC();
+    s32 count = ship_menu_fill_member_lists_party_count();
     s32 found = 0;
     s32 i;
     for (i = 0; i < count; i++) {
@@ -6619,7 +6668,7 @@ static inline s32 any_selected(void)
     return found;
 }
 
-static inline void initialize_8013A8FC(ShipMenuFillMemberListsMember **entries, s8 *values, s8 *types, s8 *flags)
+static inline void ship_menu_fill_member_lists_initialize(ShipMenuFillMemberListsMember **entries, s8 *values, s8 *types, s8 *flags)
 {
     s32 i;
     if (entries == 0) {
@@ -6660,7 +6709,7 @@ static inline s32 member_kind(ShipMenuFillMemberListsRoster *roster, s32 index)
     return kind;
 }
 
-static inline s32 get_value_8013A8FC(ShipMenuFillMemberListsMember *member)
+static inline s32 ship_menu_fill_member_lists_get_value(ShipMenuFillMemberListsMember *member)
 {
     s32 value = 100;
     if (member) {
@@ -6679,16 +6728,16 @@ static inline s32 rank_ready(void)
     return ready;
 }
 
-static inline s32 already_used_8013A8FC(s32 member) {
+static inline s32 ship_menu_fill_member_lists_already_used(s32 member) {
     s32 used = 1;
-    s32 count = party_count_8013A8FC();
+    s32 count = ship_menu_fill_member_lists_party_count();
     s32 index = -1;
     if (count > 0 && count <= 4) index = find_member(0, count - 1, member);
     if (index >= 0 && index == count) used = 0;
     return used;
 }
 
-static inline s32 get_mask_8013A8FC(s8 *flags)
+static inline s32 ship_menu_fill_member_lists_get_mask(s8 *flags)
 {
     s32 mask = 0;
     s32 i;
@@ -6724,12 +6773,12 @@ void ship_menu_fill_member_lists(s32 limit)
     members = party->roster_238.members_60;
     found = any_selected();
 
-    initialize_8013A8FC(entries, values, types, flags);
+    ship_menu_fill_member_lists_initialize(entries, values, types, flags);
     for (i = 0; i < 4; i++) {
         if (member_valid(roster, i)) {
             member = &members[i];
             entries[i] = member;
-            values[i] = get_value_8013A8FC(member);
+            values[i] = ship_menu_fill_member_lists_get_value(member);
             type = -1;
             switch (member->kind_14) {
             case 0:
@@ -6752,7 +6801,7 @@ void ship_menu_fill_member_lists(s32 limit)
             types[i] = type;
             flags[i] = 0;
             if (values[i] <= limit) {
-                if (!already_used_8013A8FC(i)) {
+                if (!ship_menu_fill_member_lists_already_used(i)) {
                     switch (member_kind(roster, i)) {
                     case 3:
                         if (found) {
@@ -6767,7 +6816,7 @@ void ship_menu_fill_member_lists(s32 limit)
             }
         }
     }
-    mask = get_mask_8013A8FC(flags);
+    mask = ship_menu_fill_member_lists_get_mask(flags);
     ship_battle_list_copy_row_entries((void **)entries);
     ship_battle_list_copy_row_values(values);
     ship_battle_list_copy_row_icons(types);
@@ -6776,7 +6825,7 @@ void ship_menu_fill_member_lists(s32 limit)
 
 /* --- 0x8013AD9C: command menu (special move) --- */
 
-static inline s32 party_count_8013AD9C(void)
+static inline s32 ship_command_menu_special_move_party_count(void)
 {
     s32 count = 0;
     ShipMenuFillMemberListsParty *party = ((ShipMenuFillMemberListsParty * (*)(void))ship_party_record)();
@@ -6790,7 +6839,7 @@ static inline s32 party_count_8013AD9C(void)
     return count;
 }
 
-static inline s32 member_kind_8013AD9C(s32 index)
+static inline s32 ship_command_menu_special_move_member_kind(s32 index)
 {
     s32 kind;
     ShipMenuFillMemberListsRoster *roster;
@@ -6803,7 +6852,7 @@ static inline s32 member_kind_8013AD9C(s32 index)
     return kind;
 }
 
-static inline s32 get_value_8013AD9C(ShipMenuFillMemberListsMember *member)
+static inline s32 ship_command_menu_special_move_get_value(ShipMenuFillMemberListsMember *member)
 {
     s32 value = 100;
     if (member) {
@@ -6812,17 +6861,17 @@ static inline s32 get_value_8013AD9C(ShipMenuFillMemberListsMember *member)
     return value;
 }
 
-static inline s32 member_cost_8013AD9C(s32 index)
+static inline s32 ship_command_menu_special_move_member_cost(s32 index)
 {
     s32 cost = 100;
     ShipMenuFillMemberListsParty *party = ((ShipMenuFillMemberListsParty * (*)(void))ship_party_record)();
     if (member_valid(&party->roster_238, index)) {
-        cost = get_value_8013AD9C(&party->roster_238.members_60[index]);
+        cost = ship_command_menu_special_move_get_value(&party->roster_238.members_60[index]);
     }
     return cost;
 }
 
-static inline s32 find_member_8013AD9C(s32 first, s32 last, s32 member)
+static inline s32 ship_command_menu_special_move_find_member(s32 first, s32 last, s32 member)
 {
     s32 result = -1;
     if (first >= -4 && last < 4) {
@@ -6836,10 +6885,10 @@ static inline s32 find_member_8013AD9C(s32 first, s32 last, s32 member)
     return result;
 }
 
-static inline s32 already_used_8013AD9C(s32 member)
+static inline s32 ship_command_menu_special_move_already_used(s32 member)
 {
     s32 used = 1;
-    s32 count = party_count_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_count();
     s32 index = -1;
     if (count > 0 && count <= 4) {
         s32 last = count - 1;
@@ -6861,15 +6910,15 @@ static inline s32 linked_index(s32 count, s32 member)
 {
     s32 index = 0;
     if (count > 0 && count <= 4) {
-        index = find_member_8013AD9C(-count, -1, member);
+        index = ship_command_menu_special_move_find_member(-count, -1, member);
     }
     return index;
 }
 
-static inline s32 member_selected_8013AD9C(s32 index)
+static inline s32 ship_command_menu_special_move_member_selected(s32 index)
 {
     s32 selected = 0;
-    s32 count = party_count_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_count();
     if (index >= 0 && index < count && ((ShipMenuFillMemberListsRecord * (*)(void))ship_weighted_record_slot_base)()[index].state_00 == 2) {
         selected = 1;
     }
@@ -6878,7 +6927,7 @@ static inline s32 member_selected_8013AD9C(s32 index)
 
 static inline s32 menu_kind(Menu *menu)
 {
-    return member_kind_8013AD9C(menu->slot_04);
+    return ship_command_menu_special_move_member_kind(menu->slot_04);
 }
 
 static inline s32 menu_member_valid(Menu *menu)
@@ -6889,7 +6938,7 @@ static inline s32 menu_member_valid(Menu *menu)
 static inline s32 slot_valid(s32 slot)
 {
     s32 valid = 0;
-    s32 count = party_count_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_count();
     if (slot >= 0 && slot < count) {
         valid = 1;
     }
@@ -6926,7 +6975,7 @@ static inline s32 search_free_slot(Menu *menu)
     return value;
 }
 
-static inline s32 first_free_slot_8013AD9C(Menu *menu)
+static inline s32 ship_command_menu_special_move_first_free_slot(Menu *menu)
 {
     return search_free_slot(menu);
 }
@@ -6935,7 +6984,7 @@ static inline s32 selected_rounds(Menu *menu)
 {
     s32 last = menu->last_09;
     s32 first = menu->first_08;
-    s32 count = party_count_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_count();
     s32 rounds;
     if (last > count - 1) {
         last = count - 1;
@@ -7052,7 +7101,7 @@ static inline void clear_pair(s32 first, s32 last, s32 column)
 
 static inline void reset_menu(Menu *menu)
 {
-    s32 count = party_count_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_count();
     ship_rank_panel_set_selection(-1);
     ship_grid_panel_set_byte_02(1);
     if (menu != 0) {
@@ -7083,7 +7132,7 @@ static inline void release_rows(s32 column, s32 last)
 
 static inline void mark_rows(Menu *menu)
 {
-    s32 count = party_count_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_count();
     s32 column = menu->column_02;
     s32 i;
     s32 flags;
@@ -7099,7 +7148,7 @@ static inline void mark_rows(Menu *menu)
 
 static inline void mark_row(s32 row, s32 column)
 {
-    s32 flags = ship_command_row_level_rules(row, column, party_count_8013AD9C());
+    s32 flags = ship_command_row_level_rules(row, column, ship_command_menu_special_move_party_count());
     if (is_clear(flags)) {
         ship_choice_grid_set_slot(row, column, 0x10);
     } else if (is_set(flags)) {
@@ -7121,7 +7170,7 @@ static inline s32 is_usable(s32 slot)
     s32 usable = 0;
 
     if (member_valid(&((ShipMenuFillMemberListsParty * (*)(void))ship_party_record)()->roster_238, slot)) {
-        if (!already_used_8013AD9C(slot)) {
+        if (!ship_command_menu_special_move_already_used(slot)) {
             usable = 1;
         }
     }
@@ -7132,7 +7181,7 @@ static inline s32 is_affordable(s32 slot, s32 points)
 {
     s32 affordable = 0;
 
-    if (points >= member_cost_8013AD9C(slot)) {
+    if (points >= ship_command_menu_special_move_member_cost(slot)) {
         affordable = 1;
     }
     return affordable;
@@ -7164,14 +7213,14 @@ static inline s32 close_help(Menu *menu, u32 mask)
 
 static inline void preview_cost(s32 slot, s32 points)
 {
-    ship_status_gauge_set_target(points - member_cost_8013AD9C(slot));
+    ship_status_gauge_set_target(points - ship_command_menu_special_move_member_cost(slot));
 }
 
 static inline void preview_rounds(s32 points, Menu *menu)
 {
     s32 rounds = selected_rounds(menu);
     s32 slot = menu->slot_04;
-    ship_status_gauge_set_target(points - rounds * member_cost_8013AD9C(slot));
+    ship_status_gauge_set_target(points - rounds * ship_command_menu_special_move_member_cost(slot));
 }
 
 static inline void start_selection(Menu *menu, s32 state)
@@ -7184,17 +7233,17 @@ static inline void start_selection(Menu *menu, s32 state)
 
 static inline s32 total_cost(Menu *menu)
 {
-    s32 cost = member_cost_8013AD9C(menu->slot_04);
-    if (member_kind_8013AD9C(menu->slot_04) == 1) {
+    s32 cost = ship_command_menu_special_move_member_cost(menu->slot_04);
+    if (ship_command_menu_special_move_member_kind(menu->slot_04) == 1) {
         cost *= selected_rounds(menu);
     }
     return cost;
 }
 
-static inline s32 input_direction_8013AD9C(void)
+static inline s32 ship_command_menu_special_move_input_direction(void)
 {
     s32 direction = 0;
-    u32 flags = lbl_8030A6D4[active_pad_index].directionFlags;
+    u32 flags = pad_inputs[active_pad_index].directionFlags;
     if ((flags & 8) != 0) {
         direction = -1;
     }
@@ -7204,7 +7253,7 @@ static inline s32 input_direction_8013AD9C(void)
     return direction;
 }
 
-static inline s32 wrap_slot_8013AD9C(s32 slot)
+static inline s32 ship_command_menu_special_move_wrap_slot(s32 slot)
 {
     if (slot < 0) {
         slot = 3;
@@ -7221,7 +7270,7 @@ static inline s32 next_member(s32 slot, s32 direction)
     s32 i;
     s32 step;
 
-    index = wrap_slot_8013AD9C(slot + direction);
+    index = ship_command_menu_special_move_wrap_slot(slot + direction);
     step = direction > -1 ? direction : -1;
     step = step < 1 ? step : 1;
     if (step != 0) {
@@ -7230,7 +7279,7 @@ static inline s32 next_member(s32 slot, s32 direction)
             if (member_valid(roster, index)) {
                 break;
             }
-            index = wrap_slot_8013AD9C(index + step);
+            index = ship_command_menu_special_move_wrap_slot(index + step);
         }
     }
     return index;
@@ -7240,7 +7289,7 @@ static inline void move_cursor(Menu *menu)
 {
     if (menu != 0) {
         s32 slot = menu->slot_04;
-        s32 index = next_member(slot, input_direction_8013AD9C());
+        s32 index = next_member(slot, ship_command_menu_special_move_input_direction());
 
         ship_battle_list_set_highlighted_row(index);
         if (menu->slot_04 != index) {
@@ -7252,19 +7301,19 @@ static inline void move_cursor(Menu *menu)
     }
 }
 
-static inline s32 party_size_8013AD9C(void)
+static inline s32 ship_command_menu_special_move_party_size(void)
 {
-    return party_count_8013AD9C();
+    return ship_command_menu_special_move_party_count();
 }
 
 static inline void mark_unselected(Menu *menu)
 {
-    s32 count = party_size_8013AD9C();
+    s32 count = ship_command_menu_special_move_party_size();
     s32 column = menu->column_02;
     s32 i;
 
     for (i = 0; i < count; i++) {
-        if (!member_selected_8013AD9C(i)) {
+        if (!ship_command_menu_special_move_member_selected(i)) {
             mark_row(i, column);
         }
     }
@@ -7286,10 +7335,10 @@ static inline void mark_linked(Menu *menu)
     s32 column;
     s32 index;
 
-    count = party_count_8013AD9C();
+    count = ship_command_menu_special_move_party_count();
     slot = menu->slot_04;
     column = menu->column_02;
-    if (member_kind_8013AD9C(slot) == 1) {
+    if (ship_command_menu_special_move_member_kind(slot) == 1) {
         index = linked_index(count, slot);
         if (index < 0) {
             mark_linked_rows(index, column);
@@ -7333,7 +7382,7 @@ s32 ship_command_menu_special_move(Menu *menu)
         } else if (pad_record_table[0]->pressed & 0x100) {
             if (!can_use(menu)) {
                 sound_effect_play(0xF, 1, 3);
-            } else if (first_free_slot_8013AD9C(menu) < 0) {
+            } else if (ship_command_menu_special_move_first_free_slot(menu) < 0) {
                 ship_name_caption_set_side(menu->slot_04 >= 3);
                 ship_name_caption_set_text((char *)skies_language_string(ship_menu_strings)); /* skies: language */
                 set_help(menu, 1);
@@ -7351,7 +7400,7 @@ s32 ship_command_menu_special_move(Menu *menu)
                     start_selection(menu, 7);
                     break;
                 case 2:
-                    if (slot_valid(first_free_slot_8013AD9C(menu)) == 0) {
+                    if (slot_valid(ship_command_menu_special_move_first_free_slot(menu)) == 0) {
                         sound_effect_play(0xF, 1, 3);
                     } else {
                         start_selection(menu, 10);
@@ -7383,7 +7432,7 @@ s32 ship_command_menu_special_move(Menu *menu)
         }
         break;
     case 5:
-        menu->first_08 = first_free_slot_8013AD9C(menu);
+        menu->first_08 = ship_command_menu_special_move_first_free_slot(menu);
         menu->state_01 = 6;
     case 6:
         menu->first_08 = ((s8 (*)(s32, s32, s32, s32, s32))ship_party_row_cursor_step)(menu->first_08, menu->column_02, 4, menu->slot_04, 0);
@@ -7401,7 +7450,7 @@ s32 ship_command_menu_special_move(Menu *menu)
         }
         break;
     case 7:
-        menu->first_08 = first_free_slot_8013AD9C(menu);
+        menu->first_08 = ship_command_menu_special_move_first_free_slot(menu);
         menu->last_09 = menu->first_08;
         mark_linked(menu);
         menu->state_01 = 8;
@@ -7454,7 +7503,7 @@ s32 ship_command_menu_special_move(Menu *menu)
             clear_rows(menu);
             send_command(menu->first_08, menu->column_02, 1, 1, 0);
             mark_rows(menu);
-            ship_command_column_replay(menu->column_02, party_count_8013AD9C());
+            ship_command_column_replay(menu->column_02, ship_command_menu_special_move_party_count());
             preview_cost(menu->slot_04, menu->points_16);
             sound_effect_play(0xF, 1, 7);
             menu->state_01 = 8;
@@ -7468,7 +7517,7 @@ s32 ship_command_menu_special_move(Menu *menu)
         }
         break;
     case 10:
-        menu->first_08 = first_free_slot_8013AD9C(menu);
+        menu->first_08 = ship_command_menu_special_move_first_free_slot(menu);
         menu->last_09 = menu->first_08 + 1;
         menu->state_01 = 11;
     case 11:
@@ -7514,7 +7563,7 @@ s32 ship_command_menu_special_move(Menu *menu)
             clear_pair(first, last, column);
             send_command(menu->first_08, menu->column_02, 1, 0xD, 0);
             mark_rows(menu);
-            ship_command_column_replay(menu->column_02, party_count_8013AD9C());
+            ship_command_column_replay(menu->column_02, ship_command_menu_special_move_party_count());
             sound_effect_play(0xF, 1, 7);
             menu->state_01 = 11;
         } else if (pad_record_table[0]->pressed & 0x100) {
@@ -7526,7 +7575,7 @@ s32 ship_command_menu_special_move(Menu *menu)
         }
         break;
     case 13: {
-        menu->first_08 = first_free_slot_8013AD9C(menu);
+        menu->first_08 = ship_command_menu_special_move_first_free_slot(menu);
         mark_unselected(menu);
         menu->state_01 = 14;
     }
@@ -7534,13 +7583,13 @@ s32 ship_command_menu_special_move(Menu *menu)
         menu->first_08 = ((s8 (*)(s32, s32, s32, s32, s32))ship_party_row_cursor_step)(menu->first_08, menu->column_02, 4, menu->slot_04, round_limit());
         if (pad_record_table[0]->pressed & 0x200) {
             clear_row(menu->first_08, menu->column_02);
-            release_rows(menu->column_02, party_count_8013AD9C() - 1);
+            release_rows(menu->column_02, ship_command_menu_special_move_party_count() - 1);
             reset_menu(menu);
             sound_effect_play(0xF, 1, 7);
             menu->state_01 = 1;
         } else if (pad_record_table[0]->pressed & 0x100) {
             ship_command_record_kind4_range(menu->column_02, menu->first_08, menu->slot_04, -1);
-            release_rows(menu->column_02, party_count_8013AD9C() - 1);
+            release_rows(menu->column_02, ship_command_menu_special_move_party_count() - 1);
             ship_rank_panel_set_selection(-1);
             ship_grid_panel_set_byte_02(1);
             sound_effect_play(0xF, 1, 2);
@@ -7581,16 +7630,16 @@ s32 ship_command_menu_special_move(Menu *menu)
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_enter_3(ShipCommandPageEnter4Unk *arg0) {
-    arg0->value = 0;
+s32 ship_command_page_enter_3(ShipCommandPageEnter4Unk *page) {
+    page->value = 0;
 
     return 2;
 }
 
 /* --- 0x8013D400: record a kind-3 command --- */
 
-/* Record a kind-3 command entry through ship_command_record_placement (entry arg1, byte 1 =
-   arg0). */
+/* Record a kind-3 command entry through ship_command_record_placement (entry column, byte 1 =
+   row). */
 /*
  * ship_command_record_kind3: record a kind-3 command.
  *
@@ -7600,13 +7649,13 @@ s32 ship_command_page_enter_3(ShipCommandPageEnter4Unk *arg0) {
  * Side effects: writes the window.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_record_kind3(int arg0, int arg1) {
-    ship_command_record_placement(arg0, arg1, 3, -1, -1, -1);
+void ship_command_record_kind3(int row, int column) {
+    ship_command_record_placement(row, column, 3, -1, -1, -1);
 }
 
 /* --- 0x8013D430: command menu: pick a party slot (kind 3) --- */
 
-static inline s32 first_free_slot_8013D430(ShipCommandMenuPickSlotKind3Menu *menu)
+static inline s32 ship_command_menu_pick_slot_kind3_first_free_slot(ShipCommandMenuPickSlotKind3Menu *menu)
 {
     s32 count;
     s32 slot;
@@ -7652,7 +7701,7 @@ s32 ship_command_menu_pick_slot_kind3(ShipCommandMenuPickSlotKind3Menu *menu)
     result = 0;
     switch (menu->state_01) {
     case 0:
-        menu->selected_08 = first_free_slot_8013D430(menu);
+        menu->selected_08 = ship_command_menu_pick_slot_kind3_first_free_slot(menu);
         ship_grid_panel_set_byte_02(0);
         ship_status_gauge_set_target(menu->sound_16);
         menu->state_01 = 1;
@@ -7728,8 +7777,8 @@ s32 ship_command_menu_pick_slot_kind3(ShipCommandMenuPickSlotKind3Menu *menu)
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_enter_2(ShipCommandPageEnter4Unk *arg0) {
-    arg0->value = 0;
+s32 ship_command_page_enter_2(ShipCommandPageEnter4Unk *page) {
+    page->value = 0;
 
     return 2;
 }
@@ -7748,7 +7797,7 @@ static inline s32 capacity(s32 mode) {
     }
     return count;
 }
-static inline s32 party_count_8013D718(void) {
+static inline s32 ship_item_usable_index_party_count(void) {
     s32 count = 0;
     s8 *party = ship_party_record();
     if (party != 0) {
@@ -7761,7 +7810,7 @@ static inline s32 party_count_8013D718(void) {
 static inline s32 available(s32 mode, Item *items, s32 index) {
     s32 count = 0;
     if (items != 0) {
-        s32 party = party_count_8013D718();
+        s32 party = ship_item_usable_index_party_count();
         s32 category = -1;
         s32 i;
         switch (mode) {
@@ -7908,7 +7957,7 @@ void ship_item_record_placement(void *column, void *row, s32 kind, s8 *values, s
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_item_list_mode_find_usable(s32 value, s32 arg1) {
+s32 ship_item_list_mode_find_usable(s32 value, s32 step) {
     s32 temp = value;
     s32 direction;
     s32 count;
@@ -7923,8 +7972,8 @@ s32 ship_item_list_mode_find_usable(s32 value, s32 arg1) {
     value = temp;
 
     direction = -1;
-    if (arg1 > -1) {
-        direction = arg1;
+    if (step > -1) {
+        direction = step;
     }
 
     count = 1;
@@ -7974,7 +8023,7 @@ s32 ship_item_list_mode_step(s32 value) {
     s32 direction;
     u32 flags;
 
-    inputs = lbl_8030A6D4;
+    inputs = pad_inputs;
     direction = 0;
     flags = inputs[active_pad_index].directionFlags;
     /* bit 1: -1; bit 2: +1; both: 0 */
@@ -8015,8 +8064,8 @@ s32 ship_item_list_mode_first_usable(void) {
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int ship_item_page_wrap(int arg0, int index) {
-    int count = ship_item_page_count(arg0);
+int ship_item_page_wrap(int mode, int index) {
+    int count = ship_item_page_count(mode);
     int result = index;
 
     if (index < 0) {
@@ -8046,7 +8095,7 @@ s32 ship_item_page_step(s32 first, s32 value) {
     u32 flags;
     ShipCommandMenuSpecialMoveInput *inputs;
 
-    inputs = lbl_8030A6D4;
+    inputs = pad_inputs;
     flags = inputs[active_pad_index].directionFlags;
     direction = 0;
     if ((flags & 1) != 0) {
@@ -8113,7 +8162,7 @@ void ship_item_menu_cursor_step(ShipItemMenuCursorStepMenu *menu)
     if (menu == 0) {
         return;
     }
-    flags = lbl_8030A6D4[active_pad_index].directionFlags;
+    flags = pad_inputs[active_pad_index].directionFlags;
     base = menu->cursor_07;
     direction = 0;
     if ((flags & 8) != 0) {
@@ -8225,7 +8274,7 @@ s32 ship_item_page_collect(s8 *output, s32 mode, s32 page) {
 
 /* --- 0x8013E0BC: build the item menu's six rows --- */
 
-static inline s32 party_count_8013E0BC(void) {
+static inline s32 ship_item_menu_build_rows_party_count(void) {
     s32 count = 0;
     s8 *party = ship_party_record();
     if (party != 0) {
@@ -8235,10 +8284,10 @@ static inline s32 party_count_8013E0BC(void) {
     }
     return count;
 }
-static inline s32 available_8013E0BC(s32 mode, Item *items, s32 index) {
+static inline s32 ship_item_menu_build_rows_available(s32 mode, Item *items, s32 index) {
     s32 count = 0;
     if (items != 0) {
-        s32 party = party_count_8013E0BC();
+        s32 party = ship_item_menu_build_rows_party_count();
         s32 category = -1;
         s32 i;
         switch (mode) {
@@ -8260,7 +8309,7 @@ static inline s32 available_8013E0BC(s32 mode, Item *items, s32 index) {
     }
     return count;
 }
-static inline void initialize_8013E0BC(ItemRecord **entries, s8 *values, s8 *types, s8 *flags) {
+static inline void ship_item_menu_build_rows_initialize(ItemRecord **entries, s8 *values, s8 *types, s8 *flags) {
     s32 i;
     if (entries == 0)
         return;
@@ -8277,7 +8326,7 @@ static inline void initialize_8013E0BC(ItemRecord **entries, s8 *values, s8 *typ
         flags[i] = 0;
     }
 }
-static inline Item *get_items_8013E0BC(s32 mode) {
+static inline Item *ship_item_menu_build_rows_get_items(s32 mode) {
     Item *items = 0;
     s8 *base;
     switch (mode) {
@@ -8317,8 +8366,8 @@ void ship_item_menu_build_rows(s32 mode, int page_wide, s8 *slots) { s8 page = (
     s8 flags[6];
     Item *items;
     s32 i, mask;
-    initialize_8013E0BC(entries, amounts, types, flags);
-    items = get_items_8013E0BC(mode);
+    ship_item_menu_build_rows_initialize(entries, amounts, types, flags);
+    items = ship_item_menu_build_rows_get_items(mode);
     if (items != 0) {
         for (i = 0; i < 6; i++) {
             s32 index = slots[i];
@@ -8329,7 +8378,7 @@ void ship_item_menu_build_rows(s32 mode, int page_wide, s8 *slots) { s8 page = (
                 case 1: entries[i] = (ItemRecord *)&item_records[id - 0xF0]; break;
                 }
                 types[i] = get_type(mode);
-                amounts[i] = available_8013E0BC(mode, items, index);
+                amounts[i] = ship_item_menu_build_rows_available(mode, items, index);
                 flags[i] = 1;
             }
         }
@@ -8345,7 +8394,7 @@ void ship_item_menu_build_rows(s32 mode, int page_wide, s8 *slots) { s8 page = (
 
 /* --- 0x8013E42C: count the pages of a list --- */
 
-static inline s32 party_count_8013E42C(void) {
+static inline s32 ship_item_page_count_party_count(void) {
     s32 count = 0;
     s8 *party = ship_party_record();
     if (party != 0) {
@@ -8355,10 +8404,10 @@ static inline s32 party_count_8013E42C(void) {
     }
     return count;
 }
-static inline s32 available_8013E42C(s32 mode, Item *items, s32 index) {
+static inline s32 ship_item_page_count_available(s32 mode, Item *items, s32 index) {
     s32 count = 0;
     if (items != 0) {
-        s32 party = party_count_8013E42C();
+        s32 party = ship_item_page_count_party_count();
         s32 category = -1;
         s32 i;
         switch (mode) {
@@ -8396,7 +8445,7 @@ static inline s32 count_first(void) {
     if (items != 0) {
         ids = (s16 *)items;
         for (index = 0; index < 30; index++) {
-            if (available_8013E42C(0, items, index) > 0 && allowed_first(ids[index * 2]))
+            if (ship_item_page_count_available(0, items, index) > 0 && allowed_first(ids[index * 2]))
                 total++;
         }
     }
@@ -8417,7 +8466,7 @@ static inline s32 count_second(void) {
     if (items != 0) {
         ids = (s16 *)items;
         for (index = 0; index < 80; index++) {
-            if (available_8013E42C(1, items, index) > 0 && allowed_second(ids[index * 2]))
+            if (ship_item_page_count_available(1, items, index) > 0 && allowed_second(ids[index * 2]))
                 total++;
         }
     }
@@ -8451,7 +8500,7 @@ s32 ship_item_page_count(s32 mode) {
 
 /* --- 0x8013E730: count the usable entries of a list --- */
 
-static inline s32 party_count_8013E730(void) {
+static inline s32 ship_item_count_usable_party_count(void) {
     s32 count = 0;
     s8 *party = ship_party_record();
     if (party != 0) {
@@ -8461,10 +8510,10 @@ static inline s32 party_count_8013E730(void) {
     }
     return count;
 }
-static inline s32 available_8013E730(s32 mode, Item *items, s32 index) {
+static inline s32 ship_item_count_usable_available(s32 mode, Item *items, s32 index) {
     s32 count = 0;
     if (items != 0) {
-        s32 party = party_count_8013E730();
+        s32 party = ship_item_count_usable_party_count();
         s32 category = -1;
         s32 i;
         switch (mode) {
@@ -8487,7 +8536,7 @@ static inline s32 available_8013E730(s32 mode, Item *items, s32 index) {
     return count;
 }
 /* Counts the usable entries of a 30-slot (mode 0) or 80-slot (mode 1) list. */
-static inline s32 count_first_8013E730(void) {
+static inline s32 ship_item_count_usable_count_first(void) {
     Item *items;
     s32 total;
     s32 index;
@@ -8502,13 +8551,13 @@ static inline s32 count_first_8013E730(void) {
     if (items != 0) {
         ids = (s16 *)items;
         for (index = 0; index < 30; index++) {
-            if (available_8013E730(0, items, index) > 0 && allowed_first(ids[index * 2]))
+            if (ship_item_count_usable_available(0, items, index) > 0 && allowed_first(ids[index * 2]))
                 total++;
         }
     }
     return total;
 }
-static inline s32 count_second_8013E730(void) {
+static inline s32 ship_item_count_usable_count_second(void) {
     s32 total;
     s32 index;
     Item *items;
@@ -8523,7 +8572,7 @@ static inline s32 count_second_8013E730(void) {
     if (items != 0) {
         ids = (s16 *)items;
         for (index = 0; index < 80; index++) {
-            if (available_8013E730(1, items, index) > 0 && allowed_second(ids[index * 2]))
+            if (ship_item_count_usable_available(1, items, index) > 0 && allowed_second(ids[index * 2]))
                 total++;
         }
     }
@@ -8543,10 +8592,10 @@ s32 ship_item_count_usable(s32 mode) {
     s32 result = 0;
     switch (mode) {
     case 0:
-        result = count_first_8013E730();
+        result = ship_item_count_usable_count_first();
         break;
     case 1:
-        result = count_second_8013E730();
+        result = ship_item_count_usable_count_second();
         break;
     }
     return result;
@@ -8554,7 +8603,7 @@ s32 ship_item_count_usable(s32 mode) {
 
 /* --- 0x8013EA10: flag which lists have a usable entry --- */
 
-static inline s32 party_count_8013EA10(void) {
+static inline s32 ship_item_lists_available_flags_party_count(void) {
     s32 count = 0;
     s8 *party = ship_party_record();
     if (party != 0) {
@@ -8564,10 +8613,10 @@ static inline s32 party_count_8013EA10(void) {
     }
     return count;
 }
-static inline s32 available_8013EA10(s32 mode, Item *items, s32 index) {
+static inline s32 ship_item_lists_available_flags_available(s32 mode, Item *items, s32 index) {
     s32 count = 0;
     if (items != 0) {
-        s32 party = party_count_8013EA10();
+        s32 party = ship_item_lists_available_flags_party_count();
         s32 category = -1;
         s32 i;
         switch (mode) {
@@ -8589,7 +8638,7 @@ static inline s32 available_8013EA10(s32 mode, Item *items, s32 index) {
     }
     return count;
 }
-static inline s32 count_first_8013EA10(void) {
+static inline s32 ship_item_lists_available_flags_count_first(void) {
     s32 total;
     s32 index;
     Item *items;
@@ -8604,13 +8653,13 @@ static inline s32 count_first_8013EA10(void) {
     if (items != 0) {
         ids = (s16 *)items;
         for (index = 0; index < 30; index++) {
-            if (available_8013EA10(0, items, index) > 0 && allowed_first(ids[index * 2]))
+            if (ship_item_lists_available_flags_available(0, items, index) > 0 && allowed_first(ids[index * 2]))
                 total++;
         }
     }
     return total;
 }
-static inline s32 count_second_8013EA10(void) {
+static inline s32 ship_item_lists_available_flags_count_second(void) {
     Item *items;
     s32 total;
     s32 index;
@@ -8625,7 +8674,7 @@ static inline s32 count_second_8013EA10(void) {
     if (items != 0) {
         ids = (s16 *)items;
         for (index = 0; index < 80; index++) {
-            if (available_8013EA10(1, items, index) > 0 && allowed_second(ids[index * 2]))
+            if (ship_item_lists_available_flags_available(1, items, index) > 0 && allowed_second(ids[index * 2]))
                 total++;
         }
     }
@@ -8643,8 +8692,8 @@ static inline s32 count_second_8013EA10(void) {
 s32 ship_item_lists_available_flags(void) {
     s32 flags;
 
-    flags = count_second_8013EA10() > 0 ? 0x80 : 0;
-    flags |= count_first_8013EA10() > 0 ? 0x40 : 0;
+    flags = ship_item_lists_available_flags_count_second() > 0 ? 0x80 : 0;
+    flags |= ship_item_lists_available_flags_count_first() > 0 ? 0x40 : 0;
     return flags;
 }
 
@@ -8659,20 +8708,20 @@ s32 ship_item_lists_available_flags(void) {
  * Side effects: writes the menu state.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_item_menu_publish(s32 arg0, s32 arg1, s32 arg2, void *arg3) {
+void ship_item_menu_publish(s32 mode, s32 page, s32 cursor_row, void *slots) {
     ship_battle_list_set_kind(1);
-    ((void (*)(s32))ship_battle_list_set_highlighted_row)((s8)arg2);
+    ((void (*)(s32))ship_battle_list_set_highlighted_row)((s8)cursor_row);
     ship_battle_list_set_sprite_mask((s16)ship_item_lists_available_flags());
-    ship_battle_list_set_selected_tab((s8)(arg0 + 6));
-    ship_battle_list_set_header_cursor((s8)((unsigned int)arg2 >> 31));
-    ship_battle_list_set_flag_31((s8)(1 ^ ((unsigned int)arg2 >> 31)));
-    ship_item_menu_build_rows(arg0, arg1, arg3);
+    ship_battle_list_set_selected_tab((s8)(mode + 6));
+    ship_battle_list_set_header_cursor((s8)((unsigned int)cursor_row >> 31));
+    ship_battle_list_set_flag_31((s8)(1 ^ ((unsigned int)cursor_row >> 31)));
+    ship_item_menu_build_rows(mode, page, slots);
     ship_battle_list_set_hidden(0);
 }
 
 /* --- 0x8013ED9C: command menu: choose an item and its target --- */
 
-static inline s32 party_count_8013ED9C(void) {
+static inline s32 ship_command_menu_item_party_count(void) {
     s32 count = 0;
     s8 *party = ship_party_record();
     if (party != 0) {
@@ -8683,11 +8732,11 @@ static inline s32 party_count_8013ED9C(void) {
     return count;
 }
 
-static inline s32 party_size_8013ED9C(void) {
-    return party_count_8013ED9C();
+static inline s32 ship_command_menu_item_party_size(void) {
+    return ship_command_menu_item_party_count();
 }
 
-static inline Item *get_items_8013ED9C(s32 mode) {
+static inline Item *ship_command_menu_item_get_items(s32 mode) {
     Item *items = 0;
     s8 *base;
     switch (mode) {
@@ -8705,13 +8754,13 @@ static inline Item *get_items_8013ED9C(s32 mode) {
 
 static inline s32 slot_item(s32 mode, s8 *slots, s32 index) {
     s32 id = -1;
-    Item *items = get_items_8013ED9C(mode);
+    Item *items = ship_command_menu_item_get_items(mode);
     if (items != 0 && slots != 0 && index >= 0 && index < 6)
         id = ship_item_usable_index(mode, items, slots[index]);
     return id;
 }
 
-static inline void set_active_8013ED9C(ShipCommandMenuItemMenu *menu, s32 active) {
+static inline void ship_command_menu_item_set_active(ShipCommandMenuItemMenu *menu, s32 active) {
     if (menu != 0)
         menu->flag_0A = active;
     ship_name_caption_set_hidden(!active);
@@ -8742,14 +8791,14 @@ static inline s32 first_free(s32 column, s32 kind, s32 count) {
     return slot;
 }
 
-static inline s32 first_free_slot_8013ED9C(ShipCommandMenuItemMenu *menu, s32 kind) {
+static inline s32 ship_command_menu_item_first_free_slot(ShipCommandMenuItemMenu *menu, s32 kind) {
     s32 count;
     s32 slot;
     s32 column;
     s32 value;
 
     column = menu->column_02;
-    count = party_size_8013ED9C();
+    count = ship_command_menu_item_party_size();
     slot = first_free(column, kind, count);
     value = slot > -1 ? slot : -1;
     value = value < count ? value : count;
@@ -8787,7 +8836,7 @@ static inline void show_description(s32 mode, s8 *slots, s32 cursor) {
     }
     ship_name_caption_set_side(page);
     if (text == 0)
-        text = lbl_8034A690;
+        text = ship_blank_name_text;
     ship_name_caption_set_text(text);
 }
 
@@ -8799,7 +8848,7 @@ static inline void describe(ShipCommandMenuItemMenu *menu) {
 static inline s32 close_description(ShipCommandMenuItemMenu *menu) {
     s32 closed = 0;
     if (pad_record_table[0]->pressed & 0xF0F) {
-        set_active_8013ED9C(menu, 0);
+        ship_command_menu_item_set_active(menu, 0);
         sound_effect_play(0xF, 1, 7);
         closed = 1;
     }
@@ -8827,7 +8876,7 @@ static inline void clear_selection(ShipCommandMenuItemMenu *menu, s32 count) {
         s32 column = menu->column_02;
         clear_cells(column, menu->selected_08);
         ship_command_column_replay(menu->column_02, count);
-        set_active_8013ED9C(menu, 0);
+        ship_command_menu_item_set_active(menu, 0);
     }
 }
 
@@ -8853,20 +8902,20 @@ s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu) {
         ship_item_page_collect(menu->slots_10, menu->mode_05, menu->page_06);
         ship_item_menu_publish(menu->mode_05, menu->page_06, menu->cursor_07, menu->slots_10);
         ship_rank_panel_set_selection(-1);
-        set_active_8013ED9C(menu, 0);
+        ship_command_menu_item_set_active(menu, 0);
         menu->state_01 = 2;
     case 2:
         ship_item_menu_cursor_step(menu);
         if (pad_record_table[0]->pressed & 0x200) {
             ship_battle_list_set_hidden(1);
-            set_active_8013ED9C(menu, 0);
+            ship_command_menu_item_set_active(menu, 0);
             sound_effect_play(0xF, 1, 7);
             result = 1;
         } else if (pad_record_table[0]->pressed & 0x100) {
             if (!item_ok(menu->mode_05, menu->slots_10, menu->cursor_07)) {
                 sound_effect_play(0xF, 1, 3);
             } else {
-                set_active_8013ED9C(menu, 0);
+                ship_command_menu_item_set_active(menu, 0);
                 ship_grid_panel_set_byte_02(0);
                 sound_effect_play(0xF, 1, 2);
                 menu->state_01 = 4;
@@ -8874,7 +8923,7 @@ s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu) {
         } else if (pad_record_table[0]->pressed & 0x400) {
             if (has_item(menu->mode_05, menu->slots_10, menu->cursor_07)) {
                 describe(menu);
-                set_active_8013ED9C(menu, 1);
+                ship_command_menu_item_set_active(menu, 1);
                 sound_effect_play(0xF, 1, 6);
                 menu->state_01 = 3;
             }
@@ -8886,13 +8935,13 @@ s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu) {
         }
         break;
     case 4:
-        menu->selected_08 = first_free_slot_8013ED9C(menu, get_kind(menu->mode_05));
+        menu->selected_08 = ship_command_menu_item_first_free_slot(menu, get_kind(menu->mode_05));
         menu->state_01 = 5;
     case 5:
         menu->selected_08 = ship_party_row_cursor_step(menu->selected_08, menu->column_02, get_kind(menu->mode_05), 0,
                                         get_limit(menu->mode_05));
         if (pad_record_table[0]->pressed & 0x200) {
-            clear_selection(menu, party_size_8013ED9C());
+            clear_selection(menu, ship_command_menu_item_party_size());
             ship_rank_panel_set_selection(-1);
             ship_grid_panel_set_byte_02(1);
             sound_effect_play(0xF, 1, 7);
@@ -8905,7 +8954,7 @@ s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu) {
                             menu->cursor_07);
                 ship_rank_panel_set_selection(-1);
                 ship_grid_panel_set_byte_02(1);
-                set_active_8013ED9C(menu, 0);
+                ship_command_menu_item_set_active(menu, 0);
                 sound_effect_play(0xF, 1, 2);
                 menu->state_01 = 6;
             }
@@ -8913,7 +8962,7 @@ s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu) {
         break;
     case 6:
         ship_battle_list_set_hidden(1);
-        set_active_8013ED9C(menu, 0);
+        ship_command_menu_item_set_active(menu, 0);
         result = 2;
         break;
     }
@@ -8935,8 +8984,8 @@ s32 ship_command_menu_item(ShipCommandMenuItemMenu *menu) {
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_enter_1(ShipCommandPageEnter4Unk *arg0) {
-    arg0->value = 0;
+s32 ship_command_page_enter_1(ShipCommandPageEnter4Unk *page) {
+    page->value = 0;
 
     return 2;
 }
@@ -8953,8 +9002,8 @@ s32 ship_command_page_enter_1(ShipCommandPageEnter4Unk *arg0) {
  * Side effects: writes the window.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_record_kind0(int arg0, int arg1) {
-    ship_command_record_placement(arg0, arg1, 0, -1, -1, -1);
+void ship_command_record_kind0(int row, int column) {
+    ship_command_record_placement(row, column, 0, -1, -1, -1);
 }
 
 /* --- 0x8013F664: command-page update handler 0 --- */
@@ -8972,8 +9021,8 @@ void ship_command_record_kind0(int arg0, int arg1) {
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_update_0(ShipCommandPageUpdate0Unk *arg0) {
-    s32 value = arg0->value;
+s32 ship_command_page_update_0(ShipCommandPageUpdate0Unk *page) {
+    s32 value = page->value;
     s32 result = 0;
 
     /* 1 -> 2, 0 -> 1, otherwise 0 */
@@ -9005,8 +9054,8 @@ s32 ship_command_page_update_0(ShipCommandPageUpdate0Unk *arg0) {
  * Side effects: writes the page.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_command_page_enter_0(ShipCommandPageEnter4Unk *arg0) {
-    arg0->value = 0;
+s32 ship_command_page_enter_0(ShipCommandPageEnter4Unk *page) {
+    page->value = 0;
 
     return 2;
 }
@@ -9027,19 +9076,19 @@ s32 ship_command_page_enter_0(ShipCommandPageEnter4Unk *arg0) {
  * Side effects: writes the window.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_slot_clear(s32 arg0) {
+void ship_command_slot_clear(s32 slot) {
     s32 offset;
     s32 value;
 
-    if (arg0 < -4) {
+    if (slot < -4) {
         return;
     }
 
-    if (arg0 >= 4) {
+    if (slot >= 4) {
         return;
     }
 
-    offset = arg0 * 5;
+    offset = slot * 5;
     value = -1;
     ((s8 *)&ship_command_window)[offset + 0x14] = value;
     ((s8 *)&ship_command_window)[offset + 0x15] = value;
@@ -9107,7 +9156,7 @@ static inline s32 first_available(s32 row) {
     }
     return found;
 }
-static inline s32 find_target_8013F8F8(s32 row, s32 count) {
+static inline s32 ship_command_availability_mask_find_target(s32 row, s32 count) {
     s32 index = 0;
     s32 result;
     while (index >= 0 && index < count && !ship_command_row_available(index,row,3,0,count)) index++;
@@ -9119,7 +9168,7 @@ static inline s32 find_target_8013F8F8(s32 row, s32 count) {
 static inline s32 target_available(s32 row) {
     s32 found = 0;
     s32 count = party_count();
-    if (find_target_8013F8F8(row,count) >= 0) found = 1;
+    if (ship_command_availability_mask_find_target(row,count) >= 0) found = 1;
     return found;
 }
 static inline s32 valid_selection(s32 selection) {
@@ -9264,7 +9313,7 @@ void ship_command_column_replay(int column, int count) {
 
 /* --- 0x8013FCF0: report which level rules a row's kind-4 commands satisfy --- */
 
-static inline s32 fn_8013FCF0_level(s32 slot)
+static inline s32 ship_command_row_level_rules_level(s32 slot)
 {
     s32 found;
     s32 level;
@@ -9312,7 +9361,7 @@ s32 ship_command_row_level_rules(s32 target, s32 row, s32 count)
             s32 value;
 
             slot = record[0x16];
-            level = fn_8013FCF0_level(slot);
+            level = ship_command_row_level_rules_level(slot);
             value = record[0x18];
             switch (level) {
             case 1:
@@ -9392,7 +9441,7 @@ call_flags:
 
 /* --- 0x8013FF50: clamp a command's target range and redraw the rows --- */
 
-static inline s32 party_count_8013FF50(void)
+static inline s32 ship_command_clamp_target_range_party_count(void)
 {
     s32 count = 0;
     s8 *party = (s8 *)ship_party_record();
@@ -9407,7 +9456,7 @@ static inline s32 party_count_8013FF50(void)
     return count;
 }
 
-static inline s32 member_level_8013FF50(s32 slot)
+static inline s32 ship_command_clamp_target_range_member_level(s32 slot)
 {
     s32 found;
     s32 level;
@@ -9445,9 +9494,9 @@ void ship_command_clamp_target_range(s32 slot, s32 start, s32 column, s32 budget
     s32 sum;
     s32 last;
 
-    count = party_count_8013FF50();
+    count = ship_command_clamp_target_range_party_count();
     end = count * 2 - 1;
-    switch (member_level_8013FF50(slot)) {
+    switch (ship_command_clamp_target_range_member_level(slot)) {
     case 1:
         end = ship_command_bound_selection(slot, start, end, 0, budget);
         break;
@@ -9464,7 +9513,7 @@ void ship_command_clamp_target_range(s32 slot, s32 start, s32 column, s32 budget
         if (found != 0) {
             allowance = stats[slot * 0x22 + 0x7E];
         }
-        count = party_count_8013FF50();
+        count = ship_command_clamp_target_range_party_count();
         limit = count * 2;
         if (start + 1 < 0 || allowance - 1 < 0 || limit <= 0) {
             result = end;
@@ -9486,7 +9535,7 @@ void ship_command_clamp_target_range(s32 slot, s32 start, s32 column, s32 budget
     }
     }
 
-    count = party_count_8013FF50();
+    count = ship_command_clamp_target_range_party_count();
     last = end;
     if (end > count - 1) {
         last = count - 1;
@@ -9505,9 +9554,9 @@ void ship_command_clamp_target_range(s32 slot, s32 start, s32 column, s32 budget
 
 /* --- 0x80140264: clear the empty cells of the party columns --- */
 
-static inline s32 party_size_80140264(void) { return party_count(); }
+static inline s32 ship_command_window_clear_empty_cells_party_size(void) { return party_count(); }
 static inline s32 party_columns(void) { return party_count() * 2; }
-static inline void clear_column_80140264(s32 column, s32 rows)
+static inline void ship_command_window_clear_empty_cells_clear_column(s32 column, s32 rows)
 {
     s32 row;
     s32 empty;
@@ -9525,13 +9574,13 @@ static inline void clear_empty_columns(void)
     s32 column;
     s32 count;
     s32 columns;
-    count = party_size_80140264();
+    count = ship_command_window_clear_empty_cells_party_size();
     columns = party_columns();
     rows = party_count() - 1;
     for (column = 0; column < count; column++) {
-        if (((s8 *)&ship_command_window)[column * 5 + 0x14] == -1) clear_column_80140264(column, rows);
+        if (((s8 *)&ship_command_window)[column * 5 + 0x14] == -1) ship_command_window_clear_empty_cells_clear_column(column, rows);
     }
-    for (; column < columns; column++) clear_column_80140264(column, rows);
+    for (; column < columns; column++) ship_command_window_clear_empty_cells_clear_column(column, rows);
     ship_command_window_mark_target_cells();
 }
 /*
@@ -9547,7 +9596,7 @@ void ship_command_window_clear_empty_cells(void) { clear_empty_columns(); }
 
 /* --- 0x80140460: mark the selectable and blocked target cells --- */
 
-static inline s32 party_count_80140460(void)
+static inline s32 ship_command_window_mark_target_cells_party_count(void)
 {
     s32 count = 0;
     s8 *party = ship_party_record();
@@ -9562,8 +9611,8 @@ static inline s32 party_count_80140460(void)
     return count;
 }
 
-static inline s32 party_size_80140460(void) { return party_count_80140460(); }
-static inline s32 party_columns_80140460(void) { return party_count_80140460() * 2; }
+static inline s32 ship_command_window_mark_target_cells_party_size(void) { return ship_command_window_mark_target_cells_party_count(); }
+static inline s32 ship_command_window_mark_target_cells_party_columns(void) { return ship_command_window_mark_target_cells_party_count() * 2; }
 
 static inline s32 is_listed(s32 flags)
 {
@@ -9616,7 +9665,7 @@ static inline void mark_slot(s32 row, s32 column)
     }
 }
 
-static inline void mark_row_80140460(s32 row, s32 last)
+static inline void ship_command_window_mark_target_cells_mark_row(s32 row, s32 last)
 {
     s32 column;
 
@@ -9642,17 +9691,17 @@ void ship_command_window_mark_target_cells(void)
     s32 row;
     s32 limit;
 
-    count = party_size_80140460();
-    limit = party_columns_80140460();
-    last = party_count_80140460() - 1;
+    count = ship_command_window_mark_target_cells_party_size();
+    limit = ship_command_window_mark_target_cells_party_columns();
+    last = ship_command_window_mark_target_cells_party_count() - 1;
     for (row = 0; row < count; row++) {
         if (((s8 *)&ship_command_window)[row * 5 + 0x14] == -1) {
             continue;
         }
-        mark_row_80140460(row, last);
+        ship_command_window_mark_target_cells_mark_row(row, last);
     }
     for (; row < limit; row++) {
-        mark_row_80140460(row, last);
+        ship_command_window_mark_target_cells_mark_row(row, last);
     }
 }
 
@@ -9755,7 +9804,7 @@ void ship_command_menu_open_at_first_free(s32 kind)
  * Side effects: writes the outputs.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_command_records_decode(void *arg0, s32 arg1, u32 *arg2, u32 *arg3)
+void ship_command_records_decode(void *records, s32 count, u32 *kinds_out, u32 *values_out)
 {
     s32 enabled;
     ShipCommandRecordsDecodeRecord *record;
@@ -9766,27 +9815,27 @@ void ship_command_records_decode(void *arg0, s32 arg1, u32 *arg2, u32 *arg3)
     s32 value;
     u8 *state;
 
-    if (arg0 == 0) {
+    if (records == 0) {
         return;
     }
-    if (arg2 == 0) {
+    if (kinds_out == 0) {
         return;
     }
-    if (arg3 == 0) {
+    if (values_out == 0) {
         return;
     }
-    if (arg1 <= 0) {
+    if (count <= 0) {
         return;
     }
-    if (arg1 > 8) {
+    if (count > 8) {
         return;
     }
 
-    record = (ShipCommandRecordsDecodeRecord *)arg0;
-    out0 = arg2;
-    out1 = arg3;
+    record = (ShipCommandRecordsDecodeRecord *)records;
+    out0 = kinds_out;
+    out1 = values_out;
     index = 0;
-    while (index < arg1) {
+    while (index < count) {
         type = record->type;
         if (type == 2) {
             enabled = 0;
@@ -10045,7 +10094,7 @@ s32 ship_member4_second_kind_available(void) {
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-s32 ship_value_meets_threshold(s32 arg0) {
+s32 ship_value_meets_threshold(s32 value) {
     s32 success;
     s32 threshold;
     s32 result = 0;
@@ -10069,7 +10118,7 @@ s32 ship_value_meets_threshold(s32 arg0) {
                 threshold = control[0x1F] + control[0x20];
             }
         }
-        if (arg0 >= threshold) {
+        if (value >= threshold) {
             success = 1;
         }
         if (success != 0) {
@@ -10159,7 +10208,7 @@ s32 ship_list_cursor_step(s32 value) {
     s32 direction;
     u32 flags;
 
-    inputs = lbl_8030A6D4;
+    inputs = pad_inputs;
     direction = 0;
     flags = inputs[active_pad_index].directionFlags;
     /* up */
@@ -10203,6 +10252,31 @@ int ship_command_list_cursor_step(ShipCommandListCursorStepState *state) {
     int result;
 
     result = 9;
+    if (skies_battle_buttons()) {
+        /* skies: a command's own button is the wheel turned to it, any number of places, and A. */
+        int command = skies_battle_buttons_ship_command(ship_command_wheel_is_in_mode() == 0, &pad_record_table[0]->pressed,
+                                                        &pad_inputs[active_pad_index].directionFlags);
+
+        skies_battle_buttons_extras(state->member_02 > 0, 0);
+        if (command >= 0) {
+            const int gear = skies_battle_buttons_ship_gear(command);
+            if (gear == 0) {
+                return 9; /* no special cannon, or no crew command, yet */
+            }
+            /* Short of spirit, the special cannon's refusal below says so; with no round for it, it only buzzes. */
+            if (gear == 1 && (command != 6 || ship_member4_second_kind_available() == 0)) {
+                sound_effect_play(15, 1, 3);
+                return 9;
+            }
+            if (command != state->selection_03) {
+                ship_command_wheel_set_rotation_step((s8)(state->selection_03 - command));
+                ship_command_wheel_set_mode_second(3);
+                state->selection_03 = command;
+                state->moving_0B = 1;
+            }
+            return command;
+        }
+    }
     if (ship_command_wheel_is_in_mode() == 0) {
         int previous;
 
@@ -10287,7 +10361,7 @@ void ship_command_column_countdown_step(ShipCommandColumnCountdownStepState *sta
 /* Retail passes the sign-extended command byte; the accepted definition takes a
    pointer, so this caller did not see its prototype. */
 
-static inline s32 party_count_80141610(void)
+static inline s32 ship_command_entry_menu_party_count(void)
 {
     s32 count = 0;
     s8 *party = ship_party_record();
@@ -10302,7 +10376,7 @@ static inline s32 party_count_80141610(void)
     return count;
 }
 
-static inline s32 party_size_80141610(void) { return party_count_80141610(); }
+static inline s32 ship_command_entry_menu_party_size(void) { return ship_command_entry_menu_party_count(); }
 
 static inline s32 party_rows(void)
 {
@@ -10319,7 +10393,7 @@ static inline s32 party_rows(void)
     return count * 2;
 }
 
-static inline s32 valid_member_80141610(s8 *stats, s32 member)
+static inline s32 ship_command_entry_menu_valid_member(s8 *stats, s32 member)
 {
     s32 valid = 0;
 
@@ -10329,7 +10403,7 @@ static inline s32 valid_member_80141610(s8 *stats, s32 member)
     return valid;
 }
 
-static inline s32 member_level_80141610(s32 member)
+static inline s32 ship_command_entry_menu_member_level(s32 member)
 {
     s32 found;
     s32 level;
@@ -10337,7 +10411,7 @@ static inline s32 member_level_80141610(s32 member)
 
     stats = ship_party_record() + 0x238;
     level = 4;
-    found = valid_member_80141610(stats, member);
+    found = ship_command_entry_menu_valid_member(stats, member);
     if (found != 0) {
         level = stats[member * 0x22 + 0x74];
     }
@@ -10354,18 +10428,18 @@ static inline s32 entry_cost(s8 *entry)
     return cost;
 }
 
-static inline s32 member_cost_80141610(s32 member)
+static inline s32 ship_command_entry_menu_member_cost(s32 member)
 {
     s32 cost = 100;
     s8 *party = ship_party_record();
 
-    if (valid_member_80141610(party + 0x238, member)) {
+    if (ship_command_entry_menu_valid_member(party + 0x238, member)) {
         cost = entry_cost(party + member * 0x22 + 0x298);
     }
     return cost;
 }
 
-static inline void clear_slot_80141610(s32 index)
+static inline void ship_command_entry_menu_clear_slot(s32 index)
 {
     if (index >= -4 && index < 4) {
         ((s8 *)&ship_command_window)[0x14 + index * 5] = -1;
@@ -10413,7 +10487,7 @@ static inline s32 first_slot(void)
 static inline void clear_slots(s32 first)
 {
     for (; first < 4; first++) {
-        clear_slot_80141610(first);
+        ship_command_entry_menu_clear_slot(first);
     }
 }
 
@@ -10433,18 +10507,18 @@ static inline void reset_points(ShipBattleMenu *menu)
         menu->value_1c = 0;
         menu->value_1e = 0;
         party = ship_party_record();
-        i = -party_count_80141610();
+        i = -ship_command_entry_menu_party_count();
         total = 0;
         for (; i < 0; i++) {
             if (((s8 *)&ship_command_window)[0x14 + i * 5] == 4) {
                 member = ((s8 *)&ship_command_window)[0x16 + i * 5];
-                level = member_level_80141610(member);
+                level = ship_command_entry_menu_member_level(member);
                 uses = ((s8 *)&ship_command_window)[0x18 + i * 5];
 
                 switch (level) {
                 case 1:
                     if (uses >= 0) {
-                        total += (uses + 1) * member_cost_80141610(member);
+                        total += (uses + 1) * ship_command_entry_menu_member_cost(member);
                     }
                     break;
                 }
@@ -10552,13 +10626,13 @@ static inline void refresh_points(ShipBattleMenu *menu)
     }
 }
 
-static inline s32 first_target_80141610(s32 column, s32 kind, s32 value)
+static inline s32 ship_command_entry_menu_first_target(s32 column, s32 kind, s32 value)
 {
     s32 count;
     s32 slot;
     s32 result;
 
-    count = party_count_80141610();
+    count = ship_command_entry_menu_party_count();
     for (slot = 0; slot >= 0 && slot < count && ship_command_row_available(slot, column, kind, value, count) == 0; slot++) {
     }
     result = slot > -1 ? slot : -1;
@@ -10569,14 +10643,14 @@ static inline s32 first_target_80141610(s32 column, s32 kind, s32 value)
     return result;
 }
 
-static inline s32 target_available_80141610(s32 column)
+static inline s32 ship_command_entry_menu_target_available(s32 column)
 {
     s32 found = 0;
     s32 count;
     s32 slot;
     s32 result;
 
-    count = party_count_80141610();
+    count = ship_command_entry_menu_party_count();
     for (slot = 0; slot >= 0 && slot < count && ship_command_row_available(slot, column, 3, 0, count) == 0; slot++) {
     }
     result = slot > -1 ? slot : -1;
@@ -10592,7 +10666,7 @@ static inline s32 target_available_80141610(s32 column)
 
 static inline s32 has_target(ShipBattleMenu *menu)
 {
-    return target_available_80141610(menu->member);
+    return ship_command_entry_menu_target_available(menu->member);
 }
 
 static inline s32 can_guard(ShipBattleMenu *menu)
@@ -10636,7 +10710,7 @@ static inline s32 enough_points(ShipBattleMenu *menu)
     s8 *party = ship_party_record();
     s8 *entry;
 
-    if (valid_member_80141610(party + 0x238, 4)) {
+    if (ship_command_entry_menu_valid_member(party + 0x238, 4)) {
         cost = 100;
         entry = party + 0x320;
         if (entry != 0) {
@@ -10659,7 +10733,7 @@ static inline s8 *member_entry(s32 member)
     return entry;
 }
 
-static inline s32 has_item_80141610(ShipBattleMenu *menu)
+static inline s32 ship_command_entry_menu_has_item(ShipBattleMenu *menu)
 {
     u8 buffer[8];
     s32 found = 0;
@@ -10732,15 +10806,15 @@ static inline s32 special_kind3(void)
 {
     s32 result = 0;
 
-    if (valid_member_80141610(ship_party_record() + 0x238, 4)) {
-        if (member_level_80141610(4) == 3) {
+    if (ship_command_entry_menu_valid_member(ship_party_record() + 0x238, 4)) {
+        if (ship_command_entry_menu_member_level(4) == 3) {
             result = 1;
         }
     }
     return result;
 }
 
-static inline s32 multiple_members_80141610(void)
+static inline s32 ship_command_entry_menu_multiple_members(void)
 {
     s32 result = 0;
     s8 *stats = ship_party_record() + 0x238;
@@ -10841,7 +10915,7 @@ void ship_command_entry_menu(void)
             if (menu->task != 0 && current_entry() == 0) {
                 release_task(menu);
             }
-            count = party_count_80141610();
+            count = ship_command_entry_menu_party_count();
             rows = party_rows();
             ship_rank_panel_set_row_count(count);
             ((void (*)(u8))ship_rank_panel_set_byte0)(0);
@@ -10860,7 +10934,7 @@ void ship_command_entry_menu(void)
         break;
     case 1:
         if (list_idle()) {
-            open_list(party_size_80141610() * 2);
+            open_list(ship_command_entry_menu_party_size() * 2);
             menu->state = 2;
         }
         break;
@@ -10923,7 +10997,7 @@ void ship_command_entry_menu(void)
             }
             break;
         case 4:
-            if (!has_target(menu) || !has_item_80141610(menu) || item_count(menu) < 1) {
+            if (!has_target(menu) || !ship_command_entry_menu_has_item(menu) || item_count(menu) < 1) {
                 ((u8 * (*)(s32, s8, s8))sound_effect_play)(15, 1, 3);
             } else {
                 accept_command(menu);
@@ -10932,7 +11006,7 @@ void ship_command_entry_menu(void)
         case 6:
             if (ship_member4_second_kind_available() == 0) {
                 ((u8 * (*)(s32, s8, s8))sound_effect_play)(15, 1, 3);
-            } else if (first_target_80141610(menu->member, 4, 4) < 0) {
+            } else if (ship_command_entry_menu_first_target(menu->member, 4, 4) < 0) {
                 ((u8 * (*)(s32, s8, s8))sound_effect_play)(15, 1, 3);
                 menu->state = 12;
             } else if (!enough_points(menu)) {
@@ -11003,7 +11077,7 @@ void ship_command_entry_menu(void)
             break;
         case 2:
             menu->member++;
-            if (menu->member < party_count_80141610()) {
+            if (menu->member < ship_command_entry_menu_party_count()) {
                 next = 4;
             } else {
                 next = 16;
@@ -11046,7 +11120,7 @@ void ship_command_entry_menu(void)
             "15 Spirit Points are required to fire the\nHarpoon Cannon.");
 
         ((void (*)(int))ship_name_caption_set_side)(0);
-        if (special_kind3() && multiple_members_80141610()) {
+        if (special_kind3() && ship_command_entry_menu_multiple_members()) {
             text = (char *)skies_language_text_at(0x802B3534, /* skies: language */
                 "20 Spirit Points are required to fire the\nMoon Stone Cannon.");
         }
@@ -11143,7 +11217,7 @@ static inline PartyEntry *get_record(s32 index) {
     return record;
 }
 
-static inline s32 party_rows_80142CD8(void) {
+static inline s32 ship_party_menu_rows_party_rows(void) {
     s32 count = 0;
     s8 *party = (s8 *)ship_party_record();
     if (party != 0) {
@@ -11168,7 +11242,7 @@ static inline void bind_slots(PartyRowTask *task, PartyEntry *first, PartyEntry 
     }
 }
 
-static inline void attach_task_80142CD8(ShipBattleMenu *owner, PartyEntry *first, PartyEntry *second) {
+static inline void ship_party_menu_rows_attach_task(ShipBattleMenu *owner, PartyEntry *first, PartyEntry *second) {
     PartyRowTask *task;
     if (owner == 0) return;
     if (first == 0) return;
@@ -11199,7 +11273,7 @@ void ship_party_menu_rows(void) {
             if (party[count] < 0) break;
         }
     }
-    rows = party_rows_80142CD8();
+    rows = ship_party_menu_rows_party_rows();
 
     ((void (*)(int))ship_rank_panel_set_row_count)(count);
     ship_rank_panel_set_byte0(0);
@@ -11222,7 +11296,7 @@ void ship_party_menu_rows(void) {
         if (ship_menu_published_first >= 0) first = &ship_scene_buffer[ship_menu_published_first];
         second = 0;
         if (ship_menu_published_second >= 0) second = &ship_scene_buffer[ship_menu_published_second];
-        attach_task_80142CD8(&ship_battle_menu, first, second);
+        ship_party_menu_rows_attach_task(&ship_battle_menu, first, second);
     }
 }
 
@@ -12252,6 +12326,7 @@ void ship_round_pull_pending_records(void)
         words_clear_block(&ship_battle_table->scores_5A4[i + count], 0x90);
         ship_enemy_fill_play_record((s8 *)&ship_battle_table->rows[i].sides[1], i);
     }
+    skies_ship_watch_dealt(); /* skies: --trace-events */
 }
 
 /* --- 0x801447A0: end a ship-battle round --- */
@@ -12537,6 +12612,7 @@ void ship_battle_apply_result(void)
     s32 count;
     s32 k;
 
+    skies_ship_watch_result(ship_battle_table->phase); /* skies: --trace-events */
     saved = ship_party_record();
     switch (ship_battle_table->phase) {
     case 1: {
@@ -12612,8 +12688,8 @@ void ship_battle_apply_result(void)
             before[i].stats[4] = member->stats_3A[4];
             before[i].stats[5] = member->max_hp;
             before[i].stats[8] = member->max_mp;
-            before[i].stats[7] = member->value_1E;
-            before[i].stats[6] = member->value_1C;
+            before[i].stats[7] = member->max_spirit;
+            before[i].stats[6] = member->spirit;
             party_member_set_experience(id, member->exp + gain);
             out->stats[0] = member->stats_3A[0] - before[i].stats[0];
             out->stats[1] = member->stats_3A[1] - before[i].stats[1];
@@ -12622,8 +12698,8 @@ void ship_battle_apply_result(void)
             out->stats[4] = member->stats_3A[4] - before[i].stats[4];
             out->stats[5] = member->max_hp - before[i].stats[5];
             out->stats[8] = member->max_mp - before[i].stats[8];
-            out->stats[7] = member->value_1E - before[i].stats[7];
-            out->stats[6] = member->value_1C - before[i].stats[6];
+            out->stats[7] = member->max_spirit - before[i].stats[7];
+            out->stats[6] = member->spirit - before[i].stats[6];
         }
         arena_free_list0_clone(before);
         party_refresh_summary();
@@ -12740,6 +12816,7 @@ void ship_battle_create_table(void *unused)
     }
     ship_card_play_kind = 0;
     skies_easy_battles_ship_set_up(); /* host: --easy-battles (src/features/cheats/easy_battles.c) */
+    skies_ship_watch_set_up(); /* skies: --trace-events */
 }
 
 /* --- 0x8014549C: build the selected side's entry list --- */
@@ -12903,7 +12980,7 @@ void ship_record_select_binary_mode(int index, int reverse) {
  * Departure from the decomp: the ship-battle
  * table ship_battle_table keeps its retail layout (ship_table.h), so its side pointers at
  * +0x20/+0x24 are guest addresses, read through HOST(). The decomp's second view of the
- * table (`Fn80145844Party`) declares them host pointers at +0x20/+0x28, which only
+ * table (`ShipAiEvaluateRuleParty`) declares them host pointers at +0x20/+0x28, which only
  * agreed with ship_battle_create_table's host view; its first view already has the count at +0x28 and
  * the 0x3E-byte card rows at +0x2C.
  * Port rule: preserve retail ABI and data assumptions; decision 0008 (see
@@ -13255,25 +13332,25 @@ s32 ship_roll_card_miss(ShipTablePlay *action, s32 index)
  * Side effects: writes the record; draws a random number.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int ship_roll_table_percentage(s8 *arg0, int index) {
+int ship_roll_table_percentage(s8 *card, int index) {
     int threshold;
     int value;
 
     value = game_rand() % 100;
-    if (arg0[1] == 0) {
+    if (card[1] == 0) {
         u8 *entry = ((u8 *)&game_progress);
 
-        entry += arg0[3] * 0x5C;
+        entry += card[3] * 0x5C;
         threshold = *(s16 *)(entry + 0x40);
     } else {
         const u8 *entry = ((const u8 *)&ship_templates);
 
-        entry += arg0[3] * 0x78;
+        entry += card[3] * 0x78;
         threshold = *(const s16 *)(entry + 0x20);
     }
 
     if (value <= threshold) {
-        arg0[7] = 2;
+        card[7] = 2;
         return 1;
     }
     return 0;
@@ -13535,8 +13612,8 @@ void ship_card_effect_side_flag_08(void* object) {
  * Side effects: writes the table.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_card_effect_side_flag_04(s8* arg0) {
-    s8 value = arg0[7];
+void ship_card_effect_side_flag_04(s8* card) {
+    s8 value = card[7];
 
     /* card state byte 7 */
     if (value == 0) {
@@ -13546,7 +13623,7 @@ void ship_card_effect_side_flag_04(s8* arg0) {
         return;
     }
 
-    if (arg0[1] == 0) {
+    if (card[1] == 0) {
         ship_battle_table->party_effects |= 4;
     } else {
         ship_battle_table->enemy_effects |= 4;
@@ -13570,8 +13647,8 @@ void ship_card_effect_side_flag_04(s8* arg0) {
  * Side effects: writes the table.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_card_effect_side_flag_02(s8* arg0) {
-    s8 value = arg0[7];
+void ship_card_effect_side_flag_02(s8* card) {
+    s8 value = card[7];
 
     /* card state byte 7 */
     if (value == 0) {
@@ -13581,7 +13658,7 @@ void ship_card_effect_side_flag_02(s8* arg0) {
         return;
     }
 
-    if (arg0[1] == 0) {
+    if (card[1] == 0) {
         ship_battle_table->party_effects |= 2;
     } else {
         ship_battle_table->enemy_effects |= 2;
@@ -13590,7 +13667,7 @@ void ship_card_effect_side_flag_02(s8* arg0) {
 
 /* --- 0x8014654C: card effect handler 8: boost a side's gauge by half --- */
 
-#define SCALE_FIELD_8014654C(base, index)                   \
+#define SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(base, index)                   \
     do {                                           \
         s32 value = (base)[index];                 \
         s32 adjusted = (u32)value >> 31;           \
@@ -13613,13 +13690,13 @@ void ship_card_effect_side_flag_02(s8* arg0) {
  * end. Byte 7 reports whether it applied.
  */
 
-void ship_card_effect_boost_gauge(s8* arg0) {
+void ship_card_effect_boost_gauge(s8* card) {
     s32 flag;
     s16* values;
 
-    arg0[7] = 0;
+    card[7] = 0;
 
-    if (arg0[1] == 0) {
+    if (card[1] == 0) {
         flag = ship_battle_table->party_effects;
         if (flag & 1) {
             return;
@@ -13628,21 +13705,21 @@ void ship_card_effect_boost_gauge(s8* arg0) {
         /* player side: boost applied this round */
         ship_battle_table->party_effects = flag | 1;
         values = (s16*)SHIP_TABLE_SIDE_20(ship_battle_table);
-        arg0[7] = 1;
+        card[7] = 1;
         /* +0x1C, +0x20, +0x40, then value/extra of five 0x22-byte entries */
-        SCALE_FIELD_8014654C(values, 0x0E);
-        SCALE_FIELD_8014654C(values, 0x10);
-        SCALE_FIELD_8014654C(values, 0x20);
-        SCALE_FIELD_8014654C(values, 0x3B);
-        SCALE_FIELD_8014654C(values, 0x3D);
-        SCALE_FIELD_8014654C(values, 0x4C);
-        SCALE_FIELD_8014654C(values, 0x4E);
-        SCALE_FIELD_8014654C(values, 0x5D);
-        SCALE_FIELD_8014654C(values, 0x5F);
-        SCALE_FIELD_8014654C(values, 0x6E);
-        SCALE_FIELD_8014654C(values, 0x70);
-        SCALE_FIELD_8014654C(values, 0x7F);
-        SCALE_FIELD_8014654C(values, 0x81);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x0E);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x10);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x20);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x3B);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x3D);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x4C);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x4E);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x5D);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x5F);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x6E);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x70);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x7F);
+        SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x81);
         return;
     }
 
@@ -13654,20 +13731,20 @@ void ship_card_effect_boost_gauge(s8* arg0) {
     /* enemy side */
     ship_battle_table->enemy_effects = flag | 1;
     values = (s16*)SHIP_TABLE_SIDE_24(ship_battle_table);
-    arg0[7] = 1;
-    SCALE_FIELD_8014654C(values, 0x0E);
-    SCALE_FIELD_8014654C(values, 0x10);
-    SCALE_FIELD_8014654C(values, 0x20);
-    SCALE_FIELD_8014654C(values, 0x3B);
-    SCALE_FIELD_8014654C(values, 0x3D);
-    SCALE_FIELD_8014654C(values, 0x4C);
-    SCALE_FIELD_8014654C(values, 0x4E);
-    SCALE_FIELD_8014654C(values, 0x5D);
-    SCALE_FIELD_8014654C(values, 0x5F);
-    SCALE_FIELD_8014654C(values, 0x6E);
-    SCALE_FIELD_8014654C(values, 0x70);
-    SCALE_FIELD_8014654C(values, 0x7F);
-    SCALE_FIELD_8014654C(values, 0x81);
+    card[7] = 1;
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x0E);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x10);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x20);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x3B);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x3D);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x4C);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x4E);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x5D);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x5F);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x6E);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x70);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x7F);
+    SHIP_CARD_EFFECT_BOOST_GAUGE_SCALE_FIELD(values, 0x81);
 }
 
 /* --- 0x80146828: card effect: accumulate a card's damage --- */
@@ -14079,7 +14156,7 @@ void ship_card_apply_stat(ShipCardApplyStatAction *action)
  * flag bit 1.
  */
 
-static inline void fn_80147184_boost(ShipCardApplySpiritCostPlayer *player)
+static inline void ship_card_apply_spirit_cost_boost(ShipCardApplySpiritCostPlayer *player)
 {
     player->hpBoost_1E = player->hp_1C / 2;
     player->hp_1C = player->hp_1C + player->hpBoost_1E;
@@ -14125,7 +14202,7 @@ void ship_card_apply_spirit_cost(s8 *card)
             return;
         }
         if (player->spirit_50 == 0) {
-            fn_80147184_boost(player);
+            ship_card_apply_spirit_cost_boost(player);
         }
         player->spirit_50 = magic_records[*(s16 *)(card + 8)].ship_rounds_29;
         *flags |= 1;
@@ -14142,7 +14219,7 @@ void ship_card_apply_spirit_cost(s8 *card)
             return;
         }
         if (player->spirit_50 == 0) {
-            fn_80147184_boost(player);
+            ship_card_apply_spirit_cost_boost(player);
         }
         player->spirit_50 = ((s8 *)&ship_item_records)[item * 0x24 + 0x13];
         *flags |= 1;
@@ -14158,7 +14235,7 @@ void ship_card_apply_spirit_cost(s8 *card)
             return;
         }
         if (player->spirit_50 == 0) {
-            fn_80147184_boost(player);
+            ship_card_apply_spirit_cost_boost(player);
         }
         player->spirit_50 = crew_records[*(s16 *)(card + 8)].value_18;
         *flags |= 1;
@@ -14244,7 +14321,7 @@ void ship_card_apply_pool_doubling(ShipCardApplyPoolDoublingCard *card)
 
 /* --- 0x801477A8: apply a weakening card play --- */
 
-#define SCALE_FIELD_801477A8(base, value_field, delta_field) \
+#define SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(base, value_field, delta_field) \
     do { \
         (base)->delta_field = -(base)->value_field / 4; \
         (base)->value_field += (base)->delta_field; \
@@ -14293,19 +14370,19 @@ void ship_card_apply_weakening(s8 *record)
             return;
         }
         if (values->timer_54 == 0) {
-            SCALE_FIELD_801477A8(values, value_1C, delta_1E);
-            SCALE_FIELD_801477A8(values, value_20, delta_22);
-            SCALE_FIELD_801477A8(values, value_40, delta_42);
-            SCALE_FIELD_801477A8(values, value_76, delta_78);
-            SCALE_FIELD_801477A8(values, value_7A, delta_7C);
-            SCALE_FIELD_801477A8(values, value_98, delta_9A);
-            SCALE_FIELD_801477A8(values, value_9C, delta_9E);
-            SCALE_FIELD_801477A8(values, value_BA, delta_BC);
-            SCALE_FIELD_801477A8(values, value_BE, delta_C0);
-            SCALE_FIELD_801477A8(values, value_DC, delta_DE);
-            SCALE_FIELD_801477A8(values, value_E0, delta_E2);
-            SCALE_FIELD_801477A8(values, value_FE, delta_100);
-            SCALE_FIELD_801477A8(values, value_102, delta_104);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_1C, delta_1E);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_20, delta_22);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_40, delta_42);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_76, delta_78);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_7A, delta_7C);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_98, delta_9A);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_9C, delta_9E);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_BA, delta_BC);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_BE, delta_C0);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_DC, delta_DE);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_E0, delta_E2);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_FE, delta_100);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_102, delta_104);
         }
         record[7] = 1;
         values->timer_54 = magic_records[*(s16 *)(record + 8)].ship_rounds_29;
@@ -14323,19 +14400,19 @@ void ship_card_apply_weakening(s8 *record)
             return;
         }
         if (values->timer_54 == 0) {
-            SCALE_FIELD_801477A8(values, value_1C, delta_1E);
-            SCALE_FIELD_801477A8(values, value_20, delta_22);
-            SCALE_FIELD_801477A8(values, value_40, delta_42);
-            SCALE_FIELD_801477A8(values, value_76, delta_78);
-            SCALE_FIELD_801477A8(values, value_7A, delta_7C);
-            SCALE_FIELD_801477A8(values, value_98, delta_9A);
-            SCALE_FIELD_801477A8(values, value_9C, delta_9E);
-            SCALE_FIELD_801477A8(values, value_BA, delta_BC);
-            SCALE_FIELD_801477A8(values, value_BE, delta_C0);
-            SCALE_FIELD_801477A8(values, value_DC, delta_DE);
-            SCALE_FIELD_801477A8(values, value_E0, delta_E2);
-            SCALE_FIELD_801477A8(values, value_FE, delta_100);
-            SCALE_FIELD_801477A8(values, value_102, delta_104);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_1C, delta_1E);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_20, delta_22);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_40, delta_42);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_76, delta_78);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_7A, delta_7C);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_98, delta_9A);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_9C, delta_9E);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_BA, delta_BC);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_BE, delta_C0);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_DC, delta_DE);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_E0, delta_E2);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_FE, delta_100);
+            SHIP_CARD_APPLY_WEAKENING_SCALE_FIELD(values, value_102, delta_104);
         }
         record[7] = 1;
         values->timer_54 = *entry;
@@ -14578,7 +14655,7 @@ void ship_script_command_empty_b(void) {
  * Game: copies a ship's HP (its crew entry value, the HP the screen shows), hull and
  *   stats into field_script_state for the ship battle; for the party's ship (id 0 or 0xFFFF)
  *   also the crew's spirit. What the block feeds is inferred from the fields only.
- * In: arg0, the ship actor's id (0 for Little Jack, 9000 for the Blackbeard). Reads the
+ * In: ship_id, the ship actor's id (0 for Little Jack, 9000 for the Blackbeard). Reads the
  *   party record (ship_party_record: spirit s16 +0x08, ship at +0x238) or the enemy ship slots
  *   (ship_side_records, 0x10C bytes each), and the crew entry (ship_crew_entry_find) value at retail
  *   +0x08.
@@ -14588,13 +14665,13 @@ void ship_script_command_empty_b(void) {
  *   value until crew_entry.h named the host entry (PR #91;
  *   the development notes "The first turn").
  */
-void ship_view_figures(s32 arg0) {
+void ship_view_figures(s32 ship_id) {
     s32 slot;
     u8 *selected;
     CrewEntry *entry;
-    Fn80147EACFound *found;
+    ShipViewFiguresFound *found;
 
-    if (arg0 == 0 || arg0 == 0xFFFF) {
+    if (ship_id == 0 || ship_id == 0xFFFF) {
         u8 *base;
         s32 initial_value;
 
@@ -14602,7 +14679,7 @@ void ship_view_figures(s32 arg0) {
         initial_value = (s16)*(s16 *)(base + 0x8);
         selected = base + 0x238;
         field_script_state.field_160C = initial_value;
-        field_script_state.field_1610 = ship_card_kind_result_code(0, arg0);
+        field_script_state.field_1610 = ship_card_kind_result_code(0, ship_id);
     } else {
         slot = -1;
         {
@@ -14610,22 +14687,22 @@ void ship_view_figures(s32 arg0) {
 
             for (i = 0; i < ship_crew_entry_count; i++) {
                 entry = &ship_crew_entries[i];
-                if (arg0 == entry->task_00->actor_24->id_17A) {
+                if (ship_id == entry->task_00->actor_24->id_17A) {
                     slot = entry->index_10;
                 }
             }
         }
 
         if (slot == -1) {
-            debug_print_compiled_out(ship_view_figures_message, arg0);
+            debug_print_compiled_out(ship_view_figures_message, ship_id);
         }
 
         selected = ship_side_records() + slot * 0x10C;
         field_script_state.field_160C = 0;
-        field_script_state.field_1610 = ship_card_kind_result_code(1, arg0);
+        field_script_state.field_1610 = ship_card_kind_result_code(1, ship_id);
     }
 
-    found = ship_crew_entry_find(arg0);
+    found = ship_crew_entry_find(ship_id);
     field_script_state.field_15D8 = found->value_08;
     field_script_state.field_15DC = *(s32 *)(selected + 0x14);
     field_script_state.field_15E0 = *(s16 *)(selected + 0x76);
@@ -14645,41 +14722,41 @@ void ship_view_figures(s32 arg0) {
 
 /*
  * Maps the kind of slot ship_route_entry_index's card on the given side to the
- * result code ship_view_figures stores; 0 while lbl_80347290 is set.
+ * result code ship_view_figures stores; 0 while ship_party_menu_active is set.
  */
 /*
  * ship_card_kind_result_code: map a slot card's kind to a result code.
  *
- * Game: returns 0 when lbl_80347290 is 1, else by the card as the decompiled source.
+ * Game: returns 0 when ship_party_menu_active is 1, else by the card as the decompiled source.
  * In: side, id.
  * Out: the code.
  * Side effects: none.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-s32 ship_card_kind_result_code(s32 arg0, s32 arg1) {
+s32 ship_card_kind_result_code(s32 side, s32 ship_id) {
     s32 mode;
     s32 result;
 
-    if (lbl_80347290 == 1) {
+    if (ship_party_menu_active == 1) {
         return 0;
     }
 
-    if (arg0 != 0) {
+    if (side != 0) {
         ShipRouteRecord *entry = ship_route_entry;
         if (entry == 0) {
             return 0;
         }
-        if (entry->ship_id != arg1) {
+        if (entry->ship_id != ship_id) {
             return 0;
         }
     }
 
-    mode = ship_match_row_byte_3a_or_52(arg0, ship_route_entry_index);
+    mode = ship_match_row_byte_3a_or_52(side, ship_route_entry_index);
     result = 0;
     switch (mode) {
     case 4:
         /* {6, 7, 8, 9} by the card's sub-kind byte */
-        result = ship_card_kind_results[ship_match_row_byte_3f_or_57(arg0, ship_route_entry_index)];
+        result = ship_card_kind_results[ship_match_row_byte_3f_or_57(side, ship_route_entry_index)];
         break;
     case 5:
         result = 3;
@@ -14828,12 +14905,12 @@ void ship_clock_resume(void) {
 
 /*
  * Script command (script_op_ship_party_menu_enter): when no handle is installed, installs
- * ship_party_menu_handle as the handle and raises lbl_80347290 / lbl_8034728C.
+ * ship_party_menu_handle as the handle and raises ship_party_menu_active / ship_orders_pending.
  */
 /*
  * ship_party_menu_enter_once: script command: open the party menu once.
  *
- * Game: only without an installed handle and with lbl_80347290 at 0: opens the party menu for
+ * Game: only without an installed handle and with ship_party_menu_active at 0: opens the party menu for
  *   ship_party_menu_handle, as the decompiled source.
  * In: none.
  * Out: none.
@@ -14841,11 +14918,11 @@ void ship_clock_resume(void) {
  * Confirmed: read from the decompiled source; not traced in a run
  */
 void ship_party_menu_enter_once(void) {
-    if ((*(void * *)&ship_party_menu_caller) == 0 && lbl_80347290 == 0) {
+    if ((*(void * *)&ship_party_menu_caller) == 0 && ship_party_menu_active == 0) {
         ship_party_menu_open(&ship_party_menu_handle);
         script_byte_variables.flag_102 = 0;
-        lbl_80347290 = 1;
-        lbl_8034728C = 1;
+        ship_party_menu_active = 1;
+        ship_orders_pending = 1;
     }
 }
 
@@ -15050,7 +15127,7 @@ void ship_route_selection_begin(s32 value) {
 
 /* --- 0x80148790: the script places the enemy's action on a round --- */
 
-#define FN80148790_RECORD(index) (&ship_route_table[ship_pending_route].records[index])
+#define SHIP_SCRIPT_PLACE_ENEMY_ACTION_RECORD(index) (&ship_route_table[ship_pending_route].records[index])
 
 void ship_script_place_enemy_action(s32 index, s32 kind, s32 mode, s32 value, s32 extent)
 {
@@ -15065,7 +15142,7 @@ void ship_script_place_enemy_action(s32 index, s32 kind, s32 mode, s32 value, s3
     if ((u32)index >= ship_round_limit) {
         debug_print_compiled_out(strings + 0x168);
     }
-    if (FN80148790_RECORD(index)->kind_48 != -1) {
+    if (SHIP_SCRIPT_PLACE_ENEMY_ACTION_RECORD(index)->kind_48 != -1) {
         debug_print_compiled_out(strings + 0x190, ship_pending_route, index);
     }
     if (kind == 0) {
@@ -15095,10 +15172,10 @@ void ship_script_place_enemy_action(s32 index, s32 kind, s32 mode, s32 value, s3
     } else if (kind == 3) {
         kind = 3;
     }
-    FN80148790_RECORD(index)->kind_48 = kind;
-    FN80148790_RECORD(index)->mode_4C = mode;
-    FN80148790_RECORD(index)->value_50 = value;
-    FN80148790_RECORD(index)->extent_54 = extent;
+    SHIP_SCRIPT_PLACE_ENEMY_ACTION_RECORD(index)->kind_48 = kind;
+    SHIP_SCRIPT_PLACE_ENEMY_ACTION_RECORD(index)->mode_4C = mode;
+    SHIP_SCRIPT_PLACE_ENEMY_ACTION_RECORD(index)->value_50 = value;
+    SHIP_SCRIPT_PLACE_ENEMY_ACTION_RECORD(index)->extent_54 = extent;
 }
 
 /* --- 0x80148954: publish one decoded parameter record into the active table --- */
@@ -15259,14 +15336,14 @@ void ship_route_entries_free(void) {
  * layout), so it is cleared as a pointer instead of through the low half of an s32.
  * Port rule: preserve retail ABI and data assumptions.
  *
- * Drops the pending index and the current route, clears lbl_80347290 and allocates the
+ * Drops the pending index and the current route, clears ship_party_menu_active and allocates the
  * 0xF00-word buffer ship_scene_buffer.
  */
 
 /* Resets scene globals and allocates the ship_scene_buffer buffer. */
 void ship_route_scene_reset_globals(void) {
     ship_route_pending = -1;
-    lbl_80347290 = 0;
+    ship_party_menu_active = 0;
     (*(void * *)&ship_scene_buffer) = arena_allocate_counted_flagged_list0(0xF00, 4);
     ship_selected_route = 0;
 }
@@ -15794,7 +15871,7 @@ void ship_sequence_start_ships(ShipSequenceStartShipsOwner *owner)
  * list's state word is 0; otherwise advances the step and returns 1.
  */
 
-s32 ship_sequence_advance_ships(ShipSequenceAdvanceShipsOwner *owner, s32 arg1) {
+s32 ship_sequence_advance_ships(ShipSequenceAdvanceShipsOwner *owner, s32 unused1) {
     s32 limit;
     ShipSequenceStartShipsEntry *entry;
     u32 route_base;

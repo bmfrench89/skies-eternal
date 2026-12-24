@@ -3,7 +3,7 @@
 Started without `--disc` (double-clicking the app, or on Android, which has no command
 line), the game opens a launcher in its own window: a sky with clouds rolling by, floating
 islands, a little ship crossing it, the Eternal logo, six sections of options, Controls,
-What's new and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
+Cutscenes, What's new and a **Set Sail!** button. Setting sail starts the game with the command line the choices stand for,
 exactly as if it had been typed (decision [0030](decisions/0030-launcher.md)).
 
     skies-eternal                      # the launcher
@@ -29,17 +29,19 @@ flags; with every option at its first value, the game plays as the console did.
 | | Resolution: Match the window, 1x (480 lines), 2x, 3x, 4x ([graphics-options.md](graphics-options.md)) | `--resolution <n>` |
 | | Renderer: Automatic and the system's own APIs (Direct3D 12, Direct3D 11, Vulkan on Windows; Vulkan, OpenGL on Linux; Vulkan, OpenGL ES on Android); not on the Mac, which has only Metal. A change restarts the game; one that fails to start goes back to Automatic | `--renderer <name>` |
 | | V-Sync: on by default on the Mac, off elsewhere | `--vsync`, `--no-vsync` |
+| | Sync to display: on by default ([display-sync.md](display-sync.md)) | off: `--no-display-sync` |
 | | Gauges and panels reach: 21:9, 16:9, the whole screen (with Widescreen) | `--hud-aspect <w:h>` (`--hud-aspect full` for the whole screen) |
-| | Cutscenes at 4:3: Where the set runs out, Every cutscene, Never (with Widescreen; [widescreen.md](widescreen.md)) | `--cutscene-bars all\|none` |
+| | Cutscene framing: Zoom where the set runs out, Every cutscene at 4:3, Never (with Widescreen; [widescreen.md](widescreen.md)) | `--cutscene-bars all\|none` |
 | | Cutscene letterbox: Shown, Hidden (with Widescreen) | `--no-letterbox` |
 | | Smooth motion: 30, 60, 90, 120, 144, Match the display | `--fps <n>`, `--fps display` |
 | | Run ahead of the tick | `--fps-lead <n>` in place of `--fps` |
 | | Show FPS | `--show-fps` |
 | | Fewer draws: on by default on Android, where turning it off tags it "recommended on Android" and Smooth motion above 30 "turn on Fewer draws, below" (`advice`, launcher_model.cpp; [fps.md](fps.md)) | `--merge-draws`; on Android, where the game merges without it, off is `--no-merge-draws` |
 | | Anti-aliasing (MSAA): Off, 4x. Greys out cel shading's Storybook and Ink only, Valkyria, Sun shafts and Real clouds, and is greyed while any of them is on (`clashes`, below) | `--msaa 4` |
+| | GameCube softening | `--soften` |
 | | Texture filtering: As the game sets it, Sharp, Smooth (greyed under the PlayStation look) | `--texture-filter sharp\|smooth` |
 | | Anisotropic filtering: Off, 2x, 4x, 8x, 16x (greyed with Sharp texture filtering or the PlayStation look) | `--anisotropy <n>` |
-| | Bloom: Off, Subtle, Glowing, Dreamy | `--bloom[=subtle\|dreamy]` |
+| | Bloom: Off, Subtle, Dreamy | `--bloom[=subtle\|dreamy]` |
 | | Cel shading: Off, Storybook, Ink only, Bands only | `--cel-shade[=lines\|bands]` |
 | | PlayStation look: Off, Wobbly, Steady. Greys out cel shading's Storybook and Ink only and Valkyria (their ink breaks into dashes), and Texture filtering and Anisotropic filtering (no effect under it) | `--psx[=steady]` (`=geometry` or `=screen` for one half, for comparing) |
 | | Valkyria (prototype) | `--valkyria` |
@@ -49,8 +51,11 @@ flags; with every option at its first value, the game plays as the console did.
 | | Which Dreamcast textures: Both, Originals, Full size (with Dreamcast textures) | `--dreamcast-textures-use originals,faces,clouds` or `full-size,faces,clouds` |
 | | Dreamcast faces: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-faces` |
 | | Dreamcast intro clouds: On, Off (with Dreamcast textures; on by default) | `--no-dreamcast-clouds` |
-| | Dreamcast fog | `--dreamcast-fog` |
-| | Gilder's cigar | `--cigar` |
+| | Gilder's smoking victory pose (with Dreamcast textures; on by default) | `--dreamcast-victory-pose` |
+| | Dreamcast fog (starts on) | `--dreamcast-fog` |
+| | Cigars (starts on) | `--cigar` |
+| | Belleza's dancer costume (starts on) | `--dreamcast-dancer` |
+| | Dreamcast scenes (starts on) | `--dreamcast-scenes` |
 | | Text fixes: On, Off (on by default) | `--no-text-fixes` |
 | | Title logo: Eternal, Legends | `--legacy-title-logo` |
 | Gameplay (red) | Save anywhere | `--save-anywhere` |
@@ -69,6 +74,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | Fast-forward while held (L1/LB or Tab): Off, 2x, 3x, 4x | `--fast-forward <n>` |
 | | Battle speed: As written, 2x, 3x, 4x | `--battle-speed <n>` |
 | | Skip spells with Start | `--skip-spells` |
+| | A button for every battle command | `--battle-buttons` |
 | | Camera control: Off, On, Inverted tilt | `--camera-control[=inverted]` |
 | | Field of view: As the game has it, 110%, 120%, 130% | `--field-of-view <percent>` |
 | | Photo mode: On, Off (on by default) | `--no-photo-mode` |
@@ -118,6 +124,10 @@ A game launcher (RecompLauncher, Quiver Launcher) starts it with `--launcher --p
 --disc=<disc>`: `--play` takes the saved settings without showing the window, unless the
 disc won't open or Shift or Select is held ([launchers.md](launchers.md)).
 
+With the arrows or a controller's D-pad: up from Set Sail is the deck list, at the deck shown; up
+and down there change the deck, right goes to its first option in sight and left comes back.
+Down past the last option is Set Sail again. A switch or a button is pressed with Space or A.
+
 ## Controls
 
 The section under a ship's wheel lists every GameCube control (A, B, X, Y, Z, Start, L,
@@ -135,6 +145,13 @@ Large) and their strength (Faint, Medium, Bold), which make `--touch-controls on
 **Arrange...**, which opens the editor that moves, resizes and hides them
 ([controls.md](controls.md#touch-controls)).
 
+## Cutscenes
+
+A row for each scene of the viewer ([cutscene-viewer.md](cutscene-viewer.md)) with a Watch
+button, which starts the game with `--scene <id>` for that run only. A scene no save on the card
+has seen is "Not reached yet", until the switch above the list is on (`launcher.all_scenes`).
+When the scene ends the launcher comes back on this section. Android has no such section.
+
 ## What's new
 
 The last section, under a compass star, shows the release notes: this build's version
@@ -151,7 +168,7 @@ before tagging, and the Release workflow starts the draft release's notes from i
 
 ## What it remembers
 
-The choices are saved when the ship sets sail, in `launcher.ini` in the port's own folder
+The choices are saved when the ship sets sail (a finished import at once), in `launcher.ini` in the port's own folder
 (`~/Library/Application Support/Skies Eternal/` on the Mac, beside `scripts/`; a game
 launcher's `RECOMPLAUNCHER_DATA` folder when one sets it), one
 `id = value` line each; `id.use = off` turns a path off without forgetting it. Changing
@@ -205,6 +222,16 @@ The Dreamcast textures row under Graphics has the same panel, for `dctextures`
 ([restorations.md](restorations.md)). It also reads the GameCube disc chosen in Disc &
 Setup, so that has to be chosen first, and its bar counts how far the whole import is.
 
+Once imported, neither the music nor the textures need the Dreamcast discs again.
+
+## The European and Japanese discs' import
+
+Under each of those rows, while it holds a full disc image, **Import what the game needs** copies
+the files the game borrows into the `discs` folder of the port's own folder and points the row at
+the copy ([language.md](language.md#importing-a-disc), `second_disc_import.cpp`). Set Sail waits
+while it runs. An import made by an older version that lacks files this one reads says so under its
+row, and an import chosen as the disc to play from is refused.
+
 ## With flags
 
 `--launcher` with other flags: those flags stay as given and their options show locked
@@ -225,6 +252,7 @@ launcher's command line, so the launcher shows once a session.
 | `src/features/launcher/launcher_ui.cpp` | the screen: the sky, ship and islands drawn with ImGui's draw lists, the decks, the toggles and Set Sail; draws only |
 | `src/features/launcher/launcher.cpp` | aurora's frame loop, SDL's file and folder dialogs, finding the font, checking the disc opens, handing argv back to `main` |
 | `src/features/launcher/dc_import.cpp` | the Dreamcast music import: finding dcaudio and the discs, running it and reading its progress, putting its folder in place |
+| `src/features/launcher/second_disc_import.cpp` | the European and Japanese discs' import, on a thread of its own |
 | `src/features/launcher/release_notes.cpp` | What's new's notes: versions and the bit of Markdown the notes use |
 | `assets/launcher/` | Fredoka and IM FELL English SC (SIL Open Font License), compiled in |
 
@@ -247,12 +275,12 @@ change to the screen:
     python3 tools/launcher/preview.py --imgui build/macos-debug/_deps/imgui-src \
         "papers:deck=0,settings=none" "mods:deck=5,mods=drill_sergeant/_pink_village"
 
-Each shot is a name and its keys: `deck` (0 to 7: Controls is 6, What's new last), `time` (seconds, which moves the ship
+Each shot is a name and its keys: `deck` (0 to 8: Controls is 6, Cutscenes 7, What's new last), `time` (seconds, which moves the ship
 and clouds), `base` (command-line flags, `+` for spaces), `settings` (a launcher.ini, or
 `none`), `mods`, `shaders` (a count), `sail` (seconds since Set Sail), `import` (the
 Dreamcast music import: `none`, `found`, `37+112` running, `done`, `failed`, `missing`),
 `texture-import` (the Dreamcast textures', the same way), `old-import` (1: the
-soundtrack's folder is from before 1.4.2, with its hint), `controls` (the Controls section:
+soundtrack's folder is from before 1.4.2, with its hint), `scenes` (1 or 0 for each cutscene: a save has seen it or not), `controls` (the Controls section:
 `pad` with an Xbox controller, `none`, `listen` with the B row waiting for a key, `own` for
 keys of the player's own) and `version` (this build's, `v1.2.0` unless given).
 

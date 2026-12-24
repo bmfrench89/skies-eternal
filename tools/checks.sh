@@ -91,6 +91,17 @@ step "A copy's patch: made-up files rebuilt, and every bad patch refused (docs/m
 cmake --build --preset units-only --target mod_patch_tests >/dev/null
 build/units-only/mod_patch_tests
 
+step "Fast cores: when a heavy scene's threads go to them and come back (src/host/fast_cores.h)"
+cmake --build --preset units-only --target fast_cores_tests >/dev/null
+build/units-only/fast_cores_tests
+echo "== The names --fps pairs pieces by (docs/fps.md, Names)"
+cmake --build --preset units-only --target draw_names_tests >/dev/null
+build/units-only/draw_names_tests
+
+step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
+cmake --build --preset units-only --target battle_buttons_tests >/dev/null
+build/units-only/battle_buttons_tests
+
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests
@@ -98,5 +109,9 @@ build/units-only/texture_images_tests
 step "Walkable floors: what tools/models/ground.py writes, asked about by the game's own floor queries, on made-up model files (docs/modding/models.md)"
 cmake --build --preset units-only --target ground_tests >/dev/null
 python3 tests/formats/ground_cases.py build/units-only/ground_tests
+
+step "The smoking victory pose's files, made from made-up ones of both games (docs/restorations.md)"
+cmake --build --preset units-only --target pose_files_tests >/dev/null
+build/units-only/pose_files_tests
 
 printf '\nAll configuration checks passed.\n'

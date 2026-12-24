@@ -2,7 +2,8 @@
  * The Dreamcast's textures, from the player's own discs (docs/restorations.md).
  *
  * Legends changed some of the Dreamcast game's pictures and shrank others. The import makes
- * a texture pack (docs/texture-packs.md) that puts them back, in four folders:
+ * a texture pack (docs/texture-packs.md) that puts them back, in four folders, and keeps the
+ * files of a pose Legends replaced in a fifth:
  *
  *   originals/  the pictures Legends repainted to take out drink, tobacco and bare skin,
  *               by name (dreamcast_textures.cpp's list)
@@ -13,6 +14,8 @@
  *   clouds/     the opening's clouds and sky, whose GameCube palettes have half the
  *               Dreamcast's steps of transparency, so they look blotchy (by name, the
  *               clouds[] list)
+ *   pose/       the three files Gilder's smoking victory pose is in, as they are on the
+ *               disc (smoking_pose.c makes the GameCube's from them as the game starts)
  *
  * A pack names a texture by the hash of the GameCube's data, so the import reads both games'
  * discs: the names and hashes from the GameCube's, the pictures from the Dreamcast's. It
@@ -46,6 +49,7 @@ struct TextureImportResult {
   int full_size = 0;
   int faces = 0;
   int clouds = 0;
+  bool pose = false; /* the smoking victory pose's files were on the discs */
   std::string error; /* why it failed, or empty */
 };
 

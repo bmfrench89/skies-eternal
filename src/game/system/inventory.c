@@ -178,21 +178,21 @@ extern u32 event_flag_bits[];
 extern GrowthTables *growth_tables;
 
 extern void party_member_rebuild_growth(s32 index);
-extern s32 item_category(s32 arg0);
+extern s32 item_category(s32 value_wide);
 extern s32 fn_8025A1A4(f32 value);
 
 s32 inventory_record_value_for_key(InventoryRecordValueForKeyRecord *record, s32 key);
-s16 inventory_item_value_by_kind(s32 arg0, s32 kind);
+s16 inventory_item_value_by_kind(s32 item_id, s32 kind);
 void party_member_derive_numbers(s32 index);
-s8 inventory_equipment_value_by_key(int arg0_wide, s32 arg1);
+s8 inventory_equipment_value_by_key(int item_id_wide, s32 kind);
 void party_member_fill_stats(PartyMemberFillStatsStats *stats, s32 index);
 u8 party_work_out_vyse_title(void);
 void party_refresh_summary(void);
 void party_member_reset_from_growth(s32 member);
-void inventory_take_from_list(int arg0_wide, s32 arg1);
+void inventory_take_from_list(int item_id_wide, s32 list_kind);
 void inventory_take_item(int value_wide);
-u8 inventory_count_in_list(int arg0_wide, u32 arg1);
-void inventory_add_to_list(int arg0_wide, s32 mode);
+u8 inventory_count_in_list(int item_id_wide, u32 list_kind);
+void inventory_add_to_list(int item_id_wide, s32 mode);
 void inventory_add_item(int value_wide);
 void inventory_take_category2(int value_wide);
 void inventory_add_category2(int value_wide);
@@ -216,13 +216,13 @@ s32 inventory_record_value_for_key(InventoryRecordValueForKeyRecord *record, s32
 
 /* --- 0x801EE344: an item's value by kind, from its category's table --- */
 
-s16 inventory_item_value_by_kind(s32 arg0, s32 kind) {
+s16 inventory_item_value_by_kind(s32 item_id, s32 kind) {
     s16 result = 0;
     s32 i = 0;
 
-    switch (item_category(arg0)) {
+    switch (item_category(item_id)) {
     case 0: {
-        s16 id = arg0;
+        s16 id = item_id;
         KeyValueEntry *entry = weapon_records[id].entries;
 
         if (entry->key == kind) {
@@ -239,7 +239,7 @@ s16 inventory_item_value_by_kind(s32 arg0, s32 kind) {
         break;
     }
     case 1: {
-        s16 id = arg0;
+        s16 id = item_id;
         KeyValueEntry *entry = armor_records[id - 0x50].entries;
 
         do {
@@ -252,7 +252,7 @@ s16 inventory_item_value_by_kind(s32 arg0, s32 kind) {
         break;
     }
     case 2: {
-        s16 id = arg0;
+        s16 id = item_id;
         KeyValueEntry *entry = accessory_records[id - 0xA0].entries;
 
         do {
@@ -265,7 +265,7 @@ s16 inventory_item_value_by_kind(s32 arg0, s32 kind) {
         break;
     }
     case 5: {
-        s16 id = arg0;
+        s16 id = item_id;
         KeyValueEntry *keyValue = ship_cannon_records[id - 0x190].entries;
 
         do {
@@ -286,7 +286,7 @@ s16 inventory_item_value_by_kind(s32 arg0, s32 kind) {
         break;
     }
     case 6: {
-        s16 id = arg0;
+        s16 id = item_id;
         KeyValueEntry *entry = ship_accessory_records[id - 0x1B8].entries;
 
         do {
@@ -414,10 +414,10 @@ void party_member_derive_numbers(s32 index)
         stats->max_hp_04 = 9999;
     }
 
-    stats->max_mp_08 = member->value_1E;
+    stats->max_mp_08 = member->max_spirit;
     stats->max_mp_08 += SumEquipBonus(index, 0x4B);
 
-    stats->mp_06 = member->value_1C;
+    stats->mp_06 = member->spirit;
     stats->mp_06 += SumEquipBonus(index, 0x4A);
     if (stats->mp_06 > stats->max_mp_08) {
         stats->mp_06 = stats->max_mp_08;
@@ -496,13 +496,13 @@ void party_member_derive_numbers(s32 index)
 
 /* --- 0x801EF000: an equipment item's value by key --- */
 
-s8 inventory_equipment_value_by_key(int arg0_wide, s32 arg1) { s16 arg0 = (s16)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+s8 inventory_equipment_value_by_key(int item_id_wide, s32 kind) { s16 item_id = (s16)item_id_wide; /* skies: narrowed on entry, as on PowerPC */
     s8 result = -1;
-    InventoryEquipmentValueByKeyEntry *entry = ((InventoryEquipmentValueByKeyRow *)&accessory_records)[arg0 - 0xA0].entries;
+    InventoryEquipmentValueByKeyEntry *entry = ((InventoryEquipmentValueByKeyRow *)&accessory_records)[item_id - 0xA0].entries;
     s32 i = 0;
 
     do {
-        if (entry->key == arg1) {
+        if (entry->key == kind) {
             result = entry->value;
             break;
         }
@@ -639,7 +639,7 @@ u8 party_work_out_vyse_title(void)
     PartyWorkOutVyseTitleSave *save;
 
     (*(PartyWorkOutVyseTitleConfig *)&party_derived_stats).title_2DA = 0x17;
-    level = game_progress.value_348;
+    level = game_progress.title_rating;
     if (level < 0xE2) {
         for (i = 0; i < 0x18; i++) {
             if (vyse_titles[i].threshold_19 >= level) {
@@ -674,7 +674,7 @@ u8 party_work_out_vyse_title(void)
             (*(PartyWorkOutVyseTitleConfig *)&party_derived_stats).title_2DA = 0x12;
         } else if (gold > 1000) {
             (*(PartyWorkOutVyseTitleConfig *)&party_derived_stats).title_2DA = 0x13;
-        } else if (game_progress.value_350 >= 2500) {
+        } else if (game_progress.enemies_defeated >= 2500) {
             (*(PartyWorkOutVyseTitleConfig *)&party_derived_stats).title_2DA = 0x14;
         } else if (game_progress.gold >= 1000000 && missing == 0) {
             (*(PartyWorkOutVyseTitleConfig *)&party_derived_stats).title_2DA = 0x15;
@@ -709,7 +709,7 @@ u8 party_work_out_vyse_title(void)
             ((s32)(event_flag_bits[0x39] >> 10) & 1) == 1) {
             points++;
         }
-        if (game_progress.value_350 >= 2500) {
+        if (game_progress.enemies_defeated >= 2500) {
             points++;
         }
         for (bit = 0x40F; bit < 0x425; bit++) {
@@ -796,18 +796,18 @@ void party_member_reset_from_growth(s32 member)
     for (i = 0; i < 0x0B; i++) {
         record->name[i] = growth->name_00[i];
     }
-    record->value_0C = 0;
+    record->knock_outs = 0;
     record->mp = growth->hp_0F;
     record->max_mp = growth->hp_0F;
-    record->value_28 = growth->hp_0F;
-    record->value_0F = growth->value_10;
-    record->value_16 = 0;
+    record->max_mp_exact = growth->hp_0F;
+    record->weapon_element = growth->value_10;
+    record->moonberries = 0;
     record->hp = growth->mp_1A;
     record->max_hp = growth->mp_max_1C;
-    record->value_1C = level_pairs[member * 0x63][0];
-    record->value_1E = level_pairs[member * 0x63][1];
+    record->spirit = level_pairs[member * 0x63][0];
+    record->max_spirit = level_pairs[member * 0x63][1];
     record->value_20 = 1;
-    record->value_22 = 0;
+    record->enemies_defeated = 0;
     i = 0;
     do {
         record->stats_3A[i] = growth->base_60[i];
@@ -827,13 +827,13 @@ void party_member_reset_from_growth(s32 member)
 
 /* --- 0x801EFB74: take one of an item from a category list --- */
 
-void inventory_take_from_list(int arg0_wide, s32 arg1) { s16 arg0 = (s16)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void inventory_take_from_list(int item_id_wide, s32 list_kind) { s16 item_id = (s16)item_id_wide; /* skies: narrowed on entry, as on PowerPC */
     InventoryCell *entries;
     InventoryCell *cursor;
     s32 count;
     s32 i;
 
-    switch (arg1) {
+    switch (list_kind) {
     case 0:
         count = 0x50;
         entries = (InventoryCell *)(((u8 *)&game_progress) + 0x354);
@@ -871,7 +871,7 @@ void inventory_take_from_list(int arg0_wide, s32 arg1) { s16 arg0 = (s16)arg0_wi
     cursor = entries;
     i = 0;
     do {
-        if (arg0 == cursor->id) {
+        if (item_id == cursor->id) {
             entries[i].count--;
             if (entries[i].count > 0) {
                 return;
@@ -898,13 +898,13 @@ void inventory_take_item(int value_wide) { s16 value = (s16)value_wide; /* skies
  * Returns the quantity of item id in the category's inventory list in
  * game_progress, or 0 when absent.
  */
-u8 inventory_count_in_list(int arg0_wide, u32 arg1) { s16 arg0 = (s16)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+u8 inventory_count_in_list(int item_id_wide, u32 list_kind) { s16 item_id = (s16)item_id_wide; /* skies: narrowed on entry, as on PowerPC */
     InventoryCell *entries;
     InventoryCell *cursor;
     s32 count;
     s32 i;
 
-    switch (arg1) {
+    switch (list_kind) {
     case 0:
         count = 0x50;
         entries = (InventoryCell *)(((u8 *)&game_progress) + 0x354);
@@ -943,7 +943,7 @@ u8 inventory_count_in_list(int arg0_wide, u32 arg1) { s16 arg0 = (s16)arg0_wide;
     cursor = entries;
     i = 0;
     do {
-        if (arg0 == cursor->id) {
+        if (item_id == cursor->id) {
             return entries[i].count;
         }
         i++;
@@ -955,7 +955,7 @@ u8 inventory_count_in_list(int arg0_wide, u32 arg1) { s16 arg0 = (s16)arg0_wide;
 
 /* --- 0x801EFDC0: add one of an item to a category list --- */
 
-void inventory_add_to_list(int arg0_wide, s32 mode) { s16 arg0 = (s16)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void inventory_add_to_list(int item_id_wide, s32 mode) { s16 item_id = (s16)item_id_wide; /* skies: narrowed on entry, as on PowerPC */
     InventoryCell *cursor;
     InventoryCell *entries;
     s32 i;
@@ -999,7 +999,7 @@ void inventory_add_to_list(int arg0_wide, s32 mode) { s16 arg0 = (s16)arg0_wide;
     cursor = entries;
     i = 0;
     do {
-        if (arg0 == cursor->id) {
+        if (item_id == cursor->id) {
             if (entries[i].count < 99) {
                 entries[i].count++;
             }
@@ -1013,7 +1013,7 @@ void inventory_add_to_list(int arg0_wide, s32 mode) { s16 arg0 = (s16)arg0_wide;
     cursor = entries;
     do {
         if (cursor->id == -1) {
-            entries[i].id = arg0;
+            entries[i].id = item_id;
             entries[i].count = 1;
             return;
         }

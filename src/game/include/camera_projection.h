@@ -12,19 +12,19 @@
 
 typedef struct CameraProjection {
     unsigned char pad_00[0x8];
-    float field_08;
-    float field_0C;
+    float center_x;
+    float center_y;
     unsigned char pad_10[0x8];
     float scale;
     unsigned char pad_1C[0xC];
     float width;
-    float field_2C;
+    float height;
 } CameraProjection;
 
-_Static_assert(__builtin_offsetof(CameraProjection, field_08) == 0x8, "camera_projection +0x8");
-_Static_assert(__builtin_offsetof(CameraProjection, field_0C) == 0xC, "camera_projection +0xC");
+_Static_assert(__builtin_offsetof(CameraProjection, center_x) == 0x8, "camera_projection +0x8");
+_Static_assert(__builtin_offsetof(CameraProjection, center_y) == 0xC, "camera_projection +0xC");
 _Static_assert(__builtin_offsetof(CameraProjection, scale) == 0x18, "camera_projection +0x18");
 _Static_assert(__builtin_offsetof(CameraProjection, width) == 0x28, "camera_projection +0x28");
-_Static_assert(__builtin_offsetof(CameraProjection, field_2C) == 0x2C, "camera_projection +0x2C");
+_Static_assert(__builtin_offsetof(CameraProjection, height) == 0x2C, "camera_projection +0x2C");
 
 #endif

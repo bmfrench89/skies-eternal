@@ -107,7 +107,7 @@ void skies_save_files_set_list_shown(void) {
  *
  * Game: none; a debugging aid for the save and load screens' flow, in card mode and with
  *   --save-files. card_menu_task calls it before each state's handler.
- * In: state, the menu task's state (+0x19), an index into lbl_802EBD30; the environment
+ * In: state, the menu task's state (+0x19), an index into card_menu_states; the environment
  *   variable SKIES_CARD_MENU_TRACE, read once.
  * Out: none.
  * Side effects: with SKIES_CARD_MENU_TRACE set, logs "card menu: frame N state 0xSS

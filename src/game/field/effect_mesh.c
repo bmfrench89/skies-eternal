@@ -500,7 +500,7 @@ typedef struct TimelineEffectTaskOwner {
     u8 byte_26C;
 } TimelineEffectTaskOwner;
 
-typedef struct Fn800B2B34Record Fn800B2B34Record;
+typedef struct RadialMeshState0Record RadialMeshState0Record;
 
 typedef struct RadialMeshState0Owner RadialMeshState0Owner;
 typedef struct RadialMeshState0Task {
@@ -1388,8 +1388,8 @@ typedef struct ProjectionPair {
 } ProjectionPair;
 
 typedef enum RouteRibbonDrawBool {
-    BOOL_800B676C_FALSE,
-    BOOL_800B676C_TRUE
+    ROUTE_RIBBON_DRAW_BOOL_FALSE,
+    ROUTE_RIBBON_DRAW_BOOL_TRUE
 } RouteRibbonDrawBool;
 
 typedef struct TrailLayoutArcNode {
@@ -1810,7 +1810,7 @@ typedef struct ChildParticleTaskCulledTask {
     ChildParticleTaskCulledObject *object;
 } ChildParticleTaskCulledTask;
 
-typedef f32 Fn800B8CB8Matrix[4][4];
+typedef f32 ChildParticleTaskCulledMatrix[4][4];
 
 _Static_assert(__builtin_offsetof(QuadEffectStepConfig, refresh_44) == 0x44, "parameter word +0x44 keeps its retail offset");
 _Static_assert(__builtin_offsetof(QuadEffectStepConfig, start) == 0x8C, "the start keys are at retail +0x8C");
@@ -2037,8 +2037,10 @@ _Static_assert(__builtin_offsetof(ChildParticleTaskCulledTask, flags) == 0x18, "
 _Static_assert(__builtin_offsetof(ChildParticleTaskCulledTask, byte_1b) == 0x1B, "task +0x1B stays at retail +0x1B (SkiesTask)");
 _Static_assert(__builtin_offsetof(ChildParticleTaskCulledTask, object) == 0x28, "task slot 0 is host +0x28 (SkiesTask)");
 
-extern const MatrixWords lbl_802B1128;
-extern Vec3f lbl_802B1288;
+extern const MatrixWords radial_ring_transform;
+extern void skies_frame_rate_born(const void *task);  /* src/features/graphics/frame_rate.c */
+extern void skies_frame_rate_piece(unsigned int piece); /* src/features/graphics/frame_rate.c */
+extern Vec3f culled_child_particle_pivot;
 extern f32 trail_arc_bend_vector[4];
 extern ScreenTransitionReleaseTransition screen_transition_grid;
 extern ScreenTransitionStartGridStrip screen_transition_wave;
@@ -2046,10 +2048,9 @@ extern u32 event_flag_bits[];
 extern CameraProjection camera_projection;
 extern RadialRingTintTaskTiming party_route;
 extern void *task_layer6;
-extern f32 lbl_80348F68;
 
 extern double __fabs(double);
-extern s32 texture_list_load_all(ScreenTransitionList *arg0);
+extern s32 texture_list_load_all(ScreenTransitionList *textures);
 extern void effect_task_clear_callback(u32 *word);
 extern void slot_list_clear_slot(ChildParticleTaskCulledSlotList *list, int slot);
 extern void effect_blend_mode_apply(QuadEffectStepData *data, s32 mode, u8 *shade);
@@ -2130,8 +2131,8 @@ extern void render_set_clamped_wrap(s32 mode);
 extern void render_set_texture_filter(s32 value);
 extern void render_set_depth_test(s32,s32,s32);
 extern s32 render_texture_release_by_key(u32 owner);
-extern void render_texture_fill_name(void *arg0, void *arg1, s32 arg2, s32 arg3);
-extern void render_texture_fill_descriptor(void *arg0, void *arg1, s32 arg2, s32 arg3, s32 arg4);
+extern void render_texture_fill_name(void *name_record, void *name, s32 texture_record, s32 flags);
+extern void render_texture_fill_descriptor(void *descriptor, void *image, s32 format, s32 width, s32 height);
 extern s32 render_texture_bind_by_key(u32);
 extern unsigned char *render_texture_get_error(void);
 extern s32 render_texture_invalidate_entry(u32);
@@ -2187,7 +2188,7 @@ void child_particle_task_culled(ChildParticleTaskCulledTask *task);
 
 /* --- 0x800AE300: task that spreads a change across hexagonal cells --- */
 
-static inline s32 fn_800AE300_contains(RadialMeshSpreadTaskPayload *payload, s32 value)
+static inline s32 radial_mesh_spread_task_contains(RadialMeshSpreadTaskPayload *payload, s32 value)
 {
     s32 n = payload->count_A0;
 
@@ -2236,7 +2237,7 @@ void radial_mesh_spread_task(RadialMeshSpreadTaskTask *task)
         for (k = 0; k < count; k++) {
             hex_cell_number(payload->list_0C[k], results);
             for (j = 0; j < 6; j++) {
-                if (!fn_800AE300_contains(payload, results[j])) {
+                if (!radial_mesh_spread_task_contains(payload, results[j])) {
                     radial_mesh_node_start_change(payload->owner_00->object_24, results[j], payload->arg_A8, payload->arg_AC, 0.25f * (f32)payload->countdown_08);
                     payload->list_0C[payload->count_A0++] = results[j];
                 }
@@ -2261,7 +2262,7 @@ void radial_mesh_spread_task(RadialMeshSpreadTaskTask *task)
  * Hexagonal cell numbering: cell 0 is the centre and ring r (r >= 1) holds cells
  * ring_first(r) .. ring_last(r), 6r cells numbered around the ring.
  */
-static inline s32 fn_800AE4E0_ring_first(s32 ring)
+static inline s32 hex_cell_number_ring_first(s32 ring)
 {
     s32 i;
     s32 sum;
@@ -2276,7 +2277,7 @@ static inline s32 fn_800AE4E0_ring_first(s32 ring)
     return sum;
 }
 
-static inline s32 fn_800AE4E0_ring_last(s32 ring)
+static inline s32 hex_cell_number_ring_last(s32 ring)
 {
     s32 i;
     s32 sum;
@@ -2291,14 +2292,14 @@ static inline s32 fn_800AE4E0_ring_last(s32 ring)
     return sum;
 }
 
-static inline s32 fn_800AE4E0_ring_next(s32 cell, s32 ring)
+static inline s32 hex_cell_number_ring_next(s32 cell, s32 ring)
 {
-    return (cell == fn_800AE4E0_ring_last(ring)) ? fn_800AE4E0_ring_first(ring) : cell + 1;
+    return (cell == hex_cell_number_ring_last(ring)) ? hex_cell_number_ring_first(ring) : cell + 1;
 }
 
-static inline s32 fn_800AE4E0_ring_prev(s32 cell, s32 ring)
+static inline s32 hex_cell_number_ring_prev(s32 cell, s32 ring)
 {
-    return (cell == fn_800AE4E0_ring_first(ring)) ? fn_800AE4E0_ring_last(ring) : cell - 1;
+    return (cell == hex_cell_number_ring_first(ring)) ? hex_cell_number_ring_last(ring) : cell - 1;
 }
 
 /*
@@ -2333,22 +2334,22 @@ void hex_cell_number(s32 cell, s32 *neighbors)
         ring++;
         step += 6;
     }
-    index = cell - fn_800AE4E0_ring_first(ring);
+    index = cell - hex_cell_number_ring_first(ring);
     count = ring * 6;
     if ((index * 6) % count != 0) {
-        neighbors[0] = (index * ((ring - 1) * 6)) / count + fn_800AE4E0_ring_first(ring - 1);
-        neighbors[1] = fn_800AE4E0_ring_next(neighbors[0], ring - 1);
-        neighbors[2] = fn_800AE4E0_ring_next(cell, ring);
-        neighbors[3] = fn_800AE4E0_ring_prev(cell, ring);
-        neighbors[4] = (index * ((ring + 1) * 6)) / count + fn_800AE4E0_ring_first(ring + 1);
-        neighbors[5] = fn_800AE4E0_ring_next(neighbors[4], ring + 1);
+        neighbors[0] = (index * ((ring - 1) * 6)) / count + hex_cell_number_ring_first(ring - 1);
+        neighbors[1] = hex_cell_number_ring_next(neighbors[0], ring - 1);
+        neighbors[2] = hex_cell_number_ring_next(cell, ring);
+        neighbors[3] = hex_cell_number_ring_prev(cell, ring);
+        neighbors[4] = (index * ((ring + 1) * 6)) / count + hex_cell_number_ring_first(ring + 1);
+        neighbors[5] = hex_cell_number_ring_next(neighbors[4], ring + 1);
     } else {
-        neighbors[0] = (index * ((ring - 1) * 6)) / count + fn_800AE4E0_ring_first(ring - 1);
-        neighbors[1] = fn_800AE4E0_ring_next(cell, ring);
-        neighbors[2] = fn_800AE4E0_ring_prev(cell, ring);
-        neighbors[3] = (index * ((ring + 1) * 6)) / count + fn_800AE4E0_ring_first(ring + 1);
-        neighbors[4] = fn_800AE4E0_ring_next(neighbors[3], ring + 1);
-        neighbors[5] = fn_800AE4E0_ring_prev(neighbors[3], ring + 1);
+        neighbors[0] = (index * ((ring - 1) * 6)) / count + hex_cell_number_ring_first(ring - 1);
+        neighbors[1] = hex_cell_number_ring_next(cell, ring);
+        neighbors[2] = hex_cell_number_ring_prev(cell, ring);
+        neighbors[3] = (index * ((ring + 1) * 6)) / count + hex_cell_number_ring_first(ring + 1);
+        neighbors[4] = hex_cell_number_ring_next(neighbors[3], ring + 1);
+        neighbors[5] = hex_cell_number_ring_prev(neighbors[3], ring + 1);
     }
 }
 
@@ -2560,7 +2561,7 @@ void screen_transition_swirl(void) {
  * unit); addressing all three from one section base needs the objects to be
  * translation-unit-local here as in retail. */
 
-static inline f32 fn_800AFCC0_rate(double value)
+static inline f32 screen_transition_start_grid_rate(double value)
 {
     if (0.0f == (f32)value) {
         return 0.033333335f;
@@ -2573,7 +2574,7 @@ static inline f32 fn_800AFCC0_rate(double value)
 /* Matching-only emission-order aid: the unit's earlier functions touch the
  * first record before this one, which fixes the retail layout; the function
  * selector drops this helper's text. */
-ScreenTransitionStartGridTransition *fn_800AFCC0_state(void)
+ScreenTransitionStartGridTransition *screen_transition_start_grid_state(void)
 {
     return &(*(ScreenTransitionStartGridTransition *)&screen_transition_grid);
 }
@@ -2626,7 +2627,7 @@ void *screen_transition_start_grid(f32 depth, f32 steps, f32 scale, f32 limit, f
         screen_transition_create_capture();
         break;
     case 6:
-        state->scale = fn_800AFCC0_rate(scale);
+        state->scale = screen_transition_start_grid_rate(scale);
         (*(ScreenTransitionStartGridTransition *)&screen_transition_grid).entries = arena_allocate_counted_list0(1, fn_8025A1A4(24.0f * (4.0f * (speed * speed))));
         width = 640.0f / speed;
         height = 480.0f / speed;
@@ -2900,7 +2901,7 @@ void screen_transition_wave_draw(void)
 /* Matching-only emission-order aid: the unit's earlier functions touch the
  * first record before this one, which fixes the retail layout; the function
  * selector drops this helper's text. */
-ScreenTransitionReleaseTransition *fn_800B0900_state(void)
+ScreenTransitionReleaseTransition *screen_transition_release_state(void)
 {
     return &screen_transition_grid;
 }
@@ -2946,7 +2947,7 @@ void screen_transition_release(void)
 /* Matching-only emission-order aid: the unit's earlier functions touch the
  * first record before this one, which fixes the retail layout; the function
  * selector drops this helper's text. */
-ScreenTransitionReleaseTransition *fn_800B09C0_state(void)
+ScreenTransitionReleaseTransition *screen_transition_start_wave_state(void)
 {
     return &screen_transition_grid;
 }
@@ -3209,7 +3210,7 @@ void screen_transition_task(ScreenTransitionTaskTask *task)
 
 /* --- 0x800B1108: quad effect per-frame step --- */
 
-#define CONFIG_800B1108(object) ((QuadEffectStepConfig *)HOST(((QuadEffectStepHolder *)HOST((object)->holder_1c8))->config_10))
+#define QUAD_EFFECT_STEP_CONFIG(object) ((QuadEffectStepConfig *)HOST(((QuadEffectStepHolder *)HOST((object)->holder_1c8))->config_10))
 
 #define RELATION(object) ((QuadEffectStepRelation *)HOST((object)->relation_1d8))
 
@@ -3291,7 +3292,7 @@ void quad_effect_step(QuadEffectStepTask *task, QuadEffectStepObject *object)
     s16 scroll_u;
 
     data = DATA(object);
-    config = CONFIG_800B1108(object);
+    config = QUAD_EFFECT_STEP_CONFIG(object);
     frames = (void **)config->frames_18c;
     count = effect_param_pairs_count(object, 0x62);
     relation = RELATION(object);
@@ -3302,7 +3303,7 @@ void quad_effect_step(QuadEffectStepTask *task, QuadEffectStepObject *object)
     script_actor_step(object);
     if (object->restart_1fa) {
         QuadEffectStepData *restart_data = DATA(object);
-        QuadEffectStepConfig *restart_config = CONFIG_800B1108(object);
+        QuadEffectStepConfig *restart_config = QUAD_EFFECT_STEP_CONFIG(object);
 
         object->frame_1fc = 0;
         object->delay_200 = 0;
@@ -3657,7 +3658,7 @@ void motion_light_effect_setup(MotionLightEffectSetupTask *task, FieldActor *own
 
 #define TEXTURES(owner) ((QuadEffectClockTaskData100 *)HOST((owner)->data_100))
 
-#define CLOCK_800B2428(owner) ((QuadEffectClockTaskClock *)HOST(((QuadEffectClockTaskClockHolder *)HOST((owner)->clock_holder_1c8))->clock_10))
+#define QUAD_EFFECT_CLOCK_TASK_CLOCK(owner) ((QuadEffectClockTaskClock *)HOST(((QuadEffectClockTaskClockHolder *)HOST((owner)->clock_holder_1c8))->clock_10))
 
 /*
  * Departure from the decomp: the actor (a
@@ -3755,7 +3756,7 @@ state_cleanup:
         route_task_release(task);
         goto done;
 state_4:
-    if (CLOCK_800B2428(task_owner)->frame_00 >= 0x33) {
+    if (QUAD_EFFECT_CLOCK_TASK_CLOCK(task_owner)->frame_00 >= 0x33) {
         task->state_19 = 0;
     }
 done:
@@ -3764,7 +3765,7 @@ done:
 
 /* --- 0x800B2588: clock-gated actor task that tints the radial ring --- */
 
-#define CLOCK_800B2588(owner) ((RadialRingTintTaskClock *)HOST(((QuadEffectClockTaskClockHolder *)HOST((owner)->clock_holder_1C8))->clock_10))
+#define RADIAL_RING_TINT_TASK_CLOCK(owner) ((RadialRingTintTaskClock *)HOST(((QuadEffectClockTaskClockHolder *)HOST((owner)->clock_holder_1C8))->clock_10))
 
 #define SUB(owner) ((RadialRingTintTaskSub *)HOST((owner)->sub_1D8))
 
@@ -3818,14 +3819,14 @@ void radial_ring_tint_task(RadialRingTintTaskTask *task) {
     RadialRingTintTaskOwner *owner;
 
     owner = task->owner_24;
-    clock = CLOCK_800B2588(owner);
+    clock = RADIAL_RING_TINT_TASK_CLOCK(owner);
     if ((task->flags_18 & 0x20) != 0) {
         task->state_19 = 0xFF;
     }
 
     switch (task->state_19) {
     case 0:
-        if (CLOCK_800B2588(owner)->frame_00 < 8) {
+        if (RADIAL_RING_TINT_TASK_CLOCK(owner)->frame_00 < 8) {
             task->state_19 = 4;
             break;
         }
@@ -3893,7 +3894,7 @@ void radial_ring_tint_task(RadialRingTintTaskTask *task) {
         route_task_release(task);
         break;
     case 4:
-        if (CLOCK_800B2588(owner)->frame_00 >= 8) {
+        if (RADIAL_RING_TINT_TASK_CLOCK(owner)->frame_00 >= 8) {
             task->state_19 = 0;
         }
         break;
@@ -4089,10 +4090,10 @@ void radial_mesh_state0(RadialMeshState0Task *task, RadialMeshState0Owner *owner
     if (owner->sub_1d8 != 0) {
         ((RadialMeshState0Sub *)HOST(owner->sub_1d8))->field_1a0 = 0;
     }
-    owner->record_268 = GUEST(((Fn800B2B34Record * (*)(int, u32))arena_allocate_counted_list0)(1, 0x120));
+    owner->record_268 = GUEST(((RadialMeshState0Record * (*)(int, u32))arena_allocate_counted_list0)(1, 0x120));
     owner->flags_018 |= 0x1800;
     owner->field_008 = 1;
-    radial_ring_mesh_build(owner, (Fn800B2B34Record *)HOST(owner->record_268));
+    radial_ring_mesh_build(owner, (RadialMeshState0Record *)HOST(owner->record_268));
     task->owner_24->byte_1fa = 1;
     task->state_19 = 2;
 }
@@ -5242,7 +5243,7 @@ void radial_ring_mesh_build(Owner *owner, RadialRingMeshBuildOutput *output) {
     render_matrix_pop();
 
     current = arena_allocate_counted_list0(1, sizeof(RadialRingMeshBuildNode));
-    current->transform_04 = lbl_802B1128;
+    current->transform_04 = radial_ring_transform;
     current->value_44 = 0.0f;
     base = current;
     last = base;
@@ -5815,7 +5816,7 @@ void trail_effect_draw(FieldActor *owner)
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline TrailPushNodeTrailSettings *trail_settings_800B5A04(TrailPushNodeTrailOwner *owner)
+static inline TrailPushNodeTrailSettings *trail_push_node_trail_settings(TrailPushNodeTrailOwner *owner)
 {
     return (TrailPushNodeTrailSettings *)HOST(((RadialMeshTaskContainer *)HOST(owner->container_1c8))->settings_10);
 }
@@ -5888,7 +5889,7 @@ void trail_push_node(TrailPushNodeTrailOwner *owner)
     Vec3f first;
     Vec3f second;
 
-    settings = trail_settings_800B5A04(owner);
+    settings = trail_push_node_trail_settings(owner);
     delay = owner->delay_1fc;
     lifetime = settings->lifetime_cc;
     ramp_in = settings->ramp_in_c4;
@@ -6030,7 +6031,7 @@ void trail_push_node(TrailPushNodeTrailOwner *owner)
         } else {
             if ((f32)settings->fade_in_b4 > position) {
                 scale = 255.0f /
-                    (f32)trail_settings_800B5A04(owner)->fade_in_b4;
+                    (f32)trail_push_node_trail_settings(owner)->fade_in_b4;
                 next->primary_40.c[0] = scale * position;
             } else {
                 next->primary_40.c[0] = 0xff;
@@ -6086,9 +6087,9 @@ void trail_push_node(TrailPushNodeTrailOwner *owner)
 
 /* --- 0x800B63A4: task callback of the trail effect --- */
 
-#define SETTINGS_800B63A4(owner) ((TrailEffectTaskSettings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->container_1c8))->settings_10))
+#define TRAIL_EFFECT_TASK_SETTINGS(owner) ((TrailEffectTaskSettings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->container_1c8))->settings_10))
 
-#define RESOURCE_800B63A4(owner) ((TrailEffectTaskResource *)HOST((owner)->resource_100))
+#define TRAIL_EFFECT_TASK_RESOURCE(owner) ((TrailEffectTaskResource *)HOST((owner)->resource_100))
 
 /*
  * Departure from the decomp: the
@@ -6168,7 +6169,7 @@ state_2_dispatch:
 state_0:
     task->pad_1a[1] = 0xfa;
     owner->field_26c = 1;
-    if (SETTINGS_800B63A4(owner)->frame_00 < 0x3e) {
+    if (TRAIL_EFFECT_TASK_SETTINGS(owner)->frame_00 < 0x3e) {
         task->state_19 = 4;
         goto done;
     }
@@ -6181,14 +6182,14 @@ state_0:
     }
     owner->resource_100 = GUEST(object_texture_list(owner));
     if (owner->resource_100 != 0) {
-        texture_cache_register_list(RESOURCE_800B63A4(owner));
+        texture_cache_register_list(TRAIL_EFFECT_TASK_RESOURCE(owner));
     }
     effect_attach_apply_if_fixed(owner);
     flags_18 = owner->flags_18;
     value_20 = -16.0f;
     owner->flags_18 = flags_18 | 0x1000;
     task->value_20 = value_20;
-    if (SETTINGS_800B63A4(owner)->mode_48 == 1) {
+    if (TRAIL_EFFECT_TASK_SETTINGS(owner)->mode_48 == 1) {
         task->owner_24->pending_1fa = 1;
         task->state_19 = 2;
     } else {
@@ -6227,7 +6228,7 @@ state_2:
     if (owner->pending_1fa == 1) {
         owner->pending_1fa = 0;
         owner->active_1fb = 0;
-        owner->delay_1fc = (s16)SETTINGS_800B63A4(owner)->delay_cc;
+        owner->delay_1fc = (s16)TRAIL_EFFECT_TASK_SETTINGS(owner)->delay_cc;
         if (owner->delay_1fc == 0) {
             owner->delay_1fc = -1;
         }
@@ -6266,15 +6267,15 @@ state_2:
         task->state_19 = 1;
         goto done;
     }
-    if (-(delay_1fc + 1) <= (s16)SETTINGS_800B63A4(owner)->delay_cc) {
+    if (-(delay_1fc + 1) <= (s16)TRAIL_EFFECT_TASK_SETTINGS(owner)->delay_cc) {
         owner->delay_1fc = (s16)(delay_1fc - 1);
     }
     goto done;
 
 state_cleanup:
     actor_script_state_free(owner);
-    if (owner->resource_100 != 0 && ((TrailEffectTaskResourceInner *)HOST(RESOURCE_800B63A4(owner)->inner_00))->field_08 != 0) {
-        texture_cache_release_list(RESOURCE_800B63A4(owner), 0);
+    if (owner->resource_100 != 0 && ((TrailEffectTaskResourceInner *)HOST(TRAIL_EFFECT_TASK_RESOURCE(owner)->inner_00))->field_08 != 0) {
+        texture_cache_release_list(TRAIL_EFFECT_TASK_RESOURCE(owner), 0);
     }
     node = (TrailEffectTaskNode *)HOST(owner->nodes_25c);
     if (node != 0) {
@@ -6294,7 +6295,7 @@ state_cleanup:
     goto done;
 
 state_4:
-    if (SETTINGS_800B63A4(owner)->frame_00 >= 0x3e) {
+    if (TRAIL_EFFECT_TASK_SETTINGS(owner)->frame_00 >= 0x3e) {
         task->state_19 = 0;
     }
 done:
@@ -6303,7 +6304,7 @@ done:
 
 /* --- 0x800B676C: route ribbon renderer --- */
 
-#define SETTINGS_800B676C(owner) ((Settings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->manager_1c8))->settings_10))
+#define ROUTE_RIBBON_DRAW_SETTINGS(owner) ((Settings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->manager_1c8))->settings_10))
 
 /*
  * Departure from the decomp: the actor (a
@@ -6336,6 +6337,7 @@ static inline RouteRibbonDrawBool normalize_special(s32 value)
 void route_ribbon_draw(RouteRibbonDrawOwner *owner)
 {
     u8 alpha;
+    unsigned int piece = 0; /* skies: --fps, which of the arc's quads (draw_names.h) */
     ProjectionPair projected;
     Vec3f transformed;
     Vec3f translation;
@@ -6378,7 +6380,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
     first = 1;
     node = (RouteRibbonDrawNode *)HOST(owner->nodes_25c);
     has_secondary = 0;
-    settings = SETTINGS_800B676C(owner);
+    settings = ROUTE_RIBBON_DRAW_SETTINGS(owner);
     has_texture = 0;
     saved_flags = 0;
     outline_abs = __fabs(settings->outline_84);
@@ -6425,17 +6427,17 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
     draw_context_push(context);
 
     {
-        RouteRibbonDrawBool special = BOOL_800B676C_FALSE;
+        RouteRibbonDrawBool special = ROUTE_RIBBON_DRAW_BOOL_FALSE;
 
         render.resource_28 = 0;
         route = (RouteRibbonDrawRouteState *)((u8 *)&party_route);
         special = normalize_special(is_special_course(route->course_04));
-        if (special != BOOL_800B676C_FALSE) {
+        if (special != ROUTE_RIBBON_DRAW_BOOL_FALSE) {
             saved_flags = owner->flags_176;
             if (((RouteRibbonDrawRouteState *)((u8 *)&party_route))->route_00 == 0x219 ||
                 ((RouteRibbonDrawRouteState *)((u8 *)&party_route))->route_00 == 0x1fa ||
-                ((SETTINGS_800B676C(owner)->count_00 > 4
-                      ? SETTINGS_800B676C(owner)->flags_14
+                ((ROUTE_RIBBON_DRAW_SETTINGS(owner)->count_00 > 4
+                      ? ROUTE_RIBBON_DRAW_SETTINGS(owner)->flags_14
                       : 0) & 4) != 0) {
                 owner->flags_176 |= 0x5000;
             } else {
@@ -6547,6 +6549,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
         render.color1_20.bytes[0] = (u8)alpha_value;
         render.color0_1c.bytes[0] = (u8)alpha_value;
         if (clipped == 0) {
+            skies_frame_rate_piece(++piece);
             ((void (*)(f32, RouteRibbonDrawRenderState *, Vec2 *, s32, s32))effect_quad_draw_projected)(depth, render_ptr, inner_quad, owner->flags_176, 0);
         }
 
@@ -6583,6 +6586,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
             outline_quad[2].x = prior_outer_minus_x;
             outline_quad[2].y = prior_outer_minus_y;
             if (clipped == 0) {
+                skies_frame_rate_piece(++piece);
                 ((void (*)(f32, RouteRibbonDrawRenderState *, Vec2 *, s32, s32))effect_quad_draw_projected)(depth, render_ptr, outline_quad,
                             owner->flags_176, 1);
             }
@@ -6603,6 +6607,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
             outline_quad[2].x = prior_outer_plus_x;
             outline_quad[2].y = prior_outer_plus_y;
             if (clipped == 0) {
+                skies_frame_rate_piece(++piece);
                 ((void (*)(f32, RouteRibbonDrawRenderState *, Vec2 *, s32, s32))effect_quad_draw_projected)(depth, render_ptr, outline_quad,
                             owner->flags_176, 1);
             }
@@ -6625,6 +6630,7 @@ void route_ribbon_draw(RouteRibbonDrawOwner *owner)
             owner->flags_176 = (u16)saved_flags;
         }
     }
+    skies_frame_rate_piece(0);
     draw_context_pop(0);
 }
 
@@ -6950,9 +6956,9 @@ void arc_effect_nodes_rebuild(ArcEffectNodesRebuildSelf *self) {
 
 /* --- 0x800B7900: task callback of the arc effect --- */
 
-#define SETTINGS_800B7900(owner) ((ArcEffectTaskSettings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->container_1c8))->settings_10))
+#define ARC_EFFECT_TASK_SETTINGS(owner) ((ArcEffectTaskSettings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->container_1c8))->settings_10))
 
-#define RESOURCE_800B7900(owner) ((TrailEffectTaskResource *)HOST((owner)->resource_100))
+#define ARC_EFFECT_TASK_RESOURCE(owner) ((TrailEffectTaskResource *)HOST((owner)->resource_100))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -6982,6 +6988,9 @@ void arc_effect_nodes_rebuild(ArcEffectNodesRebuildSelf *self) {
  * the state is ready, rearms the timer at random intervals and counts the delay down.
  * States 3 and 0xFF free the chain, release the textures and the script state, and
  * finish the task.
+ *
+ * Seen in: Bluheim's lightning along its wings (session 37, ticks 49819 to 50016: ten of these tasks, 60 quads
+ * each). Every tick's arc is a new one (trail_layout_arc's random numbers), so --fps never blends it.
  */
 
 static inline u16 random_timer(ArcEffectTaskSettings *settings) {
@@ -7028,7 +7037,7 @@ state_2_dispatch:
 state_0:
     task->pad_1a[1] = 0xfa;
     owner->field_26c = 1;
-    if (SETTINGS_800B7900(owner)->frame_00 < 0x33) {
+    if (ARC_EFFECT_TASK_SETTINGS(owner)->frame_00 < 0x33) {
         task->state_19 = 4;
         goto done;
     }
@@ -7036,12 +7045,12 @@ state_0:
     owner->active_1fb = 0;
     owner->timer_22e = 0;
     owner->field_22c = 0;
-    settings = SETTINGS_800B7900(owner);
+    settings = ARC_EFFECT_TASK_SETTINGS(owner);
     owner->interval_230 = random_timer(settings);
-    owner->delay_1fc = (s16)SETTINGS_800B7900(owner)->delay_b4;
+    owner->delay_1fc = (s16)ARC_EFFECT_TASK_SETTINGS(owner)->delay_b4;
     if (owner->delay_1fc == 0) owner->delay_1fc = -1;
     owner->resource_100 = GUEST(object_texture_list(owner));
-    if (owner->resource_100 != 0) texture_cache_register_list(RESOURCE_800B7900(owner));
+    if (owner->resource_100 != 0) texture_cache_register_list(ARC_EFFECT_TASK_RESOURCE(owner));
     actor_script_state_create(task);
     record_task = (TrailEffectTaskRecordTask *)HOST(owner->record_task_1d8);
     if (record_task != 0) {
@@ -7050,12 +7059,12 @@ state_0:
         *(GuestPtr *)((u8 *)record_task + 0x31c) = GUEST((void *)particle_emitter_callback13);
     }
     effect_attach_apply_if_fixed(owner);
-    value = (s32)SETTINGS_800B7900(owner)->frame_00 > 3
-                ? SETTINGS_800B7900(owner)->value_10 : 0;
+    value = (s32)ARC_EFFECT_TASK_SETTINGS(owner)->frame_00 > 3
+                ? ARC_EFFECT_TASK_SETTINGS(owner)->value_10 : 0;
     if (value > 0) task_value = (f32)-value;
-    else task_value = lbl_80348F68;
+    else task_value = -100.0f;
     task->value_20 = task_value;
-    if (SETTINGS_800B7900(owner)->mode_48 == 1) {
+    if (ARC_EFFECT_TASK_SETTINGS(owner)->mode_48 == 1) {
         task->owner_24->pending_1fa = 1;
         task->state_19 = 2;
     } else {
@@ -7093,15 +7102,15 @@ state_2:
         owner->active_1fb = 0;
         owner->timer_22e = 0;
         owner->field_22c = 0;
-        settings = SETTINGS_800B7900(owner);
+        settings = ARC_EFFECT_TASK_SETTINGS(owner);
         owner->interval_230 = random_timer(settings);
-        owner->delay_1fc = (s16)SETTINGS_800B7900(owner)->delay_b4;
+        owner->delay_1fc = (s16)ARC_EFFECT_TASK_SETTINGS(owner)->delay_b4;
         if (owner->delay_1fc == 0) owner->delay_1fc = -1;
         arc_effect_nodes_rebuild(owner);
         owner->pending_1fa = 0;
     }
 
-    settings = SETTINGS_800B7900(owner);
+    settings = ARC_EFFECT_TASK_SETTINGS(owner);
     spread = settings->spread_94;
     if (spread == 0.0f) {
         f32 matrix[16];
@@ -7127,18 +7136,21 @@ state_2:
         state = record_task != 0 ? record_task->ready_1a0 : 1;
         if (state == 0 && owner->field_184 == 0) {
             trail_layout_arc(owner);
+            /* skies: an arc laid out again is another arc, at random points: --fps has nothing of the last
+             * tick's to blend it with, and shows it as the tick has it. */
+            skies_frame_rate_born(task);
             route_ribbon_draw(owner);
         }
     } else {
         owner->timer_22e--;
     }
-    if (SETTINGS_800B7900(owner)->interval_ac != 0) {
+    if (ARC_EFFECT_TASK_SETTINGS(owner)->interval_ac != 0) {
         owner->interval_230--;
         if (owner->interval_230 == 0) {
-            owner->timer_22e = (u16)(SETTINGS_800B7900(owner)->interval_ac *
+            owner->timer_22e = (u16)(ARC_EFFECT_TASK_SETTINGS(owner)->interval_ac *
                 (3.0517578e-5f * (f32)game_rand()));
             if (owner->timer_22e == 0) owner->timer_22e = 1;
-            settings = SETTINGS_800B7900(owner);
+            settings = ARC_EFFECT_TASK_SETTINGS(owner);
             owner->interval_230 = random_timer(settings);
         }
     }
@@ -7163,8 +7175,8 @@ state_cleanup:
     }
     owner->nodes_25c = 0;
     owner->field_22c = 0;
-    if (owner->resource_100 != 0 && ((TrailEffectTaskResourceInner *)HOST(RESOURCE_800B7900(owner)->inner_00))->field_08 != 0)
-        texture_cache_release_list(RESOURCE_800B7900(owner), 0);
+    if (owner->resource_100 != 0 && ((TrailEffectTaskResourceInner *)HOST(ARC_EFFECT_TASK_RESOURCE(owner)->inner_00))->field_08 != 0)
+        texture_cache_release_list(ARC_EFFECT_TASK_RESOURCE(owner), 0);
     actor_script_state_free(owner);
     owner->field_264 = 0;
     owner->field_260 = 0;
@@ -7173,7 +7185,7 @@ state_cleanup:
     goto done;
 
 state_4:
-    if (SETTINGS_800B7900(owner)->frame_00 >= 0x33)
+    if (ARC_EFFECT_TASK_SETTINGS(owner)->frame_00 >= 0x33)
         task->state_19 = 0;
 done:
     ;
@@ -7183,7 +7195,7 @@ done:
 /* --- 0x800B8028: resolves the segment's animation frame to a texture index in table 0x26 --- */
 
 /* Resolves the segment's animation frame to a texture index in table 0x26. */
-static inline s16 fn_800B8028_frame_index(RibbonSegmentTextureIndexTrail *trail, RibbonSegmentTextureIndexSegment *segment)
+static inline s16 ribbon_segment_texture_index_frame_index(RibbonSegmentTextureIndexTrail *trail, RibbonSegmentTextureIndexSegment *segment)
 {
     u32 count = ((u32 (*)(void *, u32))effect_param_pairs_count)(trail, 0x26);
     void *table = effect_parameter_address(trail, 0x26);
@@ -7218,7 +7230,7 @@ void ribbon_segment_texture_index(RibbonSegmentTextureIndexTrail *trail)
             render_matrix_project_to_screen(0, &corners[3], &projected[3]);
         }
         if (((RibbonSegmentTextureIndexView *)skies_host_address(((RibbonSegmentTextureIndexCamera *)skies_host_address(trail->camera_1C8))->view_10))->blend_4C == 1 && trail->texture_100 != 0) {
-            state.index_08 = fn_800B8028_frame_index(trail, segment);
+            state.index_08 = ribbon_segment_texture_index_frame_index(trail, segment);
             state.texture_28 = ((void *)skies_host_address(trail->texture_100));
         } else {
             state.texture_28 = 0;
@@ -7296,7 +7308,7 @@ void ribbon_segment_texture_index(RibbonSegmentTextureIndexTrail *trail)
 
 /* --- 0x800B847C: advance a ribbon trail --- */
 
-#define CONFIG_800B847C(owner) ((RibbonTrailAdvanceConfig *)HOST(((QuadEffectStepHolder *)HOST((owner)->resource_1C8))->config_10))
+#define RIBBON_TRAIL_ADVANCE_CONFIG(owner) ((RibbonTrailAdvanceConfig *)HOST(((QuadEffectStepHolder *)HOST((owner)->resource_1C8))->config_10))
 
 /*
  * Departure from the decomp: the actor (a
@@ -7338,7 +7350,7 @@ void ribbon_trail_advance(RibbonTrailAdvanceOwner *owner)
     head->origin_00 = owner->position_24C;
     head->left_0C = head->origin_00;
     head->right_18 = head->origin_00;
-    config = CONFIG_800B847C(owner);
+    config = RIBBON_TRAIL_ADVANCE_CONFIG(owner);
     left.x = config->left_68.x;
     left.y = config->left_68.y;
     left.z = config->left_68.z;
@@ -7355,7 +7367,7 @@ void ribbon_trail_advance(RibbonTrailAdvanceOwner *owner)
     head->right_18.x = head->right_18.x + offset_right.x;
     head->right_18.y = head->right_18.y + offset_right.y;
     head->right_18.z = head->right_18.z + offset_right.z;
-    count = CONFIG_800B847C(owner)->count_80;
+    count = RIBBON_TRAIL_ADVANCE_CONFIG(owner)->count_80;
     if (count > 1) {
         scale = 255.0f / (f32)count;
         head->alpha_40 = (s32)(scale * 1.0f);
@@ -7371,7 +7383,7 @@ void ribbon_trail_advance(RibbonTrailAdvanceOwner *owner)
     owner->trail_25C = GUEST(head);
     prev = head;
     while (node != 0) {
-        config = CONFIG_800B847C(owner);
+        config = RIBBON_TRAIL_ADVANCE_CONFIG(owner);
         if (index > config->limit_84) {
             prev->next_58 = 0;
             while (node != 0) {
@@ -7390,21 +7402,21 @@ void ribbon_trail_advance(RibbonTrailAdvanceOwner *owner)
             } else {
                 node->alpha_40 = 0xFF;
             }
-            config = CONFIG_800B847C(owner);
+            config = RIBBON_TRAIL_ADVANCE_CONFIG(owner);
             remaining = config->limit_84 - config->fade_88;
             if (remaining <= index) {
                 scale = 255.0f / (f32)config->fade_88;
                 node->alpha_40 = (s32)(scale * (f32)(config->fade_88 - (index - remaining)));
             }
             divisor = 1;
-            if (CONFIG_800B847C(owner)->divisor_8C != 0) {
-                divisor = CONFIG_800B847C(owner)->divisor_8C;
+            if (RIBBON_TRAIL_ADVANCE_CONFIG(owner)->divisor_8C != 0) {
+                divisor = RIBBON_TRAIL_ADVANCE_CONFIG(owner)->divisor_8C;
             }
             node->phase_50 = (((s32)(index - 1) % divisor) * 0xFF) / divisor;
             if (node->step_48 == 0 && node->frame_4C < effect_param_pairs_count(owner, 0x26)) {
                 node->frame_4C++;
                 if (node->frame_4C == effect_param_pairs_count(owner, 0x26) &&
-                    CONFIG_800B847C(owner)->loop_54 == 1) {
+                    RIBBON_TRAIL_ADVANCE_CONFIG(owner)->loop_54 == 1) {
                     node->frame_4C = 0;
                 }
                 if (node->frame_4C < effect_param_pairs_count(owner, 0x26)) {
@@ -7428,9 +7440,9 @@ void ribbon_trail_advance(RibbonTrailAdvanceOwner *owner)
 
 /* --- 0x800B88F8: task callback of the ribbon trail effect --- */
 
-#define SETTINGS_800B88F8(owner) ((RibbonTrailTaskSettings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->manager_1c8))->settings_10))
+#define RIBBON_TRAIL_TASK_SETTINGS(owner) ((RibbonTrailTaskSettings *)HOST(((RadialMeshTaskContainer *)HOST((owner)->manager_1c8))->settings_10))
 
-#define RESOURCE_800B88F8(owner) ((TrailEffectTaskResource *)HOST((owner)->data_100))
+#define RIBBON_TRAIL_TASK_RESOURCE(owner) ((TrailEffectTaskResource *)HOST((owner)->data_100))
 
 /*
  * Departure from the decomp: the actor (a 0x270-byte payload) and its script state (actor +0x1D8, 0x320 bytes)
@@ -7506,7 +7518,7 @@ state_2_dispatch:
 state_0:
     task->timer_1b = 0xfa;
     owner->byte_26c = 1;
-    if (SETTINGS_800B88F8(owner)->kind_00 < 0x27) {
+    if (RIBBON_TRAIL_TASK_SETTINGS(owner)->kind_00 < 0x27) {
         task->state_19 = 4;
         goto done;
     }
@@ -7519,12 +7531,12 @@ state_0:
     }
     owner->data_100 = GUEST(object_texture_list(owner));
     if (owner->data_100 != 0) {
-        texture_cache_register_list(RESOURCE_800B88F8(owner));
+        texture_cache_register_list(RIBBON_TRAIL_TASK_RESOURCE(owner));
     }
     effect_attach_apply_if_fixed(owner);
     owner->data_100 = GUEST(object_texture_list(owner));
     owner->flags_18 |= 0x1000;
-    if (SETTINGS_800B88F8(owner)->mode_48 == 1) {
+    if (RIBBON_TRAIL_TASK_SETTINGS(owner)->mode_48 == 1) {
         task->owner_24->byte_1fa = 1;
         task->state_19 = 2;
     } else {
@@ -7563,7 +7575,7 @@ state_2:
     if (owner->byte_1fa == 1) {
         owner->byte_1fa = 0;
         owner->byte_1fb = 0;
-        owner->timer_1fc = SETTINGS_800B88F8(owner)->timer_90;
+        owner->timer_1fc = RIBBON_TRAIL_TASK_SETTINGS(owner)->timer_90;
         if (owner->timer_1fc == 0) {
             owner->timer_1fc = -1;
         }
@@ -7622,8 +7634,8 @@ state_cleanup:
         }
         owner->nodes_25c = 0;
     }
-    if (owner->data_100 != 0 && ((RibbonTrailTaskInner *)HOST(RESOURCE_800B88F8(owner)->inner_00))->field_08 != 0) {
-        texture_cache_release_list(RESOURCE_800B88F8(owner), 0);
+    if (owner->data_100 != 0 && ((RibbonTrailTaskInner *)HOST(RIBBON_TRAIL_TASK_RESOURCE(owner)->inner_00))->field_08 != 0) {
+        texture_cache_release_list(RIBBON_TRAIL_TASK_RESOURCE(owner), 0);
     }
     owner->data_264 = 0;
     owner->data_260 = 0;
@@ -7631,7 +7643,7 @@ state_cleanup:
     route_task_release(task);
     goto done;
 state_4:
-    if (SETTINGS_800B88F8(owner)->kind_00 >= 0x27) {
+    if (RIBBON_TRAIL_TASK_SETTINGS(owner)->kind_00 >= 0x27) {
         task->state_19 = 0;
     }
 done:
@@ -7799,16 +7811,16 @@ void child_particle_task_culled(ChildParticleTaskCulledTask *task)
                 o->position.z += o->offset.z;
             }
             if (o->delay == 0) {
-                Fn800B8CB8Matrix view;
+                ChildParticleTaskCulledMatrix view;
                 Vec3f camera_space;
                 Vec3f origin;
                 Vec2 projected;
                 f32 depth;
                 f32 extent;
 
-                ((void (*)(Fn800B8CB8Matrix))render_matrix_copy_current_out)(view);
-                ((void (*)(Fn800B8CB8Matrix, const Vec3f *, Vec3f *))render_matrix_transform_direction)(view, &o->position, &camera_space);
-                ((void (*)(Fn800B8CB8Matrix, Vec3f *))render_matrix_get_translation)(view, &origin);
+                ((void (*)(ChildParticleTaskCulledMatrix))render_matrix_copy_current_out)(view);
+                ((void (*)(ChildParticleTaskCulledMatrix, const Vec3f *, Vec3f *))render_matrix_transform_direction)(view, &o->position, &camera_space);
+                ((void (*)(ChildParticleTaskCulledMatrix, Vec3f *))render_matrix_get_translation)(view, &origin);
                 depth = camera_space.z + origin.z;
                 extent = 0.2f * (camera_projection.scale * (a->radius * (1.0f / depth)));
                 render_matrix_project_to_screen(0, &o->position, &projected);
@@ -7819,7 +7831,7 @@ void child_particle_task_culled(ChildParticleTaskCulledTask *task)
             }
         }
         {
-            Vec3f pivot = lbl_802B1288;
+            Vec3f pivot = culled_child_particle_pivot;
             /* Unset when the radial step is below 0.001 (retail bug). */
             int result;
             f32 step;

@@ -192,6 +192,22 @@ static int source_of(const char *name, char path[32], char wanted[WANTED_SIZE]) 
     return 0;
 }
 
+int skies_language_picture_file(const char *path) {
+    size_t i;
+    /* The battle models with a name tag: /bchara/ma000.mld to /bchara/mg999.mld. */
+    if (skies_disc_same_text(path, "/bchara/m", 9) && path[9] != 0 && strchr("abgABG", path[9]) != NULL &&
+        isdigit((unsigned char)path[10]) && isdigit((unsigned char)path[11]) && isdigit((unsigned char)path[12]) &&
+        skies_disc_same_text(path + 13, ".mld", sizeof(".mld"))) {
+        return 1;
+    }
+    for (i = 0; i < sizeof(pictures) / sizeof(pictures[0]); i++) {
+        if (path[0] == '/' && skies_disc_same_text(path + 1, pictures[i].file, 32)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int is_image(const uint8_t *image) {
     return memcmp(image, "GCIX", 4) == 0 && memcmp(image + IMAGE_HEADER, "GVRT", 4) == 0;
 }

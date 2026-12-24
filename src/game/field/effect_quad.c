@@ -230,7 +230,7 @@ s32 decimal_digit_count(s32 value)
 
 /* --- 0x80090378: one decimal digit of a value --- */
 
-static inline s32 fn_80090378_body(s32 value, s32 digits)
+static inline s32 decimal_digit_at_body(s32 value, s32 digits)
 {
     s32 i;
     s32 divisor;
@@ -258,7 +258,7 @@ static inline s32 fn_80090378_body(s32 value, s32 digits)
  */
 s32 decimal_digit_at(s32 value, s32 digits)
 {
-    return fn_80090378_body(value, digits);
+    return decimal_digit_at_body(value, digits);
 }
 
 /* --- 0x80090404: draw a textured rectangle on screen --- */

@@ -89,9 +89,9 @@ static f32 ambient_six_silent_range_x[6] = { 2150.0f, 1500.0f, 1300.0f, 1503.0f,
 
 static f32 ambient_six_source_z[6] = { -4800.0f, 600.0f, 4094.0f, 1007.0f, 2322.0f, 5489.0f };
 
-static f32 lbl_802E0E60_8009CBBC[6] = { 2840.0f, 1800.0f, -6766.0f, 5981.0f, -2596.0f, -89.0f };
+static f32 ambient_six_source_x[6] = { 2840.0f, 1800.0f, -6766.0f, 5981.0f, -2596.0f, -89.0f };
 
-static inline void fn_8009cdb8_body(void)
+static inline void ambient_levels_six_sources_body(void)
 {
     s32 i;
     u32 handle;
@@ -123,7 +123,7 @@ static inline void fn_8009cdb8_body(void)
     wrap_x = 16800.0f;
     wrap_z = 14400.0f;
     scale = 127.0f;
-    x = lbl_802E0E60_8009CBBC;
+    x = ambient_six_source_x;
     z = ambient_six_source_z;
     near_x = ambient_six_silent_range_x;
     near_z = ambient_six_silent_range_z;
@@ -168,7 +168,7 @@ static inline void fn_8009cdb8_body(void)
 
 void ambient_levels_six_sources(void)
 {
-    fn_8009cdb8_body();
+    ambient_levels_six_sources_body();
 }
 
 /* --- 0x8009CDB8: ambient levels from three positional sound sources --- */
@@ -192,7 +192,7 @@ static f32 ambient_three_silent_range_x[3] = { 1503.0f, 1697.0f, 2605.0f };
 
 static f32 ambient_three_source_z[3] = { 1007.0f, 2322.0f, 5489.0f };
 
-static inline void fn_8009cdb8_body_8009CDB8(void)
+static inline void ambient_levels_three_sources_body(void)
 {
     s32 i;
     u32 handle;
@@ -274,7 +274,7 @@ static inline void fn_8009cdb8_body_8009CDB8(void)
 
 void ambient_levels_three_sources(void)
 {
-    fn_8009cdb8_body_8009CDB8();
+    ambient_levels_three_sources_body();
 }
 
 /* --- 0x8009CFD8: animate the fish point popups --- */
@@ -286,7 +286,7 @@ void ambient_levels_three_sources(void)
 
 /* Matching-only emission-order aid: the unit's earlier functions touch the
  * tables in address order; the selector drops this text. */
-void *fn_8009CFD8_table(s32 which)
+void *fish_point_popups_draw_table(s32 which)
 {
     switch (which) {
     case 0:
@@ -368,7 +368,7 @@ void fish_point_popups_draw(void)
 
 /* Matching-only emission-order aid: the unit's earlier functions touch the
  * timers and counts before the textures; the selector drops this text. */
-s32 *fn_8009D190_table(s32 which)
+s32 *fish_point_popup_register_table(s32 which)
 {
     return which == 0 ? fish_point_popup_timers : fish_point_popup_counts;
 }

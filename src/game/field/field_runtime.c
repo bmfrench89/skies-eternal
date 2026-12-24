@@ -86,7 +86,7 @@ typedef struct RouteLookup {
     GuestPtr value_04;
 } RouteLookup;
 
-typedef struct RouteWarpMenuState_80100150 RouteWarpMenuState_80100150;
+typedef struct WarpHeadParseBufferRouteWarpMenuState WarpHeadParseBufferRouteWarpMenuState;
 
 typedef struct WarpHeadNameParseRecord {
     s32 first_00;
@@ -261,9 +261,9 @@ typedef struct SpawnedTaskInitObjectRouteBackref {
     float field_64;
 } SpawnedTaskInitObjectRouteBackref;
 
-typedef struct RouteTask_80100E10 RouteTask_80100E10;
+typedef struct RouteTaskSpawnWithObjectRouteTask RouteTaskSpawnWithObjectRouteTask;
 
-typedef struct RouteBackref_80100E10 RouteBackref_80100E10;
+typedef struct RouteTaskSpawnWithObjectRouteBackref RouteTaskSpawnWithObjectRouteBackref;
 
 typedef struct FieldRecordSpawnObjectRouteObject {
     u8 pad_000[0x1CC];
@@ -385,16 +385,16 @@ _Static_assert(__builtin_offsetof(FieldRecordSpawnObjectRouteTask, route_24) == 
 _Static_assert(sizeof(FieldModeTeardownState) == 0x14, "the stage state keeps its retail 0x14 bytes");
 _Static_assert(sizeof(RuntimeWork) == 0x14, "the stage state keeps its retail 0x14 bytes");
 
-extern char lbl_802B2308[];
-extern char lbl_802B2328[];
+extern char party_member_join_message[];
+extern char party_member_leave_message[];
 extern char default_stage_name[];
-extern char lbl_802B2348[];
-extern char lbl_802B2364[];
-extern const char lbl_802B2374[];
-extern char lbl_802B23B8[];
-extern char lbl_802B2434[];
-extern const char lbl_802B2440[];
-extern const char lbl_802B244C[];
+extern char warp_request_by_name_message[];
+extern char field_stage_path_format[];
+extern const char stage_handler_find_format1[];
+extern char named_file_none_name[];
+extern char path_follower_record_name[];
+extern const char stage_handler_find_format2[];
+extern const char field_sound_bank_path[];
 extern RouteScript lbl_802E2888[];
 extern u8 battle_sound_bank_by_event[];
 extern RouteLookup route_names[];
@@ -434,7 +434,7 @@ extern s32 encounter_gate;
 extern void* player_actor;
 extern u16 field_file_request_id;
 extern s32 player_footprint_points;
-extern void *lbl_80347468;
+extern void *manship_records;
 extern char *field_directory;
 extern s32 default_warp_reset_request;
 extern s32 field_left_for_stage;
@@ -457,8 +457,7 @@ extern void *task_layer2;
 extern s32 field_after_battle;
 extern s32 field_stage_requested;
 extern s32 reset_in_progress;
-extern char lbl_80349B1C[];
-extern f32 lbl_80349B28;
+extern char field_directory_path[];
 
 extern unsigned int OSGetTick(void);
 extern void battle_ship_link_route_object(void);
@@ -483,13 +482,13 @@ extern void map_cell_clear_last_row(void);
 extern s32 stage_is_open_sky(void);
 extern void field_record_table_free(void);
 extern void field_message_merge_pending(void);
-extern void field_message_queue_allocate(s32 arg0);
+extern void field_message_queue_allocate(s32 capacity);
 extern int fade_layer_object_shown(struct FieldActor *object);
 extern void fade_layer_set_target_id(int value);
 extern void fade_layer_set_floats(float first, float second);
-extern void fade_layer_set_colour(void *arg0);
-extern void fade_layer_set_mode(int arg0);
-extern void fade_layer_set_active(int arg0);
+extern void fade_layer_set_colour(void *color);
+extern void fade_layer_set_mode(int mode);
+extern void fade_layer_set_active(int active);
 extern void light_area_step(void);
 extern void fade_layer_reset(void);
 extern void minimap_toggle_on_start(void);
@@ -499,7 +498,7 @@ extern LookupNode* field_data_find_node(char *path);
 extern void field_data_registry_drain(void);
 extern void field_data_table_reset(void);
 extern void field_data_release_path(char* path);
-extern void field_data_teardown(void *arg0);
+extern void field_data_teardown(void *block);
 extern void *field_data_take_result(void *);
 extern void* field_data_request(char* path, int value);
 extern s16 warp_menu_entry_count(void);
@@ -530,13 +529,13 @@ extern void field_menu_release_root_task(void);
 extern void field_menu_create_opener_task(void);
 extern void menu_node_draw_sprite_layers(void *entry);
 extern void task_flag_finished_set(RouteTask* task);
-extern RouteTask_80100E10* route_actor_task_spawn(void* allocator, void* kind);
+extern RouteTaskSpawnWithObjectRouteTask* route_actor_task_spawn(void* allocator, void* kind);
 extern void frame_callbacks_clear_and_hook(void);
-extern void clip_planes_set(f32 arg0, f32 arg1);
+extern void clip_planes_set(f32 x, f32 y);
 extern void draw_context_reapply_full(void);
-extern void draw_context_pop(int arg0);
-extern void draw_context_push(void *arg0);
-extern void draw_context_init_mode1(void *arg0);
+extern void draw_context_pop(int destination);
+extern void draw_context_push(void *source);
+extern void draw_context_init_mode1(void *record);
 extern void field_teardown_hook_stub(void);
 extern void fade_request_step_flag(void);
 extern void fade_restart_with_idle_dimmer(void);
@@ -553,16 +552,16 @@ extern void scene_light_set_defaults(void);
 extern void model_load_end_background_tasks(void);
 extern void model_load_reset_task_table(void);
 extern void debug_print_compiled_out(const char *format, ...);
-extern void main_mode_enter(s32 arg0);
-extern void texture_slot_manager_destroy(void *arg0);
-extern void texture_slot_manager_create(void *arg0, s32 arg1);
+extern void main_mode_enter(s32 index);
+extern void texture_slot_manager_destroy(void *manager);
+extern void texture_slot_manager_create(void *manager, s32 count);
 extern void arena_free_list0(void* resource);
-extern void arena_free_list0_clone(void *arg0);
+extern void arena_free_list0_clone(void *value);
 extern void* arena_find_or_allocate_stage_block(u32 route_id, u32 route_letter, u32 entry_id, u32 size);
 extern void *arena_allocate_tracked(s32 size);
 extern void arena_free_all_list1(void);
 extern void arena_free_all_list0(void);
-extern void text_queue_at_position(s32 arg0, s32 arg1, char *text);
+extern void text_queue_at_position(s32 x, s32 y, char *text);
 extern void text_reset_display_state(void);
 extern void route_object_draw_plain_wrapped(FieldRouteDefaultHandlerRouteObject* route);
 extern void route_object_draw_deferred_state(FieldActor* route);
@@ -588,7 +587,7 @@ extern void music_pause_set_aside(void);
 extern void sound_request_stop_by_id(s32 mode);
 extern void sound_slots_stop_copy(void);
 extern void audio_manager_stream_shutdown(void);
-extern void sound_effect_play(s32 arg0, s32 arg1, s32 arg2);
+extern void sound_effect_play(s32 priority, s32 index_wide, s32 variant_wide);
 extern void music_queue_request(s32, s32, s32);
 extern void sound_track_release_until(s32);
 extern void sound_bank_load_and_wait(char *text);
@@ -597,14 +596,14 @@ extern void collision_list_unlink(void* resource);
 extern void collision_list_build_attach(SpawnedTaskInitObjectRouteBackref* backref, SpawnedTaskInitObjectRouteObject* route);
 extern void collision_pools_release(void);
 extern void collision_pool_table_reset(void);
-extern void task_release(void *arg0);
+extern void task_release(void *object);
 extern void task_reset_scheduler(void);
 extern void task_run_scheduler_pass(void);
-extern void task_set_index_limit(u32 arg0);
+extern void task_set_index_limit(u32 index_limit);
 extern void capture_copy_frame(void);
 extern void capture_reload_texture(void);
-extern void capture_find_or_setup_texture(s32 arg0);
-extern void texture_cache_release_list(void* field, int arg1);
+extern void capture_find_or_setup_texture(s32 create_if_missing);
+extern void texture_cache_release_list(void* field, int force);
 extern void texture_cache_register_list(void* field);
 extern void texture_cache_release_all_but_capture(void);
 extern void camera_start_transition(void);
@@ -625,7 +624,7 @@ void field_queued_sprites_draw(void);
 void field_sprite_group_queue(const void *source, s32 value, f32 first, f32 second, f32 third);
 void field_menu_node_queue(const void *source);
 s32 rumble_active_controller(void);
-s32 deferred_callback_register(void* arg0, u32 arg1);
+s32 deferred_callback_register(void* callback, u32 argument);
 void deferred_callback_run(void);
 void party_member_leave_with_equipment(s32 index);
 void party_member_leave(s32 index);
@@ -637,7 +636,7 @@ void field_mode_request_leave_flagged(void);
 void warp_request_default_stage(u8* unused);
 s32 route_warp_menu(void);
 void warp_entry_ids_set(u32 value, u32 next_value);
-void warp_head_parse_buffer(RouteWarpMenuState_80100150* state);
+void warp_head_parse_buffer(WarpHeadParseBufferRouteWarpMenuState* state);
 void warp_request_stage(char* route_name);
 void warp_request_by_name(const char* route_name);
 void warp_request_stage_unparsed(char* route_name);
@@ -650,19 +649,19 @@ void* field_record_find_id(FieldRecordFindKeyTable* table, u32 key);
 void* stage_block_find_or_allocate(u32 entry_id, u32 size);
 int route_object_shown(FieldActor *object);
 void route_object_fade_set_floats(float first, float second);
-void route_object_fade_set_colour(void *arg0);
-void route_object_fade_set_mode(int arg0_wide);
-void route_object_fade_set_active(int arg0_wide);
+void route_object_fade_set_colour(void *color);
+void route_object_fade_set_mode(int mode_wide);
+void route_object_fade_set_active(int active_wide);
 void plain_route_object_task(RouteTask* task);
 void map_draw_mod_handler(MapDrawModHandlerRouteTask* task);
 void field_route_default_handler(FieldRouteDefaultHandlerRouteTask* task);
 void stage_default_handler(StageDefaultHandlerRouteTask* task);
 void route_task_release(RouteTaskReleaseRouteTask* task);
 SpawnedTaskInitObjectRouteTask* spawned_task_init_object(SpawnedTaskInitObjectRouteTask* task, int selector_wide, SpawnedTaskInitObjectRouteBackref* backref);
-RouteTask_80100E10* route_task_spawn_with_object(void* allocator, void* kind, int selector_wide, RouteBackref_80100E10* backref);
+RouteTaskSpawnWithObjectRouteTask* route_task_spawn_with_object(void* allocator, void* kind, int selector_wide, RouteTaskSpawnWithObjectRouteBackref* backref);
 FieldRecordSpawnObjectRouteTask *field_record_spawn_object(FieldRecordSpawnObjectRouteTask *task, void *allocator, s32 selector, RouteOwner *owner);
-RouteTask_80100E10* route_script_spawn_into(RouteTask_80100E10* task, s32 selector, RouteBackrefTable* table);
-RouteTask_80100E10* route_script_spawn_new(void* allocator, s32 selector, RouteBackrefTable* table);
+RouteTaskSpawnWithObjectRouteTask* route_script_spawn_into(RouteTaskSpawnWithObjectRouteTask* task, s32 selector, RouteBackrefTable* table);
+RouteTaskSpawnWithObjectRouteTask* route_script_spawn_new(void* allocator, s32 selector, RouteBackrefTable* table);
 int sound_bank_mode_get(void);
 s32 field_pick_battle_bank(void);
 void field_mode_teardown(void);
@@ -792,13 +791,13 @@ s32 rumble_active_controller(void) {
 
 /* Registers a one-shot deferred callback and its argument when the slot is
    empty (returns 1); returns 0 if one is already pending. */
-s32 deferred_callback_register(void* arg0, u32 arg1) {
+s32 deferred_callback_register(void* callback, u32 argument) {
     s32 result = 0;
 
     if (deferred_callback == 0) {
-        deferred_callback = arg0;
+        deferred_callback = callback;
         result = 1;
-        deferred_callback_argument = arg1;
+        deferred_callback_argument = argument;
     }
 
     return result;
@@ -844,7 +843,7 @@ void party_member_leave_with_equipment(s32 index)
     s32 flag;
 
     if (index < 0 || index >= 6) {
-        debug_print_compiled_out(lbl_802B2308);
+        debug_print_compiled_out(party_member_join_message);
     }
     slot = index + 0x408;
     joined_word = slot >> 5;
@@ -853,7 +852,7 @@ void party_member_leave_with_equipment(s32 index)
     flag = flag != 0;
     if (flag) {
         if (party_remove_member_with_equipment(index) == 0) {
-            debug_print_compiled_out(lbl_802B2328);
+            debug_print_compiled_out(party_member_leave_message);
         }
         event_flag_bits[joined_word] &= ~joined_bit;
         slot = index + 0x402;
@@ -881,7 +880,7 @@ void party_member_leave(s32 index)
     s32 flag;
 
     if (index < 0 || index >= 6) {
-        debug_print_compiled_out(lbl_802B2308);
+        debug_print_compiled_out(party_member_join_message);
     }
     slot = index + 0x408;
     joined_word = slot >> 5;
@@ -890,7 +889,7 @@ void party_member_leave(s32 index)
     flag = flag != 0;
     if (flag) {
         if (party_remove_member(index) == 0) {
-            debug_print_compiled_out(lbl_802B2328);
+            debug_print_compiled_out(party_member_leave_message);
         }
         event_flag_bits[joined_word] &= ~joined_bit;
         slot = index + 0x402;
@@ -921,7 +920,7 @@ void party_member_join(s32 index)
     u32 slot;
 
     if (index < 0 || index >= 6) {
-        debug_print_compiled_out(lbl_802B2308);
+        debug_print_compiled_out(party_member_join_message);
     }
     slot = index + 0x408;
     joined_word = slot >> 5;
@@ -1090,7 +1089,7 @@ void warp_request_default_stage(u8* unused) {
 
     default_warp_reset_request = 1;
     if (default_stage_name == 0) {
-        debug_print_compiled_out(lbl_802B2348, default_stage_name);
+        debug_print_compiled_out(warp_request_by_name_message, default_stage_name);
     }
 
     fn_8025F120(warp_name, default_stage_name);
@@ -1155,7 +1154,7 @@ s32 route_warp_menu(void) {
     PadRecord *controller;
     RouteLookup *lookup;
     RouteLookup *match;
-    char *messages = lbl_802B2308;
+    char *messages = party_member_join_message;
     ChannelResetLoop reset;
 
     controller = pad_record_table[active_pad_index];
@@ -1348,7 +1347,7 @@ void warp_entry_ids_set(u32 value, u32 next_value) {
  * Side effects: writes the record.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void warp_head_parse_buffer(RouteWarpMenuState_80100150* state) {
+void warp_head_parse_buffer(WarpHeadParseBufferRouteWarpMenuState* state) {
     warp_head_name_parse(state, warp_name);
 }
 
@@ -1363,7 +1362,7 @@ void warp_request_stage(char* route_name) {
 
     if (route_name == 0) {
         /* "Warp Name Is Illegal!! %s"; the logger is an empty stub. */
-        debug_print_compiled_out(lbl_802B2348, route_name);
+        debug_print_compiled_out(warp_request_by_name_message, route_name);
     }
 
     fn_8025F120(warp_name, route_name);
@@ -1404,7 +1403,7 @@ void warp_request_stage(char* route_name) {
 void warp_request_by_name(const char* route_name) {
 
     if (route_name == 0) {
-        debug_print_compiled_out(lbl_802B2348, route_name);
+        debug_print_compiled_out(warp_request_by_name_message, route_name);
     }
 
     fn_8025F120(warp_name, route_name);
@@ -1421,7 +1420,7 @@ void warp_request_stage_unparsed(char* route_name) {
 
     if (route_name == 0) {
         /* "Warp Name Is Illegal!! %s"; the logger is an empty stub. */
-        debug_print_compiled_out(lbl_802B2348, route_name);
+        debug_print_compiled_out(warp_request_by_name_message, route_name);
     }
 
     fn_8025F120(warp_name, route_name);
@@ -1501,7 +1500,7 @@ void* named_file_request(char* route) {
     file_path_join_or_split(route, 0, basename);
     fn_8025F0B0(path, basename);
 
-    if (fn_8025EF88(basename, lbl_802B23B8) == 0) {
+    if (fn_8025EF88(basename, named_file_none_name) == 0) {
         return 0;
     }
 
@@ -1526,7 +1525,7 @@ void* named_file_request(char* route) {
  */
 void warp_head_name_parse(WarpHeadNameParseRecord *record, s8 *cursor)
 {
-    s8 *messages = ((s8 *)&lbl_802B2308);
+    s8 *messages = ((s8 *)&party_member_join_message);
     s8 *text = cursor;
     if (*cursor != 'M' && *cursor != 'm') {
         debug_print_compiled_out(messages + 0xC0, text);
@@ -1699,8 +1698,8 @@ void route_object_fade_set_floats(float first, float second) {
  * Side effects: as fade_layer_set_colour.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void route_object_fade_set_colour(void *arg0) {
-    fade_layer_set_colour(arg0);
+void route_object_fade_set_colour(void *color) {
+    fade_layer_set_colour(color);
 }
 
 /* --- 0x80100720: forward to fade_layer_set_mode --- */
@@ -1714,9 +1713,9 @@ void route_object_fade_set_colour(void *arg0) {
  * Side effects: as fade_layer_set_mode.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void route_object_fade_set_mode(int arg0_wide) {
-    s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    fade_layer_set_mode(arg0);
+void route_object_fade_set_mode(int mode_wide) {
+    s8 mode = (s8)mode_wide; /* skies: narrowed on entry, as on PowerPC */
+    fade_layer_set_mode(mode);
 }
 
 /* --- 0x80100744: forward to fade_layer_set_active --- */
@@ -1730,9 +1729,9 @@ void route_object_fade_set_mode(int arg0_wide) {
  * Side effects: as fade_layer_set_active.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-void route_object_fade_set_active(int arg0_wide) {
-    s8 arg0 = (s8)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
-    fade_layer_set_active(arg0);
+void route_object_fade_set_active(int active_wide) {
+    s8 active = (s8)active_wide; /* skies: narrowed on entry, as on PowerPC */
+    fade_layer_set_active(active);
 }
 
 /* --- 0x80100768: the plain route object's task --- */
@@ -1853,7 +1852,7 @@ void map_draw_mod_handler(MapDrawModHandlerRouteTask* task) {
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0008 and Decision 0009 (task header and actor layout).
  *
- * State 0 sets the object's model up (object_textures_register); a record named lbl_802B2434 with
+ * State 0 sets the object's model up (object_textures_register); a record named path_follower_record_name with
  * a path and a descriptor starts following the path (state 3), other such records
  * stop (2), the rest run the route (1). State 3 advances the frame along the path,
  * wrapping at its end, and updates the descriptor; state 1 runs route_object_draw_plain_wrapped; state
@@ -1886,7 +1885,7 @@ done_fe:
 
 begin_route:
     object_textures_register(route);
-    if (fn_8025EF88(((RouteNameBlock*)HOST(route->name_block_1C8))->name_24, lbl_802B2434) == 0) {
+    if (fn_8025EF88(((RouteNameBlock*)HOST(route->name_block_1C8))->name_24, path_follower_record_name) == 0) {
         if (route->path_E8 != 0 && route->resource_1BC != 0) {
             zero = 0.0f;
             route->frame_18C = zero;
@@ -2156,8 +2155,8 @@ SpawnedTaskInitObjectRouteTask* spawned_task_init_object(SpawnedTaskInitObjectRo
  * Side effects: allocates.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-RouteTask_80100E10* route_task_spawn_with_object(void* allocator, void* kind, int selector_wide, RouteBackref_80100E10* backref) { u16 selector = (u16)selector_wide; /* skies: narrowed on entry, as on PowerPC */
-    RouteTask_80100E10* task;
+RouteTaskSpawnWithObjectRouteTask* route_task_spawn_with_object(void* allocator, void* kind, int selector_wide, RouteTaskSpawnWithObjectRouteBackref* backref) { u16 selector = (u16)selector_wide; /* skies: narrowed on entry, as on PowerPC */
+    RouteTaskSpawnWithObjectRouteTask* task;
 
     if ((task = route_actor_task_spawn(allocator, kind)) != 0) {
         spawned_task_init_object(task, selector, backref);
@@ -2282,14 +2281,14 @@ FieldRecordSpawnObjectRouteTask *field_record_spawn_object(FieldRecordSpawnObjec
 /* --- 0x80101060: spawns route script `selector` into an existing task --- */
 
 /* Spawns route script `selector` into an existing task. */
-RouteTask_80100E10* route_script_spawn_into(RouteTask_80100E10* task, s32 selector, RouteBackrefTable* table) {
+RouteTaskSpawnWithObjectRouteTask* route_script_spawn_into(RouteTaskSpawnWithObjectRouteTask* task, s32 selector, RouteBackrefTable* table) {
     return field_record_spawn_object(task, 0, selector, table);
 }
 
 /* --- 0x8010108C: spawns route script `selector` into a newly allocated task --- */
 
 /* Spawns route script `selector` into a newly allocated task. */
-RouteTask_80100E10* route_script_spawn_new(void* allocator, s32 selector, RouteBackrefTable* table) {
+RouteTaskSpawnWithObjectRouteTask* route_script_spawn_new(void* allocator, s32 selector, RouteBackrefTable* table) {
     return field_record_spawn_object(0, allocator, selector, table);
 }
 
@@ -2464,7 +2463,7 @@ void field_mode_setup(void) {
 
     fn_8025CB24(
         (char *)field_stage_path,
-        lbl_802B2364,
+        field_stage_path_format,
         field_directory,
         (*(FieldModeSetupState *)&party_route).route_id_04,
         (*(FieldModeSetupState *)&party_route).route_letter_08);
@@ -2501,7 +2500,7 @@ void field_mode_init(void) {
     field_queued_sprite_groups = arena_allocate_tracked(0x1B8);
     player_footprint_points = stage_is_open_sky();
     /* "/field/". */
-    field_directory = lbl_80349B1C;
+    field_directory = field_directory_path;
     arena_free_all_list0();
     task_reset_scheduler();
     model_load_reset_task_table();
@@ -2510,7 +2509,7 @@ void field_mode_init(void) {
     draw_context_init_mode1(field_draw_context);
     draw_context_push(field_draw_context);
     fade_layer_reset();
-    clip_planes_set(-1.1f, lbl_80349B28);
+    clip_planes_set(-1.1f, -60000.0f);
 
     if (field_after_battle != 1 && field_after_ship_battle != 1) {
         capture_find_or_setup_texture(0);
@@ -2534,7 +2533,7 @@ void field_mode_init(void) {
     *(u32 *)(((char *)&event_flag_bits) + 0x88) &= 0xFFFEFFFF;
     player_ship_placed = 0;
     ship_route_warp_pending = 0;
-    lbl_80347468 = field_persistent_state + 0xA0;
+    manship_records = field_persistent_state + 0xA0;
 }
 
 /* --- 0x80101494: leave the field mode --- */
@@ -2598,7 +2597,7 @@ void field_mode_leave(void) {
 /* --- 0x801015AC: looks the stage script handler up by name (null when absent) --- */
 
 /* Looks the stage script handler up by name (null when absent). */
-static inline void (*find_handler_801015AC(const char *name))(void)
+static inline void (*stage_handler_find_find_handler(const char *name))(void)
 {
     RouteScript *script;
     s32 index;
@@ -2617,7 +2616,7 @@ static inline void (*select_handler(const char *name))(void)
 {
     void (*handler)(void);
 
-    handler = find_handler_801015AC(name);
+    handler = stage_handler_find_find_handler(name);
     if (handler == 0) {
         handler = stage_default_handler;
     }
@@ -2655,13 +2654,13 @@ s32 stage_handler_find(void)
     }
     field_route_handler = field_route_default_handler;
     if (((s8 *)&stage_file_path)[0] == 0) {
-        fn_8025CB24(name, lbl_802B2440, (*(StageHandlerFindStage *)&party_route).number_04);
+        fn_8025CB24(name, stage_handler_find_format2, (*(StageHandlerFindStage *)&party_route).number_04);
         field_route_task = route_actor_task_spawn(task_layer2, select_handler(name));
         if ((*(StageHandlerFindStage *)&party_route).number_04 == 99) {
             (*(StageHandlerFindStage *)&party_route).variant_08 = script_byte_variables.slot_06 + 'a';
             map_cell_clear_last_row();
         }
-        fn_8025CB24(((s8 *)&stage_file_path), lbl_802B2374, field_directory, (*(StageHandlerFindStage *)&party_route).number_04, (*(StageHandlerFindStage *)&party_route).variant_08);
+        fn_8025CB24(((s8 *)&stage_file_path), stage_handler_find_format1, field_directory, (*(StageHandlerFindStage *)&party_route).number_04, (*(StageHandlerFindStage *)&party_route).variant_08);
         stage_file_request = field_data_request(((s8 *)&stage_file_path), 0);
     } else {
         stage_file_request = 0;
@@ -2950,7 +2949,7 @@ retry_alternate_query:
         }
         break;
     case 9:
-        sound_bank_load_and_wait(lbl_802B244C);
+        sound_bank_load_and_wait(field_sound_bank_path);
         sound_effect_play(-2, 1, 0xE);
         field_left_for_stage = 0;
         main_mode_states[MAIN_MODE_FIELD] = 0xAU;
@@ -3010,7 +3009,7 @@ retry_final_cleanup:
         task_run_scheduler_pass();
         task_run_scheduler_pass();
         task_run_scheduler_pass();
-        sound_bank_load_and_wait(lbl_802B244C);
+        sound_bank_load_and_wait(field_sound_bank_path);
         (*(FieldActor * *)&player_actor) = NULL;
         debug_battle_mode = 0;
         field_stage_requested = 1;

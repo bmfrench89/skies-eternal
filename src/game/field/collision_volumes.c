@@ -1029,11 +1029,11 @@ void volume_push_out(Vec3 *out, void *left, void *right)
 
 /* --- 0x80222010: allocate a one-capsule collision volume list --- */
 
-#define POSITION_80222010(object) ((Vec3 *)HOST((object)->field_18))
+#define COLLISION_LIST_NEW_CAPSULE_POSITION(object) ((Vec3 *)HOST((object)->field_18))
 
-#define SCALE_80222010(object) ((Vec3 *)HOST((object)->field_1c))
+#define COLLISION_LIST_NEW_CAPSULE_SCALE(object) ((Vec3 *)HOST((object)->field_1c))
 
-#define ROTATION_80222010(object) ((CollisionListNewCapsuleVec3u *)HOST((object)->field_20))
+#define COLLISION_LIST_NEW_CAPSULE_ROTATION(object) ((CollisionListNewCapsuleVec3u *)HOST((object)->field_20))
 
 /*
  * Departure from the decomp: the object is the retail 0x94-byte block it allocates, a collision volume
@@ -1058,19 +1058,19 @@ CollisionListNewCapsuleObject *collision_list_new_capsule(CollisionListNewCapsul
 
     if (object != 0) {
         object->field_18 = GUEST(&object->vector_70);
-        object->field_1c = GUEST(POSITION_80222010(object) + 1);
-        object->field_20 = GUEST((CollisionListNewCapsuleVec3u *)(SCALE_80222010(object) + 1));
+        object->field_1c = GUEST(COLLISION_LIST_NEW_CAPSULE_POSITION(object) + 1);
+        object->field_20 = GUEST((CollisionListNewCapsuleVec3u *)(COLLISION_LIST_NEW_CAPSULE_SCALE(object) + 1));
         object->field_24 = 0;
         object->field_28 = 0;
-        POSITION_80222010(object)->z = 0.0f;
-        POSITION_80222010(object)->y = 0.0f;
-        POSITION_80222010(object)->x = 0.0f;
-        ROTATION_80222010(object)->z = 0;
-        ROTATION_80222010(object)->y = 0;
-        ROTATION_80222010(object)->x = 0;
-        SCALE_80222010(object)->z = 1.0f;
-        SCALE_80222010(object)->y = 1.0f;
-        SCALE_80222010(object)->x = 1.0f;
+        COLLISION_LIST_NEW_CAPSULE_POSITION(object)->z = 0.0f;
+        COLLISION_LIST_NEW_CAPSULE_POSITION(object)->y = 0.0f;
+        COLLISION_LIST_NEW_CAPSULE_POSITION(object)->x = 0.0f;
+        COLLISION_LIST_NEW_CAPSULE_ROTATION(object)->z = 0;
+        COLLISION_LIST_NEW_CAPSULE_ROTATION(object)->y = 0;
+        COLLISION_LIST_NEW_CAPSULE_ROTATION(object)->x = 0;
+        COLLISION_LIST_NEW_CAPSULE_SCALE(object)->z = 1.0f;
+        COLLISION_LIST_NEW_CAPSULE_SCALE(object)->y = 1.0f;
+        COLLISION_LIST_NEW_CAPSULE_SCALE(object)->x = 1.0f;
         object->field_0c = 1;
         object->field_0e = 0xFFFF;
         object->field_00 = 0;
@@ -1089,11 +1089,11 @@ CollisionListNewCapsuleObject *collision_list_new_capsule(CollisionListNewCapsul
 
 /* --- 0x80222128: allocate a one-sphere collision volume list --- */
 
-#define POSITION_80222128(object) ((Vec3 *)HOST((object)->field_18))
+#define COLLISION_LIST_NEW_SPHERE_POSITION(object) ((Vec3 *)HOST((object)->field_18))
 
-#define SCALE_80222128(object) ((Vec3 *)HOST((object)->field_1c))
+#define COLLISION_LIST_NEW_SPHERE_SCALE(object) ((Vec3 *)HOST((object)->field_1c))
 
-#define ROTATION_80222128(object) ((CollisionListNewCapsuleVec3u *)HOST((object)->field_20))
+#define COLLISION_LIST_NEW_SPHERE_ROTATION(object) ((CollisionListNewCapsuleVec3u *)HOST((object)->field_20))
 
 /*
  * Departure from the decomp: the object is the retail 0x7C-byte block it allocates, a collision volume
@@ -1117,19 +1117,19 @@ CollisionListNewSphereObject *collision_list_new_sphere(CollisionListNewSphereIn
 
     if (object != 0) {
         object->field_18 = GUEST(&object->vector_58);
-        object->field_1c = GUEST(POSITION_80222128(object) + 1);
-        object->field_20 = GUEST((CollisionListNewCapsuleVec3u *)(SCALE_80222128(object) + 1));
+        object->field_1c = GUEST(COLLISION_LIST_NEW_SPHERE_POSITION(object) + 1);
+        object->field_20 = GUEST((CollisionListNewCapsuleVec3u *)(COLLISION_LIST_NEW_SPHERE_SCALE(object) + 1));
         object->field_24 = 0;
         object->field_28 = 0;
-        POSITION_80222128(object)->z = 0.0f;
-        POSITION_80222128(object)->y = 0.0f;
-        POSITION_80222128(object)->x = 0.0f;
-        ROTATION_80222128(object)->z = 0;
-        ROTATION_80222128(object)->y = 0;
-        ROTATION_80222128(object)->x = 0;
-        SCALE_80222128(object)->z = 1.0f;
-        SCALE_80222128(object)->y = 1.0f;
-        SCALE_80222128(object)->x = 1.0f;
+        COLLISION_LIST_NEW_SPHERE_POSITION(object)->z = 0.0f;
+        COLLISION_LIST_NEW_SPHERE_POSITION(object)->y = 0.0f;
+        COLLISION_LIST_NEW_SPHERE_POSITION(object)->x = 0.0f;
+        COLLISION_LIST_NEW_SPHERE_ROTATION(object)->z = 0;
+        COLLISION_LIST_NEW_SPHERE_ROTATION(object)->y = 0;
+        COLLISION_LIST_NEW_SPHERE_ROTATION(object)->x = 0;
+        COLLISION_LIST_NEW_SPHERE_SCALE(object)->z = 1.0f;
+        COLLISION_LIST_NEW_SPHERE_SCALE(object)->y = 1.0f;
+        COLLISION_LIST_NEW_SPHERE_SCALE(object)->x = 1.0f;
         object->field_0c = 1;
         object->field_0e = 0xFFFF;
         object->field_00 = 0;
@@ -1146,11 +1146,11 @@ CollisionListNewSphereObject *collision_list_new_sphere(CollisionListNewSphereIn
 
 /* --- 0x80222224: allocate a one-box collision volume list --- */
 
-#define POSITION_80222224(object) ((Vec3 *)HOST((object)->field_18))
+#define COLLISION_LIST_NEW_BOX_POSITION(object) ((Vec3 *)HOST((object)->field_18))
 
-#define SCALE_80222224(object) ((Vec3 *)HOST((object)->field_1c))
+#define COLLISION_LIST_NEW_BOX_SCALE(object) ((Vec3 *)HOST((object)->field_1c))
 
-#define ROTATION_80222224(object) ((CollisionListNewBoxVec3s32 *)HOST((object)->field_20))
+#define COLLISION_LIST_NEW_BOX_ROTATION(object) ((CollisionListNewBoxVec3s32 *)HOST((object)->field_20))
 
 /*
  * Departure from the decomp: the object is the retail 0x11C-byte block it allocates, a collision volume
@@ -1176,19 +1176,19 @@ CollisionListNewBoxObject *collision_list_new_box(CollisionListNewBoxInput *inpu
     if (object != 0) {
         memset(object, 0, 0x11c);
         object->field_18 = GUEST(&object->vector_f8);
-        object->field_1c = GUEST(POSITION_80222224(object) + 1);
-        object->field_20 = GUEST((CollisionListNewBoxVec3s32 *)(SCALE_80222224(object) + 1));
+        object->field_1c = GUEST(COLLISION_LIST_NEW_BOX_POSITION(object) + 1);
+        object->field_20 = GUEST((CollisionListNewBoxVec3s32 *)(COLLISION_LIST_NEW_BOX_SCALE(object) + 1));
         object->field_24 = 0;
         object->field_28 = 0;
-        POSITION_80222224(object)->z = 0.0f;
-        POSITION_80222224(object)->y = 0.0f;
-        POSITION_80222224(object)->x = 0.0f;
-        ROTATION_80222224(object)->z = 0;
-        ROTATION_80222224(object)->y = 0;
-        ROTATION_80222224(object)->x = 0;
-        SCALE_80222224(object)->z = 1.0f;
-        SCALE_80222224(object)->y = 1.0f;
-        SCALE_80222224(object)->x = 1.0f;
+        COLLISION_LIST_NEW_BOX_POSITION(object)->z = 0.0f;
+        COLLISION_LIST_NEW_BOX_POSITION(object)->y = 0.0f;
+        COLLISION_LIST_NEW_BOX_POSITION(object)->x = 0.0f;
+        COLLISION_LIST_NEW_BOX_ROTATION(object)->z = 0;
+        COLLISION_LIST_NEW_BOX_ROTATION(object)->y = 0;
+        COLLISION_LIST_NEW_BOX_ROTATION(object)->x = 0;
+        COLLISION_LIST_NEW_BOX_SCALE(object)->z = 1.0f;
+        COLLISION_LIST_NEW_BOX_SCALE(object)->y = 1.0f;
+        COLLISION_LIST_NEW_BOX_SCALE(object)->x = 1.0f;
         object->field_0c = 1;
         object->field_0e = 0xFFFF;
         object->field_00 = 0;

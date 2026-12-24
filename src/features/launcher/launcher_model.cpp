@@ -40,20 +40,21 @@ std::vector<Option> make_options() {
   o.push_back({"eu_disc", kSetup, Kind::File, "European disc",
                "Optional: Skies of Arcadia Legends from Europe, for its French, German and Spanish "
                "(Text language, below). The game still runs from the disc above; if that one is the "
-               "European disc, it has them already.",
+               "European disc, it has them already. Import it once and the full image isn't needed again.",
                "--eu-disc", {}, "", {"--eu-disc"}, false, nullptr});
   o.push_back({"jp_disc", kSetup, Kind::File, "Japanese disc",
                "Optional: Eternal Arcadia Legends, the Japanese GameCube disc, for its Japanese voices "
-               "(Sound, Voices) and text (Text language, below). The game still runs from the disc above.",
+               "(Sound, Voices) and text (Text language, below). The game still runs from the disc above. Import "
+               "it once and the full image isn't needed again.",
                "--jp-disc", {}, "", {"--jp-disc"}, false, nullptr});
   /* Another language's text over the US disc (decisions 0046 and 0048, docs/language.md), each
    * from the disc that holds it. The launcher's fonts have no kanji, so Japanese is written in
    * English. */
   o.push_back({"language", kSetup, Kind::Choice, "Text language",
-               "The words on screen. French, German and Spanish come from the European disc (the field "
-               "dialogue; menus stay English); Japanese from the Japanese disc (the dialogue, menus, items "
-               "and battle messages). Pictures with words in them stay English. Greyed languages need "
-               "their disc, above. The voices are their own setting (Sound).",
+               "The words on screen: dialogue, menus, items, battle messages and the words drawn in "
+               "pictures. French, German and Spanish come from the European disc, Japanese from the "
+               "Japanese disc; greyed languages need theirs, above. The voices are their own setting "
+               "(Sound).",
                nullptr,
                {{"en", "English", ""},
                 {"fr", "French", "--language fr", "eu_disc"},
@@ -135,17 +136,25 @@ std::vector<Option> make_options() {
                "a fast camera pan shows a tear line.",
                "--vsync", {}, "off", {"--vsync", "--no-vsync"}, false, nullptr});
 #endif
+  /* Display sync (src/host/vi.c, docs/display-sync.md): on by default; it does anything only
+   * where the system times its display's refreshes (Android, the Mac, Windows). */
+  o.push_back({"display_sync", kGraphics, Kind::Toggle, "Sync to display",
+               "Ticks the game on the display's own refreshes when they are within a hair of the "
+               "GameCube's (0.17% faster on a 60 Hz screen, the sound with it), so no picture is held a "
+               "refresh longer every ten seconds. Off keeps the GameCube's exact clock.",
+               nullptr, {}, "on", {"--display-sync", "--no-display-sync"}, false, nullptr, "--no-display-sync"});
   o.push_back({"hud_aspect", kGraphics, Kind::Choice, "Gauges and panels reach",
                "How far out the gauges and menu panels go on a wide screen. On an ultrawide, 21:9 keeps "
                "them within sight of the middle; the sky still fills it all.",
                nullptr,
                {{"21:9", "21:9", ""}, {"16:9", "16:9", "--hud-aspect 16:9"}, {"full", "The whole screen", "--hud-aspect full"}},
                "21:9", {"--hud-aspect"}, false, "widescreen"});
-  o.push_back({"cutscene_bars", kGraphics, Kind::Choice, "Cutscenes at 4:3",
+  o.push_back({"cutscene_bars", kGraphics, Kind::Choice, "Cutscene framing",
                "Some scenes were only built as far as the old square screen showed, so a wide one sees "
-               "where the set stops. Those shots can play at 4:3 with black bars at the sides.",
+               "where the set stops. Those shots zoom in a little so the set fills the screen, or every "
+               "cutscene can play at 4:3 with black bars at the sides.",
                nullptr,
-               {{"listed", "Where the set runs out", ""}, {"all", "Every cutscene", "--cutscene-bars all"},
+               {{"listed", "Zoom where the set runs out", ""}, {"all", "Every cutscene at 4:3", "--cutscene-bars all"},
                 {"none", "Never (show the edges)", "--cutscene-bars none"}},
                "listed", {"--cutscene-bars"}, false, "widescreen"});
   /* The letterbox (src/features/graphics/widescreen.c, docs/widescreen.md): the two black
@@ -194,6 +203,11 @@ std::vector<Option> make_options() {
                "picture MSAA doesn't keep.",
                nullptr, {{"off", "Off", ""}, {"4", "4x", "--msaa 4"}},
                "off", {"--msaa"}, false, nullptr, nullptr, {"cel_shade=on", "cel_shade=lines", "valkyria", "god_rays", "real_clouds"}});
+  /* The console's own vertical filter (src/features/graphics/soften.cpp). */
+  o.push_back({"soften", kGraphics, Kind::Toggle, "GameCube softening",
+               "Blurs the picture slightly from top to bottom, menus and all, the way a GameCube does on its "
+               "way to the TV. Off is sharper than the GameCube ever was.",
+               "--soften", {}, "off", {"--soften"}, false, nullptr});
   o.push_back({"texture_filter", kGraphics, Kind::Choice, "Texture filtering",
                "How the 3D world's textures blend between their pixels. Sharp keeps every pixel crisp, a "
                "retro look; Smooth blends the few the game leaves blocky. Menus and text stay as they are.",
@@ -212,8 +226,7 @@ std::vector<Option> make_options() {
                "A glow round the bright, colourful things: Moon Stones, spells, lamps and fire. "
                "Menus and text never glow.",
                nullptr,
-               {{"off", "Off", ""}, {"subtle", "Subtle", "--bloom=subtle"}, {"on", "Glowing", "--bloom"},
-                {"dreamy", "Dreamy", "--bloom=dreamy"}},
+               {{"off", "Off", ""}, {"subtle", "Subtle", "--bloom=subtle"}, {"dreamy", "Dreamy", "--bloom=dreamy"}},
                "off", {"--bloom"}, true, nullptr});
   o.push_back({"cel_shade", kGraphics, Kind::Choice, "Cel shading",
                "Ink outlines round models and light in flat bands, like a storybook.",
@@ -274,14 +287,33 @@ std::vector<Option> make_options() {
                "lacks them: import again.",
                nullptr, {{"on", "On", ""}, {"off", "Off", "--no-dreamcast-clouds"}}, "on",
                {"--no-dreamcast-clouds", "--dreamcast-textures-use"}, false, "dreamcast_textures"});
+  o.push_back({"dreamcast_victory_pose", kGraphics, Kind::Toggle, "Gilder's smoking victory pose",
+               "Win a battle with someone hurt and Gilder may light a cigar, as on the Dreamcast, where Legends "
+               "gave him his parrot. Both stay in the game: it's a coin toss. Only the Japanese discs have the pose, "
+               "and an import older than this switch lacks it: import again.",
+               "--dreamcast-victory-pose", {}, "on", {"--dreamcast-victory-pose"}, false, "dreamcast_textures"});
+  /* The fog, the cigars, the costume and the scenes start on, unlike the console's way the other rows begin with
+   * (Endymion, 2026-12-21): they are the scenes as first made, and need nothing imported, so
+   * a player sees them without having to know to look. The game's own flags stay off without
+   * the launcher, so scripted runs and Dolphin comparisons are Legends' as before. */
   o.push_back({"dreamcast_fog", kGraphics, Kind::Toggle, "Dreamcast fog",
-               "The fog Legends turned off comes back as on the Dreamcast: the opening's night flight sinks "
-               "into the night's navy, burning Nasr into the dark, Alfonso's escape into black. Nothing to import.",
-               "--dreamcast-fog", {}, "off", {"--dreamcast-fog"}, false, nullptr});
-  o.push_back({"cigar", kGraphics, Kind::Toggle, "Gilder's cigar",
+               "The fog the scenes ask for, which Legends' code skips: the opening's night flight sinks into the "
+               "night's navy, burning Nasr into the dark, Alfonso's escape into black, as on the Dreamcast. "
+               "Off shows them as the GameCube did. Nothing to import.",
+               "--dreamcast-fog", {}, "on", {"--dreamcast-fog"}, false, nullptr});
+  o.push_back({"cigar", kGraphics, Kind::Toggle, "Cigars",
                "Gilder lights up when you first meet him, as he did on the Dreamcast: the cigar, its smoke "
-               "and all. His parrot has one too. Nothing to import.",
-               "--cigar", {}, "off", {"--cigar"}, false, nullptr});
+               "and all. His parrot, Vyse's father Dyne, a man in Nasrad and two merchants have theirs too. Off is the "
+               "GameCube's cut. Nothing to import.",
+               "--cigar", {}, "on", {"--cigar"}, false, nullptr});
+  o.push_back({"dreamcast_dancer", kGraphics, Kind::Toggle, "Belleza's dancer costume",
+               "The sheer trousers of the costume Belleza dances in, which the GameCube version made solid. "
+               "The changed top is one of the Dreamcast textures. Nothing to import.",
+               "--dreamcast-dancer", {}, "on", {"--dreamcast-dancer"}, false, nullptr});
+  o.push_back({"dreamcast_scenes", kGraphics, Kind::Toggle, "Dreamcast scenes",
+               "What the GameCube version cut from two scenes: the blood in one near the story's end, and a Nasr "
+               "merchant's greeting, word and gesture. Nothing to import.",
+               "--dreamcast-scenes", {}, "on", {"--dreamcast-scenes"}, false, nullptr});
   /* The US English text's fixes (docs/restorations.md), on by default. */
   o.push_back({"text_fixes", kGraphics, Kind::Choice, "Text fixes",
                "Puts right a typo in the English text: Gilder's name, spelled \"Giler\" on one line aboard "
@@ -398,6 +430,12 @@ std::vector<Option> make_options() {
                "Start skips an S-move; in a ship battle, the whole turn. It plays out fast behind a dark "
                "screen, so every hit and roll is the same.",
                "--skip-spells", {}, "off", {"--skip-spells"}, false, nullptr});
+  /* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md). */
+  o.push_back({"battle_buttons", kGameplay, Kind::Toggle, "A button for every battle command",
+               "No more turning the wheel: each command shows the button that picks it. Guard, Items, Magic and "
+               "S-Move are one press away, with Focus and Run on the D-pad. Ship battles too, and there the "
+               "D-pad also picks a command's turn on the grid. The stick still works.",
+               "--battle-buttons", {}, "off", {"--battle-buttons"}, false, nullptr});
   o.push_back({"camera_control", kGameplay, Kind::Choice, "Camera control",
                "On foot, the right stick's up and down tilts the camera and the D-pad's up and down "
                "zooms (Vyse walks with the stick). L + R puts it back behind him. Fixed cameras stay fixed.",
@@ -594,6 +632,14 @@ std::string locked_value(const Option &option, const BaseArgs &base) {
   case Kind::Choice:
     for (const Choice &choice : option.choices) {
       if (choice.args[0] != 0 && base_holds(base, choice.args)) {
+        return choice.value;
+      }
+    }
+    /* A bare flag no choice has as its own ("--bloom") is the first look it can have. */
+    for (const Choice &choice : option.choices) {
+      const std::string first = split(choice.args).empty() ? "" : split(choice.args)[0];
+      const size_t equals = first.find('=');
+      if (equals != std::string::npos && base_holds(base, first.substr(0, equals).c_str())) {
         return choice.value;
       }
     }
@@ -802,6 +848,10 @@ bool Settings::load(const std::string &path) {
       continue;
     }
     values[trim(line.substr(0, equals))] = trim(line.substr(equals + 1));
+  }
+  /* Bloom had a "Glowing" (on) until 1.6.1, which was Subtle by another name. */
+  if (get("bloom") == "on") {
+    values["bloom"] = "subtle";
   }
   return true;
 }

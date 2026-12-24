@@ -7,11 +7,14 @@
 
 #include "launcher_ui.h"
 
+#include "../scenes/scenes.h"
+
 #include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <sstream>
 #include <string>
 
 namespace skies::launcher {
@@ -28,8 +31,8 @@ ImU32 with_alpha(ImU32 colour, float a) {
   return ImGui::ColorConvertFloat4ToU32(c);
 }
 
-/* The six decks, each under a Moon's colour, then Controls under a ship's wheel and What's
- * new under a compass star. */
+/* The six decks, each under a Moon's colour, then Controls under a ship's wheel, and Cutscenes
+ * and What's new under compass stars. */
 struct DeckLook {
   const char *name;
   const char *intro;
@@ -51,6 +54,10 @@ const DeckLook kDecks[kDeckCount] = {
     {"Controls",
      "Every key and controller button the game reads. Click one, then press the key or button you want.",
      rgba(214, 168, 112)},
+    {"Cutscenes",
+     "An early version: five of the story's scenes to watch again. Hold Start to leave one; your saves are left alone. "
+     "Tell us on Discord what you think, and which scenes to add next.",
+     rgba(130, 214, 226)},
     {"What's new", "What changed in this version, and where to hear of the next one.", rgba(255, 178, 112)},
 };
 
@@ -222,7 +229,7 @@ void ship_wheel(ImDrawList *dl, ImVec2 c, float r, ImU32 colour, float glow) {
 void deck_mark(ImDrawList *dl, int deck, ImVec2 c, float r, float glow) {
   if (deck == kControls) {
     ship_wheel(dl, c, r, kDecks[deck].moon, glow);
-  } else if (deck == kNews) {
+  } else if (deck == kCutscenes || deck == kNews) {
     compass_star(dl, c, r, kDecks[deck].moon, glow);
   } else {
     moon_stone(dl, c, r, kDecks[deck].moon, glow);
@@ -332,7 +339,9 @@ bool toggle(const char *id, bool *value) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
   const float w = U(54.0f), h = U(28.0f);
-  bool pressed = ImGui::InvisibleButton(id, ImVec2(w, h));
+  /* EnableNav: ImGui leaves an invisible button out of the keyboard's and the controller's
+   * reach unless asked. */
+  bool pressed = ImGui::InvisibleButton(id, ImVec2(w, h), ImGuiButtonFlags_EnableNav);
   if (pressed) {
     *value = !*value;
   }
@@ -514,6 +523,37 @@ void row_text(const Option &option, const State &state, const Fonts &fonts, floa
   ImGui::PopFont();
 }
 
+/* A running import's bar, with Cancel beside it. */
+void import_bar(Import what, const DiscImport &import, Host &host, const Fonts &fonts, float width, ImU32 moon) {
+  ImGui::PushFont(fonts.body);
+  const float cancel_w = ImGui::CalcTextSize("Cancel").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+  ImGui::PopFont();
+  const float bar_w = std::max(U(80.0f), width - cancel_w - U(12.0f));
+  const float bar_h = U(14.0f);
+  ImVec2 p = ImGui::GetCursorScreenPos();
+  p.y += U(8.0f);
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  const float fraction = import.total > 0 ? std::clamp((float)import.done / (float)import.total, 0.0f, 1.0f) : 0.0f;
+  dl->AddRectFilled(p, ImVec2(p.x + bar_w, p.y + bar_h), rgba(40, 62, 100), bar_h * 0.5f);
+  if (fraction > 0.0f) {
+    dl->AddRectFilled(p, ImVec2(p.x + std::max(bar_h, bar_w * fraction), p.y + bar_h), with_alpha(moon, 0.9f),
+                      bar_h * 0.5f);
+  }
+  /* A glint running along the filled part, so the bar shows life between songs. */
+  const float glint = (float)std::fmod(ImGui::GetTime() * 0.6, 1.0) * std::max(bar_h, bar_w * fraction);
+  dl->AddCircleFilled(ImVec2(p.x + glint, p.y + bar_h * 0.5f), bar_h * 0.35f, rgba(255, 255, 255, 0.35f), 16);
+  ImGui::Dummy(ImVec2(bar_w, U(30.0f)));
+  ImGui::SameLine(0.0f, U(12.0f));
+  ImGui::PushFont(fonts.body);
+  ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
+  if (ImGui::Button("Cancel", U(0.0f, 30.0f))) {
+    host.cancel_import(what);
+  }
+  ImGui::PopStyleColor(2);
+  ImGui::PopFont();
+}
+
 /* A Dreamcast import (dc_import.h), under its option's row: a button that makes the music or
  * the textures from the player's own Dreamcast discs, then a progress bar while it runs. */
 void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU32 moon) {
@@ -535,34 +575,7 @@ void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU3
     ImGui::PushStyleColor(ImGuiCol_Text, kCream);
     ImGui::TextUnformatted(line);
     ImGui::PopStyleColor();
-    /* The bar, and Cancel beside it. */
-    ImGui::PushFont(fonts.body);
-    const float cancel_w = ImGui::CalcTextSize("Cancel").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    ImGui::PopFont();
-    const float bar_w = std::max(U(80.0f), width - cancel_w - U(12.0f));
-    const float bar_h = U(14.0f);
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    p.y += U(8.0f);
-    ImDrawList *dl = ImGui::GetWindowDrawList();
-    const float fraction = import.total > 0 ? std::clamp((float)import.done / (float)import.total, 0.0f, 1.0f) : 0.0f;
-    dl->AddRectFilled(p, ImVec2(p.x + bar_w, p.y + bar_h), rgba(40, 62, 100), bar_h * 0.5f);
-    if (fraction > 0.0f) {
-      dl->AddRectFilled(p, ImVec2(p.x + std::max(bar_h, bar_w * fraction), p.y + bar_h), with_alpha(moon, 0.9f),
-                        bar_h * 0.5f);
-    }
-    /* A glint running along the filled part, so the bar shows life between songs. */
-    const float glint = (float)std::fmod(ImGui::GetTime() * 0.6, 1.0) * std::max(bar_h, bar_w * fraction);
-    dl->AddCircleFilled(ImVec2(p.x + glint, p.y + bar_h * 0.5f), bar_h * 0.35f, rgba(255, 255, 255, 0.35f), 16);
-    ImGui::Dummy(ImVec2(bar_w, U(30.0f)));
-    ImGui::SameLine(0.0f, U(12.0f));
-    ImGui::PushFont(fonts.body);
-    ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
-    if (ImGui::Button("Cancel", U(0.0f, 30.0f))) {
-      host.cancel_import(what);
-    }
-    ImGui::PopStyleColor(2);
-    ImGui::PopFont();
+    import_bar(what, import, host, fonts, width, moon);
     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
     if (textures) {
       std::snprintf(line, sizeof line, "The launcher stays open while it works.");
@@ -662,6 +675,57 @@ void import_panel(Import what, Host &host, const Fonts &fonts, float width, ImU3
   ImGui::PopID();
 }
 
+/* Importing the European or Japanese disc (second_disc_import.h), under its row: offered while
+ * the row holds a disc image, and gone once it holds the import, but for what it said. */
+void second_disc_panel(Import what, Host &host, const Fonts &fonts, float width, ImU32 moon) {
+  const DiscImport import = host.import_state(what);
+  const bool european = what == Import::European;
+  const bool running = import.phase == DiscImport::Phase::Running;
+  if (!running && !import.available && import.message.empty()) {
+    return;
+  }
+  ImGui::PushID("disc_import");
+  ImGui::Dummy(U(0.0f, 4.0f));
+  ImGui::PushFont(fonts.small);
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+  if (running) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kCream);
+    ImGui::TextUnformatted(import.done < 500 ? "Copying what the game uses..." : "Checking the copy against the disc...");
+    ImGui::PopStyleColor();
+    import_bar(what, import, host, fonts, width, moon);
+  } else {
+    if (!import.message.empty()) {
+      ImGui::PushStyleColor(ImGuiCol_Text, import.phase == DiscImport::Phase::Done     ? kGood
+                                           : import.phase == DiscImport::Phase::Failed ? kBad
+                                                                                       : kDim);
+      ImGui::TextUnformatted(import.message.c_str());
+      ImGui::PopStyleColor();
+    }
+    if (import.available) {
+      ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+      ImGui::TextUnformatted(european ? "Short of space? The game uses only a small part of this disc. Import it once "
+                                        "and the full image isn't needed to play."
+                                      : "Short of space? The game uses only the voices and text of this disc. Import "
+                                        "it once and the full image isn't needed to play.");
+      ImGui::PopStyleColor();
+    }
+  }
+  ImGui::PopTextWrapPos();
+  ImGui::PopFont();
+  if (!running && import.available) {
+    ImGui::PushFont(fonts.body);
+    ImGui::PushStyleColor(ImGuiCol_Button, rgba(40, 62, 100));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, rgba(58, 86, 132));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, moon);
+    if (ImGui::Button("Import what the game needs", U(0.0f, 30.0f))) {
+      host.start_import(what, false);
+    }
+    ImGui::PopStyleColor(3);
+    ImGui::PopFont();
+  }
+  ImGui::PopID();
+}
+
 void option_row(const Option &option, State &state, Host &host, const Fonts &fonts, float width) {
   ImGui::PushID(option.id);
   bool is_locked = locked(option, state.base);
@@ -757,6 +821,10 @@ void option_row(const Option &option, State &state, Host &host, const Fonts &fon
       import_panel(Import::Music, host, fonts, width, moon);
     } else if (std::string(option.id) == "dreamcast_textures") {
       import_panel(Import::Textures, host, fonts, width, moon);
+    } else if (std::string(option.id) == "eu_disc") {
+      second_disc_panel(Import::European, host, fonts, width, moon);
+    } else if (std::string(option.id) == "jp_disc") {
+      second_disc_panel(Import::Japanese, host, fonts, width, moon);
     }
   }
   ImGui::EndDisabled();
@@ -923,7 +991,10 @@ void controls_section(State &state, Host &host, const Fonts &fonts, float width)
   ImGui::Dummy(U(0.0f, 8.0f));
 
   /* The table: the GameCube control and what it does, its key, its controller button. */
-  const float pad_w = U(170.0f), key_w = U(150.0f), gap = U(10.0f), name_w = U(64.0f);
+  const float gap = U(10.0f), name_w = U(64.0f);
+  /* The keys and the buttons get narrower where a small window has no room beside the names. */
+  const float narrower = std::min((width - name_w - 2.0f * gap) / U(320.0f), 1.0f);
+  const float pad_w = U(170.0f) * narrower, key_w = U(150.0f) * narrower;
   const float pad_x = width - pad_w;
   const float key_x = pad_x - gap - key_w;
   const float what_x = name_w + gap;
@@ -1056,7 +1127,9 @@ void controls_section(State &state, Host &host, const Fonts &fonts, float width)
     ImGui::PopStyleColor();
     ImGui::SameLine(x0 + U(130.0f));
     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
-    ImGui::TextUnformatted(shorten(what, width - U(130.0f)).c_str());
+    ImGui::PushTextWrapPos(x0 + width);
+    ImGui::TextUnformatted(what);
+    ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
   }
   ImGui::PushFont(fonts.small);
@@ -1228,7 +1301,13 @@ void news_changelog(const State &state, const Fonts &fonts, float width) {
 void deck_header(int deck, const Fonts &fonts, float width, double t) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
+  /* The mark's glow reaches past the options' window, into the panel's margin; above it only
+   * as far as the header still is, once it scrolls away. */
+  const float top = ImGui::GetWindowPos().y;
+  const float above = std::clamp(U(16.0f) - (top - p.y), 0.0f, U(16.0f));
+  dl->PushClipRect(ImVec2(p.x - U(20.0f), top - above), ImVec2(p.x + width, p.y + U(52.0f)), false);
   deck_mark(dl, deck, ImVec2(p.x + U(13.0f), p.y + U(17.0f)), U(12.0f), 0.7f + 0.3f * (float)std::sin(t * 2.0));
+  dl->PopClipRect();
   ImGui::SetCursorScreenPos(ImVec2(p.x + U(36.0f), p.y));
   ImGui::PushFont(fonts.heading);
   ImGui::PushStyleColor(ImGuiCol_Text, kCream);
@@ -1274,22 +1353,99 @@ void course_plotted(State &state, Host &host, const Fonts &fonts, float width) {
   ImGui::PopFont();
 }
 
+/* Takes the focus to the next item, when it is on its way to the options. */
+void enter_options(State &state) {
+  if (state.entering_options) {
+    ImGui::SetKeyboardFocusHere(0);
+    state.entering_options = false;
+  }
+}
+
+bool small_button(const char *label, const Fonts &fonts);
+
+/* Cutscenes: a row a scene, in the story's order. One no save has reached keeps its name to
+ * itself until the switch is on. */
+void scenes_section(State &state, const Fonts &fonts, float width, bool ready) {
+  bool all = state.settings.on(kShowAllScenes);
+  if (toggle("##all_scenes", &all)) {
+    state.settings.set(kShowAllScenes, all ? "on" : "off");
+  }
+  ImGui::SameLine(0.0f, U(12.0f));
+  ImGui::PushFont(fonts.body);
+  ImGui::TextUnformatted("Show scenes my saves haven't reached (spoilers)");
+  ImGui::PopFont();
+  ImGui::Dummy(U(0.0f, 10.0f));
+  for (int i = 0; i < skies_scene_count(); ++i) {
+    const SkiesScene &scene = *skies_scene_at(i);
+    const bool known = all || (i < (int)state.scenes_reached.size() && state.scenes_reached[i]);
+    ImGui::PushID(i);
+    const ImVec2 p = ImGui::GetCursorPos();
+    ImGui::PushFont(fonts.heading);
+    ImGui::PushStyleColor(ImGuiCol_Text, known ? kCream : kDim);
+    ImGui::TextUnformatted(known ? scene.title : "Not reached yet");
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::PushFont(fonts.body);
+    ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+    ImGui::PushTextWrapPos(p.x + width - U(110.0f));
+    ImGui::TextUnformatted(known ? scene.about : "It opens once a save of yours has seen it.");
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    const float end = ImGui::GetCursorPosY();
+    if (known) {
+      ImGui::SetCursorPos(ImVec2(p.x + width - U(90.0f), p.y + U(4.0f)));
+      ImGui::BeginDisabled(!ready || state.sail_time >= 0.0);
+      if (small_button("Watch", fonts)) {
+        state.scene = scene.id;
+        state.sail_time = state.time;
+      }
+      ImGui::EndDisabled();
+    }
+    ImGui::SetCursorPos(ImVec2(p.x, std::max(end, p.y + U(48.0f)) + U(10.0f)));
+    ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    ImGui::PopID();
+  }
+}
+
+/* Android can't start itself again, so a scene would close the app rather than come back to the
+ * list: no Cutscenes there. */
+bool deck_shown(int deck) { return deck != kCutscenes || !android(); }
+
 /* The list of decks down the panel's left side. */
 void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
-  /* Eight rows in the panel's height, with the spacing between them: shorter rows where it
+  /* Nine rows in the panel's height, with the spacing between them: shorter rows where it
    * is short (a handheld's). */
   const float spacing = ImGui::GetStyle().ItemSpacing.y;
-  const float h = std::clamp((ImGui::GetContentRegionAvail().y - U(4.0f) - spacing * (kDeckCount - 1)) / (float)kDeckCount,
-                             U(30.0f), U(46.0f));
+  const int rows = kDeckCount - (deck_shown(kCutscenes) ? 0 : 1);
+  const float h = std::clamp((ImGui::GetContentRegionAvail().y - U(4.0f) - spacing * (rows - 1)) / (float)rows,
+                             U(26.0f), U(46.0f));
+  /* Coming from elsewhere, the focus lands on the nearest row. The deck stays as it is, and the
+   * focus is taken to its row; only then does moving change it. */
+  bool walking = false;
   for (int deck = 0; deck < kDeckCount; ++deck) {
+    if (!deck_shown(deck)) {
+      continue;
+    }
     ImGui::PushID(deck);
     ImVec2 p = ImGui::GetCursorScreenPos();
-    if (ImGui::InvisibleButton("##deck", ImVec2(size.x, h))) {
+    if (ImGui::InvisibleButton("##deck", ImVec2(size.x, h), ImGuiButtonFlags_EnableNav)) {
       state.deck = deck;
     }
-    if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) {
-      state.deck = deck; /* a controller walks the decks by moving onto them */
+    /* A click gives its row the focus too, on its way to choosing the deck. */
+    if (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+      walking = true;
+      if (state.walking_decks) {
+        state.deck = deck; /* a controller walks the decks by moving onto them */
+      }
+    }
+    if (state.deck == deck && state.entering_decks) {
+      /* At once: a SetKeyboardFocusHere() is dropped when an option, drawn later in its own
+       * window, still has the focus. */
+      ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+      ImGui::SetNavCursorVisible(true); /* SetFocusID hides it */
+      ImGui::ScrollToItem();
     }
     bool current = state.deck == deck;
     bool hovered = ImGui::IsItemHovered();
@@ -1308,13 +1464,25 @@ void deck_list(State &state, const Fonts &fonts, ImVec2 size, double t) {
     ImGui::PopFont();
     ImGui::PopID();
   }
+  if (state.entering_decks) {
+    state.walking_decks = true;
+  } else if (!walking) {
+    state.walking_decks = false;
+  }
+  const bool arrived = walking && !state.walking_decks;
+  /* Under a deck's last option is Set Sail, but ImGui may find a deck's row nearer. */
+  state.entering_sail = arrived && state.leaving_down;
+  state.entering_decks = arrived && !state.leaving_down;
+  state.leaving_down = false;
 }
 
 /* A big gold button with a gentle shine sweeping across it. */
 bool sail_button(const char *label, ImVec2 size, const Fonts &fonts, double t, bool enabled) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   ImVec2 p = ImGui::GetCursorScreenPos();
-  bool pressed = ImGui::InvisibleButton("##sail", size) && enabled;
+  ImGui::PushStyleColor(ImGuiCol_NavCursor, rgba(0, 0, 0, 0.0f)); /* it draws its own, below */
+  bool pressed = ImGui::InvisibleButton("##sail", size, ImGuiButtonFlags_EnableNav) && enabled;
+  ImGui::PopStyleColor();
   bool hovered = ImGui::IsItemHovered() && enabled;
   bool held = ImGui::IsItemActive() && enabled;
   float lift = U(held ? 1.0f : (hovered ? -2.0f : 0.0f));
@@ -1430,7 +1598,7 @@ void apply_style(ImGuiStyle &style) {
   style.ScrollbarSize = handheld() ? 18.0f : 12.0f; /* on a handheld a finger holds it (the touch area is wider still) */
   style.FramePadding = ImVec2(14.0f, 6.0f);
   style.ItemSpacing = ImVec2(10.0f, 6.0f);
-  style.WindowPadding = ImVec2(0.0f, 0.0f);
+  style.WindowPadding = ImVec2(9.0f, 6.0f); /* the tooltips' */
   style.FrameBorderSize = 1.0f;
   style.WindowBorderSize = 0.0f;
   style.ChildBorderSize = 0.0f;
@@ -1463,6 +1631,11 @@ bool can_sail(const State &state, Host &host, std::string *why) {
   }
   if (host.import_state(Import::Music).phase == DiscImport::Phase::Running) {
     *why = "The Dreamcast music is still coming aboard: let it finish, or cancel it under Sound.";
+    return false;
+  }
+  if (host.import_state(Import::European).phase == DiscImport::Phase::Running ||
+      host.import_state(Import::Japanese).phase == DiscImport::Phase::Running) {
+    *why = "A disc is still being imported: let it finish, or cancel it under Disc & Setup.";
     return false;
   }
   if (locked(*disc, state.base)) {
@@ -1551,9 +1724,11 @@ void draw(State &state, Host &host, const Fonts &fonts) {
 
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(size);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
   ImGui::Begin("##launcher", nullptr,
                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings |
                    ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
+  ImGui::PopStyleVar();
   ImDrawList *dl = ImGui::GetWindowDrawList();
   float fade = 1.0f - hurry;
 
@@ -1590,12 +1765,31 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   }
 
   ImGui::PushStyleVar(ImGuiStyleVar_Alpha, std::max(0.0f, fade));
+  /* ImGui moves the focus sideways only to something level with it, and the decks' rows are
+   * rarely level with an option. When a press has moved nothing, the focus is taken across. */
+  if (state.crossing && ImGui::GetCurrentContext()->NavId == state.crossing_from) {
+    state.entering_decks = !state.crossing_to_options;
+    state.entering_options = state.crossing_to_options;
+  }
+  state.crossing = false;
+  const bool moves = ImGui::GetIO().NavVisible && !host.capturing();
+  auto cross = [&](bool to_options) {
+    state.crossing = true;
+    state.crossing_to_options = to_options;
+    state.crossing_from = ImGui::GetCurrentContext()->NavId;
+  };
   const float list_w = U(compact ? 214.0f : 250.0f);
   ImGui::SetCursorScreenPos(ImVec2(pa.x + U(16.0f), pa.y + U(18.0f)));
-  ImGui::BeginChild("##decks", ImVec2(list_w, pb.y - pa.y - U(36.0f)), ImGuiChildFlags_None,
+  /* NavFlattened: the arrows and the D-pad go in and out of the decks and the options as if they
+   * were one window. */
+  ImGui::BeginChild("##decks", ImVec2(list_w, pb.y - pa.y - U(36.0f)), ImGuiChildFlags_NavFlattened,
                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
   deck_list(state, fonts, ImVec2(list_w, 0.0f), t);
   ImGui::EndChild();
+  if (moves && state.walking_decks &&
+      (ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight))) {
+    cross(true);
+  }
   dl->AddLine(ImVec2(pa.x + list_w + U(30.0f), pa.y + U(22.0f)), ImVec2(pa.x + list_w + U(30.0f), pb.y - U(22.0f)),
               with_alpha(kGold, 0.35f * fade), U(1.0f));
 
@@ -1605,10 +1799,11 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   /* Each deck is its own scrolled window, so it keeps its own place: another deck opens
    * where it was left (at the top the first time), not where this one was scrolled to. */
   ImGui::PushID(state.deck);
-  ImGui::BeginChild("##options", csize, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+  ImGui::BeginChild("##options", csize, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
   float width = csize.x - U(26.0f);
   deck_header(state.deck, fonts, width, t);
   if (state.deck == kNews) {
+    enter_options(state);
     news_links(host, fonts, width);
   }
   for (const Option &option : options()) {
@@ -1630,13 +1825,21 @@ void draw(State &state, Host &host, const Fonts &fonts) {
       ImGui::PopFont();
       ImGui::Dummy(U(0.0f, 8.0f));
     }
+    if (ImGui::GetCursorScreenPos().y >= ImGui::GetWindowPos().y) {
+      enter_options(state);
+    }
     option_row(option, state, host, fonts, width);
   }
+  enter_options(state);
   if (state.deck == kControls) {
     if (android()) {
       touch_section(state, fonts, width);
     }
     controls_section(state, host, fonts, width);
+  }
+  if (state.deck == kCutscenes) {
+    std::string unready;
+    scenes_section(state, fonts, width, can_sail(state, host, &unready));
   }
   if (state.deck == kSetup) {
     course_plotted(state, host, fonts, width);
@@ -1645,6 +1848,12 @@ void draw(State &state, Host &host, const Fonts &fonts) {
     news_changelog(state, fonts, width);
   }
   ImGui::Dummy(U(0.0f, 10.0f));
+  if (moves && ImGui::IsWindowFocused() &&
+      (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft))) {
+    cross(false);
+  }
+  state.leaving_down = moves && ImGui::IsWindowFocused() &&
+                       (ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown));
   ImGui::EndChild();
   ImGui::PopID();
 
@@ -1674,6 +1883,16 @@ void draw(State &state, Host &host, const Fonts &fonts) {
   ImGui::SetCursorScreenPos(ImVec2(pb.x - sail_size.x, bar_y));
   if (sail_button("Set Sail!", sail_size, fonts, t, ready && state.sail_time < 0.0)) {
     state.sail_time = t;
+  }
+  if (state.entering_sail) {
+    state.entering_sail = false;
+    ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+    ImGui::SetNavCursorVisible(true); /* SetFocusID hides it */
+  }
+  /* Up is the deck list at every size of window; ImGui may find an option nearer. */
+  if (moves && ImGui::IsItemFocused() &&
+      (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp))) {
+    state.entering_decks = true;
   }
   /* Keyboard and controller focus starts on Set Sail, so Enter, Space or the controller's
    * A sails straight away. A SetKeyboardFocusHere() before the button on the first frame
@@ -1719,10 +1938,29 @@ void draw(State &state, Host &host, const Fonts &fonts) {
     font = fonts.small;
     ts = font->CalcTextSizeA(font->FontSize * font->Scale, FLT_MAX, 0.0f, line);
   }
-  float line_x = std::max((size.x - ts.x) * 0.5f, gap_left);
-  line_x = std::max(gap_left, std::min(line_x, gap_right - ts.x));
-  shadow_text(dl, font, ImVec2(line_x, size.y - U(compact ? 38.0f : 28.0f)), rgba(36, 70, 128, std::max(0.0f, fade)),
-              line);
+  /* Where even that is too wide (640x480), the lookout's is left out, and what the player needs
+   * to know goes on more than one line. */
+  const float gap = gap_right - gap_left;
+  if (ts.x <= gap || !ready || queued > 0) {
+    const float font_size = font->FontSize * font->Scale;
+    std::vector<std::string> rows{""};
+    std::istringstream words(line);
+    for (std::string word; words >> word;) {
+      std::string longer = rows.back().empty() ? word : rows.back() + " " + word;
+      if (rows.back().empty() || font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, longer.c_str()).x <= gap) {
+        rows.back() = longer;
+      } else {
+        rows.push_back(word);
+      }
+    }
+    float line_y = size.y - U(compact ? 38.0f : 28.0f) - (float)(rows.size() - 1) * font_size * 0.5f;
+    for (const std::string &row : rows) {
+      const float row_width = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, row.c_str()).x;
+      const float line_x = std::max(gap_left, std::min((size.x - row_width) * 0.5f, gap_right - row_width));
+      shadow_text(dl, font, ImVec2(line_x, line_y), rgba(36, 70, 128, std::max(0.0f, fade)), row.c_str());
+      line_y += font_size;
+    }
+  }
   ImGui::End();
 
   if (state.sail_time >= 0.0) {

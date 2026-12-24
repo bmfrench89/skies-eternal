@@ -39,6 +39,10 @@
 /* A resource table's entries and payloads, from its first entry (the file's +0x10). */
 int skies_battle_entries_to_host(void *entries, unsigned int length);
 
+/* The fields of a battle command's payload by its kind and id, as src/host/disc_layout.h writes
+ * them, or NULL for one the disc has none of. */
+const char *skies_battle_command_fields(int kind, int id);
+
 /* A whole .STD file: a resource table (header and entries) or a character record
  * table. Returns 0 for anything else (a model file, for one) without a warning. */
 int skies_battle_std_to_host(void *file, unsigned int length);

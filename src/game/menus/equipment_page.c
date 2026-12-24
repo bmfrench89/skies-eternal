@@ -87,10 +87,9 @@ typedef struct EquipmentPageResetSelectionQueryEntry {
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern SkiesTask *field_menu_root;
-extern u32 lbl_80347110;
-extern u32 lbl_80347128;
-extern void *lbl_80347154;
-extern const float lbl_8034B0A0;
+extern u32 field_menu_screen;
+extern u32 equipment_changes_shown;
+extern void *menu_pad_index;
 
 extern void command_list_entry_init(void *descriptor, s8 byte_02, s8 byte_01, s8 byte_00, s8 variant);
 extern void field_menu_resolve_resource_slot(int slot);
@@ -103,7 +102,7 @@ extern void field_menu_release_node_boxes_and_modes(void);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int value);
-extern void menu_record_set_five_flags(u32 *arg0, s8 arg1, s8 arg2, s8 arg3, s8 arg4, s8 arg5);
+extern void menu_record_set_five_flags(u32 *flags, s8 first_wide, s8 second_wide, s8 third_wide, s8 fourth_wide, s8 fifth_wide);
 extern int inventory_query_row_count(s8 selector, s8 value, int mode, s8 flags);
 extern void inventory_query_run(void *entry, s8 selector, int value, int flags, int mode);
 extern void panel_record_set_brightness(PanelRecord *record, f32 scale);
@@ -207,8 +206,8 @@ int equipment_page_run(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x324) = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x324) = 3;
         }
@@ -235,13 +234,13 @@ int equipment_page_run(void)
     case 18:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(global + 0x324) = 0;
-            lbl_80347110 = 0x0C;
+            field_menu_screen = 0x0C;
             field_menu_select_screen_record(0x0C);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(global + 0x324) = 0;
-            lbl_80347110 = 0x0C;
+            field_menu_screen = 0x0C;
             field_menu_select_screen_record(0x0C);
         }
         break;
@@ -252,13 +251,13 @@ int equipment_page_run(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             *(u32 *)(MENU_BYTES + 0x320) = 1;
-            lbl_80347110 = 0x0B;
+            field_menu_screen = 0x0B;
             field_menu_select_screen_record(0x0B);
-        } else if (menu_input_fires(lbl_80347154, 2) != 0 ||
-                   menu_input_fires(lbl_80347154, 1) != 0) {
+        } else if (menu_input_fires(menu_pad_index, 2) != 0 ||
+                   menu_input_fires(menu_pad_index, 1) != 0) {
             field_menu_release_node_boxes();
             *(u32 *)(MENU_BYTES + 0x320) = 1;
-            lbl_80347110 = 0x0B;
+            field_menu_screen = 0x0B;
             field_menu_select_screen_record(0x0B);
         }
         break;
@@ -362,7 +361,7 @@ void equipment_page_draw_arrows(void)
 
 /* --- 0x8017BCA8: handle the equipment compare page's input --- */
 
-#define NODE_8017BCA8(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define EQUIPMENT_PAGE_COMPARE_INPUT_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the
@@ -404,10 +403,10 @@ int equipment_page_compare_input(void)
     count = inventory_query_row_count((s8)config->member_52C, (s8)(config->category_54C + 6),
                         4, (s8)record->lists[4].selected);
     if (count <= 0) {
-        ((EquipmentPageCompareInputPayload *)TASK_SLOT0(NODE_8017BCA8(0x69)))->enabled_00 = 0;
+        ((EquipmentPageCompareInputPayload *)TASK_SLOT0(EQUIPMENT_PAGE_COMPARE_INPUT_NODE(0x69)))->enabled_00 = 0;
         record->lists[0].selected = 0;
     } else {
-        ((EquipmentPageCompareInputPayload *)TASK_SLOT0(NODE_8017BCA8(0x69)))->enabled_00 = 1;
+        ((EquipmentPageCompareInputPayload *)TASK_SLOT0(EQUIPMENT_PAGE_COMPARE_INPUT_NODE(0x69)))->enabled_00 = 1;
     }
     index = equipment_page_selected_id();
     if (index != -1) {
@@ -416,7 +415,7 @@ int equipment_page_compare_input(void)
         field_menu_set_help_text(0);
     }
 
-    if (menu_input_fires(lbl_80347154, 5) != 0) {
+    if (menu_input_fires(menu_pad_index, 5) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, 1,
                                        record->lists[0].selected, 0, 7);
@@ -426,7 +425,7 @@ int equipment_page_compare_input(void)
         goto done;
     }
 
-    if (menu_input_fires(lbl_80347154, 4) != 0) {
+    if (menu_input_fires(menu_pad_index, 4) != 0) {
         record->lists[0].previous = record->lists[0].selected;
         record->lists[0].selected = menu_mask_next_enabled(record->lists[0].enabled, -1,
                                        record->lists[0].selected, 0, 7);
@@ -436,7 +435,7 @@ int equipment_page_compare_input(void)
         goto done;
     }
 
-    if (menu_input_fires(lbl_80347154, 7) != 0) {
+    if (menu_input_fires(menu_pad_index, 7) != 0) {
         record->lists[4].previous = record->lists[4].selected;
         record->lists[4].selected = menu_mask_next_enabled(record->lists[4].enabled, 1,
                                        record->lists[4].selected, 0, 7);
@@ -446,7 +445,7 @@ int equipment_page_compare_input(void)
         goto notify_zero;
     }
 
-    if (menu_input_fires(lbl_80347154, 6) != 0) {
+    if (menu_input_fires(menu_pad_index, 6) != 0) {
         record->lists[4].previous = record->lists[4].selected;
         record->lists[4].selected = menu_mask_next_enabled(record->lists[4].enabled, -1,
                                        record->lists[4].selected, 0, 7);
@@ -456,14 +455,14 @@ int equipment_page_compare_input(void)
         goto notify_zero;
     }
 
-    if (menu_input_fires(lbl_80347154, 2) != 0) {
+    if (menu_input_fires(menu_pad_index, 2) != 0) {
         if (count <= 0) {
             goto done;
         }
         goto confirm;
     }
 
-    if (menu_input_fires(lbl_80347154, 1) != 0) {
+    if (menu_input_fires(menu_pad_index, 1) != 0) {
         field_menu_resolve_resource_slot(5);
         return -1;
     }
@@ -673,7 +672,7 @@ void equipment_page_place_records(void)
 
 /* --- 0x8017C510: set up the equipment compare page --- */
 
-#define NODE_8017C510(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define EQUIPMENT_PAGE_SETUP_COMPARE_NODE(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the screen
@@ -711,33 +710,33 @@ void equipment_page_setup_compare(void)
     state = MENU_PAGE();
     field_menu_release_node_boxes_and_modes();
 
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(8)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x7C + config->slot_1E4)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x74)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x75)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x78)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x76)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x77)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x79)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(8)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x7C + config->slot_1E4)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x74)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x75)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x78)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x76)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x77)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x79)))->enabled_00 = 1;
 
     state->lists[2].selected = config->value_204;
     if (inventory_query_row_count((s8)config->member_52C, (s8)(config->category_54C + 6), 4,
                     (s8)state->lists[4].selected) <= 0) {
-        ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x75)))->enabled_00 = 0;
-        ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x77)))->enabled_00 = 0;
+        ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x75)))->enabled_00 = 0;
+        ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x77)))->enabled_00 = 0;
     }
 
     for (i = 0; i < 7; i++) {
-        ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x53 + i)))->enabled_00 = 0;
-        record = ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x53 + i)))->record_08;
+        ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x53 + i)))->enabled_00 = 0;
+        record = ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x53 + i)))->record_08;
         panel_record_set_dimming(record, 0);
         panel_record_set_brightness(record, 1.0f);
     }
 
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x53)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x58)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x64)))->enabled_00 = 1;
-    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(NODE_8017C510(0x69)))->enabled_00 = 0;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x53)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x58)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x64)))->enabled_00 = 1;
+    ((EquipmentPageSetupComparePayload *)TASK_SLOT0(EQUIPMENT_PAGE_SETUP_COMPARE_NODE(0x69)))->enabled_00 = 0;
 }
 
 /* --- 0x8017C6BC: reset the equipment page's selection state --- */
@@ -755,7 +754,7 @@ void equipment_page_setup_compare(void)
  * Sets the +0x74 offsets of nodes 0x50..0x55 (node 0x54's twice advanced), clears the
  * cursor, copies the configured tab, rebuilds the available (+0x4C) and selectable (+0x0C)
  * masks from inventory_query_run and inventory_query_row_count, publishes the default transition flags
- * (menu_record_set_five_flags), clears lbl_80347128 and the description.
+ * (menu_record_set_five_flags), clears equipment_changes_shown and the description.
  */
 
 void equipment_page_reset_selection(void)
@@ -778,8 +777,8 @@ void equipment_page_reset_selection(void)
     MENU_PAYLOAD(HOST(MENU_WORD(0x59)))->draw.depth = -4000.0f;
 
     state->lists[0].selected = 0;
-    MENU_PAYLOAD(HOST(MENU_WORD(0x58)))->draw.depth += lbl_8034B0A0;
-    MENU_PAYLOAD(HOST(MENU_WORD(0x58)))->draw.depth += lbl_8034B0A0;
+    MENU_PAYLOAD(HOST(MENU_WORD(0x58)))->draw.depth += 150.0f;
+    MENU_PAYLOAD(HOST(MENU_WORD(0x58)))->draw.depth += 150.0f;
 
     state->lists[2].selected = *(u32 *)(config + 0x204);
     selector = *(int *)(config + 0x52C);
@@ -802,6 +801,6 @@ void equipment_page_reset_selection(void)
     }
 
     menu_record_set_five_flags(&state->lists[0].flags, 1, 0, 0, 0, 1);
-    lbl_80347128 = 0;
+    equipment_changes_shown = 0;
     field_menu_set_help_text(0);
 }

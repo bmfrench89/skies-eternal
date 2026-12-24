@@ -46,25 +46,25 @@ _Static_assert(__builtin_offsetof(AdapterState, value) == 0x38, "the scale stays
 
 extern BattleRumbleRefreshAvailabilityState battle_state;
 
-extern void battle_object_rotate_about_pivot(Vec3f *arg0, Vec3f *arg1, void *arg2);
+extern void battle_object_rotate_about_pivot(Vec3f *input, Vec3f *output, void *object);
 extern void battle_vector_copy(Vec3f *src, Vec3f *dst);
-extern f32 battle_distance_3d(f32 *arg0, f32 *arg1);
-extern void direction_angles_from_a_to_b(void *arg0, Vec3f *arg1, Vec3f *arg2);
+extern f32 battle_distance_3d(f32 *from, f32 *to);
+extern void direction_angles_from_a_to_b(void *angles_out, Vec3f *point_a, Vec3f *point_b);
 extern void fog_set_linear(unsigned int handle, float value);
-extern void rumble_apply_packet(u32 arg0, void *arg1);
+extern void rumble_apply_packet(u32 channel, void *input);
 extern int rumble_channel_available(int index);
 extern void *arena_allocate_tracked(int size);
 extern int game_rand(void);
 extern void light_bank1_to_view_space(void);
 extern void light_bank2_to_view_space(void);
-extern f32 angle_cosine_16bit(s32 arg0);
-extern f32 angle_sine_16bit(s32 arg0);
-extern void render_matrix_transform_point(s32 matrix, Vec3f *arg1, Vec3f *arg2);
+extern f32 angle_cosine_16bit(s32 angle);
+extern f32 angle_sine_16bit(s32 angle);
+extern void render_matrix_transform_point(s32 matrix, Vec3f *input, Vec3f *output);
 extern void render_matrix_rotate_x(s32, s32);
-extern void render_matrix_rotate_zyx(int matrix, u32 arg1, u32 arg2, u32 arg3);
-extern void render_matrix_rotate_y(s32 arg0, s32 arg1);
-extern void render_matrix_rotate_z(s32 arg0, s32 arg1);
-extern void render_matrix_copy(int arg0, void *arg1);
+extern void render_matrix_rotate_zyx(int matrix, u32 x, u32 y, u32 z);
+extern void render_matrix_rotate_y(s32 matrix, s32 angle);
+extern void render_matrix_rotate_z(s32 matrix, s32 angle);
+extern void render_matrix_copy(int destination, void *source);
 extern void render_matrix_set_identity(s32 matrix);
 extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
@@ -77,22 +77,22 @@ void battle_rumble_refresh_availability(void);
 int battle_rumble_packet_flush(void);
 void battle_spread_to_xz_direction(f32 *out, f32 value);
 s32 point_in_triangle_xz(const Vec3f *a, const Vec3f *b, const Vec3f *c, const Vec3f *point);
-void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *arg1, Vec3f *arg2, f32 unused, f32 angle, f32 scale);
+void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *from, Vec3f *to, f32 unused, f32 angle, f32 scale);
 s16 bit_array_set_clear_test(int bit_wide, u32 *bits, int mode_wide);
-void battle_vector_subtract(float *arg0, float *arg1, float *arg2);
+void battle_vector_subtract(float *left, float *right, float *difference);
 void battle_string_strip_extension(s8 *str);
 int battle_headings_to_common_range(f32 *lhs, f32 *rhs);
 int float_step_toward_limit(f32 *current, f32 limit, f32 delta);
 f32 u16_scale_to_float_wrapped(int value_wide);
 int vec3_step_toward_target(Vec3f *current, Vec3f *target, Vec3f *delta);
 int vec3_step_xz_toward_targets(Vec3f *current, Vec3f *delta, f32 target_x, f32 target_z);
-void vec3_scaled_gap_reduce(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2);
+void vec3_scaled_gap_reduce(Vec3f *from, Vec3f *to, Vec3f *gap_out);
 void battle_vector_copy_words(u32 *src, u32 *dst);
-void battle_point_transform_optional(Vec3f *arg0, Vec3f *arg1, void *arg2);
-void battle_point_rotate_degrees(Vec3f *arg0, Vec3f *arg1, u32 *rotation);
-void point_rotate_about_pivot_by_angles(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, Vec3f *arg3, void *arg4);
-void battle_camera_project_distance_signed(Vec3f *output, Vec3f *arg1, Vec3f *arg2, f32 scale, f32 angle);
-void battle_camera_offset_with_z_and_rotation(Vec3f *output, Vec3f *arg1, Vec3f *arg2, f32 angle_x, f32 angle_z, f32 offset_z);
+void battle_point_transform_optional(Vec3f *source, Vec3f *destination, void *matrix);
+void battle_point_rotate_degrees(Vec3f *source, Vec3f *destination, u32 *rotation);
+void point_rotate_about_pivot_by_angles(Vec3f *point, Vec3f *pivot, Vec3f *rotation, Vec3f *position_out, void *second_out);
+void battle_camera_project_distance_signed(Vec3f *output, Vec3f *from, Vec3f *to, f32 scale, f32 angle);
+void battle_camera_offset_with_z_and_rotation(Vec3f *output, Vec3f *from, Vec3f *to, f32 angle_x, f32 angle_z, f32 offset_z);
 void battle_camera_offset_from_two_points(Vec3f *output, Vec3f *low, Vec3f *high, f32 angle_x, f32 angle_z);
 void vector_z_rotate_by_mode(Vec3f *value, int mode_wide, f32 x, f32 z, f32 y);
 void vector_yz_rotate_then_apply_rotation(Vec3f *output, u32 *rotation, f32 angle, f32 z, f32 y);
@@ -255,7 +255,7 @@ void battle_spread_to_xz_direction(f32 *out, f32 value) {
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-static inline void fn_80060B98_edge(PointInTriangleXzEdge *edge, const Vec3f *a, const Vec3f *b)
+static inline void point_in_triangle_xz_edge(PointInTriangleXzEdge *edge, const Vec3f *a, const Vec3f *b)
 {
     PointInTriangleXzPoint swap;
 
@@ -272,7 +272,7 @@ static inline void fn_80060B98_edge(PointInTriangleXzEdge *edge, const Vec3f *a,
     edge->offset = edge->start.z - edge->slope * edge->start.x;
 }
 
-static inline f32 fn_80060B98_height(const PointInTriangleXzEdge *edges, int index_wide, f32 x)
+static inline f32 point_in_triangle_xz_height(const PointInTriangleXzEdge *edges, int index_wide, f32 x)
 { s8 index = (s8)index_wide; /* skies: narrowed on entry, as on PowerPC */
     return x * edges[index].slope + edges[index].offset;
 }
@@ -298,9 +298,9 @@ s32 point_in_triangle_xz(const Vec3f *a, const Vec3f *b, const Vec3f *c, const V
 
     first = -1;
     second = -1;
-    fn_80060B98_edge(&edges[0], a, b);
-    fn_80060B98_edge(&edges[1], b, c);
-    fn_80060B98_edge(&edges[2], c, a);
+    point_in_triangle_xz_edge(&edges[0], a, b);
+    point_in_triangle_xz_edge(&edges[1], b, c);
+    point_in_triangle_xz_edge(&edges[2], c, a);
     edge = edges;
     for (i = 0; i < 3; edge++, i++) {
         if (point->x >= edge->start.x && point->x < edge->end.x) {
@@ -315,8 +315,8 @@ s32 point_in_triangle_xz(const Vec3f *a, const Vec3f *b, const Vec3f *c, const V
     if (second < 0) {
         return 0;
     }
-    lower = fn_80060B98_height(edges, first, point->x);
-    upper = fn_80060B98_height(edges, second, point->x);
+    lower = point_in_triangle_xz_height(edges, first, point->x);
+    upper = point_in_triangle_xz_height(edges, second, point->x);
     if (lower < upper) {
         if (point->z >= lower && point->z < upper) {
             return 1;
@@ -342,7 +342,7 @@ s32 point_in_triangle_xz(const Vec3f *a, const Vec3f *b, const Vec3f *c, const V
  * Side effects: writes the output.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *arg1, Vec3f *arg2,
+void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *from, Vec3f *to,
                  f32 unused, f32 angle, f32 scale) {
     Vec3f input;
     Vec3f result;
@@ -352,10 +352,10 @@ void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *arg1, Vec3f 
     f32 distance;
     f32 scaled_distance;
 
-    distance = battle_distance_3d((f32 *)arg1, (f32 *)arg2);
+    distance = battle_distance_3d((f32 *)from, (f32 *)to);
     scaled_distance = distance * 0.5f;
 
-    direction_angles_from_a_to_b(&angles, arg1, arg2);
+    direction_angles_from_a_to_b(&angles, from, to);
 
     input.z = scaled_distance;
     input.x = 0.0f;
@@ -379,7 +379,7 @@ void battle_camera_offset_rotated_by_distance(Vec3f *output, Vec3f *arg1, Vec3f 
     render_matrix_transform_point(0, &transformed, &result);
     render_matrix_pop();
 
-    vec3_scaled_gap_reduce(arg1, arg2, &delta);
+    vec3_scaled_gap_reduce(from, to, &delta);
     output->x = result.x + delta.x;
     output->y = result.y + delta.y;
     output->z = result.z + delta.z;
@@ -421,10 +421,10 @@ s16 bit_array_set_clear_test(int bit_wide, u32 *bits, int mode_wide)
 /* --- 0x80061014: out = b - a for three floats --- */
 
 /* out = b - a for three floats. */
-void battle_vector_subtract(float *arg0, float *arg1, float *arg2) {
-    arg2[0] = arg1[0] - arg0[0];
-    arg2[1] = arg1[1] - arg0[1];
-    arg2[2] = arg1[2] - arg0[2];
+void battle_vector_subtract(float *left, float *right, float *difference) {
+    difference[0] = right[0] - left[0];
+    difference[1] = right[1] - left[1];
+    difference[2] = right[2] - left[2];
 }
 
 /* --- 0x80061048: terminate the string at its first '.' (strip the extension) --- */
@@ -680,7 +680,7 @@ int vec3_step_xz_toward_targets(Vec3f *current, Vec3f *delta, f32 target_x, f32 
  * Side effects: writes the output.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void vec3_scaled_gap_reduce(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2) {
+void vec3_scaled_gap_reduce(Vec3f *from, Vec3f *to, Vec3f *gap_out) {
     f32 current_x;
     f32 target_x;
     f32 difference_x;
@@ -694,34 +694,34 @@ void vec3_scaled_gap_reduce(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2) {
     f32 difference_z;
     f32 amount_z;
 
-    target_x = arg1->x;
-    current_x = arg0->x;
+    target_x = to->x;
+    current_x = from->x;
     difference_x = target_x - current_x;
     amount_x = __fabs(difference_x * 0.5f);
     if (target_x > current_x) {
-        arg2->x = target_x - amount_x;
+        gap_out->x = target_x - amount_x;
     } else {
-        arg2->x = current_x - amount_x;
+        gap_out->x = current_x - amount_x;
     }
 
-    target_y = arg1->y;
-    current_y = arg0->y;
+    target_y = to->y;
+    current_y = from->y;
     difference_y = target_y - current_y;
     amount_y = __fabs(difference_y * 0.5f);
     if (target_y > current_y) {
-        arg2->y = target_y - amount_y;
+        gap_out->y = target_y - amount_y;
     } else {
-        arg2->y = current_y - amount_y;
+        gap_out->y = current_y - amount_y;
     }
 
-    target_z = arg1->z;
-    current_z = arg0->z;
+    target_z = to->z;
+    current_z = from->z;
     difference_z = target_z - current_z;
     amount_z = __fabs(difference_z * 0.5f);
     if (target_z > current_z) {
-        arg2->z = target_z - amount_z;
+        gap_out->z = target_z - amount_z;
     } else {
-        arg2->z = current_z - amount_z;
+        gap_out->z = current_z - amount_z;
     }
 }
 
@@ -740,44 +740,44 @@ void battle_vector_copy_words(u32 *src, u32 *dst) {
  * Transform a point by an optional matrix: a null matrix copies the
  * point; otherwise load the matrix as the current matrix and multiply.
  */
-void battle_point_transform_optional(Vec3f *arg0, Vec3f *arg1, void *arg2) {
+void battle_point_transform_optional(Vec3f *source, Vec3f *destination, void *matrix) {
     Vec3f input;
     Vec3f output;
 
-    if (arg2 == 0) {
-        battle_vector_copy(arg0, arg1);
+    if (matrix == 0) {
+        battle_vector_copy(source, destination);
     } else {
-        input.x = arg0->x;
-        input.y = arg0->y;
-        input.z = arg0->z;
+        input.x = source->x;
+        input.y = source->y;
+        input.z = source->z;
 
         render_matrix_push();
         light_bank1_to_view_space();
         light_bank2_to_view_space();
-        /* Load arg2 into the current matrix. */
-        render_matrix_copy(0, arg2);
+        /* Load matrix into the current matrix. */
+        render_matrix_copy(0, matrix);
         render_matrix_transform_point(0, &input, &output);
         render_matrix_pop();
 
-        arg1->x = output.x;
-        arg1->y = output.y;
-        arg1->z = output.z;
+        destination->x = output.x;
+        destination->y = output.y;
+        destination->z = output.z;
     }
 }
 
-/* --- 0x800615B4: rotate a point by the integer-degree angles arg2[0..2] --- */
+/* --- 0x800615B4: rotate a point by the integer-degree angles rotation[0..2] --- */
 
 /*
- * Rotate a point by the integer-degree angles arg2[0..2]: identity,
+ * Rotate a point by the integer-degree angles rotation[0..2]: identity,
  * then Z, Y and X rotations (render_matrix_rotate_zyx), then multiply.
  */
-void battle_point_rotate_degrees(Vec3f *arg0, Vec3f *arg1, u32 *rotation) {
+void battle_point_rotate_degrees(Vec3f *source, Vec3f *destination, u32 *rotation) {
     Vec3f input;
     Vec3f output;
 
-    input.x = arg0->x;
-    input.y = arg0->y;
-    input.z = arg0->z;
+    input.x = source->x;
+    input.y = source->y;
+    input.z = source->z;
 
     render_matrix_push();
     light_bank1_to_view_space();
@@ -787,9 +787,9 @@ void battle_point_rotate_degrees(Vec3f *arg0, Vec3f *arg1, u32 *rotation) {
     render_matrix_transform_point(0, &input, &output);
     render_matrix_pop();
 
-    arg1->x = output.x;
-    arg1->y = output.y;
-    arg1->z = output.z;
+    destination->x = output.x;
+    destination->y = output.y;
+    destination->z = output.z;
 }
 
 /* --- 0x80061654: rotate a point about a pivot by three angles --- */
@@ -804,7 +804,7 @@ void battle_point_rotate_degrees(Vec3f *arg0, Vec3f *arg1, u32 *rotation) {
  * Side effects: writes the outputs.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void point_rotate_about_pivot_by_angles(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, Vec3f *arg3, void *arg4) {
+void point_rotate_about_pivot_by_angles(Vec3f *point, Vec3f *pivot, Vec3f *rotation, Vec3f *position_out, void *second_out) {
     Vec3f delta;
     Vec3f output;
     Vec3f input;
@@ -815,16 +815,16 @@ void point_rotate_about_pivot_by_angles(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, V
     s32 angle_y;
     s32 angle_z;
 
-    dx = arg0->x - arg1->x;
+    dx = point->x - pivot->x;
     delta.x = dx;
-    dy = arg0->y - arg1->y;
+    dy = point->y - pivot->y;
     delta.y = dy;
-    dz = arg0->z - arg1->z;
+    dz = point->z - pivot->z;
     delta.z = dz;
 
-    angle_x = (s32)(182.04445f * arg2->x);
-    angle_y = (s32)(182.04445f * arg2->y);
-    angle_z = (s32)(182.04445f * arg2->z);
+    angle_x = (s32)(182.04445f * rotation->x);
+    angle_y = (s32)(182.04445f * rotation->y);
+    angle_z = (s32)(182.04445f * rotation->z);
 
     input.x = dx;
     input.y = dy;
@@ -838,17 +838,17 @@ void point_rotate_about_pivot_by_angles(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, V
     render_matrix_transform_point(0, &input, &output);
     render_matrix_pop();
 
-    arg3->x = output.x;
-    arg3->y = output.y;
-    arg3->z = output.z;
+    position_out->x = output.x;
+    position_out->y = output.y;
+    position_out->z = output.z;
 
-    arg3->x += arg1->x;
-    arg3->y += arg1->y;
-    arg3->z += arg1->z;
+    position_out->x += pivot->x;
+    position_out->y += pivot->y;
+    position_out->z += pivot->z;
 
-    if (arg4 != 0) {
-        battle_vector_copy(arg3, &delta);
-        battle_object_rotate_about_pivot(&delta, arg3, arg4);
+    if (second_out != 0) {
+        battle_vector_copy(position_out, &delta);
+        battle_object_rotate_about_pivot(&delta, position_out, second_out);
     }
 }
 
@@ -863,23 +863,23 @@ void point_rotate_about_pivot_by_angles(Vec3f *arg0, Vec3f *arg1, Vec3f *arg2, V
  * Side effects: writes the output.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_camera_project_distance_signed(Vec3f *output, Vec3f *arg1, Vec3f *arg2,
+void battle_camera_project_distance_signed(Vec3f *output, Vec3f *from, Vec3f *to,
                  f32 scale, f32 angle) {
     Vec3f input;
     Vec3f result;
     Vec3f angles;
     f32 distance;
     f32 scaled_distance;
-    distance = battle_distance_3d((f32 *)arg1, (f32 *)arg2);
+    distance = battle_distance_3d((f32 *)from, (f32 *)to);
     scaled_distance = distance * 0.5f;
     input.x = 0.0f;
     input.y = 0.0f;
-    if (arg1->z > arg2->z) {
+    if (from->z > to->z) {
         input.z = scaled_distance;
-        direction_angles_from_a_to_b(&angles, arg1, arg2);
+        direction_angles_from_a_to_b(&angles, from, to);
     } else {
         input.z = -scaled_distance;
-        direction_angles_from_a_to_b(&angles, arg2, arg1);
+        direction_angles_from_a_to_b(&angles, to, from);
     }
     render_matrix_push();
     light_bank1_to_view_space();
@@ -910,7 +910,7 @@ void battle_camera_project_distance_signed(Vec3f *output, Vec3f *arg1, Vec3f *ar
  * Side effects: writes the output.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_camera_offset_with_z_and_rotation(Vec3f *output, Vec3f *arg1, Vec3f *arg2,
+void battle_camera_offset_with_z_and_rotation(Vec3f *output, Vec3f *from, Vec3f *to,
                  f32 angle_x, f32 angle_z, f32 offset_z) {
     Vec3f input;
     Vec3f result;
@@ -920,11 +920,11 @@ void battle_camera_offset_with_z_and_rotation(Vec3f *output, Vec3f *arg1, Vec3f 
     Vec3f angles;
     f32 distance;
 
-    distance = battle_distance_3d((f32 *)arg1, (f32 *)arg2);
+    distance = battle_distance_3d((f32 *)from, (f32 *)to);
     distance *= 0.5f;
     distance += offset_z;
 
-    direction_angles_from_a_to_b(&angles, arg1, arg2);
+    direction_angles_from_a_to_b(&angles, from, to);
 
     input.z = distance;
     input.x = 0.0f;
@@ -954,7 +954,7 @@ void battle_camera_offset_with_z_and_rotation(Vec3f *output, Vec3f *arg1, Vec3f 
     render_matrix_transform_point(0, &rotated, &result);
     render_matrix_pop();
 
-    vec3_scaled_gap_reduce(arg1, arg2, &delta);
+    vec3_scaled_gap_reduce(from, to, &delta);
     output->x = result.x + delta.x;
     output->y = result.y + delta.y;
     output->z = result.z + delta.z;

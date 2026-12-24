@@ -25,7 +25,7 @@ typedef struct VertexSetCopyPositionsRecord {
 } VertexSetCopyPositionsRecord;
 
 s32 ninja_vertex_stride_words(s32 type);
-void *ninja_find_first_vertex_chunk(void *arg0);
+void *ninja_find_first_vertex_chunk(void *chunk_model);
 int ninja_count_vertices(u16 *node);
 s32 ninja_gather_distinct_positions(Scalar *output, u8 *data, s32 limit);
 s32 ninja_copy_positions(float *output, u8 *data, s32 limit);
@@ -125,20 +125,20 @@ ret0:
  * non-negative stride (skipping kind-0 headers), or null at the 0xFF
  * terminator or for a null stream.
  */
-void *ninja_find_first_vertex_chunk(void *arg0) {
+void *ninja_find_first_vertex_chunk(void *chunk_model) {
     s32 kind;
     void *node;
     void *next;
     s32 step;
 
-    if (arg0 != 0) {
+    if (chunk_model != 0) {
         goto nonnull;
     }
 
     return 0;
 
 nonnull:
-    node = arg0;
+    node = chunk_model;
     while (1) {
         kind = *(unsigned int *)node & 0xFF;
         next = (char *)node + 4;

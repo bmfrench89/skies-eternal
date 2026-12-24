@@ -147,26 +147,25 @@ extern GameRuntime event_flag_bits;
 extern PadSticks pad_button_hold_frames[];
 extern s32 active_pad_index;              /* the controller in use */
 extern const s8 text_backslash_codes[];       /* the letters of the backslash codes */
-extern const char lbl_802B3088[];
-extern const char lbl_802B30A0[];
-extern const char lbl_802B30B8[];
-extern const f32 lbl_80349D00;
+extern const char message_window_take_posted_message1[];
+extern const char message_window_take_posted_message2[];
+extern const char message_window_task_step_text[];
 
 extern void *field_record_find_lowest(s32 kind, s32 id);
 extern void draw_context_copy_current(RenderState *state);
 extern void draw_context_push(RenderState *state);
-extern void draw_context_pop(s32 arg0);
+extern void draw_context_pop(s32 destination);
 extern f32 screen_depth_map_range(f32 value);
 extern void debug_print_compiled_out(const char *format, ...);
 extern void arena_free_list0_clone(void *allocation);
 extern void *arena_allocate_tracked(s32 size);
-extern void sound_effect_play(s32 arg0, s32 arg1, s32 arg2);
+extern void sound_effect_play(s32 priority, s32 index_wide, s32 variant_wide);
 extern void task_call_callback(SkiesTask *task);
 extern SkiesTask *task_create_after_parent(SkiesTask *parent, void *callback);
 extern u32 fn_8025A1A4(f32 value);
 extern void primitive_coloured_strip_2d(ColouredVertex *vertices, s32 count, s32 mode);
 extern f32 angle_sine_16bit(s32 angle);
-extern void render_set_blend_side(s32 arg0, s32 arg1);
+extern void render_set_blend_side(s32 side, s32 kind);
 extern void *memcpy(void *destination, const void *source, u32 length);
 
 /* --lip-sync (src/features/dialogue/lip_sync.c, docs/lip-sync.md): a port addition. */
@@ -232,7 +231,7 @@ void message_window_draw_fading_rect(u32 color, f32 x, f32 y, f32 width, f32 hei
 void message_window_draw_filled_rect(u32 color, f32 x, f32 y, f32 width, f32 height, f32 depth);
 void message_window_draw_continue_marker(MessageWindow *marker, f32 fade);
 void message_window_draw_backdrop(MessageWindow *state, f32 alpha);
-s32 message_window_state_move_selection(MessageWindow *arg0);
+s32 message_window_state_move_selection(MessageWindow *window);
 s32 message_window_state_wait(MessageWindow *object);
 s32 message_window_state_reveal_text(MessageWindow *object);
 int message_window_reset_state(MessageWindow *state);
@@ -312,10 +311,10 @@ s32 message_window_take_posted(MessageWindow *state, MessageEvent *event) {
                 }
                 result = 3;
             } else {
-                debug_print_compiled_out(lbl_802B3088, payload->field_08);
+                debug_print_compiled_out(message_window_take_posted_message1, payload->field_08);
             }
         } else {
-            debug_print_compiled_out(lbl_802B30A0, payload->field_08);
+            debug_print_compiled_out(message_window_take_posted_message2, payload->field_08);
         }
         break;
 
@@ -358,10 +357,10 @@ s32 message_window_take_posted(MessageWindow *state, MessageEvent *event) {
                 }
                 result = 6;
             } else {
-                debug_print_compiled_out(lbl_802B3088, payload->field_08);
+                debug_print_compiled_out(message_window_take_posted_message1, payload->field_08);
             }
         } else {
-            debug_print_compiled_out(lbl_802B30A0, payload->field_08);
+            debug_print_compiled_out(message_window_take_posted_message2, payload->field_08);
         }
         break;
 
@@ -758,7 +757,7 @@ void message_window_parse_speaker(MessageWindow *state, MessageCursor *cursor) {
 /* --- 0x8010BBD8: parse a message into nodes --- */
 
 /* Reuses the open tail node when it is still a plain text node, else opens a new one. */
-static inline MessageNode *fn_8010BBD8_open(MessageWindow *state)
+static inline MessageNode *message_window_parse_message_open(MessageWindow *state)
 {
     MessageNode *node;
 
@@ -825,7 +824,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                 }
                 switch (code ^ 0x80000000) {
                 case 0:
-                    node = fn_8010BBD8_open(state);
+                    node = message_window_parse_message_open(state);
                     if (node != 0) {
                         node->flags_14 |= 0x40;
                         state->total_36++;
@@ -842,7 +841,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                     state->scale_y_50 = 2.0f;
                     break;
                 case 2:
-                    node = fn_8010BBD8_open(state);
+                    node = message_window_parse_message_open(state);
                     if (node != 0) {
                         node->flags_14 |= 0x80;
                         state->total_36++;
@@ -860,7 +859,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                     }
                     break;
                 case 4:
-                    node = fn_8010BBD8_open(state);
+                    node = message_window_parse_message_open(state);
                     if (node != 0) {
                         node->flags_14 |= 0x200;
                         state->total_36++;
@@ -903,7 +902,7 @@ void message_window_parse_message(MessageWindow *state, u8 *text)
                     }
                     break;
                 case 10:
-                    node = fn_8010BBD8_open(state);
+                    node = message_window_parse_message_open(state);
                     if (node != 0) {
                         node->flags_14 |= 0x1000;
                         state->total_36++;
@@ -1125,7 +1124,7 @@ void message_window_highlight_line(MessageNode *node, s32 slots, int amount_wide
 
 /* Whole-body inline wrapper: the retail FPR colouring of the x1 / 24 + y temporaries only
  * appears when the body is inlined into the exported function. */
-static inline void fn_8010C404_body(f32 alpha, MessageWindow *object)
+static inline void message_window_draw_selection_bar_body(f32 alpha, MessageWindow *object)
 {
     ColouredVertex vertices[4];
     u32 color;
@@ -1176,7 +1175,7 @@ static inline void fn_8010C404_body(f32 alpha, MessageWindow *object)
 
 void message_window_draw_selection_bar(f32 alpha, MessageWindow *object)
 {
-    fn_8010C404_body(alpha, object);
+    message_window_draw_selection_bar_body(alpha, object);
 }
 
 /* --- 0x8010C5BC: draw message window text --- */
@@ -1627,47 +1626,47 @@ SkiesTask* message_window_create_task(void) {
  * Decision 0008.
  */
 
-s32 message_window_state_move_selection(MessageWindow *arg0) {
+s32 message_window_state_move_selection(MessageWindow *window) {
     s32 result = 6;
     s32 index;
     u32 flags;
 
-    if ((pad_record_table[active_pad_index]->pressed & 0xC) != 0 && arg0->selection_delay_22 != 0) {
-        arg0->selection_delay_22 = 1;
+    if ((pad_record_table[active_pad_index]->pressed & 0xC) != 0 && window->selection_delay_22 != 0) {
+        window->selection_delay_22 = 1;
     }
 
-    if (arg0->selection_delay_22 <= 0) {
+    if (window->selection_delay_22 <= 0) {
         index = active_pad_index;
         flags = pad_record_table[index]->pressed;
         if ((flags & 0xC) != 0 || pad_button_hold_frames[index].field_03 > 0xF ||
             pad_button_hold_frames[index].field_02 > 0xF) {
             if ((flags & 8) != 0 || pad_button_hold_frames[index].field_03 > 0xF) {
-                arg0->selection_1C--;
-                if (arg0->selection_1C < 0) {
-                    arg0->selection_1C = arg0->selections_20 - 1;
+                window->selection_1C--;
+                if (window->selection_1C < 0) {
+                    window->selection_1C = window->selections_20 - 1;
                 }
             } else {
-                arg0->selection_1C++;
-                if (arg0->selections_20 <= arg0->selection_1C) {
-                    arg0->selection_1C = 0;
+                window->selection_1C++;
+                if (window->selections_20 <= window->selection_1C) {
+                    window->selection_1C = 0;
                 }
             }
 
-            message_window_highlight_line(arg0->head_40, arg0->selection_1C, arg0->cursor_38);
-            ((MessagePayload *)HOST(arg0->selection_object_24))->field_08 = arg0->selection_1C;
+            message_window_highlight_line(window->head_40, window->selection_1C, window->cursor_38);
+            ((MessagePayload *)HOST(window->selection_object_24))->field_08 = window->selection_1C;
             sound_effect_play(1, 1, 0);
         }
 
         if ((pad_record_table[active_pad_index]->pressed & 0x100) != 0) {
-            arg0->timer_1A = 2;
+            window->timer_1A = 2;
             result = 4;
             sound_effect_play(1, 1, 2);
         }
     } else {
-        arg0->selection_delay_22--;
+        window->selection_delay_22--;
     }
 
-    message_window_to_draw = arg0;
+    message_window_to_draw = window;
     return result;
 }
 
@@ -1967,7 +1966,7 @@ void message_window_task_step(SkiesTask *object)
     {
         s16 count;
 
-        state->text_fade_08 -= lbl_80349D00;
+        state->text_fade_08 -= 0.25f;
         result = 5;
         if (0.0f > state->text_fade_08) {
             count = state->cursor_38;
@@ -2023,7 +2022,7 @@ void message_window_task_step(SkiesTask *object)
             s16 x = state->x_10;
             s16 y = state->y_12;
 
-            text_queue_at_position(x, y, lbl_802B30B8);
+            text_queue_at_position(x, y, message_window_task_step_text);
         }
         text_style_set_scales(1.0f, 1.0f);
         object->state = 8;

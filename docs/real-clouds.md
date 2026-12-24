@@ -40,7 +40,11 @@ cloud), are step 3 of the development notes.
    (the GXSetViewport adapters). After the 3D scene, a pixel at the far plane is open sky.
 2. **March.** At half the frame's size, a compute pass marches each pixel's ray through
    two slabs: a deck (the sea of clouds) and a cumulus layer above, fixed in the world
-   and stopping at the scene's depth. Density is the Nubis recipe (Perlin-Worley shape,
+   and stopping at the scene's depth. The game draws one frame with cameras that differ only in
+   how far they see (1,200 to 60,000 on the world map), so the depth is read back with the
+   farthest-seeing one that wrote any, not the last one loaded: that was the 1,200 one for six
+   pictures at a time, and the swirl low in the clouds showed as a flat grey sheet (2026-12-23).
+   Density is the Nubis recipe (Perlin-Worley shape,
    coverage map, height profile, Worley erosion); light is Beer's law toward the god
    rays' sun, a two-lobe phase function, three octaves of multiple scattering and ambient
    from the sky's colour. Far cloud fades to the sky's colour.

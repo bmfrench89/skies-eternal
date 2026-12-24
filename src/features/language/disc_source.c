@@ -7,6 +7,7 @@
  * under the disc's lock, since aurora's DVD worker may open files while another is read.
  */
 
+#include "disc_import.h"
 #include "disc_source.h"
 
 #include "platform.h"
@@ -186,7 +187,13 @@ SkiesDisc *skies_disc_get(const char *id) {
     }
     if (!disc->tried) {
         disc->tried = 1;
-        open_disc(disc, disc->id);
+        if (open_disc(disc, disc->id)) {
+            const int version = skies_disc_import_version(disc->path);
+            if (version != 0 && version < SKIES_DISC_IMPORT_VERSION) {
+                skies_log(SKIES_LOG_WARNING, MODULE, "%s was imported by an older version and lacks files this one "
+                          "reads: import it again from the full image", disc->path);
+            }
+        }
     }
     return disc->partition != NULL ? disc : NULL;
 }
@@ -447,4 +454,22 @@ unsigned char *skies_disc_read_dol(SkiesDisc *disc, size_t *length) {
     }
     SDL_UnlockMutex(disc->open_lock);
     return data;
+}
+
+int skies_disc_read_boot(SkiesDisc *disc, unsigned char out[SKIES_DISC_BOOT_SIZE]) {
+    NodPartitionMeta meta;
+    int read = 0;
+
+    if (disc == NULL || disc->partition == NULL) {
+        return 0;
+    }
+    SDL_LockMutex(disc->open_lock);
+    if (nod_partition_meta(disc->partition, &meta) == NOD_RESULT_OK && meta.raw_boot.data != NULL &&
+        meta.raw_bi2.data != NULL && meta.raw_boot.size + meta.raw_bi2.size == SKIES_DISC_BOOT_SIZE) {
+        memcpy(out, meta.raw_boot.data, meta.raw_boot.size);
+        memcpy(out + meta.raw_boot.size, meta.raw_bi2.data, meta.raw_bi2.size);
+        read = 1;
+    }
+    SDL_UnlockMutex(disc->open_lock);
+    return read;
 }

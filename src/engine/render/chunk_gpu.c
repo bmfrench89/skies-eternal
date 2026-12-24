@@ -62,26 +62,24 @@ extern s32 forced_strip_keep_mask;
 extern s32 chunk_draw_flags;             /* the drawers' control flags (chunk_cpu.c) */
 extern s16 *define_chunk_strips[];
 extern s32 chunk_draw_layer;
-extern s32 lbl_80347EA0;
+extern s32 strip_environment_mapped;
 extern s32 bank2_strips_all_translucent;
 extern u32 frame_loaded_vertex_count;
 extern u8 *transformed_vertices;
-extern s32 lbl_80347F24;
+extern s32 open_define_chunks;
 extern u32 chunk_gpu_light1_vertex_kind;
 extern u32 chunk_gpu_light2_vertex_kind;
 extern u32 chunk_gpu_bank1_vertex_kind;
 extern u32 chunk_gpu_bank2_vertex_kind;
-extern u32 lbl_8034D358;
-extern const f32 lbl_8034D380;
-extern u32 lbl_8034D3C0;
-extern const f32 lbl_8034D3E8;
-extern u32 lbl_8034D3F0;
-extern u32 lbl_8034D400;
-extern u32 lbl_8034D4A8;
-extern u32 lbl_8034D4B0;
-extern u32 lbl_8034D4B8;
-extern u32 lbl_8034D4BC;
-extern u32 lbl_8034D4C0;
+extern u32 gpu_simple_light1_first_color;
+extern u32 gpu_simple_light2_first_color;
+extern u32 gpu_bank1_first_color;
+extern u32 gpu_bank2_first_color;
+extern u32 gpu_simple_light1_second_color;
+extern u32 gpu_simple_light2_second_color;
+extern u32 gpu_bank1_third_color;
+extern u32 gpu_bank1_second_color;
+extern u32 gpu_bank2_second_color;
 
 /* The SDK's light and channel colour calls. */
 extern void fn_8024F4A4(GXLightObj *, float, float, float, float, float, float);
@@ -277,8 +275,8 @@ void chunk_gpu_walk_strips_simple_light1(s16 *stream, u32 kind, void *context)
     u32 second;
 
     selector = kind;
-    first = lbl_8034D358;
-    second = lbl_8034D4A8;
+    first = gpu_simple_light1_first_color;
+    second = gpu_simple_light1_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -289,11 +287,11 @@ void chunk_gpu_walk_strips_simple_light1(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_gpu_walk_strips_simple_light1(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {
@@ -317,7 +315,7 @@ void chunk_gpu_walk_strips_simple_light1(s16 *stream, u32 kind, void *context)
             bits >>= 8;
             bits &= 0x2A;
             attr = bits;
-            lbl_80347EA0 = attr & 0x20;
+            strip_environment_mapped = attr & 0x20;
             if (attr & 2) {
                 mode = 2;
                 single = 0;
@@ -646,7 +644,7 @@ void simple_light1_set_direction(f32 x, f32 y, f32 z)
     simple_light1_drawer.direction[0] = x;
     simple_light1_drawer.direction[1] = y;
     simple_light1_drawer.direction[2] = z;
-    fn_8024F74C(&simple_light1_gx_light1, lbl_8034D380 * negate_narrowed(x), lbl_8034D380 * negate_narrowed(y), lbl_8034D380 * negate_narrowed(z));
+    fn_8024F74C(&simple_light1_gx_light1, 1048576.0f * negate_narrowed(x), 1048576.0f * negate_narrowed(y), 1048576.0f * negate_narrowed(z));
     fn_8024F75C(&simple_light1_gx_light0, x, y, z);
 }
 
@@ -763,8 +761,8 @@ void chunk_gpu_walk_strips_simple_light2(s16 *stream, u32 kind, void *context)
     u32 second;
 
     selector = kind & 0xFF;
-    first = lbl_8034D3C0;
-    second = lbl_8034D4B0;
+    first = gpu_simple_light2_first_color;
+    second = gpu_simple_light2_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -775,11 +773,11 @@ void chunk_gpu_walk_strips_simple_light2(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_gpu_walk_strips_simple_light2(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {
@@ -800,7 +798,7 @@ void chunk_gpu_walk_strips_simple_light2(s16 *stream, u32 kind, void *context)
                 word = (s16)(word | forced_strip_set_mask);
             }
             attr = (s16)(word >> 8);
-            lbl_80347EA0 = attr & 0x20;
+            strip_environment_mapped = attr & 0x20;
             if (attr & 1) {
                 mode = 0;
                 single = 0;
@@ -1205,7 +1203,7 @@ void simple_light2_set_direction(f32 x, f32 y, f32 z)
     simple_light2_drawer.direction[0] = x;
     simple_light2_drawer.direction[1] = y;
     simple_light2_drawer.direction[2] = z;
-    fn_8024F74C(&simple_light2_gx_light1, lbl_8034D3E8 * negate_narrowed(x), lbl_8034D3E8 * negate_narrowed(y), lbl_8034D3E8 * negate_narrowed(z));
+    fn_8024F74C(&simple_light2_gx_light1, 1048576.0f * negate_narrowed(x), 1048576.0f * negate_narrowed(y), 1048576.0f * negate_narrowed(z));
     fn_8024F75C(&simple_light2_gx_light0, x, y, z);
 }
 
@@ -1332,9 +1330,9 @@ void chunk_gpu_walk_strips_bank1(s16 *stream, u32 kind, void *context)
     u32 second;
 
     selector = kind;
-    first = lbl_8034D3F0;
-    third = lbl_8034D4B8;
-    second = lbl_8034D4BC;
+    first = gpu_bank1_first_color;
+    third = gpu_bank1_third_color;
+    second = gpu_bank1_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -1345,11 +1343,11 @@ void chunk_gpu_walk_strips_bank1(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_gpu_walk_strips_bank1(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {
@@ -1373,7 +1371,7 @@ void chunk_gpu_walk_strips_bank1(s16 *stream, u32 kind, void *context)
             bits >>= 8;
             bits &= 0x2A;
             attr = bits;
-            lbl_80347EA0 = attr & 0x20;
+            strip_environment_mapped = attr & 0x20;
             alternate = attr & 2;
             /* Vertex-format update mode selected on the ignore-specular bit. Both arms
                choose mode 1 in this walker (the specular choice is made per strip below);
@@ -1647,8 +1645,8 @@ void chunk_gpu_walk_strips_bank2(s16 *stream, u32 kind, void *context)
     u32 second;
 
     selector = kind;
-    first = lbl_8034D400;
-    second = lbl_8034D4C0;
+    first = gpu_bank2_first_color;
+    second = gpu_bank2_second_color;
     while ((word = *stream++) != 0xFF) {
         op = word & 0xFF;
         code = op;
@@ -1659,11 +1657,11 @@ void chunk_gpu_walk_strips_bank2(s16 *stream, u32 kind, void *context)
                 break;
             case 4:
                 define_chunk_strips[(s16)((word >> 8) & 0xFF)] = stream;
-                lbl_80347F24++;
+                open_define_chunks++;
                 return;
             case 5:
                 chunk_gpu_walk_strips_bank2(define_chunk_strips[(s16)((word >> 8) & 0xFF)], kind, context);
-                lbl_80347F24--;
+                open_define_chunks--;
                 break;
             }
         } else if ((s16)code < 0x10) {

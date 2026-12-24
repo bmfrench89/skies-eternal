@@ -382,19 +382,18 @@ extern SkiesTask *battle_character_tasks[];
 extern BattleStageState battle_stage_state;
 extern BattleCameraGlobals battle_camera_globals;
 extern BattleGlobals battle_state;
-extern u32 lbl_8030A6D4[];
+extern u32 pad_inputs[];
 extern f32 battle_camera_saved_yaw;
-extern s32 lbl_80346AB4;
-extern unsigned int lbl_803472F4;
+extern s32 battle_camera_reset_held;
+extern unsigned int battle_debug_flags;
 extern s32 battle_party_left_to_act;
 extern s8 acting_battle_slot;
 extern s32 current_battle_phase;
 extern signed short battle_slot_wait_bits;
 extern s32 battle_mode_state;
-extern void *lbl_80347394;
+extern void *battle_debug_root;
 extern s32 active_pad_index;
 extern void *task_layer4;
-extern const f32 lbl_80348238;
 
 extern int battle_match_table_count(void *,int,int,s16,s16);
 extern void keyframe_ring_sample_by_angle(Vec3f *values, s16 count, Vec3f *output, float angle);
@@ -466,7 +465,7 @@ void battle_characters_set_fade_near_eye(s32 first_slot, s32 second_slot);
 void battle_characters_unfade_all(int include_flagged_wide);
 int battle_character_unfade(int slot, int force);
 f32 battle_characters_bounding_square(Vec3f *output, f32 *width_output, f32 *depth_output, int use_state_position_wide);
-float battle_camera_nearest_candidate_radius(Vec3f *arg0, int arg1_wide, Vec3f *arg2, s8 *arg3);
+float battle_camera_nearest_candidate_radius(Vec3f *point, int index_wide, Vec3f *reference, s8 *slot_out);
 int battle_camera_projected_distance(Vec3f *point, Vec3f *other, float *output, Vec3f *reference);
 int battle_key_animation_step_one_stream(BattleKeyAnimationStepOneStreamState *state);
 int battle_key_animation_step_two_stream(Animation *animation);
@@ -474,8 +473,8 @@ int battle_camera_axis_boundary_adjust(Vec3f *point, float *result, int axis_wid
 void battle_camera_shake_set_angles(float *value);
 void battle_camera_shake_set_offset(float *value);
 void battle_camera_copy_state_64(void* object);
-void battle_camera_copy_target(float *arg0);
-void battle_camera_copy_eye(float *arg0);
+void battle_camera_copy_target(float *dst);
+void battle_camera_copy_eye(float *dst);
 s32 battle_mode_result_code(void);
 void battle_camera_overview_mode(BattleCameraOverviewModeObject *object);
 void battle_camera_target_mode(void *object);
@@ -496,18 +495,18 @@ int battle_camera_release_body(int selector_wide, void *object);
 void battle_camera_install_body(int selector_wide, BattleCameraApplyBodyObject *object);
 void battle_objects_dispatch_missing_capabilities(void);
 unsigned int battle_slot_status_bits(int index_wide, unsigned int mask);
-int battle_test_action_modes_in_mode7(void *arg0);
+int battle_test_action_modes_in_mode7(void *task);
 void battle_actor_mask_clear_low(void);
 void battle_actor_mask_set_low(void);
 void battle_character_swap_texture(SkiesTask *object, int value_wide);
 int battle_input_selected_object_ready(BattleInputSelectedObjectReadyInput *input);
 int battle_object_slot_active(SkiesTask *object);
-void battle_slot_group_dispatch_capabilities(int arg0_wide);
+void battle_slot_group_dispatch_capabilities(int enemies_wide);
 void battle_slot_dispatch_missing_capabilities(s32 index);
 void battle_slot_group_reconcile_capabilities(int group_wide);
 void battle_members_copy_colours(void);
 void battle_member_copy_colour(int index_wide);
-int record_present_and_above_one(u32 *arg0);
+int record_present_and_above_one(u32 *record);
 int battle_route_key_classify(int selector, int key);
 int battle_item_mapped_value(int value_wide);
 int battle_object_is_ma_model(BattleObjectIsMaModelRoot* root);
@@ -866,14 +865,14 @@ f32 battle_characters_bounding_square(Vec3f *output, f32 *width_output, f32 *dep
  * Side effects: draws a random number.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-float battle_camera_nearest_candidate_radius(Vec3f *arg0, int arg1_wide, Vec3f *arg2, s8 *arg3)
-{ s16 arg1 = (s16)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
+float battle_camera_nearest_candidate_radius(Vec3f *point, int index_wide, Vec3f *reference, s8 *slot_out)
+{ s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     float total = 0.0f;
     float best = 0.0f;
     float distance;
     s8 i;
 
-    *arg3 = -1;
+    *slot_out = -1;
     for (i = 0; i < 12; i++) {
         SkiesTask *entry = ((SkiesTask * *)&battle_character_tasks)[i];
 
@@ -882,9 +881,9 @@ float battle_camera_nearest_candidate_radius(Vec3f *arg0, int arg1_wide, Vec3f *
             BattleState *state = middle->state;
 
             if ((state->flags_F0 & 0x80000000u) == 0 &&
-                state->slot != arg1 &&
-                battle_camera_projected_distance(arg0, (Vec3f *)((char *)middle + 0x1C),
-                             &distance, arg2) != 0) {
+                state->slot != index &&
+                battle_camera_projected_distance(point, (Vec3f *)((char *)middle + 0x1C),
+                             &distance, reference) != 0) {
                 float adjustment = 7.5f;
 
                 if ((state->flags_EC & 0x00200000) != 0) {
@@ -893,7 +892,7 @@ float battle_camera_nearest_candidate_radius(Vec3f *arg0, int arg1_wide, Vec3f *
                 distance -= adjustment;
                 total += distance;
                 if (best <= state->height) {
-                    *arg3 = state->slot;
+                    *slot_out = state->slot;
                     best = state->height;
                 }
             }
@@ -1242,40 +1241,40 @@ void battle_camera_copy_state_64(void* object) {
     battle_vector_copy_words(battle_camera_globals.angles, object);
 }
 
-/* --- 0x80012100: copies the vector at battle_camera_globals + 0x58 (camera target published by battle_camera_apply_view_with_shake) into arg0[0..2] --- */
+/* --- 0x80012100: copies the vector at battle_camera_globals + 0x58 (camera target published by battle_camera_apply_view_with_shake) into dst[0..2] --- */
 
 /* Copies the vector at battle_camera_globals + 0x58 (camera target published by
-   battle_camera_apply_view_with_shake) into arg0[0..2]. */
-void battle_camera_copy_target(float *arg0) {
-    battle_vector_copy(&battle_camera_globals.target.x, arg0);
+   battle_camera_apply_view_with_shake) into dst[0..2]. */
+void battle_camera_copy_target(float *dst) {
+    battle_vector_copy(&battle_camera_globals.target.x, dst);
 }
 
-/* --- 0x80012130: copies the vector at battle_camera_globals + 0x4C (camera eye published by battle_camera_apply_view_with_shake) into arg0[0..2] --- */
+/* --- 0x80012130: copies the vector at battle_camera_globals + 0x4C (camera eye published by battle_camera_apply_view_with_shake) into dst[0..2] --- */
 
 /* Copies the vector at battle_camera_globals + 0x4C (camera eye published by
-   battle_camera_apply_view_with_shake) into arg0[0..2]. */
-void battle_camera_copy_eye(float *arg0) {
-    battle_vector_copy(&battle_camera_globals.eye.x, arg0);
+   battle_camera_apply_view_with_shake) into dst[0..2]. */
+void battle_camera_copy_eye(float *dst) {
+    battle_vector_copy(&battle_camera_globals.eye.x, dst);
 }
 
 /* --- 0x80012160: map the battle mode to a result code --- */
 
 /*
- * Departure from the decomp: lbl_80347394 is a pointer global (about 60 units declare it as an object pointer
+ * Departure from the decomp: battle_debug_root is a pointer global (about 60 units declare it as an object pointer
  * and config/retail_data.json lays it out as a host pointer), so it is declared as
  * one and tested whole instead of through its low 32 bits.
  * Port rule: preserve retail ABI and data assumptions.
  *
- * Returns -1 while lbl_80347394 is set; otherwise maps the battle mode current_battle_phase
+ * Returns -1 while battle_debug_root is set; otherwise maps the battle mode current_battle_phase
  * to 1, 2, 5, 4, 7, 8 or 9 (modes 1, 4, 7, 8, 5, 3, 6) and -1 for modes 0, 2 and
  * unknown values.
  */
 
 /* Maps the battle mode current_battle_phase to a result code (callers compare
-   against 5, i.e. mode 7); -1 while lbl_80347394 is set or for modes 0/2
+   against 5, i.e. mode 7); -1 while battle_debug_root is set or for modes 0/2
    and unknown values. The switch owns jumptable_802DAFE0. */
 s32 battle_mode_result_code(void) {
-    if (lbl_80347394 != 0) {
+    if (battle_debug_root != 0) {
         return -1;
     }
 
@@ -1324,7 +1323,7 @@ s32 battle_mode_result_code(void) {
 static inline int RestoreCameraHeight(f32 distance, Vec3f *position, f32 *height) {
     switch (battle_camera_globals.body.id_112) {
     case 10: case 11:
-        if (battle_camera_globals.body.value_88 == distance &&
+        if (battle_camera_globals.body.distance == distance &&
             battle_camera_globals.body.vector_38.x == position->x &&
             battle_camera_globals.body.vector_38.y == position->y &&
             battle_camera_globals.body.vector_38.z == position->z) {
@@ -1414,7 +1413,7 @@ void battle_camera_overview_mode(BattleCameraOverviewModeObject *object) {
         f32 distance = state->distance_0C;
         f32 height = state->height_08;
         battle_camera_globals.body.id_112 = 11;
-        battle_camera_globals.body.value_88 = distance;
+        battle_camera_globals.body.distance = distance;
         battle_vector_copy(&inner->previous_38, &battle_camera_globals.body.vector_38);
         battle_camera_globals.body.value_D8 = height;
         distance = state->distance_0C;
@@ -1441,7 +1440,7 @@ void battle_camera_overview_mode(BattleCameraOverviewModeObject *object) {
  * `u8 pad[0x4C]` (host +0x50); the work block and the actor data are scalars at their
  * retail offsets. `pad_record_table` is the host table of pad-record pointers
  * (config/retail_data.json); the pad records and the 0x24-byte input records
- * `lbl_8030A6D4` are read at their retail layout.
+ * `pad_inputs` are read at their retail layout.
  * porting rules: "Assembly-owned replacement boundaries" (battle_camera_target_mode) (see
  * the development notes); Decision 0009 (task header).
  *
@@ -1469,7 +1468,7 @@ void battle_camera_overview_mode(BattleCameraOverviewModeObject *object) {
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static s32 fn_800125A8_valid(int target_wide)
+static s32 battle_camera_target_mode_valid(int target_wide)
 {
     s8 target = (s8)target_wide; /* skies: narrowed on entry, as on PowerPC */
     if (target >= 12) {
@@ -1486,7 +1485,7 @@ static s32 fn_800125A8_valid(int target_wide)
 }
 
 /* Clears +0x164 and sets flag 0x20000000 on every present actor without 0x80000000. */
-static void fn_800125A8_reset_actors(void)
+static void battle_camera_target_mode_reset_actors(void)
 {
     s8 i;
 
@@ -1511,7 +1510,7 @@ static void fn_800125A8_reset_actors(void)
  *   player turn it with the C-stick and triggers; holding A (input flag 0x100) snaps the
  *   fly-in to its end.
  * In: object, the battle camera task (camera data in slot 0, work block at its host
- *   +0x70); reads the pad records (pad_record_table), input records lbl_8030A6D4, orbit mode
+ *   +0x70); reads the pad records (pad_record_table), input records pad_inputs, orbit mode
  *   battle_party_left_to_act and the battle actors.
  * Out: nothing.
  * Side effects: writes the camera's eye and look-at steps and the target indices in the
@@ -1545,15 +1544,15 @@ void battle_camera_target_mode(void *object)
 
     switch (work->state_30) {
     case 0:
-        lbl_80346AB4 = 0;
+        battle_camera_reset_held = 0;
         battle_status_window_reset_forward();
-        if (!fn_800125A8_valid((s8)target)) {
+        if (!battle_camera_target_mode_valid((s8)target)) {
             return;
         }
         ((void (*)(u8, void *))battle_camera_install_body)(2, 0);
         /* fall through */
     case 1:
-        if (!fn_800125A8_valid((s8)target)) {
+        if (!battle_camera_target_mode_valid((s8)target)) {
             work->state_30 = 6;
             break;
         }
@@ -1591,13 +1590,13 @@ void battle_camera_target_mode(void *object)
         /* fall through */
     case 2:
     case 3:
-        fn_800125A8_reset_actors();
+        battle_camera_target_mode_reset_actors();
         if (work->frames_2C != 0) {
             battle_vector_add(&work->eye_step_14, &camera->eye_20);
             battle_vector_add(&work->look_step_20, &camera->look_38);
             direction_angles_from_a_to_b(&camera->orientation_2C, &camera->look_38, &camera->eye_20);
             work->frames_2C = (s16)(work->frames_2C - 1);
-            if ((lbl_8030A6D4[(active_pad_index * 0x24 + 0x08) / 4] & 0x100) != 0) {
+            if ((pad_inputs[(active_pad_index * 0x24 + 0x08) / 4] & 0x100) != 0) {
                 battle_vector_copy(&camera->target_look_50, &camera->look_38);
                 battle_vector_copy(&camera->target_eye_44, &camera->eye_20);
                 direction_angles_from_a_to_b(&camera->orientation_2C, &camera->look_38, &camera->eye_20);
@@ -1627,14 +1626,14 @@ void battle_camera_target_mode(void *object)
             battle_status_window_set_step_gated((s8)other, 2);
             battle_status_window_show_or_hide_gated((s8)other, 1);
 
-            if (lbl_80346AB4 != 0) {
+            if (battle_camera_reset_held != 0) {
                 if (pad->trigger_left == 0 && pad->trigger_right == 0) {
-                    lbl_80346AB4 = 0;
+                    battle_camera_reset_held = 0;
                 }
             } else if ((pad->held & 0x40) != 0 && (pad->held & 0x20) != 0) {
                 work->yaw_08 = battle_camera_saved_yaw;
                 work->height_10 = 0.0f;
-                lbl_80346AB4 = 1;
+                battle_camera_reset_held = 1;
             } else {
                 handled = 0;
                 if (pad->substick_x != 0) {
@@ -1690,20 +1689,20 @@ void battle_camera_target_mode(void *object)
         direction_angles_from_a_to_b(&camera->orientation_2C, &camera->look_38, &camera->eye_20);
         if (work->target_02 != target) {
             work->yaw_08 = 0.0f;
-            fn_800125A8_reset_actors();
+            battle_camera_target_mode_reset_actors();
         }
         battle_camera_fade_characters_near_eye((s8)target, -1, 0);
         if (battle_party_left_to_act != 0) {
             work->state_30 = 1;
         }
 
-        if (lbl_80346AB4 != 0) {
+        if (battle_camera_reset_held != 0) {
             if (pad->trigger_left == 0 && pad->trigger_right == 0) {
-                lbl_80346AB4 = 0;
+                battle_camera_reset_held = 0;
             }
         } else if ((pad->held & 0x40) != 0 && (pad->held & 0x20) != 0) {
             work->yaw_08 = 0.0f;
-            lbl_80346AB4 = 1;
+            battle_camera_reset_held = 1;
         } else {
             if (pad->substick_x != 0) {
                 input = -1.0f * ((f32)pad->substick_x / 44.0f);
@@ -2047,9 +2046,9 @@ void battle_camera_target_task(BattleCameraOverviewModeObject *object)
         s8 i;
         object->lifecycle_19 = 1;
         for (i = 0; i < 4; i++) {
-            ((BattleCameraTargetTaskFlagRecord *)&lbl_8030A6D4)[i].flags_20 &= 0x7FFFFFFFU;
+            ((BattleCameraTargetTaskFlagRecord *)&pad_inputs)[i].flags_20 &= 0x7FFFFFFFU;
             if (i == 2) {
-                ((BattleCameraTargetTaskFlagRecord *)&lbl_8030A6D4)[i].flags_20 |= 0x80000000U;
+                ((BattleCameraTargetTaskFlagRecord *)&pad_inputs)[i].flags_20 |= 0x80000000U;
             }
         }
         break;
@@ -2062,7 +2061,7 @@ void battle_camera_target_task(BattleCameraOverviewModeObject *object)
             battle_camera_globals.flags &= 0xEFFFFFFFU;
             battle_camera_globals.flags |= 0x08000000U;
         } else {
-            if (lbl_80347394 != 0) {
+            if (battle_debug_root != 0) {
                 requested = -1;
             } else {
                 switch ((*(u32 *)&current_battle_phase)) {
@@ -2142,7 +2141,7 @@ void battle_camera_target_task(BattleCameraOverviewModeObject *object)
                 f32 saved_height = state->height_08;
                 BattleCameraGlobals *globals = &battle_camera_globals;
                 globals->body.id_112 = 11;
-                globals->body.value_88 = saved_distance;
+                globals->body.distance = saved_distance;
                 battle_vector_copy(&case_inner->previous_38, &globals->body.vector_38);
                 globals->body.value_D8 = saved_height;
             }
@@ -2627,7 +2626,7 @@ void battle_camera_overview(BattleCameraOverviewModeObject *object) {
         distance = state->distance_0C;
         height = state->height_08;
         battle_camera_globals.body.id_112 = 11;
-        battle_camera_globals.body.value_88 = distance;
+        battle_camera_globals.body.distance = distance;
         battle_vector_copy(&inner->previous_38, &battle_camera_globals.body.vector_38);
         battle_camera_globals.body.value_D8 = height;
         break;
@@ -2666,7 +2665,7 @@ void battle_camera_overview(BattleCameraOverviewModeObject *object) {
 
 void battle_camera_create_target_task(void)
 {
-    if (lbl_80347394 == 0) {
+    if (battle_debug_root == 0) {
         BattleCameraCreateTargetTaskNode *node = task_set_task(task_layer4, battle_camera_target_task);
 
         if (node != 0) {
@@ -2720,8 +2719,8 @@ void battle_camera_apply_view_with_shake(BattleCameraApplyViewWithShakeCamera *c
     eye.z += battle_camera_globals.shake_offset.z;
     battle_vector_copy(&eye, &battle_camera_globals.eye);
     battle_vector_copy(&look, &battle_camera_globals.target);
-    rotation[0] -= (s32)(lbl_80348238 * battle_camera_globals.yaw);
-    rotation[1] -= (s32)(lbl_80348238 * battle_camera_globals.pitch);
+    rotation[0] -= (s32)(182.04445f * battle_camera_globals.yaw);
+    rotation[1] -= (s32)(182.04445f * battle_camera_globals.pitch);
     battle_vector_copy_words(rotation, battle_camera_globals.angles);
     camera->position_00.x = eye.x;
     camera->position_00.y = eye.y;
@@ -2947,8 +2946,8 @@ unsigned int battle_slot_status_bits(int index_wide, unsigned int mask) { signed
 
 /* Returns 1 when the actor state mode (+0x24 -> +0x4C -> +0x06, host +0x28 -> +0x50) is
    0x1A..0x1C during battle mode 7 (current_battle_phase), else 0. */
-int battle_test_action_modes_in_mode7(void *arg0) {
-    void *ptr = ((SkiesTask *)arg0)->slots[0];
+int battle_test_action_modes_in_mode7(void *task) {
+    void *ptr = ((SkiesTask *)task)->slots[0];
     short value = *(short *)((char *)BATTLE_OBJECT_STATE(ptr) + 0x6);
 
     switch (value) {
@@ -2994,14 +2993,14 @@ void battle_actor_mask_set_low(void) {
  * texture list has more than one entry and the primary list has a "tk"/"tx" entry
  * (either case): the slot is the value, or for a negative value the current
  * record's +0x0E. A locked party member (flag 0x800, outside the selection screen
- * lbl_80347394) keeps slot 0. Copies secondary entry `slot` into the found entry
+ * battle_debug_root) keeps slot 0. Copies secondary entry `slot` into the found entry
  * (battle_texture_list_copy_entry) and records the slot (+0x294).
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-static inline s32 fn_80014D1C_has_choices(BattleCharacterSwapTextureTable *table)
+static inline s32 battle_character_swap_texture_has_choices(BattleCharacterSwapTextureTable *table)
 {
     if (table == 0) {
         return 0;
@@ -3015,7 +3014,7 @@ static inline s32 fn_80014D1C_has_choices(BattleCharacterSwapTextureTable *table
     return 1;
 }
 
-static inline s16 fn_80014D1C_find(BattleCharacterSwapTextureTable *names)
+static inline s16 battle_character_swap_texture_find(BattleCharacterSwapTextureTable *names)
 {
     s16 i;
 
@@ -3051,11 +3050,11 @@ void battle_character_swap_texture(SkiesTask *object, int value_wide)
         return;
     }
     table = HOST(middle->table_48);
-    if (!fn_80014D1C_has_choices(table)) {
+    if (!battle_character_swap_texture_has_choices(table)) {
         return;
     }
     names = HOST(middle->names_08);
-    index = fn_80014D1C_find(names);
+    index = battle_character_swap_texture_find(names);
     if (index < 0) {
         return;
     }
@@ -3064,7 +3063,7 @@ void battle_character_swap_texture(SkiesTask *object, int value_wide)
     } else {
         slot = value;
     }
-    if (lbl_80347394 == 0) {
+    if (battle_debug_root == 0) {
         if (state->id_00 < 12) {
             locked = battle_members[state->id_00]->status & 0x800;
         } else {
@@ -3135,7 +3134,7 @@ int battle_object_slot_active(SkiesTask *object) {
 
 /* --- 0x80014F90: dispatch the capability masks of one slot group --- */
 
-/* For state indices 4..11 (arg0 != 0) or 0..3, calls battle_slot_dispatch_missing_capabilities on every
+/* For state indices 4..11 (enemies != 0) or 0..3, calls battle_slot_dispatch_missing_capabilities on every
    existing object whose state flags +0x50 lack 0x01000000. */
 /*
  * battle_slot_group_dispatch_capabilities: dispatch the capability masks of one slot group.
@@ -3147,13 +3146,13 @@ int battle_object_slot_active(SkiesTask *object) {
  * Side effects: as the callee.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void battle_slot_group_dispatch_capabilities(int arg0_wide) { unsigned char arg0 = (unsigned char)arg0_wide; /* skies: narrowed on entry, as on PowerPC */
+void battle_slot_group_dispatch_capabilities(int enemies_wide) { unsigned char enemies = (unsigned char)enemies_wide; /* skies: narrowed on entry, as on PowerPC */
     signed char end;
     int start;
     int start_temp;
     int end_temp;
 
-    if (arg0 != 0) {
+    if (enemies != 0) {
         start_temp = 4;
         end_temp = 12;
     } else {
@@ -3381,7 +3380,7 @@ void battle_member_copy_colour(int index_wide)
 
 /* --- 0x800153A0: test a two-word record for present and value above 1 --- */
 
-/* Returns 1 when arg0 is non-null, arg0[0] != 0 and arg0[1] > 1 (unsigned);
+/* Returns 1 when the record is non-null, its first word != 0 and its second > 1 (unsigned);
    0 otherwise. */
 /*
  * record_present_and_above_one: test a two-word record for present and value above 1.
@@ -3392,18 +3391,18 @@ void battle_member_copy_colour(int index_wide)
  * Side effects: none.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-int record_present_and_above_one(u32 *arg0) {
+int record_present_and_above_one(u32 *record) {
     u32 value;
     u32 one;
 
-    if (arg0 == 0) {
+    if (record == 0) {
         return 0;
     }
-    if (arg0[0] == 0) {
+    if (record[0] == 0) {
         return 0;
     }
 
-    value = arg0[1];
+    value = record[1];
     one = 1;
     /* Gekko slw yields 0 for the shift by 32 when value == 1, so this is
        value > 1u (the C shift by 32 is undefined behaviour). */
@@ -3573,18 +3572,18 @@ s32 battle_object_mode_from_status_bits(BattleState *object) {
 /* --- 0x80015554: start the pending-flag task unless bit 0x8000 blocks it --- */
 
 /* Runs battle_camera_request_mode11 (spawn the pending-flag task battle_camera_mode11_task) unless bit
-   0x8000 of lbl_803472F4 is set. */
+   0x8000 of battle_debug_flags is set. */
 /*
  * battle_pending_flag_task_start_unless_blocked: start the pending-flag task unless bit 0x8000 blocks it.
  *
- * Game: calls battle_camera_request_mode11 when lbl_803472F4 lacks 0x8000.
+ * Game: calls battle_camera_request_mode11 when battle_debug_flags lacks 0x8000.
  * In: none.
  * Out: none.
  * Side effects: may create a task.
  * Confirmed: read from the decompiled source; not traced in a run
  */
 void battle_pending_flag_task_start_unless_blocked(void) {
-    if ((lbl_803472F4 & 0x8000) == 0) {
+    if ((battle_debug_flags & 0x8000) == 0) {
         battle_camera_request_mode11();
     }
 }
@@ -3741,7 +3740,7 @@ s32 name_is_ma1_or_ma2(const s8 *data)
  * Departure from the decomp: the battle object is the host battle object (battle_object.h): its
  * handle word (+0x10) is a guest address in the retail model reference, a host
  * registry node (BattleResourceNode, battle_resource.h) whose name (retail +0x0C)
- * is at host +0x10. The point table battle_placement_points is declared as the Vec3f_80011694 array it
+ * is at host +0x10. The point table battle_placement_points is declared as the BattleCameraNearestCandidateRadiusVec3f array it
  * is, not bytes: as bytes it was never swapped to host order, so every placement
  * point was big-endian garbage and the command-input camera was NaN (a black scene).
  * Port rule: preserve retail ABI and data assumptions (see

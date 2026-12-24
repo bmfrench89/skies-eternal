@@ -67,14 +67,13 @@ typedef struct ToggleButtonTaskObject {
     u8 status_19;
 } ToggleButtonTaskObject;
 
-extern char lbl_802B13E0[];
-extern char lbl_802B13F8[];
+extern char floor_flag_trigger_setup_message1[];
+extern char floor_flag_trigger_setup_message2[];
 extern u32 event_flag_bits[];
 extern void *map_object_draw_toggle;
 extern int player_ship_placed;
 extern FieldActor *player_actor;
 extern u8 uv_manager;
-extern const float lbl_803490E0;
 
 extern void route_task_release_models(ModlightObjectTaskObject *object);
 extern int object_textures_register(void *object);
@@ -95,7 +94,7 @@ extern void route_object_draw_plain_wrapped(void *object);
 extern void actor_switch_motion(s32 index, void *state, float value);
 extern void texcoord_translate_tree(void *object, int first, int second, int mode);
 extern int ground_floor_position(const f32 *vector, void *resource);
-extern void *ground_probe_state_new(int arg0, int arg1, int arg2);
+extern void *ground_probe_state_new(int first, int second, int third);
 extern s32 texture_cache_register_list(void *resource);
 
 s32 map_object_step_colour_keys(AnimTextureActor *object);
@@ -284,7 +283,7 @@ int map_object_step_texture(AnimTextureActor *object)
 
 /* command_record_find_key over headers in host order by words: the command with key `value`,
  * stopping at a zero key, or null. No length bound, as retail. */
-static AnimTextureCommand *fn_800C5EE8_find(AnimTextureCommand *record, int value_wide)
+static AnimTextureCommand *map_object_texture_setup_find(AnimTextureCommand *record, int value_wide)
 {
     s16 value = (s16)value_wide; /* narrowed on entry, as on PowerPC (decision 0013) */
     if (record == 0) {
@@ -375,14 +374,14 @@ void map_object_texture_setup(AnimTextureActor *object)
         s32 duration;
 
         duration = definition->count_00 > 11U ? definition->duration_30 : 1;
-        actor_switch_motion(0, object, (float)duration / lbl_803490E0);
+        actor_switch_motion(0, object, (float)duration / 100.0f);
     }
 
     if (definition->count_00 > 12U) {
         AnimTextureCommand *entry;
 
         if (object->resource_1AC != 0) {
-            entry = fn_800C5EE8_find(definition->commands_34, 2);
+            entry = map_object_texture_setup_find(definition->commands_34, 2);
             if (entry != 0) {
                 AnimTextureFrames *point = (AnimTextureFrames *)(entry + 1);
                 s32 words = ((point->count_00 - 1) * 4 + 8) / 4;
@@ -399,7 +398,7 @@ void map_object_texture_setup(AnimTextureActor *object)
             }
         }
 
-        entry = fn_800C5EE8_find(definition->commands_34, 3);
+        entry = map_object_texture_setup_find(definition->commands_34, 3);
         if (entry != 0) {
             AnimTextureAlphaTable *point = (AnimTextureAlphaTable *)(entry + 1);
             s32 words = ((point->count_00 - 1) * 4 + 8) / 4;
@@ -414,7 +413,7 @@ void map_object_texture_setup(AnimTextureActor *object)
             }
         }
 
-        entry = fn_800C5EE8_find(definition->commands_34, 4);
+        entry = map_object_texture_setup_find(definition->commands_34, 4);
         if (entry != 0) {
             AnimTextureColourTable *point = (AnimTextureColourTable *)(entry + 1);
             s32 words = ((point->count_04 - 1) * 8 + 16) / 4;
@@ -436,7 +435,7 @@ void map_object_texture_setup(AnimTextureActor *object)
             }
         }
 
-        entry = fn_800C5EE8_find(definition->commands_34, 5);
+        entry = map_object_texture_setup_find(definition->commands_34, 5);
         if (entry != 0) {
             AnimTextureRange *point = (AnimTextureRange *)(entry + 1);
 
@@ -501,10 +500,10 @@ int floor_flag_trigger_setup(FloorFlagTriggerSetupObject *object)
                         result = 1;
                     }
                 } else {
-                    debug_print_compiled_out(lbl_802B13E0, item->id_04, value);
+                    debug_print_compiled_out(floor_flag_trigger_setup_message1, item->id_04, value);
                 }
             } else {
-                debug_print_compiled_out(lbl_802B13F8, item->id_04);
+                debug_print_compiled_out(floor_flag_trigger_setup_message2, item->id_04);
             }
         }
     }

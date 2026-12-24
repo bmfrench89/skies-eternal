@@ -9,8 +9,8 @@
  * (worldmap_ship_menu_task -> ship_route_transition_request_fixed) set save_requested, and the scene's save task
  * ship_field_to_battle_transition_task (created at every scene load by field_mode_setup -> ship_route_transition_task_create) fades out,
  * opens the save menu card_menu_open_to_save with the location to record and fades back. Where the
- * request comes from decides that location, so the port asks as the world map does
- * on route 99 (save_at_world_map = 1, location 0x3C) and as a save point does elsewhere
+ * request comes from decides that location, so on route 99 the port goes through the world
+ * map's own menu (save_at_world_map = 1, location 0x3C), and elsewhere asks as a save point does
  * (save_at_world_map = 0, the scene's location byte script_byte_variables[0x2C]).
  *
  * It asks only when the game itself would open its field menu (field_menu_opener_task state 1)
@@ -23,6 +23,13 @@
  * card operation or reset pending (card_write_in_progress, reset_in_progress), and the save task idle
  * in state 1 with no request. The poll runs at the VI frame boundary, after a frame's
  * tasks have run, and reads the buttons that frame saw.
+ *
+ * On the world map Z opens the Map / To Bridge / Save panel (the pad code gives every Z a
+ * START, controller_read_pads), which holds the game before the poll runs. So there
+ * field_ship_route_update reads the three buttons itself (skies_save_anywhere_combo) and
+ * starts the panel's task with Save already chosen (worldmap_ship_menu_task). The save task
+ * counts on that: on route 99 it leaves the scheduler's limit to the panel, and without it
+ * the ship sails on under the save menu with its gauge and compass drawn over it.
  */
 
 #include "platform.h"
@@ -51,12 +58,14 @@ typedef struct PadRecord {
 extern PadRecord *pad_record_table[6];
 
 /* The scene's save task (ship_route_transition_task_create; host layout {task, word}); state at +0x19. */
-extern uint8_t *lbl_80346EC0;
+extern uint8_t *ship_transition_task;
 
 extern int32_t main_mode; /* main mode: 6 field, 7 battle */
 extern int32_t save_requested; /* save requested */
 extern int32_t save_at_world_map; /* 1: the world map's request (location 0x3C) */
 extern int32_t player_control_locked; /* 1 while the player has no free control */
+extern int32_t player_input_diverted; /* 1 while the world map's panel has the buttons */
+extern int32_t ship_menu_open_to_map; /* how the panel was last opened: 2 for this option's */
 extern int32_t field_menu_allowed; /* 1 while the field menu may open */
 extern int32_t screen_fading; /* 1 while a fade runs */
 extern int32_t encounter_gate; /* the random-encounter gate: 0 when none is starting */
@@ -79,7 +88,7 @@ static const char *refusal(void) {
     if (main_mode != MODE_FIELD) {
         return "not in the field or on the world map";
     }
-    if (lbl_80346EC0 == NULL || lbl_80346EC0[0x19] != 1 || save_requested != 0) {
+    if (ship_transition_task == NULL || ship_transition_task[0x19] != 1 || save_requested != 0) {
         return "the scene's save task is busy";
     }
     if (reset_in_progress != 0 || card_write_in_progress != 0) {
@@ -113,22 +122,30 @@ int skies_save_anywhere_scene(void) {
            (*(uint32_t *)(event_flag_bits + 0x84) & 0x80000000u) != 0;
 }
 
+/* Whether the option is on and its three buttons are down in the pad record this frame reads. */
+int skies_save_anywhere_combo(void) {
+    return enabled && pad_record_table[0] != NULL && (pad_record_table[0]->held_00 & COMBO) == COMBO;
+}
+
 void skies_save_anywhere_poll(unsigned int frame) {
-    const PadRecord *pad;
     int held;
     const char *why;
 
     if (!enabled || pad_record_table[0] == NULL) {
         return;
     }
-    pad = pad_record_table[0];
-    held = (pad->held_00 & COMBO) == COMBO;
+    held = skies_save_anywhere_combo();
     if (!held || combo_was_held) {
         combo_was_held = held;
         return;
     }
     combo_was_held = 1;
-    why = refusal();
+    if (main_mode == MODE_FIELD && *(int32_t *)(party_route + 4) == WORLD_MAP_ROUTE) {
+        /* The ship's own update has already acted on the press, this frame. */
+        why = player_input_diverted == 1 && ship_menu_open_to_map == 2 ? NULL : "the ship has no free control";
+    } else {
+        why = refusal();
+    }
     if (why != NULL) {
         if (why != last_refusal) {
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: L+R+Z ignored: %s", frame, why);
@@ -137,8 +154,10 @@ void skies_save_anywhere_poll(unsigned int frame) {
         return;
     }
     last_refusal = NULL;
-    save_at_world_map = *(int32_t *)(party_route + 4) == WORLD_MAP_ROUTE ? 1 : 0;
-    save_requested = 1;
+    if (*(int32_t *)(party_route + 4) != WORLD_MAP_ROUTE) {
+        save_at_world_map = 0;
+        save_requested = 1;
+    }
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: L+R+Z: opening the save menu on route %d", frame,
               *(int32_t *)(party_route + 4));
 }

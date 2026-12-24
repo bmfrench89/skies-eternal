@@ -97,7 +97,7 @@ typedef struct CollisionPushScanCoreState {
     u16 pad_32;
 } CollisionPushScanCoreState;
 
-typedef s32 (*Fn80114C84Callback)(s32 hit, Vec3f *probe, f32 y, CollisionPushScanCoreState *state);
+typedef s32 (*CollisionPushScanCoreCallback)(s32 hit, Vec3f *probe, f32 y, CollisionPushScanCoreState *state);
 
 typedef void (*Callback)(void);
 
@@ -109,7 +109,7 @@ typedef struct FieldShipPushAxesObject {
     Vec3f axis_0d8;
 } FieldShipPushAxesObject;
 
-typedef struct CollisionState_801157E4 CollisionState_801157E4;
+typedef struct LandingSpotFindCollisionState LandingSpotFindCollisionState;
 
 typedef struct RouteResource {
     u8 pad_00[0x18];
@@ -173,7 +173,6 @@ extern int field_puzzle_look_gate;
 extern u32 player_change_id;
 extern u16 ship_slide_surface_flags;
 extern FieldActor *player_actor;
-extern const f32 lbl_80349E10;
 
 extern double __fabs(double value);
 extern s32 angle_step_toward_scaled(s32 value, s32 current, s32 minimum, s32 maximum);
@@ -189,7 +188,7 @@ extern s32 angle_pitch_of_vector(const Vec3f *vector);
 extern void angle_pitch_and_yaw_of_vector(s32 rotation[3], const Vec3f *direction);
 extern void words_copy_block(void *dst, const void *src, s32 size);
 extern void arena_free_list0(void *resource);
-extern PlayerVariantFootprintResource *collision_list_new_box(void *arg0);
+extern PlayerVariantFootprintResource *collision_list_new_box(void *input);
 extern void collision_list_update_world(RouteResource *resource);
 extern void collision_list_unlink(PlayerVariantFootprintResource *resource);
 extern void *collision_list_find_touching(u32 flags, void *resource);
@@ -213,13 +212,13 @@ s32 field_ship_may_hold(FieldActor *object);
 s32 collision_push_floor_open(s32 active, void *unused, f32 position, CollisionPushFloorOpenCollisionCandidate *candidate);
 s32 collision_push_floor_blocked(s32 active, void *unused, f32 position, CollisionPushFloorOpenCollisionCandidate *candidate);
 s32 ship_class_barrier_test(s32 active, Vec3f *position, f32 y, ShipClassBarrierTestCollisionCandidate *candidate);
-s32 collision_push_scan_core(Vec3f *out, Vec3f *start, Vec3f *end, CollisionPushScanCoreState *record, Fn80114C84Callback accept, Fn80114C84Callback accept_back);
+s32 collision_push_scan_core(Vec3f *out, Vec3f *start, Vec3f *end, CollisionPushScanCoreState *record, CollisionPushScanCoreCallback accept, CollisionPushScanCoreCallback accept_back);
 s32 collision_push_scan(void* first, void* second, void* third, void* fourth);
 s32 collision_push_scan_swapped(void* first, void* second, void* third, void* fourth);
 s32 field_ship_push_axes(Vec3f *position, FieldShipPushAxesObject *object);
-s32 landing_spot_find(Vec3f *position, Vec3f *current, Vec3f *direction, CollisionState_801157E4 *collision);
+s32 landing_spot_find(Vec3f *position, Vec3f *current, Vec3f *direction, LandingSpotFindCollisionState *collision);
 s32 sky_surface_probe(Vec3f *position, u16 *surface_flags, CollisionCandidate *candidate);
-s32 field_ship_retry_position(Vec3f *position, Vec3f *direction, CollisionState_801157E4 *collision);
+s32 field_ship_retry_position(Vec3f *position, Vec3f *direction, LandingSpotFindCollisionState *collision);
 s32 field_ship_settle_position(FieldShipSettlePositionRouteOwner *owner, Vec3f *current, Vec3f *direction);
 void player_action_gate_set(int value);
 float player_variant_camera_value(void);
@@ -697,7 +696,7 @@ s32 ship_class_barrier_test(s32 active, Vec3f *position, f32 y,
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-static inline void fn_80114C84_copy(Vec3f *to, Vec3f *from)
+static inline void collision_push_scan_core_copy(Vec3f *to, Vec3f *from)
 {
     to->x = from->x;
     to->y = from->y;
@@ -716,7 +715,7 @@ static inline void fn_80114C84_copy(Vec3f *to, Vec3f *from)
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 s32 collision_push_scan_core(Vec3f *out, Vec3f *start, Vec3f *end, CollisionPushScanCoreState *record,
-                Fn80114C84Callback accept, Fn80114C84Callback accept_back)
+                CollisionPushScanCoreCallback accept, CollisionPushScanCoreCallback accept_back)
 {
     Vec3f probe;
     Vec3f position;
@@ -834,7 +833,7 @@ s32 collision_push_scan_core(Vec3f *out, Vec3f *start, Vec3f *end, CollisionPush
         } while (--count > 0);
     }
     if (count != 0) {
-        fn_80114C84_copy(out, &position);
+        collision_push_scan_core_copy(out, &position);
         return 1;
     }
     return 0;
@@ -1032,7 +1031,7 @@ s32 field_ship_push_axes(Vec3f *position, FieldShipPushAxesObject *object)
  */
 
 s32 landing_spot_find(Vec3f *position, Vec3f *current, Vec3f *direction,
-                CollisionState_801157E4 *collision)
+                LandingSpotFindCollisionState *collision)
 {
     Vec3f offset;
     Vec3f candidate;
@@ -1057,7 +1056,7 @@ s32 landing_spot_find(Vec3f *position, Vec3f *current, Vec3f *direction,
     angle = angle_yaw_of_xz(offset.x, offset.z);
     if (angle_undefined_flags[1] == 0) {
         distance = math_signed_sqrt(offset.x * offset.x + offset.z * offset.z);
-        scale = lbl_80349E10 * distance;
+        scale = 0.4f * distance;
         distance = -distance;
 
         resource = (RouteResource *)HOST(player_actor->resource);
@@ -1216,7 +1215,7 @@ s32 sky_surface_probe(Vec3f *position, u16 *surface_flags,
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 
-s32 field_ship_retry_position(Vec3f *position, Vec3f *direction, CollisionState_801157E4 *collision)
+s32 field_ship_retry_position(Vec3f *position, Vec3f *direction, LandingSpotFindCollisionState *collision)
 {
     f32 vertical_distance;
     Vec3f original_delta;
@@ -1334,7 +1333,7 @@ s32 field_ship_retry_position(Vec3f *position, Vec3f *direction, CollisionState_
 
 /* --- 0x80115EAC: settle the ship's new position --- */
 
-#define COLLISION(owner) ((CollisionState_801157E4 *)HOST((owner)->collision_1B8))
+#define COLLISION(owner) ((LandingSpotFindCollisionState *)HOST((owner)->collision_1B8))
 
 #define DESCRIPTOR(owner) ((RouteResource *)HOST((owner)->resource_1BC))
 
@@ -1496,9 +1495,9 @@ void player_variant_footprint(s32 index) {
     ((f32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_18))[0] = (*(FieldActor * *)&player_actor)->position.x;
     ((f32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_18))[1] = (*(FieldActor * *)&player_actor)->position.y;
     ((f32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_18))[2] = (*(FieldActor * *)&player_actor)->position.z;
-    ((u32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_20))[0] = (*(FieldActor * *)&player_actor)->field_44;
+    ((u32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_20))[0] = (*(FieldActor * *)&player_actor)->angle_x;
     ((u32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_20))[1] = (*(FieldActor * *)&player_actor)->angle_u32;
-    ((u32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_20))[2] = (*(FieldActor * *)&player_actor)->field_4C;
+    ((u32 *)skies_host_address(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0))->field_20))[2] = (*(FieldActor * *)&player_actor)->angle_z;
     collision_list_update_world(((PlayerVariantFootprintResource *)skies_host_address((*(FieldActor * *)&player_actor)->resource_1C0)));
 }
 

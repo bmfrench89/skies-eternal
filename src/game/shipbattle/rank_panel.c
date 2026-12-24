@@ -247,7 +247,7 @@ extern void ship_grid_panel_draw_two_entries(void);
 extern void ship_grid_panel_reset_slots(void);
 extern SpriteGroup *sprite_file_find_group(void *table, s32 index);
 extern void *arena_allocate_tracked(int size);
-extern SkiesTask *task_set_task(void *arg0, void (*arg1)(void *));
+extern SkiesTask *task_set_task(void *parent, void (*callback)(void *));
 
 s32 ship_rank_panel_run(void);
 void ship_rank_panel_colours_from_values(void);
@@ -256,17 +256,17 @@ void ship_rank_panel_draw_entries(void);
 void ship_rank_panel_draw_row_markers(void);
 void ship_rank_panel_payload_init(void *unused);
 void ship_grid_panel_set_mode(int mode_wide);
-void ship_grid_panel_set_selected_choice(int arg0);
-void ship_choice_grid_copy_kinds(unsigned char *arg0);
-void ship_grid_panel_set_byte_03(int arg0);
-void ship_grid_panel_set_byte_02(int arg0);
+void ship_grid_panel_set_selected_choice(int choice);
+void ship_choice_grid_copy_kinds(unsigned char *kinds);
+void ship_grid_panel_set_byte_03(int value);
+void ship_grid_panel_set_byte_02(int value);
 void ship_choice_grid_set_cell_value(int row_wide, int column_wide, int value_wide);
 void ship_choice_grid_set_slot(int row_wide, int column_wide, int value_wide);
 void ship_choice_grid_set_slot_and_row(ShipChoiceGridSetSlotAndRowCommand *command);
-void ship_choice_grid_show_or_hide(int arg0);
+void ship_choice_grid_show_or_hide(int mode);
 void ship_grid_panel_request_finish(void);
 void ship_grid_panel_create_task(void);
-void ship_grid_panel_task(ShipGridPanelTaskObject *arg0);
+void ship_grid_panel_task(ShipGridPanelTaskObject *task);
 
 /* --- 0x801305E4: run the rank panel --- */
 
@@ -777,9 +777,9 @@ void ship_grid_panel_set_mode(int mode_wide) { s8 mode = (s8)mode_wide; /* skies
  * Side effects: writes the payload.
  * Confirmed: the decompiled source, which titles it so; not traced in a run
  */
-void ship_grid_panel_set_selected_choice(int arg0) {
+void ship_grid_panel_set_selected_choice(int choice) {
     unsigned char *inner = ((unsigned char *)PANEL_RECORD(ship_choice_grid));
-    inner[0xAD] = arg0;
+    inner[0xAD] = choice;
 }
 
 /* --- 0x801315A8: copy four choice kinds into the choice grid --- */
@@ -796,11 +796,11 @@ void ship_grid_panel_set_selected_choice(int arg0) {
 
 /* Copy four choice kinds into the grid panel payload +0xA9..+0xAC
    (-1 = no choice). */
-void ship_choice_grid_copy_kinds(unsigned char *arg0) {
-    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xA9] = arg0[0];
-    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xAA] = arg0[1];
-    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xAB] = arg0[2];
-    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xAC] = arg0[3];
+void ship_choice_grid_copy_kinds(unsigned char *kinds) {
+    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xA9] = kinds[0];
+    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xAA] = kinds[1];
+    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xAB] = kinds[2];
+    (((unsigned char *)PANEL_RECORD(ship_choice_grid)))[0xAC] = kinds[3];
 }
 
 /* --- 0x801315EC: set grid panel byte +3 --- */
@@ -826,9 +826,9 @@ void ship_choice_grid_copy_kinds(unsigned char *arg0) {
  * Side effects: writes the payload.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_grid_panel_set_byte_03(int arg0) {
+void ship_grid_panel_set_byte_03(int value) {
     unsigned char *inner = ((unsigned char *)PANEL_RECORD(ship_choice_grid));
-    inner[3] = arg0;
+    inner[3] = value;
 }
 
 /* --- 0x801315FC: set grid panel byte +2 --- */
@@ -854,9 +854,9 @@ void ship_grid_panel_set_byte_03(int arg0) {
  * Side effects: writes the payload.
  * Confirmed: read from the decompiled source; not traced in a run
  */
-void ship_grid_panel_set_byte_02(int arg0) {
+void ship_grid_panel_set_byte_02(int value) {
     unsigned char *inner = ((unsigned char *)PANEL_RECORD(ship_choice_grid));
-    inner[2] = arg0;
+    inner[2] = value;
 }
 
 /* --- 0x8013160C: set a choice grid cell's value --- */
@@ -965,15 +965,15 @@ void ship_choice_grid_set_slot_and_row(ShipChoiceGridSetSlotAndRowCommand *comma
  *
  * Game: hides or shows the ship battle's command grid panel (the same grid as
  *   ship_choice_grid_set_slot).
- * In: arg0, 1 to hide, 0 to let ship_grid_panel_task draw it.
+ * In: mode, 1 to hide, 0 to let ship_grid_panel_task draw it.
  * Out: nothing.
  * Side effects: writes byte 0 of ship_choice_grid's record (slot 0).
  * Confirmed: read from code; read slot 0 at raw +0x24 until the first ship battle's
  *   replay reached it (PR #91; the development notes).
  */
-void ship_choice_grid_show_or_hide(int arg0) {
+void ship_choice_grid_show_or_hide(int mode) {
     if ((*(void * *)&ship_choice_grid) != 0) {
-        PANEL_RECORD((*(void * *)&ship_choice_grid))[0] = arg0;
+        PANEL_RECORD((*(void * *)&ship_choice_grid))[0] = mode;
     }
 }
 
@@ -1023,15 +1023,15 @@ void ship_grid_panel_create_task(void) {
 /* Grid-panel task callback: states 0/0xFE load the resource pair and reset
    the grid (ship_grid_panel_reset_slots); state 1 draws while payload byte 0 is 0;
    state 2 -> 0xFF; 0xFF sets the task end flag. */
-void ship_grid_panel_task(ShipGridPanelTaskObject *arg0) {
-    switch (arg0->state) {
+void ship_grid_panel_task(ShipGridPanelTaskObject *task) {
+    switch (task->state) {
         case 0:
         case 0xFE:
             (*(ShipGridPanelTaskState * *)&ship_choice_grid)->field_28 = arena_allocate_tracked(sizeof(ShipGridPanelTaskAssetPair));
             (*(ShipGridPanelTaskState * *)&ship_choice_grid)->field_28->field_0 = sprite_file_find_group(ship_hud_sprites2, 0x52);
             (*(ShipGridPanelTaskState * *)&ship_choice_grid)->field_28->field_4 = sprite_file_find_group(ship_hud_sprites2, 0x53);
             ship_grid_panel_reset_slots();
-            arg0->state = 1;
+            task->state = 1;
             break;
         case 1:
             if ((*(ShipGridPanelTaskState * *)&ship_choice_grid)->field_24[0] == 0) {
@@ -1041,11 +1041,11 @@ void ship_grid_panel_task(ShipGridPanelTaskObject *arg0) {
             }
             break;
         case 2:
-            arg0->state = 0xFF;
+            task->state = 0xFF;
             break;
         case 0xFF:
             /* task end flag */
-            arg0->flags |= 0x40;
+            task->flags |= 0x40;
             break;
     }
 }

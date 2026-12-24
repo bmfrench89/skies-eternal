@@ -17,7 +17,7 @@ typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed short s16;
 
-typedef void (*Fn801A2500Callback)(void);
+typedef void (*MemoryCardMountAndCheckCallback)(void);
 
 typedef struct {
   void *slot[2];
@@ -178,7 +178,7 @@ typedef struct MemoryCardWriteSaveDescriptor {
     char name_04[0x18];
 } MemoryCardWriteSaveDescriptor;
 
-typedef SkiesTask Fn801A3B30Object;
+typedef SkiesTask MemoryCardWriteSaveObject;
 
 typedef struct {
     char pad[0x268];
@@ -310,22 +310,22 @@ _Static_assert(__builtin_offsetof(NewObject, state) == __builtin_offsetof(SkiesT
 _Static_assert(__builtin_offsetof(NewObject, field_28) == __builtin_offsetof(SkiesTask, slots[1]),
                "the scan buffer is task slot 1 (task.h)");
 
-extern char lbl_802B4978[];
-extern const char lbl_802B4984[];
-extern const char lbl_802B49A0[];
-extern const char lbl_802B49B4[];
-extern const char lbl_802B49C4[];
-extern const char lbl_802B49D0[];
-extern s8 *const lbl_802B9428[];
+extern char save_file_name_base[];
+extern const char save_comment_text[];
+extern const char memory_card_banner_path[];
+extern const char memory_card_icon_path[];
+extern const char save_menu_source_name[];
+extern const char save_menu_tpl_message[];
+extern s8 *const save_place_names[];
 extern u8 character_records[];
 extern u8 ship_presets[];
-extern char lbl_802EBDD0[];
-extern FileHeader lbl_803080F8;
-extern MemoryCardPrivateStateFileInfo lbl_80308164;
-extern char lbl_80308178[];
-extern u8 lbl_80308198[0x0C];
+extern char save_image_signature[];
+extern FileHeader save_card_status;
+extern MemoryCardPrivateStateFileInfo save_card_file;
+extern char save_file_name[];
+extern u8 save_header_selection[0x0C];
 extern u8 card_transfer_descriptor[];
-extern MemoryCardPrivateStateEntry lbl_803081CC[];
+extern MemoryCardPrivateStateEntry card_channel_records[];
 extern int saved_pose_values[];
 extern float saved_pose_coords[];
 extern u8 field_persistent_state[];
@@ -336,20 +336,20 @@ extern unsigned char tpl_file_cache[];
 extern int heap_current_index;
 extern void *memory_card_icon_tpl;
 extern void *memory_card_banner_tpl;
-extern StateSlots lbl_80347170;
-extern u32 lbl_80347178;
-extern u8 lbl_8034717C[2];
-extern s32 lbl_80347180;
-extern s32 lbl_80347184[2];
-extern void *lbl_8034718C[];
+extern StateSlots card_poll_states;
+extern u32 card_poll_mask;
+extern u8 card_channel_busy[2];
+extern s32 card_format_state;
+extern s32 card_mounted[2];
+extern void *card_work_areas[];
 extern s16 saved_pose_floors[2];
 extern int saved_pose_valid[2];
 extern int card_write_in_progress;
 extern int field_stage_requested;
 extern unsigned char display_cache_initialized;
-extern s8 lbl_8034B690[8];
-extern char lbl_8034B6A0[6];
-extern const char lbl_8034B6A8[1];
+extern s8 memory_card_format_slot_label_format[8];
+extern char memory_card_has_skies_save_format[6];
+extern const char restored_name_text[1];
 extern int skies_retail_card_pacing;
 /* --save-files (src/features/saves/save_files.c, decision 0032): the list's page decides
  * the file number of each row. */
@@ -383,7 +383,7 @@ extern s32 fn_80245990(s32 index, s32 *out0, s32 *out1);
 extern s32 fn_802470A8(s32 channel);
 extern s32 fn_802480AC(s32 index, s32 *out, s32 arg2);
 extern s32 fn_80248708(s32, void *, void *);
-extern void fn_80248DCC(s32 index, void *resource, Fn801A2500Callback callback, s32 arg3);
+extern void fn_80248DCC(s32 index, void *resource, MemoryCardMountAndCheckCallback callback, s32 arg3);
 extern s32 fn_80249008(s32 index);
 extern s32 fn_80249850(s32 index, CARDCallback callback);
 extern int fn_80249B18(int, char *, CardInfo *);
@@ -414,7 +414,7 @@ s32 memory_card_mount_and_check(s32 index, s32 *out);
 s32 memory_card_format_step(s32 index, s32 *result);
 void memory_card_reset_format_state(void);
 void memory_card_format_done_stub(int channel, int result);
-s32 memory_card_probe_status(s32 arg0);
+s32 memory_card_probe_status(s32 channel);
 s32 memory_card_poll_both_slots(s32 *out_changed);
 void memory_card_reset_poll_state(void);
 void memory_card_slot1_detached(void);
@@ -425,14 +425,14 @@ NewObject *memory_card_create_scan_task(SkiesTask *owner);
 s32 memory_card_service_channel(void);
 void memory_card_unmount_both(void);
 void memory_card_clear_channel_flags(void);
-int memory_card_has_skies_save(void *arg0);
-s32 memory_card_find_skies_save(s32 arg0, char *arg1, s32 *arg2);
+int memory_card_has_skies_save(void *channel);
+s32 memory_card_find_skies_save(s32 channel, char *file_name, s32 *exists_out);
 void save_file_name_for_index(int index_wide, char* path);
 s32 memory_card_private_state(s32 channel, SkiesTask *object);
-s32 memory_card_write_save(Fn801A3B30Object *object, s32 *output);
-void memory_card_clear_save_phase(MemoryCardClearSavePhaseUnk *arg0);
-s32 memory_card_start_read(Fn801A3B30Object *object);
-void memory_card_free_descriptor_buffer(MemoryCardFreeDescriptorBufferUnk *arg0);
+s32 memory_card_write_save(MemoryCardWriteSaveObject *object, s32 *output);
+void memory_card_clear_save_phase(MemoryCardClearSavePhaseUnk *task);
+s32 memory_card_start_read(MemoryCardWriteSaveObject *object);
+void memory_card_free_descriptor_buffer(MemoryCardFreeDescriptorBufferUnk *owner);
 void *save_buffer_prepare_write(void *data, int channel, const char *path);
 void save_restore_game_from_image(u8 *state);
 extern void skies_load_where_saved_arm(const u8 *image);
@@ -454,7 +454,7 @@ SkiesTask *save_display_backdrop_create(void *parent);
 /*
  * memory_card_format_slot_label: format a memory card slot's label.
  *
- * Game: the "#n name" line of a card slot: the name comes from lbl_802B9428, cut to fit the width.
+ * Game: the "#n name" line of a card slot: the name comes from save_place_names, cut to fit the width.
  * In: slot, index (the name), out, width.
  * Out: none.
  * Side effects: writes the string.
@@ -469,12 +469,12 @@ void memory_card_format_slot_label(s32 slot, s32 index, s8 *out, s32 width)
     s32 remaining;
     s32 i;
 
-    name = lbl_802B9428[index];
+    name = save_place_names[index];
 
     length = strlen(name);
     remaining = width - 4;
     if (length < remaining) {
-        fn_8025CB24(out, lbl_8034B690, slot, name);
+        fn_8025CB24(out, memory_card_format_slot_label_format, slot, name);
     } else {
         out[0] = '#';
         out[1] = slot + '0';
@@ -493,13 +493,13 @@ void memory_card_format_slot_label(s32 slot, s32 index, s8 *out, s32 width)
 /* --- 0x801A2500: mount a memory card and check it --- */
 
 static inline void unmount_channel(s32 index) {
-  if ((*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index]) {
+  if ((*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index]) {
     s32 unmount_status;
     reset_button_track();
     unmount_status = fn_80249008(index);
     if (unmount_status == 0 || unmount_status == -3) {
-      arena_free_list0_clone((*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index]);
-      (*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index] = 0;
+      arena_free_list0_clone((*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index]);
+      (*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index] = 0;
     }
   }
 }
@@ -519,15 +519,15 @@ static inline s32 wait_status(s32 index) {
  * In: index (the slot), out (receives the last status, may be null).
  * Out: 1 when the card is mounted and sound, else 0 (the card is unmounted and the work area
  *   freed).
- * Side effects: sets lbl_80347184[index] on success.
+ * Side effects: sets card_mounted[index] on success.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
 s32 memory_card_mount_and_check(s32 index, s32 *out) {
   s32 stack_result, status, result;
-  if (!(*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index])
-    (*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index] = arena_allocate_tracked(0xA000);
-  fn_80248DCC(index, (*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index],
+  if (!(*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index])
+    (*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index] = arena_allocate_tracked(0xA000);
+  fn_80248DCC(index, (*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index],
               index == 0 ? memory_card_slot0_detached : memory_card_slot1_detached, 0);
   status = wait_status(index);
   switch (status) {
@@ -538,7 +538,7 @@ s32 memory_card_mount_and_check(s32 index, s32 *out) {
       unmount_channel(index);
       result = 0;
     } else {
-      lbl_80347184[index] = 1;
+      card_mounted[index] = 1;
       result = 1;
     }
     break;
@@ -557,10 +557,10 @@ s32 memory_card_mount_and_check(s32 index, s32 *out) {
 /*
  * memory_card_format_step: step the memory card format.
  *
- * Game: the format screen's state machine (lbl_80347180): mount, start the format, wait for it.
+ * Game: the format screen's state machine (card_format_state): mount, start the format, wait for it.
  * In: index (the slot), result (receives the status when done).
  * Out: 1 when finished, else 0.
- * Side effects: advances lbl_80347180; unmounts the card at the end.
+ * Side effects: advances card_format_state; unmounts the card at the end.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
@@ -568,18 +568,18 @@ s32 memory_card_format_step(s32 index, s32 *result) {
   s32 status;
   s32 callback_status;
   s32 success = 0;
-  switch (lbl_80347180) {
+  switch (card_format_state) {
   case 0:
-    if (!(*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index])
-      (*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index] = arena_allocate_tracked(0xA000);
-    fn_80248DCC(index, (*(MemoryCardMountAndCheckResourceTable *)&lbl_8034718C).slot[index],
+    if (!(*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index])
+      (*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index] = arena_allocate_tracked(0xA000);
+    fn_80248DCC(index, (*(MemoryCardMountAndCheckResourceTable *)&card_work_areas).slot[index],
                 index == 0 ? memory_card_slot0_detached : memory_card_slot1_detached, 0);
     status = wait_status(index);
     switch (status) {
     case 0:
     case -6:
     case -13:
-      lbl_80347180 = 1;
+      card_format_state = 1;
       break;
     default:
       *result = status;
@@ -590,7 +590,7 @@ s32 memory_card_format_step(s32 index, s32 *result) {
   case 1:
     if ((callback_status = fn_80249850(index, memory_card_format_done_stub)) == 0 ||
         callback_status == -1) {
-      lbl_80347180 = 2;
+      card_format_state = 2;
     } else {
       unmount_channel(index);
       *result = callback_status;
@@ -623,7 +623,7 @@ s32 memory_card_format_step(s32 index, s32 *result) {
 
 /* Resets the memory-card format state machine (memory_card_format_step) to state 0. */
 void memory_card_reset_format_state(void) {
-    lbl_80347180 = 0;
+    card_format_state = 0;
 }
 
 /* --- 0x801A28A8: the format callback, which does nothing --- */
@@ -646,17 +646,17 @@ void memory_card_format_done_stub(int channel, int result) {}
  * memory_card_probe_status: a memory card slot's probe status.
  *
  * Game: asks whether a card is in a slot and maps the answer to the save menu's status codes.
- * In: arg0 (the slot).
+ * In: channel (the slot).
  * Out: the mapped status (memory_card_map_status).
  * Side effects: tracks the reset button while it waits.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
-s32 memory_card_probe_status(s32 arg0) {
+s32 memory_card_probe_status(s32 channel) {
     s32 status;
     reset_button_track();
 
-    while ((status = fn_80248708(arg0, 0, 0)) == -1) {
+    while ((status = fn_80248708(channel, 0, 0)) == -1) {
     }
 
     return memory_card_map_status(status);
@@ -710,7 +710,7 @@ static inline s32 choose_status(const s32 *status, s32 *selected)
  * In: out_changed (receives the chosen slot).
  * Out: the chosen slot's status.
  * Side effects: mounts and unmounts each newly seen card; keeps the per-slot states in
- *   lbl_80347170 and the seen mask in lbl_80347178.
+ *   card_poll_states and the seen mask in card_poll_mask.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
@@ -731,8 +731,8 @@ s32 memory_card_poll_both_slots(s32 *out_changed)
     pending_mask = 0;
     index = 0;
     slots.status_slot = &status[0];
-    slots.state_slot = &lbl_80347170.slots[0];
-    slots.resource_slot = &(*(ResourceSlots *)&lbl_8034718C).slots[0];
+    slots.state_slot = &card_poll_states.slots[0];
+    slots.resource_slot = &(*(ResourceSlots *)&card_work_areas).slots[0];
 
     while (index < 2) {
         s32 result;
@@ -748,17 +748,17 @@ s32 memory_card_poll_both_slots(s32 *out_changed)
             switch (result) {
             case -3:
                 *slots.status_slot = 1;
-                lbl_80347178 &= ~mask;
+                card_poll_mask &= ~mask;
                 break;
             case -2:
                 *slots.status_slot = 5;
-                lbl_80347178 |= mask;
+                card_poll_mask |= mask;
                 break;
             default:
                 *slots.status_slot = *slots.state_slot;
                 break;
             }
-        } else if ((lbl_80347178 & mask) != 0) {
+        } else if ((card_poll_mask & mask) != 0) {
             *slots.status_slot = *slots.state_slot;
         } else {
             *slots.resource_slot = arena_allocate_tracked(0xA000);
@@ -828,7 +828,7 @@ s32 memory_card_poll_both_slots(s32 *out_changed)
             arena_free_list0_clone(*slots.resource_slot);
             *slots.resource_slot = 0;
             *slots.state_slot = *slots.status_slot;
-            lbl_80347178 |= mask;
+            card_poll_mask |= mask;
         }
 
         index++;
@@ -839,8 +839,8 @@ s32 memory_card_poll_both_slots(s32 *out_changed)
 
     ret = choose_status(status, out_changed);
 
-    lbl_80347170.slots[0] = status[0];
-    lbl_80347170.slots[1] = status[1];
+    card_poll_states.slots[0] = status[0];
+    card_poll_states.slots[1] = status[1];
     return ret;
 }
 
@@ -852,14 +852,14 @@ s32 memory_card_poll_both_slots(s32 *out_changed)
  * Game: forgets what the last poll saw, so the next one mounts the cards again.
  * In: none.
  * Out: none.
- * Side effects: clears lbl_80347178 and sets slot 0's state to 1.
+ * Side effects: clears card_poll_mask and sets slot 0's state to 1.
  * Confirmed: read from the code and the decompiled source; not
  *   traced in a run
  */
 void memory_card_reset_poll_state(void) {
-    (*(s32 *)&lbl_80347178) = 0;
-    ((s32 *)&lbl_80347170)[0] = 1;
-    ((s32 *)&lbl_80347170)[0] = 1;
+    (*(s32 *)&card_poll_mask) = 0;
+    ((s32 *)&card_poll_states)[0] = 1;
+    ((s32 *)&card_poll_states)[0] = 1;
 }
 
 /* --- 0x801A2C58: memory-card slot 1 detach callback --- */
@@ -868,19 +868,19 @@ void memory_card_reset_poll_state(void) {
  * work area when unmount reports 0 or -3, then clears the channel word.
  */
 void memory_card_slot1_detached(void) {
-    if ((*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot1 != 0) {
+    if ((*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot1 != 0) {
         s32 status;
 
         reset_button_track();
         status = fn_80249008(1);
         /* ready / no card */
         if (status == 0 || status == -3) {
-            arena_free_list0_clone((*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot1);
-            (*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot1 = 0;
+            arena_free_list0_clone((*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot1);
+            (*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot1 = 0;
         }
     }
 
-    (*(FlagSlots *)&lbl_80347184).slot1 = 0;
+    (*(FlagSlots *)&card_mounted).slot1 = 0;
 }
 
 /* --- 0x801A2CC4: memory-card slot 0 detach callback --- */
@@ -889,19 +889,19 @@ void memory_card_slot1_detached(void) {
  * work area when unmount reports 0 or -3, then clears the channel word.
  */
 void memory_card_slot0_detached(void) {
-    if ((*(void* *)&lbl_8034718C) != 0) {
+    if ((*(void* *)&card_work_areas) != 0) {
         s32 status;
 
         reset_button_track();
         status = fn_80249008(0);
         /* ready / no card */
         if (status == 0 || status == -3) {
-            arena_free_list0_clone((*(void* *)&lbl_8034718C));
-            (*(void* *)&lbl_8034718C) = 0;
+            arena_free_list0_clone((*(void* *)&card_work_areas));
+            (*(void* *)&card_work_areas) = 0;
         }
     }
 
-    (*(s32 *)&lbl_80347184) = 0;
+    (*(s32 *)&card_mounted) = 0;
 }
 
 /* --- 0x801A2D20: store a save transfer's progress --- */
@@ -952,14 +952,14 @@ static inline u32 checksum(const void *buffer, u32 bytes) {
     sum ^= *data++;
   return sum;
 }
-static inline void unmount_channel_801A2D60(int channel) {
-  if (lbl_8034718C[channel]) {
+static inline void memory_card_scan_slot_unmount_channel(int channel) {
+  if (card_work_areas[channel]) {
     int status;
     reset_button_track();
     status = fn_80249008(channel);
     if (status == 0 || status == -3) {
-      arena_free_list0_clone(lbl_8034718C[channel]);
-      lbl_8034718C[channel] = 0;
+      arena_free_list0_clone(card_work_areas[channel]);
+      card_work_areas[channel] = 0;
     }
   }
 }
@@ -972,7 +972,7 @@ static void scan_step(Task *task) {
   int error, exists, files, bytes;
   char suffix[8];
   CardInfo info;
-  if (task->phase > 254 && lbl_80347184[task->state->channel] == 0) {
+  if (task->phase > 254 && card_mounted[task->state->channel] == 0) {
     *result = 1;
     task->phase = 4;
   }
@@ -1011,10 +1011,10 @@ static void scan_step(Task *task) {
     break;
   }
   case 1:
-    fn_8025CB24(suffix, lbl_8034B6A0, skies_save_files_number(task->state->slot)); /* skies: --save-files page */
-    fn_8025F120(lbl_80308178, lbl_802B4978);
-    fn_8025F0B0(lbl_80308178, suffix);
-    error = memory_card_find_skies_save(task->state->channel, lbl_80308178, &exists);
+    fn_8025CB24(suffix, memory_card_has_skies_save_format, skies_save_files_number(task->state->slot)); /* skies: --save-files page */
+    fn_8025F120(save_file_name, save_file_name_base);
+    fn_8025F0B0(save_file_name, suffix);
+    error = memory_card_find_skies_save(task->state->channel, save_file_name, &exists);
     if (error == 0) {
       if (exists) {
         CARD_MENU(owner)->slots_20[task->state->slot].status_00 = 2;
@@ -1052,7 +1052,7 @@ static void scan_step(Task *task) {
     CARD_MENU(owner)->slots_20[task->state->slot].status_00 = 1;
     task->buffer = arena_allocate_tracked(24576);
     do {
-      error = fn_80249B18(task->state->channel, lbl_80308178, &info);
+      error = fn_80249B18(task->state->channel, save_file_name, &info);
     } while (error == -1);
     if (error == 0) {
       do {
@@ -1072,7 +1072,7 @@ static void scan_step(Task *task) {
     data = (SaveHeader *)(task->buffer + 0x1440);
     if (data->checksum != checksum((u32 *)data, 0x31FC)) {
       CARD_MENU(owner)->slots_20[task->state->slot].status_00 = 2;
-    } else if (fn_8025EF88(data, lbl_802EBDD0) != 0) {
+    } else if (fn_8025EF88(data, save_image_signature) != 0) {
       CARD_MENU(owner)->slots_20[task->state->slot].status_00 = 4;
     } else {
       CARD_MENU(owner)->slots_20[task->state->slot].status_00 = 1;
@@ -1094,7 +1094,7 @@ static void scan_step(Task *task) {
     goto next_slot;
   }
   case 4: {
-    unmount_channel_801A2D60(task->state->channel);
+    memory_card_scan_slot_unmount_channel(task->state->channel);
     CARD_MENU(owner)->count_14 = task->state->count;
     CARD_MENU(owner)->complete_250 = 1;
     card_write_in_progress = 0;
@@ -1121,7 +1121,7 @@ static void scan_step(Task *task) {
  *   the menu's first scan picks the page (skies_save_files_choose_page).
  * In: task (flags +0x18, phase +0x19, owner +0x08, scan state slot 0 +0x28, read buffer
  *   +0x30); the owner's state (+0x24) holds the slot table; the card channel in the scan
- *   state; lbl_80347184/lbl_8034718C (per-channel mount flag and work area).
+ *   state; card_mounted/card_work_areas (per-channel mount flag and work area).
  * Out: nothing.
  * Side effects: mounts and unmounts the card (memory_card_mount_and_check, fn_80249008); per slot, looks
  *   the file up (memory_card_find_skies_save), opens it and reads three 8 KiB blocks into a 24 KiB buffer;
@@ -1198,7 +1198,7 @@ NewObject *memory_card_create_scan_task(SkiesTask *owner) {
 /* --- 0x801A3510: card channel service / save-present check --- */
 
 s32 memory_card_service_channel(void) {
-    u8 *flag = lbl_8034717C;
+    u8 *flag = card_channel_busy;
     void **resource;
     u8 *first_flag;
     s32 index;
@@ -1206,7 +1206,7 @@ s32 memory_card_service_channel(void) {
     s32 continue_loop;
 
     for (continue_loop = 1, index = 0, first_flag = flag,
-         result = 0, resource = lbl_8034718C;
+         result = 0, resource = card_work_areas;
          continue_loop != 0;
          flag++, resource++, index++) {
         s32 status;
@@ -1284,25 +1284,25 @@ s32 memory_card_service_channel(void) {
  *   traced in a run
  */
 void memory_card_unmount_both(void) {
-    if ((*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot0 != 0) {
+    if ((*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot0 != 0) {
         s32 status;
 
         reset_button_track();
         status = fn_80249008(0);
         if (status == 0 || status == -3) {
-            arena_free_list0_clone((*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot0);
-            (*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot0 = 0;
+            arena_free_list0_clone((*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot0);
+            (*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot0 = 0;
         }
     }
 
-    if ((*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot1 != 0) {
+    if ((*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot1 != 0) {
         s32 status;
 
         reset_button_track();
         status = fn_80249008(1);
         if (status == 0 || status == -3) {
-            arena_free_list0_clone((*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot1);
-            (*(MemoryCardSlot1DetachedResourceSlots *)&lbl_8034718C).slot1 = 0;
+            arena_free_list0_clone((*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot1);
+            (*(MemoryCardSlot1DetachedResourceSlots *)&card_work_areas).slot1 = 0;
         }
     }
 }
@@ -1311,18 +1311,18 @@ void memory_card_unmount_both(void) {
 
 /* Clears both memory-card channel flag bytes (see memory_card_service_channel). */
 void memory_card_clear_channel_flags(void) {
-    lbl_8034717C[1] = 0;
-    lbl_8034717C[0] = 0;
+    card_channel_busy[1] = 0;
+    card_channel_busy[0] = 0;
 }
 
 /* --- 0x801A37D8: does a card hold any Skies save --- */
 
-/* Returns 1 when the card in arg0's channel holds any of the save files
+/* Returns 1 when the card in channel's channel holds any of the save files
  * SA_LEGENDS.000 .. SA_LEGENDS.006; stops early on errors other than
  * "no such file". With --save-files (decision 0032) any SA_LEGENDS file counts, the
  * pages past the first included: one directory pass asks for the name's prefix.
  */
-int memory_card_has_skies_save(void *arg0) {
+int memory_card_has_skies_save(void *channel) {
     char path[0x28];
     char name[8];
     int i;
@@ -1330,9 +1330,9 @@ int memory_card_has_skies_save(void *arg0) {
     int stop;
 
     if (skies_save_files) { /* skies: --save-files, every page's files */
-        fn_8025F120(path, lbl_802B4978);
+        fn_8025F120(path, save_file_name_base);
         fn_8025F0B0(path, ".");
-        return ((int (*)(void *, char *, void *))memory_card_find_skies_save)(arg0, path, 0) == 0;
+        return ((int (*)(void *, char *, void *))memory_card_find_skies_save)(channel, path, 0) == 0;
     }
     i = 0;
     found = 0;
@@ -1341,10 +1341,10 @@ int memory_card_has_skies_save(void *arg0) {
         int result;
 
         /* ".%03d" appended to "SA_LEGENDS" */
-        fn_8025CB24(name, lbl_8034B6A0, (u16)i);
-        fn_8025F120(path, lbl_802B4978);
+        fn_8025CB24(name, memory_card_has_skies_save_format, (u16)i);
+        fn_8025F120(path, save_file_name_base);
         fn_8025F0B0(path, name);
-        result = ((int (*)(void *, char *, void *))memory_card_find_skies_save)(arg0, path, 0);
+        result = ((int (*)(void *, char *, void *))memory_card_find_skies_save)(channel, path, 0);
         if (result == 0) {
             stop = 1;
             found = 1;
@@ -1372,7 +1372,7 @@ int memory_card_has_skies_save(void *arg0) {
  *
  * Visits directory entries 0 to 126 (retrying while the card is busy), skips missing
  * ones (-4, -10), stops on any other error and returns it, and returns 0 for the first
- * entry of this game whose file name contains `arg1`, reporting in *arg2 whether its
+ * entry of this game whose file name contains `file_name`, reporting in *exists_out whether its
  * icon or comment address is unset. Returns -4 when none matches.
  */
 
@@ -1382,20 +1382,20 @@ int memory_card_has_skies_save(void *arg0) {
  * Game: decides whether the card holds a save: the title screen enables Continue only
  *   when it finds one (through memory_card_service_channel -> memory_card_has_skies_save), and the save menu's slot scan
  *   (memory_card_scan_slot) asks it about each SA_LEGENDS.00n name.
- * In: arg0 card channel; arg1 the file name (or part of it) to look for; arg2 optional
- *   out flag. Reads each directory entry's status into lbl_803080F8 (game code +0x28,
+ * In: channel, the card channel; file_name, the file name (or part of it) to look for; exists_out, optional
+ *   out flag. Reads each directory entry's status into save_card_status (game code +0x28,
  *   maker +0x2C, icon and comment addresses +0x30/+0x38).
- * Out: 0 for the first entry with game "GEAE", maker "8P" and a name containing arg1;
- *   -4 when none matches; any other card error as returned. On a match *arg2 = 1 when the
+ * Out: 0 for the first entry with game "GEAE", maker "8P" and a name containing file_name;
+ *   -4 when none matches; any other card error as returned. On a match *exists_out = 1 when the
  *   icon or comment address is 0xFFFFFFFF (the scan then marks the slot damaged).
- * Side effects: overwrites lbl_803080F8; polls reset_button_track while the card is busy.
+ * Side effects: overwrites save_card_status; polls reset_button_track while the card is busy.
  * Confirmed: in port runs: before the fix Continue stayed greyed out with a valid save on
  *   the card, after it Continue comes up preselected (PR #46; the development notes
  *   "A greyed-out choice that ignores the pad"; docs/decisions/0016-memory-card-saves.md).
  *   Its 127 status calls were the stack of the save screen's console hang (PR #91).
  */
 
-s32 memory_card_find_skies_save(s32 arg0, char *arg1, s32 *arg2) {
+s32 memory_card_find_skies_save(s32 channel, char *file_name, s32 *exists_out) {
   s32 index = 0;
   s32 result;
   s32 keepGoing = 1;
@@ -1407,7 +1407,7 @@ s32 memory_card_find_skies_save(s32 arg0, char *arg1, s32 *arg2) {
 
     do {
       reset_button_track();
-      status = fn_8024AB94(arg0, index, &lbl_803080F8);
+      status = fn_8024AB94(channel, index, &save_card_status);
     } while (status == -1);
 
     switch (status) {
@@ -1415,16 +1415,16 @@ s32 memory_card_find_skies_save(s32 arg0, char *arg1, s32 *arg2) {
     case -10:
       break;
     case 0:
-      if (lbl_803080F8.game[0] == 'G' && lbl_803080F8.game[1] == 'E' && lbl_803080F8.game[2] == 'A' &&
-          lbl_803080F8.game[3] == 'E' && lbl_803080F8.company[0] == '8' && lbl_803080F8.company[1] == 'P') {
-        if (fn_8025ED74(&lbl_803080F8, arg1) != 0) {
-          if (arg2 != 0) {
+      if (save_card_status.game[0] == 'G' && save_card_status.game[1] == 'E' && save_card_status.game[2] == 'A' &&
+          save_card_status.game[3] == 'E' && save_card_status.company[0] == '8' && save_card_status.company[1] == 'P') {
+        if (fn_8025ED74(&save_card_status, file_name) != 0) {
+          if (exists_out != 0) {
             s32 invalid = 0;
 
-            if (lbl_803080F8.field_30 == -1 || lbl_803080F8.field_38 == -1) {
+            if (save_card_status.field_30 == -1 || save_card_status.field_38 == -1) {
               invalid = 1;
             }
-            *arg2 = invalid != 0;
+            *exists_out = invalid != 0;
           }
           result = 0;
           keepGoing = 0;
@@ -1446,7 +1446,7 @@ s32 memory_card_find_skies_save(s32 arg0, char *arg1, s32 *arg2) {
 /*
  * save_file_name_for_index: build a save file name from its index.
  *
- * Game: a save's file name on the card: the base name lbl_802B4978 followed by the formatted
+ * Game: a save's file name on the card: the base name save_file_name_base followed by the formatted
  *   index.
  * In: index, path (the destination).
  * Out: none.
@@ -1457,8 +1457,8 @@ s32 memory_card_find_skies_save(s32 arg0, char *arg1, s32 *arg2) {
 void save_file_name_for_index(int index_wide, char* path) { u16 index = (u16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     char name[8];
 
-    fn_8025CB24(name, lbl_8034B6A0, index);
-    fn_8025F120(path, lbl_802B4978);
+    fn_8025CB24(name, memory_card_has_skies_save_format, index);
+    fn_8025F120(path, save_file_name_base);
     fn_8025F0B0(path, name);
 }
 
@@ -1472,21 +1472,21 @@ void save_file_name_for_index(int index_wide, char* path) { u16 index = (u16)ind
 /* Matching-only emission-order aid: the unit's earlier functions touch these
  * objects in address order before the entries this function uses first; the
  * function selector drops this helper's text. */
-void *fn_801A3A10_state(s32 which)
+void *memory_card_private_state_state(s32 which)
 {
     switch (which) {
     case 0:
-        return ((u8 *)&lbl_803080F8);
+        return ((u8 *)&save_card_status);
     case 1:
-        return &lbl_80308164;
+        return &save_card_file;
     case 2:
-        return ((u8 *)&lbl_80308178);
+        return ((u8 *)&save_file_name);
     case 3:
-        return lbl_80308198;
+        return save_header_selection;
     case 4:
         return card_transfer_descriptor;
     default:
-        return lbl_803081CC;
+        return card_channel_records;
     }
 }
 
@@ -1494,7 +1494,7 @@ s32 memory_card_private_state(s32 channel, SkiesTask *object)
 {
     s32 result;
     s32 status;
-    MemoryCardPrivateStateEntry *entry = &lbl_803081CC[channel];
+    MemoryCardPrivateStateEntry *entry = &card_channel_records[channel];
 
     entry->flags_10 = 0x6000;
     if (((MemoryCardPrivateStateData *)TASK_SLOT0(object))->mode_01 == 0) {
@@ -1505,16 +1505,16 @@ s32 memory_card_private_state(s32 channel, SkiesTask *object)
     if (result == 0) {
         if (((MemoryCardPrivateStateData *)TASK_SLOT0(object))->mode_01 == 0) {
             do {
-                result = fn_8024AE34(channel, lbl_80308164.file_number, ((u8 *)&lbl_803080F8));
+                result = fn_8024AE34(channel, save_card_file.file_number, ((u8 *)&save_card_status));
             } while (result == -1);
         }
-        fn_80249C90(&lbl_80308164);
-        if (lbl_8034718C[channel] != 0) {
+        fn_80249C90(&save_card_file);
+        if (card_work_areas[channel] != 0) {
             reset_button_track();
             status = fn_80249008(channel);
             if (status == 0 || status == -3) {
-                arena_free_list0_clone(lbl_8034718C[channel]);
-                lbl_8034718C[channel] = 0;
+                arena_free_list0_clone(card_work_areas[channel]);
+                card_work_areas[channel] = 0;
             }
         }
     }
@@ -1582,16 +1582,16 @@ s32 memory_card_private_state(s32 channel, SkiesTask *object)
 
 /* The memory-card module's state (owned by the memory_card_private_state unit, shared with it). */
 
-static inline void unmount_channel_801A3B30(s32 channel)
+static inline void memory_card_write_save_unmount_channel(s32 channel)
 {
-    if (lbl_8034718C[channel]) {
+    if (card_work_areas[channel]) {
         s32 status;
 
         reset_button_track();
         status = fn_80249008(channel);
         if (status == 0 || status == -3) {
-            arena_free_list0_clone(lbl_8034718C[channel]);
-            lbl_8034718C[channel] = 0;
+            arena_free_list0_clone(card_work_areas[channel]);
+            card_work_areas[channel] = 0;
         }
     }
 }
@@ -1610,21 +1610,21 @@ static inline void set_metadata(MemoryCardWriteSaveStat *stat)
 static inline s32 fetch_status(s32 channel)
 {
     s32 result;
-    s32 file_number = lbl_80308164.file_number;
+    s32 file_number = save_card_file.file_number;
 
     do {
         reset_button_track();
-        result = fn_8024AB94(channel, file_number, &(*(MemoryCardWriteSaveStat *)&lbl_803080F8));
+        result = fn_8024AB94(channel, file_number, &(*(MemoryCardWriteSaveStat *)&save_card_status));
     } while (result == -1);
     return result;
 }
 
 /* Same steps as memory_card_private_state, inlined here as in retail. */
-static inline s32 finish_transfer(s32 channel, Fn801A3B30Object *object)
+static inline s32 finish_transfer(s32 channel, MemoryCardWriteSaveObject *object)
 {
     s32 result;
     s32 status;
-    MemoryCardWriteSaveProgress *entry = &((MemoryCardWriteSaveProgress *)&lbl_803081CC)[channel];
+    MemoryCardWriteSaveProgress *entry = &((MemoryCardWriteSaveProgress *)&card_channel_records)[channel];
 
     entry->total_10 = 0x6000;
     if (!STATE(object)->mode_01) {
@@ -1635,23 +1635,23 @@ static inline s32 finish_transfer(s32 channel, Fn801A3B30Object *object)
     if (result == 0) {
         if (!STATE(object)->mode_01) {
             do {
-                result = fn_8024AE34(channel, lbl_80308164.file_number, &(*(MemoryCardWriteSaveStat *)&lbl_803080F8));
+                result = fn_8024AE34(channel, save_card_file.file_number, &(*(MemoryCardWriteSaveStat *)&save_card_status));
             } while (result == -1);
         }
-        fn_80249C90(&lbl_80308164);
-        if (lbl_8034718C[channel]) {
+        fn_80249C90(&save_card_file);
+        if (card_work_areas[channel]) {
             reset_button_track();
             status = fn_80249008(channel);
             if (status == 0 || status == -3) {
-                arena_free_list0_clone(lbl_8034718C[channel]);
-                lbl_8034718C[channel] = 0;
+                arena_free_list0_clone(card_work_areas[channel]);
+                card_work_areas[channel] = 0;
             }
         }
     }
     return result;
 }
 
-static s32 save_step(Fn801A3B30Object *object, s32 *output)
+static s32 save_step(MemoryCardWriteSaveObject *object, s32 *output)
 {
     s32 status;
     u8 *buffer;
@@ -1695,7 +1695,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
 
     case 3:
         status = fn_80249E1C(channel, DESCRIPTOR(object)->name_04, 0x6000,
-                             &lbl_80308164, 0);
+                             &save_card_file, 0);
         if (status == 0 || status == -1) {
             STATE(object)->phase_268 = 4;
         } else {
@@ -1721,7 +1721,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
             cleanup = 1;
         }
         do {
-            status = fn_8024B18C(channel, lbl_80308164.file_number, 4);
+            status = fn_8024B18C(channel, save_card_file.file_number, 4);
         } while (status == -1);
         if (status == 0) {
             STATE(object)->phase_268 = 6;
@@ -1734,7 +1734,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
     case 6: {
         EightByteEntry *palette;
 
-        fn_8025F120(buffer, lbl_802B4984);
+        fn_8025F120(buffer, save_comment_text);
         memory_card_format_slot_label(STATE(object)->slot_07 + 1, *(u16 *)(buffer + 0x4628), buffer + 0x20, 0x20);
         if (memory_card_banner_tpl) {
             palette = tpl_get_image(memory_card_banner_tpl, 0);
@@ -1745,7 +1745,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
             palette = tpl_get_image(memory_card_icon_tpl, 0);
             memcpy(buffer + 0xE40, HOST(((MemoryCardWriteSaveImage *)HOST(palette->first_00))->data_08), 0x400);
             memcpy(buffer + 0x1240, HOST(((MemoryCardWriteSaveImage *)HOST(palette->second_04))->data_08), 0x200);
-            set_metadata(&(*(MemoryCardWriteSaveStat *)&lbl_803080F8));
+            set_metadata(&(*(MemoryCardWriteSaveStat *)&save_card_status));
         }
         STATE(object)->phase_268 = 7;
         break;
@@ -1753,7 +1753,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
 
     case 7:
         STATE(object)->transferred_264 = fn_802470A8(channel);
-        status = fn_8024A6D4(&lbl_80308164, buffer, 0x6000, 0, 0);
+        status = fn_8024A6D4(&save_card_file, buffer, 0x6000, 0, 0);
         if (status != -1 && status != 0) {
             done = 1;
             cleanup = 1;
@@ -1765,7 +1765,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
     case 8:
         status = finish_transfer(channel, object);
         STATE(object)->progress_1C =
-            (f32)((MemoryCardWriteSaveProgress *)&lbl_803081CC)[channel].transferred_0C / (f32)((MemoryCardWriteSaveProgress *)&lbl_803081CC)[channel].total_10;
+            (f32)((MemoryCardWriteSaveProgress *)&card_channel_records)[channel].transferred_0C / (f32)((MemoryCardWriteSaveProgress *)&card_channel_records)[channel].total_10;
         if (status == 0) {
             STATE(object)->phase_268 = 9;
             done = 1;
@@ -1778,7 +1778,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
     }
 
     if (cleanup) {
-        unmount_channel_801A3B30(channel);
+        memory_card_write_save_unmount_channel(channel);
     }
     if (output) {
         *output = status;
@@ -1810,7 +1810,7 @@ static s32 save_step(Fn801A3B30Object *object, s32 *output)
  * "Saving" bar lasts one frame instead of about nine. The card sees the same calls in
  * the same order. --retail-card-pacing keeps retail's step a frame (see memory_card_scan_slot).
  */
-s32 memory_card_write_save(Fn801A3B30Object *object, s32 *output)
+s32 memory_card_write_save(MemoryCardWriteSaveObject *object, s32 *output)
 {
     s32 steps = 0;
     s32 done;
@@ -1824,8 +1824,8 @@ s32 memory_card_write_save(Fn801A3B30Object *object, s32 *output)
 /* --- 0x801A4060: clears the save state record's phase word (+0x268, see memory_card_write_save) --- */
 
 /* Clears the save state record's phase word (+0x268, see memory_card_write_save). */
-void memory_card_clear_save_phase(MemoryCardClearSavePhaseUnk *arg0) {
-    ((MemoryCardClearSavePhaseUnkInner *)TASK_SLOT0(arg0))->value = 0;
+void memory_card_clear_save_phase(MemoryCardClearSavePhaseUnk *task) {
+    ((MemoryCardClearSavePhaseUnkInner *)TASK_SLOT0(task))->value = 0;
 }
 
 /* --- 0x801A4070: start reading a save file --- */
@@ -1842,7 +1842,7 @@ void memory_card_clear_save_phase(MemoryCardClearSavePhaseUnk *arg0) {
  * Decision 0008 (guest addresses), Decision 0009 (task header) and Decision 0016
  * (memory card saves).
  *
- * Builds the slot's file name (the prefix lbl_802B4978 and the slot number, offset by the
+ * Builds the slot's file name (the prefix save_file_name_base and the slot number, offset by the
  * list's page under --save-files, decision 0032), fills the
  * descriptor card_transfer_descriptor (mode 3, the channel, the name and a new 0x6000-byte buffer)
  * and publishes it, mounts and checks the channel (memory_card_mount_and_check), opens the file
@@ -1853,31 +1853,31 @@ void memory_card_clear_save_phase(MemoryCardClearSavePhaseUnk *arg0) {
 
 /* The memory-card module's state (owned by the memory_card_private_state unit, shared with it). */
 
-s32 memory_card_start_read(Fn801A3B30Object *object)
+s32 memory_card_start_read(MemoryCardWriteSaveObject *object)
 {
     s32 status;
     char suffix[12];
 
     STATE(object)->descriptor_258 = 0;
-    fn_8025CB24(suffix, lbl_8034B6A0, skies_save_files_number(STATE(object)->slot_07)); /* skies: --save-files page */
-    fn_8025F120(lbl_80308178, lbl_802B4978);
-    fn_8025F0B0(lbl_80308178, suffix);
+    fn_8025CB24(suffix, memory_card_has_skies_save_format, skies_save_files_number(STATE(object)->slot_07)); /* skies: --save-files page */
+    fn_8025F120(save_file_name, save_file_name_base);
+    fn_8025F0B0(save_file_name, suffix);
     (*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).mode_14 = 3;
     (*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).channel_18 = STATE(object)->channel_04;
-    fn_8025F120((*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).name_04, lbl_80308178);
+    fn_8025F120((*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).name_04, save_file_name);
     (*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).buffer_00 = arena_allocate_tracked(0x6000);
     STATE(object)->descriptor_258 = GUEST(&(*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor));
     if (((s32 (*)(int, s32 *))memory_card_mount_and_check)(STATE(object)->channel_04, &status) == 0) {
         return 0;
     }
     do {
-        status = ((s32 (*)(int, char *, MemoryCardPrivateStateFileInfo *))fn_80249B18)(STATE(object)->channel_04, lbl_80308178, &lbl_80308164);
+        status = ((s32 (*)(int, char *, MemoryCardPrivateStateFileInfo *))fn_80249B18)(STATE(object)->channel_04, save_file_name, &save_card_file);
     } while (status == -1);
     if (status != 0) {
         return 0;
     }
     STATE(object)->transferred_264 = ((s32 (*)(int))fn_802470A8)(STATE(object)->channel_04);
-    status = fn_8024A324(&lbl_80308164, (*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).buffer_00, 0x6000, 0, (void *)0);
+    status = fn_8024A324(&save_card_file, (*(MemoryCardStartReadDescriptor *)&card_transfer_descriptor).buffer_00, 0x6000, 0, (void *)0);
     if (status != -1 && status != 0) {
         return 0;
     }
@@ -1889,8 +1889,8 @@ s32 memory_card_start_read(Fn801A3B30Object *object)
 /* Frees the descriptor's data buffer (first word) if present; the pointer
  * is not cleared.
  */
-void memory_card_free_descriptor_buffer(MemoryCardFreeDescriptorBufferUnk *arg0) {
-    void *inner = arg0->inner;
+void memory_card_free_descriptor_buffer(MemoryCardFreeDescriptorBufferUnk *owner) {
+    void *inner = owner->inner;
 
     if (inner != 0) {
         arena_free_list0_clone(inner);
@@ -1929,18 +1929,18 @@ void *save_buffer_prepare_write(void *data, int channel, const char *path) {
 
   state = &(*(SaveBufferPrepareWriteState *)&card_transfer_descriptor);
 
-  state->header_halfword = (*(SavedSelection *)&lbl_80308198).first;
-  state->header_bytes[0] = (*(SavedSelection *)&lbl_80308198).values[0];
-  state->header_bytes[1] = (*(SavedSelection *)&lbl_80308198).values[1];
-  state->header_bytes[2] = (*(SavedSelection *)&lbl_80308198).values[2];
-  state->header_bytes[3] = (*(SavedSelection *)&lbl_80308198).values[3];
-  state->header_bytes[4] = (*(SavedSelection *)&lbl_80308198).values[4];
-  state->header_bytes[5] = (*(SavedSelection *)&lbl_80308198).values[5];
+  state->header_halfword = (*(SavedSelection *)&save_header_selection).first;
+  state->header_bytes[0] = (*(SavedSelection *)&save_header_selection).values[0];
+  state->header_bytes[1] = (*(SavedSelection *)&save_header_selection).values[1];
+  state->header_bytes[2] = (*(SavedSelection *)&save_header_selection).values[2];
+  state->header_bytes[3] = (*(SavedSelection *)&save_header_selection).values[3];
+  state->header_bytes[4] = (*(SavedSelection *)&save_header_selection).values[4];
+  state->header_bytes[5] = (*(SavedSelection *)&save_header_selection).values[5];
   fn_8025F120(state->name, path);
 
   state->channel = channel;
   state->reserved = 0;
-  memcpy((u8 *)data + 0x31F2, &(*(SavedSelection *)&lbl_80308198), 10);
+  memcpy((u8 *)data + 0x31F2, &(*(SavedSelection *)&save_header_selection), 10);
 
   checksum = checksum_words(data, 0x31FC);
   *(u32 *)((u8 *)data + 0x31FC) = checksum;
@@ -1995,7 +1995,7 @@ void save_restore_game_from_image(u8 *state) {
     if (*(s8 *)(((u8 *)&game_progress) + 0x1568) >= 0)
         fn_8025F120(((u8 *)&game_progress) + 0x156A,
                     ship_presets + *(s8 *)(((u8 *)&game_progress) + 0x1568) * 0x64);
-    fn_8025F120(((u8 *)&game_progress) + 0x331, lbl_8034B6A8);
+    fn_8025F120(((u8 *)&game_progress) + 0x331, restored_name_text);
     *(float *)(field_persistent_state + 0x38) = *(float *)(state + 0x16E8);
     *(float *)(field_persistent_state + 0x3C) = *(float *)(state + 0x16EC);
     *(float *)(field_persistent_state + 0x40) = *(float *)(state + 0x16F0);
@@ -2045,7 +2045,7 @@ void save_restore_game_from_image(u8 *state) {
  *   SA_LEGENDS.00n and copies the game's state into it (the inverse of
  *   save_restore_game_from_image). +0x1700..+0x236F stay zero: retail reads +0x1700 and
  *   +0x171C back but writes neither, and nothing reads or writes +0x1720..+0x236F.
- * In: none. Reads lbl_802EBDD0 (16-byte signature), game_progress (0x16A0 bytes: party,
+ * In: none. Reads save_image_signature (16-byte signature), game_progress (0x16A0 bytes: party,
  *   inventory, progress), party_route (route), field_persistent_state +0x38..+0x68 (the player's pose),
  *   event_flag_bits (0xD58 bytes, event flag words), script_byte_variables (0x120 bytes) and a signed
  *   configuration byte.
@@ -2063,7 +2063,7 @@ SaveBuildImageFromGameResource *save_build_image_from_game(void) {
     SaveBuildImageFromGameResource *resource;
 
     resource = arena_allocate_counted_flagged_list0(1, 0x3200);
-    words_copy_block(resource, ((u8 *)&lbl_802EBDD0), 0x10);
+    words_copy_block(resource, ((u8 *)&save_image_signature), 0x10);
     resource->field_31EA = ((s8 *)&script_byte_variables)[0x32];
     words_copy_block(resource->field_10, ((u8 *)&game_progress), 0x16A0);
     resource->field_16B0 = (*(SaveBuildImageFromGameRouteState *)&party_route).field_04;
@@ -2121,7 +2121,7 @@ u32 save_checksum_words(const u32* data, u32 size) {
 /*
  * memory_card_clear_transfer_counters: clear a card transfer's counters.
  *
- * Game: zeroes the bytes-moved and total words of a transfer record (lbl_803081CC, 0x50 bytes
+ * Game: zeroes the bytes-moved and total words of a transfer record (card_channel_records, 0x50 bytes
  *   each).
  * In: index.
  * Out: none.
@@ -2130,7 +2130,7 @@ u32 save_checksum_words(const u32* data, u32 size) {
  *   traced in a run
  */
 void memory_card_clear_transfer_counters(int index) {
-    MemoryCardClearTransferCountersRecord *record = &((MemoryCardClearTransferCountersRecord *)&lbl_803081CC)[index];
+    MemoryCardClearTransferCountersRecord *record = &((MemoryCardClearTransferCountersRecord *)&card_channel_records)[index];
 
     record->field_C = 0;
     record->field_10 = 0;
@@ -2142,7 +2142,7 @@ void memory_card_clear_transfer_counters(int index) {
  * unmounting) and releases the two resident files loaded by save_menu_load_resident_files.
  */
 void save_menu_teardown(void) {
-    void **slot = &(*(SaveMenuTeardownResourceSlots *)&lbl_8034718C).slot0;
+    void **slot = &(*(SaveMenuTeardownResourceSlots *)&card_work_areas).slot0;
     s32 i;
 
     for (i = 0; i < 2; i++, slot++) {
@@ -2194,13 +2194,13 @@ static inline void load_resident(void **slot, const char *name)
 
 void save_menu_load_resident_files(void *menu)
 {
-    (*(SaveMenuTeardownResourceSlots *)&lbl_8034718C).slot0 = 0;
-    (*(ChannelFlags *)&lbl_80347184).slot0 = 0;
-    (*(SaveMenuTeardownResourceSlots *)&lbl_8034718C).slot1 = 0;
-    (*(ChannelFlags *)&lbl_80347184).slot1 = 0;
+    (*(SaveMenuTeardownResourceSlots *)&card_work_areas).slot0 = 0;
+    (*(ChannelFlags *)&card_mounted).slot0 = 0;
+    (*(SaveMenuTeardownResourceSlots *)&card_work_areas).slot1 = 0;
+    (*(ChannelFlags *)&card_mounted).slot1 = 0;
 
-    load_resident(&memory_card_banner_tpl, lbl_802B49A0);
-    load_resident(&memory_card_icon_tpl, lbl_802B49B4);
+    load_resident(&memory_card_banner_tpl, memory_card_banner_path);
+    load_resident(&memory_card_icon_tpl, memory_card_icon_path);
 }
 
 /* --- 0x801A49B8: DS-cache release callback for the resident save-menu files --- */
@@ -2259,7 +2259,7 @@ void save_menu_relocate_tpl(SaveMenuRelocateTplFile *texture_palette) {
     texture_palette->count = big_endian(&texture_palette->count);
     /* bad version is only reported; relocation continues */
     if (texture_palette->version != 0x20AF30) {
-        boot_report_fatal_error(lbl_802B49C4, 353, lbl_802B49D0);
+        boot_report_fatal_error(save_menu_source_name, 353, save_menu_tpl_message);
     }
 
     texture_palette->records = GUEST(file + big_endian(&texture_palette->records));

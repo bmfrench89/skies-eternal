@@ -286,13 +286,13 @@ _Static_assert(sizeof(ShopBuildBuyListTableEntry) == 0x70, "shop_records's host 
 _Static_assert(__builtin_offsetof(ShopBuildBuyListTableEntry, items_08) == 0x10, "the items follow the host pointer");
 _Static_assert(__builtin_offsetof(ListCursorResetDisplayPositionChild, field_1A) == 0x1A, "the cursor's row is +0x1A");
 
-extern const ShopSlot lbl_802B69E8[];
+extern const ShopSlot shop_member_panel_slots[];
 extern ShopBuildBuyListTableEntry shop_records[];
 extern u8 party_derived_stats[];
 extern ShopConfig script_byte_variables;
 extern SkiesTask *shop_screen_task;
-extern u16 lbl_803473BC;
-extern char lbl_8034B7B8[];
+extern u16 shop_number;
+extern char shop_quantity_label_text[];
 extern int skies_rule_shop_hold_limit(void); /* src/features/scripting/mod_rules.c */
 
 extern ShopWidget *shop_equipment_comparison_create(ShopTask *task, u8 mode, u16 selector);
@@ -332,12 +332,12 @@ extern s32 panel_record_is_animating(ShopFrame *frame);
 extern void panel_record_start_two_axis(ShopFrame *frame, s32 duration, s32 mode, f32 x, f32 y);
 extern void panel_record_start_transition(ShopFrame *frame, s32 duration, s32 mode, f32 value);
 extern void shop_release_child_task_slot(ShopTask *task, u16 index);
-extern void text_queue_number(s32 arg0, s32 arg1, s32 arg2, s32 packed);
-extern void text_queue_at_position(s32 arg0, s32 arg1, void *arg2);
+extern void text_queue_number(s32 x, s32 y, s32 value, s32 packed);
+extern void text_queue_at_position(s32 x, s32 y, void *text);
 extern void text_style_set_depth(f32 saved);
 extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 color);
-extern void text_colour_stack_pop(s32 arg0);
+extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
 extern s32 equipment_check_usable(s32 member, s16 item);
 extern s32 inventory_owned_count(s32 value);
@@ -349,14 +349,14 @@ extern void party_member_set_accessory(s32 member, s16 item);
 extern void party_member_set_armor(s32 member, s16 item);
 extern void ship_stats_selectors_apply_to(void *configuration, void *state);
 
-void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *arg0, u32 arg1, f32 arg2);
+void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *root, u32 mode, f32 y_offset);
 void shop_buy_and_equip_menu(ShopTask *task);
 s32 shop_check_four_members(ShopCheckFourMembersObject *object);
 s32 shop_check_party_members(ShopCheckPartyMembersObject *object);
 int shop_move_five_way_selector(ShopMoveFiveWaySelectorObject *self);
 void shop_reset_party_select_children(ShopResetPartySelectChildrenObject *self);
 void shop_build_buy_list(SkiesTask *self);
-u8 shop_moon_stone_step(int arg0_wide, int arg1_wide);
+u8 shop_moon_stone_step(int step_wide, int current_stone_wide);
 u8 shop_buy_count_step(s32 mode, int current_wide, int key_wide);
 void list_cursor_reset_display_position(SkiesTask *obj);
 
@@ -375,7 +375,7 @@ void list_cursor_reset_display_position(SkiesTask *obj);
  * Decision 0008; Decision 0009; Decision 0012.
  *
  * Draws the Shift-JIS multiplication sign and the state's two-digit quantity (+0x04) in
- * red beside child arg1's panel, at the panel's x and y and the caller's z, keeping the
+ * red beside child mode's panel, at the panel's x and y and the caller's z, keeping the
  * text depth.
  */
 
@@ -384,9 +384,9 @@ void list_cursor_reset_display_position(SkiesTask *obj);
 /* A child task named by a state word. */
 
 /* Draws the "x quantity" label (Shift-JIS multiplication sign plus a
- * 2-wide number) beside list node arg1 of the item transaction menu.
+ * 2-wide number) beside list node mode of the item transaction menu.
  */
-void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *arg0, u32 arg1, f32 arg2) {
+void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *root, u32 mode, f32 y_offset) {
     f32 saved = text_style_get_depth();
     ListWindowDrawQuantityLabelCoords *coords;
 
@@ -394,23 +394,23 @@ void list_window_draw_quantity_label(ListWindowDrawQuantityLabelObj *arg0, u32 a
     /* text colour */
     text_style_set_colour(0xFF2222F0);
 
-    arg1 = (u16)arg1;
+    mode = (u16)mode;
     /* panel record: +0 depth, +4 x, +8 y, +0x1C/+0x20 half extents
        (the x/y/z member names are historical) */
-    coords = NODE(arg0->state->nodes[arg1])->coords;
+    coords = NODE(root->state->nodes[mode])->coords;
     text_style_set_depth(-27.5f + coords->x);
 
-    coords = NODE(arg0->state->nodes[arg1])->coords;
+    coords = NODE(root->state->nodes[mode])->coords;
     text_queue_at_position(
         (s32)(336.0f + (coords->y + coords->add_y)),
-        (s32)(arg2 + (coords->z - coords->sub_z)),
-        lbl_8034B7B8);
+        (s32)(y_offset + (coords->z - coords->sub_z)),
+        shop_quantity_label_text);
 
-    coords = NODE(arg0->state->nodes[arg1])->coords;
+    coords = NODE(root->state->nodes[mode])->coords;
     text_queue_number(
         (s32)(360.0f + (coords->y + coords->add_y)),
-        (s32)(arg2 + (coords->z - coords->sub_z)),
-        arg0->state->field_004,
+        (s32)(y_offset + (coords->z - coords->sub_z)),
+        root->state->field_004,
         0xC002);
 
     text_colour_stack_pop(1);
@@ -786,7 +786,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
             ShopFrame *frame = WIDGET(task->data_24->widgets_1F8[8])->frame_28;
 
             ((void (*)(s16, s16, const char *))text_queue_at_position)(336.0f + (frame->x_04 + frame->width_1C),
-                        y + (frame->y_08 - frame->height_20), lbl_8034B7B8);
+                        y + (frame->y_08 - frame->height_20), shop_quantity_label_text);
         }
         {
             ShopFrame *frame = WIDGET(task->data_24->widgets_1F8[8])->frame_28;
@@ -952,9 +952,9 @@ void shop_buy_and_equip_menu(ShopTask *task)
                     value = 1.0f;
                 }
                 shop_preview_member_equipment(task->data_24->item_06, task->data_24->members_10[i]);
-                task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00] = GUEST(shop_create_member_status_panel_alpha(task, i, task->data_24->members_10[i], value));
-                panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00])->frame_28, 6, 4, lbl_802B69E8[i].open_x_04);
-                panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00])->frame_28, 15, i * 2 + 2);
+                task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00] = GUEST(shop_create_member_status_panel_alpha(task, i, task->data_24->members_10[i], value));
+                panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 6, 4, shop_member_panel_slots[i].open_x_04);
+                panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 15, i * 2 + 2);
             }
             if (usable == task->data_24->member_count_0B) {
                 i = 0;
@@ -1000,9 +1000,9 @@ void shop_buy_and_equip_menu(ShopTask *task)
                 } else {
                     value = 1.0f;
                 }
-                task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00] = GUEST(shop_titled_mode_box_create(task, i, 0, value));
-                panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00])->frame_28, 6, 4, lbl_802B69E8[i].open_x_04);
-                panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00])->frame_28, 15, i * 2 + 2);
+                task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00] = GUEST(shop_titled_mode_box_create(task, i, 0, value));
+                panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 6, 4, shop_member_panel_slots[i].open_x_04);
+                panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 15, i * 2 + 2);
             }
             goto open_ship;
         case 6:
@@ -1024,9 +1024,9 @@ void shop_buy_and_equip_menu(ShopTask *task)
                 } else {
                     value = 1.0f;
                 }
-                task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00] = GUEST(shop_titled_mode_box_create(task, i, 1, value));
-                panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00])->frame_28, 6, 4, lbl_802B69E8[i].open_x_04);
-                panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[i].widget_00])->frame_28, 15, i * 2 + 2);
+                task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00] = GUEST(shop_titled_mode_box_create(task, i, 1, value));
+                panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 6, 4, shop_member_panel_slots[i].open_x_04);
+                panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 15, i * 2 + 2);
             }
         open_ship:
             shop_show_windows(task);
@@ -1264,8 +1264,8 @@ void shop_buy_and_equip_menu(ShopTask *task)
                 shop_check_party_members(task);
                 for (k = 0, subcode = task->data_24->member_count_0B * 2;
                      k < (count = task->data_24->member_count_0B); k++, subcode -= 2) {
-                    panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[k].widget_00])->frame_28, 6, 5, lbl_802B69E8[k].close_x_08);
-                    panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[k].widget_00])->frame_28, 15, subcode);
+                    panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[k].widget_00])->frame_28, 6, 5, shop_member_panel_slots[k].close_x_08);
+                    panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[k].widget_00])->frame_28, 15, subcode);
                 }
                 panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[12])->frame_28, 6, 5, -348.0f);
                 panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[12])->frame_28, 15, (u8)(count * 2 + 2));
@@ -1397,8 +1397,8 @@ void shop_buy_and_equip_menu(ShopTask *task)
             case 4:
                 if (task->data_24->ship_37 == 0) {
                     for (subcode = 0, k = 8; subcode < 4; subcode++, k -= 2) {
-                        panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[subcode].widget_00])->frame_28, 6, 4, lbl_802B69E8[subcode].close_x_08);
-                        panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[subcode].widget_00])->frame_28, 15, k + 2);
+                        panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[subcode].widget_00])->frame_28, 6, 4, shop_member_panel_slots[subcode].close_x_08);
+                        panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[subcode].widget_00])->frame_28, 15, k + 2);
                     }
                     panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[12])->frame_28, 6, 5, -348.0f);
                     panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[12])->frame_28, 15, 12);
@@ -1407,8 +1407,8 @@ void shop_buy_and_equip_menu(ShopTask *task)
                     shop_close_compare(task);
                 } else {
                     for (subcode = 0, k = 6; subcode < 3; subcode++, k -= 2) {
-                        panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[subcode].widget_00])->frame_28, 6, 4, lbl_802B69E8[subcode].close_x_08);
-                        panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[lbl_802B69E8[subcode].widget_00])->frame_28, 15, k + 2);
+                        panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[subcode].widget_00])->frame_28, 6, 4, shop_member_panel_slots[subcode].close_x_08);
+                        panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[subcode].widget_00])->frame_28, 15, k + 2);
                     }
                     panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[12])->frame_28, 6, 5, -348.0f);
                     panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[12])->frame_28, 15, 10);
@@ -1537,7 +1537,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
 
 /* --- 0x801AACB0: check the four party members and mark their visuals --- */
 
-#define MEMBER_801AACB0(word) ((ShopCheckFourMembersMember *)HOST(word))
+#define SHOP_CHECK_FOUR_MEMBERS_MEMBER(word) ((ShopCheckFourMembersMember *)HOST(word))
 
 /*
  * Departure from the decomp: the shop screen state (slot 0 of the screen task shop_screen_create_task creates, 0x2C0
@@ -1586,17 +1586,17 @@ s32 shop_check_four_members(ShopCheckFourMembersObject *object)
             }
         }
         result = 1;
-        MEMBER_801AACB0(object->party_24->members_230[0])->target_28->scale_34 = 0.7f;
-        MEMBER_801AACB0(object->party_24->members_230[1])->target_28->scale_34 = 0.7f;
-        MEMBER_801AACB0(object->party_24->members_230[2])->target_28->scale_34 = 0.7f;
-        MEMBER_801AACB0(object->party_24->members_230[3])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[0])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[1])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[2])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[3])->target_28->scale_34 = 0.7f;
         break;
     partial4:
         for (i = 0; i < 4; i++) {
             if (shop_row_has_equipped(object->party_24->id_06, (u8)i) != 0) {
-                MEMBER_801AACB0(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
+                SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
             } else {
-                MEMBER_801AACB0(object->party_24->members_230[i])->target_28->scale_34 = 1.0f;
+                SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 1.0f;
             }
         }
         break;
@@ -1617,16 +1617,16 @@ s32 shop_check_four_members(ShopCheckFourMembersObject *object)
             }
         }
         result = 1;
-        MEMBER_801AACB0(object->party_24->members_230[0])->target_28->scale_34 = 0.7f;
-        MEMBER_801AACB0(object->party_24->members_230[1])->target_28->scale_34 = 0.7f;
-        MEMBER_801AACB0(object->party_24->members_230[2])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[0])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[1])->target_28->scale_34 = 0.7f;
+        SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[2])->target_28->scale_34 = 0.7f;
         break;
     partial3:
         for (i = 0; i < 3; i++) {
             if (shop_row_has_equipped(object->party_24->id_06, (u8)i) != 0) {
-                MEMBER_801AACB0(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
+                SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
             } else {
-                MEMBER_801AACB0(object->party_24->members_230[i])->target_28->scale_34 = 1.0f;
+                SHOP_CHECK_FOUR_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 1.0f;
             }
         }
         break;
@@ -1636,7 +1636,7 @@ s32 shop_check_four_members(ShopCheckFourMembersObject *object)
 
 /* --- 0x801AAFAC: check the party's members and mark their visuals --- */
 
-#define MEMBER_801AAFAC(word) ((ShopCheckFourMembersMember *)HOST(word))
+#define SHOP_CHECK_PARTY_MEMBERS_MEMBER(word) ((ShopCheckFourMembersMember *)HOST(word))
 
 /*
  * Departure from the decomp: the shop screen state (slot 0 of the screen task shop_screen_create_task creates, 0x2C0
@@ -1668,15 +1668,15 @@ s32 shop_check_party_members(ShopCheckPartyMembersObject *object)
         ShopCheckPartyMembersParty *party = object->party_24;
         s16 id = party->id_06;
         if (shop_row_has_equipped(id, party->flags_10[i]) != 0) {
-            MEMBER_801AAFAC(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
+            SHOP_CHECK_PARTY_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
             hits++;
             if (hits == object->party_24->count_0B) {
                 result = 1;
             }
         } else if (object->party_24->forced_09 != 0) {
-            MEMBER_801AAFAC(object->party_24->members_230[i])->target_28->scale_34 = 1.0f;
+            SHOP_CHECK_PARTY_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 1.0f;
         } else {
-            MEMBER_801AAFAC(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
+            SHOP_CHECK_PARTY_MEMBERS_MEMBER(object->party_24->members_230[i])->target_28->scale_34 = 0.7f;
             result = 1;
         }
     }
@@ -1885,7 +1885,7 @@ void shop_reset_party_select_children(ShopResetPartySelectChildrenObject *self) 
  * Port rule: preserve retail ABI and data assumptions;
  * Decision 0009; Decision 0012 (the shop screen's state).
  *
- * For the table's current shop (lbl_803473BC), writes 48 six-byte records at +0x08 of
+ * For the table's current shop (shop_number), writes 48 six-byte records at +0x08 of
  * the list: a flag at +0, the item's class (item_category) at +1 and the item at
  * +2, or -1 in all three for an empty slot. The flag at +0 is 1 when the item's price
  * (item_base_price) is 0 or more than the party's gold (game_progress + 0x34C), or when the
@@ -1898,7 +1898,7 @@ void shop_reset_party_select_children(ShopResetPartySelectChildrenObject *self) 
  *
  * Game: the stock a shop keeper offers on the Buy screen (Erinn in Pirate Isle's hideout:
  *   Sacri Crystal, Magic Droplet, Curia Crystal; docs/game/shops.md), paged six rows at a time.
- * In: self, the shop task; the current shop lbl_803473BC; the shop table shop_records (43
+ * In: self, the shop task; the current shop shop_number; the shop table shop_records (43
  *   records, 48 s16 item ids each); the party's gold at game_progress + 0x34C; price
  *   (item_base_price), class (item_category) and count held (inventory_owned_count).
  * Out: nothing.
@@ -1912,7 +1912,7 @@ void shop_reset_party_select_children(ShopResetPartySelectChildrenObject *self) 
  */
 void shop_build_buy_list(SkiesTask *self) {
     s8 *output = self->slots[2]; /* skies: slot 2, host +0x38 (task.h) */
-    const s16 *items = shop_records[lbl_803473BC].items_08;
+    const s16 *items = shop_records[shop_number].items_08;
     s16 key;
     s32 offset;
     u32 i;
@@ -1962,12 +1962,12 @@ void shop_build_buy_list(SkiesTask *self) {
  *
  * Game: moves the buy-and-equip menu's moon stone choice to the next stone the party owns in a
  *   direction, wrapping round the six.
- * In: arg0 (the step, a signed byte), arg1 (the current stone).
+ * In: step (the step, a signed byte), current_stone (the current stone).
  * Out: the new stone, the current one when none is found, 0 when the party owns none.
  * Side effects: none.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
-u8 shop_moon_stone_step(int arg0_wide, int arg1_wide) { u8 arg0 = (u8)arg0_wide; u8 arg1 = (u8)arg1_wide; /* skies: narrowed on entry, as on PowerPC */
+u8 shop_moon_stone_step(int step_wide, int current_stone_wide) { u8 step = (u8)step_wide; u8 current_stone = (u8)current_stone_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 mask = moon_stones_owned_mask();
     s32 index;
     s32 i;
@@ -1976,7 +1976,7 @@ u8 shop_moon_stone_step(int arg0_wide, int arg1_wide) { u8 arg0 = (u8)arg0_wide;
         return 0;
     }
 
-    index = (s32)(s8)arg1 + (s32)(s8)arg0;
+    index = (s32)(s8)current_stone + (s32)(s8)step;
     if (index < 0) {
         index = 5;
     }
@@ -1991,10 +1991,10 @@ u8 shop_moon_stone_step(int arg0_wide, int arg1_wide) { u8 arg0 = (u8)arg0_wide;
         if (mask & (1 << index)) {
             return (u8)index;
         }
-        index += (s32)(s8)arg0;
+        index += (s32)(s8)step;
     }
 
-    return arg1;
+    return current_stone;
 }
 
 /* --- 0x801AB82C: step the buy count --- */

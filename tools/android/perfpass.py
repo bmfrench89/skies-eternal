@@ -249,10 +249,14 @@ class Timeline:
         scale = 1.0
         if i + 1 < len(self.anchor_frames):
             # The trace rounds each frame to 0.1 ms and leaves out the short ones: stretch the
-            # stretch between two anchors to meet the second.
+            # stretch between two anchors to meet the second. Shrink it however much that takes,
+            # or its frames run past the second anchor and the map steps back there: a run that
+            # fast-forwards shows its left-out frames for about 7 ms, not 10 (2026-12-21, the
+            # normal-speed end of such runs was read as other frames). Longer than the frames
+            # account for is a stop, which stays before the second anchor.
             f1, t1 = self.anchor_frames[i + 1], self.anchor_times[i + 1]
             span = self.cum[f1] - self.cum[f0]
-            if span > 0 and 0.8 <= (t1 - t0) / span <= 1.25:
+            if span > 0 and 0 <= (t1 - t0) / span <= 1.25:
                 scale = (t1 - t0) / span
         return t0 + (self.cum[frame] - self.cum[f0]) * scale
 
@@ -537,6 +541,25 @@ def collapse(findings, segs):
     return list(kept.values())
 
 
+def clock_findings(slow, limits):
+    """(figures, findings) on whether the CPU had the caps this device normally has. A device mode
+    can move them for hours, and the judder then says nothing about the build."""
+    figures, findings = {}, []
+    # The fastest core's idle share is context, not a warning: a light scene leaves it idle in
+    # normal play too (the Odin 3 Portal, over 75% of a main run's samples).
+    fastest = [(s["cpu_mhz"][-1], s["cpu_cap_mhz"][-1]) for s in slow if s.get("cpu_mhz") and s.get("cpu_cap_mhz")]
+    if fastest:
+        figures["fastest_core_slow_share"] = round(sum(1 for mhz, cap in fastest if mhz < 0.6 * cap) / len(fastest), 3)
+    normal = limits.get("cpu_caps_mhz")
+    first = next((s["cpu_cap_mhz"] for s in slow if s.get("cpu_cap_mhz")), None)
+    if normal and first and first != normal:
+        findings.append({"kind": "device clocks", "severity": "warn", "frame": None,
+                         "what": "the session began with the CPU capped at %s MHz, where this device normally has %s: "
+                                 "compare it only with sessions at the same caps" % (
+                                     "/".join(map(str, first)), "/".join(map(str, normal)))})
+    return figures, findings
+
+
 def samples_summary(samples, limits):
     """Heat, clocks, memory and power from the 2 s samples."""
     slow = [s for s in samples if s.get("kind") == "slow"]
@@ -544,6 +567,8 @@ def samples_summary(samples, limits):
     out = {}
     findings = []
     if slow:
+        out, findings = clock_findings(slow, limits)
+
         def series(key):
             return [s[key] for s in slow if s.get(key) is not None]
         for key in ("gpu_busy", "gpu_mhz", "gpu_cap_mhz", "gpu_c", "cpu_c", "skin_c", "battery_c", "power_w"):
@@ -841,6 +866,9 @@ def session_report(r):
             lines.append("| %s mean/max | %s / %s |" % (name, d[key]["mean"], d[key]["max"]))
     if "rss_mb" in d:
         lines.append("| Memory MB peak/end | %s / %s |" % (d["rss_mb"]["max"], d["rss_mb"]["end"]))
+    if "cpu_caps_mhz_at_start" in d:
+        lines.append("| CPU caps MHz at the start | %s, the fastest core under 60%% of its cap in %.0f%% of samples |" % (
+            "/".join(map(str, d["cpu_caps_mhz_at_start"])), 100 * d.get("fastest_core_slow_share", 0)))
     if "thermal_status_max" in d:
         lines.append("| Thermal status max | %s |" % d["thermal_status_max"])
     if r["threads"]:
@@ -933,7 +961,12 @@ class Shell:
             self.n += 1
             marker = "__perfpass_%d__" % self.n
             try:
-                self.p.stdin.write("%s 2>/dev/null; echo %s\n" % (command, marker))
+                # The braces send every command's stderr away, not just the last one of a pipeline's:
+                # dumpsys piped into grep -m1 complains of a broken pipe each time, and the shell merges
+                # stderr into stdout, so under load that line could arrive after the marker and lead the
+                # next command's reply (the Odin 2 Portal, 2026-12-21: eleven healthy runs stopped as
+                # crashed when it led the liveness check's "up").
+                self.p.stdin.write("{ %s\n} 2>/dev/null; echo %s\n" % (command, marker))
                 self.p.stdin.flush()
             except OSError as error:
                 raise RuntimeError("adb shell closed (%s)" % error)
@@ -1026,6 +1059,19 @@ class Logcat(threading.Thread):
         return len(self.seen_behind)
 
 
+def cpu_state(adb):
+    """The device modes that move its clocks, and the clocks they leave: read at each session's
+    start, since someone can change a mode between two sessions."""
+    return {
+        "fan_mode": adb.sh("settings get system fan_mode", check=False).strip(),
+        "performance_mode": adb.sh("settings get system performance_mode", check=False).strip(),
+        "clocks": adb.sh("for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $(basename $p) "
+                         "$(cat $p/scaling_min_freq $p/scaling_max_freq $p/scaling_governor); done; "
+                         "echo gpu $(cat %s/devfreq/min_freq %s/devfreq/max_freq)" % (KGSL, KGSL),
+                         check=False).strip().splitlines(),
+    }
+
+
 def device_info(adb):
     model = adb.prop("ro.product.model")
     info = {
@@ -1035,11 +1081,6 @@ def device_info(adb):
         "android": adb.prop("ro.build.version.release"),
         "soc": adb.prop("ro.soc.model") or adb.prop("ro.board.platform"),
     }
-    info["fan_mode"] = adb.sh("settings get system fan_mode", check=False).strip()
-    info["clocks"] = adb.sh("for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $(basename $p) "
-                            "$(cat $p/scaling_min_freq $p/scaling_max_freq $p/scaling_governor); done; "
-                            "echo gpu $(cat %s/devfreq/min_freq %s/devfreq/max_freq)" % (KGSL, KGSL),
-                            check=False).strip().splitlines()
     config = load_config()
     for key, value in config["devices"].items():
         if key != "about" and key.lower() in model.lower():
@@ -1414,13 +1455,17 @@ class Presents(threading.Thread):
                 if self.layer is None:
                     self.layer = find_layer(self.shell, self.listing)
                 else:
-                    v, times = latency(self.shell, self.layer)
+                    v, times, rows = latency(self.shell, self.layer, rows=True)
                     self.vsync = self.vsync or v
                     fresh = [x for x in times if x not in seen]
                     seen.update(fresh)
                     self.count += len(fresh)
                     if fresh:
-                        self.keep({"kind": "presents", "t": began, "vsync_ns": v, "ns": fresh})
+                        # Each picture's row too: the time it was queued (desired present), shown
+                        # and ready (its GPU fence), for the phase of each on the refresh grid.
+                        fresh_set = set(fresh)
+                        self.keep({"kind": "presents", "t": began, "vsync_ns": v, "ns": fresh,
+                                   "rows": [r for r in rows if r[1] in fresh_set]})
                     if len(seen) > 4096:
                         seen = set(sorted(seen)[-1024:])
             except RuntimeError:
@@ -1433,8 +1478,16 @@ class Presents(threading.Thread):
             self.join(timeout=10)
 
 
-def latency(shell, layer):
+def latency(shell, layer, rows=False):
+    """The layer's refresh period and the present times SurfaceFlinger keeps; with rows, also
+    each picture's [desired present (its queue time), actual present, frame ready]."""
     out = shell("dumpsys SurfaceFlinger --latency " + shlex.quote(layer))
+    full = []
+    vsync, times = _latency_parse(out, full)
+    return (vsync, times, full) if rows else (vsync, times)
+
+
+def _latency_parse(out, full):
     rows = out.splitlines()
     vsync = None
     times = []
@@ -1452,6 +1505,10 @@ def latency(shell, layer):
                 continue
             if 0 < v < 9e18:
                 times.append(v)
+                try:
+                    full.append([int(parts[0]), v, int(parts[2])])
+                except ValueError:
+                    pass
     return vsync, times
 
 
@@ -1474,7 +1531,8 @@ def run_session(adb, info, spec, config_name, config, out, label, care, env_extr
     env = list(config["env"]) + list(info.get("device_env", [])) + list(env_extra)
     timeout = (spec["frames"] - (spec.get("from") or 0)) / 29.97 * 1.6 + (spec.get("from") or 0) / 60.0 + 300
 
-    meta = dict(info, label=label, session=spec["name"], config=config_name, frames=spec["frames"],
+    meta = dict(info, **with_link(adb, "the clocks check", lambda: cpu_state(adb)),
+                label=label, session=spec["name"], config=config_name, frames=spec["frames"],
                 paced_from=spec.get("from") or 0,
                 started=time.strftime("%Y-%m-%d %H:%M:%S"), args=args, env=env,
                 recorded_pos=spec.get("recorded_pos"),
@@ -1544,6 +1602,7 @@ def run_session(adb, info, spec, config_name, config, out, label, care, env_extr
     shot_behind = 0
     last_shot = 0.0
     mark_n = 0
+    misses = 0
     connected = True
     try:
         while time.time() - t_start < timeout:
@@ -1554,10 +1613,17 @@ def run_session(adb, info, spec, config_name, config, out, label, care, env_extr
                     found = slow("pidof " + PKG).split()
                     pid = found[0] if found else None
                 else:
-                    alive = slow("[ -d /proc/%s ] && echo up" % pid).strip()
-                    if alive != "up":
-                        outcome = "finished" if log.stopped else "crashed"
-                        break
+                    reply = slow("[ -d /proc/%s ] && echo up" % pid)
+                    if "up" in reply.split():
+                        misses = 0
+                    else:
+                        # Two misses in a row, half a second apart, before calling it a crash: one stray
+                        # reply must not stop a healthy game.
+                        misses += 1
+                        meta.setdefault("liveness_misses", []).append({"t": round(now - t_start, 1), "reply": reply[-200:]})
+                        if misses >= 2:
+                            outcome = "finished" if log.stopped else "crashed"
+                            break
                 if log.stopped:
                     outcome = "finished"
                     break

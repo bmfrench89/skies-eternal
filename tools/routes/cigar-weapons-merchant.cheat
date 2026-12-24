@@ -1,0 +1,20 @@
+# The town whose weapons merchant (object 3008) --cigar gives a cigar for his toothpick (me005a.sct)
+# from a loaded late save, with load-save.txt and cigar-weapons-merchant.ap.
+# See blackbeard-story.cheat for what the writes are. Values are hexadecimal.
+2400 8 0x80305cf0 4D
+2400 8 0x80305cf1 45
+2400 8 0x80305cf2 30
+2400 8 0x80305cf3 30
+2400 8 0x80305cf4 35
+2400 8 0x80305cf5 41
+2400 8 0x80305cf6 2E
+2400 8 0x80305cf7 73
+2400 8 0x80305cf8 63
+2400 8 0x80305cf9 74
+2400 8 0x80305cfa 00
+2400 32 0x80347488 7F7FFFFF
+2400 32 0x803475D4 1
+2399-2420 32 0x80310c2c &~400
+2399-2480 32 0x8030E420 0
+2399-2420 8 0x80310A22 0
+2400 32 0x80311AEC F

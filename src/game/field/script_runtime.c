@@ -136,8 +136,8 @@ _Static_assert(sizeof(Global) == 0x1914, "the scene value is field_script_state+
 _Static_assert(sizeof(ScriptEntry) == 0x14, "an entry is 0x14 bytes");
 _Static_assert(sizeof(ScriptGlobal) == 0x187C, "the return depth is field_script_state+0x187A");
 
-extern const char lbl_802D66B0[];
-extern const char lbl_802D6704[];
+extern const char script_record_free_message[];
+extern const char field_script_runtime_reset_message[];
 extern Descriptor script_opcode_table[];
 extern FieldScriptState field_script_state;
 extern struct { u8 pad[0x4e]; u8 bytes[8]; } script_byte_variables;
@@ -147,8 +147,8 @@ extern s32 save_requested;
 extern s32 field_menu_open;
 extern void* active_pad_index;
 extern s32 reset_in_progress;
-extern const char lbl_8034C31C[];
-extern const char lbl_8034C324[5];
+extern const char script_loop_entry_name[];
+extern const char script_start_entry_name[5];
 
 extern s32 camera_kind_current(void);
 extern void actor_pose_cache_clear(void);
@@ -305,7 +305,7 @@ void script_rumble_state_reset(void)
  *
  * Skips the frame while any of the three pause flags is set. Otherwise it advances
  * the camera path (script_camera_path_advance); at the end-of-script word with an empty return
- * stack it jumps the cursor to the entry named lbl_8034C31C. When no blocking task is active
+ * stack it jumps the cursor to the entry named script_loop_entry_name. When no blocking task is active
  * it parses the next commands (script_command_parse). It counts down the lazy buffer and
  * parses each entry whose delay ran out, runs every active task's per-frame message
  * 2 and releases the tasks that answer 0, refreshes the pad channel handle and runs
@@ -356,7 +356,7 @@ static inline void RemoveRecord(int index_wide)
         if ((*(Global *)&field_script_state).count >= 1)
             (*(Global *)&field_script_state).count--;
     } else
-        debug_print_compiled_out(lbl_802D66B0, index);
+        debug_print_compiled_out(script_record_free_message, index);
 }
 static inline void AdvanceIfReady(GuestPtr *cursor)
 {
@@ -428,7 +428,7 @@ void field_script_runtime_tick(void)
         return;
     script_camera_path_advance();
     if (*(u32 *)HOST((*(Global *)&field_script_state).cursor) == 12 && (*(Global *)&field_script_state).wait == 0) {
-        entry = FindEntry(lbl_8034C31C);
+        entry = FindEntry(script_loop_entry_name);
         if (entry != 0)
             (*(Global *)&field_script_state).cursor = GUEST(entry);
     }
@@ -508,12 +508,12 @@ void field_script_runtime_tick(void)
  * motor, resets the rumble and message state, frees the camera path (script_camera_path_free),
  * clears the track and timer words, resets the two masks and script_byte_variables+0x11 and
  * clears the 256 variable pairs. It then points the cursor at the entry named
- * lbl_8034C324 (logging lbl_802D6704 when it is missing) and runs its commands up to
+ * script_start_entry_name (logging field_script_runtime_reset_message when it is missing) and runs its commands up to
  * the end-of-script word (script_command_parse), and leaves the cursor there when an entry
- * named lbl_8034C31C exists, else on the end-of-script word at +0x818.
+ * named script_loop_entry_name exists, else on the end-of-script word at +0x818.
  */
 
-static inline void *FindEntry_802126C8(const char *name)
+static inline void *FieldScriptRuntimeResetFindEntry(const char *name)
 {
     s32 nameLength;
     u32 index;
@@ -611,9 +611,9 @@ void field_script_runtime_reset(void)
     (*(ScriptGlobal *)&field_script_state).field_15D0 = 0xFFFE;
     ((u8 *)&script_byte_variables)[0x11] = 0;
 
-    resource = FindEntry_802126C8(lbl_8034C324);
+    resource = FieldScriptRuntimeResetFindEntry(script_start_entry_name);
     if (resource == 0) {
-        debug_print_compiled_out(lbl_802D6704);
+        debug_print_compiled_out(field_script_runtime_reset_message);
     }
 
     for (i = 0; i < 0x100; i++) {
@@ -624,7 +624,7 @@ void field_script_runtime_reset(void)
     (*(ScriptGlobal *)&field_script_state).selected = GUEST(resource);
 
     resource = SkipToMarker(&(*(ScriptGlobal *)&field_script_state).selected);
-    (*(ScriptGlobal *)&field_script_state).selected = GUEST(FindEntry_802126C8(lbl_8034C31C) == 0
+    (*(ScriptGlobal *)&field_script_state).selected = GUEST(FieldScriptRuntimeResetFindEntry(script_loop_entry_name) == 0
                                       ? (void *)&(*(ScriptGlobal *)&field_script_state).fallback
                                       : resource);
 }

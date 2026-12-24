@@ -9,7 +9,7 @@
 
 typedef struct BattleSlotMotion {
     int state;                          /* +0x000 the slot's motion state; 0 idle (battle_slot_settled) */
-    signed char value_04;               /* +0x004 */
+    signed char target;               /* +0x004 */
     unsigned char pad_05;
     short value_06;                     /* +0x006 */
     signed char kind_08;                /* +0x008 */

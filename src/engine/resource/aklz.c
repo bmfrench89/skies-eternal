@@ -11,7 +11,7 @@
 
 extern void disc_error_show_until_recovered(void);
 extern s32 disc_error_message_for_status(void);
-extern void system_poll_reset_and_disc(s32 arg0);
+extern void system_poll_reset_and_disc(s32 reset);
 extern s32 fn_8023AB88(void *stream, void *buffer, s32 size, s32 offset, void (*callback)(void), s32 priority);
 extern s32 fn_8023CD10(void *stream);
 
@@ -71,7 +71,7 @@ s32 aklz_next_byte_sync(SkiesLoader *state, u8 *out) {
  * when the chunk is used up (step 6 reads the next) or the input ends (state 4).
  */
 
-static inline s32 fn_801C6F1C_read(SkiesLoader *loader, u8 *out)
+static inline s32 aklz_decode_slice_read(SkiesLoader *loader, u8 *out)
 {
     if (loader->position >= loader->total) {
         return 0;
@@ -113,7 +113,7 @@ void aklz_decode_slice(SkiesLoader *loader)
             flags = loader->flags >> 1;
             loader->flags = flags;
             if ((flags & 0x100) == 0) {
-                ok = fn_801C6F1C_read(loader, &value);
+                ok = aklz_decode_slice_read(loader, &value);
                 if (ok == 0) {
                     loader->state = 4;
                     loader->decoder_step = 0;
@@ -138,7 +138,7 @@ void aklz_decode_slice(SkiesLoader *loader)
             }
             break;
         case 2:
-            ok = fn_801C6F1C_read(loader, &value);
+            ok = aklz_decode_slice_read(loader, &value);
             if (ok == 0) {
                 loader->state = 4;
                 loader->decoder_step = 0;
@@ -154,7 +154,7 @@ void aklz_decode_slice(SkiesLoader *loader)
             }
             break;
         case 3:
-            ok = fn_801C6F1C_read(loader, &loader->low);
+            ok = aklz_decode_slice_read(loader, &loader->low);
             if (ok == 0) {
                 loader->state = 4;
                 loader->decoder_step = 0;
@@ -166,7 +166,7 @@ void aklz_decode_slice(SkiesLoader *loader)
                 return;
             }
         case 4:
-            ok = fn_801C6F1C_read(loader, &loader->high);
+            ok = aklz_decode_slice_read(loader, &loader->high);
             if (ok == 0) {
                 loader->state = 4;
                 loader->decoder_step = 0;

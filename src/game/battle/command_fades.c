@@ -1601,12 +1601,12 @@ extern BattleSlotMotion battle_slots[];
 extern SkiesTask *battle_character_tasks[];
 extern BattleGlobals battle_state;
 extern int battle_debris_saved_mode;
-extern u32 lbl_803472F4;
+extern u32 battle_debug_flags;
 extern s32 current_battle_phase;
 extern s16 battle_slot_wait_bits;
-extern SkiesTask *lbl_80347394;
+extern SkiesTask *battle_debug_root;
 extern void *task_layer4;
-extern const char lbl_8034884C[];
+extern const char battle_character_read_files_ahead_format[];
 
 extern s16 battle_action_id_range_group(s16 value);
 extern s16 battle_match_dispatch_list_nodes(BattleCommandParkMembersTaskOwner *object, s32 action, s32 slot, void *value, void *list);
@@ -1658,7 +1658,7 @@ extern void battle_effect_draw_quad(int, BattleCommandRisingParticlesTaskPayload
 extern void battle_draw_coloured_line(const Vec3f *first, const Vec3f *second, const BattleCommandSweepingHitAreaTaskColor *color_a, const BattleCommandSweepingHitAreaTaskColor *color_b);
 extern void battle_draw_camera_facing_quad(EffectPacket *,s16,void *,int);
 extern void battle_command_screen_effect(void *);
-extern void battle_model_reference_draw_attached(void *value, int arg1, void *matrix, void *arg3, void *arg4, int render_flag, f32 amount);
+extern void battle_model_reference_draw_attached(void *value, int index_wide, void *matrix, void *value0, void *value1, int render_flag, f32 amount);
 extern void battle_texture_list_select_clamped(Texture *, s16);
 extern int battle_render_get_submit_flags(void);
 extern void battle_render_set_submit_flags(int);
@@ -1667,7 +1667,7 @@ extern void battle_render_set_secondary_mode(int value);
 extern s8 battle_table_first_null_slot(void);
 extern int battle_command_task_abort_check(BattleCommandIconControllTaskConfig *config, u8 *state);
 extern BattleCommandParticleBurstTaskNode *battle_task_node_create_counted(void (*callback)(BattleCommandParticleBurstTaskTask *));
-extern s16 battle_id_lookup_802de630(s32 sound);
+extern s16 battle_action_sound_id_at(s32 sound);
 extern int battle_effect_flags_to_render_mode(u32);
 extern void battle_effect_render_context_init(Context *, float, u32, u8 *);
 extern void battle_effect_attachment_matrix_free(u32, void *, s16, void *);
@@ -1696,7 +1696,7 @@ extern void battle_archive_load_all_models(void *resource);
 extern int battle_resource_node_name_exists(const char *);
 extern void battle_vector_add(Vec3f *source, Vec3f *destination);
 extern void battle_vector_copy(Vec3f *source, Vec3f *destination);
-extern void direction_angles_from_b_to_a(void *arg0, Vec3f *arg1, Vec3f *arg2);
+extern void direction_angles_from_b_to_a(void *angles_out, Vec3f *point_a, Vec3f *point_b);
 extern void ninja_node_arrays_hide_node(u8* left, u8* right, s16 index);
 extern void ninja_records_apply_selection_bitset(u8 *src, u8 *dst, s16 count, u32 *selection, s16 requested);
 extern void battle_object_operation_return_one(void *, void *);
@@ -1715,7 +1715,7 @@ extern void *file_request_queue_read(const char *path);
 extern int file_exists_on_disc(const char *text);
 extern void deferred_file_last_list(int, float);
 extern void deferred_open_recording_mode3(void);
-extern void arena_free_list0_clone(void *arg0);
+extern void arena_free_list0_clone(void *value);
 extern void *arena_allocate_tracked(u32 size);
 extern void audio_stream_start_by_handle(u32 handle);
 extern s32 sound_handle_is_playing(s32 handle);
@@ -1745,8 +1745,8 @@ extern void *memset(void *, int, u32);
 
 void battle_command_range_fade_task(BattleCommandRangeFadeTaskTask *task);
 void battle_command_se_request_task(BattleCommandSeRequestTaskTask *task);
-void battle_command_debug_frame_task(u8 *arg0);
-void battle_command_zoom_screen_task(u8 *arg0);
+void battle_command_debug_frame_task(u8 *task);
+void battle_command_zoom_screen_task(u8 *task);
 void battle_command_particle_spr_task(Task *task);
 void battle_command_sweeping_hit_area_task(BattleCommandSweepingHitAreaTaskTask *task);
 void battle_command_screenshot_task(Object *object);
@@ -1970,20 +1970,20 @@ void battle_command_se_request_task(BattleCommandSeRequestTaskTask *task)
         if (payload->frame_00 != ((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->start_1A) {
             break;
         }
-        variant = battle_id_lookup_802de630(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_20);
+        variant = battle_action_sound_id_at(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_20);
         source = (BattleCommandSeRequestTaskSource *)HOST(payload->source_0C);
         switch (source->kind_18) {
         case 6:
             if (source->sound_20 != 0) {
-                choices[count] = battle_id_lookup_802de630(source->sound_20);
+                choices[count] = battle_action_sound_id_at(source->sound_20);
                 count++;
             }
             if (((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_24 != 0) {
-                choices[count] = battle_id_lookup_802de630(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_24);
+                choices[count] = battle_action_sound_id_at(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_24);
                 count++;
             }
             if (((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_26 != 0) {
-                choices[count] = battle_id_lookup_802de630(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_26);
+                choices[count] = battle_action_sound_id_at(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_26);
                 count++;
             }
             if (count != 0) {
@@ -2024,7 +2024,7 @@ void battle_command_se_request_task(BattleCommandSeRequestTaskTask *task)
             break;
         case 5:
             if (state->flags_F0 & 0x100000) {
-                variant = battle_id_lookup_802de630(source->sound_20);
+                variant = battle_action_sound_id_at(source->sound_20);
                 state->flags_F0 &= ~0x100000U;
                 source = (BattleCommandSeRequestTaskSource *)HOST(payload->source_0C);
                 payload->handle_04 = sound_effect_play(source->priority_22, (s8)source->index_1E, (s8)variant);
@@ -2034,7 +2034,7 @@ void battle_command_se_request_task(BattleCommandSeRequestTaskTask *task)
         case 4:
             object = battle_character_resolve_partner(owner);
             if (battle_character_motion_matches_action(object, 0xB, -1) != 0 || battle_character_motion_matches_action(object, 0x20, -1) != 0) {
-                variant = battle_id_lookup_802de630(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_20);
+                variant = battle_action_sound_id_at(((BattleCommandSeRequestTaskSource *)HOST(payload->source_0C))->sound_20);
                 source = (BattleCommandSeRequestTaskSource *)HOST(payload->source_0C);
                 payload->handle_04 = sound_effect_play(source->priority_22, (s8)source->index_1E, (s8)variant);
                 task->state_19 = 0xFA;
@@ -2083,10 +2083,10 @@ void battle_command_se_request_task(BattleCommandSeRequestTaskTask *task)
  * "DEBUG FRAME" task callback: finish immediately (done flag 0x40,
  * pending count -1).
  */
-void battle_command_debug_frame_task(u8 *arg0) {
+void battle_command_debug_frame_task(u8 *task) {
     u32 *counter;
 
-    arg0[0x18] |= 0x40;
+    task[0x18] |= 0x40;
     counter = (u32 *)(((u8 *)&battle_state) + 0x1C4);
     *counter -= 1;
 }
@@ -2109,11 +2109,11 @@ void battle_command_debug_frame_task(u8 *arg0) {
  * "ZOOM SCREEN" task callback: free the payload's +0x4C block and
  * finish (done flag 0x40, pending count -1).
  */
-void battle_command_zoom_screen_task(u8 *arg0) {
+void battle_command_zoom_screen_task(u8 *task) {
     u32 *counter;
 
-    arena_free_list0_clone(*(void **)((u8 *)((SkiesTask *)arg0)->slots[0] + 0x50));
-    arg0[0x18] |= 0x40;
+    arena_free_list0_clone(*(void **)((u8 *)((SkiesTask *)task)->slots[0] + 0x50));
+    task[0x18] |= 0x40;
     counter = (u32 *)(((u8 *)&battle_state) + 0x1C4);
     *counter -= 1;
 }
@@ -2426,8 +2426,8 @@ void battle_command_sweeping_hit_area_task(BattleCommandSweepingHitAreaTaskTask 
                 task->state_19 = 0xFA;
             }
         }
-        if (((*(SkiesTask * *)&lbl_80347394) != 0 && (((BattleCommandSweepingHitAreaTaskDebug *)TASK_SLOT0(*(SkiesTask * *)&lbl_80347394))->flags_3C & 0x40)) ||
-            (lbl_803472F4 & 0x20000000)) {
+        if (((*(SkiesTask * *)&battle_debug_root) != 0 && (((BattleCommandSweepingHitAreaTaskDebug *)TASK_SLOT0(*(SkiesTask * *)&battle_debug_root))->flags_3C & 0x40)) ||
+            (battle_debug_flags & 0x20000000)) {
             color_a.red = 0xFF;
             color_a.green = 0xFF;
             color_a.blue = 0;
@@ -2870,7 +2870,7 @@ void battle_command_icon_controll_task(BattleCommandIconControllTaskTask *task) 
 
     resource = ((BattleObject *)TASK_SLOT0((SkiesTask *)HOST(payload->owner_04)))->state;
 
-    if (lbl_80347394 != 0 && (((BattleCommandSweepingHitAreaTaskDebug *)TASK_SLOT0(lbl_80347394))->flags_3C & 0x10) == 0) {
+    if (battle_debug_root != 0 && (((BattleCommandSweepingHitAreaTaskDebug *)TASK_SLOT0(battle_debug_root))->flags_3C & 0x10) == 0) {
         task->state_19 = 0xFA;
         return;
     }
@@ -3076,8 +3076,8 @@ void battle_command_hold_at_attachment_task(BattleCommandHoldAtAttachmentTaskTas
             resource->matrix_1FC = 0;
             task->state_19 = 0xFA;
         }
-        if (lbl_80347394 != 0 &&
-            (((BattleCommandSweepingHitAreaTaskDebug *)TASK_SLOT0(lbl_80347394))->flags_3C & 0x40) != 0 &&
+        if (battle_debug_root != 0 &&
+            (((BattleCommandSweepingHitAreaTaskDebug *)TASK_SLOT0(battle_debug_root))->flags_3C & 0x40) != 0 &&
             payload->handle_08 != 0) {
             u32 output[3];
             u32 initial[3];
@@ -3791,7 +3791,7 @@ int battle_character_start_read_ahead(BattleCharacterStartReadAheadObject *objec
     if (battle_match_table_find(((BattleCharacterStartReadAheadData *)HOST(object->state_24->data_10))->records_30,
                     record->first_6, record->second_8,
                     0x49, 3, 2, &match) != 0) {
-        variant = battle_slots[(s8)record->index_0].value_04;
+        variant = battle_slots[(s8)record->index_0].target;
         if (battle_piece_tasks[variant] != 0) {
             BattleCharacterStartReadAheadGlobalState *global_state = ((BattleCharacterStartReadAheadGlobalState *)TASK_SLOT0(battle_piece_tasks[variant]));
             battle_character_model_name_format(name, global_state->value_2,
@@ -3855,7 +3855,7 @@ void battle_character_read_files_ahead(BattleCharacterReadFilesAheadTask *task) 
     case 0:
         if (((SkiesTask * *)&battle_piece_tasks)[payload->index_10] != 0) {
             battle_resource_directory_prefix(scratch, payload);
-            fn_8025CB24(name, lbl_8034884C, scratch, payload);
+            fn_8025CB24(name, battle_character_read_files_ahead_format, scratch, payload);
             payload->operation_14 = file_request_queue_read(name);
             task->state_19 = 1;
         } else {
@@ -3967,7 +3967,7 @@ void battle_command_call_chara_task(BattleCharacterReadFilesAheadTask *task) {
         if (player->resource_1DC != 0) {
             SkiesTask *object;
             battle_slot_wait_bits |= 1 << player->index_00;
-            payload->slot_00 = battle_slots[player->index_00].value_04;
+            payload->slot_00 = battle_slots[player->index_00].target;
             object = ((SkiesTask * *)&battle_piece_tasks)[payload->slot_00];
             if (object != 0) {
                 battle_character_model_name_format(payload->name_0A, ((ObjectState *)TASK_SLOT0(object))->value_02,
@@ -3977,7 +3977,7 @@ void battle_command_call_chara_task(BattleCharacterReadFilesAheadTask *task) {
             battle_character_model_name_format(payload->name_0A, payload->wait_20->value_18,
                         payload->wait_20->value_16);
         }
-        if (battle_resource_node_name_exists(payload->name_0A) != 0 || (*(BattleCharacterReadFilesAheadTask * *)&lbl_80347394) != 0) {
+        if (battle_resource_node_name_exists(payload->name_0A) != 0 || (*(BattleCharacterReadFilesAheadTask * *)&battle_debug_root) != 0) {
             task->state_19 = 3;
         } else {
             task->state_19 = 12;
@@ -3986,8 +3986,8 @@ void battle_command_call_chara_task(BattleCharacterReadFilesAheadTask *task) {
     }
     case 3:
         if (payload->progress_08 >= payload->wait_20->ready_14) {
-            if ((*(BattleCharacterReadFilesAheadTask * *)&lbl_80347394) != 0) {
-                ObjectState *state = ((ObjectState *)TASK_SLOT0((SkiesTask *)(*(BattleCharacterReadFilesAheadTask * *)&lbl_80347394)));
+            if ((*(BattleCharacterReadFilesAheadTask * *)&battle_debug_root) != 0) {
+                ObjectState *state = ((ObjectState *)TASK_SLOT0((SkiesTask *)(*(BattleCharacterReadFilesAheadTask * *)&battle_debug_root)));
                 if (state->slot_22 < 8) {
                     battle_character_load_records(format + 0x54, payload->name_0A);
                     state->slot_22 = battle_table_first_null_slot();
@@ -4016,7 +4016,7 @@ void battle_command_call_chara_task(BattleCharacterReadFilesAheadTask *task) {
         if (payload->progress_08 >= payload->wait_20->ready_14) {
             if (((SkiesTask * *)&battle_piece_tasks)[payload->slot_00] != 0) {
                 battle_resource_directory_prefix(scratch, payload->name_0A);
-                fn_8025CB24(name, lbl_8034884C, scratch, payload->name_0A);
+                fn_8025CB24(name, battle_character_read_files_ahead_format, scratch, payload->name_0A);
                 payload->operation_1C = file_request_queue_read(name);
                 task->state_19 = 7;
             } else {
@@ -4101,7 +4101,7 @@ void battle_command_call_chara_task(BattleCharacterReadFilesAheadTask *task) {
             battle_match_dispatch_list_nodes(object, 0x1E, 0x28, HOST(battle_state.common_entries),
                         HOST(battle_state.common_match_tree));
         }
-        if ((*(BattleCharacterReadFilesAheadTask * *)&lbl_80347394) != 0) {
+        if ((*(BattleCharacterReadFilesAheadTask * *)&battle_debug_root) != 0) {
             task->state_19 = 0xFA;
         } else {
             task->state_19 = 5;

@@ -912,7 +912,7 @@ static u32 u8sat(f32 value)
 }
 
 /* Colours one quad between two RGBA byte groups at t, the first byte also scaled. */
-static void fn_8011E250_color(StreakStripRebuildQuad *quad, const u8 *from, const u8 *to, f32 t,
+static void streak_strip_rebuild_color(StreakStripRebuildQuad *quad, const u8 *from, const u8 *to, f32 t,
                               f32 intensity)
 {
     f32 c0 = intensity * __builtin_fmaf(t, (f32)(to[0] - from[0]), (f32)from[0]);
@@ -971,7 +971,7 @@ s32 streak_strip_rebuild(f32 depth, f32 x, f32 y, void *streak)
         } else {
             t = (f32)i / (f32)(record->count_24 - 1);
         }
-        fn_8011E250_color(quad, record->colors_18[0], record->colors_18[1], t, intensity);
+        streak_strip_rebuild_color(quad, record->colors_18[0], record->colors_18[1], t, intensity);
     }
 
     for (i = 0; i < record->count_28; i++, quad++) {
@@ -980,7 +980,7 @@ s32 streak_strip_rebuild(f32 depth, f32 x, f32 y, void *streak)
         } else {
             t = (f32)i / (f32)(record->count_28 - 1);
         }
-        fn_8011E250_color(quad, record->colors_18[1], record->colors_18[2], t, intensity);
+        streak_strip_rebuild_color(quad, record->colors_18[1], record->colors_18[2], t, intensity);
     }
 
     return 1;
@@ -1010,7 +1010,7 @@ s32 streak_strip_rebuild(f32 depth, f32 x, f32 y, void *streak)
  * (streak_quad_queue) inside an optional render context.
  */
 
-static inline void fn_8011E72C_rotate(StreakStripRebuildVertex *vertex, f32 cx, f32 cy, f32 x,
+static inline void streak_quad_update_rotate(StreakStripRebuildVertex *vertex, f32 cx, f32 cy, f32 x,
                                       f32 y, s32 angle)
 {
     f32 s = angle_sine_16bit(angle);
@@ -1153,11 +1153,11 @@ s32 streak_quad_update(FieldActor *inner)
         right = cx + size;
         if ((data->flags & 0x40) != 0) {
             render_setup_empty_stub(quad);
-            fn_8011E72C_rotate(&quad->vertices[0], cx, cy, left, top, data->angle_4C);
-            fn_8011E72C_rotate(&quad->vertices[1], cx, cy, left, bottom, data->angle_4C);
+            streak_quad_update_rotate(&quad->vertices[0], cx, cy, left, top, data->angle_4C);
+            streak_quad_update_rotate(&quad->vertices[1], cx, cy, left, bottom, data->angle_4C);
             render_setup_empty_stub(&quad->vertices[2]);
-            fn_8011E72C_rotate(&quad->vertices[2], cx, cy, right, top, data->angle_4C);
-            fn_8011E72C_rotate(&quad->vertices[3], cx, cy, right, bottom, data->angle_4C);
+            streak_quad_update_rotate(&quad->vertices[2], cx, cy, right, top, data->angle_4C);
+            streak_quad_update_rotate(&quad->vertices[3], cx, cy, right, bottom, data->angle_4C);
         } else {
             quad->vertices[0].x = quad->vertices[1].x = left;
             quad->vertices[2].x = quad->vertices[3].x = right;

@@ -15,7 +15,6 @@ typedef float f32;
 typedef float Matrix4x4[4][4];
 
 extern Vec3f point_back_offset_vector;
-extern const f32 lbl_8034C380;
 
 extern double fn_802622D8(double value);
 extern double fn_80262840(double value);
@@ -430,7 +429,7 @@ void points_to_rotation(Vec3f *from, Vec3f *to, s32 rotation[3]) {
 
         horizontal = math_signed_sqrt(horizontal);
         angle = (f32)fn_802629B0(-dy, horizontal);
-        scaled = lbl_8034C380 * angle;
+        scaled = 10430.381f * angle;
         result = (s32)scaled;
         rotation[0] = result;
 
@@ -440,7 +439,7 @@ void points_to_rotation(Vec3f *from, Vec3f *to, s32 rotation[3]) {
         }
 
         angle = (f32)fn_802629B0(dx, dz);
-        scaled = lbl_8034C380 * angle;
+        scaled = 10430.381f * angle;
         result = (s32)scaled;
         rotation[1] = result;
 
@@ -479,7 +478,7 @@ void direction_to_rotation(Vec3f *vector, s32 rotation[3]) {
 
     horizontal = math_signed_sqrt(horizontal);
     angle = (f32)fn_802629B0(-vector->y, horizontal);
-    scaled = lbl_8034C380 * angle;
+    scaled = 10430.381f * angle;
     result = (s32)scaled;
     rotation[0] = result;
 
@@ -489,7 +488,7 @@ void direction_to_rotation(Vec3f *vector, s32 rotation[3]) {
     }
 
     angle = (f32)fn_802629B0(vector->x, vector->z);
-    scaled = lbl_8034C380 * angle;
+    scaled = 10430.381f * angle;
     result = (s32)scaled;
     rotation[1] = result;
 

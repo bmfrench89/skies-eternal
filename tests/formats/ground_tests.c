@@ -118,7 +118,7 @@ void *matrix_stack_top, *matrix_stack_base;
 int32_t render_matrix_capacity, render_matrix_depth, loaded_position_matrix;
 unsigned char identity_matrix[0x30];
 float lbl_8034D178;
-const char lbl_802D95EC[] = "";
+const char ground_pool_register_message[] = "";
 
 struct PoolEntry {
     GuestPtr resources, allocation;

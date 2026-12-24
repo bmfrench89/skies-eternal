@@ -163,6 +163,7 @@ things like `270 - 180`.
 | 0x08xxxxxx | an immediate: a signed 16-bit whole part and a fraction byte over 255 |
 | 0x04xxxxxx | a float, in the next word (how the compiler writes almost every constant) |
 | FLT_MAX, FLT_MIN, 0x7FFFFFFF, 0x7FFFFFFE alone | "no value" (`none` in the dump); FLT_MIN under a position means "snap to the ground" |
+| nothing before the 0x1D | the result of the operand before it in the command, skipping "no value" ones (the dump shows 0): the evaluator returns a stack slot it did not write. 31 operands on the US disc, the loop flag of Antonio's first walk among them |
 
 The result is the value at the **bottom** of the stack. Setting a variable is an
 expression too: `set_battle_setting` reads the variable's token as the expression's first

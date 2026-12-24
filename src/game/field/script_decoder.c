@@ -38,8 +38,6 @@ typedef struct ScriptOpShipParameterRecordDecodedValues {
 
 _Static_assert(sizeof(ScriptOpShipPartyMenuDropListState) == 0x20, "the task record cursor is at +0x1C");
 
-extern f32 lbl_8034C388;
-
 extern void ship_party_menu_drop_list_task(u8* cursor);
 extern void ship_party_menu_rows(u8* cursor);
 extern void ship_state_pair_publish_forward(s32 first, s32 second);
@@ -146,7 +144,7 @@ s32 script_op_ship_float_command(u32 message, u8 *state)
         count = *(s32 *)values;
 
         for (i = 0; i < count; i++) {
-            if (lbl_8034C388 == *(f32 *)cursor) {
+            if (3.4028235e38f == *(f32 *)cursor) {
                 cursor += 4;
             } else {
                 script_eval_expression(&cursor);
@@ -263,14 +261,14 @@ s32 script_op_ship_state_pair(u32 message, u8 *state)
         s32 second;
 
         cursor += 4;
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             first = 0x7FFFFFFF;
         } else {
             first = ppc_fctiwz(script_eval_expression(&cursor));
         }
 
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             second = 0x7FFFFFFF;
         } else {
@@ -300,7 +298,7 @@ s32 script_op_ship_state_pair(u32 message, u8 *state)
 
 static inline s32 ReadInteger(u8 **cursor)
 {
-    if (lbl_8034C388 == *(f32 *)*cursor) {
+    if (3.4028235e38f == *(f32 *)*cursor) {
         *cursor += 4;
         return 0x7FFFFFFF;
     }
@@ -788,7 +786,7 @@ s32 script_op_ship_empty_c(u32 flags, u8 *state) {
         s32 value;
 
         cursor += 4;
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             value = 0x7FFFFFFF;
         } else {
@@ -834,7 +832,7 @@ s32 script_op_ship_empty_pair(u32 flags, u8 *state) {
         s32 second;
 
         cursor += 4;
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             decoded_first = 0x7FFFFFFF;
         } else {
@@ -842,7 +840,7 @@ s32 script_op_ship_empty_pair(u32 flags, u8 *state) {
         }
         first = decoded_first;
 
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             second = 0x7FFFFFFF;
         } else {
@@ -889,14 +887,14 @@ s32 script_op_ship_empty_two_args(u32 flags, u8 *state) {
         s32 second;
 
         cursor += 4;
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             first = 0x7FFFFFFF;
         } else {
             first = ppc_fctiwz(script_eval_expression(&cursor));
         }
 
-        if (lbl_8034C388 == *(f32 *)cursor) {
+        if (3.4028235e38f == *(f32 *)cursor) {
             cursor += 4;
             second = 0x7FFFFFFF;
         } else {
@@ -944,7 +942,7 @@ s32 script_op_ship_empty_a(u32 flags, ScriptOpShipPartyMenuDropListState* state)
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
-        if (lbl_8034C388 == *(f32*)cursor) {
+        if (3.4028235e38f == *(f32*)cursor) {
             cursor += 4;
             /* FLT_MAX in the operand stream means "no value". */
             value = 0x7FFFFFFF;
@@ -993,7 +991,7 @@ s32 script_op_ship_empty_b(u32 flags, ScriptOpShipPartyMenuDropListState* state)
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
-        if (lbl_8034C388 == *(f32*)cursor) {
+        if (3.4028235e38f == *(f32*)cursor) {
             cursor += 4;
             /* FLT_MAX in the operand stream means "no value". */
             value = 0x7FFFFFFF;
@@ -1042,7 +1040,7 @@ s32 script_op_ship_view_figures(u32 flags, ScriptOpShipPartyMenuDropListState* s
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
-        if (lbl_8034C388 == *(f32*)cursor) {
+        if (3.4028235e38f == *(f32*)cursor) {
             cursor += 4;
             /* FLT_MAX in the operand stream means "no value". */
             value = 0x7FFFFFFF;
@@ -1091,7 +1089,7 @@ s32 script_op_ship_route_selection_begin(u32 flags, ScriptOpShipPartyMenuDropLis
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
-        if (lbl_8034C388 == *(f32*)cursor) {
+        if (3.4028235e38f == *(f32*)cursor) {
             cursor += 4;
             /* FLT_MAX in the operand stream means "no value". */
             value = 0x7FFFFFFF;
@@ -1141,7 +1139,7 @@ s32 script_op_ship_route_entries_allocate(u32 flags, ScriptOpShipPartyMenuDropLi
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
-        if (lbl_8034C388 == *(f32*)cursor) {
+        if (3.4028235e38f == *(f32*)cursor) {
             cursor += 4;
             /* FLT_MAX in the operand stream means "no value". */
             value = 0x7FFFFFFF;
@@ -1190,7 +1188,7 @@ s32 script_op_ship_route_entry_init_state(u32 flags, ScriptOpShipPartyMenuDropLi
     if (flags & 1) {
         cursor = (u8 *)HOST(state->cursor_1C);
         cursor += 4;
-        if (lbl_8034C388 == *(f32*)cursor) {
+        if (3.4028235e38f == *(f32*)cursor) {
             cursor += 4;
             /* FLT_MAX in the operand stream means "no value". */
             value = 0x7FFFFFFF;

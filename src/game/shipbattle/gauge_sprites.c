@@ -4,6 +4,7 @@
 
 #include "guest.h"
 #include "task.h"
+#include "sprite.h"
 
 typedef float f32;
 typedef unsigned int u32;
@@ -50,7 +51,7 @@ extern char *ship_status_gauge;
 extern void *task_layer4;
 
 extern void ship_status_gauge_init_payload(void);
-extern void ship_status_gauge_task(void *arg0);
+extern void ship_status_gauge_task(void *root);
 extern void ship_fade_overlay_request_shutdown(void);
 extern void ship_fade_overlay_create_task(void);
 extern void ship_command_wheel_request_shutdown(void);
@@ -81,7 +82,7 @@ extern int archive_total_size(void *);
 extern int archive_member_size(void *, int);
 extern void *archive_member_data(void *, int);
 extern void *archive_load_whole(void *);
-extern SkiesTask *task_set_task(void *arg0, void (*arg1)(void *));
+extern SkiesTask *task_set_task(void *parent, void (*callback)(void *));
 extern void texture_cache_release_list(void *, int);
 extern void texture_cache_register_list(void *);
 
@@ -94,12 +95,12 @@ void ship_gauge_group_release_resources(void);
 void ship_gauge_group_load_resources(void);
 void *ship_status_gauge_get_mode(void);
 void ship_status_gauge_start_animation(void);
-void ship_status_gauge_set_target(int arg0);
-void ship_status_gauge_set_current(int arg0);
-void ship_status_gauge_set_maximum(int arg0);
+void ship_status_gauge_set_target(int target_value);
+void ship_status_gauge_set_current(int current_value);
+void ship_status_gauge_set_maximum(int maximum);
 void ship_status_gauge_set_mode(int mode);
-void ship_status_hud_set_state(int arg0);
-void ship_status_hud_set_hide(int arg0);
+void ship_status_hud_set_state(int state_value);
+void ship_status_hud_set_hide(int hide);
 void ship_status_gauge_request_shutdown(void);
 void ship_status_gauge_create_task(void);
 
@@ -156,6 +157,9 @@ void ship_draw_sprite_group_context_f8(ShipDrawSpriteGroupContextF8Arg *arg) {
 
 /* A model file's first record (model_data.h): the texture list at +0x20. */
 
+/* skies: how far up the ship's panel is drawn, while it is (ship_results_panel_task); else 0. */
+f32 skies_ship_panel_lift;
+
 /* Draws a sprite group through sprite_group_emit_to_ring_logo with the ship_hud_model5 draw
    context; the record's floats are depth, angle, rgb and alpha. */
 /*
@@ -170,9 +174,17 @@ void ship_draw_sprite_group_context_f8(ShipDrawSpriteGroupContextF8Arg *arg) {
 void ship_draw_sprite_group_context_f4(ShipDrawSpriteGroupContextF8Arg *arg) {
     f32 zero = 1.0f; /* 1.0f: both scales */
     ShipDrawSpriteGroupContextF8Draw *draw = HOST((*(ShipDrawSpriteGroupContextF8Holder * *)&ship_hud_model5)->field04);
+    SpriteGroup *group = arg->list;
 
+    /* skies: --battle-buttons raises the menu's ship panel (ship_results_panel_task). */
+    if (skies_ship_panel_lift != 0.0f && group != 0) {
+        group->origin_y_18 -= skies_ship_panel_lift;
+    }
     sprite_group_emit_to_ring_logo(arg->list, arg->flags, arg->mode, zero, zero, arg->field04,
                 arg->field08, arg->field14, arg->field18, HOST(draw->field20));
+    if (skies_ship_panel_lift != 0.0f && group != 0) {
+        group->origin_y_18 += skies_ship_panel_lift;
+    }
 }
 
 /* --- 0x8012A9A8: draw a sprite group with the ship_hud_model4 context --- */
@@ -262,7 +274,7 @@ void ship_hud_tasks_create(void) {
 
 /* --- 0x8012AA8C: release the resources of the ship_hud_tasks_create task group --- */
 
-#define MODEL_TEXTURES_8012AA8C(model) HOST(((ShipDrawSpriteGroupContextF8Draw *)HOST((model)->field04))->field20)
+#define SHIP_GAUGE_GROUP_RELEASE_RESOURCES_MODEL_TEXTURES(model) HOST(((ShipDrawSpriteGroupContextF8Draw *)HOST((model)->field04))->field20)
 
 /*
  * Departure from the decomp: the model files ship_hud_model4, ship_hud_model5 and ship_hud_model6
@@ -297,17 +309,17 @@ void ship_gauge_group_release_resources(void) {
         sprite_file_release_table(ship_hud_sprites3);
     }
     if (ship_hud_model4 != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8012AA8C(ship_hud_model4), 1);
+        texture_cache_release_list(SHIP_GAUGE_GROUP_RELEASE_RESOURCES_MODEL_TEXTURES(ship_hud_model4), 1);
         arena_free_list0_clone(ship_hud_model4);
         ship_hud_model4 = 0;
     }
     if (ship_hud_model5 != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8012AA8C(ship_hud_model5), 1);
+        texture_cache_release_list(SHIP_GAUGE_GROUP_RELEASE_RESOURCES_MODEL_TEXTURES(ship_hud_model5), 1);
         arena_free_list0_clone(ship_hud_model5);
         ship_hud_model5 = 0;
     }
     if (ship_hud_model6 != 0) {
-        texture_cache_release_list(MODEL_TEXTURES_8012AA8C(ship_hud_model6), 1);
+        texture_cache_release_list(SHIP_GAUGE_GROUP_RELEASE_RESOURCES_MODEL_TEXTURES(ship_hud_model6), 1);
         arena_free_list0_clone(ship_hud_model6);
         ship_hud_model6 = 0;
     }
@@ -319,7 +331,7 @@ void ship_gauge_group_release_resources(void) {
 
 /* --- 0x8012AB84: load the resources of the ship_hud_tasks_create task group --- */
 
-#define MODEL_TEXTURES_8012AB84(model) HOST(((ShipDrawSpriteGroupContextF8Draw *)HOST((model)->field04))->field20)
+#define SHIP_GAUGE_GROUP_LOAD_RESOURCES_MODEL_TEXTURES(model) HOST(((ShipDrawSpriteGroupContextF8Draw *)HOST((model)->field04))->field20)
 
 /*
  * Departure from the decomp: the
@@ -362,7 +374,7 @@ void ship_gauge_group_load_resources(void) {
     words_copy_block(data, source, size);
     ship_hud_archive = arena_allocate_or_move_list0(ship_hud_archive, end - size);
     ship_hud_model6 = model_load_register_textures(data);
-    texture_cache_register_list(MODEL_TEXTURES_8012AB84(ship_hud_model6));
+    texture_cache_register_list(SHIP_GAUGE_GROUP_LOAD_RESOURCES_MODEL_TEXTURES(ship_hud_model6));
 
     consumed = size;
     size = archive_member_size(ship_hud_archive, 5);
@@ -372,7 +384,7 @@ void ship_gauge_group_load_resources(void) {
     ship_hud_archive = arena_allocate_or_move_list0(ship_hud_archive, end - size);
     consumed += size;
     ship_hud_model5 = model_load_register_textures(data);
-    texture_cache_register_list(MODEL_TEXTURES_8012AB84(ship_hud_model5));
+    texture_cache_register_list(SHIP_GAUGE_GROUP_LOAD_RESOURCES_MODEL_TEXTURES(ship_hud_model5));
 
     size = archive_member_size(ship_hud_archive, 4);
     end = archive_total_size(ship_hud_archive) - consumed;
@@ -380,7 +392,7 @@ void ship_gauge_group_load_resources(void) {
     words_copy_block(data, archive_member_data(ship_hud_archive, 4), size);
     ship_hud_archive = arena_allocate_or_move_list0(ship_hud_archive, end - size);
     ship_hud_model4 = model_load_register_textures(data);
-    texture_cache_register_list(MODEL_TEXTURES_8012AB84(ship_hud_model4));
+    texture_cache_register_list(SHIP_GAUGE_GROUP_LOAD_RESOURCES_MODEL_TEXTURES(ship_hud_model4));
 
     ship_hud_sprites0 = arena_allocate_tracked(0x14);
     source0 = archive_member_data(ship_hud_archive, 0);
@@ -445,11 +457,11 @@ void ship_status_gauge_start_animation(void) {
  */
 
 /* Sets the status gauge target (+0x2C) to value, capped at 99. */
-void ship_status_gauge_set_target(int arg0) {
-    if (arg0 > 99) {
-        arg0 = 99;
+void ship_status_gauge_set_target(int target_value) {
+    if (target_value > 99) {
+        target_value = 99;
     }
-    *(float *)((char *)((SkiesTask *)ship_status_gauge)->slots[0] + 0x2C) = arg0;
+    *(float *)((char *)((SkiesTask *)ship_status_gauge)->slots[0] + 0x2C) = target_value;
 }
 
 /* --- 0x8012AE28: set the status gauge current value --- */
@@ -465,11 +477,11 @@ void ship_status_gauge_set_target(int arg0) {
  */
 
 /* Sets the status gauge current value (+0x28), capped at 99. */
-void ship_status_gauge_set_current(int arg0) {
-    if (arg0 > 99) {
-        arg0 = 99;
+void ship_status_gauge_set_current(int current_value) {
+    if (current_value > 99) {
+        current_value = 99;
     }
-    *(float *)((char *)((SkiesTask *)ship_status_gauge)->slots[0] + 0x28) = arg0;
+    *(float *)((char *)((SkiesTask *)ship_status_gauge)->slots[0] + 0x28) = current_value;
 }
 
 /* --- 0x8012AE68: set the status gauge maximum --- */
@@ -485,11 +497,11 @@ void ship_status_gauge_set_current(int arg0) {
  */
 
 /* Sets the status gauge maximum (+0x24), capped at 99. */
-void ship_status_gauge_set_maximum(int arg0) {
-    if (arg0 > 99) {
-        arg0 = 99;
+void ship_status_gauge_set_maximum(int maximum) {
+    if (maximum > 99) {
+        maximum = 99;
     }
-    *(float *)((char *)((SkiesTask *)ship_status_gauge)->slots[0] + 0x24) = arg0;
+    *(float *)((char *)((SkiesTask *)ship_status_gauge)->slots[0] + 0x24) = maximum;
 }
 
 /* --- 0x8012AEA8: set the status gauge mode --- */
@@ -526,11 +538,11 @@ void ship_status_gauge_set_mode(int mode) {
  * Null-safe.
  */
 
-void ship_status_hud_set_state(int arg0) {
+void ship_status_hud_set_state(int state_value) {
     unsigned char *outer = (*(unsigned char * *)&ship_status_gauge);
     if (outer != 0) {
         unsigned char *inner = (unsigned char *)((SkiesTask *)outer)->slots[0];
-        inner[1] = arg0;
+        inner[1] = state_value;
     }
 }
 
@@ -547,11 +559,11 @@ void ship_status_hud_set_state(int arg0) {
  * Null-safe.
  */
 
-void ship_status_hud_set_hide(int arg0) {
+void ship_status_hud_set_hide(int hide) {
     unsigned char *outer = (*(unsigned char * *)&ship_status_gauge);
     if (outer != 0) {
         unsigned char *inner = (unsigned char *)((SkiesTask *)outer)->slots[0];
-        inner[0] = arg0;
+        inner[0] = hide;
     }
 }
 

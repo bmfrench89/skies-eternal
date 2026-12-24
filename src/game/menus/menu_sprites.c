@@ -228,10 +228,9 @@ _Static_assert(__builtin_offsetof(MenuReleaseRouteTasksRouteObject, resource_1BC
 _Static_assert(__builtin_offsetof(MenuReleaseRouteTasksRouteObject, backref_1C8) == 0x1C8, "actor record slot is retail +0x1C8");
 _Static_assert(sizeof(MenuReleaseRouteTasksRouteObject) <= 0x270, "the actor payload is 0x270 bytes");
 
-extern Vec3f lbl_802EE760;
-extern u8 lbl_80308270[];
+extern Vec3f menu_length_vector;
+extern u8 menu_sprite_output[];
 extern void *default_texture_list;
-extern const f32 lbl_8034BBD4;
 
 extern void draw_context_reapply_full(void);
 extern void draw_context_pop(int);
@@ -263,8 +262,8 @@ extern void camera_restore_view(void);
 extern void camera_save_view(void);
 extern void camera_capture_target(void);
 extern void primitive_textured_strip_2d(void *,u32,u32);
-extern void render_matrix_transform_point(void *matrix, Vec3f *arg1, Vec3f *arg2);
-extern void render_matrix_rotate_zyx(void *matrix, u32 arg1, u32 arg2, u32 arg3);
+extern void render_matrix_transform_point(void *matrix, Vec3f *input, Vec3f *output);
+extern void render_matrix_rotate_zyx(void *matrix, u32 x, u32 y, u32 z);
 extern void render_matrix_set_identity(void *matrix);
 extern int render_texture_bind_by_key(u32);
 extern int render_texture_select_list(void *);
@@ -289,7 +288,7 @@ void menu_free_optional_block(void *resource);
 void **menu_allocate_pointer_array(s32 count);
 void menu_release_route_task(RouteTask *task);
 void menu_release_route_tasks(RouteTask **tasks, s32 count);
-void menu_rotate_length_vector(u32 *arg0, Vec3f *arg1, f32 arg2);
+void menu_rotate_length_vector(u32 *angles, Vec3f *vector_out, f32 length);
 
 /* --- 0x801C4074: draw a sprite list at its origin --- */
 
@@ -338,10 +337,10 @@ void menu_sprites_draw_list_at_origin(Event *event) {
     draw_context_push(&context);
     }
     render_texture_select_list(event->resource);
-    output=lbl_80308270;
+    output=menu_sprite_output;
     for(i=0;(u32)i<event->list->count;i++) {
     /* lbl_8034BBD4 = 0.05f depth step per model. */
-    z=lbl_8034BBD4*(f32)i+event->z;
+    z=0.05f*(f32)i+event->z;
     model=&MODELS(event->list)[i];
     source=&SOURCES(event->list)[model->source];
     original=model->color;
@@ -362,7 +361,7 @@ void menu_sprites_draw_list_at_origin(Event *event) {
 
 /*
  * Departure from the decomp: the resource
- * root lbl_803082D0 is ten host pointers (resource_root.h), so the entry's sprite
+ * root menu_resource_root is ten host pointers (resource_root.h), so the entry's sprite
  * resource is root word 5 + kind, where the decomp's `char pad[0x14]; void *[]` view
  * read host +0x18 (word 3); and the owner list every caller passes, the root's retail
  * address + 8, is mapped to root word 2 (resource_root_entries), where on the host it
@@ -436,7 +435,7 @@ void menu_sprites_draw_placed_glyph(void **owners, MenuSpritesDrawPlacedListEntr
  * Departure from the decomp: sprite_file_find_group
  * returns a host pointer (src/engine/graphics/fn_801D68C4.c), which the decomp declared u32 and
  * truncated, so the sprite group is kept as a pointer and passed to menu_sprites_draw_models_at as the
- * list it draws. The resource root lbl_803082D0 is ten host pointers (resource_root.h):
+ * list it draws. The resource root menu_resource_root is ten host pointers (resource_root.h):
  * an item's table is root word 5 + table, where the decomp's `u8 pad[0x14]; void *[]`
  * view read host +0x18 (word 3); and the entry list every caller passes, the root's
  * retail address + 8, is mapped to root word 2 (resource_root_entries), where on the
@@ -459,7 +458,7 @@ void menu_sprites_draw_placed_glyph(void **owners, MenuSpritesDrawPlacedListEntr
  *
  * Game: the menus' sprite labels and icons (used by the shop and discovery windows, e.g.
  *   shop_paged_item_list_task's frame entries and menu_panel_draw_anchor_marker's marker).
- * In: entries (the resource root's entry list: every caller passes lbl_803082D0 + 8); items and
+ * In: entries (the resource root's entry list: every caller passes menu_resource_root + 8); items and
  *   count (each a table, an entry and an offset); origin; z; scale_x, scale_y.
  * Out: the total number of entries drawn.
  * Side effects: pushes and pops the render state; draws through menu_sprites_draw_models_at.
@@ -525,14 +524,14 @@ int menu_sprites_draw_models_at(MenuSpritesDrawModelsAtList *list, Resource *res
     Model *model;
     if (list != 0) {
         render_texture_select_list(resource);
-        output = lbl_80308270;
+        output = menu_sprite_output;
         for (i = 0; (u32)i < list->count; i++) {
             model = &MODELS(list)[i];
             old_color = model->color;
             source = &SOURCES(list)[model->source];
             packed_colour_scale_bytes(old_color, bytes, rgb, alpha);
             color = ((u32)bytes[0] << 24) + ((u32)bytes[1] << 16) + ((u32)bytes[2] << 8) + bytes[3];
-            menu_sprite_quad_fill(output, x, y, z + lbl_8034BBD4 * (f32)i, source, model, color);
+            menu_sprite_quad_fill(output, x, y, z + 0.05f * (f32)i, source, model, color);
             render_texture_bind_by_key(TEXTURE_KEY(resource, source->texture));
             primitive_textured_strip_2d(output, 4, flags & 1);
             model->color = old_color;
@@ -589,13 +588,13 @@ s32 menu_sprites_draw_list_state(MenuSpritesDrawModelsAtList *list, Resource *re
     draw_context_push(&context);
     }
     render_texture_select_list(resource);
-    output=lbl_80308270;
+    output=menu_sprite_output;
     for(i=0;(u32)i<list->count;i++) {
     model=&MODELS(list)[i];
     source=&SOURCES(list)[model->source];
     original=model->color;
     packed_colour_scale_bytes(original,bytes,rgb,alpha);
-    ((void (*)(void *, f32, f32, f32, Source *, Model *, u32))menu_sprite_quad_fill)(output,x,y,lbl_8034BBD4*(f32)i+z,source,model,((u32)bytes[0]<<24)+((u32)bytes[1]<<16)+((u32)bytes[2]<<8)+bytes[3]);
+    ((void (*)(void *, f32, f32, f32, Source *, Model *, u32))menu_sprite_quad_fill)(output,x,y,0.05f*(f32)i+z,source,model,((u32)bytes[0]<<24)+((u32)bytes[1]<<16)+((u32)bytes[2]<<8)+bytes[3]);
     render_texture_bind_by_key(TEXTURE_KEY(resource, source->texture));
     primitive_textured_strip_2d(output,4,flags&1);
     model->color=original;
@@ -647,11 +646,11 @@ u32 menu_sprites_draw_list_scaled_rotated(MenuSpritesDrawListScaledRotatedEvent 
     draw_context_push(&context);
     }
     render_texture_select_list(event->resource);
-    packet.output=lbl_80308270;
+    packet.output=menu_sprite_output;
     for(i=0;(u32)i<event->list->count;i++) {
     packet.x=event->x;
     packet.y=event->y;
-    packet.z=lbl_8034BBD4*(f32)i+event->z;
+    packet.z=0.05f*(f32)i+event->z;
     packet.model=&MODELS(event->list)[i];
     packet.source=&SOURCES(event->list)[packet.model->source];
     /* Flag 8: event colour scaled by rgb/alpha; otherwise the model colour. */
@@ -749,9 +748,9 @@ void menu_sprites_draw_list_at(MenuSpritesDrawListAtEvent *event, const f32 *pos
     f32 z;
     if(event->list==0)return;
     render_texture_select_list(event->resource);
-    output=lbl_80308270;
+    output=menu_sprite_output;
     for(i=0;(u32)i<event->list->count;i++) {
-    z=lbl_8034BBD4*(f32)i+event->z;
+    z=0.05f*(f32)i+event->z;
     model=&MODELS(event->list)[i];
     source=&SOURCES(event->list)[model->source];
     original=model->color;
@@ -801,9 +800,9 @@ void menu_sprites_draw_list_at_state(MenuSpritesDrawListAtEvent *event, const f3
     draw_context_push(&context);
     }
     render_texture_select_list(event->resource);
-    output=lbl_80308270;
+    output=menu_sprite_output;
     for(i=0;(u32)i<event->list->count;i++) {
-    z=lbl_8034BBD4*(f32)i+event->z;
+    z=0.05f*(f32)i+event->z;
     model=&MODELS(event->list)[i];
     source=&SOURCES(event->list)[model->source];
     original=model->color;
@@ -930,7 +929,7 @@ void menu_sprite_quad_set_uvs(MenuSpriteQuadFillScaledOutput *output, MenuSprite
 
 /*
  * Departure from the decomp: the root
- * lbl_803082D0 is ten host pointers (resource_root.h), which its declared fields already
+ * menu_resource_root is ten host pointers (resource_root.h), which its declared fields already
  * give. The model file in word 0 keeps its retail layout with guest addresses
  * (model_data.h), so its records word (+0x04) and the first record's texture list
  * (+0x20) are read through HOST(); the decomp's view declared them pointers, reading
@@ -972,7 +971,7 @@ void menu_resource_root_release(void *object) {
 
 /*
  * Departure from the decomp: the root
- * lbl_803082D0 is ten host pointers (resource_root.h), which its declared fields already
+ * menu_resource_root is ten host pointers (resource_root.h), which its declared fields already
  * give. The model file model_load_register_textures returns keeps its retail layout with guest addresses
  * (model_data.h), so its records word (+0x04) and the first record's texture list
  * (+0x20) are read through HOST(); the decomp's view declared them pointers, reading
@@ -1232,14 +1231,14 @@ void menu_release_route_tasks(RouteTask **tasks, s32 count) {
     }
 }
 
-/* --- 0x801C5670: rotates the vector (0, 0, length) by the three angle words at arg0 and writes the result to arg1 --- */
+/* --- 0x801C5670: rotates the vector (0, 0, length) by the three angle words at angles and writes the result to vector_out --- */
 
 /*
- * Rotates the vector (0, 0, length) by the three angle words at arg0 and
- * writes the result to arg1. The length is left in the shared global
- * lbl_802EE760.z.
+ * Rotates the vector (0, 0, length) by the three angle words at angles and
+ * writes the result to vector_out. The length is left in the shared global
+ * menu_length_vector.z.
  */
-void menu_rotate_length_vector(u32 *arg0, Vec3f *arg1, f32 arg2) {
+void menu_rotate_length_vector(u32 *angles, Vec3f *vector_out, f32 length) {
     u8 matrix[0x3C];
     Vec3f output;
     Vec3f input;
@@ -1248,12 +1247,12 @@ void menu_rotate_length_vector(u32 *arg0, Vec3f *arg1, f32 arg2) {
     u32 word1;
     u32 word2;
 
-    if (arg1 != 0 && arg0 != 0) {
-        global = &lbl_802EE760;
-        global->z = arg2;
-        word2 = arg0[2];
-        word1 = arg0[1];
-        word0 = arg0[0];
+    if (vector_out != 0 && angles != 0) {
+        global = &menu_length_vector;
+        global->z = length;
+        word2 = angles[2];
+        word1 = angles[1];
+        word0 = angles[0];
 
         /* Always-true guards from an inlined helper. */
         if (global != 0 && &output != 0) {
@@ -1261,7 +1260,7 @@ void menu_rotate_length_vector(u32 *arg0, Vec3f *arg1, f32 arg2) {
             render_matrix_rotate_zyx(matrix, word0, word1, word2);
 
             if (matrix != 0) {
-                global = &lbl_802EE760;
+                global = &menu_length_vector;
                 if (global != 0 && &output != 0) {
                     input.x = global->x;
                     input.y = global->y;
@@ -1271,8 +1270,8 @@ void menu_rotate_length_vector(u32 *arg0, Vec3f *arg1, f32 arg2) {
             }
         }
 
-        arg1->x = output.x;
-        arg1->y = output.y;
-        arg1->z = output.z;
+        vector_out->x = output.x;
+        vector_out->y = output.y;
+        vector_out->z = output.z;
     }
 }

@@ -69,8 +69,8 @@ extern s32 frame_vertex_count;
 extern u32 frame_loaded_vertex_count;
 extern u32 frame_cpu_vertex_count;
 extern void *transformed_vertices;
-extern u32 lbl_8034C76C;
-extern u32 lbl_8034D480;
+extern u32 draw_stream_first_color;
+extern u32 draw_stream_second_color;
 
 extern void sprite_ring_allocate(void);
 extern void sprite_ring_free(void);
@@ -104,7 +104,7 @@ extern void fn_802515A0(u32 stage, u32 coordinate, u32 texture_map, u32 color_ch
 extern void fn_80251778(u32 value);
 extern void fn_80251B38(u32 value);
 extern void light_bank1_to_view_space(void);
-extern int cull_test_bounding_sphere(struct Unk80288C68 *object);
+extern int cull_test_bounding_sphere(struct CullTestBoundingSphereView *object);
 extern void chunk_cpu_walk_tree_without_motion(void *, void (*)(void));
 extern void light_bank2_to_view_space(void);
 extern s32 render_matrix_invert(void *matrix);
@@ -129,7 +129,7 @@ int draw_command_stream_walk(u32 *cursor, char *base);
 void draw_command_stream_run(s16 *stream, int kind_wide, void *context, s32 mode);
 void chunk_draw_send_strips(s16 *stream, ChunkDrawSendStripsVertex *vertices, s32 count, f32 *normal);
 void chunk_draw_lighting_colours(GXColor *material, u8 *ambient);
-void chunk_draw_setup_translucent_tev(int arg0);
+void chunk_draw_setup_translucent_tev(int tev_mode);
 void chunk_draw_lights_behind_camera(void);
 
 /* --- 0x80230F24: empty teardown hook --- */
@@ -185,14 +185,14 @@ void chunk_draw_model_two_sided(void *arg) {
 /* A Ninja chunk model (NJS_CNK_MODEL, model file data): vertex and polygon list words
  * as guest addresses, then the centre and the radius. */
 
-struct Unk80288C68;
+struct CullTestBoundingSphereView;
 
 int chunk_draw_model_callback(CallbackRecord *arg) {
     void *base;
     void *payload;
     int mode;
 
-    if (arg->unk14 > 0.0f && cull_test_bounding_sphere((struct Unk80288C68 *)arg) != 0) {
+    if (arg->unk14 > 0.0f && cull_test_bounding_sphere((struct CullTestBoundingSphereView *)arg) != 0) {
         return -1;
     }
 
@@ -284,8 +284,8 @@ void draw_command_stream_run(s16 *stream, int kind_wide, void *context, s32 mode
     s32 value;
     s32 selector;
 
-    first = lbl_8034C76C;
-    second = lbl_8034D480;
+    first = draw_stream_first_color;
+    second = draw_stream_second_color;
     render_matrix_push();
     light_bank1_to_view_space();
     light_bank2_to_view_space();
@@ -549,7 +549,7 @@ void chunk_draw_lighting_colours(GXColor *material, u8 *ambient)
 
 /* --- 0x80231688: two-stage TEV setup for a translucent lit model --- */
 
-void chunk_draw_setup_translucent_tev(int arg0) {
+void chunk_draw_setup_translucent_tev(int tev_mode) {
     fn_8024DD6C(1);
     fn_8024DA9C(0, 1, 4, 60, 0, 125);
     fn_80251778(2);
@@ -565,7 +565,7 @@ void chunk_draw_setup_translucent_tev(int arg0) {
     fn_8025117C(1, 7, 0, 5, 7);
     fn_80251228(1, 0, 0, 0, 1, 0);
 
-    if (arg0 == 1) {
+    if (tev_mode == 1) {
         fn_80251B38(0);
         fn_802514C8(4, 0, 0, 7, 0);
     } else {

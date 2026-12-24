@@ -61,6 +61,13 @@ top (its move and target), and a red line to its target while the follow camera 
   every area find them where they stand. When an action starts, the game's own
   placement puts each model on its cell's centre.
 
+A walker used to stand still for a tick in five and then take a double step, and to jump back up to
+8 units for a tick after setting off. The walk motion has a target of its own (the character's state
++0x110 and +0x118), which the mode never moved, and `battle_actor_move_finished` kept stepping the model
+to it. `battle_slot_place` now moves it with the model (2026-12-22): no stall or jump was left in the
+same run. The enemies' and allies' walks change with it, so a session with live battles recorded before
+then plays out differently.
+
 ## Light hits (stage A2)
 
 Endymion chose light hits after the first cut (2026-11-16; the design's "Light hits" and
@@ -114,8 +121,9 @@ leader, the allies and the enemies can all be mid-swing at once.
   - a hit reaction waits for its striker's action to end (the character at its state's
     +0x48). When the striker is itself waiting in a reaction for this one, or is gone,
     or has not ended its action in `hold_cap` frames, the reaction stops waiting
-    (`battle_slot_release_hold`; "stops waiting" in the log). Never while a classic
-    action plays.
+    (`battle_slot_release_hold`; "stops waiting" in the log). While a classic action
+    plays, only two that wait for each other are let go, after `settle_frames`: one may be
+    the actor, whose move then never starts.
   - an effect a swing attaches waits for its target to react (or to start), holding its
     MLD files, and every classic action and bell waits for those
     (`battle_resources_ready`). When a light swing is over (free, its tail ended, or
@@ -125,7 +133,16 @@ leader, the allies and the enemies can all be mid-swing at once.
   - phase 5 waits for every slot's ready byte, which an idle character put back to idle
     never sets (the game's own fallback takes 240 frames a slot). In phase 5 the mode
     settles such a character after `settle_frames`, in its plain idle (event 2) or in
-    the weak stance a hurt enemy idles in (event 7).
+    the weak stance a hurt enemy idles in (event 7). Phase 4, while the action plays, has
+    no fallback at all (`battle_slot_readiness_filter` leaves it out), so there an actor
+    in that state would wait for good; the mode settles it the same way, and only it: the
+    others' bytes are clear because they wait for its blow, and one set early leaves a
+    fighter the blow knocks out standing, its fall never asked for.
+  - every action waits while the character is marked busy (0x80000 at its state's +0xF0),
+    which only a hit reaction's handler sets and clears. A blow that puts the character in
+    another event before the reaction's wait is over (a counter) leaves the mark set, and
+    the next classic action of that character never ends. The mode clears it once the
+    event that took over has ended (`battle_slot_release_busy`; "busy flag" in the log).
 - **A swing left in a reacting character's record is taken out.** A character in a hit
   reaction takes no request up, and plays what its motion record asks for once the
   reaction ends, even in the middle of a classic action. A swing that is over, dropped or
@@ -186,7 +203,7 @@ leader, the allies and the enemies can all be mid-swing at once.
 | `tail_cut` | 1 | a party member's next swing cuts the rest of its last; 0 waits for the motion to end |
 | `quiet_hits` | 1 | a light blow on a busy target skips the game's reaction; 0 always plays it |
 | `hold_cap` | 60 | frames a hit reaction waits for its striker's action to end before the mode lets it go |
-| `settle_frames` | 12 | frames an idle character may keep its ready byte clear in phase 5 before the mode sets it |
+| `settle_frames` | 12 | frames an idle character may keep its ready byte clear in phase 5 (in phase 4 only the acting one) before the mode sets it |
 | `light_steps` | 20 | a party light hit's length in steps until one is measured (it sets the hit's share) |
 | `ally_fight` | 1 | allies close with their target and strike continuously |
 | `enemy_walk` | 1 | an enemy's plain attack walks into reach |

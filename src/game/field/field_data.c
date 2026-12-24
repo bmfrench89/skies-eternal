@@ -16,7 +16,7 @@ typedef unsigned short u16;
 typedef float f32;
 typedef unsigned char u8;
 typedef unsigned int u32;
-struct Fn800C3518Outer;
+struct ObjectTexturesRegisterOuter;
 struct RouteTask;
 
 typedef struct OneMotionActorSetupData {
@@ -381,10 +381,10 @@ _Static_assert(sizeof(FieldDataTeardownLookupEntry) == 0x68, "field records are 
 _Static_assert(sizeof(FieldIndexAllocateLookupRecord) == 0x68, "field records are 0x68 bytes");
 _Static_assert(sizeof(FieldDataSpawnObjectsEntry) == 0x68, "field records are 0x68 bytes");
 
-extern char lbl_802B2478[];
-extern char lbl_802B2490[];
-extern char lbl_802B24B0[];
-extern const char lbl_802B24C8[];
+extern char one_motion_actor_setup_message1[];
+extern char one_motion_actor_setup_message2[];
+extern char map_exit_route_message[];
+extern const char lookup_block_path_format[];
 extern u32 event_flag_bits[];
 extern RouteInput party_route;
 extern FieldActor* player_actor;
@@ -395,10 +395,9 @@ extern int field_fog_enabled;
 extern void *task_layer5;
 extern void *window_task_layer;
 extern void *task_layer3;
-extern f32 lbl_80349BD8;
 
 extern void route_task_release_models(RouteTask* task);
-extern int object_textures_register(struct Fn800C3518Outer *outer);
+extern int object_textures_register(struct ObjectTexturesRegisterOuter *outer);
 extern void player_ship_route_place(Vec3f *position, u32 *angle);
 extern s32 fade_layer_object_shown(FieldActor* route);
 extern void light_area_mark_file(void *value);
@@ -445,7 +444,7 @@ extern short collision_pool_release(unsigned short selector);
 extern int task_release(void *resource);
 extern void *task_is_linked(void *resource);
 extern void texture_cache_release_archive(void *block, int value);
-extern void texture_cache_release_list(void* field, s32 arg1);
+extern void texture_cache_release_list(void* field, s32 force);
 extern void texture_cache_register_list(void* field);
 extern int fn_8025CB24(char *, const char *, ...);
 extern s32 fn_8025EF48(const char *left, const char *right, u32 count);
@@ -518,7 +517,7 @@ s8 one_motion_actor_setup(FieldActor *object)
     s32 value;
     s8 mode;
 
-    object_textures_register((struct Fn800C3518Outer *)object);
+    object_textures_register((struct ObjectTexturesRegisterOuter *)object);
     child = ((OneMotionActorSetupChild *)skies_host_address(object->input));
     if (child != 0) {
         data = ((OneMotionActorSetupData *)skies_host_address(child->data_10));
@@ -530,7 +529,7 @@ s8 one_motion_actor_setup(FieldActor *object)
                     object->angle_20C = id;
                     result = 1;
                 } else {
-                    debug_print_compiled_out(lbl_802B2478, id);
+                    debug_print_compiled_out(one_motion_actor_setup_message1, id);
                 }
                 value = count > 9 ? data->value_28 : 100;
                 object->speed_24C = (f32)value / 100.0f;
@@ -560,7 +559,7 @@ s8 one_motion_actor_setup(FieldActor *object)
             object->step_190 = 0.0f;
         }
     } else {
-        debug_print_compiled_out(lbl_802B2490, object->id_17A);
+        debug_print_compiled_out(one_motion_actor_setup_message2, object->id_17A);
     }
     return result;
 }
@@ -674,7 +673,7 @@ void path_looping_object_task(PathLoopingObjectTaskRouteTask* task) {
             if (value <= 0) {
                 value = 100;
             }
-            route->value_190 = lbl_80349BD8 * (f32)value;
+            route->value_190 = 0.01f * (f32)value;
             task->state_19 = 2;
         } else {
             task->state_19 = 1;
@@ -1062,7 +1061,7 @@ void map_exit_route_task(MapExitRouteTaskTask *task)
         entry = find_entry((MapExitRouteTaskTable *)HOST(route->table_1CC), key);
         route->exit_25C = GUEST(entry);
         if (entry == 0) {
-            debug_print_compiled_out(lbl_802B24B0, key);
+            debug_print_compiled_out(map_exit_route_message, key);
         }
         task->state_19 = 1;
         task->timer_20 = -10000.0f;
@@ -1789,7 +1788,7 @@ void field_data_table_reset(void) {
 
 /* --- 0x80109A94: release a field data file by path --- */
 
-static inline FieldDataReleasePathLookupNode *find_node_80109A94(char *key) {
+static inline FieldDataReleasePathLookupNode *field_data_release_path_find_node(char *key) {
     FieldDataReleasePathLookupNode *node;
 
     node = (*(FieldDataReleasePathLookupNode * *)&field_data_registry);
@@ -1825,7 +1824,7 @@ void field_data_release_path(char *path) {
     FieldDataReleasePathLookupNode *node;
 
     file_path_join_or_split(path, 0, key);
-    node = find_node_80109A94(key);
+    node = field_data_release_path_find_node(key);
     if (node != 0) {
         if (node->block_04 != 0) {
             field_data_teardown(node->block_04);
@@ -1864,7 +1863,7 @@ void field_data_release_path(char *path) {
  * index from the remaining files (ship_shared_table_release_finished then drops stale users).
  */
 
-static inline LookupNode *find_node_80109B8C(FieldDataRegistryDrainLookupBlock *block) {
+static inline LookupNode *field_data_teardown_find_node(FieldDataRegistryDrainLookupBlock *block) {
     LookupNode *node;
 
     node = field_data_registry;
@@ -1901,7 +1900,7 @@ static inline void release_entries(FieldDataRegistryDrainLookupBlock *block) {
     }
 }
 
-static inline void remove_node_80109B8C(FieldDataRegistryDrainLookupBlock *block) {
+static inline void field_data_teardown_remove_node(FieldDataRegistryDrainLookupBlock *block) {
     LookupNode **link;
     LookupNode *node;
 
@@ -1948,7 +1947,7 @@ void field_data_teardown(FieldDataRegistryDrainLookupBlock *block) {
     }
 
     light_area_release_file(block);
-    node = find_node_80109B8C(block);
+    node = field_data_teardown_find_node(block);
     if (node != 0) {
         selector = node->id_00;
     } else {
@@ -1963,7 +1962,7 @@ void field_data_teardown(FieldDataRegistryDrainLookupBlock *block) {
     detach_uv_slots(block);
     arena_free_list0_clone(block);
     skies_map_objects_release(block); /* skies: --map-objects, the edited records' block */
-    remove_node_80109B8C(block);
+    field_data_teardown_remove_node(block);
 
     if (field_record_index != 0) {
         if (field_record_index != 0) {
@@ -2039,7 +2038,7 @@ void *field_data_take_result(void *owner) {
  * (skies_map_objects_publish). Without the option nothing changes.
  */
 
-static inline LookupNode *find_node_80109DCC(char *key) {
+static inline LookupNode *field_data_publish_read_find_node(char *key) {
     LookupNode *node = field_data_registry;
 
     while (node != 0) {
@@ -2062,7 +2061,7 @@ static inline void publish_block(void *block, char *path, int value_wide) {
     field_data_spawn_objects(block);
     light_area_mark_file(block);
     file_path_join_or_split(path, 0, key);
-    find_node_80109DCC(key)->block_04 = block;
+    field_data_publish_read_find_node(key)->block_04 = block;
 }
 
 void field_data_publish_read(void *context, RequestResult *request) {
@@ -2114,7 +2113,7 @@ void *field_data_request(char *path, int value) {
  * (skies_map_objects_publish). Without the option nothing changes.
  */
 
-static inline LookupNode *find_node_80109EEC(char *key) {
+static inline LookupNode *field_data_publish_memory_find_node(char *key) {
     LookupNode *node;
 
     node = field_data_registry;
@@ -2137,7 +2136,7 @@ void *field_data_publish_memory(void *block, char *path, int value) {
     field_data_spawn_objects(block);
     light_area_mark_file(block);
     file_path_join_or_split(path, 0, key);
-    find_node_80109EEC(key)->block_04 = block;
+    field_data_publish_memory_find_node(key)->block_04 = block;
     return block;
 }
 
@@ -2150,7 +2149,7 @@ void *field_data_publish_memory(void *block, char *path, int value) {
  * src/game/include/field_lookup.h).
  *
  * Registers a mode-0 node for the path (field_data_register), resolves the path (prefixing
- * the field directory field_directory through lbl_802B24C8 when file_exists_on_disc finds no
+ * the field directory field_directory through lookup_block_path_format when file_exists_on_disc finds no
  * directory in it), loads the model file whole (model_load_with_textures, which registers its
  * textures and relocates it) and publishes it as field_data_publish_memory does, returning it.
  *
@@ -2159,7 +2158,7 @@ void *field_data_publish_memory(void *block, char *path, int value) {
  * (skies_map_objects_publish). Without the option nothing changes.
  */
 
-static inline LookupNode *find_node_80109F90(char *key) {
+static inline LookupNode *field_data_load_sync_find_node(char *key) {
     LookupNode *node;
 
     node = field_data_registry;
@@ -2180,7 +2179,7 @@ static inline void *load_lookup_block(char *path, int value)
 
     field_data_register(0, (u16)value, 0, path);
     if (file_exists_on_disc(path) == 0) {
-        fn_8025CB24(resolved_path, lbl_802B24C8, field_directory);
+        fn_8025CB24(resolved_path, lookup_block_path_format, field_directory);
     } else {
         fn_8025F120(resolved_path, path);
     }
@@ -2193,7 +2192,7 @@ static inline void *load_lookup_block(char *path, int value)
     field_data_spawn_objects(block);
     light_area_mark_file(block);
     file_path_join_or_split(path, 0, key);
-    find_node_80109F90(key)->block_04 = block;
+    field_data_load_sync_find_node(key)->block_04 = block;
     return block;
 }
 
@@ -2407,7 +2406,7 @@ int warp_menu_entry_count(void) {
  * task_layer3. The scratch list is freed.
  */
 
-static inline FieldDataSpawnObjectsItem *fn_8010A278_find(FieldDataSpawnObjectsItem *item, s32 count, u32 key)
+static inline FieldDataSpawnObjectsItem *field_data_spawn_objects_find(FieldDataSpawnObjectsItem *item, s32 count, u32 key)
 {
     while (count-- > 0) {
         if (key == (u16)item->entry_04->id_04) {
@@ -2484,7 +2483,7 @@ void field_data_spawn_objects(FieldDataSpawnObjectsTable *table)
             entry = item->entry_04;
             source = HOST(entry->source_10);
             if (item->object_08 == 0) {
-                match = fn_8010A278_find(list, matched, (u16)source->owner_04);
+                match = field_data_spawn_objects_find(list, matched, (u16)source->owner_04);
                 if (match != 0) {
                     if (match->object_08 != 0) {
                         item->parent_00 = match->object_08;

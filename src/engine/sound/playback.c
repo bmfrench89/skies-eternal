@@ -441,14 +441,14 @@ void music_stop_if_track(int value) {
  * free its playback slot.
  */
 
-static inline void lock_pool_80217830(AudioStreamPool *pool)
+static inline void sound_request_stop_by_id_lock_pool(AudioStreamPool *pool)
 {
     if (pool->lock_depth++ == 0) {
         audio_stream_pool.saved_interrupts = OSDisableInterrupts();
     }
 }
 
-static inline void unlock_pool_80217830(AudioStreamPool *pool)
+static inline void sound_request_stop_by_id_unlock_pool(AudioStreamPool *pool)
 {
     if (pool->lock_depth != 0) {
         if (--pool->lock_depth == 0) {
@@ -510,7 +510,7 @@ void sound_request_stop_by_id(u32 id)
         query.handle = audio_stream_channel_handles[channel];
         if (query.handle != 0xFFFFFFFF) {
             pool = &audio_stream_pool;
-            lock_pool_80217830(pool);
+            sound_request_stop_by_id_lock_pool(pool);
             query.found = find_stream(query.handle);
             if (query.found != 0xFFFFFFFF) {
                 stream = &audio_stream_pool.streams[query.found];
@@ -522,7 +522,7 @@ void sound_request_stop_by_id(u32 id)
                     stop_stream((AudioStream *)HOST(audio_stream_pool.streams[query.found].left_stream));
                 }
             }
-            unlock_pool_80217830(pool);
+            sound_request_stop_by_id_unlock_pool(pool);
             audio_stream_channel_handles[channel] = 0xFFFFFFFF;
             audio_stream_requests[channel].channels[0].file_name = 0;
         }
@@ -623,14 +623,14 @@ void sound_slots_stop_copy(void)
  * the channel's request record are reset. Finally calls fn_8026DE24.
  */
 
-static inline void fn_80217CB0_lock(void)
+static inline void audio_manager_stream_shutdown_lock(void)
 {
     if (audio_stream_pool.lock_depth++ == 0) {
         audio_stream_pool.saved_interrupts = OSDisableInterrupts();
     }
 }
 
-static inline void fn_80217CB0_unlock(void)
+static inline void audio_manager_stream_shutdown_unlock(void)
 {
     if (audio_stream_pool.lock_depth != 0) {
         if (--audio_stream_pool.lock_depth == 0) {
@@ -639,7 +639,7 @@ static inline void fn_80217CB0_unlock(void)
     }
 }
 
-static inline u32 fn_80217CB0_find(u32 handle)
+static inline u32 audio_manager_stream_shutdown_find(u32 handle)
 {
     u32 i;
 
@@ -651,7 +651,7 @@ static inline u32 fn_80217CB0_find(u32 handle)
     return 0xFFFFFFFF;
 }
 
-static inline void fn_80217CB0_stop(AudioStream *stream)
+static inline void audio_manager_stream_shutdown_stop(AudioStream *stream)
 {
     if (stream->state != 0 && stream->stopped == 0) {
         fn_8026FED4(stream->musyx_handle, 0, stream->pan, 0, 0, 0);
@@ -695,19 +695,19 @@ void audio_manager_stream_shutdown(void)
     for (j = 0; j < 2; j++) {
         query.handle = audio_stream_channel_handles[j];
         if (query.handle != -1) {
-            fn_80217CB0_lock();
-            query.found = fn_80217CB0_find(query.handle);
+            audio_manager_stream_shutdown_lock();
+            query.found = audio_manager_stream_shutdown_find(query.handle);
             if (query.found != 0xFFFFFFFF) {
                 stream = &audio_stream_pool.streams[query.found];
-                fn_80217CB0_stop(stream);
+                audio_manager_stream_shutdown_stop(stream);
                 if (stream->right_stream != 0) {
-                    fn_80217CB0_stop((AudioStream *)HOST(stream->right_stream));
+                    audio_manager_stream_shutdown_stop((AudioStream *)HOST(stream->right_stream));
                 }
                 if (stream->left_stream != 0) {
-                    fn_80217CB0_stop((AudioStream *)HOST(stream->left_stream));
+                    audio_manager_stream_shutdown_stop((AudioStream *)HOST(stream->left_stream));
                 }
             }
-            fn_80217CB0_unlock();
+            audio_manager_stream_shutdown_unlock();
             audio_stream_channel_handles[j] = -1;
             audio_stream_requests[j].channels[0].file_name = 0;
         }
@@ -1007,14 +1007,14 @@ s32 music_queue_request(s32 owner, int kind_wide, int mode_wide) { u8 kind = (u8
  * (compared 2026-11-21).
  */
 
-static inline void lock_pool_80218678(AudioStreamPool *pool)
+static inline void sound_manager_update_lock_pool(AudioStreamPool *pool)
 {
     if (pool->lock_depth++ == 0) {
         audio_stream_pool.saved_interrupts = OSDisableInterrupts();
     }
 }
 
-static inline void unlock_pool_80218678(AudioStreamPool *pool)
+static inline void sound_manager_update_unlock_pool(AudioStreamPool *pool)
 {
     if (pool->lock_depth != 0) {
         if (--pool->lock_depth == 0) {
@@ -1036,7 +1036,7 @@ static inline void fade_slot(u32 id, int volume_wide)
     u8 volume = (u8)volume_wide; /* skies: narrowed on entry, as on PowerPC */
     u32 found;
 
-    lock_pool_80218678(&audio_stream_pool);
+    sound_manager_update_lock_pool(&audio_stream_pool);
     found = find_stream(id);
     if (found != 0xFFFFFFFF) {
         set_stream_volume(&audio_stream_pool.streams[found], volume);
@@ -1047,7 +1047,7 @@ static inline void fade_slot(u32 id, int volume_wide)
             set_stream_volume((AudioStream *)HOST(audio_stream_pool.streams[found].left_stream), volume);
         }
     }
-    unlock_pool_80218678(&audio_stream_pool);
+    sound_manager_update_unlock_pool(&audio_stream_pool);
 }
 
 static inline void stop_slot(u32 *slot)
@@ -1057,7 +1057,7 @@ static inline void stop_slot(u32 *slot)
 
     id = *slot;
 
-    lock_pool_80218678(&audio_stream_pool);
+    sound_manager_update_lock_pool(&audio_stream_pool);
     found = find_stream(id);
     if (found != 0xFFFFFFFF) {
         stop_stream(&audio_stream_pool.streams[found]);
@@ -1068,7 +1068,7 @@ static inline void stop_slot(u32 *slot)
             stop_stream((AudioStream *)HOST(audio_stream_pool.streams[found].left_stream));
         }
     }
-    unlock_pool_80218678(&audio_stream_pool);
+    sound_manager_update_unlock_pool(&audio_stream_pool);
     *slot = 0xFFFFFFFF;
 }
 

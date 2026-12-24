@@ -11,18 +11,18 @@
 #define SKIES_SHIP_MULTI_SE_STATE_H
 
 typedef struct ShipMultiSeState {
-    int field_00;
-    int field_04;
-    int field_08;
+    int group;
+    int number;
+    int loading;
     unsigned char pad_0C[0x4];
-    void *field_C;
+    void *sound;
     char field_10_18[128];
 } ShipMultiSeState;
 
-_Static_assert(__builtin_offsetof(ShipMultiSeState, field_00) == 0x0, "ship_multi_se_state +0x0");
-_Static_assert(__builtin_offsetof(ShipMultiSeState, field_04) == 0x4, "ship_multi_se_state +0x4");
-_Static_assert(__builtin_offsetof(ShipMultiSeState, field_08) == 0x8, "ship_multi_se_state +0x8");
-_Static_assert(__builtin_offsetof(ShipMultiSeState, field_C) == 0x10, "ship_multi_se_state +0x10");
+_Static_assert(__builtin_offsetof(ShipMultiSeState, group) == 0x0, "ship_multi_se_state +0x0");
+_Static_assert(__builtin_offsetof(ShipMultiSeState, number) == 0x4, "ship_multi_se_state +0x4");
+_Static_assert(__builtin_offsetof(ShipMultiSeState, loading) == 0x8, "ship_multi_se_state +0x8");
+_Static_assert(__builtin_offsetof(ShipMultiSeState, sound) == 0x10, "ship_multi_se_state +0x10");
 _Static_assert(__builtin_offsetof(ShipMultiSeState, field_10_18) == 0x18, "ship_multi_se_state +0x18");
 
 #endif

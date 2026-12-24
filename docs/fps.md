@@ -54,8 +54,11 @@ show something wrong:
 
 - **Camera cuts.** Blending across a cut would smear the old scene into the new one, so
   the tick of a cut is shown once. That is the right picture; nobody sees a cut move.
-- **When the game frees memory the tick drew from** (about 1 to 2% of ticks while sailing
-  and fighting).
+- **When the game frees a great deal of memory the tick drew from** (more than 512 blocks or
+  16 MB, a change of scene). Up to that the port keeps a copy of what the tick drew from, and
+  the in-between pictures are drawn from the copy. Before 2026-12-22 any tick whose freed
+  memory the game had used again was shown at 30, though in the scenes measured its pictures
+  would have been right; that was most of the judder left on the Odin 2 Portal (the development notes, "Frees").
 - **The first frame of a screen copy effect** (the battle-start swirl, the underwater
   ripple in the diving suit's halls). The in-between pictures repeat the copy, but the
   tick that starts the effect, and any tick that copies onto a picture it has just drawn
@@ -99,6 +102,12 @@ of millions.
   On the Odin 2 Portal with cel shading, bump maps and the HD pack, a picture took
   17.7 ms of GPU at 1080p, and `--fps 120` ran the game at 53% speed before this
   (2026-11-23).
+- **A heavy scene moves to the fast cores on Android.** Where a device has two or more cores at
+  least a fifth faster than the rest (the AYN Odin 3), the game's thread and the one that decodes
+  its drawing go there while a tick's pictures take 18 ms of work or more, and leave once they
+  have taken 14 ms or less for two seconds. Android does not do it by itself, as neither thread
+  fills a slower core (docs/perf.md, "The Odin 3's fast cores"). `SKIES_FAST_CORES=0` leaves the
+  cores to Android.
 - **The sound keeps flowing while the pictures are made.** The game's sound frames are
   handed out on the game thread (docs/audio.md, "The game thread hands out each frame"), and
   the end of a tick (closing its stream, ending its frame hidden) is followed by the

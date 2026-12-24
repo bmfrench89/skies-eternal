@@ -5,7 +5,8 @@
  * font, the Japanese disc (GEAJ8P) its voices and its language. Each disc is named by its
  * game id, given a path once (--eu-disc, --jp-disc), and opened on first use; the language
  * and the voices then share the one open disc. Its files reach aurora's DVD overlay through
- * mod_files.c, each with the callbacks below.
+ * mod_files.c, each with the callbacks below. An imported disc (disc_import.h) holds only
+ * those files and opens here like the disc it was made from.
  *
  * The game thread configures, opens and walks; aurora's DVD worker calls a lent file's
  * callbacks (each open on a handle of its own, under the disc's lock).
@@ -81,6 +82,11 @@ unsigned char *skies_disc_read(SkiesDisc *disc, const char *path, size_t *length
 
 /* A copy of `disc`'s main.dol; the caller frees it. NULL when it cannot be read. */
 unsigned char *skies_disc_read_dol(SkiesDisc *disc, size_t *length);
+
+/* The first SKIES_DISC_BOOT_SIZE bytes of `disc`: its header and region information. Returns 0
+ * when they cannot be read. */
+#define SKIES_DISC_BOOT_SIZE 0x2440
+int skies_disc_read_boot(SkiesDisc *disc, unsigned char out[SKIES_DISC_BOOT_SIZE]);
 
 /* Case-insensitive comparison of the first `n` bytes, stopping at a NUL: disc paths differ
  * in case between regions (the US disc's ..._L.dsp is ..._l.dsp elsewhere). */

@@ -61,8 +61,10 @@
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 void skies_gx_end(void);   /* src/sdk/gx_draw.c */
 void skies_gx_drain(void); /* src/sdk/gx_sync.cpp */
@@ -88,6 +90,11 @@ static BOOL paused;
 static Uint64 next_field;
 static u32 frames_presented;
 static u32 frame_limit;
+
+/* A field at the game's own speed on the host's clock (and, under --pace, a field of virtual
+ * time in real time): FIELD_NS, or under display sync a share of the display's refresh
+ * (display_sync_update). */
+static Uint64 base_field_ns = FIELD_NS;
 
 /* Fast-forward: game fields per field of real time (1 is the console's), the host field
  * clock's field at that speed, and when a tick was last shown while it ran. */
@@ -179,11 +186,14 @@ static void latency_shown(float offset) {
     }
 }
 
-/* Handles the window events aurora has gathered: quitting, minimizing, F11, and photo mode's
- * keys (src/features/photo/photo_mode.cpp). Returns 1 unless the window is minimized. Photo
- * mode's hold calls it each display frame. */
+/* Handles the window events aurora has gathered: quitting (by the window or the cheats menu),
+ * minimizing, F11, and photo mode's keys (src/features/photo/photo_mode.cpp). Returns 1 unless
+ * the window is minimized. Photo mode's hold calls it each display frame. */
 int skies_vi_poll_events(void) {
     const AuroraEvent *event = aurora_update();
+    if (skies_cheat_menu_quits()) {
+        skies_exit(0); /* Quit game in the cheats menu, as closing the window */
+    }
     for (; event != NULL && event->type != AURORA_NONE; ++event) {
         switch (event->type) {
         case AURORA_EXIT:
@@ -203,6 +213,7 @@ int skies_vi_poll_events(void) {
             }
             skies_photo_event(&event->sdl);
             skies_touch_event(&event->sdl);
+            skies_battle_buttons_event(&event->sdl);
             break;
         default:
             break;
@@ -404,12 +415,19 @@ static unsigned int pace_speed = 1;
  * the game's (fast-forward, and --quick-doors' doors). */
 static unsigned int pace_rate(void) { return pace_speed * game_speed; }
 
+/* --pace: virtual timer ticks as real time at the current pace: a field of ticks lasts a field
+ * of the host's clock (base_field_ns), divided by the pace's rate. Split, so that hours of
+ * ticks times a field's ns do not overflow; the result is the same as ticks * field / FIELD_TICKS. */
+static Uint64 pace_ticks_ns(unsigned long long ticks) {
+    return (ticks / FIELD_TICKS * base_field_ns + ticks % FIELD_TICKS * base_field_ns / FIELD_TICKS) / pace_rate();
+}
+
 /* Re-anchors --pace at the real time the current virtual instant was due, before its rate
  * changes, so the clock neither jumps nor catches up at the change. */
 static void pace_reanchor(void) {
     if (pace && pace_start_ns != 0) {
         unsigned long long now = skies_fast_time();
-        pace_start_ns += (now - pace_start_ticks) * FIELD_NS / FIELD_TICKS / pace_rate();
+        pace_start_ns += pace_ticks_ns(now - pace_start_ticks);
         pace_start_ticks = now;
     }
 }
@@ -470,12 +488,12 @@ void skies_game_speed(unsigned int speed) {
     } else if (next_field != 0) {
         /* The field under way ends no later than a field at the new speed from now. */
         Uint64 now = SDL_GetTicksNS();
-        if (next_field > now + FIELD_NS / speed) {
-            next_field = now + FIELD_NS / speed;
+        if (next_field > now + base_field_ns / speed) {
+            next_field = now + base_field_ns / speed;
         }
     }
     game_speed = speed;
-    field_ns = FIELD_NS / speed;
+    field_ns = base_field_ns / speed;
     last_shown_ns = 0;
     skies_frame_rate_fast_forward(speed > 1 || pace_speed > 1);
 }
@@ -525,11 +543,24 @@ static void pace_trace(const char *where, long long lead_ns) {
 
 unsigned int skies_pace_lag_ms(void) { return pace ? (unsigned int)(pace_lag_ns / 1000000u) : 0; }
 
-/* The host time (SDL_GetTicksNS) --pace waits for before the next tick, or 0 when it
- * need not wait. */
+/*
+ * pace_until_at (port; --fast --pace).
+ * Game: none.
+ * In: where, the wait that asks (for SKIES_PACE_TRACE). Reads the virtual clock against the
+ *   anchor (pace_start_ns, pace_start_ticks).
+ * Out: the host time (SDL_GetTicksNS) to wait for before going on, or 0 when the game is
+ *   behind real time and need not wait.
+ * Side effects: sets pace_lag_ns; more than 250 ms behind (a load, a stall), moves the anchor
+ *   so the game catches up rather than running fast afterwards. Real time since the anchor is
+ *   signed: a re-anchor while ahead puts the anchor after now.
+ * Confirmed: the Odin 3, s30 under display sync (2026-12-21): unsigned, the game ran 9% fast
+ *   and the sound dropped 2,947 frames; signed, 0.9994-0.9997 of the console's speed as
+ *   meant, no drop (docs/display-sync.md).
+ */
 static Uint64 pace_until_at(const char *where) {
     unsigned long long virtual_ns;
-    Uint64 real_ns;
+    long long real_ns, lead_ns;
+    Uint64 now;
 
     if (!pace) {
         return 0;
@@ -539,29 +570,39 @@ static Uint64 pace_until_at(const char *where) {
         pace_start_ticks = skies_fast_time();
         return 0;
     }
-    /* The OS timer runs at 40.5 MHz (FIELD_TICKS per FIELD_NS). */
-    virtual_ns = (skies_fast_time() - pace_start_ticks) * FIELD_NS / FIELD_TICKS / pace_rate();
-    real_ns = SDL_GetTicksNS() - pace_start_ns;
-    pace_trace(where, (long long)virtual_ns - (long long)real_ns);
-    pace_lag_ns = real_ns > virtual_ns ? real_ns - virtual_ns : 0;
-    if (real_ns < virtual_ns) {
+    /* The OS timer runs at 40.5 MHz (FIELD_TICKS per FIELD_NS); a field lasts base_field_ns. */
+    virtual_ns = pace_ticks_ns(skies_fast_time() - pace_start_ticks);
+    /* Signed: a re-anchor while the virtual clock is ahead of real time (pace_reanchor, which
+     * display sync calls every few ticks) puts the anchor after now. Unsigned, real time
+     * wrapped to a huge lag, the far-behind catch-up below moved the anchor back to now, and
+     * the game ran ahead by its lead: 12% fast on the Odin 3 with sync on, the sound queue
+     * full and dropping frames. */
+    now = SDL_GetTicksNS();
+    real_ns = (long long)(now - pace_start_ns);
+    lead_ns = (long long)virtual_ns - real_ns;
+    pace_trace(where, lead_ns);
+    pace_lag_ns = lead_ns < 0 ? (Uint64)-lead_ns : 0;
+    if (lead_ns > 0) {
         return pace_start_ns + virtual_ns;
     }
-    if (real_ns > virtual_ns + 250000000ull) {
+    if (-lead_ns > 250000000ll) {
         /* Far behind (a load, a stall): catch up rather than run fast afterwards. */
-        pace_start_ns = SDL_GetTicksNS() - virtual_ns;
+        pace_start_ns = now - virtual_ns;
     }
     return 0;
 }
 
 static Uint64 pace_until(void) { return pace_until_at("frame end"); }
 
-static void pace_frame(void) {
+/* Waits for real time to reach the virtual clock; returns the time waited until, or 0. */
+static Uint64 pace_frame(void) {
     Uint64 until = pace_until();
     Uint64 now = SDL_GetTicksNS();
     if (until > now) {
         SDL_DelayNS(until - now);
+        return until;
     }
+    return 0;
 }
 
 /* How far a frame's virtual clock may run ahead of real time before a wait inside the
@@ -604,9 +645,376 @@ static void pace_hold(const char *where) {
     }
 }
 
+/*
+ * Display sync (docs/display-sync.md). The console's field is 1001/60000 s, and a 60 Hz
+ * display refreshes a little more often than that (the Odin 2 Portal's panel, calibrated, at
+ * 120.07 Hz: 60.04 pairs of refreshes a second against 59.94 fields), so the game's pictures
+ * slide against the refreshes and about every ten seconds one is held a refresh longer: a
+ * judder. When the display's refresh, timed by display_clock.c, puts a whole number of
+ * refreshes in a tick within 0.5% (0.6% to stay synced), display sync makes a field half of
+ * that many refreshes (0.17% shorter on a 60 Hz screen), the AI's buffers shorter by as much
+ * (skies_ai_host_period) and the output faster by as much (skies_audio_output_rate), and holds
+ * each tick's start a fixed time after a refresh (sync_lock). Under --pace it is the pace that
+ * runs at the display's rate: the virtual clock, and everything a replay compares, is
+ * untouched. Under --fast without --pace nothing changes. --no-display-sync keeps the
+ * console's field. SKIES_DISPLAY_SYNC="offset=<ms>,trace=<ticks>" sets how long after a
+ * refresh a tick starts (0.5 ms) and logs the lock every that many ticks.
+ */
+static int sync_wanted = 1;
+static int sync_refreshes;       /* refreshes a tick while synced; 0 when not */
+static double sync_period;       /* the refresh period, ns */
+static unsigned long long sync_vsync; /* a refresh time, SDL ns */
+static double sync_offset_ns = 500000.0;
+static unsigned int sync_trace;  /* ticks between trace lines; 0 for none */
+static u32 sync_lock_count;      /* the retrace count at the last lock */
+static unsigned int sync_ticks, sync_locks;
+static double sync_error_sum, sync_error_max;
+static unsigned int sync_applies; /* field changes since the last trace line */
+static double sync_shift_sum;     /* the lock's steps since the last trace line, ns */
+static int sync_lock_off;         /* SKIES_DISPLAY_SYNC=nolock: the rate only, no phase lock */
+static int sync_place_off;        /* SKIES_DISPLAY_SYNC=fixed: the offset stays put (sync_presented) */
+static int sync_present_log;      /* SKIES_DISPLAY_SYNC=presents: a log line for each present */
+static double sync_lead_ns = 1500000.0; /* SKIES_DISPLAY_SYNC=lead=<ms>: see sync_presented */
+static double sync_start_error;   /* how late the last lock found the tick's start, ns */
+/* sync_presented's tally: the last presents' times after their tick's start (mod a refresh);
+ * for the trace, since its last line, the presents' phases (sums of sines and cosines) and the
+ * steers. */
+#define SYNC_PLACE_RING 16
+static double sync_place_w[SYNC_PLACE_RING];
+static unsigned int sync_place_count;
+static double sync_trace_sin, sync_trace_cos, sync_trace_sin0, sync_trace_cos0;
+static unsigned int sync_trace_presents, sync_steers;
+static Uint64 sync_lapse_ns;      /* when the clock lapsed while synced, or 0 */
+
+void skies_display_sync_set(int on) { sync_wanted = on != 0; }
+
+/* Makes a field last `base` ns (FIELD_NS for the console's), with the AI's buffers and the
+ * output's rate to match. */
+static void sync_apply(Uint64 base) {
+    if (base == base_field_ns) {
+        return;
+    }
+    if (skies_fast()) {
+        pace_reanchor(); /* before the rate changes, at the old one */
+    }
+    sync_applies++;
+    base_field_ns = base;
+    field_ns = base / game_speed;
+    skies_ai_host_period((unsigned int)(5000000ull * base / FIELD_NS));
+    skies_audio_output_rate((float)((double)FIELD_NS / (double)base));
+}
+
+/* The display's stated rate where the platform's timed one should match it (not Android, whose
+ * stated rate is the one before frame_rate.c's request), or 0. */
+static float stated_refresh(void) {
+#ifdef __ANDROID__
+    return 0.0f;
+#else
+    SDL_Window *window = aurora_get_window();
+    const SDL_DisplayMode *mode = window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+    return mode != NULL ? mode->refresh_rate : 0.0f;
+#endif
+}
+
+/*
+ * display_sync_update (port; display sync).
+ * Game: none.
+ * In: none. Reads the display clock (skies_display_clock), --no-display-sync, --fast and --pace.
+ * Out: nothing.
+ * Side effects: once a tick, before its wait: when the display's timed refresh puts k refreshes
+ *   in the console's tick, k from 1 to 8, within 0.5%, or 0.6% while already synced at k (so a
+ *   panel at the edge, the Odin 2's at 120.24 Hz, 0.30% off, does not flap), and, but on
+ *   Android, agrees with its stated rate within 0.2% (a bogus fit of the Mac's display link
+ *   came out at 120.38 Hz), makes a field k/2 refreshes (sync_apply) and notes the refresh
+ *   time for sync_lock; otherwise, or when the clock stops (a paused app), puts the console's
+ *   field back. Logs each change of k and SKIES_DISPLAY_SYNC's trace.
+ * Confirmed: Mac (120 Hz, 4 refreshes a tick, held through the display link's restarts) and
+ *   Odin 3 (119.9 Hz at the game's rate and at --fps 60) runs 2026-12-21 (docs/display-sync.md).
+ */
+/* For the trace: the virtual clock's console time over real time since the last call
+ * (1 is the console's speed), under --fast; 0 without it or on the first call. */
+static double sync_trace_speed(void) {
+    static unsigned long long last_ticks;
+    static Uint64 last_ns;
+    unsigned long long ticks = skies_fast() ? skies_fast_time() : 0;
+    Uint64 now = SDL_GetTicksNS();
+    double speed = 0.0;
+    if (last_ns != 0 && now > last_ns && ticks > last_ticks) {
+        speed = (double)(ticks - last_ticks) * (double)FIELD_NS / (double)FIELD_TICKS / (double)(now - last_ns);
+    }
+    last_ticks = ticks;
+    last_ns = now;
+    return speed;
+}
+
+static void display_sync_update(void) {
+    static int configured;
+    double period;
+    unsigned long long vsync;
+    int refreshes = 0;
+    int clock_ok;
+    float stated = 0.0f;
+    if (!configured) {
+        const char *env = getenv("SKIES_DISPLAY_SYNC");
+        configured = 1;
+        while (env != NULL && *env != '\0') {
+            if (strncmp(env, "offset=", 7) == 0) {
+                sync_offset_ns = strtod(env + 7, NULL) * 1e6;
+            } else if (strncmp(env, "trace=", 6) == 0) {
+                sync_trace = (unsigned int)strtoul(env + 6, NULL, 10);
+            } else if (strncmp(env, "nolock", 6) == 0) {
+                sync_lock_off = 1;
+            } else if (strncmp(env, "presents", 8) == 0) {
+                sync_present_log = 1;
+            } else if (strncmp(env, "fixed", 5) == 0) {
+                sync_place_off = 1;
+            } else if (strncmp(env, "lead=", 5) == 0) {
+                sync_lead_ns = strtod(env + 5, NULL) * 1e6;
+            } else if (strcmp(env, "0") == 0 || strncmp(env, "off", 3) == 0) {
+                sync_wanted = 0;
+            }
+            env = strchr(env, ',');
+            env = env != NULL ? env + 1 : NULL;
+        }
+    }
+    if (sync_trace != 0 && !sync_wanted && ++sync_ticks >= sync_trace) {
+        /* Off: the sound and the pace only, to set beside a synced run's. */
+        float queued_ms, ratio;
+        skies_audio_output_state(&queued_ms, &ratio);
+        skies_log(SKIES_LOG_INFO, "skies::vi",
+                  "display sync off: the game at %.5f of the console's speed; the sound queue %.1f ms, played at %.5f; "
+                  "the pace %.2f ms behind",
+                  sync_trace_speed(), queued_ms, ratio, (double)pace_lag_ns / 1e6);
+        sync_ticks = 0;
+    }
+    if (!sync_wanted || (skies_fast() && !pace)) {
+        if (sync_refreshes != 0) {
+            sync_refreshes = 0;
+            sync_apply(FIELD_NS);
+        }
+        return;
+    }
+    clock_ok = skies_display_clock(&period, &vsync);
+    /* A lapse of the clock while synced (a glitch the clock starts again after, on the Mac's
+     * ProMotion display) keeps the last refresh for up to 2 s, extrapolated, rather than
+     * moving the field back to the console's and then forward again. */
+    if (clock_ok) {
+        sync_lapse_ns = 0;
+    } else if (sync_refreshes != 0) {
+        Uint64 now = SDL_GetTicksNS();
+        if (sync_lapse_ns == 0) {
+            sync_lapse_ns = now;
+        }
+        if (now - sync_lapse_ns < 2000000000ull) {
+            period = sync_period;
+            vsync = sync_vsync;
+            clock_ok = 1;
+        }
+    }
+    if (clock_ok) {
+        double per_tick = 2.0 * (double)FIELD_NS / period;
+        int k = (int)(per_tick + 0.5);
+        stated = stated_refresh();
+        double within = k == sync_refreshes ? 0.006 : 0.005;
+        if (k >= 1 && k <= 8 && fabs(per_tick - k) <= within * k &&
+            (stated <= 0.0f || fabs(1e9 / period - stated) <= 0.002 * stated)) {
+            refreshes = k;
+        }
+    }
+    if (refreshes != sync_refreshes) {
+        if (refreshes != 0) {
+            skies_log(SKIES_LOG_INFO, "skies::vi",
+                      "display sync: the display refreshes %.3f times a second, so the game ticks every %d "
+                      "refreshes, %.3f%% faster than the console, the sound with it",
+                      1e9 / period, refreshes, (2.0 * FIELD_NS / (refreshes * period) - 1.0) * 100.0);
+        } else {
+            if (clock_ok) {
+                skies_log(SKIES_LOG_INFO, "skies::vi",
+                          "display sync off: the display refreshes %.3f times a second (it says %.2f), no whole "
+                          "number of refreshes in a tick",
+                          1e9 / period, stated);
+            } else {
+                skies_log(SKIES_LOG_INFO, "skies::vi", "display sync off: the display's refresh is not timed now");
+            }
+            sync_apply(FIELD_NS);
+        }
+        sync_refreshes = refreshes;
+    }
+    if (refreshes == 0) {
+        return;
+    }
+    sync_period = period;
+    sync_vsync = vsync;
+    {
+        Uint64 base = (Uint64)llround(refreshes * period / 2.0);
+        if (base > base_field_ns + 20 || base + 20 < base_field_ns) {
+            sync_apply(base); /* the fit moves by a few ns; a field moves when it is 20 ns off */
+        }
+    }
+    if (sync_trace != 0 && ++sync_ticks >= sync_trace) {
+        char clock_stats[256];
+        skies_display_clock_stats(clock_stats, sizeof clock_stats);
+        float queued_ms, ratio;
+        skies_audio_output_state(&queued_ms, &ratio);
+        skies_log(SKIES_LOG_INFO, "skies::display", "%s", clock_stats);
+        skies_log(SKIES_LOG_INFO, "skies::vi",
+                  "display sync: %u field changes; the lock moved the clock %+.3f ms; the game at %.5f of the "
+                  "console's speed (%.5f meant); the sound queue %.1f ms, played at %.5f; the pace %.2f ms behind",
+                  sync_applies, sync_shift_sum / 1e6, sync_trace_speed(), (double)FIELD_NS / (double)base_field_ns,
+                  queued_ms, ratio, (double)pace_lag_ns / 1e6);
+        sync_applies = 0;
+        sync_shift_sum = 0.0;
+        skies_log(SKIES_LOG_INFO, "skies::vi",
+                  "display sync over %u ticks: %.4f Hz, %d refreshes a tick, a field %.4f ms; a tick started "
+                  "%.3f ms from its place on average, at most %.3f, over %u locks; %u clock restarts",
+                  sync_ticks, 1e9 / period, refreshes, (double)base_field_ns / 1e6,
+                  sync_locks != 0 ? sync_error_sum / sync_locks / 1e6 : 0.0, sync_error_max / 1e6, sync_locks,
+                  skies_display_clock_restarts());
+        sync_ticks = sync_locks = 0;
+        sync_error_sum = sync_error_max = 0.0;
+        {
+            double deadline = 0.0, shown = 0.0;
+            int known = skies_display_clock_deadline(&deadline, &shown);
+            double turn = 6.283185307179586 / period;
+            double after = sync_trace_presents != 0 ? fmod(atan2(sync_trace_sin, sync_trace_cos) / turn + period, period) : 0.0;
+            double before = sync_trace_presents != 0 ? fmod(atan2(sync_trace_sin0, sync_trace_cos0) / turn + period, period) : 0.0;
+            skies_log(SKIES_LOG_INFO, "skies::vi",
+                      "display sync presents: %u, begun %.3f and done %.3f ms after a refresh (mean), steered %u "
+                      "times; a tick starts %.3f ms after one; the deadline %s%.3f ms after one, shown %.3f ms on",
+                      sync_trace_presents, before / 1e6, after / 1e6, sync_steers, sync_offset_ns / 1e6,
+                      known ? "" : "(not known) ", deadline / 1e6, shown / 1e6);
+            sync_trace_sin = sync_trace_cos = sync_trace_sin0 = sync_trace_cos0 = 0.0;
+            sync_trace_presents = sync_steers = 0;
+        }
+    }
+}
+
+/*
+ * sync_lock (port; display sync).
+ * Game: none.
+ * In: boundary, the host time (SDL ns) a tick starts: the field boundary the game's retrace
+ *   wait ended on, or the time --pace waited until.
+ * Out: how far to move the clock (ns, to add to next_field or pace_start_ns): an eighth of
+ *   how far the start is from offset after its nearest refresh, at most 0.25 ms; 0 when not
+ *   synced, under fast-forward or the spell skip, or (an odd number of refreshes a tick, where
+ *   every other field falls between refreshes) an odd number of fields after the last lock.
+ * Side effects: counts the error for the trace.
+ * Confirmed: Odin 3 and Mac runs 2026-12-21: ticks within 0.01-0.08 ms of their place once
+ *   settled.
+ */
+static long long sync_lock(Uint64 boundary) {
+    double d, e, step;
+    if (sync_refreshes == 0 || game_speed > 1 || pace_speed > 1) {
+        return 0;
+    }
+    if ((sync_refreshes & 1) != 0 && ((retrace_count - sync_lock_count) & 1) != 0) {
+        return 0;
+    }
+    sync_lock_count = retrace_count;
+    d = (double)(long long)(boundary - sync_vsync) - sync_offset_ns;
+    e = d - sync_period * floor(d / sync_period + 0.5);
+    sync_locks++;
+    sync_start_error = e;
+    sync_error_sum += fabs(e);
+    sync_error_max = fabs(e) > sync_error_max ? fabs(e) : sync_error_max;
+    step = -e / 8.0;
+    step = step > 250000.0 ? 250000.0 : step < -250000.0 ? -250000.0 : step;
+    if (sync_lock_off) {
+        return 0;
+    }
+    sync_shift_sum += step;
+    return (long long)step;
+}
+
+/* x in [-period/2, period/2). */
+static double sync_wrap(double x, double period) { return x - period * floor(x / period + 0.5); }
+
+static int compare_double(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return x < y ? -1 : x > y;
+}
+
+/*
+ * sync_presented (port; display sync, docs/display-sync.md "Where a picture is shown").
+ * Game: none.
+ * In: begun, done: the host times (SDL ns) a tick's present was called and returned, at the
+ *   game's own rate of pictures (no --fps, whose pictures are shown at times of their own).
+ * Out: nothing.
+ * Side effects: where the platform says when a frame must be queued to be shown at a refresh
+ *   (skies_display_clock_deadline), steers the tick's place after a refresh (sync_offset_ns)
+ *   so that the presents are done, at the median of the last 16 (each measured from its tick's
+ *   start, so a steer still settling does not count twice), half a refresh and sync_lead_ns
+ *   before that deadline, as far from it as a present can be: a present near it is shown at
+ *   one refresh or the next by how long the tick took, and the pictures judder. The lead (1.5
+ *   ms) is the present's queue time after it returns (0.5 to 1.5 ms on the Odin 3) and the
+ *   GPU's (about 1 ms). Looks every 4 presents; steers when the place moves over half a
+ *   millisecond. Counts the presents' phases for the trace.
+ * Confirmed: Odin 3 runs 2026-12-21: with a fixed 0.5 ms the presents sat at the deadline in
+ *   s30's route 299 field, 7-12% of pictures off the step against main's 3-5%; steered, the
+ *   full s30 run 0.70% against main's 1.52% (docs/display-sync.md, "Results").
+ */
+static void sync_presented(Uint64 begun, Uint64 done) {
+    double period = sync_period, deadline, shown, place, w;
+    if (sync_refreshes == 0 || skies_frame_rate_pictures() != 0 || game_speed > 1 || pace_speed > 1) {
+        return;
+    }
+    {
+        double turn = 6.283185307179586 / period;
+        double a = (double)(long long)(done - sync_vsync) * turn;
+        double b = (double)(long long)(begun - sync_vsync) * turn;
+        sync_trace_sin += sin(a);
+        sync_trace_cos += cos(a);
+        sync_trace_sin0 += sin(b);
+        sync_trace_cos0 += cos(b);
+        sync_trace_presents++;
+    }
+    if (sync_present_log) {
+        /* Each present's end on the platform's own clock (CLOCK_MONOTONIC on Android, as
+         * SurfaceFlinger's times are), and after which refresh, to set beside its queue time. */
+        long long mono = -1;
+#if defined(__ANDROID__) || defined(__linux__)
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        mono = (long long)now.tv_sec * 1000000000ll + now.tv_nsec - (long long)(SDL_GetTicksNS() - done);
+#endif
+        skies_log(SKIES_LOG_INFO, "skies::vi", "present %lld %.0f %.0f %.0f", mono,
+                  fmod((double)(long long)(done - sync_vsync), period) + (done < sync_vsync ? period : 0.0),
+                  period, sync_offset_ns);
+    }
+    if (sync_place_off || sync_lock_off || !skies_display_clock_deadline(&deadline, &shown)) {
+        return;
+    }
+    /* The present's time after its tick's place: the tick started sync_start_error after it. */
+    sync_place_w[sync_place_count++ % SYNC_PLACE_RING] =
+        sync_wrap((double)(long long)(done - sync_vsync) - sync_offset_ns - sync_start_error, period);
+    if (sync_place_count < SYNC_PLACE_RING || sync_place_count % 4 != 0) {
+        return;
+    }
+    {
+        /* The median, about the newest (the times sit within a refresh of each other). */
+        double around = sync_place_w[(sync_place_count - 1) % SYNC_PLACE_RING], sorted[SYNC_PLACE_RING];
+        for (unsigned int i = 0; i < SYNC_PLACE_RING; ++i) {
+            sorted[i] = sync_wrap(sync_place_w[i] - around, period);
+        }
+        qsort(sorted, SYNC_PLACE_RING, sizeof sorted[0], compare_double);
+        w = around + (sorted[SYNC_PLACE_RING / 2 - 1] + sorted[SYNC_PLACE_RING / 2]) / 2.0;
+    }
+    place = sync_wrap(deadline - sync_lead_ns - period / 2.0 - w, period);
+    if (place < 0.0) {
+        place += period;
+    }
+    if (fabs(sync_wrap(place - sync_offset_ns, period)) > 500000.0) {
+        sync_offset_ns = place;
+        sync_steers++;
+    }
+}
+
 void skies_vi_start(unsigned int frames) {
     frame_limit = frames;
     fast_next_field = skies_fast_time() + FIELD_TICKS;
+    if (sync_wanted && (!skies_fast() || pace || pace_from != 0)) {
+        skies_display_clock_start();
+    }
     skies_cheats_apply(0);
     pump_events();
 }
@@ -755,10 +1163,14 @@ static void end_tick_frame(void) {
     if (skies_fast() && !defer) {
         settle_pipelines();
     }
+    if (!tick_hidden) {
+        skies_soften_picture(); /* --soften: the picture about to be shown */
+    }
     skies_capture_frame(frames_presented + 1);
     if (!tick_hidden) {
         skies_photo_screenshot_point(); /* F12: the frame about to be shown */
     }
+    skies_battle_buttons_draw();
     skies_touch_draw();
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
@@ -787,7 +1199,10 @@ static void end_tick_frame(void) {
         aurora_end_frame_present(false); /* fast-forward: drawn, not shown */
         skies_barrier_frame_end(0);
     } else {
+        Uint64 begun = SDL_GetTicksNS();
         aurora_end_frame();
+        sync_presented(begun, SDL_GetTicksNS());
+        skies_frame_rate_presented(frames_presented + 1, 0);
         latency_shown(0.0f);
         skies_barrier_frame_end(0);
     }
@@ -807,8 +1222,8 @@ static Uint64 show_picture(float motion, float looks) {
     BOOL shown;
     Uint64 start = SDL_GetTicksNS();
     Uint64 made;
-    if (!skies_frame_rate_frees_unchanged()) {
-        tick_replays = FALSE; /* the game reused a block the tick drew from */
+    if (!skies_frame_rate_replayable()) {
+        tick_replays = FALSE; /* the game freed more than is kept (frees=check: reused a block the tick drew from) */
         return 0;
     }
     if (!aurora_begin_frame()) {
@@ -818,9 +1233,11 @@ static Uint64 show_picture(float motion, float looks) {
     skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);
     shown = aurora_replay_draw_at(motion, looks);
     if (shown) {
+        skies_soften_picture(); /* --soften */
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
         skies_photo_screenshot_point(); /* F12 */
     }
+    skies_battle_buttons_draw();
     skies_touch_draw();
     skies_dialogue_log_draw();
     skies_cheat_menu_draw();
@@ -837,12 +1254,13 @@ static Uint64 show_picture(float motion, float looks) {
         tick_replays = FALSE;
         return 0;
     }
+    skies_frame_rate_presented(tick_frame, tick_pictures);
     latency_shown(motion - 1.0f);
     return made;
 }
 
 /* --fps: the nominal tick, two fields. */
-#define TICK_NS (2 * FIELD_NS)
+#define TICK_NS (2 * base_field_ns)
 
 /* --fps and --fps-lead: an in-between picture for slot k (of the tick's pictures) was made
  * at `made` (0: not shown), after `skipped` slots with none: tells the governor how late it
@@ -1118,6 +1536,7 @@ void fn_8023E460(void) {
         skies_coverage_frame(frames_presented);
         skies_trace_pos_frame(frames_presented);
         skies_trace_action_frame(frames_presented);
+        skies_trace_actors_frame(frames_presented);
         skies_events_frame(); /* --trace-events and the pilot's sensing (src/devtools/events.c) */
         skies_quick_doors_frame();
         skies_fast_forward_frame(); /* the next ticks' speed */
@@ -1125,6 +1544,7 @@ void fn_8023E460(void) {
         skies_cheats_apply(frames_presented); /* before the retrace and the next frame run */
         skies_cheat_menu_frame();
         skies_easy_battles_frame();
+        skies_scene_frame(); /* --scene: ends the run when the scene does */
         skies_save_anywhere_poll(frames_presented);
         skies_load_where_saved_poll(frames_presented);
         skies_day_night_frame(); /* the world map's sky for the next frame */
@@ -1156,6 +1576,8 @@ void fn_8023E460(void) {
         skies_exit(0);
     }
 
+    display_sync_update();
+
     if (skies_frame_rate_pictures() != 0) {
         /* --fps (with --fast only under --pace): the tick's pictures during the wait, the
          * tick itself last, then the next tick's frame. */
@@ -1169,6 +1591,9 @@ void fn_8023E460(void) {
                 advance_field();
             }
             until = pace_until();
+            if (until > SDL_GetTicksNS()) {
+                pace_start_ns += (Uint64)sync_lock(until); /* from the next tick on */
+            }
             for (;;) {
                 Uint64 now;
                 Uint64 wake;
@@ -1205,6 +1630,7 @@ void fn_8023E460(void) {
                     SDL_DelayPrecise(wake - now);
                 }
             }
+            next_field += (Uint64)sync_lock(next_field - field_ns);
         }
         show_due_picture(TRUE);
         if (tick_hidden) {
@@ -1229,7 +1655,12 @@ void fn_8023E460(void) {
         }
         skies_interrupt_poll();
         skies_audio_dump_tick(frames_presented);
-        pace_frame();
+        {
+            Uint64 until = pace_frame();
+            if (until != 0) {
+                pace_start_ns += (Uint64)sync_lock(until);
+            }
+        }
         return;
     }
 
@@ -1244,6 +1675,7 @@ void fn_8023E460(void) {
             SDL_DelayPrecise(next_field - now);
         }
     }
+    next_field += (Uint64)sync_lock(next_field - field_ns);
     skies_interrupt_poll();
     skies_audio_dump_tick(frames_presented);
 }

@@ -44,10 +44,14 @@
 
 #include <aurora/gfx.h>
 
+#include "../game/include/task.h"
+#include "../game/include/guest.h"
+
 #include <stdio.h>
 #include <string.h>
 
 extern unsigned int game_rand_state;
+extern SkiesTaskRoot task_scheduler_root;
 
 /* Opens a session file for writing without losing an earlier one: a non-empty file at
  * `path` is first renamed to path.1 (or .2, .3, ...). Relaunching with the same
@@ -228,6 +232,71 @@ void skies_trace_action_frame(unsigned int frame) {
             fflush(action_file);
         }
     }
+}
+
+/* --trace-actors FIRST:LAST:<file>: every actor's whole 0x270-byte record at each presented
+ * frame of the range, one line each: "frame task-order size word word ..." (hex, 0x9C words as
+ * the host reads them, so a pair of halfwords is the other way round from the console's). For
+ * comparing an actor with the same record read from Dolphin's memory, field by field. A
+ * scripted actor's stand-in follows it, its order plus 1000. */
+static FILE *actors_file;
+static unsigned int actors_first;
+static unsigned int actors_last;
+
+int skies_trace_actors_open(const char *spec) {
+    int used = 0;
+
+    if (sscanf(spec, "%u:%u:%n", &actors_first, &actors_last, &used) != 2 || used == 0) {
+        skies_log(SKIES_LOG_ERROR, "skies::trace", "--trace-actors takes FIRST:LAST:<file>");
+        return 0;
+    }
+    actors_file = skies_open_session_file(spec + used);
+    if (actors_file == NULL) {
+        skies_log(SKIES_LOG_ERROR, "skies::trace", "cannot write %s", spec + used);
+        return 0;
+    }
+    return 1;
+}
+
+static void trace_actor(unsigned int frame, unsigned int order, const void *actor) {
+    unsigned int words[0x9C];
+    unsigned int i;
+
+    memcpy(words, actor, sizeof(words));
+    fprintf(actors_file, "%u %u 270", frame, order);
+    for (i = 0; i < 0x9C; i++) {
+        fprintf(actors_file, " %x", words[i]);
+    }
+    fputc('\n', actors_file);
+}
+
+void skies_trace_actors_frame(unsigned int frame) {
+    const SkiesTask *task;
+    unsigned int order = 0;
+
+    if (actors_file == NULL || frame < actors_first || frame > actors_last) {
+        return;
+    }
+    for (task = task_scheduler_root.sentinel_10.next; task != NULL; task = task->next, order++) {
+        const unsigned char *actor = SKIES_TASK_PAYLOAD(task);
+        const unsigned char *state;
+        unsigned int slot;
+
+        if (task->size != 0x270) {
+            continue;
+        }
+        trace_actor(frame, order, actor);
+        /* An actor a script moves is drawn from its stand-in: script state (+0x1D8) +0x08. */
+        memcpy(&slot, actor + 0x1D8, sizeof(slot));
+        state = HOST(slot);
+        if (state != NULL) {
+            memcpy(&slot, state + 0x08, sizeof(slot));
+            if (slot != 0) {
+                trace_actor(frame, order + 1000, HOST(slot));
+            }
+        }
+    }
+    fflush(actors_file);
 }
 
 static FILE *dvd_file;

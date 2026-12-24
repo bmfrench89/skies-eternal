@@ -60,10 +60,9 @@ _Static_assert(sizeof(Payload) == 0xC0, "the menu payload keeps its retail 0xC0 
 extern u8 menu_page_records[];
 extern FieldMenuSprites2 *field_menu_sprites2;
 extern u8 *field_menu_root;
-extern u32 lbl_80347110;
-extern void *lbl_80347154;
+extern u32 field_menu_screen;
+extern void *menu_pad_index;
 extern const f32 lbl_8034ADB8;
-extern const f32 lbl_8034ADD8;
 
 extern void field_sprite_group_queue(const void *source, u32 value, f32 first, f32 second, f32 third);
 extern void command_list_entry_init(void *descriptor, int kind, s8 index, s8 mode, s8 variant);
@@ -78,7 +77,7 @@ extern void field_menu_set_party_panel_selection(int kind);
 extern void field_menu_release_node_boxes(void);
 extern int field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(int screen);
-extern void menu_record_set_five_flags(u32 *flags, s8 arg1, s8 arg2, s8 arg3, s8 arg4, s8 arg5);
+extern void menu_record_set_five_flags(u32 *flags, s8 first_wide, s8 second_wide, s8 third_wide, s8 fourth_wide, s8 fifth_wide);
 extern void panel_record_set_position(PanelRecord *record, f32 x, f32 y);
 extern void panel_record_set_target(PanelRecord *record, f32 x, f32 y);
 extern u32 menu_mask_next_enabled(u32 mask, int direction, int current, int minimum, int maximum);
@@ -127,7 +126,7 @@ void character_screen_set_member_icon(int selector_wide);
  * confirm; state 3 runs character_screen_input_step and character_screen_place_cursors, mapping -1 to state 24 and 1 to 12;
  * state 12 runs character_screen_open_confirm_rows, then 18; state 18, on completion or confirm, picks (next,
  * mode, variant) from the root's selector, refreshes the variant's seven list records
- * (command_list_entry_init), clears state word `next`, sets lbl_80347110 and switches screens
+ * (command_list_entry_init), clears state word `next`, sets field_menu_screen and switches screens
  * (field_menu_select_screen_record); state 24 runs character_screen_close_confirm_rows, then 19; state 19 returns to screen 1.
  */
 
@@ -164,8 +163,8 @@ int character_screen_controller(void)
     case 2:
         if (field_menu_any_node_box_busy() == 0) {
             global->state_2F4[3] = 3;
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             global->state_2F4[3] = 3;
         }
@@ -237,11 +236,11 @@ int character_screen_controller(void)
                 }
             }
 
-            lbl_80347110 = next;
+            field_menu_screen = next;
             SCREEN->state_2F4[next] = 0;
             field_menu_select_screen_record(next);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             switch (state->lists[0].selected) {
             case 0:
@@ -283,7 +282,7 @@ int character_screen_controller(void)
                 }
             }
 
-            lbl_80347110 = next;
+            field_menu_screen = next;
             SCREEN->state_2F4[next] = 0;
             field_menu_select_screen_record(next);
         }
@@ -296,13 +295,13 @@ int character_screen_controller(void)
     case 19:
         if (field_menu_any_node_box_busy() == 0) {
             SCREEN->state_2F4[1] = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
-        } else if (menu_input_fires(lbl_80347154, 2) ||
-                   menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 2) ||
+                   menu_input_fires(menu_pad_index, 1)) {
             field_menu_release_node_boxes();
             SCREEN->state_2F4[1] = 0;
-            lbl_80347110 = 1;
+            field_menu_screen = 1;
             field_menu_select_screen_record(1);
         }
         break;
@@ -388,7 +387,7 @@ void character_screen_place_cursors(void)
 
 /* --- 0x8016FD10: character screen input step --- */
 
-#define ENTRY_8016FD10(id) ((ScreenNode *)HOST(menu_screen_table.nodes_10[id]))
+#define CHARACTER_SCREEN_INPUT_STEP_ENTRY(id) ((ScreenNode *)HOST(menu_screen_table.nodes_10[id]))
 
 /*
  * Departure from the decomp: the screen table
@@ -429,33 +428,33 @@ int character_screen_input_step(void)
         character_screen_switch_character();
         break;
     default:
-        if (menu_input_fires(lbl_80347154, 5)) {
+        if (menu_input_fires(menu_pad_index, 5)) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, 1, state->lists[0].selected, 0, 7);
             goto selection_changed;
-        } else if (menu_input_fires(lbl_80347154, 4)) {
+        } else if (menu_input_fires(menu_pad_index, 4)) {
             state->lists[0].previous = state->lists[0].selected;
             state->lists[0].selected = menu_mask_next_enabled(state->lists[0].enabled, -1, state->lists[0].selected, 0, 7);
             goto selection_changed;
-        } else if (menu_input_fires(lbl_80347154, 7)) {
+        } else if (menu_input_fires(menu_pad_index, 7)) {
             state->lists[4].previous = state->lists[4].selected;
             state->lists[4].selected = menu_mask_next_enabled(state->lists[4].enabled, 1, state->lists[4].selected, 0, 7);
             goto category_changed;
-        } else if (menu_input_fires(lbl_80347154, 6)) {
+        } else if (menu_input_fires(menu_pad_index, 6)) {
             state->lists[4].previous = state->lists[4].selected;
             state->lists[4].selected = menu_mask_next_enabled(state->lists[4].enabled, -1, state->lists[4].selected, 0, 7);
             goto category_changed;
-        } else if (menu_input_fires(lbl_80347154, 2)) {
+        } else if (menu_input_fires(menu_pad_index, 2)) {
             field_menu_resolve_resource_slot(2);
             return 1;
-        } else if (menu_input_fires(lbl_80347154, 1)) {
+        } else if (menu_input_fires(menu_pad_index, 1)) {
             field_menu_resolve_resource_slot(5);
             return -1;
-        } else if (menu_input_fires(lbl_80347154, 0x11)) {
+        } else if (menu_input_fires(menu_pad_index, 0x11)) {
             state->lists[2].previous = state->lists[2].selected;
             state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, -1, state->lists[2].selected, 0, 7);
             goto character_changed;
-        } else if (menu_input_fires(lbl_80347154, 0x10)) {
+        } else if (menu_input_fires(menu_pad_index, 0x10)) {
             state->lists[2].previous = state->lists[2].selected;
             state->lists[2].selected = menu_mask_next_enabled(state->lists[2].enabled, 1, state->lists[2].selected, 0, 7);
             goto character_changed;
@@ -464,10 +463,10 @@ int character_screen_input_step(void)
 
     selection_changed:
         index = state->lists[0].selected + 0x1F;
-        ((void (*)(void *, s16, s16))panel_record_set_animation_state)(ENTRY_8016FD10(index)->payload_24 + 8, 0x15, 0);
+        ((void (*)(void *, s16, s16))panel_record_set_animation_state)(CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8, 0x15, 0);
         field_menu_resolve_resource_slot(4);
         index = state->lists[0].previous + 0x1F;
-        ((void (*)(void *, s16, s16))panel_record_set_animation_state)(ENTRY_8016FD10(index)->payload_24 + 8, 0x14, 0);
+        ((void (*)(void *, s16, s16))panel_record_set_animation_state)(CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8, 0x14, 0);
         field_menu_resolve_resource_slot(-1);
         break;
 
@@ -478,7 +477,7 @@ int character_screen_input_step(void)
         case 0:
             for (show0 = 0; show0 < 4; show0++) {
                 index = show0 + 0x23;
-                record = ENTRY_8016FD10(index)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 if (show0 == 3) {
                     panel_record_start_two_axis(record, 6, -1, 328.0f, 381.0f);
@@ -488,7 +487,7 @@ int character_screen_input_step(void)
                 ((void (*)(void *, s16, s16))panel_record_set_animation_state)(record, 5, 0);
             }
             if (((s8 *)&game_progress)[state->lists[2].selected + 0x328] == 0 && field_menu_feature_always_on() != 0) {
-                record = ENTRY_8016FD10(0x32)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(0x32)->payload_24 + 8;
                 panel_record_start_two_axis(record, 6, -1, 328.0f, 317.0f);
                 ((void (*)(void *, s16, s16))panel_record_set_animation_state)(record, 5, 0);
             }
@@ -496,7 +495,7 @@ int character_screen_input_step(void)
         case 1:
             for (show1 = 0; show1 < 5; show1++) {
                 index = show1 + 0x27;
-                record = ENTRY_8016FD10(index)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 if (show1 == 4) {
                     panel_record_start_two_axis(record, 6, -1, 328.0f, 381.0f);
@@ -509,7 +508,7 @@ int character_screen_input_step(void)
         case 2:
             for (show2 = 0; show2 < 6; show2++) {
                 index = show2 + 0x2C;
-                record = ENTRY_8016FD10(index)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 panel_record_start_two_axis(record, 6, -1, 328.0f, (f32)(show2 * 64 + 61));
                 ((void (*)(void *, s16, s16))panel_record_set_animation_state)(record, 5, 0);
@@ -522,7 +521,7 @@ int character_screen_input_step(void)
         case 0:
             for (hide0 = 0; hide0 < 4; hide0++) {
                 index = hide0 + 0x23;
-                record = ENTRY_8016FD10(index)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 if (hide0 == 3) {
                     panel_record_start_two_axis(record, 6, -1, 668.0f, 381.0f);
@@ -532,7 +531,7 @@ int character_screen_input_step(void)
                 ((void (*)(void *, s16, s16))panel_record_set_animation_state)(record, 10, 0);
             }
             if (((s8 *)&game_progress)[state->lists[2].selected + 0x328] == 0 && field_menu_feature_always_on() != 0) {
-                record = ENTRY_8016FD10(0x32)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(0x32)->payload_24 + 8;
                 panel_record_start_two_axis(record, 6, -1, 668.0f, 317.0f);
                 ((void (*)(void *, s16, s16))panel_record_set_animation_state)(record, 10, 0);
             }
@@ -540,7 +539,7 @@ int character_screen_input_step(void)
         case 1:
             for (hide1 = 0; hide1 < 5; hide1++) {
                 index = hide1 + 0x27;
-                record = ENTRY_8016FD10(index)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 if (hide1 == 4) {
                     panel_record_start_two_axis(record, 6, -1, 668.0f, 381.0f);
@@ -553,7 +552,7 @@ int character_screen_input_step(void)
         case 2:
             for (hide2 = 0; hide2 < 6; hide2++) {
                 index = hide2 + 0x2C;
-                record = ENTRY_8016FD10(index)->payload_24 + 8;
+                record = CHARACTER_SCREEN_INPUT_STEP_ENTRY(index)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 panel_record_start_two_axis(record, 6, -1, 668.0f, (f32)(hide2 * 64 + 61));
                 ((void (*)(void *, s16, s16))panel_record_set_animation_state)(record, 10, 0);
@@ -585,63 +584,63 @@ int character_screen_input_step(void)
  * phase to 0 and sets +0x6C to 2.
  */
 
-static inline MenuPageRecord *Fn80170450State(void) {
+static inline MenuPageRecord *CharacterScreenSwitchCharacterState(void) {
     SkiesTask *root = (SkiesTask *)(*(void * *)&field_menu_root);
     MenuPageRecord **holder = (MenuPageRecord **)root->slots[0];
     return *holder;
 }
 
-static inline int Fn80170450Phase(MenuPageRecord *state) {
+static inline int CharacterScreenSwitchCharacterPhase(MenuPageRecord *state) {
     return state->step;
 }
 
-static inline int Fn80170450Selector(MenuPageRecord *state) {
+static inline int CharacterScreenSwitchCharacterSelector(MenuPageRecord *state) {
     return state->lists[4].selected;
 }
 
-static inline void Fn80170450SetPhase(MenuPageRecord *state, int value) {
+static inline void CharacterScreenSwitchCharacterSetPhase(MenuPageRecord *state, int value) {
     state->step = value;
 }
 
-static inline void Fn80170450SetCompanion(MenuPageRecord *state, int value) {
+static inline void CharacterScreenSwitchCharacterSetCompanion(MenuPageRecord *state, int value) {
     state->mode = value;
 }
 
 void character_screen_switch_character(void) {
-    MenuPageRecord *state = Fn80170450State();
+    MenuPageRecord *state = CharacterScreenSwitchCharacterState();
 
-    switch (Fn80170450Phase(state)) {
+    switch (CharacterScreenSwitchCharacterPhase(state)) {
     case 0:
-        ((void (*)(int, int))character_screen_slide_in_page)((s8)Fn80170450Selector(state), 1);
-        Fn80170450SetPhase(state, Fn80170450Phase(state) + 1);
+        ((void (*)(int, int))character_screen_slide_in_page)((s8)CharacterScreenSwitchCharacterSelector(state), 1);
+        CharacterScreenSwitchCharacterSetPhase(state, CharacterScreenSwitchCharacterPhase(state) + 1);
         break;
     case 1:
         if (field_menu_any_node_box_busy() == 0) {
             character_screen_show_member();
-            Fn80170450SetPhase(state, Fn80170450Phase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            CharacterScreenSwitchCharacterSetPhase(state, CharacterScreenSwitchCharacterPhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
             character_screen_show_member();
-            Fn80170450SetPhase(state, Fn80170450Phase(state) + 1);
+            CharacterScreenSwitchCharacterSetPhase(state, CharacterScreenSwitchCharacterPhase(state) + 1);
         }
         break;
     case 2:
-        ((void (*)(int, int))character_screen_slide_in_page)((s8)Fn80170450Selector(state), 0);
-        Fn80170450SetPhase(state, Fn80170450Phase(state) + 1);
+        ((void (*)(int, int))character_screen_slide_in_page)((s8)CharacterScreenSwitchCharacterSelector(state), 0);
+        CharacterScreenSwitchCharacterSetPhase(state, CharacterScreenSwitchCharacterPhase(state) + 1);
         break;
     case 3:
         if (field_menu_any_node_box_busy() == 0) {
-            Fn80170450SetPhase(state, Fn80170450Phase(state) + 1);
-        } else if (menu_input_fires(lbl_80347154, 17) ||
-                   menu_input_fires(lbl_80347154, 16)) {
+            CharacterScreenSwitchCharacterSetPhase(state, CharacterScreenSwitchCharacterPhase(state) + 1);
+        } else if (menu_input_fires(menu_pad_index, 17) ||
+                   menu_input_fires(menu_pad_index, 16)) {
             field_menu_release_node_boxes();
-            Fn80170450SetPhase(state, Fn80170450Phase(state) + 1);
+            CharacterScreenSwitchCharacterSetPhase(state, CharacterScreenSwitchCharacterPhase(state) + 1);
         }
         break;
     case 4:
-        Fn80170450SetPhase(state, 0);
-        Fn80170450SetCompanion(state, 2);
+        CharacterScreenSwitchCharacterSetPhase(state, 0);
+        CharacterScreenSwitchCharacterSetCompanion(state, 2);
         break;
     }
 }
@@ -707,7 +706,7 @@ void character_screen_show_member(void)
 
 /* --- 0x80170704: slide in a character page --- */
 
-#define ENTRY_80170704(id) ((ScreenNode *)HOST(menu_screen_table.nodes_10[id]))
+#define CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(id) ((ScreenNode *)HOST(menu_screen_table.nodes_10[id]))
 
 /*
  * Departure from the decomp: the screen table
@@ -763,7 +762,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
         endX = x;
         y = 61.0f;
         rowY = y;
-        panel = ENTRY_80170704(state->lists[2].selected)->payload_24 + 8;
+        panel = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(state->lists[2].selected)->payload_24 + 8;
         selected = state->lists[2].selected;
         rowX = 328.0f;
         transition = 4;
@@ -774,7 +773,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
         endX = x;
         y = 61.0f;
         rowY = y;
-        panel = ENTRY_80170704(state->lists[2].previous)->payload_24 + 8;
+        panel = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(state->lists[2].previous)->payload_24 + 8;
         selected = state->lists[2].previous;
         rowX = 668.0f;
         transition = 5;
@@ -794,7 +793,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
         specialY = 320.0f + rowY;
         for (i = 0; i < 4; i++) {
             index = i + 0x23;
-            record = ENTRY_80170704(index)->payload_24 + 8;
+            record = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(index)->payload_24 + 8;
             panel_record_finish_animation(record);
             if (i == 3) {
                 panel_record_start_two_axis(record, 6, transition, rowX, specialY);
@@ -805,7 +804,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
             }
         }
         if (((s8 *)&game_progress)[selected + 0x328] == 0 && field_menu_feature_always_on() != 0) {
-            record = ENTRY_80170704(0x32)->payload_24 + 8;
+            record = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(0x32)->payload_24 + 8;
             panel_record_start_two_axis(record, 6, transition, rowX, 256.0f + rowY);
             panel_record_set_animation_state(record, 15, 4);
         }
@@ -814,7 +813,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
         specialY = 320.0f + rowY;
         for (i = 0; i < 5; i++) {
             index = i + 0x27;
-            record = ENTRY_80170704(index)->payload_24 + 8;
+            record = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(index)->payload_24 + 8;
             panel_record_finish_animation(record);
             if (i == 4) {
                 panel_record_start_two_axis(record, 6, transition, rowX, specialY);
@@ -828,7 +827,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
     case 2:
         for (i = 0; i < 6; i++) {
             index = i + 0x2C;
-            record = ENTRY_80170704(index)->payload_24 + 8;
+            record = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(index)->payload_24 + 8;
             panel_record_finish_animation(record);
             panel_record_start_two_axis(record, 6, transition, rowX, rowY + (f32)(i * 64));
             panel_record_set_animation_state(record, 15, i);
@@ -842,7 +841,7 @@ void character_screen_slide_in_page(int unused, int mode_wide)
         switch (mode) {
         case 0:
             if (party_member_knows_any_spell(((s8 *)&game_progress)[state->lists[2].selected + 0x328]) == 1) {
-                record = ENTRY_80170704(0x20)->payload_24 + 8;
+                record = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(0x20)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 panel_record_start_two_axis(record, 6, -1, endX, endY);
                 panel_record_set_animation_state(record, 15, 1);
@@ -851,15 +850,15 @@ void character_screen_slide_in_page(int unused, int mode_wide)
                 if (state->lists[0].selected == 1) {
                     state->lists[0].selected = 0;
                     state->lists[0].previous = 0;
-                    panel_record_set_animation_state(ENTRY_80170704(0x1F)->payload_24 + 8, 21, 0);
-                    panel_record_set_animation_state(ENTRY_80170704(0x20)->payload_24 + 8, 20, 0);
+                    panel_record_set_animation_state(CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(0x1F)->payload_24 + 8, 21, 0);
+                    panel_record_set_animation_state(CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(0x20)->payload_24 + 8, 20, 0);
                 }
                 state->lists[0].enabled &= ~2u;
             }
             break;
         case 1:
             if (party_member_knows_any_spell(((s8 *)&game_progress)[state->lists[2].previous + 0x328]) == 1) {
-                record = ENTRY_80170704(0x20)->payload_24 + 8;
+                record = CHARACTER_SCREEN_SLIDE_IN_PAGE_ENTRY(0x20)->payload_24 + 8;
                 panel_record_finish_animation(record);
                 panel_record_start_two_axis(record, 6, -1, endX, endY);
                 panel_record_set_animation_state(record, 15, 1);
@@ -916,7 +915,7 @@ void character_screen_init_state(void)
 
 /* --- 0x80170DCC: character screen: open the confirm rows --- */
 
-#define NODE_WORD_80170DCC(k) ((ScreenNode *)HOST(MENU_WORD(k)))
+#define CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(k) ((ScreenNode *)HOST(MENU_WORD(k)))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -933,12 +932,12 @@ void character_screen_init_state(void)
  * character's member index is 0 and field_menu_feature_always_on is set) to their open positions.
  */
 
-static inline PanelRecord *Fn80170DCCRecordFromNode(ScreenNode *node)
+static inline PanelRecord *CharacterScreenOpenConfirmRowsRecordFromNode(ScreenNode *node)
 {
     return (PanelRecord *)(node->payload_24 + 8);
 }
 
-static inline PanelRecord *Fn80170DCCRecordFromFirstNode(
+static inline PanelRecord *CharacterScreenOpenConfirmRowsRecordFromFirstNode(
     ScreenNode *node)
 {
     return (PanelRecord *)(node->payload_24 + 8);
@@ -955,13 +954,13 @@ void character_screen_open_confirm_rows(void)
         if ((record->lists[0].enabled & (1u << i)) != 0) {
             if (i == record->lists[0].selected) {
                 PanelRecord *entry =
-                    Fn80170DCCRecordFromFirstNode(NODE_WORD_80170DCC(0x23 + i));
+                    CharacterScreenOpenConfirmRowsRecordFromFirstNode(CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(0x23 + i));
                 panel_record_start_two_axis(entry, 6, -1, -8.0f,
-                            lbl_8034ADD8);
+                            125.0f);
                 panel_record_set_animation_state(entry, 0xF, i + 2);
             } else {
                 PanelRecord *entry =
-                    Fn80170DCCRecordFromFirstNode(NODE_WORD_80170DCC(0x23 + i));
+                    CharacterScreenOpenConfirmRowsRecordFromFirstNode(CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(0x23 + i));
                 position = (i + 1) * 0x40 + 0x3D;
                 panel_record_start_two_axis(entry, 6, -1, -348.0f,
                             (f32)position);
@@ -975,7 +974,7 @@ void character_screen_open_confirm_rows(void)
         for (position = 0, i = 0x3D; position < 4;
              position++, i += 0x40) {
             PanelRecord *entry =
-                Fn80170DCCRecordFromNode(NODE_WORD_80170DCC(0x27 + position));
+                CharacterScreenOpenConfirmRowsRecordFromNode(CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(0x27 + position));
 
             if (position == 3) {
                 panel_record_start_two_axis(entry, 6, 5, 668.0f, 381.0f);
@@ -990,7 +989,7 @@ void character_screen_open_confirm_rows(void)
         if ((s8)((u8 *)&game_progress)[record->lists[2].selected + 0x328] == 0 &&
             field_menu_feature_always_on() != 0) {
             PanelRecord *entry =
-                Fn80170DCCRecordFromNode(NODE_WORD_80170DCC(0x36));
+                CharacterScreenOpenConfirmRowsRecordFromNode(CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(0x36));
             panel_record_start_two_axis(entry, 6, 5, 668.0f, 317.0f);
             panel_record_set_animation_state(entry, 0xF, 5);
         }
@@ -1000,7 +999,7 @@ void character_screen_open_confirm_rows(void)
         for (position = 0, i = 0x3D; position < 5;
              position++, i += 0x40) {
             PanelRecord *entry =
-                Fn80170DCCRecordFromNode(NODE_WORD_80170DCC(0x2B + position));
+                CharacterScreenOpenConfirmRowsRecordFromNode(CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(0x2B + position));
 
             if (position == 4) {
                 panel_record_start_two_axis(entry, 6, 5, 668.0f, 381.0f);
@@ -1017,7 +1016,7 @@ void character_screen_open_confirm_rows(void)
         for (position = 0, i = 0x3D; position < 6;
              position++, i += 0x40) {
             PanelRecord *entry =
-                Fn80170DCCRecordFromNode(NODE_WORD_80170DCC(0x30 + position));
+                CharacterScreenOpenConfirmRowsRecordFromNode(CHARACTER_SCREEN_OPEN_CONFIRM_ROWS_NODE_WORD(0x30 + position));
             panel_record_start_two_axis(entry, 6, 5, 668.0f, (f32)i);
             panel_record_set_animation_state(entry, 0xF, position + 1);
         }
@@ -1028,7 +1027,7 @@ void character_screen_open_confirm_rows(void)
 
 /* --- 0x80171124: character screen: close the confirm rows --- */
 
-#define NODE_WORD_80171124(k) ((ScreenNode *)HOST(MENU_WORD(k)))
+#define CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(k) ((ScreenNode *)HOST(MENU_WORD(k)))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -1055,7 +1054,7 @@ void character_screen_close_confirm_rows(void)
 
     owner = MENU_PAGE();
     entry = (PanelRecord *)
-        (NODE_WORD_80171124(4 + *(u32 *)(menu_page_records + 0x7C))->payload_24 + 0x8);
+        (CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(4 + *(u32 *)(menu_page_records + 0x7C))->payload_24 + 0x8);
     panel_record_start_two_axis(entry, 6, 4, -348.0f, 61.0f);
     ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, 0);
 
@@ -1064,7 +1063,7 @@ void character_screen_close_confirm_rows(void)
             f32 value = (f32)(((i + 1) << 6) + 0x3D);
 
             entry = (PanelRecord *)
-                (NODE_WORD_80171124(35 + i)->payload_24 + 0x8);
+                (CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(35 + i)->payload_24 + 0x8);
             panel_record_start_two_axis(entry, 6, -1, -348.0f, value);
             ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, (u16)(i + 2));
         }
@@ -1074,7 +1073,7 @@ void character_screen_close_confirm_rows(void)
     case 0:
         for (j = 0; j < 4; j++) {
             entry = (PanelRecord *)
-                (NODE_WORD_80171124(39 + j)->payload_24 + 0x8);
+                (CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(39 + j)->payload_24 + 0x8);
 
             if (j == 3) {
                 panel_record_start_two_axis(entry, 6, 5, 668.0f, 381.0f);
@@ -1088,7 +1087,7 @@ void character_screen_close_confirm_rows(void)
 
         if (((s8 *)&game_progress)[(u32)owner->lists[2].selected + 0x328] == 0 &&
             field_menu_feature_always_on() != 0) {
-            entry = (PanelRecord *)(NODE_WORD_80171124(54)->payload_24 + 0x8);
+            entry = (PanelRecord *)(CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(54)->payload_24 + 0x8);
             panel_record_start_two_axis(entry, 6, 5, 668.0f, 317.0f);
             ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, 5);
         }
@@ -1097,7 +1096,7 @@ void character_screen_close_confirm_rows(void)
     case 1:
         for (j = 0; j < 5; j++) {
             entry = (PanelRecord *)
-                (NODE_WORD_80171124(43 + j)->payload_24 + 0x8);
+                (CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(43 + j)->payload_24 + 0x8);
 
             if (j == 4) {
                 panel_record_start_two_axis(entry, 6, 5, 668.0f, 381.0f);
@@ -1115,7 +1114,7 @@ void character_screen_close_confirm_rows(void)
             f32 value = (f32)(j * 0x40 + 0x3D);
 
             entry = (PanelRecord *)
-                (NODE_WORD_80171124(48 + j)->payload_24 + 0x8);
+                (CHARACTER_SCREEN_CLOSE_CONFIRM_ROWS_NODE_WORD(48 + j)->payload_24 + 0x8);
             panel_record_start_two_axis(entry, 6, 5, 668.0f, value);
             ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, (u16)(j + 1));
         }
@@ -1126,7 +1125,7 @@ void character_screen_close_confirm_rows(void)
 
 /* --- 0x80171484: character screen: place the rows for the open screen --- */
 
-#define NODE_WORD_80171484(k) ((ScreenNode *)HOST(MENU_WORD(k)))
+#define CHARACTER_SCREEN_PLACE_ROWS_NODE_WORD(k) ((ScreenNode *)HOST(MENU_WORD(k)))
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
 /*
@@ -1155,14 +1154,14 @@ void character_screen_place_rows(void)
     MenuPageRecord *owner;
     owner = MENU_PAGE();
     entry = (PanelRecord *)
-        (NODE_WORD_80171484(4 + *(u32 *)(menu_page_records + 0x7C))->payload_24 + 0x8);
+        (CHARACTER_SCREEN_PLACE_ROWS_NODE_WORD(4 + *(u32 *)(menu_page_records + 0x7C))->payload_24 + 0x8);
     panel_record_start_two_axis(entry, 6, 4, -8.0f, 61.0f);
     ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, 0);
     for (i = 0; i < 4; i++) {
         if ((owner->lists[0].enabled & (1u << i)) != 0) {
             f32 value = (f32)(((i + 1) << 6) + 0x3D);
             entry = (PanelRecord *)
-                (NODE_WORD_80171484(35 + i)->payload_24 + 0x8);
+                (CHARACTER_SCREEN_PLACE_ROWS_NODE_WORD(35 + i)->payload_24 + 0x8);
             panel_record_start_two_axis(entry, 6, -1, -8.0f, value);
             if (owner->lists[0].selected == i) {
                 ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xA, (u16)(i + 1));
@@ -1190,7 +1189,7 @@ void character_screen_place_rows(void)
     }
     for (j = 0; j < count; j++) {
         entry = (PanelRecord *)
-            (NODE_WORD_80171484(base + j + 4)->payload_24 + 0x8);
+            (CHARACTER_SCREEN_PLACE_ROWS_NODE_WORD(base + j + 4)->payload_24 + 0x8);
         if (last == j) {
             panel_record_start_two_axis(entry, 6, 4, 328.0f, 381.0f);
             ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, 6);
@@ -1202,7 +1201,7 @@ void character_screen_place_rows(void)
     }
     if (((s8 *)&game_progress)[(u32)owner->lists[2].selected + 0x328] == 0 &&
         field_menu_feature_always_on() != 0 && owner->lists[4].selected == 0) {
-        entry = (PanelRecord *)(NODE_WORD_80171484(54)->payload_24 + 0x8);
+        entry = (PanelRecord *)(CHARACTER_SCREEN_PLACE_ROWS_NODE_WORD(54)->payload_24 + 0x8);
         panel_record_start_two_axis(entry, 6, 4, 328.0f, 317.0f);
         ((void (*)(void *, u16, u16))panel_record_set_animation_state)(entry, 0xF, 5);
     }
@@ -1288,7 +1287,7 @@ void character_screen_place_node_boxes(void)
 
 /* --- 0x801719D0: character screen: activate the nodes --- */
 
-#define NODE_WORD_801719D0(k) ((SkiesTask *)HOST(MENU_WORD(k)))
+#define CHARACTER_SCREEN_ACTIVATE_NODES_NODE_WORD(k) ((SkiesTask *)HOST(MENU_WORD(k)))
 
 /*
  * Departure from the decomp: the
@@ -1312,18 +1311,18 @@ void character_screen_activate_nodes(void) {
     int i;
 
     field_menu_release_node_boxes_and_modes();
-    ((CharacterScreenActivateNodesState *)TASK_SLOT0(NODE_WORD_801719D0((*(CharacterScreenActivateNodesSelection *)&menu_page_records).index_7C + 4)))->active = 1;
+    ((CharacterScreenActivateNodesState *)TASK_SLOT0(CHARACTER_SCREEN_ACTIVATE_NODES_NODE_WORD((*(CharacterScreenActivateNodesSelection *)&menu_page_records).index_7C + 4)))->active = 1;
     for (i = 0; i < (s8)*(u8 *)(MENU_BYTES + 0x0C); i++) {
-        ((CharacterScreenActivateNodesState *)TASK_SLOT0(NODE_WORD_801719D0(i + 4)))->active = 1;
+        ((CharacterScreenActivateNodesState *)TASK_SLOT0(CHARACTER_SCREEN_ACTIVATE_NODES_NODE_WORD(i + 4)))->active = 1;
     }
     for (i = 0; i < 4; i++) {
-        ((CharacterScreenActivateNodesState *)TASK_SLOT0(NODE_WORD_801719D0(i + 0x23)))->active = 1;
+        ((CharacterScreenActivateNodesState *)TASK_SLOT0(CHARACTER_SCREEN_ACTIVATE_NODES_NODE_WORD(i + 0x23)))->active = 1;
     }
     for (i = 0; i < 15; i++) {
-        ((CharacterScreenActivateNodesState *)TASK_SLOT0(NODE_WORD_801719D0(i + 0x27)))->active = 1;
+        ((CharacterScreenActivateNodesState *)TASK_SLOT0(CHARACTER_SCREEN_ACTIVATE_NODES_NODE_WORD(i + 0x27)))->active = 1;
     }
     if (field_menu_feature_always_on()) {
-        ((CharacterScreenActivateNodesState *)TASK_SLOT0(NODE_WORD_801719D0(0x36)))->active = 1;
+        ((CharacterScreenActivateNodesState *)TASK_SLOT0(CHARACTER_SCREEN_ACTIVATE_NODES_NODE_WORD(0x36)))->active = 1;
     }
 }
 

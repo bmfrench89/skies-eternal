@@ -428,7 +428,6 @@ extern BattleStageFiles battle_stage_files;
 extern BattleStageState battle_stage_state;
 extern BattleResourceNode *battle_loaded_resources;
 extern void *task_layer4;
-extern const f32 lbl_80348130;
 
 extern double __fabs(double value);
 extern s32 battle_position_reached_reference(int direction);
@@ -484,9 +483,9 @@ void battle_stage_object_draw(BattleStageObjectDrawRenderCommand *command);
 void battle_model_tree_fade_vertex_alpha(void *alphas, void *node, f32 fade);
 void battle_model_tree_build_alpha_table(BattleModelTreeBuildAlphaTableOut *out, BattleModelTreeBuildAlphaTableNode *node);
 void battle_stage_object_create(int index_wide);
-void battle_stage_effect_create_kind_c(BattleStageEffectCreateKindCOuter *arg0);
-void battle_stage_effect_create_kind_b(BattleStageEffectCreateKindCOuter* arg0);
-void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *arg0);
+void battle_stage_effect_create_kind_c(BattleStageEffectCreateKindCOuter *command);
+void battle_stage_effect_create_kind_b(BattleStageEffectCreateKindCOuter* command);
+void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *command);
 void battle_stage_run_command_list(BattleStageRunCommandListCommand *command);
 void battle_stage_layout_command_buffer(int mode, CommandBuffer *buffer);
 void battle_stage_load_model(BattleArchiveEntry *input);
@@ -498,7 +497,7 @@ int battle_model_fade_channel_step(SkiesTask *task, int channel_wide);
 /* --- 0x8000AE08: give the edge factor for a step along a direction --- */
 
 /* Scenes whose edge factor is capped at -0.9 instead of -1.0. */
-static inline void fn_8000AE08_limit(f32 *out)
+static inline void battle_stage_edge_approach_factor_limit(f32 *out)
 {
     switch (battle_stage_state.stage_number) {
     case 0x46:
@@ -557,7 +556,7 @@ s32 battle_stage_edge_approach_factor(Vec3f *position, f32 *out, int direction_w
         probe.y = edge.y;
         probe.x += 2.5f;
         if (edge.x >= probe.x) {
-            fn_8000AE08_limit(out);
+            battle_stage_edge_approach_factor_limit(out);
             return 1;
         }
         break;
@@ -566,7 +565,7 @@ s32 battle_stage_edge_approach_factor(Vec3f *position, f32 *out, int direction_w
         probe.y = edge.y;
         probe.x -= 2.5f;
         if (edge.x <= probe.x) {
-            fn_8000AE08_limit(out);
+            battle_stage_edge_approach_factor_limit(out);
             return 1;
         }
         break;
@@ -575,7 +574,7 @@ s32 battle_stage_edge_approach_factor(Vec3f *position, f32 *out, int direction_w
         probe.y = edge.y;
         probe.z += 2.5f;
         if (edge.z >= probe.z) {
-            fn_8000AE08_limit(out);
+            battle_stage_edge_approach_factor_limit(out);
             return 1;
         }
         break;
@@ -584,7 +583,7 @@ s32 battle_stage_edge_approach_factor(Vec3f *position, f32 *out, int direction_w
         probe.y = edge.y;
         probe.z -= 2.5f;
         if (edge.z <= probe.z) {
-            fn_8000AE08_limit(out);
+            battle_stage_edge_approach_factor_limit(out);
             return 1;
         }
         break;
@@ -593,7 +592,7 @@ s32 battle_stage_edge_approach_factor(Vec3f *position, f32 *out, int direction_w
         probe.x = edge.x;
         probe.y += 2.5f;
         if (edge.y >= probe.y) {
-            fn_8000AE08_limit(out);
+            battle_stage_edge_approach_factor_limit(out);
             return 1;
         }
         break;
@@ -1003,9 +1002,9 @@ void battle_model_tree_build_alpha_table(BattleModelTreeBuildAlphaTableOut *out,
 
 /* --- 0x8000BB28: create a stage object from the selected stage entry's record --- */
 
-#define ENTRY_8000BB28(state) (&(state)->entries[(state)->selected])
+#define BATTLE_STAGE_OBJECT_CREATE_ENTRY(state) (&(state)->entries[(state)->selected])
 
-#define RECORDS_8000BB28(state) ((Record *)HOST(ENTRY_8000BB28(state)->records))
+#define BATTLE_STAGE_OBJECT_CREATE_RECORDS(state) ((Record *)HOST(BATTLE_STAGE_OBJECT_CREATE_ENTRY(state)->records))
 
 /*
  * Departure from the decomp: the stage object is the host battle object shape
@@ -1048,9 +1047,9 @@ void battle_stage_object_create(int index_wide) {
     BattleStageState *state = &battle_stage_state;
     Object *object = 0;
     Payload *p;
-    int resource_index = RECORDS_8000BB28(state)[index].resource;
-    int type = RECORDS_8000BB28(state)[index].type;
-    battle_model_record_first_chunk_item(((Resource *)HOST(ENTRY_8000BB28(state)->resource))->data, &resource, resource_index);
+    int resource_index = BATTLE_STAGE_OBJECT_CREATE_RECORDS(state)[index].resource;
+    int type = BATTLE_STAGE_OBJECT_CREATE_RECORDS(state)[index].type;
+    battle_model_record_first_chunk_item(((Resource *)HOST(BATTLE_STAGE_OBJECT_CREATE_ENTRY(state)->resource))->data, &resource, resource_index);
     switch (type) {
     case 7:
     case 8:
@@ -1060,7 +1059,7 @@ void battle_stage_object_create(int index_wide) {
     case 18:
     case 19:
     case 20:
-        battle_model_record_read_chunk_value(((Resource *)HOST(ENTRY_8000BB28(state)->resource))->data, &extra, 0, resource_index);
+        battle_model_record_read_chunk_value(((Resource *)HOST(BATTLE_STAGE_OBJECT_CREATE_ENTRY(state)->resource))->data, &extra, 0, resource_index);
         break;
     }
     switch (type) {
@@ -1095,9 +1094,9 @@ void battle_stage_object_create(int index_wide) {
     }
     arena_allocate_filled(&object->payload, sizeof(Payload), 0);
     p = object->payload;
-    p->record = RECORDS_8000BB28(state)[index];
+    p->record = BATTLE_STAGE_OBJECT_CREATE_RECORDS(state)[index];
     p->record.animation = GUEST(resource + 2);
-    ((GuestPtr *)HOST(ENTRY_8000BB28(state)->objects))[index] = GUEST(p);
+    ((GuestPtr *)HOST(BATTLE_STAGE_OBJECT_CREATE_ENTRY(state)->objects))[index] = GUEST(p);
     if (*(u32 *)HOST(p->record.animation))
         p->record.handle = (u32)texture_cache_register_list(HOST(p->record.animation));
     else
@@ -1115,10 +1114,10 @@ void battle_stage_object_create(int index_wide) {
         p->record.extra = extra;
         break;
     }
-    RECORDS_8000BB28(state)[index] = p->record;
+    BATTLE_STAGE_OBJECT_CREATE_RECORDS(state)[index] = p->record;
     if (type != 255) {
         arena_allocate_filled(&p->extra, 0x54, 0);
-        ENTRY_8000BB28(state)->extra = GUEST(p->extra);
+        BATTLE_STAGE_OBJECT_CREATE_ENTRY(state)->extra = GUEST(p->extra);
         chunk_edit_set_flag_4000_file(HOST(p->record.model));
     }
     switch (type) {
@@ -1160,8 +1159,8 @@ void battle_stage_object_create(int index_wide) {
  * first stage object address and its extra address.
  */
 
-void battle_stage_effect_create_kind_c(BattleStageEffectCreateKindCOuter *arg0) {
-    BattleStageEffectCreateKindCInput *input = HOST(arg0->input);
+void battle_stage_effect_create_kind_c(BattleStageEffectCreateKindCOuter *command) {
+    BattleStageEffectCreateKindCInput *input = HOST(command->input);
     BattleStageState *state = &battle_stage_state;
 
     if (input->index < state->entries[state->selected].count && input->field_20 != 0) {
@@ -1205,8 +1204,8 @@ void battle_stage_effect_create_kind_c(BattleStageEffectCreateKindCOuter *arg0) 
 /* Spawns a kind-0xB effect task from a command when its index is below
    the selected entry's limit and its count is nonzero. Copies position,
    value and count into the task payload. */
-void battle_stage_effect_create_kind_b(BattleStageEffectCreateKindCOuter* arg0) {
-    BattleStageEffectCreateKindBInput* input = HOST(arg0->input);
+void battle_stage_effect_create_kind_b(BattleStageEffectCreateKindCOuter* command) {
+    BattleStageEffectCreateKindBInput* input = HOST(command->input);
     BattleStageState* state = &battle_stage_state;
 
     if (input->index < state->entries[state->selected].count && input->count != 0) {
@@ -1246,8 +1245,8 @@ void battle_stage_effect_create_kind_b(BattleStageEffectCreateKindCOuter* arg0) 
  * stage object.
  */
 
-void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *arg0) {
-    BattleStageRotationCreateInput *input = HOST(arg0->input);
+void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *command) {
+    BattleStageRotationCreateInput *input = HOST(command->input);
     BattleStageState *state = &battle_stage_state;
 
     if (input->index < state->entries[state->selected].count) {
@@ -1265,7 +1264,7 @@ void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *arg0) {
             if (0.0f == input->axes[i]) {
                 payload->rates[i] = 0;
             } else {
-                payload->rates[i] = (s32)(182.04445f * (360.0f / (lbl_80348130 * input->axes[i])));
+                payload->rates[i] = (s32)(182.04445f * (360.0f / (30.0f * input->axes[i])));
             }
         }
         payload->value_1C = ((u32 *)HOST(state->entries[state->selected].objects))[input->index];
@@ -1274,11 +1273,11 @@ void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *arg0) {
 
 /* --- 0x8000C19C: run a stage table's command list --- */
 
-#define ENTRY_8000C19C battle_stage_state.entries[battle_stage_state.selected]
+#define BATTLE_STAGE_RUN_COMMAND_LIST_ENTRY battle_stage_state.entries[battle_stage_state.selected]
 
-#define RECORDS_8000C19C ((BattleStageRunCommandListRecord *)HOST(ENTRY_8000C19C.records))
+#define BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS ((BattleStageRunCommandListRecord *)HOST(BATTLE_STAGE_RUN_COMMAND_LIST_ENTRY.records))
 
-#define RUNTIME_8000C19C ((GuestPtr *)HOST(ENTRY_8000C19C.objects))
+#define BATTLE_STAGE_RUN_COMMAND_LIST_RUNTIME ((GuestPtr *)HOST(BATTLE_STAGE_RUN_COMMAND_LIST_ENTRY.objects))
 
 /*
  * Departure from the decomp: the
@@ -1304,26 +1303,26 @@ void battle_stage_rotation_create(BattleStageEffectCreateKindCOuter *arg0) {
  * the entry's count.
  */
 
-static inline void fn_8000C19C_load(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_load(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListRecord *source;
     s32 i;
 
     battle_stage_state.entries[battle_stage_state.selected].count =
-        (u8)*((BattleStageRunCommandListResource *)HOST(ENTRY_8000C19C.resource))->data_08;
+        (u8)*((BattleStageRunCommandListResource *)HOST(BATTLE_STAGE_RUN_COMMAND_LIST_ENTRY.resource))->data_08;
     battle_stage_state.entries[battle_stage_state.selected].records =
         GUEST(arena_allocate_tracked(battle_stage_state.entries[battle_stage_state.selected].count * 0x50));
     battle_stage_state.entries[battle_stage_state.selected].objects =
-        GUEST(RECORDS_8000C19C + battle_stage_state.entries[battle_stage_state.selected].count);
+        GUEST(BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS + battle_stage_state.entries[battle_stage_state.selected].count);
     source = HOST(command->data_0C);
     for (i = 0; i < battle_stage_state.entries[battle_stage_state.selected].count; i++) {
-        RECORDS_8000C19C[i] = source[i];
-        RECORDS_8000C19C[i].resource_10 =
+        BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS[i] = source[i];
+        BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS[i].resource_10 =
             battle_stage_state.entries[battle_stage_state.selected].resource;
         ((void (*)(u8))battle_stage_object_create)((u8)i);
     }
 }
 
-static inline void fn_8000C19C_spawn(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_spawn(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListObject *object;
     BattleStageRunCommandListSpawn *input;
     BattleStageRunCommandListInner *inner;
@@ -1333,14 +1332,14 @@ static inline void fn_8000C19C_spawn(BattleStageRunCommandListCommand *command) 
         object = task_set_task(task_layer4, battle_stage_task_kind_callback(4));
         arena_allocate_filled(&object->inner_24, sizeof(BattleObject), 0);
         inner = object->inner_24;
-        inner->model_00 = GUEST(ninja_tree_nth_node_preorder(HOST(RECORDS_8000C19C[input->index_00].model_00), input->key_02));
+        inner->model_00 = GUEST(ninja_tree_nth_node_preorder(HOST(BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS[input->index_00].model_00), input->key_02));
         arena_allocate_filled(&inner->payload_4C, 0x4C, 0);
         inner->payload_4C.spawn->block_0C = input->block_04;
         inner->payload_4C.spawn->marker_04 = -1;
     }
 }
 
-static inline void fn_8000C19C_pair(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_pair(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListObject *object;
     BattleStageRunCommandListPair *input;
     BattleStageRunCommandListInner *inner;
@@ -1350,14 +1349,14 @@ static inline void fn_8000C19C_pair(BattleStageRunCommandListCommand *command) {
         object = task_set_task(task_layer4, battle_stage_task_kind_callback(5));
         arena_allocate_filled(&object->inner_24, sizeof(BattleObject), 0);
         inner = object->inner_24;
-        inner->model_00 = GUEST(ninja_tree_nth_node_preorder(HOST(RECORDS_8000C19C[input->index_00].model_00), input->key_02));
+        inner->model_00 = GUEST(ninja_tree_nth_node_preorder(HOST(BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS[input->index_00].model_00), input->key_02));
         arena_allocate_filled(&inner->payload_4C, 0x8, 0);
         inner->payload_4C.pair->first_04 = input->first_04;
         inner->payload_4C.pair->second_06 = input->second_06;
     }
 }
 
-static inline void fn_8000C19C_scalar(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_scalar(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListObject *object;
     BattleStageRunCommandListFloatEntry *input;
     BattleStageRunCommandListInner *inner;
@@ -1370,11 +1369,11 @@ static inline void fn_8000C19C_scalar(BattleStageRunCommandListCommand *command)
         arena_allocate_filled(&inner->payload_4C, 0xC, 0);
         inner->payload_4C.scalar->value_00 = input->value_04;
         inner->payload_4C.scalar->value_04 = input->value_08;
-        inner->payload_4C.scalar->runtime_08 = RUNTIME_8000C19C[input->index_00];
+        inner->payload_4C.scalar->runtime_08 = BATTLE_STAGE_RUN_COMMAND_LIST_RUNTIME[input->index_00];
     }
 }
 
-static inline void fn_8000C19C_vector(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_vector(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListObject *object;
     BattleStageRunCommandListFloatPair *input;
     BattleStageRunCommandListInner *inner;
@@ -1388,11 +1387,11 @@ static inline void fn_8000C19C_vector(BattleStageRunCommandListCommand *command)
         inner->payload_4C.vector->first_00 = input->first_04;
         inner->payload_4C.vector->second_04 = input->second_08;
         inner->payload_4C.vector->third_08 = 0.0f;
-        inner->payload_4C.vector->runtime_0C = RUNTIME_8000C19C[input->index_00];
+        inner->payload_4C.vector->runtime_0C = BATTLE_STAGE_RUN_COMMAND_LIST_RUNTIME[input->index_00];
     }
 }
 
-static inline void fn_8000C19C_five(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_five(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListObject *object;
     BattleStageRunCommandListFive *input;
     BattleStageRunCommandListInner *inner;
@@ -1402,7 +1401,7 @@ static inline void fn_8000C19C_five(BattleStageRunCommandListCommand *command) {
         object = task_set_task(task_layer4, battle_stage_task_kind_callback(9));
         arena_allocate_filled(&object->inner_24, sizeof(BattleObject), 0);
         inner = object->inner_24;
-        inner->model_00 = GUEST(ninja_tree_nth_node_preorder(HOST(RECORDS_8000C19C[input->index_00].model_00), input->key_02));
+        inner->model_00 = GUEST(ninja_tree_nth_node_preorder(HOST(BATTLE_STAGE_RUN_COMMAND_LIST_RECORDS[input->index_00].model_00), input->key_02));
         arena_allocate_filled(&inner->payload_4C, 0x10, 0);
         inner->payload_4C.five->values_00[0] = input->values_04[0];
         inner->payload_4C.five->values_00[1] = input->values_04[1];
@@ -1412,7 +1411,7 @@ static inline void fn_8000C19C_five(BattleStageRunCommandListCommand *command) {
     }
 }
 
-static inline void fn_8000C19C_single(BattleStageRunCommandListCommand *command) {
+static inline void battle_stage_run_command_list_single(BattleStageRunCommandListCommand *command) {
     BattleStageRunCommandListObject *object;
     BattleStageRunCommandListShort *input;
     BattleStageRunCommandListInner *inner;
@@ -1424,7 +1423,7 @@ static inline void fn_8000C19C_single(BattleStageRunCommandListCommand *command)
         inner = object->inner_24;
         arena_allocate_filled(&inner->payload_4C, 0x8, 0);
         inner->payload_4C.single->value_04 = input->value_08;
-        inner->payload_4C.single->runtime_00 = RUNTIME_8000C19C[input->index_00];
+        inner->payload_4C.single->runtime_00 = BATTLE_STAGE_RUN_COMMAND_LIST_RUNTIME[input->index_00];
     }
 }
 
@@ -1440,31 +1439,31 @@ void battle_stage_run_command_list(BattleStageRunCommandListCommand *command) {
         }
         switch ((group << 16) | kind) {
         case 0:
-            fn_8000C19C_load(command);
+            battle_stage_run_command_list_load(command);
             break;
         case 1:
             battle_stage_lights_start_list(HOST(command->data_0C));
             break;
         case 2:
-            fn_8000C19C_spawn(command);
+            battle_stage_run_command_list_spawn(command);
             break;
         case 3:
-            fn_8000C19C_pair(command);
+            battle_stage_run_command_list_pair(command);
             break;
         case 4:
             battle_stage_rotation_create(command);
             break;
         case 6:
-            fn_8000C19C_scalar(command);
+            battle_stage_run_command_list_scalar(command);
             break;
         case 7:
-            fn_8000C19C_vector(command);
+            battle_stage_run_command_list_vector(command);
             break;
         case 8:
-            fn_8000C19C_five(command);
+            battle_stage_run_command_list_five(command);
             break;
         case 9:
-            fn_8000C19C_single(command);
+            battle_stage_run_command_list_single(command);
             break;
         case 10:
             battle_stage_effect_create_kind_b(command);

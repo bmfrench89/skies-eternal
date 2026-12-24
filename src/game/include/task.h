@@ -29,6 +29,12 @@ struct SkiesTask {
     unsigned char reserved_68[0x18];
 };
 
+/* Set while the scheduler's list leads through freed headers: from where the game frees all of
+ * arena list 0, the tasks' own (arena_free_all_list0 and its clone), to the next task_create_roots,
+ * a frame later when a game is started from the title. Port code that walks the list between ticks
+ * must look first (src/features/worldmap/day_night.c); the game doesn't walk it then. */
+extern int skies_task_list_freed;
+
 /* The scheduler root task_scheduler_root (config/data_layouts.json): anchor, current, sentinel. */
 typedef struct SkiesTaskRoot {
     SkiesTask *anchor_00;         /* retail +0x00 */

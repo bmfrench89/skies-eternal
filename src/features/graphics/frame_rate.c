@@ -36,25 +36,30 @@
  * texswap, runmotion, runfromstill, farcamera, seams, camerascrew, cutturn, cutturnratio and
  * cutturnmax (stillworld, samematerial, screenpairs, worldjump, snapturn, snapjoin, texswap,
  * runmotion, runfromstill, farcamera, seams, camerascrew and cutturn at 0 turn their rule off;
- * the development notes, "Pairs that agree on how they look", and "Camera cuts")
+ * the development notes, "Pairs that agree on how they look", and "Camera cuts"),
+ * byname (0 pairs what the game names as if it had no name), crossed (1 logs each tick how many
+ * named draws are paired with another thing's: the replay suite's check)
  * and debug (1 logs a summary,
  * 2 or more also each record and its partner every debug-1 ticks, 3 or more each position
  * draw and its partner every tick; the port's debugfrom=<tick> and debugto=<tick> keep it to
  * those ticks),
  * and the port's own:
- *   frees=check|skip|replay
+ *   frees=copy|check|skip|replay
  *                      a game heap block freed while the tick can still be replayed
- *                      (during its GX stream, or while its pictures are shown) is copied;
- *                      a picture is made only while every such block that the tick's
- *                      stream read (aurora_replay_reads: arrays, textures, TLUTs) still
- *                      holds the bytes it held when freed, so the replay reads what the
- *                      tick's own decode read (check, the default). skip shows any tick that freed
+ *                      (during its GX stream, or while its pictures are shown) is copied
+ *                      when the stream may have read it (arrays, textures, TLUTs), and the
+ *                      replays read the copy where the tick's own decode read the block
+ *                      (copy, the default: aurora_replay_set_freed). check, the default before
+ *                      2026-12-22, makes a picture only while every such block still holds
+ *                      the bytes it held when freed. skip shows any tick that freed
  *                      memory as it is; replay never looks (a replay may read reused memory)
  *   govern=0           keeps the asked pictures a tick even when they slow the game
  *                      (govern_tick, on by default: drops pictures a GPU can't make in time)
  *   stats=<ticks>      log the counts every this many ticks (default 600, 0 never)
  *   fixed=1            every picture is made, at blend k/n, whatever the time: for
  *                      --capture runs, whose captures make ticks late
+ *   names=0|1|2        the see-through things the game names for the pairing (named_owner): none,
+ *                      the listed effects (the default), or all, to compare
  *   askrate=0          Android is not asked for the rate (ask_android_rate): a test of a
  *                      panel that keeps its own rate, as some handhelds may
  *   slots=0|1          1 blends each picture by the display slot it fills (picture k of n
@@ -80,6 +85,8 @@
  *                      opening to the next's: the game's own part (to its stream's close), the
  *                      close, the hidden frame, the pictures before their presents, and the
  *                      rest (waits for the retrace and the pictures' times, and the presents)
+ *   presents=1         logs the host time each picture was presented (its tick, which of the
+ *                      tick's pictures, or 0 for a tick shown as it is), to count uneven ones
  *   from=<tick>        no pictures before this tick (counted as --frames and --capture count):
  *                      the ticks before are shown as they are, and none keeps its stream but
  *                      the one before it, so a scan reaches a late stretch at full speed
@@ -97,6 +104,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include "draw_names.h"
 #include "../../host/platform.h"
 #include "../../game/include/render_state.h"
 
@@ -123,8 +131,8 @@ static int pictures; /* pictures a tick; 0 when the option is off */
 static int photo_tick; /* photo mode's tick (skies_frame_rate_photo_tick): kept with or without the option */
 static int photo_replay; /* replay turned on for photo mode alone (the option is off) */
 static int tunables_read;
-enum { FREES_CHECK, FREES_SKIP, FREES_REPLAY };
-static int frees_policy = FREES_CHECK;
+enum { FREES_COPY, FREES_CHECK, FREES_SKIP, FREES_REPLAY };
+static int frees_policy = FREES_COPY;
 static unsigned int stats_every = 600;
 static int fixed; /* every picture at blend k/n, whatever the time (for captures) */
 static int ahead;  /* --fps-lead */
@@ -175,8 +183,16 @@ static int tasks_seen_count;
 static struct {
     const void *list;
     void *task;
+    void *owner;   /* the task, or the child it was running (effect_particles_run) */
+    uint64_t name; /* of what the list draws, 0 none (draw_names.h) */
+    unsigned int part; /* ... and which part of it (skies_frame_rate_part) */
 } lists[LISTS_MAX];
 static int lists_count;
+static int list_open = -1; /* the list being recorded, the last begun */
+static DrawLives lives;
+static void *current_child;
+static unsigned int current_part;
+static int names_mode = 1; /* SKIES_FPS=names: 0 none, 1 the effects listed at named_owner, 2 everything (to compare) */
 static SkiesStepClock step_clock;
 
 /* Counts since the last log. */
@@ -185,8 +201,10 @@ static unsigned int ticks_replayed;
 static unsigned int ticks_freed;
 static unsigned int ticks_cut;
 static unsigned int ticks_freed_unchanged; /* freed blocks, all unchanged: replayed */
+static unsigned int ticks_freed_copied;   /* freed blocks it may have read, reused by its close; a replay need not have read a copy */
+static unsigned int ticks_overflowed;     /* freed more than FREED_MAX blocks or FREED_BYTES_MAX bytes */
 static unsigned int pictures_reused;      /* pictures dropped: a freed block was reused */
-static unsigned int freed_total;          /* blocks freed during ticks' streams */
+static unsigned int freed_total;          /* blocks aurora was handed, freed during ticks' streams */
 static unsigned int freed_read;           /* of those, ones the stream read */
 static unsigned int pictures_shown;
 static unsigned int pictures_failed;
@@ -195,6 +213,7 @@ static unsigned long long picture_ns_max;
 static unsigned int work_ticks;            /* ticks that kept their stream */
 static unsigned long long work_ns_total;    /* their work for pictures (tick_work_ns) */
 static unsigned long long work_ns_max;
+static int log_presents;                   /* SKIES_FPS=presents */
 static unsigned int slow_ms;               /* SKIES_FPS=slow: log a tick whose work took longer */
 static unsigned int slow_tick_ms;          /* SKIES_FPS=slowtick: log a tick that lasted longer */
 static unsigned long long tick_open_ns;    /* host time the tick's frame opened */
@@ -216,14 +235,16 @@ static int tick_live; /* from the tick's frame opening until its last picture */
 static int tick_open; /* from the tick's frame opening until its stream is closed */
 static unsigned int skipped_before; /* aurora's count of ticks it can't replay, as this one opened */
 
-/* Blocks freed while tick_live, with a copy of their bytes as freed. A tick that frees
- * more than this many blocks or bytes is shown as it is (a scene change). */
+/* Blocks freed while tick_live that aurora was handed since the tick opened (or had bound
+ * then), with a copy of their bytes as freed. A tick that frees more than this many such
+ * blocks or bytes is shown as it is (a scene change). */
 #define FREED_MAX 512
 #define FREED_BYTES_MAX (16u << 20)
 static struct {
     const unsigned char *block;
     unsigned int size;
     size_t offset;
+    size_t position; /* where the tick's stream stood (aurora_replay_position) */
     int read; /* the tick's GX stream read it (aurora_replay_reads), once the tick closes */
 } freed[FREED_MAX];
 static int freed_count;
@@ -231,6 +252,7 @@ static int freed_overflow;
 static unsigned char *freed_bytes;
 static size_t freed_used;
 static size_t freed_capacity;
+static unsigned int freed_mark; /* skies_gx_hand_mark as the tick opened */
 
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
@@ -269,7 +291,9 @@ UNSANITIZED static int same_bytes(const unsigned char *a, const unsigned char *b
 
 static int set_tunable(const char *name, const char *value) {
     if (strcmp(name, "frees") == 0) {
-        if (strcmp(value, "check") == 0) {
+        if (strcmp(value, "copy") == 0) {
+            frees_policy = FREES_COPY;
+        } else if (strcmp(value, "check") == 0) {
             frees_policy = FREES_CHECK;
         } else if (strcmp(value, "skip") == 0) {
             frees_policy = FREES_SKIP;
@@ -308,6 +332,10 @@ static int set_tunable(const char *name, const char *value) {
         slow_tick_ms = (unsigned int)strtoul(value, NULL, 10);
         return 1;
     }
+    if (strcmp(name, "presents") == 0) {
+        log_presents = atoi(value) != 0;
+        return 1;
+    }
     if (strcmp(name, "from") == 0) {
         from_tick = (unsigned int)strtoul(value, NULL, 10);
         return 1;
@@ -336,6 +364,9 @@ static int set_tunable(const char *name, const char *value) {
             skies_log(SKIES_LOG_ERROR, MODULE, "hidetask=%s: no such function (give a name or 0x<address>)", value);
         }
         return 1;
+    }
+    if (strcmp(name, "names") == 0) {
+        names_mode = atoi(value);
     }
     if (strcmp(name, "tasks") == 0) {
         tasks_every = (unsigned int)strtoul(value, NULL, 10);
@@ -435,7 +466,8 @@ int skies_frame_rate_configure(const char *value, int fast, int lead_option) {
               pictures, pictures * 29.97,
               frees_policy == FREES_REPLAY ? "replayed"
               : frees_policy == FREES_SKIP ? "shown as they are"
-                                           : "replayed while the freed blocks are unchanged");
+              : frees_policy == FREES_CHECK ? "replayed while the freed blocks are unchanged"
+                                           : "replayed from copies of the freed blocks");
     return 1;
 }
 
@@ -659,16 +691,21 @@ float skies_frame_rate_lead(void) { return ahead ? lead : -1.0f; }
  *   block, after its GX drain and before the block is poisoned or unlinked.
  * In: the block and its size in bytes (the cell's, less its 0x20-byte header).
  * Out: nothing.
- * Side effects: while a tick can still be replayed, keeps a copy of the block's bytes
- *   (or, past FREED_MAX blocks or FREED_BYTES_MAX bytes, marks the tick as not
- *   replayable), for skies_frame_rate_frees_unchanged. Nothing when --fps is off.
+ * Side effects: while a tick can still be replayed and its stream may have read the block
+ *   (skies_gx_handed_from: a tick frees hundreds, of which its stream read 0 to 10), keeps a
+ *   copy of the block's bytes and where the stream stood (or, past FREED_MAX blocks or
+ *   FREED_BYTES_MAX bytes, marks the tick as not replayable), for
+ *   skies_frame_rate_replayable. Nothing when --fps is off.
  * Confirmed: Mac runs 2026-11-15 (world map, battles: docs/fps.md).
  */
 void skies_frame_rate_note_free(const void *block, unsigned int size) {
-    if (!skies_frame_rate_marking() || !tick_live || freed_overflow) {
+    if (!skies_frame_rate_marking() || !tick_live || freed_overflow || frees_policy == FREES_REPLAY) {
         return;
     }
-    if (frees_policy != FREES_CHECK || freed_count == FREED_MAX || size > FREED_BYTES_MAX - freed_used) {
+    if (frees_policy != FREES_SKIP && !skies_gx_handed_from(block, size, freed_mark)) {
+        return; /* the tick's stream did not read it */
+    }
+    if (frees_policy == FREES_SKIP || freed_count == FREED_MAX || size > FREED_BYTES_MAX - freed_used) {
         freed_overflow = 1;
         return;
     }
@@ -689,6 +726,7 @@ void skies_frame_rate_note_free(const void *block, unsigned int size) {
     freed[freed_count].block = block;
     freed[freed_count].size = size;
     freed[freed_count].offset = freed_used;
+    freed[freed_count].position = aurora_replay_position();
     /* A block freed after the tick's stream closed is checked against what it read;
      * one freed before, once it closes (skies_frame_rate_tick_close). */
     freed[freed_count].read = tick_open ? 0 : aurora_replay_reads(block, size);
@@ -697,25 +735,57 @@ void skies_frame_rate_note_free(const void *block, unsigned int size) {
     freed_count++;
 }
 
-/* Whether a picture of the tick may be made: every block freed since its frame opened
- * still holds the bytes it held when freed (frees=check), or none was freed (skip), or
- * always (replay). */
-int skies_frame_rate_frees_unchanged(void) {
+/* Whether every freed block the tick's stream read still holds the bytes it held when freed. */
+static int frees_unchanged(void) {
+    for (int i = 0; i < freed_count; i++) {
+        if (freed[i].read && !same_bytes(freed[i].block, freed_bytes + freed[i].offset, freed[i].size)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
+ * skies_frame_rate_replayable (port; --fps, photo mode).
+ * Game: none; src/host/vi.c and photo_mode.cpp call it before each replay of the kept tick.
+ * In: the blocks freed since the tick's frame opened (skies_frame_rate_note_free).
+ * Out: whether a picture of the tick may be made: always but after too many frees
+ *   (frees=copy), only while the freed blocks it read are unchanged (check), only when none
+ *   was freed (skip), or always (replay).
+ * Side effects: under frees=copy, hands aurora the copies of the freed blocks the tick's
+ *   stream read (aurora_replay_set_freed), which the replay reads in their place.
+ * Confirmed: Mac and Odin 2 Portal runs, 2026-12-22 (the development notes, "Look for
+ *   skipped work before slow work"): the Odin 2's judder after frees is gone; and with all the
+ *   memory a replay reads treated as freed and overwritten, 98 of 98 pictures at blend=0 are
+ *   the ticks' own frames, where 0 of 98 are without the copies. No replay read a
+ *   freed block by itself in the stretches of s21, s25, s35-sail and s37 measured, so there
+ *   the copies are only a guard.
+ */
+int skies_frame_rate_replayable(void) {
+    static AuroraReplayFreed blocks[FREED_MAX];
+    size_t count = 0;
     if (frees_policy == FREES_REPLAY) {
         return 1;
     }
     if (freed_overflow) {
         return 0;
     }
-    for (int i = 0; i < freed_count; i++) {
-        if (!freed[i].read) {
-            continue;
-        }
-        if (!same_bytes(freed[i].block, freed_bytes + freed[i].offset, freed[i].size)) {
+    if (frees_policy == FREES_CHECK) {
+        if (!frees_unchanged()) {
             pictures_reused++;
             return 0;
         }
+        return 1;
     }
+    for (int i = 0; i < freed_count; i++) {
+        if (freed[i].read) {
+            blocks[count++] = (AuroraReplayFreed){.data = freed[i].block,
+                                                  .copy = freed_bytes + freed[i].offset,
+                                                  .size = freed[i].size,
+                                                  .position = freed[i].position};
+        }
+    }
+    aurora_replay_set_freed(blocks, count);
     return 1;
 }
 
@@ -828,6 +898,7 @@ void skies_frame_rate_tick_begin(void) {
     freed_count = 0;
     freed_overflow = 0;
     freed_used = 0;
+    freed_mark = skies_gx_hand_mark();
     tick_number = skies_vi_frames() + 1; /* the next frame presented, as --capture counts it */
     tick_close_ns = tick_hidden_ns = tick_pictures_ns = 0;
     tick_pictures_made = 0;
@@ -867,12 +938,17 @@ int skies_frame_rate_tick_close(void) {
         freed_read += freed[i].read;
     }
     freed_total += (unsigned int)freed_count;
-    replay = skies_frame_rate_frees_unchanged();
+    replay = skies_frame_rate_replayable();
     ticks++;
+    ticks_overflowed += freed_overflow && frees_policy != FREES_SKIP;
     if (!replay) {
         ticks_freed++;
     } else if (freed_count != 0) {
-        ticks_freed_unchanged++;
+        if (frees_unchanged()) {
+            ticks_freed_unchanged++;
+        } else {
+            ticks_freed_copied++;
+        }
     }
     if (aurora_replay_stats()->ticksSkipped != skipped_before) {
         replay = 0; /* aurora_replay_skip_tick: no picture of it can be made, so its own frame is shown */
@@ -905,6 +981,14 @@ void skies_frame_rate_picture(int shown, unsigned long long ns) {
         }
     } else {
         pictures_failed++;
+    }
+}
+
+/* src/host/vi.c: a present returned: of the tick's picture (from 1), or 0 for the tick as it is. */
+void skies_frame_rate_presented(unsigned int frame, int picture) {
+    if (log_presents && frame >= from_tick) {
+        skies_log(SKIES_LOG_INFO, MODULE, "presented tick %u picture %d at %.3f ms", frame, picture,
+                  (double)SDL_GetTicksNS() / 1e6);
     }
 }
 
@@ -950,6 +1034,7 @@ void skies_frame_rate_tick_end(int replayed) {
         if (work > work_ns_max) {
             work_ns_max = work;
         }
+        skies_fast_cores_tick(work);
         if (slow_ms != 0 && work > (unsigned long long)slow_ms * 1000000ull) {
             skies_log(SKIES_LOG_WARNING, MODULE,
                       "tick %u: its pictures' work took %.1f ms (stream closed %.1f, hidden frame ended %.1f, "
@@ -970,9 +1055,9 @@ void skies_frame_rate_tick_end(int replayed) {
         return;
     }
     skies_log(SKIES_LOG_INFO, MODULE,
-              "%u ticks: %u replayed (%u camera cuts, %u after frees left unchanged), %u shown as they are after "
-              "a free; %u pictures, %u failed (%u ticks so far drew outside the stream), %u dropped for a reused "
-              "block; last tick: %u matrix sets, %u matched, %u too far, %u KB of stream; %u draws blended, "
+              "%u ticks: %u replayed (%u camera cuts, %u after frees left unchanged, %u with a freed block reused), "
+              "%u shown as they are after a free (%u of them after too many); %u pictures, %u failed (%u ticks so far "
+              "drew outside the stream), %u dropped for a reused block; last tick: %u matrix sets, %u matched, %u too far, %u KB of stream; %u draws blended, "
               "%u unknown; %u blocks freed, %u of them read; "
               "last tick: %u draws with positions, %u matched, %u too far, %u turned rigidly; %u position draws "
               "blended, %u with their colours; %u colour states blended; last tick: %u draws' coordinates "
@@ -982,7 +1067,8 @@ void skies_frame_rate_tick_end(int replayed) {
               "view; %u uniform builds placed; "
               "a picture took %.2f ms on average, %.2f at most (before its present); a tick's work for its "
               "pictures took %.2f ms on average, %.2f at most",
-              ticks, ticks_replayed, ticks_cut, ticks_freed_unchanged, ticks_freed, pictures_shown, pictures_failed,
+              ticks, ticks_replayed, ticks_cut, ticks_freed_unchanged, ticks_freed_copied, ticks_freed, ticks_overflowed,
+              pictures_shown, pictures_failed,
               stats->ticksSkipped, pictures_reused, stats->records, stats->matched, stats->rejected,
               stats->bytes / 1024, stats->blended, stats->unknown, freed_total, freed_read, stats->draws,
               stats->drawsMatched, stats->drawsRejected, stats->drawsRigid, stats->drawsBlended,
@@ -1008,7 +1094,7 @@ void skies_frame_rate_tick_end(int replayed) {
     work_ticks = 0;
     work_ns_total = work_ns_max = 0;
     ticks = ticks_replayed = ticks_freed = ticks_cut = pictures_shown = pictures_failed = 0;
-    ticks_freed_unchanged = pictures_reused = freed_total = freed_read = 0;
+    ticks_freed_unchanged = ticks_freed_copied = ticks_overflowed = pictures_reused = freed_total = freed_read = 0;
 }
 
 /*
@@ -1077,18 +1163,25 @@ void *skies_frame_rate_task(void *task) {
 
 /* GXBeginDisplayList (src/sdk/gx_draw.c): a list recorded inside a task is that task's. */
 void skies_frame_rate_list_begin(const void *list) {
+    list_open = -1;
     if (!skies_frame_rate_marking() || !tick_open || current_task == NULL) {
         return;
     }
     for (int i = 0; i < lists_count; i++) {
         if (lists[i].list == list) {
             lists[i].task = current_task;
+            lists[i].owner = current_child != NULL ? current_child : current_task;
+            lists[i].name = 0;
+            list_open = i;
             return;
         }
     }
     if (lists_count < LISTS_MAX) {
         lists[lists_count].list = list;
         lists[lists_count].task = current_task;
+        lists[lists_count].owner = current_child != NULL ? current_child : current_task;
+        lists[lists_count].name = 0;
+        list_open = lists_count;
         lists_count++;
     }
 }
@@ -1102,10 +1195,115 @@ void *skies_frame_rate_list_call(const void *list) {
     }
     for (int i = lists_count - 1; i >= 0; i--) {
         if (lists[i].list == list) {
+            if (lists[i].name != 0) {
+                aurora_replay_name(lists[i].name, lists[i].part);
+            }
             return skies_frame_rate_task(lists[i].task);
         }
     }
     return current_task;
+}
+
+/* After the list: what follows is no part of it, and is drawn by the task skies_frame_rate_list_call returned. */
+void skies_frame_rate_list_end(void *outer) {
+    if (skies_frame_rate_marking()) {
+        aurora_replay_name(0, 0);
+    }
+    skies_frame_rate_task(outer);
+}
+
+/* Whether what this task draws is named (names=1): the effects whose pieces were seen to keep their task and
+ * model from tick to tick, and whose pairs by order or distance went wrong. */
+extern void motscpt_route_task(void *task); /* a map's moving objects: the sirens' beams on Alfonso's ship */
+extern void route_parameter_get(void *task); /* ... and its fixed ones: their lamps */
+extern void battle_trail_ribbon_task(void *task); /* the trail of a swung weapon */
+extern void battle_trail_copy_task(void *task); /* the after-images of a thrown one */
+extern void battle_attached_effect_tweaked_task(void *task); /* a spell's layers: Pyri's fireball */
+extern void battle_configured_effect_model_task(void *task); /* ... and the caster's rings */
+extern void battle_command_rising_particles_task(void *task); /* one flame of a blaze: Antonio's fire */
+extern void snapshot_child_task(void *task); /* the MoonStone Cannon's glow, a rift's stones */
+extern void child_particle_task(void *task); /* an emitter's particles: the ships' smoke, the cannon's rings */
+extern void child_particle_task_culled(void *task);
+extern void ship_smoke_particle_task(void *task);
+extern void arc_effect_task(void *task); /* a new life each time it is laid out, so it pairs with nothing */
+
+static int named_owner(const void *owner) {
+    static void (*const named[])(void *) = {
+        motscpt_route_task, route_parameter_get, battle_trail_ribbon_task, battle_trail_copy_task,
+        battle_attached_effect_tweaked_task, battle_configured_effect_model_task,
+        battle_command_rising_particles_task, snapshot_child_task, child_particle_task, child_particle_task_culled,
+        ship_smoke_particle_task, arc_effect_task,
+    };
+    void (*callback)(void *) = *(void (*const *)(void *))owner; /* SkiesTask's first word (task.h) */
+    for (size_t i = 0; i < sizeof(named) / sizeof(named[0]); i++) {
+        if (callback == named[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * skies_frame_rate_born, _child, _part, _list_filed (port; --fps).
+ * Game: a task made (task.c's task_create functions) or a finished child started again in its place
+ *   (effect_particles_run); the child an effect's task runs itself, round its call; the piece of the task's the
+ *   next list draws, where it draws several (battle_trail_ribbon_task); a translucent list filed for the depth
+ *   sort (deferred_register_list).
+ * In: the task; the child (NULL none); the piece, from 1 (0 none); the object the list draws (NULL none).
+ * Out: skies_frame_rate_child returns the child it replaces, to put back.
+ * Side effects: the list's draws are given a name when it is called (aurora_replay_name), by which a picture
+ *   between ticks pairs them with the last tick's. Nothing is kept while no views or tasks are noted.
+ * Confirmed: every picture of five sessions scored with names and without (2026-12-23,
+ *   the development notes); tests/host/draw_names_tests.c.
+ */
+void skies_frame_rate_born(const void *task) {
+    if (skies_frame_rate_marking()) {
+        draw_lives_begin(&lives, task);
+    }
+}
+
+void *skies_frame_rate_child(void *child) {
+    void *outer = current_child;
+    current_child = child;
+    return outer;
+}
+
+void skies_frame_rate_part(unsigned int part) { current_part = part; }
+
+/*
+ * skies_frame_rate_piece (port; --fps).
+ * Game: before each quad of an arc (route_ribbon_draw), which files it for the depth sort or draws it at once as
+ *   its flags say; 0 after the last.
+ * In: the piece, from 1 (0 none).
+ * Out: nothing.
+ * Side effects: skies_frame_rate_part's, and the same name for a quad drawn at once, which no list's name reaches
+ *   (aurora takes no name while a list is recorded). The name holds although the quads write depth
+ *   (AURORA_REPLAY_PART_ANY_DEPTH): without that aurora takes them for a solid thing's and drops it.
+ * Confirmed: session 37, tick 49851.
+ */
+void skies_frame_rate_piece(unsigned int piece) {
+    const void *owner = current_child != NULL ? current_child : current_task;
+    current_part = piece != 0 ? piece | AURORA_REPLAY_PART_ANY_DEPTH : 0;
+    if (names_mode == 0 || !skies_frame_rate_marking() || !tick_open || owner == NULL) {
+        return;
+    }
+    if (piece != 0 && (names_mode > 1 || named_owner(owner))) {
+        aurora_replay_name(draw_name(&lives, owner, NULL), current_part);
+    } else {
+        aurora_replay_name(0, 0);
+    }
+}
+
+void skies_frame_rate_list_filed(const void *object) {
+    if (list_open < 0 || names_mode == 0 || !skies_frame_rate_marking() || !tick_open) {
+        return;
+    }
+    if (names_mode > 1 || named_owner(lists[list_open].owner)) {
+        /* A part's own model would be another thing: a thing in parts is one by its task alone. */
+        lists[list_open].name = draw_name(&lives, lists[list_open].owner, current_part != 0 ? NULL : object);
+        lists[list_open].part = current_part;
+    }
+    list_open = -1;
 }
 
 const SkiesStepClock *skies_frame_rate_step_clock(void) { return &step_clock; }
