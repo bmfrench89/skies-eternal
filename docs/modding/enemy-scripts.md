@@ -181,6 +181,30 @@ with an `own_ai`.
 The bundled `twin_dragon_pagoda` mod sets its guardians' ratings this way. `sky_sanctum`'s
 Aether Warden sets its own in `own_ai`.
 
+With `--live-battles` ([../live-battles.md](../live-battles.md)) a round is the time between
+two bells. `round_begins` is played as the bell rings. An enemy may be asked more than once before
+the next bell, or not at all, and a move it has chosen may come after the bell.
+`self.used_move_this_round()` differs there too. In a classic battle it tells of the round
+just over, whichever function asks. In a live one that is so in `round_begins` only: `own_ai`
+hears of the time since the bell. So a rule such as "no move two rounds running" asks in both:
+
+```lua
+-- (made up)
+local moved = false
+patch.enemy(files.battle.epevent, 12, {
+  round_begins = function(self, battle, party, enemies)
+    moved = self.used_move_this_round()
+  end,
+  own_ai = function(self, battle, party, enemies)
+    if moved or self.used_move_this_round() then return attack(target.random_party()) end
+    return move(moves.tackle, target.random_party())
+  end,
+})
+```
+
+(A spell leaves a mark of its own, `self.cast_magic_this_round()`, which starts afresh at the
+same moment.)
+
 ### What an enemy remembers
 
 A count of its turns, or a blow it has wound up, can sit in a variable of the script. **A

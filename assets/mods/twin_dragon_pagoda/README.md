@@ -11,7 +11,7 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 (Mods, Installed mods). The rooms are built from your own disc as the game runs, so the mod
 holds no game data.
 
-## What it adds so far (version 4, the plan's slices 1 to 3)
+## What it adds so far (version 5, the plan's slices 1 to 3)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own

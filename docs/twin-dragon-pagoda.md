@@ -392,8 +392,9 @@ cheats and by playing.
   is slice 4), and the summit's entry line stops.
 
 **Review (2026-12-24).** The Thor was away, so the seven fights and their rooms were read
-against the battle's own code before anyone plays them (mod version 4). Nothing in this
-section has been seen on a device. What was wrong, and is changed:
+against the battle's own code before anyone plays them (mod version 4; 5 with the live
+battles' part). Nothing in this section has been seen on a device. What was wrong, and is
+changed:
 
 - **The chips were a round late.** The game asks an enemy what it will do after the party has
   given its orders, so a rating set in `own_ai` changed under blows already chosen: the
@@ -414,6 +415,11 @@ section has been seen on a device. What was wrong, and is changed:
 - **Smaller ones:** a silenced Ikazuchi spent every other round on a spell that failed; a
   reading that sleep stopped still gave Raikirin his lance; Kiri-orochi healed shades that
   were not hurt; the summit's two readings and Ikazuchi's hint said the wrong thing.
+- **Under live battles** (`--live-battles`, a prototype, off by default) an enemy can be asked more
+  than once between two bells, and a move it chose can come after the bell. Hayate and Kiri-orochi
+  could then call two rounds running, one drum roll give two thunderclaps, and a reading two
+  lances or none. Their rules now hold there too. In classic battles every choice is the same
+  as before.
 - **In the engine, for story battles with added or called enemies:** the boss music starts for
   a copy as for its source; an enemy called into a fallen one's slot no longer acts on the
   fallen one's order; the summon that also dismisses the others obeys `summon_instead`.
@@ -444,10 +450,10 @@ drum roll), so read the table as one fight against another, and set the leanings
 `enemies.lua` again after the first played run.
 
 **How it is held offline:** `tests/scripting/pagoda_fights_tests.c` plays each fight thousands of
-rounds on a stand-in battle and checks the rules above; `tests/scripting/mod_rooms_tests.c`
-compiles every bundled mod's rooms as the game does (one that fails turns its whole mod off);
-`tools/mods/test_pagoda_rooms.py` walks all 26 rooms from the dock to the summit. All three
-are in `tools/checks.sh`.
+rounds on a stand-in battle, classic and live, and checks the rules above;
+`tests/scripting/mod_rooms_tests.c` compiles every bundled mod's rooms as the game does (one
+that fails turns its whole mod off); `tools/mods/test_pagoda_rooms.py` walks all 26 rooms from
+the dock to the summit. All three are in `tools/checks.sh`.
 
 **For the first run on the Thor:** the chips at the first order against Utsusemi and Hayate; a
 second try after a lost fight; a fight opened with the crew special; that a called helper

@@ -10,6 +10,8 @@
  *     battle: nothing else says so before a player meets it;
  *   - each guardian keeps the rules its comments promise, in a first battle and in one that
  *     follows a lost one, whether or not it was asked in the first round;
+ *   - it keeps them under --live-battles too, where a round is the time between two bells and an
+ *     enemy may choose more than once in it, or not at all;
  *   - none changes its ratings once the party has chosen by them.
  *
  * Nothing here comes from a disc. The story-battle file is made up (the ten enemies the mod
@@ -298,10 +300,13 @@ static Kind kinds[KIND_COUNT];
 typedef struct Fighter {
     Kind *kind; /* NULL: an empty slot */
     int hp, able, status;
-    int moved;           /* used an enemy move in the round before */
+    int moved;           /* the round's mark: used an enemy move since the marks were cleared */
     int turns, last;     /* how often it was asked in this battle, and what it chose last */
     int asked;           /* the round it was last asked in */
+    int moved_in;        /* the round its last enemy move was carried out in, 0 for none */
+    int owed;            /* and its last Drum Roll or reading, 0 once the blow it announces is chosen */
     int healed;          /* the turn of its last Sacrum, 0 for none */
+    int missed;          /* Kiri-orochi: the turn it first found one shade gone, 0 while both stand */
     int elements[6];     /* its ratings now, which the second screen's chips show */
     int shown[6];        /* and as they were when the party chose its commands */
 } Fighter;
@@ -483,38 +488,40 @@ enum { SILENCE = 0x200, ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */ };
 
 static int is(int command, const char *action) { return command == command_of(action); }
 
+static int used_a_move(int command) { return command > 0 && command < SPELL; }
+
 /* Each guardian's comments in enemies.lua, as checks on one decision: `was` is the fighter
- * once asked, `command` and `picker` what it chose and whom for. */
+ * once asked, `command` and `picker` what it chose and whom for. In a live battle it can be asked
+ * again in the same round, so what it has done since the bell counts too. */
 static void check_rules(const Battle *battle, const Fighter *was, int command, int picker, const char *when) {
     const char *name = battle->fight->name;
     const int below_half = was->hp * 100LL / was->kind->hp < 50;
     const int others = standing(battle) - 1;
     const int silenced = (was->status & SILENCE) != 0;
-    /* what it chose in the round before, if it was asked in it */
-    const char *before = was->last != 0 && was->asked == battle->round - 1 ? action_of(was->last) : "nothing";
+    /* It made a move of its own in the round before, or has in this one. */
+    const int moved = was->moved_in != 0 && was->moved_in >= battle->round - 1;
+    /* What the round before announced comes now, or not at all. */
+    const int due = was->owed != 0 && was->owed == battle->round - 1;
 
     switch (was->kind->id) {
-    case 49: { /* Ikazuchi: Drum Roll, and Electres in the next round or not at all; silenced, neither */
-        const int drummed = strcmp(before, "guard") == 0;
-        CHECK(is(command, "electres") == (drummed && !silenced), "%s, %s, turn %d: %s after %s%s", name, when,
-              was->turns, action_of(command), before, silenced ? ", silenced" : "");
-        CHECK(is(command, "guard") == (!silenced && !drummed && was->turns % (below_half ? 2 : 4) == 0),
+    case 49: /* Ikazuchi: Drum Roll, and Electres in the next round or not at all; silenced, neither */
+        CHECK(is(command, "electres") == (due && !silenced), "%s, %s, round %d: %s, the last Drum Roll in round %d%s",
+              name, when, battle->round, action_of(command), was->owed, silenced ? ", silenced" : "");
+        CHECK(is(command, "guard") == (!silenced && !due && was->turns % (below_half ? 2 : 4) == 0),
               "%s, %s, turn %d: %s where the Drum Roll %s%s", name, when, was->turns, action_of(command),
               is(command, "guard") ? "isn't due" : "is due", silenced ? ", silenced" : "");
         break;
-    }
     case 50: /* Utsusemi: Moonlight below half, two turns between (her mirror: round_begins) */
-        CHECK(!is(command, "sacrum") || (below_half && (was->healed == 0 || was->turns - was->healed >= 3)),
-              "%s, %s, turn %d: Sacrum with %d of %d HP, last cast on turn %d", name, when, was->turns, was->hp,
-              was->kind->hp, was->healed);
+        CHECK(is(command, "sacrum") == (below_half && (was->healed == 0 || was->turns - was->healed >= 3)),
+              "%s, %s, turn %d: %s with %d of %d HP, Sacrum last cast on turn %d", name, when, was->turns,
+              action_of(command), was->hp, was->kind->hp, was->healed);
         break;
-    case 51: /* Hayate: shielded while both crows stand; a crow called only when one is missing, and no
-              * move two rounds running */
-        CHECK((was->elements[1] < 10) == (others == 2), "%s, %s, turn %d: red counts %d with %d crows", name, when,
-              was->turns, was->elements[1], others);
+    case 51: /* Hayate: a crow called only when one is missing, and no move two rounds running (his
+              * shield: begin_round) */
         CHECK(others < 2 || !is(command, "bodyguard_282"), "%s, %s: calls a third crow", name, when);
-        CHECK(!was->moved || is(command, "attack"), "%s, %s: %s after %s", name, when, action_of(command), before);
-        CHECK(others > 0 || was->moved || is(command, "bodyguard_282"), "%s, %s: alone, and %s", name, when,
+        CHECK(!moved || is(command, "attack"), "%s, %s, round %d: %s, after a move in round %d", name, when,
+              battle->round, action_of(command), was->moved_in);
+        CHECK(others > 0 || moved || is(command, "bodyguard_282"), "%s, %s: alone, and %s", name, when,
               action_of(command));
         break;
     case 53: /* Shirasagi: Ring of Sleep every third turn, from the first; guards below half */
@@ -522,19 +529,21 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
               action_of(command));
         CHECK(below_half || !is(command, "guard"), "%s, %s: guards above half", name, when);
         break;
-    case 54: /* Raikirin: Assess Damage, really made, and Thunder of Fury in the next round or not at all */
-        CHECK(is(command, "thunder_of_fury") == (was->moved && strcmp(before, "assess_damage_34") == 0),
-              "%s, %s, turn %d: %s after %s%s", name, when, was->turns, action_of(command), before,
-              was->moved ? "" : ", which did not come");
-        CHECK((was->elements[4] == 1) == below_half, "%s, %s: the Storm Mantle", name, when);
+    case 54: /* Raikirin: Assess Damage, really made, and Thunder of Fury in the next round or not at all
+              * (his mantle: begin_round) */
+        CHECK(is(command, "thunder_of_fury") == due, "%s, %s, round %d: %s, the last reading made in round %d", name,
+              when, battle->round, action_of(command), was->owed);
         break;
-    case 55: { /* Kiri-orochi: a shade called only when one is missing, never two rounds running; the
-                * wounded healed, itself first */
+    case 55: { /* Kiri-orochi: a shade called two turns after it finds one gone, or at once when alone,
+                * and never two rounds running; the wounded healed, itself first */
         const Fighter *healed = was;
         CHECK(others < 2 || !is(command, "call_allies_67"), "%s, %s: calls a third shade", name, when);
-        CHECK(!was->moved || !is(command, "call_allies_67"), "%s, %s: calls two rounds running", name, when);
-        CHECK(others > 0 || was->moved || is(command, "call_allies_67"), "%s, %s: alone, and %s", name, when,
+        CHECK(!moved || !is(command, "call_allies_67"), "%s, %s: calls two rounds running", name, when);
+        CHECK(others > 0 || moved || is(command, "call_allies_67"), "%s, %s: alone, and %s", name, when,
               action_of(command));
+        CHECK(others != 1 || moved || is(command, "call_allies_67") == (was->turns >= was->missed + 2),
+              "%s, %s, turn %d: %s, one shade gone since turn %d", name, when, was->turns, action_of(command),
+              was->missed);
         if (picker == ENEMY_LEAST_HP) {
             for (int i = 0; i < 8; i++) {
                 const Fighter *other = &battle->slots[i];
@@ -580,6 +589,15 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
             CHECK(now == 1 && same == 0, "%s, %s, round %d: %d Moon Stones turned away, %d of them the last round's",
                   battle->fight->name, when, battle->round, now, same);
         }
+        if (self->kind->id == 51) { /* Hayate: shielded while both crows stand */
+            CHECK((self->elements[1] < 10) == (standing(battle) == 3), "%s, %s, round %d: red counts %d with %d crows",
+                  battle->fight->name, when, battle->round, self->elements[1], standing(battle) - 1);
+        }
+        if (self->kind->id == 54) { /* Raikirin: the Storm Mantle below half */
+            CHECK((self->elements[4] == 1) == (self->hp * 100LL / self->kind->hp < 50),
+                  "%s, %s, round %d: yellow counts %d with %d of %d HP", battle->fight->name, when, battle->round,
+                  self->elements[4], self->hp, self->kind->hp);
+        }
         memcpy(self->shown, self->elements, sizeof(self->shown));
     }
 }
@@ -614,8 +632,21 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     CHECK(memcmp(self->shown, self->elements, sizeof(self->shown)) == 0,
           "%s, %s, round %d: enemy %d changes its ratings after the party has chosen", battle->fight->name, when,
           battle->round, self->kind->id);
+    if (standing(battle) == 3) {
+        self->missed = 0;
+    } else if (standing(battle) == 2 && self->missed == 0) {
+        self->missed = self->turns;
+    }
     was = *self;
     check_rules(battle, &was, command, picker, when);
+    if (standing(battle) == 2 && is(command, "call_allies_67")) {
+        self->missed = 0;
+    }
+    if (self->kind->id == 49 && is(command, "guard")) {
+        self->owed = battle->round; /* a guard has no action to wait for */
+    } else if (is(command, self->kind->id == 49 ? "electres" : "thunder_of_fury")) {
+        self->owed = 0;
+    }
     self->last = command;
     self->asked = battle->round;
     if (is(command, "sacrum")) {
@@ -626,7 +657,13 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
 
 static void act(Battle *battle, int slot) {
     Fighter *self = &battle->slots[slot];
-    self->moved = self->last > 0 && self->last < SPELL;
+    if (used_a_move(self->last)) {
+        self->moved = 1;
+        self->moved_in = battle->round;
+    }
+    if (is(self->last, "assess_damage_34")) {
+        self->owed = battle->round;
+    }
     for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
         if (is(self->last, SUMMONS[i].move) && free_slot(battle) >= 0) {
             const int brings = skies_enemy_event_row_summon_instead(255, SUMMONS[i].brings);
@@ -635,6 +672,7 @@ static void act(Battle *battle, int slot) {
                   brings);
             if (kind_of(brings) != NULL) {
                 stand(&battle->slots[at], brings);
+                memcpy(battle->slots[at].shown, battle->slots[at].elements, sizeof(battle->slots[at].shown));
             }
         }
     }
@@ -681,8 +719,47 @@ static int play(lua_State *L, Battle *battle, int most, int party_first, int sil
     return standing(battle) == 0;
 }
 
-/* Twice what covers every mix of the lengths, levels and openings below. */
-enum { BATTLES = 90 };
+/* One battle as --live-battles plays it (docs/live-battles.md, live_battle.c). The bell runs the
+ * upkeep and round_begins, then clears the mark of a move used (battle_round_begin), before anyone
+ * acts. An enemy chooses whenever its readiness fills, here up to three times between two bells,
+ * and winds up: its action comes later, perhaps just after the next bell, and until then it is not
+ * asked again. A guard has no action to wait for. */
+static void play_live(lua_State *L, Battle *battle, int most) {
+    int winding[8] = {0};
+
+    for (battle->round = 1; battle->round <= most && standing(battle) > 0; battle->round++) {
+        begin_round(L, battle, "live");
+        for (int s = 0; s < 8; s++) {
+            battle->slots[s].moved = 0;
+        }
+        for (int turn = 0; turn < 24; turn++) {
+            const int s = turn % 8;
+            Fighter *self = &battle->slots[s], *target = &battle->slots[roll(3)];
+            if (target->kind != NULL && target->able) {
+                target->hp -= roll(target->kind->hp / 32 + 1);
+                target->able = target->hp > 0;
+            }
+            if (self->kind == NULL || !self->able) {
+                winding[s] = 0;
+                continue;
+            }
+            if (!winding[s] && roll(100) < 60) {
+                decide(L, battle, s, "live");
+                winding[s] = !is(self->last, "guard");
+            }
+            if (winding[s] && (self->asked < battle->round || roll(100) < 50)) { /* what the bell held, first */
+                winding[s] = 0;
+                if (roll(100) >= 8) { /* or it has fallen asleep */
+                    act(battle, s);
+                }
+            }
+        }
+    }
+}
+
+/* Twice what covers every mix of the lengths, levels and openings below, and live battles enough
+ * for the turns of events a rule could miss. */
+enum { BATTLES = 90, LIVE_BATTLES = 360 };
 
 static void test_play(lua_State *L) {
     for (int f = 0; f < FIGHT_COUNT; f++) {
@@ -703,6 +780,11 @@ static void test_play(lua_State *L) {
         }
         CHECK(!enough || won > BATTLES * 3 / 4, "%s: the stand-in party won %d of %d: the battles say little",
               FIGHTS[f].name, won, BATTLES);
+        for (int n = 0; n < LIVE_BATTLES && enough; n++) {
+            Battle battle;
+            begin(L, &battle, &FIGHTS[f], 36 + n % 30);
+            play_live(L, &battle, 60);
+        }
     }
     for (int k = 0; k < KIND_COUNT; k++) {
         const struct Source *source = NULL;

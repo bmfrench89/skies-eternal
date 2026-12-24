@@ -166,6 +166,12 @@ patch.event_battles(files.battle.epevent, {
 -- first round. own_ai can't: when the party opens with a crew special the enemies are not
 -- asked in round 1, and the fight would go on where the last one stopped (a Thunderclap that
 -- no Drum Roll came before).
+--
+-- A rule about the round before asks used_move_this_round() in round_begins, and one against
+-- two moves running asks in own_ai as well. In a classic battle the two agree. With
+-- --live-battles an enemy is asked whenever it is ready, and the answer starts afresh at each
+-- bell, just after round_begins: only that function hears of the round before, and only own_ai
+-- of a move that came after the bell.
 local function turn(memory)
   memory.turn = (memory.turn or 0) + 1
   return memory.turn
@@ -199,6 +205,7 @@ patch.enemy(files.battle.epevent, id.ikazuchi, {
     local r = turn(ika)
     local casts = not self.has_status(0x200)
     if ika.wound and casts then
+      ika.wound = false
       return magic(spells.electres, target.random_party())        -- Thunderclap
     end
     local every = 4
@@ -251,19 +258,21 @@ patch.enemy(files.battle.epevent, id.utsusemi, {
 -- Gold II: Hayate, the Tengu Lord, with two crow tengu. A round that begins with both crows
 -- standing finds him shielded by the wind (every rating far down); when one falls he calls
 -- another (his Bodyguard, which summon_instead turns into a crow). As Daikokuya, he makes no
--- move two rounds running, so there is always a blow between two calls. Weak to red, resists
--- blue. He pays for his crows, who pay nothing however many he calls.
+-- move two rounds running, so there is a round between two calls. Weak to red, resists blue.
+-- He pays for his crows, who pay nothing however many he calls.
 local hayate_open = { 10, 15, 10, 4, 10, 10 }
 local hayate_shielded = { 4, 6, 4, 2, 4, 4 }
+local hayate = {}
 patch.enemy(files.battle.epevent, id.hayate, {
   copy_of = 193,
   stats = pagoda_stats(2, { 1.0, 1.1, 1.0, 1.0, 1.0, 1.0 }, 0.35, 100, 15, 15, 0.8,
     element.blue, hayate_open, 0.6),
   round_begins = function(self, battle, party, enemies)
+    hayate.moved = self.used_move_this_round()
     if enemies.count_is(3) then self.set_elements(hayate_shielded) else self.set_elements(hayate_open) end
   end,
   own_ai = function(self, battle, party, enemies)
-    if self.used_move_this_round() then return attack(target.random_party()) end  -- the last one
+    if hayate.moved or self.used_move_this_round() then return attack(target.random_party()) end
     if not enemies.count_is(3) and battle.room_to_summon() and (self.is_last_enemy() or chance(61)) then
       return move(moves.bodyguard_282, target.self())             -- calls a crow
     end
@@ -305,8 +314,10 @@ patch.enemy(files.battle.epevent, id.shirasagi, {
 
 -- Gold III: Raikirin, Herald of Kinryu. Heaven's Lance: a round spent reading the party
 -- (Assess Damage), then Thunder of Fury in the next one or not at all: a reading that sleep
--- or confusion stopped, or a lance they kept him from, is lost. Below half, the Storm Mantle:
--- yellow all but passes it by, green cuts deep, and the lance comes far more often.
+-- or confusion stopped, or a lance they kept him from, is lost. One move a round, in a live
+-- battle too: two would leave one mark, and round_begins could not tell which it was. Below
+-- half, the Storm Mantle: yellow all but passes it by, green cuts deep, and the lance comes
+-- far more often.
 local rai = {}
 patch.enemy(files.battle.epevent, id.raikirin, {
   copy_of = 128,
@@ -314,15 +325,20 @@ patch.enemy(files.battle.epevent, id.raikirin, {
     element.yellow, { 12, 10, 10, 10, 5, 10 }),
   round_begins = function(self, battle)
     forget(rai, battle)
-    rai.charged = rai.reads and self.used_move_this_round()        -- it was really made
-    rai.reads = false
+    rai.made = self.used_move_this_round()
+    rai.read = rai.reads or (rai.read and rai.made)  -- chosen in the last round, or only made in it
+    rai.reads, rai.moves = false, false
     rai.mantle = self.hp_percent() < 50
     if rai.mantle then self.set_elements(17, 10, 10, 10, 1, 10) end
   end,
   own_ai = function(self, battle, party, enemies)
-    if rai.charged then return move(moves.thunder_of_fury, target.random_party()) end  -- Heaven's Lance
-    if (rai.mantle and chance(51)) or chance(21) then
-      rai.reads = true
+    if rai.read and rai.made then
+      rai.read, rai.moves = false, true
+      return move(moves.thunder_of_fury, target.random_party())    -- Heaven's Lance
+    end
+    local moved = rai.moves or (self.used_move_this_round() and not rai.made)  -- since the bell
+    if not moved and ((rai.mantle and chance(51)) or chance(21)) then
+      rai.reads, rai.moves = true, true
       return move(moves.assess_damage_34, target.self())
     end
     return attack(target.party_least_hp())                          -- Twin Hoof
@@ -338,10 +354,13 @@ patch.enemy(files.battle.epevent, id.kiri, {
   copy_of = 147,
   stats = pagoda_stats(3, { 0.7, 1.3, 0.9, 0.95, 1.2, 1.0 }, 0.4, 100, 20, 15, 1.8,
     element.silver, { 10, 10, 10, 10, 15, 4 }, 0.65),
-  round_begins = function(self, battle) forget(kiri, battle) end,
+  round_begins = function(self, battle)
+    forget(kiri, battle)
+    kiri.called = self.used_move_this_round()                      -- its only move is the call
+  end,
   own_ai = function(self, battle, party, enemies)
     local r = turn(kiri)
-    local calls = not self.used_move_this_round() and battle.room_to_summon()  -- its last move was a call
+    local calls = not (kiri.called or self.used_move_this_round()) and battle.room_to_summon()
     if self.is_last_enemy() then
       if calls then return move(moves.call_allies_67, target.self()) end
     elseif not enemies.count_is(3) then
