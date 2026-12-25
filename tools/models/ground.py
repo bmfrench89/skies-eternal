@@ -14,6 +14,8 @@ a decimal number: the game turns it into the bits it tests with a table per digi
 import heapq
 import json
 import math
+import os
+import re
 import struct
 from collections import namedtuple
 
@@ -61,6 +63,22 @@ def ones_table(dol):
     if at < 20 or dol.find(signature, at + 1) >= 0:
         raise GroundError("the game's flag tables are not in this file (give the disc's sys/main.dol)")
     return struct.unpack_from(">10H", dol, at - 20)
+
+
+DECOMPILED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "extern", "skiesrebuilt-direct",
+                          "src", "matching", "fn_80223228.c")
+
+
+def decompiled_ones(path=DECOMPILED):
+    """The same ten codes as the decompilation linked under extern/ has them, or None when
+    that submodule is not checked out."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            found = re.search(r"ground_attribute_ones_codes\[10\]\s*=\s*\{([^}]*)\}", f.read())
+    except OSError:
+        return None
+    codes = tuple(int(word, 0) for word in found[1].split(",") if word.strip()) if found else ()
+    return codes if len(codes) == 10 else None
 
 
 def game_code(flags, ones):

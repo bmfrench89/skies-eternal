@@ -14,6 +14,12 @@ back into the game's files (docs/modding/models.md).
       Write a new unlit effect model file from a glTF made in a 3D tool, with no disc file under
       it (new_model.py); the output holds no disc bytes. A glTF of animated cameras and no
       meshes gives a camera file for the effect command MOTION CAMERA instead.
+  room <scene .glb or .blend> -o <out .mld> [--start x y z heading] [--plan <.png>] [--bake N]
+      Write a whole room from a scene made in Blender: its look, its walkable floor and its
+      things to touch (room.py, docs/modding/rooms.md); the output holds no disc bytes. Then
+      walk it with the game's own rule, from the start to each thing to touch.
+  walk <.mld> --start x y z heading [--plan <.png>]
+      Only that walk, for any room's file (walk.py).
   ground list <.mld> / ground export <.mld> <record> -o <floor.glb> /
   ground import <.mld> <record> <floor.glb> -o <out .mld>
       The walkable floor of a room's records: list them, take one out as a mesh, put a
@@ -41,6 +47,7 @@ import ground  # noqa: E402
 import ninja  # noqa: E402
 import new_model  # noqa: E402
 import ninja_write  # noqa: E402
+import room  # noqa: E402
 import roundtrip  # noqa: E402
 
 EXTENSIONS = (".mld", ".mlk", ".sml", ".mll")
@@ -240,7 +247,7 @@ def model_data(path):
 
 def ones_of(path):
     if not path:
-        return None
+        return ground.decompiled_ones()
     with open(path, "rb") as f:
         return ground.ones_table(f.read())
 
@@ -294,6 +301,16 @@ def command_move(args):
         f.write(out)
 
 
+def command_room(args):
+    if not room.command_room(args, ones_of(args.dol)):
+        sys.exit(1)
+
+
+def command_walk(args):
+    if not room.command_walk(args, model_data(args.file), ones_of(args.dol)):
+        sys.exit(1)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
@@ -321,6 +338,30 @@ def main():
     n.add_argument("--blend", choices=sorted(new_model.BLENDS), default="additive",
                    help="how the materials blend unless their extras say effect_blend (default additive)")
     n.set_defaults(func=new_model.command_new)
+    o = sub.add_parser("room")
+    o.add_argument("scene", help="the room as a .glb with custom properties, or a .blend (Blender exports it)")
+    o.add_argument("-o", "--output", required=True, help="the room's model file, such as a362b.mld")
+    o.add_argument("--name", help="the start of its textures' names (default: the output's file name)")
+    o.add_argument("--start", type=float, nargs=4, metavar=("X", "Y", "Z", "HEADING"),
+                   help="where the player comes in, when the scene has no `start` empty")
+    o.add_argument("--plan", metavar="PNG", help="draw the floor from above, with what the player can get to")
+    o.add_argument("--texture-size", type=int, choices=(64, 128, 256), default=256, help="the largest picture's side")
+    o.add_argument("--blender", help="the Blender program, for a .blend (default: $BLENDER, then the path)")
+    o.add_argument("--bake", type=int, metavar="SAMPLES", help="put the light of a .blend's lamps into its vertex colours")
+    o.add_argument("--detail", type=float, metavar="UNITS",
+                   help="with --bake, the longest edge a drawn face keeps, so that light can change along it (default 8)")
+    o.add_argument("--least", type=float, metavar="LIGHT",
+                   help="with --bake, the light that even the darkest corner gets, 1 being white (default 0.02)")
+    o.add_argument("--dol", help="the disc's sys/main.dol, to read what the floor materials named wall and ceiling "
+                   "are from it (default: from the decompilation under extern/)")
+    o.add_argument("--cell", type=int, help="the floor grid's cell size (default: from the floor's size)")
+    o.set_defaults(func=command_room)
+    w = sub.add_parser("walk")
+    w.add_argument("file", help="a model file with floors")
+    w.add_argument("--start", type=float, nargs=4, metavar=("X", "Y", "Z", "HEADING"), required=True)
+    w.add_argument("--plan", metavar="PNG")
+    w.add_argument("--dol", help="as for room")
+    w.set_defaults(func=command_walk)
     floors = sub.add_parser("ground").add_subparsers(dest="action", required=True)
     gl = floors.add_parser("list")
     gl.add_argument("file")
@@ -355,7 +396,7 @@ def main():
     args = p.parse_args()
     try:
         args.func(args)
-    except (ground.GroundError, ninja.Malformed) as e:
+    except (ground.GroundError, ninja.Malformed, room.RoomError) as e:
         sys.exit(f"{args.command}: {e}")
 
 

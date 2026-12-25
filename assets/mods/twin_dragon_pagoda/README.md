@@ -8,21 +8,27 @@ the fork's `docs/twin-dragon-pagoda.md`.
 ## Turning it on
 
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
-(Mods, Installed mods). The rooms are built from your own disc as the game runs, so the mod
-holds no game data.
+(Mods, Installed mods). The mod holds no game data: the Great Gate Hall is the mod's own, and the
+other rooms are built from your own disc as the game runs.
 
-## What it adds so far (version 5, the plan's slices 1 to 3)
+## What it adds so far (version 6, the plan's slices 1 to 3 and the start of 5)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
   landing, so it appears only where Yafutoma can be landed on.
 - **Route 362, all 26 rooms**: the dock (362a), the Hall of Lanterns (362b to 362i), the Wind
-  Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). Each is a
-  copy of one of three of the Great Silver Shrine's rooms (`files/`, as `.from` files) with a
-  script of its own; the room's door and things to look at are the pagoda's doors, altars,
-  chests and springs. `mod.txt` names the route Twin Dragon Pagoda for the save list and the
-  second screen.
-- **A dungeon inside** (version 2): the Shrine rooms' white walls are replaced by the mod's
+  Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). All but the
+  Great Gate Hall are copies of one of three of the Great Silver Shrine's rooms (`files/`, as
+  `.from` files) with a script of their own; the room's door and things to look at are the
+  pagoda's doors, altars, chests and springs. `mod.txt` names the route Twin Dragon Pagoda for
+  the save list and the second screen.
+- **The Great Gate Hall** (362b, version 6), `files/field/a362b.mld`: the first room of the mod's
+  own, an L-shaped hall made in Blender with its own floor to walk on. Red columns lead from the
+  great gate to the seal door, a gold and a silver dragon coil round the last two, and an east
+  wing ends at a round window over the pond. The doors to the two wings, the lantern lift and the
+  spring each stand where they are touched, the camera follows as you walk, and you come in at
+  the door you came through. `tools/mods/twin_dragon_pagoda/build_hall.py` makes it from nothing.
+- **A dungeon inside** (version 2): in the copies, the Shrine's white walls are replaced by the mod's
   own stone-and-timber interiors: flagstone floors, rough masonry, dark posts and beams, a
   coffered ceiling, paper lanterns and braziers, torii before the passages, a twin-dragon
   medallion in each floor, and a fitting at each thing to touch (a seal door with its two

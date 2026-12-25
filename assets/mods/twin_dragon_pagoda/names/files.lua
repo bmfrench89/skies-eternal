@@ -1,6 +1,6 @@
--- The names this mod's scripts pass as files.<name>: its rooms (copies made from the player's
--- disc, files/field/*.from) and the world map, so the scripts compile for a player who never
--- converted the disc. Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.
+-- The names this mod's scripts pass as files.<name>: its rooms (files/field) and the world
+-- map, so the scripts compile for a player who never converted the disc. Written by
+-- tools/mods/twin_dragon_pagoda/gen_rooms.py.
 return {
   M0250 = "M0250",
   M5280000 = "M5280000",

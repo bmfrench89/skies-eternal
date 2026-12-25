@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slices 1 and 3).
+"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slices 1, 3 and 5).
 
-The mod's 26 rooms, route 362 a to z, are copies of the player's disc rooms (`files/field/*.from`)
-with scripts of the mod's own. This table says what each room is copied from and what each of its
-things to touch does; the script writes, under assets/mods/twin_dragon_pagoda:
+The mod's 26 rooms, route 362 a to z, have scripts of the mod's own. The rooms in OWN have a model
+file of their own too, made in Blender (build_hall.py); the others are copies of the player's disc
+rooms (`files/field/*.from`). This table says what each room is and what each of its things to touch
+does; the script writes, under assets/mods/twin_dragon_pagoda:
 
   files/field/a362?.mld.from, me362?.sct.from   the copies (a room's model file names its
-                                                shell's dungeon patch when the mod has it)
+                                                shell's dungeon patch when the mod has it; a room
+                                                in OWN is the file a362?.mld itself)
   events/me362?.lua, text/me362?.lua            each room's script and lines
   names/files.lua                               the file names the scripts use
 
@@ -26,6 +28,8 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD20 to 0xD25  a guardian's battle was asked for (FIGHTS)   0xD26  the twins' battle was
   0xD27 to 0xD2C  a guardian fell (BEATEN): the altar offers the fight until then, also to a save
                   that has the scale already (the mod's versions 1 and 2 gave it without a fight)
+  0xD2D to 0xD2F  the way he comes into a room of OWN, as a number (CAME): the door he goes
+                  through sets it, and the room clears it as it starts
   0xD30 to 0xD3F  the puzzles (slice 6)
 """
 
@@ -48,6 +52,24 @@ SHELLS = {
 }
 START = "route_command_kind1(0, -16, -1, 19, 120)"
 CAMERA = "camera_effect5(12, 26, 41.3, none, none, none, 0)"
+
+# The rooms with a model file of their own. `names` says what is at each key. `ways` says where he
+# stands as he comes in, by the room he comes from: (x, y, z, heading; 0 looks south, 90 east), and
+# how far from his feet the camera that follows him begins. The first is for every other way in.
+OWN = {
+    "b": {
+        "names": {4000: "the great gate, south", 4600: "the gold doors, west", 4601: "the round gate, east",
+                  4602: "the seal door, north", 4603: "the lantern lift, east", 4604: "the spring, north-west"},
+        "ways": {
+            "a": ((0, 0, 52, 180), (0, 23, 27)),
+            "c": ((-28, 0, -3, 90), (26, 22, 0)),
+            "f": ((118, 1.5, -36, 270), (-26, 22, 6)),
+            "i": ((0, 4.5, -60, 0), (0, 21, 27)),
+            "y": ((28, 0, 23, 270), (-26, 22, 0)),
+        },
+    },
+}
+CAME = (0xD2D, 0xD2E, 0xD2F)            # that way's place in the list, its ones, twos and fours
 
 SCALES = {  # flag, name
     "gold1": (0xD02, "Gold Scale I"), "silver1": (0xD03, "Silver Scale I"),
@@ -331,7 +353,33 @@ def touch_end(s):
     s.add("  create_event_object(var.v10)\n  clear(flags.f043F)")
 
 
-def go_or_stay(s, text_name, room):
+def came(room, letter):
+    """The flags that say, to a room of OWN, that he comes from `letter`."""
+    ways = list(OWN[room]["ways"]) if room in OWN else []
+    number = ways.index(letter) if letter in ways else 0
+    return [f for k, f in enumerate(CAME) if number >> k & 1]
+
+
+def start_lines(letter):
+    """Where he stands as the room starts, and its camera."""
+    if letter not in OWN:
+        return [f"  {START}", f"  {CAMERA}"]
+    out = []
+    ways = list(OWN[letter]["ways"].values())
+    assert len(ways) <= 1 << len(CAME), letter
+    for number in [*range(1, len(ways)), 0]:
+        if number:
+            sums = " and ".join(f"flag({flag(f)}) == {number >> k & 1}" for k, f in enumerate(CAME))
+            out.append(f"  {'elseif' if out else 'if'} {sums} then")
+        elif out:
+            out.append("  else")
+        (x, y, z, heading), eye = ways[number]
+        out.append(f"    route_command_kind1(0, {x}, {y}, {z}, {heading})")
+        out.append(f"    camera_effect1_vector28({', '.join(map(str, eye))}, 0)")
+    return [*out, "  end", *(f"  clear({flag(f)})" for f in CAME)]
+
+
+def go_or_stay(s, text_name, letter, room):
     s.add(f"  ask(2, text.{text_name}, 1)")
     s.add("  switch(var.answer, 0, go, 1, stay)")
     s.add("  ::go::")
@@ -340,6 +388,8 @@ def go_or_stay(s, text_name, room):
         s.add("  warp_request_stage(files.me099a_sct)")
     else:
         s.add("  fade_to_black(30)\n  create_event_object(var.v10)\n  clear(flags.f043F)")
+        for f in came(room, letter):
+            s.add(f"  set({flag(f)})")
         s.add(f"  warp_request_stage(files.me362{room}_sct)")
     s.add("  goto done")
     s.add("  ::stay::")
@@ -350,9 +400,14 @@ def go_or_stay(s, text_name, room):
 def room_files(letter, title, shell, keys, entry):
     s = Script()
     texts = {}
-    roles = SHELLS[shell]["names"]
-    s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a copy of the")
-    s.add(f"-- player's disc room {shell} made by files/field/*.from). Written by")
+    if letter in OWN:
+        roles = OWN[letter]["names"]
+        s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a room of")
+        s.add(f"-- the mod's own: files/field/a362{letter}.mld). Written by")
+    else:
+        roles = SHELLS[shell]["names"]
+        s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a copy of the")
+        s.add(f"-- player's disc room {shell} made by files/field/*.from). Written by")
     s.add("-- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.")
     s.add("-- The room's keys and what they are here:")
     s.add("--")
@@ -378,7 +433,8 @@ def room_files(letter, title, shell, keys, entry):
     s.add(f"date({DATE[0]}, {DATE[1]}, {DATE[2]}, 0)")
     s.add()
     s.add("function init()\n  set(flags.f043F)\n  fade_layer_level(1)\n  fade_layer_enabled(1)\n  pagoda_music()")
-    s.add(f"  {START}\n  {CAMERA}\n  clear({flag(0xD00)})\n  return\nend")
+    s.add("\n".join(start_lines(letter)))
+    s.add(f"  clear({flag(0xD00)})\n  return\nend")
     s.add()
     s.add(f"function loop()\n  if flag({flag(0xD00)}) == 0 then\n    fn_8020170C(30)\n    set({flag(0xD00)})")
     for key, fight_flag, won_flags in room_fights(keys):
@@ -424,10 +480,10 @@ def room_files(letter, title, shell, keys, entry):
         touch_start(s)
         if kind == "door":
             texts[name] = ask_entry(what[2], ["Go.", "Stay."])
-            go_or_stay(s, name, what[1])
+            go_or_stay(s, name, letter, what[1])
         elif kind == "leave":
             texts[name] = ask_entry(what[1], ["Cast off.", "Stay."])
-            go_or_stay(s, name, "sky")
+            go_or_stay(s, name, letter, "sky")
         elif kind == "seal":
             seal_flag, seal_name, first, second = SEALS[what[1]]
             texts[name] = ask_entry(what[3], ["Go.", "Stay."])
@@ -439,20 +495,20 @@ def room_files(letter, title, shell, keys, entry):
             s.add(f"    if flag({flag(SCALES[first][0])}) == 1 and flag({flag(SCALES[second][0])}) == 1 then")
             s.add(f"      say(text.{name}_open, 1)\n      set({flag(seal_flag)})")
             s.add(f"    else\n      say(text.{name}_shut, 1)\n      goto stay\n    end\n  end")
-            go_or_stay(s, name, what[2])
+            go_or_stay(s, name, letter, what[2])
         elif kind == "lift":
             texts[name] = ask_entry(what[2], ["Ride it.", "Stay."])
             texts[name + "_dark"] = say_entry("The lantern lift is dark and still. Something\nabove must wake it.")
             s.add(f"  if flag({flag(LIFT)}) == 0 then\n    say(text.{name}_dark, 1)\n    goto stay\n  end")
-            go_or_stay(s, name, what[1])
+            go_or_stay(s, name, letter, what[1])
         elif kind == "drop":
             texts[name] = ask_entry(what[2], ["Jump.", "Stay."])
-            go_or_stay(s, name, what[1])
+            go_or_stay(s, name, letter, what[1])
         elif kind == "hidden":
             texts[name] = ask_entry(what[2], ["Go.", "Stay."])
             texts[name + "_found"] = say_entry(what[4])
             s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n    set({flag(what[3])})\n  end")
-            go_or_stay(s, name, what[1])
+            go_or_stay(s, name, letter, what[1])
         elif kind == "altar":
             scale, guardian, line = what[1:]
             scale_name = SCALES[scale][1]
@@ -526,12 +582,15 @@ def check():
     letters = [r[0] for r in ROOMS]
     assert letters == [chr(ord("a") + i) for i in range(26)], letters
     flags_used = {}
+    leads = {}
     for letter, title, shell, keys, entry in ROOMS:
-        assert set(keys) <= set(SHELLS[shell]["names"]), (letter, sorted(keys))
+        assert set(keys) <= set((OWN if letter in OWN else SHELLS)[letter if letter in OWN else shell]["names"]), \
+            (letter, sorted(keys))
         for key, what in keys.items():
             target = {"door": 1, "lift": 1, "drop": 1, "hidden": 1, "seal": 2}.get(what[0])
             if target is not None:
                 assert what[target] in letters and what[target] != letter, (letter, key)
+                leads.setdefault(what[target], set()).add(letter)
             if what[0] == "chest":
                 assert what[1] not in flags_used, (letter, key, hex(what[1]))
                 assert 0xD10 <= what[1] <= 0xD1F
@@ -547,6 +606,8 @@ def check():
                 if isinstance(line, str):
                     for part in line.split("\n"):
                         assert len(part) <= 48, (letter, key, part)  # the disc's lines run to 48
+    for letter, room in OWN.items():
+        assert set(room["ways"]) == leads[letter], (letter, sorted(leads[letter]))
 
 
 def files():
@@ -562,13 +623,14 @@ def files():
         # shell shares it (docs/modding/files.md, "A copy with a patch")
         dungeon = f"field/pagoda_{shell}.mld.patch"
         shared = f"{dungeon}\n" if os.path.exists(os.path.join(MOD, "files", dungeon)) else ""
-        out[f"files/field/a362{letter}.mld.from"] = f"field/a{shell}.mld\n{shared}"
+        if letter not in OWN:
+            out[f"files/field/a362{letter}.mld.from"] = f"field/a{shell}.mld\n{shared}"
         out[f"files/field/me362{letter}.sct.from"] = f"field/me{shell}.sct\n"
         names.append(f'  me362{letter}_sct = "me362{letter}.sct",')
     out["names/files.lua"] = (
-        "-- The names this mod's scripts pass as files.<name>: its rooms (copies made from the player's\n"
-        "-- disc, files/field/*.from) and the world map, so the scripts compile for a player who never\n"
-        "-- converted the disc. Written by tools/mods/twin_dragon_pagoda/gen_rooms.py.\n"
+        "-- The names this mod's scripts pass as files.<name>: its rooms (files/field) and the world\n"
+        "-- map, so the scripts compile for a player who never converted the disc. Written by\n"
+        "-- tools/mods/twin_dragon_pagoda/gen_rooms.py.\n"
         "return {\n" + "\n".join(names) + "\n}\n")
     return out
 

@@ -1,14 +1,14 @@
--- events/me362b.lua: the Twin Dragon Pagoda's 1A Great Gate Hall (route 362b, a copy of the
--- player's disc room 028f made by files/field/*.from). Written by
+-- events/me362b.lua: the Twin Dragon Pagoda's 1A Great Gate Hall (route 362b, a room of
+-- the mod's own: files/field/a362b.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362a
---   4600  the map on the wall      door to 362c
---   4601  the book                 door to 362f
---   4602  the window               Twin Seal Door (1) to 362i
---   4603  the work on the stand    lift to 362y
---   4604  the model                spring
+--   4000  the great gate, south    door to 362a
+--   4600  the gold doors, west     door to 362c
+--   4601  the round gate, east     door to 362f
+--   4602  the seal door, north     Twin Seal Door (1) to 362i
+--   4603  the lantern lift, east   lift to 362y
+--   4604  the spring, north-west   spring
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362b"
@@ -20,8 +20,25 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, -28, 0, -3, 90)
+    camera_effect1_vector28(26, 22, 0, 0)
+  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 118, 1.5, -36, 270)
+    camera_effect1_vector28(-26, 22, 6, 0)
+  elseif flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 0, 4.5, -60, 0)
+    camera_effect1_vector28(0, 21, 27, 0)
+  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 1 then
+    route_command_kind1(0, 28, 0, 23, 270)
+    camera_effect1_vector28(-26, 22, 0, 0)
+  else
+    route_command_kind1(0, 0, 0, 52, 180)
+    camera_effect1_vector28(0, 23, 27, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
   clear(flags.f0D00)
   return
 end

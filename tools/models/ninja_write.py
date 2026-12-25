@@ -426,16 +426,24 @@ def gvr_rgba8(rgba, global_index):
             + b"GVRT" + struct.pack("<I", len(texels) + 8) + struct.pack(">IHH", 0x06, w, h) + texels)
 
 
-def gvr_new(rgba, global_index):
+def gvr_new(rgba, global_index, mipmaps=False):
     """A GVR image for a texture the disc does not have: CMPR when its texels are opaque
-    or clear (as most of the game's are), RGB5A3 when some are part-transparent; no
-    mipmaps."""
+    or clear (as most of the game's are), RGB5A3 when some are part-transparent. With
+    `mipmaps`, every level down to one texel follows the base level, and the format word's
+    flag 0x100 says so (render_texture_format_and_size)."""
     alpha = rgba[..., 3]
     fmt = 0xE if np.all((alpha == 0) | (alpha == 255)) else 0x5
     h, w = rgba.shape[:2]
     texels = gx_texture.encode(fmt, rgba)
+    level = rgba
+    while mipmaps and max(level.shape[:2]) > 1:
+        level = gx_texture.downsample(level)
+        if fmt == 0xE:      # its texels are one or the other at every size
+            level[..., 3] = np.where(level[..., 3] < 128, 0, 255)
+        texels += gx_texture.encode(fmt, level)
+    word = fmt | (0x100 if mipmaps else 0)
     return (b"GCIX" + struct.pack("<I", 8) + struct.pack(">I", global_index) + bytes(4)
-            + b"GVRT" + struct.pack("<I", len(texels) + 8) + struct.pack(">IHH", fmt, w, h) + texels)
+            + b"GVRT" + struct.pack("<I", len(texels) + 8) + struct.pack(">IHH", word, w, h) + texels)
 
 
 def gvr_like(texture, rgba):

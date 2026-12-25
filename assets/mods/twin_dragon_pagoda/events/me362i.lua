@@ -53,6 +53,8 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
+  set(flags.f0D2E)
   warp_request_stage(files.me362b_sct)
   goto done
   ::stay::

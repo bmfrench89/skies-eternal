@@ -42,6 +42,7 @@ class Game:
     def __init__(self, flags=(), items=None):
         self.flags, self.items, self.gold = set(flags), dict(items or {}), 0
         self.said, self.battle, self.counted, self.result = [], None, 0, LOST
+        self.start = None
         self.room, self.next = "sky", None
 
     def enter(self, room):
@@ -144,6 +145,8 @@ class Game:
             self.gold += int(re.fullmatch(r"var\.gold \+ (\d+)", args[0])[1])
         elif name == "request_battle":
             self.battle = tuple(int(a) for a in args)
+        elif name == "route_command_kind1":
+            self.start = tuple(float(a) for a in args[1:])
         elif name == "warp_request_stage":
             place = re.fullmatch(r"files\.(?:me362([a-z])|me099a)_sct", args[0])
             self.next = place[1] or "sky"
@@ -247,6 +250,22 @@ class Pagoda(unittest.TestCase):
                 self.assertEqual(game.touch(key), [f"k{key}"])
                 self.assertEqual(game.touch(key), [f"k{key}_empty"])
                 self.assertEqual(game.items, {item: 1 + count})
+
+    def test_a_room_of_its_own_begins_at_the_door_he_came_through(self):
+        for room, own in gen_rooms.OWN.items():
+            first = next(iter(own["ways"].values()))[0]
+            for came, (start, _) in own["ways"].items():
+                game = Game({f for f, _ in gen_rooms.SCALES.values()} | {gen_rooms.LIFT})
+                game.enter(came)
+                key = next(k for k, what in KEYS[came].items() if room in what[1:3])
+                game.touch(key, answer=1)
+                self.assertEqual(game.room, came)
+                self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{came}: Stay. says where he comes from")
+                game.touch(key)
+                self.assertEqual((game.room, game.start), (room, start), f"362{room} from 362{came}")
+                self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{room} keeps the way he came")
+                game.enter(room)        # a save loaded there, or a cheat
+                self.assertEqual(game.start, first)
 
     def test_the_summit_after_the_twins(self):
         game = Game()

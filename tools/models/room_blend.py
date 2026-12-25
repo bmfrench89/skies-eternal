@@ -1,0 +1,538 @@
+"""Get a room's scene out of Blender for `models.py room`, which runs this inside it
+(docs/modding/rooms.md):
+
+    blender -b scene.blend --python room_blend.py -- OUT.glb [--bake SAMPLES] [--detail UNITS] [--least LIGHT]
+    python room_blend.py -- scene.blend OUT.glb [...]       (a Python with the bpy module)
+
+The game draws only the front of a face, and Blender both sides. So what can be seen from
+the floor on its back alone, as a wall that was drawn inside out, is turned round, and what
+can be seen on both sides, as a banner, gets a second face that looks the other way. Of what
+one sees through the game draws both sides itself.
+
+With --bake, the light that the scene's lamps, its glowing materials and its world throw is
+worked out by Cycles at every corner of what is drawn, and multiplied into the vertex
+colours. The game's rooms have no other light. Edges longer than --detail are cut first, so
+that the light has corners to change at, and what no lamp reaches gets --least, so that it
+is dim and not black. A corner that lies inside something, as a wall's does where a post
+stands before it, gets the light of the corners next to it that do not. A floor to walk on
+and a box to touch throw no shadow.
+
+Objects switched off for renders are left out, and so are those of a switched off
+collection. The .blend is not saved.
+"""
+
+import argparse
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import room_names  # noqa: E402
+
+SURFACES = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
+DETAIL = 8.0
+LEAST = 0.02
+LIGHT = "room light"        # the colour attribute the baked light goes out in
+EYES = (10.0, 22.0)         # above the floor: about the player's head, and the camera that follows him
+OFF_EDGE = 4.0              # how far that camera stays from the floor's edge (camera_kinds.c)
+NEAR, FAR = 16, 32          # of those points, how many of the nearest and of the others look at a face
+INWARD, LIFT, SAMPLE = 0.4, 0.04, 0.08      # where a corner's light is measured, in units
+FEELERS = 16                # rays that ask whether a corner lies inside something
+
+
+def role(ob):
+    """What an object is to the room builder: look, walk, touch or start."""
+    chain = []
+    while ob is not None:
+        chain.append(ob)
+        ob = ob.parent
+    found = "look"
+    for ob in reversed(chain):
+        part = room_names.part(ob.name, ob) or (None,)
+        if part[0] == "thing":
+            found = "touch" if part[1] == room_names.TOUCH_KIND else "look"
+        elif part[0] is not None:
+            found = part[0]
+    return found
+
+
+def select(objects):
+    for ob in bpy.context.view_layer.objects:
+        ob.select_set(ob in objects)
+    bpy.context.view_layer.objects.active = objects[0] if objects else None
+
+
+def tidy():
+    """Leave only what the room is made of: collection instances as objects of their own,
+    nothing of a switched off collection, and an empty mesh for what renders leave out."""
+    layer = bpy.context.view_layer
+    for ob in list(bpy.context.scene.objects):
+        if ob.name not in layer.objects:
+            bpy.data.objects.remove(ob)
+    for ob in layer.objects:
+        ob.hide_set(False)
+        ob.hide_viewport = False
+    while True:
+        instances = [ob for ob in layer.objects if ob.type == "EMPTY" and ob.instance_type == "COLLECTION"]
+        if not instances:
+            break
+        select(instances)
+        bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
+        for ob in instances:
+            ob.instance_type = "NONE"
+    for ob in list(layer.objects):
+        if ob.type in SURFACES and ob.hide_render and role(ob) == "look":
+            if ob.type == "MESH":
+                ob.modifiers.clear()
+                ob.data = bpy.data.meshes.new("left out")
+            else:
+                bpy.data.objects.remove(ob)
+
+
+# --- light -------------------------------------------------------------------------------------------
+
+
+def cut_long_edges(ob, longest):
+    """Halve every edge that is longer than `longest` in the room until none is."""
+    import bmesh        # there only once bpy is
+
+    me = ob.data
+    world = np.array(ob.matrix_world)[:3, :3]
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(12):
+        wide = [f for f in bm.faces if len(f.verts) > 4]
+        if wide:
+            bmesh.ops.triangulate(bm, faces=wide)
+        edges = [e for e in bm.edges
+                 if e.link_faces and np.linalg.norm(world @ np.array(e.verts[0].co - e.verts[1].co)) > longest]
+        if not edges:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1, use_grid_fill=True)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def read(collection, name, width, kind=np.float32):
+    out = np.zeros(len(collection) * width, kind)
+    collection.foreach_get(name, out)
+    return out.reshape(-1, width) if width > 1 else out
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
+
+
+def eyes(floors):
+    """Points a room is seen from: above every stretch of its floors the player can stand
+    on, about 10 units apart, and as far from the edge as the camera keeps."""
+    out, edges = [], {}
+    for n, ob in enumerate(floors):
+        world = np.array(ob.matrix_world)
+        me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        me.calc_loop_triangles()
+        place = read(me.vertices, "co", 3) @ world[:3, :3].T + world[:3, 3]
+        held = [m is None or room_names.floor_holds(m.name, m) for m in me.materials] or [True]
+        for t, slot in zip(read(me.loop_triangles, "vertices", 3, np.int32),
+                           read(me.loop_triangles, "material_index", 1, np.int32)):
+            if not held[min(slot, len(held) - 1)]:
+                continue
+            a, b, c = place[t]
+            for i, j in ((0, 1), (1, 2), (2, 0)):
+                edges.setdefault((n, *sorted((int(t[i]), int(t[j])))), []).append((place[t[i]], place[t[j]]))
+            k = max(1, math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / 10.0))
+            out += [a + (b - a) * (i + 1 / 3) / k + (c - a) * (j + 1 / 3) / k for i in range(k) for j in range(k - i)]
+    if not out:
+        return np.zeros((0, 3))
+    out = np.array(out)
+    out = out[np.unique(np.round(out / 5.0).astype(np.int64), axis=0, return_index=True)[1]]
+    border = np.array([sides[0] for sides in edges.values() if len(sides) == 1])[:, :, :2]
+    start, along = border[:, 0], border[:, 1] - border[:, 0]
+    to = out[:, None, :2] - start
+    t = np.clip((to * along).sum(2) / np.maximum((along ** 2).sum(1), 1e-12), 0.0, 1.0)
+    inside = np.linalg.norm(to - t[:, :, None] * along, axis=2).min(1) >= OFF_EDGE
+    if inside.any():
+        out = out[inside]
+    return np.concatenate([out + (0.0, 0.0, height) for height in EYES])
+
+
+def pieces(faces):
+    """The number of the piece each face belongs to: faces that share an edge and whose
+    fronts are on the same side of it are one piece."""
+    parent = list(range(len(faces)))
+
+    def top(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    edges = {}
+    for i, face in enumerate(faces):
+        for a, b in zip(face, face[1:] + face[:1]):
+            edges[a, b] = i
+    for (a, b), i in edges.items():
+        if (b, a) in edges:
+            parent[top(i)] = top(edges[b, a])
+    return np.array([top(i) for i in range(len(faces))])
+
+
+def see_through(material):
+    """Whether what lies behind a material shows, so that the game draws both its sides."""
+    if material is None:
+        return False
+    if material.get("effect_blend"):
+        return material["effect_blend"] != "opaque"
+    for node in material.node_tree.nodes if material.node_tree else ():
+        if node.type == "BSDF_PRINCIPLED":
+            alpha = node.inputs["Alpha"]
+            if alpha.is_linked:
+                return alpha.links[0].from_node.type != "MATH"      # a sum there is a hard edge: a cut-out
+            return alpha.default_value < 1.0
+    return False
+
+
+class Bodies:
+    """Every face that is drawn, for rays to meet."""
+
+    def __init__(self, looks, floors):
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+
+        self.vector = Vector
+        vertices, faces, middles, normals, areas, clear, air = [], [], [], [], [], [], []
+        for ob in looks:
+            me, world = ob.data, np.array(ob.matrix_world)
+            base, count = len(vertices), len(me.polygons)
+            vertices += (read(me.vertices, "co", 3) @ world[:3, :3].T + world[:3, 3]).tolist()
+            faces += [[base + v for v in face.vertices] for face in me.polygons]
+            middles.append(read(me.polygons, "center", 3) @ world[:3, :3].T + world[:3, 3])
+            normals.append(unit(read(me.polygons, "normal", 3) @ np.linalg.inv(world[:3, :3])))
+            areas.append(read(me.polygons, "area", 1))
+            through = np.array([see_through(m) for m in me.materials] or [False])
+            clear.append(through[np.minimum(read(me.polygons, "material_index", 1, np.int32), len(through) - 1)])
+            # Light in the air is in nobody's way: lamps shine through it, and light does not bounce off it.
+            air.append(np.full(count, not ob.visible_shadow and not ob.visible_diffuse))
+        middles, self.normals, areas = np.concatenate(middles), np.concatenate(normals), np.concatenate(areas)
+        clear, solid = np.concatenate(clear), ~np.concatenate(air)
+        self.numbers = np.flatnonzero(solid)            # of the tree's faces
+        self.tree = BVHTree.FromPolygons(vertices, [faces[i] for i in self.numbers])
+        self.seen_from = eyes(floors)
+        front = np.array([self.seen(m, n) for m, n in zip(middles, self.normals)], bool)
+        back = np.array([self.seen(m, -n) for m, n in zip(middles, self.normals)], bool)
+        # A piece is turned round when more of its back alone than of its front can be seen.
+        piece = pieces(faces)
+        weight = areas * ((back & ~front) * 1.0 - front)
+        self.turned = (np.bincount(piece, weight, len(faces))[piece] > 0) & solid & ~clear
+        self.normals[self.turned] *= -1.0
+        self.both = np.where(self.turned, front, back) & solid & ~clear
+
+    def seen(self, middle, normal):
+        """Whether a point somebody can look from sees this side of a face: of those before it
+        the nearest are asked, and some of the others."""
+        to = self.seen_from - middle
+        far = np.linalg.norm(to, axis=1)
+        ahead = np.flatnonzero(to @ normal > 0.05 * far)
+        ahead = ahead[np.argsort(far[ahead])]
+        others = ahead[NEAR:]
+        ahead = np.concatenate([ahead[:NEAR], others[np.arange(min(FAR, len(others))) * len(others) // FAR]
+                                if len(others) > FAR else others])
+        start = self.vector(middle + normal * LIFT)
+        return any(self.tree.ray_cast(start, self.vector(to[k]), float(far[k]))[0] is None for k in ahead)
+
+    def buried(self, points, normals):
+        """Which points lie inside something, or behind it: a good part of the ways out of them
+        meet the back of a face."""
+        turn = math.pi * (3.0 - math.sqrt(5.0))
+        up = 1.0 - (np.arange(FEELERS) + 0.5) / FEELERS
+        ways = np.stack([np.sqrt(1 - up ** 2) * np.cos(turn * np.arange(FEELERS)),
+                         np.sqrt(1 - up ** 2) * np.sin(turn * np.arange(FEELERS)), up], 1)
+        aside = np.where(np.abs(normals[:, 2:]) < 0.9, [[0.0, 0.0, 1.0]], [[1.0, 0.0, 0.0]])
+        across = unit(np.cross(aside, normals))
+        other = np.cross(normals, across)
+        out = np.zeros(len(points), bool)
+        for i, point in enumerate(points):
+            start, met = self.vector(point), 0
+            for way in ways @ np.stack([across[i], other[i], normals[i]]):
+                face = self.tree.ray_cast(start, self.vector(way))[2]
+                if face is not None:
+                    face = self.numbers[face]
+                    met += not self.both[face] and float(way @ self.normals[face]) > 0.0
+            out[i] = 4 * met >= FEELERS
+        return out
+
+
+def outsides(looks, floors):
+    """Turn round what was drawn inside out, and give what is seen on both sides a back."""
+    import bmesh
+
+    bodies = Bodies(looks, floors)
+    first, told = 0, ([], [])
+    for ob in looks:
+        count = len(ob.data.polygons)
+        turned, both = bodies.turned[first:first + count], bodies.both[first:first + count]
+        first += count
+        if not turned.any() and not both.any():
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bm.faces.ensure_lookup_table()
+        twins = [bm.faces[int(i)] for i in np.flatnonzero(both)]
+        bmesh.ops.reverse_faces(bm, faces=[bm.faces[int(i)] for i in np.flatnonzero(turned)])
+        if twins:
+            made = bmesh.ops.duplicate(bm, geom=twins)["geom"]
+            bmesh.ops.reverse_faces(bm, faces=[f for f in made if isinstance(f, bmesh.types.BMFace)])
+        bm.to_mesh(ob.data)
+        bm.free()
+        ob.data.update()
+        for which, names in zip((turned, both), told):
+            if which.any():
+                names.append(f"{ob.name} ({int(which.sum())})")
+    for names, what in zip(told, ("faces turned round, whose back is what shows", "faces drawn on both sides")):
+        if names:
+            print(f"sides: {what}: {', '.join(names)}")
+    return bodies
+
+
+def corners_of(ob):
+    """(place, normal, where to measure its light) of every face corner, in the room."""
+    me = ob.data
+    world = np.array(ob.matrix_world)
+    vertex = read(me.loops, "vertex_index", 1, np.int32)
+    start, total = read(me.polygons, "loop_start", 1, np.int32), read(me.polygons, "loop_total", 1, np.int32)
+    place = (read(me.vertices, "co", 3) @ world[:3, :3].T + world[:3, 3])[vertex]
+    normal = unit(read(me.corner_normals, "vector", 3) @ np.linalg.inv(world[:3, :3]))
+    here = np.arange(len(vertex))
+    first, count = np.repeat(start, total), np.repeat(total, total)
+    after = place[first + (here - first + 1) % count] - place
+    before = place[first + (here - first - 1) % count] - place
+    inward = unit(unit(after) + unit(before))
+    reach = np.minimum(np.linalg.norm(after, axis=1), np.linalg.norm(before, axis=1))
+    return place, normal, place + inward * np.minimum(INWARD, 0.25 * reach)[:, None] + normal * LIFT
+
+
+def shared(place, normal):
+    """The number of the group each corner belongs to: corners at one spot that face the
+    same way (within about 10 degrees) get one light, so that no seam shows between them."""
+    spots = {}
+    group = np.zeros(len(place), np.int64)
+    ways = []
+    for i, spot in enumerate(map(tuple, np.round(place / 0.02).astype(np.int64))):
+        for g in spots.setdefault(spot, []):
+            if float(ways[g] @ normal[i]) > 0.985:
+                group[i] = g
+                break
+        else:
+            group[i] = len(ways)
+            spots[spot].append(len(ways))
+            ways.append(normal[i])
+    return group
+
+
+def spread(light, known, group, faces, place):
+    """One light for each group of corners: the mean of its known ones; and for a group with
+    none, the mean of its neighbours in the same faces, the nearer the more, from the known
+    ones inward."""
+    count = np.bincount(group, known, int(group.max()) + 1)
+    total = np.stack([np.bincount(group, light[:, k] * known, len(count)) for k in range(light.shape[1])], 1)
+    out = total / np.maximum(count, 1)[:, None]
+    have = count > 0
+    where = np.zeros((len(count), 3))
+    where[group] = place
+    beside = {g: set() for g in np.flatnonzero(~have)}
+    for first, size in faces:
+        ring = group[first:first + size].tolist()
+        for g in ring:
+            if g in beside:
+                beside[g].update(ring)
+    while True:
+        found = {}
+        for g, around in beside.items():
+            near = [n for n in around if have[n]]
+            if near:
+                weight = 1.0 / np.maximum(np.linalg.norm(where[near] - where[g], axis=1), 0.1)
+                found[g] = weight @ out[near] / weight.sum()
+        if not found:
+            break
+        for g, value in found.items():
+            out[g], have[g] = value, True
+            del beside[g]
+    for g in beside:            # nothing next to it is known either
+        out[g] = light[group == g].mean(0)
+    return out
+
+
+def measure(points, normals, samples):
+    """The light that falls on each point (linear, 1 is white in full light): small white
+    faces stand there, which no ray hits, and Cycles lights them."""
+    aside = np.where(np.abs(normals[:, 2:]) < 0.9, [[0.0, 0.0, 1.0]], [[1.0, 0.0, 0.0]])
+    across = unit(np.cross(aside, normals))
+    up = np.cross(normals, across)
+    vertices = np.empty((len(points), 3, 3), np.float32)
+    for k in range(3):
+        a = 2 * math.pi * k / 3
+        vertices[:, k] = points + SAMPLE * (math.cos(a) * across + math.sin(a) * up)
+    n = len(points)
+    me = bpy.data.meshes.new("light samples")
+    me.vertices.add(3 * n)
+    me.vertices.foreach_set("co", vertices.ravel())
+    me.loops.add(3 * n)
+    me.loops.foreach_set("vertex_index", np.arange(3 * n, dtype=np.int32))
+    me.polygons.add(n)
+    me.polygons.foreach_set("loop_start", np.arange(0, 3 * n, 3, dtype=np.int32))
+    me.update()
+    white = bpy.data.materials.new("light samples")
+    if not white.node_tree:
+        white.use_nodes = True
+    white.node_tree.nodes.clear()
+    diffuse = white.node_tree.nodes.new("ShaderNodeBsdfDiffuse")
+    diffuse.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    output = white.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    white.node_tree.links.new(diffuse.outputs[0], output.inputs["Surface"])
+    me.materials.append(white)
+    me.color_attributes.active_color = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER")
+    ob = bpy.data.objects.new("light samples", me)
+    bpy.context.scene.collection.objects.link(ob)
+    for ray in ("camera", "diffuse", "glossy", "transmission", "volume_scatter", "shadow"):
+        setattr(ob, f"visible_{ray}", False)
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_adaptive_sampling = False
+    scene.cycles.seed = 0
+    scene.cycles.use_animated_seed = False
+    select([ob])
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+    light = read(me.color_attributes["light"].data, "color", 4)[:, :3].reshape(n, 3, 3).mean(1)
+    bpy.data.objects.remove(ob)
+    return light
+
+
+def glows(material):
+    """Whether a material gives light of its own: it is drawn at its full colour."""
+    if material is None or not material.node_tree:
+        return False
+    for node in material.node_tree.nodes:
+        if node.type == "EMISSION":
+            colour, strength = node.inputs["Color"], node.inputs["Strength"]
+        elif node.type == "BSDF_PRINCIPLED":
+            colour, strength = node.inputs["Emission Color"], node.inputs["Emission Strength"]
+        else:
+            continue
+        if (strength.is_linked or strength.default_value > 0) and \
+                (colour.is_linked or max(colour.default_value[:3]) > 0):
+            return True
+    return False
+
+
+def meshes(detail):
+    """What is drawn, each object a mesh of its own with its modifiers applied and no edge
+    longer than `detail`; and the floors."""
+    layer = bpy.context.view_layer
+    looks, floors = [], []
+    for ob in list(layer.objects):
+        if ob.type in SURFACES and role(ob) == "look" and not ob.hide_render:
+            if ob.data.users > 1:
+                ob.data = ob.data.copy()
+            looks.append(ob)
+        elif ob.type in SURFACES:
+            if role(ob) == "walk":
+                floors.append(ob)
+            ob.hide_render = True
+    if looks:
+        select(looks)
+        bpy.ops.object.convert(target="MESH")
+    looks = [ob for ob in layer.objects if ob.select_get() and ob.type == "MESH" and len(ob.data.polygons)]
+    if detail > 0:
+        for ob in looks:
+            cut_long_edges(ob, detail)
+    layer.update()
+    return looks, floors
+
+
+def bake(looks, bodies, samples, least):
+    """Multiply the light of the scene into the vertex colours of all that is drawn."""
+    parts = [corners_of(ob) for ob in looks]
+    place, normal, points = (np.concatenate([p[k] for p in parts]) for k in range(3))
+    group = shared(place, normal)
+    buried = bodies.buried(points, normal)
+    sizes = np.concatenate([read(ob.data.polygons, "loop_total", 1, np.int32) for ob in looks])
+    faces = np.stack([np.cumsum(sizes) - sizes, sizes], 1).tolist()
+    mean = spread(measure(points, normal, samples), ~buried, group, faces, place)[group]
+    mean = mean * 2.0 ** bpy.context.scene.view_settings.exposure + least
+
+    at = 0
+    for ob in looks:
+        me = ob.data
+        n = len(me.loops)
+        colour = np.ones((n, 4), np.float32)
+        painted = me.color_attributes.active_color
+        if painted is not None:
+            values = read(painted.data, "color", 4)
+            colour = values[read(me.loops, "vertex_index", 1, np.int32)] if painted.domain == "POINT" else values
+        lit = np.clip(mean[at:at + n], 0.0, 1.0).astype(np.float32)
+        glowing = np.array([glows(m) for m in me.materials] or [False])
+        slot = np.minimum(read(me.polygons, "material_index", 1, np.int32), len(glowing) - 1)
+        lit[np.repeat(glowing[slot], read(me.polygons, "loop_total", 1, np.int32))] = 1.0
+        colour = np.hstack([colour[:, :3] * lit, colour[:, 3:]]).astype(np.float32)
+        for old in list(me.color_attributes):
+            me.color_attributes.remove(old)
+        attribute = me.color_attributes.new(LIGHT, "FLOAT_COLOR", "CORNER")
+        attribute.data.foreach_set("color", colour.ravel())
+        me.color_attributes.active_color = attribute
+        me.color_attributes.render_color_index = 0
+        at += n
+    mean = np.minimum(mean, 1.0)
+    dark = float((mean.max(1) < 0.01 + least).mean())
+    print(f"baked: {len(place)} corners of {len(looks)} objects, {samples} samples each, "
+          f"light {mean.mean():.2f} of white on average, {dark:.0%} of it in the dark, "
+          f"{int(buried.sum())} corners inside something")
+
+
+# --- the file ----------------------------------------------------------------------------------------
+
+
+def export(path):
+    wanted = {
+        "filepath": path, "export_format": "GLB", "export_extras": True, "export_yup": True, "export_apply": True,
+        "export_normals": True, "export_texcoords": True, "export_materials": "EXPORT", "export_cameras": True,
+        "export_lights": False, "export_animations": False, "export_skins": False, "export_morph": False,
+        "export_image_format": "AUTO", "export_vertex_color": "ACTIVE", "export_all_vertex_colors": False,
+        "export_active_vertex_color_when_no_material": True, "use_active_scene": True,
+    }
+    known = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()      # they differ by version
+    bpy.ops.export_scene.gltf(**{k: v for k, v in wanted.items() if k in known})
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="room_blend.py", description="Export a room's scene from Blender.")
+    parser.add_argument("files", nargs="+", metavar="[scene.blend] OUT.glb")
+    parser.add_argument("--bake", type=int, metavar="SAMPLES", help="work out the scene's light at every corner")
+    parser.add_argument("--detail", type=float, default=DETAIL, metavar="UNITS",
+                        help=f"with --bake, the longest edge a drawn face keeps (default {DETAIL:g}, 0 for any)")
+    parser.add_argument("--least", type=float, default=LEAST, metavar="LIGHT",
+                        help=f"with --bake, the light that the darkest corner gets, 1 being white (default {LEAST:g})")
+    args = parser.parse_args(argv)
+    if len(args.files) > 2:
+        parser.error("give one scene and one file to write")
+    if len(args.files) == 2:
+        bpy.ops.wm.open_mainfile(filepath=os.path.abspath(args.files[0]))
+    if bpy.context.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    tidy()
+    looks, floors = meshes(args.detail if args.bake else 0)
+    if looks:
+        bodies = outsides(looks, floors)
+        if args.bake:
+            bake(looks, bodies, args.bake, args.least)
+    export(os.path.abspath(args.files[-1]))
+
+
+if __name__ == "__main__":
+    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
