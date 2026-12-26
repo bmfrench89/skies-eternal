@@ -43,6 +43,7 @@
 
 #include "platform.h"
 #include "../../game/include/battle_data.h"
+#include "../../game/include/battle_access.h"
 #include "../../game/include/game_progress.h"
 #include "../../formats/enemy_program.h"
 #include "enemy_api.h"
@@ -314,6 +315,15 @@ static void member_set_elements(void *context, const int ratings[6]) {
     }
 }
 
+/* self.show_part(...) (fork): a part of the enemy's own copy of its model, shown or not from now on.
+ * Not while checking, as above. An actor that is not there yet, or a model with fewer parts, is left
+ * alone. */
+static void member_show_part(void *context, int number, int shown) {
+    if (!checking) {
+        battle_slot_show_part(((Asking *)context)->slot, number, shown);
+    }
+}
+
 static void write_questions(const Asking *asking, char *out, size_t size) {
     size_t n = 0;
     out[0] = 0;
@@ -439,7 +449,8 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
     int result, chosen_command = 0, chosen_picker = -1;
     char error[512];
     Asking asking;
-    SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements};
+    SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements,
+                                   member_show_part};
 
     shadow.pending = 0;
     if (state == NULL) {
@@ -517,7 +528,8 @@ void skies_enemy_round_begins(void) {
         uint64_t scope;
         char error[512];
         Asking asking;
-        SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements};
+        SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements,
+                                   member_show_part};
 
         if (!battle_slot_is_able(slot)) {
             continue;

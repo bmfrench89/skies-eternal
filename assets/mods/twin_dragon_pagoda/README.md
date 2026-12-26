@@ -10,7 +10,7 @@ the fork's `docs/twin-dragon-pagoda.md`.
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
 (Mods, Installed mods). The mod holds no game data: all its rooms are its own, made from nothing.
 
-## What it adds so far (version 15, the plan's slices 1 to 6 and the twins of slice 7)
+## What it adds so far (version 17, the plan's slices 1 to 6, and of slice 7 the twins and two guardians)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -82,6 +82,9 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
   `effects/bchara/`, and `tables/guardians.lua`. `tools/mods/twin_dragon_pagoda/build_guardians.py`
   makes his model, starting from clay that Blender turns into a skin. When he beats his drums, guard:
   the thunder comes in the next round.
+- **Utsusemi, the Mirror Maiden** (version 17) has the same of her own, and nine moves:
+  `files/bchara/mg303.mld`, `files/beff/f050001af.mlk`. The moon in her mirror is the stone she turns
+  away in that round, and the colour of the beam she answers with.
 - **Kinryu and Ginryu** (version 15) have bodies, motions, moves, lights and cameras of their own:
   `files/bchara/mg300.mld` and `mg301.mld`, their action records and scenes in `effects/bchara/`,
   their lights in `files/beff/f050001ac.mlk` and `f050001ad.mlk`, and seven moves in

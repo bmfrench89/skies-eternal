@@ -138,7 +138,7 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
 ## Phases
 
 The disc's programs ask about HP only at 1/2, 1/4 and 1/10, and an enemy's element
-ratings are fixed by its stats. Three additions of the fork's own, which no disc program
+ratings are fixed by its stats. Four additions of the fork's own, which no disc program
 has, let a boss change as the battle goes:
 
 - **`self.hp_percent()`**: the enemy's HP as a whole percent of its maximum, 0 to 100.
@@ -146,6 +146,13 @@ has, let a boss change as the battle goes:
   `self.set_elements({ ... })`: its six element ratings from now on, in the order and
   scale of `stats.elements` (10 normal, lower resists, higher is weak). The live ratings
   the damage reads change, and so does the base they are rebuilt from.
+- **`self.show_part(number, shown)`**: shows a part of the enemy's own model, or hides it, from
+  now on. The number (0 to 127) counts the nodes of the model's tree from the root, 0, a node's
+  children before what comes after it. Hiding a part does not hide its children. Every enemy of
+  a battle has its own copy of the tree, so two of one kind do not share it, and a new battle
+  starts with the model as the file has it. A number the model does not have does nothing. It is
+  for a sign the player can read on the enemy: the bundled `twin_dragon_pagoda`'s Utsusemi shows
+  the moon she turns away in her mirror ([models.md](models.md), "Parts that come and go").
 - **`round_begins = function(self, battle, party, enemies)`**, in the same patch as an
   `own_ai`: played as each round begins, the first one included, for as long as the enemy
   stands. It may ask whatever an ai asks. What it returns is not looked at.

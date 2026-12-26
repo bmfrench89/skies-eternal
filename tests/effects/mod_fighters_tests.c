@@ -16,6 +16,7 @@
 
 #include "platform.h"
 
+#include "../../src/game/include/model_parts.h"
 #include "battle_parts.h"
 #include "effect_files.h"
 #include "effect_lua.h"
@@ -145,6 +146,76 @@ static void check_tag(const uint8_t *data, uint32_t size, uint32_t record) {
     fail("it has no name tag (a picture named ts...): the battle would show neither its name nor its health");
 }
 
+/* ---- The parts a script shows and hides (self.show_part) ------------------------- */
+
+/* A model's tree for the game's own walk (model_parts.h): the addresses in it are places in `nodes`, from 1. */
+static NjObject nodes[MOST_NODES];
+static int node_count;
+
+void *skies_host_address(unsigned int address) { return address == 0 ? NULL : &nodes[address - 1]; }
+
+static GuestPtr node_from(const uint8_t *data, uint32_t size, uint32_t tree, uint32_t at) {
+    const int number = node_count++;
+    uint32_t child, next;
+    if (number >= MOST_NODES) {
+        fail("its tree has more than %d parts", MOST_NODES);
+        node_count = MOST_NODES;
+        return 0;
+    }
+    memset(&nodes[number], 0, sizeof(nodes[number]));
+    nodes[number].flags = disc32(data, size, tree + at);
+    nodes[number].model = disc32(data, size, tree + at + 4) != 0;
+    child = disc32(data, size, tree + at + 0x2C);
+    next = disc32(data, size, tree + at + 0x30);
+    nodes[number].child = child != 0 ? node_from(data, size, tree, child) : 0;
+    nodes[number].next = next != 0 ? node_from(data, size, tree, next) : 0;
+    return (GuestPtr)number + 1;
+}
+
+/* A model with hidden parts is one whose script shows them, one of a row at a time: they follow one that is
+ * shown, whose number the mod's enemies.lua has as FIRST_MOON. Nothing in a battle would say it is wrong:
+ * another part of the fighter would come and go. */
+static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size) {
+    char path[1300], *script;
+    const char *at;
+    uint32_t tree = 0;
+    size_t length = 0;
+    int first = -1, hidden = 0;
+
+    while (tree + 8 < size && memcmp(data + tree, "NJCM", 4) != 0) {
+        tree += 4;
+    }
+    node_count = 0;
+    node_from(data, size, tree + 8, 0);
+    for (int i = 0; i < node_count; i++) {
+        const NjObject *part = skies_model_part(&nodes[0], i);
+        if (part != NULL && part->model != 0 && (part->flags & SKIES_PART_HIDDEN) != 0) {
+            first = hidden++ == 0 ? i - 1 : first;
+        }
+    }
+    if (skies_model_part(&nodes[0], node_count - 1) == NULL || skies_model_part(&nodes[0], node_count) != NULL ||
+        skies_model_part(&nodes[0], -1) != NULL) {
+        fail("the walk over its tree does not count its %d parts", node_count);
+    }
+    if (hidden == 0) {
+        return;
+    }
+    for (int i = 0; i <= hidden; i++) {
+        const NjObject *part = skies_model_part(&nodes[0], first + i);
+        if (part == NULL || part->model == 0 || ((part->flags & SKIES_PART_HIDDEN) != 0) != (i > 0)) {
+            fail("its %d hidden parts do not stand in a row after the one that is shown, %d", hidden, first);
+        }
+    }
+    snprintf(path, sizeof(path), "%s/%s/enemies.lua", root, one->mod);
+    script = (char *)read_file(path, &length);
+    at = script != NULL ? strstr(script, "\nlocal FIRST_MOON = ") : NULL;
+    if (at == NULL || atoi(at + strlen("\nlocal FIRST_MOON = ")) != first) {
+        fail("its hidden parts follow the part %d, and FIRST_MOON of enemies.lua is %s", first,
+             at != NULL ? "another" : "not there");
+    }
+    free(script);
+}
+
 /* The model through the converters; its motions and its nodes counted. */
 static void check_model(Fighter *one) {
     static Archive pictures; /* a fighter's own pictures are its model's: the battle keeps them by the model */
@@ -173,6 +244,7 @@ static void check_model(Fighter *one) {
         }
     }
     check_tag(data, size, record);
+    check_hidden(one, data, size);
     pictures.picture_count = 0;
     warnings = 0;
     if (setjmp(stop) != 0) {

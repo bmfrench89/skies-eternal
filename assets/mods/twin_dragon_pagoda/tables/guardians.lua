@@ -13,12 +13,28 @@ local function strikes(name, colour, whom, by, power)
     status_chance = 0 } -- no status: the field needs a name, the chance makes it nothing
 end
 
-return {
-  moves = {
-    -- Ikazuchi. Effect 0x15 is what Increm does: attack and defence up by a quarter, once.
-    [316] = { name = "Drum Roll", effect = 0x15, targeting = SELF, value_1c = element.yellow },
-    [317] = strikes("Thunderclap", element.yellow, ALL, OF_WILL, 680),
-    [318] = strikes("Club Smash", element.yellow, ONE, OF_BLOWS, 17),
-    [319] = strikes("Thunder Drum", element.yellow, ONE, OF_WILL, 560),
-  },
+-- Utsusemi's moons, in the order her mirror turns them away (enemies.lua): her beam has the colour of the one
+-- it shows, and each its own number from 320 on, since a move has one colour.
+local MOONS = { "Yellow", "Green", "Blue", "Red", "Silver", "Purple" }
+
+local moves = {
+  -- Ikazuchi. Effect 0x15 is what Increm does: attack and defence up by a quarter, once.
+  [316] = { name = "Drum Roll", effect = 0x15, targeting = SELF, value_1c = element.yellow },
+  [317] = strikes("Thunderclap", element.yellow, ALL, OF_WILL, 680),
+  [318] = strikes("Club Smash", element.yellow, ONE, OF_BLOWS, 17),
+  [319] = strikes("Thunder Drum", element.yellow, ONE, OF_WILL, 560),
+  -- Utsusemi; 320 to 325 are below
+  [326] = strikes("Shattered Moon", element.silver, ALL, OF_WILL, 400),
+  -- effect 0x47: a blow that may leave silence. Her will (value_1e) against the target's magic defence (value_1f)
+  -- decides, and the chance is what the roll must pass
+  [327] = { name = "Glint", effect = 0x47, targeting = ONE, power = 330,
+    value_1c = element.silver, value_1d = OF_WILL,
+    value_1e = stat.will, value_1f = stat.magic_defense, status = status.silence, status_chance = 30 },
+  -- heals herself by value_18, as the spells of Sacri's line do
+  [328] = { name = "Moonlight", effect = 0x1F, targeting = SELF, value_18 = 1000, value_1c = element.silver },
 }
+for i, moon in ipairs(MOONS) do
+  moves[319 + i] = strikes(moon .. " Moonbeam", element[moon:lower()], ONE, OF_WILL, 580)
+end
+
+return { moves = moves }

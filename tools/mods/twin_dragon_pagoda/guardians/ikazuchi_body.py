@@ -5,10 +5,10 @@ import math
 import numpy as np
 
 import ikazuchi_shape as shape
-from bones import Rig, about, unit
-from gear import Patches, Things
+from bones import Rig, about, hand_at_rest, share_of, unit
+from gear import Patches, Things, wear
 from ikazuchi_shape import ANKLE, ELBOW, HANDLE, HIP, JOINTS, KNEE, SHOULDER, WRIST
-from paint import Sheet, mix, noise, opaque, smooth
+from paint import Sheet, mix, noise, opaque, smooth, tone
 from pearl_file import Paint, Part      # noqa: I001  (paint.py finds its folder)
 
 SKIN, GEAR = 512, 256
@@ -48,12 +48,6 @@ SPINE = [("pelvis", 11.5), ("belly~0.5", 13.0), ("belly", 14.2), ("waist~0.5", 1
          ("chest~0.5", 18.4), ("chest", 19.8), ("neck~0.5", 24.6), ("neck", 25.6), ("head~0.5", 26.7), ("head", 27.8)]
 
 
-def share_of(before, joint, shares, t):
-    """The part that takes the share nearest to t: 0 the bone before the joint, 1 the one after."""
-    steps = [(0.0, before), *((s, f"{joint}~{s}") for s in shares), (1.0, joint)]
-    return min(steps, key=lambda q: abs(q[0] - t))[1]
-
-
 def hang_body(p):
     """The parts the corners of the body (the side +x) hang on, L for the side."""
     clay = shape.body()
@@ -83,58 +77,30 @@ def hang_body(p):
     return out
 
 
-def rest_hand(side):
-    """How a hand of the clay stands at rest: its +y goes on with the arm, its thumb looks ahead."""
-    way = unit((WRIST - ELBOW) * (side, 1, 1))
-    thumb = unit(np.array([0.0, 0.0, 1.0]) - way * way[2])
-    if side < 0:
-        thumb = -thumb          # the other hand's thumb is on its -x
-    return np.column_stack([thumb, way, np.cross(thumb, way)])
-
-
 GROWN = 1.18        # his hands, against their clay
 
 
-def skin(rig, sheet_of, paint, under):
-    """All skin: every piece's corners on their parts, its faces on `under`, the last part of the tree."""
-    count = 0
-    for name in shape.PIECES:
-        piece, clay = sheet_of[name], shape.PIECES[name][0]()
-        p = np.array(piece["places"])
-        n = clay.way(p, 0.12)
-        if name in shape.MIRRORED:      # the middle belongs to both halves
-            n[p[:, 0] < 1e-6, 0] = 0
-        sides = (1, -1) if name in shape.MIRRORED else (1,) if name == "claw" else (-1,)
-        for side in sides:
-            s = "L" if side > 0 else "R"
-            q, m = p * (side, 1, 1), n * (side, 1, 1)
-            if name in ("fist", "claw"):
-                r = rest_hand(side)
-                q, m = q * GROWN @ r.T + WRIST * (side, 1, 1), m @ r.T
-                hangs = ["hand" + s] * len(p)
-            elif name == "body":
-                hangs = [h.replace("L", s) for h in hang_body(p)]
-            else:
-                hangs = [name] * len(p)
-            made = {}
+def rest_hand(side):
+    return hand_at_rest(ELBOW, WRIST, side)
 
-            def corner(i, uv):
-                key = (i, tuple(uv))
-                if key not in made:
-                    made[key] = (*rig.corner(hangs[i], q[i], m[i]), tuple(uv))
-                return made[key]
-            for face, flat in zip(piece["faces"], piece["uvs"]):
-                c = [corner(i, uv) for i, uv in zip(face, flat)]
-                under.face(paint, *(c if side > 0 else c[::-1]))
-            count += len(made)
-    return count
+
+def hangs(name, side, p):
+    """The parts the corners of a piece hang on."""
+    s = "L" if side > 0 else "R"
+    if name in ("fist", "claw"):
+        return ["hand" + s] * len(p)
+    return [h.replace("L", s) for h in hang_body(p)] if name == "body" else [name] * len(p)
+
+
+def placed(name, side, p, n):
+    """The hands are made in a space of their own."""
+    if name not in ("fist", "claw"):
+        return p, n
+    r = rest_hand(side)
+    return p * GROWN @ r.T + WRIST * (side, 1, 1), n @ r.T
 
 
 # --- the paint ------------------------------------------------------------------------------------
-
-def tone(*rgb):
-    return np.array(rgb, float)
-
 
 DEEP, RED, WARM = tone(0.27, 0.04, 0.10), tone(0.74, 0.12, 0.10), tone(0.95, 0.38, 0.22)
 GOLD, INK = tone(1.0, 0.80, 0.30), tone(0.10, 0.07, 0.13)
@@ -575,7 +541,7 @@ def build(skin_flat):
     """The rig with all his corners on it, at rest: his root is rig.root."""
     rig = Rig(joints())
     under = Part("skin")
-    skin(rig, skin_flat, Paint("ik_skin", lit=1.0), under)
+    wear(rig, skin_flat, shape, hangs, placed, Paint("ik_skin", lit=1.0), under, {"claw": (1,), "fist": (-1,)})
     things, paint = Things(PATCHES), Paint("ik_gear", lit=1.0)
     dress(things)
     ways = things.normals()

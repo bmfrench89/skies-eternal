@@ -26,6 +26,7 @@
 #include "battle_slot.h"
 #include "battle_setup.h"
 #include "battle_access.h"
+#include "model_parts.h"
 #include "battle_data.h"
 #include "battle_object.h"
 #include "battle_piece.h"
@@ -233,6 +234,20 @@ static s32 *character_yaw(BattleObject *object) {
 
 int battle_slot_present(int slot) {
     return valid(slot) && battle_slot_is_able(slot) != 0;
+}
+
+/* skies: a part of the model a slot's character draws, for the scripts' self.show_part. The tree is the
+ * character's own copy (the state's; the reference's is the file's, which nothing draws), and the drawer
+ * reads the node's flag each frame. 0 where there is no such character or part. */
+int battle_slot_show_part(int slot, int number, int shown) {
+    BattleObject *object = character(slot);
+    NjObject *part = object != 0 ? skies_model_part(HOST(object->state->model), number) : 0;
+
+    if (part == 0) {
+        return 0;
+    }
+    part->flags = shown ? part->flags & ~SKIES_PART_HIDDEN : part->flags | SKIES_PART_HIDDEN;
+    return 1;
 }
 
 /* The flags battle_phase_command_entry skips a member for: 0x100, 0x400, 0x800 (confused),

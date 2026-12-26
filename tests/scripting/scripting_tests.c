@@ -1937,6 +1937,7 @@ typedef struct Rounds {
     Fixed fixed; /* first, so fixed_test answers the questions */
     int percent;
     int ratings[6], set;
+    int part[4], shown[4], parts; /* what show_part was called with */
 } Rounds;
 
 static int rounds_percent(void *context) { return ((Rounds *)context)->percent; }
@@ -1947,6 +1948,15 @@ static void rounds_ratings(void *context, const int ratings[6]) {
     rounds->set++;
 }
 
+static void rounds_parts(void *context, int number, int shown) {
+    Rounds *rounds = context;
+    if (rounds->parts < 4) {
+        rounds->part[rounds->parts] = number;
+        rounds->shown[rounds->parts] = shown;
+    }
+    rounds->parts++;
+}
+
 static void test_round_begins(void) {
     static const int first[6] = {1, 2, 3, 4, 5, 6}, later[6] = {10, 10, 10, 10, 10, 42};
     const char *dir = SKIES_SCRIPTING_TEST_OUT "/round_begins";
@@ -1954,7 +1964,7 @@ static void test_round_begins(void) {
     const uint64_t copy21 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(21));
     const uint64_t copy22 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(22));
     Rounds rounds;
-    SkiesEnemyAiBackend backend = {fixed_test, &rounds, rounds_percent, rounds_ratings};
+    SkiesEnemyAiBackend backend = {fixed_test, &rounds, rounds_percent, rounds_ratings, rounds_parts};
     char path[1200], error[512] = "";
     int ok, command, picker;
     lua_State *L;
@@ -1975,7 +1985,9 @@ static void test_round_begins(void) {
                      "patch.enemy(files.battle.epevent, 20, {\n"
                      "  copy_of = 3,\n"
                      "  round_begins = function(self, battle, party, enemies)\n"
-                     "    if battle.round_is(1) then self.set_elements(1, 2, 3, 4, 5, 6)\n"
+                     "    if battle.round_is(1) then\n"
+                     "      self.set_elements(1, 2, 3, 4, 5, 6)\n"
+                     "      for part = 126, 127 do self.show_part(part, part == 127) end\n"
                      "    elseif enemies.count_is(3) and party.count_is(4) then\n"
                      "      self.set_elements({ 10, 10, 10, 10, 10, self.hp_percent() })\n"
                      "    end\n"
@@ -1985,7 +1997,13 @@ static void test_round_begins(void) {
                      "})\n"
                      "patch.enemy(files.battle.epevent, 21, { copy_of = 3, own_ai = function() return run() end })\n"
                      "patch.enemy(files.battle.epevent, 22, { copy_of = 3, own_ai = function() return run() end,\n"
-                     "  round_begins = function(self) error('made up') end })\n");
+                     "  round_begins = function(self) error('made up') end })\n"
+                     "local parts = { { 128, true }, { -1, true }, { 1.5, true }, { 1, 1 }, { 1 }, { nil, true } }\n"
+                     "for i, part in ipairs(parts) do\n"
+                     "  patch.enemy(files.battle.epevent, 22 + i, { copy_of = 3,\n"
+                     "    own_ai = function() return run() end,\n"
+                     "    round_begins = function(self) self.show_part(part[1], part[2]) end })\n"
+                     "end\n");
     snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
     ok &= write_text(path, "rounds\n");
     CHECK(ok, "cannot write the round_begins folder under %s", dir);
@@ -1994,7 +2012,7 @@ static void test_round_begins(void) {
     skies_tables_install_constants(L, NULL);
     reports[0] = 0;
     skies_enemy_scripts_load_with_mods(L, dir);
-    CHECK(strstr(reports, "1 mods, 3 patches") != NULL, "the rounds mod does not load cleanly: %s", reports);
+    CHECK(strstr(reports, "1 mods, 9 patches") != NULL, "the rounds mod does not load cleanly: %s", reports);
 
     /* Round 1, then a later one with three enemies and four of the party standing. */
     memset(&rounds, 0, sizeof(rounds));
@@ -2003,6 +2021,13 @@ static void test_round_begins(void) {
     CHECK(skies_enemy_round_play(L, copy20, &backend, error, sizeof(error)) == SKIES_AI_DECIDED && rounds.set == 1 &&
               memcmp(rounds.ratings, first, sizeof(first)) == 0,
           "round 1: set %d times, first rating %d (%s)", rounds.set, rounds.ratings[0], error);
+    CHECK(rounds.parts == 2 && rounds.part[0] == 126 && !rounds.shown[0] && rounds.part[1] == 127 && rounds.shown[1],
+          "round 1: %d parts of its model, the first %d", rounds.parts, rounds.part[0]);
+    /* A backend with no model behind it takes the call and does nothing. */
+    backend.show_part = NULL;
+    CHECK(skies_enemy_round_play(L, copy20, &backend, error, sizeof(error)) == SKIES_AI_DECIDED, "no show_part: %s",
+          error);
+    backend.show_part = rounds_parts;
     memset(&rounds, 0, sizeof(rounds));
     rounds.percent = 42;
     for (int i = 0; i < SKIES_API_TEST_COUNT; i++) {
@@ -2024,6 +2049,15 @@ static void test_round_begins(void) {
     CHECK(skies_enemy_round_play(L, copy22, &backend, error, sizeof(error)) == SKIES_AI_FAILED &&
               strstr(error, "enemy 22: round_begins: ") != NULL && strstr(error, "made up") != NULL && lua_gettop(L) == 0,
           "an error in round_begins: %s", error);
+    memset(&rounds, 0, sizeof(rounds));
+    for (int i = 23; i <= 28; i++) {
+        const uint64_t copy =
+            skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(i));
+        const int result = skies_enemy_round_play(L, copy, &backend, error, sizeof(error));
+        CHECK(result == SKIES_AI_FAILED && rounds.parts == 0 &&
+                  strstr(error, "takes a part's number, 0 to 127, and true or false") != NULL,
+              "enemy %d calls show_part wrongly: %s", i, error);
+    }
 
     {
         static const struct {

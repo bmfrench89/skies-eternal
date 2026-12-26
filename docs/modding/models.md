@@ -254,8 +254,8 @@ A fork addition (bmfrench89/skies-eternal). An enemy a mod adds with `copy_of` c
 the mod's own: `model = 300` in its `patch.enemy` ([enemy-scripts.md](enemy-scripts.md), "New
 story-battle enemies"). The number is from 200 to 999. The first enemies made this way are the
 pagoda's twin dragons (`assets/mods/twin_dragon_pagoda`, models 300 and 301; its thunder oni is
-302), and everything here was found while making them: read in the battle's code and seen in the port's own battle code
-running without the disc. Nothing of it has been seen on a device yet.
+302 and its mirror maiden 303), and everything here was found while making them: read in the battle's code and seen in
+the port's own battle code running without the disc. Nothing of it has been seen on a device yet.
 
 ### The files
 
@@ -372,6 +372,9 @@ entrance (`system(0)`), and its frames run with the motion's.
   150 frames, and `fade_in_start` a few frames later, with no `fade_in_duration`, ends the fade once
   the battle has taken the fallen one away. A file without this scene gets the disc's common
   one, and one line in the log.
+- **A blow with an ailment.** Effect 0x47 does its damage and then rolls for `status`, with `status_chance` in a
+  hundred; the stat of the one who acts in `value_1e` against the one of the target in `value_1f` moves the chance.
+  Its scene is that of any blow.
 - **A call.** A move of effect 0x2B brings the enemy in its `value_18`, at the frame of
   `call_chara { ready = 30 }`. The one that comes takes the first free slot, on a square the battle
   picks, so film its coming with a scene it plays itself (`call_effect` with selector 4).
@@ -401,9 +404,10 @@ not enough, so the body is modelled in clay first:
 4. **What it wears** (`gear.py`): horns, claws, hair, cloth, rope, drums, a club, as small meshes of their own that
    hang on a joint. **A face is seen from its front only**, so each must be wound to look outward.
 5. **How it moves** (`bones.py`, `<name>_moves.py`). Poses with times; feet and hands are put at places and the
-   knees and elbows follow; hair and cloth swing after the body by themselves. `where()` tells how low a hand or a
-   foot comes, which finds one that sinks into the ground.
-6. **Its lights and cameras** (`<name>_lights.py`, `shots.py`), which go into its archive.
+   knees and elbows follow; hair and cloth swing after the body by themselves, and are kept from sinking into it
+   (`Spring`, `behind`). `where()` tells how low a hand or a foot comes, which finds one that sinks into the ground.
+   `Player` plays a motion back, so a light can be put where a hand or a mirror will be.
+6. **Its lights and cameras** (`<name>_lights.py`, `lights.py`, `shots.py`), which go into its archive.
 
 ```
 python tools/mods/twin_dragon_pagoda/build_guardians.py --blender <blender, or a python with bpy> --write
@@ -411,6 +415,27 @@ python tools/mods/twin_dragon_pagoda/build_guardians.py --blender <blender, or a
 
 It builds, checks both scripts of the fighter against what the files hold, and copies them into the mod. With
 `--skins FOLDER` it takes the skins an earlier run left there and needs no Blender: about 20 seconds.
+
+A long motion with much hair and cloth is most of the file. `FINE` in a fighter's `_moves.py` says how far a
+curve may be off before it gets another key.
+
+### Parts that come and go
+
+A node of the model with the flag 8 is not drawn, and the battle looks at the flag in each frame. So a fighter can carry
+things in its file that are not seen yet (`Part.hidden` in `tools/mods/dragon_pearl/pearl_file.py`), and its script
+shows and hides them with `self.show_part` ([enemy-scripts.md](enemy-scripts.md), "Phases"). Utsusemi has six moons in
+her mirror, one part each, and her script shows the one she turns away in that round.
+
+- The script needs the part's number, and nothing in a battle tells of a wrong one: another part would come and go. So
+  `build_guardians.py` and `mod_fighters_tests` compare the numbers in the file with `FIRST_MOON` in `enemies.lua`.
+- `round_begins` is the place for it, as for the ratings: before the party chooses.
+
+### A light on something that moves
+
+The battle draws a fighter **one frame ahead** of the lights that go with it. Beside a slow hand nobody sees it; on a
+mirror that turns a quarter in ten frames, a star on the glass would lie next to the glass. Ask `Player` for the place one
+frame later than the light's own frame (`mirror_path` in `utsusemi_lights.py`). A star on a surface is best a flat card
+lying on it, not one that turns to the camera: that one is cut in half where it goes into the surface.
 
 ## Playing an edited model
 

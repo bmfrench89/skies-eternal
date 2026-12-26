@@ -87,6 +87,41 @@ class Things:
         self.outward(first, [np.mean(ring, 0) for ring in rings])
         return ids
 
+    def sheet(self, rows, patch, joint, lining=None, s=(0.0, 1.0), t=(0.0, 1.0), ways=None, thick=0.06, out=None):
+        """Cloth: rows of points, each row open at its ends, seen from both sides. joint: a name or a function of
+        (row, point); lining: the patch of its back; out: a point behind it (the front looks away from there)."""
+        n, first = len(rows[0]), len(self.faces)
+        ways = ways or [i / (len(rows) - 1) for i in range(len(rows))]
+        self.group += 1
+        ids = [[self.corner(p, patch, s[0] + (s[1] - s[0]) * k / (n - 1), t[0] + (t[1] - t[0]) * ways[i],
+                            joint if isinstance(joint, str) else joint(i, k)) for k, p in enumerate(row)]
+               for i, row in enumerate(rows)]
+        for a, b in zip(ids, ids[1:]):
+            for k in range(n - 1):
+                self.face(a[k], b[k], b[k + 1], a[k + 1])
+        if out is not None:
+            self.outward(first, [out] if np.ndim(out) == 1 else out)
+        self.lined(first, ids, lining or patch, thick)
+        return ids
+
+    def lined(self, first, ids, patch, thick=0.06):
+        """The back of the faces from the `first` on, whose corners are the rows `ids`: the same turned round, a
+        little way in."""
+        front, ways = self.faces[first:], {}
+        for a, b, c in front:
+            n = np.cross(self.places[b] - self.places[a], self.places[c] - self.places[a])
+            for k in (a, b, c):
+                key = tuple(np.round(self.places[k], 3))
+                ways[key] = ways.get(key, 0) + n
+        self.group += 1
+        back = {}
+        for i, row in enumerate(ids):
+            for k, c in enumerate(row):
+                p = self.places[c]
+                back[c] = self.corner(p - unit(ways.get(tuple(np.round(p, 3)), (0, 0, 0))) * thick, patch,
+                                      k / max(len(row) - 1, 1), i / max(len(ids) - 1, 1), self.joints[c])
+        self.faces += [(back[a], back[c], back[b]) for a, b, c in front]
+
     def inward(self, first, middle):
         """The faces from the `first` on turned to look at a point."""
         self.outward(first, [middle])
@@ -159,3 +194,28 @@ def curve(points, radii, count):
                           * t ** 3))
         thick.append(radii[i] * (1 - t) + radii[i + 1] * t)
     return out, thick
+
+
+def wear(rig, skin, shape, hangs, placed, paint, under, sides=None):
+    """A body's skin (what sculpt_blender.py made of the clay of `shape`) hung on a rig: every piece's corners on
+    their parts, its faces on `under`, the last part of the tree. hangs: a function of (piece, side, places) that
+    names the part of each corner; placed: one of (piece, side, places, ways) that moves a piece which was made in a
+    space of its own; sides: on which sides a piece stands (one of a mirrored body on both)."""
+    for name in shape.PIECES:
+        piece, clay = skin[name], shape.PIECES[name][0]()
+        p = np.array(piece["places"])
+        n = clay.way(p, 0.12)
+        if name in shape.MIRRORED:      # the middle belongs to both halves
+            n[p[:, 0] < 1e-6, 0] = 0
+        for side in (sides or {}).get(name, (1, -1) if name in shape.MIRRORED else (1,)):
+            q, m = placed(name, side, p * (side, 1, 1), n * (side, 1, 1))
+            parts, made = hangs(name, side, p), {}
+
+            def corner(i, uv):
+                key = (i, tuple(uv))
+                if key not in made:
+                    made[key] = (*rig.corner(parts[i], q[i], m[i]), tuple(uv))
+                return made[key]
+            for face, flat in zip(piece["faces"], piece["uvs"]):
+                c = [corner(i, uv) for i, uv in zip(face, flat)]
+                under.face(paint, *(c if side > 0 else c[::-1]))

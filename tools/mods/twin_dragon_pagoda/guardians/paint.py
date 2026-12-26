@@ -18,6 +18,10 @@ for folder in (HERE, PEARL):
 from pearl_textures import mix, noise, opaque, smooth       # noqa: E402,F401  (for the painters)
 
 
+def tone(*rgb):
+    return np.array(rgb, float)
+
+
 class Spots:
     """The points of one piece in the picture: where on it they are and what it looks like there."""
 

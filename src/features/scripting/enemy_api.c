@@ -177,6 +177,24 @@ static int self_set_elements(lua_State *L) {
     return 0;
 }
 
+/* self.show_part(number, shown) (fork): draws a part of the deciding enemy's model from now on, or
+ * leaves it out, so that what is seen of it can follow what it does. The parts are counted from 0,
+ * the root, in the order of the tree; a model has at most 128. */
+static int self_show_part(lua_State *L) {
+    int ok;
+    const lua_Integer number = lua_tointegerx(L, 1, &ok);
+    if (!ok || number < 0 || number > 127 || !lua_isboolean(L, 2)) {
+        return luaL_error(L, "self.show_part takes a part's number, 0 to 127, and true or false");
+    }
+    if (current == NULL) {
+        return luaL_error(L, "self.show_part can only be called while an enemy decides (inside ai)");
+    }
+    if (current->show_part != NULL) {
+        current->show_part(current->context, (int)number, lua_toboolean(L, 2));
+    }
+    return 0;
+}
+
 /* --------------------------------------------------------------------------- */
 /* The game's state (fork): the global `game` table, for stats functions and ai alike */
 
@@ -1251,6 +1269,8 @@ void skies_enemy_api_install(lua_State *L) {
     lua_setfield(L, -2, "hp_percent");
     lua_pushcfunction(L, self_set_elements);
     lua_setfield(L, -2, "set_elements");
+    lua_pushcfunction(L, self_show_part);
+    lua_setfield(L, -2, "show_part");
     lua_pop(L, 1);
     method_table(L, SKIES_API_TARGET);
     for (int i = 0; i <= SKIES_API_PICKER_COUNT; i++) {

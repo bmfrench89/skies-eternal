@@ -87,7 +87,7 @@ endure, like Ginryū. Each one teaches a trick the twins use on the roof.
 | Scale | Guardian | Moon | What it does | Teaches |
 | --- | --- | --- | --- | --- |
 | Gold I | Ikazuchi, the Thunder Oni | Yellow | Drum Roll (a turn of drumming that also raises his attack and defence, then Thunderclap on the whole party); Club Smash on the hardest hitter; Thunder Drum at one member; below half HP he winds up every other turn. Weak to green, resists yellow. | Guard through a wind-up. |
-| Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (resists a new moon each round; the chips show which); Moonlight heals her below half; Glint at one member. | Read the chips; out-damage a healer. |
+| Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (turns a new moon away each round; it stands in her mirror, and the chips show it too); a beam of that same moon at one member; Glint at the best caster (may silence); Shattered Moon on the whole party, more often below half; Moonlight heals her below half. | Read the mirror; out-damage a healer. |
 | Gold II | Hayate, the Tengu Lord | Blue | Calls crow tengu while there is room (two at most); Gale Fan on the party (may confuse); guards while the crows stand. Weak to red, resists blue. | Helpers or the leader. |
 | Silver II | Shirasagi, the Snow Heron | Purple | Lullaby (sleep on one); Frost Wing (ice on all); Moon Feather heals itself. Weak to red, resists purple. | Bring cures. |
 | Gold III | Raikirin, Herald of Kinryū | Yellow | Twin Hoof (two hits on one); Heaven's Lance (a charged bolt); Storm Mantle below half (no longer takes yellow, weak to green, hits harder). | A fight that changes halfway. |
@@ -372,7 +372,7 @@ cheats and by playing.
   | Fight | Flag | Id | Source | How the plan's moves came out |
   | --- | --- | --- | --- | --- |
   | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll was a guarded turn, then Electres down a line of the party; Club Smash was Tackle on the hardest hitter. Since version 16 a body and moves of his own (slice 7) |
-  | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint is Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen |
+  | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint was Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen. Since version 17 a body and moves of her own (slice 7) |
   | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan is Golden Flurry; never two moves in a row |
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
   | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
@@ -447,7 +447,8 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 | Fight | Level | Rounds | The party's HP lost a round |
 | --- | --- | --- | --- |
 | Ikazuchi | 36 | 8 | 12% (the same with his own moves, version 16) |
-| Utsusemi | 36 | 5 to 6 | 8% |
+| Utsusemi, until version 16 | 36 | 5 to 6 | 8% |
+| Utsusemi, version 17 (slice 7) | 36 | 7 | 10% |
 | Hayate, two crows | 38 | 13 | 13% |
 | Shirasagi | 38 | 11 | 6% |
 | Raikirin | 40 | 13 | 12% |
@@ -795,6 +796,28 @@ moves (316 to 319, `tables/guardians.lua`), and his own lights, cameras, scenes 
 **For his first run on the Thor:** the frame time during Thunderclap; the four moves' cameras from each of his
 places; that the second Drum Roll shows no wrong number; the sounds; and whether the wind-up is plain enough
 that a player guards.
+
+**Notes on Utsusemi (version 17).** The second guardian: a floating court lady in layers of silver robes with hair
+down to the hem, and a great round mirror behind her. She steps out of the mirror when the fight begins,
+and at its end it takes her back. Eleven motions, nine moves (320 to 328), and her own lights, cameras, scenes and
+name tag.
+
+- **The mirror tells what she turns away.** It holds six moons, one of each colour, and shows the one whose stone
+  she resists in that round. Until now only the second screen's chips told. The moon turns as the round begins,
+  before the party chooses. For it a script can show and hide a part of its enemy's model now: `self.show_part`
+  ([modding/enemy-scripts.md](modding/enemy-scripts.md), "Phases").
+- **What she turns away she gives back.** Her beam has the colour of the moon in the mirror.
+- **Glint** strikes the best caster and may silence. **Shattered Moon** falls on the whole party, about twice as often
+  below half her HP. **Moonlight** heals her by 1,000, below half and every third round at most.
+- **She cannot be waited out** any more: the party loses about a tenth of its HP a round, and it takes about seven.
+- **How it is held offline:** the fight's rules in `pagoda_fights_tests`, among them that exactly one moon is shown in
+  each round and that it is the stone the ratings turn away; the six parts in `mod_fighters_tests`.
+- **Seen offline**, in the port's own battle code: the arrival, each move, the moon changing between rounds, a hit, a
+  dodge and the fall.
+
+**For her first run on the Thor:** that the moon in the mirror and the chips say the same; that it is large enough
+to be read on the small screen; the frame time during Shattered Moon; the cameras of each move; whether Glint silences
+as often as it should (three in ten, less for a member with much magic defence); and the sounds.
 
 ### 8. A real island
 

@@ -79,11 +79,14 @@ static const struct {
 } OWN_MOVES[] = {{309, "golden_breath"},    {310, "golden_fang"},      {311, "moonlight_breath"}, {312, "silver_fang"},
                  {313, "moonlit_balm"},     {314, "call_of_the_twin"}, {315, "twin_thunder"},
                  {316, "drum_roll"},        {317, "thunderclap"},      {318, "club_smash"},
-                 {319, "thunder_drum"}};
+                 {319, "thunder_drum"},     {320, "yellow_moonbeam"},  {321, "green_moonbeam"},
+                 {322, "blue_moonbeam"},    {323, "red_moonbeam"},     {324, "silver_moonbeam"},
+                 {325, "purple_moonbeam"},
+                 {326, "shattered_moon"},   {327, "glint"},            {328, "moonlight"}};
 enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
 
 /* The enemies the mod copies, and every action their programs have. */
-#define MOST_ACTIONS 8
+#define MOST_ACTIONS 10
 static const struct Source {
     int id;
     const char *actions[MOST_ACTIONS];
@@ -107,11 +110,19 @@ static const struct Body {
     const char *actions[MOST_ACTIONS];
 } BODIES[] = {
     {49, 302, 2, 0x845, {"attack", "drum_roll", "thunderclap", "club_smash", "thunder_drum"}},
+    {50, 303, 2, 0x8A4,
+     {"yellow_moonbeam", "green_moonbeam", "blue_moonbeam", "red_moonbeam", "silver_moonbeam", "purple_moonbeam",
+      "shattered_moon", "glint", "moonlight"}},
     {57, 300, 3, 0x865, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
     {58, 301, 3, 0x865,
      {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
 };
 enum { BODY_COUNT = sizeof(BODIES) / sizeof(BODIES[0]) };
+
+/* The moons of Utsusemi's mirror, in the order of the parts of her model from FIRST_MOON on (enemies.lua) and
+ * of her beams from 320 on: which of the six ratings each moon's stone has. */
+enum { MOONS = 6, FIRST_BEAM = 320 };
+static const int MOON_STONE[MOONS] = {4, 0, 3, 1, 5, 2};
 
 /* The summon moves, and the enemy the disc's move table, or the mod's, gives each. */
 static const struct {
@@ -340,12 +351,13 @@ typedef struct Fighter {
     int moved_in;        /* the round its last enemy move was carried out in, 0 for none */
     int chose_in;        /* and the round it last chose one in */
     int owed;            /* and its last Drum Roll or reading, 0 once the blow it announces is chosen */
-    int healed;          /* the turn of its last Sacrum, or Moonlit Balm, 0 for none */
+    int healed;          /* the turn of its last Moonlight, or Moonlit Balm, 0 for none */
     int missed;          /* Kiri-orochi: the turn it first found one shade gone, 0 while both stand */
     int alone;           /* Ginryu: the turn it first found itself alone, 0 for none */
     int called;          /* and whether its twin has come back */
     int elements[6];     /* its ratings now, which the second screen's chips show */
     int shown[6];        /* and as they were when the party chose its commands */
+    int moon, moons;     /* Utsusemi: the moon in her mirror, and how many stand in it */
 } Fighter;
 
 typedef struct Battle {
@@ -429,6 +441,21 @@ static int hp_percent(void *context) {
 static void set_elements(void *context, const int ratings[6]) {
     Battle *battle = context;
     memcpy(battle->slots[battle->acting].elements, ratings, sizeof(battle->slots[0].elements));
+}
+
+/* Only Utsusemi has parts to show, the moons of her mirror; where they are in her model is
+ * mod_fighters_tests.c's to say. */
+static int first_moon;
+static void show_part(void *context, int number, int shown) {
+    Battle *battle = context;
+    Fighter *self = &battle->slots[battle->acting];
+    const int moon = number - first_moon;
+    if (self->kind->id != 50 || moon < 0 || moon >= MOONS) {
+        CHECK(0, "enemy %d shows or hides the part %d of its model", self->kind->id, number);
+        return;
+    }
+    self->moons += shown != 0;
+    self->moon = shown ? moon : self->moon;
 }
 
 static void stand(Fighter *slot, int id) {
@@ -538,7 +565,8 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
 /* --------------------------------------------------------------------------- */
 /* The guardians' own rules */
 
-enum { SILENCE = 0x200, ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */ };
+enum { SILENCE = 0x200, ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
+       PARTY_BEST_CASTER = 20 /* target.party_best_attack(), whose name is wrong (enemies.lua) */ };
 
 static int is(int command, const char *action) { return command == command_of(action); }
 
@@ -573,10 +601,15 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
         CHECK(!silenced || !is(command, "thunder_drum"), "%s, %s: a drum sounds under silence", name, when);
         break;
     }
-    case 50: /* Utsusemi: Moonlight below half, two turns between (her mirror: round_begins) */
-        CHECK(is(command, "sacrum") == (below_half && (was->healed == 0 || was->turns - was->healed >= 3)),
-              "%s, %s, turn %d: %s with %d of %d HP, Sacrum last cast on turn %d", name, when, was->turns,
+    case 50: /* Utsusemi: Moonlight below half, two turns between; a beam of the moon in her mirror, which
+              * is the stone she turns away (begin_round); Glint for the best caster */
+        CHECK(is(command, "moonlight") == (below_half && (was->healed == 0 || was->turns - was->healed >= 3)),
+              "%s, %s, turn %d: %s with %d of %d HP, the last Moonlight on turn %d", name, when, was->turns,
               action_of(command), was->hp, was->kind->hp, was->healed);
+        CHECK(command < FIRST_BEAM || command >= FIRST_BEAM + MOONS || command - FIRST_BEAM == was->moon,
+              "%s, %s: %s with moon %d in the mirror", name, when, action_of(command), was->moon);
+        CHECK(!is(command, "glint") || picker == PARTY_BEST_CASTER, "%s, %s: a Glint for picker %d", name, when,
+              picker);
         break;
     case 51: /* Hayate: a crow called only when one is missing, and no move two rounds running (his
               * shield: begin_round) */
@@ -662,12 +695,13 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
 static void begin_round(lua_State *L, Battle *battle, const char *when) {
     for (int s = 0; s < 8; s++) {
         Fighter *self = &battle->slots[s];
-        const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements};
+        const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements, show_part};
         char error[512] = "";
         if (self->kind == NULL || !self->able) {
             continue;
         }
         battle->acting = s;
+        self->moons = 0;
         CHECK(skies_enemy_round_play(L, self->kind->scope, &backend, error, sizeof(error)) != SKIES_AI_FAILED,
               "%s, %s: enemy %d as round %d begins: %s", battle->fight->name, when, self->kind->id, battle->round,
               error);
@@ -679,6 +713,10 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
             }
             CHECK(now == 1 && same == 0, "%s, %s, round %d: %d Moon Stones turned away, %d of them the last round's",
                   battle->fight->name, when, battle->round, now, same);
+            CHECK(self->moons == 1 && self->elements[MOON_STONE[self->moon]] == 2,
+                  "%s, %s, round %d: %d moons in the mirror, the last of them %d, whose stone counts %d",
+                  battle->fight->name, when, battle->round, self->moons, self->moon,
+                  self->elements[MOON_STONE[self->moon]]);
         }
         if (self->kind->id == 51) { /* Hayate: shielded while both crows stand */
             CHECK((self->elements[1] < 10) == (standing(battle) == 3), "%s, %s, round %d: red counts %d with %d crows",
@@ -695,7 +733,7 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
 
 static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     Fighter *self = &battle->slots[slot];
-    const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements};
+    const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements, show_part};
     int command = 0, picker = 0, known = -1, result;
     char error[512] = "";
     Fighter was;
@@ -741,7 +779,7 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     if (is(command, "moonlit_balm")) {
         self->healed = self->turns;
     }
-    if (is(command, "sacrum")) {
+    if (is(command, "moonlight")) {
         self->healed = self->turns;
         self->hp = self->hp + self->kind->hp / 10 > self->kind->hp ? self->kind->hp : self->hp + self->kind->hp / 10;
     }
@@ -932,6 +970,29 @@ static void test_bodies(void) {
     }
 }
 
+/* Utsusemi's six beams have the colours of the six moons, in the order of the mirror: what she turns away is
+ * what she gives back. first_moon is enemies.lua's own number. */
+static void test_moons(lua_State *L) {
+    char *enemies = read_file(SKIES_PAGODA_MOD "/enemies.lua");
+    const char *at = enemies != NULL ? strstr(enemies, "\nlocal FIRST_MOON = ") : NULL;
+    CHECK(at != NULL && sscanf(at, " local FIRST_MOON = %d", &first_moon) == 1, "enemies.lua says no FIRST_MOON");
+    free(enemies);
+    if (luaL_loadfile(L, SKIES_PAGODA_MOD "/tables/guardians.lua") != LUA_OK || lua_pcall(L, 0, 1, 0) != LUA_OK) {
+        CHECK(0, "tables/guardians.lua does not run: %s", lua_tostring(L, -1));
+        lua_pop(L, 1);
+        return;
+    }
+    lua_getfield(L, -1, "moves");
+    for (int i = 0; i < MOONS; i++) {
+        lua_geti(L, -1, FIRST_BEAM + i);
+        lua_getfield(L, -1, "value_1c");
+        CHECK(lua_tointeger(L, -1) == MOON_STONE[i], "%s has the element %d, not %d", action_of(FIRST_BEAM + i),
+              (int)lua_tointeger(L, -1), MOON_STONE[i]);
+        lua_pop(L, 2);
+    }
+    lua_pop(L, 2);
+}
+
 /* --------------------------------------------------------------------------- */
 /* The numbers */
 
@@ -1017,6 +1078,7 @@ int main(int argc, char **argv) {
     }
     if (failures == 0) {
         test_bodies();
+        test_moons(L);
         test_numbers(L);
         test_play(L);
     }

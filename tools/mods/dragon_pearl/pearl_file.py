@@ -106,12 +106,13 @@ class Paint:
 
 class Part:
     """One node: where it stands on its parent, its corners, and the faces it draws. A face is
-    three (part, corner, (u, v)); the parts it names must stand before this one in the tree."""
+    three (part, corner, (u, v)); the parts it names must stand before this one in the tree. A `hidden`
+    one is not drawn until the game shows it (an enemy's script can: self.show_part)."""
 
     def __init__(self, name, at=(0.0, 0.0, 0.0), turn=None, scale=(1.0, 1.0, 1.0)):
         self.name, self.at, self.scale = name, tuple(map(float, at)), tuple(map(float, scale))
         self.angles = [0, 0, 0] if turn is None else (turn if isinstance(turn, list) else angles_of(turn))
-        self.children, self.corners, self.faces = [], [], []
+        self.children, self.corners, self.faces, self.hidden = [], [], [], False
         self.track = {}         # "pos", "ang", "scale" -> a row a frame
 
     def add(self, child):
@@ -263,6 +264,8 @@ def model_file(name, roots, pictures, frames=0, kind=COLOURED, tolerance=(0.05, 
             flags |= 0x02
         if p.scale == (1.0, 1.0, 1.0) and (p, "scale") not in moved:
             flags |= 0x04
+        if p.hidden:
+            flags |= 0x08
         w = nw.WNode(flags, p.at, p.angles, p.scale, made.get(id(p)))
         w.children = [node(c) for c in p.children]
         return w

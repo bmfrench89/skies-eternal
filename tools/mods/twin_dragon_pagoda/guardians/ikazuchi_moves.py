@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from bones import Motion, Pose, Rig, Spring, about, follow, part_of, reach, turned, unit
+from bones import Motion, Player, Pose, Rig, Spring, about, limb_turns, part_of, turned, unit
 from ikazuchi_body import rest_hand
 from ikazuchi_shape import ANKLE, ELBOW, HIP, KNEE, SHOULDER, WRIST
 
@@ -188,23 +188,6 @@ MOTIONS = {
 }
 
 
-def frame3(way, normal):
-    way = unit(way)
-    normal = unit(normal - way * (normal @ way))
-    return np.column_stack([way, normal, np.cross(way, normal)])
-
-
-def limb_turns(start, goal, pole, joints, upper):
-    """The world turns of two bones that take their end to a place: joints are their three at rest."""
-    a, b, c = joints
-    long = np.linalg.norm(b - a), np.linalg.norm(c - b)
-    middle, end = reach(start, goal, long, unit(pole))
-    n0, n1 = np.cross(b - a, c - b), np.cross(middle - start, end - middle)
-    first = frame3(middle - start, n1) @ frame3(b - a, n0).T
-    second = frame3(end - middle, n1) @ frame3(c - b, n0).T
-    return first, second, unit(end - middle)
-
-
 def stance(rig: Rig, v):
     """(turns, moved) of the rig's joints for the values of a pose."""
     turns, moved = {"pelvis": turned(*v["turn"])}, {"pelvis": v["hips"]}
@@ -220,7 +203,7 @@ def stance(rig: Rig, v):
         flip = (side, 1, 1)
         start = world["arm" + s][1]
         arm, fore, way = limb_turns(start, v["hand" + s], v["pole" + s],
-                                    (SHOULDER * flip, ELBOW * flip, WRIST * flip), "")
+                                    (SHOULDER * flip, ELBOW * flip, WRIST * flip))
         turns["arm" + s] = chest.T @ arm
         turns["fore" + s] = arm.T @ fore
         if side < 0:                    # the fist: the club goes out on the thumb's side, the arm goes on into it
@@ -236,30 +219,12 @@ def stance(rig: Rig, v):
         yaw = turned(0, v["toe" + s][1], 0)
         goal = ANKLE * flip + v["foot" + s]
         thigh, shin, _ = limb_turns(start, goal, yaw @ np.array([0.12 * side, 0.12, 1.0]),
-                                    (HIP * flip, KNEE * flip, ANKLE * flip), "")
+                                    (HIP * flip, KNEE * flip, ANKLE * flip))
         turns["thigh" + s] = world["pelvis"][0].T @ thigh
         turns["shin" + s] = thigh.T @ shin
         turns["foot" + s] = shin.T @ turned(*v["toe" + s])
     return turns, moved
 
 
-def play(rig, name):
-    """(frames, tracks) of a motion on the rig."""
-    m = MOTIONS[name]
-    frames = [stance(rig, m.at(f)) for f in range(m.frames)]
-    follow(rig, frames, SPRINGS, m.loop)
-    return m.frames, rig.tracks(frames)
-
-
-def world_of(rig, name):
-    """The rig's joints through a motion, springs and all: [{joint: (its turn, its place)}], a frame each."""
-    m = MOTIONS[name]
-    frames = [stance(rig, m.at(f)) for f in range(m.frames)]
-    follow(rig, frames, SPRINGS, m.loop)
-    return [rig.world(*f) for f in frames]
-
-
-def where(rig, name, joint, points):
-    """(frames, points, 3): where points of him at rest are in each frame of a motion."""
-    points = np.atleast_2d(points)
-    return np.array([w[joint][1] + (points - rig.at[joint]) @ w[joint][0].T for w in world_of(rig, name)])
+PLAYER = Player(MOTIONS, stance, SPRINGS)
+play, world_of, where = PLAYER.play, PLAYER.world_of, PLAYER.where

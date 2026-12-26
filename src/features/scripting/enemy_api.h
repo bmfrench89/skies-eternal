@@ -51,6 +51,9 @@ typedef struct SkiesEnemyAiBackend {
     /* self.set_elements(...): the deciding enemy's six element ratings, green first, 10
      * normal (ignored when NULL). */
     void (*set_elements)(void *context, const int ratings[6]);
+    /* self.show_part(number, shown): whether part `number` of the deciding enemy's model is
+     * drawn (ignored when NULL). */
+    void (*show_part)(void *context, int number, int shown);
 } SkiesEnemyAiBackend;
 
 /*

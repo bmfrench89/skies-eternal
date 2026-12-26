@@ -8,17 +8,21 @@
 --
 -- Most guardians have borrowed looks until they get models of their own: a copy looks like its
 -- source and can only do what its source's program does (its model has those motions alone), so
--- each is built from a story enemy whose moves fit it. Ikazuchi and the twins are the pagoda's own:
+-- each is built from a story enemy whose moves fit it. Ikazuchi, Utsusemi and the twins are the
+-- pagoda's own:
 --
 --   fight            flag    id  source                  what it does here
 --   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll, then Thunderclap on the
 --                                (its voice alone)        whole party; Club Smash on the hardest
 --                                                        hitter, Thunder Drum on anyone; below
 --                                                        half he winds up every other turn
---   Utsusemi         0xD21   50  223, Fira                Turning Mirror (each round it
---                                                        shrugs off another Moon Stone; the
---                                                        chips show which), Sacrum below
---                                                        half, Sylenis, Noxus, Drilnos
+--   Utsusemi         0xD21   50  223, Fira (its           Turning Mirror (each round she
+--                                voice alone)            shrugs off another Moon Stone; the
+--                                                        moon in the glass and the chips
+--                                                        show which), a Moonbeam of its
+--                                                        colour, Glint, Shattered Moon on
+--                                                        the whole party, Moonlight below
+--                                                        half
 --   Hayate           0xD22   51  193, Daikokuya           two crow tengu (52, copies of 248)
 --                                                        at his side; calls a fallen one back
 --                                                        (Bodyguard, summon_instead); the
@@ -249,9 +253,12 @@ patch.enemy(files.battle.epevent, id.ikazuchi, {
   end,
 })
 
--- Silver I: Utsusemi, the Mirror Maiden. As each round begins her mirror turns to another
--- Moon Stone, which she then all but shrugs off: the chips show the party which one to leave
--- alone as it chooses. Moonlight (Sacrum) below half, at most every third round of hers.
+-- Silver I: Utsusemi, the Mirror Maiden, in a body and with moves of her own (files/bchara/mg303.mld,
+-- tables/guardians.lua). As each round begins her mirror turns to another Moon Stone, which she then all but
+-- shrugs off: its moon stands in the glass behind her, and the chips show it too, so the party knows which one
+-- to leave alone as it chooses. Her beams have that moon's colour. Glint strikes the best caster and may
+-- silence; Shattered Moon falls on the whole party, more often below half; Moonlight heals her below half, at
+-- most every third round of hers.
 local mirror = {
   { 10, 10, 10, 10, 2, 6 },   -- yellow
   { 2, 10, 10, 10, 10, 6 },   -- green
@@ -260,27 +267,31 @@ local mirror = {
   { 10, 10, 10, 10, 10, 2 },  -- silver
   { 10, 10, 2, 10, 10, 6 },   -- purple
 }
+local utsu_moves = { moonbeam = 319, shattered_moon = 326, glint = 327, moonlight = 328 } -- a beam: and its stone
+local FIRST_MOON = 74 -- the part of her model with the first of the mirror's six moons (build_guardians.py)
 local utsu = {}
 patch.enemy(files.battle.epevent, id.utsusemi, {
   copy_of = 223,
-  stats = pagoda_stats(1, { 0.6, 1.25, 0.9, 0.9, 1.2, 1.1 }, 0.45, 100, 20, 20, 1.4,
-    element.silver, mirror[1]),
+  model = 303,
+  stats = body(2, 0x8A4, pagoda_stats(1, { 0.6, 1.25, 0.9, 0.9, 1.2, 1.1 }, 0.55, 100, 20, 20, 1.4,
+    element.silver, mirror[1], 0.45)),
   round_begins = function(self, battle)
     forget(utsu, battle)
     utsu.stone = (utsu.stone or 0) % #mirror + 1
     self.set_elements(mirror[utsu.stone])                          -- Turning Mirror
+    for i = 1, #mirror do self.show_part(FIRST_MOON + i - 1, i == utsu.stone) end
   end,
   own_ai = function(self, battle, party, enemies)
     local r = turn(utsu)
     if self.hp_percent() < 50 and r - (utsu.healed or -10) >= 3 then
       utsu.healed = r
-      return magic(spells.sacrum, target.self())                   -- Moonlight
+      return move(utsu_moves.moonlight, target.self())
     end
-    if chance(31) then return magic(spells.sylenis, target.self()) end  -- Glint
-    if self.hp_percent() < 50 and chance(31) then return magic(spells.pyrulen, target.self()) end
-    if chance(51) then return magic(spells.noxus, target.self()) end
-    if chance(41) then return magic(spells.drilnos, target.self()) end
-    return magic(spells.noxus, target.self())
+    if chance(21) then return move(utsu_moves.glint, best_caster()) end
+    if chance(21) or (self.hp_percent() < 50 and chance(31)) then
+      return move(utsu_moves.shattered_moon, target.random_party())
+    end
+    return move(utsu_moves.moonbeam + (utsu.stone or 1), target.random_party())
   end,
 })
 

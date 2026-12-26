@@ -64,6 +64,7 @@ enum {
 
 /* Slots. */
 int battle_slot_present(int slot);          /* has a member and is standing (battle_slot_is_able) */
+int battle_slot_show_part(int slot, int number, int shown); /* skies: a part of its model, by number */
 int battle_slot_able(int slot);             /* present and free of the "can't act" flags 0x6D00 */
 int battle_enemy_able(int slot);            /* present and free of 0x6500, as the order builder asks */
 int battle_slot_quick(int slot);            /* member +0x88 */
