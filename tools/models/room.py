@@ -11,7 +11,7 @@ The scene says what everything is by the objects' names, or by custom properties
   - an object with the custom property `kind`: a map object of that kind of its own, with a
     `key`, and `params` when given. Its meshes, and those under it, are its look, in its own
     space; a `walk` mesh under it is its own floor, which the player crosses to and from.
-  - `start`, an empty: where the player comes in and which way he faces (its front, -y in
+  - `start`, an empty: where the player comes in and which way they face (its front, -y in
     Blender), for the walk check and the script line. A camera gives a script line too.
   - everything else is the room itself: one `ground` object with key 0.
 
@@ -64,7 +64,7 @@ CHUNK_VERTICES = 0x2000             # a vertex chunk's u16 size
 STRIP_UNITS = 0xF000                # a strip chunk's u16 size, with room to spare
 MAX_STRIPS = 0x3FFF                 # its strip count
 LONGEST_STRIP = 84                  # corners: Android joins shorter strips into one draw (aurora, 85)
-BEHIND = (27.0, 23.0)               # behind the player and above his feet: where the camera that follows him begins
+BEHIND = (27.0, 23.0)               # behind the player and above their feet: where the camera that follows begins
 
 
 class RoomError(ValueError):
@@ -117,7 +117,10 @@ class Scene:
     """What each node of a glTF scene is."""
 
     def __init__(self, data):
-        self.g = g = gltf_import.Glb(data)
+        try:
+            self.g = g = gltf_import.Glb(data)
+        except ValueError as e:
+            raise RoomError(str(e)) from None
         if g.j.get("skins"):
             raise RoomError("a room cannot hold a mesh with an armature")
         self.room = Thing(None, "the room", ROOM_KIND, ROOM_KEY, {}, np.identity(4))
@@ -143,6 +146,8 @@ class Scene:
                 key = part[2]
             if key is None:
                 raise RoomError(f"{name}: an object with a kind needs a key (its custom property `key`)")
+            if isinstance(key, bool) or not isinstance(key, (int, float)):
+                raise RoomError(f"{name}: the property key = {key!r} is not one number")
             owner = Thing(i, name, part[1], int(key), extras, world)
             self.things.append(owner)
             walking = False
@@ -225,6 +230,9 @@ def mesh_triangles(g, node, matrix):
     None, triangles). A mirrored node's faces keep their outsides out."""
     out = []
     linear = matrix[:3, :3]
+    if np.linalg.matrix_rank(linear) < 3:
+        raise RoomError(f"{g.nodes[node].get('name')}: its scale is 0 on an axis; apply the scale, so that it is "
+                        "the mesh that is flat")
     normal_matrix = np.linalg.inv(linear).T
     for prim in g.j["meshes"][g.nodes[node]["mesh"]]["primitives"]:
         if prim.get("mode", 4) not in (4, 5, 6):
@@ -303,7 +311,7 @@ class Textures:
 
     def __init__(self, g, prefix, largest=MAX_TEXTURE):
         self.g = g
-        self.prefix = prefix
+        self.prefix = re.sub(r"[^A-Za-z0-9_]+", "_", prefix)      # a file's name may hold anything
         self.largest = largest
         self.entries = []           # (name, GVR image)
         self.names = {}             # (glTF image, how it is cut) -> name
@@ -383,13 +391,14 @@ class Surface:
             self.texture = textures.use(t["source"], cut)
             wrap = gltf_import.wrap_bits(g.j["samplers"][t["sampler"]] if "sampler" in t else {})
         word = 0x11 | gltf_export.BLEND_SRC.index(source) << 11 | gltf_export.BLEND.index(destination) << 8
-        self.material = ("material", word, [0xFFFF, 0xFFFF])
+        self.blend = word
         self.wrap = new_model.TEXTURE_CHUNK[0] | wrap
         self.unit = new_model.TEXTURE_CHUNK[1]
         self.key = (self.ORDER[self.layer], blend, self.texture or "", self.flags, wrap)
 
-    def chunks(self, names):
-        out = [self.material]
+    def chunks(self, names, lit=False):
+        # What the game lights has a colour of its own for the light that is everywhere, or gets none of it.
+        out = [("material", self.blend | 2, [0xFFFF] * 4) if lit else ("material", self.blend, [0xFFFF] * 2)]
         if self.texture is not None:
             out.append(("texture", self.wrap, self.unit | names.index(self.texture), None))
         return out
@@ -520,7 +529,7 @@ class Look:
     def layers(self):
         return {entries[0][0].layer for entries in self.faces.values()}
 
-    def tree(self, names, layers=("solid", "cut", "clear")):
+    def tree(self, names, layers=("solid", "cut", "clear"), cell=CELL):
         """The root node of the model of the faces in those layers, or None when there are
         none: child nodes with what lies in one part of the room each and fits the game's
         vertex buffer, the faces drawn solid ones first. `names` takes on its pictures."""
@@ -530,22 +539,22 @@ class Look:
         middles = [entry[1][entry[5]][:, :, [0, 2]].mean(1) for _, entry in wanted]
         low = np.min([m.min(0) for m in middles], axis=0)
         size = np.max([m.max(0) for m in middles], axis=0) - low
-        parts = np.maximum(1, np.ceil(size / CELL).astype(int))
+        parts = np.maximum(1, np.ceil(size / cell).astype(int))
         cells = [np.minimum((m - low) / np.maximum(size, 1e-9) * parts, parts - 1).astype(int) @ [1, parts[0]]
                  for m in middles]
         root = nw.WNode(0, (0.0, 0.0, 0.0), (0, 0, 0), (1.0, 1.0, 1.0))
-        for cell in np.unique(np.concatenate(cells)):
+        for part_of_it in np.unique(np.concatenate(cells)):
             node, begun = None, (None, None)        # the node and surface whose chunks were written last
             for (key, (surface, pos, nrm, uv, colour, tris)), where in zip(wanted, cells):
                 if surface.texture is not None and surface.texture not in names:
                     names.append(surface.texture)
-                for part in _parts(tris[where == cell]):
+                for part in _parts(tris[where == part_of_it]):
                     vertices, corners = _corners(pos, nrm if self.lit else None, uv, colour, part)
                     if node is None or node.count + len(vertices) > NODE_VERTICES - 1:
                         node = _Node(self.lit)
                         root.children.append(node.wnode)
                     if begun != (node, key):
-                        node.ops += surface.chunks(names)
+                        node.ops += surface.chunks(names, self.lit)
                         begun = node, key
                     strips = node.draw(surface, vertices, corners, self.kind)
                     self.strips += len(strips)
@@ -678,11 +687,13 @@ def touch_bounds(g, thing):
 
 
 def known_kinds():
-    """Every kind of map object the game has a name for (config/map_objects.json)."""
+    """Every kind of map object the game has a name for, and by their index the types of those of its
+    parameters that are known (config/map_objects.json)."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "map_objects.json")
     with open(path, encoding="utf-8") as f:
         table = json.load(f)
-    return {k["name"] for part in ("kinds", "others") for k in table[part]}
+    return {k["name"]: {p["index"]: p["type"] for p in (*table["header"], *k.get("params", ()))}
+            for part in ("kinds", "others") for k in table[part]}
 
 
 # The parameters every kind of object begins with (config/map_objects.json, `header`): the record it
@@ -696,15 +707,23 @@ CUT, CLEAR = 0x8000, 0x5000
 WALL_KIND = "wall"                      # a thing that only stands there and is seen
 
 
-def _params(thing):
-    values = [float(v) if isinstance(v, float) else int(v) for v in _numbers(thing.extras, "params", PARAMS)]
-    return values + PARAMS[len(values):]
+def _params(thing, types):
+    """A thing's parameters. A 3D tool keeps a list as floats as soon as one number in it has a point,
+    so what is known for a whole number is written as one, and the rest as the scene has it."""
+    values = _numbers(thing.extras, "params", PARAMS)
+    values += PARAMS[len(values):]
+    for i, value in enumerate(values):
+        if i == DRAW or types.get(i, "float") != "float":
+            if value != int(value):
+                raise RoomError(f"{thing.name}: parameter {i} takes a whole number, not {value:g}")
+            values[i] = int(value)
+    return values
 
 
 def link_floors(records):
     """Link every floor to the others (the nearest 16), since the player's floor test asks
-    only the mesh he stands on and the ones it is linked to; and have each say that the
-    whole room is drawn while he stands on it, which is its record's to say
+    only the mesh the player stands on and the ones it is linked to; and have each say that
+    the whole room is drawn while they stand on it, which is its record's to say
     (light_area_switch_record)."""
     floors = []
     for record, triangles in records:
@@ -806,7 +825,7 @@ def build(data, name, ones=None, cell=None, largest=MAX_TEXTURE):
         position = [float(v) for v in place[:3, 3]]
         _, rotation, _ = split(thing.matrix)
         yaw = yaw_only(rotation)
-        params = _params(thing)
+        params = _params(thing, kinds[thing.kind])
         if thing.kind == TOUCH_KIND:
             if thing.walk:
                 raise RoomError(f"{thing.name}: a thing to touch has no floor of its own")
@@ -862,10 +881,10 @@ def check(data, start, ones=None):
     if abs(height - y) > walk.STEP:
         problems.append(f"the start is at height {y:g} and the floor there at {height:g}")
     if not room.fits(mesh, x, height, z, math.radians(heading)):
-        problems.append(f"the player does not fit at the start facing {heading:g}: he needs floor "
-                        f"{walk.FEET[0][1]:g} units ahead of him and {walk.FEET[0][0]:g} to each side")
+        problems.append(f"the player does not fit at the start facing {heading:g}: they need floor "
+                        f"{walk.FEET[0][1]:g} units ahead and {walk.FEET[0][0]:g} to each side")
     xs, zs = [p[0] for p in reached.values()], [p[2] for p in reached.values()]
-    lines.append(f"walk: from the start he gets to {len(reached)} places {walk.LATTICE:g} units apart, "
+    lines.append(f"walk: from the start the player gets to {len(reached)} places {walk.LATTICE:g} units apart, "
                  f"x {min(xs):g} to {max(xs):g}, z {min(zs):g} to {max(zs):g}")
     for box in room.boxes:
         if box.name != TOUCH_KIND:
@@ -877,8 +896,8 @@ def check(data, start, ones=None):
         found = room.reach(box, reached)
         if found is None:
             nearest = room.nearest(box, reached)
-            problems.append(f"touch.{box.key}: he cannot reach it: the nearest he comes is {nearest:.1f} units from its "
-                            f"box, and {walk.REACH:g} ahead is the most")
+            problems.append(f"touch.{box.key}: the player cannot reach it: the nearest they come is {nearest:.1f} "
+                            f"units from its box, and {walk.REACH:g} ahead is the most")
         else:
             px, _, pz = found.position
             lines.append(f"touch.{box.key}: reached from {px:g}, {pz:g} facing {found.heading:.0f}, "
@@ -888,7 +907,7 @@ def check(data, start, ones=None):
 
 def script_lines(report):
     """The script lines that belong to the room's start and cameras. The game's camera follows
-    the player from where its own line puts it, given from his feet; one of the scene stays."""
+    the player from where its own line puts it, given from their feet; one of the scene stays."""
     out = []
     if report["start"] is not None:
         (x, y, z), heading = report["start"]
@@ -897,7 +916,8 @@ def script_lines(report):
         eye = (-BEHIND[0] * math.sin(turned), BEHIND[1], -BEHIND[0] * math.cos(turned))
         out.append(f"camera_effect1_vector28({', '.join(_short(round(v, 1)) for v in eye)}, 0)")
     for name, (x, y, z) in report["cameras"]:
-        out.append(f"camera_effect5({_short(x)}, {_short(y)}, {_short(z)}, none, none, none, 0)  -- or stay at {name}")
+        out.append(f"camera_effect5({_short(x)}, {_short(y)}, {_short(z)}, none, none, none, 0)  "
+                   f"-- or stay at {name}")
     return out
 
 
@@ -930,24 +950,24 @@ def run_blender(given, script, args, scene=None):
     return done.stdout
 
 
-def scene_bytes(path, blender=None, bake=None, detail=None, least=None):
-    """A scene's .glb bytes: the file's own, or a .blend's as room_blend.py exports it."""
-    if not path.lower().endswith(".blend"):
-        if bake or detail is not None or least is not None:
-            raise RoomError("--bake, --detail and --least need the .blend: a .glb has its light in it already")
-        with open(path, "rb") as f:
-            return f.read()
+def scene_bytes(path, blender=None, bake=None, detail=None, least=None, script="room_blend.py"):
+    """A scene's .glb bytes: the file's own, or a .blend's as the script here exports it."""
+    if not path.lower().endswith(".blend") and (bake or detail is not None or least is not None):
+        raise RoomError("--bake, --detail and --least need the .blend: a .glb has its light in it already")
     if not os.path.exists(path):
         raise RoomError(f"{path}: no such file")
-    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "room_blend.py")
+    if not path.lower().endswith(".blend"):
+        with open(path, "rb") as f:
+            return f.read()
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), script)
     with tempfile.TemporaryDirectory() as folder:
-        out = os.path.join(folder, "room.glb")
+        out = os.path.join(folder, "scene.glb")
         args = [out]
         for option, value in (("--bake", bake or None), ("--detail", detail), ("--least", least)):
             args += [option, value] if value is not None else []
         said = run_blender(blender, script, args, scene=path)
-        for line in said.splitlines():
-            if line.startswith(("baked: ", "sides: ")):
+        for line in said.splitlines():      # what the script has to say, among Blender's own lines
+            if line.startswith(("baked: ", "sides: ", "note: ")):
                 print(line)
         if not os.path.exists(out):
             raise RoomError("Blender wrote no scene:\n" + "\n".join(said.splitlines()[-15:]))
@@ -978,6 +998,7 @@ def command_room(args, ones):
     data, report = build(scene, name, ones, args.cell, args.texture_size)
     if args.start is not None:
         report["start"] = _start_of(args)
+    os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
     with open(args.output, "wb") as f:
         f.write(data)
     print(f"{name}: {report['triangles']} triangles in {report['strips']} strips, {report['vertices']} vertices, "

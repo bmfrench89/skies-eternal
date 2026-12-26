@@ -227,7 +227,8 @@ static const SkiesMapParamName skies_map_params_salexit[2] = {
     {8, "area", 'i'},
     {9, "area2", 'i'},
 };
-static const SkiesMapParamName skies_map_params_walluv[2] = {
+static const SkiesMapParamName skies_map_params_walluv[3] = {
+    {4, "blend", 'x'},
     {8, "scroll_u", 'i'},
     {9, "scroll_v", 'i'},
 };
@@ -311,7 +312,7 @@ static const SkiesMapKind skies_map_kinds[195] = {
     {27, "kyoriA", "kyori_a", 0, 0, 0},
     {28, "housi", "housi", 0, 0, 0},
     {29, "hikaritubu", "hikaritubu", 0, 0, 0},
-    {30, "walluv", "walluv", 0, skies_map_params_walluv, 2},
+    {30, "walluv", "walluv", 0, skies_map_params_walluv, 3},
     {31, "wallmot", "wallmot", 0, 0, 0},
     {32, "fldAster", "fld_aster", 0, 0, 0},
     {33, "rope1", "rope1", 0, 0, 0},

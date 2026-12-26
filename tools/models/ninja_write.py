@@ -450,7 +450,7 @@ def gvr_like(texture, rgba):
     """`rgba` as a GVR image in the format of the disc's `texture` (a ninja.Texture): the
     same header (global index, format word, flags), palette format and number of mipmap
     levels, so a texture repainted at its size takes the bytes it took on the disc (the
-    game's texture heap is the retail size). Lossy where the format is: CMPR is encoded
+    game's texture heap is 12 MB, shared with scripts and more). Lossy where the format is: CMPR is encoded
     anew, CI4 / CI8 keep the disc's palette when every colour is in it and get a new one
     otherwise. None when the texture cannot be written in its format (an unknown format,
     or a palette kept outside the image), for the caller to store RGBA8 instead."""

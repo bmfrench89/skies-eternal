@@ -115,6 +115,13 @@ one looks, and both read back exactly.
   of the player and one 1.2 to the side, and missed one 2.2 to the side; when several
   boxes are touched the one whose `at` is nearest the player wins
   (`field_ship_nearest_target`). Measured in runs, not read from the probe's data.
+- **What `draw` says** ([modding/map-objects.md](modding/map-objects.md) has the values):
+  the low seven bits pick the drawer (0 lit, 1 plain, 2 lit by the second bank, 3 effect,
+  4 nothing); 0x8000 is a hard cut-out, 0x1000 sorts the see-through parts after the solid
+  things, and 0x4000 with it writes no depth for them.
+- **Boxes.** In a kind that has collision, a child of the model's root with 8 vertices, or
+  24 at 8 places, is taken for a box to touch, and the root's children are not drawn
+  (`collision_list_from_tree`, `collision_list_build_attach`). A drawn mesh must not look like that.
 - **Remove an object** an event script uses and the script may stop. Hiding it is safer:
   `draw` with a mode of 9 or more clears the object's +0x04 word, which hides it (read
   from code, not yet seen in a run).

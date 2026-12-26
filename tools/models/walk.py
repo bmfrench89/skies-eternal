@@ -1,13 +1,13 @@
 """Walk a model file's floors with the game's own rule, to find out on a PC whether a room
-can be played: where the player can get to from where he comes in, and which things to
-touch he can reach from there (`models.py walk`; `models.py room` does it to every room it
-writes).
+can be played: where the player can get to from where they come in, and which things to
+touch they can reach from there (`models.py walk`; `models.py room` does it to every room
+it writes).
 
 There are no walls in the game, only floors (docs/game/field-collision.md). The player
-fits a place when there is floor under his centre and under two points 6.8 units ahead of
+fits a place when there is floor under their centre and under two points 6.8 units ahead of
 it and 4 to each side, each reached from the centre in steps of 1.7 units that rise or
 fall no more than 3 (floor_probe_sample_points, src/game/field/player_change.c). A floor
-asks one mesh at a time: the one he stands on, then the ones it is linked to
+asks one mesh at a time: the one the player stands on, then the ones it is linked to
 (ground_floor_pool_position); and of one mesh, only the highest face over a point ever
 answers.
 
@@ -31,7 +31,7 @@ FEET = ((4.0, 6.8), (-4.0, 6.8))        # right and left of the centre, ahead of
 LATTICE = 2.0
 HEADINGS = 16
 # How far ahead of the player's centre a thing to touch may begin for A to reach it. The
-# box he reaches with is the game's own data; boxes 7 and 9.1 units ahead answered in the
+# box they reach with is the game's own data; boxes 7 and 9.1 units ahead answered in the
 # pagoda's rooms on the Thor.
 REACH = 9.0
 TALL = 12.0                             # of the player, about: a box above that is out of reach
@@ -128,7 +128,7 @@ class Room:
         return found if found is not None and abs(found[1] - y) <= STEP else None
 
     def fits(self, mesh, x, y, z, heading):
-        """Whether he fits there facing `heading` (radians; 0 faces +z, a quarter turn +x)."""
+        """Whether the player fits there facing `heading` (radians; 0 faces +z, a quarter turn +x)."""
         found = self.centre(mesh, x, y, z)
         if found is None:
             return False
@@ -160,7 +160,7 @@ class Room:
 
     def walk(self, start):
         """Every lattice point the player can get to from `start`: {(column, row, level):
-        (x, y, z, mesh)}, his centre with some way to face."""
+        (x, y, z, mesh)}, the player's centre with some way to face."""
         x0, y0, z0 = start
         found = self.start_mesh(x0, y0, z0)
         if found is None:
@@ -188,8 +188,8 @@ class Room:
         return reached
 
     def reach(self, box, reached):
-        """The nearest place to press A at a box from: where he fits facing it and it begins
-        no more than REACH ahead of him. None when there is none."""
+        """The nearest place to press A at a box from: where the player fits facing it and it
+        begins no more than REACH ahead of them. None when there is none."""
         corners = np.array(box.corners)
         low, high = corners[:, 1].min(), corners[:, 1].max()
         outline, middle = _hull([(c[0], c[2]) for c in corners]), corners.mean(0)
@@ -270,7 +270,7 @@ def stacked_faces(triangles):
 
 def picture(room, reached, start, path, scale=6, margin=10):
     """A plan of the room from above, north (-z) up: its floors, where the player can get
-    to, the things to touch and where he comes in."""
+    to, the things to touch and where the player comes in."""
     from PIL import Image, ImageDraw
 
     points = [(f[k], f[k + 1]) for mesh in room.meshes for f in mesh.faces for k in (0, 2, 4)]

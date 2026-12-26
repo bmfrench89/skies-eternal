@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Made-up floors, written into made-up model files by tools/models/ground.py, for
-ground_tests (ground_tests.c) to ask the game about:
+"""Made-up floors, written into made-up model files by tools/models/ground.py, and one into a
+file of room.py's, for ground_tests (ground_tests.c) to ask the game about:
 
   ground_cases.py <the ground_tests program>
 
@@ -8,7 +8,6 @@ writes the cases to a temporary folder and runs the program on it. Every random 
 comes from a fixed seed.
 """
 
-import math
 import os
 import random
 import struct
@@ -18,7 +17,9 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "models"))
 import ground  # noqa: E402
+import room  # noqa: E402
 import test_ground  # noqa: E402
+import test_room  # noqa: E402
 
 
 def f32(v):
@@ -127,13 +128,30 @@ def cases():
     yield ("tree_nodes", ground.write_gobj(tree), faces, 0.005, 0.02, *identity)
 
 
+def room_file():
+    """A whole file as room.py writes one, and the floor its scene holds: a `walk` mesh, a ramp
+    drawn upside down, and one more that is moved and mirrored."""
+    identity = ((0, 0, 0), (0, 0, 0), (1, 1, 1))
+    s = test_room.Maker()
+    s.add("hall", test_room.quad(-20, -20, 20, 20))
+    s.add("walk", test_room.quad(-20, -20, 20, 20))
+    s.add("walk_ramp", ([(20, 0, -6), (20, 0, 6), (32, 5, 6), (32, 5, -6)], [(2, 1, 0), (3, 2, 0)]))
+    s.add("walk.001", test_room.quad(0, 0, 8, 5, 2), translation=[-22.0, 1.0, 3.0], scale=[-1.0, 1.0, 1.0])
+    faces = quad(-20, -20, 20, 20) + quad(20, -6, 32, 6, 0, 0, 5) + quad(-30, 3, -22, 8, 3)
+    data = room.build(s.data(), "a900a")[0]
+    return ("room_builder", data, faces, 0.005, 0.02, *identity)
+
+
 def main():
     program = os.path.abspath(sys.argv[1])
     with tempfile.TemporaryDirectory() as folder, open(os.path.join(folder, "cases.txt"), "w") as out:
-        for name, chunk, faces, band, tolerance, position, rotation, scale in cases():
-            data = test_ground.model_file(["hall", "door"], textures=name == "flat")
-            data = ground.replace_floor(data, ground.find_record(data, "hall"), chunk)
-            data = ground.move_record(data, ground.find_record(data, "hall"), position, rotation, scale)
+        for name, chunk, faces, band, tolerance, position, rotation, scale in (*cases(), room_file()):
+            if chunk[0x14:0x18] == b"NMLD":
+                data = chunk        # a whole file: its first record holds the floor
+            else:
+                data = test_ground.model_file(["hall", "door"], textures=name == "flat")
+                data = ground.replace_floor(data, ground.find_record(data, "hall"), chunk)
+                data = ground.move_record(data, ground.find_record(data, "hall"), position, rotation, scale)
             with open(os.path.join(folder, name + ".mld"), "wb") as f:
                 f.write(data)
             out.write(f"case {name} {name}.mld {band} {tolerance}\n")

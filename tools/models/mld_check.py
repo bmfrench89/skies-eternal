@@ -37,18 +37,20 @@ def _lists(record, count):
 
 
 def _circles(records):
-    """Records that hang on themselves in the end, or on one there is not."""
-    over = {r.local_id: (r.parameters or [0xFFFFFFFF])[0] for r in records}
+    """Records that wait for one another, or for one there is not. The game makes a record with a
+    floor after the one it hangs on, whose key is its first parameter (-1 or its own for none), and
+    in a circle it waits for ever (field_data_spawn_objects)."""
+    over = {r.key: r.parameters[0] for r in records if r.collision and r.parameters}
     for r in records:
-        at, seen = r.local_id, set()
-        while over.get(at, 0xFFFFFFFF) != 0xFFFFFFFF:
+        at, seen = r.key, set()
+        while over.get(at, 0xFFFFFFFF) not in (0xFFFFFFFF, at):
             if at in seen:
                 yield f"record {r.local_id} hangs on itself"
                 break
             seen.add(at)
             at = over[at]
             if at not in over:
-                yield f"record {r.local_id} hangs on record {at}, which there is not"
+                yield f"record {r.local_id} hangs on key {at}, which no record with a floor has"
                 break
 
 
@@ -78,7 +80,7 @@ def _polygons(model, count, pictures):
             yield from _strips(op, count, pictures)
 
 
-def _node(nodes, index, pictures, volumes):
+def _node(nodes, index, pictures, volumes, radius):
     node = nodes[index]
     if node.model is None and not node.flags & DRAWN:
         yield "it has no model and does not say so (flag 0x08)"
@@ -97,8 +99,8 @@ def _node(nodes, index, pictures, volumes):
     if not all(math.isfinite(v) for p in points for v in p):
         yield "a vertex that is not a number"
         return
-    if model.radius >= SKY:
-        yield f"a radius of {model.radius:g}: from {SKY:g} it can be taken for the sky"
+    if radius is not None and model.radius >= radius:
+        yield f"a radius of {model.radius:g}: from {radius:g} it can be taken for the sky"
     if any(math.dist(p, model.center) > model.radius * 1.001 + 0.01 for p in points):
         yield "vertices outside its bounding sphere: it would vanish at the edge of the screen"
     if not volumes and node.parent == 0 and len(set(map(tuple, points))) == 8 and len(points) in (8, 24):
@@ -129,9 +131,10 @@ def _textures(file):
                 yield f"texture {t.name} is cut short: {len(t.image) - t.texels} bytes of {need}"
 
 
-def faults(data, touch=()):
+def faults(data, touch=(), radius=SKY):
     """What is wrong with a model file, as sentences. `touch` are the names of the records
-    whose boxes are there to be touched and not seen."""
+    whose boxes are there to be touched and not seen. A model's radius is less than `radius`;
+    None is no limit, for what may be taken for the sky because it is one."""
     try:
         file = ninja.ModelFile(data)
     except ninja.Malformed as e:
@@ -159,7 +162,8 @@ def faults(data, touch=()):
             depth = {}
             for k, node in enumerate(nodes):
                 depth[k] = 0 if node.parent is None else depth[node.parent] + 1
-                out += [f"{who}, node {k}: {fault}" for fault in _node(nodes, k, len(names), record.name in touch)]
+                found = _node(nodes, k, len(names), record.name in touch, radius)
+                out += [f"{who}, node {k}: {fault}" for fault in found]
             if max(depth.values()) >= MAX_DEPTH:
                 out.append(f"{who}: its nodes hang {max(depth.values())} deep, and the game follows {MAX_DEPTH}")
     return out + list(_textures(file))

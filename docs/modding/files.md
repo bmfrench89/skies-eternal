@@ -139,8 +139,9 @@ part 1. This is a fork addition (bmfrench89/skies-eternal).
 - **The file replaces the whole disc file.** A model file written by `models.py import`
   is uncompressed, which the game's loader takes as it takes the disc's compressed
   files. It needs as much memory once loaded as the disc's would after decompressing,
-  plus whatever the edit added. Textures are the tight part: the game's texture memory
-  is the retail size, so `import` keeps each texture's format and size; when a file's
+  plus whatever the edit added. Watch the textures: the game's texture memory is 12 MB
+  (twice the console's; 12.5 MB with the European scripts), shared with scripts and more,
+  so `import` keeps each texture's format and size; when a file's
   textures do not fit, the log says `skies::textures: texture ... did not fit in the
   texture memory` and the field crashes soon after.
 - **Reads are timed as the disc's, so loads take longer.** The port times disc reads as

@@ -60,9 +60,10 @@ class Mesh:
         self.name = name
         self.places = {}            # rounded place -> index
         self.points = []
-        self.faces = []             # (vertex numbers, uvs, material, tint, smooth)
+        self.faces = []             # (vertex numbers, uvs, material, tints, smooth)
         self.shadow = True          # whether it stands in the light of the lamps
         self.air = False            # whether it is only light in the air, for eyes and not for light
+        self.says = {}              # custom properties, for the builder
         self.matrix = Matrix.Identity(4)
 
     def placed(self, at=(0, 0, 0), yaw=0.0, pitch=0.0, roll=0.0, scale=1.0):
@@ -73,9 +74,11 @@ class Mesh:
                        @ Matrix.Scale(scale, 4))
 
     def face(self, points, uvs, material, tint=WHITE, smooth=False):
-        """A face, its corners anticlockwise as its front is seen."""
-        numbers, kept = [], []
-        for p, uv in zip(points, uvs or [(0.0, 0.0)] * len(points)):
+        """A face, its corners anticlockwise as its front is seen. `tint` is one colour, or a
+        list of one a corner."""
+        numbers, kept, tints = [], [], []
+        for p, uv, colour in zip(points, uvs or [(0.0, 0.0)] * len(points),
+                                 tint if isinstance(tint, list) else [tint] * len(points)):
             p = self.matrix @ Vector(p)
             key = tuple(round(c, 3) for c in p)
             if key not in self.places:
@@ -84,8 +87,9 @@ class Mesh:
             if self.places[key] not in numbers:
                 numbers.append(self.places[key])
                 kept.append(uv)
+                tints.append(colour)
         if len(numbers) > 2:
-            self.faces.append((numbers, kept, material, tint, smooth))
+            self.faces.append((numbers, kept, material, tints, smooth))
 
     # --- flat things ---
 
@@ -250,10 +254,10 @@ class Mesh:
         uv = me.uv_layers.new(name="UV")
         paint = me.color_attributes.new("Tint", "FLOAT_COLOR", "CORNER")
         corner = 0
-        for polygon, (_, uvs, material, tint, smooth) in zip(me.polygons, self.faces):
+        for polygon, (_, uvs, material, tints, smooth) in zip(me.polygons, self.faces):
             polygon.material_index = materials.index(material)
             polygon.use_smooth = smooth
-            for at in uvs:
+            for at, tint in zip(uvs, tints):
                 uv.data[corner].uv = at
                 paint.data[corner].color = (*tint, 1.0)
                 corner += 1
@@ -263,6 +267,8 @@ class Mesh:
         ob.visible_shadow = self.shadow and not self.air
         if self.air:
             ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = False
+        for name, value in self.says.items():
+            ob[name] = value
         self.room.look.objects.link(ob)
         return ob
 
@@ -358,17 +364,29 @@ class Room:
         """A lit panel at `at` that shines toward a place, as a window does."""
         light = bpy.data.lights.new(name, "AREA")
         light.energy, light.color, light.shape, light.size, light.size_y = watts, colour, "RECTANGLE", width, height
-        ob = self._stand(self.lamps, name, light, at)
-        way = sub(toward, at)
-        ob.rotation_euler = Vector((way[0], -way[2], way[1])).to_track_quat("-Z", "Y").to_euler()
-        return ob
+        return self._turn(self._stand(self.lamps, name, light, at), sub(toward, at))
+
+    def sun(self, name, at, toward, strength, colour, wide=1.0):
+        """The sun's or the moon's light, the way from `at` to `toward`; `wide` is how many
+        degrees of the sky it takes, which makes its shadows soft."""
+        light = bpy.data.lights.new(name, "SUN")
+        light.energy, light.color, light.angle = strength, colour, math.radians(wide)
+        return self._turn(self._stand(self.lamps, name, light, at), sub(toward, at))
+
+    def light(self, at, way, ambient):
+        """What lights the fighters on a battle's stage: an arrow the way it falls."""
+        ob = self._turn(self._stand(self.lamps, "light", None, at), way, "Z")
+        ob.empty_display_type, ob.empty_display_size = "SINGLE_ARROW", 20.0
+        ob["ambient"] = ambient
 
     def camera(self, name, at, toward):
         view = bpy.data.cameras.new(name)
         view.sensor_fit, view.angle_y, view.clip_end = "VERTICAL", math.radians(47.0), 2000.0
-        ob = self._stand(self.lamps, name, view, at)
-        way = sub(toward, at)
-        ob.rotation_euler = Vector((way[0], -way[2], way[1])).to_track_quat("-Z", "Y").to_euler()
+        return self._turn(self._stand(self.lamps, name, view, at), sub(toward, at))
+
+    @staticmethod
+    def _turn(ob, way, front="-Z"):
+        ob.rotation_euler = Vector((way[0], -way[2], way[1])).to_track_quat(front, "Y").to_euler()
         return ob
 
     @staticmethod

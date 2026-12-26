@@ -88,15 +88,16 @@ def lantern_of_stone(room, m, s, lit=True):
             "dressed stone", tile=8.0, smooth=False, turn=45.0)
 
 
-def column(m, x, z):
+def column(m, x, z, head="nsewb"):
+    """A red column. `head` are the sides of the blocks on its top that can be seen."""
     with m.placed((x, 0.0, z)):
         m.lathe([(4.0, 0.0), (4.0, 1.1), (2.5, 2.75)], 8, "dressed stone", tile=8.0, smooth=False, turn=22.5)
         m.lathe([(2.4, 4.6), (2.4, 11.6), (2.4, 18.6), (2.4, 25.6), (2.4, 32.4)], 10, "red lacquer", around=2.0, tile=8.0)
         m.lathe([(2.75, 2.7), (2.75, 4.3), (2.4, 4.6)], 10, "gilt", around=2.0, tile=8.0)
         m.lathe([(2.4, 32.4), (2.75, 32.8), (2.75, 34.6)], 10, "gilt", around=2.0, tile=8.0)
-        m.box(-3.0, 3.0, 34.6, 36.6, -3.0, 3.0, "timber", tile=8.0, faces="nsewb")
-        m.box(-1.2, 1.2, 36.6, 38.6, -6.5, 6.5, "red lacquer", tile=8.0, faces="nsewb")
-        m.box(-6.5, 6.5, 36.6, 38.6, -1.2, 1.2, "red lacquer", tile=8.0, faces="nsewb")
+        m.box(-3.0, 3.0, 34.6, 36.6, -3.0, 3.0, "timber", tile=8.0, faces=head)
+        m.box(-1.2, 1.2, 36.6, 38.6, -6.5, 6.5, "red lacquer", tile=8.0, faces=head)
+        m.box(-6.5, 6.5, 36.6, 38.6, -1.2, 1.2, "red lacquer", tile=8.0, faces=head)
 
 
 def frame(room):
@@ -279,10 +280,9 @@ def seal_door(room):
             m.lathe([(7.8, -0.5), (7.8, 0.7), (6.6, 0.7), (6.6, 0.0)], 24, "gilt", around=6.0, tile=8.0, smooth=False)
 
 
-def dragon(room, x, turn, name):
-    """A dragon coiled up a column of the last pair, looking down the hall. `turn` is 1 for
+def dragon(m, turn, name, stout=1.0):
+    """A dragon coiled up a column() that stands at 0, 0, and looking south. `turn` is 1 for
     one that winds up toward the east."""
-    m = room.mesh(f"{name} dragon")
     skin = f"{name} scales"
     count, path, radii = 48, [], []
     winds, r0 = 2.15, 3.35
@@ -302,7 +302,7 @@ def dragon(room, x, turn, name):
         w = ((1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s * s * (1 - s), s ** 3)
         path.append(tuple(w[0] * a[j] + w[1] * p1[j] + w[2] * p2[j] + w[3] * head[j] for j in range(3)))
         radii.append(0.87 - 0.05 * s)
-    radii[0] = 0.0
+    radii = [0.0, *(r * stout for r in radii[1:])]
 
     def outward(i):
         p = path[i]
@@ -310,26 +310,25 @@ def dragon(room, x, turn, name):
         lift = max(0.0, (i - count + 4) / 11.0)
         return unit(add(mul(away, 1.0 - min(lift, 1.0)), (0.0, lift, 0.0)))
 
-    with m.placed((ROW * -turn, 0.0, DRAGONS)):
-        frames = m.tube(path, radii, 6, skin, around=2.0, tile=3.4, outward=outward)
-        # the fins along its back
-        for i in range(5, len(path) - 2, 2):
-            p, on, out, _ = frames[i]
-            r = radii[i]
-            foot0, foot1 = add(p, add(mul(out, r * 0.8), mul(on, -0.75))), add(p, add(mul(out, r * 0.8), mul(on, 0.55)))
-            tip = add(p, add(mul(out, r * 1.75 + 0.25), mul(on, -0.95)))
-            m.face([foot0, foot1, tip], [(0.0, 0.1), (0.8, 0.1), (0.2, 0.9)], "gilt" if name == "gold" else "silver scales")
-        # two forelegs that hold the column
-        for i, side in ((count - 7, 1), (count - 12, -1)):
-            p, on, out, across = frames[i]
-            knee = add(p, add(mul(across, 2.0 * side), add(mul(out, 0.9), mul(on, -0.8))))
-            foot = add(p, add(mul(across, 3.1 * side), add(mul(out, -0.5), mul(on, 0.9))))
-            m.tube([p, knee, foot], [0.62, 0.50, 0.34], 5, skin, tile=3.4)
-            for spread in (-0.8, 0.0, 0.8):
-                tip = add(foot, add(mul(across, 0.9 * side), add(mul(on, 0.9 * spread + 0.3), mul(out, -0.6))))
-                m.tube([foot, tip], [0.2, 0.0], 3, "gilt", tile=4.0)
-        with m.placed(head, yaw=-turn * 16.0, pitch=14.0, scale=1.18):
-            dragon_head(m, skin, name)
+    frames = m.tube(path, radii, 6, skin, around=2.0, tile=3.4, outward=outward)
+    # the fins along its back
+    for i in range(5, len(path) - 2, 2):
+        p, on, out, _ = frames[i]
+        r = radii[i]
+        foot0, foot1 = add(p, add(mul(out, r * 0.8), mul(on, -0.75))), add(p, add(mul(out, r * 0.8), mul(on, 0.55)))
+        tip = add(p, add(mul(out, r * 1.75 + 0.25), mul(on, -0.95)))
+        m.face([foot0, foot1, tip], [(0.0, 0.1), (0.8, 0.1), (0.2, 0.9)], "gilt" if name == "gold" else "silver scales")
+    # two forelegs that hold the column
+    for i, side in ((count - 7, 1), (count - 12, -1)):
+        p, on, out, across = frames[i]
+        knee = add(p, add(mul(across, 2.0 * side), add(mul(out, 0.9), mul(on, -0.8))))
+        foot = add(p, add(mul(across, 3.1 * side), add(mul(out, -0.5), mul(on, 0.9))))
+        m.tube([p, knee, foot], [0.62 * stout, 0.50 * stout, 0.34 * stout], 5, skin, tile=3.4)
+        for spread in (-0.8, 0.0, 0.8):
+            tip = add(foot, add(mul(across, 0.9 * side), add(mul(on, 0.9 * spread + 0.3), mul(out, -0.6))))
+            m.tube([foot, tip], [0.2, 0.0], 3, "gilt", tile=4.0)
+    with m.placed(head, yaw=-turn * 16.0, pitch=14.0, scale=1.18 * stout):
+        dragon_head(m, skin, name)
 
 
 def dragon_head(m, skin, name):
@@ -373,10 +372,10 @@ def dragon_head(m, skin, name):
             m.tube([(0.42 * side, -0.10, z), (0.40 * side, -0.62, z + 0.05)], [0.13, 0.0], 3, "white paper")
 
 
-def hung_lantern(room, x, y, z, top, watts=2600.0, scale=1.0):
+def hung_lantern(room, x, y, z, top, watts=2600.0, scale=1.0, mesh="lanterns"):
     """A paper lantern whose middle is at y, on a cord from `top`, with its lamp, whose light
     goes through the paper."""
-    m = room.mesh("lanterns")
+    m = room.mesh(mesh)
     m.shadow = False
     with m.placed((x, y, z), scale=scale):
         m.lathe([(1.35, -2.4), (2.25, -1.6), (2.65, 0.0), (2.25, 1.6), (1.35, 2.4)], 10, "paper lantern", around=2.0, whole=True)
@@ -622,7 +621,7 @@ def lights(room):
 
 
 def plan(room):
-    """Where he walks, what he can touch, and where he comes in."""
+    """Where the player walks, what there is to touch, and where they come in."""
     solid = [(side * ROW - 3.0, side * ROW + 3.0, z - 3.0, z + 3.0) for z in COLUMNS for side in (-1, 1)]
     solid += [(side * ROW - 4.2, side * ROW + 4.2, DRAGONS - 4.2, DRAGONS + 4.2) for side in (-1, 1)]
     solid += [(-34.6, -22.6, 71.0, 83.0), (27.6, 34.6, 71.0, 83.0)]                 # the casks
@@ -652,8 +651,10 @@ def main(pictures, out):
     room = Room(pictures, KINDS)
     for part in (floors, frame, nave_walls, seal_door, gate, gold_doors, lift, spring, wing, lights, plan):
         part(room)
-    dragon(room, -ROW, 1, "gold")
-    dragon(room, ROW, -1, "silver")
+    for name, side in (("gold", -1), ("silver", 1)):
+        m = room.mesh(f"{name} dragon")
+        with m.placed((ROW * side, 0.0, DRAGONS)):
+            dragon(m, -side, name)
     room.save(out)
     print(f"wrote {out}: {sum(len(m.points) for m in room.meshes.values())} points, "
           f"{sum(len(m.faces) for m in room.meshes.values())} faces in {len(room.meshes)} objects")

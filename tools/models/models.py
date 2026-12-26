@@ -109,14 +109,14 @@ def written(report):
 
 
 def warn_texture_growth(label, report):
-    """The game keeps a model file's textures in a heap of the retail size; when it is full,
-    the rest of the file's textures are not cached and the field crashes on the first one
-    it draws (docs/modding/models.md)."""
+    """The game keeps a model file's textures in a heap of 12 MB, shared with scripts and
+    more; when it is full, the rest of the file's textures are not cached and the field
+    crashes on the first one it draws (docs/modding/models.md)."""
     old, new = report["texture_bytes"]
     if new > old * 1.05 + 4096:
-        print(f"warning: {label}: textures grow from {old} to {new} bytes; the game's texture memory is the "
-              f"retail size, so a field holding this file may run out of it (keep each texture's size; "
-              f"--exact-textures stores RGBA8, which is larger still)", file=sys.stderr)
+        print(f"warning: {label}: textures grow from {old} to {new} bytes; the game's texture memory is "
+              f"12 MB, shared with scripts and more, so a field holding this file may run out of it (keep each "
+              f"texture's size; --exact-textures stores RGBA8, which is larger still)", file=sys.stderr)
 
 
 def command_import(args):
@@ -377,7 +377,8 @@ def main():
     gi.add_argument("record")
     gi.add_argument("glb")
     gi.add_argument("-o", "--output", required=True)
-    gi.add_argument("--dol", help="the disc's sys/main.dol, for materials named wall or ceiling")
+    gi.add_argument("--dol", help="the disc's sys/main.dol, for materials named wall or ceiling (default: from the "
+                    "decompilation under extern/)")
     gi.add_argument("--cell", type=int, help="the grid's cell size (default: from the floor's size)")
     gi.set_defaults(func=command_ground_import)
     m = sub.add_parser("move")
@@ -396,7 +397,7 @@ def main():
     args = p.parse_args()
     try:
         args.func(args)
-    except (ground.GroundError, ninja.Malformed, room.RoomError) as e:
+    except (ground.GroundError, ninja.Malformed, room.RoomError, OSError) as e:
         sys.exit(f"{args.command}: {e}")
 
 

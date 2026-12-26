@@ -17,8 +17,8 @@ is dim and not black. A corner that lies inside something, as a wall's does wher
 stands before it, gets the light of the corners next to it that do not. A floor to walk on
 and a box to touch throw no shadow.
 
-Objects switched off for renders are left out, and so are those of a switched off
-collection. The .blend is not saved.
+Drawn objects switched off for renders are left out, and so are those of a collection whose
+checkbox is off. The .blend is not saved.
 """
 
 import argparse
@@ -36,14 +36,14 @@ SURFACES = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
 DETAIL = 8.0
 LEAST = 0.02
 LIGHT = "room light"        # the colour attribute the baked light goes out in
-EYES = (10.0, 22.0)         # above the floor: about the player's head, and the camera that follows him
+EYES = (10.0, 22.0)         # above the floor: about the player's head, and the camera that follows them
 OFF_EDGE = 4.0              # how far that camera stays from the floor's edge (camera_kinds.c)
 NEAR, FAR = 16, 32          # of those points, how many of the nearest and of the others look at a face
 INWARD, LIFT, SAMPLE = 0.4, 0.04, 0.08      # where a corner's light is measured, in units
 FEELERS = 16                # rays that ask whether a corner lies inside something
 
 
-def role(ob):
+def role_of(ob):
     """What an object is to the room builder: look, walk, touch or start."""
     chain = []
     while ob is not None:
@@ -65,24 +65,31 @@ def select(objects):
     bpy.context.view_layer.objects.active = objects[0] if objects else None
 
 
-def tidy():
-    """Leave only what the room is made of: collection instances as objects of their own,
+def tidy(role):
+    """Leave only what the scene is made of: collection instances as objects of their own,
     nothing of a switched off collection, and an empty mesh for what renders leave out."""
     layer = bpy.context.view_layer
-    for ob in list(bpy.context.scene.objects):
-        if ob.name not in layer.objects:
-            bpy.data.objects.remove(ob)
+    # What is hidden or locked in Blender's windows is there all the same, and Blender's own commands
+    # pass it by.
+    for thing in (*bpy.data.collections, *bpy.data.objects):
+        thing.hide_viewport = thing.hide_select = False
+    branches = [layer.layer_collection]
+    for branch in branches:         # the list grows on the way
+        branch.hide_viewport = False
+        branches += branch.children
     for ob in layer.objects:
         ob.hide_set(False)
-        ob.hide_viewport = False
     while True:
         instances = [ob for ob in layer.objects if ob.type == "EMPTY" and ob.instance_type == "COLLECTION"]
         if not instances:
             break
-        select(instances)
+        select([ob for ob in instances if not ob.hide_render or role(ob) != "look"])
         bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
         for ob in instances:
             ob.instance_type = "NONE"
+    for ob in list(bpy.context.scene.objects):      # last, for a switched off collection may have instances
+        if ob.name not in layer.objects:
+            bpy.data.objects.remove(ob)
     for ob in list(layer.objects):
         if ob.type in SURFACES and ob.hide_render and role(ob) == "look":
             if ob.type == "MESH":
@@ -127,9 +134,9 @@ def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
 
 
-def eyes(floors):
-    """Points a room is seen from: above every stretch of its floors the player can stand
-    on, about 10 units apart, and as far from the edge as the camera keeps."""
+def eyes(looks, floors):
+    """For each object, the points it is seen from: above every stretch of the floors the
+    player can stand on, about 10 units apart, and as far from the edge as the camera keeps."""
     out, edges = [], {}
     for n, ob in enumerate(floors):
         world = np.array(ob.matrix_world)
@@ -147,7 +154,7 @@ def eyes(floors):
             k = max(1, math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / 10.0))
             out += [a + (b - a) * (i + 1 / 3) / k + (c - a) * (j + 1 / 3) / k for i in range(k) for j in range(k - i)]
     if not out:
-        return np.zeros((0, 3))
+        return [np.zeros((0, 3))] * len(looks)
     out = np.array(out)
     out = out[np.unique(np.round(out / 5.0).astype(np.int64), axis=0, return_index=True)[1]]
     border = np.array([sides[0] for sides in edges.values() if len(sides) == 1])[:, :, :2]
@@ -157,7 +164,7 @@ def eyes(floors):
     inside = np.linalg.norm(to - t[:, :, None] * along, axis=2).min(1) >= OFF_EDGE
     if inside.any():
         out = out[inside]
-    return np.concatenate([out + (0.0, 0.0, height) for height in EYES])
+    return [np.concatenate([out + (0.0, 0.0, height) for height in EYES])] * len(looks)
 
 
 def pieces(faces):
@@ -197,15 +204,15 @@ def see_through(material):
 
 
 class Bodies:
-    """Every face that is drawn, for rays to meet."""
+    """Every face that is drawn, for rays to meet. `views` are the points each object is seen from."""
 
-    def __init__(self, looks, floors):
+    def __init__(self, looks, views):
         from mathutils import Vector
         from mathutils.bvhtree import BVHTree
 
         self.vector = Vector
-        vertices, faces, middles, normals, areas, clear, air = [], [], [], [], [], [], []
-        for ob in looks:
+        vertices, faces, middles, normals, areas, clear, air, seen_from = [], [], [], [], [], [], [], []
+        for ob, places in zip(looks, views):
             me, world = ob.data, np.array(ob.matrix_world)
             base, count = len(vertices), len(me.polygons)
             vertices += (read(me.vertices, "co", 3) @ world[:3, :3].T + world[:3, 3]).tolist()
@@ -217,13 +224,13 @@ class Bodies:
             clear.append(through[np.minimum(read(me.polygons, "material_index", 1, np.int32), len(through) - 1)])
             # Light in the air is in nobody's way: lamps shine through it, and light does not bounce off it.
             air.append(np.full(count, not ob.visible_shadow and not ob.visible_diffuse))
+            seen_from += [places] * count
         middles, self.normals, areas = np.concatenate(middles), np.concatenate(normals), np.concatenate(areas)
         clear, solid = np.concatenate(clear), ~np.concatenate(air)
         self.numbers = np.flatnonzero(solid)            # of the tree's faces
         self.tree = BVHTree.FromPolygons(vertices, [faces[i] for i in self.numbers])
-        self.seen_from = eyes(floors)
-        front = np.array([self.seen(m, n) for m, n in zip(middles, self.normals)], bool)
-        back = np.array([self.seen(m, -n) for m, n in zip(middles, self.normals)], bool)
+        front = np.array([self.seen(*face) for face in zip(middles, self.normals, seen_from)], bool)
+        back = np.array([self.seen(*face) for face in zip(middles, -self.normals, seen_from)], bool)
         # A piece is turned round when more of its back alone than of its front can be seen.
         piece = pieces(faces)
         weight = areas * ((back & ~front) * 1.0 - front)
@@ -231,10 +238,10 @@ class Bodies:
         self.normals[self.turned] *= -1.0
         self.both = np.where(self.turned, front, back) & solid & ~clear
 
-    def seen(self, middle, normal):
-        """Whether a point somebody can look from sees this side of a face: of those before it
-        the nearest are asked, and some of the others."""
-        to = self.seen_from - middle
+    def seen(self, middle, normal, places):
+        """Whether one of the places sees this side of a face: of those before it the nearest
+        are asked, and some of the others."""
+        to = places - middle
         far = np.linalg.norm(to, axis=1)
         ahead = np.flatnonzero(to @ normal > 0.05 * far)
         ahead = ahead[np.argsort(far[ahead])]
@@ -266,11 +273,11 @@ class Bodies:
         return out
 
 
-def outsides(looks, floors):
+def outsides(looks, views):
     """Turn round what was drawn inside out, and give what is seen on both sides a back."""
     import bmesh
 
-    bodies = Bodies(looks, floors)
+    bodies = Bodies(looks, views)
     first, told = 0, ([], [])
     for ob in looks:
         count = len(ob.data.polygons)
@@ -431,9 +438,9 @@ def glows(material):
     return False
 
 
-def meshes(detail):
+def meshes(role, longest):
     """What is drawn, each object a mesh of its own with its modifiers applied and no edge
-    longer than `detail`; and the floors."""
+    longer than longest(object), if that is not 0; and the floors."""
     layer = bpy.context.view_layer
     looks, floors = [], []
     for ob in list(layer.objects):
@@ -448,10 +455,13 @@ def meshes(detail):
     if looks:
         select(looks)
         bpy.ops.object.convert(target="MESH")
-    looks = [ob for ob in layer.objects if ob.select_get() and ob.type == "MESH" and len(ob.data.polygons)]
-    if detail > 0:
-        for ob in looks:
-            cut_long_edges(ob, detail)
+    # One that is scaled flat has no normals in the room. It is left as it is, and room.py says so.
+    looks = [ob for ob in layer.objects if ob.select_get() and ob.type == "MESH" and len(ob.data.polygons)
+             and np.linalg.matrix_rank(np.array(ob.matrix_world)[:3, :3]) == 3]
+    for ob in looks:
+        most = float(longest(ob))       # which may be kept as text
+        if most > 0:
+            cut_long_edges(ob, most)
     layer.update()
     return looks, floors
 
@@ -510,14 +520,18 @@ def export(path):
     bpy.ops.export_scene.gltf(**{k: v for k, v in wanted.items() if k in known})
 
 
-def main(argv):
-    parser = argparse.ArgumentParser(prog="room_blend.py", description="Export a room's scene from Blender.")
+def run(argv, name, what, detail, role, views, coarse=lambda ob: False):
+    """The whole work of a script named `name`. `role(object)` tells what an object is to the
+    builder, `views(looks, floors)` gives the points each is seen from, and what is `coarse`
+    keeps its long edges."""
+    parser = argparse.ArgumentParser(prog=name, description=f"Export {what} from Blender.")
     parser.add_argument("files", nargs="+", metavar="[scene.blend] OUT.glb")
     parser.add_argument("--bake", type=int, metavar="SAMPLES", help="work out the scene's light at every corner")
-    parser.add_argument("--detail", type=float, default=DETAIL, metavar="UNITS",
-                        help=f"with --bake, the longest edge a drawn face keeps (default {DETAIL:g}, 0 for any)")
+    parser.add_argument("--detail", type=float, default=detail, metavar="UNITS",
+                        help=f"with --bake, the longest edge a drawn face keeps (default {detail:g}, 0 for any)")
     parser.add_argument("--least", type=float, default=LEAST, metavar="LIGHT",
-                        help=f"with --bake, the light that the darkest corner gets, 1 being white (default {LEAST:g})")
+                        help="with --bake, the light that the darkest corner gets, 1 being white "
+                             f"(default {LEAST:g})")
     args = parser.parse_args(argv)
     if len(args.files) > 2:
         parser.error("give one scene and one file to write")
@@ -525,14 +539,18 @@ def main(argv):
         bpy.ops.wm.open_mainfile(filepath=os.path.abspath(args.files[0]))
     if bpy.context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
-    tidy()
-    looks, floors = meshes(args.detail if args.bake else 0)
+    tidy(role)
+    looks, floors = meshes(role, lambda ob: ob.get("detail", args.detail) if args.bake and not coarse(ob) else 0.0)
     if looks:
-        bodies = outsides(looks, floors)
+        bodies = outsides(looks, views(looks, floors))
         if args.bake:
             bake(looks, bodies, args.bake, args.least)
     export(os.path.abspath(args.files[-1]))
 
 
+def arguments():
+    return sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+
+
 if __name__ == "__main__":
-    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+    run(arguments(), "room_blend.py", "a room's scene", DETAIL, role_of, eyes)

@@ -16,7 +16,7 @@ Unless a kind names the same index for itself:
 | Index | Name | Type | What it does |
 | --- | --- | --- | --- |
 | 0 | `parent` | int | The key of the record this object belongs to, -1 for none. An object with its own ground spawns under that record's task, so it rides with it; people also stand on that record's floor (field_data_spawn_objects, npc_walker_task). |
-| 5 | `draw` | hex | Copied to the object's draw flags (+0x176) when it spawns: the low byte is the draw mode (0 to 3 pick how motions are drawn; 9 and up also hides the object, +0x04 = 0, and takes 9 off), and the high bits are draw flags (0x1000, 0x4000, 0x8000) (spawned_task_init_object, model_draw_with_motions). |
+| 5 | `draw` | hex | How the object is drawn, copied to its draw flags (+0x176) when it spawns. A low byte of 9 or more hides the object (+0x04 = 0) and takes 9 off. The low seven bits then pick the drawer: 0 lit by light bank 1, 1 plain (no light), 2 lit by light bank 2, 3 effect, 4 nothing drawn; 5 to 8 are as a rule taken as 0 to 3. High bits: 0x8000 a hard cut-out (only texels of half alpha or more are drawn, and 0x1000 is ignored); 0x1000 its see-through parts are sorted and drawn after the solid things; 0x4000, with 0x1000, writes no depth for them (spawned_task_init_object, model_draw_with_staged_command, scene_render_layered_pass). Apart from this word: in a kind that has collision, a child of the model's root with 8 vertices, or 24 at 8 places, is taken for a box to touch, and the root's children are not drawn (collision_list_from_tree, collision_list_build_attach). |
 | 6 | `p6` | int | Not 0: clears the object's +0x2C when it spawns (spawned_task_init_object). |
 | 7 | `p7` | int | Copied to the object's +0x16E when it spawns (spawned_task_init_object). |
 
@@ -149,7 +149,7 @@ Unless a kind names the same index for itself:
 | `kinds.roll1` | `roll1` | `scripted_spinner_task` | Runs its script and spins about one axis. |
 | `kinds.rollax` | `rollax` | `scripted_offset_spinner_plain_task` | Spins its offset rotation without a motion. |
 | `kinds.rollmot` | `rollmot` | `scripted_offset_spinner_task` | Runs its script and motion and spins its offset rotation. |
-| `kinds.wall` | `wall` | `route_parameter_get` | A static piece of the map: drawn, optionally additive, optionally for a limited time. |
+| `kinds.wall` | `wall` | `route_parameter_get` | A static piece of the map: drawn, optionally with a hard cut-out, optionally for a limited time. |
 | `kinds.motscpt` | `motscpt` | `motscpt_route_task` | A scripted object (the most common kind after effects). |
 | `kinds.motscpt_col` | `motscptCol` | `attached_model_route_task` | A scripted object with an attached model. |
 | `kinds.modifi` | `modifi` | `modifi_handler_task` | A script-driven object (modifi2 without the motion step). |
@@ -296,8 +296,9 @@ Unless a kind names the same index for itself:
 
 | Index | Name | Type | What it does |
 | --- | --- | --- | --- |
-| 8 | `scroll_u` | int | How far its texture scrolls across each frame. |
-| 9 | `scroll_v` | int | How far its texture scrolls down each frame. |
+| 4 | `blend` | hex | The bit of value 4 draws it as a hard cut-out: only texels of half alpha or more (an alpha test). |
+| 8 | `scroll_u` | int | How far its texture coordinates move across the picture each frame: above 0 the picture moves to its left. |
+| 9 | `scroll_v` | int | How far its texture coordinates move down the picture each frame: above 0 the picture moves up, below 0 down. |
 
 ### `kinds.treasure`
 
@@ -328,8 +329,8 @@ Unless a kind names the same index for itself:
 
 | Index | Name | Type | What it does |
 | --- | --- | --- | --- |
-| 8 | `axis` | int | Which angle turns (1 to 3), its sign the direction. |
-| 9 | `speed` | int | How much the angle turns each frame, in the game's angle units. |
+| 8 | `axis` | int | Which angle turns: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z. Another value does not turn. |
+| 9 | `speed` | int | How far it turns each frame, in whole degrees. Read with the axis only when the list has 10 parameters or more. |
 
 ### `kinds.smoke1`
 
@@ -342,7 +343,7 @@ Unless a kind names the same index for itself:
 | Index | Name | Type | What it does |
 | --- | --- | --- | --- |
 | 3 | `lifetime` | int | A frame count: when above 0 the object sets its task timer from it. |
-| 4 | `blend` | hex | Bit 4 draws it additively. |
+| 4 | `blend` | hex | The bit of value 4 draws it as a hard cut-out: only texels of half alpha or more (an alpha test). |
 
 ### `kinds.man`
 

@@ -36,9 +36,10 @@ animations of those trees) and *cameras*. In the glTF:
   characters) gets one skinned mesh (`<record>.<k>.skinned`) with a joint per node.
 - **Materials**: base colour from the texture and the material colour, vertex colours
   where the model has them, unlit where the game draws it unlit, `BLEND` for the
-  transparent pass, double-sided (the game draws without culling). Extras keep what
-  glTF has no field for: the strip flags, the blend factors, the texture chunk's word,
-  and the raw material and texture chunks.
+  transparent pass, double-sided (so that both sides can be seen while editing; the game
+  picks the sides it draws by the pass, not by the material). Extras keep what glTF has no
+  field for: the strip flags, the blend factors, the texture chunk's word, and the raw
+  material and texture chunks.
 - **Textures** are decoded from GameCube formats to PNG, named as in the file's
   texture archive.
 - **Animations**: each motion of a record, for each tree it fits, as
@@ -117,11 +118,12 @@ changed:
 - **A changed image** replaces the texture in the disc texture's own format, at its size
   and with its mipmap levels (CMPR encoded anew, CI4 and CI8 keeping the disc's palette
   when every colour is in it), so the file's textures take the memory they took on the
-  disc: the game's texture memory is the retail size, and a file that outgrows it leaves
-  its last textures out and the field crashes (the log names the texture that did not
-  fit). `--exact-textures` stores changed images as RGBA8 instead, which is exact but up
-  to eight times larger; import warns when a file's textures grow. A new image name
-  adds a texture (CMPR, or RGB5A3 when it has part-transparent texels).
+  disc. The game's texture memory is 12 MB (twice the console's), shared with scripts and
+  more; a file that no longer fits leaves its last textures out and the field crashes (the
+  log names the texture that did not fit). `--exact-textures` stores changed images as
+  RGBA8 instead, which is exact but up to eight times larger; import warns when a file's
+  textures grow. A new image name adds a texture (CMPR, or RGB5A3 when it has
+  part-transparent texels).
 - **A changed camera** becomes a new camera motion: the node's translation is the eye
   and its rotation looks down -Z at the target. The eye gets keys where linear
   interpolation needs them (a disc camera with a spline eye comes back linear, the same
@@ -157,8 +159,10 @@ animations and (with meshes in the file) cameras are ignored (a skin is refused)
 picture (a PNG) or a plain colour. Pictures must be a power of two from 8 to 256 on each
 side; the tool says so and writes nothing otherwise. They are written as new textures
 (CMPR, or RGB5A3 when some pixels are part clear), named as the picture is (without
-`.png`, at most 31 characters); the game keys each by its load order, not its name or
-global index, so two mods can both have a `spark`. Blender's texture "Extension" sets the wrap: `Extend` clamps, as sprites want.
+`.png`, at most 31 characters). The game finds a texture by its name, ignoring case, over
+every file it has loaded: a second one of a loaded name is not loaded and shows the first
+one's picture. So give each picture a name nothing else uses, such as one that starts with
+your mod's. Blender's texture "Extension" sets the wrap: `Extend` clamps, as sprites want.
 
 Every strip is drawn unlit and without a specular highlight. `--blend` sets how it meets
 the picture behind it: `additive` (source alpha, one; the default, for glows and
@@ -172,8 +176,9 @@ sampler's), the node flags 0x17 on an identity node, the reference flags 0x160 a
 index 0 of the disc's single-picture glows. A material
 overrides it with a custom property `effect_blend` (Blender: Material, Custom
 Properties) of the same words. A material that is double-sided in the glTF (Blender:
-Backface Culling off) is drawn without culling. The record's name is the glb's file
-name unless `--name` gives one.
+Backface Culling off) gets the strip's double-sided flag. The game's strip drawers do not
+read that flag; they pick the sides by the pass. The record's name is the glb's file name
+unless `--name` gives one.
 
 The file is one record with one model reference, laid out as the disc's effect models
 are. It holds no disc bytes, so a mod can ship it as is under `files/beff/E50xxxxx.mld`
@@ -271,7 +276,7 @@ writes these chunks in `.mld` files:
 ```
 python3 tools/models/models.py ground list room.mld
 python3 tools/models/models.py ground export room.mld <record> -o floor.glb
-python3 tools/models/models.py ground import room.mld <record> floor.glb -o new.mld --dol <extracted>/sys/main.dol
+python3 tools/models/models.py ground import room.mld <record> floor.glb -o new.mld
 python3 tools/models/models.py move room.mld <record> --position 10 0 -40 --rotation 0 90 0 -o new.mld
 ```
 
@@ -286,15 +291,23 @@ model and its floor together.
 
 **Flags.** The file holds a decimal number for each face, and the game turns it into bits
 with a table for each digit. The tens digit is the encounter zone (the low four bits), so
-zone 3 is 30. The hundreds and thousands digits set higher bits. What each ones digit
-means is in a table inside the game's program, which this repository does not hold:
-`--dol` reads it from your disc's `sys/main.dol`. The bits the game is known to test:
+zone 3 is 30. The hundreds and thousands digits set higher bits: the hundreds digit picks
+the sound of a step (1 also gives the step a wake), and the thousands digit the kind of
+surface. Leave both at 0 unless you want that. The ones digit:
 
-- 0x4000 with 0x0800: no floor for the player.
-- 0x2000 with 0x0800: no floor for the other characters and falling things.
-- 0x1000 with 0x0800: the camera stops following there; 0x0400: a ceiling, to the camera.
-- The hundreds digit picks the sound of a step (1 also gives the step a wake), and the
-  thousands digit the kind of surface. Leave both at 0 unless you want that.
+| Digit | Bits | The face |
+| --- | --- | --- |
+| 0 | none | plain floor |
+| 1 | 0x6800 | no floor for the player, the other characters or falling things; the camera passes |
+| 2 | 0x7800 | no floor for any of them, and the camera stops there |
+| 3 | 0x1800 | floor, but the camera stops following there |
+| 4 | 0x1400 | floor, marked as a ceiling to the camera |
+| 5, 6, 7 | 0x0100, 0x1200, 0x1300 | not barred; what these do is not worked out |
+| 8, 9 | none | plain floor |
+
+The bits the game tests: 0x4000 with 0x0800, no floor for the player; 0x2000 with 0x0800,
+none for the other characters and falling things; 0x1000 with 0x0800, the camera stops;
+0x0400, a ceiling to the camera.
 
 A face's flags come from its material: the custom property `ground_flags` (the stored
 number) when there is one, else the material's name: `floor`, `wall` (no floor),

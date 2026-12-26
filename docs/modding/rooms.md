@@ -1,0 +1,352 @@
+# A room of your own
+
+`models.py room` turns a Blender scene into a room of the game: what you see, the floor the
+player walks on and the things to press A at. The file holds nothing from the disc, so a mod
+can ship it as it is. A short script of the mod's own says where the player comes in and what
+the things do.
+
+You need:
+
+- This repository: the commands run from its root.
+- Blender, or a Python that has the `bpy` module (the tool was tried with 5.3's). On a Mac give
+  `--blender /Applications/Blender.app/Contents/MacOS/Blender`, not the application.
+- Python 3.10 or newer with `numpy` and `Pillow`.
+- The game's disc and Skies Eternal, to walk in the room.
+- For floor materials named `wall` or `ceiling`: the decompilation under `extern/` checked
+  out, or `--dol <your disc's sys/main.dol>`.
+
+## The shortest room
+
+Make these objects. The names in Blender's outliner say what each one is.
+
+| Object | What it is |
+| --- | --- |
+| any meshes, under any other name | what is drawn: a floor, four walls |
+| `walk`, a mesh with a material named `floor` | where the player can walk. It is not drawn |
+| `touch.4000`, a box before the door | what the player presses A at |
+| `start`, an empty (Arrows) | where the player comes in, facing away from its Y arrow: its front, -Y in Blender |
+
+Delete the Cube and the Camera of a new Blender file first: the cube would be drawn, and the
+camera gives a script line of its own. For the commands below, make the floor and `walk`
+squares 80 units a side around the origin, the box 16 wide, 5 deep and 20 high with its
+middle at Y 41.5, Z 10, across the north (+Y) edge, and `start` at Y -25, turned 180 degrees
+about Z. Then:
+
+    python tools/models/models.py room my_room.blend -o a363a.mld --blender <blender> --plan plan.png
+
+`blender` is found by itself when it is on the path or named by `$BLENDER`. Without Blender
+at hand, give a `.glb` in place of the `.blend`. Export it with Custom Properties, Cameras
+and Apply Modifiers on and Use Vertex Color on Active. With the exporter's own settings
+`kind`, `key` and the other properties, the cameras, the modifiers and painted colours are
+lost without a word. The command
+prints what it made, two lines for your script and what the player can reach:
+
+    a363a: 10 triangles in 2 strips, 12 vertices, 0 textures (0 bytes), 1 things, 1568 bytes
+    script: route_command_kind1(0, 0, 0, 25, 180)
+    script: camera_effect1_vector28(0, 23, 27, 0)
+    walk: from the start the player gets to 1640 places 2 units apart, x -40 to 40, z -39 to 39
+    touch.4000: reached from 8, -33 facing 180, 6.0 units ahead
+
+(With the four walls as one mesh. As objects of their own they make more strips and
+vertices, and a `sides:` line when one faces outward.)
+
+A room is named `aNNNx.mld` and its script `meNNNx`: a number from 000 to 499 and a letter
+(the game takes 500 and up for ship battles). Take a number that neither the disc nor
+another mod uses: `--extract-scripts` writes one `retail/events/meNNNx.lua` for each script
+of the disc ([field-scripts.md](field-scripts.md)), and the bundled mods use 360 to 362
+([their table](../../assets/mods/README.md)). The mod's folder:
+
+    my_room/
+      files/field/a363a.mld           the room
+      files/field/me363a.sct.from     one line: field/me101b.sct
+      events/me363a.lua               the script
+      names/files.lua                 return { me002a_sct = "me002a.sct" }
+
+The `.from` file makes the script's name exist, as a copy of one of the player's own
+scripts ([files.md](files.md), "Copies of disc files"). Your Lua then plays in its place
+([field-scripts.md](field-scripts.md), "Field scripts in a mod"):
+
+```lua
+-- events/me363a.lua
+function init()
+  set(flags.f043F)                        -- hold the player while the room starts
+  clear(flags.f0D80)                      -- a flag of your own
+  route_command_kind1(0, 0, 0, 25, 180)   -- the start, as the tool printed it
+  camera_effect1_vector28(0, 23, 27, 0)   -- the camera, from the player's feet
+  return
+end
+
+function loop()
+  if flag(flags.f0D80) == 0 then
+    fn_8020170C(30)                       -- fade in from black
+    set(flags.f0D80)
+    clear(flags.f043F)                    -- hand the player back
+  end
+  return
+end
+
+function M04000()                         -- touch.4000: A at the door
+  set(flags.f043F)
+  fade_to_black(30)
+  clear(flags.f043F)
+  warp_request_stage(files.me002a_sct)    -- out, to the disc's scene me002a
+  return
+end
+```
+
+Put the folder in your scripts folder's `mods/` ([files.md](files.md), "Where the files
+go"), and start the game straight in the room ([start-scene.md](../start-scene.md)):
+
+    skies-eternal --disc <disc> --start-scene me363a
+
+If `mods/load_order.txt` is there (the launcher writes it), add the line `my_room` or turn
+the mod on in the launcher. A folder it does not list is not loaded, and the title comes up
+instead.
+
+The pilot ([routes.md](../routes.md)) can walk it for you: add `--route door.txt` with
+these lines. Its headings count 65536 to a turn, so the walk check's 180 is 32768.
+
+    map 363 a
+    interact 4000 8 -33 32768
+    stop
+
+**A way in.** `--start-scene` is only for trying the room out: in play nothing leads to it
+yet. Add to one of the disc's scripts with a file `events/add/<script>.lua`, such as an
+`around.` function on one of its entries that ends in `warp_request_stage(files.me363a_sct)`
+([field-scripts.md](field-scripts.md), "Adding to a disc script"), and list
+`me363a_sct = "me363a.sct"` in `names/files.lua`. A line `place: 363 <name>` in `mod.txt`
+names the room in saves ([disc-mods.md](disc-mods.md)). When a room has several doors, the
+room before it sets a flag and `init` picks the start by it, as `me362b.lua` does.
+
+In a real mod, take flags from 0xC00 to 0xDFF, which no disc script uses, and keep clear of
+the ones the bundled mods take ([their table](../../assets/mods/README.md)).
+
+## What the names mean
+
+| Name, or custom property | Meaning |
+| --- | --- |
+| `walk`, `walk.001`, `walk_stairs`; property `walk` | the floor of the room, or of the thing it hangs under. Never drawn |
+| `touch.<key>` (also `touch_<key>`, `goscript.<key>`) | a box for the script's entry `M0<key>`. A mesh's bounds are the box; an empty is 16 units a side. Property `shape` = `sphere` or `capsule` changes its shape |
+| `start`, an empty | the start and the facing, for the walk check and the script line. One a room; `--start X Y Z HEADING` replaces it |
+| a camera | a `camera_effect5(...)` line: a camera that stays at that place and turns to look at the player, to use instead of the one that follows. Which way the Blender camera looks, and its lens, are not used |
+| property `kind` (with `key`, and `params`) | a map object of its own, of that kind ([map-objects.md](map-objects.md)). Its meshes and its children are its look; a `walk` mesh under it is its own floor |
+| anything else | the room |
+
+Keys of things to touch:
+
+| Keys | The script's entry starts when |
+| --- | --- |
+| 3000 to 4999 | the player presses A at the box |
+| 6000 to 6999 | the player walks into it |
+
+The box does nothing without its entry in the script.
+
+An object's custom properties are at the foot of Blender's Object Properties tab, a
+material's at the foot of its Material Properties tab. A list such as `params` can be typed
+as text: `[-1,0,0,0,0,1]`.
+
+`key` is 1 to 32767 and no two things share one. Blender names a copy of `touch.4000`
+`touch.001`, which is key 1: type the new key. `params` is a list of numbers, the kind's
+parameters from index 0. Index 0 is -1 (hangs on nothing) and index 5 is how it is drawn:
+the tool writes 1 (the picture times the vertex colours, no light of the game's) unless
+you say otherwise; 0 or 2 put the game's light on it as well. A list that is too short is
+filled out with the tool's own.
+
+## Size and axes
+
+One Blender unit is one game unit. Blender's Z is the game's up (Y), and Blender's +Y is
+the game's north (-Z). The tool prints and takes game coordinates. Heading 0 faces south,
+90 east, 180 north.
+
+| What | Size in units |
+| --- | --- |
+| The hero's height | about 12 (what the walk check assumes) |
+| The camera that follows | looks at a point 14 above the player's feet, from at most 50 away, tilted about 11 degrees down. It begins where your script line says: the tool prints 27 behind and 23 above. It stays over the `walk` mesh, `wall` faces included, and comes nearer where that ends. Lay `wall` faces beyond the edge where it needs room |
+| How near to stand to press A | the box begins at most 9 ahead of the player's middle (what the walk check allows; the game has been seen to reach further) |
+| The narrowest passage | about 8 across |
+| The highest step | 3 up or down for each 1.7 walked |
+
+The player needs floor under the middle and under two points 6.8 ahead of it and 4 to each side.
+
+## The floor
+
+The game has no walls, only floors. The player stops where the `walk` mesh
+stops. A wall that you draw stops nobody.
+
+The material's name says what kind of floor a face is:
+
+| Material | The face |
+| --- | --- |
+| `floor`, or any name that does not begin with `wall`, `ceiling`, `zone`, `floor_zone` or `ground_` | plain floor |
+| `wall` | the player cannot stand on it; the camera passes over it |
+| `ceiling` | floor to walk on; the camera is held down to it |
+| `zone0` to `zone9` (or `floor_zone0` to `floor_zone9`) | floor of that encounter zone. The tool writes no encounter file, so there are no random battles |
+| `ground_<number>`, or a custom property `ground_flags` | any stored value ([models.md](models.md), "The walkable floor") |
+
+- A face may point either way; the tool turns it up. Upright faces are left out, so
+  stairs can be treads with risers, or a ramp.
+- **Columns** need no holes. Cut the floor so that the column's footprint is faces of its
+  own and give those `wall`.
+- **Of one floor only one face answers at a point**, the upper one. A bridge, or a balcony
+  over a floor, needs an object of its own: property `kind` = `ground`, a `key`, and its
+  `walk` mesh under it. Its ends must meet the floor below.
+- Do not put a ceiling over floor in the same `walk` mesh. It hides that floor from the
+  player. Give a ceiling an object of its own (`kind` = `ground`).
+- Each floor is linked to the 16 nearest other floors, and the player can cross only
+  between linked ones.
+
+## Looks
+
+A surface is its picture times its material's base colour times its vertex colours. It is
+what Blender shows in the Standard view with no lamps. A textured face needs a UV map.
+
+**Fronts and backs.** The tool takes it that the game draws only the front of a solid face,
+where Blender shows both. With a `.blend`, it looks at each piece from above the floors: a
+piece of which the back is what shows is turned round, and a face seen from both sides,
+such as a banner, gets a second face. The `sides:` lines name what it changed. A `.glb`
+gets none of this, so point its normals into the room.
+
+**See-through parts** are chosen by the material:
+
+| Alpha in Blender | Exported as | In the game |
+| --- | --- | --- |
+| nothing on Alpha | OPAQUE | solid, clear texels too |
+| the picture's alpha through a Math node (Greater Than or Round) | MASK | a hard cut-out, at the material's cutoff |
+| the picture's alpha wired straight, or a value below 1 | BLEND | what is behind shows through |
+| custom property `effect_blend` on the material: `opaque`, `alpha` or `additive` | | replaces the above; `additive` is for glows and beams of light |
+
+The game sorts see-through faces after the solid ones, a whole object at a time, by the
+distance of the object's origin. They write no depth. All of the room's are one object at
+the room's origin, and overlapping sheets in it are drawn in their own order, not by
+depth. Where that matters, make each sheet an object with `kind` = `wall`, its origin in its
+middle. A `wall` object's see-through part is split off by itself; other kinds are drawn
+one way, so keep their see-through parts in objects of their own.
+
+**Pictures.** Each side becomes the nearest power of two from 8 to 256
+(`--texture-size 128` or `64` caps it lower). Mipmaps are written. Names are the file's
+name, then the picture's (`a363a_stone`), 31 characters at most: the game finds pictures
+by name over every file it has loaded, so keep the file's name your own.
+
+| Picture | Bytes of texture memory |
+| --- | --- |
+| 256 x 256, solid or cut-out | 43,776 |
+| 256 x 256, part see-through | 174,816 |
+| 128 x 128, solid or cut-out | 11,008 |
+| 128 x 128, part see-through | 43,744 |
+
+Texture memory is 12 MB for everything loaded at once, scripts included
+([files.md](files.md), "What to know"). For a full room made with the tool, the Twin
+Dragon Pagoda's Great Gate Hall has about 15,000 triangles in 3,000 strips, 29 pictures of
+0.7 MB and a file of 1.1 MB. No limit has been measured.
+
+## Light
+
+The room's light is all in its vertex colours. Your Blender lamps do not light anything in
+the game by themselves, and they do not light the hero: the game sets the same light at the
+start of every room, white, shining down toward the south-east, with 0.4 of it from all around.
+
+- **By hand:** paint vertex colours. The active colour attribute is used.
+- **`--bake 64`** (samples; needs the `.blend`): Cycles works out what your lamps, glowing
+  materials and world throw on every corner and multiplies it into the vertex colours.
+  With no lamp and no glow only the world lights it (a new file's grey world, dimly); with
+  no world either, every corner gets `--least`.
+- `--detail 8` (the default): with a bake, the longest edge a drawn face keeps, so that light
+  can change along it. A larger number means fewer faces. An object's own custom property
+  `detail` counts for it in place of this; 0 leaves its edges as they are.
+- `--least 0.02` (the default): what the darkest corner gets, 1 being white.
+- **Glowing materials** (Emission) are drawn in their emission colour times its strength,
+  and a bake does not darken them. A strength below 1 dims them.
+- **Light through an object**, such as a paper shade: turn off its Object > Visibility >
+  Ray Visibility > Shadow. With Diffuse off too it is taken for light in the air, such as a
+  beam: it is in no lamp's way and nothing bounces off it.
+- The floor to walk on and the boxes to touch throw no shadow.
+
+The `.blend` is never saved over. A drawn object that is switched off for renders is left
+out, and so is a collection whose checkbox is off. A collection switched off only by its
+camera, screen or eye icon is still written. `walk`, `touch.` and `start` count even when
+they are switched off for renders, so you can hide them from your own renders.
+
+## Things that move
+
+Nothing you animate in Blender moves: the tool writes no motions. A mesh with an armature
+goes in with the pose it has; a `.glb` with one is refused.
+Some kinds move by themselves. Each is an object with `kind`, `key` and `params`:
+
+| Kind | What it does | Parameters |
+| --- | --- | --- |
+| `walluv` | its picture scrolls: running water | 8 and 9: how far its texture coordinates move across and down the picture a frame, in 1/1024 of it. Above 0 the picture moves to its left (8) or up (9). A waterfall: `[-1,0,0,0,0,1,0,0,0,-4]` |
+| `roll1` | it turns about its origin | 8 the axis: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z (the object's own axes: x is Blender's X, y its Z, z its -Y; they turn with it when it is turned about Blender's Z). 9 whole degrees a frame. `[-1,0,0,0,0,1,0,0,4,2]` |
+
+A `walluv` picture's texture coordinates may run 16 repeats either way at most (other
+surfaces 128), and the game repeats the picture. The walk check looks at neither the
+scrolling nor the turning, so look at them in the game.
+
+## What the tool prints
+
+| Line | Meaning |
+| --- | --- |
+| `sides:` | what was turned round or doubled |
+| `baked:` | how many corners were lit, the mean light, the part left in the dark |
+| the summary | triangles, strips, vertices, pictures and their bytes, things, file size |
+| `script:` | lines for your script's `init` |
+| `walk:` | where the player can get to from the start |
+| `touch.<key>:` | where to stand to use that box, and which way to face |
+
+| Note (the file is still good) | What to do |
+| --- | --- |
+| no face of its material has an area | delete the flat faces |
+| some of it is see-through and some is not | make the see-through part its own object |
+| upright faces of its walk mesh are left out | nothing, if they are risers |
+| faces of its floor lie under others | give the upper or lower floor an object of its own |
+| it has no mesh, so nothing of it is drawn | nothing, if meant |
+| a picture was made a new size | check that it still looks right |
+
+A `problem:` line means the room was written but cannot be played as it is (the command
+exits with 1):
+
+| Problem | Meaning |
+| --- | --- |
+| no start | add `start`, or give `--start` |
+| the start is not on the floor; the start is at another height | move it onto the `walk` mesh |
+| the player does not fit at the start | there must be floor ahead; move the `start` empty or turn it |
+| a touch answers for keys 3000 to 4999 and 6000 to 6999 only | change the key |
+| the player cannot reach it | bring the box nearer the floor, or the floor to the box |
+
+A line that begins `room:` means nothing was written, and says why: a key used twice or
+missing, a kind the game has no name for, a flat box, a textured face with no UVs, texture
+coordinates that run too far, a floor material's name it does not know, a second `start`, no
+`walk` mesh, nothing to draw, or a property that is not a number.
+
+## The walk check and the plan
+
+The command walks every room it writes by the game's floor rule, and
+`models.py walk a363a.mld --start X Y Z HEADING [--plan plan.png]` does it again for any
+room file. It does not know what a script does.
+
+The plan is drawn from above, north up. Floors are grey, lighter where higher, and barred
+faces are red. Green dots are where the player can get to. A box is amber when it can
+be reached, with a line from the place to stand, and red when it cannot. The blue mark is the start.
+
+## Limits, and what such a room does not have
+
+- Only what the scene says is in the room. There are no people, chests or save points
+  unless you add objects of those kinds, and the walk check knows nothing of them.
+- Nothing is solid but the edge of the floor and its `wall` faces. The player walks through the boxes
+  to touch and through what you draw: cut the floor, or give it `wall` faces, under a chest or
+  a counter.
+- Music and sounds are the script's business.
+
+## A worked example
+
+The Great Gate Hall is made by scripts, and is the example to read:
+
+| File | What it shows |
+| --- | --- |
+| [`gate_hall.py`](../../tools/mods/twin_dragon_pagoda/gate_hall.py) | the scene: walls, columns, a stair, lamps, the floor, the boxes, the start |
+| [`kit.py`](../../tools/mods/twin_dragon_pagoda/kit.py) | the pieces it builds with, and how its materials glow |
+| [`build_hall.py`](../../tools/mods/twin_dragon_pagoda/build_hall.py) | the build: pictures, scene, `models.py room` with a bake |
+| [`me362b.lua`](../../assets/mods/twin_dragon_pagoda/events/me362b.lua) | its script (written by `gen_rooms.py`): a start for each door into it, doors, a spring |
+
+    python tools/mods/twin_dragon_pagoda/build_hall.py --blender <blender>
+
+It leaves `gate_hall.blend` and `plan.png` in `build/gate_hall`, to open and look at.

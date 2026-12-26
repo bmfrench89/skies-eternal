@@ -284,6 +284,7 @@ static int warned_pof0;
 static void vertex_list(Model *m, uint32_t list, uint32_t end) {
     uint32_t header;
 
+    check(m, list, 4, 1, "vertex list"); /* or word_done looks past its own bits */
     if (word_done(m, list)) {
         return; /* shared with an earlier model */
     }
@@ -341,6 +342,7 @@ static void strips(Model *m, uint32_t op, uint32_t header, uint32_t body, uint32
 static void polygon_list(Model *m, uint32_t list, uint32_t end) {
     uint32_t cursor = list;
 
+    check(m, list, 2, 1, "polygon list");
     if (unit_done(m, list)) {
         return; /* shared with an earlier model */
     }
