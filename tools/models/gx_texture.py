@@ -166,8 +166,8 @@ def decode(fmt, width, height, data, palette=None, palette_format=2):
 # --- Encoding -----------------------------------------------------------------------------
 #
 # The importer stores an edited texture in the format the disc's has, so the file's
-# textures take the memory they took on the disc: the game's texture heap is the retail
-# size, and an archive that outgrows it stops caching textures part way (the first test
+# textures take the memory they took on the disc: the game's texture heap holds 12 MB,
+# and an archive that outgrows it stops caching textures part way (the first test
 # of a mod, 2026-11-18, stored 158 repainted textures as RGBA8, six times the disc's
 # CMPR, and the field crashed on the texture that did not fit).
 

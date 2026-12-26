@@ -7,7 +7,7 @@
 # slab (`wall`) and its picture of the sky (`pchangemot`, where the altar's alcove opens)
 # lose their geometry; the hall's meshes become nodes of `ground`'s tree. The
 # hall's images replace the room's images of the same names, so the file keeps its textures'
-# sizes and formats (the game's texture memory is the retail size). Nothing else changes:
+# sizes and formats, and takes no more texture memory than the disc's. Nothing else changes:
 # the effects, the trigger boxes and the records keep their bytes.
 import json, struct, sys, os
 

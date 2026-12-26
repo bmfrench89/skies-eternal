@@ -6,7 +6,7 @@
 # The shell's records listed in shells.EMPTY lose their geometry (the room's floor, walls and
 # fittings); the dungeon's meshes become nodes of `ground`'s tree. The dungeon's images
 # replace the room's images of the same names, so the file keeps its textures' sizes and
-# formats (the game's texture memory is the retail size). Nothing else changes: the
+# formats, and takes no more texture memory than the disc's. Nothing else changes: the
 # effects, the trigger boxes, the collision and the records keep their bytes.
 # Follows tools/mods/six_moon_ring/hall_graft.py.
 import json, struct, sys, os

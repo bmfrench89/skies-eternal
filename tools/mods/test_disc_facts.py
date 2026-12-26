@@ -3,11 +3,13 @@ prints what is there, and that what is missing or broken is told and does not st
 
 import contextlib
 import io
+import json
 import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools" / f) for f in ("mods/twin_dragon_pagoda", "models", "effects")]
@@ -42,7 +44,7 @@ def program():
         struct.pack_into(">" + layout, data, address - FIRST, *values)
 
     at = 0x802C52B0 + 4 * 48
-    put(at, "16s", b"Made Up")
+    put(at, "16s", b"Made Up\x83")
     put(at + 0x12, "h", 21)
     for offset, value in ((0x16, 4), (0x17, 1), (0x18, 1), (0x19, 17), (0x1F, 3), (0x20, 40)):
         put(at + offset, "b", value)
@@ -107,10 +109,11 @@ class Facts(unittest.TestCase):
         code, text = self.run_it("--dol", str(dol))
         self.assertEqual(code, 0, text)
         for line in ("3 stages: 0, 62, 76", "stage 200: free",
-                     "  4 (40) Made Up: 1, 1, 4, 17, 555, 3, 40, 21  <- Aika",
+                     "  4 (40) Made Up\\x83: 1, 1, 4, 17, 555, 3, 40, 21  <- Aika",
                      "common.std: scenes for moves none; 63: no, 163: no",
                      "damage.std: scenes for moves 62, 163; 63: no, 163: yes",
-                     "scene kind 0x18 sub 40: 1 commands", "  0 0 0 0 0 0 0 0 8000ddfc 0 0 0 0 0"):
+                     "scene kind 0x18 sub 40: 1 commands", "  0 0 0 0 0 0 0 0 8000ddfc 0 0 0 0 0",
+                     "  2 0 0 0 0 0 0 0 0 0", "the Dragon Pearl asks for motion 64 (none of hers)"):
             self.assertIn(line, text.splitlines())
         self.assertIn("flags 0x4000", text)
         self.assertRegex(text, r"action 0x18 value 40: motion 0 \(\d+ frames\)")
@@ -121,6 +124,21 @@ class Facts(unittest.TestCase):
         self.assertEqual(text.count(", a floor,"), len(disc_facts.ROOMS))
         self.assertEqual(text.count("out from its middle"), 9)
         self.assertRegex(text, r"  76: \d+, 1, 4, 1, 2, 0, 0\n")
+
+    def test_whose_program_it_is(self):
+        dol = self.disc.parent / "main.dol"
+        dol.write_bytes(program())
+        config = ROOT / "config"
+        usa, europe = (json.loads((config / name).read_text(encoding="utf-8"))["dol_sha1"]
+                       for name in ("retail_data.json", "regions/GEAP8P.json"))
+        # The disc has no files here, and the creatures' part tells that for each and counts as read.
+        for made, careful, read in ((None, 2, 3), (usa, 0, 3), (europe, 0, 1)):
+            sha1 = mock.Mock(return_value=mock.Mock(hexdigest=lambda made=made: made))
+            with mock.patch.object(disc_facts.hashlib, "sha1", sha1) if made else contextlib.nullcontext():
+                text = self.run_it("--dol", str(dol))[1]
+            self.assertEqual(text.count("CAREFUL: main.dol is not the USA release's program"), careful, text)
+            self.assertIn(f"{read} of 8 parts read", text)
+            self.assertEqual(text.count("this is the European release's program"), 2 if made == europe else 0)
 
     def test_a_disc_that_has_the_stage(self):
         self.fill()

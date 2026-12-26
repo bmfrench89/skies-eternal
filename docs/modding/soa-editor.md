@@ -43,8 +43,8 @@ reads them from a trace its own port writes), and the project's key settings are
 - **Text does not wrap.** A line longer than the screen (about 50 characters is the disc's
   longest in the scene tried) runs off its right edge, and a page has room for four lines
   under the speaker's name. Break lines yourself and keep to three a page, as the disc does.
-- **Textures** go into the game's own texture memory, which is the console's size. One
-  1024 x 1024 image is 2 MB of its 12 MB. The log says when one did not fit.
+- **Textures** go into the game's own texture memory, which is 12 MB, twice the console's.
+  One 1024 x 1024 image is 2 MB of it. The log says when one did not fit.
 - **Coming back from a new scene,** Vyse stands where the old scene's script puts him when
   it doesn't know where he came from, unless its script is told.
 

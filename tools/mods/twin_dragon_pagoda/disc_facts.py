@@ -9,12 +9,14 @@
 - how large the creatures are whose looks the pagoda's fights borrow
 - four of the program's tables
 
-It writes no file. What it prints is made of the disc's numbers: read it or send it to whoever
-asked, and keep it out of the repository. Needs numpy. The program (sys/main.dol) is looked for
-beside the files folder.
+It changes nothing of the disc's or the repository's (tools/models may keep the unpacker it builds
+in ~/.cache/skies-models). What it prints is made of the disc's numbers: read it or send it to
+whoever asked, and keep it out of the repository. Needs numpy. The program (sys/main.dol) is
+looked for beside the files folder, and has to be the USA release's.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -34,14 +36,15 @@ import ninja  # noqa: E402
 STAGE = 200                                 # the pagoda's own
 LOOKED_AT = (62, 76)                        # stages lit as a fight should be
 ROOMS = ("a028e", "a028f", "a028g")
+MOD = ROOT / "assets" / "mods" / "twin_dragon_pagoda"
 AIKA = 1
 MOVE, CAST, APPROACH = 0x18, 0x15, 0x1E     # action kinds (docs/effect-scripts.md)
 FIRST_MOVE, PEARL = 36, 63                  # magic ids of the S-moves
 CASTING = 100                               # added to a move's number while the party casts it
 TABLES = ((0x802DAFA8, 14, "a stage command's callback, by type"),
           (0x802DF6C8, 6, "a light task's callback, by type"),
-          (0x80300898, 20, "the faces left out of a reversed strip, by material mode and layer"),
-          (0x803008C0, 20, "the faces left out of a strip, by material mode and layer"))
+          (0x80300898, 10, "the faces left out of a reversed strip: five layers of each material mode"),
+          (0x803008C0, 10, "the faces left out of a strip, in the same order"))
 
 
 class Disc:
@@ -156,12 +159,17 @@ def aika(disc, say):
                for record in effects.parse_records(disc.read("bchara", "ma001.std"))["records"]]
     model = ninja.ModelFile(disc.read("bchara", "ma001.mld")).records[0]
     say(f"her model has {len(model.motions)} motions")
+
+    def length(n):
+        frames = getattr(model.motions[n] if 0 <= n < len(model.motions) else None, "frames", None)
+        return f"motion {n} ({f'{frames} frames' if frames is not None else 'none of hers'})"
+
+    pearl = (MOD / "effects" / "bchara" / "ma001_std.lua").read_text(encoding="utf-8")
+    for n in re.findall(r"\bmotion = (\d+)", pearl):
+        say(f"the Dragon Pearl asks for {length(int(n))}")
     for r in records:
         if r["action"] == CAST or (r["action"] in (MOVE, APPROACH) and r["value"] >= FIRST_MOVE):
-            motion = model.motions[r["motion"]] if 0 <= r["motion"] < len(model.motions) else None
-            frames = getattr(motion, "frames", None)
-            say(f"  action {r['action']:#x} value {r['value']}: motion {r['motion']} "
-                f"({f'{frames} frames' if frames is not None else 'none of hers'}), flags {r['flags']:#x}, "
+            say(f"  action {r['action']:#x} value {r['value']}: {length(r['motion'])}, flags {r['flags']:#x}, "
                 f"height {r['height']}, speed {effects.f32_text(r['speed'])}, blend {effects.f32_text(r['blend'])}")
     for kind, sub, commands in scenes_of(disc, "ma0010.std"):
         say(f"scene {effects.kind_text(kind, sub)}: {len(commands)} commands")
@@ -175,14 +183,23 @@ def aika(disc, say):
             f"{'yes' if PEARL in moves else 'no'}, {PEARL + CASTING}: {'yes' if PEARL + CASTING in moves else 'no'}")
 
 
-def program(disc):
+def program(disc, say):
+    """A reader of the program's data by address. The addresses here are the USA release's."""
     if not disc.dol.exists():
         raise FileNotFoundError(f"{disc.dol}: no such file; give the program with --dol")
-    return fieldscript.dol_reader(fieldscript.read_dol(disc.dol))
+    data = fieldscript.read_dol(disc.dol)
+    made = hashlib.sha1(data).hexdigest()
+    config = ROOT / "config"
+    if made == json.loads((config / "regions" / "GEAP8P.json").read_text(encoding="utf-8"))["dol_sha1"]:
+        raise ValueError("this is the European release's program, which has its tables elsewhere")
+    if made != json.loads((config / "retail_data.json").read_text(encoding="utf-8"))["dol_sha1"]:
+        say(f"CAREFUL: {disc.dol.name} is not the USA release's program (its SHA-1 is {made}), "
+            "so what follows may be something else")
+    return fieldscript.dol_reader(data)
 
 
 def s_moves(disc, say):
-    read = program(disc)
+    read = program(disc, say)
     layouts = json.loads((ROOT / "config" / "game_tables.json").read_text(encoding="utf-8"))
     table = next(t for t in layouts["tables"] if t["name"] == "super_moves")
     fields = {f["name"]: f for f in layouts["layouts"][table["layout"]]}
@@ -192,7 +209,7 @@ def s_moves(disc, say):
         row = read(int(table["address"], 16) + n * table["record_size"], table["record_size"])
         values = [struct.unpack_from({"u8": ">B", "s8": ">b", "s16": ">h"}[fields[f]["type"]], row,
                                      fields[f]["offset"])[0] for f in shown]
-        name = row[:16].split(b"\0")[0].decode("latin-1")
+        name = row[:16].split(b"\0")[0].decode("ascii", "backslashreplace")     # any console can print it
         say(f"  {n} ({n + FIRST_MOVE}) {name}: {', '.join(str(v) for v in values)}"
             + ("  <- Aika" if values[0] == AIKA else ""))
 
@@ -209,7 +226,7 @@ def model_name(enemy):
 
 
 def creatures(disc, say):
-    text = (ROOT / "assets" / "mods" / "twin_dragon_pagoda" / "enemies.lua").read_text(encoding="utf-8")
+    text = (MOD / "enemies.lua").read_text(encoding="utf-8")
     for enemy in sorted({int(n) for n in re.findall(r"copy_of = (\d+)", text)}):
         name = model_name(enemy)
         try:
@@ -223,7 +240,7 @@ def creatures(disc, say):
 
 
 def program_tables(disc, say):
-    read = program(disc)
+    read = program(disc, say)
     for address, count, what in TABLES:
         say(f"{address:#010x}, {what}:")
         say("  " + " ".join(f"{v:x}" for v in struct.unpack(f">{count}I", read(address, 4 * count))))

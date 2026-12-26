@@ -18,8 +18,8 @@ same scripts give the same patch, byte for byte.
   floor, the ivory walkway and walls, the night sky through the arches, gold, bronze, a
   crescent frieze, banner cloth, moon crystal, marble, the champions' stele, the font's
   water, shadow stone, white). Each takes the name and size of a texture of the room's
-  file, so the import puts it in that texture's place and format: the file's texture
-  memory stays the disc's (the game's is the retail size).
+  file, so the import puts it in that texture's place and format: the file takes no more
+  texture memory than the disc's does.
 - `hall_build.py`: `blender -b --python hall_build.py -- TEX OUT.glb [PREVIEW.png]`. Builds
   the hall in the game's coordinates as ten meshes and lights them in their vertex colours
   (the game draws the room unlit: texture times vertex colour): a moonlight from above and

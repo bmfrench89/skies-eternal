@@ -11,7 +11,7 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 (Mods, Installed mods). The mod holds no game data: the Great Gate Hall is the mod's own, and the
 other rooms are built from your own disc as the game runs.
 
-## What it adds so far (version 7, the plan's slices 1 to 4 and the start of 5)
+## What it adds so far (version 8, the plan's slices 1 to 5)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
