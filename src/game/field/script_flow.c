@@ -11,6 +11,8 @@
 #include "game_progress.h"
 #include "vec3f.h"
 #include "field_puzzle_message_block.h"
+#include "field_actor.h"
+#include "task.h"
 
 typedef signed char s8;
 typedef unsigned char u8;
@@ -764,6 +766,55 @@ s32 script_cmd_party_learn(s32 arg0, u8* arg1) {
     }
     game_progress.characters[member].learned[id / 8] |= (u8)(1 << (id % 8));
     skies_log(1, "skies::scripts", "party_learn: member %d learns magic table id %d", member, id);
+    return 0;
+}
+
+/* --- The port's addition: script command object_shown (opcode 0x10B) --- */
+
+/*
+ * script_cmd_object_shown: script command: show or hide a map object at once.
+ *
+ * Game: none; the port's addition for the mods (docs/modding/field-scripts.md, "The port's
+ *   commands"): a lantern that burns once its flag is set, a wall that is gone. The game hides
+ *   an object by its fade value (FieldActor.fade, -1 hidden to 0 shown), which its fade
+ *   commands run over a number of frames; this sets either end. A field map's objects are
+ *   there before its script's init() runs (field_mode_machine, state 7), so init() can set a
+ *   room up from its flags.
+ * In: arg0 (unused), arg1 (the script task record). Two operands, as add_item's: the object's
+ *   key, and 1 to show it or 0 to hide it.
+ * Out: 0.
+ * Side effects: writes the object's fade; steps the cursor. The object's floor and touch
+ *   volumes stay as they are. A key no object has changes nothing and is logged.
+ * Confirmed: new code; the Twin Dragon Pagoda's Lantern Corridor uses it
+ */
+s32 script_cmd_object_shown(s32 arg0, u8* arg1) {
+    extern void skies_log(int level, const char *module, const char *format, ...);
+    extern void *field_index_spawned_object(u32 key);
+    u8* cursor;
+    s32 values[2];
+    s32 i;
+    void *task;
+    FieldActor *object;
+
+    cursor = (u8*)HOST(*(GuestPtr*)(arg1 + 0x1C));
+    cursor += 4;
+    for (i = 0; i < 2; i++) {
+        if (3.4028235e38f == *(f32*)cursor) {
+            cursor += 4;
+            values[i] = 0x7FFFFFFF;
+        } else {
+            values[i] = ppc_fctiwz(script_eval_expression(&cursor));
+        }
+    }
+    *(GuestPtr*)(arg1 + 0x1C) = GUEST(cursor);
+
+    task = values[0] > 0 && values[0] < 0x10000 ? field_index_spawned_object((u32)values[0]) : 0;
+    object = task != 0 ? (FieldActor *)TASK_SLOT0(task) : 0;
+    if (object == 0) {
+        skies_log(2, "skies::scripts", "object_shown(%d, %d): no object with that key here", values[0], values[1]);
+        return 0;
+    }
+    object->fade = values[1] != 0 ? 0.0f : -1.0f;
     return 0;
 }
 

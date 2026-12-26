@@ -28,8 +28,8 @@ extern "C" {
 #endif
 
 /* The disc's 0x10A opcodes and the port's own after them (SKIES_SCRIPT_OPCODES,
- * src/game/include/script_data.h: 0x10A is party_learn). */
-#define FS_OPCODES 0x10B
+ * src/game/include/script_data.h: 0x10A is party_learn, 0x10B object_shown). */
+#define FS_OPCODES 0x10C
 
 /* The handlers the language spells as syntax (field_api.py SPECIALS). */
 enum {

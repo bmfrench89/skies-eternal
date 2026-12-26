@@ -167,10 +167,23 @@ only in this port.
 | Lua | Opcode | What it does |
 | --- | --- | --- |
 | `party_learn(member, id)` | 0x10A | Teaches a member (`party.vyse` to `party.gilder`, or 0 to 5) the spell or S-move with that magic table id (0 to 63) outright, as a prize. An S-move shows in the menus only when its record is one: a mod's new S-moves (ids 62 and 63, [tables.md](tables.md)) need their record from the same mod. The log names what was learned, and a member or id out of range is reported and changes nothing |
+| `object_shown(key, on)` | 0x10B | Shows (1) or hides (0) at once the map object with that key ([map-objects.md](map-objects.md)). Only the drawing changes: its floor and the place to touch stay. `collision_select_entry(key, -1)` takes the floor of an object away and `collision_select_entry(key, 0)` puts it back. A key no object has is reported and changes nothing |
 
 ```lua
 if flag(flags.f0C17) then
   party_learn(party.vyse, 62)
+end
+```
+
+A room's objects are all there before its script's `init()` runs, and they start out shown.
+So a room that remembers says in `init()` what is hidden:
+
+```lua
+function init()
+  if flag(flags.f0D31) == 0 then
+    object_shown(5011, 0)     -- the lantern's flame, until it is lit
+  end
+  return
 end
 ```
 

@@ -364,7 +364,8 @@ extern void script_op_ship_bind_camera_path_ships(void);
 extern void script_op_ship_link_to_route(void);
 extern void script_op_ship_copy_byte_pairs(void);
 extern void script_op_ship_parameter_record(void);
-extern void script_cmd_party_learn(void); /* the port's addition (script_flow.c) */
+extern void script_cmd_party_learn(void); /* the port's additions (script_flow.c) */
+extern void script_cmd_object_shown(void);
 
 typedef struct HandlerLayout {
     void (*handler)(void);
@@ -631,6 +632,7 @@ static const HandlerLayout handler_layouts[] = {
     {script_op_ship_copy_byte_pairs, "XXXXXXXXXXXXXXXXX"},
     {script_op_ship_parameter_record, "XXXXXXXXXXXXXXXXXXX"},
     {script_cmd_party_learn, "XX"},
+    {script_cmd_object_shown, "XX"},
 };
 
 /* script_opcode_table on the host: {flags, kind, handler} with a host function pointer
@@ -647,6 +649,7 @@ extern const ScriptDescriptor script_opcode_table[];
  * add_item's (opcode 0x14 on the USA disc), so the script goes on in the same tick. */
 static const ScriptDescriptor port_opcodes[OPCODE_COUNT - RETAIL_OPCODE_COUNT] = {
     {1, 0, 0, script_cmd_party_learn},
+    {1, 0, 0, script_cmd_object_shown},
 };
 
 const void *skies_script_descriptor(unsigned int opcode) {

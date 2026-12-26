@@ -3,13 +3,17 @@ writes, run line by line by a stand-in for the game that knows the few statement
 disc and no picture: what is touched, asked, given and opened, and in which order. That the
 game's own compiler takes the scripts is tests/scripting/mod_rooms_tests.c."""
 
+import itertools
 import os
 import re
 import sys
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "twin_dragon_pagoda"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, "twin_dragon_pagoda"), os.path.join(HERE, "..", "models")]
 import gen_rooms  # noqa: E402
+import ground  # noqa: E402
+import room as room_builder  # noqa: E402
 
 FILES = gen_rooms.files()
 KEYS = {letter: keys for letter, _, _, keys, _ in gen_rooms.ROOMS}
@@ -36,6 +40,15 @@ SCRIPTS = {letter: functions(FILES[f"events/me362{letter}.lua"]) for letter in K
 TEXTS = {letter: set(re.findall(r"^  (\w+) = \{", FILES[f"text/me362{letter}.lua"], re.M)) for letter in KEYS}
 
 
+def objects(letter):
+    """The keys of a room of the mod's own, from its model file."""
+    with open(os.path.join(gen_rooms.MOD, "files", "field", f"a362{letter}.mld"), "rb") as f:
+        return {record.key for record in ground.records(f.read())}
+
+
+OBJECTS = {letter: objects(letter) for letter in gen_rooms.OWN}
+
+
 class Game:
     """A game with the mod on: its flags, items and gold, what was learned, and the room the party is in."""
 
@@ -43,11 +56,13 @@ class Game:
         self.flags, self.items, self.gold = set(flags), dict(items or {}), 0
         self.said, self.battle, self.counted, self.result = [], None, 0, LOST
         self.learned = []
+        self.hidden = set()  # the room's objects that are not shown, by key
         self.start = None
         self.room, self.next = "sky", None
 
     def enter(self, room):
         self.room = room
+        self.hidden = set()
         self.run("init", 0)
         self.run("loop", 0)
         self.run("loop", 0)  # runs on every tick: only the first does anything
@@ -140,6 +155,10 @@ class Game:
             return args[args.index(str(answer)) + 1]
         elif name == "add_item":
             self.items[int(args[0])] = min(99, self.items.get(int(args[0]), 0) + 1)
+        elif name == "object_shown":
+            key = int(args[0])
+            assert key in OBJECTS.get(self.room, ()), f"362{self.room} has no object {key}"
+            (self.hidden.discard if int(args[1]) else self.hidden.add)(key)
         elif name == "party_learn":
             self.learned.append(tuple(args))
         elif name == "get_item_count":
@@ -234,6 +253,84 @@ class Pagoda(unittest.TestCase):
                 self.assertEqual(game.touch(key), [f"k{key}_empty"])
                 self.assertIsNone(game.battle)
 
+    def test_the_things_a_room_of_its_own_holds(self):
+        for room, there in OBJECTS.items():
+            script = "\n".join(line for lines in SCRIPTS[room].values() for line in lines)
+            shown = {int(k) for k in re.findall(r"object_shown\((\d+), [01]\)", script)}
+            self.assertLessEqual({*KEYS[room]} | shown, there, f"362{room}")
+            # and what is there to touch, or to come and go, has a use (5020 and up move by themselves)
+            self.assertEqual({k for k in there if 4000 <= k < 5020}, {*KEYS[room]} | shown, f"362{room}")
+
+    def test_everything_can_be_walked_to_from_every_way_in(self):
+        ones = ground.decompiled_ones()
+        for room, own in gen_rooms.OWN.items():
+            with open(os.path.join(gen_rooms.MOD, "files", "field", f"a362{room}.mld"), "rb") as f:
+                data = f.read()
+            for came, ((x, y, z, heading), _) in own["ways"].items():
+                with self.subTest(room=room, came=came):
+                    *_, problems = room_builder.check(data, ((x, y, z), heading), ones)
+                    self.assertEqual(problems, [])
+
+    def looks_right(self, game):
+        """Whether the room shows what its flags say, the things that come and go."""
+        there = OBJECTS.get(game.room, set())
+        hidden = set()
+        for what in KEYS[game.room].values():
+            if what[0] == "chest":
+                hidden.add(gen_rooms.LID_SHUT if what[1] in game.flags else gen_rooms.LID_OPEN)
+            elif what[0] == "altar" and gen_rooms.SCALES[what[1]][0] in game.flags:
+                hidden |= {gen_rooms.ALTAR_SCALE, gen_rooms.CHARMS}
+            elif what[0] == "lantern" and gen_rooms.YEAR[what[1]] not in game.flags:
+                hidden.add(gen_rooms.LANTERN + what[1])
+            elif what[0] == "shut":
+                hidden.add(gen_rooms.DOOR_SEAL if what[3] in game.flags else gen_rooms.LAMPS)
+        self.assertEqual(game.hidden, hidden & there, f"362{game.room}")
+
+    def test_a_room_shows_what_its_flags_say(self):
+        for room in gen_rooms.OWN:
+            game = Game()
+            game.enter(room)
+            self.looks_right(game)
+            for _ in range(2):          # every thing twice, as the chests behind the altars need
+                for key, what in KEYS[room].items():
+                    if what[0] in ("chest", "altar", "lantern"):
+                        game.touch(key)
+                        if game.battle:
+                            game.fight()
+                        self.looks_right(game)      # as it changes
+                        game.enter(room)
+                        self.looks_right(game)      # and when the room loads again
+
+    def test_the_lanterns_burn_in_the_order_of_the_year(self):
+        room, lamps = next((room, {w[1]: k for k, w in keys.items() if w[0] == "lantern"})
+                           for room, keys in KEYS.items() if any(w[0] == "lantern" for w in keys.values()))
+        door, what = next((k, w) for k, w in KEYS[room].items() if w[0] == "shut")
+        year, order = gen_rooms.YEAR, tuple(range(len(gen_rooms.YEAR)))
+        for turn in itertools.permutations(order):
+            game = Game()
+            game.enter(room)
+            lit = 0
+            for n in turn:
+                said = game.touch(lamps[n])
+                if n == lit:
+                    lit += 1
+                    self.assertEqual(said, [f"k{lamps[n]}", *(["year"] if lit == len(order) else [])])
+                else:                   # the wrong one: all of them go out
+                    lit = 0
+                    self.assertEqual(said, [f"k{lamps[n]}", "draught"])
+                self.assertEqual(game.flags & {*year}, {*year[:lit]}, turn)
+                self.looks_right(game)
+            self.assertEqual(turn == order, what[3] in game.flags)
+            game.touch(door)
+            self.assertEqual((game.said, game.room), ([f"k{door}"], what[1]) if turn == order
+                             else ([f"k{door}_shut"], room))
+        game = Game()
+        game.enter(room)
+        self.assertEqual(game.touch(lamps[0], answer=1), [f"k{lamps[0]}"])
+        self.assertFalse(game.flags & {*year}, "Not yet. lights the lantern")
+        game.touch(lamps[0])
+        self.assertEqual((game.touch(lamps[0]), game.flags & {*year}), (["burns"], {year[0]}))
+
     def test_the_fights_have_their_stage(self):
         """A fight on a stage that is not there ends the game."""
         folder = os.path.join(gen_rooms.MOD, "files", "battle")
@@ -264,7 +361,7 @@ class Pagoda(unittest.TestCase):
         for room, own in gen_rooms.OWN.items():
             first = next(iter(own["ways"].values()))[0]
             for came, (start, _) in own["ways"].items():
-                game = Game({f for f, _ in gen_rooms.SCALES.values()} | {gen_rooms.LIFT})
+                game = Game({f for f, _ in gen_rooms.SCALES.values()} | {gen_rooms.LIFT, *gen_rooms.YEAR})
                 game.enter(came)
                 key = next(k for k, what in KEYS[came].items() if room in what[1:3])
                 game.touch(key, answer=1)

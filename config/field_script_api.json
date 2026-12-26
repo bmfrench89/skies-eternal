@@ -272,6 +272,7 @@
   {"handler": "script_op_ship_link_to_route"},
   {"handler": "script_op_ship_copy_byte_pairs"},
   {"handler": "script_op_ship_parameter_record"},
-  {"handler": "script_cmd_party_learn", "lua": "party_learn", "args": ["member:object", "id"], "note": "The port's addition (opcode 0x10A, after the disc's table; no disc script uses it): teaches a member (`party.vyse` to `party.gilder`, or 0 to 5) the spell or S-move with that magic table id (0 to 63) outright, as a prize. The game's lists show an S-move only when its record is one (a mod's for ids 62 and 63)."}
+  {"handler": "script_cmd_party_learn", "lua": "party_learn", "args": ["member:object", "id"], "note": "The port's addition (opcode 0x10A, after the disc's table; no disc script uses it): teaches a member (`party.vyse` to `party.gilder`, or 0 to 5) the spell or S-move with that magic table id (0 to 63) outright, as a prize. The game's lists show an S-move only when its record is one (a mod's for ids 62 and 63)."},
+  {"handler": "script_cmd_object_shown", "lua": "object_shown", "args": ["key", "on"], "note": "The port's addition (opcode 0x10B; no disc script uses it): shows (1) or hides (0) at once the map object with that key, as the game's own fade does at its two ends. Only the drawing changes: its floor and the place to touch stay (`collision_select_entry` for the floor)."}
  ]
 }

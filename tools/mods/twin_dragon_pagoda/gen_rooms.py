@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slices 1, 3 and 5).
+"""Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slices 1, 3, 5 and 6).
 
 The mod's 26 rooms, route 362 a to z, have scripts of the mod's own. The rooms in OWN have a model
-file of their own too, made in Blender (build_hall.py); the others are copies of the player's disc
+file of their own too, made in Blender (build_rooms.py); the others are copies of the player's disc
 rooms (`files/field/*.from`). This table says what each room is and what each of its things to touch
 does; the script writes, under assets/mods/twin_dragon_pagoda:
 
@@ -30,7 +30,9 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
                   that has the scale already (the mod's versions 1 and 2 gave it without a fight)
   0xD2D to 0xD2F  the way the player comes into a room of OWN, as a number (CAME): the door they go
                   through sets it, and the room clears it as it starts
-  0xD30 to 0xD3F  the puzzles (slice 6)
+  0xD30 to 0xD33  the Lantern Corridor's lanterns, in the order of the year: lit (YEAR); with the last
+                  the Gold Shrine's doors are free
+  0xD34 to 0xD3F  the other floors' puzzles (slice 6)
 """
 
 import os
@@ -68,6 +70,49 @@ OWN = {
             "y": ((28, 0, 23, 270), (-26, 22, 0)),
         },
     },
+    "c": {
+        "names": {4000: "the door, east", 4600: "the golden doors, west", 4601: "the storeroom's door, north",
+                  4602: "the lantern of spring", 4603: "the lantern of summer", 4604: "the lantern of autumn",
+                  4605: "the lantern of winter", 4606: "the poem by the door"},
+        "ways": {
+            "b": ((36, 0, 0, 270), (25, 22, 0)),
+            "d": ((-86, 4.5, 0, 90), (26, 20, 0)),
+            "e": ((36, 0, -8, 0), (0, 21, 26)),
+        },
+    },
+    "d": {
+        "names": {4000: "the door, east", 4600: "the altar", 4601: "the chest by the drums"},
+        "ways": {"c": ((22, 0, 0, 270), (25, 22, 0))},
+    },
+    "e": {
+        "names": {4000: "the door, south", 4600: "the chest past the crates", 4601: "the notice by the door"},
+        "ways": {"c": ((4, 0, 8, 180), (0, 21, 21))},
+    },
+    "f": {
+        "names": {4000: "the round gate, west", 4600: "the shrine's doors, east", 4601: "the waterfall, north",
+                  4602: "the bridge's rail", 4603: "the rocks beside the waterfall", 4604: "the bench"},
+        "ways": {
+            "b": ((-58, 0, 0, 90), (-27, 22, 0)),
+            "g": ((64, 0, 0, 270), (-26, 22, 0)),
+            "h": ((0, 0.5, -41, 0), (0, 20, 26)),
+            "p": ((4, 0, 50, 0), (0, 22, -26)),
+        },
+    },
+    "g": {
+        "names": {4000: "the door, west", 4600: "the altar before the mirror", 4601: "the chest, south-east"},
+        "ways": {"f": ((-22, 0, 0, 90), (-22, 22, 0))},
+    },
+    "h": {
+        "names": {4000: "the waterfall from behind", 4600: "the chest behind the little gate", 4601: "the crack, west"},
+        "ways": {"f": ((0, 0, 24, 180), (0, 20, 24))},
+    },
+    "i": {
+        "names": {4000: "the seal door, south", 4600: "the stair up, north", 4601: "the silver dragon on the wall"},
+        "ways": {
+            "b": ((0, 0, 24, 180), (0, 23, 23)),
+            "j": ((0, 13.5, -30, 0), (0, 20, 26)),
+        },
+    },
 }
 CAME = (0xD2D, 0xD2E, 0xD2F)            # that way's place in the list, its ones, twos and fours
 
@@ -92,6 +137,15 @@ PEARL_TAKEN, PEARL_MOVE = 0xD0D, 63     # the move's magic id (tables/dragon_pea
 STAGE = 200                             # battle/s200.sml and .sst, the Moon Court; the disc has no such stage
 BATTLE = f"request_battle(1, 255, {STAGE}, 3)"
 
+YEAR = (0xD30, 0xD31, 0xD32, 0xD33)     # the lanterns lit, in their order; the last frees the doors
+
+# The things of a room of OWN that come and go, by their keys in its model file (floor_one.py): the
+# script shows and hides them (object_shown, docs/modding/field-scripts.md) as it starts, by the
+# flags, and as they change.
+LID_SHUT, LID_OPEN = 5000, 5001         # the chest's lid
+ALTAR_SCALE, CHARMS = 5002, 5003        # the scale on the altar; the charms on its chest
+LANTERN, DOOR_SEAL, LAMPS = 5010, 5014, 5015    # the first lantern's light; the doors' rope; the lamps overhead
+
 # Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
 SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
 PARANTA, VIDAL, MAGUS = 260, 265, 266
@@ -101,6 +155,9 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #   ("seal", n, room, question)         the seal door n (SEALS): opens with its two scales, then a door
 #   ("lift", room, question)            a door once the lantern lift is awake
 #   ("drop", room, question)            a one-way door
+#   ("shut", room, question, flag, line)    a door that says the line until a puzzle's flag is set
+#   ("lantern", n, question)            the nth lantern of YEAR: burns if the ones before it do, else
+#                                       all go out
 #   ("hidden", room, question, flag, line)  a door found on the first look (line, then flag)
 #   ("leave", question)                 back to the world map
 #   ("altar", scale, guardian, line)    the guardian's altar: its fight, then the scale
@@ -127,13 +184,19 @@ ROOMS = [
     }, None),
     ("c", "1B Lantern Corridor", "028g", {
         4000: ("door", "b", "Back east to the Great Gate Hall?"),
-        4600: ("door", "d", "Go on to the Gold Shrine?"),
+        4600: ("shut", "d", "Go on to the Gold Shrine?", YEAR[-1],
+               "A rope with paper charms holds the golden\ndoors. Four stone lanterns stand dark."),
         4601: ("door", "e", "Look into the storeroom?"),
+        4602: ("lantern", 0, "A dark lantern, a scroll of plum blossom."),
+        4603: ("lantern", 1, "A dark lantern, a scroll of the high sun."),
+        4604: ("lantern", 2, "A dark lantern, a scroll of a red leaf."),
+        4605: ("lantern", 3, "A dark lantern, a scroll of falling snow."),
+        4606: ("note", "A poem: Blossom first, then the high sun.\nThe leaf turns red. Snow closes the year."),
     }, None),
     ("d", "1C Gold Shrine", "028g", {
         4000: ("door", "c", "Back to the Lantern Corridor?"),
         4600: ("altar", "gold1", "Ikazuchi", "Ikazuchi, the Thunder Oni, drums on his seat.\nWhen he stops striking, the thunder comes."),
-        4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Behind the altar: two Magic Dews!", "gold1"),
+        4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Beside the great drums: two Magic Dews!", "gold1"),
     }, None),
     ("e", "1D Storeroom", "028g", {
         4000: ("door", "c", "Back to the Lantern Corridor?"),
@@ -146,13 +209,13 @@ ROOMS = [
         4601: ("hidden", "h", "Step through the waterfall into the hollow?", 0xD0E,
                "Wait... there is a hollow behind the water!"),
         4602: ("note", "Koi of silver and gold circle the pool,\nnever touching."),
-        4603: ("note", "The water falls from the floor above."),
+        4603: ("note", "The water comes down over bare rock.\nIt sounds hollow where it strikes."),
         4604: ("note", "A worn stone bench. The spray is cool."),
     }, None),
     ("g", "1F Silver Shrine", "028g", {
         4000: ("door", "f", "Back to the Koi Garden?"),
         4600: ("altar", "silver1", "Utsusemi", "A tall mirror stands over the seat. In it,\nUtsusemi, the Mirror Maiden, turns to look."),
-        4601: ("chest", 0xD12, [MOONBERRY], 0, "Behind the altar: a Moonberry!", "silver1"),
+        4601: ("chest", 0xD12, [MOONBERRY], 0, "Beside the mirror: a Moonberry!", "silver1"),
     }, None),
     ("h", "1G Hidden Grotto", "028g", {
         4000: ("door", "f", "Back out through the waterfall?"),
@@ -324,6 +387,51 @@ def room_fights(keys):
     return out
 
 
+def shown(letter, keys):
+    """The lines that show a room of OWN as its flags have it, for the script's init()."""
+    out = []
+
+    def either(n, unset, once):
+        """Hides the objects in `unset` while the flag is not set, and those in `once` after."""
+        for value, objects in ((0, unset), (1, once)):
+            if objects:
+                out.append("  else" if value and unset else f"  if flag({flag(n)}) == {value} then")
+                out.extend(f"    object_shown({k}, 0)" for k in objects)
+        out.append("  end")
+
+    for key in sorted(keys) if letter in OWN else ():
+        what = keys[key]
+        if what[0] == "chest":
+            either(what[1], [LID_OPEN], [LID_SHUT])
+        elif what[0] == "altar":
+            either(SCALES[what[1]][0], [], [ALTAR_SCALE, CHARMS])
+        elif what[0] == "lantern":
+            either(YEAR[what[1]], [LANTERN + what[1]], [])
+        elif what[0] == "shut":
+            either(what[3], [LAMPS], [DOOR_SEAL])
+    return out
+
+
+def lantern(s, texts, key, n, question):
+    """A lantern of the year: it burns on if the one before it does, else a draught puts all out."""
+    name = f"k{key}"
+    texts[name] = ask_entry(question, ["Light it.", "Not yet."])
+    texts["burns"] = say_entry("The lantern burns with a steady flame.")
+    texts["draught"] = say_entry("A cold draught runs down the corridor.\nEvery lantern goes out.")
+    s.add(f"  if flag({flag(YEAR[n])}) == 1 then\n    say(text.burns, 1)\n    goto stay\n  end")
+    s.add(f"  ask(2, text.{name}, 1)\n  switch(var.answer, 0, light, 1, stay)\n  ::light::")
+    s.add(f"  object_shown({LANTERN + n}, 1)\n  wait(20)")
+    if n:
+        s.add(f"  if flag({flag(YEAR[n - 1])}) == 0 then")
+        s.add("\n".join(f"    object_shown({LANTERN + k}, 0)\n    clear({flag(f)})" for k, f in enumerate(YEAR)))
+        s.add("    say(text.draught, 1)\n    goto stay\n  end")
+    s.add(f"  set({flag(YEAR[n])})")
+    if n == len(YEAR) - 1:
+        texts["year"] = say_entry("The year has turned. The lamps wake, and the\ncharms fall from the golden doors!")
+        s.add(f"  object_shown({LAMPS}, 1)\n  wait(20)\n  object_shown({DOOR_SEAL}, 0)\n  say(text.year, 1)")
+    s.add("  ::stay::")
+
+
 def fight(s, name, fight_flag, beaten_flag, refused):
     """Asks text.<name>_ask; Fight sets the fight's flag and asks for the battle (the room checks
     the result as it loads back, in loop()). When it was won before, `refused` is said instead."""
@@ -379,9 +487,10 @@ def start_lines(letter):
         elif out:
             out.append("  else")
         (x, y, z, heading), eye = ways[number]
-        out.append(f"    route_command_kind1(0, {x}, {y}, {z}, {heading})")
-        out.append(f"    camera_effect1_vector28({', '.join(map(str, eye))}, 0)")
-    return [*out, "  end", *(f"  clear({flag(f)})" for f in CAME)]
+        room = "  " if len(ways) == 1 else "    "
+        out.append(f"{room}route_command_kind1(0, {x}, {y}, {z}, {heading})")
+        out.append(f"{room}camera_effect1_vector28({', '.join(map(str, eye))}, 0)")
+    return [*out, *(["  end"] if len(ways) > 1 else []), *(f"  clear({flag(f)})" for f in CAME)]
 
 
 def go_or_stay(s, text_name, letter, room):
@@ -420,6 +529,10 @@ def room_files(letter, title, shell, keys, entry):
         what = keys[key]
         if what[0] in ("door", "lift", "drop", "hidden"):
             does = f"{what[0]} to 362{what[1]}"
+        elif what[0] == "shut":
+            does = f"door to 362{what[1]}, once 0x{what[3]:X} is set"
+        elif what[0] == "lantern":
+            does = f"lantern {what[1] + 1} of {len(YEAR)}"
         elif what[0] == "seal":
             does = f"{SEALS[what[1]][1]} ({what[1]}) to 362{what[2]}"
         elif what[0] == "altar":
@@ -438,7 +551,7 @@ def room_files(letter, title, shell, keys, entry):
     s.add(f"date({DATE[0]}, {DATE[1]}, {DATE[2]}, 0)")
     s.add()
     s.add("function init()\n  set(flags.f043F)\n  fade_layer_level(1)\n  fade_layer_enabled(1)\n  pagoda_music()")
-    s.add("\n".join(start_lines(letter)))
+    s.add("\n".join([*start_lines(letter), *shown(letter, keys)]))
     s.add(f"  clear({flag(0xD00)})\n  return\nend")
     s.add()
     s.add(f"function loop()\n  if flag({flag(0xD00)}) == 0 then\n    fn_8020170C(30)\n    set({flag(0xD00)})")
@@ -455,7 +568,10 @@ def room_files(letter, title, shell, keys, entry):
         for won_flag in won_flags:
             s.add(f"        set({flag(won_flag)})")
         s.add("        wait(15)")
-        s.add(f"        say(text.k{key}_won, 1)\n      end\n    end")
+        s.add(f"        say(text.k{key}_won, 1)")
+        if what[0] == "altar" and letter in OWN:
+            s.add(f"        object_shown({ALTAR_SCALE}, 0)\n        object_shown({CHARMS}, 0)")
+        s.add("      end\n    end")
     if entry is not None:
         texts["entry"] = say_entry(entry)
         once = FIRST_VISIT.get(letter)
@@ -514,6 +630,14 @@ def room_files(letter, title, shell, keys, entry):
             texts[name + "_found"] = say_entry(what[4])
             s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n    set({flag(what[3])})\n  end")
             go_or_stay(s, name, letter, what[1])
+        elif kind == "shut":
+            texts[name] = ask_entry(what[2], ["Go.", "Stay."])
+            texts[name + "_shut"] = say_entry(what[4])
+            s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_shut, 1)\n    goto stay\n  end")
+            go_or_stay(s, name, letter, what[1])
+        elif kind == "lantern":
+            lantern(s, texts, key, what[1], what[2])
+            touch_end(s)
         elif kind == "altar":
             scale, guardian, line = what[1:]
             scale_name = SCALES[scale][1]
@@ -533,7 +657,9 @@ def room_files(letter, title, shell, keys, entry):
                 texts[name] = say_entry(line)
                 texts[name + "_empty"] = say_entry("The chest is empty.")
                 if scale is not None:
-                    texts[name + "_barred"] = say_entry("A chest lies behind the altar. Its guardian\nbars the way to it.")
+                    texts[name + "_barred"] = say_entry(
+                        "Paper charms hold the chest shut, as long\nas the altar's guardian stands." if letter in OWN else
+                        "A chest lies behind the altar. Its guardian\nbars the way to it.")
                     s.add(f"  if flag({flag(SCALES[scale][0])}) == 0 then\n    say(text.{name}_barred, 1)")
                     s.add(f"  elseif flag({flag(chest_flag)}) == 0 then")
                 else:
@@ -547,7 +673,10 @@ def room_files(letter, title, shell, keys, entry):
                     s.add(f"    add_item({item})")
                 if gold:
                     s.add(f"    var.gold = var.gold + {gold}")
-                s.add(f"    set({flag(chest_flag)})\n    say(text.{name}, 1)")
+                s.add(f"    set({flag(chest_flag)})")
+                if letter in OWN:
+                    s.add(f"    object_shown({LID_SHUT}, 0)\n    object_shown({LID_OPEN}, 1)")
+                s.add(f"    say(text.{name}, 1)")
                 s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
                 if items:
                     s.add("  ::shut::")
@@ -599,7 +728,7 @@ def check():
         assert set(keys) <= set((OWN if letter in OWN else SHELLS)[letter if letter in OWN else shell]["names"]), \
             (letter, sorted(keys))
         for key, what in keys.items():
-            target = {"door": 1, "lift": 1, "drop": 1, "hidden": 1, "seal": 2}.get(what[0])
+            target = {"door": 1, "lift": 1, "drop": 1, "hidden": 1, "shut": 1, "seal": 2}.get(what[0])
             if target is not None:
                 assert what[target] in letters and what[target] != letter, (letter, key)
                 leads.setdefault(what[target], set()).add(letter)
@@ -614,6 +743,10 @@ def check():
                 assert what[1] in SCALES and what[1] in FIGHTS, (letter, key)
                 assert ("altar", what[1]) not in flags_used, (letter, key)
                 flags_used[("altar", what[1])] = letter
+        if letter in OWN:           # its objects have one key each, so one chest and one altar a room
+            assert all([w[0] for w in keys.values()].count(kind) <= 1 for kind in ("chest", "altar")), letter
+        assert [w[1] for w in keys.values() if w[0] == "lantern"] in ([], [*range(len(YEAR))]), letter
+        for key, what in keys.items():
             for line in what[1:]:
                 if isinstance(line, str):
                     for part in line.split("\n"):

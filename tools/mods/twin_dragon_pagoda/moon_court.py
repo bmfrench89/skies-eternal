@@ -27,8 +27,8 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_hall import column, dragon, hung_lantern  # noqa: E402
 from kit import Room, UP, WHITE, add, cuts, mul  # noqa: E402
+from parts import column, dragon, hung_lantern  # noqa: E402
 
 # A material: its picture (or colour), and how brightly it glows, if it does.
 KINDS = {

@@ -1,14 +1,14 @@
--- events/me362f.lua: the Twin Dragon Pagoda's 1E Koi Garden (route 362f, a copy of the
--- player's disc room 028e made by files/field/*.from). Written by
+-- events/me362f.lua: the Twin Dragon Pagoda's 1E Koi Garden (route 362f, a room of
+-- the mod's own: files/field/a362f.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362b
---   4600  the flowers              door to 362g
---   4601  the flowers              hidden to 362h
---   4602  the doll                 note
---   4603  the device               note
---   4604  the bed                  note
+--   4000  the round gate, west     door to 362b
+--   4600  the shrine's doors, east door to 362g
+--   4601  the waterfall, north     hidden to 362h
+--   4602  the bridge's rail        note
+--   4603  the rocks beside the waterfall note
+--   4604  the bench                note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362f"
@@ -20,8 +20,22 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 64, 0, 0, 270)
+    camera_effect1_vector28(-26, 22, 0, 0)
+  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 0, 0.5, -41, 0)
+    camera_effect1_vector28(0, 20, 26, 0)
+  elseif flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 4, 0, 50, 0)
+    camera_effect1_vector28(0, 22, -26, 0)
+  else
+    route_command_kind1(0, -58, 0, 0, 90)
+    camera_effect1_vector28(-27, 22, 0, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
   clear(flags.f0D00)
   return
 end

@@ -513,12 +513,12 @@ the game's cameras go to.
   Blender scene into a whole room ([modding/rooms.md](modding/rooms.md)), and `models.py stage`
   into the place a battle is fought in ([modding/stages.md](modding/stages.md)). Neither file
   holds anything from the disc, so the mod ships them as they are, not as patches.
-- **The Great Gate Hall** (362b, version 6) is the first room made so, by `build_hall.py`: an
+- **The Great Gate Hall** (362b, version 6) is the first room made so, by `build_rooms.py b`: an
   L-shaped hall of red columns from the great gate to the seal door, the last two with a gold
   and a silver dragon round them, and an east wing that ends at a round window over the pond.
   Its six things to touch stand where they are seen, and the walk check gets to all of them.
   The camera follows. The rooms that lead into it set a flag (0xD2D to 0xD2F), so the player
-  comes in at the door they came through. It is no copy, so 25 rooms still are.
+  comes in at the door they came through. It was the first that is no copy.
 - **The Moon Court** (battle stage 200, version 7), made by `build_court.py`, is where the seven
   fights are fought now: an eight-sided court on the pagoda's roof, the twin dragons chasing
   the pearl in its floor, the Blue Moon between the last two columns, and a sea of clouds with
@@ -547,6 +547,43 @@ Each room built in Blender on its shell, with the puzzles (lanterns, bells, gust
 drum, bolts, sluices, the cracked wall and the waterfall) as flags and
 `collision_select_entry`. Floor 1, then 2, then 3, then the summit. **Done when:** each
 floor plays through on the Thor with its puzzles.
+
+**Notes on floor 1 (2026-12-26, version 9).** All seven rooms are built, so the first floor has no
+copy left; 18 rooms still are. Nothing here has been seen on a device or run with the disc: the
+rooms were walked in the port's own field code by a test program with no disc.
+
+- **The Lantern Corridor** (362c), its puzzle: four alcoves, each with a stone lantern under a
+  picture of a season, and a poem by the door that gives their order. Blossom, sun, leaf, snow. A
+  lantern lit out of turn brings a draught that puts all of them out. With the fourth, the paper
+  lanterns along the ceiling light up, the charmed rope falls from the gold doors, and they open.
+  The flags are 0xD30 to 0xD33; the last one is the open door.
+- **The Gold Shrine** (362d) has the oni's great drums in a ring over the altar, and **the Silver
+  Shrine** (362g) the maiden's mirror under the moon, with someone in it. The scale lies on the
+  altar and paper charms hold the chest until its guardian is beaten; then both are gone.
+- **The Koi Garden** (362f) is outdoors, by night: a pond with koi, a red bridge, raked gravel. The
+  stepping stones lead to the waterfall, and through it to **the Hidden Grotto** (362h). The
+  waterfall is seen from the bridge, and the rocks beside it only say that it sounds hollow. A fall
+  from the second floor ends on the gravel.
+- **The Storeroom** (362e) keeps the festival dragon, drums and crates, and **the Stair Hall**
+  (362i) the great stair to the second floor.
+- **A chest shows whether it is open.** A room's script shows or hides an object by its key with a
+  new command of the port, `object_shown`
+  ([modding/field-scripts.md](modding/field-scripts.md)), so a room's state is its flags, and
+  is the same when it loads again after a fight. `collision_select_entry` was not needed yet: no
+  floor changes on this floor.
+- **How the rooms are made:** `build_rooms.py` makes any of them from nothing. The pieces they
+  share (columns, lanterns, doors, chests, the dragons) are in `parts.py`, the seven scenes in
+  `floor_one.py`, their pictures in `floor_one_textures.py`.
+- **How they are held offline:** `tools/mods/test_pagoda_rooms.py` plays the puzzle in all 24
+  orders, checks that each room shows what its flags say, both at once and when it loads again,
+  that a script names only objects its room has, and that everything to touch can be walked to from every
+  way in. That last check moved the touch boxes of the Great Gate Hall and these rooms a little further
+  over the floor: from one or two places the seal door could not be reached.
+
+**For the first run on the Thor:** the lantern puzzle, both wrong and right, and a fight or a save
+between two lanterns; the scale and the charms after Ikazuchi and Utsusemi; the way through the
+waterfall and back, and the fall from 2F; the camera in the corridor's west end and in the grotto; and
+the frame time in the Koi Garden, the heaviest room.
 
 ### 7. New monsters
 

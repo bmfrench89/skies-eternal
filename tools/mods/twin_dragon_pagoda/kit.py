@@ -166,7 +166,8 @@ class Mesh:
         """A disc that faces +z with the whole picture on it, its top at +y."""
         def at(q, k):
             t = 2 * math.pi * k / sides
-            return (q * math.cos(t), q * math.sin(t), 0.0), (0.5 + q / r * 0.5 * math.cos(t), 0.5 + q / r * 0.5 * math.sin(t))
+            return (q * math.cos(t), q * math.sin(t), 0.0), (0.5 + q / r * 0.5 * math.cos(t),
+                                                             0.5 + q / r * 0.5 * math.sin(t))
 
         for ring in range(rings):
             near, far = r * ring / rings, r * (ring + 1) / rings
@@ -190,7 +191,8 @@ class Mesh:
 
         for t0, t1 in zip(angles, angles[1:] + angles[:1]):
             corners = [(r * math.cos(t0), r * math.sin(t0)), rim(t0), rim(t1), (r * math.cos(t1), r * math.sin(t1))]
-            self.face([(x, y, 0.0) for x, y in corners], [(x / tile + shift[0], y / tile + shift[1]) for x, y in corners],
+            self.face([(x, y, 0.0) for x, y in corners],
+                      [(x / tile + shift[0], y / tile + shift[1]) for x, y in corners],
                       material, tint)
 
     # --- round things ---
@@ -233,7 +235,8 @@ class Mesh:
             t = 2 * math.pi * k / sides
             p, _, out, side = frames[i]
             r = radii[i]
-            return add(p, add(mul(out, r * math.cos(t)), mul(side, r * flat * math.sin(t)))), (around * k / sides, run[i] / tile)
+            return add(p, add(mul(out, r * math.cos(t)),
+                              mul(side, r * flat * math.sin(t)))), (around * k / sides, run[i] / tile)
 
         for i in range(len(path) - 1):
             for k in range(sides):
@@ -290,7 +293,8 @@ class _Placed:
 class Room:
     """A new scene. `pictures` is the folder its pictures are in; `kinds` gives a material a
     picture and how it looks: {name: (picture or a colour, how much light it gives or None)},
-    with "additive" third for one that is added to what is behind it."""
+    with "additive" third for one that is added to what is behind it, and "cut" for a picture
+    with holes, where its alpha is under a half."""
 
     def __init__(self, pictures, kinds):
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -345,7 +349,13 @@ class Room:
         if glow is not None:
             body.inputs["Base Color"].default_value = (0.0, 0.0, 0.0, 1.0)
             body.inputs["Emission Strength"].default_value = glow
-        if added:
+        if added == ["cut"]:
+            hole = nodes.new("ShaderNodeMath")
+            hole.operation = "GREATER_THAN"
+            hole.inputs[1].default_value = 0.5
+            links.new(image.outputs["Alpha"], hole.inputs[0])
+            links.new(hole.outputs[0], body.inputs["Alpha"])
+        elif added:
             m["effect_blend"] = added[0]        # for the builder; and Blender shows it so
             both, clear = nodes.new("ShaderNodeAddShader"), nodes.new("ShaderNodeBsdfTransparent")
             links.new(body.outputs[0], both.inputs[0])
@@ -398,14 +408,17 @@ class Room:
 
     # --- what the player does there ---
 
-    def walk(self, rooms, solid=(), step=16.0):
+    def walk(self, rooms, solid=(), step=16.0, keep=()):
         """The floor to walk on. `rooms` are (x0, x1, z0, z1, height), or for a ramp
         (x0, x1, z0, z1, (height at x0 or z0, at x1 or z1), "x" or "z"); where they lie over
         each other the first counts. `solid` are (x0, x1, z0, z1) that columns and the like
-        stand on: floor that bars the player and lets the camera pass over it."""
-        xs = cuts(min(r[0] for r in rooms), max(r[1] for r in rooms), step, [v for r in [*rooms, *solid] for v in r[:2]])
-        zs = cuts(min(r[2] for r in rooms), max(r[3] for r in rooms), step, [v for r in [*rooms, *solid] for v in r[2:4]])
-        points, places, faces, barred = [], {}, [], []
+        stand on: floor that bars the player and lets the camera pass over it. Those of `rooms`
+        in `keep` are never barred, like a bridge over a pool that is."""
+        xs = cuts(min(r[0] for r in rooms), max(r[1] for r in rooms), step,
+                  [v for r in [*rooms, *solid] for v in r[:2]])
+        zs = cuts(min(r[2] for r in rooms), max(r[3] for r in rooms), step,
+                  [v for r in [*rooms, *solid] for v in r[2:4]])
+        faces, barred = [], []
 
         def height(r, x, z):
             if len(r) == 5:
@@ -419,14 +432,21 @@ class Room:
                 r = next((r for r in rooms if r[0] < x < r[1] and r[2] < z < r[3]), None)
                 if r is None:
                     continue
-                face = []
-                for px, pz in ((x0, z1), (x1, z1), (x1, z0), (x0, z0)):
-                    p = (px, -pz, height(r, px, pz))
-                    face.append(places.setdefault(p, len(points)))
-                    if face[-1] == len(points):
-                        points.append(p)
-                faces.append(face)
-                barred.append(any(s[0] < x < s[1] and s[2] < z < s[3] for s in solid))
+                faces.append([(px, height(r, px, pz), pz) for px, pz in ((x0, z1), (x1, z1), (x1, z0), (x0, z0))])
+                barred.append(r not in keep and any(s[0] < x < s[1] and s[2] < z < s[3] for s in solid))
+        self.ground(faces, barred)
+
+    def ground(self, corners, barred):
+        """The floor to walk on, face by face: the corners of each, anticlockwise from above, and
+        whether it bars the player."""
+        points, places, faces = [], {}, []
+        for face in corners:
+            faces.append([])
+            for x, y, z in face:
+                p = (x, -z, y)
+                faces[-1].append(places.setdefault(p, len(points)))
+                if faces[-1][-1] == len(points):
+                    points.append(p)
         me = bpy.data.meshes.new("walk")
         me.from_pydata(points, [], faces)
         for name, colour in (("floor", (0.2, 0.8, 0.4)), ("wall", (0.9, 0.2, 0.15))):
@@ -444,7 +464,8 @@ class Room:
         """A box the player can press A at, for the script's entry of that key."""
         points = [(x, -z, y) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
         me = bpy.data.meshes.new(f"touch.{key}")
-        me.from_pydata(points, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+        me.from_pydata(points, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4),
+                                    (1, 5, 7, 3)])
         ob = bpy.data.objects.new(f"touch.{key}", me)
         ob.display_type = "WIRE"
         ob.hide_render = True

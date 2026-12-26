@@ -409,15 +409,21 @@ be reached, with a line from the place to stand, and red when it cannot. The blu
 
 ## A worked example
 
-The Great Gate Hall is made by scripts, and is the example to read:
+The Twin Dragon Pagoda's rooms are made by scripts. The Great Gate Hall is the one to read:
 
 | File | What it shows |
 | --- | --- |
 | [`gate_hall.py`](../../tools/mods/twin_dragon_pagoda/gate_hall.py) | the scene: walls, columns, a stair, lamps, the floor, the boxes, the start |
 | [`kit.py`](../../tools/mods/twin_dragon_pagoda/kit.py) | the pieces it builds with, and how its materials glow |
-| [`build_hall.py`](../../tools/mods/twin_dragon_pagoda/build_hall.py) | the build: pictures, scene, `models.py room` with a bake |
+| [`parts.py`](../../tools/mods/twin_dragon_pagoda/parts.py) | what the pagoda's rooms share: columns, lanterns, doors, chests, the dragons |
+| [`build_rooms.py`](../../tools/mods/twin_dragon_pagoda/build_rooms.py) | the build: pictures, scene, `models.py room` with a bake |
 | [`me362b.lua`](../../assets/mods/twin_dragon_pagoda/events/me362b.lua) | its script (written by `gen_rooms.py`): a start for each door into it, doors, a spring |
 
-    python tools/mods/twin_dragon_pagoda/build_hall.py --blender <blender>
+    python tools/mods/twin_dragon_pagoda/build_rooms.py --blender <blender> b
 
-It leaves `gate_hall.blend` and `plan.png` in `build/gate_hall`, to open and look at.
+It leaves `b.blend` and `plan.png` in `build/pagoda/b`, to open and look at. The seven other
+rooms of its floor are in
+[`floor_one.py`](../../tools/mods/twin_dragon_pagoda/floor_one.py) (letters c to i). Room c,
+the Lantern Corridor, shows a puzzle: lanterns that a script lights are objects with keys of
+their own, shown and hidden by `object_shown`
+([field-scripts.md](field-scripts.md)).

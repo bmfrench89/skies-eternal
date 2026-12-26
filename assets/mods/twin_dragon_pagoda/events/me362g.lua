@@ -1,11 +1,11 @@
--- events/me362g.lua: the Twin Dragon Pagoda's 1F Silver Shrine (route 362g, a copy of the
--- player's disc room 028g made by files/field/*.from). Written by
+-- events/me362g.lua: the Twin Dragon Pagoda's 1F Silver Shrine (route 362g, a room of
+-- the mod's own: files/field/a362g.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362f
---   4600  the window               altar: Utsusemi's fight, the Silver Scale I
---   4601  the bed                  chest (once the Silver Scale I is won)
+--   4000  the door, west           door to 362f
+--   4600  the altar before the mirror altar: Utsusemi's fight, the Silver Scale I
+--   4601  the chest, south-east    chest (once the Silver Scale I is won)
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362g"
@@ -17,8 +17,20 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  route_command_kind1(0, -22, 0, 0, 90)
+  camera_effect1_vector28(-22, 22, 0, 0)
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
+  if flag(flags.f0D03) == 1 then
+    object_shown(5002, 0)
+    object_shown(5003, 0)
+  end
+  if flag(flags.f0D12) == 0 then
+    object_shown(5001, 0)
+  else
+    object_shown(5000, 0)
+  end
   clear(flags.f0D00)
   return
 end
@@ -34,6 +46,8 @@ function loop()
         set(flags.f0D28)
         wait(15)
         say(text.k4600_won, 1)
+        object_shown(5002, 0)
+        object_shown(5003, 0)
       end
     end
     clear(flags.f043F)
@@ -62,6 +76,7 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
   warp_request_stage(files.me362f_sct)
   goto done
   ::stay::
@@ -112,6 +127,8 @@ function M04601()
     end
     add_item(258)
     set(flags.f0D12)
+    object_shown(5000, 0)
+    object_shown(5001, 1)
     say(text.k4601, 1)
   else
     say(text.k4601_empty, 1)

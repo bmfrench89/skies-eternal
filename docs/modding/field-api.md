@@ -130,6 +130,7 @@ handler's port name (`post_type6_tag12`) are the ones not worked out yet.
 | `music_request(x1, x2, x3)` | `XXX` | `script_cmd_music_request` |  |
 | `mv3_route(x1, {x2, x3, x4, x5, x6, x7, x8, x9, x10}...)` | `XN(XXXXXXXXX)` | `script_cmd_mv3_route` |  |
 | `notify_record_actors(x1)` | `X` | `script_notify_record_actors` |  |
+| `object_shown(key, on)` | `XX` | `script_cmd_object_shown` | The port's addition (opcode 0x10B; no disc script uses it): shows (1) or hides (0) at once the map object with that key, as the game's own fade does at its two ends. Only the drawing changes: its floor and the place to touch stay (`collision_select_entry` for the floor). |
 | `owner_value(x1)` | `X` | `script_cmd_owner_value` |  |
 | `owner_value_mode(x1)` | `X` | `script_cmd_owner_value_mode` |  |
 | `panned_sfx(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10)` | `XXXXXXXXXX` | `script_cmd_panned_sfx` |  |
