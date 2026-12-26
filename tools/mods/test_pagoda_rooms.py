@@ -14,6 +14,7 @@ sys.path[:0] = [os.path.join(HERE, "twin_dragon_pagoda"), os.path.join(HERE, "..
 import gen_rooms  # noqa: E402
 import ground  # noqa: E402
 import room as room_builder  # noqa: E402
+import walk  # noqa: E402
 
 FILES = gen_rooms.files()
 KEYS = {letter: keys for letter, _, _, keys, _ in gen_rooms.ROOMS}
@@ -57,13 +58,14 @@ class Game:
         self.said, self.battle, self.counted, self.result = [], None, 0, LOST
         self.learned = []
         self.hidden = set()  # the room's objects that are not shown, by key
+        self.bare = set()    # and those whose floor is taken away
         self.start = None
-        self.gust, self.frame, self.waiting, self.winds = 0, 0, [], []  # the gallery's var.v36; its `later`s; winds
+        self.frame, self.waiting, self.winds = 0, [], []  # what `later` put off; the pushes of wind and lightning
         self.room, self.next = "sky", None
 
     def enter(self, room):
         self.room = room
-        self.hidden = set()
+        self.hidden, self.bare = set(), set()
         self.waiting, self.winds = [], []  # a room starts with no command still running
         self.run("init", 0)
         self.run("loop", 0)
@@ -111,8 +113,7 @@ class Game:
             else:
                 counted = re.fullmatch(r"var\.v36 (>=|==) (\d+)", part)
                 assert counted, part
-                value = self.gust if self.room == "k" else self.counted
-                true = value == int(counted[2]) or counted[1] == ">=" and value > int(counted[2])
+                true = self.counted == int(counted[2]) or counted[1] == ">=" and self.counted > int(counted[2])
             if not true:
                 return False
         return True
@@ -176,15 +177,16 @@ class Game:
             key = int(args[0])
             assert key in OBJECTS.get(self.room, ()), f"362{self.room} has no object {key}"
             (self.hidden.discard if int(args[1]) else self.hidden.add)(key)
+        elif name == "collision_select_entry":
+            key = int(args[0])
+            assert key in OBJECTS.get(self.room, ()) and args[1] in ("0", "-1"), f"362{self.room}: {line}"
+            (self.bare.add if args[1] == "-1" else self.bare.discard)(key)
         elif name == "party_learn":
             self.learned.append(tuple(args))
         elif name == "get_item_count":
             self.counted = self.items.get(int(args[0]), 0)
         elif name == "var.gold":
             self.gold += int(re.fullmatch(r"var\.gold \+ (\d+)", args[0])[1])
-        elif name == "var.v36":
-            assert self.room == "k" and args[0] in "01", "only the gallery writes the game's scratch variable"
-            self.gust = int(args[0])
         elif name == "player_push":
             *push, frames = (float(a) for a in args)
             self.winds.append((self.frame, self.frame + int(frames), *push))
@@ -227,6 +229,16 @@ def explore(game, fights=True, start="a"):
 def awake(room):
     """The flags a room's altar waits for."""
     return {what[4] for what in KEYS[room].values() if what[0] == "altar" and len(what) > 4}
+
+
+def floors(room, bare):
+    """A room of the mod's own to walk in, without the floors of the objects in `bare`."""
+    with open(os.path.join(gen_rooms.MOD, "files", "field", f"a362{room}.mld"), "rb") as f:
+        out = walk.Room(f.read(), ground.decompiled_ones())
+    out.meshes = [mesh for mesh in out.meshes if mesh.key not in bare]
+    for mesh in out.meshes:
+        mesh.links = [link for link in mesh.links if link.key not in bare]
+    return out
 
 
 def altars():
@@ -290,10 +302,11 @@ class Pagoda(unittest.TestCase):
     def test_the_things_a_room_of_its_own_holds(self):
         for room, there in OBJECTS.items():
             script = "\n".join(line for lines in SCRIPTS[room].values() for line in lines)
-            shown = {int(k) for k in re.findall(r"object_shown\((\d+), [01]\)", script)}
+            shown = {int(k) for k in re.findall(r"(?:object_shown|collision_select_entry)\((\d+), -?[01]\)", script)}
             self.assertLessEqual({*KEYS[room]} | shown, there, f"362{room}")
-            # and what is there to touch, or to come and go, has a use (5020 and up move by themselves)
-            self.assertEqual({k for k in there if 4000 <= k < 5020}, {*KEYS[room]} | shown, f"362{room}")
+            # and what is there to touch, or to come and go, has a use (5020 to 5099 move by themselves)
+            self.assertEqual({k for k in there if 4000 <= k and k not in range(5020, 5100)}, {*KEYS[room]} | shown,
+                             f"362{room}")
 
     def test_everything_can_be_walked_to_from_every_way_in(self):
         ones = ground.decompiled_ones()
@@ -308,35 +321,50 @@ class Pagoda(unittest.TestCase):
     def looks_right(self, game):
         """Whether the room shows what its flags say, the things that come and go."""
         there = OBJECTS.get(game.room, set())
-        hidden = set()
+        hidden, bare = set(), set()
         for what in KEYS[game.room].values():
             if what[0] == "chest":
-                hidden.add(gen_rooms.LID_SHUT if what[1] in game.flags else gen_rooms.LID_OPEN)
+                hidden |= {gen_rooms.LID_SHUT} if what[1] in game.flags else {gen_rooms.LID_OPEN, gen_rooms.LID_GLOW}
             elif what[0] == "altar":
                 if gen_rooms.SCALES[what[1]][0] in game.flags:
-                    hidden |= {gen_rooms.ALTAR_SCALE, gen_rooms.CHARMS}
+                    hidden |= {gen_rooms.ALTAR_SCALE, gen_rooms.SCALE_GLOW, gen_rooms.CHARMS}
                 if len(what) > 4 and what[4] not in game.flags:
                     hidden.add(gen_rooms.LAMPS)
             elif what[0] == "bell" and gen_rooms.BELLS[what[1]] not in game.flags:
                 hidden.add(gen_rooms.BELL + what[1])
             elif what[0] == "lantern" and gen_rooms.YEAR[what[1]] not in game.flags:
-                hidden.add(gen_rooms.LANTERN + what[1])
+                hidden |= {gen_rooms.LANTERN + what[1], gen_rooms.LANTERN_GLOW + what[1]}
             elif what[0] == "shut" and game.room not in gen_rooms.AIRY:
-                hidden.add(gen_rooms.DOOR_SEAL if what[3] in game.flags else gen_rooms.LAMPS)
+                hidden |= ({gen_rooms.DOOR_SEAL} if what[3] in game.flags
+                           else {gen_rooms.LAMPS, gen_rooms.LAMPS_GLOW})
+            elif what[0] == "hidden" and len(what) > 5:
+                hidden.add(gen_rooms.CRACK if what[3] in game.flags else gen_rooms.GAP)
+            elif what[0] == "sluice":
+                hidden.add(gen_rooms.POOL_HALF + what[1])       # there for a moment only
+                if gen_rooms.POOLS[what[1]] in game.flags:
+                    hidden |= {first + what[1] for first in (gen_rooms.POOL_FULL, gen_rooms.POOL_RAIN,
+                                                             gen_rooms.POOL_GATE)}
+                bare = {gen_rooms.POOL_LID if gen_rooms.POOLS[-1] in game.flags else gen_rooms.POOL_BED}
         if game.room in gen_rooms.AIRY:
             hidden.add(gen_rooms.WINDY if gen_rooms.DRUM in game.flags else gen_rooms.STILL)
         if game.room == "k":
             hidden.add(gen_rooms.GUST)
-        self.assertEqual(game.hidden, hidden & there, f"362{game.room}")
+        if game.room in gen_rooms.STORMY:
+            hidden.add(gen_rooms.FLASH)
+        if game.room == "t":
+            hidden |= {first + n for first in (gen_rooms.BOLT, gen_rooms.WARN) for n in range(len(gen_rooms.BOLT_X))}
+        if game.room == "y" and gen_rooms.TWINS_FELL in game.flags:
+            hidden.add(gen_rooms.TAILS)
+        self.assertEqual((game.hidden, game.bare), (hidden & there, bare), f"362{game.room}")
 
     def test_a_room_shows_what_its_flags_say(self):
-        for room in gen_rooms.OWN:
-            game = Game()
+        for room, flags in itertools.product(gen_rooms.OWN, ((), (gen_rooms.TWINS_FELL,))):
+            game = Game(flags)
             game.enter(room)
             self.looks_right(game)
             for _ in range(2):          # every thing twice, as the chests behind the altars need
                 for key, what in KEYS[room].items():
-                    if what[0] in ("chest", "altar", "lantern", "bell", "drum"):
+                    if what[0] in ("chest", "altar", "lantern", "bell", "drum", "hidden", "sluice"):
                         game.touch(key)
                         if game.battle:
                             game.fight()
@@ -407,6 +435,126 @@ class Pagoda(unittest.TestCase):
         self.assertFalse(game.flags & {*gen_rooms.BELLS}, "Leave it. rings the bell")
         game.touch(bells[0])
         self.assertEqual((game.touch(bells[0]), game.flags & {*gen_rooms.BELLS}), (["sounds"], {gen_rooms.BELLS[0]}))
+
+    def test_the_pools_drain_from_the_lowest_up_and_free_the_beds(self):
+        room, wheels = next((room, {w[1]: k for k, w in keys.items() if w[0] == "sluice"})
+                            for room, keys in KEYS.items() if any(w[0] == "sluice" for w in keys.values()))
+        pools, order = gen_rooms.POOLS, tuple(range(len(gen_rooms.POOLS)))
+        for turn in itertools.permutations(order):
+            game = Game()
+            game.enter(room)
+            dry = 0
+            for n in turn:
+                said = game.touch(wheels[n])
+                if n == dry:
+                    dry += 1
+                    self.assertEqual(said, [f"k{wheels[n]}", f"k{wheels[n]}_dry"])
+                else:                   # the pool below is full: the gate falls shut
+                    self.assertEqual(said, [f"k{wheels[n]}", "full"])
+                self.assertEqual(game.flags & {*pools}, {*pools[:dry]}, turn)
+                self.looks_right(game)
+            self.assertEqual(turn == order, len(game.flags & {*pools}) == len(pools))
+        game = Game()
+        game.enter(room)
+        self.assertEqual(game.touch(wheels[0], answer=1), [f"k{wheels[0]}"])
+        self.assertFalse(game.flags & {*pools}, "Leave it. turns the wheel")
+        game.touch(wheels[0])
+        self.assertEqual((game.touch(wheels[0]), game.flags & {*pools}), (["dry"], {pools[0]}))
+
+    def test_the_pools_bar_the_way_until_they_are_empty(self):
+        """Who comes in from the west walks to all three wheels, and through the beds to the shrine's doors only
+        once they are dry. Who comes back from the shrine finds them dry."""
+        def reached(game):
+            there = floors("w", game.bare)
+            places = there.walk(game.start[:3])
+            return {box.key for box in there.boxes if there.reach(box, places)}
+
+        shrine = next(k for k, w in KEYS["w"].items() if w[1] == "x")
+        wheels = [k for _, k in sorted((w[1], k) for k, w in KEYS["w"].items() if w[0] == "sluice")]
+        game = Game()
+        game.enter("w")
+        for wheel in wheels:
+            self.assertEqual(reached(game), {*KEYS["w"]} - {shrine})
+            game.touch(wheel)
+        self.assertEqual(reached(game), {*KEYS["w"]})
+        game = Game()                   # by the lift and down again, or a save of the time before the pools
+        game.enter("x")
+        game.touch(next(k for k, w in KEYS["x"].items() if w[1] == "w"))
+        self.assertEqual((game.room, game.flags & {*gen_rooms.POOLS}), ("w", {*gen_rooms.POOLS}))
+        self.assertEqual(reached(game), {*KEYS["w"]})
+        self.looks_right(game)
+
+    def test_the_bolts_and_the_straw(self):
+        """The bridge's plates hum before their bolts, each throws the player back onto the straw before it,
+        who waits there is safe, and who starts at the right moment gets over the next plate."""
+        game = Game()
+        game.enter("t")
+        game.tick()
+        plates, half = gen_rooms.BOLT_X, gen_rooms.BOLT_HALF
+        hums, strikes = [[] for _ in plates], [[] for _ in plates]
+        for frame in range(4 * gen_rooms.BOLT_ENDS):
+            game.tick()
+            for n in range(len(plates)):
+                hums[n].append(gen_rooms.WARN + n not in game.hidden)
+                strikes[n].append(gen_rooms.BOLT + n not in game.hidden)
+        for n, x in enumerate(plates):
+            blows = [w for w in game.winds if w[4] <= x < w[6]]
+            self.assertGreaterEqual(len(blows), 3)
+            self.assertEqual({b - a for a, b in zip([w[0] for w in blows], [w[0] for w in blows][1:])},
+                             {gen_rooms.BOLT_ENDS})
+            for begins, ends, dx, dz, x0, _, x1, _ in blows[1:-1]:
+                at = begins - (game.frame - len(hums[n])) - 1
+                self.assertTrue(strikes[n][at] and not strikes[n][at - 1], "the push comes with the bolt")
+                self.assertTrue(all(hums[n][at - 20:at]), "a plate hums for a good while before its bolt")
+                self.assertEqual((dz, x0, x1), (0, x - half, x + half))
+                # From the plate's far edge the throw ends on the straw in the east of it, and not on the next plate.
+                lands = [x0 + 0.1, x1 - 0.1]
+                for _ in range(ends - begins):
+                    lands = [v + dx if x0 <= v < x1 else v for v in lands]
+                east = min((p for p in plates if p > x), default=80) - half
+                self.assertTrue(all(x1 <= v < east for v in lands), (x, lands))
+            # Running (1.7 a frame) from straw to straw takes less than the time between two bolts.
+            self.assertLess((2 * half + 8) / 1.7, gen_rooms.BOLT_ENDS - gen_rooms.BOLT_THROWS)
+        game.flags.add(gen_rooms.BEATEN["gold3"])       # its lightning goes with the kirin
+        for _ in range(gen_rooms.BOLT_ENDS + 2):
+            game.tick()
+        before = len(game.winds)
+        for _ in range(300):
+            game.tick()
+            self.looks_right(game)
+        self.assertEqual(len(game.winds), before)
+
+    def test_the_storm_flashes_softly_and_ends_with_the_twins(self):
+        """Never more than two flashes close together, then a second and a half and more of dark (photosensitive
+        players), and none after the storm broke."""
+        for room in sorted(gen_rooms.STORMY):
+            game = Game()
+            game.enter(room)
+            lit = []
+            for _ in range(900):        # half a minute at the field's 30 frames a second
+                game.tick()
+                lit.append(gen_rooms.FLASH not in game.hidden)
+            starts = [n for n in range(1, len(lit)) if lit[n] and not lit[n - 1]]
+            self.assertGreater(len(starts), 4)
+            for second in range(len(lit) - 30):
+                self.assertLessEqual(sum(second <= n < second + 30 for n in starts), 2, room)
+            self.assertTrue(all(c - b > 100 or b - a > 100 for a, b, c in zip(starts, starts[1:], starts[2:])), room)
+            game = Game({gen_rooms.TWINS_FELL})
+            game.enter(room)
+            for _ in range(500):
+                game.tick()
+                self.assertIn(gen_rooms.FLASH, game.hidden)
+
+    def test_a_rhythm_begins_anew_when_the_room_loads_in_the_middle_of_it(self):
+        for room in ("k", "t", *sorted(gen_rooms.STORMY)):
+            game = Game()
+            game.enter(room)
+            for _ in range(20):
+                game.tick()
+            self.assertIn(gen_rooms.BEAT, game.flags)
+            game.enter(room)
+            self.looks_right(game)
+            self.assertTrue(game.waiting, f"362{room} stands still after it loads again")
 
     def test_a_room_of_the_mods_own_is_not_a_copy_too(self):
         for letter in KEYS:

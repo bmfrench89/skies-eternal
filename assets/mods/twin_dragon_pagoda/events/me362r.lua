@@ -1,11 +1,11 @@
--- events/me362r.lua: the Twin Dragon Pagoda's 3A Landing (route 362r, a copy of the
--- player's disc room 028g made by files/field/*.from). Written by
+-- events/me362r.lua: the Twin Dragon Pagoda's 3A Landing (route 362r, a room of
+-- the mod's own: files/field/a362r.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362q
---   4600  the window               door to 362s
---   4601  the bed                  note
+--   4000  the stair down, south    door to 362q
+--   4600  the great doors, north   door to 362s
+--   4601  the basin under the roof's hole note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362r"
@@ -17,8 +17,18 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 0, 0, -24, 0)
+    camera_effect1_vector28(0, 22, -26, 0)
+  else
+    route_command_kind1(0, 0, 0, 20, 180)
+    camera_effect1_vector28(0, 22, 26, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
+  object_shown(5019, 0)
+  clear(flags.f0D3D)
   clear(flags.f0D00)
   return
 end
@@ -28,6 +38,14 @@ function loop()
     fn_8020170C(30)
     set(flags.f0D00)
     clear(flags.f043F)
+  end
+  if flag(flags.f0D0C) == 0 and flag(flags.f0D3D) == 0 then
+    set(flags.f0D3D)
+    go.later(70, function() object_shown(5019, 1) end)
+    go.later(74, function() object_shown(5019, 0) end)
+    go.later(84, function() object_shown(5019, 1) end)
+    go.later(92, function() object_shown(5019, 0) end)
+    go.later(210, function() clear(flags.f0D3D) end)
   end
   return
 end

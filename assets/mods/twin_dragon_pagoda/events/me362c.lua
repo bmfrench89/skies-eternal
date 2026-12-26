@@ -37,20 +37,25 @@ function init()
   clear(flags.f0D2F)
   if flag(flags.f0D33) == 0 then
     object_shown(5015, 0)
+    object_shown(5115, 0)
   else
     object_shown(5014, 0)
   end
   if flag(flags.f0D30) == 0 then
     object_shown(5010, 0)
+    object_shown(5110, 0)
   end
   if flag(flags.f0D31) == 0 then
     object_shown(5011, 0)
+    object_shown(5111, 0)
   end
   if flag(flags.f0D32) == 0 then
     object_shown(5012, 0)
+    object_shown(5112, 0)
   end
   if flag(flags.f0D33) == 0 then
     object_shown(5013, 0)
+    object_shown(5113, 0)
   end
   clear(flags.f0D00)
   return
@@ -153,6 +158,7 @@ function M04602()
   switch(var.answer, 0, light, 1, stay)
   ::light::
   object_shown(5010, 1)
+  object_shown(5110, 1)
   wait(20)
   set(flags.f0D30)
   ::stay::
@@ -174,15 +180,20 @@ function M04603()
   switch(var.answer, 0, light, 1, stay)
   ::light::
   object_shown(5011, 1)
+  object_shown(5111, 1)
   wait(20)
   if flag(flags.f0D30) == 0 then
     object_shown(5010, 0)
+    object_shown(5110, 0)
     clear(flags.f0D30)
     object_shown(5011, 0)
+    object_shown(5111, 0)
     clear(flags.f0D31)
     object_shown(5012, 0)
+    object_shown(5112, 0)
     clear(flags.f0D32)
     object_shown(5013, 0)
+    object_shown(5113, 0)
     clear(flags.f0D33)
     say(text.draught, 1)
     goto stay
@@ -207,15 +218,20 @@ function M04604()
   switch(var.answer, 0, light, 1, stay)
   ::light::
   object_shown(5012, 1)
+  object_shown(5112, 1)
   wait(20)
   if flag(flags.f0D31) == 0 then
     object_shown(5010, 0)
+    object_shown(5110, 0)
     clear(flags.f0D30)
     object_shown(5011, 0)
+    object_shown(5111, 0)
     clear(flags.f0D31)
     object_shown(5012, 0)
+    object_shown(5112, 0)
     clear(flags.f0D32)
     object_shown(5013, 0)
+    object_shown(5113, 0)
     clear(flags.f0D33)
     say(text.draught, 1)
     goto stay
@@ -240,21 +256,27 @@ function M04605()
   switch(var.answer, 0, light, 1, stay)
   ::light::
   object_shown(5013, 1)
+  object_shown(5113, 1)
   wait(20)
   if flag(flags.f0D32) == 0 then
     object_shown(5010, 0)
+    object_shown(5110, 0)
     clear(flags.f0D30)
     object_shown(5011, 0)
+    object_shown(5111, 0)
     clear(flags.f0D31)
     object_shown(5012, 0)
+    object_shown(5112, 0)
     clear(flags.f0D32)
     object_shown(5013, 0)
+    object_shown(5113, 0)
     clear(flags.f0D33)
     say(text.draught, 1)
     goto stay
   end
   set(flags.f0D33)
   object_shown(5015, 1)
+  object_shown(5115, 1)
   wait(20)
   object_shown(5014, 0)
   say(text.year, 1)

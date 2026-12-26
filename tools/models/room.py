@@ -931,7 +931,7 @@ def build(data, name, ones=None, cell=None, largest=MAX_TEXTURE):
         raise RoomError("the scene has nothing to draw")
     if not scene.room.walk:
         raise RoomError("the scene has no floor to walk on: name a mesh `walk`")
-    clear = [(looks, (0.0, 0.0, 0.0), 0.0)]     # what is left of each look for a record of its own
+    clear = [(looks, (0.0, 0.0, 0.0), 0.0, None)]       # what is left of each look for a record of its own
     model, names, params = looks.pop(0)
     put(ROOM_KIND, ROOM_KEY, params, [model], names, floor_of(scene.room))
     for thing in scene.things:
@@ -958,13 +958,16 @@ def build(data, name, ones=None, cell=None, largest=MAX_TEXTURE):
                 looks = [(None, [], params)]
             model, names, params = looks.pop(0)
             put(thing.kind, thing.key, params, [model] if model else [], names, floor_of(thing), position, yaw or 0.0)
-            clear.append((looks, position, yaw or 0.0))
+            clear.append((looks, position, yaw or 0.0, thing.name))
         report["things"].append((thing.name, thing.kind, thing.key))
-    for looks, position, yaw in clear:
+    for looks, position, yaw, name in clear:
         for model, names, params in looks:
             key = next(k for k in range(1, 0x8000) if k not in keys)
             keys[key] = "what shows through"
             put(WALL_KIND, key, params, [model], names, (), position, yaw)
+            if name is not None:
+                report["notes"].append(f"{name}: its see-through part is an object of its own, with the key {key}. A "
+                                       "script that shows and hides it has to do both; or make them two objects")
 
     link_floors(records)
     out = mld_write.write([record for record, _ in records], textures.entries)

@@ -35,7 +35,10 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD34 to 0xD38  the Bell Garden's bells that sound, in the order they stand in the table (BELLS); the
                   last, the middle one, wakes the Tengu Lord
   0xD39  the great drum was beaten, and the wind lies still (DRUM)
-  0xD3A to 0xD3F  the third floor's puzzles (slice 6)
+  0xD3A to 0xD3C  the Rain Garden's pools that are empty, the lowest first (POOLS)
+  0xD3D  a gust, a bolt or a flash of lightning is on its way (BEAT; a room that has them clears it as
+                  it starts)
+  0xD3E, 0xD3F  free
 """
 
 import os
@@ -179,6 +182,65 @@ OWN = {
             "r": ((0, 13.5, -26.5, 90), (-26, 21, 6)),
         },
     },
+    "r": {
+        "names": {4000: "the stair down, south", 4600: "the great doors, north",
+                  4601: "the basin under the roof's hole"},
+        "ways": {
+            "q": ((0, 0, 20, 180), (0, 22, 26)),
+            "s": ((0, 0, -24, 0), (0, 22, -26)),
+        },
+    },
+    "s": {
+        "names": {4000: "the great doors, south", 4600: "the gate with the gold lamps, west",
+                  4601: "the gate with the pale lamps, east", 4602: "the Dragon Gate, north",
+                  4603: "the sign by the doors", 4604: "the scorched pillar"},
+        "ways": {
+            "r": ((0, 0, 60, 180), (0, 22, 26)),
+            "t": ((-60, 0, 0, 90), (-26, 22, 0)),
+            "w": ((60, 0, 0, 270), (26, 22, 0)),
+            "y": ((0, 0, -60, 0), (0, 22, -26)),
+        },
+    },
+    "t": {
+        "names": {4000: "the door, east", 4600: "the golden doors, west", 4601: "the sign at the bridge"},
+        "ways": {
+            "s": ((78, 0, 0, 270), (25, 22, 0)),
+            "u": ((-78, 0, 0, 90), (-25, 22, 0)),
+        },
+    },
+    "u": {
+        "names": {4000: "the golden doors, east", 4600: "the altar before the kirin", 4601: "the chest, south-west",
+                  4602: "the cracked wall, north", 4603: "the peeling wall, south", 4604: "the incense"},
+        "ways": {
+            "t": ((34, 0, 0, 270), (25, 22, 0)),
+            "v": ((16, 0, -24, 0), (0, 22, -26)),
+        },
+    },
+    "v": {
+        "names": {4000: "the crack, south", 4600: "the chest that hums, north", 4601: "the great bowl"},
+        "ways": {"u": ((0, 0, 26, 180), (0, 20, 24))},
+    },
+    "w": {
+        "names": {4000: "the door, west", 4600: "the shrine's doors, east", 4601: "the first pool's edge",
+                  4602: "the upper pool's wheel", 4603: "the middle pool's wheel", 4604: "the lowest pool's wheel"},
+        "ways": {
+            "s": ((-74, 0, 2, 90), (-24, 22, 0)),
+            "x": ((74, 0, 2, 270), (24, 22, 0)),
+        },
+    },
+    "x": {
+        "names": {4000: "the door, west", 4600: "the altar under the serpent's heads", 4601: "the chest, south-east"},
+        "ways": {"w": ((-32, 0, 0, 90), (-25, 22, 0))},
+    },
+    "y": {
+        "names": {4000: "the Dragon Gate, south", 4600: "the lantern lift, east", 4601: "the last stair, north",
+                  4602: "the moon's font", 4603: "the lift's winch", 4604: "the opening in the roof"},
+        "ways": {
+            "s": ((0, 0, 28, 180), (0, 22, 25)),
+            "b": ((28, 0, 6, 270), (26, 22, 0)),
+            "z": ((0, 0, -26, 0), (0, 22, -26)),
+        },
+    },
 }
 CAME = (0xD2D, 0xD2E, 0xD2F)            # that way's place in the list, its ones, twos and fours
 
@@ -212,10 +274,13 @@ DRUM = 0xD39                            # the drum was beaten: the wind lies sti
 # flags, and as they change. Those of a puzzle are of its own room, so rooms share their keys.
 LID_SHUT, LID_OPEN = 5000, 5001         # the chest's lid
 ALTAR_SCALE, CHARMS = 5002, 5003        # the scale on the altar; the charms on its chest
-LANTERN, DOOR_SEAL, LAMPS = 5010, 5014, 5015    # the first lantern's light; the doors' rope; the lamps overhead
+LANTERN, DOOR_SEAL, LAMPS = 5010, 5014, 5015    # the first lantern, lit; the doors' rope; the lamps overhead
+# Their glows, each an object beside its thing: the builder would split them off under keys nobody knows
+LID_GLOW, SCALE_GLOW, LANTERN_GLOW, LAMPS_GLOW = 5101, 5102, 5110, 5115
 BELL = 5010                             # the first bell's light; the altar's fires are LAMPS
 WINDY, STILL, GUST = 5016, 5017, 5018   # banners that fly, and that hang once DRUM is set; the wind itself
 AIRY = {"j", "k", "m"}                  # the rooms with those banners
+BEAT = 0xD3D                            # what goes on in a rhythm is under way (rhythm())
 
 # The Outer Gallery's wind (gust): it blows south along the west side, x0 to x1 from the tower's door
 # to the corner, and not behind the three standing screens (floor_two.py: K_W, K_IN, SCREENS, SCREEN_X).
@@ -223,6 +288,22 @@ AIRY = {"j", "k", "m"}                  # the rooms with those banners
 GUST_X, GUST_Z, GUST_SCREENS, GUST_LEE = (-66, -50, -36), (-112, 8), (-82, -50, -18), 14
 GUST_SEEN, GUST_BLOWS, GUST_ENDS = 44, 54, 98   # frames; from 0 the air is still
 GUST_PUSH = 1.6                         # units a frame: who runs against it (1.7) all but stands still
+FLASH = 5019                            # lightning over the third floor, seen through a roof or behind the clouds
+STORMY = {"r", "s", "w", "y"}           # the rooms with it, until the storm breaks (TWINS_FELL)
+FLASHES, STORM = ((70, 1), (74, 0), (84, 1), (92, 0)), 210      # the frames it comes and goes; then again
+# The Lightning Bridge: a bolt strikes one plate after the other, from the door in the east to the west. Each
+# throws the player back to the straw mat before it. A plate hums (WARN) before its bolt (BOLT).
+BOLT, WARN = 5005, 5008                 # the first plate's of three
+BOLT_X, BOLT_HALF, BOLT_Z = (40, 0, -40), 14, 12                # the plates, and how far a bolt reaches
+BOLT_FIRST, BOLT_STEP, BOLT_ENDS = 34, 26, 96                   # frames: the first bolt, the next, all over again
+BOLT_WARNS, BOLT_LASTS = 28, 8          # how long a plate hums, and how long its bolt is seen
+BOLT_PUSH, BOLT_THROWS = 3.2, 10        # units a frame toward the east, and for how many frames
+CRACK, GAP = 5005, 5006                 # the Gold Altar's cracked wall, and what is there once it gave way
+POOLS = (0xD3A, 0xD3B, 0xD3C)           # the pools that were emptied, the lowest first; the last frees the beds
+POOL_FULL, POOL_HALF, POOL_GATE = 5005, 5008, 5011     # their water, what is left of it for a moment, their gates
+POOL_RAIN = 5016                        # the rings of the rain on them
+POOL_BED, POOL_LID = 5014, 5015         # their beds' floor; and the full pools' lid, which the camera passes over
+TAILS = 5005                            # the twins' tails over the Moon Font's opening
 
 # Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
 SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
@@ -393,20 +474,21 @@ ROOMS = [
         4600: ("door", "t", "West, the Gold wing: the Lightning Bridge."),
         4601: ("door", "w", "East, the Silver wing: the Rain Garden."),
         4602: ("seal", 3, "y", "North, through the Dragon Gate: the Moon Font."),
-        4603: ("note", "Pillars without end. It is easy to get lost."),
+        4603: ("note", "A sign: [Gold lamps lead west.\nPale lamps lead east.]"),
         4604: ("note", "A pillar scorched black where lightning struck."),
     }, None),
     ("t", "3C Lightning Bridge", "028g", {
         4000: ("door", "s", "Back to the Hall of a Thousand Pillars?"),
         4600: ("door", "u", "Cross between the flashes to the Gold Altar?"),
-        4601: ("note", "Bolts strike the bridge in a steady rhythm."),
+        4601: ("note", "A sign: [The bronze hums before each bolt.\nWait on the straw between the plates.]",
+               "Raikirin is gone, and so is its lightning.\nThe bronze plates are cold.", BEATEN["gold3"]),
     }, None),
     ("u", "3D Gold Altar", "028e", {
         4000: ("door", "t", "Back over the Lightning Bridge?"),
         4600: ("altar", "gold3", "Raikirin", "Raikirin, Herald of Kinryu, paws the stone;\nits hoofprints smoke."),
         4601: ("chest", 0xD18, [VIDAL], 0, "Behind the altar: a Vidal Seed!", "gold3"),
         4602: ("hidden", "v", "Squeeze through the cracked wall?", 0xD0F,
-               "The crack runs deep. There is a room behind it!"),
+               "The crack runs deep. A push, and the wall\ngives way. There is a room behind it!", (CRACK, GAP)),
         4603: ("note", "Gold leaf peels from the walls in the damp."),
         4604: ("note", "Incense, long cold."),
     }, None),
@@ -418,7 +500,14 @@ ROOMS = [
     ("w", "3E Rain Garden", "028g", {
         4000: ("door", "s", "Back to the Hall of a Thousand Pillars?"),
         4600: ("door", "x", "Wade on to the Silver Altar?"),
-        4601: ("note", "Rain falls into stone pools through the\nopen roof. Sluice gates line the walls."),
+        4601: ("note", "Rain fills three stone pools, and each spills\ninto the one below it.",
+               "The pools are empty. Rain runs off along\ntheir beds.", POOLS[-1]),
+        4602: ("sluice", 2, "Turn the wheel of the upper pool's gate?",
+               "The upper pool runs dry. The way through the\nbeds is free!"),
+        4603: ("sluice", 1, "Turn the wheel of the middle pool's gate?",
+               "The middle pool runs out through the lowest\none's bed."),
+        4604: ("sluice", 0, "Turn the wheel of the lowest pool's gate?",
+               "The lowest pool runs out into the gutter\nwith a roar."),
     }, None),
     ("x", "3F Silver Altar", "028g", {
         4000: ("door", "w", "Back to the Rain Garden?"),
@@ -501,29 +590,70 @@ def shown(letter, keys):
     for key in sorted(keys) if letter in OWN else ():
         what = keys[key]
         if what[0] == "chest":
-            either(what[1], [LID_OPEN], [LID_SHUT])
+            either(what[1], [LID_OPEN, LID_GLOW], [LID_SHUT])
         elif what[0] == "altar":
-            either(SCALES[what[1]][0], [], [ALTAR_SCALE, CHARMS])
+            either(SCALES[what[1]][0], [], [ALTAR_SCALE, SCALE_GLOW, CHARMS])
             if len(what) > 4:
                 either(what[4], [LAMPS], [])
         elif what[0] == "bell":
             either(BELLS[what[1]], [BELL + what[1]], [])
         elif what[0] == "lantern":
-            either(YEAR[what[1]], [LANTERN + what[1]], [])
+            either(YEAR[what[1]], [LANTERN + what[1], LANTERN_GLOW + what[1]], [])
         elif what[0] == "shut":
             if letter not in AIRY:
-                either(what[3], [LAMPS], [DOOR_SEAL])
+                either(what[3], [LAMPS, LAMPS_GLOW], [DOOR_SEAL])
+        elif what[0] == "hidden" and len(what) > 5:
+            either(what[3], [what[5][1]], [what[5][0]])
+        elif what[0] == "sluice":
+            n = what[1]
+            either(POOLS[n], [], [POOL_FULL + n, POOL_RAIN + n, POOL_GATE + n])
+            out.append(f"  object_shown({POOL_HALF + n}, 0)")
+            if n == len(POOLS) - 1:
+                out.append(f"  if flag({flag(POOLS[n])}) == 0 then\n    collision_select_entry({POOL_BED}, -1)\n"
+                           f"  else\n    collision_select_entry({POOL_LID}, -1)\n  end")
     if letter in AIRY:
         either(DRUM, [STILL], [WINDY])
-    if letter == "k":
-        out.append(f"  object_shown({GUST}, 0)\n  var.v36 = 0")
+    if letter == "y":
+        either(TWINS_FELL, [], [TAILS])
+    rhythms = [GUST] if letter == "k" else [FLASH] if letter in STORMY else []
+    if letter == "t":
+        rhythms = [first + n for first in (BOLT, WARN) for n in range(len(BOLT_X))]
+    out.extend(f"  object_shown({key}, 0)" for key in rhythms)
+    if rhythms:
+        out.append(f"  clear({flag(BEAT)})")
     return out
 
 
+def rhythm(s, beats, ends, until):
+    """What goes on in a room again and again until a flag is set, for its loop(): (frame, command) pairs,
+    and the frame it all begins anew. `later` counts frames, however long a round of loop() takes; BEAT
+    says that a turn is under way."""
+    s.add(f"  if flag({flag(until)}) == 0 and flag({flag(BEAT)}) == 0 then\n    set({flag(BEAT)})")
+    for frame, what in [*beats, (ends, f"clear({flag(BEAT)})")]:
+        s.add(f"    go.later({frame}, function() {what} end)")
+    s.add("  end")
+
+
+def flashes(s):
+    """The storm over the third floor: two flashes, and dark again."""
+    rhythm(s, [(frame, f"object_shown({FLASH}, {on})") for frame, on in FLASHES], STORM, TWINS_FELL)
+
+
+def bolts(s):
+    """The Lightning Bridge's bolts, until the kirin that calls them fell."""
+    beats = []
+    for n, x in enumerate(BOLT_X):
+        strikes = BOLT_FIRST + BOLT_STEP * n
+        box = (x - BOLT_HALF, -BOLT_Z, x + BOLT_HALF, BOLT_Z)
+        beats += [(strikes - BOLT_WARNS, f"object_shown({WARN + n}, 1)"), (strikes, f"object_shown({WARN + n}, 0)"),
+                  (strikes, f"object_shown({BOLT + n}, 1)"),
+                  (strikes, f"player_push({BOLT_PUSH}, 0, {', '.join(map(str, box))}, {BOLT_THROWS})"),
+                  (strikes + BOLT_LASTS, f"object_shown({BOLT + n}, 0)")]
+    rhythm(s, sorted(beats, key=lambda b: b[0]), BOLT_ENDS, BEATEN["gold3"])
+
+
 def gust(s):
-    """The Outer Gallery's wind, for its loop(). `later` counts frames, however long a round of loop()
-    takes. var.v36 says that a gust is on its way: the game's own scratch variable (get_item_count
-    leaves its answer in it), so no story of the disc's is there."""
+    """The Outer Gallery's wind, until the drum stills it."""
     west, screens, east = GUST_X
     north, south = GUST_Z
     boxes = [(west, north, screens, south)]
@@ -531,11 +661,8 @@ def gust(s):
               for a, b in zip([north, *(z + GUST_LEE for z in GUST_SCREENS)], [*GUST_SCREENS, south])]
     pushes = ["player_push(" + ", ".join(str(v) for v in (0, GUST_PUSH, *box, GUST_ENDS - GUST_BLOWS)) + ")"
               for box in boxes]
-    s.add(f"  if flag({flag(DRUM)}) == 0 and var.v36 == 0 then\n    var.v36 = 1")
-    for frame, what in ((GUST_SEEN, f"object_shown({GUST}, 1)"), *((GUST_BLOWS, push) for push in pushes),
-                        (GUST_ENDS, f"object_shown({GUST}, 0)"), (GUST_ENDS, "var.v36 = 0")):
-        s.add(f"    go.later({frame}, function() {what} end)")
-    s.add("  end")
+    rhythm(s, [(GUST_SEEN, f"object_shown({GUST}, 1)"), *((GUST_BLOWS, push) for push in pushes),
+               (GUST_ENDS, f"object_shown({GUST}, 0)")], GUST_ENDS, DRUM)
 
 
 def bell(s, texts, key, n, question):
@@ -566,6 +693,25 @@ def bell(s, texts, key, n, question):
     s.add("  ::stay::")
 
 
+def sluice(s, texts, key, n, question, line):
+    """A wheel that empties a pool into the one below: that has to be empty first, else the gate falls shut."""
+    name = f"k{key}"
+    texts[name] = ask_entry(question, ["Turn it.", "Leave it."])
+    texts[name + "_dry"] = say_entry(line)
+    texts["dry"] = say_entry("The gate is up, and the pool is empty.")
+    s.add(f"  if flag({flag(POOLS[n])}) == 1 then\n    say(text.dry, 1)\n    goto stay\n  end")
+    s.add(f"  ask(2, text.{name}, 1)\n  switch(var.answer, 0, turn, 1, stay)\n  ::turn::\n  wait(15)")
+    if n:
+        texts["full"] = say_entry("The pool below is full. The water wells back,\nand the gate falls shut.")
+        s.add(f"  if flag({flag(POOLS[n - 1])}) == 0 then\n    say(text.full, 1)\n    goto stay\n  end")
+    s.add(f"  object_shown({POOL_GATE + n}, 0)\n  object_shown({POOL_RAIN + n}, 0)")
+    s.add(f"  object_shown({POOL_FULL + n}, 0)\n  object_shown({POOL_HALF + n}, 1)")
+    s.add(f"  wait(25)\n  object_shown({POOL_HALF + n}, 0)\n  set({flag(POOLS[n])})")
+    if n == len(POOLS) - 1:
+        s.add(f"  collision_select_entry({POOL_LID}, -1)\n  collision_select_entry({POOL_BED}, 0)")
+    s.add(f"  say(text.{name}_dry, 1)\n  ::stay::")
+
+
 def drum(s, texts, key, question, line, after):
     """The great drum, which stills the wind of the galleries for good."""
     name = f"k{key}"
@@ -586,15 +732,17 @@ def lantern(s, texts, key, n, question):
     texts["draught"] = say_entry("A cold draught runs down the corridor.\nEvery lantern goes out.")
     s.add(f"  if flag({flag(YEAR[n])}) == 1 then\n    say(text.burns, 1)\n    goto stay\n  end")
     s.add(f"  ask(2, text.{name}, 1)\n  switch(var.answer, 0, light, 1, stay)\n  ::light::")
-    s.add(f"  object_shown({LANTERN + n}, 1)\n  wait(20)")
+    s.add(f"  object_shown({LANTERN + n}, 1)\n  object_shown({LANTERN_GLOW + n}, 1)\n  wait(20)")
     if n:
         s.add(f"  if flag({flag(YEAR[n - 1])}) == 0 then")
-        s.add("\n".join(f"    object_shown({LANTERN + k}, 0)\n    clear({flag(f)})" for k, f in enumerate(YEAR)))
+        for k, f in enumerate(YEAR):
+            s.add(f"    object_shown({LANTERN + k}, 0)\n    object_shown({LANTERN_GLOW + k}, 0)\n    clear({flag(f)})")
         s.add("    say(text.draught, 1)\n    goto stay\n  end")
     s.add(f"  set({flag(YEAR[n])})")
     if n == len(YEAR) - 1:
         texts["year"] = say_entry("The year has turned. The lamps wake, and the\ncharms fall from the golden doors!")
-        s.add(f"  object_shown({LAMPS}, 1)\n  wait(20)\n  object_shown({DOOR_SEAL}, 0)\n  say(text.year, 1)")
+        s.add(f"  object_shown({LAMPS}, 1)\n  object_shown({LAMPS_GLOW}, 1)\n  wait(20)")
+        s.add(f"  object_shown({DOOR_SEAL}, 0)\n  say(text.year, 1)")
     s.add("  ::stay::")
 
 
@@ -701,6 +849,8 @@ def room_files(letter, title, shell, keys, entry):
             does = f"lantern {what[1] + 1} of {len(YEAR)}"
         elif what[0] == "bell":
             does = f"bell {what[1] + 1} of {len(BELLS)}"
+        elif what[0] == "sluice":
+            does = f"empties pool {len(POOLS) - what[1]} of {len(POOLS)}"
         elif what[0] == "seal":
             does = f"{SEALS[what[1]][1]} ({what[1]}) to 362{what[2]}"
         elif what[0] == "altar":
@@ -719,6 +869,8 @@ def room_files(letter, title, shell, keys, entry):
     s.add(f"date({DATE[0]}, {DATE[1]}, {DATE[2]}, 0)")
     s.add()
     s.add("function init()\n  set(flags.f043F)\n  fade_layer_level(1)\n  fade_layer_enabled(1)\n  pagoda_music()")
+    if letter == "w":           # whoever comes back from the shrine has a way, also in a save of the copies' time
+        s.add(f"  if flag({flag(CAME[0])}) == 1 then\n" + "\n".join(f"    set({flag(f)})" for f in POOLS) + "\n  end")
     s.add("\n".join([*start_lines(letter), *shown(letter, keys)]))
     s.add(f"  clear({flag(0xD00)})\n  return\nend")
     s.add()
@@ -738,7 +890,7 @@ def room_files(letter, title, shell, keys, entry):
         s.add("        wait(15)")
         s.add(f"        say(text.k{key}_won, 1)")
         if what[0] == "altar" and letter in OWN:
-            s.add(f"        object_shown({ALTAR_SCALE}, 0)\n        object_shown({CHARMS}, 0)")
+            s.add("\n".join(f"        object_shown({k}, 0)" for k in (ALTAR_SCALE, SCALE_GLOW, CHARMS)))
         s.add("      end\n    end")
     if entry is not None:
         texts["entry"] = say_entry(entry)
@@ -758,6 +910,10 @@ def room_files(letter, title, shell, keys, entry):
     s.add("    clear(flags.f043F)\n  end")
     if letter == "k":
         gust(s)
+    elif letter == "t":
+        bolts(s)
+    elif letter in STORMY:
+        flashes(s)
     s.add("  return\nend")
     s.add()
     s.add("-- The music: the dungeon theme Mt. Kazai's halls play (M0250), with the copied room's own")
@@ -802,7 +958,8 @@ def room_files(letter, title, shell, keys, entry):
             texts[name] = ask_entry(what[2], ["Go.", "Stay."])
             texts[name + "_found"] = say_entry(what[4])
             s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n"
-                  f"    set({flag(what[3])})\n  end")
+                  f"    set({flag(what[3])})" + "".join(f"\n    object_shown({k}, {on})" for on, k in enumerate(
+                      what[5] if len(what) > 5 else ())) + "\n  end")
             go_or_stay(s, name, letter, what[1])
         elif kind == "shut":
             texts[name] = ask_entry(what[2], ["Go.", "Stay."])
@@ -817,6 +974,9 @@ def room_files(letter, title, shell, keys, entry):
             touch_end(s)
         elif kind == "drum":
             drum(s, texts, key, *what[1:])
+            touch_end(s)
+        elif kind == "sluice":
+            sluice(s, texts, key, *what[1:])
             touch_end(s)
         elif kind == "altar":
             scale, guardian, line = what[1:4]
@@ -860,7 +1020,8 @@ def room_files(letter, title, shell, keys, entry):
                     s.add(f"    var.gold = var.gold + {gold}")
                 s.add(f"    set({flag(chest_flag)})")
                 if letter in OWN:
-                    s.add(f"    object_shown({LID_SHUT}, 0)\n    object_shown({LID_OPEN}, 1)")
+                    s.add("\n".join(f"    object_shown({k}, {on})" for k, on in (
+                        (LID_SHUT, 0), (LID_OPEN, 1), (LID_GLOW, 1))))
                 s.add(f"    say(text.{name}, 1)")
                 s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
                 if items:
@@ -931,8 +1092,8 @@ def check():
                 flags_used[("altar", what[1])] = letter
         if letter in OWN:           # its objects have one key each, so one chest and one altar a room
             assert all([w[0] for w in keys.values()].count(kind) <= 1 for kind in ("chest", "altar")), letter
-        for kind, all_ in (("lantern", YEAR), ("bell", BELLS)):
-            assert [w[1] for w in keys.values() if w[0] == kind] in ([], [*range(len(all_))]), letter
+        for kind, all_ in (("lantern", YEAR), ("bell", BELLS), ("sluice", POOLS)):
+            assert sorted(w[1] for w in keys.values() if w[0] == kind) in ([], [*range(len(all_))]), letter
         for key, what in keys.items():
             for line in what[1:]:
                 if isinstance(line, str):

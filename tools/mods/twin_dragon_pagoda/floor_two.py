@@ -21,7 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import floor_one  # noqa: E402
 from floor_one import COOL, FIRE, charms, dim, ring_floor, scale_on_its_stand, sky  # noqa: E402
-from gen_rooms import BELL, GUST, LAMPS, LID_OPEN, LID_SHUT, STILL, WINDY  # noqa: E402
+from gen_rooms import BELL, GUST, LAMPS, LID_GLOW, LID_OPEN, LID_SHUT, STILL, WINDY  # noqa: E402
 from kit import Room, UP, WHITE, add, cuts, mul  # noqa: E402
 from parts import (  # noqa: E402
     MOON, WARM, bays, boulder, chest, column, doorway, dragon, dragon_head, drum, hanging, hung_lantern, jar,
@@ -63,8 +63,8 @@ def balustrade(m, looking, at, low, high, y=0.0, step=9.0, material="red lacquer
     along = looking in "ns"
 
     def box(a, b, y0, y1, thick, stuff, faces):
-        spans = (a, b, y + y0, y + y1, at - thick, at + thick) if along else (at - thick, at + thick, y + y0, y + y1,
-                                                                              a, b)
+        spans = (a, b, y + y0, y + y1, at - thick, at + thick) if along else (
+            at - thick, at + thick, y + y0, y + y1, a, b)
         m.box(*spans, stuff, tile=8.0, faces=faces, step=99.0)
 
     sides = "ns" if along else "ew"
@@ -144,8 +144,8 @@ def tier(m, looking, at, low, high, y, light=True):
     for k in range(5):
         p = low + (high - low) * (k + 0.5) / 5
         near, far = sorted((at + 5.6 * off, at + 6.8 * off))
-        spans = (p - 0.6, p + 0.6, y, y + 28.0, near, far) if looking in "ns" else (near, far, y, y + 28.0, p - 0.6,
-                                                                                    p + 0.6)
+        spans = (p - 0.6, p + 0.6, y, y + 28.0, near, far) if looking in "ns" else (
+            near, far, y, y + 28.0, p - 0.6, p + 0.6)
         m.box(*spans, "red lacquer", tile=16.0, faces="nsew", step=99.0)
 
 
@@ -185,11 +185,11 @@ def shaft(room, edge, way, half=62.0, deep=126.0, gap=44.0, top=46.0):
               shadow=False)
 
 
-def stands(room, places, watts=1200.0, tint=WARM, scale=0.9):
+def stands(room, places, watts=1200.0, tint=WARM, scale=0.9, paper="lit paper"):
     """Stone lanterns, and what they stand on that bars the player."""
     for x, z in places:
         with room.mesh("stone lanterns").placed((x, 0.0, z)) as m:
-            lantern_of_stone(room, m, scale)
+            lantern_of_stone(room, m, scale, paper=paper)
         room.lamp(f"stand {x:g} {z:g}", (x * 0.96, 10.4 * scale, z * 0.96), watts, tint, size=1.2)
     return [(x - 2.7 * scale, x + 2.7 * scale, z - 2.7 * scale, z + 2.7 * scale) for x, z in places]
 
@@ -279,6 +279,27 @@ def pagoda(m, at, scale=1.0, yaw=0.0):
                            [0.0, 0.34, 0.36, 0.30, 0.10], 5, skin, tile=3.0)
 
 
+def way_down(room, south, light="the first floor's light"):
+    """A stair down in the south wall, which has a hole for it from -11 to 11 and 22 high; warm light at
+    its foot."""
+    m = room.mesh("way down")
+    back = opening(m, "s", south, -11.0, 11.0, 0.0, 22.0, 20.0, "plaster", tile=32.0, sill=False)
+    for k in range(9):
+        z, y = south + 2.2 * k, -1.7 * k
+        m.floor(y, -11.0, 11.0, z, z + 2.2, "boards", tile=12.0)
+        if k:
+            for side in (-1, 1):
+                m.wall("w" if side < 0 else "e", 11.0 * side, z, z + 2.2, y, 0.0, "plaster", tile=32.0)
+    m.wall("s", back, -11.0, 11.0, -16.0, 22.0, "plaster", tile=32.0, tint=(0.9, 0.7, 0.5))
+    for side in (-1, 1):
+        m.box(*sorted((11.0 * side, 13.6 * side)), 0.0, 23.0, south - 2.4, south, "red lacquer", tile=8.0,
+              faces="ewn",
+              step=9.0)
+    m.box(-16.0, 16.0, 23.0, 25.4, south - 3.2, south, "red lacquer", tile=8.0, step=9.0)
+    m.box(-17.4, 17.4, 25.4, 26.6, south - 3.8, south, "gilt", tile=8.0, step=9.0)
+    room.lamp(light, (0.0, 3.0, south + 15.0), 2600.0, WARM, size=2.0)
+
+
 def landing(room):
     m = room.mesh("floor")
     m.floor(0.0, -J_X, J_X, J_N, J_S, "boards", tile=24.0, holes=[(-9.0, 9.0, J_N, J_S), (-J_X, J_X, -7.0, 11.0)],
@@ -288,8 +309,7 @@ def landing(room):
         m.floor(0.0, x0, x1, -7.0, 11.0, "aisle stone", tile=18.0)
     m.box(-J_X, J_X, -2.6, 0.0, J_N - 1.6, J_N, "timber", tile=16.0, faces="nst", step=16.0)
     walls, trim = room.mesh("walls"), room.mesh("timbers")
-    way_down = (-11.0, 11.0, 0.0, 22.0)
-    walls.wall("s", J_S, -J_X, J_X, 0.0, J_TOP, "plaster", tile=32.0, holes=[way_down])
+    walls.wall("s", J_S, -J_X, J_X, 0.0, J_TOP, "plaster", tile=32.0, holes=[(-11.0, 11.0, 0.0, 22.0)])
     for looking, x, name in (("w", -J_X, "gold leaf"), ("e", J_X, "silver leaf")):
         walls.wall(looking, x, J_N, J_S, 0.0, J_TOP, "plaster", tile=32.0, holes=[(-8.0, 12.0, 0.0, 21.0)])
         doorway(trim, looking, x, 2.0, 10.0, 0.0, 21.0, name)
@@ -304,22 +324,7 @@ def landing(room):
     m.floor(J_TOP, -J_X, J_X, J_N, J_S, "coffers", tile=11.0, step=14.0, under=True)
     for z in (J_N, -4.0, 16.0):
         m.box(-J_X, J_X, J_TOP - 5.0, J_TOP, z - 1.6, z + 1.6, "timber", faces="nsb", step=14.0)
-    # the stair down, warm light at its foot
-    m = room.mesh("way down")
-    back = opening(m, "s", J_S, *way_down, 20.0, "plaster", tile=32.0, sill=False)
-    for k in range(9):
-        z, y = J_S + 2.2 * k, -1.7 * k
-        m.floor(y, -11.0, 11.0, z, z + 2.2, "boards", tile=12.0)
-        if k:
-            for side in (-1, 1):
-                m.wall("w" if side < 0 else "e", 11.0 * side, z, z + 2.2, y, 0.0, "plaster", tile=32.0)
-    m.wall("s", back, -11.0, 11.0, -16.0, 22.0, "plaster", tile=32.0, tint=(0.9, 0.7, 0.5))
-    for side in (-1, 1):
-        m.box(*sorted((11.0 * side, 13.6 * side)), 0.0, 23.0, J_S - 2.4, J_S, "red lacquer", tile=8.0, faces="ewn",
-              step=9.0)
-    m.box(-16.0, 16.0, 23.0, 25.4, J_S - 3.2, J_S, "red lacquer", tile=8.0, step=9.0)
-    m.box(-17.4, 17.4, 25.4, 26.6, J_S - 3.8, J_S, "gilt", tile=8.0, step=9.0)
-    room.lamp("the first floor's light", (0.0, 3.0, J_S + 15.0), 2600.0, WARM, size=2.0)
+    way_down(room, J_S)
     # the rail, and the pillars that carry the beam over it
     m = room.mesh("rail")
     for low, high in ((-J_X, -24.6), (-19.4, 19.4), (24.6, J_X)):
@@ -439,8 +444,8 @@ def gallery(room):
         spans = ((low, high, at - 1.2, at + 1.2) if along else (at - 1.2, at + 1.2, low, high))
         m.box(spans[0], spans[1], K_TOP - 4.0, K_TOP, spans[2], spans[3], "red lacquer", tile=16.0,
               faces="nsb" if along else "ewb", step=14.0)
-    m.face([(K_W, K_TOP, K_S), (K_E, K_TOP, K_S), (K_E, K_TOP - 5.0, K_S + 12.0), (K_W - 12.0, K_TOP - 5.0, K_S
-                                                                                   + 12.0)][::-1],
+    m.face([(K_W, K_TOP, K_S), (K_E, K_TOP, K_S), (K_E, K_TOP - 5.0, K_S + 12.0),
+            (K_W - 12.0, K_TOP - 5.0, K_S + 12.0)][::-1],
            [(0, 0), (6, 0), (6, 0.7), (-0.7, 0.7)][::-1], "timber")           # the eaves, from below
     m.face([(K_W, K_TOP, K_N), (K_W, K_TOP, K_S), (K_W - 12.0, K_TOP - 5.0, K_S + 12.0),
             (K_W - 12.0, K_TOP - 5.0, K_N)][::-1], [(0, 0), (9, 0), (9.7, 0.7), (0, 0.7)][::-1], "timber")
@@ -673,7 +678,7 @@ def bell_garden(room):
             shine(fires, (x, 11.0, 33.6), 7.0, mul(FIRE, 0.7), yaw=180.0)
             pool(fires, x, 2.8, 32.0, 8.0, mul(FIRE, 0.5))
     scale_on_its_stand(room, (-37.5, 9.4, 0.0), 90.0, True)
-    chest(room, LID_SHUT, LID_OPEN, (-24.0, 0.0, 29.0), yaw=140.0, scale=1.05)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (-24.0, 0.0, 29.0), yaw=140.0, scale=1.05)
     charms(room, (-24.0, 0.0, 29.0), yaw=140.0)
     # pines on the rock behind the wall, and the bridge back up
     rng = random.Random(3621)
@@ -794,7 +799,7 @@ def drum_tower(room):
                 with m.placed((0.0, y + 1.3 + 1.7 * k, 1.4)):
                     m.tube([(-9.0, 0.0, 0.0), (6.0, 0.0, 0.0), (6.4, 0.0, 0.0), (10.0, 0.0, 0.0)],
                            [0.55, 0.62, 1.05, 0.95], 7, "boards", tile=8.0)
-    chest(room, LID_SHUT, LID_OPEN, (27.0, 0.0, -21.5), yaw=-40.0, scale=1.05)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (27.0, 0.0, -21.5), yaw=-40.0, scale=1.05)
     weather(room, [(15.4, 26.0, -23.0, 14.0), (-15.4, 26.0, -23.0, 14.0)], (0.25, 0.97))
     sky(room, (20.0, -100.0))
     clouds_below(room)
@@ -868,8 +873,8 @@ def hall_of_scrolls(room):
         post(trim, looking, x, N_S - 1.3, 0.0, N_TOP - 4.0)
         walls.wall(looking, x + (0.4 if looking == "w" else -0.4), -14.0, 14.0, 28.0, 38.0, "window",
                    whole=(0, 0.2, 3, 0.8))
-    walls.wall("n", N_N, -N_X, N_X, 0.0, N_TOP, "plaster", tile=32.0, holes=[(P_DOOR - 9.0, P_DOOR + 9.0, 0.0,
-                                                                             20.0)], tint=(0.90, 0.92, 1.0))
+    walls.wall("n", N_N, -N_X, N_X, 0.0, N_TOP, "plaster", tile=32.0,
+               holes=[(P_DOOR - 9.0, P_DOOR + 9.0, 0.0, 20.0)], tint=(0.90, 0.92, 1.0))
     walls.wall("s", N_S, -N_X, N_X, 0.0, N_TOP, "plaster", tile=32.0, tint=(0.90, 0.92, 1.0))
     doorway(trim, "n", N_N, P_DOOR, 9.0, 0.0, 20.0, "silver leaf", frame="timber")
     scroll_shelves(trim, "n", N_N, -N_X + 3.0, -26.0)
@@ -918,8 +923,8 @@ def hall_of_scrolls(room):
                     a, b = 2 * math.pi * k / sides, 2 * math.pi * (k + 1) / sides
                     for r0, r1, z0, z1 in ((r, r, 0.28, -0.28), (r - 0.4, r, 0.28, 0.28), (r, r - 0.4, -0.28, -0.28)):
                         ring.face([(r0 * math.cos(a), r0 * math.sin(a), z0), (r1 * math.cos(a), r1 * math.sin(a), z1),
-                                   (r1 * math.cos(b), r1 * math.sin(b), z1), (r0 * math.cos(b), r0 * math.sin(b),
-                                                                             z0)][::-1 if r0 == r1 else 1],
+                                   (r1 * math.cos(b), r1 * math.sin(b), z1),
+                                   (r0 * math.cos(b), r0 * math.sin(b), z0)][::-1 if r0 == r1 else 1],
                                   [(k / 3, 0), (k / 3, 0.2), ((k + 1) / 3, 0.2), ((k + 1) / 3, 0)], "gilt")
     with m.placed((0.0, 10.8, 0.0)):
         m.lathe([(0.0, 0.0), (1.2, 0.5), (1.6, 1.6), (1.2, 2.7), (0.0, 3.2)], 8, "moonlit boards", tile=8.0,
@@ -961,8 +966,8 @@ def snow_shrine(room):
     rng = random.Random(3635)
     m = room.mesh("floor")
     x0, x1, z0, z1 = O_EYE
-    m.floor(0.0, O_W, O_E, -O_HALF, O_HALF, "boards", tile=24.0, holes=[O_EYE, (O_W, x0, -8.0, 8.0),
-                                                                        (x1, O_E, -8.0, 8.0)],
+    m.floor(0.0, O_W, O_E, -O_HALF, O_HALF, "boards", tile=24.0,
+            holes=[O_EYE, (O_W, x0, -8.0, 8.0), (x1, O_E, -8.0, 8.0)],
             turn=True, tint=(0.72, 0.80, 1.0))
     for a, b in ((O_W, x0), (x1, O_E)):
         m.floor(0.0, a, b, -8.0, 8.0, "aisle stone", tile=18.0, tint=COOL)
@@ -1044,7 +1049,7 @@ def snow_shrine(room):
     for z in (-5.6, 5.6):
         m.box(31.0, 34.6, 2.8, 8.4, z - 0.6, z + 0.6, "timber", tile=8.0, faces="nsew")
     scale_on_its_stand(room, (32.6, 9.4, 0.0), -90.0, False)
-    chest(room, LID_SHUT, LID_OPEN, (34.0, 0.0, 28.4), yaw=215.0, scale=1.05)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (34.0, 0.0, 28.4), yaw=215.0, scale=1.05)
     charms(room, (34.0, 0.0, 28.4), yaw=215.0)
     # the snow that falls through the roof, and the moon with it
     for n, (key, speed, turn) in enumerate(((5020, -5, 0.0), (5021, -7, 60.0), (5022, -4, 120.0))):
@@ -1230,7 +1235,7 @@ def collapsed_hall(room):
     green = room.mesh("weeds")
     for x, z in ((-20.0, 8.0), (2.6, -25.0), (27.0, -27.0), (27.6, -2.0), (-39.0, -34.0), (40.0, 33.0), (2.0, -4.0)):
         tuft(green, (x, 1.4, z), 3.6, rng, "blades", (0.24, 0.38, 0.22))
-    chest(room, LID_SHUT, LID_OPEN, (-27.0, 0.0, 25.0), yaw=125.0, scale=1.05)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (-27.0, 0.0, 25.0), yaw=125.0, scale=1.05)
     beams = room.mesh("moonbeam")
     beams.air = True
     for k in range(8):

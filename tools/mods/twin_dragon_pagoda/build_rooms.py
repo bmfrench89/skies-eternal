@@ -16,7 +16,9 @@ does is in gen_rooms.py.
 """
 
 import argparse
+import contextlib
 import importlib
+import io
 import os
 import shutil
 import sys
@@ -28,7 +30,8 @@ SAMPLES, DETAIL = 64, 16.0          # of the light at each corner; the longest e
 # Each room: the script of its scene, what that is told, and the module that draws its pictures.
 ROOMS = {"b": ("gate_hall.py", [], "gate_hall_textures"),
          **{letter: ("floor_one.py", [letter], "floor_one_textures") for letter in "cdefghi"},
-         **{letter: ("floor_two.py", [letter], "floor_two_textures") for letter in "jklmnopq"}}
+         **{letter: ("floor_two.py", [letter], "floor_two_textures") for letter in "jklmnopq"},
+         **{letter: ("floor_three.py", [letter], "floor_three_textures") for letter in "rstuvwxy"}}
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "models")]
 import ground               # noqa: E402
 import room                 # noqa: E402
@@ -44,10 +47,16 @@ def build(letter, out, args, scene=None):
         said = room.run_blender(args.blender, os.path.join(HERE, script), [*told, folder, scene])
         print(next((line for line in said.splitlines() if line.startswith("wrote ")), said))
     made = os.path.join(out, f"a362{letter}.mld")
-    whole = room.command_room(argparse.Namespace(
-        scene=scene, output=made, name=None, start=None, plan=os.path.join(out, "plan.png"), blender=args.blender,
-        bake=args.samples, detail=DETAIL, least=None, cell=None, texture_size=room.MAX_TEXTURE),
-        ground.decompiled_ones())
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        whole = room.command_room(argparse.Namespace(
+            scene=scene, output=made, name=None, start=None, plan=os.path.join(out, "plan.png"), blender=args.blender,
+            bake=args.samples, detail=DETAIL, least=None, cell=None, texture_size=room.MAX_TEXTURE),
+            ground.decompiled_ones())
+    print(said.getvalue(), end="")
+    if "its see-through part is an object of its own" in said.getvalue():
+        # The rooms' scripts show and hide things by the keys gen_rooms.py has, and would leave that part there.
+        raise room.RoomError(f"room {letter}: a thing with a key has a see-through part; make that its own object")
     if not whole:
         raise room.RoomError(f"room {letter} cannot be played as it is, so it does not go to the mod")
     return made

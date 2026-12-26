@@ -167,8 +167,8 @@ class Mesh:
         """A disc that faces +z with the whole picture on it, its top at +y."""
         def at(q, k):
             t = 2 * math.pi * k / sides
-            return (q * math.cos(t), q * math.sin(t), 0.0), (0.5 + q / r * 0.5 * math.cos(t),
-                                                             0.5 + q / r * 0.5 * math.sin(t))
+            return ((q * math.cos(t), q * math.sin(t), 0.0),
+                    (0.5 + q / r * 0.5 * math.cos(t), 0.5 + q / r * 0.5 * math.sin(t)))
 
         for ring in range(rings):
             near, far = r * ring / rings, r * (ring + 1) / rings
@@ -304,6 +304,7 @@ class Room:
         self.pictures = pictures
         self.kinds = kinds
         self.meshes = {}
+        self.under = []                     # floors that belong to a mesh of their own, and its name
         self.scene = bpy.context.scene
         self.look, self.lamps, self.plan = (self._collection(n) for n in ("Look", "Lamps", "Walking and touching"))
         self.scene.view_settings.view_transform = "Standard"
@@ -411,12 +412,14 @@ class Room:
 
     # --- what the player does there ---
 
-    def walk(self, rooms, solid=(), step=16.0, keep=()):
+    def walk(self, rooms, solid=(), step=16.0, keep=(), under=None):
         """The floor to walk on. `rooms` are (x0, x1, z0, z1, height), or for a ramp
         (x0, x1, z0, z1, (height at x0 or z0, at x1 or z1), "x" or "z"); where they lie over
         each other the first counts. `solid` are (x0, x1, z0, z1) that columns and the like
         stand on: floor that bars the player and lets the camera pass over it. Those of `rooms`
-        in `keep` are never barred, like a bridge over a pool that is."""
+        in `keep` are never barred, like a bridge over a pool that is. `under` names a mesh whose
+        own floor this is (its `says` has the kind `ground` and a key): a script can take it away
+        (collision_select_entry, docs/modding/rooms.md)."""
         xs = cuts(min(r[0] for r in rooms), max(r[1] for r in rooms), step,
                   [v for r in [*rooms, *solid] for v in r[:2]])
         zs = cuts(min(r[2] for r in rooms), max(r[3] for r in rooms), step,
@@ -437,11 +440,11 @@ class Room:
                     continue
                 faces.append([(px, height(r, px, pz), pz) for px, pz in ((x0, z1), (x1, z1), (x1, z0), (x0, z0))])
                 barred.append(r not in keep and any(s[0] < x < s[1] and s[2] < z < s[3] for s in solid))
-        self.ground(faces, barred)
+        self.ground(faces, barred, under)
 
-    def ground(self, corners, barred):
+    def ground(self, corners, barred, under=None):
         """The floor to walk on, face by face: the corners of each, anticlockwise from above, and
-        whether it bars the player."""
+        whether it bars the player. `under` as in walk()."""
         points, places, faces = [], {}, []
         for face in corners:
             faces.append([])
@@ -462,6 +465,8 @@ class Room:
         ob.hide_render = True
         ob.show_wire = True
         self.plan.objects.link(ob)
+        if under is not None:
+            self.under.append((ob, under))
 
     def touch(self, key, x0, x1, y0, y1, z0, z1):
         """A box the player can press A at, for the script's entry of that key."""
@@ -480,8 +485,9 @@ class Room:
         ob.rotation_euler = (0.0, 0.0, math.radians(heading))
 
     def save(self, path):
-        for mesh in self.meshes.values():
-            mesh.link()
+        things = {name: mesh.link() for name, mesh in self.meshes.items()}
+        for ob, name in self.under:
+            ob.parent = things[name]
         for image in bpy.data.images:
             if image.filepath and not image.packed_file:
                 image.pack()

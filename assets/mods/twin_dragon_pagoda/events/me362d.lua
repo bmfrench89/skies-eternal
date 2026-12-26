@@ -24,10 +24,12 @@ function init()
   clear(flags.f0D2F)
   if flag(flags.f0D02) == 1 then
     object_shown(5002, 0)
+    object_shown(5102, 0)
     object_shown(5003, 0)
   end
   if flag(flags.f0D10) == 0 then
     object_shown(5001, 0)
+    object_shown(5101, 0)
   else
     object_shown(5000, 0)
   end
@@ -47,6 +49,7 @@ function loop()
         wait(15)
         say(text.k4600_won, 1)
         object_shown(5002, 0)
+        object_shown(5102, 0)
         object_shown(5003, 0)
       end
     end
@@ -130,6 +133,7 @@ function M04601()
     set(flags.f0D10)
     object_shown(5000, 0)
     object_shown(5001, 1)
+    object_shown(5101, 1)
     say(text.k4601, 1)
   else
     say(text.k4601_empty, 1)

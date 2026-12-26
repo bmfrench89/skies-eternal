@@ -261,8 +261,10 @@ The game sorts see-through faces after the solid ones, a whole object at a time,
 distance of the object's origin. They write no depth. All of the room's are one object at
 the room's origin, and overlapping sheets in it are drawn in their own order, not by
 depth. Where that matters, make each sheet an object with `kind` = `wall`, its origin in its
-middle. A `wall` object's see-through part is split off by itself; other kinds are drawn
-one way, so keep their see-through parts in objects of their own.
+middle. A `wall` object's see-through part is split off by itself, as an object with a key of
+its own (the tool says which): a script that hides the one still leaves the other, so make
+what a script shows and hides two objects yourself. Other kinds are drawn one way, so keep
+their see-through parts in objects of their own.
 
 **Pictures.** Each side becomes the nearest power of two from 8 to 256
 (`--texture-size 128` or `64` caps it lower). Mipmaps are written. Names are the file's

@@ -1,14 +1,14 @@
--- events/me362y.lua: the Twin Dragon Pagoda's 3G Moon Font (route 362y, a copy of the
--- player's disc room 028f made by files/field/*.from). Written by
+-- events/me362y.lua: the Twin Dragon Pagoda's 3G Moon Font (route 362y, a room of
+-- the mod's own: files/field/a362y.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362s
---   4600  the map on the wall      lift to 362b
---   4601  the book                 door to 362z
---   4602  the window               font
---   4603  the work on the stand    note
---   4604  the model                note
+--   4000  the Dragon Gate, south   door to 362s
+--   4600  the lantern lift, east   lift to 362b
+--   4601  the last stair, north    door to 362z
+--   4602  the moon's font          font
+--   4603  the lift's winch         note
+--   4604  the opening in the roof  note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362y"
@@ -20,8 +20,24 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 28, 0, 6, 270)
+    camera_effect1_vector28(26, 22, 0, 0)
+  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 0, 0, -26, 0)
+    camera_effect1_vector28(0, 22, -26, 0)
+  else
+    route_command_kind1(0, 0, 0, 28, 180)
+    camera_effect1_vector28(0, 22, 25, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
+  if flag(flags.f0D0C) == 1 then
+    object_shown(5005, 0)
+  end
+  object_shown(5019, 0)
+  clear(flags.f0D3D)
   clear(flags.f0D00)
   return
 end
@@ -36,6 +52,14 @@ function loop()
       set(flags.f0D0B)
     end
     clear(flags.f043F)
+  end
+  if flag(flags.f0D0C) == 0 and flag(flags.f0D3D) == 0 then
+    set(flags.f0D3D)
+    go.later(70, function() object_shown(5019, 1) end)
+    go.later(74, function() object_shown(5019, 0) end)
+    go.later(84, function() object_shown(5019, 1) end)
+    go.later(92, function() object_shown(5019, 0) end)
+    go.later(210, function() clear(flags.f0D3D) end)
   end
   return
 end
@@ -61,6 +85,8 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
+  set(flags.f0D2E)
   warp_request_stage(files.me362s_sct)
   goto done
   ::stay::

@@ -39,7 +39,7 @@ function init()
     object_shown(5016, 0)
   end
   object_shown(5018, 0)
-  var.v36 = 0
+  clear(flags.f0D3D)
   clear(flags.f0D00)
   return
 end
@@ -50,8 +50,8 @@ function loop()
     set(flags.f0D00)
     clear(flags.f043F)
   end
-  if flag(flags.f0D39) == 0 and var.v36 == 0 then
-    var.v36 = 1
+  if flag(flags.f0D39) == 0 and flag(flags.f0D3D) == 0 then
+    set(flags.f0D3D)
     go.later(44, function() object_shown(5018, 1) end)
     go.later(54, function() player_push(0, 1.6, -66, -112, -50, 8, 44) end)
     go.later(54, function() player_push(0, 1.6, -50, -112, -36, -82, 44) end)
@@ -59,7 +59,7 @@ function loop()
     go.later(54, function() player_push(0, 1.6, -50, -36, -36, -18, 44) end)
     go.later(54, function() player_push(0, 1.6, -50, -4, -36, 8, 44) end)
     go.later(98, function() object_shown(5018, 0) end)
-    go.later(98, function() var.v36 = 0 end)
+    go.later(98, function() clear(flags.f0D3D) end)
   end
   return
 end

@@ -32,6 +32,7 @@ function init()
   clear(flags.f0D2F)
   if flag(flags.f0D15) == 0 then
     object_shown(5001, 0)
+    object_shown(5101, 0)
   else
     object_shown(5000, 0)
   end
@@ -151,6 +152,7 @@ function M04602()
     set(flags.f0D15)
     object_shown(5000, 0)
     object_shown(5001, 1)
+    object_shown(5101, 1)
     say(text.k4602, 1)
   else
     say(text.k4602_empty, 1)

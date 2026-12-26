@@ -599,7 +599,9 @@ class File(unittest.TestCase):
         self.assertEqual(list(file.records[4].position), [10.0, 0.0, 0.0])
         notes = report["notes"]
         self.assertTrue(any(n.startswith("other: some of it is see-through") for n in notes), notes)
-        self.assertFalse(any(n.startswith("post:") for n in report["notes"]))
+        # A script knows the wall by its key alone, so the other one's is said.
+        self.assertEqual([n.split(". ")[0] for n in notes if n.startswith("post:")],
+                         ["post: its see-through part is an object of its own, with the key 2"])
         # A strip that is see-through or cut is in the alpha pass.
         self.assertEqual({d.flags & 0x08 for d in drawn(file.records[3])}, {0x08})
         self.assertEqual(sorted({d.flags & 0x08 for d in drawn(file.records[0])}), [0, 0x08])
@@ -3300,6 +3302,40 @@ class BlenderPlaces(unittest.TestCase):
                           "everything"])
         self.assertIn("chest: the property `key` is on its mesh, where it says nothing. It goes on the object",
                       self.scene.notes)
+
+
+# Faces on the same corners, as a sheet's two sides are when they are one mesh. Blender's subdivide_edges never
+# came back from the first at 16 and 19, and crashed on the others at 4 and at 9.
+FOLDED = MESHES + """
+import faulthandler
+sys.path.insert(0, sys.argv[-1])
+import room_blend
+
+faulthandler.dump_traceback_later(60, exit=True)
+corners = [(-10, 0, 0), (10, 0, 0), (8, 0, 45.6), (-8, 0, 45.6)]
+front, back = (0, 1, 2, 3), (3, 2, 1, 0)
+for faces in [front, back], [front, back, front, back], [front, (0, 1, 2)], [front, (3, 1, 0)], [back, (0, 1, 3)]:
+    for longest in 4, 9, 11.5, 16, 19, 30, 60:
+        ob = mesh("folded", corners, faces)
+        area = sum(f.area for f in ob.data.polygons)
+        room_blend.cut(ob, longest)
+        place = [v.co for v in ob.data.vertices]
+        longer = max((place[a] - place[b]).length for a, b in (e.vertices for e in ob.data.edges))
+        assert abs(sum(f.area for f in ob.data.polygons) - area) < 0.01 * area, (faces, longest, "its size")
+        assert longer <= longest, (faces, longest, longer)
+print("all came back")
+"""
+
+
+@unittest.skipUnless(a_blender(), NO_BLENDER)
+class Folded(unittest.TestCase):
+    def test_a_sheet_with_a_back_on_the_same_corners_is_cut(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = os.path.join(folder, "folded.py")
+            with open(script, "w") as f:
+                f.write(FOLDED)
+            said = room.run_blender(a_blender(), script, [os.path.dirname(os.path.abspath(__file__))])
+        self.assertIn("all came back", said)
 
 
 if __name__ == "__main__":

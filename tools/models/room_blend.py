@@ -360,6 +360,23 @@ def tidy(role):
 # --- light -------------------------------------------------------------------------------------------
 
 
+def part(bm):
+    """Give a face corners of its own where it shares two edges or more with another, as a sheet does whose back
+    is a second face on the same corners: Blender's subdivide_edges never comes back from some such pairs, and
+    crashes on others."""
+    import bmesh        # there only once bpy is
+
+    kept, twins = set(), []
+    for face in bm.faces:
+        beside = [other for edge in face.edges for other in edge.link_faces if other in kept]
+        if len(set(beside)) < len(beside):
+            twins.append(face)
+        else:
+            kept.add(face)
+    for face in twins:          # one by one, or two of them would stay together
+        bmesh.ops.split(bm, geom=[face])
+
+
 def cut(ob, longest):
     """Halve every edge that is longer than `longest` in the room until none is, if that is not 0. A face
     whose middle lies beside it, as a wall's in its doorway, is cut up in any case: Bodies looks from there."""
@@ -373,6 +390,8 @@ def cut(ob, longest):
               if len(f.verts) > 3 and not bmesh.geometry.intersect_face_point(f, f.calc_center_median())]
     if hollow:
         bmesh.ops.triangulate(bm, faces=hollow)
+    if longest > 0:
+        part(bm)
     for _ in range(12 if longest > 0 else 0):
         wide = [f for f in bm.faces if len(f.verts) > 4]
         if wide:

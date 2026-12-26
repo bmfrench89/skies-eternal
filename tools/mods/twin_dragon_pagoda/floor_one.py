@@ -24,7 +24,9 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gen_rooms import ALTAR_SCALE, CHARMS, DOOR_SEAL, LAMPS, LANTERN, LID_OPEN, LID_SHUT  # noqa: E402
+from gen_rooms import (  # noqa: E402
+    ALTAR_SCALE, CHARMS, DOOR_SEAL, LAMPS, LAMPS_GLOW, LANTERN, LANTERN_GLOW, LID_GLOW, LID_OPEN, LID_SHUT,
+    SCALE_GLOW)
 from kit import Room, UP, WHITE, add, cuts, mul  # noqa: E402
 from parts import (  # noqa: E402
     MOON, TEAL, WARM, bale, bamboo, bays, boulder, chest, column, crate, doorway, dragon, dragon_head, drum, hanging,
@@ -78,6 +80,8 @@ def scale_on_its_stand(room, at, yaw, gold):
                     m.face([(0.0, 2.5, 0.6), (ax, ay, 0.0), (bx, by, 0.0)],
                            [(0.0, 0.0), (ax / 8, ay / 8), (bx / 8, by / 8)], skin,
                            [shade, mul(shade, 0.34), mul(shade, 0.46)])
+    m = own(room, "glow of the scale", SCALE_GLOW)
+    with m.placed(at, yaw=yaw):
         shine(m, (0.0, 2.9, 0.0), 5.2, mul(tint, 0.55))
         shine(m, (0.0, 2.9, 0.0), 5.2, mul(tint, 0.55), yaw=90.0)
 
@@ -128,6 +132,8 @@ def niche(room, n):
     lit.air = True                      # it must not light the bake: it is dark until the script says so
     with lit.placed(place):
         lit.box(-1.46, 1.46, 7.95, 11.25, -1.46, 1.46, "lit paper", faces="nsew", whole=(0, 0, 1, 1), grain=False)
+    lit = own(room, f"glow of lantern {n + 1}", LANTERN_GLOW + n)
+    lit.air = True
     shine(lit, add(place, (0.0, 9.6, 2.2 * off)), 9.0, FIRE, yaw=0.0 if off > 0 else 180.0)
     pool(lit, x, y, wall + 1.5 * off, 13.0, mul(FIRE, 0.75))
     shine(lit, (x, y + 13.0, back + 0.55 * off), 11.0, mul(FIRE, 0.55), yaw=0.0 if off > 0 else 180.0)
@@ -170,8 +176,8 @@ def corridor(room):
     for x in places:
         trim.box(x - 1.5, x + 1.5, 38.6, C_TOP, -C_HALF, C_HALF, "timber", faces="ewb", step=10.0)
     # paper lanterns under the beams: dark, until the four of the year burn
-    lit = own(room, "lamps overhead", LAMPS)
-    lit.air = True
+    lit, glow = own(room, "lamps overhead", LAMPS), own(room, "glow of the lamps overhead", LAMPS_GLOW)
+    lit.air = glow.air = True
     dark = room.mesh("dark lamps")
     for x in places:
         for z in (-9.0, 9.0):
@@ -185,9 +191,9 @@ def corridor(room):
                         m.lathe([(0.0, -3.0), (1.35, -3.0), (1.35, -2.4)], 8, "iron", tile=8.0)
                         m.lathe([(1.35, 2.4), (1.35, 3.0), (0.0, 3.2)], 8, "iron", tile=8.0)
             dark.box(x - 0.12, x + 0.12, y + 2.9, 38.6, z - 0.12, z + 0.12, "iron", faces="nsew", step=40.0)
-            pool(lit, x, C_RISE if x < -29.0 else 0.0, z, 12.0, mul(FIRE, 0.42))
+            pool(glow, x, C_RISE if x < -29.0 else 0.0, z, 12.0, mul(FIRE, 0.42))
             for yaw in (0.0, 90.0, 180.0, 270.0):
-                shine(lit, (x, y, z), 5.0, mul(FIRE, 0.42), yaw=yaw)
+                shine(glow, (x, y, z), 5.0, mul(FIRE, 0.42), yaw=yaw)
 
     doorway(room.mesh("gold doors"), "e", C_EAST, 0.0, 10.0, 0.0, 20.0, "gold leaf")
     doorway(room.mesh("store door"), "n", -C_HALF, STORE, 7.0, 0.0, 19.0, "boards", frame="timber", crown=False)
@@ -346,7 +352,7 @@ def gold_shrine(room):
         m.lathe([(1.9, 0.0), (1.9, 0.5), (0.7, 0.9), (0.9, 1.5), (0.0, 1.5)], 8, "gilt", tile=8.0)
     scale_on_its_stand(room, ((x0 + x1) / 2, y + 9.6, 0.0), 90.0, True)
 
-    chest(room, LID_SHUT, LID_OPEN, (-57.0, D_DAIS, -27.0), yaw=70.0, scale=1.15)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (-57.0, D_DAIS, -27.0), yaw=70.0, scale=1.15)
     charms(room, (-57.0, D_DAIS, -27.0), yaw=70.0)
     m = room.mesh("offerings")
     rng = random.Random(3624)
@@ -485,7 +491,8 @@ def storeroom(room):
         t = k / 9
         x = E_X - 14.5 + 8.7 * t
         m.box(x - 0.3, x + 0.3, 26.0 * t - 0.3, 26.0 * t + 0.3, 2.0, 6.0, "timber", tile=8.0)
-    chest(room, LID_SHUT, LID_OPEN, (24.0, 0.0, -21.6), yaw=-35.0, scale=1.1)      # not behind the crates: seen
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (24.0, 0.0, -21.6), yaw=-35.0,
+          scale=1.1)      # not behind the crates: seen
     # the notice by the door
     m = room.mesh("notice")
     m.wall("s", E_SOUTH - 0.5, -21.0, -14.0, 11.0, 19.0, "scroll", whole=(0.1, 0.05, 0.9, 0.95))
@@ -1047,7 +1054,7 @@ def silver_shrine(room):
         dragon(d, -1, "silver")
     x = G_R - 13.0
     scale_on_its_stand(room, (x, 11.4, 0.0), -90.0, False)
-    chest(room, LID_SHUT, LID_OPEN, (22.0, 0.0, 32.0), yaw=205.0, scale=1.1)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (22.0, 0.0, 32.0), yaw=205.0, scale=1.1)
     charms(room, (22.0, 0.0, 32.0), yaw=205.0)
 
     room.panel("the moon through the roof", (0.0, top - 3.0, 0.0), (0.0, 0.0, 0.0), 12.0, 12.0, 21000.0, MOON)
@@ -1228,7 +1235,7 @@ def grotto(room):
         m.box(-10.2, 10.2, 14.2, 15.0, -1.1, 1.1, "timber", tile=8.0)
         path = [(5.8 * s, 10.0 - 1.7 * (1 - s * s), 0.7) for s in [k / 4 - 1 for k in range(9)]]
         m.tube(path, [0.2 + 0.32 * (1 - abs(k / 4 - 1)) for k in range(9)], 6, "rope", around=1.0, tile=4.0)
-    chest(room, LID_SHUT, LID_OPEN, (-14.0, 0.0, -31.0), yaw=20.0, scale=1.1)
+    chest(room, LID_SHUT, LID_OPEN, LID_GLOW, (-14.0, 0.0, -31.0), yaw=20.0, scale=1.1)
     for x, z in ((-2.6, -28.0), (-23.0, -20.6)):
         with room.mesh("lanterns of stone").placed((x, 0.0, z)) as s:
             lantern_of_stone(room, s, 0.8)

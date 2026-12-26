@@ -17,12 +17,12 @@ WARM, MOON, TEAL = (1.0, 0.60, 0.27), (0.42, 0.60, 1.0), (0.35, 0.85, 0.80)     
 EYE = 22.0                                                  # about where the camera is
 
 
-def lantern_of_stone(room, m, s, lit=True):
-    """A stone lantern, standing at 0, 0."""
+def lantern_of_stone(room, m, s, lit=True, paper="lit paper"):
+    """A stone lantern, standing at 0, 0; `paper` is what its lit windows are of."""
     m.lathe([(2.3 * s, 0), (2.1 * s, 1.1 * s), (0.95 * s, 1.6 * s), (0.95 * s, 6.6 * s), (2.0 * s, 7.6 * s),
              (0, 7.7 * s)], 6,
             "dressed stone", tile=8.0, smooth=False)
-    m.box(-1.35 * s, 1.35 * s, 7.6 * s, 10.7 * s, -1.35 * s, 1.35 * s, "lit paper" if lit else "dark", faces="nsew",
+    m.box(-1.35 * s, 1.35 * s, 7.6 * s, 10.7 * s, -1.35 * s, 1.35 * s, paper if lit else "dark", faces="nsew",
           whole=(0, 0, 1, 1), grain=False)
     m.lathe([(1.8 * s, 10.7 * s), (3.2 * s, 10.7 * s), (3.2 * s, 11.2 * s), (0.6 * s, 13.4 * s), (0, 15.2 * s)], 4,
             "dressed stone", tile=8.0, smooth=False, turn=45.0)
@@ -241,7 +241,8 @@ def hung_lantern(room, x, y, z, top, watts=2600.0, scale=1.0, mesh="lanterns"):
 
 def own(room, name, key, kind="wall", params=None):
     """The mesh of a map object of its own, which the room's script can show and hide by its key
-    (object_shown, docs/modding/field-scripts.md)."""
+    (object_shown, docs/modding/field-scripts.md). What glows goes into an object of its own: the builder
+    splits it off, and the script would hide the rest alone (build_rooms.py refuses that)."""
     m = room.mesh(name)
     m.says = {"kind": kind, "key": key, **({"params": params} if params else {})}
     m.shadow = False
@@ -289,9 +290,9 @@ def doorway(m, looking, at, middle, half, y0, high, leaf, deep=2.4, frame="red l
         beam(low - 5.0, far + 5.0, y0 + high + 2.6, 0.9, 0.0, 2.8, "gilt")
 
 
-def chest(room, shut, opened, at, yaw=0.0, scale=1.0):
-    """A lacquered chest that faces south, turned: its body, and its lid shut and open as two
-    objects of those keys."""
+def chest(room, shut, opened, glow, at, yaw=0.0, scale=1.0):
+    """A lacquered chest that faces south, turned: its body, its lid shut and open, and the glow out of
+    the open one, as three objects of those keys."""
     m = room.mesh("chest")
     with m.placed(at, yaw=yaw, scale=scale):
         m.box(-4.2, 4.2, 0.0, 0.8, -2.9, 2.9, "gilt", tile=8.0, faces="nsewt")
@@ -322,9 +323,9 @@ def chest(room, shut, opened, at, yaw=0.0, scale=1.0):
                     spots = [(x, y, z) for z, y in rim]
                     m.face(spots if way < 0 else spots[::-1],
                            [(z / 8, y / 8) for _, y, z in (spots if way < 0 else spots[::-1])], "red lacquer")
-        if turn:
-            with m.placed(at, yaw=yaw, scale=scale):
-                shine(m, (0.0, 4.6, 0.2), 4.6, (0.55, 0.40, 0.14), pitch=-35.0)
+    m = own(room, "glow of the chest", glow)
+    with m.placed(at, yaw=yaw, scale=scale):
+        shine(m, (0.0, 4.6, 0.2), 4.6, (0.55, 0.40, 0.14), pitch=-35.0)
 
 
 def jar(m, at, size=1.0, tint=(1.0, 1.0, 1.0), sides=9):

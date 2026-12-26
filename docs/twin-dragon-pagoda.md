@@ -632,6 +632,49 @@ nothing has been seen on a device.
 wind; the bridge both ways; the jump from the hole; and the frame time in the Bell Garden and the Stair
 Hall, this floor's heaviest rooms.
 
+**Notes on floor 3 (2026-12-26, version 12).** Its eight rooms are built; the dock and the summit are
+the last two copies. As before, all of it was walked in the port's own field code without a disc, and
+nothing has been seen on a device.
+
+- **The Landing** (362r) is black slate under a hole in the roof that the rain falls through. **The Hall of
+  a Thousand Pillars** (362s) is a maze: ropes, screens and fallen trunks bar the lines between its
+  pillars, and past the ropes the pillars go on into the dark. Lanterns mark the way to each gate.
+- **The Lightning Bridge** (362t), its first puzzle: three bronze plates between straw mats, over the
+  clouds. A round is 96 frames, and the bolts come from the east door westward, 26 frames apart. A plate hums and
+  glows for 28 frames before its bolt; the bolt throws whoever stands there back onto the mat they came
+  from. A run over a plate takes about 21 frames. When Raikirin has fallen the plates are cold.
+- **The Gold Altar** (362u) has burning hoofprints that lead round its floor, the kirin on the screen,
+  and leaf that peels from the walls. The crack in the south wall opens at a push, and stays a hole
+  from then on. **The Echo Chamber** (362v) behind it is round, with crystals, and rings run over
+  its floor from the middle.
+- **The Rain Garden** (362w), its second puzzle: three pools that spill one into the next, and a wheel
+  at each. A pool can only be drained into an empty one, so the order is lowest, middle, upper. With the
+  last one the beds are floor and lead to the shrine. The flags are 0xD3A to 0xD3C. Who comes from the
+  shrine finds the pools empty, so nobody is shut in, and neither is a save from the time of the copies.
+- **The Silver Altar** (362x) lies in mist, with a serpent of nine coils on its screen. **The Moon Font**
+  (362y) has a round opening in its roof with the moon in it. The tails of the two dragons hang over its
+  rim until the twins have fallen.
+- **Lightning over the floor** lights the sky in the rooms with an open roof: two short, soft flashes,
+  and then 188 frames of dark, until the storm breaks. A test keeps it to that.
+- **A floor that comes and goes** is a command of the game's own: `collision_select_entry(key, -1)` takes the
+  floor of a `ground` object away and `0` gives it back. The full pools carry a lid nobody can step on.
+  Without it the camera, which passes over barred floor and not over a hole, would run into the edge.
+- **What a script hides has to be hidden whole.** The builder gives the see-through part of a `wall` object
+  an object of its own, and the scripts of the first two floors hid the rest alone: the glow of an unlit lantern,
+  of a closed chest and of a scale already won stayed. Each glow is now an object with a key, the builder names the key
+  of what it splits off, and `build_rooms.py` refuses such a room.
+- **A fault of Blender:** cutting the edges of two faces that share two or more edges, such as a sheet
+  with a back on the same corners, hung or crashed it (about one in seven of the shapes tried). The builder
+  gives such faces corners of their own first (`part` in `room_blend.py`); 23,000 tries went through.
+- **How it is held offline:** `test_pagoda_rooms.py` turns the wheels in all six orders (one is right), walks
+  the garden with the pools full and empty from both sides, runs the bolts' script frame by frame against
+  the mats, and does for these rooms all it did for the others.
+
+**For the first run on the Thor:** whether the bridge is fair (`BOLT_*` in `gen_rooms.py`) and its bolts are soft
+enough for the eye; the wheels right and wrong, then through the beds to the shrine and back; the maze
+with the camera; the crack in the wall; the lit and unlit lanterns of the first floor; and the frame time in the Hall of a
+Thousand Pillars and the Rain Garden, this floor's heaviest rooms.
+
 ### 7. New monsters
 
 `model = K` for added enemies; first a test (a new mesh on an existing skeleton,

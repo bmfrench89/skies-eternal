@@ -236,19 +236,19 @@ def gold_doors(room):
         m.box(WEST + 2.8, WEST + 5.0, 22.8, 23.4, z - 0.3, z + 0.3, "iron", tile=8.0)
 
 
-def lift(room):
-    """The lantern lift: a cage of timber in its shaft, its lantern dark."""
+def lift(room, east=None, span=None, lit=False):
+    """The lantern lift: a cage of timber in its shaft behind the east wall, its lantern dark or `lit`."""
     m = room.mesh("lantern lift")
-    low, high = LIFT
-    x0, x1 = EAST, EAST + 13.0
+    east, (low, high) = EAST if east is None else east, span or LIFT
+    x0, x1 = east, east + 13.0
     m.wall("n", low, x0, x1, 0.0, 46.0, "plaster", tile=32.0, tint=(0.5, 0.48, 0.46))
     m.wall("s", high, x0, x1, 0.0, 46.0, "plaster", tile=32.0, tint=(0.5, 0.48, 0.46))
     m.wall("e", x1, low, high, 0.0, 46.0, "plaster", tile=32.0, tint=(0.5, 0.48, 0.46))
     m.floor(0.0, x0, x1, low, high, "dressed stone", tile=12.0)
     m.floor(46.0, x0, x1, low, high, "dark", under=True)
     for z in (low - 0.6, high + 0.6):
-        m.box(EAST - 1.8, EAST + 0.6, 0.0, 26.0, z - 1.1, z + 1.1, "red lacquer", tile=8.0, faces="nsewt", step=9.0)
-    m.box(EAST - 2.4, EAST + 0.8, 26.0, 28.4, low - 3.0, high + 3.0, "timber", faces="nsewtb", step=9.0)
+        m.box(east - 1.8, east + 0.6, 0.0, 26.0, z - 1.1, z + 1.1, "red lacquer", tile=8.0, faces="nsewt", step=9.0)
+    m.box(east - 2.4, east + 0.8, 26.0, 28.4, low - 3.0, high + 3.0, "timber", faces="nsewtb", step=9.0)
     # the cage
     a, b, c, d = x0 + 1.4, x1 - 1.4, low + 1.6, high - 1.6
     m.box(a, b, 0.0, 0.9, c, d, "boards", tile=8.0, faces="wt")
@@ -270,11 +270,14 @@ def lift(room):
     for z in (middle - 2.0, middle + 2.0):
         m.box((a + b) / 2 - 0.2, (a + b) / 2 + 0.2, 18.5, 46.0, z - 0.2, z + 0.2, "rope", tile=4.0, faces="nsw", step=14.0)
     with m.placed(((a + b) / 2, 12.2, middle)):
-        m.lathe([(1.35, -2.4), (2.25, -1.6), (2.65, 0.0), (2.25, 1.6), (1.35, 2.4)], 10, "cask", around=2.0, whole=True)
+        m.lathe([(1.35, -2.4), (2.25, -1.6), (2.65, 0.0), (2.25, 1.6), (1.35, 2.4)], 10,
+                "paper lantern" if lit else "cask", around=2.0, whole=True)
         m.lathe([(1.35, -3.0), (1.35, -2.4)], 10, "iron", tile=8.0)
         m.lathe([(1.35, 2.4), (1.35, 3.0), (0.0, 3.2)], 10, "iron", tile=8.0)
         m.box(-0.12, 0.12, 3.1, 4.7, -0.12, 0.12, "iron", faces="nsew")
-    room.lamp("lift, a little light", (EAST + 1.0, 21.0, middle), 420.0, MOON, size=2.0)
+    room.lamp("lift, a little light", (east + 1.0, 21.0, middle), 420.0, MOON, size=2.0)
+    if lit:
+        room.lamp("the lift's lantern", (east + 1.0, 12.0, middle), 1700.0, WARM, size=2.0)
 
 
 def spring(room):
