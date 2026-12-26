@@ -24,8 +24,8 @@ import ninja_write as nw  # noqa: E402
 import room  # noqa: E402
 import stage  # noqa: E402
 import stage_names  # noqa: E402
-from test_room import (Maker, MODELS, SQUARE, a_blender, about_x, about_y, box, chunks_of, drawn_faces,  # noqa: E402
-                       nodes_of, normal_of, quad, shade, together)
+from test_room import (Maker, MODELS, NO_BLENDER, SQUARE, a_blender, about_x, about_y, box,  # noqa: E402
+                       chunks_of, drawn_faces, nodes_of, normal_of, quad, shade, together)
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 UP = about_x(180)               # an empty's arrow points up; turned over, straight down
@@ -212,7 +212,7 @@ class Files(unittest.TestCase):
         s = Maker()
         for name, extras in (("stars", {"sky": 1}), ("c_glow", {"sky": 1, "piece": "a_glow"}),
                              ("b_clouds", {"sky": 1}), ("west", {"side": "west"}), ("mill", {"turn": 9})):
-            s.add(name, box(300, 300, 300), extras=extras)
+            s.add(name, box(300, 300, 300), extras=extras, translation=[-430.0 * (name == "west"), 0.0, 0.0])
         s.add("floor", quad(-125, -125, 125, 125))
         self.assertEqual(Made(s).names, ["court", "mill", "west", "a_glow", "b_clouds", "stars"])
 
@@ -475,6 +475,10 @@ class Pieces(unittest.TestCase):
                             ("cannot move", {"side": "east", "bob": [1, 1]}),
                             ("turns about y alone", {"bob": [1, 1], "turn": [0, 5, 5]}),
                             ("a `plane` goes with a `side`", {"plane": 120}),
+                            ("its `side` is east and it stands -155 out to there, so the camera would see it from "
+                             "0 of 337 places", {"side": "east", "plane": -155}),
+                            ("its `side` is west and it stands -131 out to there, .* Give it the `side` that it is "
+                             "on", {"side": "west"}),
                             ("is of the court, which stays as it is", {"piece": "court", "side": "east"})):
             s = yard()
             s.add("thing", box(), translation=[130.0, 5.0, 0.0], extras=extras)
@@ -1159,7 +1163,7 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
 """
 
 
-@unittest.skipUnless(a_blender(), "no Blender: set $BLENDER, or run with a Python that has bpy")
+@unittest.skipUnless(a_blender(), NO_BLENDER)
 class Blender(unittest.TestCase):
     """One scene, made and exported with its light once."""
 

@@ -229,21 +229,33 @@ def _above(triangles, normals, i, j):
     return 0
 
 
+def _meeting(triangles, groups):
+    """Every pair (i, j) of faces that share a group and may meet, seen from above: the boxes round
+    them do. In a floor of small faces few of a group's pairs are left to look at."""
+    points = np.array([t.corners for t in triangles])[:, :, [0, 2]]
+    low, high = points.min(1) - 1e-5, points.max(1) + 1e-5      # _clip takes what lies 1e-6 outside
+    seen = set()
+    for group in groups:
+        if len(group) < 2:
+            continue
+        reach = (low[group][:, None] <= high[group][None]).all(2)
+        for a, b in np.argwhere(np.triu(reach & reach.T, 1)).tolist():
+            pair = group[a], group[b]
+            if pair not in seen:
+                seen.add(pair)
+                yield pair
+
+
 def _stacking(triangles, groups):
     """Edges (higher, lower) between the faces that share a group and meet seen from above.
     The queries take the first face of a list that holds the point, so the higher of two
     has to come first for a bridge to be found from on it."""
     normals = [_normal(t.corners) for t in triangles]
-    seen, edges = set(), []
-    for group in groups:
-        for k, i in enumerate(group):
-            for j in group[k + 1:]:
-                if (i, j) in seen:
-                    continue
-                seen.add((i, j))
-                order = _above(triangles, normals, i, j)
-                if order:
-                    edges.append((i, j) if order > 0 else (j, i))
+    edges = []
+    for i, j in _meeting(triangles, groups):
+        order = _above(triangles, normals, i, j)
+        if order:
+            edges.append((i, j) if order > 0 else (j, i))
     return edges
 
 

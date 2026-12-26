@@ -3,8 +3,10 @@ here (no disc data). What the port's own readers make of model files is tested i
 tests/formats/mod_models_tests.c, and of floors in tests/formats/ground_tests.c.
 
 The last tests run room_blend.py, and are skipped without a Blender: $BLENDER, `blender`
-on the path, or a Python that has the bpy module."""
+on the path, or a Python that has the bpy module. A change to room_blend.py wants them run with
+the oldest and the newest Blender: 5.2 left out of a bake what 5.3 does not."""
 
+import functools
 import glob
 import importlib.util
 import io
@@ -359,6 +361,8 @@ class Names(unittest.TestCase):
             s.material(name, extras=extras)
             self.assertEqual(room_names.floor_holds(name, extras), holds, (name, flags))
             self.assertEqual(room.floor_flags(room.Scene(s.data()).g, 0, ONES) % 10 == 0, holds, (name, flags))
+        for none in ("two", [2]):       # which room.py then refuses
+            self.assertTrue(room_names.floor_holds("floor", {"ground_flags": none}))
 
     def test_what_hangs_under_a_floor_or_is_called_start(self):
         s = hall()
@@ -410,6 +414,43 @@ class Names(unittest.TestCase):
         self.refused(self.with_thing(kind="roll1", key=5, params=[-1, 0, 0, 0, 0, 1, 0, 0, 0.5]),
                      "thing: parameter 8 takes a whole number, not 0.5")
 
+    def test_what_moves_by_itself_and_is_not_told_how(self):
+        own = [-1, 0, 0, 0, 0, 1, 0, 0]
+        for kind, params, still in (("roll1", own, True), ("roll1", [*own, 4], True), ("roll1", [*own, 4, 0], True),
+                                    ("roll1", [*own, 0, 2], False), ("walluv", [], True),
+                                    ("walluv", [*own, 0, 0], True), ("walluv", [*own, 3], False),
+                                    ("walluv", [*own, 0, -4], False), ("wall", own, False)):
+            notes = build(self.with_thing(kind=kind, key=5, params=params))[1]["notes"]
+            self.assertEqual([n for n in notes if "stands still" in n],
+                             [f"thing: it stands still: a {kind} moves by the numbers at 8 and 9 of its params, and "
+                              "they are missing or 0"] if still else [], (kind, params))
+
+    def test_what_says_nothing_is_told(self):
+        unnumbered = "a thing to touch has its number in its name, as touch.4000 has. This one"
+        for name, extras, inside, notes in (
+                *((name, {}, {}, [f"{name}: {unnumbered} is drawn with the room"])
+                  for name in ("touch", "touch.door", "goscript4000")),
+                ("cart", {"Kind": "wall", "key": 5}, {},
+                 ["cart: a property `Kind` says nothing here. Is `kind` meant?",
+                  "cart: it has `key` and no `kind`, so it is no thing of its own"]),
+                ("cart", {"key": 5, "params": [-1], "shape": "box"}, {},
+                 ["cart: it has `key` and `params` and `shape` and no `kind`, so it is no thing of its own"]),
+                ("cart", {}, {"key": 5, "kind": "wall", "other": 1},
+                 ["cart: the property `key` is on its mesh, where it says nothing. It goes on the object",
+                  "cart: the property `kind` is on its mesh, where it says nothing. It goes on the object"]),
+                ("cart", {"effect_blend": "additive"}, {},
+                 ["cart: the property `effect_blend` is a material's, and says nothing on an object"]),
+                ("touching", {"detail": 2, "colour of it": 3, "walk": 0}, {}, []),
+                ("touch.4000", {"shape": "box"}, {}, []), ("cart", {"kind": "wall", "key": 5, "params": -1}, {}, [])):
+            s = hall()
+            s.add(name, box(), extras=extras)
+            s.j["meshes"][-1]["extras"] = inside
+            self.assertEqual(room.Scene(s.data()).notes, notes, (name, extras, inside))
+        s = hall()
+        s.add("touch.door")             # an empty is not even seen
+        self.assertEqual(room.Scene(s.data()).notes, [f"touch.door: {unnumbered} is nothing"])
+        self.assertIn(room.Scene(s.data()).notes[0], build(s)[1]["notes"])
+
     def refused(self, maker, why, name="a900a"):
         with self.assertRaisesRegex(room.RoomError, why):
             room.build(maker.data(), name)
@@ -432,7 +473,14 @@ class Names(unittest.TestCase):
         s.add("touch.9", box())
         self.refused(s, "touch.9 and thing have the same key, 9")
         self.refused(self.with_thing(kind="wall", key="nine"), "key = 'nine' is not a number")
-        self.refused(self.with_thing(kind="wall", key=[1, 2]), r"key = \[1, 2\] is not one number")
+        self.refused(self.with_thing(kind="wall", key=[1, 2]),
+                     r"thing: the property key = \[1, 2\] is not one number")
+        for none in (20.7, float("nan"), float("inf")):
+            self.refused(self.with_thing(kind="wall", key=none),
+                         f"thing: the property key takes a whole number, not {none}")
+        for none in (float("nan"), float("inf")):
+            self.refused(self.with_thing(kind="wall", key=3, params=[-1, 0, 0, 0, 0, 1, 0, 0, none]),
+                         f"thing: parameter 8 is {none}, which is no number")
         self.refused(self.with_thing(kind="wall", key=3, params="[1, 'a']"), "params holds 'a'")
         for flat in (quad(0, 0, 4, 4), box(4, 0.2, 4)):
             s = hall()
@@ -440,7 +488,13 @@ class Names(unittest.TestCase):
             self.refused(s, "touch.4000: its box is flat")
         s = hall()
         s.add("touch.4000", box(), extras={"shape": "egg"})
-        self.refused(s, "a touch shape is one of box, capsule, sphere")
+        self.refused(s, "a touch shape is one of box, capsule, sphere, not 'egg'")
+        s = hall()
+        s.add("touch.4000", box(), extras={"shape": ["box"]})
+        self.refused(s, r"a touch shape is one of box, capsule, sphere, not \['box'\]")
+        s = hall(walk_mesh=False)
+        s.add("walk", quad(0, 0, 4, 4), material=s.material("slope", extras={"ground_flags": 2.5}))
+        self.refused(s, "the material slope: the property ground_flags takes a whole number, not 2.5")
         s = hall()
         s.add("walk", quad(0, 0, 4, 4), parent=s.add("touch.4000", box()))
         self.refused(s, "touch.4000: a thing to touch has no floor of its own")
@@ -456,6 +510,19 @@ class Names(unittest.TestCase):
         s.add("glass", box(), material=s.material("pane", extras={"effect_blend": "screen"}))
         self.refused(s, "material pane: effect_blend 'screen' is not one of")
         s = hall()
+        s.add("glass", box(), material=s.material("pane", extras={"effect_blend": [1]}))
+        self.refused(s, r"material pane: effect_blend \[1\] is not one of")
+        for image, why in (({"name": "bark", "uri": "bark.png"}, "the picture bark: .*Export the pictures inside the "
+                                                                 ".glb, as PNG or JPEG"),
+                           (None, "material m: its picture is not in the file")):
+            s = hall()
+            s.add("bare", quad(0, 0, 4, 4, 1), uv=SQUARE, material=s.material("m", texture=s.picture("p", shade(1))))
+            if image:
+                s.j["images"] = [image]
+            else:
+                del s.j["textures"][0]["source"]
+            self.refused(s, why)
+        s = hall()
         s.add("bare", box(), material=s.material("m", texture=s.picture("p", shade(1))))
         self.refused(s, "bare: a textured face has no texture coordinates")
         s = hall()
@@ -463,6 +530,10 @@ class Names(unittest.TestCase):
         self.refused(s, "a room cannot hold a mesh with an armature")
         with self.assertRaisesRegex(room.RoomError, "not a binary glTF"):
             room.Scene(b"BLENDER-v300")
+        whole = hall().data()
+        for size in (4, 19, 20, len(whole) // 2, len(whole) - 1):
+            with self.assertRaisesRegex(room.RoomError, "the .glb is cut short"):
+                room.Scene(whole[:size])
         # The number for a wall is in the game's own table.
         s = hall(walk_mesh=False)
         s.add("walk", quad(0, 0, 4, 4), material=s.material("wall"))
@@ -474,7 +545,7 @@ class Names(unittest.TestCase):
         for name, extras in (("slab", {}), ("walk.001", {}), ("slab", {"kind": "wall", "key": 5})):
             s = hall()
             s.add(name, box(), scale=[1.0, 0.0, 1.0], extras=extras)
-            self.refused(s, "scaled to nothing" if extras else f"{name}: its scale is 0 on an axis")
+            self.refused(s, f"{name}: it is scaled to nothing" if extras else f"{name}: its scale is 0 on an axis")
 
 
 # --- the file ----------------------------------------------------------------------------------------
@@ -633,6 +704,40 @@ class File(unittest.TestCase):
         # A scale goes into the model.
         self.assertAlmostEqual(cart.rotation[1], 270.0, places=3)
         self.assertEqual(sorted({round(v[0][0], 4) for c in chunks_of(cart) for v in c.records}), [-2.0, 2.0])
+
+    def test_what_is_turned_under_something_scaled_unevenly(self):
+        # Which skews it: no turn and no scale puts its corners where they are.
+        wide = {"scale": [3.0, 2.0, 1.0], "translation": [20.0, 1.0, 0.0]}
+        for turn, mirror in ((about_y(45), 1.0), (about_x(30), 1.0), (about_y(45), -1.0), (about_x(30), -1.0)):
+            s = hall()
+            above, own = s.add("stretched", **wide), {"rotation": turn, "scale": [mirror, 1.0, 1.0]}
+            s.add("cart", box(1, 2, 1), extras={"kind": "wall", "key": 5}, parent=above, **own)
+            s.add("touch.4000", box(1, 2, 1), parent=above, **own)
+            s.add("touch.4001", parent=above, **own)
+            _, report, file = build(s)
+            m = gltf_export.trs_matrix(wide["translation"], (0, 0, 0, 1), wide["scale"]) \
+                @ gltf_export.trs_matrix((0, 0, 0), turn, own["scale"])
+            cart, touch, empty = file.records[1:]
+            want = {tuple(np.round((m @ [*p, 1])[:3], 3) + 0.0) for p in box(1, 2, 1)[0]}
+            faces = faces_in_the_room(cart)
+            self.assertEqual({tuple(np.round(p, 3) + 0.0) for f in faces for p in f}, want, own)
+            for f in faces:
+                self.assertGreater(float(normal_of(f) @ (np.mean(f, 0) - wide["translation"])), 0, own)
+            for record, half in ((touch, (1, 2, 1)), (empty, (8, 8, 8))):
+                (_, _, corners), = walk.touch_boxes(record)
+                corners = np.array(corners)
+                sides = np.array([corners[k] - corners[0] for k in (1, 2, 4)])
+                np.testing.assert_allclose(sides @ sides.T, np.diag(np.diag(sides @ sides.T)), atol=0.02)
+                # It is the smallest of its way round the thing: on each axis both its ends touch it.
+                there = np.array([(m @ [x * half[0], y * half[1], z * half[2], 1])[:3]
+                                  for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+                along = (there - corners[0]) @ np.linalg.inv(sides)
+                np.testing.assert_allclose((along.min(0), along.max(0)), ((0, 0, 0), (1, 1, 1)), atol=2e-3)
+            self.assertEqual([n.split(":")[0] for n in report["notes"] if "scaled unevenly" in n],
+                             ["touch.4000", "touch.4001"])
+        s = hall()
+        s.add("touch.4000", parent=s.add("stretched", **wide))
+        self.assertEqual(build(s)[1]["notes"], [], "stretched alone is a box still")
 
     def test_touch_shapes_and_an_empty(self):
         s = hall()
@@ -968,6 +1073,38 @@ class Faces(unittest.TestCase):
             self.textured(17, "walluv")
         self.assertEqual(self.textured(3, "chgptnmat"), {0x41})
 
+    def test_a_picture_that_is_moved_turned_and_repeated(self):
+        # As a Mapping node does it (KHR_texture_transform): repeated, then turned, then moved.
+        moved = {"scale": [8, 2], "rotation": math.pi / 2, "offset": [0.25, 5]}
+        first, second = [(0, 0), (0, 1), (1, 1), (1, 0)], [(0, 0), (0, 3), (3, 3), (3, 0)]
+        turned = [(0.25, 5), (2.25, 5), (2.25, -3), (0.25, -3)]
+        for info, want in (({}, first), ({"texCoord": 1}, second),
+                           ({"extensions": {"KHR_texture_transform": moved}}, turned),
+                           ({"extensions": {"KHR_texture_transform": {"offset": [0.5, 0]}}},
+                            [(u + 0.5, v) for u, v in first]),
+                           ({"extensions": {"KHR_texture_transform": {"scale": [2, 2], "texCoord": 1}}},
+                            [(2 * u, 2 * v) for u, v in second])):
+            for glows in (False, True):         # whose picture is another, and may lie another way
+                s = hall()
+                picture = {"index": s.picture("p", shade(1)), **info}
+                other = {"index": s.picture("o", shade(2)), "texCoord": 5}
+                m = s.material("m", emissiveFactor=[1, 1, 1], emissiveTexture=picture,
+                               pbrMetallicRoughness={"baseColorTexture": other}) if glows else \
+                    s.material("m", pbrMetallicRoughness={"baseColorTexture": picture})
+                s.add("q", quad(0, 0, 4, 4, 1), material=m, uv=first)
+                s.j["meshes"][-1]["primitives"][0]["attributes"]["TEXCOORD_1"] = s.accessor(second, 5126, "VEC2")
+                got = {(c.place[0], c.place[2]): c.uv for d in drawn(build(s)[2].records[0]) if d.picture
+                       for c in d.corners}
+                shift = np.round(np.array(want[0]) - got[0, 0])         # by whole pictures, which shows nowhere
+                for (x, _, z), uv in zip(quad(0, 0, 4, 4, 1)[0], want):
+                    np.testing.assert_allclose(np.add(got[x, z], shift), uv, atol=2e-3, err_msg=str((info, glows)))
+
+    def test_a_picture_named_in_an_extension(self):
+        s = hall()
+        s.add("q", quad(0, 0, 4, 4, 1), material=s.material("m", texture=s.picture("p", shade(1))), uv=SQUARE)
+        s.j["textures"][0] = {"extensions": {"EXT_texture_webp": {"source": 0}}}
+        self.assertEqual([t.name for t in build(s)[2].textures], ["a900a_p"])
+
     def test_a_big_room(self):
         # 4,800 squares that share no corner: more vertices than a node takes, in chunks.
         squares = [quad(i, j, i + 0.5, j + 0.5) for i in range(80) for j in range(60)]
@@ -1292,6 +1429,38 @@ class Walk(unittest.TestCase):
             under = [p for p in reached.values() if p[1] == 0 and p[0] < 0 and p[2] < -8]
             self.assertTrue(under, "the floor under the bridge is gone")
 
+    def test_a_floor_the_player_never_gets_onto_is_told(self):
+        ramp = together(quad(20, -4, 36, 4, 0.0), quad(36, -20, 50, 20, 8.0))
+        ramp = ([(x, 8.0 * (x - 20) / 16 if x < 36 else y, z) for x, y, z in ramp[0]], ramp[1])
+
+        def lines_of(*floors, extra=None):
+            s = Maker()
+            s.add("hall", quad(-20, -20, 50, 20))
+            for k, faces in enumerate(floors):
+                s.add(f"walk.{k:03d}", faces)
+            bridge = s.add("bridge", extras={"kind": "ground", "key": 12})
+            s.add("walk.900", ramp, parent=bridge)
+            if extra:
+                extra(s)
+            data, report = room.build(s.data(), "a900a", ONES)
+            _, _, lines, problems = room.check(data, ((0.0, 0.0, 0.0), 0.0), ONES)
+            self.assertEqual(problems, [])
+            return [line for line in lines if line.startswith("note: ")]
+
+        # The floor goes on under the ramp and answers there, or it is cut away.
+        told, = lines_of(quad(-20, -20, 50, 20))
+        self.assertIn("the player never gets onto the floor of ground 12. Where a bridge", told)
+        around = [quad(-20, -20, 20, 20), quad(20, -20, 36, -4), quad(20, 4, 36, 20), quad(36, -20, 50, 20)]
+        self.assertEqual(lines_of(*around), [])
+
+        def ceiling(s):
+            sky = s.add("sky", extras={"kind": "ground", "key": 13})
+            s.add("walk.901", quad(-20, -20, 50, 20, 60.0), parent=sky, material=s.material("ceiling"))
+            pit = s.add("pit", extras={"kind": "ground", "key": 14})
+            s.add("walk.902", quad(-20, -20, 50, 20, -60.0), parent=pit, material=s.material("wall"))
+
+        self.assertEqual(lines_of(*around, extra=ceiling), [], "nobody is to walk on a ceiling or a wall")
+
     def test_links_stop_at_one_that_is_not_there(self):
         r = walk.Room(mld_write.write(
             [mld_write.Record("ground", 0, number=0, ground=[ground.write_grnd(floor(0, 0, 9, 9))], links=[5, 1]),
@@ -1479,6 +1648,9 @@ class Commands(unittest.TestCase):
         for name in ("none.glb", "none.blend"):
             self.one_line(self.run_models("room", self.path(name), "-o", out), f"{name}: no such file")
         self.one_line(self.run_models("room", self.path("x.glb", b"not one"), "-o", out), "not a binary glTF")
+        for none in ("nan", "inf"):
+            self.one_line(self.run_models("room", self.path("g.glb", hall().data()), "-o", out, "--start", "0", none,
+                                          "0", "0"), "--start takes four numbers")
         blend = self.path("x.blend", b"nor this")
         self.one_line(self.run_models("room", blend, "-o", out, "--blender", self.path("nowhere"), PATH="",
                                       BLENDER=""), "no Blender found")
@@ -1504,6 +1676,34 @@ class Commands(unittest.TestCase):
         self.assertEqual(asked, [("mine", "room_blend.py", options, blend) for options in
                                  ([], ["--bake", 9, "--detail", 5.0, "--least", 0.0])])
 
+    def test_names_in_other_letters(self):
+        name, room_file = "kinry\u016b", self.path("a900a.mld")
+        # Blender writes UTF-8, whatever the system's own set is. In C's there are no such letters.
+        script = self.path("say.py", f"import sys\nsys.stdout.buffer.write({ascii(name)}.encode())\n".encode())
+        ask = "import sys, room; print(ascii(room.run_blender(sys.executable, sys.argv[1], [])))"
+        plain = {**os.environ, "LC_ALL": "C", "PYTHONCOERCECLOCALE": "0"}
+        done = subprocess.run([sys.executable, "-X", "utf8=0", "-c", ask, script], capture_output=True, text=True,
+                              cwd=os.path.dirname(MODELS), env=plain)
+        self.assertEqual(done.stdout.strip(), ascii(name), done.stderr)
+        # What is told of a thing of that name goes into a file or a pipe on Windows as well.
+        s = hall()
+        s.add(name, quad(-2, -2, 2, 2), extras={"key": 5})
+        done = subprocess.run([sys.executable, MODELS, "room", self.path("k.glb", s.data()), "-o", room_file],
+                              capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual((done.returncode, done.stderr), (0, b""))
+        self.assertIn(b"note: kinry\\u016b: it has `key` and no `kind`", done.stdout)
+
+    def test_an_old_blender_is_told_so(self):
+        script = os.path.join(os.path.dirname(MODELS), "room_blend.py")
+        spec = importlib.util.spec_from_file_location("inside", script)
+        inside = importlib.util.module_from_spec(spec)
+        old = SimpleNamespace(app=SimpleNamespace(version=(4, 0, 2), version_string="4.0.2"))
+        with mock.patch.dict(sys.modules, bpy=old):
+            spec.loader.exec_module(inside)
+        with self.assertRaises(SystemExit) as told:
+            inside.run(["out.glb"], "room_blend.py", "a scene", 8.0, None, None)
+        self.assertEqual(str(told.exception), "this needs Blender 4.2 or newer, and this one is 4.0.2")
+
     def test_which_blender(self):
         with mock.patch.object(shutil, "which", lambda name: name), mock.patch.dict(os.environ, BLENDER="mine"):
             self.assertEqual((room.find_blender("given"), room.find_blender()), ("given", "mine"))
@@ -1526,12 +1726,22 @@ class Commands(unittest.TestCase):
 # --- Blender -----------------------------------------------------------------------------------------
 
 
+@functools.lru_cache(None)
 def a_blender():
-    for candidate in (os.environ.get("BLENDER"), shutil.which("blender")):
-        if candidate and shutil.which(candidate):
-            return candidate
+    """$BLENDER as it is; the path's when it is new enough, for Linux systems come with old ones;
+    or this Python when it has the module."""
+    given, found = os.environ.get("BLENDER"), shutil.which("blender")
+    if given and shutil.which(given):
+        return given
+    if found:
+        said = subprocess.run([found, "--version"], stdout=subprocess.PIPE, text=True).stdout
+        version = re.match(r"Blender (\d+)\.(\d+)", said)
+        if version and tuple(map(int, version.groups())) >= room_names.BLENDER:
+            return found
     return sys.executable if importlib.util.find_spec("bpy") else None
 
+
+NO_BLENDER = "no Blender, or an old one: set $BLENDER, or run with a Python that has bpy"
 
 # Blender's z is up and the game's y: (x, y, z) here is (x, z, -y) in the room.
 MESHES = """
@@ -1554,6 +1764,27 @@ def mesh(name, points, faces, into=None, **properties):
 
 def level(name, x0, y0, x1, y1, z, into=None, **properties):
     return mesh(name, [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(0, 1, 2, 3)], into, **properties)
+
+
+def add(name, data, x, y, z, **settings):
+    ob = bpy.data.objects.new(name, data)
+    ob.location = x, y, z
+    for key, value in settings.items():
+        setattr(ob, key, value)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def material(name, shader="ShaderNodeBsdfPrincipled", **inputs):
+    m = bpy.data.materials.new(name)
+    if not m.node_tree:
+        m.use_nodes = True
+    m.node_tree.nodes.clear()
+    node, out = m.node_tree.nodes.new(shader), m.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    m.node_tree.links.new(node.outputs[0], out.inputs["Surface"])
+    for key, value in inputs.items():
+        node.inputs[key].default_value = value
+    return m
 
 
 def upright(name, a, b, height, z=0.0):
@@ -1590,7 +1821,7 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
 LEAST, DETAIL = 0.15, 11.0      # neither is what room_blend.py takes unasked
 
 
-@unittest.skipUnless(a_blender(), "no Blender: set $BLENDER, or run with a Python that has bpy")
+@unittest.skipUnless(a_blender(), NO_BLENDER)
 class Blender(unittest.TestCase):
     """One scene, made and exported with its light once."""
 
@@ -1694,18 +1925,6 @@ class Blender(unittest.TestCase):
 # A sun straight above that gives a level face the light 1, and a camera that halves it. There is no world
 # and no lamp, so in the shade is only what comes back from what the sun falls on.
 OTHER = MESHES + """
-def material(name, shader="ShaderNodeBsdfPrincipled", **inputs):
-    m = bpy.data.materials.new(name)
-    if not m.node_tree:
-        m.use_nodes = True
-    m.node_tree.nodes.clear()
-    node, out = m.node_tree.nodes.new(shader), m.node_tree.nodes.new("ShaderNodeOutputMaterial")
-    m.node_tree.links.new(node.outputs[0], out.inputs["Surface"])
-    for key, value in inputs.items():
-        node.inputs[key].default_value = value
-    return m
-
-
 def pictured(name, cut):
     "With a picture that is clear in part, its alpha through a Math node or straight."
     m = material(name)
@@ -1722,15 +1941,6 @@ def pictured(name, cut):
     links.new(shown.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
     links.new(alpha, nodes["Principled BSDF"].inputs["Alpha"])
     return m
-
-
-def add(name, data, x, y, z, **settings):
-    ob = bpy.data.objects.new(name, data)
-    ob.location = x, y, z
-    for key, value in settings.items():
-        setattr(ob, key, value)
-    bpy.context.scene.collection.objects.link(ob)
-    return ob
 
 
 sun = add("sun", bpy.data.lights.new("sun", "SUN"), 0, 0, 100).data
@@ -1775,6 +1985,7 @@ beam = upright("beam", (20, 20), (26, 20), 8, 8)
 beam.data.flip_normals()
 beam.visible_shadow = beam.visible_diffuse = False
 upright("shade", (26, 25), (20, 25), 8, 8).visible_shadow = False       # of paper: no light in the air
+upright("start wall", (26, 28), (20, 28), 8, 8)     # a mesh, so not where the player comes in
 crate = block("crate", -1, -1, 0, 1, 1, 2)      # drawn inside out, then moved, turned and scaled
 crate.data.flip_normals()
 crate.location, crate.rotation_euler, crate.scale = (-20, -10, 0), (0, 0, 2.5), (4.5, 4.5, 4.5)
@@ -1783,6 +1994,7 @@ level("gallery", -40, 20, -10, 45, 26).data.materials.append(       # of nothing
     material("coal", "ShaderNodeBsdfDiffuse", Color=(0.0, 0.0, 0.0, 1.0)))
 level("plank", -38, 22, -22, 38, 5, detail=0)
 level("plaque", 2, 24, 18, 40, 5, detail="3")
+level("plinth", -38, 22, -22, 38, 4, detail=(3.0, 3.0))
 
 # What is there: hidden or locked in Blender's windows, or a part of a kit. Each of the first five is there
 # twice by a modifier, in the sun and under the floor.
@@ -1811,7 +2023,7 @@ bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
 """
 
 
-@unittest.skipUnless(a_blender(), "no Blender: set $BLENDER, or run with a Python that has bpy")
+@unittest.skipUnless(a_blender(), NO_BLENDER)
 class BlenderToRoom(unittest.TestCase):
     """What the guide promises of a .blend (docs/modding/rooms.md), up to the room file."""
 
@@ -1822,9 +2034,11 @@ class BlenderToRoom(unittest.TestCase):
             with open(script, "w") as f:
                 f.write(OTHER)
             room.run_blender(a_blender(), script, [scene, flat])
-            with redirect_stdout(io.StringIO()):
+            said = io.StringIO()
+            with redirect_stdout(said):
                 cls.baked = room.scene_bytes(scene, a_blender(), bake=4)
                 cls.plain = room.scene_bytes(flat, a_blender())
+        cls.said = said.getvalue()
         cls.data, cls.report = room.build(cls.baked, "a900a", ONES)
         cls.file = ninja.ModelFile(cls.data)
         cls.lit = {}                # place: the colours of the room's corners there
@@ -1903,6 +2117,7 @@ class BlenderToRoom(unittest.TestCase):
 
         for name, size, sides in (("cloth", 48, 2), ("leaf", 48, 2), ("film", 48, 1), ("glass", 48, 1),
                                   ("halo", 48, 1), ("shade", 48, 2), ("beam", 48, 1), ("canopy", 36, 2),
+                                  ("start wall", 48, 2),
                                   ("screen", 3200, 1), ("fence", 480, 1), ("crest", 12, 1)):
             self.assertAlmostEqual(area(name)[0], size * sides, delta=0.1, msg=name)
         self.assertGreater(area("crest")[1][2], 0, "it shows the room its back")
@@ -1915,7 +2130,10 @@ class BlenderToRoom(unittest.TestCase):
     def test_how_fine_it_is_cut(self):
         for name, most in (("floor", 8), ("crate", 8), ("plaque", 3)):      # as long as an edge is in the room
             self.assertLessEqual(self.longest(self.faces(name)), most * math.sqrt(2) + 1e-3, name)
-        self.assertEqual(len(self.faces("plank")), 2)
+        for whole in ("plank", "plinth"):
+            self.assertEqual(len(self.faces(whole)), 2, whole)
+        self.assertEqual(self.said.count("its `detail` is not one number"), 1)
+        self.assertIn("note: plinth: its `detail` is not one number", self.said)
         self.assertEqual(len(self.faces("floor", self.plain)), 2, "cut though no light was asked for")
 
     def test_what_is_there(self):
@@ -1929,6 +2147,280 @@ class BlenderToRoom(unittest.TestCase):
     def test_an_object_that_is_flat_by_its_scale(self):
         with self.assertRaisesRegex(room.RoomError, "slab: its scale is 0 on an axis"):
             room.build(self.plain, "a900a")
+
+
+WAYS = MESHES + """
+sun = add("sun", bpy.data.lights.new("sun", "SUN"), 0, 0, 100).data
+sun.energy, sun.angle = math.pi, 0.0
+level("floor", -50, -50, 50, 50, 0.0)
+level("walk", -50, -50, 50, 50, 0.0)
+
+
+# Copies that Blender draws of a stone 2 high: by Geometry Nodes, on the corners and on the faces of a
+# square 10 a side, and by particles. The first stone of each lies under the floor, where no light is.
+def scattered(name, x, stone=None):
+    square = level(name, x - 5, -5, x + 5, 5, 1)
+    return square, stone or block(name + " stone", -1, -1, -1, 1, 1, 1)
+
+
+def instance_on_points(name, stone):
+    tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
+    for way in ("INPUT", "OUTPUT"):
+        tree.interface.new_socket("Geometry", in_out=way, socket_type="NodeSocketGeometry")
+    nodes = [tree.nodes.new(kind) for kind in ("NodeGroupInput", "GeometryNodeObjectInfo",
+                                               "GeometryNodeInstanceOnPoints", "NodeGroupOutput")]
+    nodes[1].inputs["Object"].default_value = stone
+    tree.links.new(nodes[0].outputs[0], nodes[2].inputs["Points"])
+    tree.links.new(nodes[1].outputs["Geometry"], nodes[2].inputs["Instance"])
+    tree.links.new(nodes[2].outputs[0], nodes[3].inputs[0])
+    return tree
+
+
+square, stone = scattered("nodes", -40)
+stone.location = 0, 0, -20
+stone.data.materials.append(material("granite", **{"Base Color": (0.0, 1.0, 0.0, 1.0)}))
+square.modifiers.new("scatter", "NODES").node_group = instance_on_points("scatter", stone)
+line = bpy.data.curves.new("curve", "CURVE")
+line.splines.new("POLY").points.add(2)
+for k, point in enumerate(line.splines[0].points):
+    point.co = -40 + 5 * k, 30, 1, 1
+add("curve", line, 0, 0, 0).modifiers.new("scatter", "NODES").node_group = bpy.data.node_groups["scatter"]
+half = level("walk.001", 0, 60, 4, 64, 0)       # a floor by its nodes alone
+half.modifiers.new("scatter", "NODES").node_group = instance_on_points("tiles", level("tile", -1, -1, 1, 1, -30))
+for name, x, kind in (("corners", -20, "VERTS"), ("faces", 0, "FACES")):
+    square, stone = scattered(name, x)
+    stone.parent, square.instance_type = square, kind
+    pebble = block(name + " pebble", 0, 0, 2, 1, 1, 3)
+    pebble.parent = stone
+for name, x, shown in (("seeds", 20, True), ("unseen", 40, False)):
+    square, stone = scattered(name, x)
+    stone.location = 0, 0, -20
+    square.modifiers.new("scatter", "PARTICLE_SYSTEM")
+    seeds = square.particle_systems[0].settings
+    seeds.type, seeds.count, seeds.render_type, seeds.instance_object = "HAIR", 5, "OBJECT", stone
+    seeds.particle_size = 1.0
+    square.show_instancer_for_render = shown
+
+# Where a picture lies: twice as often across and turned, by a second map, and both.
+bark = bpy.data.images.new("bark", 8, 8)
+bark.pack()
+
+
+class Wall:
+    def __init__(self, name, surface="ShaderNodeBsdfPrincipled"):
+        self.material = material(name, surface)
+        self.tree = self.material.node_tree
+        self.surface = self.tree.nodes[0]
+        x = 6 * (len([ob for ob in bpy.data.objects if ob.name.startswith("m ")]) % 14) - 42
+        y = 49 - (len(bpy.data.objects) % 3)
+        me = upright("m " + name, (x, y), (x + 4, y), 4).data
+        me.materials.append(self.material)
+        for k, map in enumerate((me.uv_layers.new(name="first"), me.uv_layers.new(name="second"))):
+            for corner, (u, v) in zip(map.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                corner.uv = u * (1 + 2 * k), v * (1 + 2 * k)
+        me.color_attributes.new("paint", "FLOAT_COLOR", "CORNER")
+
+    def node(self, kind, *behind, **settings):
+        node = self.tree.nodes.new("ShaderNode" + kind)
+        for key, value in settings.items():
+            setattr(node, key, value)
+        for into, what in behind:
+            self.link(what, node.inputs[into])
+        return node
+
+    def link(self, out, into):
+        self.tree.links.new(out.outputs[0] if hasattr(out, "outputs") else out, into)
+
+    def show(self, what, into="Base Color"):
+        self.link(what, self.surface.inputs[into])
+
+    def picture(self, *behind, image=bark, **settings):
+        return self.node("TexImage", *behind, image=image, **settings)
+
+    def mix(self, a, b, how="MULTIPLY", much=1.0):
+        node = self.node("Mix", data_type="RGBA", blend_type=how)
+        node.inputs[0].default_value = much
+        colours = [i for i in node.inputs if i.type == "RGBA"]
+        for what, into in zip((a, b), colours):
+            if isinstance(what, tuple):
+                into.default_value = what
+            else:
+                self.link(what, into)
+        return next(o for o in node.outputs if o.type == "RGBA")
+
+
+def mapping(w, *behind, kind="POINT"):
+    node = w.node("Mapping", *behind, vector_type=kind)
+    node.inputs["Scale"].default_value = (4, 2, 1)
+    if kind == "POINT":
+        node.inputs["Rotation"].default_value = (0, 0, math.radians(30))
+        node.inputs["Location"].default_value = (0.25, 0.5, 0)
+    return node
+
+
+w = Wall("mapped")
+w.show(w.picture(("Vector", mapping(w, ("Vector", w.node("TexCoord").outputs["UV"])))))
+w = Wall("second map")
+w.show(w.picture(("Vector", w.node("UVMap", uv_map="second"))))
+w = Wall("second map mapped")
+w.show(w.picture(("Vector", mapping(w, ("Vector", w.node("UVMap", uv_map="second"))))))
+w = Wall("glow mapped", "ShaderNodeEmission")
+w.show(w.picture(("Vector", mapping(w))), "Color")
+w = Wall("tinted")
+w.show(w.mix(w.mix(w.picture(), (1.0, 0.5, 0.5, 1.0)), w.node("VertexColor", layer_name="paint")))
+w = Wall("by itself")
+w.link(w.picture(), w.tree.nodes[1].inputs["Surface"])
+group = bpy.data.node_groups.new("coat", "ShaderNodeTree")
+group.interface.new_socket("Colour", in_out="INPUT", socket_type="NodeSocketColor")
+group.interface.new_socket("Surface", in_out="OUTPUT", socket_type="NodeSocketShader")
+inner = [group.nodes.new("ShaderNodeBsdfPrincipled"), group.nodes.new("NodeGroupInput"),
+         group.nodes.new("NodeGroupOutput")]
+group.links.new(inner[1].outputs[0], inner[0].inputs["Base Color"])
+group.links.new(inner[0].outputs[0], inner[2].inputs[0])
+for name, kind in (("in a group", "TexImage"), ("noise in a group", "TexNoise")):
+    w = Wall(name)
+    coat = w.node("Group", node_tree=group)
+    w.link(w.picture() if kind == "TexImage" else w.node(kind).outputs["Color"], coat.inputs[0])
+    w.link(coat, w.tree.nodes[1].inputs["Surface"])
+
+# What a .glb cannot hold.
+w = Wall("plaster", "ShaderNodeBsdfDiffuse")
+w.show(w.picture(), "Color")
+w = Wall("bare")
+w.tree.links.clear()
+gone = bpy.data.images.new("moss", 8, 8)
+gone.source, gone.filepath = "FILE", "//moss.png"
+gone.reload()
+w = Wall("gone")
+w.show(w.picture(image=gone))
+w = Wall("empty")
+w.show(w.picture(image=None))
+w = Wall("noise")
+w.show(w.node("ValToRGB", ("Fac", w.node("TexNoise"))))
+w = Wall("faded")
+w.show(w.node("HueSaturation", ("Color", w.picture())))
+w = Wall("half")
+w.show(w.mix(w.picture(), (1.0, 0.0, 0.0, 1.0), much=0.5))
+w = Wall("two")
+w.show(w.mix(w.picture(), w.picture(image=bpy.data.images.new("leaf", 8, 8))))
+w = Wall("two surfaces")
+w.show(w.picture())
+other = w.node("BsdfPrincipled")
+w.link(w.node("MixShader", (1, w.surface), (2, other)), w.tree.nodes[1].inputs["Surface"])
+w = Wall("round")
+w.show(w.picture(("Vector", w.node("TexCoord").outputs["Generated"])))
+w = Wall("box")
+w.show(w.picture(projection="BOX"))
+w = Wall("normal")
+w.show(w.picture(("Vector", mapping(w, kind="NORMAL"))))
+bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
+"""
+
+
+@unittest.skipUnless(a_blender(), NO_BLENDER)
+class BlenderWays(unittest.TestCase):
+    """The many ways Blender has to draw one thing: what comes out of each, and what is said of the others."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as folder:
+            script, scene = os.path.join(folder, "s.py"), os.path.join(folder, "scene.blend")
+            with open(script, "w") as f:
+                f.write(WAYS)
+            room.run_blender(a_blender(), script, [scene])
+            said = io.StringIO()
+            with redirect_stdout(said):
+                cls.scene = room.Scene(room.scene_bytes(scene, a_blender(), bake=4, detail=0))
+        cls.notes = [line[6:] for line in said.getvalue().splitlines() if line.startswith("note: ")]
+
+    def drawn(self, name):
+        """[(corners, texture coordinates, colours) of each face] of the objects of a name and its copies."""
+        return [(pos[t], uv[t] if uv is not None else None, col[t] if col is not None else None)
+                for node, matrix in self.scene.room.look
+                if re.sub(r"\.\d+$", "", self.scene.g.nodes[node]["name"]) == name
+                for _, pos, _, uv, col, tris in room.mesh_triangles(self.scene.g, node, matrix) for t in tris]
+
+    def stones(self, name):
+        """The middles of the cubes of so many faces, 12 each, in the order they come."""
+        corners = np.array([c for c, _, _ in self.drawn(name)])
+        self.assertEqual(len(corners) % 12, 0, name)
+        return sorted(tuple(np.round((k.max((0, 1)) + k.min((0, 1))) / 2, 3) + 0.0)
+                      for k in corners.reshape(-1, 12, 3, 3))
+
+    def test_copies(self):
+        def four(x, y):
+            return [(x - 5, y, -5), (x - 5, y, 5), (x + 5, y, -5), (x + 5, y, 5)]
+
+        self.assertEqual(self.stones("nodes"), four(-40, 1))
+        self.assertEqual(self.stones("curve"), [(-40, 1, -30), (-35, 1, -30), (-30, 1, -30)])
+        self.assertEqual(self.stones("nodes stone"), [(0, -20, 0)], "the first is drawn as well")
+        # On corners and faces with what hangs under it, and the first one not where it stands itself.
+        for name, middles in (("corners", four(-20, 1)), ("faces", [(0, 1, 0)])):
+            self.assertEqual(self.stones(f"{name} stone"), middles, name)
+            self.assertEqual(self.stones(f"{name} pebble"),
+                             sorted([(x + 0.5, y + 2.5, z - 0.5) for x, y, z in middles] + [(0.5, 2.5, -0.5)]), name)
+            self.assertEqual(len(self.drawn(name)), 2, "the square itself")
+        for name, squares in (("seeds", 2), ("unseen", 0)):
+            self.assertEqual((len(self.stones(f"{name} stone")), len(self.drawn(name))), (6, squares), name)
+        self.assertEqual(sum(len(t) for node, matrix in self.scene.room.walk
+                             for *_, t in room.mesh_triangles(self.scene.g, node, matrix)), 2 + 4 * 2)
+
+    def test_the_light_on_copies(self):
+        # Each copy has the light of its own place: the sun on top, and not the dark of the first one's.
+        for name in ("nodes", "corners stone", "faces stone", "seeds stone"):
+            tops = [col for corners, _, col in self.drawn(name)
+                    if normal_of(corners)[1] > 1 and corners[:, 1].min() > 1.5]
+            self.assertTrue(tops, name)
+            for colours in tops:            # a pebble may stand on one of its corners
+                self.assertGreater(float(colours[:, 1].max()), 0.9, name)
+
+    def test_the_material_of_a_copy(self):
+        materials = {self.scene.g.j["materials"][m]["name"] for node, matrix in self.scene.room.look
+                     if self.scene.g.nodes[node]["name"] in ("nodes", "curve")
+                     for m, *_ in room.mesh_triangles(self.scene.g, node, matrix)}
+        self.assertEqual(materials, {"granite"})
+
+    def test_where_a_picture_lies(self):
+        def mapped(u, v):
+            u, v, turn = 4 * u, 2 * v, math.radians(30)
+            return 0.25 + u * math.cos(turn) - v * math.sin(turn), 0.5 + u * math.sin(turn) + v * math.cos(turn)
+
+        for name, where in (("mapped", mapped), ("glow mapped", mapped), ("second map", lambda u, v: (3 * u, 3 * v)),
+                            ("second map mapped", lambda u, v: mapped(3 * u, 3 * v)), ("tinted", lambda u, v: (u, v)),
+                            ("by itself", lambda u, v: (u, v)), ("in a group", lambda u, v: (u, v))):
+            faces = self.drawn(f"m {name}")
+            low = np.min([c.min(0) for c, _, _ in faces], 0)
+            for corners, uv, _ in faces:
+                for (x, y, _), (u, v) in zip(corners - low, uv):
+                    np.testing.assert_allclose((u, 1 - v), where(x / 4, y / 4), atol=1e-4, err_msg=name)
+
+    def test_what_a_file_cannot_hold(self):
+        bake = ". Bake what it shows to a picture first"
+        by_the_map = ", and comes out laid by the UV map alone"
+        self.assertEqual([n for n in self.notes if n.startswith("material ")], [
+            f"material {name}: {what}" for name, what in (
+                ("bare", "it has no surface, and comes out white"),
+                ("box", f"its picture is laid with box projection{by_the_map}"),
+                ("empty", "its Image Texture has no picture, and it comes out white"),
+                ("faded", "its colour is worked out with Hue/Saturation/Value, and one bare picture comes out"
+                          + bake),
+                ("gone", "its picture moss is not at //moss.png, and it comes out white"),
+                ("half", f"its colour is worked out with Mix, and one bare picture comes out{bake}"),
+                ("noise", f"its colour is worked out with Color Ramp, Noise Texture, and it comes out white{bake}"),
+                ("noise in a group", f"its colour is worked out with Noise Texture, and it comes out white{bake}"),
+                ("normal", f"its picture is laid with Mapping{by_the_map}"),
+                ("plaster", "its surface is a Diffuse BSDF, and comes out white. Give it a Principled BSDF"),
+                ("round", f"its picture is laid with Generated coordinates{by_the_map}"),
+                ("two", f"its colour is worked out with several pictures, and one bare picture comes out{bake}"),
+                ("two surfaces", "it mixes surfaces, and only one of them comes out"))])
+
+    def test_that_what_is_said_of_them_is_so(self):
+        for material in self.scene.g.j["materials"]:
+            note = next((n for n in self.notes if n.startswith(f"material {material['name']}: ")), None)
+            if note and "only one of them" not in note:
+                colour = material.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1, 1, 1, 1])
+                self.assertEqual((room.picture_of(material) is None, colour),
+                                 ("comes out white" in note, [1, 1, 1, 1]), note)
 
 
 if __name__ == "__main__":

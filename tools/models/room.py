@@ -28,6 +28,7 @@ draws of BLEND must come after all else, so the room's go into a record of their
 """
 
 import ast
+import difflib
 import heapq
 import json
 import math
@@ -99,6 +100,33 @@ def _numbers(extras, name, default=()):
     return out
 
 
+def _whole(who, extras, name):
+    """A custom property of `who` that is one whole number, or None when it is not there."""
+    try:
+        value = _property(extras, name)
+    except RoomError as e:
+        raise RoomError(f"{who}: {e}") from None
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise RoomError(f"{who}: the property {name} = {value!r} is not one number")
+    if not math.isfinite(value) or value != int(value):
+        raise RoomError(f"{who}: the property {name} takes a whole number, not {value:g}")
+    return int(value)
+
+
+def misplaced(g, node, name, extras, known):
+    """Notes on an object's custom properties that say nothing, though they look as if they should.
+    `known` are the names that say something."""
+    for key in extras:
+        meant = difflib.get_close_matches(key.lower(), sorted(known), 1, 0.8)
+        if key not in known and meant:
+            yield f"{name}: a property `{key}` says nothing here. Is `{meant[0]}` meant?"
+    if "mesh" in node:
+        for key in sorted(known & set(g.j["meshes"][node["mesh"]].get("extras") or {})):
+            yield f"{name}: the property `{key}` is on its mesh, where it says nothing. It goes on the object"
+
+
 class Thing:
     """An object of the scene with a record of its own."""
 
@@ -127,6 +155,7 @@ class Scene:
         self.things = []
         self.start = None           # (position, heading in degrees)
         self.cameras = []           # (name, position)
+        self.notes = []
         scenes = g.j.get("scenes")
         roots = scenes[g.j.get("scene", 0)].get("nodes", []) if scenes else \
             [i for i in range(len(g.nodes)) if i not in g.parent]
@@ -140,14 +169,13 @@ class Scene:
         world = above @ gltf_export.trs_matrix(*g.trs(i))
         extras = dict(node.get("extras") or {})
         part = room_names.part(name, extras) or (None,)
+        self._slips(name, node, extras, part[0])
         if part[0] == "thing":
-            key = _property(extras, "key")
+            key = _whole(name, extras, "key")
             if key is None:
                 key = part[2]
             if key is None:
                 raise RoomError(f"{name}: an object with a kind needs a key (its custom property `key`)")
-            if isinstance(key, bool) or not isinstance(key, (int, float)):
-                raise RoomError(f"{name}: the property key = {key!r} is not one number")
             owner = Thing(i, name, part[1], int(key), extras, world)
             self.things.append(owner)
             walking = False
@@ -166,6 +194,19 @@ class Scene:
         for child in node.get("children", []):
             self._visit(child, world, owner, walking)
 
+    def _slips(self, name, node, extras, part):
+        """Note what looks as if it should make a thing of an object, or a floor, and does not."""
+        self.notes += misplaced(self.g, node, name, extras, room_names.PROPERTIES)
+        for key in sorted(room_names.OF_MATERIALS & set(extras)):
+            self.notes.append(f"{name}: the property `{key}` is a material's, and says nothing on an object")
+        if part != "thing":
+            left = [f"`{key}`" for key in room_names.OF_THINGS if key in extras]
+            if left:
+                self.notes.append(f"{name}: it has {' and '.join(left)} and no `kind`, so it is no thing of its own")
+            if room_names.NUMBERLESS.match(name):
+                self.notes.append(f"{name}: a thing to touch has its number in its name, as touch.4000 has. This one "
+                                  + ("is drawn with the room" if "mesh" in node else "is nothing"))
+
 
 def yaw_only(rotation):
     """The turn about y (degrees) of a rotation that is nothing else, or None."""
@@ -174,20 +215,27 @@ def yaw_only(rotation):
     return math.degrees(math.atan2(rotation[0, 2], rotation[0, 0])) % 360.0
 
 
-def split(matrix):
-    """(position, rotation, scale) of a node's matrix."""
-    scale = np.linalg.norm(matrix[:3, :3], axis=0)
+def split(thing):
+    """(position, rotation, whether it is skewed) of a thing's matrix. What is turned under an
+    object that is scaled unevenly is skewed, and the rotation is then the one nearest to it."""
+    linear = thing.matrix[:3, :3]
+    scale = np.linalg.norm(linear, axis=0)
     if np.any(scale < 1e-9):
-        raise RoomError("an object is scaled to nothing")
-    if np.linalg.det(matrix[:3, :3]) < 0:
+        raise RoomError(f"{thing.name}: it is scaled to nothing")
+    if np.linalg.det(linear) < 0:
         scale = scale * np.array([-1.0, 1.0, 1.0])
-    return matrix[:3, 3].copy(), matrix[:3, :3] / scale, scale
+    rotation = linear / scale
+    skewed = not np.allclose(rotation.T @ rotation, np.identity(3), atol=1e-5)
+    if skewed:
+        u, _, v = np.linalg.svd(linear * np.sign(scale))
+        rotation = u @ v
+    return thing.matrix[:3, 3].copy(), rotation, skewed
 
 
 def place_of(thing):
     """The part of a thing's place its record holds: where it stands and which way it
-    faces. Its scale, and any tilt, go into its model."""
-    position, rotation, _ = split(thing.matrix)
+    faces. Its scale, and any tilt or skew, go into its model."""
+    position, rotation, _ = split(thing)
     yaw = yaw_only(rotation)
     m = np.identity(4)
     m[:3, 3] = position
@@ -224,6 +272,14 @@ def vertex_colours(g, prim):
     return np.clip(c, 0.0, 1.0)
 
 
+def picture_of(material):
+    """The picture a glTF material shows (a textureInfo), or None."""
+    picture = material.get("pbrMetallicRoughness", {}).get("baseColorTexture")
+    if any(material.get("emissiveFactor", ())) and not exported(material):
+        picture = material.get("emissiveTexture") or picture    # what gives light shows the light it gives
+    return picture
+
+
 def mesh_triangles(g, node, matrix):
     """The faces of a node's mesh in the space `matrix` takes them to: per primitive
     (material index or None, positions, normals, texture coordinates or None, colours or
@@ -237,9 +293,11 @@ def mesh_triangles(g, node, matrix):
     for prim in g.j["meshes"][g.nodes[node]["mesh"]]["primitives"]:
         if prim.get("mode", 4) not in (4, 5, 6):
             continue            # loose edges and points
-        pos, nrm, uv, _, _, _, tris = gltf_import.primitive_arrays(g, prim)
+        pos, nrm, _, _, _, _, tris = gltf_import.primitive_arrays(g, prim)
         if not len(tris):
             continue
+        uv = gltf_import.texture_coordinates(
+            g, prim, picture_of(g.j["materials"][prim["material"]] if "material" in prim else {}))
         col = vertex_colours(g, prim)
         pos = pos @ linear.T + matrix[:3, 3]
         nrm = nrm @ normal_matrix.T
@@ -254,9 +312,9 @@ def floor_flags(g, material, ones):
     if material is None:
         return 0
     m = g.j["materials"][material]
-    value = _property(m.get("extras") or {}, "ground_flags")
+    value = _whole(f"the material {m.get('name')}", m.get("extras") or {}, "ground_flags")
     if value is not None:
-        return int(value)
+        return value
     try:
         return ground.named_flags(m.get("name", ""), ones)
     except ground.GroundError:
@@ -321,7 +379,11 @@ class Textures:
         """The name of a glTF image in the archive. `cut` says what its alpha means, as a
         glTF material does: None for nothing (OPAQUE), a number for clear below it and solid
         from it (MASK), True for how clear it is (BLEND)."""
-        was = self.g.image_rgba(image)
+        try:
+            was = self.g.image_rgba(image)
+        except (ValueError, OSError) as e:      # it is a file of its own, or of a kind that cannot be read
+            raise RoomError(f"the picture {self.g.j['images'][image].get('name') or image}: {e}. Export the "
+                            "pictures inside the .glb, as PNG or JPEG") from None
         if np.all(was[..., 3] == 255):
             cut = None
         if (image, cut) in self.names:
@@ -368,27 +430,29 @@ class Surface:
         base = [float(c) for c in pbr.get("baseColorFactor", [1, 1, 1, 1])]
         mode = material.get("alphaMode", "OPAQUE")
         blend = extras.get("effect_blend") or ("opaque" if mode == "OPAQUE" else "alpha")
-        if blend not in new_model.BLENDS:
+        if not isinstance(blend, str) or blend not in new_model.BLENDS:
             raise RoomError(f"material {material.get('name')}: effect_blend {blend!r} is not one of "
                             f"{', '.join(sorted(new_model.BLENDS))}")
         self.name = material.get("name") or "no material"
         self.layer = "solid" if blend == "opaque" else "cut" if mode == "MASK" and blend == "alpha" else "clear"
         source, destination, alpha_pass = new_model.BLENDS[blend]
         self.flags = new_model.UNLIT | new_model.NO_SPECULAR | (new_model.ALPHA_PASS if alpha_pass else 0)
-        texture = pbr.get("baseColorTexture")
+        texture = picture_of(material)
         if any(material.get("emissiveFactor", ())) and not exported(material):
-            # What gives light shows the light it gives.
             strength = (material.get("extensions") or {}).get("KHR_materials_emissive_strength", {})
             base[:3] = [float(c) * strength.get("emissiveStrength", 1.0) for c in material["emissiveFactor"]]
-            texture = material.get("emissiveTexture") or texture
         # The vertex colours carry the material's.
         self.tint = np.array(base if exported(material) else [*on_screen(base[:3]), base[3]])
         self.texture = None
         wrap = 0
         if texture is not None:
             t = g.j["textures"][texture["index"]]
+            # A WebP picture is named in an extension.
+            image = next((at["source"] for at in (t, *(t.get("extensions") or {}).values()) if "source" in at), None)
+            if image is None:
+                raise RoomError(f"material {self.name}: its picture is not in the file")
             cut = float(material.get("alphaCutoff", 0.5)) if mode == "MASK" else mode == "BLEND" or None
-            self.texture = textures.use(t["source"], cut)
+            self.texture = textures.use(image, cut)
             wrap = gltf_import.wrap_bits(g.j["samplers"][t["sampler"]] if "sampler" in t else {})
         word = 0x11 | gltf_export.BLEND_SRC.index(source) << 11 | gltf_export.BLEND.index(destination) << 8
         self.blend = word
@@ -647,7 +711,7 @@ SHAPES = {"box": 4, "sphere": 1, "capsule": 2}      # the source blend factor sa
 def touch_box(low, high, shape="box", turn=None):
     """The model of a thing to touch: a node over one node of a box's eight corners, which
     collision_list_from_tree makes the volume of, and the game never draws."""
-    if shape not in SHAPES:
+    if not isinstance(shape, str) or shape not in SHAPES:
         raise RoomError(f"a touch shape is one of {', '.join(sorted(SHAPES))}, not {shape!r}")
     corners = [((high if k & 1 else low)[0], (high if k & 2 else low)[1], (high if k & 4 else low)[2])
                for k in range(8)]
@@ -672,10 +736,11 @@ def touch_box(low, high, shape="box", turn=None):
 def touch_bounds(g, thing):
     """(low, high) of a touch object's box in its own space, before any tilt: its meshes'
     bounds, or TOUCH_SIZE a side about its middle."""
-    _, rotation, scale = split(thing.matrix)
+    _, rotation, _ = split(thing)
     if not thing.look:
-        half = np.abs(scale) * TOUCH_SIZE / 2
-        return -half, half
+        corners = TOUCH_SIZE * (np.array(list(np.ndindex(2, 2, 2))) - 0.5)
+        points = corners @ (rotation.T @ thing.matrix[:3, :3]).T
+        return points.min(0), points.max(0)
     turn = np.identity(4)
     if yaw_only(rotation) is None:
         turn[:3, :3] = rotation.T       # back out of the tilt, which the node carries
@@ -707,12 +772,21 @@ CUT, CLEAR = 0x8000, 0x5000
 WALL_KIND = "wall"                      # a thing that only stands there and is seen
 
 
+# The parameters that move a kind which moves by itself (docs/modding/rooms.md, "Things that move").
+MOVED_BY = {"roll1": (9,), "walluv": (8, 9)}
+
+
 def _params(thing, types):
     """A thing's parameters. A 3D tool keeps a list as floats as soon as one number in it has a point,
     so what is known for a whole number is written as one, and the rest as the scene has it."""
-    values = _numbers(thing.extras, "params", PARAMS)
+    try:
+        values = _numbers(thing.extras, "params", PARAMS)
+    except RoomError as e:
+        raise RoomError(f"{thing.name}: {e}") from None
     values += PARAMS[len(values):]
     for i, value in enumerate(values):
+        if not math.isfinite(value):
+            raise RoomError(f"{thing.name}: parameter {i} is {value:g}, which is no number")
         if i == DRAW or types.get(i, "float") != "float":
             if value != int(value):
                 raise RoomError(f"{thing.name}: parameter {i} takes a whole number, not {value:g}")
@@ -747,7 +821,7 @@ def build(data, name, ones=None, cell=None, largest=MAX_TEXTURE):
     g = scene.g
     textures = Textures(g, name, largest)
     kinds = known_kinds()
-    report = {"name": name, "things": [], "notes": [], "start": scene.start, "cameras": scene.cameras,
+    report = {"name": name, "things": [], "notes": scene.notes, "start": scene.start, "cameras": scene.cameras,
               "triangles": 0, "strips": 0, "corners": 0, "vertices": 0}
     keys = {ROOM_KEY: "the room"}
     for thing in scene.things:
@@ -823,12 +897,18 @@ def build(data, name, ones=None, cell=None, largest=MAX_TEXTURE):
     for thing in scene.things:
         place = place_of(thing)
         position = [float(v) for v in place[:3, 3]]
-        _, rotation, _ = split(thing.matrix)
+        _, rotation, skewed = split(thing)
         yaw = yaw_only(rotation)
         params = _params(thing, kinds[thing.kind])
+        if thing.kind in MOVED_BY and not any(params[i] for i in MOVED_BY[thing.kind] if i < len(params)):
+            report["notes"].append(f"{thing.name}: it stands still: a {thing.kind} moves by the numbers at 8 and 9 "
+                                   "of its params, and they are missing or 0")
         if thing.kind == TOUCH_KIND:
             if thing.walk:
                 raise RoomError(f"{thing.name}: a thing to touch has no floor of its own")
+            if skewed:
+                report["notes"].append(f"{thing.name}: it is turned under an object that is scaled unevenly, which "
+                                       "skews it. A box to touch has square corners, so the one round it is taken")
             model = touch_model(thing, rotation, yaw is None)
             put(thing.kind, thing.key, params, [model], [], (), position, yaw or 0.0)
         else:
@@ -886,6 +966,10 @@ def check(data, start, ones=None):
     xs, zs = [p[0] for p in reached.values()], [p[2] for p in reached.values()]
     lines.append(f"walk: from the start the player gets to {len(reached)} places {walk.LATTICE:g} units apart, "
                  f"x {min(xs):g} to {max(xs):g}, z {min(zs):g} to {max(zs):g}")
+    apart = [f"{m.name} {m.key}" for m in room.meshes if m.walked and all(m is not p[3] for p in reached.values())]
+    if apart:
+        lines.append(f"note: the player never gets onto the floor of {', '.join(apart)}. Where a bridge or a stair "
+                     "begins, the floor beside it has to end: it answers for as long as it goes on underneath")
     for box in room.boxes:
         if box.name != TOUCH_KIND:
             continue
@@ -942,8 +1026,8 @@ def run_blender(given, script, args, scene=None):
         command = [program, script, "--", *([scene] if scene else [])]
     else:
         command = [program, "-b", *([scene] if scene else []), "--python-exit-code", "1", "--python", script, "--"]
-    done = subprocess.run([*command, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                          errors="replace")
+    done = subprocess.run([*command, *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          encoding="utf-8", errors="replace")       # which Blender writes on every system
     if done.returncode:
         raise RoomError(f"Blender could not run {os.path.basename(script)}:\n"
                         + "\n".join(done.stdout.splitlines()[-15:]))
@@ -988,7 +1072,11 @@ def _finish(args, data, start, ones):
 
 
 def _start_of(args):
-    return None if args.start is None else (tuple(args.start[:3]), args.start[3])
+    if args.start is None:
+        return None
+    if not all(map(math.isfinite, args.start)):
+        raise RoomError("--start takes four numbers: x, height, z and the way the player faces")
+    return tuple(args.start[:3]), args.start[3]
 
 
 def command_room(args, ones):

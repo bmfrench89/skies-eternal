@@ -38,6 +38,7 @@ TALL = 12.0                             # of the player, about: a box above that
 EDGE = -0.01                            # triangle_contains_xz's tolerance: on the edge counts
 
 BARRED = 0x4800                         # a face with both bits is no floor for the player
+CEILING = 0x0400                        # a face the camera is held down to
 
 Box = namedtuple("Box", "name key corners")         # eight points in the room's space
 Reach = namedtuple("Reach", "position heading distance")
@@ -62,7 +63,7 @@ class Mesh:
         self.links = []
         self.faces = []
         self.cells = {}
-        self.stacked = 0
+        self.walked = False             # whether it has a face that is there to be walked on
         matrix = record_matrix(record.position, record.rotation, record.scale)
         for t in triangles:
             points = [(matrix @ [*p, 1.0])[:3] for p in t.corners]
@@ -71,6 +72,7 @@ class Mesh:
             if normal[1] <= 0:
                 continue                # no query finds a face that looks down
             code = ground.game_code(t.flags, ones) if ones else (BARRED if t.flags % 10 else 0)
+            self.walked = self.walked or not (code & BARRED == BARRED or code & CEILING)
             face = (ax, az, bx, bz, cx, cz, -normal[0] / normal[1], -normal[2] / normal[1],
                     ay + (normal[0] * ax + normal[2] * az) / normal[1], code & BARRED == BARRED)
             index = len(self.faces)
@@ -246,22 +248,17 @@ def stacked_faces(triangles):
     except ground.GroundError:
         return 0
     normals = [ground._normal(t.corners) for t in triangles]
-    seen, over = set(), set()
-    for group in groups:
-        for k, i in enumerate(group):
-            for j in group[k + 1:]:
-                if (i, j) in seen:
-                    continue
-                seen.add((i, j))
-                p, q = triangles[i].corners, triangles[j].corners
-                shared = ground._clip([(c[0], c[2]) for c in p], q)
-                if len(shared) < 3:
-                    continue
-                area = abs(sum(shared[n][0] * shared[n - 1][1] - shared[n - 1][0] * shared[n][1]
-                               for n in range(len(shared)))) / 2
-                gaps = [ground._height(p, normals[i], x, z) - ground._height(q, normals[j], x, z) for x, z in shared]
-                if area > 0.01 and max(abs(g) for g in gaps) > 2 * STEP:
-                    over.add(j if sum(gaps) > 0 else i)
+    over = set()
+    for i, j in ground._meeting(triangles, groups):
+        p, q = triangles[i].corners, triangles[j].corners
+        shared = ground._clip([(c[0], c[2]) for c in p], q)
+        if len(shared) < 3:
+            continue
+        area = abs(sum(shared[n][0] * shared[n - 1][1] - shared[n - 1][0] * shared[n][1]
+                       for n in range(len(shared)))) / 2
+        gaps = [ground._height(p, normals[i], x, z) - ground._height(q, normals[j], x, z) for x, z in shared]
+        if area > 0.01 and max(abs(g) for g in gaps) > 2 * STEP:
+            over.add(j if sum(gaps) > 0 else i)
     return len(over)
 
 

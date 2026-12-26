@@ -46,6 +46,8 @@ class Glb:
     def __init__(self, data):
         if data[:4] != b"glTF":
             raise ValueError("not a binary glTF (.glb)")
+        if len(data) < 20 or len(data) < struct.unpack_from("<I", data, 8)[0]:
+            raise ValueError("the .glb is cut short")
         (jlen,) = struct.unpack_from("<I", data, 12)
         self.j = json.loads(data[20:20 + jlen])
         self.bin = b""
@@ -434,11 +436,30 @@ class PrimitiveOps:
         return out
 
 
+def texture_coordinates(g, prim, info):
+    """A primitive's texture coordinates for a picture of its material (a glTF textureInfo, or
+    None): the UV map it names, scaled, turned and moved as its KHR_texture_transform says,
+    which is Blender's Mapping node. None when the primitive has no such map."""
+    info = info or {}
+    how = (info.get("extensions") or {}).get("KHR_texture_transform") or {}
+    at = prim["attributes"].get(f"TEXCOORD_{how.get('texCoord', info.get('texCoord', 0))}")
+    if at is None:
+        return None
+    uv = g.accessor(at).astype(float)
+    if not how:
+        return uv
+    turn = float(how.get("rotation", 0.0))
+    u, v = (uv * how.get("scale", (1.0, 1.0))).T
+    return np.stack([math.cos(turn) * u + math.sin(turn) * v, math.cos(turn) * v - math.sin(turn) * u], 1) \
+        + how.get("offset", (0.0, 0.0))
+
+
 def primitive_arrays(g, prim):
     at = prim["attributes"]
     pos = g.accessor(at["POSITION"]).astype(float)
     nrm = g.accessor(at["NORMAL"]).astype(float) if "NORMAL" in at else None
-    uv = g.accessor(at["TEXCOORD_0"]).astype(float) if "TEXCOORD_0" in at else None
+    material = g.j["materials"][prim["material"]] if "material" in prim else {}
+    uv = texture_coordinates(g, prim, material.get("pbrMetallicRoughness", {}).get("baseColorTexture"))
     col = None
     if "COLOR_0" in at:
         c = g.accessor(at["COLOR_0"])
@@ -1124,7 +1145,7 @@ def import_glb(original, glb_bytes, label="", rebuild=False, fps=gltf_export.FPS
     (bytes, report). A changed texture keeps its disc format (ninja_write.gvr_like);
     `exact_textures` stores it as RGBA8 instead, which is exact but takes up to eight
     times the memory. The report's texture_bytes is (the disc's, the new) size of the
-    texture images, which the game's retail-sized texture heap must hold."""
+    texture images, which the game's texture heap of 12 MB must hold."""
     mf = ninja.ModelFile(original, label)
     g = Glb(glb_bytes)
     fresh = None

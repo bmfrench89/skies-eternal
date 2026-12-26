@@ -54,9 +54,10 @@ def role_of(ob):
         part = room_names.part(ob.name, ob) or (None,)
         if part[0] == "thing":
             found = "touch" if part[1] == room_names.TOUCH_KIND else "look"
-        elif part[0] is not None:
-            found = part[0]
-    return found
+        elif part[0] == "walk":
+            found = "walk"
+    # Only what has no surface is the start: a mesh of that name is drawn as any other (room.py).
+    return "start" if part[0] == "start" and ob.type not in SURFACES else found
 
 
 def select(objects):
@@ -65,9 +66,30 @@ def select(objects):
     bpy.context.view_layer.objects.active = objects[0] if objects else None
 
 
+def make_real(ob):
+    """Have the copies that Geometry Nodes put into an object be faces of it."""
+    group = bpy.data.node_groups.get("make copies real")
+    if group is None:
+        group = bpy.data.node_groups.new("make copies real", "GeometryNodeTree")
+        for way in ("INPUT", "OUTPUT"):
+            group.interface.new_socket("Geometry", in_out=way, socket_type="NodeSocketGeometry")
+        first, middle, last = (group.nodes.new(kind) for kind in (
+            "NodeGroupInput", "GeometryNodeRealizeInstances", "NodeGroupOutput"))
+        group.links.new(first.outputs[0], middle.inputs[0])
+        group.links.new(middle.outputs[0], last.inputs[0])
+    ob.modifiers.new("make copies real", "NODES").node_group = group
+
+
+def scatters(ob):
+    """Whether Blender draws copies of other objects here: a collection's, or one at each of the
+    object's vertices, faces or particles."""
+    return ob.instance_type != "NONE" or any(
+        system.settings.render_type in ("OBJECT", "COLLECTION") for system in ob.particle_systems)
+
+
 def tidy(role):
-    """Leave only what the scene is made of: collection instances as objects of their own,
-    nothing of a switched off collection, and an empty mesh for what renders leave out."""
+    """Leave only what the scene is made of: the copies that Blender draws as objects of their
+    own, nothing of a switched off collection, and an empty mesh for what renders leave out."""
     layer = bpy.context.view_layer
     # What is hidden or locked in Blender's windows is there all the same, and Blender's own commands
     # pass it by.
@@ -79,14 +101,25 @@ def tidy(role):
         branches += branch.children
     for ob in layer.objects:
         ob.hide_set(False)
+    for ob in layer.objects:
+        if any(modifier.type == "NODES" for modifier in ob.modifiers):
+            make_real(ob)
     while True:
-        instances = [ob for ob in layer.objects if ob.type == "EMPTY" and ob.instance_type == "COLLECTION"]
+        instances = [ob for ob in layer.objects if scatters(ob)]
         if not instances:
             break
+        # Blender does not draw what it copies to vertices or faces where that itself stands.
+        first = [child for ob in instances if ob.instance_type in ("VERTS", "FACES") for child in ob.children]
         select([ob for ob in instances if not ob.hide_render or role(ob) != "look"])
         bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
         for ob in instances:
+            if ob.type != "EMPTY" and not ob.show_instancer_for_render:
+                ob.hide_render = True
             ob.instance_type = "NONE"
+            for modifier in [m for m in ob.modifiers if m.type == "PARTICLE_SYSTEM"]:
+                ob.modifiers.remove(modifier)
+        for ob in first:
+            ob.hide_render = True
     for ob in list(bpy.context.scene.objects):      # last, for a switched off collection may have instances
         if ob.name not in layer.objects:
             bpy.data.objects.remove(ob)
@@ -97,6 +130,103 @@ def tidy(role):
                 ob.data = bpy.data.meshes.new("left out")
             else:
                 bpy.data.objects.remove(ob)
+
+
+# --- what the file cannot hold ------------------------------------------------------------------------
+
+SHADERS = {"BSDF_PRINCIPLED": "Base Color", "EMISSION": "Color"}        # and the input a surface's colour is
+AMONG = {"MIX_SHADER", "ADD_SHADER", "BSDF_TRANSPARENT", "LIGHT_PATH"}  # what may stand round one of them
+COLOURS = {"TEX_IMAGE", "VERTEX_COLOR", "ATTRIBUTE", "RGB", "VALUE"}
+
+
+def behind(socket, groups, ends):
+    """Every (node, the groups it is in, the output that is used) that an input's value comes
+    through, the nearest first. It does not go on behind a node whose type is one of `ends`."""
+    out, queue = [], [(socket, groups)]
+    for socket, groups in queue:        # the list grows on the way
+        for link in socket.links:
+            node, used = link.from_node, link.from_socket
+            if node.type == "GROUP" and node.node_tree:
+                queue += [(i, (*groups, node)) for end in node.node_tree.nodes if end.type == "GROUP_OUTPUT"
+                          for i in end.inputs if end.is_active_output and i.identifier == used.identifier]
+            elif node.type == "GROUP_INPUT" and groups:
+                queue += [(i, groups[:-1]) for i in groups[-1].inputs if i.identifier == used.identifier]
+            elif node.type == "REROUTE":
+                queue.append((node.inputs[0], groups))
+            elif all(node != n for n, _, _ in out):
+                out.append((node, groups, used))
+                queue += [(i, groups) for i in node.inputs if node.type not in ends]
+    return out
+
+
+def multiplies(node):
+    return node.type == "MIX" and node.data_type == "RGBA" and node.blend_type == "MULTIPLY" and \
+        not node.inputs[0].is_linked and node.inputs[0].default_value == 1.0
+
+
+def lost(material):
+    """What Blender shows of a material and a .glb does not hold, in words. Its exporter says nothing."""
+    ends = [node for node in material.node_tree.nodes if node.type == "OUTPUT_MATERIAL" and node.is_active_output]
+    if not ends or not ends[0].inputs["Surface"].is_linked:
+        return ["it has no surface, and comes out white"]
+    surface = behind(ends[0].inputs["Surface"], (), {*SHADERS, *COLOURS})
+    shaders = [(node, groups) for node, groups, _ in surface if node.type in SHADERS]
+    others = sorted({node.bl_label for node, _, _ in surface if node.type not in {*SHADERS, *AMONG}
+                     and any(out.type == "SHADER" for out in node.outputs)})
+    if others and not shaders:
+        return [f"its surface is a {' and a '.join(others)}, and comes out white. Give it a Principled BSDF"]
+    if len({node.type for node, _ in shaders}) < len(shaders):
+        return ["it mixes surfaces, and only one of them comes out"]
+    # What gives light shows the light it gives (room.py), and a colour may be a surface by itself.
+    colour, inside = ends[0].inputs["Surface"], ()
+    for shader, groups in sorted(shaders, key=lambda each: each[0].type == "EMISSION"):
+        given = shader.type == "BSDF_PRINCIPLED" and glows(material)
+        colour, inside = shader.inputs["Emission Color" if given else SHADERS[shader.type]], groups
+    colours = behind(colour, inside, {"TEX_IMAGE"})
+    pictures = [(node, groups) for node, groups, _ in colours if node.type == "TEX_IMAGE"]
+    out = []
+    for node, _ in pictures:
+        if node.image is None:
+            out.append("its Image Texture has no picture, and it comes out white")
+        elif not node.image.size[0]:
+            out.append(f"its picture {node.image.name} is not at {node.image.filepath or 'its place'}, and it comes "
+                       "out white")
+    odd = sorted({node.bl_label for node, _, _ in colours if node.type not in COLOURS and not multiplies(node)})
+    if odd or len(pictures) > 1:
+        out.append(f"its colour is worked out with {', '.join(odd) or 'several pictures'}, and "
+                   + ("one bare picture comes out" if pictures else "it comes out white")
+                   + ". Bake what it shows to a picture first")
+    for node, groups in pictures[:1]:
+        by = {n.bl_label if n.type != "TEX_COORD" else f"{used.name} coordinates"
+              for n, _, used in behind(node.inputs["Vector"], groups, ()) if not lies_by_a_map(n, used)}
+        by |= {f"{node.projection.lower()} projection"} if node.projection != "FLAT" else set()
+        if by:
+            out.append(f"its picture is laid with {', '.join(sorted(by))}, and comes out laid by the UV map alone")
+    return out
+
+
+def lies_by_a_map(node, used):
+    """Whether the exporter passes on what a node says of where a picture lies."""
+    if node.type == "MAPPING":
+        x, y, z = node.inputs["Rotation"].default_value
+        wide, high, _ = node.inputs["Scale"].default_value
+        return node.vector_type != "NORMAL" and not x and not y and \
+            not any(i.is_linked for i in node.inputs if i.name != "Vector") and \
+            (node.vector_type != "TEXTURE" or not z or abs(wide - high) < 1e-5)
+    return node.type == "UVMAP" or node.type == "TEX_COORD" and used.name == "UV"
+
+
+def tell_what_is_lost(looks):
+    told = {}
+    for ob in looks:
+        slots = [slot.material for slot in ob.material_slots]
+        for k in np.unique(read(ob.data.polygons, "material_index", 1, np.int32)):
+            material = slots[min(k, len(slots) - 1)] if slots else None
+            if material is not None and material.node_tree:
+                told.setdefault(material.name, material)
+    for name in sorted(told):
+        for what in lost(told[name]):
+            print(f"note: material {name}: {what}")
 
 
 # --- light -------------------------------------------------------------------------------------------
@@ -404,7 +534,9 @@ def measure(points, normals, samples):
     me.color_attributes.active_color = me.color_attributes.new("light", "FLOAT_COLOR", "CORNER")
     ob = bpy.data.objects.new("light samples", me)
     bpy.context.scene.collection.objects.link(ob)
-    for ray in ("camera", "diffuse", "glossy", "transmission", "volume_scatter", "shadow"):
+    # The camera's rays are left: a bake sends none. Blender 5.2 leaves out what no ray at all
+    # can see, and all would come out dark.
+    for ray in ("diffuse", "glossy", "transmission", "volume_scatter", "shadow"):
         setattr(ob, f"visible_{ray}", False)
 
     scene = bpy.context.scene
@@ -459,7 +591,12 @@ def meshes(role, longest):
     looks = [ob for ob in layer.objects if ob.select_get() and ob.type == "MESH" and len(ob.data.polygons)
              and np.linalg.matrix_rank(np.array(ob.matrix_world)[:3, :3]) == 3]
     for ob in looks:
-        most = float(longest(ob))       # which may be kept as text
+        most = longest(ob)
+        try:
+            most = float(most)          # which may be kept as text
+        except (TypeError, ValueError):
+            print(f"note: {ob.name}: its `detail` is not one number, so its long edges stay as they are")
+            most = 0.0
         if most > 0:
             cut_long_edges(ob, most)
     layer.update()
@@ -491,8 +628,8 @@ def bake(looks, bodies, samples, least):
         slot = np.minimum(read(me.polygons, "material_index", 1, np.int32), len(glowing) - 1)
         lit[np.repeat(glowing[slot], read(me.polygons, "loop_total", 1, np.int32))] = 1.0
         colour = np.hstack([colour[:, :3] * lit, colour[:, 3:]]).astype(np.float32)
-        for old in list(me.color_attributes):
-            me.color_attributes.remove(old)
+        while me.color_attributes:              # one that is taken away moves the others
+            me.color_attributes.remove(me.color_attributes[0])
         attribute = me.color_attributes.new(LIGHT, "FLOAT_COLOR", "CORNER")
         attribute.data.foreach_set("color", colour.ravel())
         me.color_attributes.active_color = attribute
@@ -533,6 +670,9 @@ def run(argv, name, what, detail, role, views, coarse=lambda ob: False):
                         help="with --bake, the light that the darkest corner gets, 1 being white "
                              f"(default {LEAST:g})")
     args = parser.parse_args(argv)
+    if bpy.app.version < room_names.BLENDER:
+        sys.exit("this needs Blender {}.{} or newer, and this one is {}".format(*room_names.BLENDER,
+                                                                                bpy.app.version_string))
     if len(args.files) > 2:
         parser.error("give one scene and one file to write")
     if len(args.files) == 2:
@@ -541,6 +681,7 @@ def run(argv, name, what, detail, role, views, coarse=lambda ob: False):
         bpy.ops.object.mode_set(mode="OBJECT")
     tidy(role)
     looks, floors = meshes(role, lambda ob: ob.get("detail", args.detail) if args.bake and not coarse(ob) else 0.0)
+    tell_what_is_lost(looks)
     if looks:
         bodies = outsides(looks, views(looks, floors))
         if args.bake:

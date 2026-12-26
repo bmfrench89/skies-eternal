@@ -32,7 +32,6 @@ without it the light is as strong as shows the court as Blender does. `blocked` 
 ...) are boxes over cells of the board where nobody can stand.
 """
 
-import difflib
 import math
 import os
 import re
@@ -207,7 +206,7 @@ class Scene:
         name = node.get("name") or f"node{i}"
         world = above @ gltf_export.trs_matrix(*g.trs(i))
         extras = dict(node.get("extras") or {})
-        self._misplaced(name, node, extras)
+        self.notes += room.misplaced(g, node, name, extras, OWN)
         if LIGHT.match(name) and "mesh" not in node:
             if not self._is_lamp(node):         # a lamp of Blender's is named Light too; it is for a bake
                 self._light(name, extras, world)
@@ -233,17 +232,6 @@ class Scene:
                 into.look.append((i, world))
         for child in node.get("children", []):
             self._visit(child, world, piece, blocked)
-
-    def _misplaced(self, name, node, extras):
-        """Say which custom properties say nothing, though they look as if they should."""
-        for key in extras:
-            meant = difflib.get_close_matches(key.lower(), sorted(OWN), 1, 0.8)
-            if key not in OWN and meant:
-                self.notes.append(f"{name}: a property `{key}` says nothing here. Is `{meant[0]}` meant?")
-        if "mesh" in node:
-            for key in OWN & set(self.g.j["meshes"][node["mesh"]].get("extras") or {}):
-                self.notes.append(f"{name}: the property `{key}` is on its mesh, where it says nothing. It goes on "
-                                  "the object")
 
     def _is_lamp(self, node):
         return any("KHR_lights_punctual" in (n.get("extensions") or {})
@@ -509,6 +497,11 @@ def build(data, number, largest=room.MAX_TEXTURE, turned=True):
                              for _, p, _, _, _, t in room.mesh_triangles(g, node, m)), default=0.0)
             place[axis] = plane * sign
             stands = axis, sign, plane
+            seen = len(before(np.array(places()), stands))
+            if 4 * seen < len(places()):        # it stands beyond the fighters, so it would never be in their way
+                raise StageError(f"the piece {piece.name}: its `side` is {side} and it stands {plane:g} out to "
+                                 f"there, so the camera would see it from {seen} of {len(places())} places. Give it "
+                                 "the `side` that it is on, and a `plane`, if any, without a minus")
         shift = np.identity(4)
         shift[:3, 3] = -place
         for node, matrix in piece.look:

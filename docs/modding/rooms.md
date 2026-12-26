@@ -8,8 +8,9 @@ the things do.
 You need:
 
 - This repository: the commands run from its root.
-- Blender, or a Python that has the `bpy` module (the tool was tried with 5.3's). On a Mac give
-  `--blender /Applications/Blender.app/Contents/MacOS/Blender`, not the application.
+- Blender 4.2 or newer (the tool was tried with 4.2, 4.5 and 5.0 to 5.3), or a Python that has
+  its `bpy` module. On a Mac give `--blender /Applications/Blender.app/Contents/MacOS/Blender`,
+  not the application.
 - Python 3.10 or newer with `numpy` and `Pillow`.
 - The game's disc and Skies Eternal, to walk in the room.
 - For floor materials named `wall` or `ceiling`: the decompilation under `extern/` checked
@@ -142,15 +143,17 @@ Keys of things to touch:
 The box does nothing without its entry in the script.
 
 An object's custom properties are at the foot of Blender's Object Properties tab, a
-material's at the foot of its Material Properties tab. A list such as `params` can be typed
-as text: `[-1,0,0,0,0,1]`.
+material's at the foot of its Material Properties tab. Those of a mesh, in the tab with the
+green triangle, say nothing. The names are in small letters. A list such as `params` can be
+typed as text: `[-1,0,0,0,0,1]`.
 
 `key` is 1 to 32767 and no two things share one. Blender names a copy of `touch.4000`
 `touch.001`, which is key 1: type the new key. `params` is a list of numbers, the kind's
-parameters from index 0. Index 0 is -1 (hangs on nothing) and index 5 is how it is drawn:
-the tool writes 1 (the picture times the vertex colours, no light of the game's) unless
-you say otherwise; 0 or 2 put the game's light on it as well. A list that is too short is
-filled out with the tool's own.
+parameters from index 0. Index 0 is -1 (hangs on nothing) or, for a thing with a floor of
+its own, the key of another such thing that it rides on, and index 5 is how it is drawn: the
+tool writes 1 (the picture times the vertex colours, no light of the game's) unless you say
+otherwise; 0 or 2 put the game's light on it as well. A list that ends before index 7 is
+filled out to there with the tool's own. What a kind takes after that has to be in the list.
 
 ## Size and axes
 
@@ -190,6 +193,10 @@ The material's name says what kind of floor a face is:
 - **Of one floor only one face answers at a point**, the upper one. A bridge, or a balcony
   over a floor, needs an object of its own: property `kind` = `ground`, a `key`, and its
   `walk` mesh under it. Its ends must meet the floor below.
+- **The floor below has to end where a bridge or a stair begins.** The game asks the floor
+  object the player stands on first, and the others only where that one has no face. So
+  delete the lower floor's faces under the whole ramp (a `wall` face still answers), or the
+  player walks on beneath it. Under the level part of the bridge the lower floor goes on.
 - Do not put a ceiling over floor in the same `walk` mesh. It hides that floor from the
   player. Give a ceiling an object of its own (`kind` = `ground`).
 - Each floor is linked to the 16 nearest other floors, and the player can cross only
@@ -199,6 +206,19 @@ The material's name says what kind of floor a face is:
 
 A surface is its picture times its material's base colour times its vertex colours. It is
 what Blender shows in the Standard view with no lamps. A textured face needs a UV map.
+
+**What a material may be.** A Principled BSDF or an Emission. Its colour may be a plain one, an
+Image Texture, or that multiplied (a Mix node, Multiply, factor 1) by a colour or a Color
+Attribute. The picture lies by a UV map, any of the mesh's, and may go through a Mapping node
+that moves, turns or repeats it. Blender's exporter passes over all else without a word: other
+shaders, two shaders mixed, a colour that nodes work out (Noise, Color Ramp, Hue/Saturation),
+box projection, a picture that is not where the `.blend` looks for it. With a `.blend`, the
+tool names such a material in a `note:` line. Bake what it shows to a picture first (Render
+Properties, Bake) and use that.
+
+**Copies.** With a `.blend`, all that Blender draws is written: instances of collections, what
+Geometry Nodes scatter, and copies on the vertices, faces or particles of an object. A bake
+gives each its own light. Each copy costs as many triangles as the first.
 
 **Fronts and backs.** The tool takes it that the game draws only the front of a solid face,
 where Blender shows both. With a `.blend`, it looks at each piece from above the floors: a
@@ -262,9 +282,10 @@ start of every room, white, shining down toward the south-east, with 0.4 of it f
 - The floor to walk on and the boxes to touch throw no shadow.
 
 The `.blend` is never saved over. A drawn object that is switched off for renders is left
-out, and so is a collection whose checkbox is off. A collection switched off only by its
-camera, screen or eye icon is still written. `walk`, `touch.` and `start` count even when
-they are switched off for renders, so you can hide them from your own renders.
+out, and so is a collection whose checkbox is off, but an instance of such a collection is
+written. A collection switched off only by its camera, screen or eye icon is still written.
+`walk`, `touch.` and `start` count even when they are switched off for renders, so you can
+hide them from your own renders.
 
 ## Things that move
 
@@ -298,7 +319,14 @@ scrolling nor the turning, so look at them in the game.
 | some of it is see-through and some is not | make the see-through part its own object |
 | upright faces of its walk mesh are left out | nothing, if they are risers |
 | faces of its floor lie under others | give the upper or lower floor an object of its own |
+| the player never gets onto the floor of `<kind> <key>` | end the floor beside it where it begins ("The floor"); nothing, if nobody is to get there |
+| it stands still | give its `params` the numbers 8 and 9 ("Things that move") |
 | it has no mesh, so nothing of it is drawn | nothing, if meant |
+| a property `...` says nothing here, or is on its mesh, or is a material's | write it as "What the names mean" has it, and where |
+| it has `key` and no `kind`, so it is no thing of its own | give it a `kind` |
+| a thing to touch has its number in its name | name it `touch.4000`, with the key your script has |
+| material `...`: | see "What a material may be" |
+| it is turned under an object that is scaled unevenly | apply that object's scale in Blender (Object, Apply, Scale) |
 | a picture was made a new size | check that it still looks right |
 
 A `problem:` line means the room was written but cannot be played as it is (the command
@@ -313,9 +341,11 @@ exits with 1):
 | the player cannot reach it | bring the box nearer the floor, or the floor to the box |
 
 A line that begins `room:` means nothing was written, and says why: a key used twice or
-missing, a kind the game has no name for, a flat box, a textured face with no UVs, texture
-coordinates that run too far, a floor material's name it does not know, a second `start`, no
-`walk` mesh, nothing to draw, or a property that is not a number.
+missing, a kind the game has no name for, a flat box, a textured face with no UVs, a picture
+that is not inside the `.glb`, texture coordinates that run too far, a floor material's name
+it does not know, a second `start`, no `walk` mesh, nothing to draw, a property that is not a
+number, a parameter with a fraction where the kind takes a whole number, an object whose scale
+is 0 on an axis, or a thing with a floor that hangs on a key no thing with a floor has.
 
 ## The walk check and the plan
 

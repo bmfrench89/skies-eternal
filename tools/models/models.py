@@ -421,4 +421,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")       # for names in letters the system's own set lacks
     main()
