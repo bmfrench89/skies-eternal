@@ -83,15 +83,16 @@ static int disc_name(const char *relative, char *out, size_t size) {
     return 1;
 }
 
-/* Reads the disc's file into `base`. */
+/* Reads the disc's file into `base`. One the disc lacks leaves it empty, of no format: a
+ * whole file of a mod's makes it new (apply). */
 static int read_disc_file(SkiesDisc *disc, const char *name, SkiesEffectFile *base, char *error, size_t error_size) {
     size_t packed_length = 0, length = 0;
     unsigned char *packed = skies_disc_read(disc, name, &packed_length);
     uint8_t *data;
     int format, ok;
+    memset(base, 0, sizeof(*base));
     if (packed == NULL) {
-        snprintf(error, error_size, "the disc has no %s", name);
-        return 0;
+        return 1;
     }
     data = skies_effect_unpack(packed, packed_length, &length);
     free(packed);
@@ -136,6 +137,23 @@ static int apply(lua_State *L, const char *mod, const ModFile *file, SkiesEffect
                   name, target);
         skies_effect_free(&read);
         return 0;
+    }
+    if (is_patch && base->format == 0) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "mod %s: %s: neither the disc nor a mod before this one has the file it "
+                  "patches; left out", mod, name);
+        skies_effect_free(&read);
+        return 0;
+    }
+    if (!is_patch && base->format == 0) {
+        if (read.format != SKIES_EFFECT_COMMANDS && read.format != SKIES_EFFECT_ACTIONS) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "mod %s: %s is a stage archive, which takes no new file; left out",
+                      mod, name);
+            skies_effect_free(&read);
+            return 0;
+        }
+        *base = read;
+        skies_log(SKIES_LOG_INFO, MODULE, "mod %s: %s makes a file the disc lacks", mod, name);
+        return 1;
     }
     if (!is_patch) {
         if (read.format != base->format) {

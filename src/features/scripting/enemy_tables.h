@@ -99,11 +99,14 @@ int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned
  * `summon_instead = { [summoned id] = id, ... }` (enemy ids 0 to 254, at most 8 pairs a row),
  * makes a summon of the first enemy in that battle bring the second (the mod's own copy of
  * it, say): skies_enemy_event_row_summon_instead gives the enemy for `kind` in row `row` at
- * the last such write, or `kind` itself.
+ * the last such write, or `kind` itself. And `summons_hp = N` (1 to 100) has an enemy that is
+ * summoned in that battle come with N in a hundred of its HP:
+ * skies_enemy_event_row_summons_hp, 100 for a row without it.
  */
 extern void (*skies_enemy_tables_warn)(const char *message);
 int skies_enemy_event_row_fills_fallen(int row);
 int skies_enemy_event_row_summon_instead(int row, int kind);
+int skies_enemy_event_row_summons_hp(int row);
 
 #ifdef __cplusplus
 }

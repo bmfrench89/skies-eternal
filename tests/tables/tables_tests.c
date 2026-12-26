@@ -686,6 +686,40 @@ static void test_extra_records(void) {
           "super_move_learning[28]: %s", last_error);
     skies_tables_free(tables);
 
+    /* A new enemy move: 16 after the disc's 309, the first where the table's 4 spare bytes
+     * are (tables_game.c). `copy_of` starts it from one of the disc's, whatever the order of
+     * the file's fields; the disc's own stays. */
+    {
+        const SkiesTableDef *enemy = skies_tables_find("moves");
+        const unsigned char *disc = records[index_of("moves")];
+        size_t row = enemy->record_size;
+        CHECK(enemy->count == 309 && enemy->extra == 16 && enemy->tail == 4 && moves->tail == 0,
+              "moves: 309 and 16 extra, 4 bytes after the last");
+        tables = load_patch("return { moves = { [309] = { name = \"Made Up\", copy_of = 67 }, [324] = { targeting = 2 } } }\n");
+        CHECK(tables != NULL, "moves[309]: %s", last_error);
+        if (tables != NULL) {
+            int changed = 0;
+            const unsigned char *m = skies_tables_records(tables, index_of("moves"), &changed);
+            CHECK(changed && memcmp(m, disc, 309 * row) == 0, "moves changed past the disc's records only");
+            CHECK(memcmp(m + 309 * row, "Made Up\0", 8) == 0 && memcmp(m + 309 * row + 20, disc + 67 * row + 20, row - 20) == 0,
+                  "move 309 is move 67 with a name of its own");
+            CHECK(!all_bytes(m + 309 * row + 20, row - 20, 0), "and move 67 is not all zeros here");
+            CHECK(all_bytes(m + 310 * row, 14 * row, 0), "moves 310 to 323 are empty");
+            skies_tables_free(tables);
+        }
+        tables = load_patch("return { moves = { [309] = { copy_of = 309 } } }\n");
+        CHECK(tables == NULL && strstr(last_error, "one of the disc's records (0 to 308)") != NULL, "copy_of = 309: %s", last_error);
+        skies_tables_free(tables);
+        tables = load_patch("return { moves = { [5] = { copy_of = 67 } } }\n");
+        CHECK(tables == NULL && strstr(last_error, "copy_of is for the records the disc does not have") != NULL,
+              "copy_of on a disc record: %s", last_error);
+        skies_tables_free(tables);
+        tables = load_patch("return { weapons = { [0] = { copy_of = 1 } } }\n");
+        CHECK(tables == NULL && strstr(last_error, "weapons has no field 'copy_of'") != NULL,
+              "copy_of in a table without extra records: %s", last_error);
+        skies_tables_free(tables);
+    }
+
     /* Verification is about the disc's records: still passes with the extras there. */
     CHECK(skies_tables_verify(&source, root), "verify with extra records: %s", last_error);
 }

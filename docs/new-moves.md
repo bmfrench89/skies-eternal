@@ -146,6 +146,8 @@ The design:
   tails (the records, and the description words), and the learning pairs to the 4 bytes
   after the growth file's copy. With no mod those bytes are `member -1`, which no one is,
   so the loops below learn nothing new.
+- **Enemies' moves** (2026-12-26): the action table (`lbl_802AD440`) has a tail of 16 records too, `moves`
+  309 to 324, for the enemies a mod adds ([modding/models.md](modding/models.md), "A new enemy's model").
 - **The loops** run on to 63, past the combos (60, 61), and list or learn an id only when
   its record is an S-move's (kind 1 or 2; without a mod the record is zeros, so a save
   that learned id 62 in a game without the mod lists nothing); the S-move menu and the

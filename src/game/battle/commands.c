@@ -9,6 +9,7 @@
 #include "battle_stage.h"
 #include "battle_globals.h"
 #include "battle_camera.h"
+#include "battle_data.h"
 #include "game_progress.h"
 #include "inner_copy.h"
 
@@ -7418,7 +7419,8 @@ s16 battle_music_pick_category(void) {
                 break;
             }
 
-            switch (battle_action_id_range_group(state->value) - 0x84) {
+            /* skies: a mod's own model goes by the enemy its wearer copies (enemy_hook.c) */
+            switch (battle_action_id_range_group(skies_enemy_event_source_kind(state->value)) - 0x84) {
             case 0:
                 result = 6;
                 break;
@@ -8004,7 +8006,8 @@ static inline s8 resource_mode(void) {
 
 static inline s16 mapped_primary(BattleSoundFormatFileNameObject *object) {
     BattleSoundFormatFileNamePayload *payload = object->inner_24->payload_4C;
-    s16 state = battle_action_id_range_group(payload->state_02);
+    s16 kind = (s16)skies_enemy_event_source_kind(payload->state_02); /* skies: a mod's own model has its source's voices */
+    s16 state = battle_action_id_range_group(kind);
     s16 mapped;
 
     switch (state) {
@@ -8026,7 +8029,7 @@ static inline s16 mapped_primary(BattleSoundFormatFileNameObject *object) {
         mapped = 0x15F5;
         break;
     default:
-        mapped = (s16)(payload->state_02 + 0x1560);
+        mapped = (s16)(kind + 0x1560);
         break;
     }
 
@@ -8035,7 +8038,8 @@ static inline s16 mapped_primary(BattleSoundFormatFileNameObject *object) {
 
 static inline s16 mapped_secondary(BattleSoundFormatFileNameObject *object) {
     BattleSoundFormatFileNamePayload *payload = object->inner_24->payload_4C;
-    s16 state = battle_action_id_range_group(payload->state_02);
+    s16 kind = (s16)skies_enemy_event_source_kind(payload->state_02); /* skies: a mod's own model has its source's voices */
+    s16 state = battle_action_id_range_group(kind);
     s16 mapped;
 
     switch (state) {
@@ -8060,7 +8064,7 @@ static inline s16 mapped_secondary(BattleSoundFormatFileNameObject *object) {
         mapped = 0x1591;
         break;
     default:
-        mapped = (s16)(payload->state_02 + 0x14FC);
+        mapped = (s16)(kind + 0x14FC);
         break;
     }
 
@@ -8371,7 +8375,7 @@ s16 battle_sound_id_for_actor_action(SkiesTask *context) {
 
     switch ((s8)battle_name_classify_six_pairs(((BattleResourceNode *)HOST(inner->value_10))->name_10)) {
     case -1:
-        switch (entry->state_02) {
+        switch (skies_enemy_event_source_kind(entry->state_02)) { /* skies: as mapped_primary */
         case 132:
         case 151:
             return 5700;

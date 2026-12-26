@@ -4,8 +4,9 @@
  * model_data.c, and before them map_objects.c for a room's, in field/), .mlk and .sml with
  * their members (battle_files.c, then the first two), and .sst with its command buffers. A
  * file that one of them refuses, stops at or warns about fails here and is named. The game
- * finds a picture by its name over every file it has loaded, so no name may be used by two
- * files; and it goes through a battle stage's .sml and .sst side by side, so they are a pair.
+ * finds a picture by its name over every file it has loaded, so two files may only use a name
+ * for the same picture; and it goes through a battle stage's .sml and .sst side by side, so
+ * they are a pair.
  * Names count whatever their case, as the port takes them. Files that are only a patch or a
  * source (.patch, .from) are not looked at.
  *
@@ -128,11 +129,10 @@ static void picture(const uint8_t *name, const uint8_t *image, uint32_t size) {
         if (strcmp(p->name, lower) != 0) {
             continue;
         }
-        /* The members of one archive may share a picture, if it is the same one. */
-        if (strcmp(p->file, current) != 0) {
-            fail("the picture name %s is also in %s", lower, p->file);
-        } else if (p->size != size || memcmp(p->image, image, size) != 0) {
-            fail("two different pictures named %s", lower);
+        /* Files may share a picture, if it is the same one: the game keeps the first it loads of a name
+         * and counts who uses it (texture_cache_register_archive_texture). */
+        if (p->size != size || memcmp(p->image, image, size) != 0) {
+            fail("a picture named %s, and %s has another of that name", lower, p->file);
         }
         return;
     }

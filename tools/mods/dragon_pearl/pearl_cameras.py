@@ -89,10 +89,14 @@ def clearance():
 
 
 def camera_file(beat):
-    """The beat's camera as the file MOTION CAMERA reads (new_model.camera_file, without a glTF)."""
-    name = f"e{beat[3]}"
+    """The beat's camera as the file MOTION CAMERA reads."""
+    return path_file(f"e{beat[3]}", path(beat))
+
+
+def path_file(name, rows_of_both):
+    """A camera's eyes and targets, a row a frame, as that file (new_model.camera_file, without a glTF)."""
     chunks = []
-    for rows in path(beat):
+    for rows in rows_of_both:
         chunks.append(nw.nmdm(len(rows), 3, 2, [{"pos": [(f, [float(v) for v in row])
                                                          for f, row in enumerate(rows)]}]))
     root = nw.WNode(0x06, (0.0, 0.0, 0.0), (0, 0, 0), (1.0, 1.0, 1.0))

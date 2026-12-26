@@ -5713,7 +5713,8 @@ void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int
  * (battle_enemy_slot_fallen): the spawn gets a fresh member there and a new piece, so a
  * mod's enemy can call a fallen ally back (docs/twin-dragon-pagoda.md, slice 2). Also fork: in
  * a story battle whose row a mod wrote with summon_instead = { [spawn] = other }, a summon of
- * that spawn brings the other enemy (the mod's own copy of it) instead of the move table's.
+ * that spawn brings the other enemy (the mod's own copy of it) instead of the move table's, and
+ * in one whose row a mod wrote with summons_hp = N it comes with N in a hundred of its HP.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -5733,6 +5734,14 @@ static inline void spawn_into(s32 slot, s32 spawn, int source_wide, int target_w
     record = arena_allocate_tracked(0x114);
     battle_members[slot] = record;
     battle_member_init_enemy(record, config);
+    /* Port addition: a mod's story battle may bring the ones it summons weakened (summons_hp). */
+    if (battle_setup.event != -1) {
+        const int percent = skies_enemy_event_summons_hp(battle_setup.event);
+        if (percent < 100) {
+            const int hp = (int)((long long)record->hp_max * percent / 100);
+            record->hp = hp > 0 ? hp : 1;
+        }
+    }
     if (((SkiesTask * *)&battle_piece_tasks)[slot] == 0) {
         battle_board_place_ship_randomly(slot);
         battle_board_create_grid_piece(slot);

@@ -28,7 +28,19 @@ add(point_light { slot = 2, control = ABORT, type = 0, start = 0, finish = 4, fi
     second_duration = 12, source = { 0.0, 10.0, 0.0 }, resource_index = 3, target = { 3.0, 2.7, 2.2 },
     base_first = 10.0, base_second = 45.0 })
 
+-- Ginryu's Moonlit Balm (enemy move 313) on the one it heals: moonlight that draws in on it and rises
+-- round it (files/beff/f050001ad.mlk, tools/mods/twin_dragon_pagoda/twin_lights.py).
+local balm = {
+  putmodel_minus { slot = 2, control = ABORT, model = 5001805, flags = 0x00800000, start = 0, finish = 60, active = 0,
+      initial_vector = { 1.0, 1.0, 1.0 }, phase_step = 1.0 },
+  point_light { slot = 2, control = ABORT, type = 0, start = 4, finish = 40, first_duration = 14,
+      second_duration = 16, source = { 0.0, 14.0, 12.0 }, resource_index = 3, target = { 1.6, 2.1, 3.0 },
+      base_first = 12.0, base_second = 60.0 },
+  se_request { slot = 2, control = 0x8000, start = 4, channel = 7, sound = 81 },
+}
+
 return effects {
   patch = files.bchara.damage_std,
   scene(move(63))(commands),
+  scene(enemy_move(313))(balm),
 }

@@ -155,8 +155,13 @@ int skies_enemy_events_to_host(void *file, unsigned int length);
 int skies_enemy_events_to_host_in(void *file, unsigned int length, unsigned int capacity);
 unsigned int skies_enemy_events_room(void);
 /* The kind whose model, action records and effects a story battle's enemy of `kind` uses:
- * for one the mods added, the enemy it copies; otherwise `kind`. */
+ * for one the mods added, the enemy it copies, or a kind past the disc's for a model of its
+ * own (patch.enemy's model); otherwise `kind`. */
 int skies_enemy_event_model_kind(int kind);
+/* The disc's enemy behind a model's kind, for what the game asks of the kind itself (its
+ * voices, its battle's music): for a mod's own model the enemy its wearer copies; otherwise
+ * `kind`. */
+int skies_enemy_event_source_kind(int kind);
 /* (fork, docs/twin-dragon-pagoda.md slice 2) Whether a summon in the story battle of row `row`
  * may fill the slot of an enemy that fell: only when a mod's patch wrote that row with
  * summons_fill_fallen = true at its load (enemy_tables.h), so the disc's battles, and the
@@ -167,6 +172,9 @@ int skies_enemy_event_summons_fill_fallen(int row);
  * file holds the enemy it names (a copy_of that failed is not summoned), that enemy; otherwise
  * `kind`, as the disc's battles and the rows without the option always did. */
 int skies_enemy_event_summon_kind(int row, int kind);
+/* (fork) How much of its HP, in a hundred, an enemy summoned in the story battle of row `row`
+ * comes with: what a mod's patch wrote that row with as summons_hp at its load, otherwise 100. */
+int skies_enemy_event_summons_hp(int row);
 unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, unsigned int capacity);
 /* Then, in the same byte order: a row's enemy slot naming an id a mod's copy_of asked for
  * that the file still lacks (the copy was refused or left out) is emptied, with a log line,

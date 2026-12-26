@@ -145,20 +145,30 @@ what they do yet.
 
 Some tables have room for records the disc does not have, after its own: `super_moves`
 26 and 27 (magic ids 62 and 63) and `super_move_learning` 26 and 27 are free for a mod's
-new S-moves. A mod writes them as any record, keyed by number:
+new S-moves, and `moves` 309 to 324 for the moves of its new enemies. A mod writes them as any
+record, keyed by number:
 
 ```lua
 -- mods/<mod>/tables/new_moves.lua (made-up example)
 return {
   super_moves = { [26] = { name = "New Move", sp = 30, description = "A new S-move." } },
   super_move_learning = { [26] = { member = member.vyse, moonberries = 99 } },
+  moves = {
+    [309] = { targeting = 2, power = 300, value_1c = element.yellow, value_1d = 1 },
+    [310] = { copy_of = 67, value_18 = 57 },
+  },
 }
 ```
+
+`copy_of` starts an extra record as the disc's record of that number, before the fields beside it are
+set. It is for a record whose bytes are not all worked out: move 310 here is the disc's move 67, which
+calls an enemy, and calls enemy 57 instead. Only an extra record may have it, and only of a record
+the disc has.
 
 Until a mod gives them they are empty: zeros, and a learning pair with member -1, which no
 one is. `--extract-tables` leaves them out (the file's first lines say how many more its
 table takes) and `--verify-tables` does not check them. The port keeps them past the
-game's own data: the S-moves' records and description words in the magic tables' tails
+game's own data: the S-moves' records and description words, and the enemies' moves, in the tables' tails
 (`skies_retail_set_tail`), each description in the text extension block, and the learning
 pairs in the 4 bytes after `battle/first.lmt` in the game's copy of it. This is a fork
 addition (bmfrench89/skies-eternal); [new-moves.md](new-moves.md), part 2.

@@ -48,6 +48,15 @@ typedef struct lua_State lua_State;
 void skies_effect_lua_install(lua_State *L);
 
 /*
+ * An action record's `slot` is the number of the game's routine that plays the action, in a
+ * table that is the disc's (battle_kind_task_callbacks). A file may name the routine instead
+ * ("acting"): `lookup` gives its number, or -1 for a name it does not know. Without a lookup
+ * (the tools and the tests outside the game) a name is an error.
+ */
+typedef int (*SkiesEffectSlotLookup)(const char *name);
+void skies_effect_lua_set_slot_lookup(SkiesEffectSlotLookup lookup);
+
+/*
  * The file as a Lua file's text. `relative` is its scripts path without ".lua"
  * ("bchara/ma0010_std", which names files.bchara.ma0010_std) and `disc_path` the disc
  * file it came from, for the comment. Returns a block the caller frees, or NULL with the

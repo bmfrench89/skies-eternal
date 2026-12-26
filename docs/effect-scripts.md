@@ -124,7 +124,8 @@ scene ends at frame 100.
 Only 162 of the 625 move scenes (kinds 0x18 and 0x1D) contain a command that decides
 who is hit (`RANGEHIT`, `COLISION BOX`, `ALLHIT`, `CONE COLISION`, `DAMAGE SET`;
 [battles.md](game/battles.md) describes the three shapes). The others hit their one
-target by another route that is still to trace.
+target when the motion ends, or at the frame a `SET COMMAND` with 0x20000000 or a `CALL EFFECT` with
+0x800 says ([modding/models.md](modding/models.md), "Its scenes", traced 2026-12-26).
 
 The `(FP)` group is used by exactly 16 tables (`ma0100.std` to `ma0250.std`), one scene
 each; what it plays is still to trace.
@@ -135,9 +136,11 @@ A 0x10-byte header (`{s16 0, s16 1, u32, u32 count, u32}`) and `count` records o
 bytes: `{s16 action, s16 type, s16 slot, s16 motion, u32 flags, s16 value, s16 height,
 f32, f32}` (fields and readers at the top of `battle_files.c`). Each record says which
 motion an action plays; for actions 0x18, 0x1D and 0x1E `value` is the sub, so a party
-member has one record per spell and S-move. 5,301 records on the disc. The two floats are
-read as the motion's speed and blend by the character's tasks (names from their readers,
-not yet traced).
+member has one record per spell and S-move. 5,301 records on the disc. The first float is the
+number of frames the motion blends in from the pose before, the second how many of its frames pass
+in one frame (seen 2026-12-26 with motions of our own; the fields keep their older names, `speed` and
+`blend`). A mod may give `slot` by name instead of the disc's number
+([modding/models.md](modding/models.md), "The action records").
 
 ### Stage archives
 

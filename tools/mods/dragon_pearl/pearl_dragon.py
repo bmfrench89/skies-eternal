@@ -52,6 +52,7 @@ class Skin:
 
     def __init__(self, tone):
         self.paints = [Paint(f"dp_{tone}"), Paint(f"dp_{tone}_shade", "shade", light_map=True)]
+        self.eye = self.paints[0]
 
     def face(self, part, *corners):
         for paint in self.paints:
@@ -75,7 +76,7 @@ class Skin:
                 corners = [(part, ids[i], spot(place, *piece["uvs"][i])) for i in f]
                 corners = corners[::-1] if mirror else corners
                 if place == "eye":          # its own light: nothing shades it
-                    part.face(self.paints[0], *corners)
+                    part.face(self.eye, *corners)
                 else:
                     self.face(part, *corners)
 
@@ -109,9 +110,8 @@ def whiskers(head, skin):
     return out
 
 
-def dragon(tone, solids, flight, first, last):
-    """(roots, frames): the model's tree with a row a frame, `first` the scene's frame of row 0."""
-    skin, aura = Skin(tone), Paint("dp_aura", "light")
+def body(tone, solids, skin, aura=None):
+    """The dragon at no pose: its tree, and the parts that move by name. Without `aura`, no light is round it."""
     root = Part("dragon")
     lengths = [k * SPACING for k in range(RINGS)]
     rings, tile = [], 0.0
@@ -150,38 +150,45 @@ def dragon(tone, solids, flight, first, last):
     skin.solid(head, solids["head"])
     jaw = head.add(Part("jaw", solids["hinge"]))
     skin.solid(jaw, solids["jaw"])
-    eye_light(head, aura, EYES[tone])
+    if aura:
+        eye_light(head, aura, EYES[tone])
     threads = whiskers(head, skin)
 
-    body = Part("skin")
+    hide = Part("skin")
     for k in range(RINGS - 1):
         a, b = rings[k], rings[k + 1]
         for j in range(SIDES):
             m = (j + 1) % SIDES
             u0, u1 = (BELLY * (min(i, SIDES - i) / (SIDES / 2)) for i in (j, j + 1))
-            skin.quad(body, (a, a.ids[j], (u0, a.v)), (b, b.ids[j], (u0, b.v)), (b, b.ids[m], (u1, b.v)),
+            skin.quad(hide, (a, a.ids[j], (u0, a.v)), (b, b.ids[j], (u0, b.v)), (b, b.ids[m], (u1, b.v)),
                       (a, a.ids[m], (u1, a.v)))
         if 0 < k:
             for s in (-1, 1):
                 corners = [(a, a.fin[s][0], spot("fin", 0.1, 0.0)), (b, b.fin[s][0], spot("fin", 0.9, 0.0)),
                            (b, b.fin[s][1], spot("fin", 0.5, 1.0))]
-                skin.face(body, *(corners if s < 0 else corners[::-1]))
+                skin.face(hide, *(corners if s < 0 else corners[::-1]))
     for side, joints in threads:
         for a, b in zip(joints, joints[1:]):
             for i, m in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2))[:3]:
-                skin.quad(body, *((p, p.ids[q], spot("mane", 0.5, 0.75))
+                skin.quad(hide, *((p, p.ids[q], spot("mane", 0.5, 0.75))
                                   for p, q in ((a, i), (b, i), (b, m), (a, m))))
-                skin.quad(body, *((p, p.ids[q], spot("mane", 0.5, 0.75))
+                skin.quad(hide, *((p, p.ids[q], spot("mane", 0.5, 0.75))
                                   for p, q in ((a, m), (b, m), (b, i), (a, i))))
-    for k, (a, b) in enumerate(zip(rings, rings[1:])):
+    for k, (a, b) in enumerate(zip(rings, rings[1:]) if aura else ()):
         for i in range(1, 5):
             v = (0.5 * k, 0.5 * k + 0.5)
             quad = [(a, a.aura[0], (0.0, v[0])), (b, b.aura[0], (0.0, v[1])), (b, b.aura[i], (1.0, v[1])),
                     (a, a.aura[i], (1.0, v[0]))]
-            body.face(aura, quad[0], quad[1], quad[2])
-            body.face(aura, quad[0], quad[2], quad[3])
-    root.add(body)
-    return [root], move(rings, lengths, head, jaw, limbs, threads, flight, first, last)
+            hide.face(aura, quad[0], quad[1], quad[2])
+            hide.face(aura, quad[0], quad[2], quad[3])
+    root.add(hide)
+    return root, dict(rings=rings, lengths=lengths, head=head, jaw=jaw, limbs=limbs, threads=threads)
+
+
+def dragon(tone, solids, flight, first, last):
+    """(roots, frames): the model's tree with a row a frame, `first` the scene's frame of row 0."""
+    root, parts = body(tone, solids, Skin(tone), Paint("dp_aura", "light"))
+    return [root], move(**parts, flight=flight, first=first, last=last)
 
 
 def move(rings, lengths, head, jaw, limbs, threads, flight, first, last):

@@ -1035,10 +1035,35 @@ static void apply_description(lua_State *L, Apply *apply, const SkiesTableDef *t
     memcpy(list[r], text, length + 1);
 }
 
+/* skies: mods. An extra record may start as a copy of one of the disc's (`copy_of` = its key),
+ * so a mod need not know what every field of the disc's record says; the fields the file
+ * names then change the copy. The value is at the top of the stack. */
+static void copy_record(lua_State *L, Apply *apply, const SkiesTableDef *table, unsigned char *record) {
+    int t = table_index(table), is_integer;
+    long long first = table->key != NULL ? table->first_id : 0;
+    lua_Integer key = lua_tointegerx(L, -1, &is_integer);
+    unsigned char *records = t >= 0 && t < SKIES_TABLE_FIXED_COUNT ? apply->buffers[t] : NULL;
+    if (records == NULL || record < records + (size_t)table->count * table->record_size) {
+        fail(L, apply, "copy_of is for the records the disc does not have (this table has %u)", table->extra);
+    }
+    if (!is_integer || lua_type(L, -1) != LUA_TNUMBER || key < first || key >= first + (long long)table->count) {
+        fail(L, apply, "copy_of is the key of one of the disc's records (%lld to %lld)", first,
+             first + (long long)table->count - 1);
+    }
+    memcpy(record, records + (size_t)(key - first) * table->record_size, table->record_size);
+}
+
 static void apply_record(lua_State *L, Apply *apply, const SkiesTableDef *table, unsigned char *record, int index) {
     index = lua_absindex(L, index);
     if (!lua_istable(L, index)) {
         fail(L, apply, "a record is a table of fields, not a %s", luaL_typename(L, index));
+    }
+    if (table->extra > 0) {
+        lua_getfield(L, index, "copy_of"); /* first, whatever the order of the file's fields */
+        if (!lua_isnil(L, -1)) {
+            copy_record(L, apply, table, record);
+        }
+        lua_pop(L, 1);
     }
     lua_pushnil(L);
     while (lua_next(L, index) != 0) {
@@ -1049,6 +1074,10 @@ static void apply_record(lua_State *L, Apply *apply, const SkiesTableDef *table,
             fail(L, apply, "a record's fields are named (field = value)");
         }
         name = lua_tostring(L, -2);
+        if (table->extra > 0 && strcmp(name, "copy_of") == 0) {
+            lua_pop(L, 1);
+            continue;
+        }
         {
             int which = 0;
             while (which < table->text_count && strcmp(name, table->texts[which].field) != 0) {

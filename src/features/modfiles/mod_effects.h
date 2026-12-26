@@ -5,7 +5,8 @@
  * (effects/bchara/ma0000_std.lua is the disc's bchara/ma0000.std, as --extract-scripts
  * names them): a patch (`patch = files.bchara.ma0000_std`) replaces and adds scenes or
  * records, a whole file (what --extract-scripts writes, edited) stands in place of the
- * disc's. Mods apply in load order, each to what the ones before it made. At start-up each
+ * disc's, and a whole file under a name the disc lacks makes a new one (a new enemy's scenes
+ * and action records). Mods apply in load order, each to what the ones before it made. At start-up each
  * changed file is built from the disc the game runs from and served from memory by the
  * file overlay (mod_files.c), so the battle's loaders read it as the disc's.
  *

@@ -193,13 +193,26 @@ target_compile_definitions(effects_tests PRIVATE
 # A mod's effect patches merged into a file (fork, docs/new-moves.md part 1).
 add_executable(effect_merge_tests tests/effects/effect_merge_tests.c)
 target_link_libraries(effect_merge_tests PRIVATE skies_effects)
+# The files the mods' effect scripts build at start-up, new ones too, over a made-up disc.
+add_executable(mod_effects_tests tests/effects/mod_effects_tests.c src/features/modfiles/mod_effects.c)
+target_include_directories(mod_effects_tests PRIVATE src/features/modfiles src/host)
+target_link_libraries(mod_effects_tests PRIVATE skies_effects)
+target_compile_definitions(mod_effects_tests PRIVATE
+  SKIES_MOD_EFFECTS_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/mod_effects_tests_out")
 # The bundled mods' new S-moves: table, records, scenes and archive against each other
 # (docs/new-moves.md).
-add_executable(mod_moves_tests tests/effects/mod_moves_tests.c src/formats/model_data.c src/formats/texture_data.c
-  src/formats/battle_files.c src/host/disc_layout.c)
-target_include_directories(mod_moves_tests PRIVATE src/host)
-target_link_libraries(mod_moves_tests PRIVATE skies_effects skies_tables)
+add_library(skies_battle_parts STATIC tests/effects/battle_parts.c src/formats/model_data.c
+  src/formats/texture_data.c src/formats/battle_files.c src/host/disc_layout.c)
+target_include_directories(skies_battle_parts PUBLIC src/host tests/effects)
+target_link_libraries(skies_battle_parts PUBLIC skies_effects skies_tables)
+add_executable(mod_moves_tests tests/effects/mod_moves_tests.c)
+target_link_libraries(mod_moves_tests PRIVATE skies_battle_parts)
 target_compile_definitions(mod_moves_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
+# The fighters the bundled mods bring with models of their own: records, scenes, model and archive
+# against each other (docs/modding/models.md).
+add_executable(mod_fighters_tests tests/effects/mod_fighters_tests.c)
+target_link_libraries(mod_fighters_tests PRIVATE skies_battle_parts)
+target_compile_definitions(mod_fighters_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The round trip of the player's own effect files (run by hand, never by checks.sh: it
 # needs the disc; see the comment at the top of the source).
 add_executable(effect_disc_check tests/effects/effect_disc_check.c)

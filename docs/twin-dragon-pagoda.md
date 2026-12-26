@@ -1,10 +1,11 @@
 # The Twin Dragon Pagoda (plan)
 
 Status (2026-12-26): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize), 5 (the room tools, the first new room and the fights' own arena) and 6 (the rooms)
-are built and tested without the disc, and nobody has played them yet. The rest is planned. The layout and the fights were drawn up with the user on a design canvas
-("Twin Dragon Pagoda dungeon map", private to the user) and approved with "spec it, slice it
-and get to it". This page is the plan; the notes under each slice say what the runs found, as
+prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and the
+twin dragons of 7 are built and tested without the disc, and nobody has played them yet. The
+six guardians' models and the rest are planned. The layout and the fights were drawn up with the
+user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
+"spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
 
 A new bundled mod, **Twin Dragon Pagoda** (`assets/mods/twin_dragon_pagoda`, starts off): a
@@ -104,6 +105,9 @@ a step up from the last. Each gives its scale and opens a chest behind its altar
 - **The fight:** both twins; when one falls for good the other rages (Kinryū: Twin Thunder,
   lightning twice a turn; Ginryū: heals itself once in full, then attacks); both down, the
   storm breaks and the Dragon Pearl rises.
+- **As built** (slice 7, below): Kinryū's Golden Breath every third round, his Golden Fang and,
+  alone, Twin Thunder; Ginryū's Moonlit Balm, one call that brings Kinryū back at 40% of his
+  HP, Moonlight Breath and Silver Fang. Eternum and the double tail sweep are left out.
 - **Models:** new, made in Blender: serpent bodies, antlers, whiskers, manes and claws,
   gold scales and silver-blue scales, with their own motions (coil and idle, roar, bite,
   breath, hit, fall).
@@ -373,11 +377,11 @@ cheats and by playing.
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
   | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
   | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum |
-  | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages |
+  | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages. Since version 15 bodies and moves of their own (slice 7) |
 
 - **Left for slice 7:** Ginryū's heals and calling Kinryū back. Horsid's program has
-  neither, and no story enemy with both looks like a dragon. Twin Hoof and Twin Thunder
-  wait for programs of their own too.
+  neither, and no story enemy with both looks like a dragon. Twin Thunder too. All three are in
+  since version 15; Twin Hoof still waits for a body of Raikirin's own.
 - **A new row option, `summon_instead`** (enemy_tables.c, enemy_hook.c, command_actions.c,
   with a unit test on row 248): `summon_instead = { [248] = 52 }` makes a summon of enemy
   248 in that story battle bring enemy 52 instead, so a copy's borrowed call (Daikokuya's
@@ -448,7 +452,8 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 | Shirasagi | 38 | 11 | 6% |
 | Raikirin | 40 | 13 | 12% |
 | Kiri-orochi, two shades | 40 | 15 | 6% |
-| The twins | 42 | 19 | 19% (won 7 times in 10; with a second member raising, nearly always) |
+| The twins, until version 14 | 42 | 19 | 19% (won 7 times in 10; with a second member raising, nearly always) |
+| The twins, version 15 (slice 7) | 42 | 21 | 18% (won 9 times in 10 when Ginryū falls first; 26 rounds when Kinryū does, for he comes back) |
 
 A real party plays better than this one (S-moves, crew specials, guarding the round after a
 drum roll), so read the table as one fight against another, and set the leanings in
@@ -732,6 +737,40 @@ mooring line; and the frame time on the pier, looking north and looking at the s
 `model = K` for added enemies; first a test (a new mesh on an existing skeleton,
 imported, then fought as a copy); then the twin dragons, then the six guardians.
 **Done when:** each fight shows its own model on the Thor.
+
+**Notes on the twins (2026-12-26, version 15).** Kinryū and Ginryū have bodies, motions, moves, lights and
+cameras of their own, made without a file of the disc. What an enemy's files must hold is written down in
+[modding/models.md](modding/models.md), "A new enemy's model".
+
+- **The planned test on a disc skeleton was skipped.** It needs the disc, which was not at hand. In its place the
+  port's own battle code ran without the disc: the arena, the two dragons, two stand-ins for the party, and every
+  action of the fight, filmed. A made-up story battle file went through the game's own loading with the
+  mod on, so the records, the squares, the call and the fall are the mod's as the game reads them.
+- **The bodies** (`twins.py`) are the Dragon Pearl's two dragons, one skin over 46 parts, with legs, a chest and a
+  ground to stand on. Twelve motions each (`twin_poses.py`): standing, badly hurt, coming down, flying, biting,
+  calling, breathing, guarding, struck, struck hard, falling, dodging.
+- **The files**: `build_twins.py` writes all four and stops when a scene asks for something they do not hold.
+  The same bytes come out each time.
+- **The moves** are the first of the free enemy moves, 309 to 315 (`tables/twin_dragons.lua`): Golden Breath, Golden
+  Fang, Moonlight Breath, Silver Fang, Moonlit Balm, Call of the Twin, Twin Thunder.
+- **The fight** (`enemies.lua`). Kinryū breathes on the whole party every third round and otherwise bites the
+  healthiest. Ginryū heals the weaker of the two when one is at half its HP or below, never two turns running,
+  and otherwise bites the weakest. When Kinryū falls first, Ginryū strikes, then guards (the warning), then
+  calls him back, once in a fight, at 40% of his HP (`summons_hp`, a new option of an event row). When Ginryū
+  falls first, nobody calls: Kinryū throws Twin Thunder every other turn. So the order matters, and both ways
+  can be won.
+- **What the game wanted that nobody had written down:** a name tag in the model file, or neither name nor health
+  shows; a bit of the enemy's `flags`, or no blow at it ever misses; a camera in the scene of its fall, or it
+  does not fade.
+- **The numbers** come from the model of slice 3, not from a fight.
+- **How it is held offline:** `mod_fighters_tests` reads all files of every fighter together, `pagoda_fights_tests`
+  plays the new rules, `mod_effects_tests` the new files a mod can add, and `tests/tables` the free moves. Each
+  was run against faults put in on purpose.
+
+**For the first run on the Thor:** the frame time with both dragons in view and during the breaths; that both names
+and health lines show; the size of the two beside the party; the cameras of each move, above all when a member
+stands at the edge; a bite at every member; the fall of each; the call, and that Kinryū comes back at less
+than half; a second try after a lost fight; the sounds, which nobody has heard yet; and how hard it is.
 
 ### 8. A real island
 

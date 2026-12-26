@@ -59,6 +59,9 @@ build/units-only/effects_tests
 step "Effect patches: a mod's scenes and records replace and join a file's, and bad patches are refused (docs/new-moves.md)"
 cmake --build --preset units-only --target effect_merge_tests >/dev/null
 build/units-only/effect_merge_tests
+step "Effect files the mods build at start-up: patched ones, and new ones for a new enemy (docs/modding/files.md)"
+cmake --build --preset units-only --target mod_effects_tests >/dev/null
+build/units-only/mod_effects_tests
 step "Lua scripting: sandbox, converter, and the converted Lua matches its program on every path"
 cmake --build --preset units-only --target scripting_tests >/dev/null
 build/units-only/scripting_tests
@@ -82,6 +85,9 @@ build/units-only/mod_models_tests
 step "Mod moves: the bundled mods' new S-moves, their table, records, scenes and archives against each other (docs/new-moves.md)"
 cmake --build --preset units-only --target mod_moves_tests >/dev/null
 build/units-only/mod_moves_tests
+step "Mod fighters: the bundled mods' own enemy models, their records, scenes, lights and moves against each other (docs/modding/models.md)"
+cmake --build --preset units-only --target mod_fighters_tests >/dev/null
+build/units-only/mod_fighters_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
 python3 -m unittest discover -s tools/tables -p "test_*.py"

@@ -355,6 +355,36 @@ static void test_errors(lua_State *L) {
     }
 }
 
+static int made_up_slot(const char *name) { return strcmp(name, "acting") == 0 ? 18 : -1; }
+
+/* A record's slot by the name of the game's routine: its number where the game gives one. */
+static void test_named_slots(lua_State *L) {
+    static const char source[] = "return actions { record { action = 2, slot = \"acting\" }, "
+                                 "record { action = 3, slot = 7 } }";
+    SkiesEffectFile file = {0};
+    uint64_t fingerprint;
+    char error[256];
+    expect_error(L, source, "slot: 'acting' can only be looked up in the game");
+    skies_effect_lua_set_slot_lookup(made_up_slot);
+    expect_error(L, "return actions { record { slot = \"actin\" } }", "slot: the battle has no routine 'actin'");
+    expect_error(L, "return actions { record { motion = \"acting\" } }", "motion");
+    expect_error(L, "return effects { scene(move(1)) { putmodel_minus { slot = \"acting\" } } }", "slot");
+    CHECK(skies_effect_from_lua(L, source, strlen(source), "slots", &file, &fingerprint, error, sizeof(error)),
+          "named slots: %s", error);
+    CHECK(file.count == 2, "named slots: %d records", file.count);
+    for (int i = 0; i < file.count; i++) {
+        const SkiesEffectType *type = skies_effect_record();
+        for (int f = 0; f < type->fields; f++) {
+            const SkiesEffectField *one = skies_effect_field(type, f);
+            if (strcmp(one->name, "slot") == 0) {
+                CHECK(skies_effect_get(file.items[i].bytes, one, 0, 0) == (i == 0 ? 18 : 7), "named slots: record %d", i);
+            }
+        }
+    }
+    skies_effect_free(&file);
+    skies_effect_lua_set_slot_lookup(NULL);
+}
+
 /* The constructors' values: a float field takes integers and bits(), control its names. */
 static void test_values(lua_State *L) {
     const char *source = "return effects { scene(system(2)) {\n"
@@ -437,6 +467,7 @@ int main(int argc, char **argv) {
     test_paths();
     test_unpack();
     test_values(L);
+    test_named_slots(L);
     test_errors(L);
     test_same_reads();
     test_round_trips(L);

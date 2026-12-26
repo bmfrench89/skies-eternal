@@ -69,6 +69,7 @@ extern int (*ai_tests[])(int slot, void *member);
 extern int game_rand_state;
 extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the party, 4-11 enemies */
 extern int battle_slot_is_able(int index); /* the slot holds a member who still stands */
+extern int file_exists_on_disc(const char *path);
 
 /* ship_hook.c */
 int skies_ship_scripts_open(const char *dir, int check);
@@ -577,7 +578,11 @@ void skies_enemy_config_file(const char *path) { config_place = path != NULL ? s
 static const unsigned char *added_records[ADDED_MAX];
 static int added_ids[ADDED_MAX];
 static int added_sources[ADDED_MAX];
+static int added_kinds[ADDED_MAX]; /* whose model, records and effects it uses: the source, or its own */
 static int added_count;
+
+/* The game names a model file by its enemy's kind, MG%03d from 0x80 up. */
+#define MODEL_KIND(number) ((number) + 0x80)
 
 /* The enemy ids the file last loaded names in its table, copies included (set by
  * skies_enemy_events_add), for the summons that bring another enemy. */
@@ -593,6 +598,27 @@ static void put_big32(unsigned char *at, uint32_t value) {
     at[1] = (unsigned char)(value >> 16);
     at[2] = (unsigned char)(value >> 8);
     at[3] = (unsigned char)value;
+}
+
+/* The kind that names the files of an added enemy's model: its own (patch.enemy's model),
+ * when all of them are there (a battle needs all three), else the source's. */
+static int added_kind(int id, int source) {
+    static const char *const parts[] = {".MLD", ".STD", "0.STD"};
+    int model = skies_enemy_event_addition_model(id);
+
+    if (model == 0) {
+        return source;
+    }
+    for (int i = 0; i < 3; i++) {
+        char path[32];
+        snprintf(path, sizeof(path), "/BCHARA/MG%03d%s", model, parts[i]);
+        if (!file_exists_on_disc(path)) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "epevent.evp: enemy %d has no model %d (%s is missing); it wears "
+                      "enemy %d's", id, model, path, source);
+            return source;
+        }
+    }
+    return MODEL_KIND(model);
 }
 
 unsigned int skies_enemy_events_room(void) {
@@ -646,6 +672,7 @@ unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, un
         added_records[added_count] = file + at;
         added_ids[added_count] = pairs[k][0];
         added_sources[added_count] = pairs[k][1];
+        added_kinds[added_count] = added_kind(pairs[k][0], pairs[k][1]);
         added_count++;
         skies_log(SKIES_LOG_INFO, MODULE, "epevent.evp: enemy %d, a copy of %d, from the mods", pairs[k][0],
                   pairs[k][1]);
@@ -754,6 +781,10 @@ int skies_enemy_event_summons_fill_fallen(int row) {
     return state != NULL && skies_enemy_event_row_fills_fallen(row);
 }
 
+int skies_enemy_event_summons_hp(int row) {
+    return state != NULL ? skies_enemy_event_row_summons_hp(row) : 100;
+}
+
 /* The enemy a summon of `kind` brings in story battle `row` (fork): what the row's
  * summon_instead names, if the file holds that enemy (a disc's, or a copy that was added;
  * a copy_of that failed leaves it out, and the disc's own spawn stays); else `kind`. */
@@ -773,6 +804,15 @@ int skies_enemy_event_summon_kind(int row, int kind) {
 int skies_enemy_event_model_kind(int kind) {
     for (int i = 0; i < added_count; i++) {
         if (added_ids[i] == kind) {
+            return added_kinds[i];
+        }
+    }
+    return kind;
+}
+
+int skies_enemy_event_source_kind(int kind) {
+    for (int i = 0; kind >= MODEL_KIND(SKIES_ENEMY_MODEL_FIRST) && i < added_count; i++) {
+        if (added_kinds[i] == kind) {
             return added_sources[i];
         }
     }

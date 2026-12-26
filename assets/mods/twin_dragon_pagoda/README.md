@@ -10,7 +10,7 @@ the fork's `docs/twin-dragon-pagoda.md`.
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
 (Mods, Installed mods). The mod holds no game data: all its rooms are its own, made from nothing.
 
-## What it adds so far (version 14, the plan's slices 1 to 6)
+## What it adds so far (version 15, the plan's slices 1 to 6 and the twins of slice 7)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -73,10 +73,16 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
   moves) with its own stats, rated for the floor and the party's level, and its own AI:
   Ikazuchi's drum roll, Utsusemi's turning mirror, Hayate's crows, Shirasagi's lullaby,
   Raikirin's charged bolt and storm mantle, Kiri-orochi's mist shades, and the twins'
-  rage when one is left. Hayate's crows and Kiri-orochi's shades are called back with the
+  (below). Hayate's crows and Kiri-orochi's shades are called back with the
   row's `summon_instead` and `summons_fill_fallen` options. With a second screen, the element
   chips show what each one resists as the round begins. A save made before version 3, which
   already holds the scales, can still fight all six guardians.
+- **Kinryu and Ginryu** (version 15) have bodies, motions, moves, lights and cameras of their own:
+  `files/bchara/mg300.mld` and `mg301.mld`, their action records and scenes in `effects/bchara/`,
+  their lights in `files/beff/f050001ac.mlk` and `f050001ad.mlk`, and seven moves in
+  `tables/twin_dragons.lua`. `tools/mods/twin_dragon_pagoda/build_twins.py` makes the models from
+  nothing. Ginryu heals the two of them and calls a fallen Kinryu back once, with part of his HP, so
+  it matters which of them falls first.
 - **The Dragon Pearl** (version 7): once the twins have fallen, the pearl on the roof's altar
   teaches Aika a new S-move, which costs 28 SP and strikes every enemy. A gold and a silver
   dragon rise beside her, wind round the pearl, sweep through the enemies twice and close into
@@ -89,5 +95,5 @@ The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_r
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: monsters of the mod's own made in Blender (the fights borrow disc enemies' looks for
-now), and an island in the sky.
+Still to come: bodies of their own for the six guardians (they borrow disc enemies' looks for now),
+and an island in the sky.

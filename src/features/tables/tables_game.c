@@ -347,11 +347,18 @@ int skies_tables_apply_dol(unsigned char *dol, unsigned int dol_size) {
         }
         memcpy(dol + offset, records, size);
         /* skies: mods. The extra records (docs/new-moves.md part 2) go to the table's tail,
-         * which starts where its retail bytes end. */
-        if (table->extra > 0 &&
-            !skies_retail_set_tail(table->address + size, 0, records + size, table->extra * table->record_size)) {
-            skies_log(SKIES_LOG_ERROR, MODULE, "%s: no tail at 0x%08X for its %u extra records; they stay empty",
-                      table->name, table->address + size, table->extra);
+         * which starts where its symbol's bytes end. The moves' symbol has 4 bytes more than
+         * its records, so the first extra record starts in the executable's own bytes. */
+        if (table->extra > 0) {
+            unsigned int length = table->extra * table->record_size;
+            unsigned int inside = table->tail < length ? table->tail : length;
+            if ((unsigned long)offset + size + inside > dol_size ||
+                !skies_retail_set_tail(table->address + size + inside, 0, records + size + inside, length - inside)) {
+                skies_log(SKIES_LOG_ERROR, MODULE, "%s: no tail at 0x%08X for its %u extra records; they stay empty",
+                          table->name, table->address + size + inside, table->extra);
+            } else {
+                memcpy(dol + offset + size, records + size, inside);
+            }
         }
         changed++;
     }

@@ -117,6 +117,12 @@ int skies_enemy_block_patches_push(lua_State *L, uint64_t block);
  * up to `max` pairs {id, the id it copies}; returns how many. Each copy's own patches are
  * kept for its place (skies_enemy_added_place). */
 int skies_enemy_event_additions(int pairs[][2], int max);
+/* The numbers a mod's own enemy model may have (patch.enemy's model): its files are
+ * bchara/mg<number>.mld, .std and 0.std. The disc's end at 126 (ids to 254). */
+#define SKIES_ENEMY_MODEL_FIRST 200
+#define SKIES_ENEMY_MODEL_LAST 999
+/* The own model of the added enemy `id`, or 0 when it wears its source's. */
+int skies_enemy_event_addition_model(int id);
 /* Every id a copy_of names, whether it was added or refused (up to `max`); returns how
  * many. */
 int skies_enemy_event_wanted(int ids[], int max);

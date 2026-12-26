@@ -12,7 +12,7 @@ its value round-trips exactly, but what it does is unknown.
 ## Extra records
 
 A few tables have room for records the disc does not have, after its own, for a mod's new
-ones: `super_moves` 26 and 27, `super_move_learning` 26 and 27.
+ones: `super_moves` 26 and 27, `moves` 309 to 324, `super_move_learning` 26 and 27.
 A mod writes one as any record, keyed by its number (`super_moves = { [26] = { ... } }`), with its
 description where the table has them. Until a mod gives it, an extra record holds its empty
 bytes (zeros, or those its table names below), which the game takes as nothing there.
@@ -437,9 +437,9 @@ Each record also has a `description`: a text the game shows for it, a string. It
 
 ### moves
 
-**Enemy moves.** What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail.
+**Enemy moves.** What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail. Moves 309 to 324 are free for a mod's new enemies: the port keeps them after the disc's table.
 
-309 records of 36 bytes in the executable at 0x802AD950 (lbl_802AD440+0x510), keyed by `moves.*`.
+309 records of 36 bytes in the executable at 0x802AD950 (lbl_802AD440+0x510), keyed by `moves.*`. Then 16 [extra records](#extra-records), 309 to 324, that the disc does not have: each is zeros until a mod gives it.
 
 | Offset | Field | Type | Meaning | Evidence |
 | --- | --- | --- | --- | --- |
@@ -707,7 +707,7 @@ Records of 138 bytes, found where the enemy scripts find them (src/features/scri
 | +0x16 | `height` | u8 | grid cells deep | battle_member_init_enemy (member +0xAD); battle_board_place_all_pieces |
 | +0x17 | `element` | s8, `element.*` | the element its attacks fall back to, and the colour of its panel | battle_action_damage, battle_attack_power_and_hit, battle_draw_slot_panels |
 | +0x18 | `_pad_18` | u16 | padding: written out only when it is not all 0xFF |  |
-| +0x1A | `flags` | s16 | copied to the member's +0xAE, which the enemy AI and the board test as flags (not worked out) | battle_member_init_enemy; battle_ai_assign_enemy_command, battle_board_place_all_pieces |
+| +0x1A | `flags` | s16 | copied to the member's +0xAE: what it may do on the board. 0x1 walks; 0x4 and 0x8 the squares it may stand on (the ground; the stage's kind 0x7C); 0x20 stays where it is while others act; 0x40 strikes hand to hand; 0x80 strikes from afar; 0x400 keeps facing its target; 0x800 can dodge (docs/modding/models.md) | battle_member_init_enemy; battle_ai_assign_enemy_command, battle_board_place_all_pieces |
 | +0x1C | `rank` | s16 | copied to the member's rank (+0x08 and +0xBA) | battle_member_init_enemy |
 | +0x1E | `exp` | u16 | the experience it gives when it falls | battle_member_retire_defeated (added to the battle results' +0x30) |
 | +0x20 | `gold` | u16 | the gold it gives when it falls | battle_member_retire_defeated (added to the battle results' +0x34) |

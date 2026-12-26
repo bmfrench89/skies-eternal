@@ -279,6 +279,23 @@ static int unknown_field(Problem *p, const SkiesEffectType *type, const char *na
     return problem(p, "%s has no field '%s'", type->lua, name);
 }
 
+static SkiesEffectSlotLookup slot_lookup;
+
+void skies_effect_lua_set_slot_lookup(SkiesEffectSlotLookup lookup) { slot_lookup = lookup; }
+
+/* The routine an action record names as its slot, at the top of the stack, as its number there. */
+static int name_to_slot(lua_State *L, Problem *p) {
+    const char *name = lua_tostring(L, -1);
+    int slot = slot_lookup != NULL ? slot_lookup(name) : -1;
+    if (slot < 0) {
+        return problem(p, slot_lookup != NULL ? "slot: the battle has no routine '%s'"
+                                              : "slot: '%s' can only be looked up in the game", name);
+    }
+    lua_pop(L, 1);
+    lua_pushinteger(L, slot);
+    return 1;
+}
+
 /*
  * Fills `payload` (the type's size, zeroed by the caller) from the table at `index`. For
  * a scene's command the scene gives kind and sub (`kind` >= 0): the table may not name
@@ -304,6 +321,11 @@ static int encode(lua_State *L, int index, const SkiesEffectType *type, uint8_t 
         if (kind >= 0 && strcmp(name, "kind") == 0) {
             lua_pop(L, 2);
             return problem(p, "%s: the scene gives the kind", type->lua);
+        }
+        if (type == skies_effect_record() && strcmp(name, "slot") == 0 && lua_type(L, -1) == LUA_TSTRING &&
+            !name_to_slot(L, p)) {
+            lua_pop(L, 2);
+            return 0;
         }
         if (!read_field(L, -1, field, payload, p)) {
             lua_pop(L, 2);

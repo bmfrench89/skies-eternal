@@ -257,11 +257,19 @@ patch.event_battles(files.battle.epevent, { [251] = { slots = { ..., { kind = 20
 - The battle names an enemy's model, its motions and its effects by its id, so the
   fork gives a copy its source's: it looks like the source and has its name. The id
   questions of the enemy AI (another enemy's kind) see the source's id too.
+- `model = 300` beside `copy_of` gives the copy **a model of its own**: a number from 200
+  to 999 (the disc's end at 126), and three files in the mod's `files/bchara/`:
+  `mg300.mld` (the model with its motions), `mg300.std` (which motion each action plays)
+  and `mg3000.std` (the scenes of its actions). [models.md](models.md), "A new enemy's
+  model", says what each must hold. The copy keeps its source's voices, its battle's music
+  and the AI's questions about its id. When one of the files is missing the log says which,
+  and the copy wears its source's model.
 - **A copy does only what its source's program does.** Its model has the motions and
   effects of those actions alone, attacks and guards included: an enemy whose program
   never attacks cannot `attack()`, and a spell or move its program never uses stalls the
   battle when it is chosen. Read the source's `ai` in the extracted
-  `retail/battle/epevent.lua` and keep to its actions.
+  `retail/battle/epevent.lua` and keep to its actions. With a `model` of its own it does
+  what its own files hold.
 - A later `patch.enemy` on the new id (without `copy_of`) patches the copy too. Two
   patches making one id a copy of different enemies are an error.
 - The source is an enemy the file holds: a copy of another copy, or of an id the file
@@ -386,6 +394,12 @@ Fork additions (bmfrench89/skies-eternal, docs/twin-dragon-pagoda.md slice 2):
   (`bodyguard_282`) whenever there is room. A call filled the empty slot 7 first; when the
   front Bodyguard fell, the next call put a new one in slot 4, ahead of the empty slots,
   and the log said `story battle 255: enemy 248 takes the slot of the one that fell (slot 4)`.
+
+- **A summoned enemy can come weakened.** `summons_hp = 40`, another option of the row, has
+  every enemy summoned in its battle come with 40 in a hundred of its HP, its most HP
+  unchanged: one that is called back from the dead need not be beaten in full a second time.
+  A whole number from 1 to 100; anything else is the row's error. Without it a summoned enemy
+  is at full strength, as on the disc.
 
 - **A summon can bring the mod's own copy of an enemy.** The summon moves belong to the
   disc and name their enemy (Daikokuya's Bodyguard brings enemy 248) in every battle, so

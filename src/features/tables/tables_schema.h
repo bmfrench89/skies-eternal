@@ -92,6 +92,7 @@ typedef struct SkiesTableDef {
     /* skies: mods. Records the disc does not have, after its `count`, for a mod's new ones
      * (keys first_id + count on); extraction and verification leave them out. */
     unsigned int extra;
+    unsigned int tail; /* the bytes after its last record that are still its symbol's: the first extra record starts there */
     const unsigned char *extra_empty; /* the bytes of an extra record no file gives, or NULL (zeros) */
 } SkiesTableDef;
 

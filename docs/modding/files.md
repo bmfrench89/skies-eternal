@@ -132,7 +132,12 @@ whole in place of the disc's. The port builds the file from the disc's at start-
 serves it as the disc's:
 
     skies::effects: mod sky_sanctum: effects/bchara/ma0000_std.lua: scenes 1 replaced, 0 added
-    skies::files: mod sky_sanctum: bchara/ma0000.std built from the disc's with the mods' effect scripts (322416 bytes)
+    skies::files: mod sky_sanctum: bchara/ma0000.std built with the mods' effect scripts (322416 bytes)
+
+A whole file without `source`, under a name the disc lacks (`effects/bchara/mg3000_std.lua`),
+makes a new file: a new enemy's scenes and action records
+([enemy-scripts.md](enemy-scripts.md), "New story-battle enemies"). Another mod can then
+patch it like one of the disc's.
 
 The details, and what it is for (new S-moves), are in [new-moves.md](../new-moves.md)
 part 1. This is a fork addition (bmfrench89/skies-eternal).

@@ -674,16 +674,25 @@ static int patch_enemy(lua_State *L) {
     while (lua_next(L, 3) != 0) {
         const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : NULL;
         if (key == NULL || (strcmp(key, "stats") != 0 && strcmp(key, "ai") != 0 && strcmp(key, "own_ai") != 0 &&
-                            strcmp(key, "round_begins") != 0 && strcmp(key, "copy_of") != 0)) {
+                            strcmp(key, "round_begins") != 0 && strcmp(key, "copy_of") != 0 &&
+                            strcmp(key, "model") != 0)) {
             return luaL_error(L,
                               "patch.enemy: takes { stats = { ... }, ai = function ... end } (or own_ai instead of ai, "
-                              "with round_begins beside it, and copy_of = id for a new story-battle enemy), not "
-                              "'%s'",
+                              "with round_begins beside it, and copy_of = id for a new story-battle enemy, with "
+                              "model = number for one of its own), not '%s'",
                               key != NULL ? key : "?");
         }
         if (strcmp(key, "copy_of") == 0) {
             if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < 0) {
                 return luaL_error(L, "patch.enemy: copy_of is the id of the enemy to copy");
+            }
+        } else if (strcmp(key, "model") == 0) {
+            if (!lua_isinteger(L, -1) || lua_tointeger(L, -1) < SKIES_ENEMY_MODEL_FIRST ||
+                lua_tointeger(L, -1) > SKIES_ENEMY_MODEL_LAST) {
+                return luaL_error(L, "patch.enemy: model is the number of the mod's own model, %d to %d: "
+                                     "files/bchara/mg%d.mld, mg%d.std and mg%d0.std for %d",
+                                  SKIES_ENEMY_MODEL_FIRST, SKIES_ENEMY_MODEL_LAST, SKIES_ENEMY_MODEL_FIRST,
+                                  SKIES_ENEMY_MODEL_FIRST, SKIES_ENEMY_MODEL_FIRST, SKIES_ENEMY_MODEL_FIRST);
             }
         } else if ((strcmp(key, "stats") == 0 && !lua_istable(L, -1) && !lua_isfunction(L, -1)) ||
                    (strcmp(key, "stats") != 0 && !lua_isfunction(L, -1))) {
@@ -698,6 +707,9 @@ static int patch_enemy(lua_State *L) {
     }
     if (lua_getfield(L, 3, "round_begins") != LUA_TNIL && lua_getfield(L, 3, "own_ai") == LUA_TNIL) {
         return luaL_error(L, "patch.enemy: round_begins goes with own_ai, in the same patch");
+    }
+    if (lua_getfield(L, 3, "model") != LUA_TNIL && lua_getfield(L, 3, "copy_of") == LUA_TNIL) {
+        return luaL_error(L, "patch.enemy: model goes with copy_of, in the same patch");
     }
     if (here && lua_getfield(L, 3, "ai") != LUA_TNIL) {
         return luaL_error(L, "patch.enemy: ai reaches every enemy with the program; with here or block, give own_ai");
@@ -769,7 +781,7 @@ static void append_patch(lua_State *L, const char *registry, lua_Integer key, co
 #define ADDITIONS_MAX 32
 
 static struct {
-    int id, copy_of;
+    int id, copy_of, model; /* model: the mod's own (0: the source's) */
 } additions[ADDITIONS_MAX];
 static int additions_count;
 
@@ -804,12 +816,21 @@ int skies_enemy_event_additions(int pairs[][2], int max) {
     return n;
 }
 
+int skies_enemy_event_addition_model(int id) {
+    for (int i = 0; i < additions_count; i++) {
+        if (additions[i].id == id) {
+            return additions[i].model;
+        }
+    }
+    return 0;
+}
+
 /* The epevent id a patch.enemy names: a record the disc holds, or one copy_of adds, which
  * is then recorded. Returns the id whose index entry the patch reads (the copied one for
  * an addition), with *added set, or -1 after reporting a conflict. */
 static lua_Integer event_enemy(lua_State *L, int value, const char *path, lua_Integer id, const char *name,
                                int *added) {
-    lua_Integer copy_of = -1;
+    lua_Integer copy_of = -1, model = 0;
     int found = -1;
     char key[600];
 
@@ -819,6 +840,10 @@ static lua_Integer event_enemy(lua_State *L, int value, const char *path, lua_In
     }
     if (lua_getfield(L, value, "copy_of") == LUA_TNUMBER) {
         copy_of = lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+    if (lua_getfield(L, value, "model") == LUA_TNUMBER) {
+        model = lua_tointeger(L, -1);
     }
     lua_pop(L, 1);
     for (int i = 0; i < additions_count; i++) {
@@ -872,7 +897,11 @@ static lua_Integer event_enemy(lua_State *L, int value, const char *path, lua_In
         }
         additions[additions_count].id = (int)id;
         additions[additions_count].copy_of = (int)copy_of;
-        additions_count++;
+        additions[additions_count].model = 0;
+        found = additions_count++;
+    }
+    if (model != 0) {
+        additions[found].model = (int)model;
     }
     *added = 1;
     return copy_of;

@@ -82,14 +82,16 @@ class Paint:
     """How strips are drawn: their picture, their blend, whether the picture is found by the way
     the corners face, and in a FADING model how strong they are."""
 
-    def __init__(self, picture, blend="solid", light_map=False, clamp=(False, False), strength=1.0):
+    def __init__(self, picture, blend="solid", light_map=False, clamp=(False, False), strength=1.0, lit=None):
         self.picture, self.blend, self.light_map = picture, blend, light_map
         self.clamp, self.strength = clamp, strength
-        self.key = (picture, blend, light_map, clamp, strength)
+        self.lit = lit                      # the battle's lights fall on it, so bright
+        self.key = (picture, blend, light_map, clamp, strength, lit)
 
     def chunks(self, names, mipmapped):
         source, destination, alpha_pass = BLENDS[self.blend]
-        self.flags = (UNLIT | NO_SPECULAR | DOUBLE_SIDED | (ALPHA_PASS if alpha_pass else 0)
+        self.flags = ((UNLIT if self.lit is None else 0) | NO_SPECULAR | DOUBLE_SIDED
+                      | (ALPHA_PASS if alpha_pass else 0)
                       | (MIRRORED_LIGHT if self.light_map else 0))
         word = 0x13 | FACTORS[source] << 11 | FACTORS[destination] << 8
         clamp = (True, True) if self.light_map else self.clamp
@@ -97,7 +99,8 @@ class Paint:
         # the unit's top bits are the filter: 0x4000 smooth, 0xC000 smooth between the sizes too
         unit = 0xC000 if self.picture in mipmapped else 0x4000
         alpha = int(round(self.strength * 255))         # the second unit is alpha and red
-        return [("material", word, [0xFFFF, alpha << 8 | 0xFF, 0xFFFF, 0xFFFF]),
+        own = 0xFF if self.lit is None else int(round(self.lit * 255))
+        return [("material", word, [own << 8 | own, alpha << 8 | own, 0xFFFF, 0xFFFF]),
                 ("texture", new_model.TEXTURE_CHUNK[0] | wrap, unit | names.index(self.picture), None)]
 
 
@@ -205,10 +208,28 @@ def _node_model(part, bases, kind, names, mipmapped):
     return nw.WModel(chunks, ops, [0.0, 0.0, 0.0], 0.0), len(part.faces)
 
 
-def model_file(name, roots, pictures, frames=0, kind=COLOURED, tolerance=(0.05, 180.0, 0.01)):
+def _motion(name, parts, frames, tracks, limit):
+    """(chunk, its keys) of a motion: tracks has {channel: a row a frame} for each part, by its place in the tree."""
+    wanted = [c for c in ("pos", "ang", "scale") if any(c in t for t in tracks)]
+    bits, keys, records = {"pos": 1, "ang": 2, "scale": 4}, 0, []
+    for p, track in zip(parts, tracks):
+        row = {}
+        for c, rows in track.items():
+            if len(rows) != frames:
+                raise ValueError(f"{name}: {p.name} has {len(rows)} rows of {c}, not {frames}")
+            found = keep_keys(rows, limit[c], c == "scale")
+            keys += len(found)
+            row[c] = [(k, [int(round(v)) for v in r] if c == "ang" else [float(v) for v in r]) for k, r in found]
+        records.append(row)
+    return nw.nmdm(frames, sum(bits[c] for c in wanted), len(wanted), records), keys
+
+
+def model_file(name, roots, pictures, frames=0, kind=COLOURED, tolerance=(0.05, 180.0, 0.01), motions=(), also=()):
     """(bytes, report). roots: the tree. pictures: {name: Picture} (pearl_textures.py), the ones
-    its paints name are packed. frames: the motion's length, from the parts' tracks. kind: what
-    its corners carry. tolerance: how far a place, an angle and a size may be from the track."""
+    its paints name are packed. frames: the motion's length, from the parts' tracks; a file of several
+    motions gives `motions` instead, [(frames, {part: {channel: a row a frame}})]. kind: what its
+    corners carry. tolerance: how far a place, an angle and a size may be from the track. also: names
+    of pictures that no paint has, which the record's list takes up after the others."""
     parts = list(preorder(roots))
     if len(parts) > MOST_PARTS:
         raise ValueError(f"{name}: {len(parts)} parts, and the game keeps the pose of {MOST_PARTS}")
@@ -230,48 +251,40 @@ def model_file(name, roots, pictures, frames=0, kind=COLOURED, tolerance=(0.05, 
             made[id(p)], n = _node_model(p, bases, kind, names, mipmapped)
             triangles += n
 
+    if frames:
+        motions = [(frames, {p: p.track for p in parts})]
+    moved = {(p, c) for _, tracks in motions for p, track in tracks.items() for c in track}
+
     def node(p):
         flags = 0
-        if p.at == (0.0, 0.0, 0.0) and "pos" not in p.track:
+        if p.at == (0.0, 0.0, 0.0) and (p, "pos") not in moved:
             flags |= 0x01
-        if not any(p.angles) and "ang" not in p.track:
+        if not any(p.angles) and (p, "ang") not in moved:
             flags |= 0x02
-        if p.scale == (1.0, 1.0, 1.0) and "scale" not in p.track:
+        if p.scale == (1.0, 1.0, 1.0) and (p, "scale") not in moved:
             flags |= 0x04
         w = nw.WNode(flags, p.at, p.angles, p.scale, made.get(id(p)))
         w.children = [node(c) for c in p.children]
         return w
 
     tree = [node(r) for r in roots]
-    moving = frames > 0
-    body, motions_at = new_model._lists_and_model(name, nw.njcm(tree), nw.njtl([(n, 0) for n in names]), names,
-                                                  1 if moving else 0, new_model.REFERENCE_FLAGS)
+    packed = names + list(also)
+    body, motions_at = new_model._lists_and_model(name, nw.njcm(tree), nw.njtl([(n, 0) for n in names]), packed,
+                                                  len(motions), new_model.REFERENCE_FLAGS)
     patch = nw.Patch(body)
-    keys = 0
-    if moving:
-        wanted = [c for c in ("pos", "ang", "scale") if any(c in p.track for p in parts)]
-        bits = {"pos": 1, "ang": 2, "scale": 4}
-        limit = dict(zip(("pos", "ang", "scale"), tolerance))
-        records = []
-        for p in parts:
-            row = {}
-            for c, rows in p.track.items():
-                if len(rows) != frames:
-                    raise ValueError(f"{name}: {p.name} has {len(rows)} rows of {c}, not {frames}")
-                found = keep_keys(rows, limit[c], c == "scale")
-                keys += len(found)
-                row[c] = [(k, [int(round(v)) for v in r] if c == "ang" else [float(v) for v in r]) for k, r in found]
-            records.append(row)
-        motion = nw.nmdm(frames, sum(bits[c] for c in wanted), len(wanted), records)
-        patch.set_word(motions_at + 4, patch.append(motion))
-    patch.set_textures([(n, pictures[n].image()) for n in names])
+    keys, limit = 0, dict(zip(("pos", "ang", "scale"), tolerance))
+    for k, (length, tracks) in enumerate(motions):
+        chunk, some = _motion(name, parts, length, [tracks.get(p, {}) for p in parts], limit)
+        patch.set_word(motions_at + 4 + 4 * k, patch.append(chunk))
+        keys += some
+    patch.set_textures([(n, pictures[n].image()) for n in packed])
     out = patch.build([])
     back = ninja.ModelFile(out, name)       # it must read back
     record = back.records[0]
-    if len(record.motions) != (1 if moving else 0) or not record.models:
+    if len(record.motions) != len(motions) or not record.models:
         raise ValueError(f"{name}: it did not read back")
     return out, {"name": name, "parts": len(parts), "corners": count, "triangles": triangles, "keys": keys,
-                 "frames": frames, "bytes": len(out), "pictures": names}
+                 "frames": frames, "bytes": len(out), "pictures": packed}
 
 
 class Picture:

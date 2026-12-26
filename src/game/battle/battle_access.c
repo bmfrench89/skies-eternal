@@ -87,6 +87,12 @@ extern s16 battle_step_wait_bits;
 extern s16 battle_slot_wait_bits;
 
 extern int battle_slot_is_able(int index_wide);
+extern int strcmp(const char *first, const char *second);
+extern void *battle_task_kind_callback(int index_wide);
+extern void battle_enemy_character_frame_task(SkiesTask *task);
+extern void battle_enemy_character_task(SkiesTask *task);
+extern void battle_party_character_acting_task(SkiesTask *task);
+extern void battle_party_character_task(SkiesTask *task);
 extern s32 battle_piece_touches(s32 index, s32 otherIndex);
 extern s32 battle_piece_try_move_footprint(BattlePiece *piece, int x_wide, int y_wide, int slot_wide);
 extern void battle_piece_trace_path(BattlePiece *piece, int slot_wide);
@@ -1491,6 +1497,36 @@ int battle_item_ids(int *ids, int maximum) {
         }
     }
     return count;
+}
+
+/*
+ * battle_action_routine: the number of a routine that plays a character's actions.
+ *
+ * An action record's slot picks the routine by its number in battle_kind_task_callbacks, a
+ * table that is the disc's. A mod's records name the routine instead, and this finds the
+ * number where the table holds it, so no mod has to know the disc's numbers. "reaction" is
+ * the handler of the hit reactions of party and enemies alike, "acting" that of the actions
+ * a turn plays, "entrance" the enemy's first, which places it, and "enemy" its own task.
+ */
+int battle_action_routine(const char *name) {
+    static const struct {
+        const char *name;
+        void (*routine)(SkiesTask *task);
+    } routines[] = {{"enemy", battle_enemy_character_frame_task},
+                    {"entrance", battle_enemy_character_task},
+                    {"acting", battle_party_character_acting_task},
+                    {"reaction", battle_party_character_task}};
+    for (size_t k = 0; k < sizeof(routines) / sizeof(routines[0]); k++) {
+        if (strcmp(name, routines[k].name) != 0) {
+            continue;
+        }
+        for (int slot = 0; slot < 22; slot++) { /* battle_kind_task_callbacks's 22 */
+            if (battle_task_kind_callback(slot) == (void *)routines[k].routine) {
+                return slot;
+            }
+        }
+    }
+    return -1;
 }
 
 /*

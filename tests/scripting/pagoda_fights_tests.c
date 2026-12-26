@@ -7,7 +7,8 @@
  *   - at every level the stats are whole, in range and never fall as the party grows;
  *   - no decision fails, and none is an action its source's program does not have. A copy
  *     looks like its source and has its motions alone, so such an action would stall the
- *     battle: nothing else says so before a player meets it;
+ *     battle: nothing else says so before a player meets it. One with a model of its own does
+ *     what BODIES lists instead, and its action records name each of its own moves;
  *   - each guardian keeps the rules its comments promise, in a first battle and in one that
  *     follows a lost one, whether or not it was asked in the first round;
  *   - it keeps them under --live-battles too, where a round is the time between two bells and an
@@ -71,6 +72,14 @@ static const char *const SPELLS[] = {"drilnos", "electres", "electrulen", "etern
                                      "pyrulen", "quika", "sacres", "sacrum", "slipara", "sylenis", "wevlen",
                                      "wevlum", NULL};
 
+/* The mod's own moves, by their numbers past the disc's 309 (tables/twin_dragons.lua). */
+static const struct {
+    int number;
+    const char *name;
+} OWN_MOVES[] = {{309, "golden_breath"},    {310, "golden_fang"},      {311, "moonlight_breath"}, {312, "silver_fang"},
+                 {313, "moonlit_balm"},     {314, "call_of_the_twin"}, {315, "twin_thunder"}};
+enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
+
 /* The enemies the mod copies, and every action their programs have. */
 #define MOST_ACTIONS 8
 static const struct Source {
@@ -90,24 +99,34 @@ static const struct Source {
 };
 enum { SOURCE_COUNT = sizeof(SOURCES) / sizeof(SOURCES[0]) };
 
-/* The summon moves, and the enemy the disc's move table gives each. */
+/* The enemies with a model of their own, which do what its files hold and nothing of their source's. */
+static const struct Body {
+    int id, model;
+    const char *actions[MOST_ACTIONS];
+} BODIES[] = {
+    {57, 300, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
+    {58, 301, {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
+};
+enum { BODY_COUNT = sizeof(BODIES) / sizeof(BODIES[0]) };
+
+/* The summon moves, and the enemy the disc's move table, or the mod's, gives each. */
 static const struct {
     const char *move;
     int brings;
-} SUMMONS[] = {{"bodyguard_282", 248}, {"bodyguard_308", 250}, {"call_allies_67", 60}};
+} SUMMONS[] = {{"bodyguard_282", 248}, {"bodyguard_308", 250}, {"call_allies_67", 60}, {"call_of_the_twin", 57}};
 
-/* The fights: the flag an altar sets, the enemies its row must name, and what a summon of the
- * disc's enemy brings there. */
+/* The fights: the flag an altar sets, the enemies its row must name, what a summon of the
+ * disc's enemy brings there, and with how much of its HP in a hundred. */
 static const struct Fight {
     const char *name;
     int flag;
     int enemies[3];
-    int summon, instead;
+    int summon, instead, comes_with;
 } FIGHTS[] = {
-    {"Ikazuchi", 0xD20, {49}, 0, 0},          {"Utsusemi", 0xD21, {50}, 0, 0},
-    {"Hayate", 0xD22, {51, 52, 52}, 248, 52}, {"Shirasagi", 0xD23, {53}, 0, 0},
-    {"Raikirin", 0xD24, {54}, 0, 0},          {"Kiri-orochi", 0xD25, {55, 56, 56}, 60, 56},
-    {"the twins", 0xD26, {57, 58}, 0, 0},
+    {"Ikazuchi", 0xD20, {49}, 0, 0, 100},          {"Utsusemi", 0xD21, {50}, 0, 0, 100},
+    {"Hayate", 0xD22, {51, 52, 52}, 248, 52, 100}, {"Shirasagi", 0xD23, {53}, 0, 0, 100},
+    {"Raikirin", 0xD24, {54}, 0, 0, 100},          {"Kiri-orochi", 0xD25, {55, 56, 56}, 60, 56, 100},
+    {"the twins", 0xD26, {57, 58}, 57, 57, 40},
 };
 enum { FIGHT_COUNT = sizeof(FIGHTS) / sizeof(FIGHTS[0]) };
 
@@ -127,6 +146,11 @@ static int command_of(const char *action) {
     if (strcmp(action, "guard") == 0) {
         return GUARD;
     }
+    for (int i = 0; i < OWN_MOVE_COUNT; i++) {
+        if (strcmp(OWN_MOVES[i].name, action) == 0) {
+            return OWN_MOVES[i].number;
+        }
+    }
     return number_of(MOVES, action) > 0 ? number_of(MOVES, action) : SPELL + number_of(SPELLS, action);
 }
 
@@ -144,6 +168,11 @@ static const char *action_of(int command) {
     }
     if (command >= 1 && command <= moves) {
         return MOVES[command - 1];
+    }
+    for (int i = 0; i < OWN_MOVE_COUNT; i++) {
+        if (OWN_MOVES[i].number == command) {
+            return OWN_MOVES[i].name;
+        }
     }
     if (command > SPELL && command <= SPELL + spells) {
         return SPELLS[command - SPELL - 1];
@@ -291,6 +320,7 @@ static int roll(int below) {
 /* One of the ten enemies as the last battle loaded it. */
 typedef struct Kind {
     int id, source;
+    const char *const *actions; /* what it can do: its own body's, or its source's program's */
     uint64_t scope;
     int hp, elements[6], tally[MOST_ACTIONS];
 } Kind;
@@ -305,8 +335,10 @@ typedef struct Fighter {
     int asked;           /* the round it was last asked in */
     int moved_in;        /* the round its last enemy move was carried out in, 0 for none */
     int owed;            /* and its last Drum Roll or reading, 0 once the blow it announces is chosen */
-    int healed;          /* the turn of its last Sacrum, 0 for none */
+    int healed;          /* the turn of its last Sacrum, or Moonlit Balm, 0 for none */
     int missed;          /* Kiri-orochi: the turn it first found one shade gone, 0 while both stand */
+    int alone;           /* Ginryu: the turn it first found itself alone, 0 for none */
+    int called;          /* and whether its twin has come back */
     int elements[6];     /* its ratings now, which the second screen's chips show */
     int shown[6];        /* and as they were when the party chose its commands */
 } Fighter;
@@ -426,6 +458,20 @@ static void load_records(lua_State *L, unsigned char loaded[KIND_COUNT][SKIES_EN
               "enemy %d's stats: %s", pairs[i][0], error);
         kinds[i].id = pairs[i][0];
         kinds[i].source = pairs[i][1];
+        kinds[i].actions = NULL;
+        for (int k = 0; k < SOURCE_COUNT; k++) {
+            kinds[i].actions = SOURCES[k].id == pairs[i][1] ? SOURCES[k].actions : kinds[i].actions;
+        }
+        for (int k = 0; k < BODY_COUNT; k++) {
+            if (BODIES[k].id == pairs[i][0]) {
+                kinds[i].actions = BODIES[k].actions;
+                CHECK(skies_enemy_event_addition_model(pairs[i][0]) == BODIES[k].model, "enemy %d wears model %d, not %d",
+                      pairs[i][0], skies_enemy_event_addition_model(pairs[i][0]), BODIES[k].model);
+                CHECK(record[0x15] == 3 && record[0x16] == 3 && get16(record + 0x1A) == 0x865,
+                      "enemy %d is %d by %d squares with flags 0x%X", pairs[i][0], record[0x15], record[0x16],
+                      get16(record + 0x1A));
+            }
+        }
         kinds[i].scope = skies_enemy_record_scope_at(fingerprint, SKIES_ENEMY_IN_EVENTS, place);
         kinds[i].hp = get32(record + 0x24);
         for (int k = 0; k < 6; k++) {
@@ -478,6 +524,8 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
               fight->name, brings, skies_enemy_event_row_summon_instead(255, brings), expected);
     }
     CHECK(skies_enemy_event_row_fills_fallen(255) == (fight->summon != 0), "%s: summons_fill_fallen", fight->name);
+    CHECK(skies_enemy_event_row_summons_hp(255) == fight->comes_with, "%s: a summoned enemy comes with %d%% of its HP",
+          fight->name, skies_enemy_event_row_summons_hp(255));
     return named > 0;
 }
 
@@ -555,10 +603,39 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
               healed->kind->hp, was->hp, was->kind->hp);
         break;
     }
-    case 57: /* Kinryu: Blast Breath every third turn while Ginryu stands */
-        CHECK(others == 0 || is(command, "blast_breath") == (was->turns % 3 == 0), "%s, %s, turn %d: Kinryu's %s",
+    case 57: { /* Kinryu: Golden Breath every third turn while Ginryu stands, Twin Thunder every other one alone;
+                * the turns go on from before he fell */
+        static const char *const both = "golden_breath", *const alone = "twin_thunder";
+        CHECK(others == 0 || is(command, both) == (was->turns % 3 == 0), "%s, %s, turn %d: Kinryu's %s", name, when,
+              was->turns, action_of(command));
+        CHECK(others != 0 || is(command, alone) == (was->turns % 2 == 0), "%s, %s, turn %d: Kinryu, alone, and %s",
               name, when, was->turns, action_of(command));
+        CHECK(!is(command, others == 0 ? both : alone), "%s, %s, turn %d: Kinryu's %s with %d beside him", name, when,
+              was->turns, action_of(command), others);
         break;
+    }
+    case 58: { /* Ginryu: the balm for one that is wounded, never two turns running; its twin called back two turns
+                * after it is first alone, once in the fight */
+        const int calls = is(command, "call_of_the_twin");
+        int wounded = 0;
+        for (int i = 0; i < 8; i++) {
+            const Fighter *other = &battle->slots[i];
+            wounded |= other->kind != NULL && other->able && other->hp * 2 <= other->kind->hp;
+        }
+        CHECK(!is(command, "moonlit_balm") || (wounded && others > 0 && picker == ENEMY_LEAST_HP),
+              "%s, %s, turn %d: the balm where %d is wounded, %d beside Ginryu", name, when, was->turns, wounded, others);
+        CHECK(!is(command, "moonlit_balm") || was->healed == 0 || was->turns - was->healed >= 2,
+              "%s, %s, turn %d: the balm again, after turn %d", name, when, was->turns, was->healed);
+        CHECK(calls == (others == 0 && !was->called && was->turns >= was->alone + 2),
+              "%s, %s, turn %d: Ginryu's %s, alone since turn %d, its twin %s back", name, when, was->turns,
+              action_of(command), was->alone, was->called ? "came" : "never came");
+        CHECK(is(command, "guard") == (others == 0 && !was->called && was->turns == was->alone + 1),
+              "%s, %s, turn %d: Ginryu's %s, alone since turn %d", name, when, was->turns, action_of(command),
+              was->alone);
+        CHECK(!was->called || others != 0 || is(command, "moonlight_breath") == (was->turns % 2 == 0),
+              "%s, %s, turn %d: Ginryu, alone for good, and %s", name, when, was->turns, action_of(command));
+        break;
+    }
     default:
         break;
     }
@@ -605,7 +682,6 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
 static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     Fighter *self = &battle->slots[slot];
     const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements};
-    const struct Source *source = NULL;
     int command = 0, picker = 0, known = -1, result;
     char error[512] = "";
     Fighter was;
@@ -618,14 +694,11 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     if (result != SKIES_AI_DECIDED) {
         return;
     }
-    for (int i = 0; i < SOURCE_COUNT; i++) {
-        source = SOURCES[i].id == self->kind->source ? &SOURCES[i] : source;
+    for (int i = 0; self->kind->actions != NULL && i < MOST_ACTIONS && self->kind->actions[i] != NULL; i++) {
+        known = command_of(self->kind->actions[i]) == command ? i : known;
     }
-    for (int i = 0; source != NULL && i < MOST_ACTIONS && source->actions[i] != NULL; i++) {
-        known = command_of(source->actions[i]) == command ? i : known;
-    }
-    CHECK(known >= 0, "%s: enemy %d chose %s, which enemy %d's program does not do: the battle would stall",
-          battle->fight->name, self->kind->id, action_of(command), self->kind->source);
+    CHECK(known >= 0, "%s: enemy %d chose %s, which its model has no motion for: the battle would stall",
+          battle->fight->name, self->kind->id, action_of(command));
     if (known >= 0) {
         self->kind->tally[known]++;
     }
@@ -636,6 +709,9 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
         self->missed = 0;
     } else if (standing(battle) == 2 && self->missed == 0) {
         self->missed = self->turns;
+    }
+    if (standing(battle) == 1 && self->alone == 0) {
+        self->alone = self->turns;
     }
     was = *self;
     check_rules(battle, &was, command, picker, when);
@@ -649,6 +725,9 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     }
     self->last = command;
     self->asked = battle->round;
+    if (is(command, "moonlit_balm")) {
+        self->healed = self->turns;
+    }
     if (is(command, "sacrum")) {
         self->healed = self->turns;
         self->hp = self->hp + self->kind->hp / 10 > self->kind->hp ? self->kind->hp : self->hp + self->kind->hp / 10;
@@ -661,17 +740,29 @@ static void act(Battle *battle, int slot) {
         self->moved = 1;
         self->moved_in = battle->round;
     }
+    if (is(self->last, "moonlit_balm")) {
+        Fighter *least = self;
+        for (int i = 0; i < 8; i++) {
+            Fighter *other = &battle->slots[i];
+            least = other->kind != NULL && other->able && other->hp < least->hp ? other : least;
+        }
+        least->hp = least->hp + 1200 > least->kind->hp ? least->kind->hp : least->hp + 1200;
+    }
     if (is(self->last, "assess_damage_34")) {
         self->owed = battle->round;
     }
     for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
         if (is(self->last, SUMMONS[i].move) && free_slot(battle) >= 0) {
             const int brings = skies_enemy_event_row_summon_instead(255, SUMMONS[i].brings);
-            const int at = free_slot(battle);
+            const int at = free_slot(battle), turns = battle->slots[at].turns;
             CHECK(kind_of(brings) != NULL, "%s: a summon brings enemy %d, which is not the mod's", battle->fight->name,
                   brings);
             if (kind_of(brings) != NULL) {
                 stand(&battle->slots[at], brings);
+                battle->slots[at].hp = battle->slots[at].kind->hp * skies_enemy_event_row_summons_hp(255) / 100;
+                /* its script's count of its turns outlives a fall, and the stand-in's must with it */
+                battle->slots[at].turns = turns;
+                self->called = 1;
                 memcpy(battle->slots[at].shown, battle->slots[at].elements, sizeof(battle->slots[at].shown));
             }
         }
@@ -787,17 +878,43 @@ static void test_play(lua_State *L) {
         }
     }
     for (int k = 0; k < KIND_COUNT; k++) {
-        const struct Source *source = NULL;
-        for (int i = 0; i < SOURCE_COUNT; i++) {
-            source = SOURCES[i].id == kinds[k].source ? &SOURCES[i] : source;
-        }
-        if (verbose && source != NULL) {
+        if (verbose && kinds[k].actions != NULL) {
             printf("  enemy %d (a copy of %d):", kinds[k].id, kinds[k].source);
-            for (int i = 0; i < MOST_ACTIONS && source->actions[i] != NULL; i++) {
-                printf(" %s %d", source->actions[i], kinds[k].tally[i]);
+        }
+        for (int i = 0; kinds[k].actions != NULL && i < MOST_ACTIONS && kinds[k].actions[i] != NULL; i++) {
+            if (verbose) {
+                printf(" %s %d", kinds[k].actions[i], kinds[k].tally[i]);
             }
+            CHECK(kinds[k].id < 57 || kinds[k].tally[i] > 0, "enemy %d never did %s: its rules were not tried",
+                  kinds[k].id, kinds[k].actions[i]);
+        }
+        if (verbose) {
             printf("\n");
         }
+    }
+}
+
+/* A move of its own that an enemy's script may choose needs a record of its number in the enemy's
+ * action records, or the battle waits for ever for a motion that never starts. */
+static void test_bodies(void) {
+    for (int i = 0; i < BODY_COUNT; i++) {
+        char path[1300];
+        char *records;
+        snprintf(path, sizeof(path), "%s/effects/bchara/mg%d_std.lua", SKIES_PAGODA_MOD, BODIES[i].model);
+        records = read_file(path);
+        CHECK(records != NULL, "enemy %d's action records, %s, cannot be read", BODIES[i].id, path);
+        for (int k = 0; records != NULL && k < MOST_ACTIONS && BODIES[i].actions[k] != NULL; k++) {
+            const int number = command_of(BODIES[i].actions[k]);
+            char value[16];
+            int found = number > SPELL; /* attack and guard: every fighter has them (mod_fighters_tests.c) */
+            snprintf(value, sizeof(value), ", %d)", number);
+            for (const char *at = strstr(records, "act(0x1D,"); at != NULL && !found; at = strstr(at + 1, "act(0x1D,")) {
+                const char *end = strchr(at, '\n'), *named = strstr(at, value);
+                found = named != NULL && (end == NULL || named < end);
+            }
+            CHECK(found, "enemy %d's %s has no action record in %s", BODIES[i].id, BODIES[i].actions[k], path);
+        }
+        free(records);
     }
 }
 
@@ -816,9 +933,9 @@ static void test_numbers(lua_State *L) {
             const int exp = r[0x1E] << 8 | r[0x1F], gold = r[0x20] << 8 | r[0x21];
             /* The pickers of the most and the least HP look no further than 99,999. */
             CHECK(hp > 0 && hp < 99999, "enemy %d at level %d: %d HP", id, story_level, hp);
-            /* An enemy pays each time it falls: the crow and the shade, called back as often as they
-             * do, pay nothing. */
-            CHECK((id == 52 || id == 56) ? exp == 0 && gold == 0 : exp > 0 && gold > 0,
+            /* An enemy pays each time it falls: the crow, the shade and Kinryu, who can be called back, pay
+             * nothing. */
+            CHECK((id == 52 || id == 56 || id == 57) ? exp == 0 && gold == 0 : exp > 0 && gold > 0,
                   "enemy %d at level %d gives %d experience, %d gold", id, story_level, exp, gold);
             /* Eternum fells whoever has a death rating at all, whatever its HP (statuses 1 and 2 are
              * death and stone): no guardian and no dragon may have one. */
@@ -885,6 +1002,7 @@ int main(int argc, char **argv) {
         CHECK(strstr(reports, "1 mods, 11 patches") != NULL, "the mod does not load whole: %s", reports);
     }
     if (failures == 0) {
+        test_bodies();
         test_numbers(L);
         test_play(L);
     }

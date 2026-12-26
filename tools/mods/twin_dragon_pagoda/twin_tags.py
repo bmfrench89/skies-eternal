@@ -1,0 +1,88 @@
+"""The name tags of the twin dragons.
+
+The battle has no letters for an enemy's name: it cuts the name out of a picture in the enemy's own model
+file, the first of its record's list that is named ts... (battle_member_find_secondary_texture), 64 by 64 in
+the chip's rgb5a3. The name lies in its rows 32 to 47 and goes on in the left half of rows 48 to 63
+(status_window_draw_number_strip); the disc's tags have a portrait above it, which nothing of the battle
+draws for an enemy. Without a tag an enemy has no window at all: no name, and no line of health.
+
+The letters are Fredoka SemiBold (assets/launcher, SIL Open Font License) as it was drawn once, a digit for
+how much of a point the letter covers, so that the same file comes out on every computer.
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+PEARL = Path(__file__).resolve().parent.parent / "dragon_pearl"
+if str(PEARL) not in sys.path:
+    sys.path.insert(0, str(PEARL))
+from pearl_file import Picture      # noqa: E402
+
+WHITE, EDGE = (255, 255, 255), (28, 22, 46)
+NAMES = {
+    "gold": """
+.........1..ce4..................................
+...ce4..5fb.ef6..................................
+...ff6.4ffe.461..................................
+...ff64ffe3......................................
+...ffaefe2..ce3.ce5bed6..ce8de95e7...7e5.be3..4ec
+...ffffd2...ff6.fffffff5.fffffe9ff2.1ef9.ff6..6ff
+...ffff4....ff6.fff88ffc.ffd7952efc.6ff3.ff6..6ff
+...ffffd2...ff6.ff8..8fe.ff7....6ff7dfb..ff6..6ff
+...ff9efe3..ff6.ff6..6ff.ff6.....bffff4..ff8..8ff
+...ff63efe3.ff6.ff6..6ff.ff6.....2effd...bfe88fff
+...ff6.4ffe1ff6.ff6..6ff.ff6......9ff6...3fffffff
+...ce4..4fc.cf4.ce4..4ec.cf4......afe1....3cfc7ec
+.........1.......................1ff8............
+.................................8ff1............
+.................................cf9.............
+.................................282.............
+""",
+    "silver": """
+..............ce4..................................
+.....29dfeb5..ef6..................................
+....5effffff8.461..................................
+...2fff978be5......................................
+...afe3.......ce3.ce5bed6..ce8de95e7...7e5.be3..4ec
+...ef9..dfffc.ff6.fffffff5.fffffe9ff2.1ef9.ff6..6ff
+...ff7.1fffff.ff6.fff88ffc.ffd7952efc.6ff3.ff6..6ff
+...df9..56aff.ff6.ff8..8fe.ff7....6ff7dfb..ff6..6ff
+...9ff4...6ff.ff6.ff6..6ff.ff6.....bffff4..ff8..8ff
+...2effa77cff.ff6.ff6..6ff.ff6.....2effd...bfe88fff
+....4effffffa.ff6.ff6..6ff.ff6......9ff6...3fffffff
+.....29dfeb6..cf4.ce4..4ec.cf4......afe1....3cfc7ec
+...................................1ff8............
+...................................8ff1............
+...................................cf9.............
+...................................282.............
+""",
+}
+
+
+def letters(tone):
+    """How much of each point the name covers, 0 to 1, in a strip 16 high and 96 wide."""
+    strip = np.zeros((16, 96))
+    for y, row in enumerate(NAMES[tone].strip("\n").split("\n")):
+        for x, digit in enumerate(row):
+            strip[y, x] = 0 if digit == "." else int(digit, 16) / 15
+    return strip
+
+
+def tag(tone):
+    """The picture: the name in white with a dark edge, one point wide, on nothing."""
+    inner = letters(tone)
+    wide = np.pad(inner, 1)
+    edge = np.max([wide[1 + b:17 + b, 1 + a:97 + a] for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0)
+    seen = np.maximum(inner, edge)
+    part = np.divide(inner, seen, out=np.zeros_like(inner), where=seen > 0)[..., None]
+    strip = np.concatenate([np.array(EDGE) * (1 - part) + np.array(WHITE) * part, seen[..., None] * 255], axis=2)
+    whole = np.zeros((64, 64, 4))
+    whole[32:48], whole[48:64, :32] = strip[:, :64], strip[:, 64:]
+    return Picture(np.round(whole).astype(np.uint8), "rgb5a3")
+
+
+def tag_name(model):
+    """What the picture is called: as the disc's, ts103 and the model's number."""
+    return f"ts103{model:03d}"

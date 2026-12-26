@@ -6,9 +6,9 @@
 -- comes back. Every enemy here is a copy (copy_of) under an id battle/epevent does not use
 -- (49 to 58), so no battle of the game changes.
 --
--- Borrowed looks until slice 7 brings new models: a copy looks like its source and can only
--- do what its source's program does (its model has those motions alone), so each guardian
--- is built from a story enemy whose moves fit it:
+-- The guardians have borrowed looks until they get models of their own: a copy looks like its
+-- source and can only do what its source's program does (its model has those motions alone), so
+-- each guardian is built from a story enemy whose moves fit it. The twins are the pagoda's own:
 --
 --   fight            flag    id  source                  what it does here
 --   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll (guards a turn), then
@@ -33,13 +33,10 @@
 --                                                        calls a fallen one back two rounds
 --                                                        later, at once when alone; Sacres
 --                                                        on the wounded; Wevlum
---   Kinryu, Ginryu   0xD26   57, 58  150, Horsid (both)   the gold dragon: Blast Breath every
---                                                        third round, Terrible Bite; Ginryu
---                                                        quicker and lighter; the last one
---                                                        standing rages
---
--- Ginryu's healing and calling its twin back are left for slice 7: Horsid's program has no
--- heal and no summon, and no other story enemy with both looks like a dragon.
+--   Kinryu, Ginryu   0xD26   57, 58  150, Horsid (its     the gold dragon breathes on all every
+--                                    voice alone)         third turn; the silver one heals, and
+--                                                        calls a fallen Kinryu back once; the
+--                                                        last one standing rages
 --
 -- Numbers are worked out as the battle loads ("Stats that follow the story"), as the
 -- Six-Moon Ring's echoes are: from the party's level, one more on each floor, never below the
@@ -147,9 +144,9 @@ local fights = {
       { kind = id.shade, x = 7, y = 3 },
     }, { summons_fill_fallen = true, summon_instead = { [60] = id.shade } }) },
   { 0xD26, row({
-      { kind = id.kinryu, x = 3, y = 2 },
-      { kind = id.ginryu, x = 7, y = 2 },
-    }) },
+      { kind = id.kinryu, x = 2, y = 1 },                          -- the near corner of their 3 by 3
+      { kind = id.ginryu, x = 6, y = 1 },
+    }, { summons_fill_fallen = true, summons_hp = 40 }) },
 }
 
 patch.event_battles(files.battle.epevent, {
@@ -393,40 +390,92 @@ patch.enemy(files.battle.epevent, id.shade, {
   end,
 })
 
--- The summit: Kinryu and Ginryu, both Horsid's gold dragon until slice 7 gives Ginryu its
--- silver one. Kinryu strikes hard and breathes every third round of its own; Ginryu is
--- quicker and lighter and bites. The last one standing rages: Kinryu breathes almost every
--- round, Ginryu goes for the weakest. Both act every round, so each has less than a lone
--- boss's strength and HP, and pays as one.
+-- The summit: Kinryu and Ginryu, in bodies of their own (files/bchara/mg300.mld and mg301.mld,
+-- made by tools/mods/twin_dragon_pagoda/build_twins.py) and with moves of their own, which no
+-- other enemy makes (tables/twin_dragons.lua; what each looks like is in effects/bchara). They
+-- take up three squares by three, stay on theirs until they strike by hand, and can dodge (the
+-- flags of docs/modding/models.md, "What it may do on the board"). From Horsid they keep the voice
+-- and the fight's music.
+--
+-- Kinryu strikes hard, and breathes on the whole party every third turn. Ginryu is quicker and
+-- lighter: with one of the two at half its HP or less it heals the weaker, never two turns running,
+-- and once in the fight it calls a fallen Kinryu back, two of its turns after he fell (the turn
+-- between is on guard: the warning) and with part of his HP (summons_hp). So who falls first is the
+-- party's choice: Ginryu, whose balm then ends, or Kinryu, who has to be beaten twice. The one left
+-- for good rages. Both act every round, so each has less than a lone boss's strength and HP. Kinryu
+-- can fall twice and pays nothing; Ginryu pays for both.
+local twin_moves = {
+  golden_breath = 309, golden_fang = 310, moonlight_breath = 311, silver_fang = 312,
+  moonlit_balm = 313, call_of_the_twin = 314, twin_thunder = 315,
+}
+
+-- pagoda_stats' numbers in a dragon's body.
+local function dragon(numbers)
+  return function(game)
+    local stats = numbers(game)
+    stats.width, stats.height, stats.flags = 3, 3, 0x865
+    stats.statuses = no_quick_end
+    return stats
+  end
+end
+
 local kin = {}
 patch.enemy(files.battle.epevent, id.kinryu, {
   copy_of = 150,
-  stats = pagoda_stats(4, { 1.25, 1.05, 1.15, 1.1, 1.0, 0.85 }, 0.45, 100, 10, 10, 0.75,
-    element.yellow, { 12, 10, 10, 10, 4, 10 }, 0.55),
+  model = 300,
+  stats = dragon(pagoda_stats(4, { 1.25, 1.05, 1.15, 1.1, 1.0, 0.85 }, 0.42, 100, 10, 10, 0.75,
+    element.yellow, { 12, 10, 10, 10, 4, 10 }, 0)),
   round_begins = function(self, battle) forget(kin, battle) end,
   own_ai = function(self, battle, party, enemies)
     local r = turn(kin)
     if self.is_last_enemy() then
-      if chance(71) then return move(moves.blast_breath, target.random_party()) end
-      return move(moves.terrible_bite_64, hardest_hitter())
+      if r % 2 == 0 then return move(twin_moves.twin_thunder, target.random_party()) end
+      return move(twin_moves.golden_fang, hardest_hitter())
     end
-    if r % 3 == 0 then return move(moves.blast_breath, target.random_party()) end
-    if chance(41) then return move(moves.terrible_bite_64, target.random_party_without_status(0x1000)) end
+    if r % 3 == 0 then return move(twin_moves.golden_breath, target.random_party()) end
+    if chance(41) then return move(twin_moves.golden_fang, target.random_party_without_status(0x1000)) end
     return attack(target.party_most_hp())
   end,
 })
 
+-- Whether Ginryu's call was made, or she fell asleep before it: he stands beside her then, or, if
+-- he fell again at once, she has made a move this round. That says nothing when she had already
+-- made one as she chose to call, which only a live battle allows.
+local gin = {}
+local function hears_whether_he_came(self)
+  if gin.calls and (not self.is_last_enemy() or (gin.calls == "her only move" and self.used_move_this_round())) then
+    gin.calls, gin.called = nil, true
+  end
+end
+
 patch.enemy(files.battle.epevent, id.ginryu, {
   copy_of = 150,
-  stats = pagoda_stats(4, { 0.9, 1.15, 1.0, 1.0, 1.15, 1.3 }, 0.4, 100, 25, 25, 0.7,
-    element.silver, { 10, 10, 10, 10, 12, 4 }, 0.5),
+  model = 301,
+  stats = dragon(pagoda_stats(4, { 0.9, 1.15, 1.0, 1.0, 1.15, 1.3 }, 0.37, 100, 25, 25, 0.7,
+    element.silver, { 10, 10, 10, 10, 12, 4 }, 1.05)),
+  round_begins = function(self, battle)
+    forget(gin, battle)
+    hears_whether_he_came(self)
+  end,
   own_ai = function(self, battle, party, enemies)
+    local r = turn(gin)
+    hears_whether_he_came(self)
     if self.is_last_enemy() then
-      if chance(51) then return move(moves.terrible_bite_64, target.party_least_hp()) end
-      return move(moves.blast_breath, target.random_party())
+      gin.alone = gin.alone or r
+      if not gin.called and r == gin.alone + 1 then return guard() end -- she draws breath for the call
+      if not gin.called and r >= gin.alone + 2 and battle.room_to_summon() then
+        gin.calls = self.used_move_this_round() and "after another" or "her only move"
+        return move(twin_moves.call_of_the_twin, target.self())
+      end
+      if gin.called and r % 2 == 0 then return move(twin_moves.moonlight_breath, target.random_party()) end
+      return move(twin_moves.silver_fang, target.party_least_hp())
     end
-    if chance(51) then return move(moves.terrible_bite_64, target.random_party_without_status(0x1000)) end
-    if chance(21) then return move(moves.blast_breath, target.random_party()) end
+    if enemies.any_hp_at_most(1/2) and r > (gin.healed or 0) + 1 and chance(51) then
+      gin.healed = r
+      return move(twin_moves.moonlit_balm, target.enemy_least_hp())
+    end
+    if chance(41) then return move(twin_moves.silver_fang, target.random_party_without_status(0x1000)) end
+    if chance(21) then return move(twin_moves.moonlight_breath, target.random_party()) end
     return attack(target.party_least_hp())
   end,
 })

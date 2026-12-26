@@ -248,6 +248,142 @@ runs from (-12.35, 21.58, 39.63) at frame 1 through (-15.61, 18.69, 36.67) at fr
 face). Run in the game on 2026-12-20: the Six-Moon Tempest's cameras, written by this
 tool, play on the Thor (`assets/mods/sky_sanctum`).
 
+## A new enemy's model
+
+A fork addition (bmfrench89/skies-eternal). An enemy a mod adds with `copy_of` can wear a model of
+the mod's own: `model = 300` in its `patch.enemy` ([enemy-scripts.md](enemy-scripts.md), "New
+story-battle enemies"). The number is from 200 to 999. The first enemies made this way are the
+pagoda's twin dragons (`assets/mods/twin_dragon_pagoda`, models 300 and 301), and everything here
+was found while making them: read in the battle's code and seen in the port's own battle code
+running without the disc. Nothing of it has been seen on a device yet.
+
+### The files
+
+| File in the mod | The game asks for | What it is |
+| --- | --- | --- |
+| `files/bchara/mg300.mld` | `/BCHARA/MG300.MLD` | the model, its pictures and its motions |
+| `effects/bchara/mg300_std.lua` | `/BCHARA/MG300.STD` | the action records: which motion each action plays |
+| `effects/bchara/mg3000_std.lua` | `/BCHARA/MG3000.STD` | the scenes of its actions: light, sound, cameras, the moment of the blow |
+| `files/beff/f050001ac.mlk` | `/BEFF/F050001AC.MLK` | the effect models and cameras its scenes name |
+| `tables/<any name>.lua` | | its moves: `moves` 309 to 324 are free ([game-tables.md](../game-tables.md), "Extra records") |
+
+The first three must be there; when one is missing the log says which, and the enemy wears its
+source's model. The archive is wanted only when the scenes name effect models. Its number is the
+model's plus 128, in hexadecimal: 300 + 128 = 428 = `1ac`. The battle's intro loads it and keeps
+it for the whole battle.
+
+### The model file
+
+- One record, with one model reference. At most 128 nodes.
+- **The last node, in the order of the tree, is the point others aim at**: the cameras, the
+  numbers, the lights. Make it an empty node, a child of the root, at the height of the chest.
+- The corners carry a place and a normal and no colour of their own (`FADING` in
+  `tools/mods/dragon_pearl/pearl_file.py`). Corners with a colour can neither fade when the enemy
+  falls nor change colour when it is hit.
+- Every motion runs 30 frames a second. Motion 0 may not be the entrance: the battle takes an
+  entrance with motion 0 for one that has none.
+- **The name tag.** The name beside an enemy's health line is a picture in its own model file: 64 by
+  64, RGB5A3, named `ts` and something of the mod's own. The name is in rows 32 to 47, and what
+  does not fit goes on in the left half of rows 48 to 63. No part of the model has to use it. The
+  first picture named `ts...` in the record's list is taken. **Without one the enemy shows
+  neither a name nor a health line.** (`twin_tags.py` draws the twins' tags.)
+- A picture's name counts over every file that is loaded. Two files may share a name only when the
+  picture is the same.
+
+### The action records
+
+`mg300_std.lua` is a whole file: `return actions { record {...}, ... }`. The first record is the
+enemy itself (`action = 0, type = 0`): `speed` is how far it walks a frame, `blend` how many degrees
+it turns a frame, `height` where its number stands, and flag 0x00400000 says it is wider than one
+square. The others have `type = 1` and give an action its motion:
+
+| Action | When | Needed |
+| --- | --- | --- |
+| 0x01 | its entrance | always |
+| 0x02 | it stands | always |
+| 0x03 | it turns to its target | no |
+| 0x04, 0x05 | its attack beside its target; from where it stands | always, both |
+| 0x06 | it walks | when its `flags` let it |
+| 0x07 | it stands, badly hurt | no |
+| 0x08 | a critical attack | always |
+| 0x09, 0x0A | it strikes back at an attack from beside it; from afar | when its `rank` is not 0 |
+| 0x0B, 0x20 | it is struck; by magic, a move or a critical attack | always; no (0x0B is taken) |
+| 0x0C | it is struck while it guards | when its program guards |
+| 0x0D | it dodges | no (0x0B is taken) |
+| 0x0E | it falls | no, but see below |
+| 0x18, `value` = N | it casts spell N | for each spell its program uses |
+| 0x1D, `value` = N | its move N | for each move its program uses |
+
+**A record that is missing where one is needed does not show as an error: the battle waits for
+ever.** `mod_fighters_tests` looks for each.
+
+- `slot` is the routine that plays the action. The disc numbers them in a table of its own, so a
+  record may give the routine's **name**: `"enemy"` (the record of the enemy itself),
+  `"entrance"` (0x01), `"acting"` (0x02 to 0x08, 0x18, 0x1D), `"reaction"` (0x0B, 0x0C, 0x0D, 0x20). The
+  counters are 11 and 12 and the fall is 13: the code itself says those.
+- `speed` is how many frames the motion blends in from the pose before, and `blend` how many of the
+  motion's frames pass in one frame: 1.0 plays it as it was made. (The names are older than
+  the knowledge.)
+- Flags: 0x08000000 plays once and holds the last frame; 0x00800000 goes on and nobody waits for
+  its end (standing); 0x01000000 goes on until it has arrived (walking); 0x10000000 does not turn to
+  its target first; 0x04000000 starts over when it is asked for again while it plays. The last is
+  for the four `reaction` actions alone: any other action with it never ends.
+
+### What it may do on the board
+
+The `stats` field `flags` is made of these bits (read in the battle's code):
+
+| Bit | Meaning |
+| --- | --- |
+| 0x001 | It walks. |
+| 0x004, 0x008 | The squares it may stand on: the ground, and the squares of the stage's kind 0x7C. With neither, nothing is checked and it may stand where another stands. |
+| 0x020 | It stays where it is while others act. |
+| 0x040 | It strikes, and strikes back, hand to hand. |
+| 0x080 | It strikes from afar (always with 0x020; now and then with 0x040), and strikes back at a blow from afar. |
+| 0x400 | It keeps facing its target while it stands. |
+| 0x800 | It can dodge. Without it a blow whose roll misses still counts as a hit. |
+
+`width` and `height` are its squares (a square is 15 units, the board nine by nine), and the place in
+an event row is its lowest corner. An enemy strikes back only when its `rank` is not 0 and a roll says so.
+
+### Its scenes
+
+A scene of `mg3000_std.lua` belongs to an action (`action(0x04)`), a move (`enemy_move(309)`) or the
+entrance (`system(0)`), and its frames run with the motion's.
+
+- **When the blow lands.** Without a word of the scene it lands at the end of the motion.
+  `set_command { options = 0x20000000, countdown = 30 }` lands it at frame 30, and the turn still
+  ends with the motion. `options = 0x10000000` alone holds the turn and sends the one who is struck
+  an action of its own, `value`: with none there the battle stops.
+- **A move on several** lands with `allhit { start = 54 }` on all it was aimed at.
+- **What is shown on the target.** The scenes of `damage.std` play by themselves on those who are
+  hurt, and on nobody who is healed. `call_effect { first = 32, second = 0x1D, first_14 = 313,
+  selector = 3 }` plays one at frame 32 on those `selector` names: 0 its own side, 1 the other
+  side, 2 itself, 3 the target of the action, 4 the fighter in slot `value`. `flags` say where the
+  scene is: 0 `damage.std`, 0x8000 `common.std`, 0x20000000 the enemy's own file, where the scene's
+  number is `first_14` plus 300. 0x800 also lands the action, `mode` frames later; add 0x1000, or the
+  end of the motion lands it again.
+- **Its cameras.** `motion_camera` as above, "A camera for MOTION CAMERA": mode 0 is the space of the
+  one who acts, 3 the target's, 2 the world. Past its last key a shot stands still, so the last
+  one can last as long as the scene.
+- **Its fall** (`action(0x0E)`). `chara_fade { selector = 5 }` fades the enemy itself, but the
+  battle's own camera undoes that every frame: a `motion_camera` of the scene's own has to
+  run for its whole length. `damage_set { value = 0, value_12 = 150 }` keeps the battle waiting for
+  150 frames, and `fade_in_start` a few frames later, with no `fade_in_duration`, ends the fade once
+  the battle has taken the fallen one away. A file without this scene gets the disc's common
+  one, and one line in the log.
+- **A call.** A move of effect 0x2B brings the enemy in its `value_18`, at the frame of
+  `call_chara { ready = 30 }`. The one that comes takes the first free slot, on a square the battle
+  picks, so film its coming with a scene it plays itself (`call_effect` with selector 4).
+
+### Checking it
+
+`build/units-only/mod_fighters_tests` reads every fighter the bundled mods bring, all of its files
+together: every record and motion it can be asked for, every effect model its scenes name, its
+name tag, and that its blows land. `mod_models_tests` opens every model file as the game does.
+`pagoda_fights_tests` plays the twins' program and stops at an action their model has no record
+for. All are in `tools/checks.sh`.
+
 ## Playing an edited model
 
 Put the file `import` wrote in a mod's `files/` folder at the disc file's path

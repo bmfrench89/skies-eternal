@@ -44,6 +44,8 @@
 #include "mod_places.h"
 #include "mod_patch.h"
 #include "mod_effects.h"
+#include "../effects/effect_lua.h"
+#include "../../game/include/battle_access.h"
 #include "../language/disc_source.h"
 #include "../language/language.h"
 #include "../language/voices.h"
@@ -371,7 +373,7 @@ static void gather_effects(void *context, int mod, const char *disc_path, uint8_
     blob->length = length;
     effects->gathering->mod = effects->labels[mod];
     add(effects->gathering, disc_path, length, &blob_file, blob);
-    skies_log(SKIES_LOG_INFO, MODULE, "%s: %s built from the disc's with the mods' effect scripts (%zu bytes)",
+    skies_log(SKIES_LOG_INFO, MODULE, "%s: %s built with the mods' effect scripts (%zu bytes)",
               effects->gathering->mod, disc_path + 1, length);
 }
 
@@ -763,6 +765,7 @@ int skies_mod_files_load(void) {
         gathering.mod_folder = NULL;
         if (count > 0) {
             EffectsGathering effects = {&gathering, mod_labels};
+            skies_effect_lua_set_slot_lookup(battle_action_routine);
             gathering.errors +=
                 skies_mod_effects_build(scripts, mods, count, primary_disc, gather_effects, &effects);
         }

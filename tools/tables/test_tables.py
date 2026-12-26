@@ -98,6 +98,11 @@ class Extra(unittest.TestCase):
         self.assertEqual(table(data, "super_move_learning")["extra"], 2)
         self.assertEqual(table(data, "super_move_learning")["extra_empty"], "ff00")
 
+    def test_the_enemies_moves_have_sixteen(self):
+        """Their first starts in the bytes that are left of the table's symbol, so the header needs the tail."""
+        moves = table(schema(), "moves")
+        self.assertEqual((moves["count"], moves["extra"], moves["tail"]), (309, 16, 4))
+
     def test_bad_extras_are_refused(self):
         self.assertIn("super_moves: extra is a positive number",
                       self.refused(lambda d: table(d, "super_moves").update(extra=0)))
@@ -113,12 +118,13 @@ class Extra(unittest.TestCase):
         data = tables.load(schema(), {})
         header = tables.header(data)
         self.assertIn("static const unsigned char skies_table_super_move_learning_extra_empty[] = {0xFF, 0x00};", header)
-        self.assertRegex(header, r'\{"super_moves", .*, 2, NULL\},')
-        self.assertRegex(header, r'\{"super_move_learning", .*, 2, skies_table_super_move_learning_extra_empty\},')
-        self.assertRegex(header, r'\{"weapons", .*, 0, NULL\},')
+        self.assertRegex(header, r'\{"super_moves", .*, 2, 0, NULL\},')
+        self.assertRegex(header, r'\{"super_move_learning", .*, 2, 0, skies_table_super_move_learning_extra_empty\},')
+        self.assertRegex(header, r'\{"moves", .*, 16, 4, NULL\},')
+        self.assertRegex(header, r'\{"weapons", .*, 0, 0, NULL\},')
         reference = tables.reference(data)
         self.assertIn("## Extra records", reference)
-        self.assertIn("`super_moves` 26 and 27, `super_move_learning` 26 and 27.", reference)
+        self.assertIn("`super_moves` 26 and 27, `moves` 309 to 324, `super_move_learning` 26 and 27.", reference)
         self.assertIn("Then 2 [extra records](#extra-records), 26 and 27, that the disc does not have: each is the "
                       "bytes `ff00` until a mod gives it.", reference)
 

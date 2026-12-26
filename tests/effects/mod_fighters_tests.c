@@ -1,0 +1,460 @@
+/*
+ * The fighters that the bundled mods bring with a model of their own (`model = N` in a mod's
+ * enemy scripts, docs/modding/models.md): each one's files, put through the port's own loaders and
+ * held against each other. A fighter is a model with its motions (<mod>/files/bchara/mgNNN.mld),
+ * the records of its actions (<mod>/effects/bchara/mgNNN_std.lua), the scenes that play with them
+ * (mgNNN0_std.lua, and what the ones it aims at show, in damage_std.lua), and the archive of the
+ * lights and cameras its scenes name (<mod>/files/beff/f0500KKKK.mlk). Each part can be right
+ * alone and the battle still end the game: an action without a record sends the battle's search
+ * round in a circle, a record names a motion the model lacks, a scene names a light the archive
+ * lacks, or two archives of one battle have the same id. The folder can be given, for a copy of the
+ * mods with a fault in it.
+ *
+ *     cmake --build --preset units-only --target mod_fighters_tests
+ *     build/units-only/mod_fighters_tests [another mods folder]
+ */
+
+#include "platform.h"
+
+#include "battle_parts.h"
+#include "effect_files.h"
+#include "effect_lua.h"
+#include "effect_merge.h"
+#include "effect_script.h"
+#include "scripting.h"
+#include "tables.h"
+
+#include <setjmp.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FIRST_MODEL 200 /* the numbers of a mod's own models (enemy_api.h) */
+#define LAST_MODEL 999
+#define KIND_OF_MODEL 0x80 /* an enemy's kind is its model's number and this */
+#define MOST_NODES 128
+#define ENEMY_MOVE 0x1D
+#define ONLY_IN_FILE 0x20000000u  /* CALL EFFECT: a scene of the fighter's own file, by its sub less 300 */
+#define FIRST_ONLY_IN_FILE 300
+#define LANDS 0x20000000u         /* SET COMMAND: the blow lands now */
+#define HOLDS 0x10000000u         /* and what makes the struck one play an event of its own */
+#define STARTS_OVER 0x04000000u   /* a record's flag, for the actions of one that is struck */
+
+enum { RECORDS, SCENES, FILES };
+enum { MAX_MODS = 64, MAX_FIGHTERS = 16, MAX_ARCHIVES = 32 };
+
+typedef struct Fighter {
+    char mod[64], who[80];
+    int model, motions;
+    SkiesEffectFile files[FILES], hits; /* its records, its scenes, and its mod's damage_std.lua */
+    Archive *archive;
+} Fighter;
+
+static char mods[MAX_MODS][64];
+static Fighter fighters[MAX_FIGHTERS];
+static Archive archives[MAX_ARCHIVES]; /* every archive of the mods, the fighters' among them */
+static char archive_names[MAX_ARCHIVES][200];
+static int mod_count, fighter_count, archive_count;
+static const char *root;
+
+/* The game's routines by the names a record may use (battle_action_routine), in the disc's order. */
+static int slot_of(const char *name) {
+    static const char *const names[] = {"enemy", "entrance", "acting", "reaction"};
+    for (int i = 0; i < 4; i++) {
+        if (strcmp(names[i], name) == 0) {
+            return 14 + i;
+        }
+    }
+    return -1;
+}
+
+static uint32_t bits(const SkiesEffectItem *item, const char *name) { return (uint32_t)(int64_t)field(item, name); }
+
+/* The first item with this key, or -1. */
+static int find(const SkiesEffectFile *file, int kind, int sub) {
+    for (int i = 0; i < file->count; i++) {
+        if (has_key(file, i, kind, sub)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int first_added_move(void) { return (int)skies_tables_find("moves")->count; }
+
+/* ---- The files ------------------------------------------------------------------ */
+
+/* An effect file as mod_effects.c reads it; a fighter's own files are whole, for the disc has none. */
+static void read_effects(lua_State *L, const char *mod, const char *name, int patch, SkiesEffectFile *file) {
+    char path[1300], target[256], error[700];
+    size_t length = 0;
+    int is_patch = 0;
+    uint8_t *text;
+
+    snprintf(path, sizeof(path), "%s/%s/effects/%s.lua", root, mod, name);
+    snprintf(current, sizeof(current), "%s, effects/%s.lua", mod, name);
+    text = read_file(path, &length);
+    if (text == NULL) {
+        if (!patch) {
+            fail("it cannot be read: the battle asks for all three files of a fighter");
+        }
+        return;
+    }
+    skies_script_add_file_constant(L, name);
+    if (!skies_effect_mod_file_from_lua(L, (const char *)text, length, name, file, &is_patch, target, sizeof(target),
+                                        error, sizeof(error))) {
+        fail("%s", error);
+        memset(file, 0, sizeof(*file));
+    } else if (is_patch != patch) {
+        fail(patch ? "it is a whole file: the disc's hit scenes would be gone" : "it is a patch, of no file");
+    }
+    free(text);
+}
+
+/* The picture with its name, the first of the record's list named ts... The battle makes no window for an
+ * enemy without one: no name, and no line of health (battle_member_find_secondary_texture). */
+static void check_tag(const uint8_t *data, uint32_t size, uint32_t record) {
+    const uint32_t list = disc32(data, size, record + 0x20), entries = disc32(data, size, list);
+    const uint32_t table = disc32(data, size, 0x10), pictures = disc32(data, size, table);
+    for (uint32_t i = 0; i < disc32(data, size, list + 4); i++) {
+        const uint32_t name = disc32(data, size, entries + 12 * i);
+        uint32_t at = table + 4 + PICTURE_ENTRY * pictures;
+        if (name + 3 > size || memcmp(data + name, "ts", 2) != 0) {
+            continue;
+        }
+        while (at < size && data[at] == 0) {
+            at++;
+        }
+        for (uint32_t p = 0; p < pictures; p++) {
+            const uint32_t entry = table + 4 + PICTURE_ENTRY * p;
+            if (strncmp((const char *)data + entry, (const char *)data + name, PICTURE_NAME - 1) == 0) {
+                /* GCIX and its 16 bytes, then GVRT, a length, the format, the width and the height */
+                const uint32_t format = disc32(data, size, at + 0x18), sides = disc32(data, size, at + 0x1C);
+                if (format != 5 || sides != (64u << 16 | 64u)) {
+                    fail("its name tag is of format %u and %u by %u: the battle cuts names out of 64 by 64 in format 5",
+                         format, sides >> 16, sides & 0xFFFF);
+                }
+                return;
+            }
+            at += disc32(data, size, entry + 0x28);
+        }
+        fail("its name tag's picture is not in the file");
+        return;
+    }
+    fail("it has no name tag (a picture named ts...): the battle would show neither its name nor its health");
+}
+
+/* The model through the converters; its motions and its nodes counted. */
+static void check_model(Fighter *one) {
+    static Archive pictures; /* a fighter's own pictures are its model's: the battle keeps them by the model */
+    char path[1300];
+    size_t length = 0;
+    uint32_t size, list, record;
+    uint8_t *data;
+
+    snprintf(path, sizeof(path), "%s/%s/files/bchara/mg%03d.mld", root, one->mod, one->model);
+    snprintf(current, sizeof(current), "%s, files/bchara/mg%03d.mld", one->mod, one->model);
+    data = read_file(path, &length);
+    if (data == NULL) {
+        fail("it cannot be read: the battle asks for all three files of a fighter");
+        return;
+    }
+    size = (uint32_t)length;
+    if (disc32(data, size, 0) != 1) {
+        fail("it has %u records, and a fighter is one", disc32(data, size, 0));
+    }
+    record = disc32(data, size, 4);
+    list = disc32(data, size, record + 0x1C);
+    one->motions = (int)disc32(data, size, list);
+    for (int k = 0; k < one->motions; k++) {
+        if (motion_frames(data, size, (uint32_t)k) < 2) {
+            fail("its motion %d has no frames", k);
+        }
+    }
+    check_tag(data, size, record);
+    pictures.picture_count = 0;
+    warnings = 0;
+    if (setjmp(stop) != 0) {
+        fail("the game would stop here");
+    } else {
+        convert_member(&pictures, data, size);
+        if (warnings != 0) {
+            fail("a converter warns (above)");
+        }
+    }
+    free(data);
+}
+
+/* ---- The records ---------------------------------------------------------------- */
+
+/* Every action the battle can ask of a fighter that walks, is struck, guards and falls. One without a
+ * record makes battle_actor_choose_record_for_motion fall back on the action it was looking for. */
+static void check_records(Fighter *one) {
+    static const int needed[] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
+                                 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x20};
+    const SkiesEffectFile *file = &one->files[RECORDS];
+    snprintf(current, sizeof(current), "%s, effects/bchara/mg%03d_std.lua", one->mod, one->model);
+    if (file->format != SKIES_EFFECT_ACTIONS) {
+        fail("it has no action records");
+        return;
+    }
+    for (size_t k = 0; k < sizeof(needed) / sizeof(needed[0]); k++) {
+        if (find(file, needed[k], SKIES_EFFECT_NO_SUB) < 0) {
+            fail("no record for action 0x%02X: the battle would look for it for ever", needed[k]);
+        }
+    }
+    for (int i = 0; i < file->count; i++) {
+        const SkiesEffectItem *item = &file->items[i];
+        int kind, sub, motion = (int)field(item, "motion");
+        key_of(file, i, &kind, &sub);
+        if (find(file, kind, sub) != i) {
+            fail("two records for (0x%02X, %d)", kind, sub);
+        }
+        if (kind != 0 && (motion < 0 || motion >= one->motions)) {
+            fail("the record of (0x%02X, %d) plays motion %d, and the model has %d", kind, sub, motion, one->motions);
+        }
+        if (kind == 0x01 && motion == 0) {
+            fail("its entrance plays motion 0, which the battle takes for none"); /* battle_enemy_character_task */
+        }
+        if ((bits(item, "flags") & STARTS_OVER) != 0 && kind != 0x0B && kind != 0x0C && kind != 0x0D && kind != 0x20) {
+            fail("action 0x%02X starts over whenever it is asked for: it would not end", kind);
+        }
+        if (kind == ENEMY_MOVE && find(&one->files[SCENES], kind, sub) < 0) {
+            fail("its move %d has no scene", sub);
+        }
+    }
+}
+
+/* ---- The scenes ----------------------------------------------------------------- */
+
+/* A command that has another fighter play a scene: the scene is there, in the file it is looked for in. */
+static void check_call(Fighter *one, int i, const SkiesEffectItem *item) {
+    int kind = (int)field(item, "second"), sub = (int)field(item, "first_14");
+    uint32_t flags = bits(item, "flags");
+    if ((flags & ONLY_IN_FILE) != 0) {
+        if (find(&one->files[SCENES], kind, sub + FIRST_ONLY_IN_FILE) < 0) {
+            fail("command %d calls scene (0x%02X, %d) of this file, which has none", i, kind, sub + FIRST_ONLY_IN_FILE);
+        }
+    } else if ((flags & 0x8000u) == 0 && kind == ENEMY_MOVE && sub >= first_added_move() &&
+               find(&one->hits, kind, sub) < 0) {
+        fail("command %d calls scene (0x%02X, %d) of damage_std.lua, which has none", i, kind, sub);
+    }
+}
+
+static void check_scenes(Fighter *one) {
+    const SkiesEffectFile *file = &one->files[SCENES];
+    snprintf(current, sizeof(current), "%s, effects/bchara/mg%03d0_std.lua", one->mod, one->model);
+    if (file->format != SKIES_EFFECT_COMMANDS) {
+        fail("it has no scenes");
+        return;
+    }
+    if (find(file, 0x0E, SKIES_EFFECT_NO_SUB) < 0) {
+        fail("no scene for its fall (0x0E): the battle would play the common one, and wait for that");
+    }
+    for (int i = 0; i < file->count; i++) {
+        const SkiesEffectItem *item = &file->items[i];
+        const char *what = type_of(item)->lua;
+        int kind, sub;
+        key_of(file, i, &kind, &sub);
+        check_models(one->archive, file, i);
+        if (strcmp(what, "set_command") == 0 && (bits(item, "options") & (LANDS | HOLDS)) == HOLDS) {
+            fail("command %d holds the turn and lands nothing: the one it aims at plays event %d", i,
+                 (int)field(item, "value"));
+        }
+        if (strcmp(what, "call_effect") == 0) {
+            check_call(one, i, item);
+        }
+        if (kind == ENEMY_MOVE && sub < FIRST_ONLY_IN_FILE * 2 && find(&one->files[RECORDS], kind, sub) < 0) {
+            fail("a scene for move %d, which it has no record for", sub);
+        }
+    }
+}
+
+/* What those a move aims at show: only where a fighter has the move, whose archive has the models. */
+static void check_hits(void) {
+    for (int f = 0; f < fighter_count; f++) {
+        const SkiesEffectFile *file = &fighters[f].hits;
+        for (int i = 0; i < file->count; i++) {
+            int kind, sub;
+            key_of(file, i, &kind, &sub);
+            if (kind != ENEMY_MOVE || sub < first_added_move()) {
+                continue;
+            }
+            snprintf(current, sizeof(current), "%s, effects/bchara/damage_std.lua", fighters[f].mod);
+            if ((int)field(&file->items[i], "slot") != HIT_SLOT) {
+                fail("command %d has slot %d: only slot %d is the one the move aims at", i,
+                     (int)field(&file->items[i], "slot"), HIT_SLOT);
+            }
+            if (find(&fighters[f].files[RECORDS], kind, sub) >= 0) {
+                check_models(fighters[f].archive, file, i);
+                continue;
+            }
+            for (int k = 0; k <= fighter_count; k++) {
+                if (k == fighter_count) {
+                    fail("a scene for move %d, which no fighter has", sub);
+                } else if (strcmp(fighters[k].mod, fighters[f].mod) == 0 &&
+                           find(&fighters[k].files[RECORDS], kind, sub) >= 0) {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/* ---- The moves' names and damage ------------------------------------------------- */
+
+/* Every move past the disc's that a fighter has is in its mod's tables. */
+static void check_moves(const Fighter *one) {
+    const SkiesTableDef *table = skies_tables_find("moves");
+    char path[1200];
+    const char *folder = path, *label = one->mod;
+    const unsigned char *records;
+    SkiesTables *tables;
+    int changed = 0;
+
+    snprintf(path, sizeof(path), "%s/%s/tables", root, one->mod);
+    snprintf(current, sizeof(current), "%s, tables", one->mod);
+    warnings = 0;
+    tables = skies_tables_load_with_mods(&made_up_disc, NULL, &folder, &label, 1);
+    if (tables == NULL || warnings != 0) {
+        fail("the port's loader says: %s", reported);
+        skies_tables_free(tables);
+        return;
+    }
+    records = skies_tables_records(tables, (int)(table - skies_tables_def(0)), &changed);
+    for (int i = 0; i < one->files[RECORDS].count; i++) {
+        int kind, sub;
+        key_of(&one->files[RECORDS], i, &kind, &sub);
+        if (kind == ENEMY_MOVE && sub >= first_added_move() &&
+            (sub >= (int)(table->count + table->extra) || records[(size_t)sub * table->record_size] == 0)) {
+            fail("mg%03d has a record for move %d, and there is no such move", one->model, sub);
+        }
+    }
+    skies_tables_free(tables);
+}
+
+/* ---- All of them ----------------------------------------------------------------- */
+
+/* Called with every file of the mods, in order: the mods' names, their archives and their fighters. */
+static void visit(void *context, const char *path, const char *relative) {
+    char mod[64];
+    const char *name = strrchr(relative, '/');
+    int model, end = 0;
+    (void)context;
+    if (name == NULL || sscanf(relative, "%63[^/]/", mod) != 1) {
+        return;
+    }
+    name++;
+    if ((mod_count == 0 || strcmp(mods[mod_count - 1], mod) != 0) && mod_count < MAX_MODS) {
+        snprintf(mods[mod_count++], sizeof(mods[0]), "%s", mod);
+    }
+    if (strstr(relative, "/files/beff/") != NULL && strlen(name) > 4 && strcmp(name + strlen(name) - 4, ".mlk") == 0 &&
+        archive_count < MAX_ARCHIVES) {
+        snprintf(archive_names[archive_count++], sizeof(archive_names[0]), "%s", relative);
+    }
+    if ((sscanf(name, "mg%3d.mld%n", &model, &end) == 1 && end > 0 && name[end] == 0) ||
+        (sscanf(name, "mg%3d_std.lua%n", &model, &end) == 1 && end > 0 && name[end] == 0) ||
+        (sscanf(name, "mg%3d0_std.lua%n", &model, &end) == 1 && end > 0 && name[end] == 0)) {
+        for (int i = 0; i < fighter_count; i++) {
+            if (fighters[i].model == model && strcmp(fighters[i].mod, mod) == 0) {
+                return;
+            }
+        }
+        if (model >= FIRST_MODEL && model <= LAST_MODEL && fighter_count < MAX_FIGHTERS) {
+            snprintf(fighters[fighter_count].mod, sizeof(mod), "%s", mod);
+            fighters[fighter_count++].model = model;
+        }
+    }
+    (void)path;
+}
+
+/* An archive's header names what it is for: an S-move and its number, or nothing for a fighter's. */
+static void read_archives(void) {
+    for (int a = 0; a < archive_count; a++) {
+        char path[1300], mod[64];
+        const char *name = strrchr(archive_names[a], '/') + 1;
+        int move = 0;
+        unsigned int kind = 0;
+        sscanf(archive_names[a], "%63[^/]/", mod);
+        snprintf(path, sizeof(path), "%s/%s", root, archive_names[a]);
+        snprintf(current, sizeof(current), "%s", archive_names[a]);
+        if (sscanf(name, "d24%3d0000.mlk", &move) == 1) {
+            read_archive(&archives[a], path, mod, 0x18, move);
+        } else if (sscanf(name, "f0500%4x.mlk", &kind) == 1) {
+            read_archive(&archives[a], path, mod, -1, -1);
+            for (int f = 0; f < fighter_count; f++) {
+                if (strcmp(fighters[f].mod, mod) == 0 && fighters[f].model + KIND_OF_MODEL == (int)kind) {
+                    fighters[f].archive = &archives[a];
+                }
+            }
+        } else {
+            fail("not a name the battle asks for");
+        }
+    }
+}
+
+int main(int argc, char **argv) {
+    static Archive none;
+    lua_State *L;
+    root = argc > 1 ? argv[1] : SKIES_BUNDLED_MODS;
+    setbuf(stdout, NULL);
+    skies_script_set_reporter(report);
+    skies_effect_lua_set_slot_lookup(slot_of);
+    skies_script_list_files(root, "", visit, NULL);
+    L = skies_effect_open();
+    if (L == NULL || fighter_count < 2) { /* the pagoda's twins: fewer means a wrong folder */
+        printf("FAIL: %d fighters with models of their own in %d mods under %s\n", fighter_count, mod_count, root);
+        return 1;
+    }
+    read_archives();
+    for (int f = 0; f < fighter_count; f++) {
+        Fighter *one = &fighters[f];
+        char name[64];
+        snprintf(name, sizeof(name), "bchara/mg%03d_std", one->model);
+        read_effects(L, one->mod, name, 0, &one->files[RECORDS]);
+        snprintf(name, sizeof(name), "bchara/mg%03d0_std", one->model);
+        read_effects(L, one->mod, name, 0, &one->files[SCENES]);
+        read_effects(L, one->mod, "bchara/damage_std", 1, &one->hits);
+        if (one->archive == NULL) {
+            snprintf(current, sizeof(current), "%s, model %d", one->mod, one->model);
+            fail("no archive files/beff/f0500%04x.mlk", one->model + KIND_OF_MODEL);
+            one->archive = &none;
+        }
+        check_model(one);
+        check_records(one);
+        check_scenes(one);
+        check_moves(one);
+    }
+    check_hits();
+    for (int f = 0; f < fighter_count; f++) {
+        const Fighter *one = &fighters[f];
+        for (int i = 0; i < one->archive->member_count; i++) {
+            snprintf(current, sizeof(current), "%s, model %d of f0500%04x.mlk", one->mod, one->archive->members[i].id,
+                     one->model + KIND_OF_MODEL);
+            if (!one->archive->members[i].named) {
+                fail("no command names it, and the battle loads it all the same");
+            }
+        }
+        printf("%s: fighter %d: %d motions, %d records, %d commands, %d lights and cameras, %d pictures\n", one->mod,
+               one->model, one->motions, one->files[RECORDS].count, one->files[SCENES].count,
+               one->archive->member_count, one->archive->picture_count);
+    }
+    /* one battle may have them all: the twins, and Aika's Dragon Pearl against them */
+    for (int a = 0; a < archive_count; a++) {
+        for (int b = a + 1; b < archive_count; b++) {
+            snprintf(current, sizeof(current), "%s and %s", archive_names[a], archive_names[b]);
+            check_archives_apart(&archives[a], &archives[b]);
+        }
+    }
+    for (int f = 0; f < fighter_count; f++) {
+        skies_effect_free(&fighters[f].files[RECORDS]);
+        skies_effect_free(&fighters[f].files[SCENES]);
+        skies_effect_free(&fighters[f].hits);
+    }
+    skies_script_close(L);
+    if (failures == 0) {
+        printf("the bundled mods' %d fighters hold together\n", fighter_count);
+    }
+    return failures != 0;
+}

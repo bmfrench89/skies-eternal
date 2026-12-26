@@ -1218,8 +1218,13 @@ static void test_added_enemies(void) {
     reports[0] = 0;
     skies_enemy_scripts_load_with_mods(L, SKIES_SCRIPTING_TEST_DATA "/added");
     n = skies_enemy_event_additions(pairs, 8);
-    CHECK(n == 2 && pairs[0][0] == 20 && pairs[0][1] == 3 && pairs[1][0] == 21 && pairs[1][1] == 3,
-          "the mods add 20 and 21, copies of 3 (%d listed: %s)", n, reports);
+    CHECK(n == 3 && pairs[0][0] == 20 && pairs[0][1] == 3 && pairs[1][0] == 21 && pairs[1][1] == 3 &&
+              pairs[2][0] == 24 && pairs[2][1] == 3,
+          "the mods add 20, 21 and 24, copies of 3 (%d listed: %s)", n, reports);
+    CHECK(skies_enemy_event_addition_model(20) == 0 && skies_enemy_event_addition_model(21) == 300 &&
+              skies_enemy_event_addition_model(24) == 0 && skies_enemy_event_addition_model(3) == 0,
+          "21 alone has a model of its own (20: %d, 21: %d, 24: %d)", skies_enemy_event_addition_model(20),
+          skies_enemy_event_addition_model(21), skies_enemy_event_addition_model(24));
     CHECK(strstr(reports, "has an enemy 7 already") != NULL, "a copy_of on the disc's own id: %s", reports);
     CHECK(strstr(reports, "is a copy of 3 already") != NULL, "a second copy_of for one id: %s", reports);
     CHECK(strstr(reports, "no enemy 9 to copy") != NULL, "a copy_of with no source: %s", reports);
@@ -1259,6 +1264,19 @@ static void test_added_enemies(void) {
               strstr(lua_tostring(L, -1), "the id of the enemy to copy") != NULL,
           "copy_of not a whole number: %s", lua_tostring(L, -1));
     lua_settop(L, 0);
+    CHECK(!run(L, "patch.enemy(files.battle.epevent, 30, { model = 300 })", "bad.lua") &&
+              strstr(lua_tostring(L, -1), "model goes with copy_of") != NULL,
+          "a model without copy_of: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+    for (int i = 0; i < 4; i++) {
+        static const char *const numbers[] = {"199", "1000", "300.5", "\"dragon\""};
+        char source[128];
+        snprintf(source, sizeof(source), "patch.enemy(files.battle.epevent, 30, { copy_of = 3, model = %s })",
+                 numbers[i]);
+        CHECK(!run(L, source, "bad.lua") && strstr(lua_tostring(L, -1), "200 to 999") != NULL, "model = %s: %s",
+              numbers[i], lua_tostring(L, -1));
+        lua_settop(L, 0);
+    }
     skies_script_close(L);
 }
 
@@ -1798,6 +1816,7 @@ static void test_event_row_functions(void) {
                      "  [253] = function(game) return 5 end,\n"
                      "  [254] = { formation = 9 },\n"
                      "  [248] = { formation = 5, summon_instead = { [248] = 205, [60] = 61 } },\n"
+                     "  [247] = function(game) if game.flag(3) == 1 then return { summons_hp = 40 } end end,\n"
                      "})\n");
     snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
     ok &= write_text(path, "rows\n");
@@ -1818,7 +1837,12 @@ static void test_event_row_functions(void) {
         CHECK(memcmp(loaded + 0x640 + row * 0x25, evp + 0x640 + row * 0x25, 0x25) == 0, "row %d is left as it was",
               row);
     }
-    CHECK(memcmp(loaded, evp, 0x640 + 248 * 0x25) == 0, "rows 0 to 247 are the disc's");
+    CHECK(memcmp(loaded, evp, 0x640 + 248 * 0x25) == 0, "rows 0 to 247 are the disc's (247 has an option alone)");
+    CHECK(skies_enemy_event_row_summons_hp(247) == 40 && skies_enemy_event_row_summons_hp(250) == 100 &&
+              skies_enemy_event_row_summons_hp(5) == 100 && skies_enemy_event_row_summons_hp(-1) == 100 &&
+              skies_enemy_event_row_summons_hp(256) == 100,
+          "summons_hp: row 247 %d (40), row 250 %d", skies_enemy_event_row_summons_hp(247),
+          skies_enemy_event_row_summons_hp(250));
     CHECK(skies_enemy_event_row_fills_fallen(250) && !skies_enemy_event_row_fills_fallen(254) &&
               !skies_enemy_event_row_fills_fallen(249) && !skies_enemy_event_row_fills_fallen(251) &&
               !skies_enemy_event_row_fills_fallen(252) && !skies_enemy_event_row_fills_fallen(253) &&
@@ -1844,6 +1868,7 @@ static void test_event_row_functions(void) {
     CHECK(loaded[0x640 + 250 * 0x25 + 34] == evp[0x640 + 250 * 0x25 + 34] && !skies_enemy_event_row_fills_fallen(250) &&
               loaded[0x640 + 249 * 0x25 + 34] == 6,
           "the second load: row 250's formation %d", loaded[0x640 + 250 * 0x25 + 34]);
+    CHECK(skies_enemy_event_row_summons_hp(247) == 100, "the second load clears row 247's summons_hp");
     CHECK(skies_enemy_event_row_summon_instead(250, 248) == 248 && skies_enemy_event_row_summon_instead(248, 60) == 61,
           "the second load clears row 250's summon_instead (%d) and keeps row 248's (%d)",
           skies_enemy_event_row_summon_instead(250, 248), skies_enemy_event_row_summon_instead(248, 60));
@@ -1866,6 +1891,10 @@ static void test_event_row_functions(void) {
                 static const struct {
                     const char *row, *message;
                 } bad[] = {
+                    {"summons_hp = 0", "[3]: summons_hp is a whole number from 1 to 100, not 0"},
+                    {"summons_hp = 101", "[3]: summons_hp is a whole number from 1 to 100, not 101"},
+                    {"summons_hp = 12.5", "[3]: summons_hp is a whole number from 1 to 100, not 12.5"},
+                    {"summons_hp = true", "[3]: summons_hp is a whole number from 1 to 100, not boolean"},
                     {"summon_instead = 3", "[3]: summon_instead is a table { [summoned id] = id }, not number"},
                     {"summon_instead = { [248] = 300 }", "[3]: summon_instead [248] = 300: enemy ids are 0 to 254"},
                     {"summon_instead = { [248] = 'x' }", "[3]: summon_instead [248] = x: enemy ids are 0 to 254"},

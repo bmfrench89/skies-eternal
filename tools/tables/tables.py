@@ -394,7 +394,7 @@ def header(data) -> str:
         fields_name = f"skies_table_{t.get('layout', t['name'])}_fields"
         names = t.get("names", {})
         out.append(
-            "    {%s, %s, %s, %s, 0x%X, %d, %d, %d, %s, %d, %s, %s, %s, %d, %s, %d, %d, %s}," % (
+            "    {%s, %s, %s, %s, 0x%X, %d, %d, %d, %s, %d, %s, %s, %s, %d, %s, %d, %d, %d, %s}," % (
                 c_string(t["name"]), c_string(t["title"]),
                 {"file": "SKIES_TABLE_FROM_FILE", "dol": "SKIES_TABLE_FROM_DOL",
                  "records": "SKIES_TABLE_FROM_RECORDS"}[t["source"]],
@@ -403,7 +403,8 @@ def header(data) -> str:
                 c_string(names.get("constants")), c_string(names.get("field")),
                 fields_name, len(t["fields"]),
                 f"skies_table_{t['name']}_texts" if t.get("texts") else "NULL", len(t.get("texts", [])),
-                t.get("extra", 0), f"skies_table_{t['name']}_extra_empty" if "extra_empty" in t else "NULL"))
+                t.get("extra", 0), t.get("tail", 0),
+                f"skies_table_{t['name']}_extra_empty" if "extra_empty" in t else "NULL"))
     out += ["};", f"#define SKIES_TABLE_COUNT {len(data['tables'])}",
             "/* The tables at a fixed place (the executable, a disc file); the rest are layouts of",
             " * records found elsewhere (skies_tables_layout). */",

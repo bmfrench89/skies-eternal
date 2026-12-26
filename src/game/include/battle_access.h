@@ -197,6 +197,9 @@ int battle_move_element(int id);
 int battle_item_ids(int *ids, int maximum);     /* the items the battle's menu lists */
 int battle_enemy_moves(int slot, int *commands, int maximum); /* what its program can assign */
 int battle_enemy_command_number(int slot);      /* the program's number for the slot's command */
+/* The number, as an action record's slot, of the routine a mod's records name: "enemy",
+ * "entrance", "acting" or "reaction" (docs/modding/models.md); -1 for any other name. */
+int battle_action_routine(const char *name);
 
 /* The party status boxes kept on screen (SKIES_LIVE=hud with --live-battles): a task of the battle's
  * interface (battle_status_panel_task's sprites, rows refreshed every frame). */
