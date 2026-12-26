@@ -4,7 +4,8 @@ Status (2026-12-20): built, all four parts. Six-Moon Tempest plays on the Thor f
 bundled `sky_sanctum` mod (version 12; version 13 polished the scene's light column), cast in
 a battle of the Six-Moon Ring. Winning the Legend's Trial teaches it to Vyse; that was seen
 in two test wins on the Thor with version 14. The page was the plan; the notes under each part
-say what the runs found. Left: the open questions at the end.
+say what the runs found. A second move, Aika's Dragon Pearl (part 5), was built on 2026-12-25
+and has not been in a battle yet. Left: that battle, and the open questions at the end.
 
 What a mod will be able to do: add an S-move the game never had, with its own name,
 numbers, learning, and an effect scene of its own, staged in Lua with new effect models,
@@ -242,12 +243,74 @@ Vyse's own space (mode 0) after an owner-only `ranbu_haichi` stands him at (0, 0
 facing the enemies; a stage fade cannot hold part-way, so the stage fades slowly to black
 by the convergence. `tools/mods/six_moon_tempest/SCENE.md` explains every command.
 
+### 5. The second move: the Dragon Pearl
+
+Built 2026-12-25 on the same ground, for the bundled `twin_dragon_pagoda` mod: no engine work,
+only a mod's files. It was read in the code, held by tests without the disc and drawn on a
+computer with the port's own renderer; it has not been played yet.
+
+| | |
+| --- | --- |
+| Who | Aika (`user.aika`), taught by the pearl on the altar of the Twin Dragon Pagoda's summit (362z) once the twins have fallen: `party_learn(party.aika, 63)` |
+| Kind | 1, an attacking S-move, on every enemy (target 4) |
+| SP | 28, as the Tempest |
+| Power | 300 to start. For Aika `battle_action_damage` works out 2 x (Will + power) less the target's magic defence, so the number is not on the scale of Vyse's moves; a balance run beside her own sets it |
+| Element | none, and no status |
+| Length | 310 frames of the effect clock |
+
+| Frames | Beat |
+| --- | --- |
+| 0 to 44 | **Sigil.** Two dragons in light open round Aika over a dark lake, and the pearl wakes in the middle and rises over her head |
+| 44 to 78 | **Flight.** A gold dragon rises on her left and a silver one on her right; the pearl flies out over the enemies |
+| 78 to 112 | **Coil.** Both wind round the pearl |
+| 112 to 183 | **Two sweeps.** Each dragon comes through the enemy line twice and leaves rings of light on the water |
+| 183 to 240 | **Ring.** They close into one ring round the swelling pearl |
+| 240 to 280 | **Fall.** The pearl falls; at 252 it lands with a white flash, a burst and the hit on every enemy |
+| 280 to 310 | **The end.** Gold and silver scales drift down under the battle's own camera |
+
+Its files, in the mod: the record `tables/dragon_pearl.lua`, Aika's action records
+`effects/bchara/ma001_std.lua`, the scene `effects/bchara/ma0010_std.lua` (50 commands), the hit
+`effects/bchara/damage_std.lua` (3), and the archive `files/beff/d240630000.mlk`: ten models and
+seven cameras, 30,688 triangles, 1,422,672 bytes, all from `tools/mods/dragon_pearl/build.py`. Its
+model ids are 5001100 to 5001606, and every picture's name begins with `dp_`.
+`tools/mods/dragon_pearl/SCENE.md` goes through the scene's commands.
+
+What it shows beyond the Tempest, for the next move:
+
+- **A model can bring its own motion.** `putmodel_minus` plays the motion in the model's file
+  when `phase_step` is set, so a thing that flies, winds or falls is one command and its path is in
+  the file. Each dragon is one model of 59 parts with a skin stretched over its rings.
+  `models.py new` does not write such files yet; `tools/mods/dragon_pearl/pearl_file.py` does.
+- **What is seen through is drawn from the farthest root to the nearest**, whatever the corners do.
+  A backdrop needs its root far away, or it covers the lights before it.
+- **A command's fade does not reach corners that have a colour of their own.** Such a model has
+  to come and go by its motion.
+- **A stage's pieces go in one of two ways** when `stage_fade` runs with `flags = 0x4000`, as both
+  moves run it: some thin out, others stay whole and are gone at once on the fade's last frame.
+  Put that frame where nobody sees it (SCENE.md, `stage_fade`).
+- **Names meet across mods.** The battle finds a picture by its name over every file it has
+  loaded, so a move's pictures want a prefix of their own, and its model ids a block of their own.
+
+With this move both free ids, 62 and 63, are taken by the bundled mods. A mod that brings a third
+has to take one of the two, and a game can have only one move on an id.
+
+`tests/effects/mod_moves_tests.c` holds every bundled mod that brings a move: the table loads
+through the port's own loader, alone and beside the other mod's, in either order; the patches are
+read and merge; the disc's own moves stay as they are, since the table changes no other S-move and
+the patches hold nothing but the new one; every model a scene names is in the archive, and nothing
+else is; motions and cameras last as long as they are shown; hit commands are in slot 2; no record
+asks for a motion file that is not there; every member goes through the port's converters without a
+warning; and the ids and the picture names of two mods do not meet.
+`tools/mods/test_pagoda_rooms.py` holds the altar.
+
 ## Order and checks
 
 1. Effect patches (part 1), proven with a recolour of an existing move.
 2. Ids 62 and 63 (part 2), proven with a copied scene.
 3. New model files from Blender (part 3), proven by one moon in an existing scene.
 4. Six-Moon Tempest's scene (part 4), balanced in the Six-Moon Ring on the Thor.
+5. The Dragon Pearl (part 5), held offline by `mod_moves_tests` and `test_pagoda_rooms.py`. Its
+   first battle settles the open questions about it below.
 
 Each part keeps `tools/checks.sh` green, adds unit tests on made-up data, and is checked
 on the Thor before the next starts. No retail bytes go into git: the mod carries its own
@@ -255,6 +318,15 @@ scenes and models only.
 
 ## Open questions
 
+- The Dragon Pearl's first battle (part 5) has to settle four things. **Her motion:** the record
+  names motion 64, the one that the combos' records name for Vyse. With a number her model lacks
+  Aika keeps the pose she has. If 64 does not suit her, look first in her own 0x18 records for 60
+  and 61, which `--extract-scripts` writes to `effects/bchara/ma001_std.lua`. It must not be her
+  casting motion (her record 0x15), or the game plays the move as a spell
+  (`battle_actor_route_dispatch`). **The power:** 300 is a first value.
+  **The timing:** the first hit should land at frame 252, with the pearl; that rests on where the
+  enemies stand and on the middle of `ALLHIT`'s ring, a number of the disc's. **The sounds:** they
+  are the Tempest's, and nobody has listened to them with this scene.
 - Whether the late-game spirit gauge holds 28: the costliest retail S-move, Hand of Fate,
   costs 25 (the two combos take the whole gauge). If the gauge after the Legend's Trial tops
   out lower, the cost drops to 25. **Answered 2026-12-20: it does.** The party's gauge is the

@@ -168,12 +168,13 @@ Every strip is drawn unlit and without a specular highlight. `--blend` sets how 
 the picture behind it: `additive` (source alpha, one; the default, for glows and
 sparks), `alpha` (source alpha, one minus source alpha) or `opaque` (the same factors, as
 the disc's opaque-picture discs have them, but not in the alpha pass: a picture with no
-clear texels shows solid, and the effect command's fade still works on it). Each is
-written as the disc's effect models of that kind are: the material chunk 0x2113 (additive)
-or 0x2513, strip flags 0x1B (alpha pass, double sided; 0x13 for `opaque`), the texture
-chunk 0x0408 (mipmap D-adjust 4, which every disc chunk has; the wrap bits are the
-sampler's), the node flags 0x17 on an identity node, the reference flags 0x160 and global
-index 0 of the disc's single-picture glows. A material
+clear texels shows solid, and the effect command's fade still works on it). That fade does
+not reach corners that have a colour of their own: such a model has to come and go by its
+motion. Each is written as the disc's effect models of that kind are: the material chunk
+0x2113 (additive) or 0x2513, strip flags 0x1B (alpha pass, double sided; 0x13 for
+`opaque`), the texture chunk 0x0408 (mipmap D-adjust 4, which every disc chunk has; the wrap
+bits are the sampler's), the node flags 0x17 on an identity node, the reference flags 0x160
+and global index 0 of the disc's single-picture glows. A material
 overrides it with a custom property `effect_blend` (Blender: Material, Custom
 Properties) of the same words. A material that is double-sided in the glTF (Blender:
 Backface Culling off) gets the strip's double-sided flag. The game's strip drawers do not

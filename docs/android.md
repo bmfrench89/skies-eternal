@@ -303,10 +303,10 @@ machines"). On Alfonso's bridge a tick's own work took 17 ms on the Odin 2 befor
 in-between picture could start, which made motion step unevenly at 60 though every picture was
 shown on time (the AYN Thor Pro's stutter in itsendymion/skies-eternal#1).
 
-## The fork's next run on the Thor (2026-12-24)
+## The fork's next run on the Thor (2026-12-25)
 
-v1.6.2 was merged, and the pagoda's fights reviewed, while the Thor was away. Nothing below has
-been seen on it. In this order:
+While the Thor was away, v1.6.2 was merged, the pagoda's fights were reviewed, and the pagoda got a
+hall, an arena and an S-move of its own. Nothing below has been seen on it. In this order:
 
 1. Build on the release preset (above) and install over the last build. Start the game once and
    play the opening, so that the shaders this build lacks are compiled; measure the second start.
@@ -317,8 +317,8 @@ been seen on it. In this order:
 4. The second screen's Save button on the world map opens the save menu with the ship held, and
    with no gauge or compass drawn over it.
 5. The Sky Sanctum: landing, the trial, and a save and a load there, on a copy of the card.
-6. The pagoda's seven fights ([twin-dragon-pagoda.md](twin-dragon-pagoda.md), "For the first run
-   on the Thor").
+6. The pagoda ([twin-dragon-pagoda.md](twin-dragon-pagoda.md), "For the first run on the Thor" in
+   slices 3, 4 and 5): the Great Gate Hall, the seven fights on the Moon Court, and the Dragon Pearl.
 
 Take this list out once it has been run.
 

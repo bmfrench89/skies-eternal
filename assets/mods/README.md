@@ -12,12 +12,13 @@ players keep the old copy. Files directly in this folder, like this one, are not
 
 No disc script uses flags 0xC00 to 0xDFF, so the mods share that range. Two mods that use the
 same flag break each other when both are on, so give a new mod a range of its own and add it here.
+The same goes for the other numbers.
 
-| Mod | Flags | Route | Story-battle rows |
-| --- | --- | --- | --- |
-| Sky Sanctum | 0xC00 to 0xC18, 0xC30 to 0xC35 | 360 | 247 to 254 |
-| Smugglers' Hollow | 0xC20 to 0xC24 | 361 | none |
-| Twin Dragon Pagoda (being built, [the plan](../../docs/twin-dragon-pagoda.md)) | 0xD00 to 0xD3F | 362 | 255 |
+| Mod | Flags | Route | Story-battle rows | Battle stage | S-move |
+| --- | --- | --- | --- | --- | --- |
+| Sky Sanctum | 0xC00 to 0xC18, 0xC30 to 0xC35 | 360 | 247 to 254 | the disc's | 62 |
+| Smugglers' Hollow | 0xC20 to 0xC24 | 361 | none | none | none |
+| Twin Dragon Pagoda (being built, [the plan](../../docs/twin-dragon-pagoda.md)) | 0xD00 to 0xD3F | 362 | 255 | 200 | 63 |
 
 Until Sky Sanctum 16 the Six-Moon Ring kept its rounds in 0xC20 to 0xC25, Smugglers' Hollow's
 flags: a trial cleared the Fang's flag and the rounds it won set it.

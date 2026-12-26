@@ -37,11 +37,12 @@ TEXTS = {letter: set(re.findall(r"^  (\w+) = \{", FILES[f"text/me362{letter}.lua
 
 
 class Game:
-    """A game with the mod on: its flags, items and gold, and the room the party is in."""
+    """A game with the mod on: its flags, items and gold, what was learned, and the room the party is in."""
 
     def __init__(self, flags=(), items=None):
         self.flags, self.items, self.gold = set(flags), dict(items or {}), 0
         self.said, self.battle, self.counted, self.result = [], None, 0, LOST
+        self.learned = []
         self.start = None
         self.room, self.next = "sky", None
 
@@ -139,6 +140,8 @@ class Game:
             return args[args.index(str(answer)) + 1]
         elif name == "add_item":
             self.items[int(args[0])] = min(99, self.items.get(int(args[0]), 0) + 1)
+        elif name == "party_learn":
+            self.learned.append(tuple(args))
         elif name == "get_item_count":
             self.counted = self.items.get(int(args[0]), 0)
         elif name == "var.gold":
@@ -282,8 +285,27 @@ class Pagoda(unittest.TestCase):
         self.assertEqual(game.fight(), gen_rooms.TWINS_FIGHT)
         self.assertEqual(game.said, ["k4600_won"])
         self.assertEqual(game.touch(4600), ["k4600_after"])
-        self.assertEqual((before, [game.touch(4601), game.touch(4604)]),
-                         ([["k4601"], ["k4604"]], [["k4601_awake"], ["k4604_after"]]))
+        self.assertEqual((before, game.touch(4604)), ([["k4601"], ["k4604"]], ["k4604_after"]))
+
+        # the altar teaches Aika the Dragon Pearl once the twins fell, and says so once
+        self.assertEqual(game.learned, [], "the move is learned before the twins fall")
+        self.assertNotIn(gen_rooms.PEARL_TAKEN, game.flags)
+        move = ("party.aika", str(gen_rooms.PEARL_MOVE))
+        self.assertEqual((game.touch(4601), game.learned), (["k4601_awake", "k4601_learned"], [move]))
+        self.assertIn(gen_rooms.PEARL_TAKEN, game.flags)
+        self.assertEqual((game.touch(4601), game.learned), (["k4601_after"], [move, move]))
+        # a save that has the flag and not the move gets it at the next touch
+        game = Game({gen_rooms.TWINS_FELL, gen_rooms.PEARL_TAKEN})
+        game.enter("z")
+        self.assertEqual((game.touch(4601), game.learned), (["k4601_after"], [move]))
+
+    def test_the_altar_teaches_the_move_the_table_adds(self):
+        with open(os.path.join(gen_rooms.MOD, "tables", "dragon_pearl.lua"), encoding="utf-8") as f:
+            table = f.read()
+        # records 26 and 27 of super_moves are the magic ids 62 and 63 (docs/modding/tables.md)
+        self.assertIn(f"[{gen_rooms.PEARL_MOVE - 36}] = {{", table)
+        name = re.search(r'name = "(.+?)"', table)[1]
+        self.assertIn(f"[{name}]".replace(" ", r"\x7F"), FILES["text/me362z.lua"])
 
 
 if __name__ == "__main__":

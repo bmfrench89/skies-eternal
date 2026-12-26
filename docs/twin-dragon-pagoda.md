@@ -1,11 +1,11 @@
 # The Twin Dragon Pagoda (plan)
 
-Status (2026-12-24): slices 1 and 2 built and played on the Thor; slice 3 built and reviewed, its
-fights not played yet; slice 5's floor tools built, nothing made with them yet; the rest planned.
-The layout
-and the fights were drawn up with the user on a design canvas ("Twin Dragon Pagoda dungeon
-map", private to the user) and approved with "spec it, slice it and get to it". This page is
-the plan; the notes under each slice say what the runs found, as in [new-moves.md](new-moves.md).
+Status (2026-12-26): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
+prize) and 5 (the room tools, the first new room and the fights' own arena) are built and
+tested without the disc, and nobody has played them yet. The rest is planned. The layout and
+the fights were drawn up with the user on a design canvas ("Twin Dragon Pagoda dungeon map",
+private to the user) and approved with "spec it, slice it and get to it". This page is the
+plan; the notes under each slice say what the runs found, as in [new-moves.md](new-moves.md).
 
 A new bundled mod, **Twin Dragon Pagoda** (`assets/mods/twin_dragon_pagoda`, starts off): a
 three-floor pagoda on a cloud-wrapped rock in the upper sky, above Yafutoma, reached once the
@@ -111,8 +111,9 @@ a step up from the last. Each gives its scale and opens a chest behind its altar
 ### The prize
 
 The Dragon Pearl: a new S-move on magic id 63 (the second of the two the port added for
-mods, [new-moves.md](new-moves.md) part 2), with its own effect scene, and a chest. Who
-learns it is open (Aika was suggested).
+mods, [new-moves.md](new-moves.md) part 2), with its own effect scene. Aika learns it, as the
+user chose, at the Pearl's altar on the roof once the twins have fallen. The chest planned
+beside it is not built.
 
 ## What the game gives us
 
@@ -392,7 +393,7 @@ cheats and by playing.
   clears the flag and gives the scale; a fight flag is cleared on any other load too, so a
   stale one can't pick the wrong fight. The chest behind an altar waits for its scale. On
   the summit the twins' win sets 0xD0C; the Pearl's altar glows after it (taking the Pearl
-  is slice 4), and the summit's entry line stops.
+  sets 0xD0D and teaches Aika move 63: slice 4), and the summit's entry line stops.
 
 **Review (2026-12-24).** The Thor was away, so the seven fights and their rooms were read
 against the battle's own code before anyone plays them (mod version 4; 5 with the live
@@ -465,9 +466,36 @@ Android closes the game (the port cannot restart itself there).
 
 ### 4. The prize
 
-S-move 63, the Dragon Pearl, with its own scene (as Six-Moon Tempest's,
-[new-moves.md](new-moves.md)), learned at the Pearl's altar after the twins fall.
-**Done when:** it is learned in a test win and cast in a battle on the Thor.
+S-move 63, the Dragon Pearl, with its own scene ([new-moves.md](new-moves.md), part 5),
+learned at the Pearl's altar after the twins fall. **Done when:** it is learned in a test win
+and cast in a battle on the Thor.
+
+**Notes (2026-12-26).** Built (mod version 7), not played yet:
+
+- **The move.** Aika's: 28 SP, every enemy, power 300 to start with. Its scene is 310 frames, a
+  little over ten seconds. A sigil opens under her and the pearl wakes in it; a gold and a silver
+  dragon rise, wind round the pearl, sweep through the enemies twice and close into a ring; the
+  pearl falls, and the hit lands with a white flash. The mod holds the table record, three
+  effect patches and one archive of its own models and cameras, which
+  `tools/mods/dragon_pearl/build.py` makes from nothing. `SCENE.md` beside it goes through the
+  commands.
+- **The altar** is cold until the twins have fallen (0xD0C); then the pearl glows. The first touch
+  sets 0xD0D, teaches the move and says so. Every later touch shows the bare altar and teaches
+  it again, which changes nothing, or puts right a save that has the flag and not the move. The
+  move goes into Aika's own record, whether she is in the party or not.
+- **How it is held offline:** `tests/effects/mod_moves_tests.c` holds the table, the patches, the
+  scenes and the archive against each other and asks that the disc's own moves stay as they
+  are; `tests/formats/mod_models_tests.c` takes the archive through the port's readers; and
+  `tools/mods/test_pagoda_rooms.py` touches the altar before the fight, after it, and with a
+  save that had already taken the pearl.
+
+**For the first run on the Thor:** the altar before and after the twins, and again after a save
+and a load; the move in Aika's list, also when she knows all her others; her motion (the record
+names 64, a guess: `effects/bchara/ma001_std.lua` says where to look for another); the first
+hit, which should land with the pearl, 8.4 seconds in; the sounds, which nobody has heard with
+this scene; the arena as it goes and comes back; the damage beside her other S-moves, to set
+the power; the frame time while both dragons are in the picture; the move on one of the
+disc's own stages and against a large enemy; and Six-Moon Tempest once more, with both mods on.
 
 ### 5. Room tools
 
@@ -539,6 +567,11 @@ and the mod's README.
 
 ## Open questions
 
-- Who learns the Dragon Pearl (Aika was suggested).
-- Whether the seven fights want a stage of their own (a new arena from a copied stage)
-  or the disc's (a Yafutoma stage at first).
+Slices 3 to 5 were built without the disc at hand, on the port's code and on what earlier runs
+had noted. What they still have to learn from it, one command prints:
+`python tools/mods/twin_dragon_pagoda/disc_facts.py <the disc's files folder>`.
+
+- Whether the disc has a stage 200 (the arena's number).
+- Which of Aika's motions suits the Dragon Pearl, and its power beside her own S-moves
+  ([new-moves.md](new-moves.md), open questions).
+- How large the creatures are that the fights borrow, beside the arena's columns and rail.

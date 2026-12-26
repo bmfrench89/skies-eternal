@@ -79,6 +79,9 @@ build/units-only/mod_rooms_tests
 step "Mod models: the game's readers and converters take every model file the bundled mods ship"
 cmake --build --preset units-only --target mod_models_tests >/dev/null
 build/units-only/mod_models_tests
+step "Mod moves: the bundled mods' new S-moves, their table, records, scenes and archives against each other (docs/new-moves.md)"
+cmake --build --preset units-only --target mod_moves_tests >/dev/null
+build/units-only/mod_moves_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
 python3 -m unittest discover -s tools/tables -p "test_*.py"

@@ -71,9 +71,9 @@ Uncertain: the order the three rotations apply in, and the sign of a roll (the s
   not moved, so the line is an estimate from the board's middle; other enemies stand on
   their cells. **Uncertain**; the scene spreads its pieces across x -30 to 30 around it.
   `magic_haichi` (id 0x3A, rings up to 8 characters round the owner or partner) is an
-  untried way to place enemies exactly. If Vyse's motion (64) moves him, mode 0 pieces
-  would follow; the disc's ranbu holds the owner (`flags_F0` 0x40000000 and 0x80), which
-  should stop it. **Unverified.**
+  untried way to place enemies exactly. A mode 0 piece takes Vyse's place and heading once, on
+  its first frame (`battle_effect_attachment_matrix_create`), and keeps them: if his motion (64)
+  moved him, the pieces would stay where they started.
 
 ## Moving a model over time
 
@@ -108,12 +108,14 @@ growth `vector_delta`. Lua can build the legs in a loop (new-moves.md part 1).
   the second dimming over `action_16`; at `threshold_18`, bring the first back over
   `action_1a` frames; at `threshold_1c`, the second back over `action_1e`. Thresholds count
   from the scene's start; an action of 0 is skipped. `flags` 0x4000 holds a stage flag while
-  the task runs. A dim cannot be held part-way: each object's value falls by 1/`action` per
-  frame to -1, where it is not drawn at all (pure black), and resets to 0 when neither flag
-  is set (`battle_stage_backdrop_motion` / `battle_stage_foreground_motion`, pieces.c). The
-  only softening is a slow dim: ours is 220 frames for the first channel and 160 for the
-  second (black late), back at 296 over 20. Cutlass Fury's own is 16 and 16. Which is the
-  background and which the characters is **uncertain**.
+  the task runs, and with it some kinds of piece stay whole and go all at once
+  (`tools/mods/dragon_pearl/SCENE.md`, `stage_fade`). A dim cannot be held part-way: each
+  object's value falls by 1/`action` per frame to -1, where it is not drawn at all (pure
+  black), and resets to 0 when neither flag is set (`battle_stage_backdrop_motion` /
+  `battle_stage_foreground_motion`, pieces.c). The only softening is a slow dim: ours is 220
+  frames for the first channel and 160 for the second (black late), back at 296 over 20.
+  Cutlass Fury's own is 16 and 16. Which is the background and which the characters is
+  **uncertain**.
 
 ## Screen flash and fade
 

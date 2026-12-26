@@ -11,7 +11,7 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 (Mods, Installed mods). The mod holds no game data: the Great Gate Hall is the mod's own, and the
 other rooms are built from your own disc as the game runs.
 
-## What it adds so far (version 6, the plan's slices 1 to 3 and the start of 5)
+## What it adds so far (version 7, the plan's slices 1 to 4 and the start of 5)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -58,10 +58,17 @@ other rooms are built from your own disc as the game runs.
   row's `summon_instead` and `summons_fill_fallen` options. With a second screen, the element
   chips show what each one resists as the round begins. A save made before version 3, which
   already holds the scales, can still fight all six guardians.
+- **The Dragon Pearl** (version 7): once the twins have fallen, the pearl on the roof's altar
+  teaches Aika a new S-move, which costs 28 SP and strikes every enemy. A gold and a silver
+  dragon rise beside her, wind round the pearl, sweep through the enemies twice and close into
+  a ring, and the pearl falls. The move is `tables/dragon_pearl.lua`, its scene is in
+  `effects/bchara/`, and its models and cameras are in `files/beff/d240630000.mlk`, which
+  `tools/mods/dragon_pearl/build.py` makes from nothing. With the mod turned off the move is
+  not listed, and the save keeps it.
 
 The rooms, their lines and the copies are written by `tools/mods/twin_dragon_pagoda/gen_rooms.py`
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: the prize (the Dragon Pearl), the puzzles, rooms and monsters of its own made
-in Blender (the fights borrow disc enemies' looks for now), and an island in the sky.
+Still to come: the puzzles, more rooms and the monsters of its own made in Blender (the fights
+borrow disc enemies' looks for now), and an island in the sky.

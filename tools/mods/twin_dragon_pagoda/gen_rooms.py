@@ -53,9 +53,9 @@ SHELLS = {
 START = "route_command_kind1(0, -16, -1, 19, 120)"
 CAMERA = "camera_effect5(12, 26, 41.3, none, none, none, 0)"
 
-# The rooms with a model file of their own. `names` says what is at each key. `ways` says where he
-# stands as he comes in, by the room he comes from: (x, y, z, heading; 0 looks south, 90 east), and
-# how far from his feet the camera that follows him begins. The first is for every other way in.
+# The rooms with a model file of their own. `names` says what is at each key. `ways` says where the
+# player stands on coming in, by the room they come from: (x, y, z, heading; 0 looks south, 90 east),
+# and how far from their feet the camera that follows them begins. The first is for every other way in.
 OWN = {
     "b": {
         "names": {4000: "the great gate, south", 4600: "the gold doors, west", 4601: "the round gate, east",
@@ -109,7 +109,7 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #   ("spring", line)                    HP and MP back
 #   ("font", line)                      HP and MP back, then the save screen
 #   ("twins", line, won, after)         the summit's dragons: their fight
-#   ("pearl", line, awake)              the Dragon Pearl's altar (taking it is slice 4)
+#   ("pearl", line, awake, learned, after)   the Dragon Pearl's altar: Aika's new S-move
 #   ("note", line[, after])             a line to read; `after` once the twin dragons fell
 ROOMS = [
     ("a", "The dock", "028g", {
@@ -279,7 +279,10 @@ ROOMS = [
                "The twin dragons fall. The storm breaks, and\non its altar the Dragon Pearl glows.",
                "The eaves are empty. Rain drips where the\ndragons lay."),
         4601: ("pearl", "The Dragon Pearl's altar. It is cold and dark.",
-               "The Dragon Pearl glows on its altar. Its power\nwaits for another day."),
+               "The Dragon Pearl glows on its altar. Gold and\nsilver light gathers about it.",
+               # true whether she stands there or is away
+               "The light goes out to Aika, and stays with her.\nAika learned the S-move [Dragon Pearl]!",
+               "The altar is bare. The Pearl's light lives on\nin Aika."),
         4602: ("note", "The wind could carry a person off the roof."),
         4603: ("note", "Far below, the islands of the east."),
         4604: ("note", "A full moon behind the storm clouds.",
@@ -559,7 +562,14 @@ def room_files(letter, title, shell, keys, entry):
                 texts[name] = say_entry(what[1])
                 texts[name + "_awake"] = say_entry(what[2])
                 s.add(f"  if flag({flag(TWINS_FELL)}) == 0 then\n    say(text.{name}, 1)")
-                s.add(f"  else\n    say(text.{name}_awake, 1)\n  end")
+                texts[name + "_learned"] = say_entry(what[3])
+                texts[name + "_after"] = say_entry(what[4])
+                s.add(f"  elseif flag({flag(PEARL_TAKEN)}) == 0 then\n    say(text.{name}_awake, 1)")
+                s.add(f"    set({flag(PEARL_TAKEN)})\n    party_learn(party.aika, {PEARL_MOVE})")
+                s.add(f"    say(text.{name}_learned, 1)")
+                # Again at every later touch: it teaches nothing twice, and puts right a save
+                # that has the flag and not the move.
+                s.add(f"  else\n    party_learn(party.aika, {PEARL_MOVE})\n    say(text.{name}_after, 1)\n  end")
             elif len(what) > 2:  # a note that changes
                 texts[name] = say_entry(what[1])
                 texts[name + "_after"] = say_entry(what[2])

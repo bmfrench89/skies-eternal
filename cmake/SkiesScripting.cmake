@@ -193,6 +193,13 @@ target_compile_definitions(effects_tests PRIVATE
 # A mod's effect patches merged into a file (fork, docs/new-moves.md part 1).
 add_executable(effect_merge_tests tests/effects/effect_merge_tests.c)
 target_link_libraries(effect_merge_tests PRIVATE skies_effects)
+# The bundled mods' new S-moves: table, records, scenes and archive against each other
+# (docs/new-moves.md).
+add_executable(mod_moves_tests tests/effects/mod_moves_tests.c src/formats/model_data.c src/formats/texture_data.c
+  src/formats/battle_files.c src/host/disc_layout.c)
+target_include_directories(mod_moves_tests PRIVATE src/host)
+target_link_libraries(mod_moves_tests PRIVATE skies_effects skies_tables)
+target_compile_definitions(mod_moves_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The round trip of the player's own effect files (run by hand, never by checks.sh: it
 # needs the disc; see the comment at the top of the source).
 add_executable(effect_disc_check tests/effects/effect_disc_check.c)

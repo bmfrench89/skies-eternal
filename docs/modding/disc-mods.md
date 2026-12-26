@@ -107,6 +107,7 @@ with an "Original page" button) and here:
 | Sky Sanctum (`sky_sanctum`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 | Smugglers' Hollow (`smugglers_hollow`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 | Rare Finds (`rare_finds`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
+| Twin Dragon Pagoda (`twin_dragon_pagoda`, being built) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 
 A mod's `mod.txt` may carry `author:` and `link:` (an `http://` or `https://` page) too.
 A mod that adds a route may name it with `place: <route> <name>` lines (a fork addition):

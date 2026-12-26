@@ -87,6 +87,10 @@ jobs:
         run: |
           cmake --build --preset units-only --target mod_models_tests
           build/units-only/mod_models_tests
+      - name: Mod moves - the bundled mods' new S-moves hold together
+        run: |
+          cmake --build --preset units-only --target mod_moves_tests
+          build/units-only/mod_moves_tests
       - name: The function names table and the tree agree
         run: python3 tools/port/names.py check
       - name: Declarations agree with definitions on float and double

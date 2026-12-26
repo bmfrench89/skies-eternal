@@ -110,8 +110,14 @@ function M04601()
   post_type6_tag12(var.v10, 1, none, 1)
   if flag(flags.f0D0C) == 0 then
     say(text.k4601, 1)
-  else
+  elseif flag(flags.f0D0D) == 0 then
     say(text.k4601_awake, 1)
+    set(flags.f0D0D)
+    party_learn(party.aika, 63)
+    say(text.k4601_learned, 1)
+  else
+    party_learn(party.aika, 63)
+    say(text.k4601_after, 1)
   end
   create_event_object(var.v10)
   clear(flags.f043F)
