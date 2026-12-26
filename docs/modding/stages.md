@@ -98,7 +98,7 @@ under it.
 | --- | --- |
 | `piece` | the name of the piece the object belongs to |
 | `side`: `north`, `south`, `east`, `west` or `top` | a wall on that side of the fight, or a ceiling. It cannot move |
-| `plane`, with `side` | how far from the middle the wall stands, on that side of it, so never below 0. Without it, where its innermost point is |
+| `plane`, with `side` | how far from the middle the wall stands, on that side of it, so never below 0; for `top`, how high the ceiling is. Without it, where the piece's innermost point is: give it where something of the piece reaches far in |
 | `sky`: 1 | the battle's light leaves it alone: a sky, a far view, a flame, a lantern |
 | `turn`: seconds | it turns once round in that time, about the object's own origin. Above 0 it turns against the clock, seen from above; below 0, with it. Three numbers are turns about x, y and z (Blender's X, Z and -Y). 0 is no turn |
 | `bob`: distance, seconds | it goes that far up and down from where it stands, once in that time |
@@ -223,6 +223,8 @@ Nothing you animate in Blender moves.
 | the camera sees only the backs of its faces | turn them round (Mesh, Normals, Flip), or give the tool the `.blend` |
 | a property ... says nothing here, or is on its mesh | write it as the table above has it, on the object |
 | material ...: | the file cannot hold what Blender shows of it (rooms.md, "What a material may be") |
+| no face of its material ... has an area | delete the flat faces |
+| its `detail` is not one number, a render draws hair there, its materials show two colour attributes, a file is not there, Light Linking | as rooms.md has it, "What the tool prints" |
 | it is a lamp, and lamps are for a bake | make the light on the fighters an empty |
 | it is over the middle of no cell of the board | make the `blocked` box larger, or give the thing another name if it is there to be seen |
 | ... side of the board has no free place three cells wide | block fewer cells |

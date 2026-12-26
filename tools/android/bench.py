@@ -35,11 +35,11 @@ import subprocess
 import sys
 import time
 
-PKG = "io.github.itsendymion.skieseternal"
-ACTIVITY = PKG + "/.SkiesActivity"
+PKG = "io.github.bmfrench89.skieseternal.dev"       # the fork's debuggable build (build.gradle.kts)
+ACTIVITY = PKG + "/io.github.itsendymion.skieseternal.SkiesActivity"
 FILES = "/sdcard/Android/data/%s/files" % PKG
 CARD = FILES + "/USA/Card A"
-LAYER = "SurfaceView[%s/%s.SkiesActivity](BLAST)" % (PKG, PKG)
+LAYER = "SurfaceView[%s](BLAST)" % ACTIVITY
 KGSL = "/sys/class/kgsl/kgsl-3d0"
 
 # Scenes: a save on the player's card (by its file number, SA_LEGENDS.NNN) and what it shows.

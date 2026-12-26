@@ -3,6 +3,7 @@ chunks is tested in tests/formats/ground_tests.c."""
 
 import json
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -77,6 +78,29 @@ class Chunks(unittest.TestCase):
     def test_higher_faces_are_listed_first(self):
         got = floor(with_floor(ground.write_grnd(square(0, 1) + square(8, 2))))
         self.assertEqual([t.flags for t in got.triangles], [2, 2, 1, 1])
+
+    def test_which_faces_lie_over_others(self):
+        """The same as by looking at every pair of a group."""
+        chance = random.Random(3)
+        for size, height, lattice in ((4, 0, True), (12, 6, True), (12, 6, False), (40, 40, False)):
+            faces = []
+            while len(faces) < 60:
+                x, z = chance.uniform(-40, 40), chance.uniform(-40, 40)
+                corners = [(x + chance.uniform(-size, size), chance.uniform(0, height),
+                            z + chance.uniform(-size, size)) for _ in range(3)]
+                if lattice:         # where edges and corners meet, and some faces have no area
+                    corners = [(4.0 * round(x / 4), y, 4.0 * round(z / 4)) for x, y, z in corners]
+                faces.append(ground.Triangle(tuple(corners), 0))
+            groups = [chance.sample(range(60), n) for n in (60, 25, 25, 2, 1, 0)]
+            normals, edges = [ground._normal(face.corners) for face in faces], set()
+            for group in groups:
+                for a, i in enumerate(group):
+                    for j in group[a + 1:]:
+                        over = ground._above(faces, normals, i, j)
+                        if over:
+                            edges.add((i, j) if over > 0 else (j, i))
+            found = ground._stacking(faces, groups)
+            self.assertEqual((set(found), bool(found)), (edges, height > 0))
 
     def test_grnd_split_into_meshes(self):
         faces = [t for i in range(4200) for t in square(0, 0, x=10.0 * i)]

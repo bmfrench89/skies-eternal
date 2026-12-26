@@ -2,6 +2,7 @@
 export to glTF, import back unchanged and rebuilt, and edits of geometry, motions and
 textures arriving in the file."""
 
+import math
 import os
 import struct
 import sys
@@ -746,9 +747,10 @@ class Angles(unittest.TestCase):
             self.assertTrue(gltf_import.same_rotation(q, gltf_import.angles_of(q, other), other, 1e-6))
 
 
-def small_glb(size=16, material_extras=None, two_nodes=False, double_sided=True, rgba=None):
+def small_glb(size=16, material_extras=None, two_nodes=False, double_sided=True, rgba=None, lies=None):
     """A glb made by hand: a textured quad (two triangles) on a node, optionally a second
-    quad on a child node, one material with a base colour picture of size x size."""
+    quad on a child node, one material with a base colour picture of size x size. `lies` says
+    how the picture lies (a textureInfo), and gives the quad a second UV map, a quarter the size."""
     import io
     import json
     from PIL import Image
@@ -775,13 +777,18 @@ def small_glb(size=16, material_extras=None, two_nodes=False, double_sided=True,
     add(uv.tobytes(), componentType=5126, count=4, type="VEC2")
     add(idx.tobytes(), componentType=5123, count=6, type="SCALAR")
     image_view = add(png.getvalue())
-    mat = {"name": "m", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}, "doubleSided": double_sided}
+    mat = {"name": "m", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0, **(lies or {})}},
+           "doubleSided": double_sided}
     if material_extras:
         mat["extras"] = material_extras
+    attributes = {"POSITION": 0, "TEXCOORD_0": 1}
+    if lies is not None:
+        add((uv / 4).tobytes(), componentType=5126, count=4, type="VEC2")
+        attributes["TEXCOORD_1"] = 3
     nodes = [{"name": "a", "mesh": 0, "children": [1]}, {"name": "b", "mesh": 0, "translation": [0, 3, 0]}] if two_nodes \
         else [{"name": "a", "mesh": 0}]
     j = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": nodes,
-         "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}],
+         "meshes": [{"primitives": [{"attributes": attributes, "indices": 2, "material": 0}]}],
          "materials": [mat], "textures": [{"source": 0}], "images": [{"name": "spark.png", "bufferView": image_view}],
          "buffers": [{"byteLength": len(blob)}], "bufferViews": views, "accessors": accessors}
     return _pack_glb(j, bytes(blob))
@@ -821,6 +828,21 @@ class NewEffectModel(unittest.TestCase):
         # The disc's tools read it as they read a disc file: unchanged import is the identity.
         again, _ = gltf_import.import_glb(out, glb, "new")
         self.assertEqual(again, out)
+
+    def test_where_a_picture_lies(self):
+        """By the UV map its material names, moved as that says, which is what Blender's Mapping node is."""
+        moved = {"KHR_texture_transform": {"offset": [0.25, 0.5], "scale": [2.0, 3.0], "rotation": math.pi / 2}}
+        for lies, where in (({}, lambda u, v: (u, v)), ({"texCoord": 1}, lambda u, v: (u / 4, v / 4)),
+                            ({"extensions": moved}, lambda u, v: (3 * v + 0.25, 0.5 - 2 * u)),
+                            ({"texCoord": 1, "extensions": moved}, lambda u, v: (3 / 4 * v + 0.25, 0.5 - u / 2))):
+            _, _, mf = self.written(lies=lies)
+            g = gltf_import.Glb(gltf_export.export(mf, "new")[0])
+            prim, = next(m for m in g.j["meshes"])["primitives"]
+            pos, uv = (g.accessor(prim["attributes"][name]) for name in ("POSITION", "TEXCOORD_0"))
+            np.testing.assert_allclose(uv, [where((x + 1) / 2, (1 - y) / 2) for x, y, _ in pos], atol=1 / 255,
+                                       err_msg=str(lies))
+        with self.assertRaisesRegex(ValueError, "material m: its picture lies by a UV map that the mesh does not"):
+            self.written(lies={"texCoord": 2})
 
     def materials(self, **kw):
         out, _, mf = self.written(**kw)

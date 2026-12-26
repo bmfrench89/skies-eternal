@@ -161,15 +161,16 @@ class Room:
         return None
 
     def walk(self, start):
-        """Every lattice point the player can get to from `start`: {(column, row, level):
-        (x, y, z, mesh)}, the player's centre with some way to face."""
+        """Every lattice point the player can get to from `start`: {(column, row, level, mesh):
+        (x, y, z, mesh)}, the player's centre with some way to face. A bridge and the bed below it may
+        be on one level, and each has its own places."""
         x0, y0, z0 = start
         found = self.start_mesh(x0, y0, z0)
         if found is None:
             return {}
         reached = {}
         queue = [(0, 0, *found)]
-        reached[0, 0, math.floor(found[1] / 12.0)] = (x0, found[1], z0, found[0])
+        reached[0, 0, math.floor(found[1] / 12.0), found[0]] = (x0, found[1], z0, found[0])
         while queue:
             column, row, mesh, y = queue.pop()
             x, z = x0 + column * LATTICE, z0 + row * LATTICE
@@ -180,7 +181,7 @@ class Room:
                 there = self.centre(half[0], x + dc * LATTICE, half[1], z + dr * LATTICE)
                 if there is None:
                     continue
-                key = (column + dc, row + dr, math.floor(there[1] / 12.0))
+                key = (column + dc, row + dr, math.floor(there[1] / 12.0), there[0])
                 if key in reached:
                     continue
                 nx, nz = x + dc * LATTICE, z + dr * LATTICE

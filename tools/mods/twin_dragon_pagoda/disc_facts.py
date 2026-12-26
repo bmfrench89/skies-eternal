@@ -38,7 +38,9 @@ LOOKED_AT = (62, 76)                        # stages lit as a fight should be
 ROOMS = ("a028e", "a028f", "a028g")
 MOD = ROOT / "assets" / "mods" / "twin_dragon_pagoda"
 AIKA = 1
-MOVE, CAST, APPROACH = 0x18, 0x15, 0x1E     # action kinds (docs/effect-scripts.md)
+MOVE, CAST, APPROACH, STAND = 0x18, 0x15, 0x1E, 1       # action kinds (docs/effect-scripts.md)
+LAST = 3                                    # the type of the record behind the last one
+OWN_FILE = 0x80000                          # a record's flag: its motion is in a file of the move's own
 FIRST_MOVE, PEARL = 36, 63                  # magic ids of the S-moves
 CASTING = 100                               # added to a move's number while the party casts it
 TABLES = ((0x802DAFA8, 14, "a stage command's callback, by type"),
@@ -47,11 +49,14 @@ TABLES = ((0x802DAFA8, 14, "a stage command's callback, by type"),
           (0x803008C0, 10, "the faces left out of a strip, in the same order"))
 
 
+UNREADABLE = (OSError, ValueError, LookupError, struct.error, ninja.Malformed, effects.FormatError)
+
+
 class Disc:
     """The files of an extracted disc, whatever the case of their names."""
 
     def __init__(self, files, dol=None):
-        self.files = Path(files)
+        self.files = Path(os.path.abspath(files))       # which "." has a folder beside, too
         self.dol = Path(dol) if dol else self.files.parent / "sys" / "main.dol"
         self.folders = {}
 
@@ -154,9 +159,13 @@ def scenes_of(disc, name):
     return effects.scenes(effects.parse_resource(disc.read("bchara", name), effects.load_schema()[0]))
 
 
+def records_of(disc, name):
+    records = effects.parse_records(disc.read("bchara", name))["records"]
+    return [{f["name"]: v for f, v in record} for record in records]
+
+
 def aika(disc, say):
-    records = [{f["name"]: v for f, v in record}
-               for record in effects.parse_records(disc.read("bchara", "ma001.std"))["records"]]
+    records = records_of(disc, "ma001.std")
     model = ninja.ModelFile(disc.read("bchara", "ma001.mld")).records[0]
     say(f"her model has {len(model.motions)} motions")
 
@@ -169,7 +178,8 @@ def aika(disc, say):
         say(f"the Dragon Pearl asks for {length(int(n))}")
     for r in records:
         if r["action"] == CAST or (r["action"] in (MOVE, APPROACH) and r["value"] >= FIRST_MOVE):
-            say(f"  action {r['action']:#x} value {r['value']}: {length(r['motion'])}, flags {r['flags']:#x}, "
+            plays = "a motion from a file of the move's own" if r["flags"] & OWN_FILE else length(r["motion"])
+            say(f"  action {r['action']:#x} value {r['value']}: {plays}, flags {r['flags']:#x}, "
                 f"height {r['height']}, speed {effects.f32_text(r['speed'])}, blend {effects.f32_text(r['blend'])}")
     for kind, sub, commands in scenes_of(disc, "ma0010.std"):
         say(f"scene {effects.kind_text(kind, sub)}: {len(commands)} commands")
@@ -225,18 +235,38 @@ def model_name(enemy):
     return f"mg{enemy - 0x80:03d}.mld"
 
 
+def drawn_at(disc, name):
+    """How many times as large as its model the game draws a creature (battle_character_set_scale_from_record)."""
+    for record in records_of(disc, name):
+        if record["type"] == LAST:
+            break
+        if record["action"] == STAND:
+            return 1.0 + 0.1 * record["height"]
+    return 1.0
+
+
 def creatures(disc, say):
+    say("as the game draws them, at rest")
     text = (MOD / "enemies.lua").read_text(encoding="utf-8")
     for enemy in sorted({int(n) for n in re.findall(r"copy_of = (\d+)", text)}):
         name = model_name(enemy)
         try:
             at = np.array(points(next(models_of([ninja.ModelFile(disc.read("bchara", name))]))))
-        except (OSError, StopIteration, ninja.Malformed) as e:
-            say(f"enemy {enemy}: {str(e) or 'no model in ' + name}")
+            low, high = at.min(0), at.max(0)
+        except StopIteration:
+            say(f"enemy {enemy}: no model in {name}")
             continue
-        low, high = at.min(0), at.max(0)
+        except UNREADABLE as e:
+            say(f"enemy {enemy}: {name}: {type(e).__name__}: {e}")
+            continue
+        try:
+            times = drawn_at(disc, name.replace(".mld", ".std"))
+            size = f", {times:g} times its model" if times != 1.0 else ""
+        except UNREADABLE as e:
+            times, size = 1.0, f", its model's own size, for its records are not read: {e}"
+        low, high, out = low * times, high * times, np.linalg.norm(at[:, [0, 2]], axis=1).max() * times
         say(f"enemy {enemy} ({name}): x {low[0]:.1f} to {high[0]:.1f}, y {low[1]:.1f} to {high[1]:.1f}, "
-            f"z {low[2]:.1f} to {high[2]:.1f}, {np.linalg.norm(at[:, [0, 2]], axis=1).max():.1f} out from its middle")
+            f"z {low[2]:.1f} to {high[2]:.1f}, {out:.1f} out from its middle{size}")
 
 
 def program_tables(disc, say):
@@ -264,8 +294,7 @@ def main(argv=None):
         print(f"\n== {title}")
         try:
             show(disc, print)
-        except (OSError, ValueError, LookupError, StopIteration, struct.error, ninja.Malformed, effects.FormatError,
-                SystemExit) as e:
+        except (*UNREADABLE, StopIteration, SystemExit) as e:
             unread += 1
             print(f"not read: {type(e).__name__}: {e}")
     print(f"\n{len(PARTS) - unread} of {len(PARTS)} parts read")

@@ -207,18 +207,40 @@ The material's name says what kind of floor a face is:
 A surface is its picture times its material's base colour times its vertex colours. It is
 what Blender shows in the Standard view with no lamps. A textured face needs a UV map.
 
-**What a material may be.** A Principled BSDF or an Emission. Its colour may be a plain one, an
-Image Texture, or that multiplied (a Mix node, Multiply, factor 1) by a colour or a Color
-Attribute. The picture lies by a UV map, any of the mesh's, and may go through a Mapping node
-that moves, turns or repeats it. Blender's exporter passes over all else without a word: other
-shaders, two shaders mixed, a colour that nodes work out (Noise, Color Ramp, Hue/Saturation),
-box projection, a picture that is not where the `.blend` looks for it. With a `.blend`, the
-tool names such a material in a `note:` line. Bake what it shows to a picture first (Render
-Properties, Bake) and use that.
+**What a material may be.** A Principled BSDF or an Emission.
 
-**Copies.** With a `.blend`, all that Blender draws is written: instances of collections, what
-Geometry Nodes scatter, and copies on the vertices, faces or particles of an object. A bake
-gives each its own light. Each copy costs as many triangles as the first.
+- Its colour is made of one plain colour, one Image Texture and one Color Attribute, or of some
+  of these, multiplied (Mix nodes set to Color and Multiply, with a factor of 1). Where all
+  three are used, multiply the picture by one of the others first, and the result by the third.
+- Its Alpha is made the same way, with Math nodes set to Multiply. "See-through parts" below
+  has the rest. The alpha of a Color Attribute counts only where the material's Alpha is made
+  with it, and the material's colour has to be made with that attribute too.
+- The picture lies by a UV map, any of the mesh's, and may go through one Mapping node that
+  moves it, turns it about Z or repeats it. Its Color Space is sRGB for a colour. A picture
+  whose colours are an Alpha is Non-Color.
+- Groups are fine, with values typed on them or not, and so are muted nodes.
+
+A file cannot hold more, and Blender's exporter passes over the rest without a word: other
+shaders, two shaders mixed, a colour that nodes work out (Noise, Color Ramp, Hue/Saturation),
+box projection, UDIM tiles, a picture that is not where the `.blend` looks for it. With a
+`.blend`, the tool names such a material in a `note:` line and says what comes out in place of
+it. Where the note says so, bake what the material shows to a picture (Render Properties,
+Bake) and use that.
+
+A material that glows is drawn in the light it gives ("Light" below), so of its Base Color
+nothing is seen where its Emission Color has a picture. A wall with lit windows is one picture
+of both. The holes stay those of its Alpha.
+
+**Copies.** With a `.blend`, what a render draws is written: instances of collections, what
+Geometry Nodes or particles scatter, copies on the vertices or faces of an object, and the
+lamps that come with them. The settings for renders count, and not those for Blender's
+windows: a modifier's camera icon, a subdivision's Render levels. A stone that an Object Info
+node scatters may itself be switched off for renders, and so may a block that only cuts a
+doorway. A collection of which you place instances is best left out by its checkbox, for with
+its camera icon off its instances are gone as well. A `touch.4000` in one keeps its key, so
+place it once, or give each its own box. A bake gives each copy its own light, and
+each costs as many triangles as the first. Hair, points and volumes have no faces, and a
+`note:` names what is left out for that.
 
 **Fronts and backs.** The tool takes it that the game draws only the front of a solid face,
 where Blender shows both. With a `.blend`, it looks at each piece from above the floors: a
@@ -231,8 +253,8 @@ gets none of this, so point its normals into the room.
 | Alpha in Blender | Exported as | In the game |
 | --- | --- | --- |
 | nothing on Alpha | OPAQUE | solid, clear texels too |
-| the picture's alpha through a Math node (Greater Than or Round) | MASK | a hard cut-out, at the material's cutoff |
-| the picture's alpha wired straight, or a value below 1 | BLEND | what is behind shows through |
+| the picture's alpha through a Math node (Greater Than, Round, or 1 minus Less Than) | MASK | a hard cut-out, at the material's cutoff |
+| the picture's alpha wired straight or times a number, or a number below 1 | BLEND | what is behind shows through |
 | custom property `effect_blend` on the material: `opaque`, `alpha` or `additive` | | replaces the above; `additive` is for glows and beams of light |
 
 The game sorts see-through faces after the solid ones, a whole object at a time, by the
@@ -265,32 +287,41 @@ The room's light is all in its vertex colours. Your Blender lamps do not light a
 the game by themselves, and they do not light the hero: the game sets the same light at the
 start of every room, white, shining down toward the south-east, with 0.4 of it from all around.
 
-- **By hand:** paint vertex colours. The active colour attribute is used.
+- **By hand:** paint vertex colours. Of several colour attributes one is used for the whole
+  object: the one that its materials show, or the active one where they show none.
 - **`--bake 64`** (samples; needs the `.blend`): Cycles works out what your lamps, glowing
   materials and world throw on every corner and multiplies it into the vertex colours.
   With no lamp and no glow only the world lights it (a new file's grey world, dimly); with
   no world either, every corner gets `--least`.
 - `--detail 8` (the default): with a bake, the longest edge a drawn face keeps, so that light
   can change along it. A larger number means fewer faces. An object's own custom property
-  `detail` counts for it in place of this; 0 leaves its edges as they are.
+  `detail` counts in place of this for it and for what its Geometry Nodes scatter; 0 leaves
+  its edges as they are.
 - `--least 0.02` (the default): what the darkest corner gets, 1 being white.
-- **Glowing materials** (Emission) are drawn in their emission colour times its strength,
-  and a bake does not darken them. A strength below 1 dims them.
+- **Glowing materials** (an Emission, or a Principled BSDF with an Emission Strength above 0)
+  are drawn in their emission colour times its strength, and a bake does not darken them. A
+  strength below 1 dims them. Where the Emission Color of a Principled BSDF has no picture and
+  the Base Color has one, that picture is drawn, in the emission's colour.
 - **Light through an object**, such as a paper shade: turn off its Object > Visibility >
   Ray Visibility > Shadow. With Diffuse off too it is taken for light in the air, such as a
   beam: it is in no lamp's way and nothing bounces off it.
 - The floor to walk on and the boxes to touch throw no shadow.
 
-The `.blend` is never saved over. A drawn object that is switched off for renders is left
-out, and so is a collection whose checkbox is off, but an instance of such a collection is
-written. A collection switched off only by its camera, screen or eye icon is still written.
+- **Light Linking** of a lamp is not gone by: it lights everything, and a `note:` says so.
+
+The `.blend` is never saved over. What is switched off for renders is left out, whether by the
+camera icon of the object or that of its collection, and so is a collection whose checkbox is
+off. The eye and the screen icon change nothing. A thing with Ray Visibility > Camera off is
+not drawn, and it throws its shadow. Set on the instance of a collection, Ray Visibility counts
+for all that comes with it, for lamps from Blender 4.5 on.
 `walk`, `touch.` and `start` count even when they are switched off for renders, so you can
-hide them from your own renders.
+hide them from your own renders, by themselves or as a collection.
 
 ## Things that move
 
-Nothing you animate in Blender moves: the tool writes no motions. A mesh with an armature
-goes in with the pose it has; a `.glb` with one is refused.
+Nothing you animate in Blender moves: the tool writes no motions, and everything stands as it does
+at the frame the `.blend` was saved at. A mesh with an armature goes in with the pose it has; a
+`.glb` with one is refused.
 Some kinds move by themselves. Each is an object with `kind`, `key` and `params`:
 
 | Kind | What it does | Parameters |
@@ -318,6 +349,8 @@ scrolling nor the turning, so look at them in the game.
 | no face of its material has an area | delete the flat faces |
 | some of it is see-through and some is not | make the see-through part its own object |
 | upright faces of its walk mesh are left out | nothing, if they are risers |
+| its `detail` is not one number | give it one number, or 0 to leave its edges as they are |
+| a render draws hair (points, a volume) there, which has no faces | make a mesh of it, if it is to be seen |
 | faces of its floor lie under others | give the upper or lower floor an object of its own |
 | the player never gets onto the floor of `<kind> <key>` | end the floor beside it where it begins ("The floor"); nothing, if nobody is to get there |
 | it stands still | give its `params` the numbers 8 and 9 ("Things that move") |
@@ -326,6 +359,12 @@ scrolling nor the turning, so look at them in the game.
 | it has `key` and no `kind`, so it is no thing of its own | give it a `kind` |
 | a thing to touch has its number in its name | name it `touch.4000`, with the key your script has |
 | material `...`: | see "What a material may be" |
+| material `...`: its node group is empty, or of a file that is not there | give it the group again, or take it out |
+| the picture of its alpha lies another way than the one it shows | lay both by the same UV map, moved the same way |
+| `<file>`: this file is not there, or without ... | in Blender: File, External Data, Find Missing Files |
+| it is left out, for its collection is switched off for renders, and that is of another file | switch it on for renders in that file |
+| Light Linking says what it lights | nothing, if it may light everything |
+| its materials show the colour attributes `...` and `...` | have all its materials show one, or make two objects of it |
 | it is turned under an object that is scaled unevenly | apply that object's scale in Blender (Object, Apply, Scale) |
 | a picture was made a new size | check that it still looks right |
 
@@ -340,12 +379,14 @@ exits with 1):
 | a touch answers for keys 3000 to 4999 and 6000 to 6999 only | change the key |
 | the player cannot reach it | bring the box nearer the floor, or the floor to the box |
 
-A line that begins `room:` means nothing was written, and says why: a key used twice or
-missing, a kind the game has no name for, a flat box, a textured face with no UVs, a picture
-that is not inside the `.glb`, texture coordinates that run too far, a floor material's name
-it does not know, a second `start`, no `walk` mesh, nothing to draw, a property that is not a
-number, a parameter with a fraction where the kind takes a whole number, an object whose scale
-is 0 on an axis, or a thing with a floor that hangs on a key no thing with a floor has.
+A line that begins `room:` means nothing was written, and says why: a key used twice, missing
+or not 1 to 32767, a kind the game has no name for, a flat box, a `shape` or an `effect_blend`
+that is none of those above, a textured face with no UVs, a picture that is not inside the
+`.glb`, texture coordinates that run too far, a floor material's name it does not know, a
+second `start`, no `walk` mesh or one of upright faces alone, a `walk` under a thing to touch,
+nothing to draw, a property that is not a number, a parameter with a fraction where the kind
+takes a whole number, an object whose scale is 0 on an axis, or a thing with a floor that hangs
+on a key no thing with a floor has.
 
 ## The walk check and the plan
 

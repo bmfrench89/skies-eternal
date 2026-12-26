@@ -475,10 +475,12 @@ class Pieces(unittest.TestCase):
                             ("cannot move", {"side": "east", "bob": [1, 1]}),
                             ("turns about y alone", {"bob": [1, 1], "turn": [0, 5, 5]}),
                             ("a `plane` goes with a `side`", {"plane": 120}),
-                            ("its `side` is east and it stands -155 out to there, so the camera would see it from "
-                             "0 of 337 places", {"side": "east", "plane": -155}),
+                            ("`plane` is how far out to its side the wall stands, so it cannot be -5",
+                             {"side": "west", "plane": -5}),
+                            ("its `side` is top and it stands 9 out to there, so the camera would see it from 48 of "
+                             "337 places. Give it the `side` that it is on$", {"side": "top", "plane": 9}),
                             ("its `side` is west and it stands -131 out to there, .* Give it the `side` that it is "
-                             "on", {"side": "west"}),
+                             "on. If that is it, .* say by `plane` how far out", {"side": "west"}),
                             ("is of the court, which stays as it is", {"piece": "court", "side": "east"})):
             s = yard()
             s.add("thing", box(), translation=[130.0, 5.0, 0.0], extras=extras)

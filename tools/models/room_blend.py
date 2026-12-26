@@ -4,6 +4,11 @@
     blender -b scene.blend --python room_blend.py -- OUT.glb [--bake SAMPLES] [--detail UNITS] [--least LIGHT]
     python room_blend.py -- scene.blend OUT.glb [...]       (a Python with the bpy module)
 
+What is written is what a render of the scene draws, and Blender itself says what that is: a
+render of it is begun, and nothing is painted. So copies are there, by whatever they are made,
+modifiers are set as for renders, and what is switched off for renders is left out, on its own
+or with its collection. The .blend is not saved.
+
 The game draws only the front of a face, and Blender both sides. So what can be seen from
 the floor on its back alone, as a wall that was drawn inside out, is turned round, and what
 can be seen on both sides, as a banner, gets a second face that looks the other way. Of what
@@ -15,10 +20,8 @@ colours. The game's rooms have no other light. Edges longer than --detail are cu
 that the light has corners to change at, and what no lamp reaches gets --least, so that it
 is dim and not black. A corner that lies inside something, as a wall's does where a post
 stands before it, gets the light of the corners next to it that do not. A floor to walk on
-and a box to touch throw no shadow.
-
-Drawn objects switched off for renders are left out, and so are those of a collection whose
-checkbox is off. The .blend is not saved.
+and a box to touch throw no shadow. What the camera's rays pass by (Ray Visibility) throws its
+own, and is not drawn.
 """
 
 import argparse
@@ -28,8 +31,10 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Matrix, Vector        # there only once bpy is
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import room_materials  # noqa: E402
 import room_names  # noqa: E402
 
 SURFACES = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
@@ -41,6 +46,8 @@ OFF_EDGE = 4.0              # how far that camera stays from the floor's edge (c
 NEAR, FAR = 16, 32          # of those points, how many of the nearest and of the others look at a face
 INWARD, LIFT, SAMPLE = 0.4, 0.04, 0.08      # where a corner's light is measured, in units
 FEELERS = 16                # rays that ask whether a corner lies inside something
+EXACT = 0.001               # how far a corner may be from its place, in units
+BOX = np.array([(x, y, z) for x in (-1.0, 1.0) for y in (-1.0, 1.0) for z in (-1.0, 1.0)])
 
 
 def role_of(ob):
@@ -66,33 +73,181 @@ def select(objects):
     bpy.context.view_layer.objects.active = objects[0] if objects else None
 
 
-def make_real(ob):
-    """Have the copies that Geometry Nodes put into an object be faces of it."""
-    group = bpy.data.node_groups.get("make copies real")
-    if group is None:
-        group = bpy.data.node_groups.new("make copies real", "GeometryNodeTree")
-        for way in ("INPUT", "OUTPUT"):
-            group.interface.new_socket("Geometry", in_out=way, socket_type="NodeSocketGeometry")
-        first, middle, last = (group.nodes.new(kind) for kind in (
-            "NodeGroupInput", "GeometryNodeRealizeInstances", "NodeGroupOutput"))
-        group.links.new(first.outputs[0], middle.inputs[0])
-        group.links.new(middle.outputs[0], last.inputs[0])
-    ob.modifiers.new("make copies real", "NODES").node_group = group
+# --- what a render draws -----------------------------------------------------------------------------
+
+FILLER = 2 ** 31 - 1        # behind the numbers that say which copy one is
+FACELESS = {"CURVES": ("hair", "curves"), "POINTCLOUD": ("a cloud of points", "points"),        # and where they are
+            "VOLUME": ("a volume", None), "GREASEPENCIL": ("a drawing", None), "GPENCIL": ("a drawing", None)}
+RAYS = ("camera", "diffuse", "glossy", "transmission", "volume_scatter", "shadow")
 
 
-def scatters(ob):
-    """Whether Blender draws copies of other objects here: a collection's, or one at each of the
-    object's vertices, faces or particles."""
-    return ob.instance_type != "NONE" or any(
-        system.settings.render_type in ("OBJECT", "COLLECTION") for system in ob.particle_systems)
+class Drawn:
+    """A thing that a render draws: an object, or a copy of one."""
+
+    def __init__(self, ob, place, mesh=None, by=None, way=()):
+        self.ob = ob                # the object, or that of which it is a copy
+        self.place = place
+        self.mesh = mesh            # its faces, all modifiers applied
+        self.by = by                # a copy's: the object it comes by, and which of its copies it is:
+        self.way = way              # its own number, and then those of the copies it is part of
+        self.holder = None          # the nearest one of those, or what it comes by
+        self.above = None           # what it hangs under
+        self.new = None             # the object that stands for it in the end
+
+    def stands(self):
+        """The place that `new` comes to have: under nothing it has no skew, for which a mesh makes up (fit)."""
+        return self.place if self.above else Matrix.LocRotScale(*self.place.decompose())
+
+
+def properties(given, taking):
+    """Give an object or a mesh the custom properties of another."""
+    for key, value in given.items():
+        taking[key] = value.to_dict() if hasattr(value, "to_dict") else value
+
+
+def listed(graph):
+    """What a render engine is given to draw, and a word on what has no faces."""
+    out, kept, told = [], {}, set()
+    for each in graph.object_instances:
+        ob, mesh = each.object, None
+        if ob.type == "MESH" and each.show_self:
+            materials = [slot.material and slot.material.original for slot in ob.material_slots]
+            key = ob.data.as_pointer(), *(material and material.as_pointer() for material in materials)
+            mesh = kept.get(key)
+            if mesh is None:
+                mesh = kept[key] = bpy.data.meshes.new_from_object(ob, depsgraph=graph)
+                for k, material in enumerate(materials):        # an object may have others than its mesh
+                    if k < len(mesh.materials):
+                        mesh.materials[k] = material
+                    else:
+                        mesh.materials.append(material)
+                properties(ob.original.data, mesh)      # where they do nothing, and room.py says so
+        hairy = each.show_particles and any(
+            modifier.type == "PARTICLE_SYSTEM" and modifier.show_render and
+            modifier.particle_system.settings.render_type == "PATH" for modifier in ob.modifiers)
+        what, where = FACELESS.get(ob.type, ("hair", None))
+        if hairy or ob.type in FACELESS and each.show_self and (not where or len(getattr(ob.data, where))):
+            told.add((ob.original.name, what))
+        by, way = (each.parent.original, each.persistent_id) if each.is_instance else (None, ())
+        out.append(Drawn(ob.original, each.matrix_world.copy(), mesh, by, tuple(n for n in way if n != FILLER)))
+    for name, what in sorted(told):
+        print(f"note: {name}: a render draws {what} there, which has no faces, so it is left out")
+    return out
+
+
+def all_drawn(layer):
+    """What a render draws of the scene. Blender tells it to a render engine alone; what its windows
+    show has settings of its own."""
+    out, failed = [], []
+
+    class Lister(bpy.types.RenderEngine):
+        bl_idname, bl_label = "ROOM_BUILDER", "Room builder"
+
+        def render(self, graph):
+            try:
+                out[:] = listed(graph)
+            except Exception as error:      # which Blender would print, and go on
+                failed.append(error)
+
+    scene = bpy.context.scene
+    eye = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))      # no render without a camera
+    wanted = {"engine": Lister.bl_idname, "use_compositing": False, "use_sequencer": False, "use_border": False,
+              "use_multiview": False}
+    had, camera = {name: getattr(scene.render, name) for name in wanted if name != "engine"}, scene.camera
+    engine = scene.render.engine
+    bpy.utils.register_class(Lister)
+    try:
+        for name, value in wanted.items():
+            setattr(scene.render, name, value)
+        scene.collection.objects.link(eye)
+        scene.camera = eye
+        layer.use = True            # for renders
+        bpy.ops.render.render(layer=layer.name)
+    finally:
+        for name, value in had.items():
+            setattr(scene.render, name, value)
+        scene.render.engine, scene.camera = engine, camera
+        bpy.data.objects.remove(eye)
+        bpy.utils.unregister_class(Lister)      # Blender 4.5 does not end with it there
+    if failed:
+        raise failed[0]
+    return [each for each in out if each.ob != eye]
+
+
+def moved(points, given, meant):
+    """How far points are, at the most, from where they are meant to be: `given` is the place, as a
+    matrix, that their object gets, and `meant` the one it belongs at."""
+    off = np.array(given) - np.array(meant)
+    return float(np.abs(points @ off[:3, :3].T + off[:3, 3]).max(initial=0.0))
+
+
+def fit(ob, given, meant):
+    """Have a mesh make up for what its object's place cannot hold: a shift, a turn and a stretch
+    do not make every matrix. What is turned and then stretched is skewed."""
+    if moved(read(ob.data.vertices, "co", 3), given, meant) > EXACT and \
+            np.linalg.matrix_rank(np.array(given)[:3, :3]) == 3:
+        if ob.data.users > 1:
+            ob.data = ob.data.copy()
+        ob.data.transform(given.inverted() @ meant)
+
+
+def like(name, mesh, ob):
+    """A mesh object that light treats as it does another."""
+    new = bpy.data.objects.new(name, mesh)
+    for ray in RAYS:
+        setattr(new, f"visible_{ray}", getattr(ob, f"visible_{ray}"))
+    return new
+
+
+def other(ob):
+    """Whether an object may have faces and is no mesh, as a curve, a text or, by its nodes, hair."""
+    return ob.type != "MESH" and (ob.type in SURFACES or ob.type in FACELESS)
+
+
+def copied(ob, nothing):
+    """A second object like one of the scene, but a mesh in any case where it may have faces."""
+    if other(ob):
+        new = like(ob.name, nothing, ob)
+        properties(ob, new)
+    else:
+        new = ob.copy()
+    part = room_names.part(ob.name, ob) or (None,)
+    if part[0] == "thing" and part[2] is not None and "key" not in ob:
+        new["key"] = part[2]            # which its name says, and a copy gets another name
+    new.hide_render = False
+    return new
+
+
+def hang(ob, parent, place, above=None):
+    """Have an object stand at a place, whatever has held it: under a parent, which stands at `above`, or
+    under nothing. An object's own place is a shift, a turn and a stretch, and what it keeps of its parent's
+    is any matrix."""
+    ob.constraints.clear()
+    ob.animation_data_clear()
+    ob.parent, ob.parent_type = parent, "OBJECT"
+    ob.matrix_parent_inverse = above.inverted_safe() @ place if parent else Matrix()
+    ob.matrix_basis = Matrix() if parent else place
+
+
+def lost():
+    """Say what the scene has of other files that is not there. Blender keeps an empty place for it."""
+    gone = {}
+    for each in (*bpy.data.collections, *bpy.data.objects, *bpy.data.meshes, *bpy.data.curves, *bpy.data.materials):
+        if each.is_missing and each.library:
+            gone.setdefault(each.library.filepath, []).append(each.name)
+    for path, names in sorted(gone.items()):
+        print(f"note: {path}: this file is not there, or without {room_materials.several(sorted(set(names)))}, which "
+              "the scene has from it. That is left out")
 
 
 def tidy(role):
-    """Leave only what the scene is made of: the copies that Blender draws as objects of their
-    own, nothing of a switched off collection, and an empty mesh for what renders leave out."""
-    layer = bpy.context.view_layer
-    # What is hidden or locked in Blender's windows is there all the same, and Blender's own commands
-    # pass it by.
+    """Have the scene hold what a render draws and nothing else: every copy an object of its own, under
+    the copy of what it hangs under, and every mesh with its modifiers applied. An object that a render
+    leaves out stays as a place for what hangs under it, with an empty mesh."""
+    layer, scene = bpy.context.view_layer, bpy.context.scene
+    lost()
+    # What is hidden or locked in Blender's windows is there all the same, and its matrix is worked out
+    # only where it shows.
     for thing in (*bpy.data.collections, *bpy.data.objects):
         thing.hide_viewport = thing.hide_select = False
     branches = [layer.layer_collection]
@@ -101,146 +256,124 @@ def tidy(role):
         branches += branch.children
     for ob in layer.objects:
         ob.hide_set(False)
-    for ob in layer.objects:
-        if any(modifier.type == "NODES" for modifier in ob.modifiers):
-            make_real(ob)
-    while True:
-        instances = [ob for ob in layer.objects if scatters(ob)]
-        if not instances:
-            break
-        # Blender does not draw what it copies to vertices or faces where that itself stands.
-        first = [child for ob in instances if ob.instance_type in ("VERTS", "FACES") for child in ob.children]
-        select([ob for ob in instances if not ob.hide_render or role(ob) != "look"])
-        bpy.ops.object.duplicates_make_real(use_base_parent=True, use_hierarchy=True)
-        for ob in instances:
-            if ob.type != "EMPTY" and not ob.show_instancer_for_render:
-                ob.hide_render = True
-            ob.instance_type = "NONE"
-            for modifier in [m for m in ob.modifiers if m.type == "PARTICLE_SYSTEM"]:
-                ob.modifiers.remove(modifier)
-        for ob in first:
+    # A floor, a box to touch and an empty are never drawn, and count whether renders have them or not.
+    here, shown = set(layer.objects), []        # and what is shown a collection for as long as that takes
+    for ob in bpy.data.objects:
+        if role(ob) != "look":
+            within = ob.instance_collection.all_objects if ob.instance_type == "COLLECTION" and \
+                ob.instance_collection else ()
+            for each in (ob, *within):
+                each.hide_render = False
+            if ob in here and ob.name not in scene.collection.objects:      # its collection may be left out
+                scene.collection.objects.link(ob)
+                shown.append((scene.collection, ob))
+        elif ob.type == "EMPTY" and ob.instance_type == "NONE":
+            ob.hide_render = False
+    for kit in {ob.instance_collection for ob in bpy.data.objects if ob.instance_type == "COLLECTION"} - {None}:
+        there, rendered = set(), [kit]
+        for branch in rendered:     # this one grows too
+            there |= set(branch.objects)
+            rendered += [child for child in branch.children if not child.hide_render]
+        for ob in sorted(set(kit.all_objects) - there, key=lambda ob: ob.name):
+            if role(ob) != "look" and (kit.library or kit.override_library):
+                print(f"note: {ob.name}: it is left out, for its collection is switched off for renders, and "
+                      f"{kit.name}, which that is part of, is of another file. Switch it on there")
+            elif role(ob) != "look":
+                kit.objects.link(ob)
+                shown.append((kit, ob))
+    layer.update()
+    real, copies, lit = {ob: Drawn(ob, ob.matrix_world.copy()) for ob in layer.objects}, [], set()
+    for each in all_drawn(layer):
+        if each.by is None and each.ob in real:
+            real[each.ob] = each
+            lit.add(each.ob)
+        else:
+            copies.append(each)
+    for collection, ob in shown:
+        collection.objects.unlink(ob)
+    for ob in real:
+        if ob.type == "LIGHT" and ob not in lit:        # such as one that only its copies on corners show
             ob.hide_render = True
-    for ob in list(bpy.context.scene.objects):      # last, for a switched off collection may have instances
-        if ob.name not in layer.objects:
+
+    nothing = bpy.data.meshes.new("left out")
+    latest = {}                 # a copy's own copies come right behind it
+    for each in copies:
+        above = (latest.get((each.by, each.way[k:])) for k in range(1, len(each.way)))
+        each.holder = holder = next((one for one in above if one), None) or real.get(each.by)
+        if holder is None or holder.ob != each.ob:
+            each.new = copied(each.ob, nothing)
+            latest[each.by, each.way] = each
+        elif other(holder.ob) and len(each.way) == len(holder.way) + 1:
+            holder.mesh = each.mesh or holder.mesh      # the faces of a curve or a text come as a copy of it
+        elif each.mesh:                     # and what nodes put on an object as copies in it
+            each.new = like(f"copy in {holder.ob.name}", nothing, holder.ob)
+            if "detail" in holder.ob:
+                each.new["detail"] = holder.ob["detail"]
+    copies = [each for each in copies if each.new]
+    for each in copies:             # a ray has to get by what a copy comes by as well
+        for ray in RAYS if each.by and (each.new.type != "LIGHT" or bpy.app.version >= (4, 5, 0)) else ():
+            if not getattr(each.by, f"visible_{ray}"):
+                setattr(each.new, f"visible_{ray}", False)
+    for ob, each in real.items():
+        each.new = copied(ob, nothing) if other(ob) else ob
+
+    exact, siblings = {(each.by, each.way, each.ob): each for each in copies}, {}
+    for each in copies:
+        siblings.setdefault((each.by, each.way[1:], each.ob), []).append(each)
+    news = bpy.data.collections.new("copies")       # outside the scene for now: there each one takes its time
+    for each in copies:
+        above, parent = each.holder, each.ob.parent
+        if parent and not (above and above.ob == each.ob):
+            beside = siblings.get((each.by, each.way[1:], parent), ())
+            above = exact.get((each.by, each.way, parent)) or (beside[0] if len(beside) == 1 else above)
+        each.above = above
+        news.objects.link(each.new)
+    for ob, each in real.items():
+        each.above = real.get(ob.parent)
+        if each.new != ob:
+            news.objects.link(each.new)
+            each.new.hide_render = ob.hide_render
+    for each in (*copies, *real.values()):
+        ob, above = each.ob, each.above
+        if each.new != ob or (above and above.new) != ob.parent or ob.parent_type != "OBJECT" or ob.constraints or \
+                above and moved(BOX, above.stands(), above.place) > EXACT:
+            hang(each.new, above and above.new, each.place, above and above.stands())
+    scene.collection.children.link(news)
+    for each in (*real.values(), *copies):
+        each.new.instance_type = "NONE"
+        if each.new.type == "MESH":
+            each.new.modifiers.clear()
+            each.new.data = each.mesh or nothing
+    names = {ob.name: each.new for ob, each in real.items() if each.new != ob}
+    kept = {each.new for each in (*real.values(), *copies)}
+    for ob in list(scene.objects):
+        if ob not in kept:
             bpy.data.objects.remove(ob)
-    for ob in list(layer.objects):
-        if ob.type in SURFACES and ob.hide_render and role(ob) == "look":
-            if ob.type == "MESH":
-                ob.modifiers.clear()
-                ob.data = bpy.data.meshes.new("left out")
-            else:
-                bpy.data.objects.remove(ob)
-
-
-# --- what the file cannot hold ------------------------------------------------------------------------
-
-SHADERS = {"BSDF_PRINCIPLED": "Base Color", "EMISSION": "Color"}        # and the input a surface's colour is
-AMONG = {"MIX_SHADER", "ADD_SHADER", "BSDF_TRANSPARENT", "LIGHT_PATH"}  # what may stand round one of them
-COLOURS = {"TEX_IMAGE", "VERTEX_COLOR", "ATTRIBUTE", "RGB", "VALUE"}
-
-
-def behind(socket, groups, ends):
-    """Every (node, the groups it is in, the output that is used) that an input's value comes
-    through, the nearest first. It does not go on behind a node whose type is one of `ends`."""
-    out, queue = [], [(socket, groups)]
-    for socket, groups in queue:        # the list grows on the way
-        for link in socket.links:
-            node, used = link.from_node, link.from_socket
-            if node.type == "GROUP" and node.node_tree:
-                queue += [(i, (*groups, node)) for end in node.node_tree.nodes if end.type == "GROUP_OUTPUT"
-                          for i in end.inputs if end.is_active_output and i.identifier == used.identifier]
-            elif node.type == "GROUP_INPUT" and groups:
-                queue += [(i, groups[:-1]) for i in groups[-1].inputs if i.identifier == used.identifier]
-            elif node.type == "REROUTE":
-                queue.append((node.inputs[0], groups))
-            elif all(node != n for n, _, _ in out):
-                out.append((node, groups, used))
-                queue += [(i, groups) for i in node.inputs if node.type not in ends]
-    return out
-
-
-def multiplies(node):
-    return node.type == "MIX" and node.data_type == "RGBA" and node.blend_type == "MULTIPLY" and \
-        not node.inputs[0].is_linked and node.inputs[0].default_value == 1.0
-
-
-def lost(material):
-    """What Blender shows of a material and a .glb does not hold, in words. Its exporter says nothing."""
-    ends = [node for node in material.node_tree.nodes if node.type == "OUTPUT_MATERIAL" and node.is_active_output]
-    if not ends or not ends[0].inputs["Surface"].is_linked:
-        return ["it has no surface, and comes out white"]
-    surface = behind(ends[0].inputs["Surface"], (), {*SHADERS, *COLOURS})
-    shaders = [(node, groups) for node, groups, _ in surface if node.type in SHADERS]
-    others = sorted({node.bl_label for node, _, _ in surface if node.type not in {*SHADERS, *AMONG}
-                     and any(out.type == "SHADER" for out in node.outputs)})
-    if others and not shaders:
-        return [f"its surface is a {' and a '.join(others)}, and comes out white. Give it a Principled BSDF"]
-    if len({node.type for node, _ in shaders}) < len(shaders):
-        return ["it mixes surfaces, and only one of them comes out"]
-    # What gives light shows the light it gives (room.py), and a colour may be a surface by itself.
-    colour, inside = ends[0].inputs["Surface"], ()
-    for shader, groups in sorted(shaders, key=lambda each: each[0].type == "EMISSION"):
-        given = shader.type == "BSDF_PRINCIPLED" and glows(material)
-        colour, inside = shader.inputs["Emission Color" if given else SHADERS[shader.type]], groups
-    colours = behind(colour, inside, {"TEX_IMAGE"})
-    pictures = [(node, groups) for node, groups, _ in colours if node.type == "TEX_IMAGE"]
-    out = []
-    for node, _ in pictures:
-        if node.image is None:
-            out.append("its Image Texture has no picture, and it comes out white")
-        elif not node.image.size[0]:
-            out.append(f"its picture {node.image.name} is not at {node.image.filepath or 'its place'}, and it comes "
-                       "out white")
-    odd = sorted({node.bl_label for node, _, _ in colours if node.type not in COLOURS and not multiplies(node)})
-    if odd or len(pictures) > 1:
-        out.append(f"its colour is worked out with {', '.join(odd) or 'several pictures'}, and "
-                   + ("one bare picture comes out" if pictures else "it comes out white")
-                   + ". Bake what it shows to a picture first")
-    for node, groups in pictures[:1]:
-        by = {n.bl_label if n.type != "TEX_COORD" else f"{used.name} coordinates"
-              for n, _, used in behind(node.inputs["Vector"], groups, ()) if not lies_by_a_map(n, used)}
-        by |= {f"{node.projection.lower()} projection"} if node.projection != "FLAT" else set()
-        if by:
-            out.append(f"its picture is laid with {', '.join(sorted(by))}, and comes out laid by the UV map alone")
-    return out
-
-
-def lies_by_a_map(node, used):
-    """Whether the exporter passes on what a node says of where a picture lies."""
-    if node.type == "MAPPING":
-        x, y, z = node.inputs["Rotation"].default_value
-        wide, high, _ = node.inputs["Scale"].default_value
-        return node.vector_type != "NORMAL" and not x and not y and \
-            not any(i.is_linked for i in node.inputs if i.name != "Vector") and \
-            (node.vector_type != "TEXTURE" or not z or abs(wide - high) < 1e-5)
-    return node.type == "UVMAP" or node.type == "TEX_COORD" and used.name == "UV"
-
-
-def tell_what_is_lost(looks):
-    told = {}
-    for ob in looks:
-        slots = [slot.material for slot in ob.material_slots]
-        for k in np.unique(read(ob.data.polygons, "material_index", 1, np.int32)):
-            material = slots[min(k, len(slots) - 1)] if slots else None
-            if material is not None and material.node_tree:
-                told.setdefault(material.name, material)
-    for name in sorted(told):
-        for what in lost(told[name]):
-            print(f"note: material {name}: {what}")
+    for name, ob in names.items():
+        ob.name = name
+    layer.update()
+    for each in (*real.values(), *copies):
+        if each.mesh:
+            fit(each.new, each.new.matrix_world, each.place)
 
 
 # --- light -------------------------------------------------------------------------------------------
 
 
-def cut_long_edges(ob, longest):
-    """Halve every edge that is longer than `longest` in the room until none is."""
+def cut(ob, longest):
+    """Halve every edge that is longer than `longest` in the room until none is, if that is not 0. A face
+    whose middle lies beside it, as a wall's in its doorway, is cut up in any case: Bodies looks from there."""
     import bmesh        # there only once bpy is
 
     me = ob.data
     world = np.array(ob.matrix_world)[:3, :3]
     bm = bmesh.new()
     bm.from_mesh(me)
-    for _ in range(12):
+    hollow = [f for f in bm.faces
+              if len(f.verts) > 3 and not bmesh.geometry.intersect_face_point(f, f.calc_center_median())]
+    if hollow:
+        bmesh.ops.triangulate(bm, faces=hollow)
+    for _ in range(12 if longest > 0 else 0):
         wide = [f for f in bm.faces if len(f.verts) > 4]
         if wide:
             bmesh.ops.triangulate(bm, faces=wide)
@@ -270,7 +403,7 @@ def eyes(looks, floors):
     out, edges = [], {}
     for n, ob in enumerate(floors):
         world = np.array(ob.matrix_world)
-        me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        me = ob.data
         me.calc_loop_triangles()
         place = read(me.vertices, "co", 3) @ world[:3, :3].T + world[:3, 3]
         held = [m is None or room_names.floor_holds(m.name, m) for m in me.materials] or [True]
@@ -279,6 +412,9 @@ def eyes(looks, floors):
             if not held[min(slot, len(held) - 1)]:
                 continue
             a, b, c = place[t]
+            normal = np.cross(b - a, c - a)
+            if abs(normal[2]) <= 0.05 * np.linalg.norm(normal):     # upright, or without an area: no floor
+                continue
             for i, j in ((0, 1), (1, 2), (2, 0)):
                 edges.setdefault((n, *sorted((int(t[i]), int(t[j])))), []).append((place[t[i]], place[t[j]]))
             k = max(1, math.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - a), np.linalg.norm(c - b)) / 10.0))
@@ -287,11 +423,11 @@ def eyes(looks, floors):
         return [np.zeros((0, 3))] * len(looks)
     out = np.array(out)
     out = out[np.unique(np.round(out / 5.0).astype(np.int64), axis=0, return_index=True)[1]]
-    border = np.array([sides[0] for sides in edges.values() if len(sides) == 1])[:, :, :2]
+    border = np.array([sides[0] for sides in edges.values() if len(sides) == 1]).reshape(-1, 2, 3)[:, :, :2]
     start, along = border[:, 0], border[:, 1] - border[:, 0]
     to = out[:, None, :2] - start
     t = np.clip((to * along).sum(2) / np.maximum((along ** 2).sum(1), 1e-12), 0.0, 1.0)
-    inside = np.linalg.norm(to - t[:, :, None] * along, axis=2).min(1) >= OFF_EDGE
+    inside = np.linalg.norm(to - t[:, :, None] * along, axis=2).min(1, initial=np.inf) >= OFF_EDGE
     if inside.any():
         out = out[inside]
     return [np.concatenate([out + (0.0, 0.0, height) for height in EYES])] * len(looks)
@@ -318,29 +454,12 @@ def pieces(faces):
     return np.array([top(i) for i in range(len(faces))])
 
 
-def see_through(material):
-    """Whether what lies behind a material shows, so that the game draws both its sides."""
-    if material is None:
-        return False
-    if material.get("effect_blend"):
-        return material["effect_blend"] != "opaque"
-    for node in material.node_tree.nodes if material.node_tree else ():
-        if node.type == "BSDF_PRINCIPLED":
-            alpha = node.inputs["Alpha"]
-            if alpha.is_linked:
-                return alpha.links[0].from_node.type != "MATH"      # a sum there is a hard edge: a cut-out
-            return alpha.default_value < 1.0
-    return False
-
-
 class Bodies:
     """Every face that is drawn, for rays to meet. `views` are the points each object is seen from."""
 
     def __init__(self, looks, views):
-        from mathutils import Vector
         from mathutils.bvhtree import BVHTree
 
-        self.vector = Vector
         vertices, faces, middles, normals, areas, clear, air, seen_from = [], [], [], [], [], [], [], []
         for ob, places in zip(looks, views):
             me, world = ob.data, np.array(ob.matrix_world)
@@ -350,7 +469,7 @@ class Bodies:
             middles.append(read(me.polygons, "center", 3) @ world[:3, :3].T + world[:3, 3])
             normals.append(unit(read(me.polygons, "normal", 3) @ np.linalg.inv(world[:3, :3])))
             areas.append(read(me.polygons, "area", 1))
-            through = np.array([see_through(m) for m in me.materials] or [False])
+            through = np.array([room_materials.see_through(m) for m in me.materials] or [False])
             clear.append(through[np.minimum(read(me.polygons, "material_index", 1, np.int32), len(through) - 1)])
             # Light in the air is in nobody's way: lamps shine through it, and light does not bounce off it.
             air.append(np.full(count, not ob.visible_shadow and not ob.visible_diffuse))
@@ -378,8 +497,8 @@ class Bodies:
         others = ahead[NEAR:]
         ahead = np.concatenate([ahead[:NEAR], others[np.arange(min(FAR, len(others))) * len(others) // FAR]
                                 if len(others) > FAR else others])
-        start = self.vector(middle + normal * LIFT)
-        return any(self.tree.ray_cast(start, self.vector(to[k]), float(far[k]))[0] is None for k in ahead)
+        start = Vector(middle + normal * LIFT)
+        return any(self.tree.ray_cast(start, Vector(to[k]), float(far[k]))[0] is None for k in ahead)
 
     def buried(self, points, normals):
         """Which points lie inside something, or behind it: a good part of the ways out of them
@@ -393,9 +512,9 @@ class Bodies:
         other = np.cross(normals, across)
         out = np.zeros(len(points), bool)
         for i, point in enumerate(points):
-            start, met = self.vector(point), 0
+            start, met = Vector(point), 0
             for way in ways @ np.stack([across[i], other[i], normals[i]]):
-                face = self.tree.ray_cast(start, self.vector(way))[2]
+                face = self.tree.ray_cast(start, Vector(way))[2]
                 if face is not None:
                     face = self.numbers[face]
                     met += not self.both[face] and float(way @ self.normals[face]) > 0.0
@@ -408,7 +527,7 @@ def outsides(looks, views):
     import bmesh
 
     bodies = Bodies(looks, views)
-    first, told = 0, ([], [])
+    first, told = 0, ({}, {})
     for ob in looks:
         count = len(ob.data.polygons)
         turned, both = bodies.turned[first:first + count], bodies.both[first:first + count]
@@ -426,12 +545,12 @@ def outsides(looks, views):
         bm.to_mesh(ob.data)
         bm.free()
         ob.data.update()
-        for which, names in zip((turned, both), told):
+        for which, faces in zip((turned, both), told):
             if which.any():
-                names.append(f"{ob.name} ({int(which.sum())})")
-    for names, what in zip(told, ("faces turned round, whose back is what shows", "faces drawn on both sides")):
-        if names:
-            print(f"sides: {what}: {', '.join(names)}")
+                faces[ob.name] = int(which.sum())
+    for faces, what in zip(told, ("faces turned round, whose back is what shows", "faces drawn on both sides")):
+        if faces:
+            print(f"sides: {what}: {room_materials.several(list(faces), list(faces.values()))}")
     return bodies
 
 
@@ -547,59 +666,39 @@ def measure(points, normals, samples):
     scene.cycles.seed = 0
     scene.cycles.use_animated_seed = False
     select([ob])
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS",
+                        use_selected_to_active=False)
     light = read(me.color_attributes["light"].data, "color", 4)[:, :3].reshape(n, 3, 3).mean(1)
     bpy.data.objects.remove(ob)
     return light
 
 
-def glows(material):
-    """Whether a material gives light of its own: it is drawn at its full colour."""
-    if material is None or not material.node_tree:
-        return False
-    for node in material.node_tree.nodes:
-        if node.type == "EMISSION":
-            colour, strength = node.inputs["Color"], node.inputs["Strength"]
-        elif node.type == "BSDF_PRINCIPLED":
-            colour, strength = node.inputs["Emission Color"], node.inputs["Emission Strength"]
-        else:
-            continue
-        if (strength.is_linked or strength.default_value > 0) and \
-                (colour.is_linked or max(colour.default_value[:3]) > 0):
-            return True
-    return False
-
-
 def meshes(role, longest):
-    """What is drawn, each object a mesh of its own with its modifiers applied and no edge
-    longer than longest(object), if that is not 0; and the floors."""
-    layer = bpy.context.view_layer
-    looks, floors = [], []
-    for ob in list(layer.objects):
-        if ob.type in SURFACES and role(ob) == "look" and not ob.hide_render:
-            if ob.data.users > 1:
-                ob.data = ob.data.copy()
-            looks.append(ob)
-        elif ob.type in SURFACES:
+    """What is drawn, no edge longer than longest(object), if that is not 0; and the floors."""
+    looks, floors, unclear = [], [], []
+    for ob in bpy.context.view_layer.objects:
+        if ob.type == "MESH" and role(ob) != "look":
             if role(ob) == "walk":
                 floors.append(ob)
             ob.hide_render = True
-    if looks:
-        select(looks)
-        bpy.ops.object.convert(target="MESH")
-    # One that is scaled flat has no normals in the room. It is left as it is, and room.py says so.
-    looks = [ob for ob in layer.objects if ob.select_get() and ob.type == "MESH" and len(ob.data.polygons)
-             and np.linalg.matrix_rank(np.array(ob.matrix_world)[:3, :3]) == 3]
+        # One that is scaled flat has no normals in the room. It is left as it is, and room.py says so.
+        elif ob.type == "MESH" and ob.visible_camera and len(ob.data.polygons) and \
+                np.linalg.matrix_rank(np.array(ob.matrix_world)[:3, :3]) == 3:
+            looks.append(ob)
     for ob in looks:
+        if ob.data.users > 1:
+            ob.data = ob.data.copy()
         most = longest(ob)
         try:
             most = float(most)          # which may be kept as text
         except (TypeError, ValueError):
-            print(f"note: {ob.name}: its `detail` is not one number, so its long edges stay as they are")
+            unclear.append(ob.name)
             most = 0.0
-        if most > 0:
-            cut_long_edges(ob, most)
-    layer.update()
+        cut(ob, most)
+    if unclear:
+        print(f"note: {room_materials.several(unclear)}: its `detail` is not one number, so its long edges stay as "
+              "they are")
+    bpy.context.view_layer.update()
     return looks, floors
 
 
@@ -611,6 +710,12 @@ def bake(looks, bodies, samples, least):
     buried = bodies.buried(points, normal)
     sizes = np.concatenate([read(ob.data.polygons, "loop_total", 1, np.int32) for ob in looks])
     faces = np.stack([np.cumsum(sizes) - sizes, sizes], 1).tolist()
+    choosy = [ob for ob in bpy.context.scene.objects if ob.light_linking.receiver_collection]
+    for ob in choosy:           # which would leave out the faces that the light is measured on
+        ob.light_linking.receiver_collection = None
+    if choosy:
+        print(f"note: {room_materials.several([ob.name for ob in choosy])}: Light Linking says what it lights, which "
+              "the bake cannot go by. It lights everything")
     mean = spread(measure(points, normal, samples), ~buried, group, faces, place)[group]
     mean = mean * 2.0 ** bpy.context.scene.view_settings.exposure + least
 
@@ -624,16 +729,17 @@ def bake(looks, bodies, samples, least):
             values = read(painted.data, "color", 4)
             colour = values[read(me.loops, "vertex_index", 1, np.int32)] if painted.domain == "POINT" else values
         lit = np.clip(mean[at:at + n], 0.0, 1.0).astype(np.float32)
-        glowing = np.array([glows(m) for m in me.materials] or [False])
+        glowing = np.array([room_materials.glows(m) for m in me.materials] or [False])
         slot = np.minimum(read(me.polygons, "material_index", 1, np.int32), len(glowing) - 1)
         lit[np.repeat(glowing[slot], read(me.polygons, "loop_total", 1, np.int32))] = 1.0
         colour = np.hstack([colour[:, :3] * lit, colour[:, 3:]]).astype(np.float32)
+        names = room_materials.paints(me) or [LIGHT]
         while me.color_attributes:              # one that is taken away moves the others
             me.color_attributes.remove(me.color_attributes[0])
-        attribute = me.color_attributes.new(LIGHT, "FLOAT_COLOR", "CORNER")
-        attribute.data.foreach_set("color", colour.ravel())
-        me.color_attributes.active_color = attribute
-        me.color_attributes.render_color_index = 0
+        # Before Blender 5.2 a face gets none, unless they have the name that its material asks for.
+        for name in names:
+            me.color_attributes.new(name, "FLOAT_COLOR", "CORNER").data.foreach_set("color", colour.ravel())
+        me.color_attributes.active_color_index = me.color_attributes.render_color_index = 0
         at += n
     mean = np.minimum(mean, 1.0)
     dark = float((mean.max(1) < 0.01 + least).mean())
@@ -645,6 +751,45 @@ def bake(looks, bodies, samples, least):
 # --- the file ----------------------------------------------------------------------------------------
 
 
+def settle(role):
+    """Have everything come out of the file where it stands. In there, an object that hangs under
+    another has a shift, a turn and a stretch, and under one that is stretched it may need more."""
+    layer = bpy.context.view_layer
+    layer.update()
+    meant = {ob: ob.matrix_world.copy() for ob in layer.objects}
+
+    def over(ob):
+        """What an object hangs under in the file, where no lamp is."""
+        above = ob.parent
+        while above and above.type == "LIGHT":
+            above = above.parent
+        return above
+
+    def written(ob):
+        """The place that an object has in the file (io_scene_gltf2, exp/nodes.py)."""
+        above = over(ob)
+        place = (above.matrix_world.inverted_safe() if above else Matrix()) @ ob.matrix_world
+        return (written(above) if above else Matrix()) @ Matrix.LocRotScale(*place.decompose())
+
+    # Faces make up for it. What counts by its own place, such as the middle that it turns round, does not
+    # hang there then, and what hangs under it stays where it is.
+    parents = {over(ob) for ob in meant}
+    counts = [ob for ob in meant if (room_names.part(ob.name, ob) or (None,))[0] in ("thing", "start") or "turn" in ob
+              or "bob" in ob or ob.type == "CAMERA" or ob.type == "EMPTY" and ob not in parents]
+    while True:
+        off = [ob for ob in counts if ob.parent and moved(BOX, written(ob), meant[ob]) > EXACT]
+        if not off:
+            break
+        for ob in off:
+            hang(ob, None, meant[ob])
+        layer.update()
+    for ob, place in meant.items():
+        if ob.type == "MESH" and role(ob) == "look" and not ob.visible_camera:
+            ob.data = bpy.data.meshes.new("left out")       # it has thrown its shadow
+        elif ob.type == "MESH":
+            fit(ob, written(ob), place)
+
+
 def export(path):
     wanted = {
         "filepath": path, "export_format": "GLB", "export_extras": True, "export_yup": True, "export_apply": True,
@@ -652,6 +797,7 @@ def export(path):
         "export_lights": False, "export_animations": False, "export_skins": False, "export_morph": False,
         "export_image_format": "AUTO", "export_vertex_color": "ACTIVE", "export_all_vertex_colors": False,
         "export_active_vertex_color_when_no_material": True, "use_active_scene": True,
+        "export_current_frame": True,       # not the first one, which the rest was not made at
     }
     known = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()      # they differ by version
     bpy.ops.export_scene.gltf(**{k: v for k, v in wanted.items() if k in known})
@@ -681,11 +827,13 @@ def run(argv, name, what, detail, role, views, coarse=lambda ob: False):
         bpy.ops.object.mode_set(mode="OBJECT")
     tidy(role)
     looks, floors = meshes(role, lambda ob: ob.get("detail", args.detail) if args.bake and not coarse(ob) else 0.0)
-    tell_what_is_lost(looks)
+    room_materials.settle(looks)
     if looks:
         bodies = outsides(looks, views(looks, floors))
         if args.bake:
             bake(looks, bodies, args.bake, args.least)
+    settle(role)
+    room_materials.lend()
     export(os.path.abspath(args.files[-1]))
 
 

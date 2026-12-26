@@ -116,7 +116,10 @@ class Glb:
         img = self.j["images"][index]
         if "bufferView" not in img:
             raise ValueError(f"image {img.get('name')} is not embedded in the .glb")
-        return np.array(Image.open(io.BytesIO(self.view_bytes(img["bufferView"]))).convert("RGBA"))
+        picture = Image.open(io.BytesIO(self.view_bytes(img["bufferView"])))
+        if picture.mode.startswith("I"):        # 16 bits of grey, which Pillow would cut off at 255
+            picture = Image.fromarray((np.asarray(picture) // 257).astype(np.uint8))
+        return np.array(picture.convert("RGBA"))
 
     def trs(self, i):
         n = self.nodes[i]
@@ -350,6 +353,8 @@ class PrimitiveOps:
         base = pbr.get("baseColorFactor", [1, 1, 1, 1])
         tex = pbr.get("baseColorTexture")
         self.textured = tex is not None and "TEXCOORD_0" in prim["attributes"]
+        if self.textured and texture_coordinates(g, prim, tex) is None:
+            raise ValueError(f"material {mat.get('name')}: its picture lies by a UV map that the mesh does not have")
         self.ops = []
         # Material chunk: the original's when its colours still say the same.
         diffuse = ex.get("diffuse") or [255, 255, 255, 255]

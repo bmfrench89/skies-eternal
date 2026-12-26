@@ -568,7 +568,7 @@ and the mod's README.
 ## Open questions
 
 Slices 3 to 5 were built without the disc at hand, on the port's code and on what earlier runs
-had noted. What they still have to learn from it, one command prints:
+had noted. What they still have to learn from it, one command prints (it needs numpy):
 `python tools/mods/twin_dragon_pagoda/disc_facts.py <the disc's files folder>`.
 
 - Whether the disc has a stage 200 (the arena's number).

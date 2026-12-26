@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections import Counter, namedtuple
+from collections import Counter, defaultdict, namedtuple
 from contextlib import redirect_stderr, redirect_stdout
 from types import SimpleNamespace
 from unittest import mock
@@ -446,6 +446,16 @@ class Names(unittest.TestCase):
             s.add(name, box(), extras=extras)
             s.j["meshes"][-1]["extras"] = inside
             self.assertEqual(room.Scene(s.data()).notes, notes, (name, extras, inside))
+        # A part of a thing: its box to touch by any name, or what is drawn with it.
+        for above, extras, note in (("touch.4000", {}, []), ("cart", {"kind": "wall", "key": 5}, [
+                f"touch box: {unnumbered} is drawn with cart"])):
+            s = hall()
+            s.add("touch box", box(), parent=s.add(above, extras=extras))
+            self.assertEqual(room.Scene(s.data()).notes, note)
+        # What `models.py export` wrote has the key of its record, and is a piece of furniture here.
+        s = hall()
+        s.add("cart", box(), extras={"record": 3, "local_id": 7, "key": 5})
+        self.assertEqual(room.Scene(s.data()).notes, [])
         s = hall()
         s.add("touch.door")             # an empty is not even seen
         self.assertEqual(room.Scene(s.data()).notes, [f"touch.door: {unnumbered} is nothing"])
@@ -925,6 +935,19 @@ class Colours(unittest.TestCase):
         _, report, file = build(s, **options)
         return file.textures, report
 
+    def test_a_picture_of_16_bits(self):
+        """Blender writes one of 16 bits as such, and Pillow makes white of what is over 255 in a grey one."""
+        from PIL import Image
+        s = hall()
+        for name, bits in (("grey", np.uint16), ("grey 8", np.uint8)):
+            out = io.BytesIO()
+            Image.fromarray(np.tile(np.linspace(0, np.iinfo(bits).max, 8).astype(bits), (8, 1))).save(out, "PNG")
+            texture = s.picture(name, np.zeros((8, 8, 4)))
+            s.j["images"][texture]["bufferView"] = s.view(out.getvalue())
+        g = gltf_import.Glb(s.data())
+        np.testing.assert_allclose(g.image_rgba(0), g.image_rgba(1), atol=1)
+        self.assertEqual(g.image_rgba(0)[0, :, 0].tolist(), [0, 36, 72, 109, 145, 182, 218, 255])
+
     def test_alpha(self):
         image = np.full((8, 8, 4), 255, np.uint8)
         image[..., 3] = np.repeat([0, 100, 200, 255], 2)[None, :]
@@ -949,6 +972,42 @@ class Colours(unittest.TestCase):
             t = build(s)[2].textures[0]
             alpha = gx_texture.decode(t.format, 8, 8, t.image[t.texels:])[..., 3]
             self.assertEqual(float((alpha == 255).mean()), solid, cutoff)
+
+    def test_the_holes_of_what_glows(self):
+        """A material's alpha is its base picture's, whatever picture it shows; and without one, it is solid."""
+        light, leaf, far = (np.full((size, size, 4), 255, np.uint8) for size in (8, 8, 16))
+        light[..., :3], light[..., 3] = (250, 90, 10), 30       # an alpha that says nothing
+        leaf[:, :4, 3], far[:12, :, 3] = 0, 0
+        said = "material m: the picture of its alpha lies another way than the one it shows, and comes out laid " \
+            "like that"
+
+        def made(base, mode="BLEND", notes=(), sampler=None, **moved):
+            s = hall()
+            pictures = {name: s.picture(name, rgba, sampler if name == base else None)
+                        for name, rgba in (("light", light), ("leaf", leaf), ("far", far))}
+            pbr = {"baseColorTexture": {"index": pictures[base], **moved}} if base else {}
+            m = s.material("m", mode=mode, emissiveFactor=[1, 1, 1], emissiveTexture={"index": pictures["light"]},
+                           pbrMetallicRoughness=pbr)
+            s.add("q", quad(0, 0, 4, 4, 1), material=m, uv=SQUARE)
+            _, report, file = build(s)
+            t, = file.textures
+            self.assertEqual([note for note in report["notes"] if note.startswith("material")], [*notes])
+            out = gx_texture.decode(t.format, t.width, t.height, t.image[t.texels:]).astype(int)
+            seen = out[..., 3] > 0
+            np.testing.assert_allclose(out[seen][:, :3], np.tile((250, 90, 10), (seen.sum(), 1)), atol=20)
+            return t.width, out[..., 3]
+
+        for base, mode, size, clear in (
+                (None, "BLEND", 8, 0.0), ("leaf", "OPAQUE", 8, 0.0), ("leaf", "BLEND", 8, 0.5),
+                ("leaf", "MASK", 8, 0.5), ("far", "MASK", 16, 0.75)):
+            wide, alpha = made(base, mode)
+            self.assertEqual((wide, float((alpha == 0).mean()), float((alpha == 255).mean())),
+                             (size, clear, 1 - clear), (base, mode))
+        self.assertTrue((made("light")[1] < 50).all(), "its own")
+        made("leaf", notes=[said], extensions={"KHR_texture_transform": {"scale": [2, 2]}})
+        made("leaf", notes=[said], texCoord=1)
+        made("leaf", notes=[said], sampler={"wrapS": 33071})        # not beyond its edge
+        made("leaf", texCoord=0)
 
     def test_a_picture_is_kept_once(self):
         # Twice when one material cuts it and another does not, if there is something to cut.
@@ -1348,7 +1407,7 @@ class Walk(unittest.TestCase):
         # In the corner between two ways the player fits only facing slantwise, with a foot on either.
         r = floors(floor(-3, -1, 20, 3) + floor(-1, 3, 3, 20))
         self.assertEqual([k for k in range(8) if r.fits(r.meshes[0], 0, 0, 0, k * math.pi / 4)], [1])
-        self.assertIn((1, 0, 0), r.walk((-2, 0, 0)), "to get somewhere they may face any way there")
+        self.assertIn((1, 0, 0, r.meshes[0]), r.walk((-2, 0, 0)), "to get somewhere they may face any way there")
         # With a foot over a drop or on a wall they do not fit.
         for beyond in (floor(5, -20, 30, 20, -5), floor(5, -20, 30, 20, flags=2)):
             r = floors(floor(-20, -20, 5, 20), beyond)
@@ -1389,6 +1448,21 @@ class Walk(unittest.TestCase):
             self.assertEqual(r.fits(r.meshes[0], 8, 8 * rise, 0, math.pi / 2), up, rise)
         r = floors(floor(-20, -10, 0, 10) + floor(0, -10, 20, 10, 0, y1=34))
         self.assertGreater(farthest(r.walk((-10, 0, 0))), 9)
+
+    def test_a_bridge_low_over_a_floor(self):
+        # A canal between two banks, a bridge over it, its bed, and a ramp down to that; and in a mirror, so
+        # that the bed and the bridge are come upon in the other order.
+        for way in (1, -1):
+            def part(x0, z0, x1, z1, *y, **up):
+                near, far = sorted((way * z0, way * z1))
+                return floor(x0, near, x1, far, *y, **up)
+
+            r = floors(part(15, -40, 60, 40, 10), part(-60, -40, -15, 40, 10), part(-15, -5, 15, 5, 10),
+                       part(-15, -40, 15, 60), part(15, 40, 45, 60, 0, y1=10) + part(45, 40, 60, 60, 10))
+            for x in (30, -30):
+                reached = r.walk((x, 10, 0)).values()
+                self.assertEqual({p[3] for p in reached}, set(r.meshes), "one is taken for never walked on")
+                self.assertEqual({p[0] > 0 for p in reached if abs(p[0]) > 50}, {True, False}, "the other bank")
 
     def test_a_passage(self):
         for width, through in ((8.2, True), (7.8, False)):
@@ -1698,7 +1772,7 @@ class Commands(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("inside", script)
         inside = importlib.util.module_from_spec(spec)
         old = SimpleNamespace(app=SimpleNamespace(version=(4, 0, 2), version_string="4.0.2"))
-        with mock.patch.dict(sys.modules, bpy=old):
+        with mock.patch.dict(sys.modules, bpy=old, mathutils=SimpleNamespace(Matrix=None, Vector=None)):
             spec.loader.exec_module(inside)
         with self.assertRaises(SystemExit) as told:
             inside.run(["out.glb"], "room_blend.py", "a scene", 8.0, None, None)
@@ -1996,9 +2070,9 @@ level("plank", -38, 22, -22, 38, 5, detail=0)
 level("plaque", 2, 24, 18, 40, 5, detail="3")
 level("plinth", -38, 22, -22, 38, 4, detail=(3.0, 3.0))
 
-# What is there: hidden or locked in Blender's windows, or a part of a kit. Each of the first five is there
-# twice by a modifier, in the sun and under the floor.
-for k, icon in enumerate(("hide_render", "hide_viewport", "hide_select", "eye", "its eye")):
+# What is there: hidden or locked in Blender's windows, or a part of a kit. Each of the first four is there
+# twice by a modifier, in the sun and under the floor. The fifth is switched off for renders.
+for k, icon in enumerate(("hide_viewport", "hide_select", "eye", "its eye", "hide_render")):
     drawer = bpy.data.collections.new(icon)
     bpy.context.scene.collection.children.link(drawer)
     ob = level(icon, 4 * k, -30, 4 * k + 2, -28, 9, into=drawer)
@@ -2089,9 +2163,9 @@ class BlenderToRoom(unittest.TestCase):
                 self.assertTrue(low < got < high, (place, got))
 
         # In the sun half of white, the least, and a little that comes back from the walls.
-        for place in ((30, 5, 0), *((4 * k, 9, 30) for k in range(5))):
+        for place in ((30, 5, 0), *((4 * k, 9, 30) for k in range(4))):
             check(place, 0.51, 0.6)
-        for place in ((30, -5, 0), *((4 * k, -10, 30) for k in range(5))):
+        for place in ((30, -5, 0), *((4 * k, -10, 30) for k in range(4))):
             check(place, 0.015, 0.06)
         (red, green, blue, alpha), = self.lit[-30, 6, 30]
         self.assertTrue(0.51 < light(blue) < 0.6, blue)
@@ -2141,8 +2215,10 @@ class BlenderToRoom(unittest.TestCase):
             corners = self.faces("bolt", data)      # the kit's, where the one instance has it
             np.testing.assert_allclose((corners.min((0, 1)), corners.max((0, 1))), ((30, 1, -31), (31, 1, -30)),
                                        atol=1e-5)
-            for name in ("hide_render", "hide_viewport", "hide_select", "eye", "its eye"):
+            for name in ("hide_viewport", "hide_select", "eye", "its eye"):
                 self.assertEqual(sorted(self.faces(name, data)[:, 0, 1]), [-10, -10, 9, 9], name)
+            with self.assertRaisesRegex(AssertionError, "hide_render is not drawn"):
+                self.faces("hide_render", data)
 
     def test_an_object_that_is_flat_by_its_scale(self):
         with self.assertRaisesRegex(room.RoomError, "slab: its scale is 0 on an axis"):
@@ -2201,125 +2277,13 @@ for name, x, shown in (("seeds", 20, True), ("unseen", 40, False)):
     seeds.particle_size = 1.0
     square.show_instancer_for_render = shown
 
-# Where a picture lies: twice as often across and turned, by a second map, and both.
-bark = bpy.data.images.new("bark", 8, 8)
-bark.pack()
-
-
-class Wall:
-    def __init__(self, name, surface="ShaderNodeBsdfPrincipled"):
-        self.material = material(name, surface)
-        self.tree = self.material.node_tree
-        self.surface = self.tree.nodes[0]
-        x = 6 * (len([ob for ob in bpy.data.objects if ob.name.startswith("m ")]) % 14) - 42
-        y = 49 - (len(bpy.data.objects) % 3)
-        me = upright("m " + name, (x, y), (x + 4, y), 4).data
-        me.materials.append(self.material)
-        for k, map in enumerate((me.uv_layers.new(name="first"), me.uv_layers.new(name="second"))):
-            for corner, (u, v) in zip(map.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
-                corner.uv = u * (1 + 2 * k), v * (1 + 2 * k)
-        me.color_attributes.new("paint", "FLOAT_COLOR", "CORNER")
-
-    def node(self, kind, *behind, **settings):
-        node = self.tree.nodes.new("ShaderNode" + kind)
-        for key, value in settings.items():
-            setattr(node, key, value)
-        for into, what in behind:
-            self.link(what, node.inputs[into])
-        return node
-
-    def link(self, out, into):
-        self.tree.links.new(out.outputs[0] if hasattr(out, "outputs") else out, into)
-
-    def show(self, what, into="Base Color"):
-        self.link(what, self.surface.inputs[into])
-
-    def picture(self, *behind, image=bark, **settings):
-        return self.node("TexImage", *behind, image=image, **settings)
-
-    def mix(self, a, b, how="MULTIPLY", much=1.0):
-        node = self.node("Mix", data_type="RGBA", blend_type=how)
-        node.inputs[0].default_value = much
-        colours = [i for i in node.inputs if i.type == "RGBA"]
-        for what, into in zip((a, b), colours):
-            if isinstance(what, tuple):
-                into.default_value = what
-            else:
-                self.link(what, into)
-        return next(o for o in node.outputs if o.type == "RGBA")
-
-
-def mapping(w, *behind, kind="POINT"):
-    node = w.node("Mapping", *behind, vector_type=kind)
-    node.inputs["Scale"].default_value = (4, 2, 1)
-    if kind == "POINT":
-        node.inputs["Rotation"].default_value = (0, 0, math.radians(30))
-        node.inputs["Location"].default_value = (0.25, 0.5, 0)
-    return node
-
-
-w = Wall("mapped")
-w.show(w.picture(("Vector", mapping(w, ("Vector", w.node("TexCoord").outputs["UV"])))))
-w = Wall("second map")
-w.show(w.picture(("Vector", w.node("UVMap", uv_map="second"))))
-w = Wall("second map mapped")
-w.show(w.picture(("Vector", mapping(w, ("Vector", w.node("UVMap", uv_map="second"))))))
-w = Wall("glow mapped", "ShaderNodeEmission")
-w.show(w.picture(("Vector", mapping(w))), "Color")
-w = Wall("tinted")
-w.show(w.mix(w.mix(w.picture(), (1.0, 0.5, 0.5, 1.0)), w.node("VertexColor", layer_name="paint")))
-w = Wall("by itself")
-w.link(w.picture(), w.tree.nodes[1].inputs["Surface"])
-group = bpy.data.node_groups.new("coat", "ShaderNodeTree")
-group.interface.new_socket("Colour", in_out="INPUT", socket_type="NodeSocketColor")
-group.interface.new_socket("Surface", in_out="OUTPUT", socket_type="NodeSocketShader")
-inner = [group.nodes.new("ShaderNodeBsdfPrincipled"), group.nodes.new("NodeGroupInput"),
-         group.nodes.new("NodeGroupOutput")]
-group.links.new(inner[1].outputs[0], inner[0].inputs["Base Color"])
-group.links.new(inner[0].outputs[0], inner[2].inputs[0])
-for name, kind in (("in a group", "TexImage"), ("noise in a group", "TexNoise")):
-    w = Wall(name)
-    coat = w.node("Group", node_tree=group)
-    w.link(w.picture() if kind == "TexImage" else w.node(kind).outputs["Color"], coat.inputs[0])
-    w.link(coat, w.tree.nodes[1].inputs["Surface"])
-
-# What a .glb cannot hold.
-w = Wall("plaster", "ShaderNodeBsdfDiffuse")
-w.show(w.picture(), "Color")
-w = Wall("bare")
-w.tree.links.clear()
-gone = bpy.data.images.new("moss", 8, 8)
-gone.source, gone.filepath = "FILE", "//moss.png"
-gone.reload()
-w = Wall("gone")
-w.show(w.picture(image=gone))
-w = Wall("empty")
-w.show(w.picture(image=None))
-w = Wall("noise")
-w.show(w.node("ValToRGB", ("Fac", w.node("TexNoise"))))
-w = Wall("faded")
-w.show(w.node("HueSaturation", ("Color", w.picture())))
-w = Wall("half")
-w.show(w.mix(w.picture(), (1.0, 0.0, 0.0, 1.0), much=0.5))
-w = Wall("two")
-w.show(w.mix(w.picture(), w.picture(image=bpy.data.images.new("leaf", 8, 8))))
-w = Wall("two surfaces")
-w.show(w.picture())
-other = w.node("BsdfPrincipled")
-w.link(w.node("MixShader", (1, w.surface), (2, other)), w.tree.nodes[1].inputs["Surface"])
-w = Wall("round")
-w.show(w.picture(("Vector", w.node("TexCoord").outputs["Generated"])))
-w = Wall("box")
-w.show(w.picture(projection="BOX"))
-w = Wall("normal")
-w.show(w.picture(("Vector", mapping(w, kind="NORMAL"))))
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
 """
 
 
 @unittest.skipUnless(a_blender(), NO_BLENDER)
-class BlenderWays(unittest.TestCase):
-    """The many ways Blender has to draw one thing: what comes out of each, and what is said of the others."""
+class BlenderCopies(unittest.TestCase):
+    """The many ways Blender has to draw one thing in many places."""
 
     @classmethod
     def setUpClass(cls):
@@ -2328,10 +2292,8 @@ class BlenderWays(unittest.TestCase):
             with open(script, "w") as f:
                 f.write(WAYS)
             room.run_blender(a_blender(), script, [scene])
-            said = io.StringIO()
-            with redirect_stdout(said):
+            with redirect_stdout(io.StringIO()):
                 cls.scene = room.Scene(room.scene_bytes(scene, a_blender(), bake=4, detail=0))
-        cls.notes = [line[6:] for line in said.getvalue().splitlines() if line.startswith("note: ")]
 
     def drawn(self, name):
         """[(corners, texture coordinates, colours) of each face] of the objects of a name and its copies."""
@@ -2351,8 +2313,8 @@ class BlenderWays(unittest.TestCase):
         def four(x, y):
             return [(x - 5, y, -5), (x - 5, y, 5), (x + 5, y, -5), (x + 5, y, 5)]
 
-        self.assertEqual(self.stones("nodes"), four(-40, 1))
-        self.assertEqual(self.stones("curve"), [(-40, 1, -30), (-35, 1, -30), (-30, 1, -30)])
+        self.assertEqual(self.stones("copy in nodes"), four(-40, 1))
+        self.assertEqual(self.stones("copy in curve"), [(-40, 1, -30), (-35, 1, -30), (-30, 1, -30)])
         self.assertEqual(self.stones("nodes stone"), [(0, -20, 0)], "the first is drawn as well")
         # On corners and faces with what hangs under it, and the first one not where it stands itself.
         for name, middles in (("corners", four(-20, 1)), ("faces", [(0, 1, 0)])):
@@ -2367,7 +2329,7 @@ class BlenderWays(unittest.TestCase):
 
     def test_the_light_on_copies(self):
         # Each copy has the light of its own place: the sun on top, and not the dark of the first one's.
-        for name in ("nodes", "corners stone", "faces stone", "seeds stone"):
+        for name in ("copy in nodes", "corners stone", "faces stone", "seeds stone"):
             tops = [col for corners, _, col in self.drawn(name)
                     if normal_of(corners)[1] > 1 and corners[:, 1].min() > 1.5]
             self.assertTrue(tops, name)
@@ -2376,51 +2338,968 @@ class BlenderWays(unittest.TestCase):
 
     def test_the_material_of_a_copy(self):
         materials = {self.scene.g.j["materials"][m]["name"] for node, matrix in self.scene.room.look
-                     if self.scene.g.nodes[node]["name"] in ("nodes", "curve")
+                     if self.scene.g.nodes[node]["name"].startswith("copy in ")
                      for m, *_ in room.mesh_triangles(self.scene.g, node, matrix)}
         self.assertEqual(materials, {"granite"})
 
+
+# Walls 4 a side, one for each material. Every one has two UV maps, the second three times as often across,
+# and two colour attributes, of which the first, white, is the active one.
+WALLS = MESHES + '''
+import os
+
+level("floor", -60, -60, 60, 60, 0.0)
+level("walk", -60, -60, 60, 60, 0.0)
+PLAIN, RED, BLACK = (1.0, 1.0, 1.0, 1.0), (1.0, 0.5, 0.25, 1.0), (0.0, 0.0, 0.0, 1.0)
+
+
+def image(name, space="sRGB", **settings):
+    im = bpy.data.images.new(name, 8, 8, alpha=True, **settings)
+    im.colorspace_settings.name = space
+    im.pack()
+    return im
+
+
+bark, leaf, mask = image("bark"), image("leaf"), image("mask", "Non-Color")
+tiles, packed = image("tiles", tiled=True), image("packed", tiled=True)
+tiles.filepath_raw = os.path.join(os.path.dirname(sys.argv[-1]), "tiles.<UDIM>.png")
+tiles.save()
+gone = bpy.data.images.new("moss", 8, 8)
+gone.source, gone.filepath = "FILE", "//moss.png"
+gone.reload()
+
+
+class Wall:
+    count = 0
+
+    def __init__(self, name, surface):
+        self.material = material(name, "ShaderNode" + surface)
+        self.tree = self.material.node_tree
+        self.surface, self.end = self.tree.nodes
+        x, y = 7 * (Wall.count % 16) - 56, 10 * (Wall.count // 16) - 30
+        Wall.count += 1
+        self.mesh = upright("m " + name, (x, y), (x + 4, y), 4).data
+        self.mesh.materials.append(self.material)
+        for k, map in enumerate([self.mesh.uv_layers.new(name=n) for n in ("first", "second")]):
+            for corner, (u, v) in zip(map.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                corner.uv = u * (1 + 2 * k), v * (1 + 2 * k)
+        for n, colour in (("plain", (1, 1, 1, 1)), ("paint", (0.25, 1, 1, 0.5))):
+            for corner in self.mesh.color_attributes.new(n, "FLOAT_COLOR", "CORNER").data:
+                corner.color = colour
+
+    def put(self, what, into):
+        "Into an input: a value, an output, or the first one of a node."
+        if hasattr(what, "outputs"):
+            what = what.outputs[0]
+        if isinstance(what, bpy.types.NodeSocket):
+            return self.tree.links.new(what, into)
+        into.default_value = what
+
+    def show(self, what, into=0):
+        return self.put(what, self.surface.inputs[into])
+
+    def node(self, kind, *behind, **settings):
+        node = self.tree.nodes.new("ShaderNode" + kind)
+        for key, value in settings.items():
+            setattr(node, key, value)
+        for into, what in behind:
+            self.put(what, node.inputs[into])
+        return node
+
+    def picture(self, *behind, image=bark, **settings):
+        return self.node("TexImage", *behind, image=image, **settings)
+
+    def clear(self, image=leaf):
+        "A picture, and its clear parts."
+        node = self.picture(image=image)
+        self.show(node)
+        return node.outputs["Alpha"]
+
+    def mix(self, a, b, much=1.0):
+        node = self.node("Mix", (0, much), data_type="RGBA", blend_type="MULTIPLY")
+        for what, into in zip((a, b), [i for i in node.inputs if i.type == "RGBA"]):
+            self.put(what, into)
+        return next(o for o in node.outputs if o.type == "RGBA")
+
+    def mixed(self, a, b, by=0.5):
+        "Two surfaces, the second as far as `by` says."
+        self.put(self.node("MixShader", (0, by), (1, a), (2, b)), self.end.inputs["Surface"])
+
+    def plain(self, colour):
+        node = self.node("RGB")
+        node.outputs[0].default_value = colour
+        return node
+
+    def paint(self, name="paint"):
+        return self.node("VertexColor", layer_name=name)
+
+    def math(self, a, how, b):
+        return self.node("Math", (0, a), (1, b), operation=how)
+
+    def faded(self, what, **settings):
+        return self.node("HueSaturation", ("Color", what), ("Saturation", 0.2), **settings)
+
+    def uv(self):
+        return "Vector", self.node("TexCoord").outputs["UV"]
+
+    def mapping(self, *behind, kind="POINT"):
+        node = self.node("Mapping", *behind, ("Scale", (4, 2, 1)), vector_type=kind)
+        if kind == "POINT":
+            self.put((0, 0, math.radians(30)), node.inputs["Rotation"])
+            self.put((0.25, 0.5, 0), node.inputs["Location"])
+        return "Vector", node
+
+    def through(self, group, what):
+        return self.node("Group", (0, what), node_tree=group)
+
+
+def group(name, kind, into, out, of, takes="NodeSocketColor", **settings):
+    "A node group of one node, and what goes in by one of its inputs."
+    tree = bpy.data.node_groups.new(name, "ShaderNodeTree")
+    tree.interface.new_socket("In", in_out="INPUT", socket_type=takes)
+    tree.interface.new_socket("Out", in_out="OUTPUT", socket_type=of)
+    node, start, end = (tree.nodes.new(k) for k in ("ShaderNode" + kind, "NodeGroupInput", "NodeGroupOutput"))
+    for key, value in settings.items():
+        setattr(node, key, value)
+    tree.links.new(start.outputs[0], node.inputs[into])
+    tree.links.new(node.outputs[out], end.inputs[0])
+    return tree, node
+
+
+coat, _ = group("coat", "BsdfPrincipled", "Base Color", 0, "NodeSocketShader")
+tint, node = group("tint", "Mix", 6, 2, "NodeSocketColor", data_type="RGBA", blend_type="MULTIPLY")
+node.inputs[0].default_value, node.inputs[7].default_value = 1.0, RED
+grey, _ = group("grey", "BsdfPrincipled", "Base Color", 0, "NodeSocketShader", takes="NodeSocketFloat")
+veil, _ = group("veil", "BsdfPrincipled", "Alpha", 0, "NodeSocketShader", takes="NodeSocketFloat")
+size, node = group("size", "Mapping", "Scale", 0, "NodeSocketVector", takes="NodeSocketVector")
+size.links.new(size.nodes.new("ShaderNodeUVMap").outputs[0], node.inputs["Vector"])
+endless, _ = group("endless", "Gamma", 0, 0, "NodeSocketColor")
+endless.nodes.remove(next(node for node in endless.nodes if node.type == "GROUP_OUTPUT"))
+deaf, _ = group("deaf", "BsdfPrincipled", "Base Color", 0, "NodeSocketShader", takes="NodeSocketShader")
+deaf.nodes.remove(next(node for node in deaf.nodes if node.type == "GROUP_INPUT"))
+exporters, _ = group("glTF Material Output", "Gamma", 0, 0, "NodeSocketColor", takes="NodeSocketFloat")
+next(each for each in exporters.interface.items_tree if each.in_out == "INPUT").name = "Occlusion"
+'''
+
+BAKE = ". Bake what it shows to a picture first"
+BY_THE_MAP = ", and comes out laid by the UV map alone"
+PLAIN, RED, GREY, PAINT = (1.0, 1.0, 1.0, 1.0), (1.0, 0.5, 0.25, 1.0), (0.8, 0.8, 0.8, 1.0), (0.25, 1.0, 1.0)
+LOST_FACTOR = ("it is mixed with a Transparent BSDF by something else than its picture's own alpha, and its picture "
+               "is lost. Give it a Principled BSDF alone, and the factor of the mix to that one's Alpha")
+AS_IMPORTED = ("a = w.node('LightPath').outputs['Is Camera Ray']; n = w.node('MixShader', (0, a), "
+               "(1, w.node('BsdfTransparent')), (2, w.node('Emission', (0, p)))); "
+               "w.mixed(w.node('BsdfTransparent'), n, ")
+
+
+class Made:
+    """A wall: how it is made, what is to come out of it, and what is said of that. A picture that has
+    the holes of another one is "one / the other"."""
+
+    def __init__(self, name, nodes, picture=None, said=None, colour=PLAIN, layer="solid", paint=PLAIN[:3], uv=None,
+                 surface="BsdfPrincipled"):
+        self.name, self.nodes, self.picture, self.said, self.colour = name, nodes, picture, said, colour
+        self.layer, self.paint, self.uv, self.surface = layer, paint, uv, surface
+
+
+def mapped(u, v):
+    """Where Wall.mapping lays a corner."""
+    u, v, turn = 4 * u, 2 * v, math.radians(30)
+    return 0.25 + u * math.cos(turn) - v * math.sin(turn), 0.5 + u * math.sin(turn) + v * math.cos(turn)
+
+
+def thrice(u, v):
+    return 3 * u, 3 * v
+
+
+MADE = [
+    # its colour
+    Made("picture", "w.show(w.picture())", "bark"),
+    Made("plain", "w.show(RED)", colour=RED),
+    Made("tinted", "w.show(w.mix(w.mix(w.picture(), RED), w.paint()))", "bark", colour=RED, paint=PAINT),
+    Made("tinted once", "w.show(w.through(tint, w.picture()))", "bark", colour=RED),
+    Made("tinted twice", "w.show(w.through(tint, w.through(tint, w.picture())))", "bark",
+         "its colour is multiplied by more than one plain one, and only one of them counts", RED),
+    Made("two paints", "w.show(w.mix(w.mix(w.picture(), w.paint()), w.paint('plain')))", "bark",
+         "its colour is multiplied by more than one colour attribute, and only one of them counts", paint=PAINT),
+    Made("painted", "w.show(w.paint())", paint=PAINT),
+    Made("attribute", "w.show(w.node('Attribute', attribute_name='paint'))", paint=PAINT),
+    Made("of the object", "w.show(w.node('Attribute', attribute_name='paint', attribute_type='OBJECT'))", None,
+         f"its colour is worked out with the Color of an Attribute, and it comes out white{BAKE}"),
+    Made("two", "w.show(w.mix(w.picture(), w.picture(image=leaf)))", "bark",
+         f"its colour is worked out with several pictures, and one bare picture comes out{BAKE}"),
+    Made("half", "w.show(w.mix(w.picture(), RED, 0.5))", "bark",
+         f"its colour is worked out with Mix, and one bare picture comes out{BAKE}"),
+    Made("faded", "w.show(w.faded(w.picture()))", "bark",
+         f"its colour is worked out with Hue/Saturation/Value, and one bare picture comes out{BAKE}"),
+    Made("muted", "w.show(w.faded(w.picture(), mute=True))", "bark"),
+    Made("muted link", "w.show(RED); w.show(w.picture()).is_muted = True", colour=RED),
+    Made("noise", "w.show(w.node('ValToRGB', ('Fac', w.node('TexNoise'))))", None,
+         f"its colour is worked out with Color Ramp, Noise Texture, and it comes out white{BAKE}"),
+    Made("in a circle", "n = w.faded(RED); w.show(w.faded(n)); w.put(w.faded(n), n.inputs['Color'])", None,
+         f"its colour is worked out with Hue/Saturation/Value, and it comes out white{BAKE}"),
+    Made("in a group", "w.put(w.through(coat, w.picture()), w.end.inputs[0])", "bark"),
+    Made("noise in a group", "w.put(w.through(coat, w.node('TexNoise').outputs['Color']), w.end.inputs[0])", None,
+         f"its colour is worked out with Noise Texture, and it comes out white{BAKE}"),
+    Made("typed into a group", "w.put(w.through(coat, RED), w.end.inputs[0])", colour=RED),
+    Made("typed into it again", "w.put(w.through(coat, (0.5, 1, 1, 1)), w.end.inputs[0])", colour=(0.5, 1, 1, 1)),
+    Made("a number for a colour", "w.put(w.through(grey, 0.5), w.end.inputs[0])", colour=(0.5, 0.5, 0.5, 1)),
+    Made("a colour for a number", "w.put(w.through(veil, w.plain((0.5, 0.5, 0.5, 1))), w.end.inputs[0])",
+         colour=(*GREY[:3], 0.5), layer="clear"),
+    Made("a group without an end", "w.show(w.through(endless, w.picture()))", None,
+         "its node group endless is empty, or of a file that is not there, and is left out", colour=GREY),
+    Made("no group", "w.show(w.picture()); w.node('Group')", "bark",
+         "its node group Group is empty, or of a file that is not there, and is left out"),
+    Made("a group that takes nothing", "w.show(RED); w.put(w.through(deaf, w.surface), w.end.inputs[0])",
+         colour=GREY),
+    Made("numbers", "w.show(w.picture(image=mask))", "mask",
+         "its picture mask is set to Non-Color, and comes out lighter or darker. Set its Color Space to sRGB"),
+    Made("gone", "w.show(w.picture(image=gone))", None,
+         "its picture moss is not at //moss.png, and it comes out white"),
+    Made("empty", "w.show(w.picture(image=None))", None,
+         "its Image Texture has no picture, and it comes out white"),
+
+    # its alpha
+    Made("pane", "w.show(w.picture()); w.show(0.5, 'Alpha')", "bark", colour=(1, 1, 1, 0.5), layer="clear"),
+    Made("leaf", "w.show(w.clear(), 'Alpha')", "leaf", layer="clear"),
+    Made("leaf once", "w.show(w.math(w.clear(), 'MULTIPLY', 1.0), 'Alpha')", "leaf", layer="clear"),
+    Made("leaf half", "w.show(w.math(w.clear(), 'MULTIPLY', 0.5), 'Alpha')", "leaf", colour=(1, 1, 1, 0.5),
+         layer="clear"),
+    Made("leaf cut", "w.show(w.math(w.clear(), 'GREATER_THAN', 0.5), 'Alpha')", "leaf", layer="cut"),
+    Made("leaf cut below", "w.show(w.math(1.0, 'SUBTRACT', w.math(w.clear(), 'LESS_THAN', 0.5)), 'Alpha')", "leaf",
+         layer="cut"),
+    Made("leaf squared", "w.show(w.math(w.clear(), 'POWER', 2.0), 'Alpha')", "leaf",
+         f"its Alpha is worked out with Math, and one bare picture comes out{BAKE}", layer="clear"),
+    Made("masked", "w.show(w.picture(image=mask), 'Alpha')", "mask", colour=GREY, layer="clear"),
+    Made("masked by colours", "w.show(w.picture(), 'Alpha')", "bark",
+         "its picture bark is set to sRGB, and comes out lighter or darker. Set its Color Space to Non-Color",
+         colour=GREY, layer="clear"),
+    Made("masked another way", "w.clear(); w.show(w.picture(('Vector', w.node('UVMap', uv_map='second')), "
+         "image=mask), 'Alpha')", "leaf-mask",
+         "the picture of its Alpha lies another way than the one of its colour, and comes out laid like that",
+         layer="clear"),
+    Made("painted clear", "w.show(w.picture()); w.show(w.paint().outputs['Alpha'], 'Alpha')", "bark",
+         "its Alpha comes from a colour attribute and its colour does not. Then no paint of what it is on comes out, "
+         "nor any light. Multiply its colour by that attribute too", layer="clear", paint=None),
+    Made("painted and clear", "p = w.paint(); w.show(p); w.show(p.outputs['Alpha'], 'Alpha')", layer="clear",
+         paint=PAINT),
+
+    Made("a leaf on paint", "w.clear(); a = w.surface.inputs[0].links[0].from_node; w.show(a.outputs[1], 'Alpha'); "
+         "w.show(w.mix(a, w.paint()))", "leaf", layer="clear", paint=(*PAINT, 1.0)),
+    Made("a leaf by its paint", "w.clear(); a = w.surface.inputs[0].links[0].from_node; p = w.paint(); "
+         "w.show(w.math(a.outputs[1], 'MULTIPLY', p.outputs[1]), 'Alpha'); w.show(w.mix(a, p))", "leaf",
+         layer="clear", paint=(*PAINT, 0.5)),
+
+    # what glows, and is clear
+    Made("beam", "p = w.paint(); w.show(p, 'Emission Color'); w.show(1.0, 'Emission Strength'); "
+         "w.show(p.outputs['Alpha'], 'Alpha')", layer="clear", paint=(*PAINT, 0.5)),
+    Made("lamps on a wall", "w.show(w.picture(image=leaf)); w.show(w.picture(), 'Emission Color'); "
+         "w.show(1.0, 'Emission Strength')", "bark", "it is drawn in the light it gives, and the picture of its Base "
+         f"Color, leaf, is lost{BAKE}"),
+    Made("lamps in a leaf", "w.show(w.clear(), 'Alpha'); w.show(w.picture(), 'Emission Color'); "
+         "w.show(1.0, 'Emission Strength')", "bark / leaf", "it is drawn in the light it gives, and the picture of "
+         f"its Base Color, leaf, is lost{BAKE}", layer="clear"),
+    Made("glow through a mask", "w.show(PLAIN); w.show(w.picture(image=mask), 'Alpha'); "
+         "w.show(w.picture(), 'Emission Color'); w.show(1.0, 'Emission Strength')", "bark / mask", layer="clear"),
+    Made("glow through a mask laid another way", "w.show(PLAIN); w.show(w.picture(w.mapping(w.uv()), image=mask), "
+         "'Alpha'); w.show(w.picture(), 'Emission Color'); w.show(1.0, 'Emission Strength')", "bark / mask",
+         layer="clear"),            # which room.py says, with test_the_holes_of_what_glows
+    Made("glow of its own holes", "p = w.picture(image=leaf); w.show(p, 'Emission Color'); "
+         "w.show(1.0, 'Emission Strength'); w.show(PLAIN); w.show(p.outputs['Alpha'], 'Alpha')", "leaf",
+         layer="clear"),
+
+    # its surface
+    Made("by itself", "w.put(w.picture(), w.end.inputs[0])", "bark"),
+    Made("glow", "w.show(w.picture())", "bark", surface="Emission"),
+    Made("coal", "w.show(BLACK)", colour=(0, 0, 0, 1), surface="Emission"),
+    Made("gone out", "w.show(RED); w.show(0.0, 'Strength')", colour=(0, 0, 0, 1), surface="Emission"),
+    Made("not lit", "w.show(w.picture()); w.show(RED, 'Emission Color'); w.show(0.0, 'Emission Strength')", "bark"),
+    Made("lit", "w.show(w.picture()); w.show(RED, 'Emission Color'); w.show(1.0, 'Emission Strength')", "bark",
+         colour=RED),
+    Made("lit by its picture", "w.show(w.mix(w.picture(), RED), 'Emission Color'); w.show(1.0, 'Emission Strength')",
+         "bark", colour=RED),
+    Made("lit by paint", "w.show(w.paint(), 'Emission Color'); w.show(1.0, 'Emission Strength')", paint=PAINT),
+    Made("lit and round", "w.show(w.picture(('Vector', w.node('TexCoord').outputs['Generated']))); "
+         "w.show(RED, 'Emission Color'); w.show(1.0, 'Emission Strength')", "bark",
+         f"its picture is laid with Generated coordinates{BY_THE_MAP}", RED),
+    Made("lit by nodes", "w.show(w.picture()); w.show(w.node('LayerWeight'), 'Strength')", "bark",
+         "its Strength is worked out with nodes, and counts as 1", surface="Emission"),
+    Made("two ends", "w.end.target = 'CYCLES'; w.show(w.picture()); e = w.node('OutputMaterial', target='EEVEE'); "
+         "w.put(w.node('BsdfPrincipled', (0, RED)), e.inputs[0])", colour=RED),
+    Made("another's end", "w.end.target = 'CYCLES'; w.show(w.picture())", None,
+         "it has no surface, and comes out white"),
+    Made("bare", "w.tree.links.clear()", None, "it has no surface, and comes out white"),
+    Made("one side", "w.show(w.picture()); w.mixed(w.surface, w.node('BsdfDiffuse'), 0.0)", "bark"),
+    Made("other side", "w.mixed(w.node('BsdfPrincipled', (0, w.picture())), w.node('Emission', (0, RED)), 1.0)",
+         colour=RED),
+    Made("for cameras", "w.show(w.picture()); w.mixed(w.node('BsdfDiffuse'), w.surface, "
+         "w.node('LightPath').outputs['Is Camera Ray'])", "bark", surface="Emission"),
+    Made("clear for cameras", "p = w.picture(image=leaf); w.mixed(w.node('BsdfTransparent'), p, p.outputs['Alpha'])",
+         "leaf", layer="clear"),
+    Made("half a picture", "w.mixed(w.node('BsdfTransparent'), w.picture(), 0.25)", None, LOST_FACTOR,
+         colour=(1, 1, 1, 0.25), layer="clear"),
+    Made("a picture by a mask", "w.mixed(w.node('BsdfTransparent'), w.picture(), w.picture(image=mask))", "mask",
+         LOST_FACTOR, layer="clear"),
+    Made("not lit, as imported", f"p = w.picture(); {AS_IMPORTED} 1.0)", "bark"),
+    Made("not lit and clear, as imported", f"p = w.picture(image=leaf); {AS_IMPORTED} p.outputs['Alpha'])", "leaf",
+         layer="clear"),
+    Made("not lit and cut, as imported", f"p = w.picture(image=leaf); {AS_IMPORTED} w.math(1.0, 'SUBTRACT', "
+         "w.math(p.outputs['Alpha'], 'LESS_THAN', 0.5)))", "leaf", layer="cut"),
+    Made("half clear", "w.show(w.picture()); w.mixed(w.node('BsdfTransparent'), w.surface)", "bark",
+         "it is mixed with a Transparent BSDF, which is lost, and comes out solid. Give it a Principled BSDF alone, "
+         "and the factor of the mix to that one's Alpha"),
+    Made("flame", "w.show(w.picture()); w.put(w.node('AddShader', (0, w.node('BsdfTransparent')), (1, w.surface)), "
+         "w.end.inputs[0])", "bark", "it is added to a Transparent BSDF, which is lost, and comes out solid. Give it "
+         "the custom property effect_blend = additive", surface="Emission"),
+    Made("flame that is one", "w.show(w.picture()); w.put(w.node('AddShader', (0, w.node('BsdfTransparent')), "
+         "(1, w.surface)), w.end.inputs[0]); w.material['effect_blend'] = 'additive'", "bark", layer="clear",
+         surface="Emission"),
+    Made("glass", "w.show(w.picture()); w.show(1.0, 'Transmission Weight')", "bark",
+         "its Transmission is lost, and it comes out solid. Lower its Alpha instead"),
+    Made("plaster", "w.show(w.picture())", None,
+         "its surface is a Diffuse BSDF, and comes out white. Give it a Principled BSDF", surface="BsdfDiffuse"),
+    Made("two surfaces", "p = w.picture(); w.show(p); w.mixed(w.surface, w.node('BsdfPrincipled', (0, p)))", "bark",
+         f"it mixes a Principled BSDF with another, and does not come out like that{BAKE}"),
+    Made("two for the light", "p = w.picture(); w.show(p); "
+         "two = [(k, w.node('BsdfPrincipled', (0, p))) for k in (1, 2)]; w.mixed(w.node('MixShader', *two), "
+         "w.surface, w.node('LightPath').outputs['Is Camera Ray'])", "bark",
+         f"it mixes a Principled BSDF with another, and does not come out like that{BAKE}"),
+    Made("two kinds", "w.show(w.picture()); w.mixed(w.surface, w.node('Emission', (0, RED)))", "bark",
+         f"it mixes an Emission with a Principled BSDF, and does not come out like that{BAKE}", RED),
+    Made("dimmed", "w.show(w.picture()); w.put(w.node('MixShader', (1, w.surface)), w.end.inputs[0])", "bark",
+         f"it mixes a Principled BSDF with nothing, and does not come out like that{BAKE}"),
+
+    # where its picture lies
+    Made("mapped", "w.show(w.picture(w.mapping(w.uv())))", "bark", uv=mapped),
+    Made("glow mapped", "w.show(w.picture(w.mapping(w.uv())))", "bark", uv=mapped, surface="Emission"),
+    Made("mapped by a group", "w.show(w.picture(('Vector', w.through(size, (4, 2, 1)))))", "bark",
+         uv=lambda u, v: (4 * u, 2 * v)),
+    Made("second map", "w.show(w.picture(('Vector', w.node('UVMap', uv_map='second'))))", "bark", uv=thrice),
+    Made("second map by name", "w.show(w.picture(('Vector', w.node('Attribute', attribute_name='second')"
+         ".outputs['Vector'])))", "bark", uv=thrice),
+    Made("second map mapped", "w.show(w.picture(w.mapping(('Vector', w.node('UVMap', uv_map='second')))))", "bark",
+         uv=lambda u, v: mapped(3 * u, 3 * v)),
+    Made("no such map", "w.show(w.picture(('Vector', w.node('UVMap', uv_map='third'))))", "bark",
+         "it goes by the UV map third, which m no such map does not have"),
+    Made("nothing mapped", "w.show(w.picture(w.mapping()))", "bark",
+         f"its picture is laid with a Mapping that has nothing to move{BY_THE_MAP}", uv=False),
+    Made("mapped twice", "w.show(w.picture(w.mapping(w.mapping(w.uv()))))", "bark",
+         f"its picture is laid with a second Mapping{BY_THE_MAP}", uv=False),
+    Made("mapped as a normal", "w.show(w.picture(w.mapping(w.uv(), kind='NORMAL')))", "bark",
+         f"its picture is laid with Mapping{BY_THE_MAP}", uv=False),
+    Made("round", "w.show(w.picture(('Vector', w.node('TexCoord').outputs['Generated'])))", "bark",
+         f"its picture is laid with Generated coordinates{BY_THE_MAP}"),
+    Made("box", "w.show(w.picture(projection='BOX'))", "bark",
+         f"its picture is laid with box projection{BY_THE_MAP}"),
+    Made("clipped", "w.show(w.picture(extension='CLIP'))", "bark",
+         "its picture is set to Clip, and outside of it the colours of its edge go on"),
+    Made("tiled", "w.show(w.picture(image=tiles))", "tiles.1001",
+         "its picture tiles is of UDIM tiles, and may come out laid wrong. Make it one", uv=False),
+    Made("tiled and packed", "w.show(w.picture(image=packed))", None,
+         "its Image Texture has no picture, and it comes out white"),
+]
+
+# What comes out of these differs by Blender's version.
+SUMS = "w.show(RED); w.show(w.math(0.5, 'MULTIPLY', 0.5), 'Strength')"
+BY_VERSION = [
+    Made("(sums)", SUMS, surface="Emission"),
+    Made("(sums, and a group of the exporter's)", SUMS + "; w.through(exporters, 1.0)", surface="Emission"),
+    Made("(red leaf)", "w.show(RED); w.show(w.picture(image=leaf).outputs['Alpha'], 'Alpha')"),
+    Made("(red mask)", "w.show(RED); w.show(w.picture(image=mask), 'Alpha')"),
+]
+
+
+@unittest.skipUnless(a_blender(), NO_BLENDER)
+class BlenderMaterials(unittest.TestCase):
+    """What comes out of Blender's many ways to make a material, and what is said of what does not."""
+
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as folder:
+            script, scene = os.path.join(folder, "s.py"), os.path.join(folder, "scene.blend")
+            with open(script, "w") as f:
+                f.write(WALLS + "".join(f"\nw = Wall({made.name!r}, {made.surface!r})\n{made.nodes}\n"
+                                        for made in (*MADE, *BY_VERSION))
+                        + "bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])\n")
+            room.run_blender(a_blender(), script, [scene])
+            said = io.StringIO()
+            with redirect_stdout(said):         # in full light, so that what is left is the paint
+                cls.scene = room.Scene(room.scene_bytes(scene, a_blender(), bake=1, detail=0, least=1.0))
+        cls.notes = [line[6:] for line in said.getvalue().splitlines() if line.startswith("note: ")]
+        cls.walls = {cls.scene.g.nodes[node]["name"][2:]: room.mesh_triangles(cls.scene.g, node, matrix)
+                     for node, matrix in cls.scene.room.look if cls.scene.g.nodes[node]["name"].startswith("m ")}
+
+    def test_what_comes_out(self):
+        class Pictures:
+            notes = []
+
+            @staticmethod
+            def use(image, cut, holes=room.OWN_ALPHA):
+                if not cut or holes is room.OWN_ALPHA:
+                    holes = image
+                name, other = (k if k is None else self.scene.g.j["images"][k]["name"] for k in (image, holes))
+                return name if other == name else f"{name} / {other}"
+
+        def rounded(colour):
+            return None if colour is None else tuple(np.round(np.asarray(colour, float), 3).tolist())
+
+        for made in MADE:
+            with self.subTest(made.name):
+                (index, _, _, _, painted, _), = self.walls[made.name]
+                surface = room.Surface(self.scene.g, index, Pictures)
+                paint = rounded(painted[0, :len(made.paint)]) if painted is not None else None
+                if painted is not None:
+                    self.assertEqual(rounded(np.ptp(painted, 0)), (0, 0, 0, 0))
+                self.assertEqual((surface.name.replace(".1001", ""), surface.texture, surface.layer,
+                                  rounded(surface.tint), paint),
+                                 (made.name, made.picture, made.layer,
+                                  rounded([*room.on_screen(made.colour[:3]), made.colour[3]]),
+                                  rounded([*room.on_screen(made.paint[:3]), *made.paint[3:]]) if made.paint
+                                  else None))
+
+    def said_of(self, name):
+        return [note.partition(": ")[2] for note in self.notes if note.startswith(f"material {name}: ")]
+
+    def test_the_exporters_own_groups(self):
+        """With one of them in it, a material comes out as without, and the same is said of it."""
+        without, with_it = (({**self.scene.g.j["materials"][self.walls[made.name][0][0]], "name": ""},
+                             self.said_of(made.name)) for made in BY_VERSION[:2])
+        self.assertEqual(without, with_it)
+
+    def test_an_alpha_brings_no_colours_along_unsaid(self):
+        """Red with the alpha of a picture is red. Blender 4.2 writes the picture's colours with it."""
+        for made in BY_VERSION[2:]:
+            index = self.walls[made.name][0][0]
+            texture = self.scene.g.j["materials"][index]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+            colours = self.scene.g.image_rgba(self.scene.g.j["textures"][texture]["source"])[..., :3]
+            self.assertEqual(self.said_of(made.name), [] if (colours == 255).all() else [
+                "the picture of its Alpha, leaf, comes out with its colours before Blender 4.5. Make them white"],
+                made.name)
+
     def test_where_a_picture_lies(self):
-        def mapped(u, v):
-            u, v, turn = 4 * u, 2 * v, math.radians(30)
-            return 0.25 + u * math.cos(turn) - v * math.sin(turn), 0.5 + u * math.sin(turn) + v * math.cos(turn)
+        for made in MADE:
+            if made.picture and made.uv is not False:
+                with self.subTest(made.name):
+                    for _, corners, _, uv, _, _ in self.walls[made.name]:
+                        x, y, _ = (corners - corners.min(0)).T / 4
+                        want = np.array([(made.uv or (lambda u, v: (u, v)))(*at) for at in zip(x, y)])
+                        np.testing.assert_allclose(np.stack([uv[:, 0], 1 - uv[:, 1]], 1), want, atol=1e-4)
 
-        for name, where in (("mapped", mapped), ("glow mapped", mapped), ("second map", lambda u, v: (3 * u, 3 * v)),
-                            ("second map mapped", lambda u, v: mapped(3 * u, 3 * v)), ("tinted", lambda u, v: (u, v)),
-                            ("by itself", lambda u, v: (u, v)), ("in a group", lambda u, v: (u, v))):
-            faces = self.drawn(f"m {name}")
-            low = np.min([c.min(0) for c, _, _ in faces], 0)
-            for corners, uv, _ in faces:
-                for (x, y, _), (u, v) in zip(corners - low, uv):
-                    np.testing.assert_allclose((u, 1 - v), where(x / 4, y / 4), atol=1e-4, err_msg=name)
+    def test_what_is_said_of_them(self):
+        self.assertEqual(sorted(note for note in self.notes if note.startswith("material ") and
+                                not note.startswith("material (")),
+                         sorted(f"material {made.name}: {made.said}" for made in MADE if made.said))
+        self.assertIn("picture packed: Blender's exporter takes UDIM tiles from files alone, and these are packed or "
+                      "gone. It is left out", self.notes)
 
-    def test_what_a_file_cannot_hold(self):
-        bake = ". Bake what it shows to a picture first"
-        by_the_map = ", and comes out laid by the UV map alone"
-        self.assertEqual([n for n in self.notes if n.startswith("material ")], [
-            f"material {name}: {what}" for name, what in (
-                ("bare", "it has no surface, and comes out white"),
-                ("box", f"its picture is laid with box projection{by_the_map}"),
-                ("empty", "its Image Texture has no picture, and it comes out white"),
-                ("faded", "its colour is worked out with Hue/Saturation/Value, and one bare picture comes out"
-                          + bake),
-                ("gone", "its picture moss is not at //moss.png, and it comes out white"),
-                ("half", f"its colour is worked out with Mix, and one bare picture comes out{bake}"),
-                ("noise", f"its colour is worked out with Color Ramp, Noise Texture, and it comes out white{bake}"),
-                ("noise in a group", f"its colour is worked out with Noise Texture, and it comes out white{bake}"),
-                ("normal", f"its picture is laid with Mapping{by_the_map}"),
-                ("plaster", "its surface is a Diffuse BSDF, and comes out white. Give it a Principled BSDF"),
-                ("round", f"its picture is laid with Generated coordinates{by_the_map}"),
-                ("two", f"its colour is worked out with several pictures, and one bare picture comes out{bake}"),
-                ("two surfaces", "it mixes surfaces, and only one of them comes out"))])
 
-    def test_that_what_is_said_of_them_is_so(self):
-        for material in self.scene.g.j["materials"]:
-            note = next((n for n in self.notes if n.startswith(f"material {material['name']}: ")), None)
-            if note and "only one of them" not in note:
-                colour = material.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1, 1, 1, 1])
-                self.assertEqual((room.picture_of(material) is None, colour),
-                                 ("comes out white" in note, [1, 1, 1, 1]), note)
+KITS = '''
+def kit(name, *things, off=True):
+    "A collection that things are moved to, and that is not there itself."
+    into = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(into)
+    for ob in things:
+        for had in list(ob.users_collection):
+            had.objects.unlink(ob)
+        into.objects.link(ob)
+    bpy.context.view_layer.layer_collection.children[name].exclude = off
+    return into
+
+
+def put(name, what, x, y, z):
+    return add(name, None, x, y, z, instance_type="COLLECTION", instance_collection=what)
+'''
+
+# What a render draws, where Blender's windows show something else. There is no sun; two lanterns hang where
+# their kit is put.
+DRAWN = MESHES + KITS + '''
+import os
+
+level("walk", -60, -60, 60, 60, 0.0)
+
+
+def scatter(square, stone):
+    "The square, and a stone on each of its corners."
+    tree = bpy.data.node_groups.new("scatter", "GeometryNodeTree")
+    for way in ("INPUT", "OUTPUT"):
+        tree.interface.new_socket("Geometry", in_out=way, socket_type="NodeSocketGeometry")
+    square_, stone_, on, both, end = (tree.nodes.new(kind) for kind in (
+        "NodeGroupInput", "GeometryNodeObjectInfo", "GeometryNodeInstanceOnPoints", "GeometryNodeJoinGeometry",
+        "NodeGroupOutput"))
+    stone_.inputs["Object"].default_value = stone
+    tree.links.new(square_.outputs[0], on.inputs["Points"])
+    tree.links.new(stone_.outputs["Geometry"], on.inputs["Instance"])
+    tree.links.new(square_.outputs[0], both.inputs[0])
+    tree.links.new(on.outputs[0], both.inputs[0])
+    tree.links.new(both.outputs[0], end.inputs[0])
+    square.modifiers.new("scatter", "NODES").node_group = tree
+    return square
+
+
+def dress(ob, map, paint=None):
+    for k, corner in enumerate(ob.data.uv_layers.new(name=map).data):
+        corner.uv = (0, 0.25, 0.5, 0.75)[k % 4], 0.5
+    for corner in ob.data.color_attributes.new("paint", "FLOAT_COLOR", "CORNER").data if paint else ():
+        corner.color = paint
+    ob.data.materials.append(material(ob.name))
+    return ob
+
+
+# Stones that are switched off for renders, or in a collection that is; and what lies about them.
+rock = dress(block("rock", -1, -1, 0, 1, 1, 2), "other map", (0.25, 1.0, 1.0, 1.0))
+rock.hide_render = True
+dress(scatter(level("bed", -50, -5, -40, 5, 1), rock), "map")
+gem = block("gem", -1, -1, 0, 1, 1, 2)
+scatter(level("tray", -30, -5, -20, 5, 1, detail=1.5), gem)
+kit("gems", gem)
+
+# A doorway cut by a block that nobody sees, and modifiers set one way for renders, another for the window.
+wall, door = block("wall", -10, 0, 0, 0, 2, 8), block("door", -6, -1, -1, -4, 3, 5)
+door.hide_render = True
+cut = wall.modifiers.new("cut", "BOOLEAN")
+cut.object, cut.operation = door, "DIFFERENCE"
+steps = level("steps", 5, 0, 10, 5, 1).modifiers.new("finer", "SUBSURF")
+steps.subdivision_type, steps.levels, steps.render_levels = "SIMPLE", 0, 2
+level("one", 12, 0, 14, 5, 1).modifiers.new("many", "ARRAY").show_render = False
+
+# In a kit: a text, and what particles put about.
+sign = bpy.data.curves.new("sign", "FONT")
+sign.body = "I"
+stem, leaf = level("stem", -2, -2, 2, 2, 0), block("leaf", 0, 0, 0, 0.5, 0.5, 0.5)
+leaf.hide_render, stem["detail"] = True, "fine"
+stem.modifiers.new("leaves", "PARTICLE_SYSTEM")
+grows = stem.particle_systems[0].settings
+grows.type, grows.count, grows.particle_size = "HAIR", 7, 1.0
+grows.render_type, grows.instance_object = "OBJECT", leaf
+plants = kit("plants", stem, add("sign", sign, 0, 0, 5))
+put("plant 1", plants, 20, 0, 1)
+put("plant 2", plants, 30, 0, 1)
+
+# In a kit: a thing of its own with a part that hangs under it.
+gate = add("gate", None, 0, 0, 0)
+gate["kind"], gate["key"] = "wall", 5
+bars = block("bars", -1, -1, 0, 1, 1, 2)
+bars.parent = gate
+put("gate here", kit("gates", gate, bars), 10, 40, 1)
+
+# Hidden from Blender's windows alone, each in its own way.
+for k, hide in enumerate((lambda ob: ob.hide_set(True), lambda ob: setattr(ob, "hide_viewport", True),
+                          lambda ob: setattr(kit("no eye", ob, off=False), "hide_viewport", True))):
+    for ob in (block("unseen", -1, -1, 0, 1, 1, 2), level("walk.unseen", -1, -1, 1, 1, 0.0)):
+        ob.location = 20 + 10 * k, 55, 3
+        hide(ob)
+
+# A mesh and a text, each on two objects with a material of their own.
+word = bpy.data.curves.new("word", "FONT")
+word.body = "I"
+for data in (block("own", -1, -1, 0, 1, 1, 2).data, word):
+    data.materials.append(None)
+for k, (name, data) in enumerate((("own", None), ("own.001", bpy.data.meshes["own"]), ("word", word),
+                                  ("word.001", word))):
+    ob = add(name, data, 10 * k, 55, 0) if data else bpy.data.objects[name]
+    ob.material_slots[0].link = "OBJECT"
+    ob.material_slots[0].material = material(f"of {name}")
+
+# On a path, and hung by Ctrl-P under something stretched.
+way = bpy.data.curves.new("way", "CURVE")
+way.dimensions, way.use_path = "3D", True
+way.splines.new("POLY").points.add(1)
+for k, point in enumerate(way.splines[0].points):
+    point.co = 40 + 10 * k, 0, 2, 1
+rides = block("cart", -1, -1, -1, 1, 1, 1).constraints.new("FOLLOW_PATH")
+rides.target, rides.use_fixed_location, rides.offset_factor = add("way", way, 0, 0, 0), True, 0.5
+beam = block("beam", -1, -1, -1, 1, 1, 1)
+beam.location, beam.scale = (-30, 30, 5), (8, 1, 1)
+for name in ("shade", "touch.4000", "start"):
+    ob = add("start", None, 0, 0, 0) if name == "start" else block(name, -1, -1, -1, 1, 1, 1)
+    ob.location, ob.rotation_euler.z = (-26, 30, 2), math.radians(45)
+    bpy.context.view_layer.update()
+    ob.parent, ob.matrix_parent_inverse = beam, beam.matrix_world.inverted()
+bpy.data.objects["cart"].hide_viewport = True
+beam.hide_set(True)
+
+# Light: a lamp in a kit, over a plate, and over one that something nobody sees keeps in the dark.
+lamp = bpy.data.lights.new("lamp", "POINT")
+lamp.energy, lamp.shadow_soft_size = 5000.0, 0.1
+lantern = kit("lantern", add("lamp", lamp, 0, 0, 0), block("shell", -0.5, -0.5, 1, 0.5, 0.5, 2))
+for name, x in (("plate", 0), ("dark plate", 30)):
+    level(name, x - 2, -42, x + 2, -38, 1)
+    put(name + " lantern", lantern, x, -40, 12)
+block("lid", 24, -46, 5, 36, -34, 6).visible_camera = False
+
+# Two paints on a thing: the red one is what is painted on, and the green one has the camera icon.
+for k, (name, asked) in enumerate((("any", [""]), ("none", [None]), ("red", ["red"]), ("both", ["red", ""]),
+                                   ("gone", ["blue"]))):
+    ob = block("paint " + name, 10 * k, 45, 0, 10 * k + 4, 49, 4)
+    paints = ob.data.color_attributes
+    for n, colour in (("red", (1.0, 0.1, 0.1, 1.0)), ("green", (0.1, 1.0, 0.1, 1.0))):
+        for corner in paints.new(n, "FLOAT_COLOR", "CORNER").data:
+            corner.color = colour
+    paints.active_color_index, paints.render_color_index = 0, 1
+    for want in asked:
+        made = material(f"{name} {want}")
+        if want is not None:
+            node = made.node_tree.nodes.new("ShaderNodeVertexColor")
+            node.layer_name = want
+            made.node_tree.links.new(node.outputs[0], made.node_tree.nodes[0].inputs["Base Color"])
+        ob.data.materials.append(made)
+    ob.data.polygons[0].material_index = len(asked) - 1
+
+# What has no faces.
+fur = level("fur", -50, -45, -45, -40, 1)
+fur.modifiers.new("hair", "PARTICLE_SYSTEM")
+fur.particle_systems[0].settings.type = "HAIR"
+add("fog", bpy.data.volumes.new("fog"), 0, 0, 0)
+add("bald", bpy.data.hair_curves.new("bald"), 0, 0, 0)
+'''
+
+# A file, and one that has a kit and an object of it.
+LIBRARY = MESHES + '''
+jar = block("jar", -1, -1, 0, 1, 1, 2)
+jar.data.materials.append(material("clay", **{"Base Color": (1.0, 0.5, 0.25, 1.0)}))
+jar.modifiers.new("many", "ARRAY").relative_offset_displace = 2, 0, 0
+shelf = bpy.data.collections.new("shelf")
+bpy.context.scene.collection.children.link(shelf)
+shelf.objects.link(jar)
+bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1] + ".library.blend")
+'''
+LINKED = '''
+with bpy.data.libraries.load(sys.argv[-1] + ".library.blend", link=True) as (_, here):
+    here.collections, here.objects = ["shelf"], ["jar"]
+bpy.context.scene.collection.objects.link(here.objects[0])
+put("shelf here", here.collections[0], 0, 50, 0)
+bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
+'''
+
+
+@unittest.skipUnless(a_blender(), NO_BLENDER)
+class BlenderDraws(unittest.TestCase):
+    """What is written is what a render draws."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as folder:
+            script, scene = os.path.join(folder, "s.py"), os.path.join(folder, "scene.blend")
+            for text in (LIBRARY, DRAWN + LINKED):
+                with open(script, "w") as f:
+                    f.write(text)
+                room.run_blender(a_blender(), script, [scene])
+            said = io.StringIO()
+            with redirect_stdout(said):
+                cls.scene = room.Scene(room.scene_bytes(scene, a_blender(), bake=16, detail=0, least=0.0))
+        cls.said = said.getvalue().splitlines()
+        cls.looks = defaultdict(list)
+        for node, matrix in cls.scene.room.look:
+            for mesh in room.mesh_triangles(cls.scene.g, node, matrix):
+                cls.looks[re.sub(r"\.\d+$", "", cls.scene.g.nodes[node]["name"])].append(mesh)
+
+    def places(self, name):
+        """The middles of the pieces that go by a name, with their number of triangles."""
+        return sorted((*np.round((pos.min(0) + pos.max(0)) / 2, 2).tolist(), len(tris))
+                      for _, pos, _, _, _, tris in self.looks[name])
+
+    def test_what_is_scattered(self):
+        for name, x, of_a_stone, faces in (("bed", -45, 12, 2), ("tray", -25, 48, 128)):    # the tray is cut fine
+            self.assertEqual(self.places(f"copy in {name}"),
+                             [(x + i, 2.0, k, of_a_stone) for i in (-5.0, 5.0) for k in (-5.0, 5.0)])
+            self.assertEqual(self.places(name), [(x, 1.0, 0.0, faces)])
+        self.assertEqual([self.looks[name] for name in ("rock", "gem", "door")], [[]] * 3)
+
+    def test_what_scattered_things_look_like(self):
+        for _, _, _, uv, colours, _ in self.looks["copy in bed"]:
+            self.assertEqual(sorted(set(uv[:, 0].round(2))), [0.0, 0.25, 0.5, 0.75])
+            self.assertTrue((colours[:, 0] <= 0.54 * colours[:, 1] + 0.01).all(), "its paint is lost")
+        (_, _, _, uv, colours, _), = self.looks["bed"]
+        self.assertEqual(sorted(set(uv[:, 0].round(2))), [0.0, 0.25, 0.5, 0.75])
+        np.testing.assert_allclose(colours[:, 0], colours[:, 1], atol=1e-3)
+
+    def test_modifiers_as_for_renders(self):
+        (_, pos, _, _, _, tris), = self.looks["wall"]
+        front = sum(np.linalg.norm(np.cross(b - a, c - a)) / 2 for a, b, c in pos[tris] if a[2] == b[2] == c[2] == 0)
+        self.assertAlmostEqual(front, 10 * 8 - 2 * 5, places=3)
+        self.assertEqual((self.places("steps")[0][3], self.places("one")), (2 * 16, [(13.0, 1.0, -2.5, 2)]))
+
+    def test_kits(self):
+        self.assertEqual([len(self.looks[name]) for name in ("stem", "sign", "leaf")], [2, 2, 14])
+        for _, pos, _, _, _, tris in self.looks["sign"]:
+            faces = {tuple(sorted(map(tuple, pos[t].round(3).tolist()))) for t in tris}
+            self.assertEqual(len(faces), len(tris), "it is there twice")
+        self.assertEqual([line for line in self.said if "detail" in line],
+                         ["note: stem (x2): its `detail` is not one number, so its long edges stay as they are"])
+
+    def test_a_thing_in_a_kit(self):
+        gate, = (thing for thing in self.scene.things if thing.kind == "wall")
+        (_, pos, _, _, _, tris), = (mesh for node, place in gate.look
+                                    for mesh in room.mesh_triangles(self.scene.g, node, room.place_of(gate) @ place))
+        self.assertEqual((gate.key, len(tris), pos.min(0).round(3).tolist(), pos.max(0).round(3).tolist()),
+                         (5, 12, [9, 1, -41], [11, 3, -39]))
+        self.assertEqual(self.looks["bars"], [])
+
+    def test_what_blenders_windows_hide(self):
+        self.assertEqual(self.places("unseen"), [(x, 4.0, -55.0, 12) for x in (20.0, 30.0, 40.0)])
+        floors = sorted(tuple(((pos.min(0) + pos.max(0)) / 2).round(3).tolist())
+                        for node, place in self.scene.room.walk
+                        for _, pos, *_ in room.mesh_triangles(self.scene.g, node, place))
+        self.assertEqual(floors, [(0, 0, 0), (20, 3, -55), (30, 3, -55), (40, 3, -55)])
+
+    def test_materials_of_objects(self):
+        for name in ("own", "word"):
+            here = sorted(self.looks[name], key=lambda mesh: mesh[1][:, 0].min())
+            self.assertEqual([self.scene.g.j["materials"][mesh[0]]["name"] for mesh in here],
+                             [f"of {name}", f"of {name}.001"])
+
+    def test_where_things_stand(self):
+        self.assertEqual(self.places("cart"), [(45.0, 2.0, 0.0, 12)])
+        thing, = (thing for thing in self.scene.things if thing.kind != "wall")
+        (node, place), = thing.look
+        (_, touch, *_), = room.mesh_triangles(self.scene.g, node, room.place_of(thing) @ place)
+        r = math.sqrt(2)
+        for pos in (self.looks["shade"][0][1], touch):      # turned by 45 degrees and not skewed
+            np.testing.assert_allclose([pos.min(0), pos.max(0)], [(-26 - r, 1, -30 - r), (-26 + r, 3, r - 30)],
+                                       atol=2e-3)
+        place, heading = self.scene.start
+        np.testing.assert_allclose((*place, heading), (-26, 2, -30, 45), atol=1e-2)
+
+    def test_lamps_in_a_kit_and_what_only_throws_a_shadow(self):
+        light = {name: self.looks[name][0][4][:, :3] for name in ("plate", "dark plate")}
+        self.assertGreater(light["plate"].min(), 0.8)
+        self.assertLess(light["dark plate"].max(), 0.4)
+        self.assertEqual((self.looks["lid"], len(self.looks["shell"])), ([], 2))
+
+    def test_which_paint_counts(self):
+        for name, paint in (("any", 1), ("none", 0), ("red", 0), ("both", 1), ("gone", 0)):
+            colours = np.vstack([colours for _, _, _, _, colours, _ in self.looks["paint " + name]])
+            self.assertTrue((colours[:, paint] >= colours[:, 1 - paint] - 0.02).all(), name)
+            self.assertGreater(colours[:, paint].max(), 3 * colours[:, 1 - paint].max(), name)
+        self.assertEqual([line for line in self.said if "colour attribute" in line],
+                         ["note: material gone blue: it goes by the colour attribute blue, which paint gone does not "
+                          "have",
+                          "note: paint both: its materials show the colour attributes green and red, and only the "
+                          "first of them comes out"])
+
+    def test_what_has_no_faces(self):
+        self.assertEqual([line for line in self.said if "no faces" in line],
+                         ["note: fog: a render draws a volume there, which has no faces, so it is left out",
+                          "note: fur: a render draws hair there, which has no faces, so it is left out"])
+
+    def test_another_files_things(self):
+        self.assertEqual(self.places("jar"), [(2.0, 1.0, -50.0, 24), (2.0, 1.0, 0.0, 24)])
+        for index, *_ in self.looks["jar"]:
+            self.assertEqual(self.scene.g.j["materials"][index]["pbrMetallicRoughness"]["baseColorFactor"],
+                             [1.0, 0.5, 0.25, 1.0])
+
+
+# Things that hang where only Blender knows, which writes down where each is; and all that a scene may be
+# set to that the tool has to get by. The floor is a closed body: it has no edge.
+HUNG = MESHES + KITS + '''
+import json
+import os
+
+mesh("walk", [(-80, -80, -2), (80, -80, -2), (80, 80, -2), (-80, 80, -2), (0, 0, 0)],
+     [(3, 2, 1, 0), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])
+scene, layer = bpy.context.scene, bpy.context.view_layer
+
+
+def under(parent, *things):
+    "Hung with Ctrl-P, which leaves them where they are."
+    layer.update()
+    for ob in things:
+        ob.parent, ob.matrix_parent_inverse = parent, parent.matrix_world.inverted()
+
+
+def lamp(name, watts, x, y, z, kind="POINT", **settings):
+    data = bpy.data.lights.new(name, kind)
+    data.energy = watts
+    return add(name, data, x, y, z, **settings)
+
+
+# Under a lamp, which no file has: turned, and stretched by it.
+panel = lamp("panel", 0.0, -40, -40, 10, "AREA", scale=(3, 1, 1))
+shade, slant = block("shade", -2, -2, -1, 2, 2, 1), block("slant", -2, -2, -1, 2, 2, 1)
+shade.location, shade.rotation_euler.z = (-40, -40, 7), math.radians(45)
+under(panel, shade)
+slant.parent, slant.location, slant.rotation_euler.z = panel, (0, 0, 3), math.radians(45)
+
+
+# On a mast that leans, on something stretched: a wheel, a hub with a blade, a camera and a mark. Once in the
+# scene and once in a kit.
+def mill(name, key):
+    base, mast = block(name + "base", -1, -1, -1, 1, 1, 1), block(name + "mast", -0.5, -0.5, 0, 0.5, 0.5, 12)
+    base.location, base.scale = (0, -40, 1), (6, 1, 1)
+    mast.location, mast.rotation_euler.y = (0, -40, 2), math.radians(30)
+    wheel, blade = block(name + "wheel", -3, -0.3, -3, 3, 0.3, 3), block(name + "blade", 0, -0.3, -0.3, 6, 0.3, 0.3)
+    hub, mark = (add(name + what, None, 6, y, 12.4) for what, y in (("hub", -39), ("mark", -38)))
+    lens = add(name + "lens", bpy.data.cameras.new("lens"), 6, -43, 12.4)
+    wheel.location, blade.location, hub["turn"] = (6, -41, 12.4), (6, -39, 12.4), 8.0
+    wheel["kind"], wheel["key"], wheel["params"] = "roll1", key, "[-1, 0, 0, 0, 0, 1, 0, 0, 4, 2]"
+    under(base, mast)
+    under(mast, wheel, hub, mark, lens)
+    under(hub, blade)
+    return base, mast, wheel, hub, blade, mark, lens
+
+
+base = mill("", 5)[0]
+put("mill", kit("mills", *mill("far ", 6)), 0, -30, 0)
+
+
+# A kit whose post is stretched, and whose arm is swung up, after it was all hung together. A plate lies
+# just under where that brings its lamp.
+post, arm = block("post", -0.5, -0.5, 0, 0.5, 0.5, 2), block("arm", 0, -0.3, -0.3, 8, 0.3, 0.3)
+arm.location = 0, 0, 2
+light, ball, touch = lamp("light", 250.0, 9, 0, 2), block("ball", -0.2, -0.2, -0.2, 0.2, 0.2, 0.2), \\
+    block("touch.4000", -0.2, -0.2, -0.2, 0.2, 0.2, 0.2)
+eye = add("eye", bpy.data.cameras.new("eye"), 8, 0, 2)
+ball.location = touch.location = 8, 1, 2
+under(post, arm)
+under(arm, light, ball, touch, eye)
+arm.rotation_euler.y, post.scale = math.radians(-45), (1, 1, 2)
+put("lantern", kit("lanterns", post, arm, light, ball, touch, eye), 10, 0, 0)
+layer.update()
+x, y, z = next([*each.matrix_world.translation] for each in bpy.context.evaluated_depsgraph_get().object_instances
+               if each.object.name == "light")
+level("plate.lantern", x - 1, y - 1, x + 1, y + 1, z - 1)
+
+# In a kit, a box to touch whose collection is switched off for renders.
+frame, helper = block("frame", -5, -1, 0, 5, 1, 9), block("touch.4100", -8, -5, 0, 8, -2, 9)
+door, helpers = kit("doors", frame, helper), bpy.data.collections.new("helpers")
+door.children.link(helpers)
+door.objects.unlink(helper)
+helpers.objects.link(helper)
+helpers.hide_render = True
+put("door", door, 40, 0, 0)
+
+# Kits that a camera does not see, or that light goes through. A plate lies under a lid of the second.
+put("ghosts here", kit("ghosts", block("ghost", -1, -1, 0, 1, 1, 2)), 40, 20, 0).visible_camera = False
+put("glass here", kit("lids", block("lid", -6, -6, 5, 6, 6, 6)), -40, 0, 0).visible_shadow = False
+lamp("over the lid", 5000.0, -40, 0, 12)
+level("plate.lid", -42, -2, -38, 2, 1)
+
+# A lamp on the corners of a square, and what is under it, and under where it stands itself.
+square = level("square", -45, 35, -35, 45, 9)
+swarm = lamp("swarm", 1000.0, 30, 0, -5)
+swarm.parent, square.instance_type = square, "VERTS"
+level("plate.corner", -16, 34, -14, 36, 1)
+level("plate.itself", 29, -1, 31, 1, -9)
+
+# On its way at the frame that the scene is at.
+ride, dye = block("ride", -1, -1, -1, 1, 1, 1), material("dye")
+ride.data.materials.append(dye)
+colour = dye.node_tree.nodes[0].inputs["Base Color"]
+for frame, x in ((1, 0.0), (11, 1.0)):
+    ride.location, colour.default_value = (10 * x, 60, 4), (x, 1.0, 1.0, 1.0)
+    ride.keyframe_insert("location", frame=frame)
+    colour.keyframe_insert("default_value", frame=frame)
+scene.frame_set(6)
+
+# What the tool cannot go by, and says.
+picks = lamp("picks", 1000.0, 60, 60, 8)
+picks.light_linking.receiver_collection = kit("picked", base, off=False)
+level("plate.picked", 59, 59, 61, 61, 1)
+block("chest", 60, 40, 0, 62, 42, 2).data["key"] = 7
+missing = sys.argv[-1] + ".missing.blend"
+jar = block("jar", 0, 0, 0, 1, 1, 1)
+bpy.data.libraries.write(missing, {jar})
+bpy.data.objects.remove(jar)
+with bpy.data.libraries.load(missing, link=True) as (_, here):
+    here.objects = ["jar"]
+scene.collection.objects.link(here.objects[0])
+os.remove(missing)
+
+# Where all of it is, for Blender.
+there = {}
+layer.update()
+for each in bpy.context.evaluated_depsgraph_get().object_instances:
+    ob, place = each.object, each.matrix_world.copy()
+    if ob.type != "MESH" or len(ob.data.vertices):
+        corners = [place @ v.co for v in ob.data.vertices] if ob.type == "MESH" else [place.translation]
+        there.setdefault(ob.name, []).append([[f(c[k] for c in corners) for k in range(3)] for f in (min, max)]
+                                             + [[*place.translation]])
+with open(sys.argv[-1] + ".json", "w") as f:
+    json.dump(there, f)
+scene.render.bake.use_selected_to_active = True
+layer.use = False
+bpy.ops.wm.save_as_mainfile(filepath=sys.argv[-1])
+'''
+
+
+@unittest.skipUnless(a_blender(), NO_BLENDER)
+class BlenderPlaces(unittest.TestCase):
+    """Everything is written where Blender has it, whatever it hangs under."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as folder:
+            script, scene = os.path.join(folder, "s.py"), os.path.join(folder, "scene.blend")
+            with open(script, "w") as f:
+                f.write(HUNG)
+            room.run_blender(a_blender(), script, [scene])
+            said = io.StringIO()
+            with redirect_stdout(said):
+                cls.scene = room.Scene(room.scene_bytes(scene, a_blender(), bake=32, detail=0, least=0.0))
+            with open(scene + ".json") as f:        # its y and z are the file's -z and y
+                cls.there = {name: [[(x, z, -y) for x, y, z in points] for points in all_]
+                             for name, all_ in json.load(f).items()}
+        cls.said = said.getvalue().splitlines()
+        cls.pieces = defaultdict(list)
+        for node, matrix in [*cls.scene.room.look,
+                             *((node, room.place_of(thing) @ place) for thing in cls.scene.things
+                               for node, place in thing.look)]:
+            for mesh in room.mesh_triangles(cls.scene.g, node, matrix):
+                cls.pieces[cls.named(node)].append(mesh)
+
+    @classmethod
+    def named(cls, node):
+        """An object's name without the number that Blender gives the copy of a thing in a kit: that of
+        touch.4000 is touch.4001, and has its key as a property."""
+        name, extras = (cls.scene.g.nodes[node].get(k) or {} for k in ("name", "extras"))
+        return f"touch.{extras['key']}" if name.startswith("touch") else re.sub(r"\.\d{3}$", "", name)
+
+    def test_where_things_are(self):
+        for name in ("shade", "slant", "mast", "wheel", "blade", "far mast", "far wheel", "far blade", "arm", "ball",
+                     "ride", "touch.4000", "touch.4100"):
+            with self.subTest(name):
+                ((low, high, _),), ((_, pos, *_),) = self.there[name], self.pieces[name]
+                low, high = np.minimum(low, high), np.maximum(low, high)
+                np.testing.assert_allclose([pos.min(0), pos.max(0)], [low, high], atol=2e-3)
+        dye = self.scene.g.j["materials"][self.pieces["ride"][0][0]]["pbrMetallicRoughness"]["baseColorFactor"]
+        np.testing.assert_allclose(dye, [0.5, 1.0, 1.0, 1.0], atol=1e-3)
+
+    def test_what_they_turn_about(self):
+        def places(node, above):
+            here = above @ gltf_export.trs_matrix(*self.scene.g.trs(node))
+            yield self.named(node), here[:3, 3]
+            for child in self.scene.g.nodes[node].get("children", ()):
+                yield from places(child, here)
+
+        nodes = dict(each for root in self.scene.g.j["scenes"][0]["nodes"] for each in places(root, np.eye(4)))
+        for name in ("eye", "touch.4000", *(where + what for where in ("", "far ")
+                                            for what in ("wheel", "hub", "mark", "lens"))):
+            with self.subTest(name):
+                np.testing.assert_allclose(nodes[name], self.there[name][0][2], atol=2e-3)
+        self.assertEqual({(thing.kind, thing.key) for thing in self.scene.things},
+                         {("roll1", 5), ("roll1", 6), ("goscript", 4000), ("goscript", 4100)})
+
+    def test_light(self):
+        def light(name):        # on a plate's upper side, for some hang in the air
+            return self.pieces[name][0][4][:, :3].max()
+
+        self.assertEqual(self.pieces["ghost"], [])
+        self.assertEqual((len(self.pieces["frame"]), len(self.pieces["lid"])), (1, 1))
+        for name, least, most in (("plate.lid", 0.6, 2.0), ("plate.corner", 0.6, 2.0), ("plate.itself", -1.0, 0.3),
+                                  ("plate.picked", 0.6, 2.0), ("plate.lantern", 0.6, 2.0)):
+            with self.subTest(name):
+                self.assertTrue(least < light(name) < most, light(name))
+
+    def test_what_is_said(self):
+        said = [line for line in self.said if line.startswith("note: ")]
+        self.assertEqual([re.sub(r"\S*missing.blend", "missing.blend", line) for line in said],
+                         ["note: missing.blend: this file is not there, or without jar, which the scene has from it. "
+                          "That is left out",
+                          "note: picks: Light Linking says what it lights, which the bake cannot go by. It lights "
+                          "everything"])
+        self.assertIn("chest: the property `key` is on its mesh, where it says nothing. It goes on the object",
+                      self.scene.notes)
 
 
 if __name__ == "__main__":

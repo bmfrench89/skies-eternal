@@ -169,7 +169,7 @@ class Scene:
         world = above @ gltf_export.trs_matrix(*g.trs(i))
         extras = dict(node.get("extras") or {})
         part = room_names.part(name, extras) or (None,)
-        self._slips(name, node, extras, part[0])
+        self._slips(name, node, extras, part[0], owner)
         if part[0] == "thing":
             key = _whole(name, extras, "key")
             if key is None:
@@ -194,18 +194,18 @@ class Scene:
         for child in node.get("children", []):
             self._visit(child, world, owner, walking)
 
-    def _slips(self, name, node, extras, part):
+    def _slips(self, name, node, extras, part, owner):
         """Note what looks as if it should make a thing of an object, or a floor, and does not."""
         self.notes += misplaced(self.g, node, name, extras, room_names.PROPERTIES)
         for key in sorted(room_names.OF_MATERIALS & set(extras)):
             self.notes.append(f"{name}: the property `{key}` is a material's, and says nothing on an object")
         if part != "thing":
             left = [f"`{key}`" for key in room_names.OF_THINGS if key in extras]
-            if left:
+            if left and "record" not in extras:         # which `models.py export` writes, with the key it had
                 self.notes.append(f"{name}: it has {' and '.join(left)} and no `kind`, so it is no thing of its own")
-            if room_names.NUMBERLESS.match(name):
+            if room_names.NUMBERLESS.match(name) and owner.kind != room_names.TOUCH_KIND:
                 self.notes.append(f"{name}: a thing to touch has its number in its name, as touch.4000 has. This one "
-                                  + ("is drawn with the room" if "mesh" in node else "is nothing"))
+                                  + (f"is drawn with {owner.name}" if "mesh" in node else "is nothing"))
 
 
 def yaw_only(rotation):
@@ -363,6 +363,22 @@ def fit_image(rgba, largest=MAX_TEXTURE):
     return np.array(Image.fromarray(rgba, "RGBA").resize(size, Image.LANCZOS))
 
 
+def with_alpha(rgba, other=None):
+    """A picture with the alpha of another one, both as large as the larger, or all solid."""
+    rgba = rgba.copy()
+    rgba[..., 3] = 255
+    if other is None:
+        return rgba
+    from PIL import Image
+    size = tuple(max(a, b) for a, b in zip(rgba.shape[:2], other.shape[:2]))
+    colours, alpha = (np.array(Image.fromarray(np.ascontiguousarray(part)).resize(size[::-1], Image.LANCZOS))
+                      if part.shape[:2] != size else part for part in (rgba, other[..., 3]))
+    return np.dstack([colours[..., :3], alpha])
+
+
+OWN_ALPHA = "its own"
+
+
 class Textures:
     """The room's texture archive: each picture used, once for each way its clear parts are
     taken, with its mipmaps."""
@@ -372,22 +388,31 @@ class Textures:
         self.prefix = re.sub(r"[^A-Za-z0-9_]+", "_", prefix)      # a file's name may hold anything
         self.largest = largest
         self.entries = []           # (name, GVR image)
-        self.names = {}             # (glTF image, how it is cut) -> name
+        self.names = {}             # (glTF image, that of its alpha, how it is cut) -> name
         self.resized = []           # (name, was, now)
+        self.notes = []             # on the materials
 
-    def use(self, image, cut):
-        """The name of a glTF image in the archive. `cut` says what its alpha means, as a
-        glTF material does: None for nothing (OPAQUE), a number for clear below it and solid
-        from it (MASK), True for how clear it is (BLEND)."""
+    def read(self, image):
         try:
-            was = self.g.image_rgba(image)
+            return self.g.image_rgba(image)
         except (ValueError, OSError) as e:      # it is a file of its own, or of a kind that cannot be read
             raise RoomError(f"the picture {self.g.j['images'][image].get('name') or image}: {e}. Export the "
                             "pictures inside the .glb, as PNG or JPEG") from None
+
+    def use(self, image, cut, holes=OWN_ALPHA):
+        """The name of a glTF image in the archive. `cut` says what its alpha means, as a
+        glTF material does: None for nothing (OPAQUE), a number for clear below it and solid
+        from it (MASK), True for how clear it is (BLEND). `holes` is the image that has that alpha,
+        if it is another one, or None where all is solid."""
+        was = self.read(image)
+        if cut is None or holes == image:
+            holes = OWN_ALPHA
+        if holes is not OWN_ALPHA:
+            was = with_alpha(was, None if holes is None else self.read(holes))
         if np.all(was[..., 3] == 255):
-            cut = None
-        if (image, cut) in self.names:
-            return self.names[image, cut]
+            cut, holes = None, OWN_ALPHA
+        if (image, holes, cut) in self.names:
+            return self.names[image, holes, cut]
         name = self.g.j["images"][image].get("name") or f"picture{image}"
         name = re.sub(r"\.(png|jpe?g|tga|webp)$", "", name, flags=re.I)
         name = re.sub(r"[^A-Za-z0-9_]+", "_", name) or f"picture{image}"
@@ -409,7 +434,7 @@ class Textures:
         elif cut is not True:
             rgba[..., 3] = np.where(rgba[..., 3] < 255 * cut, 0, 255)
         self.entries.append((name, nw.gvr_new(rgba, new_model.GLOBAL_INDEX, mipmaps=True)))
-        self.names[image, cut] = name
+        self.names[image, holes, cut] = name
         return name
 
 
@@ -446,19 +471,34 @@ class Surface:
         self.texture = None
         wrap = 0
         if texture is not None:
-            t = g.j["textures"][texture["index"]]
-            # A WebP picture is named in an extension.
-            image = next((at["source"] for at in (t, *(t.get("extensions") or {}).values()) if "source" in at), None)
-            if image is None:
-                raise RoomError(f"material {self.name}: its picture is not in the file")
+            image, wrap = self.image(g, texture)
             cut = float(material.get("alphaCutoff", 0.5)) if mode == "MASK" else mode == "BLEND" or None
-            self.texture = textures.use(image, cut)
-            wrap = gltf_import.wrap_bits(g.j["samplers"][t["sampler"]] if "sampler" in t else {})
+            holes = pbr.get("baseColorTexture")         # a material's alpha is this one's, whatever it shows
+            if holes is texture:
+                self.texture = textures.use(image, cut)
+            else:
+                its, around = self.image(g, holes) if holes else (None, wrap)
+                self.texture = textures.use(image, cut, its)
+                odd = f"material {self.name}: the picture of its alpha lies another way than the one it shows, and " \
+                    "comes out laid like that"
+                if cut and holes and its != image and odd not in textures.notes and (
+                        around != wrap or any((texture.get(k) or None) != (holes.get(k) or None)
+                                             for k in ("texCoord", "extensions"))):
+                    textures.notes.append(odd)
         word = 0x11 | gltf_export.BLEND_SRC.index(source) << 11 | gltf_export.BLEND.index(destination) << 8
         self.blend = word
         self.wrap = new_model.TEXTURE_CHUNK[0] | wrap
         self.unit = new_model.TEXTURE_CHUNK[1]
         self.key = (self.ORDER[self.layer], blend, self.texture or "", self.flags, wrap)
+
+    def image(self, g, texture):
+        """The image of a textureInfo, and how it goes on outside of itself."""
+        t = g.j["textures"][texture["index"]]
+        # A WebP picture is named in an extension.
+        image = next((at["source"] for at in (t, *(t.get("extensions") or {}).values()) if "source" in at), None)
+        if image is None:
+            raise RoomError(f"material {self.name}: its picture is not in the file")
+        return image, gltf_import.wrap_bits(g.j["samplers"][t["sampler"]] if "sampler" in t else {})
 
     def chunks(self, names, lit=False):
         # What the game lights has a colour of its own for the light that is everywhere, or gets none of it.
@@ -932,6 +972,7 @@ def build(data, name, ones=None, cell=None, largest=MAX_TEXTURE):
     if faults:
         raise RoomError("the game could not use the file this makes:\n" + mld_check.summary(faults))
     report["textures"] = [(n, len(image)) for n, image in textures.entries]
+    report["notes"] += textures.notes
     for texture, was, now in textures.resized:
         report["notes"].append(f"{texture}: {was[0]} by {was[1]} made {now[0]} by {now[1]}")
     report["bytes"] = len(out)

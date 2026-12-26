@@ -123,9 +123,12 @@ in that test, so the row's "needs All files access" line is not yet seen working
 The older way still works, and needs no picking: put the disc (and, if you have it, the
 font) in the app's own folder on shared storage:
 
-    /storage/emulated/0/Android/data/io.github.itsendymion.skieseternal/files/
+    /storage/emulated/0/Android/data/io.github.bmfrench89.skieseternal.dev/files/
 
-(`/sdcard/Android/data/...` is the same place.) When no disc has been chosen, or the chosen
+(`/sdcard/Android/data/...` is the same place.) That is the folder of the app that the commands
+above build. The game reads the folder of its own app alone, and there can be three of them side by
+side: a release build's has no `.dev` at its end, and the official Skies Eternal's is
+`io.github.itsendymion.skieseternal`. When no disc has been chosen, or the chosen
 one no longer opens, the launcher takes the first disc image there (.iso, .gcm, .rvz,
 .ciso and so on, by name) and `font_western.bin` if it is there (without it the game uses
 its built-in font). Copy them in with adb, or with a
@@ -133,8 +136,8 @@ computer's USB file transfer; the device's own file manager can't reach `Android
 Android 11 and later.
 
 ```sh
-adb shell mkdir -p /sdcard/Android/data/io.github.itsendymion.skieseternal/files
-adb push "Skies of Arcadia Legends (USA).rvz" font_western.bin /sdcard/Android/data/io.github.itsendymion.skieseternal/files/
+adb shell mkdir -p /sdcard/Android/data/io.github.bmfrench89.skieseternal.dev/files
+adb push "Skies of Arcadia Legends (USA).rvz" font_western.bin /sdcard/Android/data/io.github.bmfrench89.skieseternal.dev/files/
 ```
 
 The folder is the port's own folder on Android (`skies_user_folder`,
@@ -204,7 +207,7 @@ the game's window goes full screen, and again only after the system says they ca
 `SkiesActivity` also asks again whenever its window gains focus or the activity resumes, and
 one and five seconds after gaining focus checks that the bars obeyed (a bar can come back
 late). If they didn't, it hides them once more and adds a line to `system-bars.txt` in the
-app's folder (`/sdcard/Android/data/io.github.itsendymion.skieseternal/files`, reachable over
+app's folder (`/sdcard/Android/data/io.github.bmfrench89.skieseternal.dev/files`, reachable over
 USB or adb), each distinct line once a run. The line records which bars showed and the size
 of each (left/top/right/bottom pixels); whether a keyboard was up and its inset; the default
 input method and whether one is active or taking text; the hidden secure settings

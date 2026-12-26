@@ -157,7 +157,10 @@ def _property_of(name, extras, who):
             raise StageError(f"{who}: `sky` is 1, or 0 for none, not {value!r}")
         return bool(value)
     if name == "plane":
-        return _several(extras, name, 1, who)[0]
+        value = _several(extras, name, 1, who)[0]
+        if value < 0:
+            raise StageError(f"{who}: `plane` is how far out to its side the wall stands, so it cannot be {value:g}")
+        return value
     if name == "turn":
         values = _finite(_read(room._numbers, extras, name, who), name, who)
         if len(values) not in (1, 3):
@@ -492,7 +495,8 @@ def build(data, number, largest=room.MAX_TEXTURE, turned=True):
                 raise StageError(f"the piece {piece.name}: what steps aside for the camera cannot move")
             axis, sign = AXIS[side]
             plane = piece.get("plane")
-            if plane is None:
+            told = plane is not None
+            if not told:
                 plane = min((float((p[np.unique(t)][:, axis] * sign).min()) for node, m in piece.look
                              for _, p, _, _, _, t in room.mesh_triangles(g, node, m)), default=0.0)
             place[axis] = plane * sign
@@ -501,7 +505,9 @@ def build(data, number, largest=room.MAX_TEXTURE, turned=True):
             if 4 * seen < len(places()):        # it stands beyond the fighters, so it would never be in their way
                 raise StageError(f"the piece {piece.name}: its `side` is {side} and it stands {plane:g} out to "
                                  f"there, so the camera would see it from {seen} of {len(places())} places. Give it "
-                                 "the `side` that it is on, and a `plane`, if any, without a minus")
+                                 "the `side` that it is on" + ("" if told else ". If that is it, and only a part of "
+                                 "the piece reaches in so far, say by `plane` how far out the wall or the ceiling "
+                                 "itself stands"))
         shift = np.identity(4)
         shift[:3, 3] = -place
         for node, matrix in piece.look:
@@ -551,6 +557,7 @@ def build(data, number, largest=room.MAX_TEXTURE, turned=True):
         report["triangles"] += look.triangles
         report["strips"] += look.strips
         report["vertices"] += sum(n.count for n in middle.children)
+    report["notes"] += textures.notes
     report["notes"] += [f"{t}: {was[0]} by {was[1]} made {now[0]} by {now[1]}" for t, was, now in textures.resized]
     report["textures"] = {name: len(image) for name, image in textures.entries}
     sml, sst = (nw.archive([(k, _whole(one)) for k, one in enumerate(held)]) for held in (models, entries))

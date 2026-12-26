@@ -4,6 +4,7 @@ prints what is there, and that what is missing or broken is told and does not st
 import contextlib
 import io
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -93,9 +94,12 @@ class Facts(unittest.TestCase):
                       and ninja.ModelFile(m).records[0].models)
         for name in ("ma001", "mb100", "mg000", "mg003", "mg009", "mg019", "mg022", "mg065", "mg095", "mg119"):
             self.write(f"BCHARA/{name}.mld", moving)
+            self.write(f"BCHARA/{name}.std", records((0, 1, 0, 0, 0, 0, 7, 1.0, 1.0),
+                                                     (1, 1, 0, 0, 0, 0, 0, 1.0, 1.0)))
         self.write("BCHARA/ma001.std", records((0x18, 1, 8, 0, 0x88000000, 40, 0, 2.5, 1.0),
                                                (0x18, 1, 8, 77, 0x88000000, 60, 0, 2.5, 1.0),
                                                (0x18, 1, 8, 0, 0x88000000, 5, 0, 2.5, 1.0),
+                                               (0x18, 1, 8, 77, 0x88080000, 41, 0, 2.5, 1.0),
                                                (0x15, 1, 8, 3, 0x88000000, -1, 2, 2.5, 1.0)))
         self.write("BCHARA/ma0010.std", scene(("stage_fade", {"kind": 0x18, "sub": 40, "flags": 0x4000})))
         self.write("BCHARA/common.std", scene(("stage_fade", {"kind": 0x18, "sub": 7})))
@@ -119,6 +123,7 @@ class Facts(unittest.TestCase):
         self.assertRegex(text, r"action 0x18 value 40: motion 0 \(\d+ frames\)")
         self.assertRegex(text, r"action 0x18 value 60: motion 77 \(none of hers\)")
         self.assertIn("action 0x15 value -1: motion 3", text)
+        self.assertIn("action 0x18 value 41: a motion from a file of the move's own, flags 0x88080000", text)
         self.assertNotIn("value 5:", text)              # a spell's, and there are 36 of those
         self.assertEqual(text.count("light_list {"), 2)     # stages 62 and 76
         self.assertEqual(text.count(", a floor,"), len(disc_facts.ROOMS))
@@ -151,14 +156,44 @@ class Facts(unittest.TestCase):
         (self.disc / "BCHARA" / "damage.std").unlink()
         (self.disc / "BCHARA" / "mg022.mld").unlink()
         self.write("BCHARA/mb100.mld", struct.pack(">6I", 0, 0, 0, 0, 0, 0x4E4D4C44))
+        self.write("BCHARA/mg000.mld", b"AKLZ~?Qd=")
+        self.write("BCHARA/mg003.mld", b"")
+        self.write("BCHARA/mg009.std", b"")
         code, text = self.run_it()              # and no program
         self.assertEqual(code, 1)
         self.assertIn("4 of 8 parts read", text)
         for part in ("main.dol: no such file; give the program with --dol",
                      "bchara/damage.std: the disc has no such file",
-                     "enemy 150: bchara/mg022.mld: the disc has no such file", "enemy 100: no model in mb100.mld",
+                     "enemy 150: mg022.mld: FileNotFoundError: bchara/mg022.mld: the disc has no such file",
+                     "enemy 100: no model in mb100.mld", "enemy 128: mg000.mld: ", "enemy 131: mg003.mld: ",
                      "enemy 147 (mg019.mld): x "):
             self.assertIn(part, text)
+        self.assertRegex(text, r"enemy 137 \(mg009.mld\): x .*, its model's own size, for its records are not read: ")
+
+    def test_how_large_a_creature_is_drawn(self):
+        """1 + a tenth of the height of its first record of action 1, up to the one of type 3."""
+        self.fill()
+
+        def reach(*rows):
+            self.write("BCHARA/mg022.std", records(*rows))
+            line = next(line for line in self.run_it()[1].splitlines() if line.startswith("enemy 150 "))
+            return float(line.split(" to ")[1].split(",")[0]), line
+
+        stand = [(1, 1, 0, 0, 0, 0, height, 1.0, 1.0) for height in (10, 20, 0)]
+        plain, line = reach(stand[2], stand[0])
+        self.assertNotIn("times", line)
+        for rows, times in (((stand[0], stand[1]), 2.0), (((0x18, 1, 0, 0, 0, 0, 5, 1.0, 1.0), stand[1]), 3.0),
+                            (((0, 3, 0, 0, 0, 0, 0, 1.0, 1.0), stand[1]), 1.0)):
+            far, line = reach(*rows)
+            self.assertAlmostEqual(far, times * plain, delta=0.11)
+            self.assertEqual(f"{times:g} times its model" in line, times != 1.0)
+
+    def test_from_inside_the_files_folder(self):
+        (self.disc.parent / "sys").mkdir()
+        (self.disc.parent / "sys" / "main.dol").write_bytes(program())
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.disc)
+        self.assertTrue(disc_facts.Disc(".").dol.exists())
 
     def test_an_empty_folder(self):
         code, text = self.run_it()

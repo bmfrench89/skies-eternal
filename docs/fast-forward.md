@@ -116,7 +116,7 @@ attack, guard and run (550 to 552). A mod's S-move (magic ids 62 and 63,
 Party weapon attacks, Guard, Focus and Run play as ever, and the disc's S-moves keep the
 console's skip. While one plays, PADRead takes Start off controller 1 before the game sees it
 (`skies_spell_skip_pad`), so the game reads what it would if the spell were watched (L + R +
-Start, the cheats menu, is left alone). A press starts the skip: the ticks run 8
+Start, the cheats menu, is left alone). A press starts the skip: the ticks run up to 32
 times as fast as the console's, with the console's sound frames per tick, until the first
 of these:
 
