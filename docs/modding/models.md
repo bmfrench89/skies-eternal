@@ -253,8 +253,8 @@ tool, play on the Thor (`assets/mods/sky_sanctum`).
 A fork addition (bmfrench89/skies-eternal). An enemy a mod adds with `copy_of` can wear a model of
 the mod's own: `model = 300` in its `patch.enemy` ([enemy-scripts.md](enemy-scripts.md), "New
 story-battle enemies"). The number is from 200 to 999. The first enemies made this way are the
-pagoda's twin dragons (`assets/mods/twin_dragon_pagoda`, models 300 and 301), and everything here
-was found while making them: read in the battle's code and seen in the port's own battle code
+pagoda's twin dragons (`assets/mods/twin_dragon_pagoda`, models 300 and 301; its thunder oni is
+302), and everything here was found while making them: read in the battle's code and seen in the port's own battle code
 running without the disc. Nothing of it has been seen on a device yet.
 
 ### The files
@@ -265,7 +265,7 @@ running without the disc. Nothing of it has been seen on a device yet.
 | `effects/bchara/mg300_std.lua` | `/BCHARA/MG300.STD` | the action records: which motion each action plays |
 | `effects/bchara/mg3000_std.lua` | `/BCHARA/MG3000.STD` | the scenes of its actions: light, sound, cameras, the moment of the blow |
 | `files/beff/f050001ac.mlk` | `/BEFF/F050001AC.MLK` | the effect models and cameras its scenes name |
-| `tables/<any name>.lua` | | its moves: `moves` 309 to 324 are free ([game-tables.md](../game-tables.md), "Extra records") |
+| `tables/<any name>.lua` | | its moves: `moves` 309 to 356 are free ([game-tables.md](../game-tables.md), "Extra records") |
 
 The first three must be there; when one is missing the log says which, and the enemy wears its
 source's model. The archive is wanted only when the scenes name effect models. Its number is the
@@ -381,8 +381,36 @@ entrance (`system(0)`), and its frames run with the motion's.
 `build/units-only/mod_fighters_tests` reads every fighter the bundled mods bring, all of its files
 together: every record and motion it can be asked for, every effect model its scenes name, its
 name tag, and that its blows land. `mod_models_tests` opens every model file as the game does.
-`pagoda_fights_tests` plays the twins' program and stops at an action their model has no record
+`pagoda_fights_tests` plays the program of each and stops at an action its model has no record
 for. All are in `tools/checks.sh`.
+
+### A body made of clay
+
+The pagoda's guardians are made by scripts too, from nothing, with the tools in
+`tools/mods/twin_dragon_pagoda/guardians/`. For a figure with shoulders, a belly and a face, tubes and boxes are
+not enough, so the body is modelled in clay first:
+
+1. **The shape** (`sculpt.py`, `<name>_shape.py`). A body is a list of balls, limbs and boxes, each melted into
+   what is there before it, or cut out of it, with a blend that says how soft the join is. Such a shape can tell for any
+   point how far it is from the surface. Its unit is the battle's: a person is about 17 high.
+2. **The skin** (`sculpt_blender.py`, run by Blender 5). The clay is cut into a fine even net, thinned to some
+   thousand triangles, and laid flat for its picture. The result is one JSON file for a body.
+3. **The paint** (`paint.py`). For each point of the picture the clay is asked again: its true normal, how
+   much open sky it sees, which part it belongs to. So a crease or a muscle that the few triangles cannot hold is still
+   there in the picture, with its shadow.
+4. **What it wears** (`gear.py`): horns, claws, hair, cloth, rope, drums, a club, as small meshes of their own that
+   hang on a joint. **A face is seen from its front only**, so each must be wound to look outward.
+5. **How it moves** (`bones.py`, `<name>_moves.py`). Poses with times; feet and hands are put at places and the
+   knees and elbows follow; hair and cloth swing after the body by themselves. `where()` tells how low a hand or a
+   foot comes, which finds one that sinks into the ground.
+6. **Its lights and cameras** (`<name>_lights.py`, `shots.py`), which go into its archive.
+
+```
+python tools/mods/twin_dragon_pagoda/build_guardians.py --blender <blender, or a python with bpy> --write
+```
+
+It builds, checks both scripts of the fighter against what the files hold, and copies them into the mod. With
+`--skins FOLDER` it takes the skins an earlier run left there and needs no Blender: about 20 seconds.
 
 ## Playing an edited model
 

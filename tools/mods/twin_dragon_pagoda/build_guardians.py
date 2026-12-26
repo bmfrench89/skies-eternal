@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Builds the fight files of the pagoda's guardians, each a fighter of the mod's own.
+
+    python tools/mods/twin_dragon_pagoda/build_guardians.py --blender <blender, or a python with bpy>
+        [--only ikazuchi] [--skins FOLDER] [-o build/guardians] [--write]
+
+For each guardian of GUARDIANS two files come out in the game's own format, all from this repository:
+mg<model>.mld, the body with its motions, and f0500<kind>.mlk, the lights and the cameras it brings to a
+battle. What makes one is in guardians/: <name>_shape.py is its body in clay, which sculpt_blender.py turns into a
+skin of triangles, <name>_body.py paints it, dresses it and hangs it on its joints, <name>_moves.py moves it,
+<name>_lights.py makes its lights and says from where they are seen. docs/modding/models.md, "A body made of clay",
+tells how the tools work. The same skin gives the same bytes every time. --skins takes the skins Blender made in an
+earlier run (<name>.json) instead of starting it. --write copies the files into the mod.
+
+What the battle does with them is in the mod's effects/bchara/: mg<model>_std.lua says which motion an action
+plays, mg<model>0_std.lua which light is shown when. This script reads both and stops when one asks for something
+the files here do not hold.
+"""
+
+import argparse
+import hashlib
+import importlib
+import json
+import re
+import struct
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+for folder in (HERE, HERE / "guardians", HERE.parent / "dragon_pearl"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+import pearl_textures as T      # noqa: E402
+import shots        # noqa: E402
+import twin_tags        # noqa: E402
+from pearl_file import FADING, MOST_PARTS, model_file, ninja, nw, room      # noqa: E402
+
+MOD = REPO / "assets" / "mods" / "twin_dragon_pagoda"
+SCRIPTS = MOD / "effects" / "bchara"
+GUARDIANS = {"ikazuchi": (302, 5001900)}        # its model, and the first id of its lights
+CAMERAS_AT = 50     # its first camera is this many ids after its first light
+BODY_FINE, LIGHT_FINE = (0.03, 100.0, 0.01), (0.05, 180.0, 0.01)
+MOST_BODY, MOST_LIGHTS = 1_100_000, 1_000_000
+
+
+def kind(model):
+    """The battle's kind of an enemy model: what its archive is named by."""
+    return model + 0x80
+
+
+class Guardian:
+    def __init__(self, name):
+        self.name = name
+        self.model, self.first = GUARDIANS[name]
+        self.body, self.moves, self.lights = (importlib.import_module(f"{name}_{what}")
+                                              for what in ("body", "moves", "lights"))
+        self.light_ids = {n: self.first + k for k, n in enumerate(self.lights.SHOWN)}
+        self.shot_ids = {n: self.first + CAMERAS_AT + k for k, n in enumerate(self.lights.SHOTS)}
+
+    def skin(self, folder, blender):
+        """What Blender makes of its clay: from an earlier run, or now."""
+        path = Path(folder) / f"{self.name}.json"
+        if blender:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            room.run_blender(blender, HERE / "guardians" / "sculpt_blender.py", [f"{self.name}_shape", str(path)])
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def model_file(self, skin):
+        tag = twin_tags.tag_name(self.model)
+        pictures = {**self.body.pictures(skin), tag: twin_tags.tag(self.name)}
+        rig = self.body.build(skin)
+        motions = [self.moves.play(rig, m) for m in self.moves.MOTIONS]
+        data, report = model_file(f"mg{self.model}", [rig.root], pictures, kind=FADING, tolerance=BODY_FINE,
+                                  motions=motions, also=[tag])
+        back = ninja.ModelFile(data, f"mg{self.model}")
+        lengths = [m.frames for m in back.records[0].motions]
+        if lengths != [m.frames for m in self.moves.MOTIONS.values()] or len(back.records) != 1:
+            raise SystemExit(f"{self.name}: its motions read back as {lengths}")
+        if len(back.records[0].motions[0].nodes) > MOST_PARTS or len(data) > MOST_BODY:
+            raise SystemExit(f"{self.name}: too large, {report}, {len(data)} bytes")
+        return data, report
+
+    def archive(self):
+        pictures, members = T.pictures(), []
+        for name, key in self.light_ids.items():
+            make, first, last = self.lights.SHOWN[name]
+            roots, frames = make(first, last + 1)
+            data, _ = model_file(f"e{key}", roots, pictures, frames, tolerance=LIGHT_FINE)
+            if ninja.ModelFile(data, f"e{key}").records[0].motions[0].frames < last - first + 2:
+                raise SystemExit(f"{self.name}: the motion of {name} is shorter than it is shown")
+            members.append((key, data))
+        for name, key in self.shot_ids.items():
+            members.append((key, shots.shot_file(name, key, *self.lights.SHOTS[name], self.lights.MIDDLE,
+                                                 self.lights.NEAREST)))
+        data = nw.archive(members, struct.pack(">hhhh", -1, -1, 0, -1))
+        if ninja.archive_members(data) != members or len(data) > MOST_LIGHTS:
+            raise SystemExit(f"{self.name}: its lights' archive does not read back, or is too large ({len(data)})")
+        return data
+
+    def check_scripts(self):
+        """The mod's Lua files ask for motions and lights that are here, at the frames they were made for."""
+        records = (SCRIPTS / f"mg{self.model}_std.lua").read_text(encoding="utf-8")
+        names = re.findall(r'^local MOTIONS = \{(.*?)\}', records, re.M | re.S)
+        if not names or re.findall(r'"([^"]+)"', names[0]) != list(self.moves.MOTIONS):
+            raise SystemExit(f"mg{self.model}_std.lua: its MOTIONS are not {list(self.moves.MOTIONS)}")
+        scenes = (SCRIPTS / f"mg{self.model}0_std.lua").read_text(encoding="utf-8")
+        made = {key: self.lights.SHOWN[n][1:] for n, key in self.light_ids.items()}
+        made.update({key: self.lights.SHOTS[n][:2] for n, key in self.shot_ids.items()})
+        asked = {(int(k), int(a), int(b)) for k, a, b in re.findall(r"\{ (\d{7}), (\d+), (\d+) \}", scenes)}
+        if {k for k, _, _ in asked} != set(made):
+            raise SystemExit(f"{self.name}: the scenes show {sorted(asked)}, and the files here are {sorted(made)}")
+        for key, a, b in asked:
+            if (a, b) != made[key] and key < self.first + CAMERAS_AT or b - a > made[key][1] - made[key][0]:
+                raise SystemExit(f"{self.name}: {key} is shown from {a} to {b}, and was made for {made[key]}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--blender", help="the Blender program (5.x), or a Python with the bpy module")
+    p.add_argument("--skins", help="a folder with the skins of an earlier run")
+    p.add_argument("--only", choices=list(GUARDIANS), action="append", help="this guardian alone")
+    p.add_argument("-o", "--output", default=str(REPO / "build" / "guardians"))
+    p.add_argument("--write", action="store_true", help="copy the files into the mod")
+    args = p.parse_args()
+    if not args.blender and not args.skins:
+        p.error("name Blender (--blender), or the folder of the skins it made (--skins)")
+    out = Path(args.output)
+    for name in args.only or GUARDIANS:
+        one = Guardian(name)
+        one.check_scripts()
+        data, report = one.model_file(one.skin(args.skins or out / "skins", args.blender))
+        print(f"{name}: {report['parts']} parts, {report['corners']} corners, {report['triangles']} triangles, "
+              f"{len(one.moves.MOTIONS)} motions")
+        files = {f"bchara/mg{one.model}.mld": data, f"beff/f0500{kind(one.model):04x}.mlk": one.archive()}
+        for path, content in files.items():
+            for root in [out] + ([MOD / "files"] if args.write else []):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_bytes(content)
+            print(f"{path}: {len(content)} bytes, sha1 {hashlib.sha1(content).hexdigest()}")
+
+
+if __name__ == "__main__":
+    main()

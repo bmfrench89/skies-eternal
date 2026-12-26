@@ -536,7 +536,7 @@ static const SkiesTableDef skies_tables[] = {
     {"spells", "Spells", SKIES_TABLE_FROM_DOL, NULL, 0x802C4BF0, 0, 48, 36, "spells", 0, NULL, NULL, skies_table_magic_fields, 24, skies_table_spells_texts, 2, 0, 0, NULL},
     {"super_moves", "S-moves", SKIES_TABLE_FROM_DOL, NULL, 0x802C52B0, 0, 48, 26, "super_moves", 0, "super_moves", "name", skies_table_magic_fields, 24, skies_table_super_moves_texts, 1, 2, 0, NULL},
     {"spell_actions", "Spells in battle", SKIES_TABLE_FROM_DOL, NULL, 0x802AD440, 0, 36, 36, "spells", 0, "spells", "name", skies_table_actions_fields, 14, NULL, 0, 0, 0, NULL},
-    {"moves", "Enemy moves", SKIES_TABLE_FROM_DOL, NULL, 0x802AD950, 0, 36, 309, "moves", 0, "moves", "name", skies_table_actions_fields, 14, NULL, 0, 16, 4, NULL},
+    {"moves", "Enemy moves", SKIES_TABLE_FROM_DOL, NULL, 0x802AD950, 0, 36, 309, "moves", 0, "moves", "name", skies_table_actions_fields, 14, NULL, 0, 48, 4, NULL},
     {"characters", "Characters", SKIES_TABLE_FROM_DOL, NULL, 0x802C4860, 0, 152, 6, "member", 0, NULL, NULL, skies_table_characters_fields, 28, NULL, 0, 0, 0, NULL},
     {"titles", "Vyse's titles", SKIES_TABLE_FROM_DOL, NULL, 0x802C8E54, 0, 34, 24, NULL, 0, NULL, NULL, skies_table_titles_fields, 6, NULL, 0, 0, 0, NULL},
     {"levels", "Per-level pairs", SKIES_TABLE_FROM_DOL, NULL, 0x802C9184, 0, 198, 6, "member", 0, NULL, NULL, skies_table_levels_fields, 1, NULL, 0, 0, 0, NULL},

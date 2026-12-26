@@ -12,7 +12,7 @@ its value round-trips exactly, but what it does is unknown.
 ## Extra records
 
 A few tables have room for records the disc does not have, after its own, for a mod's new
-ones: `super_moves` 26 and 27, `moves` 309 to 324, `super_move_learning` 26 and 27.
+ones: `super_moves` 26 and 27, `moves` 309 to 356, `super_move_learning` 26 and 27.
 A mod writes one as any record, keyed by its number (`super_moves = { [26] = { ... } }`), with its
 description where the table has them. Until a mod gives it, an extra record holds its empty
 bytes (zeros, or those its table names below), which the game takes as nothing there.
@@ -437,9 +437,9 @@ Each record also has a `description`: a text the game shows for it, a string. It
 
 ### moves
 
-**Enemy moves.** What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail. Moves 309 to 324 are free for a mod's new enemies: the port keeps them after the disc's table.
+**Enemy moves.** What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail. Moves 309 to 356 are free for a mod's new enemies: the port keeps them after the disc's table.
 
-309 records of 36 bytes in the executable at 0x802AD950 (lbl_802AD440+0x510), keyed by `moves.*`. Then 16 [extra records](#extra-records), 309 to 324, that the disc does not have: each is zeros until a mod gives it.
+309 records of 36 bytes in the executable at 0x802AD950 (lbl_802AD440+0x510), keyed by `moves.*`. Then 48 [extra records](#extra-records), 309 to 356, that the disc does not have: each is zeros until a mod gives it.
 
 | Offset | Field | Type | Meaning | Evidence |
 | --- | --- | --- | --- | --- |

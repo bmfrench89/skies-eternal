@@ -6,15 +6,15 @@
 -- comes back. Every enemy here is a copy (copy_of) under an id battle/epevent does not use
 -- (49 to 58), so no battle of the game changes.
 --
--- The guardians have borrowed looks until they get models of their own: a copy looks like its
+-- Most guardians have borrowed looks until they get models of their own: a copy looks like its
 -- source and can only do what its source's program does (its model has those motions alone), so
--- each guardian is built from a story enemy whose moves fit it. The twins are the pagoda's own:
+-- each is built from a story enemy whose moves fit it. Ikazuchi and the twins are the pagoda's own:
 --
 --   fight            flag    id  source                  what it does here
---   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll (guards a turn), then
---                                                        Electres down a line of the party;
---                                                        Tackle on the hardest hitter; below
---                                                        half it winds up every other turn
+--   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll, then Thunderclap on the
+--                                (its voice alone)        whole party; Club Smash on the hardest
+--                                                        hitter, Thunder Drum on anyone; below
+--                                                        half he winds up every other turn
 --   Utsusemi         0xD21   50  223, Fira                Turning Mirror (each round it
 --                                                        shrugs off another Moon Stone; the
 --                                                        chips show which), Sacrum below
@@ -105,6 +105,17 @@ local function pagoda_stats(floor, lean, share, hit, dodge, agile, might, colour
   end
 end
 
+-- pagoda_stats' numbers in a body of the pagoda's own: how many squares wide and deep it is, and what it
+-- may do on the board (docs/modding/models.md, "What it may do on the board").
+local function body(squares, flags, numbers)
+  return function(game)
+    local stats = numbers(game)
+    stats.width, stats.height, stats.flags = squares, squares, flags
+    stats.statuses = no_quick_end
+    return stats
+  end
+end
+
 -- The ids, and the flag of each fight.
 local id = {
   ikazuchi = 49, utsusemi = 50, hayate = 51, crow = 52, shirasagi = 53, raikirin = 54,
@@ -180,39 +191,60 @@ local function forget(memory, battle)
   end
 end
 
+-- A blow that is announced: the enemy winds up in one round, and strikes in the next or not at all. A
+-- wind-up that sleep or confusion stopped, or a blow they kept it from, is lost. It makes one move a
+-- round, in a live battle too: two would leave one mark, and round_begins could not tell which it was.
+-- round_begins calls bell(). own_ai asks wound_up(): whether the blow comes now, and whether it has made
+-- a move since the bell; it sets memory.winds as it chooses the wind-up, and memory.moves for any move.
+local function bell(memory, self)
+  memory.made = self.used_move_this_round()
+  memory.wound = memory.winds or (memory.wound and memory.made)    -- chosen in the last round, or only made in it
+  memory.winds, memory.moves = false, false
+end
+
+local function wound_up(memory, self)
+  local now = memory.wound and memory.made
+  local moved = memory.moves or (self.used_move_this_round() and not memory.made)
+  if now or not moved then memory.wound = false end
+  return now, moved
+end
+
 -- target.party_best_magic() compares attack and target.party_best_attack() compares will: the
 -- API names the disc's two pickers the wrong way round (docs/modding/enemy-api.md).
 local hardest_hitter = target.party_best_magic
 local best_caster = target.party_best_attack
 
--- Gold I: Ikazuchi, the Thunder Oni. Drum Roll is a round on guard, and Thunderclap comes in
--- the next one or not at all: asleep or confused then, he loses it. It takes nearly half a
--- member's HP, half that from one on guard. Silenced he can't cast it, so he only fights.
--- Weak to green, resists yellow.
+-- Gold I: Ikazuchi, the Thunder Oni, in a body and with moves of his own (files/bchara/mg302.mld,
+-- tables/guardians.lua). Drum Roll is his wind-up, and the first one raises his attack and defence by a
+-- quarter for good; Thunderclap follows it. It takes two fifths of the HP of the whole party, half that
+-- from one on guard. Silenced his drums are too, so he only has his club. Weak to green, resists yellow.
+local ika_moves = { drum_roll = 316, thunderclap = 317, club_smash = 318, thunder_drum = 319 }
 local ika = {}
 patch.enemy(files.battle.epevent, id.ikazuchi, {
   copy_of = 131,
-  stats = pagoda_stats(1, { 0.9, 6, 1.1, 1.1, 0.9, 0.9 }, 0.45, 100, 10, 15, 1.0,
-    element.yellow, { 15, 10, 10, 10, 4, 10 }),
+  model = 302,
+  stats = body(2, 0x845, pagoda_stats(1, { 0.95, 1.0, 1.1, 1.1, 0.9, 0.9 }, 0.54, 100, 10, 15, 1.0,
+    element.yellow, { 15, 10, 10, 10, 4, 10 }, 0.45)),
   round_begins = function(self, battle)
     forget(ika, battle)
-    ika.wound, ika.drums = ika.drums, false
+    bell(ika, self)
   end,
   own_ai = function(self, battle, party, enemies)
     local r = turn(ika)
-    local casts = not self.has_status(0x200)
-    if ika.wound and casts then
-      ika.wound = false
-      return magic(spells.electres, target.random_party())        -- Thunderclap
-    end
+    local drums = not self.has_status(0x200)
+    local now, moved = wound_up(ika, self)
+    if moved then return attack(target.random_party()) end
+    ika.moves = true
+    if now and drums then return move(ika_moves.thunderclap, target.random_party()) end
     local every = 4
     if self.hp_percent() < 50 then every = 2 end
-    if r % every == 0 and casts then
-      ika.drums = true
-      return guard()                                               -- Drum Roll
+    if r % every == 0 and drums then
+      ika.winds = true
+      return move(ika_moves.drum_roll, target.self())
     end
-    if chance(41) then return move(moves.tackle, hardest_hitter()) end  -- Club Smash
-    if chance(21) then return move(moves.sonic_wave, target.random_party()) end
+    if chance(41) then return move(ika_moves.club_smash, hardest_hitter()) end
+    if drums and chance(21) then return move(ika_moves.thunder_drum, target.random_party()) end
+    ika.moves = false
     return attack(target.random_party())
   end,
 })
@@ -310,11 +342,8 @@ patch.enemy(files.battle.epevent, id.shirasagi, {
 })
 
 -- Gold III: Raikirin, Herald of Kinryu. Heaven's Lance: a round spent reading the party
--- (Assess Damage), then Thunder of Fury in the next one or not at all: a reading that sleep
--- or confusion stopped, or a lance they kept him from, is lost. One move a round, in a live
--- battle too: two would leave one mark, and round_begins could not tell which it was. Below
--- half, the Storm Mantle: yellow all but passes it by, green cuts deep, and the lance comes
--- far more often.
+-- (Assess Damage) is the wind-up of Thunder of Fury. Below half, the Storm Mantle: yellow all
+-- but passes it by, green cuts deep, and the lance comes far more often.
 local rai = {}
 patch.enemy(files.battle.epevent, id.raikirin, {
   copy_of = 128,
@@ -322,20 +351,18 @@ patch.enemy(files.battle.epevent, id.raikirin, {
     element.yellow, { 12, 10, 10, 10, 5, 10 }),
   round_begins = function(self, battle)
     forget(rai, battle)
-    rai.made = self.used_move_this_round()
-    rai.read = rai.reads or (rai.read and rai.made)  -- chosen in the last round, or only made in it
-    rai.reads, rai.moves = false, false
+    bell(rai, self)
     rai.mantle = self.hp_percent() < 50
     if rai.mantle then self.set_elements(17, 10, 10, 10, 1, 10) end
   end,
   own_ai = function(self, battle, party, enemies)
-    if rai.read and rai.made then
-      rai.read, rai.moves = false, true
+    local now, moved = wound_up(rai, self)
+    if now then
+      rai.moves = true
       return move(moves.thunder_of_fury, target.random_party())    -- Heaven's Lance
     end
-    local moved = rai.moves or (self.used_move_this_round() and not rai.made)  -- since the bell
     if not moved and ((rai.mantle and chance(51)) or chance(21)) then
-      rai.reads, rai.moves = true, true
+      rai.winds, rai.moves = true, true
       return move(moves.assess_damage_34, target.self())
     end
     return attack(target.party_least_hp())                          -- Twin Hoof
@@ -409,15 +436,7 @@ local twin_moves = {
   moonlit_balm = 313, call_of_the_twin = 314, twin_thunder = 315,
 }
 
--- pagoda_stats' numbers in a dragon's body.
-local function dragon(numbers)
-  return function(game)
-    local stats = numbers(game)
-    stats.width, stats.height, stats.flags = 3, 3, 0x865
-    stats.statuses = no_quick_end
-    return stats
-  end
-end
+local function dragon(numbers) return body(3, 0x865, numbers) end
 
 local kin = {}
 patch.enemy(files.battle.epevent, id.kinryu, {

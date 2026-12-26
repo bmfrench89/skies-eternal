@@ -145,7 +145,7 @@ what they do yet.
 
 Some tables have room for records the disc does not have, after its own: `super_moves`
 26 and 27 (magic ids 62 and 63) and `super_move_learning` 26 and 27 are free for a mod's
-new S-moves, and `moves` 309 to 324 for the moves of its new enemies. A mod writes them as any
+new S-moves, and `moves` 309 to 356 for the moves of its new enemies. A mod writes them as any
 record, keyed by number:
 
 ```lua

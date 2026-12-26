@@ -72,12 +72,14 @@ static const char *const SPELLS[] = {"drilnos", "electres", "electrulen", "etern
                                      "pyrulen", "quika", "sacres", "sacrum", "slipara", "sylenis", "wevlen",
                                      "wevlum", NULL};
 
-/* The mod's own moves, by their numbers past the disc's 309 (tables/twin_dragons.lua). */
+/* The mod's own moves, by their numbers past the disc's 309 (tables/twin_dragons.lua, guardians.lua). */
 static const struct {
     int number;
     const char *name;
 } OWN_MOVES[] = {{309, "golden_breath"},    {310, "golden_fang"},      {311, "moonlight_breath"}, {312, "silver_fang"},
-                 {313, "moonlit_balm"},     {314, "call_of_the_twin"}, {315, "twin_thunder"}};
+                 {313, "moonlit_balm"},     {314, "call_of_the_twin"}, {315, "twin_thunder"},
+                 {316, "drum_roll"},        {317, "thunderclap"},      {318, "club_smash"},
+                 {319, "thunder_drum"}};
 enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
 
 /* The enemies the mod copies, and every action their programs have. */
@@ -101,11 +103,13 @@ enum { SOURCE_COUNT = sizeof(SOURCES) / sizeof(SOURCES[0]) };
 
 /* The enemies with a model of their own, which do what its files hold and nothing of their source's. */
 static const struct Body {
-    int id, model;
+    int id, model, squares, flags;
     const char *actions[MOST_ACTIONS];
 } BODIES[] = {
-    {57, 300, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
-    {58, 301, {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
+    {49, 302, 2, 0x845, {"attack", "drum_roll", "thunderclap", "club_smash", "thunder_drum"}},
+    {57, 300, 3, 0x865, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
+    {58, 301, 3, 0x865,
+     {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
 };
 enum { BODY_COUNT = sizeof(BODIES) / sizeof(BODIES[0]) };
 
@@ -334,6 +338,7 @@ typedef struct Fighter {
     int turns, last;     /* how often it was asked in this battle, and what it chose last */
     int asked;           /* the round it was last asked in */
     int moved_in;        /* the round its last enemy move was carried out in, 0 for none */
+    int chose_in;        /* and the round it last chose one in */
     int owed;            /* and its last Drum Roll or reading, 0 once the blow it announces is chosen */
     int healed;          /* the turn of its last Sacrum, or Moonlit Balm, 0 for none */
     int missed;          /* Kiri-orochi: the turn it first found one shade gone, 0 while both stand */
@@ -467,7 +472,8 @@ static void load_records(lua_State *L, unsigned char loaded[KIND_COUNT][SKIES_EN
                 kinds[i].actions = BODIES[k].actions;
                 CHECK(skies_enemy_event_addition_model(pairs[i][0]) == BODIES[k].model, "enemy %d wears model %d, not %d",
                       pairs[i][0], skies_enemy_event_addition_model(pairs[i][0]), BODIES[k].model);
-                CHECK(record[0x15] == 3 && record[0x16] == 3 && get16(record + 0x1A) == 0x865,
+                CHECK(record[0x15] == BODIES[k].squares && record[0x16] == BODIES[k].squares &&
+                          get16(record + 0x1A) == BODIES[k].flags,
                       "enemy %d is %d by %d squares with flags 0x%X", pairs[i][0], record[0x15], record[0x16],
                       get16(record + 0x1A));
             }
@@ -552,13 +558,21 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
     const int due = was->owed != 0 && was->owed == battle->round - 1;
 
     switch (was->kind->id) {
-    case 49: /* Ikazuchi: Drum Roll, and Electres in the next round or not at all; silenced, neither */
-        CHECK(is(command, "electres") == (due && !silenced), "%s, %s, round %d: %s, the last Drum Roll in round %d%s",
-              name, when, battle->round, action_of(command), was->owed, silenced ? ", silenced" : "");
-        CHECK(is(command, "guard") == (!silenced && !due && was->turns % (below_half ? 2 : 4) == 0),
+    case 49: { /* Ikazuchi: Drum Roll, really made, and Thunderclap in the next round or not at all; one move a
+                * round; silenced, his club alone */
+        const int made = was->moved_in == battle->round || was->chose_in == battle->round;
+        CHECK(is(command, "thunderclap") == (due && !silenced),
+              "%s, %s, round %d: %s, the last Drum Roll in round %d%s", name, when, battle->round, action_of(command),
+              was->owed, silenced ? ", silenced" : "");
+        CHECK(is(command, "drum_roll") ==
+                  (!silenced && !due && !made && was->turns % (below_half ? 2 : 4) == 0),
               "%s, %s, turn %d: %s where the Drum Roll %s%s", name, when, was->turns, action_of(command),
-              is(command, "guard") ? "isn't due" : "is due", silenced ? ", silenced" : "");
+              is(command, "drum_roll") ? "isn't due" : "is due", silenced ? ", silenced" : "");
+        CHECK(!made || is(command, "attack"), "%s, %s, round %d: %s, a second move in the round", name, when,
+              battle->round, action_of(command));
+        CHECK(!silenced || !is(command, "thunder_drum"), "%s, %s: a drum sounds under silence", name, when);
         break;
+    }
     case 50: /* Utsusemi: Moonlight below half, two turns between (her mirror: round_begins) */
         CHECK(is(command, "sacrum") == (below_half && (was->healed == 0 || was->turns - was->healed >= 3)),
               "%s, %s, turn %d: %s with %d of %d HP, Sacrum last cast on turn %d", name, when, was->turns,
@@ -718,13 +732,12 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     if (standing(battle) == 2 && is(command, "call_allies_67")) {
         self->missed = 0;
     }
-    if (self->kind->id == 49 && is(command, "guard")) {
-        self->owed = battle->round; /* a guard has no action to wait for */
-    } else if (is(command, self->kind->id == 49 ? "electres" : "thunder_of_fury")) {
+    if (is(command, "thunderclap") || is(command, "thunder_of_fury")) {
         self->owed = 0;
     }
     self->last = command;
     self->asked = battle->round;
+    self->chose_in = used_a_move(command) ? battle->round : self->chose_in;
     if (is(command, "moonlit_balm")) {
         self->healed = self->turns;
     }
@@ -748,7 +761,7 @@ static void act(Battle *battle, int slot) {
         }
         least->hp = least->hp + 1200 > least->kind->hp ? least->kind->hp : least->hp + 1200;
     }
-    if (is(self->last, "assess_damage_34")) {
+    if (is(self->last, "assess_damage_34") || is(self->last, "drum_roll")) {
         self->owed = battle->round;
     }
     for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
@@ -885,7 +898,8 @@ static void test_play(lua_State *L) {
             if (verbose) {
                 printf(" %s %d", kinds[k].actions[i], kinds[k].tally[i]);
             }
-            CHECK(kinds[k].id < 57 || kinds[k].tally[i] > 0, "enemy %d never did %s: its rules were not tried",
+            CHECK(kinds[k].tally[i] > 0 || skies_enemy_event_addition_model(kinds[k].id) == 0,
+                  "enemy %d never did %s: its rules were not tried",
                   kinds[k].id, kinds[k].actions[i]);
         }
         if (verbose) {

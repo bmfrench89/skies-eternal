@@ -1516,14 +1516,14 @@
     {
       "name": "moves",
       "title": "Enemy moves",
-      "doc": "What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail. Moves 309 to 324 are free for a mod's new enemies: the port keeps them after the disc's table.",
+      "doc": "What each enemy special does (the action table's records 36 to 344; the names are moves.x, the numbers enemy programs use). The four bytes after the last record are not part of the table: zeros that align the next symbol to 8 bytes (the disc, 2026-12-13), declared as its tail. Moves 309 to 356 are free for a mod's new enemies: the port keeps them after the disc's table.",
       "source": "dol",
       "address": "0x802AD950",
       "symbol": "lbl_802AD440+0x510",
       "record_size": 36,
       "count": 309,
       "tail": 4,
-      "extra": 16,
+      "extra": 48,
       "key": "moves",
       "first_id": 0,
       "names": {

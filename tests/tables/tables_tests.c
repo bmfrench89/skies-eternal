@@ -686,16 +686,16 @@ static void test_extra_records(void) {
           "super_move_learning[28]: %s", last_error);
     skies_tables_free(tables);
 
-    /* A new enemy move: 16 after the disc's 309, the first where the table's 4 spare bytes
+    /* A new enemy move: 48 after the disc's 309, the first where the table's 4 spare bytes
      * are (tables_game.c). `copy_of` starts it from one of the disc's, whatever the order of
      * the file's fields; the disc's own stays. */
     {
         const SkiesTableDef *enemy = skies_tables_find("moves");
         const unsigned char *disc = records[index_of("moves")];
         size_t row = enemy->record_size;
-        CHECK(enemy->count == 309 && enemy->extra == 16 && enemy->tail == 4 && moves->tail == 0,
-              "moves: 309 and 16 extra, 4 bytes after the last");
-        tables = load_patch("return { moves = { [309] = { name = \"Made Up\", copy_of = 67 }, [324] = { targeting = 2 } } }\n");
+        CHECK(enemy->count == 309 && enemy->extra == 48 && enemy->tail == 4 && moves->tail == 0,
+              "moves: 309 and 48 extra, 4 bytes after the last");
+        tables = load_patch("return { moves = { [309] = { name = \"Made Up\", copy_of = 67 }, [356] = { targeting = 2 } } }\n");
         CHECK(tables != NULL, "moves[309]: %s", last_error);
         if (tables != NULL) {
             int changed = 0;
@@ -704,7 +704,7 @@ static void test_extra_records(void) {
             CHECK(memcmp(m + 309 * row, "Made Up\0", 8) == 0 && memcmp(m + 309 * row + 20, disc + 67 * row + 20, row - 20) == 0,
                   "move 309 is move 67 with a name of its own");
             CHECK(!all_bytes(m + 309 * row + 20, row - 20, 0), "and move 67 is not all zeros here");
-            CHECK(all_bytes(m + 310 * row, 14 * row, 0), "moves 310 to 323 are empty");
+            CHECK(all_bytes(m + 310 * row, 46 * row, 0), "moves 310 to 355 are empty");
             skies_tables_free(tables);
         }
         tables = load_patch("return { moves = { [309] = { copy_of = 309 } } }\n");

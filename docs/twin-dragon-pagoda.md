@@ -86,7 +86,7 @@ endure, like Ginryū. Each one teaches a trick the twins use on the roof.
 
 | Scale | Guardian | Moon | What it does | Teaches |
 | --- | --- | --- | --- | --- |
-| Gold I | Ikazuchi, the Thunder Oni | Yellow | Drum Roll (a turn of charging, then Thunderclap on the whole party); Club Smash on the hardest hitter; below half HP it winds up every other turn. Weak to green, resists yellow. | Guard through a wind-up. |
+| Gold I | Ikazuchi, the Thunder Oni | Yellow | Drum Roll (a turn of drumming that also raises his attack and defence, then Thunderclap on the whole party); Club Smash on the hardest hitter; Thunder Drum at one member; below half HP he winds up every other turn. Weak to green, resists yellow. | Guard through a wind-up. |
 | Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (resists a new moon each round; the chips show which); Moonlight heals her below half; Glint at one member. | Read the chips; out-damage a healer. |
 | Gold II | Hayate, the Tengu Lord | Blue | Calls crow tengu while there is room (two at most); Gale Fan on the party (may confuse); guards while the crows stand. Weak to red, resists blue. | Helpers or the leader. |
 | Silver II | Shirasagi, the Snow Heron | Purple | Lullaby (sleep on one); Frost Wing (ice on all); Moon Feather heals itself. Weak to red, resists purple. | Bring cures. |
@@ -371,7 +371,7 @@ cheats and by playing.
 
   | Fight | Flag | Id | Source | How the plan's moves came out |
   | --- | --- | --- | --- | --- |
-  | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll is a guarded turn, then Electres down a line of the party; Club Smash is Tackle on the hardest hitter |
+  | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll was a guarded turn, then Electres down a line of the party; Club Smash was Tackle on the hardest hitter. Since version 16 a body and moves of his own (slice 7) |
   | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint is Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen |
   | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan is Golden Flurry; never two moves in a row |
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
@@ -446,7 +446,7 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 
 | Fight | Level | Rounds | The party's HP lost a round |
 | --- | --- | --- | --- |
-| Ikazuchi | 36 | 8 | 12% |
+| Ikazuchi | 36 | 8 | 12% (the same with his own moves, version 16) |
 | Utsusemi | 36 | 5 to 6 | 8% |
 | Hayate, two crows | 38 | 13 | 13% |
 | Shirasagi | 38 | 11 | 6% |
@@ -771,6 +771,30 @@ cameras of their own, made without a file of the disc. What an enemy's files mus
 and health lines show; the size of the two beside the party; the cameras of each move, above all when a member
 stands at the edge; a bite at every member; the fall of each; the call, and that Kinryū comes back at less
 than half; a second try after a lost fight; the sounds, which nobody has heard yet; and how hard it is.
+
+**Notes on Ikazuchi (version 16).** The first guardian with a body of his own: a red oni in a tiger skin, seven
+drums in a ring on his back and a studded club, about two and a half times as tall as Vyse. Fourteen motions, four
+moves (316 to 319, `tables/guardians.lua`), and his own lights, cameras, scenes and name tag.
+
+- **How he was made.** The dragons are tubes with things on them; an oni is not. So his body is modelled in clay, as
+  shapes that melt into one another, by a script, and Blender thins the clay to a skin the game can draw. The
+  tools are in `tools/mods/twin_dragon_pagoda/guardians/`, the way they work in
+  [modding/models.md](modding/models.md), "A body made of clay", and the other five will be made with them.
+- **Drum Roll is a move now, not a guard.** The first one raises his attack and defence by a quarter, for the rest
+  of the fight; another does not add to it. While he drums he no longer guards, so that round is the best one to
+  strike him in, and the next one is the time to guard.
+- **Thunderclap** falls on the whole party in the round after, or not at all when sleep or confusion stopped either
+  of the two. Whoever guards takes half. The rule is the one Raikirin's lance already had, so both share it
+  (`bell` and `wound_up` in `enemies.lua`), and it holds in live battles too.
+- **Silence** stops his drums, Thunder Drum among them; his club is left.
+- **More room for moves.** The free enemy moves past the disc's went from 16 to 48 (309 to 356), as six guardians
+  would not have fitted.
+- **Seen offline**, in the port's own battle code: the entrance, each move, the walk, a hit, a blocked blow, a dodge,
+  a blow struck back, the tired stance and the fall.
+
+**For his first run on the Thor:** the frame time during Thunderclap; the four moves' cameras from each of his
+places; that the second Drum Roll shows no wrong number; the sounds; and whether the wind-up is plain enough
+that a player guards.
 
 ### 8. A real island
 

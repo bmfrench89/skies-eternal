@@ -69,14 +69,19 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 - **The guardians and the twins** (version 3), `enemies.lua`: each altar's guardian must be
   beaten for its scale and the chest behind it, and Kinryu and Ginryu wait on the summit.
   The seven fights share one story battle row (255); the altar sets its fight's flag and
-  the row picks the fight by it. Each fighter is a copy of a disc enemy (its looks and
-  moves) with its own stats, rated for the floor and the party's level, and its own AI:
+  the row picks the fight by it. Most fighters are copies of a disc enemy (its looks and
+  moves), each with its own stats, rated for the floor and the party's level, and its own AI:
   Ikazuchi's drum roll, Utsusemi's turning mirror, Hayate's crows, Shirasagi's lullaby,
   Raikirin's charged bolt and storm mantle, Kiri-orochi's mist shades, and the twins'
   (below). Hayate's crows and Kiri-orochi's shades are called back with the
   row's `summon_instead` and `summons_fill_fallen` options. With a second screen, the element
   chips show what each one resists as the round begins. A save made before version 3, which
   already holds the scales, can still fight all six guardians.
+- **Ikazuchi, the Thunder Oni** (version 16) has a body, motions, lights, cameras and four moves of his
+  own: `files/bchara/mg302.mld`, `files/beff/f050001ae.mlk`, his action records and scenes in
+  `effects/bchara/`, and `tables/guardians.lua`. `tools/mods/twin_dragon_pagoda/build_guardians.py`
+  makes his model, starting from clay that Blender turns into a skin. When he beats his drums, guard:
+  the thunder comes in the next round.
 - **Kinryu and Ginryu** (version 15) have bodies, motions, moves, lights and cameras of their own:
   `files/bchara/mg300.mld` and `mg301.mld`, their action records and scenes in `effects/bchara/`,
   their lights in `files/beff/f050001ac.mlk` and `f050001ad.mlk`, and seven moves in
@@ -95,5 +100,5 @@ The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_r
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: bodies of their own for the six guardians (they borrow disc enemies' looks for now),
-and an island in the sky.
+Still to come: bodies of their own for the other five guardians (they borrow disc enemies' looks for
+now), and an island in the sky.

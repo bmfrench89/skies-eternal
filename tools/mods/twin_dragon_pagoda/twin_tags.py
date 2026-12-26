@@ -1,4 +1,4 @@
-"""The name tags of the twin dragons.
+"""The name tags of the pagoda's own fighters.
 
 The battle has no letters for an enemy's name: it cuts the name out of a picture in the enemy's own model
 file, the first of its record's list that is named ts... (battle_member_find_secondary_texture), 64 by 64 in
@@ -57,6 +57,24 @@ NAMES = {
 ...................................8ff1............
 ...................................cf9.............
 ...................................282.............
+""",
+    "ikazuchi": """
+.......be3.......................................be3......ce4
+...ce3.ff6.......................................ff6......ef6
+...ff6.ff6.......................................ff6......461
+...ff6.ff6.......................................ff6.........
+...ff6.ff61ac1.2bed7ec..cfffffb.be3..4ec..2aeeb2.ff9cec4..ce3
+...ff6.ff7cff52effffff..efffffe.ff6..6ff.2effffe.fffffff3.ff6
+...ff6.fffffa.aff99fff..467eff4.ff6..6ff.aff98ea.fff88ffb.ff6
+...ff6.ffff9..ef9..9ff...1bff5..ff6..6ff.ef9.....ff8..8fe.ff6
+...ff6.ffffd2.ef9..8ff..2cff5...ff8..8ff.ef9.....ff6..6ff.ff6
+...ff6.ffcffe5aff98fff.3dffc664.bfe88fff.aff98ea.ff6..6ff.ff6
+...ff6.ff65eff2effffff.dffffffe.3fffffff.2effffe.ff6..6ff.ff6
+...ce3.ce3.3d9.2bfd8ec.affffffc..3cfc7ec..2aeeb3.ce3..4ec.cf4
+.............................................................
+.............................................................
+.............................................................
+.............................................................
 """,
 }
 
