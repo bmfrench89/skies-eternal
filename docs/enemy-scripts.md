@@ -208,7 +208,7 @@ encounter_rates {
 ```
 
 (The converter writes one field a line; the made-up examples are folded.) `battle/epevent.lua`
-ends with `event_battles { ... }`, the story battles' rows by stage number: each slot's
+ends with `event_battles { ... }`, the story battles' rows by battle number: each slot's
 enemy and starting cell. The layouts are `formation`, `encounter_route` and `event_battle`
 in [modding/tables.md](modding/tables.md). A formation's `enemies` are ids in its file's
 enemy table (`source.id` of its `enemy { }` calls), and a route's `choices` name formations

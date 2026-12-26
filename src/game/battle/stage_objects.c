@@ -5,6 +5,7 @@
 #include "battle_object.h"
 #include "guest.h"
 #include "battle_stage.h"
+#include "render_state.h"
 #include "battle_resource.h"
 #include "task.h"
 #include "battle_data.h"
@@ -1800,6 +1801,17 @@ void battle_stage_vector_stream_task(BattleStageVectorStreamTaskState *state) {
     }
 }
 
+/*
+ * skies: a port addition: what the four drawers below add to a piece's draw flags when the stage is a
+ * mod's. Its pieces carry their light as colours at their corners (tools/models/stage.py), and the
+ * game's fade passes such corners by, so a wall in the camera's way and a stage that a move fades out
+ * would stay whole and then vanish at once. The disc's stages are drawn as the disc draws them.
+ */
+static u32 mod_stage_flags(void)
+{
+    return battle_stage_state.stage_number >= SKIES_FIRST_MOD_STAGE ? SKIES_DRAW_FADE_CORNERS : 0;
+}
+
 /* --- 0x8000E258: per-frame draw of a faded stage object --- */
 
 #define BATTLE_STAGE_DRAW_FADED_OBJECT(inner) ((BattleStageDrawFadedSubObject *)HOST((inner)->object))
@@ -1853,7 +1865,7 @@ void battle_stage_draw_faded(BattleStageDrawFadedState *state)
     default:
         draw_context_init_default(&context);
         inner->kind_44 = 2;
-        context.flags_00 |= 0x800;
+        context.flags_00 |= 0x800 | mod_stage_flags();
         context.flags_08 |= 0x100;
         if (0.0f != work->value_10)
             context.flags_08 |= 0x800;
@@ -1994,7 +2006,7 @@ void battle_stage_draw_animated(E664Task *task) {
     draw_context_init_default(&record);
     inner->mode_44 = 2;
     zero = 0.0f;
-    record.words[0] |= 0x800;
+    record.words[0] |= 0x800 | mod_stage_flags();
     record.words[2] |= 0x300;
     if (zero != payload->x_10) {
         record.words[2] |= 0x800;
@@ -2146,7 +2158,7 @@ void battle_stage_draw_collision_faded(E968Task *task)
     }
 
     draw_context_init_default(&record);
-    record.words[0] |= 0x800;
+    record.words[0] |= 0x800 | mod_stage_flags();
     if (inner->mode_44 == 2) {
         was_open = 1;
         record.words[2] |= 0x200;
@@ -2302,7 +2314,7 @@ void battle_stage_draw_fixed_mode(E664Task *task) {
     }
 
     draw_context_init_default(&record);
-    record.words[0] |= 0x800;
+    record.words[0] |= 0x800 | mod_stage_flags();
     if (inner->mode_44 == 2) {
         restore_mode = 1;
         record.words[2] |= 0x200;

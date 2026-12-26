@@ -27,6 +27,7 @@
  * (the development notes).
  */
 
+#include "corner_fade.h"
 #include "guest.h"
 #include "njobject.h"
 #include "render_light.h"
@@ -211,6 +212,18 @@ void chunk_cpu_walk_strips_plain(s16 *stream, u32 kind, void *context);
 s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream);
 void chunk_cpu_walk_strips_lit_bank2(s16 *stream, u32 kind, void *context);
 
+/*
+ * skies: a port addition: fades the colours of `count` corners just transformed, `words` words each,
+ * by the context's alpha. Only for a context with SKIES_DRAW_FADE_CORNERS (render_state.h): elsewhere
+ * the game's rule stands, by which a fade reaches a material's colour and not a corner's.
+ */
+static void fade_corner_colours(f32 *corners, u32 count, u32 words)
+{
+    if (chunk_draw_flags & SKIES_DRAW_FADE_CORNERS) {
+        corner_fade(corners, count, words, scene_diffuse_offset.x);
+    }
+}
+
 /* --- 0x802872D4: draw a tree lit by the first bank of lights --- */
 
 void chunk_cpu_draw_tree_lit_bank1(NjObject* object_tree) {
@@ -327,6 +340,7 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
             case 0x2A:
                 bank1_drawer.destination = (f32 *)(base + index * 28);
                 vertex_transform_position_normal_records_copy(count, bank1_drawer.destination, (const f32 *)cursor);
+                fade_corner_colours(bank1_drawer.destination, count, 7);
                 break;
             case 0x2C:
                 bank1_drawer.destination = (f32 *)(base + index * 24);
@@ -719,6 +733,7 @@ u32 chunk_cpu_transform_vertices_effect(u32 *cursor, void *base)
         case 0x2A:
             simple_light2_drawer.destination = (f32 *)(vertices + index * 28);
             vertex_transform_position_normal_records_copy(count, simple_light2_drawer.destination, (const f32 *)cursor);
+            fade_corner_colours(simple_light2_drawer.destination, count, 7);
             break;
         case 0x2C:
             simple_light2_drawer.destination = (f32 *)(vertices + index * 24);
@@ -740,6 +755,7 @@ u32 chunk_cpu_transform_vertices_effect(u32 *cursor, void *base)
         case 0x23:
             simple_light2_drawer.destination = (f32 *)(vertices + index * 16);
             vertex_transform_points(count, simple_light2_drawer.destination, (const f32 *)cursor);
+            fade_corner_colours(simple_light2_drawer.destination, count, 4);
             break;
         }
         cursor += words - 1;

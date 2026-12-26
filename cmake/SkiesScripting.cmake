@@ -56,6 +56,12 @@ target_link_libraries(field_script_tests PRIVATE skies_scripting)
 add_executable(mod_rooms_tests tests/scripting/mod_rooms_tests.c)
 target_link_libraries(mod_rooms_tests PRIVATE skies_scripting)
 target_compile_definitions(mod_rooms_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
+# The bundled mods' whole model files, put through the port's readers and converters.
+add_executable(mod_models_tests tests/formats/mod_models_tests.c src/formats/model_data.c src/formats/texture_data.c
+  src/formats/battle_files.c src/host/disc_layout.c)
+target_include_directories(mod_models_tests PRIVATE src/host)
+target_link_libraries(mod_models_tests PRIVATE skies_scripting)
+target_compile_definitions(mod_models_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The round trip of the player's own field scripts (run by hand, never by checks.sh: it
 # needs the disc; see the comment at the top of the source).
 add_executable(field_disc_check tests/scripting/field_disc_check.c)
@@ -102,6 +108,9 @@ add_executable(fast_cores_tests tests/host/fast_cores_tests.c)
 target_include_directories(fast_cores_tests PRIVATE src/host)
 add_executable(draw_names_tests tests/host/draw_names_tests.c)
 target_include_directories(draw_names_tests PRIVATE src/features/graphics)
+# How a mod's battle stage fades, whose corners have colours of their own (src/game/include/corner_fade.h).
+add_executable(corner_fade_tests tests/host/corner_fade_tests.c)
+target_include_directories(corner_fade_tests PRIVATE src/game/include)
 
 # Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
 add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)

@@ -131,11 +131,12 @@ not yet traced in a run unless said.
   things to look at (its records); the script decides what each one does. A copy has no
   records its source lacks, so a room's shell needs at least as many doors as the plan's
   room has. A spare door can say it is sealed.
-- **Its look can change; its floor can't yet.** A `.mld.patch` made with
+- **Its look can change, or the whole room be new.** A `.mld.patch` made with
   `tools/mods/six_moon_ring` replaces the visuals and textures. The walkable floor is the
   model's GRND and GOBJ chunks (record +0x18, `src/formats/model_data.c`); the game tests
   floors only (faces with both 0x4000 and 0x0800 are not floor, 0x0400 marks a ceiling).
-  `tools/models/ground.py` reads and writes them (slice 5); the mod does not use it yet.
+  `tools/models/ground.py` reads and writes them, and `models.py room` makes a room of its
+  own from a Blender scene, look, floor and all (slice 5).
   `collision_select_entry(key, n)` switches a record's floor by script (-1 removes it),
   which is enough for bridges, sluices and broken walls.
 - **Flags 0xC00 to 0xDFF** are free of disc scripts. The pagoda takes **0xD00 to 0xD3F**
@@ -294,7 +295,8 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
   room for itself.
 - **One patch a shell.** A `.from` may now name a shared patch on its second line
   ([modding/files.md](modding/files.md), "A copy with a patch"), so the 14 rooms on 028g,
-  the 9 on 028f and the 3 on 028e take three patches of about 0.6 MB rather than 26. The
+  the 9 on 028f (8 since 362b is the mod's own, slice 5) and the 3 on 028e take three patches
+  of about 0.6 MB rather than 26. The
   build is reproducible (the same patch byte for byte), and a check found no run of 32 bytes
   of the disc's file in what any patch adds.
 - **Light.** The game draws a room's texture times its vertex colour with no gamma, where
@@ -385,7 +387,8 @@ cheats and by playing.
   Ring's boss HP curve.
 - **The altars** (`gen_rooms.py`): a guardian's altar asks "Face Ikazuchi for the Gold
   Scale I?", sets the fight's flag and asks for `request_battle(1, 255, 76, 3)` on a
-  Yafutoma stage (76, me020a's). Coming back with `var.v15` 10000 and the flag set, the room
+  Yafutoma stage (76, me020a's; since version 7 the mod's own, 200: slice 5). Coming back
+  with `var.v15` 10000 and the flag set, the room
   clears the flag and gives the scale; a fight flag is cleared on any other load too, so a
   stale one can't pick the wrong fight. The chest behind an altar waits for its scale. On
   the summit the twins' win sets 0xD0C; the Pearl's altar glows after it (taking the Pearl
@@ -473,8 +476,42 @@ a builder that turns a Blender scene into a room's model patch, grown from
 `tools/mods/six_moon_ring`. **Done when:** 362b is a new L-shaped hall in Blender with its
 own walkable floor and its door moved, entered and walked on the Thor.
 
-Now there: the floor reader and writer and the record mover ([modding/models.md](modding/models.md),
-"The walkable floor"). Left: the Blender builder, the 362b hall, and the walk on the Thor.
+**Notes (2026-12-25).** All built. Nothing in this section has been seen on a device or run
+with the disc: it was drawn with the port's own renderer in a test program, from the places
+the game's cameras go to.
+
+- **The tools.** The floor reader and writer and the record mover came first
+  ([modding/models.md](modding/models.md), "The walkable floor"). `models.py room` turns a
+  Blender scene into a whole room ([modding/rooms.md](modding/rooms.md)), and `models.py stage`
+  into the place a battle is fought in ([modding/stages.md](modding/stages.md)). Neither file
+  holds anything from the disc, so the mod ships them as they are, not as patches.
+- **The Great Gate Hall** (362b, version 6) is the first room made so, by `build_hall.py`: an
+  L-shaped hall of red columns from the great gate to the seal door, the last two with a gold
+  and a silver dragon round them, and an east wing that ends at a round window over the pond.
+  Its six things to touch stand where they are seen, and the walk check gets to all of them.
+  The camera follows. The rooms that lead into it set a flag (0xD2D to 0xD2F), so the player
+  comes in at the door they came through. It is no copy, so 25 rooms still are.
+- **The Moon Court** (battle stage 200, version 7), made by `build_court.py`, is where the seven
+  fights are fought now: an eight-sided court on the pagoda's roof, the twin dragons chasing
+  the pearl in its floor, the Blue Moon between the last two columns, and a sea of clouds with
+  islands and drifting lanterns below. The battle's camera goes as far as 150 units out, so the
+  rail, the columns and their beams stand 160 out, in four pieces that step aside for it. The
+  game's code has no rules of its own for a stage of that number, and the music goes by the
+  story battle's row. The start-up log says whether the disc had such a stage.
+- **A change in the engine:** the game fades a wall, or the whole stage, by its materials, and
+  what these tools write has its light as colours at the corners, which that passes by. In a
+  stage numbered 150 or more, a mod's, the port now fades the corners as well (`corner_fade.h`).
+  The disc's stages are drawn as before.
+- **How they are held offline:** `tools/models/test_room.py` and `test_stage.py` for the tools,
+  `tests/formats/mod_models_tests.c` for the files (the port's own readers and converters take
+  every model file a bundled mod ships), `tests/host/corner_fade_tests.c` for the fade, and
+  `tools/mods/test_pagoda_rooms.py` walks the rooms and asks that the fights' stage is there.
+
+**For the first run on the Thor:** in the hall, every door both ways, the corner into the east
+wing and what the camera does there, and the frame time against a copied room's. In a fight,
+the log's line `battle/s200.sml added (the disc has no such file)`, the columns as the camera
+goes behind them, the light on the fighters against the floor's, a spell that darkens the
+stage, and a second try after a lost fight.
 
 ### 6. The rooms, floor by floor
 

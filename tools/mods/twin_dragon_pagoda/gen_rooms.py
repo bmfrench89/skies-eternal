@@ -28,7 +28,7 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD20 to 0xD25  a guardian's battle was asked for (FIGHTS)   0xD26  the twins' battle was
   0xD27 to 0xD2C  a guardian fell (BEATEN): the altar offers the fight until then, also to a save
                   that has the scale already (the mod's versions 1 and 2 gave it without a fight)
-  0xD2D to 0xD2F  the way he comes into a room of OWN, as a number (CAME): the door he goes
+  0xD2D to 0xD2F  the way the player comes into a room of OWN, as a number (CAME): the door they go
                   through sets it, and the room clears it as it starts
   0xD30 to 0xD3F  the puzzles (slice 6)
 """
@@ -83,12 +83,14 @@ SEALS = {  # flag, name, the two scales
 }
 LIFT = 0xD0B
 # The fights (slice 3, enemies.lua): each altar sets its fight's flag, then asks for story battle
-# row 255 on a Yafutoma stage (76, me020a's); enemies.lua's row function picks the fight by the
-# flag. Back from a won battle (var.v15 is 10000) the room clears the flag and gives the prize.
+# row 255 on the mod's own stage (build_court.py's); enemies.lua's row function picks the fight by
+# the flag. Back from a won battle (var.v15 is 10000) the room clears the flag and gives the prize.
 FIGHTS = {"gold1": 0xD20, "silver1": 0xD21, "gold2": 0xD22, "silver2": 0xD23, "gold3": 0xD24, "silver3": 0xD25}
 BEATEN = {"gold1": 0xD27, "silver1": 0xD28, "gold2": 0xD29, "silver2": 0xD2A, "gold3": 0xD2B, "silver3": 0xD2C}
 TWINS_FIGHT, TWINS_FELL = 0xD26, 0xD0C
-BATTLE = "request_battle(1, 255, 76, 3)"
+PEARL_TAKEN, PEARL_MOVE = 0xD0D, 63     # the move's magic id (tables/dragon_pearl.lua)
+STAGE = 200                             # battle/s200.sml and .sst, the Moon Court; the disc has no such stage
+BATTLE = f"request_battle(1, 255, {STAGE}, 3)"
 
 # Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
 SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
@@ -354,14 +356,14 @@ def touch_end(s):
 
 
 def came(room, letter):
-    """The flags that say, to a room of OWN, that he comes from `letter`."""
+    """The flags that say, to a room of OWN, that the player comes from `letter`."""
     ways = list(OWN[room]["ways"]) if room in OWN else []
     number = ways.index(letter) if letter in ways else 0
     return [f for k, f in enumerate(CAME) if number >> k & 1]
 
 
 def start_lines(letter):
-    """Where he stands as the room starts, and its camera."""
+    """Where the player stands as the room starts, and its camera."""
     if letter not in OWN:
         return [f"  {START}", f"  {CAMERA}"]
     out = []

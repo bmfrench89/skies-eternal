@@ -14,6 +14,10 @@
 
 #include "guest.h"
 
+/* skies: the numbers the game's own code knows end at 149. From here on a stage is a mod's
+ * (docs/modding/stages.md). */
+#define SKIES_FIRST_MOD_STAGE 150
+
 typedef struct BattleStageEntry {
     GuestPtr records;                   /* +0x000 count 0x4C-byte object records, then the object table (battle_stage_run_command_list case 0) */
     GuestPtr resource;                  /* +0x004 the entry's loaded sNNEE.mld (registry node) */

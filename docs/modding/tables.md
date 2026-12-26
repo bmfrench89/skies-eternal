@@ -750,7 +750,7 @@ Records of 132 bytes, found where the enemy scripts find them (src/features/scri
 
 ### event_battle
 
-**Event battles.** One story battle's row in battle/epevent.evp at +0x640, by the battle's stage number: where each slot starts and which enemies fill it. The enemy scripts write the rows as the event_battles { ... } call (docs/enemy-scripts.md).
+**Event battles.** One story battle's row in battle/epevent.evp at +0x640, by the battle's own number, which is not its stage's: where each slot starts and which enemies fill it. The enemy scripts write the rows as the event_battles { ... } call (docs/enemy-scripts.md).
 
 Records of 37 bytes, found where the enemy scripts find them (src/features/scripting/enemy_tables.c); not extracted as a table of its own.
 

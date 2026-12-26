@@ -76,6 +76,9 @@ build/units-only/field_script_tests
 step "Mod rooms: every field script of the bundled mods compiles, with its text and names"
 cmake --build --preset units-only --target mod_rooms_tests >/dev/null
 build/units-only/mod_rooms_tests
+step "Mod models: the game's readers and converters take every model file the bundled mods ship"
+cmake --build --preset units-only --target mod_models_tests >/dev/null
+build/units-only/mod_models_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
 python3 -m unittest discover -s tools/tables -p "test_*.py"
@@ -97,6 +100,14 @@ build/units-only/fast_cores_tests
 echo "== The names --fps pairs pieces by (docs/fps.md, Names)"
 cmake --build --preset units-only --target draw_names_tests >/dev/null
 build/units-only/draw_names_tests
+
+step "Corner fade: a mod's battle stage fades as its corners' colours do (docs/modding/stages.md)"
+cmake --build --preset units-only --target corner_fade_tests >/dev/null
+build/units-only/corner_fade_tests
+[ "$(grep -c '|= 0x800 | mod_stage_flags();' src/game/battle/stage_objects.c)" -eq 4 ] ||
+    { echo "stage_objects.c: one of the four drawers of a stage does not ask mod_stage_flags"; exit 1; }
+[ "$(grep -c '^ *fade_corner_colours(' src/engine/render/chunk_cpu.c)" -eq 3 ] ||
+    { echo "chunk_cpu.c: the corners of kinds 0x2A (lit, unlit) and 0x23 no longer all fade"; exit 1; }
 
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null

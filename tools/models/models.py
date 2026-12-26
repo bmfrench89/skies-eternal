@@ -20,6 +20,10 @@ back into the game's files (docs/modding/models.md).
       walk it with the game's own rule, from the start to each thing to touch.
   walk <.mld> --start x y z heading [--plan <.png>]
       Only that walk, for any room's file (walk.py).
+  stage <scene .glb or .blend> -o <sNNN.sml> [--bake N]
+      Write a place to fight in from a scene made in Blender, as the two files a battle stage
+      has: sNNN.sml and, beside it, sNNN.sst (stage.py, docs/modding/stages.md); the output
+      holds no disc bytes.
   ground list <.mld> / ground export <.mld> <record> -o <floor.glb> /
   ground import <.mld> <record> <floor.glb> -o <out .mld>
       The walkable floor of a room's records: list them, take one out as a mesh, put a
@@ -49,6 +53,7 @@ import new_model  # noqa: E402
 import ninja_write  # noqa: E402
 import room  # noqa: E402
 import roundtrip  # noqa: E402
+import stage  # noqa: E402
 
 EXTENSIONS = (".mld", ".mlk", ".sml", ".mll")
 
@@ -311,6 +316,20 @@ def command_walk(args):
         sys.exit(1)
 
 
+def scene_options(parser, detail, largest):
+    """The options of a command that makes something of a Blender scene (room.scene_bytes)."""
+    parser.add_argument("--texture-size", type=int, choices=[n for n in (64, 128, 256, 512) if n <= largest],
+                        default=256, help="the largest picture's side")
+    parser.add_argument("--blender", help="the Blender program, for a .blend (default: $BLENDER, then the path)")
+    parser.add_argument("--bake", type=int, metavar="SAMPLES",
+                        help="put the light of a .blend's lamps into its vertex colours")
+    parser.add_argument("--detail", type=float, metavar="UNITS",
+                        help="with --bake, the longest edge a drawn face keeps, so that light can change along it "
+                        f"(default {detail:g})")
+    parser.add_argument("--least", type=float, metavar="LIGHT",
+                        help="with --bake, the light that even the darkest corner gets, 1 being white (default 0.02)")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
@@ -345,17 +364,17 @@ def main():
     o.add_argument("--start", type=float, nargs=4, metavar=("X", "Y", "Z", "HEADING"),
                    help="where the player comes in, when the scene has no `start` empty")
     o.add_argument("--plan", metavar="PNG", help="draw the floor from above, with what the player can get to")
-    o.add_argument("--texture-size", type=int, choices=(64, 128, 256), default=256, help="the largest picture's side")
-    o.add_argument("--blender", help="the Blender program, for a .blend (default: $BLENDER, then the path)")
-    o.add_argument("--bake", type=int, metavar="SAMPLES", help="put the light of a .blend's lamps into its vertex colours")
-    o.add_argument("--detail", type=float, metavar="UNITS",
-                   help="with --bake, the longest edge a drawn face keeps, so that light can change along it (default 8)")
-    o.add_argument("--least", type=float, metavar="LIGHT",
-                   help="with --bake, the light that even the darkest corner gets, 1 being white (default 0.02)")
+    scene_options(o, 8, 256)
     o.add_argument("--dol", help="the disc's sys/main.dol, to read what the floor materials named wall and ceiling "
                    "are from it (default: from the decompilation under extern/)")
     o.add_argument("--cell", type=int, help="the floor grid's cell size (default: from the floor's size)")
     o.set_defaults(func=command_room)
+    s = sub.add_parser("stage")
+    s.add_argument("scene", help="the stage as a .glb with custom properties, or a .blend (Blender exports it)")
+    s.add_argument("-o", "--output", required=True, help="the stage's models, such as files/battle/s200.sml; "
+                   "s200.sst is written beside it")
+    scene_options(s, 16, 512)
+    s.set_defaults(func=stage.command_stage)
     w = sub.add_parser("walk")
     w.add_argument("file", help="a model file with floors")
     w.add_argument("--start", type=float, nargs=4, metavar=("X", "Y", "Z", "HEADING"), required=True)

@@ -310,10 +310,14 @@ none for the other characters and falling things; 0x1000 with 0x0800, the camera
 0x0400, a ceiling to the camera.
 
 A face's flags come from its material: the custom property `ground_flags` (the stored
-number) when there is one, else the material's name: `floor`, `wall` (no floor),
-`ceiling`, `zone0` to `zone9` or `floor_zone0` to `floor_zone9`, or `ground_<number>`.
-`wall` and `ceiling` need `--dol`. In Blender, turn on custom properties in the glTF
-export, or use the names.
+number) when there is one, else the material's name: `floor`, `wall` (digit 1),
+`ceiling` (digit 4), `zone0` to `zone9` or `floor_zone0` to `floor_zone9`, or
+`ground_<number>`. For `wall` and `ceiling` the tool reads the ones-digit table from the
+decompilation under `extern/`; without it, give `--dol <extracted>/sys/main.dol`. In
+Blender, turn on custom properties in the glTF export, or use the names.
+
+To make a whole room, look and floor together, see [rooms.md](rooms.md); for the place a
+battle is fought in, [stages.md](stages.md).
 
 **Limits and things to know.**
 

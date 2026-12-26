@@ -28,6 +28,11 @@ other rooms are built from your own disc as the game runs.
   wing ends at a round window over the pond. The doors to the two wings, the lantern lift and the
   spring each stand where they are touched, the camera follows as you walk, and you come in at
   the door you came through. `tools/mods/twin_dragon_pagoda/build_hall.py` makes it from nothing.
+- **The Moon Court** (version 7), `files/battle/s200.sml` and `s200.sst`: the seven fights have a
+  place of their own, an eight-sided court on the pagoda's roof, open to the sky. The twin
+  dragons chase the pearl in its floor, the Blue Moon hangs between the two columns they coil
+  up, and paper lanterns drift over a sea of clouds with islands in it, past the rail.
+  `tools/mods/twin_dragon_pagoda/build_court.py` makes it from nothing.
 - **A dungeon inside** (version 2): in the copies, the Shrine's white walls are replaced by the mod's
   own stone-and-timber interiors: flagstone floors, rough masonry, dark posts and beams, a
   coffered ceiling, paper lanterns and braziers, torii before the passages, a twin-dragon

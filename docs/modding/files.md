@@ -37,8 +37,10 @@ A line `field/a201z.mld field/a201a.mld` in a folder's `aliases.txt` adds the fi
 copy of the second ([soa-editor.md](soa-editor.md)).
 
 A path the disc does not have is added as a new file; the game opens it only where
-something names it. A file that cannot be read is reported and skipped; under `--files`
-the game then does not start.
+something names it. A mod can add whole files of its own beside its copies, such as a
+room's map made by `models.py room` ([rooms.md](rooms.md)) or a battle stage made by
+`models.py stage` ([stages.md](stages.md)). A file that cannot be read is reported and
+skipped; under `--files` the game then does not start.
 
 ## Copies of disc files
 

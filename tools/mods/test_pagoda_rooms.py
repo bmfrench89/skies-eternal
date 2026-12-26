@@ -66,7 +66,7 @@ class Game:
 
     def fight(self, result=WON):
         """The battle an altar asked for ends, and its room loads again."""
-        assert self.battle == (1, 255, 76, 3), f"362{self.room} asks for battle {self.battle}"
+        assert self.battle == (1, 255, gen_rooms.STAGE, 3), f"362{self.room} asks for battle {self.battle}"
         asked = [f for f in (*gen_rooms.FIGHTS.values(), gen_rooms.TWINS_FIGHT) if f in self.flags]
         assert len(asked) == 1, f"362{self.room}: the flags of the fights {asked}"
         self.battle, self.result, self.said = None, result, []
@@ -231,6 +231,12 @@ class Pagoda(unittest.TestCase):
                 self.assertEqual(game.touch(key), [f"k{key}_empty"])
                 self.assertIsNone(game.battle)
 
+    def test_the_fights_have_their_stage(self):
+        """A fight on a stage that is not there ends the game."""
+        folder = os.path.join(gen_rooms.MOD, "files", "battle")
+        for name in (f"s{gen_rooms.STAGE}.sml", f"s{gen_rooms.STAGE}.sst"):
+            self.assertTrue(os.path.isfile(os.path.join(folder, name)), name)
+
     def test_a_chest_gives_once_and_waits_for_room(self):
         for room, keys in KEYS.items():
             for key, what in keys.items():
@@ -260,10 +266,10 @@ class Pagoda(unittest.TestCase):
                 key = next(k for k, what in KEYS[came].items() if room in what[1:3])
                 game.touch(key, answer=1)
                 self.assertEqual(game.room, came)
-                self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{came}: Stay. says where he comes from")
+                self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{came}: Stay. says where the player comes from")
                 game.touch(key)
                 self.assertEqual((game.room, game.start), (room, start), f"362{room} from 362{came}")
-                self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{room} keeps the way he came")
+                self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{room} keeps the way the player came")
                 game.enter(room)        # a save loaded there, or a cheat
                 self.assertEqual(game.start, first)
 

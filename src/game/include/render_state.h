@@ -56,4 +56,12 @@ extern RenderState render_state_current;
 extern ProjectionState projection_state;
 extern ClipState view_frustum;
 
+/*
+ * skies: a port addition to a draw context's flags (chunk_draw_flags), in a bit the game does not
+ * use. The game fades a model by the context's alpha, which it adds to the material's colour, and a
+ * corner that has a colour of its own does not use the material's. With this flag such corners fade
+ * too (chunk_cpu.c, fade_corner_colours).
+ */
+#define SKIES_DRAW_FADE_CORNERS 0x00010000u
+
 #endif

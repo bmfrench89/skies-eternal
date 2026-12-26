@@ -91,7 +91,7 @@ function M04600()
   fade_to_black(30)
   wait(30)
   create_event_object(var.v10)
-  request_battle(1, 255, 76, 3)
+  request_battle(1, 255, 200, 3)
   goto done
   ::stay::
   create_event_object(var.v10)
