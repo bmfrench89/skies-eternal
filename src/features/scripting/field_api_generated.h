@@ -269,7 +269,8 @@
     X(script_op_ship_parameter_record, "ship_parameter_record", "XXXXXXXXXXXXXXXXXXX", "nnnnnnnnnnnnnnnnnnn", FS_SPECIAL_NONE) \
     X(script_cmd_party_learn, "party_learn", "XX", "on", FS_SPECIAL_NONE) \
     X(script_cmd_object_shown, "object_shown", "XX", "nn", FS_SPECIAL_NONE) \
+    X(script_cmd_player_push, "player_push", "XXXXXXX", "nnnnnnn", FS_SPECIAL_NONE) \
 
-#define SKIES_FIELD_API_COUNT 260
+#define SKIES_FIELD_API_COUNT 261
 
 #endif

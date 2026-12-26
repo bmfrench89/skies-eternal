@@ -147,6 +147,7 @@ handler's port name (`post_type6_tag12`) are the ones not worked out yet.
 | `party_restore_mp()` | `(none)` | `script_cmd_party_restore_mp` |  |
 | `plain_sfx(x1, x2, x3, x4, x5, x6, x7)` | `XXXXXXX` | `script_cmd_plain_sfx` |  |
 | `player_change(x1)` | `X` | `script_cmd_player_change` |  |
+| `player_push(dx, dz, x0, z0, x1, z1, frames)` | `XXXXXXX` | `script_cmd_player_push` | The port's addition (opcode 0x10C; no disc script uses it): for that many frames, beside the script, moves the player by dx, dz (units a frame, east and south) while they stand between x0, z0 and x1, z1, as far as there is floor; not while flag 0x43F keeps the player from moving. |
 | `positional_sfx(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10)` | `XXXXXXXXXX` | `script_cmd_positional_sfx` |  |
 | `post_object_tag04(x1, x2, x3, x4, x5, x6, x7, x8)` | `XXXXXXXX` | `script_cmd_post_object_tag04` |  |
 | `post_object_tag05(x1, x2, x3, x4, x5, x6, x7, x8)` | `XXXXXXXX` | `script_cmd_post_object_tag05` |  |

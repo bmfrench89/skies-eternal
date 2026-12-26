@@ -1,14 +1,14 @@
--- events/me362q.lua: the Twin Dragon Pagoda's 2G Stair Hall (route 362q, a copy of the
--- player's disc room 028f made by files/field/*.from). Written by
+-- events/me362q.lua: the Twin Dragon Pagoda's 2G Stair Hall (route 362q, a room of
+-- the mod's own: files/field/a362q.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362m
---   4600  the map on the wall      door to 362p
---   4601  the book                 door to 362r
---   4602  the window               note
---   4603  the work on the stand    note
---   4604  the model                note
+--   4000  the seal door, west      door to 362m
+--   4600  the seal door, east      door to 362p
+--   4601  the stair up, north      door to 362r
+--   4602  the wind chimes          note
+--   4603  the carving under the landing note
+--   4604  the pale lantern         note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362q"
@@ -20,8 +20,19 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 40, 0, 16, 270)
+    camera_effect1_vector28(26, 22, 0, 0)
+  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 0, 13.5, -26.5, 90)
+    camera_effect1_vector28(-26, 21, 6, 0)
+  else
+    route_command_kind1(0, -40, 0, 16, 90)
+    camera_effect1_vector28(-26, 22, 0, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
   clear(flags.f0D00)
   return
 end
@@ -56,6 +67,7 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
   warp_request_stage(files.me362m_sct)
   goto done
   ::stay::
@@ -76,6 +88,7 @@ function M04600()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
   warp_request_stage(files.me362p_sct)
   goto done
   ::stay::

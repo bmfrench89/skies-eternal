@@ -1,14 +1,14 @@
--- events/me362p.lua: the Twin Dragon Pagoda's 2F Collapsed Hall (route 362p, a copy of the
--- player's disc room 028f made by files/field/*.from). Written by
+-- events/me362p.lua: the Twin Dragon Pagoda's 2F Collapsed Hall (route 362p, a room of
+-- the mod's own: files/field/a362p.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362n
---   4600  the map on the wall      Twin Seal Door (2) to 362q
---   4601  the book                 drop to 362f
---   4602  the window               chest
---   4603  the work on the stand    note
---   4604  the model                note
+--   4000  the door, south          door to 362n
+--   4600  the seal door, west      Twin Seal Door (2) to 362q
+--   4601  the hole in the floor    drop to 362f
+--   4602  the chest under the beams chest
+--   4603  the puddle               note
+--   4604  the broken dragon        note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362p"
@@ -20,8 +20,21 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, -30, 0, -6, 90)
+    camera_effect1_vector28(-26, 22, 0, 0)
+  else
+    route_command_kind1(0, 16, 0, 25, 180)
+    camera_effect1_vector28(0, 22, 26, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
+  if flag(flags.f0D17) == 0 then
+    object_shown(5001, 0)
+  else
+    object_shown(5000, 0)
+  end
   clear(flags.f0D00)
   return
 end
@@ -56,6 +69,7 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2E)
   warp_request_stage(files.me362n_sct)
   goto done
   ::stay::
@@ -85,6 +99,7 @@ function M04600()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
   warp_request_stage(files.me362q_sct)
   goto done
   ::stay::
@@ -124,6 +139,8 @@ function M04602()
   if flag(flags.f0D17) == 0 then
     var.gold = var.gold + 5000
     set(flags.f0D17)
+    object_shown(5000, 0)
+    object_shown(5001, 1)
     say(text.k4602, 1)
   else
     say(text.k4602_empty, 1)

@@ -549,7 +549,7 @@ drum, bolts, sluices, the cracked wall and the waterfall) as flags and
 floor plays through on the Thor with its puzzles.
 
 **Notes on floor 1 (2026-12-26, version 10).** All seven rooms are built, so the first floor has no
-copy left; 18 rooms still are. Nothing here has been seen on a device or run with the disc: the
+copy left. Nothing here has been seen on a device or run with the disc: the
 rooms were walked in the port's own field code by a test program with no disc.
 
 - **The Lantern Corridor** (362c), its puzzle: four alcoves, each with a stone lantern under a
@@ -589,6 +589,48 @@ rooms were walked in the port's own field code by a test program with no disc.
 between two lanterns; the scale and the charms after Ikazuchi and Utsusemi; the way through the
 waterfall and back, and the fall from 2F; the camera in the corridor's west end and in the grotto; and
 the frame time in the Koi Garden, the heaviest room.
+
+**Notes on floor 2 (2026-12-26, version 11).** Its eight rooms are built too; the ten above it are
+still copies. As before, all of it was walked in the port's own field code without a disc, and
+nothing has been seen on a device.
+
+- **The Landing** (362j) opens on the shaft, with the lanterns of the first floor below. A model of
+  the pagoda stands on a table. Its banners fly in the wind of the gallery next door.
+- **The Outer Gallery** (362k) runs round a corner of the tower, open to the clouds, and the wind
+  blows down its long side toward whoever comes in. It blows for 44 frames in 98, can be seen 10
+  frames before, and pushes 1.6 units a frame, against a run of 1.7: running into it holds your
+  place, standing in it carries you back to the corner. Behind each of three gold screens the air is
+  still, and a lull is long enough to run from one screen past the next, but not down the whole
+  gallery. The rope bridge bucks until the wind is gone.
+- **The Drum Tower** (362m) is a turret with a drum taller than a door. One beat stills the wind for
+  good (0xD39): the banners of all three rooms hang, the gusts end and the bridge can be crossed.
+- **The Bell Garden** (362l), its puzzle: five bells on a terrace among the clouds, two small, two
+  great and one between them. The tablet in the Hall of Scrolls gives the order: high, low, low,
+  high, and the middle last. Either of a pair may come first. A wrong bell silences all of them. With the
+  fifth, fires leap up at the seat and Hayate comes; before that the seat is empty. The flags are
+  0xD34 to 0xD38. A save that already has his scale is not asked for the bells.
+- **The Hall of Scrolls** (362n) has the tablet on a stone tortoise, shelves of scrolls, a table of
+  sky charts and a sphere whose rings turn. **The Silver Shrine** (362o) has a hole in its roof, snow
+  falling through it, and the heron on the screen behind the seat.
+- **The Collapsed Hall** (362p) is a ruin: a broken roof with the moon in it, fallen beams, a silver
+  dragon in pieces, and the hole down to the Koi Garden, with the pond's light far below. **The Stair
+  Hall** (362q) has two flights that meet at a landing, over a pair of painted panels.
+- **A wind is a command of the port:** `player_push`
+  ([modding/field-scripts.md](modding/field-scripts.md)) moves the player over the floor for a number of
+  frames, slides them along an edge and never takes them off it. The first try pushed once a round of
+  `loop()`. A round takes a frame for most of its commands, so the wind crawled and its strength hung on
+  the length of the script. Now `later` starts it and the command counts its own frames.
+- **The koi of the first floor** all turned about the middle of the garden, because the place an
+  object turns about was set in the scene and never used. Each circles in its own part of the pond now.
+- **How it is held offline:** `test_pagoda_rooms.py` rings the bells in all 120 orders (4 are right), beats
+  the drum, runs the wind's script frame by frame against the screens, and does for these rooms all it
+  did for the first floor's. A walk to 28 places in each room checked the camera: columns, lanterns and
+  bell frames that stood in its way are lower, higher or gone.
+
+**For the first run on the Thor:** whether the wind is fair (its numbers are `GUST_*` in
+`gen_rooms.py`); the bells right and wrong; the drum, then the gallery, landing and tower without
+wind; the bridge both ways; the jump from the hole; and the frame time in the Bell Garden and the Stair
+Hall, this floor's heaviest rooms.
 
 ### 7. New monsters
 

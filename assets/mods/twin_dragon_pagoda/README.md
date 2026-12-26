@@ -8,17 +8,17 @@ the fork's `docs/twin-dragon-pagoda.md`.
 ## Turning it on
 
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
-(Mods, Installed mods). The mod holds no game data: the first floor is the mod's own, and the
+(Mods, Installed mods). The mod holds no game data: the first two floors are the mod's own, and the
 other rooms are built from your own disc as the game runs.
 
-## What it adds so far (version 10, the plan's slices 1 to 5 and the first floor of 6)
+## What it adds so far (version 11, the plan's slices 1 to 5 and the first two floors of 6)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
   landing, so it appears only where Yafutoma can be landed on.
 - **Route 362, all 26 rooms**: the dock (362a), the Hall of Lanterns (362b to 362i), the Wind
-  Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). All but the
-  Hall of Lanterns are copies of one of three of the Great Silver Shrine's rooms (`files/`, as
+  Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). The dock, the
+  Storm Sanctum and the summit are copies of one of three of the Great Silver Shrine's rooms (`files/`, as
   `.from` files) with a script of their own; the room's door and things to look at are the
   pagoda's doors, altars, chests and springs. `mod.txt` names the route Twin Dragon Pagoda for
   the save list and the second screen.
@@ -36,6 +36,13 @@ other rooms are built from your own disc as the game runs.
   Garden is out under the stars, with a red bridge, a pond and a waterfall with a secret; there are a
   storeroom and a hall with the great stair. A chest stands open once you have emptied it.
   `tools/mods/twin_dragon_pagoda/build_rooms.py` makes all eight rooms from nothing.
+- **The second floor** (version 11), `files/field/a362j.mld` to `a362q.mld`: eight more rooms of the
+  mod's own. Gusts sweep the Outer Gallery and carry you back unless you shelter behind its
+  gold screens, and a great drum in the north tower can still them. Then the rope bridge to the
+  Bell Garden can be crossed, where five bells want ringing in the order a tablet in the Hall of
+  Scrolls gives before the Tengu Lord comes. Snow falls through the roof of the Silver Shrine, a broken
+  dragon lies in the Collapsed Hall beside the hole down to the Koi Garden, and two flights of stairs
+  lead up from behind the second Twin Seal Door.
 - **The Moon Court** (version 7), `files/battle/s200.sml` and `s200.sst`: the seven fights have a
   place of their own, an eight-sided court on the pagoda's roof, open to the sky. The twin
   dragons chase the pearl in its floor, the Blue Moon hangs between the two columns they coil
@@ -78,5 +85,5 @@ The rooms, their lines and the copies are written by `tools/mods/twin_dragon_pag
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: the other floors' rooms and puzzles, and the monsters of its own made in Blender (the fights
+Still to come: the third floor's and the summit's rooms and puzzles, and the monsters of its own made in Blender (the fights
 borrow disc enemies' looks for now), and an island in the sky.

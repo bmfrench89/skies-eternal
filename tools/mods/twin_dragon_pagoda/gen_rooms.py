@@ -32,7 +32,10 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
                   through sets it, and the room clears it as it starts
   0xD30 to 0xD33  the Lantern Corridor's lanterns, in the order of the year: lit (YEAR); with the last
                   the Gold Shrine's doors are free
-  0xD34 to 0xD3F  the other floors' puzzles (slice 6)
+  0xD34 to 0xD38  the Bell Garden's bells that sound, in the order they stand in the table (BELLS); the
+                  last, the middle one, wakes the Tengu Lord
+  0xD39  the great drum was beaten, and the wind lies still (DRUM)
+  0xD3A to 0xD3F  the third floor's puzzles (slice 6)
 """
 
 import os
@@ -103,7 +106,8 @@ OWN = {
         "ways": {"f": ((-22, 0, 0, 90), (-22, 22, 0))},
     },
     "h": {
-        "names": {4000: "the waterfall from behind", 4600: "the chest behind the little gate", 4601: "the crack, west"},
+        "names": {4000: "the waterfall from behind", 4600: "the chest behind the little gate",
+                  4601: "the crack, west"},
         "ways": {"f": ((0, 0, 24, 180), (0, 20, 24))},
     },
     "i": {
@@ -111,6 +115,68 @@ OWN = {
         "ways": {
             "b": ((0, 0, 24, 180), (0, 23, 23)),
             "j": ((0, 13.5, -30, 0), (0, 20, 26)),
+        },
+    },
+    "j": {
+        "names": {4000: "the stair down, south", 4600: "the gold doors, west", 4601: "the silver doors, east",
+                  4602: "the wind chimes", 4603: "the rail", 4604: "the model of the pagoda"},
+        "ways": {
+            "i": ((0, 0, 20, 180), (0, 22, 26)),
+            "k": ((-28, 0, 2, 90), (-26, 22, 0)),
+            "n": ((28, 0, 2, 270), (26, 22, 0)),
+        },
+    },
+    "k": {
+        "names": {4000: "the door, east", 4600: "the drum tower's door, north", 4601: "the rope bridge, west",
+                  4602: "the first screen", 4603: "the wind chimes", 4604: "the crows on the rail"},
+        "ways": {
+            "j": ((20, 0, 24, 270), (26, 22, 0)),
+            "l": ((-52, 0, 24, 90), (-26, 22, 0)),
+            "m": ((-52, 0, -100, 0), (0, 22, -26)),
+        },
+    },
+    "l": {
+        "names": {4000: "the rope bridge, east", 4600: "the seat under the red gate", 4601: "the chest",
+                  4602: "a small bell, north-east", 4603: "a great bell, north", 4604: "a great bell, south",
+                  4605: "a small bell, south-east", 4606: "the middle bell, north-west"},
+        "ways": {"k": ((34, 0, 0, 270), (25, 22, 0))},
+    },
+    "m": {
+        "names": {4000: "the door, south", 4600: "the seal door, east", 4601: "the great drum",
+                  4602: "the chest beside the drum", 4603: "the drumsticks", 4604: "the window, west"},
+        "ways": {
+            "k": ((0, 0, 28, 180), (0, 22, 26)),
+            "q": ((28, 0, 0, 270), (26, 22, 0)),
+        },
+    },
+    "n": {
+        "names": {4000: "the door, west", 4600: "the shrine's doors, east", 4601: "the ruined hall's door, north",
+                  4602: "the tablet", 4603: "the charts of the sky", 4604: "the great scroll"},
+        "ways": {
+            "j": ((-30, 0, 0, 90), (-26, 22, 0)),
+            "o": ((30, 0, 0, 270), (26, 22, 0)),
+            "p": ((22, 0, -26, 0), (0, 22, -26)),
+        },
+    },
+    "o": {
+        "names": {4000: "the door, west", 4600: "the altar before the screens", 4601: "the chest, south-east"},
+        "ways": {"n": ((-30, 0, 0, 90), (-25, 22, 0))},
+    },
+    "p": {
+        "names": {4000: "the door, south", 4600: "the seal door, west", 4601: "the hole in the floor",
+                  4602: "the chest under the beams", 4603: "the puddle", 4604: "the broken dragon"},
+        "ways": {
+            "n": ((16, 0, 25, 180), (0, 22, 26)),
+            "q": ((-30, 0, -6, 90), (-26, 22, 0)),
+        },
+    },
+    "q": {
+        "names": {4000: "the seal door, west", 4600: "the seal door, east", 4601: "the stair up, north",
+                  4602: "the wind chimes", 4603: "the carving under the landing", 4604: "the pale lantern"},
+        "ways": {
+            "m": ((-40, 0, 16, 90), (-26, 22, 0)),
+            "p": ((40, 0, 16, 270), (26, 22, 0)),
+            "r": ((0, 13.5, -26.5, 90), (-26, 21, 6)),
         },
     },
 }
@@ -138,13 +204,25 @@ STAGE = 200                             # battle/s200.sml and .sst, the Moon Cou
 BATTLE = f"request_battle(1, 255, {STAGE}, 3)"
 
 YEAR = (0xD30, 0xD31, 0xD32, 0xD33)     # the lanterns lit, in their order; the last frees the doors
+BELLS = (0xD34, 0xD35, 0xD36, 0xD37, 0xD38)     # the bells that sound: high, low, low, high, and the middle
+DRUM = 0xD39                            # the drum was beaten: the wind lies still
 
 # The things of a room of OWN that come and go, by their keys in its model file (floor_one.py): the
 # script shows and hides them (object_shown, docs/modding/field-scripts.md) as it starts, by the
-# flags, and as they change.
+# flags, and as they change. Those of a puzzle are of its own room, so rooms share their keys.
 LID_SHUT, LID_OPEN = 5000, 5001         # the chest's lid
 ALTAR_SCALE, CHARMS = 5002, 5003        # the scale on the altar; the charms on its chest
 LANTERN, DOOR_SEAL, LAMPS = 5010, 5014, 5015    # the first lantern's light; the doors' rope; the lamps overhead
+BELL = 5010                             # the first bell's light; the altar's fires are LAMPS
+WINDY, STILL, GUST = 5016, 5017, 5018   # banners that fly, and that hang once DRUM is set; the wind itself
+AIRY = {"j", "k", "m"}                  # the rooms with those banners
+
+# The Outer Gallery's wind (gust): it blows south along the west side, x0 to x1 from the tower's door
+# to the corner, and not behind the three standing screens (floor_two.py: K_W, K_IN, SCREENS, SCREEN_X).
+# The lull is long enough to run from one screen past the next, but not down the whole gallery.
+GUST_X, GUST_Z, GUST_SCREENS, GUST_LEE = (-66, -50, -36), (-112, 8), (-82, -50, -18), 14
+GUST_SEEN, GUST_BLOWS, GUST_ENDS = 44, 54, 98   # frames; from 0 the air is still
+GUST_PUSH = 1.6                         # units a frame: who runs against it (1.7) all but stands still
 
 # Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
 SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
@@ -158,16 +236,20 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #   ("shut", room, question, flag, line)    a door that says the line until a puzzle's flag is set
 #   ("lantern", n, question)            the nth lantern of YEAR: burns if the ones before it do, else
 #                                       all go out
+#   ("bell", n, question)               the nth bell of BELLS: high, low, low, high, the middle last, or
+#                                       all fall silent
+#   ("drum", question, line, after)     the great drum: sets DRUM
 #   ("hidden", room, question, flag, line)  a door found on the first look (line, then flag)
 #   ("leave", question)                 back to the world map
-#   ("altar", scale, guardian, line)    the guardian's altar: its fight, then the scale
+#   ("altar", scale, guardian, line[, flag, asleep])   the guardian's altar: its fight, then the scale;
+#                                       with a flag, it only says `asleep` until that is set
 #   ("chest", flag, items, gold, line[, scale])  once, items of one kind; with a scale, only once
 #                                       it is won. At 99 of the item it stays shut, as the disc's do
 #   ("spring", line)                    HP and MP back
 #   ("font", line)                      HP and MP back, then the save screen
 #   ("twins", line, won, after)         the summit's dragons: their fight
 #   ("pearl", line, awake, learned, after)   the Dragon Pearl's altar: Aika's new S-move
-#   ("note", line[, after])             a line to read; `after` once the twin dragons fell
+#   ("note", line[, after[, flag]])     a line to read; `after` once the twin dragons fell, or the flag is set
 ROOMS = [
     ("a", "The dock", "028g", {
         4000: ("door", "b", "Climb the long stair to the Great Gate?"),
@@ -195,7 +277,8 @@ ROOMS = [
     }, None),
     ("d", "1C Gold Shrine", "028g", {
         4000: ("door", "c", "Back to the Lantern Corridor?"),
-        4600: ("altar", "gold1", "Ikazuchi", "Ikazuchi, the Thunder Oni, drums on his seat.\nWhen he stops striking, the thunder comes."),
+        4600: ("altar", "gold1", "Ikazuchi",
+               "Ikazuchi, the Thunder Oni, drums on his seat.\nWhen he stops striking, the thunder comes."),
         4601: ("chest", 0xD10, [MAGIC_DEW, MAGIC_DEW], 0, "Beside the great drums: two Magic Dews!", "gold1"),
     }, None),
     ("e", "1D Storeroom", "028g", {
@@ -214,7 +297,8 @@ ROOMS = [
     }, None),
     ("g", "1F Silver Shrine", "028g", {
         4000: ("door", "f", "Back to the Koi Garden?"),
-        4600: ("altar", "silver1", "Utsusemi", "A tall mirror stands over the seat. In it,\nUtsusemi, the Mirror Maiden, turns to look."),
+        4600: ("altar", "silver1", "Utsusemi",
+               "A tall mirror stands over the seat. In it,\nUtsusemi, the Mirror Maiden, turns to look."),
         4601: ("chest", 0xD12, [MOONBERRY], 0, "Beside the mirror: a Moonberry!", "silver1"),
     }, None),
     ("h", "1G Hidden Grotto", "028g", {
@@ -231,29 +315,42 @@ ROOMS = [
         4000: ("door", "i", "Go back down to the Hall of Lanterns?"),
         4600: ("door", "k", "West, the Gold wing: the Outer Gallery."),
         4601: ("door", "n", "East, the Silver wing: the Hall of Scrolls."),
-        4602: ("note", "Wind howls around the open atrium.\n[Wind Galleries.]"),
-        4603: ("note", "Far below, the cloud sea turns slowly."),
+        4602: ("note", "The wind in the shaft shakes the chimes.\n[Wind Galleries.]",
+               "The chimes hang still. Far off, the last\nbeat of the drum dies away.", DRUM),
+        4603: ("note", "The shaft drops away past the lanterns of\nthe floor below."),
         4604: ("note", "A model of the pagoda, three roofs high.\nOn the top roof, two dragons."),
     }, None),
     ("k", "2B Outer Gallery", "028f", {
         4000: ("door", "j", "Back to the landing?"),
         4600: ("door", "m", "Go on to the Drum Tower?"),
-        4601: ("door", "l", "Cross the rope bridge down to the Bell Garden?"),
-        4602: ("note", "Gusts tear along the balcony.\nA drum's beat might calm them."),
-        4603: ("note", "Wind chimes ring without stopping."),
-        4604: ("note", "Crows watch from the eaves."),
+        4601: ("shut", "l", "Cross the rope bridge down to the Bell Garden?", DRUM,
+               "The bridge bucks and twists in the wind.\nNobody could cross it like this."),
+        4602: ("note", "A standing screen of gold leaf. Behind it\nthe gusts pass you by.",
+               "A standing screen of gold leaf. Its gold is\nworn thin on the windward side.", DRUM),
+        4603: ("note", "Wind chimes ring without stopping.\nIn the lulls, a drum hums in the north tower.",
+               "The wind chimes hang still.", DRUM),
+        4604: ("note", "Crows watch from the rail."),
     }, None),
     ("l", "2C Bell Garden", "028g", {
         4000: ("door", "k", "Climb back up to the Outer Gallery?"),
-        4600: ("altar", "gold2", "Hayate", "Feathers whirl around the seat. Hayate, the\nTengu Lord, lifts his fan; two crows caw."),
-        4601: ("chest", 0xD14, [GLYPH_SPEED], 0, "Behind the altar: a Glyph of Speed!", "gold2"),
+        4600: ("altar", "gold2", "Hayate",
+               "Feathers whirl around the seat. Hayate, the\nTengu Lord, lifts his fan; two crows caw.",
+               BELLS[-1], "A seat under a red gate, and a fan of black\nfeathers. Nobody is here. Five bells wait."),
+        4601: ("chest", 0xD14, [GLYPH_SPEED], 0, "Beside the seat: a Glyph of Speed!", "gold2"),
+        4602: ("bell", 0, "A small bell. Its note is high."),
+        4603: ("bell", 1, "A great bell. Its note is low."),
+        4604: ("bell", 2, "A great bell. Its note is low."),
+        4605: ("bell", 3, "A small bell. Its note is high."),
+        4606: ("bell", 4, "A bell between the great and the small."),
     }, None),
     ("m", "2H Drum Tower", "028f", {
         4000: ("door", "k", "Back to the Outer Gallery?"),
         4600: ("seal", 2, "q", "Through the Twin Seal Door to the stair hall?"),
-        4601: ("note", "A great drum, its skin taut.\nIt will sound when the time comes."),
+        4601: ("drum", "The great drum. Beat it?",
+               "The beat rolls out over the galleries. The\nwind stops to listen, and does not rise again.",
+               "The drum still hums. The wind lies quiet."),
         4602: ("chest", 0xD15, [CHALICE], 0, "In the drum's shadow: a Chalice of Blood!"),
-        4603: ("note", "Drumsticks as long as oars hang on the wall."),
+        4603: ("note", "Drumsticks as long as oars lie on their rack."),
         4604: ("note", "From here, the whole Gold wing is in view."),
     }, None),
     ("n", "2D Hall of Scrolls", "028f", {
@@ -266,8 +363,9 @@ ROOMS = [
     }, None),
     ("o", "2E Silver Shrine", "028g", {
         4000: ("door", "n", "Back to the Hall of Scrolls?"),
-        4600: ("altar", "silver2", "Shirasagi", "Snow lies on the seat, though no snow falls.\nShirasagi, the Snow Heron, opens its wings."),
-        4601: ("chest", 0xD16, [MOONBERRY], 0, "Behind the altar: a Moonberry!", "silver2"),
+        4600: ("altar", "silver2", "Shirasagi",
+               "Snow falls on the seat through the open roof.\nShirasagi, the Snow Heron, opens its wings."),
+        4601: ("chest", 0xD16, [MOONBERRY], 0, "In a chest rimed with frost: a Moonberry!", "silver2"),
     }, None),
     ("p", "2F Collapsed Hall", "028f", {
         4000: ("door", "n", "Back to the Hall of Scrolls?"),
@@ -282,7 +380,7 @@ ROOMS = [
         4600: ("door", "p", "Back through the seal to the collapsed hall?"),
         4601: ("door", "r", "Climb to the third floor, the Storm Sanctum?"),
         4602: ("note", "Thunder shakes the stairs from above."),
-        4603: ("note", "Carved on the wall: the gold dragon strikes,\nthe silver dragon mends."),
+        4603: ("note", "Two painted panels: the gold dragon strikes,\nthe silver dragon mends."),
         4604: ("note", "A lantern burns with a pale blue flame."),
     }, None),
     ("r", "3A Landing", "028g", {
@@ -324,7 +422,8 @@ ROOMS = [
     }, None),
     ("x", "3F Silver Altar", "028g", {
         4000: ("door", "w", "Back to the Rain Garden?"),
-        4600: ("altar", "silver3", "Kiri-orochi", "Mist coils where Kiri-orochi, Herald of\nGinryu, waits with its shades."),
+        4600: ("altar", "silver3", "Kiri-orochi",
+               "Mist coils where Kiri-orochi, Herald of\nGinryu, waits with its shades."),
         4601: ("chest", 0xD1A, [PARANTA], 0, "Behind the altar: a Paranta Seed!", "silver3"),
     }, None),
     ("y", "3G Moon Font", "028f", {
@@ -405,11 +504,78 @@ def shown(letter, keys):
             either(what[1], [LID_OPEN], [LID_SHUT])
         elif what[0] == "altar":
             either(SCALES[what[1]][0], [], [ALTAR_SCALE, CHARMS])
+            if len(what) > 4:
+                either(what[4], [LAMPS], [])
+        elif what[0] == "bell":
+            either(BELLS[what[1]], [BELL + what[1]], [])
         elif what[0] == "lantern":
             either(YEAR[what[1]], [LANTERN + what[1]], [])
         elif what[0] == "shut":
-            either(what[3], [LAMPS], [DOOR_SEAL])
+            if letter not in AIRY:
+                either(what[3], [LAMPS], [DOOR_SEAL])
+    if letter in AIRY:
+        either(DRUM, [STILL], [WINDY])
+    if letter == "k":
+        out.append(f"  object_shown({GUST}, 0)\n  var.v36 = 0")
     return out
+
+
+def gust(s):
+    """The Outer Gallery's wind, for its loop(). `later` counts frames, however long a round of loop()
+    takes. var.v36 says that a gust is on its way: the game's own scratch variable (get_item_count
+    leaves its answer in it), so no story of the disc's is there."""
+    west, screens, east = GUST_X
+    north, south = GUST_Z
+    boxes = [(west, north, screens, south)]
+    boxes += [(screens, a, east, b)
+              for a, b in zip([north, *(z + GUST_LEE for z in GUST_SCREENS)], [*GUST_SCREENS, south])]
+    pushes = ["player_push(" + ", ".join(str(v) for v in (0, GUST_PUSH, *box, GUST_ENDS - GUST_BLOWS)) + ")"
+              for box in boxes]
+    s.add(f"  if flag({flag(DRUM)}) == 0 and var.v36 == 0 then\n    var.v36 = 1")
+    for frame, what in ((GUST_SEEN, f"object_shown({GUST}, 1)"), *((GUST_BLOWS, push) for push in pushes),
+                        (GUST_ENDS, f"object_shown({GUST}, 0)"), (GUST_ENDS, "var.v36 = 0")):
+        s.add(f"    go.later({frame}, function() {what} end)")
+    s.add("  end")
+
+
+def bell(s, texts, key, n, question):
+    """A bell of the five: it goes on sounding if it comes in its turn, else all fall silent."""
+    name = f"k{key}"
+    texts[name] = ask_entry(question, ["Ring it.", "Leave it."])
+    texts["sounds"] = say_entry("The bell still sounds, very softly.")
+    texts["silence"] = say_entry("The notes jar against each other, and all\nthe bells fall silent.")
+    first, low, low2, fourth, _ = (f"flag({flag(f)})" for f in BELLS)
+    s.add(f"  if flag({flag(BELLS[n])}) == 1 then\n    say(text.sounds, 1)\n    goto stay\n  end")
+    s.add(f"  ask(2, text.{name}, 1)\n  switch(var.answer, 0, ring, 1, stay)\n  ::ring::")
+    s.add(f"  object_shown({BELL + n}, 1)\n  wait(20)")
+    silence = "\n".join([*(f"    object_shown({BELL + k}, 0)\n    clear({flag(f)})" for k, f in enumerate(BELLS)),
+                         "    say(text.silence, 1)\n    goto stay\n  end"])
+    if n in (0, 3):         # a high one: the first of all, or after the other and both low ones
+        other = fourth if n == 0 else first
+        s.add(f"  if {other} == 1 and {low} == 0 then\n{silence}")
+        s.add(f"  if {other} == 1 and {low2} == 0 then\n{silence}")
+    elif n in (1, 2):       # a low one: after a high one
+        s.add(f"  if {first} == 0 and {fourth} == 0 then\n{silence}")
+    else:                   # the middle one: after both high ones, and so after all four
+        s.add(f"  if {first} == 0 then\n{silence}\n  if {fourth} == 0 then\n{silence}")
+    s.add(f"  set({flag(BELLS[n])})")
+    if n == len(BELLS) - 1:
+        texts["awake"] = say_entry("Five notes become one. Fires leap up at the\n"
+                               "seat, and wings beat in the dark above it!")
+        s.add(f"  object_shown({LAMPS}, 1)\n  wait(20)\n  say(text.awake, 1)")
+    s.add("  ::stay::")
+
+
+def drum(s, texts, key, question, line, after):
+    """The great drum, which stills the wind of the galleries for good."""
+    name = f"k{key}"
+    texts[name] = ask_entry(question, ["Beat it.", "Not yet."])
+    texts[name + "_beaten"] = say_entry(line)
+    texts[name + "_after"] = say_entry(after)
+    s.add(f"  if flag({flag(DRUM)}) == 1 then\n    say(text.{name}_after, 1)\n    goto stay\n  end")
+    s.add(f"  ask(2, text.{name}, 1)\n  switch(var.answer, 0, beat, 1, stay)\n  ::beat::")
+    s.add(f"  set({flag(DRUM)})\n  wait(20)\n  object_shown({WINDY}, 0)\n  object_shown({STILL}, 1)")
+    s.add(f"  say(text.{name}_beaten, 1)\n  ::stay::")
 
 
 def lantern(s, texts, key, n, question):
@@ -533,6 +699,8 @@ def room_files(letter, title, shell, keys, entry):
             does = f"door to 362{what[1]}, once 0x{what[3]:X} is set"
         elif what[0] == "lantern":
             does = f"lantern {what[1] + 1} of {len(YEAR)}"
+        elif what[0] == "bell":
+            does = f"bell {what[1] + 1} of {len(BELLS)}"
         elif what[0] == "seal":
             does = f"{SEALS[what[1]][1]} ({what[1]}) to 362{what[2]}"
         elif what[0] == "altar":
@@ -578,14 +746,19 @@ def room_files(letter, title, shell, keys, entry):
         sets = ON_ENTER_SETS.get(letter)
         until = ENTRY_UNTIL.get(letter)
         if once is not None:
-            s.add(f"    if flag({flag(once)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n      set({flag(once)})\n    end")
+            s.add(f"    if flag({flag(once)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n"
+                  f"      set({flag(once)})\n    end")
         elif sets is not None:
-            s.add(f"    if flag({flag(sets)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n      set({flag(sets)})\n    end")
+            s.add(f"    if flag({flag(sets)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n"
+                  f"      set({flag(sets)})\n    end")
         elif until is not None:
             s.add(f"    if flag({flag(until)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n    end")
         else:
             s.add("    wait(15)\n    say(text.entry, 1)")
-    s.add("    clear(flags.f043F)\n  end\n  return\nend")
+    s.add("    clear(flags.f043F)\n  end")
+    if letter == "k":
+        gust(s)
+    s.add("  return\nend")
     s.add()
     s.add("-- The music: the dungeon theme Mt. Kazai's halls play (M0250), with the copied room's own")
     s.add("-- sounds (M5280000, the Great Silver Shrine's), as Smugglers' Hollow does.")
@@ -628,7 +801,8 @@ def room_files(letter, title, shell, keys, entry):
         elif kind == "hidden":
             texts[name] = ask_entry(what[2], ["Go.", "Stay."])
             texts[name + "_found"] = say_entry(what[4])
-            s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n    set({flag(what[3])})\n  end")
+            s.add(f"  if flag({flag(what[3])}) == 0 then\n    say(text.{name}_found, 1)\n"
+                  f"    set({flag(what[3])})\n  end")
             go_or_stay(s, name, letter, what[1])
         elif kind == "shut":
             texts[name] = ask_entry(what[2], ["Go.", "Stay."])
@@ -638,8 +812,18 @@ def room_files(letter, title, shell, keys, entry):
         elif kind == "lantern":
             lantern(s, texts, key, what[1], what[2])
             touch_end(s)
+        elif kind == "bell":
+            bell(s, texts, key, what[1], what[2])
+            touch_end(s)
+        elif kind == "drum":
+            drum(s, texts, key, *what[1:])
+            touch_end(s)
         elif kind == "altar":
-            scale, guardian, line = what[1:]
+            scale, guardian, line = what[1:4]
+            if len(what) > 4:       # it sleeps until a puzzle's flag is set, but for a save that won already
+                texts[name + "_asleep"] = say_entry(what[5])
+                s.add(f"  if flag({flag(what[4])}) == 0 and flag({flag(BEATEN[scale])}) == 0 then")
+                s.add(f"    say(text.{name}_asleep, 1)\n    goto stay\n  end")
             scale_name = SCALES[scale][1]
             texts[name] = say_entry(line)
             texts[name + "_ask"] = ask_entry(f"Face {guardian} for the {scale_name}?", ["Fight.", "Not yet."])
@@ -658,7 +842,8 @@ def room_files(letter, title, shell, keys, entry):
                 texts[name + "_empty"] = say_entry("The chest is empty.")
                 if scale is not None:
                     texts[name + "_barred"] = say_entry(
-                        "Paper charms hold the chest shut, as long\nas the altar's guardian stands." if letter in OWN else
+                        "Paper charms hold the chest shut, as long\nas the altar's guardian stands." if letter in OWN
+                        else
                         "A chest lies behind the altar. Its guardian\nbars the way to it.")
                     s.add(f"  if flag({flag(SCALES[scale][0])}) == 0 then\n    say(text.{name}_barred, 1)")
                     s.add(f"  elseif flag({flag(chest_flag)}) == 0 then")
@@ -702,7 +887,8 @@ def room_files(letter, title, shell, keys, entry):
             elif len(what) > 2:  # a note that changes
                 texts[name] = say_entry(what[1])
                 texts[name + "_after"] = say_entry(what[2])
-                s.add(f"  if flag({flag(TWINS_FELL)}) == 0 then\n    say(text.{name}, 1)")
+                done = what[3] if len(what) > 3 else TWINS_FELL
+                s.add(f"  if flag({flag(done)}) == 0 then\n    say(text.{name}, 1)")
                 s.add(f"  else\n    say(text.{name}_after, 1)\n  end")
             else:  # note
                 texts[name] = say_entry(what[1])
@@ -745,7 +931,8 @@ def check():
                 flags_used[("altar", what[1])] = letter
         if letter in OWN:           # its objects have one key each, so one chest and one altar a room
             assert all([w[0] for w in keys.values()].count(kind) <= 1 for kind in ("chest", "altar")), letter
-        assert [w[1] for w in keys.values() if w[0] == "lantern"] in ([], [*range(len(YEAR))]), letter
+        for kind, all_ in (("lantern", YEAR), ("bell", BELLS)):
+            assert [w[1] for w in keys.values() if w[0] == kind] in ([], [*range(len(all_))]), letter
         for key, what in keys.items():
             for line in what[1:]:
                 if isinstance(line, str):

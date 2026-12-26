@@ -1,14 +1,14 @@
--- events/me362m.lua: the Twin Dragon Pagoda's 2H Drum Tower (route 362m, a copy of the
--- player's disc room 028f made by files/field/*.from). Written by
+-- events/me362m.lua: the Twin Dragon Pagoda's 2H Drum Tower (route 362m, a room of
+-- the mod's own: files/field/a362m.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362k
---   4600  the map on the wall      Twin Seal Door (2) to 362q
---   4601  the book                 note
---   4602  the window               chest
---   4603  the work on the stand    note
---   4604  the model                note
+--   4000  the door, south          door to 362k
+--   4600  the seal door, east      Twin Seal Door (2) to 362q
+--   4601  the great drum           drum
+--   4602  the chest beside the drum chest
+--   4603  the drumsticks           note
+--   4604  the window, west         note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362m"
@@ -20,8 +20,26 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 28, 0, 0, 270)
+    camera_effect1_vector28(26, 22, 0, 0)
+  else
+    route_command_kind1(0, 0, 0, 28, 180)
+    camera_effect1_vector28(0, 22, 26, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
+  if flag(flags.f0D15) == 0 then
+    object_shown(5001, 0)
+  else
+    object_shown(5000, 0)
+  end
+  if flag(flags.f0D39) == 0 then
+    object_shown(5017, 0)
+  else
+    object_shown(5016, 0)
+  end
   clear(flags.f0D00)
   return
 end
@@ -56,6 +74,7 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2E)
   warp_request_stage(files.me362k_sct)
   goto done
   ::stay::
@@ -99,7 +118,19 @@ function M04601()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.k4601, 1)
+  if flag(flags.f0D39) == 1 then
+    say(text.k4601_after, 1)
+    goto stay
+  end
+  ask(2, text.k4601, 1)
+  switch(var.answer, 0, beat, 1, stay)
+  ::beat::
+  set(flags.f0D39)
+  wait(20)
+  object_shown(5016, 0)
+  object_shown(5017, 1)
+  say(text.k4601_beaten, 1)
+  ::stay::
   create_event_object(var.v10)
   clear(flags.f043F)
   return
@@ -118,6 +149,8 @@ function M04602()
     end
     add_item(255)
     set(flags.f0D15)
+    object_shown(5000, 0)
+    object_shown(5001, 1)
     say(text.k4602, 1)
   else
     say(text.k4602_empty, 1)

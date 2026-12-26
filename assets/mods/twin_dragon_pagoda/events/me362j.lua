@@ -1,14 +1,14 @@
--- events/me362j.lua: the Twin Dragon Pagoda's 2A Landing (route 362j, a copy of the
--- player's disc room 028f made by files/field/*.from). Written by
+-- events/me362j.lua: the Twin Dragon Pagoda's 2A Landing (route 362j, a room of
+-- the mod's own: files/field/a362j.mld). Written by
 -- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.
 -- The room's keys and what they are here:
 --
---   4000  the door                 door to 362i
---   4600  the map on the wall      door to 362k
---   4601  the book                 door to 362n
---   4602  the window               note
---   4603  the work on the stand    note
---   4604  the model                note
+--   4000  the stair down, south    door to 362i
+--   4600  the gold doors, west     door to 362k
+--   4601  the silver doors, east   door to 362n
+--   4602  the wind chimes          note
+--   4603  the rail                 note
+--   4604  the model of the pagoda  note
 --
 -- The flags are listed in gen_rooms.py.
 local text = require "text/me362j"
@@ -20,8 +20,24 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, -16, -1, 19, 120)
-  camera_effect5(12, 26, 41.3, none, none, none, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, -28, 0, 2, 90)
+    camera_effect1_vector28(-26, 22, 0, 0)
+  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 28, 0, 2, 270)
+    camera_effect1_vector28(26, 22, 0, 0)
+  else
+    route_command_kind1(0, 0, 0, 20, 180)
+    camera_effect1_vector28(0, 22, 26, 0)
+  end
+  clear(flags.f0D2D)
+  clear(flags.f0D2E)
+  clear(flags.f0D2F)
+  if flag(flags.f0D39) == 0 then
+    object_shown(5017, 0)
+  else
+    object_shown(5016, 0)
+  end
   clear(flags.f0D00)
   return
 end
@@ -111,7 +127,11 @@ function M04602()
   create_slot_object(var.v10)
   wait(1)
   post_type6_tag12(var.v10, 1, none, 1)
-  say(text.k4602, 1)
+  if flag(flags.f0D39) == 0 then
+    say(text.k4602, 1)
+  else
+    say(text.k4602_after, 1)
+  end
   create_event_object(var.v10)
   clear(flags.f043F)
   return

@@ -5,6 +5,7 @@
 #include "guest.h"
 #include "vec3f.h"
 #include "field_script_state.h"
+#include "script_data.h"
 
 typedef unsigned char u8;
 typedef signed short s16;
@@ -388,8 +389,15 @@ static inline void DecodeRecords(void)
     s32 i;
     for (i = 0; i < 0x180; i++) {
         Record *record = &((Record *)HOST((*(Global *)&field_script_state).records))[i];
-        if (record->active != 0 && script_opcode_table[record->type].decode(2, record) == 0)
-            RemoveRecord((u16)i);
+        if (record->active != 0) {
+            /* skies: a command of the port's own can run on too (skies_script_descriptor, script_data.h) */
+            const Descriptor *descriptor = (const Descriptor *)skies_script_descriptor(record->type);
+            if (descriptor == 0) {
+                descriptor = &script_opcode_table[record->type];
+            }
+            if (descriptor->decode(2, record) == 0)
+                RemoveRecord((u16)i);
+        }
     }
 }
 static inline void TickPending(void)

@@ -168,6 +168,7 @@ only in this port.
 | --- | --- | --- |
 | `party_learn(member, id)` | 0x10A | Teaches a member (`party.vyse` to `party.gilder`, or 0 to 5) the spell or S-move with that magic table id (0 to 63) outright, as a prize. An S-move shows in the menus only when its record is one: a mod's new S-moves (ids 62 and 63, [tables.md](tables.md)) need their record from the same mod. The log names what was learned, and a member or id out of range is reported and changes nothing |
 | `object_shown(key, on)` | 0x10B | Shows (1) or hides (0) at once the map object with that key ([map-objects.md](map-objects.md)). Only the drawing changes: its floor and the place to touch stay. `collision_select_entry(key, -1)` takes the floor of an object away and `collision_select_entry(key, 0)` puts it back. A key no object has is reported and changes nothing |
+| `player_push(dx, dz, x0, z0, x1, z1, frames)` | 0x10C | A wind, a current or a moving belt: for `frames` frames it moves the player by `dx` east and `dz` south a frame, while they stand between `x0, z0` and `x1, z1`. It runs beside the script, which goes on at once, and does nothing while the player cannot move (flag 0x43F: a talk, a door). The player can walk against it, and runs about 1.7 a frame. Where the floor ends it moves them along the edge, never off it. For a rhythm start it with `later`, which counts exact frames; a `wait` in `loop()` would hold up the things the player touches, and the rounds of `loop()` take longer the more commands it has |
 
 ```lua
 if flag(flags.f0C17) then

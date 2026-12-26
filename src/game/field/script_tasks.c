@@ -741,6 +741,13 @@ ScriptSlotObjectPostObject *script_slot_object_post(ScriptObjectPostTag0dDestina
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
+/* skies: the descriptor of a running command, the port's own among them (script_data.h). */
+static inline const ScptTaskCallbackEntry *TaskDescriptor(u32 opcode)
+{
+    const void *descriptor = skies_script_descriptor(opcode);
+    return descriptor != 0 ? (const ScptTaskCallbackEntry *)descriptor : &script_opcode_table[opcode];
+}
+
 /* "scptDestruct": release one script record slot. */
 static inline void DestructRecord(int index_wide)
 {
@@ -769,8 +776,9 @@ static inline void DestructRecord(int index_wide)
 /* Send message 8 to the task, detach the owner's target, release the slot. */
 void script_task_destruct_detach(s32 index, ScptEntity *owner)
 {
-    if (script_opcode_table[((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index].callbackIndex]
-            .handler(8, &((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index]) != 1) {
+    if (TaskDescriptor(((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index]
+                           .callbackIndex)
+            ->handler(8, &((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index]) != 1) {
         return;
     }
     if (((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index].mode == 1 && owner != 0 &&
@@ -815,8 +823,9 @@ void script_task_destruct(s32 index)
     ScptEntity *entity;
     ScptTaskLookup *lookup;
 
-    if (script_opcode_table[((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index].callbackIndex]
-            .handler(8, &((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index]) != 1) {
+    if (TaskDescriptor(((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index]
+                           .callbackIndex)
+            ->handler(8, &((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index]) != 1) {
         return;
     }
     if (((ScptTaskRecord *)HOST((*(FieldScriptState *)&field_script_state).records))[index].mode == 1) {
@@ -867,7 +876,7 @@ void script_tasks_destroy_bulk(void *unused)
             (ScriptTasksDestroyBulkRecord *)((u8 *)HOST((*(FieldScriptState *)&field_script_state).records) + byteOffset);
 
         if (record->active == 1 &&
-            ((ScriptTasksDestroyBulkCallbackEntry *)&script_opcode_table)[record->callbackIndex].kind == 0xFFFE) {
+            ((const ScriptTasksDestroyBulkCallbackEntry *)TaskDescriptor(record->callbackIndex))->kind == 0xFFFE) {
             script_task_destruct(index);
         }
         index++;
@@ -987,7 +996,7 @@ void script_tasks_destroy_kind(u32 identifier, s32 kind)
 
             if ((record->type == 6 || record->type == 9) &&
                 (u16)identifier == (u16)record->identifier &&
-                ((ScriptTasksDestroyBulkCallbackEntry *)&script_opcode_table)[record->callbackIndex].kind == kind) {
+                ((const ScriptTasksDestroyBulkCallbackEntry *)TaskDescriptor(record->callbackIndex))->kind == kind) {
                 script_task_destruct(index);
             }
             index++;

@@ -366,6 +366,7 @@ extern void script_op_ship_copy_byte_pairs(void);
 extern void script_op_ship_parameter_record(void);
 extern void script_cmd_party_learn(void); /* the port's additions (script_flow.c) */
 extern void script_cmd_object_shown(void);
+extern void script_cmd_player_push(void);
 
 typedef struct HandlerLayout {
     void (*handler)(void);
@@ -633,6 +634,7 @@ static const HandlerLayout handler_layouts[] = {
     {script_op_ship_parameter_record, "XXXXXXXXXXXXXXXXXXX"},
     {script_cmd_party_learn, "XX"},
     {script_cmd_object_shown, "XX"},
+    {script_cmd_player_push, "XXXXXXX"},
 };
 
 /* script_opcode_table on the host: {flags, kind, handler} with a host function pointer
@@ -650,6 +652,7 @@ extern const ScriptDescriptor script_opcode_table[];
 static const ScriptDescriptor port_opcodes[OPCODE_COUNT - RETAIL_OPCODE_COUNT] = {
     {1, 0, 0, script_cmd_party_learn},
     {1, 0, 0, script_cmd_object_shown},
+    {1, 0, 0, script_cmd_player_push},
 };
 
 const void *skies_script_descriptor(unsigned int opcode) {

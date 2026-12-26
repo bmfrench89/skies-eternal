@@ -77,6 +77,7 @@ static void make_table(void) {
     define(0xA2, "camera_effect", "@XX", ".nn", FS_SPECIAL_NONE);
     define(0x10A, "party_learn", "XX", "on", FS_SPECIAL_NONE); /* the port's own, past the disc's */
     define(0x10B, "object_shown", "XX", "nn", FS_SPECIAL_NONE);
+    define(0x10C, "player_push", "XXXXXXX", "nnnnnnn", FS_SPECIAL_NONE);
 }
 
 static void add_text(FsMessages *m, const char *key, const char *text) {
@@ -191,8 +192,8 @@ static void expect_error(const char *what, const char *source, const char *wante
 
 /* --------------------------------------------------------------------------- */
 
-/* The port's own opcodes (0x10A and 0x10B, past the disc's): each compiles to its opcode word
- * and its two expressions, and round-trips. */
+/* The port's own opcodes (0x10A to 0x10C, past the disc's): each compiles to its opcode word
+ * and its expressions, and round-trips. */
 static void test_port_opcode(void) {
     const char *source = "date(2002, 6, 14, 3)\n"
                          "function init()\n"
@@ -200,6 +201,7 @@ static void test_port_opcode(void) {
                          "    party_learn(party.vyse, 62)\n"
                          "  end\n"
                          "  object_shown(5000, 1)\n"
+                         "  player_push(0, 1.5, -20, -40, 20, 40, 44)\n"
                          "  return\n"
                          "end\n";
     FsMessages texts = {0};
@@ -210,7 +212,7 @@ static void test_port_opcode(void) {
         CHECK(0, "the port's commands: do not compile: %s", error);
         return;
     }
-    for (uint8_t opcode = 0x0A; opcode <= 0x0B; opcode++) {
+    for (uint8_t opcode = 0x0A; opcode <= 0x0C; opcode++) {
         const uint8_t word[4] = {0x00, 0x00, 0x01, opcode};
         int found = 0;
         for (size_t i = 0; i + 4 <= bytes.length; i += 4) {

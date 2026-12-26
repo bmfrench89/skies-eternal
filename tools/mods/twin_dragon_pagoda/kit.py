@@ -64,6 +64,7 @@ class Mesh:
         self.shadow = True          # whether it stands in the light of the lamps
         self.air = False            # whether it is only light in the air, for eyes and not for light
         self.says = {}              # custom properties, for the builder
+        self.at = None              # where a thing that turns stands: its points are from there
         self.matrix = Matrix.Identity(4)
 
     def placed(self, at=(0, 0, 0), yaw=0.0, pitch=0.0, roll=0.0, scale=1.0):
@@ -267,6 +268,8 @@ class Mesh:
         me.color_attributes.active_color = paint
         me.update()
         ob = bpy.data.objects.new(self.name, me)
+        if self.at is not None:
+            ob.location = (self.at[0], -self.at[2], self.at[1])
         ob.visible_shadow = self.shadow and not self.air
         if self.air:
             ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = False

@@ -818,6 +818,88 @@ s32 script_cmd_object_shown(s32 arg0, u8* arg1) {
     return 0;
 }
 
+/* --- The port's addition: script command player_push (opcode 0x10C) --- */
+
+/* The seven operands of a player_push, as a script's variables stand now; one left out is 0. */
+static u8 *player_push_operands(u8 *cursor, f32 *values) {
+    s32 i;
+
+    for (i = 0; i < 7; i++) {
+        if (3.4028235e38f == *(f32 *)cursor) {
+            cursor += 4;
+            values[i] = 0.0f;
+        } else {
+            values[i] = script_eval_expression(&cursor);
+        }
+    }
+    return cursor;
+}
+
+/*
+ * script_cmd_player_push: script command: a wind or a current that moves the player.
+ *
+ * Game: none; the port's addition for the mods (docs/modding/field-scripts.md, "The port's
+ *   commands"). It runs beside the script for as many frames as it is told, so how often the
+ *   script comes round does not change how strong it is. The player stays on the floor by the
+ *   game's own test (floor_probe_sample_points, with the two footprint points, as
+ *   player_floor_test_dispatch asks it), so a push ends where a step would. Where the whole push
+ *   finds no floor its x and z parts are tried alone, so the player slides along an edge.
+ * In: flags (message 1 = parse, 2 = a frame, 8 = destruct), arg1 (the script task record).
+ *   Seven operands: the push east and south each frame, the box the player must stand in (two
+ *   corners, in any order) and the number of frames.
+ * Out: 1 while it goes on, else 0.
+ * Side effects: steps the cursor; each frame, the player's position and the floor they stand on.
+ *   Without a player, with the player elsewhere, or while flag 0x43F keeps the player from
+ *   moving, that frame changes nothing. The record's words +0x24 (frames left) and +0x2C (its
+ *   operands, a guest address) are this command's own: a record is not looked up by +0x24
+ *   unless +0x20 names a target.
+ * Confirmed: new code; the Twin Dragon Pagoda's Outer Gallery uses it
+ */
+s32 script_cmd_player_push(s32 flags, u8* arg1) {
+    extern u8 *player_actor;
+    extern u8 player_floor_probe_offsets[];
+    extern s32 floor_probe_sample_points(s32 mode, void *position, void *offsets, void *collision);
+    static const f32 parts[3][2] = {{1.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}};
+    f32 values[7];
+    f32 probe[9];       /* the actor's pose, 0x24 bytes at +0x38: its place, then its angles */
+    f32 *pose;
+    GuestPtr collision;
+    s32 i;
+
+    if (flags & 1) {
+        u8 *cursor = (u8 *)HOST(*(GuestPtr *)(arg1 + 0x1C)) + 4;
+        *(GuestPtr *)(arg1 + 0x2C) = GUEST(cursor);
+        *(GuestPtr *)(arg1 + 0x1C) = GUEST(player_push_operands(cursor, values));
+        *(s32 *)(arg1 + 0x24) = ppc_fctiwz(values[6]);
+        return *(s32 *)(arg1 + 0x24) > 0;
+    }
+    if (!(flags & 2)) {
+        return 0;
+    }
+    *(s32 *)(arg1 + 0x24) -= 1;
+    player_push_operands((u8 *)HOST(*(GuestPtr *)(arg1 + 0x2C)), values);
+    if (player_actor == 0 || (event_flag_bits[0x43F >> 5] & (1U << (0x43F & 0x1F))) != 0) {
+        return *(s32 *)(arg1 + 0x24) > 0;
+    }
+    pose = (f32 *)(player_actor + 0x38);
+    collision = *(GuestPtr *)(player_actor + 0x1B8);
+    if (collision == 0 || (pose[0] < values[2]) == (pose[0] < values[4]) ||
+        (pose[2] < values[3]) == (pose[2] < values[5])) {
+        return *(s32 *)(arg1 + 0x24) > 0;
+    }
+    for (i = 0; i < 3; i++) {
+        memcpy(probe, pose, sizeof(probe));
+        probe[0] += values[0] * parts[i][0];
+        probe[2] += values[1] * parts[i][1];
+        if ((probe[0] != pose[0] || probe[2] != pose[2]) &&
+            floor_probe_sample_points(3, probe, player_floor_probe_offsets, HOST(collision)) == 0) {
+            memcpy(pose, probe, 3 * sizeof(f32));
+            break;
+        }
+    }
+    return *(s32 *)(arg1 + 0x24) > 0;
+}
+
 /* --- 0x801F59C0: script command 0x13: toggle a game flag bit --- */
 
 /*
