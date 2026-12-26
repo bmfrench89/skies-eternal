@@ -288,6 +288,9 @@ What it shows beyond the Tempest, for the next move:
 - **A stage's pieces go in one of two ways** when `stage_fade` runs with `flags = 0x4000`, as both
   moves run it: some thin out, others stay whole and are gone at once on the fade's last frame.
   Put that frame where nobody sees it (SCENE.md, `stage_fade`).
+- **Start skips it only with the port's own skip.** The console's skip is armed for ids 36 to 59.
+  With "Skip spells with Start" on, a mod's S-move is skipped as a spell is
+  ([fast-forward.md](fast-forward.md), "Skipping a spell"). Without it, the scene plays to its end.
 - **Names meet across mods.** The battle finds a picture by its name over every file it has
   loaded, so a move's pictures want a prefix of their own, and its model ids a block of their own.
 

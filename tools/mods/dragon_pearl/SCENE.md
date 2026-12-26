@@ -122,7 +122,11 @@ and covers the change from the pearl to the burst.
 
 **`system_camera`** from 280: the battle's own camera, as Rain of Swords and the Tempest end.
 
-Every command but the sounds can be broken off (`control.abortable`).
+Every command but the sounds can be broken off (`control.abortable`). Nothing does so today: the
+console's skip, which breaks a scene off on Start, is armed for the disc's 24 S-moves alone
+(`battle_field_transition_start`, command_entries.c). With "Skip spells with Start" on, Start skips
+this move as it skips a spell: the scene plays out fast behind a dark screen until the hit lands
+(docs/fast-forward.md).
 
 ## The hit scene
 

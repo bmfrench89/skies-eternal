@@ -111,10 +111,12 @@ written for it. So the port leaves the S-move skip as it is and skips a spell an
 **How it skips.** It cuts nothing. What it skips is the acting slot's command
 (`battle_access.h`) while the battle waits on its action (phase 4): a party member's Magic
 or Item, or an enemy's Magic or move (command kind 12) other than its script's weapon
-attack, guard and run (550 to 552). Party weapon attacks, Guard, Focus and Run play as
-ever, and S-moves keep the console's skip. While one plays, PADRead takes Start off controller 1 before the game
-sees it (`skies_spell_skip_pad`), so the game reads what it would if the spell were watched
-(L + R + Start, the cheats menu, is left alone). A press starts the skip: the ticks run 8
+attack, guard and run (550 to 552). A mod's S-move (magic ids 62 and 63,
+[new-moves.md](new-moves.md)) counts as a spell, for the console's skip does not know it.
+Party weapon attacks, Guard, Focus and Run play as ever, and the disc's S-moves keep the
+console's skip. While one plays, PADRead takes Start off controller 1 before the game sees it
+(`skies_spell_skip_pad`), so the game reads what it would if the spell were watched (L + R +
+Start, the cheats menu, is left alone). A press starts the skip: the ticks run 8
 times as fast as the console's, with the console's sound frames per tick, until the first
 of these:
 

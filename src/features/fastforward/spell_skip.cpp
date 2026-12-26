@@ -115,10 +115,15 @@ void read_environment() {
 /* Whether a command of `kind` (battle_access.h) by `slot` plays a film worth skipping: a
  * party member's spell or item, an enemy's spell or special. Weapon attacks, Guard, Focus
  * and running are not skipped, an enemy's weapon attack, guard or run (its script's
- * commands 550, 551 and 552, docs/game/battles.md "Enemy scripts") neither. S-moves keep
- * the console's own skip. */
+ * commands 550, 551 and 552, docs/game/battles.md "Enemy scripts") neither. The disc's 24
+ * S-moves keep the console's own skip, which a mod's does not have
+ * (battle_field_transition_start): one is skipped as a spell is. */
 bool skippable(int slot, int kind) {
   if (slot < BATTLE_PARTY_SLOTS) {
+    if (kind == BATTLE_COMMAND_SMOVE) {
+      const int value = battle_command_value(slot);
+      return value < 0x24 || value > 0x3B;
+    }
     return kind == BATTLE_COMMAND_MAGIC || kind == BATTLE_COMMAND_ITEM;
   }
   if (kind == BATTLE_COMMAND_MAGIC) {
