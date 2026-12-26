@@ -8,19 +8,23 @@ the fork's `docs/twin-dragon-pagoda.md`.
 ## Turning it on
 
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
-(Mods, Installed mods). The mod holds no game data: the three floors and the summit are the mod's
-own, and the dock is built from your own disc as the game runs.
+(Mods, Installed mods). The mod holds no game data: all its rooms are its own, made from nothing.
 
-## What it adds so far (version 13, the plan's slices 1 to 6 but for the dock)
+## What it adds so far (version 14, the plan's slices 1 to 6)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
   landing, so it appears only where Yafutoma can be landed on.
 - **Route 362, all 26 rooms**: the dock (362a), the Hall of Lanterns (362b to 362i), the Wind
-  Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). The dock is a
-  copy of one of the Great Silver Shrine's rooms (`files/`, as a `.from` file) with a script of its
-  own; the room's door and things to look at are the pagoda's. `mod.txt` names the route Twin
-  Dragon Pagoda for the save list and the second screen.
+  Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). `mod.txt` names
+  the route Twin Dragon Pagoda for the save list and the second screen. Only a room's script file is
+  still a copy of one on your disc (`files/field/*.sct.from`): the game loads it with the room,
+  and the mod's own script plays in its place.
+- **The dock** (version 14), `files/field/a362a.mld`: the ship lies on her lines at the end of a pier,
+  with her windows lit. The pier leads under a torii of white stone onto a floating rock, and the
+  long stair goes up from there to the Great Gate. On the first arrival the camera looks up at the storm
+  over the pagoda's roof. It is gone once the twin dragons have fallen, and a round stone in the east
+  then leads straight up to the summit and back. An old tablet in the west says which wing is which.
 - **The Great Gate Hall** (362b, version 6), `files/field/a362b.mld`: the first room of the mod's
   own, an L-shaped hall made in Blender with its own floor to walk on. Red columns lead from the
   great gate to the seal door, a gold and a silver dragon coil round the last two, and an east
@@ -34,7 +38,7 @@ own, and the dock is built from your own disc as the game runs.
   the moon, and in each the scale lies on the altar until its guardian is beaten. The Koi
   Garden is out under the stars, with a red bridge, a pond and a waterfall with a secret; there are a
   storeroom and a hall with the great stair. A chest stands open once you have emptied it.
-  `tools/mods/twin_dragon_pagoda/build_rooms.py` makes all eight rooms from nothing.
+  `tools/mods/twin_dragon_pagoda/build_rooms.py` makes these and all the other rooms from nothing.
 - **The second floor** (version 11), `files/field/a362j.mld` to `a362q.mld`: eight more rooms of the
   mod's own. Gusts sweep the Outer Gallery and carry you back unless you shelter behind its
   gold screens, and a great drum in the north tower can still them. Then the rope bridge to the
@@ -58,14 +62,6 @@ own, and the dock is built from your own disc as the game runs.
   dragons chase the pearl in its floor, the Blue Moon hangs between the two columns they coil
   up, and paper lanterns drift over a sea of clouds with islands in it, past the rail.
   `tools/mods/twin_dragon_pagoda/build_court.py` makes it from nothing.
-- **A dungeon inside** (version 2): in the dock, the Shrine's white walls are replaced by the mod's
-  own stone-and-timber interior: flagstone floors, rough masonry, dark posts and beams, a
-  coffered ceiling, paper lanterns and braziers, torii before the passages and a twin-dragon
-  medallion in the floor. It is a patch on the disc's room
-  (`files/field/pagoda_028g.mld.patch`, named on the second line of `a362a.mld.from`) that holds
-  only the mod's own geometry and pictures, made by
-  `tools/mods/twin_dragon_pagoda/build_dungeon.py` from Blender and drawn textures. The
-  room's floor and walls stand where the disc's did, so where you can walk is unchanged.
 - **The way up**: each floor's Gold wing (west) and Silver wing (east) end at an altar with a
   dragon scale; a floor's two scales open its Twin Seal Door. The lantern lift joins the
   Great Gate Hall and the Moon Font once the Moon Font is reached, a hole in the second
@@ -89,9 +85,9 @@ own, and the dock is built from your own disc as the game runs.
   `tools/mods/dragon_pearl/build.py` makes from nothing. With the mod turned off the move is
   not listed, and the save keeps it.
 
-The rooms, their lines and the copies are written by `tools/mods/twin_dragon_pagoda/gen_rooms.py`
+The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_rooms.py`
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: a dock of the mod's own, the monsters of its own made in Blender (the fights borrow disc
-enemies' looks for now), and an island in the sky.
+Still to come: monsters of the mod's own made in Blender (the fights borrow disc enemies' looks for
+now), and an island in the sky.

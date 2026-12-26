@@ -21,8 +21,13 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  route_command_kind1(0, 0, 0, 46, 180)
-  camera_effect1_vector28(0, 22, 26, 0)
+  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+    route_command_kind1(0, 33, 0, 31, 180)
+    camera_effect1_vector28(0, 22, 26, 0)
+  else
+    route_command_kind1(0, 0, 0, 46, 180)
+    camera_effect1_vector28(0, 22, 26, 0)
+  end
   clear(flags.f0D2D)
   clear(flags.f0D2E)
   clear(flags.f0D2F)
@@ -90,8 +95,8 @@ function loop()
   return
 end
 
--- The music: the dungeon theme Mt. Kazai's halls play (M0250), with the copied room's own
--- sounds (M5280000, the Great Silver Shrine's), as Smugglers' Hollow does.
+-- The music: the dungeon theme Mt. Kazai's halls play (M0250), and the Great Silver
+-- Shrine's sounds (M5280000), as Smugglers' Hollow does.
 function pagoda_music()
   dispatch_prefixed(files.M0250)
   dispatch_prefixed(files.M5280000)
@@ -226,6 +231,7 @@ function M04605()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2E)
   warp_request_stage(files.me362a_sct)
   goto done
   ::stay::

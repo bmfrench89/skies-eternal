@@ -52,8 +52,8 @@ function loop()
   return
 end
 
--- The music: the dungeon theme Mt. Kazai's halls play (M0250), with the copied room's own
--- sounds (M5280000, the Great Silver Shrine's), as Smugglers' Hollow does.
+-- The music: the dungeon theme Mt. Kazai's halls play (M0250), and the Great Silver
+-- Shrine's sounds (M5280000), as Smugglers' Hollow does.
 function pagoda_music()
   dispatch_prefixed(files.M0250)
   dispatch_prefixed(files.M5280000)
@@ -73,6 +73,7 @@ function M04000()
   fade_to_black(30)
   create_event_object(var.v10)
   clear(flags.f043F)
+  set(flags.f0D2D)
   warp_request_stage(files.me362a_sct)
   goto done
   ::stay::

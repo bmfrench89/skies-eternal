@@ -158,6 +158,23 @@ The count the game reads is the table's length. Commands that send to every obje
 `all` in place of the list (`create_objects_tag0f(5, all)`); they take their list as
 plain arguments (`create_objects_tag0f(5, obj.o3, obj.o4)`).
 
+## Moving the camera
+
+A script can take the camera, move it and give it back with commands of the game's own. This
+is how the Twin Dragon Pagoda's dock looks up at the storm over the roof:
+
+```lua
+camera_pose_from_live()                                   -- takes it over where it is now
+camera_path_targets({{0, 26, 112, 0, 112, -170, 60}})     -- to a place (x, y, z), looking at another, in 60 frames
+say(text.entry, 1)
+camera_path_targets({{0, 22, 124, 0, 2.5, 26, 60}})       -- back to where the game's own camera stands
+camera_effect_end(1)                                      -- and the game follows the player again
+```
+
+The script goes on when the camera is there, so no `wait` is needed for the way. More rows make
+a curve through more places. Keep the player still meanwhile (`set(flags.f043F)`), and always give the
+camera back.
+
 ## The port's commands
 
 The disc's interpreter has 0x10A opcodes, read from the player's `main.dol`. The port adds

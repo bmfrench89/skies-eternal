@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Writes the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md, slices 1, 3, 5 and 6).
 
-The mod's 26 rooms, route 362 a to z, have scripts of the mod's own. The rooms in OWN have a model
-file of their own too, made in Blender (build_rooms.py); the others are copies of the player's disc
-rooms (`files/field/*.from`). This table says what each room is and what each of its things to touch
+The mod's 26 rooms, route 362 a to z, have scripts and model files of the mod's own; those are made
+in Blender (build_rooms.py). This table says what each room is and what each of its things to touch
 does; the script writes, under assets/mods/twin_dragon_pagoda:
 
-  files/field/a362?.mld.from, me362?.sct.from   the copies (a room's model file names its
-                                                shell's dungeon patch when the mod has it; a room
-                                                in OWN is the file a362?.mld itself)
-  events/me362?.lua, text/me362?.lua            each room's script and lines
-  names/files.lua                               the file names the scripts use
+  events/me362?.lua, text/me362?.lua     each room's script and lines
+  files/field/me362?.sct.from            the script file the game loads with a room, which the room's own
+                                         script takes the place of: a copy of the player's disc's
+  names/files.lua                        the file names the scripts use
 
 Edit the table here and run the script again; don't edit those files by hand.
 
@@ -48,23 +46,19 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 MOD = os.path.join(ROOT, "assets", "mods", "twin_dragon_pagoda")
 DATE = (2026, 12, 20)
 
-# The shells: disc rooms of the Great Silver Shrine that Sky Sanctum's rooms showed load and play
-# as copies. Each keeps its door (4000) and its things to look at (4600 and up); `names` says what
-# the disc has at each key, `start` and `camera` are the start lines Sky Sanctum's copies use.
-SHELLS = {
-    "028e": {"names": {4000: "the door", 4600: "the flowers", 4601: "the flowers", 4602: "the doll",
-                       4603: "the device", 4604: "the bed"}},
-    "028f": {"names": {4000: "the door", 4600: "the map on the wall", 4601: "the book",
-                       4602: "the window", 4603: "the work on the stand", 4604: "the model"}},
-    "028g": {"names": {4000: "the door", 4600: "the window", 4601: "the bed"}},
-}
-START = "route_command_kind1(0, -16, -1, 19, 120)"
-CAMERA = "camera_effect5(12, 26, 41.3, none, none, none, 0)"
-
-# The rooms with a model file of their own. `names` says what is at each key. `ways` says where the
+# The rooms. `names` says what is at each key. `ways` says where the
 # player stands on coming in, by the room they come from: (x, y, z, heading; 0 looks south, 90 east),
 # and how far from their feet the camera that follows them begins. The first is for every other way in.
 OWN = {
+    "a": {
+        "names": {4000: "the long stair, north", 4600: "the gangway, south", 4601: "the mooring line",
+                  4602: "the round stone, east", 4603: "the old tablet, west"},
+        "ways": {
+            "sky": ((0, 0, 96, 180), (0, 22, 26)),
+            "b": ((0, 0, -34, 0), (0, 22, -26)),
+            "z": ((30, 0, -2, 0), (0, 22, -26)),
+        },
+    },
     "b": {
         "names": {4000: "the great gate, south", 4600: "the gold doors, west", 4601: "the round gate, east",
                   4602: "the seal door, north", 4603: "the lantern lift, east", 4604: "the spring, north-west"},
@@ -245,7 +239,10 @@ OWN = {
         "names": {4000: "the stair down, south", 4600: "the censer in the middle", 4601: "the pearl's altar, north",
                   4602: "the rail, north-west", 4603: "the rail, north-east", 4604: "the puddle, south-west",
                   4605: "the round stone, south-east"},
-        "ways": {"y": ((0, 0, 46, 180), (0, 22, 26))},
+        "ways": {
+            "y": ((0, 0, 46, 180), (0, 22, 26)),
+            "a": ((33, 0, 31, 180), (0, 22, 26)),
+        },
     },
 }
 CAME = (0xD2D, 0xD2E, 0xD2F)            # that way's place in the list, its ones, twos and fours
@@ -295,7 +292,7 @@ GUST_X, GUST_Z, GUST_SCREENS, GUST_LEE = (-66, -50, -36), (-112, 8), (-82, -50, 
 GUST_SEEN, GUST_BLOWS, GUST_ENDS = 44, 54, 98   # frames; from 0 the air is still
 GUST_PUSH = 1.6                         # units a frame: who runs against it (1.7) all but stands still
 FLASH = 5019                            # lightning over the third floor, seen through a roof or behind the clouds
-STORMY = {"r", "s", "w", "y", "z"}      # the rooms with it, until the storm breaks (TWINS_FELL)
+STORMY = {"a", "r", "s", "w", "y", "z"}      # the rooms with it, until the storm breaks (TWINS_FELL)
 FLASHES, STORM = ((70, 1), (74, 0), (84, 1), (92, 0)), 210      # the frames it comes and goes; then again
 # The Lightning Bridge: a bolt strikes one plate after the other, from the door in the east to the west. Each
 # throws the player back to the straw mat before it. A plate hums (WARN) before its bolt (BOLT).
@@ -341,11 +338,16 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #   ("twins", line, won, breaks, after)  the summit's dragons: their fight, then the storm breaks
 #   ("pearl", line, awake, learned, after)   the Dragon Pearl's altar: Aika's new S-move
 #   ("note", line[, after[, flag]])     a line to read; `after` once the twin dragons fell, or the flag is set
+# Before the things: the disc room whose script file the game loads with this one (files()).
 ROOMS = [
     ("a", "The dock", "028g", {
         4000: ("door", "b", "Climb the long stair to the Great Gate?"),
         4600: ("leave", "Cast off and fly back to the open sky?"),
-        4601: ("note", "The Delphinus strains at its mooring lines.\nThe wind up here never rests."),
+        4601: ("note", "The Delphinus strains at its mooring lines.\nThe wind up here never rests.",
+               "The mooring lines hang slack. The wind has\nlain down to sleep."),
+        4602: ("shut", "z", "Step into the light, up to the summit?", TWINS_FELL,
+               "A round stone, worn smooth. Two dragons chase\neach other about its rim."),
+        4603: ("note", "Cut into the stone: [Gold keeps the west and\nsilver the east. Two scales open each seal.]"),
     }, "A torii of white stone stands at the edge of the\ncloud. Far above, a pagoda: [Twin Dragon Pagoda.]"),
     ("b", "1A Great Gate Hall", "028f", {
         4000: ("door", "a", "Go back down the stair to the dock?"),
@@ -555,6 +557,9 @@ ROOMS = [
     }, "Storm and moonlight together. On the eaves,\ntwo dragons. [Dragon's Crown.]"),
 ]
 
+# The camera at the dock on the first arrival, as (its place, what it looks at): up at the storm, and back
+# to where the game's own camera stands behind the player; each way takes so many frames
+LOOKS_UP, LOOKS_BACK, LOOKS_FOR = "0, 26, 112, 0, 112, -170", "0, 22, 124, 0, 2.5, 26", 60
 FIRST_VISIT = {"a": 0xD01}   # rooms whose entry line shows once (others' each time they load)
 ON_ENTER_SETS = {"y": LIFT}  # rooms that set a flag as they load
 ENTRY_UNTIL = {"z": TWINS_FELL}  # rooms whose entry line shows until a flag is set
@@ -601,7 +606,7 @@ def shown(letter, keys):
                 out.extend(f"    object_shown({k}, 0)" for k in objects)
         out.append("  end")
 
-    for key in sorted(keys) if letter in OWN else ():
+    for key in sorted(keys):
         what = keys[key]
         if what[0] == "chest":
             either(what[1], [LID_OPEN, LID_GLOW], [LID_SHUT])
@@ -614,7 +619,7 @@ def shown(letter, keys):
         elif what[0] == "lantern":
             either(YEAR[what[1]], [LANTERN + what[1], LANTERN_GLOW + what[1]], [])
         elif what[0] == "shut":
-            if letter not in AIRY and letter != "z":
+            if letter not in AIRY and letter not in "az":
                 either(what[3], [LAMPS, LAMPS_GLOW], [DOOR_SEAL])
         elif what[0] == "hidden" and len(what) > 5:
             either(what[3], [what[5][1]], [what[5][0]])
@@ -629,6 +634,8 @@ def shown(letter, keys):
         either(DRUM, [STILL], [WINDY])
     if letter == "y":
         either(TWINS_FELL, [], [TAILS])
+    if letter == "a":
+        either(TWINS_FELL, [CLEAR_SHINE], [STORM_SKY])
     if letter == "z":
         either(TWINS_FELL, [CLEAR_SKY, CLEAR_SHINE, PEARL_GLOW], [TWINS, STORM_SKY, STORM_SHINE, *RAIN, DRIFT])
         either(PEARL_TAKEN, [], [PEARL, PEARL_GLOW])
@@ -654,6 +661,22 @@ def rhythm(s, beats, ends, until):
 def flashes(s):
     """The storm over the third floor: two flashes, and dark again."""
     rhythm(s, [(frame, f"object_shown({FLASH}, {on})") for frame, on in FLASHES], STORM, TWINS_FELL)
+
+
+def looks_up(s):
+    """The arrival at the dock: the camera looks up at the storm over the roof, lightning plays in it, the
+    line shows, and the camera comes back to where it follows the player from. The script goes on once a
+    camera's way is done."""
+    s.add("      wait(10)\n      camera_pose_from_live()")
+    s.add(f"      camera_path_targets({{{{{LOOKS_UP}, {LOOKS_FOR}}}}})\n      wait(15)")
+    last = FLASHES[0][0]
+    for frame, on in FLASHES:
+        if frame > last:
+            s.add(f"      wait({frame - last})")
+        s.add(f"      object_shown({FLASH}, {on})")
+        last = frame
+    s.add("      wait(20)\n      say(text.entry, 1)")
+    s.add(f"      camera_path_targets({{{{{LOOKS_BACK}, {LOOKS_FOR}}}}})\n      camera_effect_end(1)")
 
 
 def storm_breaks(s):
@@ -760,7 +783,8 @@ def lantern(s, texts, key, n, question):
     if n:
         s.add(f"  if flag({flag(YEAR[n - 1])}) == 0 then")
         for k, f in enumerate(YEAR):
-            s.add(f"    object_shown({LANTERN + k}, 0)\n    object_shown({LANTERN_GLOW + k}, 0)\n    clear({flag(f)})")
+            s.add(f"    object_shown({LANTERN + k}, 0)\n    object_shown({LANTERN_GLOW + k}, 0)")
+            s.add(f"    clear({flag(f)})")
         s.add("    say(text.draught, 1)\n    goto stay\n  end")
     s.add(f"  set({flag(YEAR[n])})")
     if n == len(YEAR) - 1:
@@ -813,8 +837,6 @@ def came(room, letter):
 
 def start_lines(letter):
     """Where the player stands as the room starts, and its camera."""
-    if letter not in OWN:
-        return [f"  {START}", f"  {CAMERA}"]
     out = []
     ways = list(OWN[letter]["ways"].values())
     assert len(ways) <= 1 << len(CAME), letter
@@ -849,17 +871,12 @@ def go_or_stay(s, text_name, letter, room):
     s.add("  ::done::")
 
 
-def room_files(letter, title, shell, keys, entry):
+def room_files(letter, title, keys, entry):
     s = Script()
     texts = {}
-    if letter in OWN:
-        roles = OWN[letter]["names"]
-        s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a room of")
-        s.add(f"-- the mod's own: files/field/a362{letter}.mld). Written by")
-    else:
-        roles = SHELLS[shell]["names"]
-        s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a copy of the")
-        s.add(f"-- player's disc room {shell} made by files/field/*.from). Written by")
+    roles = OWN[letter]["names"]
+    s.add(f"-- events/me362{letter}.lua: the Twin Dragon Pagoda's {title} (route 362{letter}, a room of")
+    s.add(f"-- the mod's own: files/field/a362{letter}.mld). Written by")
     s.add("-- tools/mods/twin_dragon_pagoda/gen_rooms.py from its table: edit that and run it again.")
     s.add("-- The room's keys and what they are here:")
     s.add("--")
@@ -915,7 +932,7 @@ def room_files(letter, title, shell, keys, entry):
             s.add(f"        object_shown({TWINS}, 0)")
         s.add("        wait(15)")
         s.add(f"        say(text.k{key}_won, 1)")
-        if what[0] == "altar" and letter in OWN:
+        if what[0] == "altar":
             s.add("\n".join(f"        object_shown({k}, 0)" for k in (ALTAR_SCALE, SCALE_GLOW, CHARMS)))
         elif what[0] == "twins":
             storm_breaks(s)
@@ -928,8 +945,12 @@ def room_files(letter, title, shell, keys, entry):
         sets = ON_ENTER_SETS.get(letter)
         until = ENTRY_UNTIL.get(letter)
         if once is not None:
-            s.add(f"    if flag({flag(once)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n"
-                  f"      set({flag(once)})\n    end")
+            s.add(f"    if flag({flag(once)}) == 0 then")
+            if letter == "a":
+                looks_up(s)
+            else:
+                s.add("      wait(15)\n      say(text.entry, 1)")
+            s.add(f"      set({flag(once)})\n    end")
         elif sets is not None:
             s.add(f"    if flag({flag(sets)}) == 0 then\n      wait(15)\n      say(text.entry, 1)\n"
                   f"      set({flag(sets)})\n    end")
@@ -946,8 +967,8 @@ def room_files(letter, title, shell, keys, entry):
         flashes(s)
     s.add("  return\nend")
     s.add()
-    s.add("-- The music: the dungeon theme Mt. Kazai's halls play (M0250), with the copied room's own")
-    s.add("-- sounds (M5280000, the Great Silver Shrine's), as Smugglers' Hollow does.")
+    s.add("-- The music: the dungeon theme Mt. Kazai's halls play (M0250), and the Great Silver")
+    s.add("-- Shrine's sounds (M5280000), as Smugglers' Hollow does.")
     s.add("function pagoda_music()\n  dispatch_prefixed(files.M0250)\n  dispatch_prefixed(files.M5280000)")
     s.add("  release_playback()\n  music_request(2, 0, 30)\n  return\nend")
 
@@ -1032,9 +1053,7 @@ def room_files(letter, title, shell, keys, entry):
                 texts[name + "_empty"] = say_entry("The chest is empty.")
                 if scale is not None:
                     texts[name + "_barred"] = say_entry(
-                        "Paper charms hold the chest shut, as long\nas the altar's guardian stands." if letter in OWN
-                        else
-                        "A chest lies behind the altar. Its guardian\nbars the way to it.")
+                        "Paper charms hold the chest shut, as long\nas the altar's guardian stands.")
                     s.add(f"  if flag({flag(SCALES[scale][0])}) == 0 then\n    say(text.{name}_barred, 1)")
                     s.add(f"  elseif flag({flag(chest_flag)}) == 0 then")
                 else:
@@ -1049,9 +1068,8 @@ def room_files(letter, title, shell, keys, entry):
                 if gold:
                     s.add(f"    var.gold = var.gold + {gold}")
                 s.add(f"    set({flag(chest_flag)})")
-                if letter in OWN:
-                    s.add("\n".join(f"    object_shown({k}, {on})" for k, on in (
-                        (LID_SHUT, 0), (LID_OPEN, 1), (LID_GLOW, 1))))
+                s.add("\n".join(f"    object_shown({k}, {on})" for k, on in (
+                    (LID_SHUT, 0), (LID_OPEN, 1), (LID_GLOW, 1))))
                 s.add(f"    say(text.{name}, 1)")
                 s.add(f"  else\n    say(text.{name}_empty, 1)\n  end")
                 if items:
@@ -1102,9 +1120,8 @@ def check():
     assert letters == [chr(ord("a") + i) for i in range(26)], letters
     flags_used = {}
     leads = {}
-    for letter, title, shell, keys, entry in ROOMS:
-        assert set(keys) <= set((OWN if letter in OWN else SHELLS)[letter if letter in OWN else shell]["names"]), \
-            (letter, sorted(keys))
+    for letter, _, _, keys, _ in ROOMS:
+        assert set(keys) <= set(OWN[letter]["names"]), (letter, sorted(keys))
         for key, what in keys.items():
             target = {"door": 1, "lift": 1, "drop": 1, "hidden": 1, "shut": 1, "seal": 2}.get(what[0])
             if target is not None:
@@ -1121,8 +1138,8 @@ def check():
                 assert what[1] in SCALES and what[1] in FIGHTS, (letter, key)
                 assert ("altar", what[1]) not in flags_used, (letter, key)
                 flags_used[("altar", what[1])] = letter
-        if letter in OWN:           # its objects have one key each, so one chest and one altar a room
-            assert all([w[0] for w in keys.values()].count(kind) <= 1 for kind in ("chest", "altar")), letter
+        # a room's objects have one key each, so there is one chest and one altar in it at most
+        assert all([w[0] for w in keys.values()].count(kind) <= 1 for kind in ("chest", "altar")), letter
         for kind, all_ in (("lantern", YEAR), ("bell", BELLS), ("sluice", POOLS)):
             assert sorted(w[1] for w in keys.values() if w[0] == kind) in ([], [*range(len(all_))]), letter
         for key, what in keys.items():
@@ -1130,6 +1147,7 @@ def check():
                 if isinstance(line, str):
                     for part in line.split("\n"):
                         assert len(part) <= 48, (letter, key, part)  # the disc's lines run to 48
+    leads["a"].add("sky")
     for letter, room in OWN.items():
         assert set(room["ways"]) == leads[letter], (letter, sorted(leads[letter]))
 
@@ -1139,17 +1157,11 @@ def files():
     check()
     out = {}
     names = ['  M0250 = "M0250",', '  M5280000 = "M5280000",', '  me099a_sct = "me099a.sct",']
-    for letter, title, shell, keys, entry in ROOMS:
-        script, text = room_files(letter, title, shell, keys, entry)
+    for letter, title, disc, keys, entry in ROOMS:
+        script, text = room_files(letter, title, keys, entry)
         out[f"events/me362{letter}.lua"] = script
         out[f"text/me362{letter}.lua"] = text
-        # the shell's dungeon (build_dungeon.py), when its patch is in the mod: every room of the
-        # shell shares it (docs/modding/files.md, "A copy with a patch")
-        dungeon = f"field/pagoda_{shell}.mld.patch"
-        shared = f"{dungeon}\n" if os.path.exists(os.path.join(MOD, "files", dungeon)) else ""
-        if letter not in OWN:
-            out[f"files/field/a362{letter}.mld.from"] = f"field/a{shell}.mld\n{shared}"
-        out[f"files/field/me362{letter}.sct.from"] = f"field/me{shell}.sct\n"
+        out[f"files/field/me362{letter}.sct.from"] = f"field/me{disc}.sct\n"
         names.append(f'  me362{letter}_sct = "me362{letter}.sct",')
     out["names/files.lua"] = (
         "-- The names this mod's scripts pass as files.<name>: its rooms (files/field) and the world\n"

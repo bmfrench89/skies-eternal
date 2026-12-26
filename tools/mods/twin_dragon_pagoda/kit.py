@@ -52,6 +52,35 @@ def cuts(low, high, step, also=()):
     return out
 
 
+def cut(corners, side):
+    """The part of a convex polygon inside a side, (a, b, c) for a * x + b * z <= c, or None."""
+    a, b, c = side
+    out = []
+    for p, q in zip(corners, [*corners[1:], corners[0]]):
+        off, after = a * p[0] + b * p[1] - c, a * q[0] + b * q[1] - c
+        if off <= 1e-6:
+            out.append(p)
+        if (off < -1e-6 and after > 1e-6) or (off > 1e-6 and after < -1e-6):
+            t = off / (off - after)
+            out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+    area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(out, [*out[1:], *out[:1]]))
+    return out if abs(area) > 1e-3 else None
+
+
+def parted(corners, sides):
+    """What of a convex polygon lies inside all the sides (or None), and the pieces that do not."""
+    outside = []
+    for side in sides:
+        a, b, c = side
+        beyond = cut(corners, (-a, -b, -c))
+        if beyond:
+            outside.append(beyond)
+        corners = cut(corners, side)
+        if not corners:
+            return None, outside
+    return corners, outside
+
+
 class Mesh:
     """The faces of one object of the scene."""
 
@@ -441,6 +470,32 @@ class Room:
                 faces.append([(px, height(r, px, pz), pz) for px, pz in ((x0, z1), (x1, z1), (x1, z0), (x0, z0))])
                 barred.append(r not in keep and any(s[0] < x < s[1] and s[2] < z < s[3] for s in solid))
         self.ground(faces, barred, under)
+
+    def shape(self, parts, whole, solid=(), step=8.0, places=()):
+        """A level floor to walk on with slanting sides. `parts` are (sides, barred): the area inside all of
+        its sides, each (a, b, c) for a * x + b * z <= c, and whether it bars the player; where they lie over
+        each other the first counts. `whole` is (x0, x1, z0, z1), round them all; `solid` as in walk(), and
+        `places` are more x to cut at. The edges are straight lines, not the steps walk() would make: the
+        game looks where the line to the camera meets the line an edge of the floor lies on, however far that
+        edge is, and would draw the camera up to the player (docs/modding/rooms.md)."""
+        xs = cuts(whole[0], whole[1], step, [*places, *(v for s in solid for v in s[:2])])
+        zs = cuts(whole[2], whole[3], step, [v for s in solid for v in s[2:]])
+        faces, barred = [], []
+        for x0, x1 in zip(xs, xs[1:]):
+            for z0, z1 in zip(zs, zs[1:]):
+                x, z = (x0 + x1) / 2, (z0 + z1) / 2
+                stands = any(s[0] < x < s[1] and s[2] < z < s[3] for s in solid)
+                left = [[(x0, z1), (x1, z1), (x1, z0), (x0, z0)]]
+                for sides, bars in parts:
+                    rest = []
+                    for piece in left:
+                        inside, outside = parted(piece, sides)
+                        rest += outside
+                        if inside:
+                            faces.append([(a, 0.0, b) for a, b in inside])
+                            barred.append(bars or stands)
+                    left = rest
+        self.ground(faces, barred)
 
     def ground(self, corners, barred, under=None):
         """The floor to walk on, face by face: the corners of each, anticlockwise from above, and

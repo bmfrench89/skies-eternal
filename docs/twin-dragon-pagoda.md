@@ -1,9 +1,8 @@
 # The Twin Dragon Pagoda (plan)
 
 Status (2026-12-26): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize), 5 (the room tools, the first new room and the fights' own arena) and all of 6 (the
-rooms) but the dock are built and tested without the disc, and nobody has played them yet. The
-rest is planned. The layout and the fights were drawn up with the user on a design canvas
+prize), 5 (the room tools, the first new room and the fights' own arena) and 6 (the rooms)
+are built and tested without the disc, and nobody has played them yet. The rest is planned. The layout and the fights were drawn up with the user on a design canvas
 ("Twin Dragon Pagoda dungeon map", private to the user) and approved with "spec it, slice it
 and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -237,8 +236,9 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
 
 **Notes (2026-12-20).** Built and walked on the Thor (dev builds perf76 to perf82):
 
-- **The shells.** The 26 rooms are copies of three of the Great Silver Shrine's rooms, 028e,
-  028f and 028g (`gen_rooms.py` SHELLS), not Yafutoma's or Mt. Kazai's as planned: the three
+- **The shells** (gone since version 14, with the tools and the patches the notes below name; git has
+  them up to version 13). The 26 rooms were copies of three of the Great Silver Shrine's rooms, 028e,
+  028f and 028g, not Yafutoma's or Mt. Kazai's as planned: the three
   share one plan (an octagon with a sunken middle, the door in the south-west, a dais in the
   east) and between them offer the most things to touch (up to six keys), where the rooms
   the plan named come with their own puzzles, exits and treasure. Their white, space-age
@@ -701,6 +701,31 @@ through offline like the others, with the fight's end given by hand.
 **For the first run on the Thor:** the walk up from the Moon Font, the fight and what follows it: the rain, the
 flash, the sky and the pearl; both readings of the pearl's altar; the stone back to the dock; the
 frame time in the rain; and the camera at every door of the second and third floor.
+
+**Notes on the dock (2026-12-26, version 14).** With it all 26 rooms are the mod's own, and slice 6 is built.
+
+- **Out of doors** (`dock.py`): the ship on her lines in the south, a pier, the torii, a round terrace on a
+  floating rock, and the long stair up to the pagoda in the north. The sky, the sea of clouds and the
+  islands are the Moon Court's, turned so that the moon stands beside the roof.
+- **The arrival.** The game's camera looks down at the player, so nobody would see the storm over the roof. On the
+  first arrival the script looks up at it for a few seconds, with the game's own commands:
+  `camera_pose_from_live()` takes the camera over from where it is, `camera_path_targets({{x, y, z, tx, ty, tz,
+  frames}})` moves it to a place and to look at another, and the script goes on when it is there, and
+  `camera_effect_end(1)` gives it back to the player. A second path leads back first, so nothing jumps.
+- **The storm** stands there until the twins have fallen, as the rain on the third floor does. After that the
+  mooring lines hang slack, and a round stone lights up that leads to the summit, as the one up there leads
+  down.
+- **Straight sides.** `Room.shape` (`kit.py`) lays a level floor of parts with straight sides, the walkable and the
+  barred, for the dock and the summit. The barred floor reaches far past the pier's ropes, so the
+  camera never meets an edge beside it.
+- **The rock may not hide the stair.** The first rock was steeper than the stair and swallowed its upper half,
+  which only a walk up to it in the film showed.
+- The copied rooms' model files, the last patch and the tools that made them are gone. The three script files of the
+  disc that the rooms' `.sct.from` files name stay: the game loads one with each room.
+
+**For the first run on the Thor:** the arrival, that the camera comes back to the player and the player can walk;
+the four doors (the stair, the gangway, and the stone both ways after the twins); the tablet and the
+mooring line; and the frame time on the pier, looking north and looking at the ship.
 
 ### 7. New monsters
 

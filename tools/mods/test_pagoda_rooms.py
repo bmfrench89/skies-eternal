@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "twin_dragon_pagoda"), os.path.join(HERE, "..", "models")]
@@ -347,7 +348,7 @@ class Pagoda(unittest.TestCase):
                 hidden.add(gen_rooms.BELL + what[1])
             elif what[0] == "lantern" and gen_rooms.YEAR[what[1]] not in game.flags:
                 hidden |= {gen_rooms.LANTERN + what[1], gen_rooms.LANTERN_GLOW + what[1]}
-            elif what[0] == "shut" and game.room not in gen_rooms.AIRY | {"z"}:
+            elif what[0] == "shut" and game.room not in gen_rooms.AIRY | {"a", "z"}:
                 hidden |= ({gen_rooms.DOOR_SEAL} if what[3] in game.flags
                            else {gen_rooms.LAMPS, gen_rooms.LAMPS_GLOW})
             elif what[0] == "hidden" and len(what) > 5:
@@ -368,6 +369,8 @@ class Pagoda(unittest.TestCase):
             hidden |= {first + n for first in (gen_rooms.BOLT, gen_rooms.WARN) for n in range(len(gen_rooms.BOLT_X))}
         if game.room == "y" and gen_rooms.TWINS_FELL in game.flags:
             hidden.add(gen_rooms.TAILS)
+        if game.room == "a":
+            hidden.add(gen_rooms.STORM_SKY if gen_rooms.TWINS_FELL in game.flags else gen_rooms.CLEAR_SHINE)
         if game.room == "z":
             hidden |= ({gen_rooms.TWINS, gen_rooms.STORM_SKY, gen_rooms.STORM_SHINE, *gen_rooms.RAIN, gen_rooms.DRIFT}
                        if gen_rooms.TWINS_FELL in game.flags
@@ -576,11 +579,12 @@ class Pagoda(unittest.TestCase):
             self.looks_right(game)
             self.assertTrue(game.waiting, f"362{room} stands still after it loads again")
 
-    def test_a_room_of_the_mods_own_is_not_a_copy_too(self):
-        for letter in KEYS:
-            own, copy = (os.path.exists(os.path.join(gen_rooms.MOD, "files", "field", f"a362{letter}.mld{end}"))
-                         for end in ("", ".from"))
-            self.assertEqual((own, copy), (letter in gen_rooms.OWN, letter not in gen_rooms.OWN), letter)
+    def test_every_room_is_the_mods_own(self):
+        """No room's model file is a copy of the disc's any more, nor a patch of one."""
+        self.assertEqual({*KEYS}, {*gen_rooms.OWN})
+        there = os.listdir(os.path.join(gen_rooms.MOD, "files", "field"))
+        self.assertEqual(sorted(name for name in there if not name.endswith(".sct.from")),
+                         [f"a362{letter}.mld" for letter in sorted(KEYS)])
 
     def test_the_drum_stills_the_wind_and_frees_the_bridge(self):
         bridge = next(k for k, w in KEYS["k"].items() if w[0] == "shut")
@@ -639,14 +643,14 @@ class Pagoda(unittest.TestCase):
             self.assertEqual(pushed(screens + 5, z), not lee, z)
         self.assertFalse(pushed(west + 8, south + 6), "it blows on who stands before the bridge")
 
-    def test_a_note_that_changes_with_the_drum(self):
+    def test_a_note_that_changes_with_a_flag(self):
         for room, keys in KEYS.items():
             for key, what in keys.items():
-                if what[0] == "note" and len(what) > 3:
+                if what[0] == "note" and len(what) > 2:
                     game = Game()
                     game.enter(room)
                     self.assertEqual(game.touch(key), [f"k{key}"])
-                    game.flags.add(what[3])
+                    game.flags.add(what[3] if len(what) > 3 else gen_rooms.TWINS_FELL)
                     self.assertEqual(game.touch(key), [f"k{key}_after"])
 
     def test_the_fights_have_their_stage(self):
@@ -679,8 +683,11 @@ class Pagoda(unittest.TestCase):
         for room, own in gen_rooms.OWN.items():
             first = next(iter(own["ways"].values()))[0]
             for came, (start, _) in own["ways"].items():
+                if came == "sky":       # from the world map: no door of the mod's leads here
+                    self.assertEqual((room, start), ("a", first))
+                    continue
                 game = Game({f for f, _ in gen_rooms.SCALES.values()}
-                            | {gen_rooms.LIFT, *gen_rooms.YEAR, gen_rooms.DRUM})
+                            | {gen_rooms.LIFT, *gen_rooms.YEAR, gen_rooms.DRUM, gen_rooms.TWINS_FELL})
                 game.enter(came)
                 key = next(k for k, what in KEYS[came].items() if room in what[1:3])
                 game.touch(key, answer=1)
@@ -691,6 +698,38 @@ class Pagoda(unittest.TestCase):
                 self.assertFalse(game.flags & {*gen_rooms.CAME}, f"362{room} keeps the way the player came")
                 game.enter(room)        # a save loaded there, or a cheat
                 self.assertEqual(game.start, first)
+
+    def test_the_arrival_shows_the_storm_once_and_gives_the_camera_back(self):
+        told = [line for line in SCRIPTS["a"]["loop"] if line.startswith(("camera", "say", "clear(flags.f043F"))]
+        self.assertEqual([line.split("(")[0] for line in told],
+                         ["camera_pose_from_live", "camera_path_targets", "say", "camera_path_targets",
+                          "camera_effect_end", "clear"])
+        looked, commands = [], Game.command
+
+        def command(game, line, answer):
+            looked.append(line.split("(")[0])
+            return commands(game, line, answer)
+
+        game = Game()
+        with mock.patch.object(Game, "command", command):
+            for times in (1, 1):
+                game.enter("a")
+                self.assertEqual(looked.count("camera_effect_end"), times)
+                self.assertIn(gen_rooms.FLASH, game.hidden)
+        for letter, script in SCRIPTS.items():
+            others = [line for lines in script.values() for line in lines if line.startswith("camera_path")]
+            self.assertEqual(len(others), 2 if letter == "a" else 0, letter)
+
+    def test_the_round_stones_join_the_dock_and_the_summit(self):
+        game = Game()
+        game.enter("a")
+        self.assertEqual((game.touch(4602), game.room), (["k4602_shut"], "a"))
+        game.flags.add(gen_rooms.TWINS_FELL)
+        self.assertEqual((game.touch(4602, answer=1), game.room), (["k4602"], "a"))
+        for key, room in ((4602, "z"), (4605, "a"), (4602, "z")):
+            game.touch(key)
+            self.assertEqual(game.room, room)
+        self.assertEqual(game.start, gen_rooms.OWN["z"]["ways"]["a"][0])
 
     def test_the_summit_after_the_twins(self):
         game = Game()

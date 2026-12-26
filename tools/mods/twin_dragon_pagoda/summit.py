@@ -60,6 +60,15 @@ class Scaled:
         return self.room.lamp(name, mul(at, self.scale), watts * self.scale ** 2, colour, size * self.scale, **more)
 
 
+def dimmed(room, names):
+    """The Moon Court's sky in these meshes, darker: the battles are seen from farther off, in a brighter night."""
+    dimmer = {"night": 0.42, "halo": 0.45, "far clouds": 0.42, "sea of clouds": 0.42, "wisps": 0.5}
+    for name in names:
+        m = room.mesh(name)
+        m.faces = [(numbers, uvs, material, [mul(tint, dimmer.get(material, 1.0)) for tint in tints], smooth)
+                   for numbers, uvs, material, tints, smooth in m.faces]
+
+
 def the_court(room):
     """What of the Moon Court is there in any weather, and its night, which waits behind the storm."""
     sky, shines = "clear sky", "clear shine"
@@ -81,11 +90,7 @@ def the_court(room):
         m = room.mesh(name)
         m.says, m.shadow = {"kind": "wall", "key": key, "detail": 0.0}, False
     room.mesh(shines).air = True
-    dimmer = {"night": 0.42, "halo": 0.45, "far clouds": 0.42, "sea of clouds": 0.42, "wisps": 0.5}
-    for name in (sky, shines):              # the battles are seen from farther off, in a brighter night
-        m = room.mesh(name)
-        m.faces = [(numbers, uvs, material, [mul(tint, dimmer.get(material, 1.0)) for tint in tints], smooth)
-                   for numbers, uvs, material, tints, smooth in m.faces]
+    dimmed(room, (sky, shines))
 
 
 def last_stair(room):
@@ -321,10 +326,10 @@ def puddle(room, clear, clouded):
     pool(clouded, PUDDLE[0], 0.0, PUDDLE[1] - 0.8, 6.6, (0.26, 0.36, 0.62))
 
 
-def round_stone(room, clear):
+def round_stone(room, clear, at=STONE):
     """A round stone with the two dragons on it, in whose light one gets back to the dock."""
     m = room.mesh("round stone")
-    x, z = STONE
+    x, z = at
     with m.placed((x, 0.0, z)):
         m.lathe([(7.6, 0.0), (7.6, 0.7), (6.4, 0.9)], 20, "dressed stone", around=6.0, tile=8.0, smooth=False,
                 tint=court.STONE)
@@ -384,46 +389,17 @@ def weather(room):
     return clear, clouded
 
 
-def clipped(corners, sides):
-    """A convex polygon's part inside all the `sides`, each (a, b, c) for a * x + b * z <= c."""
-    for a, b, c in sides:
-        out = []
-        for p, q in zip(corners, [*corners[1:], corners[0]]):
-            off, after = a * p[0] + b * p[1] - c, a * q[0] + b * q[1] - c
-            if off <= 1e-6:
-                out.append(p)
-            if (off < -1e-6 and after > 1e-6) or (off > 1e-6 and after < -1e-6):
-                t = off / (off - after)
-                out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
-        corners = out
-        if len(corners) < 3:
-            return []
-    return corners
-
-
 def walking(room, solid):
     """The floor to walk on: eight-sided, and none where the dragons lie, so that the camera stays out of
-    there. Its edges are straight lines, not steps: the game looks where the line to the camera meets the
-    line an edge of the floor lies on, however far that edge is, and would draw the camera up to the player."""
+    there."""
     reach = KERB - 2.0
     around = [(math.sin(math.radians(45.0 * k)), math.cos(math.radians(45.0 * k)), reach) for k in range(8)]
-    parts = [[*around, (1.0, 0.0, LAIR), (-1.0, 0.0, LAIR)]]
+    parts = [([*around, (1.0, 0.0, LAIR), (-1.0, 0.0, LAIR)], False)]
     for way in (-1.0, 1.0):
         for north in (-1.0, 1.0):               # past the ends of a rope, which runs out to the columns
             a, b, c = 0.30, -north, -LAIR_Z + 0.30 * LAIR
-            parts.append([*around, (-way, 0.0, -LAIR), (a * way, b, c)])
-    xs = cuts(-KERB - 1.0, KERB + 1.0, 8.0, [-LAIR, LAIR, *(v for s in solid for v in s[:2])])
-    zs = cuts(-KERB - 1.0, KERB + 1.0, 8.0, [v for s in solid for v in s[2:]])
-    faces, barred = [], []
-    for x0, x1 in zip(xs, xs[1:]):
-        for z0, z1 in zip(zs, zs[1:]):
-            x, z = (x0 + x1) / 2, (z0 + z1) / 2
-            for sides in parts:
-                spots = clipped([(x0, z1), (x1, z1), (x1, z0), (x0, z0)], sides)
-                if spots:
-                    faces.append([(a, 0.0, b) for a, b in spots])
-                    barred.append(any(s[0] < x < s[1] and s[2] < z < s[3] for s in solid))
-    room.ground(faces, barred)
+            parts.append(([*around, (-way, 0.0, -LAIR), (a * way, b, c)], False))
+    room.shape(parts, (-KERB - 1.0, KERB + 1.0, -KERB - 1.0, KERB + 1.0), solid, places=(-LAIR, LAIR))
 
 
 def summit(room):
