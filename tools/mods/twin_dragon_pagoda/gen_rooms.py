@@ -124,61 +124,61 @@ OWN = {
         "names": {4000: "the stair down, south", 4600: "the gold doors, west", 4601: "the silver doors, east",
                   4602: "the wind chimes", 4603: "the rail", 4604: "the model of the pagoda"},
         "ways": {
-            "i": ((0, 0, 20, 180), (0, 22, 26)),
-            "k": ((-28, 0, 2, 90), (-26, 22, 0)),
-            "n": ((28, 0, 2, 270), (26, 22, 0)),
+            "i": ((0, 0, 15, 180), (0, 22, 26)),
+            "k": ((-23, 0, 2, 90), (-26, 22, 0)),
+            "n": ((22, 0, 2, 270), (26, 22, 0)),
         },
     },
     "k": {
         "names": {4000: "the door, east", 4600: "the drum tower's door, north", 4601: "the rope bridge, west",
                   4602: "the first screen", 4603: "the wind chimes", 4604: "the crows on the rail"},
         "ways": {
-            "j": ((20, 0, 24, 270), (26, 22, 0)),
-            "l": ((-52, 0, 24, 90), (-26, 22, 0)),
-            "m": ((-52, 0, -100, 0), (0, 22, -26)),
+            "j": ((11, 0, 24, 270), (26, 22, 0)),
+            "l": ((-46, 0, 24, 90), (-26, 22, 0)),
+            "m": ((-52, 0, -91, 0), (0, 22, -26)),
         },
     },
     "l": {
         "names": {4000: "the rope bridge, east", 4600: "the seat under the red gate", 4601: "the chest",
                   4602: "a small bell, north-east", 4603: "a great bell, north", 4604: "a great bell, south",
                   4605: "a small bell, south-east", 4606: "the middle bell, north-west"},
-        "ways": {"k": ((34, 0, 0, 270), (25, 22, 0))},
+        "ways": {"k": ((30, 0, 0, 270), (25, 22, 0))},
     },
     "m": {
         "names": {4000: "the door, south", 4600: "the seal door, east", 4601: "the great drum",
                   4602: "the chest beside the drum", 4603: "the drumsticks", 4604: "the window, west"},
         "ways": {
-            "k": ((0, 0, 28, 180), (0, 22, 26)),
-            "q": ((28, 0, 0, 270), (26, 22, 0)),
+            "k": ((0, 0, 23, 180), (0, 22, 26)),
+            "q": ((23, 0, 0, 270), (26, 22, 0)),
         },
     },
     "n": {
         "names": {4000: "the door, west", 4600: "the shrine's doors, east", 4601: "the ruined hall's door, north",
                   4602: "the tablet", 4603: "the charts of the sky", 4604: "the great scroll"},
         "ways": {
-            "j": ((-30, 0, 0, 90), (-26, 22, 0)),
-            "o": ((30, 0, 0, 270), (26, 22, 0)),
-            "p": ((22, 0, -26, 0), (0, 22, -26)),
+            "j": ((-25, 0, 0, 90), (-26, 22, 0)),
+            "o": ((25, 0, 0, 270), (26, 22, 0)),
+            "p": ((22, 0, -19, 0), (0, 22, -26)),
         },
     },
     "o": {
         "names": {4000: "the door, west", 4600: "the altar before the screens", 4601: "the chest, south-east"},
-        "ways": {"n": ((-30, 0, 0, 90), (-25, 22, 0))},
+        "ways": {"n": ((-24, 0, 0, 90), (-25, 22, 0))},
     },
     "p": {
         "names": {4000: "the door, south", 4600: "the seal door, west", 4601: "the hole in the floor",
                   4602: "the chest under the beams", 4603: "the puddle", 4604: "the broken dragon"},
         "ways": {
-            "n": ((16, 0, 25, 180), (0, 22, 26)),
-            "q": ((-30, 0, -6, 90), (-26, 22, 0)),
+            "n": ((16, 0, 17, 180), (0, 22, 26)),
+            "q": ((-25, 0, -6, 90), (-26, 22, 0)),
         },
     },
     "q": {
         "names": {4000: "the seal door, west", 4600: "the seal door, east", 4601: "the stair up, north",
                   4602: "the wind chimes", 4603: "the carving under the landing", 4604: "the pale lantern"},
         "ways": {
-            "m": ((-40, 0, 16, 90), (-26, 22, 0)),
-            "p": ((40, 0, 16, 270), (26, 22, 0)),
+            "m": ((-35, 0, 16, 90), (-26, 22, 0)),
+            "p": ((35, 0, 16, 270), (26, 22, 0)),
             "r": ((0, 13.5, -26.5, 90), (-26, 21, 6)),
         },
     },
@@ -186,8 +186,8 @@ OWN = {
         "names": {4000: "the stair down, south", 4600: "the great doors, north",
                   4601: "the basin under the roof's hole"},
         "ways": {
-            "q": ((0, 0, 20, 180), (0, 22, 26)),
-            "s": ((0, 0, -24, 0), (0, 22, -26)),
+            "q": ((0, 0, 15, 180), (0, 22, 26)),
+            "s": ((0, 0, -16, 0), (0, 22, -26)),
         },
     },
     "s": {
@@ -195,51 +195,57 @@ OWN = {
                   4601: "the gate with the pale lamps, east", 4602: "the Dragon Gate, north",
                   4603: "the sign by the doors", 4604: "the scorched pillar"},
         "ways": {
-            "r": ((0, 0, 60, 180), (0, 22, 26)),
-            "t": ((-60, 0, 0, 90), (-26, 22, 0)),
-            "w": ((60, 0, 0, 270), (26, 22, 0)),
-            "y": ((0, 0, -60, 0), (0, 22, -26)),
+            "r": ((0, 0, 55, 180), (0, 22, 26)),
+            "t": ((-55, 0, 0, 90), (-26, 22, 0)),
+            "w": ((55, 0, 0, 270), (26, 22, 0)),
+            "y": ((0, 0, -55, 0), (0, 22, -26)),
         },
     },
     "t": {
         "names": {4000: "the door, east", 4600: "the golden doors, west", 4601: "the sign at the bridge"},
         "ways": {
-            "s": ((78, 0, 0, 270), (25, 22, 0)),
-            "u": ((-78, 0, 0, 90), (-25, 22, 0)),
+            "s": ((71, 0, 0, 270), (25, 22, 0)),
+            "u": ((-69, 0, 0, 90), (-25, 22, 0)),
         },
     },
     "u": {
         "names": {4000: "the golden doors, east", 4600: "the altar before the kirin", 4601: "the chest, south-west",
                   4602: "the cracked wall, north", 4603: "the peeling wall, south", 4604: "the incense"},
         "ways": {
-            "t": ((34, 0, 0, 270), (25, 22, 0)),
-            "v": ((16, 0, -24, 0), (0, 22, -26)),
+            "t": ((27, 0, 0, 270), (25, 22, 0)),
+            "v": ((16, 0, -17, 0), (0, 22, -26)),
         },
     },
     "v": {
         "names": {4000: "the crack, south", 4600: "the chest that hums, north", 4601: "the great bowl"},
-        "ways": {"u": ((0, 0, 26, 180), (0, 20, 24))},
+        "ways": {"u": ((0, 0, 18, 180), (0, 20, 24))},
     },
     "w": {
         "names": {4000: "the door, west", 4600: "the shrine's doors, east", 4601: "the first pool's edge",
                   4602: "the upper pool's wheel", 4603: "the middle pool's wheel", 4604: "the lowest pool's wheel"},
         "ways": {
-            "s": ((-74, 0, 2, 90), (-24, 22, 0)),
-            "x": ((74, 0, 2, 270), (24, 22, 0)),
+            "s": ((-65, 0, 2, 90), (-24, 22, 0)),
+            "x": ((65, 0, 2, 270), (24, 22, 0)),
         },
     },
     "x": {
         "names": {4000: "the door, west", 4600: "the altar under the serpent's heads", 4601: "the chest, south-east"},
-        "ways": {"w": ((-32, 0, 0, 90), (-25, 22, 0))},
+        "ways": {"w": ((-25, 0, 0, 90), (-25, 22, 0))},
     },
     "y": {
         "names": {4000: "the Dragon Gate, south", 4600: "the lantern lift, east", 4601: "the last stair, north",
                   4602: "the moon's font", 4603: "the lift's winch", 4604: "the opening in the roof"},
         "ways": {
-            "s": ((0, 0, 28, 180), (0, 22, 25)),
-            "b": ((28, 0, 6, 270), (26, 22, 0)),
-            "z": ((0, 0, -26, 0), (0, 22, -26)),
+            "s": ((0, 0, 18, 180), (0, 22, 25)),
+            "b": ((21, 0, 6, 270), (26, 22, 0)),
+            "z": ((-4, 0, -26, 90), (-26, 22, 0)),
         },
+    },
+    "z": {
+        "names": {4000: "the stair down, south", 4600: "the censer in the middle", 4601: "the pearl's altar, north",
+                  4602: "the rail, north-west", 4603: "the rail, north-east", 4604: "the puddle, south-west",
+                  4605: "the round stone, south-east"},
+        "ways": {"y": ((0, 0, 46, 180), (0, 22, 26))},
     },
 }
 CAME = (0xD2D, 0xD2E, 0xD2F)            # that way's place in the list, its ones, twos and fours
@@ -289,7 +295,7 @@ GUST_X, GUST_Z, GUST_SCREENS, GUST_LEE = (-66, -50, -36), (-112, 8), (-82, -50, 
 GUST_SEEN, GUST_BLOWS, GUST_ENDS = 44, 54, 98   # frames; from 0 the air is still
 GUST_PUSH = 1.6                         # units a frame: who runs against it (1.7) all but stands still
 FLASH = 5019                            # lightning over the third floor, seen through a roof or behind the clouds
-STORMY = {"r", "s", "w", "y"}           # the rooms with it, until the storm breaks (TWINS_FELL)
+STORMY = {"r", "s", "w", "y", "z"}      # the rooms with it, until the storm breaks (TWINS_FELL)
 FLASHES, STORM = ((70, 1), (74, 0), (84, 1), (92, 0)), 210      # the frames it comes and goes; then again
 # The Lightning Bridge: a bolt strikes one plate after the other, from the door in the east to the west. Each
 # throws the player back to the straw mat before it. A plate hums (WARN) before its bolt (BOLT).
@@ -304,6 +310,10 @@ POOL_FULL, POOL_HALF, POOL_GATE = 5005, 5008, 5011     # their water, what is le
 POOL_RAIN = 5016                        # the rings of the rain on them
 POOL_BED, POOL_LID = 5014, 5015         # their beds' floor; and the full pools' lid, which the camera passes over
 TAILS = 5005                            # the twins' tails over the Moon Font's opening
+# The summit: the twins on its eaves; its sky, what shines there, and the same two once the storm broke
+# (the clear sky lies before the other, so it covers it); the pearl, and its light
+TWINS, STORM_SKY, STORM_SHINE, CLEAR_SKY, CLEAR_SHINE, PEARL, PEARL_GLOW = range(5005, 5012)
+RAIN, DRIFT = (5020, 5021), 5023        # sheets of rain; the thin clouds that drift before the others
 
 # Items (docs/modding/tables.md: usable items are ids 0x0F0 to 0x13F, in the table's order).
 SACRUM, SACRULEN, MAGIC_DEW, GLYPH_SPEED, CHALICE, MOONBERRY = 242, 243, 245, 253, 255, 258
@@ -328,7 +338,7 @@ PARANTA, VIDAL, MAGUS = 260, 265, 266
 #                                       it is won. At 99 of the item it stays shut, as the disc's do
 #   ("spring", line)                    HP and MP back
 #   ("font", line)                      HP and MP back, then the save screen
-#   ("twins", line, won, after)         the summit's dragons: their fight
+#   ("twins", line, won, breaks, after)  the summit's dragons: their fight, then the storm breaks
 #   ("pearl", line, awake, learned, after)   the Dragon Pearl's altar: Aika's new S-move
 #   ("note", line[, after[, flag]])     a line to read; `after` once the twin dragons fell, or the flag is set
 ROOMS = [
@@ -527,17 +537,21 @@ ROOMS = [
     ("z", "The Summit", "028e", {
         4000: ("door", "y", "Go back down to the Moon Font?"),
         4600: ("twins", "Kinryu and Ginryu coil on the eaves. As you\nstep near, both open their eyes.",
-               "The twin dragons fall. The storm breaks, and\non its altar the Dragon Pearl glows.",
+               "The twin dragons fall. The wind drops, and\nthe rain ends.",
+               "The storm breaks, and on its altar the Dragon\nPearl glows.",
                "The eaves are empty. Rain drips where the\ndragons lay."),
         4601: ("pearl", "The Dragon Pearl's altar. It is cold and dark.",
                "The Dragon Pearl glows on its altar. Gold and\nsilver light gathers about it.",
                # true whether she stands there or is away
                "The light goes out to Aika, and stays with her.\nAika learned the S-move [Dragon Pearl]!",
                "The altar is bare. The Pearl's light lives on\nin Aika."),
-        4602: ("note", "The wind could carry a person off the roof."),
+        4602: ("note", "The wind could carry a person off the roof.",
+               "The wind has dropped. The air is clear and cold."),
         4603: ("note", "Far below, the islands of the east."),
-        4604: ("note", "A full moon behind the storm clouds.",
-               "The clouds have parted around the full moon."),
+        4604: ("note", "In the puddle, a full moon behind storm clouds.",
+               "In the puddle, the clouds have parted around\nthe full moon."),
+        4605: ("shut", "a", "Step into the light, back to the dock?", TWINS_FELL,
+               "A round stone, worn smooth. Two dragons chase\neach other about its rim."),
     }, "Storm and moonlight together. On the eaves,\ntwo dragons. [Dragon's Crown.]"),
 ]
 
@@ -600,7 +614,7 @@ def shown(letter, keys):
         elif what[0] == "lantern":
             either(YEAR[what[1]], [LANTERN + what[1], LANTERN_GLOW + what[1]], [])
         elif what[0] == "shut":
-            if letter not in AIRY:
+            if letter not in AIRY and letter != "z":
                 either(what[3], [LAMPS, LAMPS_GLOW], [DOOR_SEAL])
         elif what[0] == "hidden" and len(what) > 5:
             either(what[3], [what[5][1]], [what[5][0]])
@@ -615,6 +629,9 @@ def shown(letter, keys):
         either(DRUM, [STILL], [WINDY])
     if letter == "y":
         either(TWINS_FELL, [], [TAILS])
+    if letter == "z":
+        either(TWINS_FELL, [CLEAR_SKY, CLEAR_SHINE, PEARL_GLOW], [TWINS, STORM_SKY, STORM_SHINE, *RAIN, DRIFT])
+        either(PEARL_TAKEN, [], [PEARL, PEARL_GLOW])
     rhythms = [GUST] if letter == "k" else [FLASH] if letter in STORMY else []
     if letter == "t":
         rhythms = [first + n for first in (BOLT, WARN) for n in range(len(BOLT_X))]
@@ -637,6 +654,13 @@ def rhythm(s, beats, ends, until):
 def flashes(s):
     """The storm over the third floor: two flashes, and dark again."""
     rhythm(s, [(frame, f"object_shown({FLASH}, {on})") for frame, on in FLASHES], STORM, TWINS_FELL)
+
+
+def storm_breaks(s):
+    """The summit once the twins fell: a last flash, and in it the clear sky takes the storm's place."""
+    changes = [*((key, 0) for key in RAIN), (FLASH, 1), (CLEAR_SKY, 1), (STORM_SKY, 0), (STORM_SHINE, 0), (DRIFT, 0),
+               (FLASH, 0), (CLEAR_SHINE, 1), (PEARL_GLOW, 1)]
+    s.add("\n".join(f"        object_shown({key}, {on})" for key, on in changes))
 
 
 def bolts(s):
@@ -887,10 +911,16 @@ def room_files(letter, title, shell, keys, entry):
         s.add("      if var.v15 == 10000 then")
         for won_flag in won_flags:
             s.add(f"        set({flag(won_flag)})")
+        if what[0] == "twins":
+            s.add(f"        object_shown({TWINS}, 0)")
         s.add("        wait(15)")
         s.add(f"        say(text.k{key}_won, 1)")
         if what[0] == "altar" and letter in OWN:
             s.add("\n".join(f"        object_shown({k}, 0)" for k in (ALTAR_SCALE, SCALE_GLOW, CHARMS)))
+        elif what[0] == "twins":
+            storm_breaks(s)
+            texts[f"k{key}_breaks"] = say_entry(what[3])
+            s.add(f"        wait(20)\n        say(text.k{key}_breaks, 1)")
         s.add("      end\n    end")
     if entry is not None:
         texts["entry"] = say_entry(entry)
@@ -992,7 +1022,7 @@ def room_files(letter, title, shell, keys, entry):
         elif kind == "twins":
             texts[name] = say_entry(what[1])
             texts[name + "_ask"] = ask_entry("Face Kinryu and Ginryu?", ["Fight.", "Not yet."])
-            texts[name + "_after"] = say_entry(what[3])
+            texts[name + "_after"] = say_entry(what[4])
             fight(s, name, TWINS_FIGHT, TWINS_FELL, name + "_after")
         else:
             if kind == "chest":
@@ -1041,6 +1071,7 @@ def room_files(letter, title, shell, keys, entry):
                 texts[name + "_after"] = say_entry(what[4])
                 s.add(f"  elseif flag({flag(PEARL_TAKEN)}) == 0 then\n    say(text.{name}_awake, 1)")
                 s.add(f"    set({flag(PEARL_TAKEN)})\n    party_learn(party.aika, {PEARL_MOVE})")
+                s.add(f"    object_shown({PEARL}, 0)\n    object_shown({PEARL_GLOW}, 0)")
                 s.add(f"    say(text.{name}_learned, 1)")
                 # Again at every later touch: it teaches nothing twice, and puts right a save
                 # that has the flag and not the move.

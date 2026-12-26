@@ -31,7 +31,8 @@ SAMPLES, DETAIL = 64, 16.0          # of the light at each corner; the longest e
 ROOMS = {"b": ("gate_hall.py", [], "gate_hall_textures"),
          **{letter: ("floor_one.py", [letter], "floor_one_textures") for letter in "cdefghi"},
          **{letter: ("floor_two.py", [letter], "floor_two_textures") for letter in "jklmnopq"},
-         **{letter: ("floor_three.py", [letter], "floor_three_textures") for letter in "rstuvwxy"}}
+         **{letter: ("floor_three.py", [letter], "floor_three_textures") for letter in "rstuvwxy"},
+         "z": ("summit.py", [], "summit_textures")}
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "models")]
 import ground               # noqa: E402
 import room                 # noqa: E402

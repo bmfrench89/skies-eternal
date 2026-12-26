@@ -19,6 +19,9 @@ far as 150 from it, so what stands round the court stands 155 off and more. The 
 cameras go farther now and then. For those it is four pieces, which step aside when the camera
 is behind them: the south side, the north one, and the three sides each to the east and to the
 west.
+
+The pagoda's summit (summit.py) is the same court at the size one walks through, so it draws it with
+the functions here; what they take besides the room is for that one.
 """
 
 import math
@@ -102,7 +105,8 @@ def paving(m, k, near, far, material, tile, step=10.0, y=0.0, tint=WHITE, across
                 m.face([p for p, _ in corners], [uv for _, uv in corners], material, tint)
 
 
-def floor(room):
+def floor(room, leave=()):
+    """The court's floor; `leave` are the sides whose outermost stones somebody else lays."""
     m = room.mesh("floor")
     with m.placed(pitch=-90.0):
         m.roundel(MEDALLION, 48, "medallion", rings=4)
@@ -120,7 +124,8 @@ def floor(room):
         paving(m, k, FILL, PALE, "dressed stone", 12.0, across=6.0, tint=STONE)
         paving(m, k, PALE, FLAGS, "flagstones", 32.0, tint=STONE)
         paving(m, k, FLAGS, BAND, "inlay", 36.0, across=BAND - FLAGS)
-        paving(m, k, BAND, KERB, "flagstones", 32.0, step=14.0, tint=dark)
+        if k not in leave:
+            paving(m, k, BAND, KERB, "flagstones", 32.0, step=14.0, tint=dark)
         with m.placed(yaw=45.0 * k + 22.5):     # a stone line to the corner
             ends = [r * CORNER for r in (FILL, *cuts(PALE, KERB, 11.0))]
             for r0, r1 in zip(ends, ends[1:]):
@@ -130,10 +135,11 @@ def floor(room):
                 m.face([(x, 0.0, z) for x, z in shape], [(z / 12.0, x / 12.0 + 0.5) for x, z in shape],
                        "dressed stone", STONE)
 
-    m = room.mesh("under the floor")        # so that no light shows between two stones
-    m.says = {"detail": 0.0}
-    m.face([(KERB * CORNER * math.sin(math.radians(a)), -0.5, KERB * CORNER * math.cos(math.radians(a)))
-            for a in (22.5 + 45.0 * k for k in range(8))], None, "dark")
+    if not leave:
+        m = room.mesh("under the floor")    # so that no light shows between two stones
+        m.says = {"detail": 0.0}
+        m.face([(KERB * CORNER * math.sin(math.radians(a)), -0.5, KERB * CORNER * math.cos(math.radians(a)))
+                for a in (22.5 + 45.0 * k for k in range(8))], None, "dark")
 
     m = room.mesh("kerb")
     for k in range(8):
@@ -159,10 +165,10 @@ def side_mesh(room, k, what):
     return m
 
 
-def rail(room):
+def rail(room, sides=range(8)):
     """The low rail at the edge: posts with gilt caps, and three bars between the columns."""
     half = HALF - 5.0
-    for k in range(8):
+    for k in sides:
         m = side_mesh(room, k, "rail")
         m.says = {**m.says, "detail": 50.0}
         with m.placed(yaw=45.0 * k):
@@ -175,7 +181,7 @@ def rail(room):
                       faces="nstb", step=50.0)
 
 
-def crown(room):
+def crown(room, dragons=True):
     """The columns, the beams that join them, and the coping of tiles on the beams. In the north
     there are none, and those next to it end past the dragons' columns."""
     wide, low, high = 7.2, TOP + 4.6, TOP + 8.8
@@ -221,21 +227,21 @@ def crown(room):
             with m.placed((x, STEP, z), scale=SIZE):
                 with m.placed(yaw=45.0 * k + turn):
                     column(m, 0.0, 0.0, head="nsewbt")
-                if k == 4:
+                if k == 4 and dragons:
                     dragon(m, 1 if x < 0 else -1, "gold" if x < 0 else "silver", stout=1.4)
             with m.placed((x, high + 0.5, z), scale=SIZE / 1.75):
                 m.lathe([(3.2, -1.0), (3.2, 1.2), (1.9, 2.4), (3.4, 5.2), (2.6, 8.0), (0.0, 12.5)], 8, "gilt",
                         around=2.0, tile=8.0)
 
 
-def lanterns(room):
-    for k in (0, 1, 2, 3, 5, 6, 7):
+def lanterns(room, sides=(0, 1, 2, 3, 5, 6, 7), banners=(2, 6)):
+    for k in sides:
         m = side_mesh(room, k, "lanterns")
         a = math.radians(45.0 * k)
         for x in (0.0,) if k % 2 else (-31.0, 31.0):
             place = (WALL * math.sin(a) + x * math.cos(a), TIE - 13.5, WALL * math.cos(a) - x * math.sin(a))
             hung_lantern(room, *place, TIE, watts=64000.0, scale=2.0, mesh=m.name)
-    for k in (2, 6):                        # a long banner between them
+    for k in banners:                       # a long banner between them
         m = side_mesh(room, k, "banner")
         with m.placed(yaw=45.0 * k):
             m.sheet((8.75, TIE - 36.2, WALL), (-1, 0, 0), UP, [0.0, 8.75, 17.5], cuts(0.0, 35.0, 12.0), "banner",
@@ -282,7 +288,7 @@ def toward(high, round_, far=1.0):
     return far * math.cos(h) * math.sin(a), far * math.sin(h), -far * math.cos(h) * math.cos(a)
 
 
-def night(high, round_):
+def night(high, round_, moon=MOON_AT):
     """The sky's colour there, as it shows on the screen."""
     bands = ((-20.0, (0.27, 0.38, 0.66)), (-6.0, (0.29, 0.41, 0.70)), (4.0, (0.22, 0.33, 0.62)),
              (16.0, (0.13, 0.20, 0.45)),
@@ -291,15 +297,15 @@ def night(high, round_):
         if high <= h1:
             colour = blend(c0, c1, max(0.0, (high - h0) / (h1 - h0)))
             break
-    a, b = toward(high, round_), toward(MOON_AT, 0.0)
+    a, b = toward(high, round_), toward(moon, 0.0)
     off = math.degrees(math.acos(max(-1.0, min(1.0, sum(p * q for p, q in zip(a, b))))))
     near = math.exp(-(off / 42.0) ** 2)
     return add(colour, mul((0.06, 0.12, 0.22), near))
 
 
-def sky(room):
-    """The night round it all. What is added to the picture hides what is drawn behind it later,
-    so of those things the nearer ones stand well before the farther."""
+def sky(room, moon=MOON_AT):
+    """The night round it all, with the moon so high in the north. What is added to the picture hides
+    what is drawn behind it later, so of those things the nearer ones stand well before the farther."""
     unlit = {"piece": "sky", "sky": 1}
     m = room.mesh("night sky")
     m.says, m.shadow = unlit, False
@@ -309,15 +315,15 @@ def sky(room):
             a, b = 360.0 * k / sides, 360.0 * (k + 1) / sides
             corners = [(h0, a), (h0, b), (h1, b), (h1, a)]
             m.face([toward(h, r, SKY_FAR) for h, r in corners], None, "night",
-                   [shown(*night(h, r)) for h, r in corners])
+                   [shown(*night(h, r, moon)) for h, r in corners])
 
     m = room.mesh("moon")
     m.says, m.shadow = unlit, False
-    with m.placed(toward(MOON_AT, 0.0, 520.0), pitch=MOON_AT):
+    with m.placed(toward(moon, 0.0, 520.0), pitch=moon):
         m.roundel(58.0, 36, "moon")
     m = room.mesh("moonshine")
     m.says, m.air = unlit, True
-    with m.placed(toward(MOON_AT, 0.0, 526.0), pitch=MOON_AT):
+    with m.placed(toward(moon, 0.0, 526.0), pitch=moon):
         m.roundel(180.0, 24, "halo", shown(0.42, 0.56, 0.92), rings=2)
 
     m = room.mesh("stars")
@@ -326,7 +332,7 @@ def sky(room):
     for _ in range(250):
         high, round_ = math.degrees(math.asin(rng.uniform(0.10, 0.99))), rng.uniform(-180.0, 180.0)
         size = 1.8 + 3.2 * rng.random() ** 3
-        if math.dist(toward(high, round_), toward(MOON_AT, 0.0)) < 0.36:
+        if math.dist(toward(high, round_), toward(moon, 0.0)) < 0.36:
             continue
         tint = rng.choice(((1.0, 1.0, 1.0), (0.75, 0.85, 1.0), (1.0, 0.92, 0.75)))
         with m.placed(toward(high, round_, 550.0), yaw=-round_, pitch=high, roll=rng.uniform(0.0, 90.0)):

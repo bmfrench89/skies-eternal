@@ -97,8 +97,9 @@ def flash(room, far=()):
     return m
 
 
-def rain(room, x0, x1, z0, z1, high, foot=0.4, tint=(0.62, 0.70, 0.86), planes=2):
-    """Rain over a part of the room: sheets that cross, at two speeds."""
+def rain(room, x0, x1, z0, z1, high, foot=0.4, tint=(0.62, 0.70, 0.86), planes=2, fade=0.0):
+    """Rain over a part of the room: sheets that cross, at two speeds. Where no roof hides their upper edge
+    they begin with nothing and have their full strength `fade` lower."""
     for n, (key, speed) in enumerate(((5020, -52), (5021, -43))):
         m = own(room, f"rain {n + 1}", key, kind="walluv", params=f"[-1, 0, 0, 0, 0, 1, 0, 0, 0, {speed}]")
         m.air = True
@@ -107,13 +108,16 @@ def rain(room, x0, x1, z0, z1, high, foot=0.4, tint=(0.62, 0.70, 0.86), planes=2
             t = (k + 0.33 + 0.34 * n) / planes
             x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
             wide, deep, up = (x1 - x0) / 30.0, (z1 - z0) / 30.0, high / 46.0
-            faces = [([(x0, foot, z), (x1, foot, z), (x1, high, z), (x0, high, z)], wide),
-                     ([(x, foot, z1), (x, foot, z0), (x, high, z0), (x, high, z1)], deep)]
-            for points, much in faces:
-                shift = 0.37 * (k + 3 * n)
-                uvs = [(shift, 0.0), (shift + much, 0.0), (shift + much, up), (shift, up)]
-                m.face(points, uvs, "rain", tint)
-                m.face(points[::-1], uvs[::-1], "rain", tint)
+            for low, top in ((foot, high - fade), (high - fade, high))[:2 if fade else 1]:
+                faces = [([(x0, low, z), (x1, low, z), (x1, top, z), (x0, top, z)], wide),
+                         ([(x, low, z1), (x, low, z0), (x, top, z0), (x, top, z1)], deep)]
+                a, b = (up * (y - foot) / (high - foot) for y in (low, top))
+                ends = [tint, tint, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)] if low > foot else [tint] * 4
+                for points, much in faces:
+                    shift = 0.37 * (k + 3 * n)
+                    uvs = [(shift, a), (shift + much, a), (shift + much, b), (shift, b)]
+                    m.face(points, uvs, "rain", ends)
+                    m.face(points[::-1], uvs[::-1], "rain", ends[::-1])
 
 
 def cedar(m, x, z, top, r=2.7, sides=9, tint=DUSK, foot=True, rows=2):

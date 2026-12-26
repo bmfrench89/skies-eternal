@@ -1,11 +1,12 @@
 # The Twin Dragon Pagoda (plan)
 
 Status (2026-12-26): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize) and 5 (the room tools, the first new room and the fights' own arena) are built and
-tested without the disc, and nobody has played them yet. The rest is planned. The layout and
-the fights were drawn up with the user on a design canvas ("Twin Dragon Pagoda dungeon map",
-private to the user) and approved with "spec it, slice it and get to it". This page is the
-plan; the notes under each slice say what the runs found, as in [new-moves.md](new-moves.md).
+prize), 5 (the room tools, the first new room and the fights' own arena) and all of 6 (the
+rooms) but the dock are built and tested without the disc, and nobody has played them yet. The
+rest is planned. The layout and the fights were drawn up with the user on a design canvas
+("Twin Dragon Pagoda dungeon map", private to the user) and approved with "spec it, slice it
+and get to it". This page is the plan; the notes under each slice say what the runs found, as
+in [new-moves.md](new-moves.md).
 
 A new bundled mod, **Twin Dragon Pagoda** (`assets/mods/twin_dragon_pagoda`, starts off): a
 three-floor pagoda on a cloud-wrapped rock in the upper sky, above Yafutoma, reached once the
@@ -674,6 +675,32 @@ nothing has been seen on a device.
 enough for the eye; the wheels right and wrong, then through the beds to the shrine and back; the maze
 with the camera; the crack in the wall; the lit and unlit lanterns of the first floor; and the frame time in the Hall of a
 Thousand Pillars and the Rain Garden, this floor's heaviest rooms.
+
+**Notes on the summit (2026-12-26, version 13).** The last room above the dock is built. It was played
+through offline like the others, with the fight's end given by hand.
+
+- **One place, twice.** The summit is the court the twins are fought in (`moon_court.py`) at the size of a
+  person, with a stair, an altar, a censer, puddles and lanterns. `summit.py` draws the arena's
+  own parts to its scale, so the two cannot drift apart.
+- **The twins lie there**, gold in the west and silver in the east, over a rail their weight has
+  broken, and a rope with charms keeps the player off. The censer still calls them.
+- **The storm breaks in the room.** Rain, clouds and the twins are objects of their own, and so are the clear
+  sky, the moonlight on the stones and the pearl's glow. After the fight the rain stops, one flash
+  covers the change of the sky, and the pearl lights up. Once Aika has the move it is gone.
+- **A round stone** in the south-east leads back to the dock after the twins, so nobody walks down
+  three floors.
+- **What the camera does at an edge.** On this floor, laid in rows like the others, the camera once sat on
+  the player's head. Where the floor ends beside it, the game takes that edge's line, however far away the edge
+  is, and draws the camera in to where the line crosses its view of the player. The steps of a slanting side
+  give such lines everywhere. The floor's sides are straight lines now (`Room.ground`).
+- **The ways in** to the second and third floor were about 10 units from the door, where the camera has 5 to
+  9 units behind the player and looks down on a head that fills the picture. They are 14 from the camera
+  now, and a test asks for 10 at least.
+- The patches of the shells 028e and 028f are gone from the mod with their last room.
+
+**For the first run on the Thor:** the walk up from the Moon Font, the fight and what follows it: the rain, the
+flash, the sky and the pearl; both readings of the pearl's altar; the stone back to the dock; the
+frame time in the rain; and the camera at every door of the second and third floor.
 
 ### 7. New monsters
 

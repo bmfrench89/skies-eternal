@@ -164,7 +164,7 @@ the game's north (-Z). The tool prints and takes game coordinates. Heading 0 fac
 | What | Size in units |
 | --- | --- |
 | The hero's height | about 12 (what the walk check assumes) |
-| The camera that follows | looks at a point 14 above the player's feet, from at most 50 away, tilted about 11 degrees down. It begins where your script line says: the tool prints 27 behind and 23 above. It stays over the `walk` mesh, `wall` faces included, and comes nearer where that ends. Lay `wall` faces beyond the edge where it needs room Only floors guide it, so it goes through a lantern or a tree that hangs where it flies, 20 to 30 above the floor: hang things higher than 32, or keep them low |
+| The camera that follows | looks at a point 14 above the player's feet, from at most 50 away, tilted about 11 degrees down. It begins where your script line says: the tool prints 27 behind and 23 above. It stays over the `walk` mesh, `wall` faces included, and comes nearer where that ends. Lay `wall` faces beyond the edge where it needs room, and let the player come in about 18 before the edge behind them: at 9 it hangs over their head. Keep a slanting edge one straight line: where the floor ends beside the camera, it is drawn in to where that edge's line crosses its view of the player, and a row of steps gives it such lines. Only floors guide it, so it goes through a lantern or a tree that hangs where it flies, 20 to 30 above the floor: hang things higher than 32, or keep them low |
 | How near to stand to press A | the box begins at most 9 ahead of the player's middle (what the walk check allows; the game has been seen to reach further) |
 | The narrowest passage | about 8 across |
 | The highest step | 3 up or down for each 1.7 walked |

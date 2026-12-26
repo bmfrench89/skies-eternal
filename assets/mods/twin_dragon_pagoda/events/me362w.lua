@@ -26,10 +26,10 @@ function init()
     set(flags.f0D3C)
   end
   if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, 74, 0, 2, 270)
+    route_command_kind1(0, 65, 0, 2, 270)
     camera_effect1_vector28(24, 22, 0, 0)
   else
-    route_command_kind1(0, -74, 0, 2, 90)
+    route_command_kind1(0, -65, 0, 2, 90)
     camera_effect1_vector28(-24, 22, 0, 0)
   end
   clear(flags.f0D2D)

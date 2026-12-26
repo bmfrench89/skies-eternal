@@ -1,6 +1,6 @@
 name: Twin Dragon Pagoda
 author: bmfrench89
 link: https://github.com/bmfrench89/skies-eternal
-version: 12
+version: 13
 starts: off
 place: 362 Twin Dragon Pagoda

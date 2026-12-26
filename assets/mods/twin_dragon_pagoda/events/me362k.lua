@@ -21,13 +21,13 @@ function init()
   fade_layer_enabled(1)
   pagoda_music()
   if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, -52, 0, 24, 90)
+    route_command_kind1(0, -46, 0, 24, 90)
     camera_effect1_vector28(-26, 22, 0, 0)
   elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, -52, 0, -100, 0)
+    route_command_kind1(0, -52, 0, -91, 0)
     camera_effect1_vector28(0, 22, -26, 0)
   else
-    route_command_kind1(0, 20, 0, 24, 270)
+    route_command_kind1(0, 11, 0, 24, 270)
     camera_effect1_vector28(26, 22, 0, 0)
   end
   clear(flags.f0D2D)

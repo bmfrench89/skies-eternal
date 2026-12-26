@@ -4,6 +4,7 @@ disc and no picture: what is touched, asked, given and opened, and in which orde
 game's own compiler takes the scripts is tests/scripting/mod_rooms_tests.c."""
 
 import itertools
+import math
 import os
 import re
 import sys
@@ -305,8 +306,8 @@ class Pagoda(unittest.TestCase):
             shown = {int(k) for k in re.findall(r"(?:object_shown|collision_select_entry)\((\d+), -?[01]\)", script)}
             self.assertLessEqual({*KEYS[room]} | shown, there, f"362{room}")
             # and what is there to touch, or to come and go, has a use (5020 to 5099 move by themselves)
-            self.assertEqual({k for k in there if 4000 <= k and k not in range(5020, 5100)}, {*KEYS[room]} | shown,
-                             f"362{room}")
+            moving = {*range(5020, 5100)}
+            self.assertEqual({k for k in there if 4000 <= k} - moving, {*KEYS[room]} | shown - moving, f"362{room}")
 
     def test_everything_can_be_walked_to_from_every_way_in(self):
         ones = ground.decompiled_ones()
@@ -317,6 +318,18 @@ class Pagoda(unittest.TestCase):
                 with self.subTest(room=room, came=came):
                     *_, problems = room_builder.check(data, ((x, y, z), heading), ones)
                     self.assertEqual(problems, [])
+
+    def test_the_camera_has_room_behind_whoever_comes_in(self):
+        """It rests 4 units before the floor's edge behind the player. Nearer than 10 to them it looks down on a head
+        that fills the picture."""
+        for room, own in gen_rooms.OWN.items():
+            there = floors(room, set())
+            for came, ((x, y, z, heading), (dx, _, dz)) in own["ways"].items():
+                away = math.hypot(dx, dz)
+                spots = [(x + dx / away * n, z + dz / away * n) for n in range(30)]
+                clear = next((n for n, spot in enumerate(spots)
+                              if not any(mesh.height(*spot) for mesh in there.meshes)), 30)
+                self.assertGreaterEqual(clear - 4, 10, f"362{room} from 362{came}")
 
     def looks_right(self, game):
         """Whether the room shows what its flags say, the things that come and go."""
@@ -334,7 +347,7 @@ class Pagoda(unittest.TestCase):
                 hidden.add(gen_rooms.BELL + what[1])
             elif what[0] == "lantern" and gen_rooms.YEAR[what[1]] not in game.flags:
                 hidden |= {gen_rooms.LANTERN + what[1], gen_rooms.LANTERN_GLOW + what[1]}
-            elif what[0] == "shut" and game.room not in gen_rooms.AIRY:
+            elif what[0] == "shut" and game.room not in gen_rooms.AIRY | {"z"}:
                 hidden |= ({gen_rooms.DOOR_SEAL} if what[3] in game.flags
                            else {gen_rooms.LAMPS, gen_rooms.LAMPS_GLOW})
             elif what[0] == "hidden" and len(what) > 5:
@@ -355,6 +368,12 @@ class Pagoda(unittest.TestCase):
             hidden |= {first + n for first in (gen_rooms.BOLT, gen_rooms.WARN) for n in range(len(gen_rooms.BOLT_X))}
         if game.room == "y" and gen_rooms.TWINS_FELL in game.flags:
             hidden.add(gen_rooms.TAILS)
+        if game.room == "z":
+            hidden |= ({gen_rooms.TWINS, gen_rooms.STORM_SKY, gen_rooms.STORM_SHINE, *gen_rooms.RAIN, gen_rooms.DRIFT}
+                       if gen_rooms.TWINS_FELL in game.flags
+                       else {gen_rooms.CLEAR_SKY, gen_rooms.CLEAR_SHINE, gen_rooms.PEARL_GLOW})
+            if gen_rooms.PEARL_TAKEN in game.flags:
+                hidden |= {gen_rooms.PEARL, gen_rooms.PEARL_GLOW}
         self.assertEqual((game.hidden, game.bare), (hidden & there, bare), f"362{game.room}")
 
     def test_a_room_shows_what_its_flags_say(self):
@@ -364,7 +383,8 @@ class Pagoda(unittest.TestCase):
             self.looks_right(game)
             for _ in range(2):          # every thing twice, as the chests behind the altars need
                 for key, what in KEYS[room].items():
-                    if what[0] in ("chest", "altar", "lantern", "bell", "drum", "hidden", "sluice"):
+                    if what[0] in ("chest", "altar", "lantern", "bell", "drum", "hidden", "sluice", "twins",
+                                   "pearl"):
                         game.touch(key)
                         if game.battle:
                             game.fight()
@@ -677,11 +697,20 @@ class Pagoda(unittest.TestCase):
         game.enter("z")
         self.assertIn("entry", game.said)
         before = [game.touch(4601), game.touch(4604)]
+        self.assertEqual((game.touch(4605), game.room), (["k4605_shut"], "z"))
         game.touch(4600)
         self.assertEqual(game.fight(), gen_rooms.TWINS_FIGHT)
-        self.assertEqual(game.said, ["k4600_won"])
+        self.assertEqual(game.said, ["k4600_won", "k4600_breaks"])
         self.assertEqual(game.touch(4600), ["k4600_after"])
         self.assertEqual((before, game.touch(4604)), ([["k4601"], ["k4604"]], ["k4604_after"]))
+        # the clear sky is there before the storm's is taken away, and one flash covers the change
+        changes = [line for line in SCRIPTS["z"]["loop"] if line.startswith("object_shown")]
+        clear, storm = (changes.index(f"object_shown({key}, {on})")
+                        for key, on in ((gen_rooms.CLEAR_SKY, 1), (gen_rooms.STORM_SKY, 0)))
+        self.assertLess(clear, storm)
+        lit = [n for n, line in enumerate(changes) if line.startswith(f"object_shown({gen_rooms.FLASH},")]
+        self.assertEqual(len(lit), 2)
+        self.assertTrue(lit[0] < clear < storm < lit[1])
 
         # the altar teaches Aika the Dragon Pearl once the twins fell, and says so once
         self.assertEqual(game.learned, [], "the move is learned before the twins fall")
@@ -690,6 +719,9 @@ class Pagoda(unittest.TestCase):
         self.assertEqual((game.touch(4601), game.learned), (["k4601_awake", "k4601_learned"], [move]))
         self.assertIn(gen_rooms.PEARL_TAKEN, game.flags)
         self.assertEqual((game.touch(4601), game.learned), (["k4601_after"], [move, move]))
+        # the round stone leads home
+        self.assertEqual((game.touch(4605, answer=1), game.room), (["k4605"], "z"))
+        self.assertEqual((game.touch(4605)[:1], game.room), (["k4605"], "a"))
         # a save that has the flag and not the move gets it at the next touch
         game = Game({gen_rooms.TWINS_FELL, gen_rooms.PEARL_TAKEN})
         game.enter("z")

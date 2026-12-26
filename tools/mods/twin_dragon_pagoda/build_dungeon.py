@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Builds the Twin Dragon Pagoda's dungeon rooms and the patches the mod ships for them.
 
-The pagoda's 26 rooms are copies of three disc rooms, the shells (gen_rooms.py SHELLS;
-shells.py). For each shell this builds new walls, floors, ceiling and fittings on the
+The pagoda's 26 rooms began as copies of three disc rooms, the shells (gen_rooms.py SHELLS;
+shells.py). The dock on 028g is the last of them: all others are rooms of the mod's own
+(build_rooms.py). For each shell this builds new walls, floors, ceiling and fittings on the
 room's own walkable floor (dungeon_build.py, in Blender), textured with pictures drawn from
 scratch, each the name and size of one of the room's textures (dungeon_textures.py), and
 puts them in place of the room's own geometry (dungeon_graft.py). The mod carries each as
@@ -32,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 MODELS = REPO / "tools" / "models"
 MOD_FIELD = REPO / "assets" / "mods" / "twin_dragon_pagoda" / "files" / "field"
-SHELLS = ("028g", "028f", "028e")
+SHELLS = ("028g",)
 
 
 def run(*args):
