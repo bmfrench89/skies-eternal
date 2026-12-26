@@ -456,8 +456,6 @@ def storeroom(room):
         if x < -4.0:
             tall = rng.uniform(5.6, 7.0)
             crate(m, (x + rng.uniform(-1, 1), high, -4.0), wide * 0.84, tall, 7.2, yaw=rng.uniform(-9, 9))
-            if rng.random() < 0.5:
-                jar(m, (x, high + tall, -4.0), 0.9)
         x += wide + 0.6
     for at, yaw in (((-29.0, 0.0, 9.0), 90.0), ((-24.4, 0.0, 9.0), 90.0), ((-26.7, 3.7, 9.0), 92.0),
                     ((-29.0, 0.0, 18.4), 88.0), ((-24.4, 0.0, 18.4), 93.0)):
@@ -465,7 +463,7 @@ def storeroom(room):
     for x, z, size in ((-29.5, 26.0, 1.15), (-23.0, 25.6, 1.0), (24.0, 26.0, 1.2), (17.4, 26.4, 0.95),
                        (-17.6, 26.8, 0.85)):
         jar(m, (x, 0.0, z), size)
-    for x, y, z in ((14.0, 0, -30.0), (19.6, 0, -30.4), (16.8, 5.2, -30.2)):
+    for x, y, z in ((9.0, 0, -30.0), (14.6, 0, -30.4), (11.8, 5.2, -30.2)):
         with m.placed((x, y, z), yaw=rng.uniform(-60, 60)):
             m.lathe([(2.25, 0.0), (2.6, 1.4), (2.6, 3.8), (2.25, 5.2)], 9, "cask", around=1.0, whole=True)
             m.lathe([(2.25, 5.2), (0.0, 5.2)], 9, "boards", tile=8.0, smooth=False)
@@ -487,14 +485,14 @@ def storeroom(room):
         t = k / 9
         x = E_X - 14.5 + 8.7 * t
         m.box(x - 0.3, x + 0.3, 26.0 * t - 0.3, 26.0 * t + 0.3, 2.0, 6.0, "timber", tile=8.0)
-    chest(room, LID_SHUT, LID_OPEN, (-24.0, 0.0, -22.0), yaw=35.0, scale=1.1)
+    chest(room, LID_SHUT, LID_OPEN, (24.0, 0.0, -21.6), yaw=-35.0, scale=1.1)      # not behind the crates: seen
     # the notice by the door
     m = room.mesh("notice")
     m.wall("s", E_SOUTH - 0.5, -21.0, -14.0, 11.0, 19.0, "scroll", whole=(0.1, 0.05, 0.9, 0.95))
     m.box(-21.6, -13.4, 19.0, 19.7, E_SOUTH - 0.9, E_SOUTH, "timber", tile=8.0)
 
-    hung_lantern(room, 12.0, 25.0, 14.0, 36.4, watts=2300.0, scale=0.9)
-    hung_lantern(room, 16.0, 26.0, -14.0, 36.4, watts=1500.0, scale=0.8)
+    hung_lantern(room, 12.0, 32.0, 14.0, 36.4, watts=2900.0, scale=0.9)       # above the camera
+    hung_lantern(room, 16.0, 32.0, -14.0, 36.4, watts=2000.0, scale=0.8)
     room.panel("moon", (15.0, 29.0, E_NORTH + 1.0), (0.0, 0.0, -10.0), 13.0, 9.0, 4200.0, MOON)
     beam = room.mesh("moonbeam")
     beam.air = True
@@ -502,16 +500,16 @@ def storeroom(room):
         beam.face([(x - 7.0, 0.3, -8.0), (x - 4.2, 0.3, -8.0), (x + 2.2, 33.5, E_NORTH + 0.5),
                    (x, 33.5, E_NORTH + 0.5)],
                   [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], "moonbeam", (0.42, 0.42, 0.42))
-    room.lamp("on the chest", (-20.0, 14.0, -15.0), 700.0, WARM, size=1.0)
+    room.lamp("on the chest", (20.0, 14.0, -14.6), 700.0, WARM, size=1.0)
     dim(room, "store", (0.0, 28.0, 12.0), 4800.0, (0.62, 0.68, 1.0))
     dim(room, "store north", (-14.0, 28.0, -20.0), 2700.0, (0.55, 0.62, 1.0))
 
     room.walk([(-E_X + 1.0, E_X - 6.6, E_NORTH + 6.6, E_SOUTH - 1.0, 0.0)],
               [(-E_X + 1.0, 8.2, -8.6, 0.6), (-33.0, -21.4, 3.6, 29.0), (-26.4, -14.4, 23.0, 29.0),
                (14.4, 29.4, 23.0, 29.0),
-               (11.0, 29.4, E_NORTH + 6.6, -26.8), (-29.6, -18.6, -26.8, -17.4), (20.4, 29.4, 1.0, 7.0)])
+               (6.0, 29.4, E_NORTH + 6.6, -26.8), (18.6, 29.4, -26.8, -17.0), (20.4, 29.4, 1.0, 7.0)])
     room.touch(4000, -6.0, 6.0, 0.0, 18.0, E_SOUTH - 1.6, E_SOUTH + 5.0)
-    room.touch(4600, -29.0, -18.4, 0.0, 10.0, -27.0, -17.2)
+    room.touch(4600, 18.4, 29.0, 0.0, 10.0, -27.0, -16.8)
     room.touch(4601, -14.6, -8.8, 4.0, 20.0, E_SOUTH - 1.8, E_SOUTH + 4.0)
     room.start(0.0, 0.0, 16.0, 180.0)
     room.camera("view from the door", (2.0, 26.0, 28.0), (4.0, 8.0, -10.0))
@@ -836,18 +834,19 @@ def koi_garden(room):
 
     rng = random.Random(3630)
     plants = room.mesh("trees")
-    tree(plants, (-58.0, 0.0, 42.0), 42.0, rng, "leaves", (1.0, 0.52, 0.64), spread=1.15)       # a cherry in blossom
-    tree(plants, (63.0, 0.0, 34.0), 26.0, rng, "leaves", (0.16, 0.34, 0.20), spread=1.25)       # and a pine
-    tree(plants, (-66.0, 0.0, -30.0), 22.0, rng, "leaves", (0.80, 0.24, 0.10), spread=1.0, clumps=8)    # a maple
+    # a cherry in blossom, outside the wall: the camera goes about the garden's west end at a crown's height
+    tree(plants, (-46.0, 0.0, 85.0), 46.0, rng, "leaves", (1.0, 0.52, 0.64), spread=1.15)
+    tree(plants, (63.0, 0.0, 34.0), 18.0, rng, "leaves", (0.16, 0.34, 0.20), spread=1.4)        # a low pine
+    tree(plants, (-66.0, 0.0, -30.0), 19.0, rng, "leaves", (0.80, 0.24, 0.10), spread=1.0, clumps=8)    # a maple
     fallen = room.mesh("fallen blossom")
     for _ in range(46):
         a, q = rng.uniform(0, 2 * math.pi), 17.0 * math.sqrt(rng.random())
-        with fallen.placed((-58.0 + q * math.cos(a), 0.12, 42.0 + q * math.sin(a)), yaw=rng.uniform(0, 360)):
+        with fallen.placed((-46.0 + q * math.cos(a), 0.12, 45.0 + q * math.sin(a)), yaw=rng.uniform(0, 360)):
             s = rng.uniform(0.28, 0.5)
             fallen.face([(-s, 0, s), (s, 0, s), (s, 0, -s), (-s, 0, -s)], None, "cloth", (1.0, 0.55, 0.66))
     stalks = room.mesh("bamboo")
-    for x, z in ((74.0, -34.0), (78.0, -27.4), (69.0, -40.0), (80.0, -40.0), (74.6, -42.0), (-79.0, 58.0),
-                 (-74.0, 60.0), (-80.6, 51.0), (80.0, 56.0), (75.0, 59.4), (68.0, 60.0)):
+    for x, z in ((74.0, -34.0), (78.0, -27.4), (69.0, -40.0), (80.0, -40.0), (74.6, -42.0), (-78.0, 71.0),
+                 (-69.0, 72.0), (-94.0, 52.0), (80.0, 56.0), (75.0, 59.4), (68.0, 60.0)):
         bamboo(stalks, x, 0.0, z, rng.uniform(26.0, 38.0), rng)
     stones = room.mesh("stones")
     grey = (0.46, 0.48, 0.52)
@@ -892,13 +891,14 @@ def koi_garden(room):
         if half > 1.0:
             solid.append((-half, half, z0, z1))
     solid += [(x - size, x + size, z - size, z + size) for x, z, size in rocks]
-    solid += [(x - 2.6, x + 2.6, z - 2.6, z + 2.6) for x,
-              z in ((-70.0, 10.0), (-52.0, -12.0), (62.0, -9.0), (36.0, 30.0))]
-    solid += [(x - 6.0, x + 6.0, z - 6.0, z + 6.0) for x, z in ((-58.0, 42.0), (63.0, 34.0), (-66.0, -30.0))]
+    solid += [(x - 2.6, x + 2.6, z - 2.6, z + 2.6) for x, z in (
+        (-70.0, 10.0), (-52.0, -12.0), (62.0, -9.0), (36.0, 30.0))]
+    solid += [(x - 6.0, x + 6.0, z - 6.0, z + 6.0) for x, z in ((63.0, 34.0), (-66.0, -30.0))]
     solid += [(39.0, 55.0, 47.0, 54.0), (66.0, F_X - 1.0, F_NORTH + 4.0, -26.0),
-              (-F_X + 1.0, -72.0, 49.0, F_SOUTH - 1.0), (66.0, F_X - 1.0, 54.0, F_SOUTH - 1.0)]
-    deck = [(x0, x1, -BRIDGE_HALF + 0.6, BRIDGE_HALF - 0.6, (arch(x0) + 0.35, arch(x1) + 0.35), "x") for x0,
-            x1 in zip(cuts(-BRIDGE, BRIDGE, 8.0), cuts(-BRIDGE, BRIDGE, 8.0)[1:])]
+              (66.0, F_X - 1.0, 54.0, F_SOUTH - 1.0)]
+    planks = cuts(-BRIDGE, BRIDGE, 8.0)
+    deck = [(x0, x1, -BRIDGE_HALF + 0.6, BRIDGE_HALF - 0.6, (arch(x0) + 0.35, arch(x1) + 0.35), "x")
+            for x0, x1 in zip(planks, planks[1:])]
     way = [(-31.0, 31.0, -43.4, -34.0, 0.5)]    # the stones before the fall
     room.walk([*deck, *way, (-F_X + 1.0, F_X - 12.0, F_NORTH + 4.0, F_SOUTH - 1.0, 0.0),
                (F_X - 12.0, F_X - 6.8, -12.0, 12.0, (0.0, 2.0), "x")],
@@ -1392,8 +1392,8 @@ def stair_hall(room):
                     tile=8.0)
         with room.mesh(f"{name} dragon").placed((x, 0.0, 20.0)) as d:
             dragon(d, turn, name)
-    for x, y, z in ((0.0, 36.0, 24.0), (-20.0, 46.0, -4.0), (20.0, 46.0, -4.0), (-30.0, 34.0, -31.0),
-                    (30.0, 34.0, -31.0), (0.0, 56.0, 0.0)):
+    for x, y, z in ((0.0, 50.0, 24.0), (-20.0, 50.0, -4.0), (20.0, 50.0, -4.0), (-30.0, 34.0, -31.0),
+                    (30.0, 34.0, -31.0), (0.0, 58.0, 0.0)):       # those the camera may pass, well above it
         hung_lantern(room, x, y, z, I_TOP - 6.0, watts=5200.0, scale=1.35)
     room.panel("light from above", (0.0, I_LAND + 20.0, I_NORTH - 10.0), (0.0, I_LAND, -10.0), 16.0, 9.0, 3600.0,
                MOON)

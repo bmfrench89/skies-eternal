@@ -548,7 +548,7 @@ drum, bolts, sluices, the cracked wall and the waterfall) as flags and
 `collision_select_entry`. Floor 1, then 2, then 3, then the summit. **Done when:** each
 floor plays through on the Thor with its puzzles.
 
-**Notes on floor 1 (2026-12-26, version 9).** All seven rooms are built, so the first floor has no
+**Notes on floor 1 (2026-12-26, version 10).** All seven rooms are built, so the first floor has no
 copy left; 18 rooms still are. Nothing here has been seen on a device or run with the disc: the
 rooms were walked in the port's own field code by a test program with no disc.
 
@@ -579,6 +579,11 @@ rooms were walked in the port's own field code by a test program with no disc.
   that a script names only objects its room has, and that everything to touch can be walked to from every
   way in. That last check moved the touch boxes of the Great Gate Hall and these rooms a little further
   over the floor: from one or two places the seal door could not be reached.
+
+- **What the camera goes through.** A test walk to 28 places in each room wrote down where the
+  camera was in each frame, and a script asked what is drawn within 2 units of it. The Stair Hall's
+  and the storeroom's lanterns hung in its way and are higher now, and the garden's cherry stands
+  outside the wall and blossoms over it. It still brushes a column or a dragon's coil for a moment.
 
 **For the first run on the Thor:** the lantern puzzle, both wrong and right, and a fight or a save
 between two lanterns; the scale and the charms after Ikazuchi and Utsusemi; the way through the

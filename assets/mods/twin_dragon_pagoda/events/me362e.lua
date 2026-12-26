@@ -4,7 +4,7 @@
 -- The room's keys and what they are here:
 --
 --   4000  the door, south          door to 362c
---   4600  the chest past the crates chest
+--   4600  the chest under the window chest
 --   4601  the notice by the door   note
 --
 -- The flags are listed in gen_rooms.py.

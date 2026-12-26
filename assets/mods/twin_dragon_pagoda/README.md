@@ -11,7 +11,7 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 (Mods, Installed mods). The mod holds no game data: the first floor is the mod's own, and the
 other rooms are built from your own disc as the game runs.
 
-## What it adds so far (version 9, the plan's slices 1 to 5 and the first floor of 6)
+## What it adds so far (version 10, the plan's slices 1 to 5 and the first floor of 6)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -28,7 +28,7 @@ other rooms are built from your own disc as the game runs.
   wing ends at a round window over the pond. The doors to the two wings, the lantern lift and the
   spring each stand where they are touched, the camera follows as you walk, and you come in at
   the door you came through.
-- **The first floor** (version 9), `files/field/a362c.mld` to `a362i.mld`: its seven other rooms are
+- **The first floor** (version 10), `files/field/a362c.mld` to `a362i.mld`: its seven other rooms are
   the mod's own too. In the Lantern Corridor four stone lanterns want lighting in the order of the
   year, and a poem on the wall says how; until then a charmed rope holds the Gold Shrine's doors.
   The Gold Shrine has the oni's ring of great drums, the Silver Shrine the maiden's mirror under

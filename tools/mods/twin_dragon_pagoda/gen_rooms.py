@@ -85,7 +85,7 @@ OWN = {
         "ways": {"c": ((22, 0, 0, 270), (25, 22, 0))},
     },
     "e": {
-        "names": {4000: "the door, south", 4600: "the chest past the crates", 4601: "the notice by the door"},
+        "names": {4000: "the door, south", 4600: "the chest under the window", 4601: "the notice by the door"},
         "ways": {"c": ((4, 0, 8, 180), (0, 21, 21))},
     },
     "f": {
