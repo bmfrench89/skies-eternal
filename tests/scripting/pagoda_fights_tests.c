@@ -273,6 +273,20 @@ static int write_file(const char *dir, const char *folder, const char *name, con
     return fclose(file) == 0;
 }
 
+/* The made-up epevent.evp itself, for tools/bench (docs/offline-bench.md), whose fights load it. */
+static int write_epevent(const char *dir) {
+    char path[1300];
+    FILE *file;
+    size_t written;
+    snprintf(path, sizeof(path), "%s/epevent.evp", dir);
+    file = fopen(path, "wb");
+    if (file == NULL) {
+        return 0;
+    }
+    written = fwrite(epevent, 1, sizeof(epevent), file);
+    return fclose(file) == 0 && written == sizeof(epevent);
+}
+
 static char *read_file(const char *path) {
     FILE *file = fopen(path, "rb");
     char *text = NULL;
@@ -1280,7 +1294,8 @@ int main(int argc, char **argv) {
     CHECK(layout != NULL && skies_enemy_block_find(SKIES_ENEMY_EVENTS, epevent, sizeof(epevent), &rows) &&
               rows.count == ROWS,
           "the made-up epevent");
-    CHECK(failures == 0 && make_folder(dir), "cannot write the made-up disc and the mod under %s", dir);
+    CHECK(failures == 0 && make_folder(dir) && write_epevent(dir), "cannot write the made-up disc and the mod under %s",
+          dir);
     L = skies_script_open(dir);
     if (failures == 0 && L != NULL) {
         skies_enemy_api_install(L);

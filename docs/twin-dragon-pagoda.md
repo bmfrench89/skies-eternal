@@ -1,9 +1,10 @@
 # The Twin Dragon Pagoda (plan)
 
 Status (2026-12-27): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and 7 (the
-twin dragons and all six guardians) are built and tested without the disc, and nobody has played
-them yet. Slices 8 and 9 are planned. The layout and the fights were drawn up
+prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms), 7 (the
+twin dragons and all six guardians) and 8 (the island) are built and tested without the disc, and
+nobody has played them yet ([offline-bench.md](offline-bench.md) is what they were tried in). Slice 9
+is planned. The layout and the fights were drawn up
 with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -435,10 +436,10 @@ changed:
   a save of version 1 or 2, which got the scales for the asking, can still meet all six; and
   a chest stays shut when the party holds 99 of what is in it, as the item would be lost.
 
-**The numbers.** The fights were played a few thousand times in a small model of the battle: the
-game's rules for damage, hits, guards and poison, the mod's own scripts, and a plain party
-(3,668 HP a member at level 38, as the test save's; attack and defences guessed; one member
-heals or raises when needed, nobody guards). It gives the Six-Moon Ring's six fights 6 to 11
+**The numbers.** The fights were played a few thousand times in a small model of the battle
+(`tools/mods/twin_dragon_pagoda/fight_model.py`): the game's rules for damage, hits, guards and
+poison, the mod's own scripts, and a plain party (3,668 HP a member at level 38, as the test
+save's; attack and defences guessed; one member heals or raises when needed, nobody guards). It gave the Six-Moon Ring's six fights 6 to 11
 rounds each; the autopilot's on the Thor took 4 to 12. It said that the twins, a lone boss's
 strength each, could hardly be beaten, that Ikazuchi's announced blow was his weakest, and
 that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's own level:
