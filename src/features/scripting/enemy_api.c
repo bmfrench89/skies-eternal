@@ -195,6 +195,27 @@ static int self_show_part(lua_State *L) {
     return 0;
 }
 
+/* A status argument: bits of the member's status word, as party.any_has_status takes them. */
+static unsigned int status_bits(lua_State *L, const char *call) {
+    int ok;
+    const lua_Integer bits = lua_tointegerx(L, 1, &ok);
+    if (!ok || bits <= 0 || bits > 0x7FFFFFFF) {
+        luaL_error(L, "%s takes a status bit, such as 0x400 (asleep)", call);
+    }
+    return (unsigned int)bits;
+}
+
+/* party.count_with_status(bits) (fork): how many of the party stand with any of these status bits. The
+ * disc's tests ask about three bits alone, none of them sleep or confusion. */
+static int party_count_with_status(lua_State *L) {
+    const unsigned int bits = status_bits(L, "party.count_with_status");
+    if (current == NULL) {
+        return luaL_error(L, "party.count_with_status() can only be asked while an enemy decides (inside ai)");
+    }
+    lua_pushinteger(L, current->party_with_status != NULL ? current->party_with_status(current->context, bits) : 0);
+    return 1;
+}
+
 /* --------------------------------------------------------------------------- */
 /* The game's state (fork): the global `game` table, for stats functions and ai alike */
 
@@ -307,10 +328,29 @@ static int pick(lua_State *L) {
     }
 }
 
+/* target.random_party_with_status(bit) (fork): a random party member with this status; with nobody under
+ * it, any of the party, as the disc's own pickers do. */
+static int pick_with_status(lua_State *L) {
+    const unsigned int bit = status_bits(L, "target.random_party_with_status");
+    int place = 0;
+    if ((bit & (bit - 1)) != 0) {
+        return luaL_error(L, "target.random_party_with_status takes one status bit, such as 0x400 (asleep)");
+    }
+    while ((bit >> place) != 1) {
+        place++;
+    }
+    push_target(L, SKIES_ENEMY_PICK_WITH_STATUS + place);
+    return 1;
+}
+
 static int target_tostring(lua_State *L) {
     int picker;
     lua_getfield(L, 1, "picker");
     picker = (int)lua_tointeger(L, -1);
+    if (picker >= SKIES_ENEMY_PICK_WITH_STATUS && picker < SKIES_ENEMY_PICK_END) {
+        lua_pushfstring(L, "target.random_party_with_status(1 << %d)", picker - SKIES_ENEMY_PICK_WITH_STATUS);
+        return 1;
+    }
     lua_pushstring(L, picker >= -1 && picker < SKIES_API_PICKER_COUNT ? skies_api_pickers[picker + 1].lua : "target?");
     return 1;
 }
@@ -1272,6 +1312,10 @@ void skies_enemy_api_install(lua_State *L) {
     lua_pushcfunction(L, self_show_part);
     lua_setfield(L, -2, "show_part");
     lua_pop(L, 1);
+    method_table(L, SKIES_API_PARTY);
+    lua_pushcfunction(L, party_count_with_status);
+    lua_setfield(L, -2, "count_with_status");
+    lua_pop(L, 1);
     method_table(L, SKIES_API_TARGET);
     for (int i = 0; i <= SKIES_API_PICKER_COUNT; i++) {
         const SkiesApiEntry *entry = &skies_api_pickers[i];
@@ -1281,6 +1325,8 @@ void skies_enemy_api_install(lua_State *L) {
             lua_setfield(L, -2, entry->method);
         }
     }
+    lua_pushcfunction(L, pick_with_status);
+    lua_setfield(L, -2, "random_party_with_status");
     lua_setglobal(L, "target");
     for (const luaL_Reg *r = actions; r->name != NULL; r++) {
         lua_pushcfunction(L, r->func);

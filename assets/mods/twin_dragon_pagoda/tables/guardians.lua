@@ -42,6 +42,12 @@ local moves = {
   [332] = strikes("Falling Star", element.blue, ONE, OF_BLOWS, 32),
   -- his crows
   [333] = strikes("Feather Dart", element.blue, ONE, OF_WILL, 470),
+  -- Shirasagi. Effect 9: sleep and no harm, by the same roll. Sleep lasts until a blow lands or a cure comes
+  [334] = { name = "Lullaby", effect = 9, targeting = ONE, value_1c = element.purple, value_1e = stat.will,
+    value_1f = stat.magic_defense, status = status.sleep, status_chance = 12 },
+  [335] = strikes("Frost Wing", element.purple, ALL, OF_WILL, 560),
+  [336] = strikes("Frozen Dream", element.purple, ONE, OF_WILL, 1650),
+  [337] = { name = "Moon Feather", effect = 0x1F, targeting = SELF, value_18 = 1000, value_1c = element.purple },
 }
 for i, moon in ipairs(MOONS) do
   moves[319 + i] = strikes(moon .. " Moonbeam", element[moon:lower()], ONE, OF_WILL, 580)

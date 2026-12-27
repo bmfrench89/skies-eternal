@@ -39,7 +39,8 @@ from pearl_file import FADING, MOST_PARTS, model_file, ninja, nw, preorder, room
 MOD = REPO / "assets" / "mods" / "twin_dragon_pagoda"
 SCRIPTS = MOD / "effects" / "bchara"
 # Each guardian, and the crows that serve one: its model, and the first id of its lights.
-GUARDIANS = {"ikazuchi": (302, 5001900), "utsusemi": (303, 5002000), "hayate": (304, 5002100), "crow": (305, 5002200)}
+GUARDIANS = {"ikazuchi": (302, 5001900), "utsusemi": (303, 5002000), "hayate": (304, 5002100), "crow": (305, 5002200),
+             "shirasagi": (306, 5002300)}
 CAMERAS_AT = 50     # its first camera is this many ids after its first light
 BODY_FINE, LIGHT_FINE = (0.03, 100.0, 0.01), (0.05, 180.0, 0.01)
 MOST_BODY, MOST_LIGHTS = 1_150_000, 1_000_000
@@ -109,6 +110,11 @@ class Guardian:
             asked = re.findall(rf"^local {name} = (\d+)", program, re.M)
             if asked != [str(found[part])]:
                 raise SystemExit(f"enemies.lua: {name} is {asked}, and {part} is the part {found[part]} of the model")
+        if self.name == "shirasagi":
+            row = [found[f"moonfeather{k + 1}"] for k in range(3)]
+            if row != list(range(row[0], row[0] + 3)) or found["halo"] != row[2] + 1:
+                raise SystemExit(f"enemies.lua counts on from FIRST_FEATHER, and the halo is next; they are {row} "
+                                 f"and {found['halo']} of the model")
         if self.name != "utsusemi":
             return
         moons = [found[f"moon{k + 1}"] for k in range(len(self.body.MOONS))]

@@ -68,6 +68,7 @@
 extern int (*ai_tests[])(int slot, void *member);
 /* game_rand's state (src/engine/platform/stdlib.c). */
 extern int game_rand_state;
+extern int game_rand(void);
 extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the party, 4-11 enemies */
 extern int battle_slot_is_able(int index); /* the slot holds a member who still stands */
 extern int file_exists_on_disc(const char *path);
@@ -324,6 +325,21 @@ static void member_show_part(void *context, int number, int shown) {
     }
 }
 
+/* Whether party slot `slot` stands with any of these status bits. */
+static int party_member_has(int slot, unsigned int bits) {
+    return battle_slot_is_able(slot) != 0 && (battle_members[slot]->status & bits) != 0;
+}
+
+/* party.count_with_status(...) (fork) */
+static int members_with_status(void *context, unsigned int bits) {
+    int count = 0;
+    (void)context;
+    for (int slot = 0; slot < 4; slot++) {
+        count += party_member_has(slot, bits);
+    }
+    return count;
+}
+
 static void write_questions(const Asking *asking, char *out, size_t size) {
     size_t n = 0;
     out[0] = 0;
@@ -450,7 +466,7 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
     char error[512];
     Asking asking;
     SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements,
-                                   member_show_part};
+                                   member_show_part, members_with_status};
 
     shadow.pending = 0;
     if (state == NULL) {
@@ -510,6 +526,25 @@ int skies_enemy_script_decide(int slot, void *member, short *command, short *pic
 }
 
 /*
+ * Called by battle_ai_assign_enemy_command for a picker past the disc's table: one of the
+ * scripts' own (SKIES_ENEMY_PICK_WITH_STATUS), a random party member who stands with the
+ * status bit. With nobody under it the whole party is asked, as by the disc's pickers, and
+ * with nobody standing the answer is -1, the enemy itself.
+ */
+int skies_enemy_script_pick(int picker) {
+    const unsigned int bit = 1u << ((picker - SKIES_ENEMY_PICK_WITH_STATUS) & 31);
+    const int anyone = members_with_status(NULL, bit) == 0;
+    int candidates[4], count = 0;
+
+    for (int slot = 0; slot < 4; slot++) {
+        if (anyone ? battle_slot_is_able(slot) != 0 : party_member_has(slot, bit)) {
+            candidates[count++] = slot;
+        }
+    }
+    return count != 0 ? candidates[game_rand() % count] : -1;
+}
+
+/*
  * Called as a round begins, the first included, before the party chooses its commands
  * (battle_phase_init and battle_phase_upkeep, mld_references.c): every enemy that stands and
  * has a round_begins (patch.enemy, fork) plays it. The enemies are asked for their commands
@@ -529,7 +564,7 @@ void skies_enemy_round_begins(void) {
         char error[512];
         Asking asking;
         SkiesEnemyAiBackend backend = {ask_game, &asking, member_hp_percent, member_set_elements,
-                                   member_show_part};
+                                       member_show_part, members_with_status};
 
         if (!battle_slot_is_able(slot)) {
             continue;
@@ -992,7 +1027,7 @@ void skies_enemy_script_disc_chose(int slot, void *member, int command, int next
     }
     shadow.pending = 0;
     picker = picker == 0xFF ? -1 : skies_api_pickers[picker + 1].canonical;
-    if (shadow.picker >= 0) {
+    if (shadow.picker >= 0 && shadow.picker < SKIES_API_PICKER_COUNT) {
         shadow.picker = skies_api_pickers[shadow.picker + 1].canonical;
     }
     checked++;

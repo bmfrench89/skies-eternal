@@ -138,7 +138,7 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
 ## Phases
 
 The disc's programs ask about HP only at 1/2, 1/4 and 1/10, and an enemy's element
-ratings are fixed by its stats. Four additions of the fork's own, which no disc program
+ratings are fixed by its stats. Six additions of the fork's own, which no disc program
 has, let a boss change as the battle goes:
 
 - **`self.hp_percent()`**: the enemy's HP as a whole percent of its maximum, 0 to 100.
@@ -153,6 +153,13 @@ has, let a boss change as the battle goes:
   starts with the model as the file has it. A number the model does not have does nothing. It is
   for a sign the player can read on the enemy: the bundled `twin_dragon_pagoda`'s Utsusemi shows
   the moon she turns away in her mirror ([models.md](models.md), "Parts that come and go").
+- **`party.count_with_status(bits)`**: how many of the party stand with any of these status bits
+  (0x200 silence, 0x400 sleep, 0x800 confusion). The disc's tests ask about three bits alone, none
+  of them sleep or confusion.
+- **`target.random_party_with_status(bit)`**: one of the party who has this status, picked at
+  random; one bit at a time. With nobody under it the pick is any of the party, as it is when the
+  disc's `random_party_without_status` finds nobody, so ask `party.count_with_status` first. The
+  bundled `twin_dragon_pagoda`'s Shirasagi strikes whoever still sleeps from her song with it.
 - **`round_begins = function(self, battle, party, enemies)`**, in the same patch as an
   `own_ai`: played as each round begins, the first one included, for as long as the enemy
   stands. It may ask whatever an ai asks. What it returns is not looked at.

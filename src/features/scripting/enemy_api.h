@@ -54,7 +54,16 @@ typedef struct SkiesEnemyAiBackend {
     /* self.show_part(number, shown): whether part `number` of the deciding enemy's model is
      * drawn (ignored when NULL). */
     void (*show_part)(void *context, int number, int shown);
+    /* party.count_with_status(bits): how many of the party stand with any of these status
+     * bits (0 when NULL). */
+    int (*party_with_status)(void *context, unsigned int bits);
 } SkiesEnemyAiBackend;
+
+/* target.random_party_with_status(bit) (fork): the pickers of the scripts' own, numbered past
+ * the disc's table by the bit's place, 0 to 30 (skies_enemy_script_pick, enemy_hook.c). The
+ * game keeps a picker in a byte, where 0xFF is the enemy itself. */
+#define SKIES_ENEMY_PICK_WITH_STATUS 64
+#define SKIES_ENEMY_PICK_END (SKIES_ENEMY_PICK_WITH_STATUS + 31)
 
 /*
  * What the scripts may read of the game's state, through the global `game` table (fork;

@@ -63,7 +63,7 @@ def fluff(h, w):
     return out * (0.75 + 0.25 * np.sin(np.clip(y * 1.2, 0, 1) * math.pi))[..., None]
 
 
-def crescent(t, at, up, out, radius, joint, thick=0.32, open_to=0.62):
+def crescent(t, at, up, out, radius, joint, thick=0.32, open_to=0.62, patch="gold"):
     """A moon's sickle, its horns to `up`, facing `out`."""
     at, up, out = np.asarray(at, float), unit(up), unit(out)
     side = np.cross(up, out)
@@ -76,7 +76,7 @@ def crescent(t, at, up, out, radius, joint, thick=0.32, open_to=0.62):
     for e in (1, -1):
         t.group += 1
         first = len(t.faces)
-        ids = [[t.corner(p, "gold", k / 14, f, joint)
+        ids = [[t.corner(p, patch, k / 14, f, joint)
                 for p, f in ((o, 0.0), ((o + i) / 2 + out * e * thick * (0.3 + 1.2 * (0 < k < 14)), 0.45), (i, 1.0))]
                for k, (o, i) in enumerate(zip(outer_line, inner_line))]
         for a, b in zip(ids, ids[1:]):

@@ -2,8 +2,8 @@
 
 Status (2026-12-27): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
 prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and, of 7,
-the twin dragons and three of the six guardians are built and tested without the disc, and nobody
-has played them yet. The other three guardians and the rest are planned. The layout and the fights were drawn up
+the twin dragons and four of the six guardians are built and tested without the disc, and nobody
+has played them yet. The other two guardians and the rest are planned. The layout and the fights were drawn up
 with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -89,7 +89,7 @@ endure, like Ginryū. Each one teaches a trick the twins use on the roof.
 | Gold I | Ikazuchi, the Thunder Oni | Yellow | Drum Roll (a turn of drumming that also raises his attack and defence, then Thunderclap on the whole party); Club Smash on the hardest hitter; Thunder Drum at one member; below half HP he winds up every other turn. Weak to green, resists yellow. | Guard through a wind-up. |
 | Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (turns a new moon away each round; it stands in her mirror, and the chips show it too); a beam of that same moon at one member; Glint at the best caster (may silence); Shattered Moon on the whole party, more often below half; Moonlight heals her below half. | Read the mirror; out-damage a healer. |
 | Gold II | Hayate, the Tengu Lord | Blue | Two crow tengu at his side; while both stand a whirlwind shields him, and Crow Call brings a fallen one back; Gale Fan on the party (may confuse); Falling Star on the hardest hitter; Wind Scythe on the best caster. Weak to red, resists blue. | Helpers or the leader. |
-| Silver II | Shirasagi, the Snow Heron | Purple | Lullaby (sleep on one); Frost Wing (ice on all); Moon Feather heals itself. Weak to red, resists purple. | Bring cures. |
+| Silver II | Shirasagi, the Snow Heron | Purple | Lullaby every third turn (sleep on one; a halo of ice behind her head announces it, and silence stops it); two turns later Frozen Dream, a heavy blow on one who still sleeps, or Frost Wing on the whole party if nobody does; below half she has three Moon Feathers to heal herself with. Weak to red, resists purple. | Bring cures. |
 | Gold III | Raikirin, Herald of Kinryū | Yellow | Twin Hoof (two hits on one); Heaven's Lance (a charged bolt); Storm Mantle below half (no longer takes yellow, weak to green, hits harder). | A fight that changes halfway. |
 | Silver III | Kiri-orochi, Herald of Ginryū | Silver | Fights with two mist shades and calls a fallen one back two rounds later; Mist Balm heals the weakest of them; alone, it calls both back at once. Weak to yellow, resists silver. | Beat the group together. |
 
@@ -374,7 +374,7 @@ cheats and by playing.
   | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll was a guarded turn, then Electres down a line of the party; Club Smash was Tackle on the hardest hitter. Since version 16 a body and moves of his own (slice 7) |
   | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint was Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen. Since version 17 a body and moves of her own (slice 7) |
   | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan was Golden Flurry; never two moves in a row. Since version 18 bodies and moves of their own, his and the crows' (slice 7) |
-  | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
+  | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal). Since version 19 a body and moves of her own (slice 7) |
   | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
   | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum |
   | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages. Since version 15 bodies and moves of their own (slice 7) |
@@ -450,7 +450,7 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 | Utsusemi, until version 16 | 36 | 5 to 6 | 8% |
 | Utsusemi, version 17 (slice 7) | 36 | 7 | 10% |
 | Hayate, two crows | 38 | 13 | 13% (version 18, with his own moves: 14 rounds, 12%) |
-| Shirasagi | 38 | 11 | 6% |
+| Shirasagi | 38 | 11 | 6% (version 19, with her own moves: 11 rounds, 8%; when each sleeper is woken at once 10 rounds, 10%, and nobody falls) |
 | Raikirin | 40 | 13 | 12% |
 | Kiri-orochi, two shades | 40 | 15 | 6% |
 | The twins, until version 14 | 42 | 19 | 19% (won 7 times in 10; with a second member raising, nearly always) |
@@ -844,6 +844,33 @@ name tags.
 **For his first run on the Thor:** the frame time with the three of them in view, above all during Gale Fan with the
 wind round him; that the wind goes at the next round when a crow falls; the camera on a crow that is called; whether a
 crow in the foreground hides much; how often Gale Fan confuses; and the sounds.
+
+**Notes on Shirasagi (version 19).** The fourth guardian, and the first beast: a white heron over twice as high as a
+person, with a long neck that bends anywhere, violet tips to her wings and tail, a silver crescent on her brow, a
+black crest, a red cord with a bell, and three long moon feathers standing from her back. She has fourteen motions and
+four moves (334 to 337), and her own lights, cameras, scenes and name tag.
+
+- **Her fight goes by threes, and each step can be read.** A halo of ice crystals stands behind her head when a round
+  begins in which she will sing. **Lullaby** puts one of the party to sleep, about three times in four at that floor's
+  magic defence, and does no harm. In the next round she leaves the sleeper alone: that is the time for a cure. In the
+  third **Frozen Dream** falls on one who still sleeps, about three times as hard as anything else she does; when nobody
+  sleeps it is **Frost Wing** on the whole party.
+- **Silence stops the song**, and the halo goes out with it. How readily silence takes hold of her is in her own
+  stats, for the enemy she is copied from (Diatrima) may well shrug it off.
+- **Three Moon Feathers.** Below half her HP she plucks one in each second round and heals 1,000. The feathers on her
+  back can be counted: each one she has used is gone at the next round, and after the third there is no more healing.
+- **What her program needed from the port:** `party.count_with_status` and `target.random_party_with_status`, for
+  every mod ([modding/enemy-scripts.md](modding/enemy-scripts.md), "Phases"). The disc's programs can only aim at one
+  who does *not* have a status.
+- **A neck of eight joints** (`shirasagi_moves.py`, `neck_turns`): a pose says where the head is and how it looks, and
+  the bends of the neck are found from that, as knees are from the feet.
+- **Seen offline**, in the port's own battle code: her arrival, each move, a hit, a dodge, a great blow, her guard and
+  her fall. The game's own code also asked her program for twelve turns in a row with one member or another asleep, and
+  every choice and every target was the right one.
+
+**For her first run on the Thor:** the frame time during Frost Wing; that the halo can be seen on the small screen
+before the party chooses; how often the Lullaby lands, and whether a cure in the round after it saves the sleeper from
+Frozen Dream; whether silence takes hold of her; that a plucked feather is gone in the next round; and the sounds.
 
 ### 8. A real island
 

@@ -1938,6 +1938,8 @@ typedef struct Rounds {
     int percent;
     int ratings[6], set;
     int part[4], shown[4], parts; /* what show_part was called with */
+    int asleep;                   /* how many of the party stand with status 0x400 */
+    unsigned int bits;            /* what count_with_status was last asked */
 } Rounds;
 
 static int rounds_percent(void *context) { return ((Rounds *)context)->percent; }
@@ -1957,14 +1959,22 @@ static void rounds_parts(void *context, int number, int shown) {
     rounds->parts++;
 }
 
+static int rounds_with_status(void *context, unsigned int bits) {
+    Rounds *rounds = context;
+    rounds->bits = bits;
+    return (bits & 0x400) != 0 ? rounds->asleep : 0;
+}
+
 static void test_round_begins(void) {
     static const int first[6] = {1, 2, 3, 4, 5, 6}, later[6] = {10, 10, 10, 10, 10, 42};
     const char *dir = SKIES_SCRIPTING_TEST_OUT "/round_begins";
     const uint64_t copy20 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(20));
     const uint64_t copy21 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(21));
     const uint64_t copy22 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(22));
+    const uint64_t copy29 = skies_enemy_record_scope_at(0x7401, SKIES_ENEMY_IN_EVENTS, skies_enemy_added_place(29));
     Rounds rounds;
-    SkiesEnemyAiBackend backend = {fixed_test, &rounds, rounds_percent, rounds_ratings, rounds_parts};
+    SkiesEnemyAiBackend backend = {fixed_test,   &rounds,           rounds_percent, rounds_ratings,
+                                   rounds_parts, rounds_with_status};
     char path[1200], error[512] = "";
     int ok, command, picker;
     lua_State *L;
@@ -2003,7 +2013,14 @@ static void test_round_begins(void) {
                      "  patch.enemy(files.battle.epevent, 22 + i, { copy_of = 3,\n"
                      "    own_ai = function() return run() end,\n"
                      "    round_begins = function(self) self.show_part(part[1], part[2]) end })\n"
-                     "end\n");
+                     "end\n"
+                     "-- 29 strikes a sleeper, or one confused, while the party has one\n"
+                     "patch.enemy(files.battle.epevent, 29, { copy_of = 3, own_ai = function(self, battle, party)\n"
+                     "  local pick = target.random_party_with_status\n"
+                     "  if party.count_with_status(0x400) == 2 then return attack(pick(0x400)) end\n"
+                     "  if party.count_with_status(0xC00) > 0 then return attack(pick(1)) end\n"
+                     "  return attack(pick(0x40000000))\n"
+                     "end })\n");
     snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
     ok &= write_text(path, "rounds\n");
     CHECK(ok, "cannot write the round_begins folder under %s", dir);
@@ -2012,7 +2029,7 @@ static void test_round_begins(void) {
     skies_tables_install_constants(L, NULL);
     reports[0] = 0;
     skies_enemy_scripts_load_with_mods(L, dir);
-    CHECK(strstr(reports, "1 mods, 9 patches") != NULL, "the rounds mod does not load cleanly: %s", reports);
+    CHECK(strstr(reports, "1 mods, 10 patches") != NULL, "the rounds mod does not load cleanly: %s", reports);
 
     /* Round 1, then a later one with three enemies and four of the party standing. */
     memset(&rounds, 0, sizeof(rounds));
@@ -2059,6 +2076,25 @@ static void test_round_begins(void) {
               "enemy %d calls show_part wrongly: %s", i, error);
     }
 
+    /* Who sleeps: the count, and a picker of the scripts' own by the bit's place. */
+    for (int asleep = 0; asleep <= 2; asleep++) {
+        static const int pickers[3] = {SKIES_ENEMY_PICK_END - 1, SKIES_ENEMY_PICK_WITH_STATUS,
+                                       SKIES_ENEMY_PICK_WITH_STATUS + 10};
+        static const unsigned int asked[3] = {0xC00, 0xC00, 0x400};
+        rounds.asleep = asleep;
+        ok = skies_enemy_ai_decide(L, copy29, &backend, &command, &picker, error, sizeof(error));
+        CHECK(ok == SKIES_AI_DECIDED && command == 550 && picker == pickers[asleep] && rounds.bits == asked[asleep],
+              "%d asleep: command %d with picker %d, asked of %x (%s)", asleep, command, picker, rounds.bits, error);
+    }
+    backend.party_with_status = NULL; /* a backend with no battle behind it */
+    CHECK(skies_enemy_ai_decide(L, copy29, &backend, &command, &picker, error, sizeof(error)) == SKIES_AI_DECIDED &&
+              picker == SKIES_ENEMY_PICK_END - 1,
+          "nobody to ask: picker %d (%s)", picker, error);
+    CHECK(run(L, "return tostring(target.random_party_with_status(0x400))", "t.lua") &&
+              strcmp(lua_tostring(L, -1), "target.random_party_with_status(1 << 10)") == 0,
+          "its name: %s", lua_tostring(L, -1));
+    lua_settop(L, 0);
+
     {
         static const struct {
             const char *patch, *message;
@@ -2066,6 +2102,10 @@ static void test_round_begins(void) {
             {"{ copy_of = 3, round_begins = function() end }", "round_begins goes with own_ai"},
             {"{ round_begins = function() end, ai = function() return run() end }", "round_begins goes with own_ai"},
             {"{ own_ai = function() return run() end, round_begins = 5 }", "round_begins are functions"},
+            {"target.random_party_with_status(0xC00)", "takes one status bit"},
+            {"target.random_party_with_status(0)", "takes a status bit"},
+            {"target.random_party_with_status(0x80000000)", "takes a status bit"},
+            {"target.random_party_with_status()", "takes a status bit"},
         };
         for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
             char source[256];

@@ -84,7 +84,9 @@ static const struct {
                  {325, "purple_moonbeam"},
                  {326, "shattered_moon"},   {327, "glint"},            {328, "moonlight"},
                  {329, "gale_fan"},         {330, "crow_call"},        {331, "wind_scythe"},
-                 {332, "falling_star"},     {333, "feather_dart"}};
+                 {332, "falling_star"},     {333, "feather_dart"},
+                 {334, "lullaby"},          {335, "frost_wing"},       {336, "frozen_dream"},
+                 {337, "moon_feather"}};
 enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
 
 /* The enemies the mod copies, and every action their programs have. */
@@ -117,6 +119,7 @@ static const struct Body {
       "shattered_moon", "glint", "moonlight"}},
     {51, 304, 2, 0x845, {"attack", "gale_fan", "crow_call", "wind_scythe", "falling_star"}},
     {52, 305, 1, 0x865, {"attack", "guard", "feather_dart"}},
+    {53, 306, 2, 0x845, {"attack", "lullaby", "frost_wing", "frozen_dream", "moon_feather"}},
     {57, 300, 3, 0x865, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
     {58, 301, 3, 0x865,
      {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
@@ -127,6 +130,9 @@ enum { BODY_COUNT = sizeof(BODIES) / sizeof(BODIES[0]) };
  * of her beams from 320 on: which of the six ratings each moon's stone has. */
 enum { MOONS = 6, FIRST_BEAM = 320 };
 static const int MOON_STONE[MOONS] = {4, 0, 3, 1, 5, 2};
+
+/* The feathers on Shirasagi's back, in the order of the parts of her model from FIRST_FEATHER on. */
+enum { FEATHERS = 3 };
 
 /* The summon moves, and the enemy the disc's move table, or the mod's, gives each. */
 static const struct {
@@ -337,6 +343,8 @@ static int roll(int below) {
     return (int)((random_state >> 16) % (uint32_t)below);
 }
 
+enum { SILENCE = 0x200, ASLEEP = 0x400 }; /* bits of a fighter's status word */
+
 /* One of the ten enemies as the last battle loaded it. */
 typedef struct Kind {
     int id, source;
@@ -364,12 +372,16 @@ typedef struct Fighter {
     int shown[6];        /* and as they were when the party chose its commands */
     int moon, moons;     /* Utsusemi: the moon in her mirror, and how many stand in it */
     int wind, winds;     /* Hayate: whether the whirlwind is round him, and how often he said so this round */
+    int spent;           /* Shirasagi: how many of her feathers she has used */
+    int feathers, halo;  /* and which are on her back, by bits, and whether the halo stands behind her */
+    int told;            /* and how often she said so this round */
 } Fighter;
 
 typedef struct Battle {
     const struct Fight *fight;
     Fighter slots[8]; /* the game's slots 4 to 11 */
     int round, acting;
+    int asleep[4]; /* the party, whose four always stand */
 } Battle;
 
 static Kind *kind_of(int id) {
@@ -449,9 +461,18 @@ static void set_elements(void *context, const int ratings[6]) {
     memcpy(battle->slots[battle->acting].elements, ratings, sizeof(battle->slots[0].elements));
 }
 
-/* Utsusemi has parts to show, the moons of her mirror, and Hayate one, the whirlwind; where they are in their
- * models is mod_fighters_tests.c's to say. */
-static int first_moon, wind_part;
+static int sleepers(const Battle *battle) {
+    return battle->asleep[0] + battle->asleep[1] + battle->asleep[2] + battle->asleep[3];
+}
+
+static int with_status(void *context, unsigned int bits) {
+    CHECK(bits == ASLEEP, "the stand-in party has no status 0x%X: give it one", bits);
+    return sleepers(context);
+}
+
+/* Utsusemi has parts to show, the moons of her mirror, Hayate one, the whirlwind, and Shirasagi her feathers and
+ * the halo; where they are in their models is mod_fighters_tests.c's to say. */
+static int first_moon, wind_part, first_feather, halo_part;
 static void show_part(void *context, int number, int shown) {
     Battle *battle = context;
     Fighter *self = &battle->slots[battle->acting];
@@ -459,6 +480,17 @@ static void show_part(void *context, int number, int shown) {
     if (self->kind->id == 51 && number == wind_part) {
         self->wind = shown;
         self->winds++;
+        return;
+    }
+    if (self->kind->id == 53 && number == halo_part) {
+        self->halo = shown;
+        self->told++;
+        return;
+    }
+    if (self->kind->id == 53 && number >= first_feather && number < first_feather + FEATHERS) {
+        self->feathers &= ~(1 << (number - first_feather));
+        self->feathers |= (shown != 0) << (number - first_feather);
+        self->told++;
         return;
     }
     if (self->kind->id != 50 || moon < 0 || moon >= MOONS) {
@@ -576,7 +608,9 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
 /* --------------------------------------------------------------------------- */
 /* The guardians' own rules */
 
-enum { SILENCE = 0x200, ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
+enum { ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
+       PARTY_AWAKE = 16 /* target.random_party_without_status(ASLEEP) */,
+       PARTY_ASLEEP = SKIES_ENEMY_PICK_WITH_STATUS + 10 /* target.random_party_with_status(ASLEEP) */,
        /* target.party_best_attack() and target.party_best_magic(), whose names are wrong (enemies.lua) */
        PARTY_BEST_CASTER = 20, PARTY_HARDEST_HITTER = 21 };
 
@@ -635,11 +669,25 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
         CHECK(!is(command, "falling_star") || picker == PARTY_HARDEST_HITTER, "%s, %s: a Falling Star for picker %d",
               name, when, picker);
         break;
-    case 53: /* Shirasagi: Ring of Sleep every third turn, from the first; guards below half */
-        CHECK(is(command, "ring_of_sleep") == (was->turns % 3 == 1), "%s, %s, turn %d: %s", name, when, was->turns,
-              action_of(command));
-        CHECK(below_half || !is(command, "guard"), "%s, %s: guards above half", name, when);
+    case 53: { /* Shirasagi, by threes: the Lullaby on one awake, unless silenced; a feather below half, while she
+                * has one; Frozen Dream on a sleeper, and with none Frost Wing. All else is her beak, which leaves
+                * the sleepers be (her halo and feathers: begin_round) */
+        const int step = was->turns % 3, dreams = sleepers(battle) > 0;
+        CHECK(is(command, "lullaby") == (step == 1 && !silenced), "%s, %s, turn %d: %s%s", name, when, was->turns,
+              action_of(command), silenced ? ", silenced" : "");
+        CHECK(is(command, "moon_feather") == (step == 2 && below_half && was->spent < FEATHERS),
+              "%s, %s, turn %d: %s with %d of %d HP and %d feathers used", name, when, was->turns, action_of(command),
+              was->hp, was->kind->hp, was->spent);
+        CHECK(is(command, "frozen_dream") == (step == 0 && dreams) &&
+                  is(command, "frost_wing") == (step == 0 && !dreams),
+              "%s, %s, turn %d: %s with %d of the party asleep", name, when, was->turns, action_of(command),
+              sleepers(battle));
+        CHECK(!is(command, "frozen_dream") || picker == PARTY_ASLEEP, "%s, %s: a Frozen Dream for picker %d", name,
+              when, picker);
+        CHECK((!is(command, "lullaby") && !is(command, "attack")) || picker == PARTY_AWAKE,
+              "%s, %s: %s for picker %d", name, when, action_of(command), picker);
         break;
+    }
     case 54: /* Raikirin: Assess Damage, really made, and Thunder of Fury in the next round or not at all
               * (his mantle: begin_round) */
         CHECK(is(command, "thunder_of_fury") == due, "%s, %s, round %d: %s, the last reading made in round %d", name,
@@ -711,13 +759,13 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
 static void begin_round(lua_State *L, Battle *battle, const char *when) {
     for (int s = 0; s < 8; s++) {
         Fighter *self = &battle->slots[s];
-        const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements, show_part};
+        const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements, show_part, with_status};
         char error[512] = "";
         if (self->kind == NULL || !self->able) {
             continue;
         }
         battle->acting = s;
-        self->moons = self->winds = 0;
+        self->moons = self->winds = self->told = 0;
         CHECK(skies_enemy_round_play(L, self->kind->scope, &backend, error, sizeof(error)) != SKIES_AI_FAILED,
               "%s, %s: enemy %d as round %d begins: %s", battle->fight->name, when, self->kind->id, battle->round,
               error);
@@ -741,6 +789,15 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
             CHECK((self->elements[1] < 10) == (standing(battle) == 3), "%s, %s, round %d: red counts %d with %d crows",
                   battle->fight->name, when, battle->round, self->elements[1], standing(battle) - 1);
         }
+        if (self->kind->id == 53) { /* Shirasagi: the halo before a Lullaby, and the feathers she has left */
+            const int sings = self->turns % 3 == 0 && (self->status & SILENCE) == 0;
+            const int left = 7 & ~((1 << self->spent) - 1);
+            CHECK(self->halo == sings && self->feathers == left && self->told == FEATHERS + 1,
+                  "%s, %s, round %d, after turn %d: the halo is %s, and her feathers are 0x%X with %d used (said %d "
+                  "times)",
+                  battle->fight->name, when, battle->round, self->turns, self->halo ? "up" : "down", self->feathers,
+                  self->spent, self->told);
+        }
         if (self->kind->id == 54) { /* Raikirin: the Storm Mantle below half */
             CHECK((self->elements[4] == 1) == (self->hp * 100LL / self->kind->hp < 50),
                   "%s, %s, round %d: yellow counts %d with %d of %d HP", battle->fight->name, when, battle->round,
@@ -752,7 +809,7 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
 
 static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     Fighter *self = &battle->slots[slot];
-    const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements, show_part};
+    const SkiesEnemyAiBackend backend = {answer, battle, hp_percent, set_elements, show_part, with_status};
     int command = 0, picker = 0, known = -1, result;
     char error[512] = "";
     Fighter was;
@@ -798,6 +855,7 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     if (is(command, "moonlit_balm")) {
         self->healed = self->turns;
     }
+    self->spent += is(command, "moon_feather");
     if (is(command, "moonlight")) {
         self->healed = self->turns;
         self->hp = self->hp + self->kind->hp / 10 > self->kind->hp ? self->kind->hp : self->hp + self->kind->hp / 10;
@@ -817,6 +875,15 @@ static void act(Battle *battle, int slot) {
             least = other->kind != NULL && other->able && other->hp < least->hp ? other : least;
         }
         least->hp = least->hp + 1200 > least->kind->hp ? least->kind->hp : least->hp + 1200;
+    }
+    if (is(self->last, "moon_feather")) {
+        self->hp = self->hp + 1000 > self->kind->hp ? self->kind->hp : self->hp + 1000;
+    }
+    if (is(self->last, "lullaby") && roll(100) < 60) {
+        battle->asleep[roll(4)] = 1;
+    }
+    for (int i = 0; i < 4; i++) { /* a hit wakes who sleeps, and Frost Wing hits them all */
+        battle->asleep[i] &= !is(self->last, "frost_wing") && !(is(self->last, "frozen_dream") && roll(2) == 0);
     }
     if (is(self->last, "assess_damage_34") || is(self->last, "drum_roll")) {
         self->owed = battle->round;
@@ -842,7 +909,8 @@ static void act(Battle *battle, int slot) {
 /* One battle of at most `most` rounds. Some rounds an enemy is asleep and is not asked, and some
  * it falls asleep between its choice and its turn; with `party_first` none is asked in the
  * first (a crew special gives the party that round alone). From the round `silence` on, if it
- * is not 0, those who can be silenced are (of the copies' sources only 131 and 100 can).
+ * is not 0, those who can be silenced are (of the copies' sources only 131 and 100 can, and Shirasagi
+ * by her own stats).
  * Returns whether the enemies all fell. */
 static int play(lua_State *L, Battle *battle, int most, int party_first, int silence, const char *when) {
     for (battle->round = 1; battle->round <= most && standing(battle) > 0; battle->round++) {
@@ -850,7 +918,7 @@ static int play(lua_State *L, Battle *battle, int most, int party_first, int sil
         for (int s = 0; s < 8; s++) {
             Fighter *self = &battle->slots[s];
             if (silence != 0 && battle->round >= silence && self->kind != NULL &&
-                (self->kind->source == 131 || self->kind->source == 100)) {
+                (self->kind->source == 131 || self->kind->source == 100 || self->kind->id == 53)) {
                 self->status |= SILENCE;
             }
         }
@@ -867,6 +935,7 @@ static int play(lua_State *L, Battle *battle, int most, int party_first, int sil
         }
         for (int s = 0; s < 8; s++) {
             Fighter *target = &battle->slots[roll(3)];
+            battle->asleep[s % 4] &= roll(100) >= 10; /* cured, or struck by another */
             if (target->kind != NULL && target->able) {
                 const int helper = target->kind->id == 52 || target->kind->id == 56;
                 target->hp -= roll(target->kind->hp / (helper ? 2 : 24) + 1);
@@ -896,6 +965,7 @@ static void play_live(lua_State *L, Battle *battle, int most) {
         for (int turn = 0; turn < 24; turn++) {
             const int s = turn % 8;
             Fighter *self = &battle->slots[s], *target = &battle->slots[roll(3)];
+            battle->asleep[s % 4] &= roll(100) >= 4;
             if (target->kind != NULL && target->able) {
                 target->hp -= roll(target->kind->hp / 32 + 1);
                 target->able = target->hp > 0;
@@ -1042,7 +1112,8 @@ static void test_numbers(lua_State *L) {
             /* Eternum fells whoever has a death rating at all, whatever its HP (statuses 1 and 2 are
              * death and stone): no guardian and no dragon may have one. */
             for (int status = 0; status < 16; status++) {
-                const int own = id != 52 && id != 56 && (status == 1 || status == 2) ? 0 : 5;
+                const int own = id == 53 && status == 5 ? 10 /* silence, which stops her song */
+                                : id != 52 && id != 56 && (status == 1 || status == 2) ? 0 : 5;
                 CHECK(get16(r + 0x38 + 2 * status) == own, "enemy %d's rating for status %d is %d, not %d", id, status,
                       get16(r + 0x38 + 2 * status), own);
             }
@@ -1107,6 +1178,8 @@ int main(int argc, char **argv) {
         test_bodies();
         first_moon = part_named("FIRST_MOON");
         wind_part = part_named("WIND");
+        first_feather = part_named("FIRST_FEATHER");
+        halo_part = part_named("HALO");
         test_moons(L);
         test_numbers(L);
         test_play(L);

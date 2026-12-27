@@ -47,7 +47,8 @@ class Wing:
     and the end of the hand. groups: {name: (the bone it hangs on (1 to 3), its feathers, the angle it is turned to
     when the wing is shut)}; a feather is (how far along that bone its root is, its angle, its length, its breadth).
     shut: the angles of the three bones when the wing is shut. coverts: rows of short feathers over the roots of the
-    others, (bone, how many, from angle, to angle, length, breadth)."""
+    others, (bone, how many, from angle, to angle, length, breadth); with a group's name for the bone they lie on that
+    group and turn with it, for a wing whose arm folds back on itself."""
 
     def __init__(self, places, groups, shut, coverts=(), thick=(1.2, 1.0, 0.8, 0.35), parent="chest", arc=-14.0):
         self.places = [np.array(p, float) for p in places]
@@ -85,13 +86,19 @@ class Wing:
                 feather(t, root * flip, on_circle(angle) * flip, (0, 0, 1), long, wide, front, g + s, back,
                         self.arc * side)
         for bone, count, first, last, long, wide in self.coverts:
+            hung = f"wing{bone}{s}"
+            if isinstance(bone, str):
+                hung, on = bone + s, [f[0] for f in self.groups[bone][1]]
+                bone = self.groups[bone][0]
+            else:
+                on = (0.0, 1.0)
             for e in (1, -1):                   # over the front and over the back
                 for k in range(count):
                     share = (k + 0.5) / count
-                    root = self.at(bone, share) + (0, 0, e * (0.62 + 0.05 * (k % 2)) - 0.1)
+                    root = self.at(bone, on[0] + (on[-1] - on[0]) * share) + (0, 0, e * (0.62 + 0.05 * (k % 2)) - 0.1)
                     way = on_circle(first + (last - first) * share) * flip + (0, 0, -0.06 * e)
                     feather(t, root * flip, way, (0, 0, e), long, wide, down if e > 0 else down_back,
-                            f"wing{bone}{s}", None, self.arc * side * e, outline=OUTLINE[1:])
+                            hung, None, self.arc * side * e, outline=OUTLINE[1:])
         line = [p * flip for p in self.places]
         t.group += 1
         hung = [f"wing1{s}", f"wing2{s}~0.5", f"wing3{s}~0.5", f"wing3{s}"]

@@ -376,7 +376,8 @@ entrance (`system(0)`), and its frames run with the motion's.
   hundred; the stat of the one who acts in `value_1e` against the one of the target in `value_1f` moves the chance.
   Its scene is that of any blow.
   Effect 0x46 is the same for an ailment that takes the turn away (confusion): one who is already unable to act is
-  only hurt.
+  only hurt. Effect 9 is sleep alone, with no damage (Shirasagi's Lullaby). Sleep has no end of its own: a blow that
+  lands wakes the sleeper, or a cure does.
 - **A call.** A move of effect 0x2B brings the enemy in its `value_18`, at the frame of
   `call_chara { ready = 30 }`. The one that comes takes the first free slot, on a square the battle
   picks. From then on it is the target of the move, so a `motion_camera` with `mode = 3` that starts a few frames
@@ -429,11 +430,12 @@ A node of the model with the flag 8 is not drawn, and the battle looks at the fl
 things in its file that are not seen yet (`Part.hidden` in `tools/mods/dragon_pearl/pearl_file.py`), and its script
 shows and hides them with `self.show_part` ([enemy-scripts.md](enemy-scripts.md), "Phases"). Utsusemi has six moons in
 her mirror, one part each, and her script shows the one she turns away in that round. Hayate has a whirlwind round
-him, one part, while it shields him.
+him, one part, while it shields him. Shirasagi has a halo before she sings, and three feathers on her back that are
+in the file to be seen, and that her script hides one by one as she uses them.
 
 - The script needs the part's number, and nothing in a battle tells of a wrong one: another part would come and go. So
-  `build_guardians.py` and `mod_fighters_tests` compare the numbers in the file with `FIRST_MOON` and `WIND` in
-  `enemies.lua`.
+  `build_guardians.py` and `mod_fighters_tests` compare the parts in the file with the numbers in `enemies.lua`
+  (`FIRST_MOON`, `WIND`, `FIRST_FEATHER` and `HALO`; a new one needs a row in the test's `SHOWN`).
 - **A part that is seen through is drawn last.** The parts are drawn in the order of the tree, and what is drawn also
   hides what comes after it and lies behind it, light or not. The whirlwind stood first in the tree at first, and
   there was no Hayate in it. Only a texel with an alpha of 0 hides nothing, so such a picture needs an alpha of its

@@ -6,10 +6,10 @@
 -- comes back. Every enemy here is a copy (copy_of) under an id battle/epevent does not use
 -- (49 to 58), so no battle of the game changes.
 --
--- Most guardians have borrowed looks until they get models of their own: a copy looks like its
--- source and can only do what its source's program does (its model has those motions alone), so
--- each is built from a story enemy whose moves fit it. Ikazuchi, Utsusemi, Hayate and the twins are the
--- pagoda's own:
+-- Raikirin, Kiri-orochi and the shades have borrowed looks until they get models of their own: a
+-- copy looks like its source and can only do what its source's program does (its model has those
+-- motions alone), so each is built from a story enemy whose moves fit it. The other guardians and
+-- the twins are the pagoda's own:
 --
 --   fight            flag    id  source                  what it does here
 --   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll, then Thunderclap on the
@@ -30,8 +30,12 @@
 --                                                        stand; Gale Fan on the whole party
 --                                                        (may confuse), Falling Star, Wind
 --                                                        Scythe
---   Shirasagi        0xD23   53  137, Diatrima            Ring of Sleep, Feather Slash,
---                                                        Circle of Panic; folds its wings
+--   Shirasagi        0xD23   53  137, Diatrima (its      Lullaby every third turn (one falls
+--                                voice alone)            asleep; the halo announces it, and
+--                                                        silence stops it); two turns later
+--                                                        Frozen Dream on who still sleeps,
+--                                                        else Frost Wing on the whole party;
+--                                                        three Moon Feathers heal her
 --   Raikirin         0xD24   54  128, Antonio             Heaven's Lance: Assess Damage, then
 --                                                        Thunder of Fury; below half, the
 --                                                        Storm Mantle (no yellow, weak green)
@@ -113,11 +117,12 @@ end
 
 -- pagoda_stats' numbers in a body of the pagoda's own: how many squares wide and deep it is, and what it
 -- may do on the board (docs/modding/models.md, "What it may do on the board"). A helper can be killed outright.
-local function body(squares, flags, numbers, helper)
+-- statuses: how readily each status takes hold of it, where that isn't the source's (10 is normal, 0 never).
+local function body(squares, flags, numbers, helper, statuses)
   return function(game)
     local stats = numbers(game)
     stats.width, stats.height, stats.flags = squares, squares, flags
-    if not helper then stats.statuses = no_quick_end end
+    if not helper then stats.statuses = statuses or no_quick_end end
     return stats
   end
 end
@@ -343,23 +348,46 @@ patch.enemy(files.battle.epevent, id.crow, {
   end,
 })
 
--- Silver II: Shirasagi, the Snow Heron. Sleep every third round of hers, its feathers, and
--- now and then panic; below half it sometimes folds its wings. Weak to red, resists purple.
+-- Silver II: Shirasagi, the Snow Heron, in a body and with moves of her own (files/bchara/mg306.mld,
+-- tables/guardians.lua). Her fight goes by threes. First the Lullaby, on one who is awake: a halo of snow
+-- crystals stands behind her head as the round begins, so the party knows, and silence stops the song. In the
+-- next round she leaves the sleeper be, which is the party's time to bring a cure. In the third Frozen Dream
+-- falls on one who still sleeps; if nobody does, Frost Wing falls on them all. Below half she spends the second
+-- round on a Moon Feather, which heals her: she has three, and they can be counted on her back. Weak to red,
+-- resists purple.
+local shira_moves = { lullaby = 334, frost_wing = 335, frozen_dream = 336, moon_feather = 337 }
+local ASLEEP = 0x400
+local MOON_FEATHERS = 3
+local FIRST_FEATHER = 86 -- the part of her model with the first of the three (build_guardians.py)
+local HALO = 89 -- and the halo
+local can_be_silenced = { [2] = 0, [3] = 0, [6] = 10 } -- no_quick_end, and silence, whatever Diatrima is to it
 local shira = {}
 patch.enemy(files.battle.epevent, id.shirasagi, {
   copy_of = 137,
-  stats = pagoda_stats(2, { 0.95, 1.0, 1.0, 1.0, 1.1, 1.15 }, 0.45, 100, 20, 20, 0.95,
-    element.purple, { 10, 15, 4, 10, 10, 10 }),
-  round_begins = function(self, battle) forget(shira, battle) end,
+  model = 306,
+  stats = body(2, 0x845, pagoda_stats(2, { 1.25, 1.1, 1.0, 1.0, 1.1, 1.15 }, 0.5, 100, 20, 20, 0.95,
+    element.purple, { 10, 15, 4, 10, 10, 10 }), false, can_be_silenced),
+  round_begins = function(self, battle)
+    forget(shira, battle)
+    for i = 1, MOON_FEATHERS do self.show_part(FIRST_FEATHER + i - 1, i > (shira.spent or 0)) end
+    self.show_part(HALO, (shira.turn or 0) % 3 == 0 and not self.has_status(0x200))
+  end,
   own_ai = function(self, battle, party, enemies)
-    local r = turn(shira)
-    if r % 3 == 1 then
-      return move(moves.ring_of_sleep, target.random_party_without_status(0x400))  -- Lullaby
+    local step = turn(shira) % 3
+    if step == 1 and not self.has_status(0x200) then
+      return move(shira_moves.lullaby, target.random_party_without_status(ASLEEP))
     end
-    if self.hp_percent() < 50 and chance(31) then return guard() end
-    if chance(21) then return move(moves.circle_of_panic, target.random_party_without_status(0x800)) end
-    if chance(51) then return move(moves.feather_slash, target.random_party()) end  -- Frost Wing
-    return attack(target.random_party_without_status(0x400))
+    if step == 2 and self.hp_percent() < 50 and (shira.spent or 0) < MOON_FEATHERS then
+      shira.spent = (shira.spent or 0) + 1                         -- even if sleep stops her now
+      return move(shira_moves.moon_feather, target.self())
+    end
+    if step == 0 then
+      if party.count_with_status(ASLEEP) > 0 then
+        return move(shira_moves.frozen_dream, target.random_party_with_status(ASLEEP))
+      end
+      return move(shira_moves.frost_wing, target.random_party())
+    end
+    return attack(target.random_party_without_status(ASLEEP))
   end,
 })
 

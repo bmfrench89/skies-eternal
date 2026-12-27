@@ -4099,6 +4099,8 @@ int battle_enemy_slot_target_for_command(int index)
 /* skies: --scripts and --check-scripts (src/features/scripting/enemy_hook.c) */
 extern int skies_enemy_script_decide(s32 slot, void *member, s16 *command, s16 *picker);
 extern void skies_enemy_script_disc_chose(s32 slot, void *member, s32 command, s32 next);
+/* Port addition: the scripts' own pickers, numbered from SKIES_ENEMY_PICK_WITH_STATUS (enemy_api.h) on. */
+extern int skies_enemy_script_pick(int picker);
 
 static inline s16 battle_ai_assign_enemy_command_assign(s32 slot, s32 command, int handler_wide)
 {
@@ -4112,7 +4114,7 @@ static inline s16 battle_ai_assign_enemy_command_assign(s32 slot, s32 command, i
     if (selected == 0xFF) {
         target = slot;
     } else {
-        target = ai_target_pickers[selected](slot);
+        target = selected >= 64 ? skies_enemy_script_pick(selected) : ai_target_pickers[selected](slot);
         if (target == -1) {
             target = slot;
         }

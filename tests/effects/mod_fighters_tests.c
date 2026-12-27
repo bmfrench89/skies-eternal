@@ -172,16 +172,27 @@ static GuestPtr node_from(const uint8_t *data, uint32_t size, uint32_t tree, uin
     return (GuestPtr)number + 1;
 }
 
-/* A model with hidden parts is one whose script shows them. One of a row at a time: they follow one that is
- * shown, whose number the mod's enemies.lua has as FIRST_MOON. Or a single one, whose own number is there as
- * WIND, and which is drawn after the whole body, for it is seen through. Nothing in a battle would say it is
- * wrong: another part of the fighter would come and go. */
+/* The parts the mod's program shows and hides (self.show_part), in the order they have in each model, by the
+ * name enemies.lua has for the number of the first. Nothing in a battle would say a number is wrong: another part
+ * of the fighter would come and go. */
+static const struct Shown {
+    int model;
+    const char *name;
+    int count, hidden; /* how many in a row, and how many of those the file hides, the last ones */
+    int last;          /* it is seen through, so it is drawn after the whole body */
+} SHOWN[] = {
+    {303, "FIRST_MOON", 6, 5, 0},    /* Utsusemi's mirror has one moon at a time */
+    {304, "WIND", 1, 1, 1},          /* Hayate's whirlwind */
+    {306, "FIRST_FEATHER", 3, 0, 0}, /* Shirasagi's, which go as she uses them */
+    {306, "HALO", 1, 1, 1},          /* and her halo, the part after them */
+};
+
+/* A model with hidden parts is one whose script shows them, and the script counts them as the model does. */
 static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size) {
-    char path[1300], *script;
-    const char *at, *asked;
+    char path[1300], line[64], *script;
     uint32_t tree = 0;
     size_t length = 0;
-    int first = -1, hidden = 0, last = -1;
+    int hidden = 0, drawn = -1, next = -1;
 
     while (tree + 8 < size && memcmp(data + tree, "NJCM", 4) != 0) {
         tree += 4;
@@ -190,37 +201,44 @@ static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size)
     node_from(data, size, tree + 8, 0);
     for (int i = 0; i < node_count; i++) {
         const NjObject *part = skies_model_part(&nodes[0], i);
-        if (part != NULL && part->model != 0 && (part->flags & SKIES_PART_HIDDEN) != 0) {
-            first = hidden++ == 0 ? i - 1 : first;
-        }
-        last = part != NULL && part->model != 0 ? i : last;
+        hidden += part != NULL && part->model != 0 && (part->flags & SKIES_PART_HIDDEN) != 0;
+        drawn = part != NULL && part->model != 0 ? i : drawn;
     }
     if (skies_model_part(&nodes[0], node_count - 1) == NULL || skies_model_part(&nodes[0], node_count) != NULL ||
         skies_model_part(&nodes[0], -1) != NULL) {
         fail("the walk over its tree does not count its %d parts", node_count);
     }
-    if (hidden == 0) {
-        return;
-    }
-    if (hidden == 1) {
-        first++;
-        if (last != first) {
-            fail("its hidden part is the %d, and the last it draws is the %d", first, last);
-        }
-    }
-    for (int i = 0; i <= hidden && hidden > 1; i++) {
-        const NjObject *part = skies_model_part(&nodes[0], first + i);
-        if (part == NULL || part->model == 0 || ((part->flags & SKIES_PART_HIDDEN) != 0) != (i > 0)) {
-            fail("its %d hidden parts do not stand in a row after the one that is shown, %d", hidden, first);
-        }
-    }
     snprintf(path, sizeof(path), "%s/%s/enemies.lua", root, one->mod);
     script = (char *)read_file(path, &length);
-    asked = hidden == 1 ? "\nlocal WIND = " : "\nlocal FIRST_MOON = ";
-    at = script != NULL ? strstr(script, asked) : NULL;
-    if (at == NULL || atoi(at + strlen(asked)) != first) {
-        fail("its script has to count its hidden parts from %d, and \"%s\" of enemies.lua is %s", first, asked + 1,
-             at != NULL ? "another" : "not there");
+    for (size_t k = 0; k < sizeof(SHOWN) / sizeof(SHOWN[0]); k++) {
+        const struct Shown *row = &SHOWN[k];
+        const char *at;
+        int first;
+        if (row->model != one->model) {
+            continue;
+        }
+        snprintf(line, sizeof(line), "\nlocal %s = ", row->name);
+        at = script != NULL ? strstr(script, line) : NULL;
+        first = at != NULL ? atoi(at + strlen(line)) : -1;
+        for (int i = 0; i < row->count; i++) {
+            const NjObject *part = skies_model_part(&nodes[0], first + i);
+            const int hides = i >= row->count - row->hidden;
+            if (part == NULL || part->model == 0 || ((part->flags & SKIES_PART_HIDDEN) != 0) != hides) {
+                fail("%s of enemies.lua is %d, and the part %d is not one the file %s", row->name, first, first + i,
+                     hides ? "hides" : "shows");
+            }
+        }
+        if (next >= 0 && first != next) {
+            fail("%s of enemies.lua is %d, not %d, the part after the row before", row->name, first, next);
+        }
+        if (row->last && first + row->count - 1 != drawn) {
+            fail("%s of enemies.lua is %d, and the last part drawn is the %d", row->name, first, drawn);
+        }
+        next = first + row->count;
+        hidden -= row->hidden;
+    }
+    if (hidden != 0) {
+        fail("%d of its hidden parts are none a script is known to show (SHOWN)", hidden);
     }
     free(script);
 }
