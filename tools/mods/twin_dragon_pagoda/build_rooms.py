@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Builds the Twin Dragon Pagoda's rooms (docs/twin-dragon-pagoda.md): each one's pictures, its
-scene, and the room's model file (tools/models/models.py room, docs/modding/rooms.md). No game
-data goes in.
+"""Builds the Twin Dragon Pagoda's rooms and its rock in the sky (docs/twin-dragon-pagoda.md): each
+one's pictures, its scene, and its model file (tools/models/models.py room and island,
+docs/modding/rooms.md and islands.md). No game data goes in.
 
     python tools/mods/twin_dragon_pagoda/build_rooms.py --blender <blender> [ROOM...] [--write]
 
-ROOM is a room's letter (b is the Great Gate Hall, 362b); without one they are all built. A
-Python with the bpy module does for Blender. For room b the files go to build/pagoda/b:
-pictures/, b.blend, plan.png (the floor from above, with where the player gets to) and
-a362b.mld, which --write copies into the mod.
+ROOM is a room's letter (b is the Great Gate Hall, 362b), or `isle` for the rock on the world
+map; without one they are all built. A Python with the bpy module does for Blender. For room b the
+files go to build/pagoda/b: pictures/, b.blend, plan.png (the floor from above, with where the player
+gets to) and a362b.mld, which --write copies into the mod.
 
 To change a room by hand, open its .blend in Blender, save it under another name, and give it
 back with --scene. The things to touch and the start are objects of the scene too; what a door
@@ -33,14 +33,18 @@ ROOMS = {"a": ("dock.py", [], "dock_textures"),
          **{letter: ("floor_one.py", [letter], "floor_one_textures") for letter in "cdefghi"},
          **{letter: ("floor_two.py", [letter], "floor_two_textures") for letter in "jklmnopq"},
          **{letter: ("floor_three.py", [letter], "floor_three_textures") for letter in "rstuvwxy"},
-         "z": ("summit.py", [], "summit_textures")}
+         "z": ("summit.py", [], "summit_textures"),
+         "isle": ("isle.py", [], "isle_textures")}
+ISLE_PICTURES = 128                 # the largest side: it is there beside the disc's whole map
 sys.path[:0] = [HERE, os.path.join(ROOT, "tools", "models")]
 import ground               # noqa: E402
+import island               # noqa: E402
 import room                 # noqa: E402
 
 
 def build(letter, out, args, scene=None):
-    """The room's file, made in the folder `out`; raises room.RoomError if it cannot be played."""
+    """The file of a room or of the isle, made in the folder `out`; raises room.RoomError if it cannot be
+    played."""
     os.makedirs(out, exist_ok=True)
     if scene is None:
         script, told, pictures = ROOMS[letter]
@@ -48,6 +52,11 @@ def build(letter, out, args, scene=None):
         importlib.import_module(pictures).write(folder)
         said = room.run_blender(args.blender, os.path.join(HERE, script), [*told, folder, scene])
         print(next((line for line in said.splitlines() if line.startswith("wrote ")), said))
+    if letter == "isle":
+        made = os.path.join(out, "isle362.mld")
+        island.command_island(argparse.Namespace(scene=scene, output=made, blender=args.blender, bake=args.samples,
+                                                 detail=DETAIL, least=None, texture_size=ISLE_PICTURES))
+        return made
     made = os.path.join(out, f"a362{letter}.mld")
     said = io.StringIO()
     with contextlib.redirect_stdout(said):

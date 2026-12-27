@@ -468,6 +468,7 @@ class Surface:
             base[:3] = [float(c) * strength.get("emissiveStrength", 1.0) for c in material["emissiveFactor"]]
         # The vertex colours carry the material's.
         self.tint = np.array(base if exported(material) else [*on_screen(base[:3]), base[3]])
+        self.glows = bool(any(material.get("emissiveFactor", ())) and not exported(material))
         self.texture = None
         wrap = 0
         if texture is not None:
@@ -610,12 +611,15 @@ class Look:
         self.strips = 0
         self.corners = 0
 
-    def add(self, node, matrix):
+    def add(self, node, matrix, glowing=None):
+        """Take in the faces of a node; with `glowing`, only those whose material glows, or does not."""
         name = self.g.nodes[node].get("name")
         for material, pos, nrm, uv, col, tris in mesh_triangles(self.g, node, matrix):
             surface = self.surfaces.get(material)
             if surface is None:
                 surface = self.surfaces[material] = Surface(self.g, material, self.textures)
+            if glowing is not None and surface.glows != glowing:
+                continue
             if surface.texture is not None and uv is None:
                 raise RoomError(f"{name}: a textured face has no texture coordinates")
             pos = pos.astype(np.float32).astype(float)

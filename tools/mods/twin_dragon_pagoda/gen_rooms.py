@@ -36,7 +36,8 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD3A to 0xD3C  the Rain Garden's pools that are empty, the lowest first (POOLS)
   0xD3D  a gust, a bolt or a flash of lightning is on its way (BEAT; a room that has them clears it as
                   it starts)
-  0xD3E, 0xD3F  free
+  0xD3E  the word about the pagoda at Yafutoma was said (events/add/me099.lua)
+  0xD3F  free
 """
 
 import os

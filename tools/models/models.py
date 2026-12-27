@@ -24,6 +24,9 @@ back into the game's files (docs/modding/models.md).
       Write a place to fight in from a scene made in Blender, as the two files a battle stage
       has: sNNN.sml and, beside it, sNNN.sst (stage.py, docs/modding/stages.md); the output
       holds no disc bytes.
+  island <scene .glb or .blend> -o <out .mld> [--bake N]
+      Write an island for the world map from a scene made in Blender: its look, its landings and
+      what of it is solid (island.py, docs/modding/islands.md); the output holds no disc bytes.
   ground list <.mld> / ground export <.mld> <record> -o <floor.glb> /
   ground import <.mld> <record> <floor.glb> -o <out .mld>
       The walkable floor of a room's records: list them, take one out as a mesh, put a
@@ -48,6 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gltf_export  # noqa: E402
 import gltf_import  # noqa: E402
 import ground  # noqa: E402
+import island  # noqa: E402
 import ninja  # noqa: E402
 import new_model  # noqa: E402
 import ninja_write  # noqa: E402
@@ -375,6 +379,11 @@ def main():
                    "s200.sst is written beside it")
     scene_options(s, 16, 512)
     s.set_defaults(func=stage.command_stage)
+    v = sub.add_parser("island")
+    v.add_argument("scene", help="the island as a .glb, or a .blend (Blender exports it)")
+    v.add_argument("-o", "--output", required=True, help="the island's model file, such as files/field/isle.mld")
+    scene_options(v, 16, 256)
+    v.set_defaults(func=island.command_island)
     w = sub.add_parser("walk")
     w.add_argument("file", help="a model file with floors")
     w.add_argument("--start", type=float, nargs=4, metavar=("X", "Y", "Z", "HEADING"), required=True)

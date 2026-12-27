@@ -1364,8 +1364,9 @@ class Check(unittest.TestCase):
 
 class Bundled(unittest.TestCase):
     def test_every_room_of_the_bundled_mods(self):
-        """Those written whole. A copy of the disc's with a patch (a .from) is not here."""
-        for path in glob.glob(os.path.join(ROOT, "assets", "mods", "*", "files", "field", "*.mld")):
+        """Those written whole. A copy of the disc's with a patch (a .from) is not here, nor is an island
+        for the world map (test_island.py)."""
+        for path in glob.glob(os.path.join(ROOT, "assets", "mods", "*", "files", "field", "a[0-9]*.mld")):
             with self.subTest(path=os.path.relpath(path, ROOT)), open(path, "rb") as f:
                 self.assertEqual(mld_check.faults(f.read(), (room.TOUCH_KIND,)), [])
 

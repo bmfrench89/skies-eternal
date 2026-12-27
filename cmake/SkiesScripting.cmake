@@ -30,6 +30,7 @@ add_library(skies_scripting STATIC
   src/features/scripting/enemy_api.c
   src/features/scripting/mod_rules.c
   src/features/scripting/mod_places.c
+  src/features/worldmap/mod_islands.c
   src/features/scripting/program_check.c
   src/features/scripting/ship_api.c
   src/features/scripting/field_files.c
@@ -45,7 +46,7 @@ add_library(skies_scripting STATIC
   src/formats/map_objects.c
   src/features/mapobjects/map_lua.c
   src/features/mapobjects/map_files.c)
-target_include_directories(skies_scripting PUBLIC src/features/scripting src/features/mapobjects src/formats)
+target_include_directories(skies_scripting PUBLIC src/features/scripting src/features/mapobjects src/features/worldmap src/formats)
 target_link_libraries(skies_scripting PUBLIC skies_lua)
 set_target_properties(skies_scripting PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

@@ -16,7 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools" / f) for f in ("mods/twin_dragon_pagoda", "models", "effects")]
 import disc_facts  # noqa: E402
 import effects  # noqa: E402
+import mld_write  # noqa: E402
 import ninja  # noqa: E402
+import ninja_write as nw  # noqa: E402
 import room  # noqa: E402
 import stage  # noqa: E402
 import test_effects  # noqa: E402
@@ -30,6 +32,17 @@ def scene(*commands):
     """A command table of (command, {field: value})."""
     rows = {r["lua"]: r for r in effects.load_schema()[0].values()}
     return test_effects.table([(rows[name], values) for name, values in commands])
+
+
+def crate(x, y, z):
+    """A box around the origin, so far to each side, as a model."""
+    return mld_write.Model(nw.njcm([room.touch_box([-x, -y, -z], [x, y, z])]), nw.njtl([]))
+
+
+def lights(*rows):
+    """The map's seven lights: (x, z, tint, colour, the way it goes) each."""
+    return mld_write.write([mld_write.Record("fldLightch", 3, params=[
+        float(v) for x, z, *threes in rows for v in (x, z, *(v for three in threes for v in three))])])
 
 
 def records(*rows):
@@ -96,6 +109,7 @@ class Facts(unittest.TestCase):
             self.write(f"BCHARA/{name}.mld", moving)
             self.write(f"BCHARA/{name}.std", records((0, 1, 0, 0, 0, 0, 7, 1.0, 1.0),
                                                      (1, 1, 0, 0, 0, 0, 0, 1.0, 1.0)))
+        self.sky()
         self.write("BCHARA/ma001.std", records((0x18, 1, 8, 0, 0x88000000, 40, 0, 2.5, 1.0),
                                                (0x18, 1, 8, 77, 0x88000000, 60, 0, 2.5, 1.0),
                                                (0x18, 1, 8, 0, 0x88000000, 5, 0, 2.5, 1.0),
@@ -105,6 +119,52 @@ class Facts(unittest.TestCase):
         self.write("BCHARA/common.std", scene(("stage_fade", {"kind": 0x18, "sub": 7})))
         self.write("BCHARA/damage.std", scene(("stage_fade", {"kind": 0x18, "sub": 62}),
                                               ("stage_fade", {"kind": 0x18, "sub": 163})))
+
+    def sky(self):
+        """A map with a landing 4035, 320 north of where the pagoda's rock then hangs (islands.lua)."""
+        def cell(name, landing, *more):
+            put = mld_write.Record
+            self.write(f"field/{name}.mld", mld_write.write([put("fldName", 4035, position=landing), *more]))
+
+        put = mld_write.Record
+        cell("fiel35a", (-5000, 20, 1000), put("fldTower", 7, position=(-4700, 300, 680), models=[crate(50, 60, 10)]),
+             put("fldTower", 8, position=(-4000, 900, 680), models=[crate(50, 60, 10)]))
+        cell("fiel35k", (-5000, 20, 1000), put("fldTower", 7, position=(-4700, 300, 680), models=[crate(50, 60, 10)]),
+             put("fldArch", 9, position=(-5000, 0, 380), rotation=(0, 90, 0), scale=(2, 1, 1),
+                 models=[crate(50, 60, 10)]))
+        cell("fiel35q", (-5000, 20, 1010), put("fldName", 4034, position=(-5300, 0, 900)))
+        self.write("field/fiel34a.mld", b"\0" * 7)              # another cell's, which is not looked into
+        dark = [(3400, z, (0, 0, 0), (0, 0, 0), (0, 0, 0)) for z in (-6000, -3000, 0, 3000, 6000)]
+        near, far = (-5000, 779), (-5000, 481)                  # 99 and 199 from the rock's middle
+        for name, z in (("a", 0.6), ("k", -0.6), ("q", -0.6)):
+            self.write(f"field/a099{name}.mld", lights((*near, (0.5, 0.5, 0.5), (1, 1, 0.5), (0, -0.8, z)), *dark,
+                                                       (*far, (1, 0.5, 0), (0, 1, 0.5), (0, -0.8, z))))
+
+    def test_the_sky_above_yafutoma(self):
+        self.sky()
+        lines = self.run_it()[1].splitlines()
+        for line in ("landing 4035 at -5000, 20, 1000: fiel35a.mld, fiel35k.mld",
+                     "landing 4035 at -5000, 20, 1010: fiel35q.mld",
+                     "  fldTower key 7: 250 from the rock's middle, x 250 to 350, z -10 to 10, 240 to 360 high "
+                     "(35a, 35k)",
+                     "  fldArch key 9: 200 from the rock's middle, x -10 to 10, z -400 to -200, -60 to 60 high (35k)",
+                     "map a: tint 0.60, 0.50, 0.40; light 0.80, 1.00, 0.50 going 0.00, -0.80, 0.60: on the pagoda's "
+                     "front 0.00, on its back 0.60",
+                     "map k, q: tint 0.60, 0.50, 0.40; light 0.80, 1.00, 0.50 going 0.00, -0.80, -0.60: on the "
+                     "pagoda's front 0.60, on its back 0.00"):
+            self.assertIn(line, lines)
+        _, way, (low, high) = disc_facts.the_isle()
+        self.assertIn(f"so the rock's middle is at -5000, 680, and it is {way[1] + low[1]:.0f} to "
+                      f"{way[1] + high[1]:.0f} high", lines)
+        self.assertEqual(sum(line.startswith("landing ") for line in lines), 2)
+        keys = [line.split()[2] for line in lines if line.startswith(("  fldTower", "  fldArch"))]
+        self.assertEqual(keys, ["7:", "9:"])                    # the highest first, and 8 is too far
+
+    def test_the_map_wraps_round(self):
+        self.assertEqual(disc_facts.the_short_way(8400 + 5, -7200 - 5), (-8395, 7195))
+        for place, digits in (((8399, 7199), "50"), ((-8399, -7199), "06"), ((-5000, 680), "35"),
+                              ((8401, 7201), "06"), ((0, -1), "23")):
+            self.assertEqual(disc_facts.cell_of(*place), digits, place)
 
     def test_a_whole_disc(self):
         self.fill()
@@ -142,7 +202,7 @@ class Facts(unittest.TestCase):
             with mock.patch.object(disc_facts.hashlib, "sha1", sha1) if made else contextlib.nullcontext():
                 text = self.run_it("--dol", str(dol))[1]
             self.assertEqual(text.count("CAREFUL: main.dol is not the USA release's program"), careful, text)
-            self.assertIn(f"{read} of 8 parts read", text)
+            self.assertIn(f"{read} of 9 parts read", text)
             self.assertEqual(text.count("this is the European release's program"), 2 if made == europe else 0)
 
     def test_a_disc_that_has_the_stage(self):
@@ -161,7 +221,7 @@ class Facts(unittest.TestCase):
         self.write("BCHARA/mg009.std", b"")
         code, text = self.run_it()              # and no program
         self.assertEqual(code, 1)
-        self.assertIn("4 of 8 parts read", text)
+        self.assertIn("5 of 9 parts read", text)
         for part in ("main.dol: no such file; give the program with --dol",
                      "bchara/damage.std: the disc has no such file",
                      "enemy 150: mg022.mld: FileNotFoundError: bchara/mg022.mld: the disc has no such file",
@@ -197,7 +257,7 @@ class Facts(unittest.TestCase):
 
     def test_an_empty_folder(self):
         code, text = self.run_it()
-        self.assertEqual((code, text.count("not read: ")), (1, 7), text)
+        self.assertEqual((code, text.count("not read: ")), (1, 8), text)
 
     def test_the_model_of_an_enemy(self):
         for enemy, name in ((0, "mb000"), (127, "mb127"), (128, "mg000"), (157, "mg029"), (158, "mg030"),

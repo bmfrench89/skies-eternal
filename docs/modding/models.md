@@ -542,7 +542,8 @@ decompilation under `extern/`; without it, give `--dol <extracted>/sys/main.dol`
 Blender, turn on custom properties in the glTF export, or use the names.
 
 To make a whole room, look and floor together, see [rooms.md](rooms.md); for the place a
-battle is fought in, [stages.md](stages.md).
+battle is fought in, [stages.md](stages.md); for an island on the world map,
+[islands.md](islands.md).
 
 **Limits and things to know.**
 

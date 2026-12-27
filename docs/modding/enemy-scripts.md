@@ -26,6 +26,8 @@ every stats field is in [tables.md](tables.md) under `enemy`.
           rules.lua               numbers of the game's code (rules.md)
         pink_village/
           files/field/a002a.mld   a whole disc file in its place (files.md)
+        my_isle/
+          islands.lua             islands of its own on the world map (islands.md)
 
 `<dir>` is the port's own scripts folder (`~/Library/Application Support/Skies
 Eternal/scripts` on the Mac; [../enemy-scripts.md](../enemy-scripts.md) has the others),

@@ -353,6 +353,8 @@ end
   end
   ```
 
+- An island of the mod's own on the world map ([islands.md](islands.md)) has its landing's
+  entry here too.
 - The additions see the script's own messages (`text.<key>`) and `files.<name>` names, and
   the mod's `names/files.lua`.
 - The log says which scripts got additions, and why one could not:

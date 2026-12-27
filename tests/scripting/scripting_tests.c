@@ -18,6 +18,7 @@
 #include "script_api_generated.h"
 #include "scripting.h"
 #include "mod_rules.h"
+#include "mod_islands.h"
 #include "mod_places.h"
 #include "ship_api.h"
 #include "ship_rules.h"
@@ -1516,6 +1517,115 @@ static void test_mod_places(void) {
     }
 }
 
+/* The islands mods put on the world map (mod_islands.h). */
+static int run_islands(const char *source, char *error, size_t size) {
+    return skies_mod_islands_run(source, (unsigned long)strlen(source), "test.lua", error, (unsigned long)size);
+}
+
+/* `source` is refused with `message`, and the islands there were stay as they are. */
+static int island_refused(const char *source, const char *message) {
+    char error[512] = "";
+    int before = skies_mod_island_count();
+    int ran = run_islands(source, error, sizeof(error));
+    int matches = !ran && strstr(error, message) != NULL && skies_mod_island_count() == before;
+    if (!matches) {
+        printf("  %s -> %s\n", source, ran ? "ran" : error);
+    }
+    return matches;
+}
+
+static void test_mod_islands(void) {
+    static const char pagoda[] = "island {\n  file = \"isle362.mld\", near = 4035, at = { 250, -120.5 }, height = 230,\n"
+                                 "  turn = 45, landings = { [4362] = { name = \"Twin Dragon Pagoda\", reach = 90 } },\n}\n";
+    char error[512];
+    const SkiesModIsland *island;
+    skies_mod_islands_reset();
+    CHECK(skies_mod_island_count() == 0 && skies_mod_island(0) == NULL && skies_mod_landing(4362) == NULL &&
+              skies_mod_landing_reach(4362) == 0.0f && skies_mod_landing_name(4362) == NULL,
+          "without a mod there is no island, and no landing");
+    CHECK(run_islands(pagoda, error, sizeof(error)) && skies_mod_island_count() == 1, "an island (%s)", error);
+    island = skies_mod_island(0);
+    CHECK(island != NULL && strcmp(island->file, "isle362.mld") == 0 && island->near == 4035 && island->x == 250.0f &&
+              island->z == -120.5f && island->height == 230.0f && island->turn == 45.0f,
+          "every field of it");
+    CHECK(skies_mod_landing_reach(4362) == 90.0f && skies_mod_landing_name(4362) != NULL &&
+              strcmp(skies_mod_landing_name(4362), "Twin Dragon Pagoda") == 0 && skies_mod_landing(4035) == NULL,
+          "its landing, and no other");
+    CHECK(run_islands("island { file = \"b.mld\", at = { -8400, 7200 }, height = -20, landings = "
+                      "{ [4400] = { name = \"B\" } } }",
+                      error, sizeof(error)) &&
+              skies_mod_island_count() == 2 && skies_mod_island(1)->near == 0 && skies_mod_island(1)->turn == 0.0f &&
+              skies_mod_landing_reach(4400) == 120.0f,
+          "an island at a place of the map, with what it does not say (%s)", error);
+    CHECK(run_islands("island { file = \"isle362.mld\", near = 4035, at = { 0, 300 }, height = 200 }", error,
+                      sizeof(error)) &&
+              skies_mod_island_count() == 2 && skies_mod_island(0)->z == 300.0f && skies_mod_landing(4362) == NULL,
+          "a later mod's island of the same file takes the earlier one's place (%s)", error);
+
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 }, hight = 3 }", "an island has no field hight"),
+          "a field that is not there");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 } }", "height takes a number from -500 to 500"),
+          "no height");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 }, height = 0/0 }", "height takes"), "no number");
+    CHECK(island_refused("island { file = \"c.mld\", at = 5, height = 1 }", "at takes two numbers"), "one number");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 8401, 0 }, height = 1 }", "from -8400 to 8400"),
+          "off the map");
+    CHECK(island_refused("island { file = \"c.mld\", near = 4035, at = { 0, 1300 }, height = 1 }",
+                         "at's second takes a number from -1200 to 1200"),
+          "too far from its landing to be there when it is seen");
+    CHECK(island_refused("island { file = \"../c.mld\", at = { 0, 0 }, height = 1 }", "no folder"), "another folder");
+    CHECK(island_refused("island { file = \"c.bin\", at = { 0, 0 }, height = 1 }", "is no .mld file"),
+          "another kind of file");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 }, height = 1, landings = { [4400] = "
+                         "{ name = \"C\" } } }",
+                         "b.mld has the landing 4400 already"),
+          "a landing of another island");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 }, height = 1, landings = { [4401] = "
+                         "{ name = \"A name longer than the label can hold\" } } }",
+                         "a text of 1 to 27 characters"),
+          "a long name");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 }, height = 1, landings = { [4401] = "
+                         "{ name = \"C\", reach = 5 } } }",
+                         "reach takes a number from 10 to 600"),
+          "a reach nobody gets into");
+    CHECK(island_refused("island { file = \"c.mld\", at = { 0, 0 }, height = 1 }\nisland { }", "test.lua:2"),
+          "a file with a mistake adds none of its islands");
+    CHECK(island_refused("island { file = \"b.mld\", at = { 0, 0 }, height = 99 }\nisland { }", "test.lua:2") &&
+              skies_mod_island(1)->height == -20.0f && skies_mod_landing(4400) != NULL,
+          "nor does it change one that was there");
+    {
+        char many[4096];
+        size_t used = 0;
+        for (int i = 0; i < SKIES_MOD_ISLANDS_MAX - 1; i++) { /* and two are there */
+            used += (size_t)snprintf(many + used, sizeof(many) - used,
+                                     "island { file = \"m%d.mld\", at = { 0, 0 }, height = 1 }\n", i);
+        }
+        CHECK(island_refused(many, "room for 16 islands"), "more islands than there is room for");
+    }
+
+    /* From the mods' folders, in load order; a file that fails is told of, and the others count. */
+    {
+        char path[1024];
+        const char *out = SKIES_SCRIPTING_TEST_OUT "/islands";
+        int ok = 1;
+        for (int i = 0; i < 2; i++) {
+            snprintf(path, sizeof(path), "%s/mods/%s", out, i ? "broken" : "pagoda");
+            ok &= skies_script_make_folders(path);
+            snprintf(path, sizeof(path), "%s/mods/%s/islands.lua", out, i ? "broken" : "pagoda");
+            ok &= write_text(path, i ? "island { file = \"d.mld\" }\n" : pagoda);
+        }
+        CHECK(ok, "cannot write the islands' folder under %s", out);
+        reports[0] = 0;
+        CHECK(skies_mod_islands_load(out) == 1 && skies_mod_landing(4362) != NULL && skies_mod_landing(4400) == NULL,
+              "the mods' folders: %d islands", skies_mod_island_count());
+        CHECK(strstr(reports, "mods/broken/islands.lua:1: at takes two numbers") != NULL &&
+                  strstr(reports, "its islands are not used") != NULL &&
+                  strstr(reports, "island isle362.mld: 250, -120.5 from landing 4035, at height 230") != NULL,
+              "what the log says: %s", reports);
+    }
+    CHECK(skies_mod_islands_load(NULL) == 0 && skies_mod_island(0) == NULL, "no folder: no islands");
+}
+
 static void test_example_mod(void) {
     const char *out = SKIES_SCRIPTING_TEST_OUT "/example";
     char path[1024], error[1024];
@@ -2176,6 +2286,7 @@ int main(int argc, char **argv) {
     test_story_stats();
     test_mod_rules();
     test_mod_places();
+    test_mod_islands();
     test_call_arguments();
     test_example_mod();
     test_mods_reach_last_entries();

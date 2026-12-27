@@ -361,6 +361,11 @@ void map_display_switch_ship(u32 id);
 
 /* Display state consumed by marker_label_place_and_fade / marker_name_label_draw. */
 
+/* skies: a landing of a mod's island has no row here; its reach and its name are the mod's
+ * (src/features/worldmap/mod_islands.h), and its label always shows. */
+extern f32 skies_mod_landing_reach(s32 key);
+extern const char *skies_mod_landing_name(s32 key);
+
 static inline s32 HasRouteEntry(s32 id)
 {
     s32 i;
@@ -370,7 +375,7 @@ static inline s32 HasRouteEntry(s32 id)
             return 1;
         }
     }
-    return 0;
+    return skies_mod_landing_name(id) != 0; /* skies: mods' islands; 0 on the console */
 }
 
 static inline f32 RouteThreshold(s32 id)
@@ -382,7 +387,7 @@ static inline f32 RouteThreshold(s32 id)
             return route_label_entries[i].threshold_10;
         }
     }
-    return 0.0f;
+    return skies_mod_landing_reach(id); /* skies: mods' islands; 0 on the console */
 }
 
 static inline s32 FlagIsSet(u32 flag)
@@ -404,7 +409,7 @@ static inline s32 RouteFlagEnabled(s32 id)
             return 0;
         }
     }
-    return 0;
+    return skies_mod_landing_name(id) != 0; /* skies: mods' islands; 0 on the console */
 }
 
 static inline s32 IsWithinThreshold(Vec3f *target, RouteMarkerProximityLabelRoute *route)
@@ -502,7 +507,7 @@ static inline const char *find_label(int id_wide)
             return ((MarkerNameLabelDrawLabel *)&route_label_entries)[i].text_04;
         }
     }
-    return 0;
+    return skies_mod_landing_name(id); /* skies: mods' islands; 0 on the console */
 }
 
 /*

@@ -197,10 +197,8 @@ not yet traced in a run unless said.
   wraps it with `around.M04035`, as Sky Sanctum wraps Sailors' Island's `M04002`, so
   landing there can ask where to go.
 - **A real island is engine work.** The 36 landing rows, 29 map-screen places and 89
-  discoveries are fixed tables; the island's model, its solid shape and its landing
-  would have to be drawn and tested outside them (a task on route 99 like
-  `map_cell_follower_delayed` and `world_cell_marker_task`, and a box volume like
-  `fld_hakken2_box_task`'s). Above the high clouds needs ship-class bit 0x10.
+  discoveries are fixed tables. The port has had islands of mods since version 22 (slice 8,
+  [modding/islands.md](modding/islands.md)). Above the high clouds needs ship-class bit 0x10.
 
 ## The slices
 
@@ -232,7 +230,8 @@ lantern lift, the one-way drop, the heal and save points, and the way in.
   where the disc allows (Yafutoma's and Mt. Kazai's rooms first). Two rooms may share a
   shell.
 - **The way in (for now):** landing at Yafutoma asks "Yafutoma, or climb to the pagoda?",
-  only once the Delphinus can fly above the high clouds. Slice 8 gives it its own island.
+  only once the Delphinus can fly above the high clouds. (Gone since version 22: slice 8
+  gave it its own island.)
 - **Names:** `place: 362 Twin Dragon Pagoda`, so the companion and saves name it.
 - **Done when:** on the Thor, the pagoda can be entered from Yafutoma, every door goes
   where the map says, the drop and the lift work, a save made inside loads back inside,
@@ -945,6 +944,34 @@ The pagoda's rock in the upper sky above Yafutoma, with its own landing and a so
 shape, drawn by an engine task on route 99; a name on the map screen if it fits.
 **Done when:** the Delphinus flies up to it and lands, and the Yafutoma question is gone.
 
+**Notes (version 22).** Built, and flown to offline:
+
+- **What is there:** the small rock with the pier and the torii, the long stair, and the great rock with the pagoda on
+  it, over a bank of clouds, with four little rocks and their pines adrift beside it. It is the dock's view (362a) from
+  outside: the same torii, stair and gate, at half the dock's size. `isle.py` makes it from nothing:
+  12,451 triangles, 22 pictures, 183 KB of texture memory.
+- **Where:** 320 to the south of Yafutoma's landing (key 4035) at height 240, so nothing about the map had to be known.
+  The pier looks north, to Yafutoma. From the harbor one sees the clouds and the rock's underside high up.
+- **How one gets there:** through the clouds at 150 with the Delphinus (ship classes 10 and up), then to the pier's end.
+  "Twin Dragon Pagoda" comes up, and A goes to the dock. Casting off from the dock puts the ship back where she lay.
+  Yafutoma's landing asks nothing any more. The first time such a ship lands there, one line says that a pagoda rides the
+  clouds south of the harbor (flag 0xD3E).
+- **Islands of mods are a part of the port now** ([modding/islands.md](modding/islands.md)): a mod's `islands.lua`
+  (`mod_islands.c`), a task beside the map's 42 cells for each (`island_tasks.c`), and `models.py island` for the model.
+  The game's own code draws them, wraps them round the map's edge, shows the name and pushes the ship out.
+- **Solid:** 29 balls. The first seven left a gap beside the stair, and the ship flew into it; now she was flown at the
+  middle from eight sides at three heights, and stopped or was turned away each time.
+- **Seen offline,** in the port's own world-map code with a stand-in sky, ship and Yafutoma: the climb, the name, the
+  landing and the dock, casting off, the line at Yafutoma (once), the island coming and going with its cell, one across
+  the map's edge, and a second one of the page's own recipe.
+- **No name on the map screen:** its 29 places are a table in the program.
+
+**For its first run on the Thor, and one question for the disc:** `disc_facts.py` (below) prints what the disc has near
+the rock, which might stand in it, and which side of it the map's light falls on. If something is in the way, or the
+pagoda's front is in the shade, two numbers in `islands.lua` move or turn it. Then: the frame time beside
+Yafutoma, how large the pagoda looks beside the real Delphinus, whether her wings touch the pier when the name comes up,
+the sky above the clouds behind it, and the day and night option on it.
+
 ### 9. Polish
 
 The random battles on each floor, the companion's notes, balance from full playthroughs,
@@ -960,3 +987,4 @@ had noted. What they still have to learn from it, one command prints (it needs n
 - Which of Aika's motions suits the Dragon Pearl, and its power beside her own S-moves
   ([new-moves.md](new-moves.md), open questions).
 - How large the creatures are that the fights borrow, beside the arena's columns and rail.
+- What stands in the upper sky near the pagoda's rock, and how the map's light falls on it (slice 8).

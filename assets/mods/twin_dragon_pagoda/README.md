@@ -10,11 +10,13 @@ the fork's `docs/twin-dragon-pagoda.md`.
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
 (Mods, Installed mods). The mod holds no game data: all its rooms are its own, made from nothing.
 
-## What it adds so far (version 20, the plan's slices 1 to 6, and of slice 7 the twins and five guardians)
+## What it adds so far (version 22, the plan's slices 1 to 8)
 
-- **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
-  landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
-  landing, so it appears only where Yafutoma can be landed on.
+- **The way in** (version 22), `islands.lua` and `files/field/isle362.mld`: the pagoda stands on a rock of its
+  own in the sky, high over the clouds south of Yafutoma. Once the Delphinus can fly above the high clouds,
+  take her up there and to the end of the pier. The name comes up, and A lands. The first time you
+  land at Yafutoma with such a ship, a line says where to look. `events/add/me099.lua` holds the landing and
+  the way back.
 - **Route 362, all 26 rooms**: the dock (362a), the Hall of Lanterns (362b to 362i), the Wind
   Galleries (362j to 362q), the Storm Sanctum (362r to 362y) and the summit (362z). `mod.txt` names
   the route Twin Dragon Pagoda for the save list and the second screen. Only a room's script file is
@@ -119,4 +121,4 @@ The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_r
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: an island in the sky.
+Still to come: random battles on each floor, and the balance of the whole.

@@ -7,6 +7,8 @@
 - the ground records of the rooms the pagoda borrows
 - Aika's S-moves, the motions her records name for them, and how her scenes fade the stage
 - how large the creatures are whose looks the pagoda's fights borrow
+- the sky the pagoda's rock hangs in: where Yafutoma's landing is, what of the disc's is near the rock, and
+  how the map's light falls on it
 - four of the program's tables
 
 It changes nothing of the disc's or the repository's (tools/models may keep the unpacker it builds
@@ -18,6 +20,7 @@ looked for beside the files folder, and has to be the USA release's.
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import struct
@@ -42,6 +45,7 @@ MOVE, CAST, APPROACH, STAND = 0x18, 0x15, 0x1E, 1       # action kinds (docs/eff
 LAST = 3                                    # the type of the record behind the last one
 OWN_FILE = 0x80000                          # a record's flag: its motion is in a file of the move's own
 FIRST_MOVE, PEARL = 36, 63                  # magic ids of the S-moves
+NEARBY = 500                                # how far round the pagoda's rock to look
 CASTING = 100                               # added to a move's number while the party casts it
 TABLES = ((0x802DAFA8, 14, "a stage command's callback, by type"),
           (0x802DF6C8, 6, "a light task's callback, by type"),
@@ -269,6 +273,105 @@ def creatures(disc, say):
             f"z {low[2]:.1f} to {high[2]:.1f}, {out:.1f} out from its middle{size}")
 
 
+def around_y(degrees):
+    turn = math.radians(degrees)
+    return np.array([[math.cos(turn), 0, math.sin(turn)], [0, 1, 0], [-math.sin(turn), 0, math.cos(turn)]])
+
+
+def box_of(record):
+    """The corners of what a map record draws, at rest where it stands: (least x, y, z), (most x, y, z)."""
+    at = [p for m in record.models if m is not None and m.model is not None for p in points(m.model)]
+    if not at:
+        return None
+    at = np.array(at) * record.scale @ around_y(record.rotation[1]).T + record.position
+    return at.min(0), at.max(0)
+
+
+def the_isle():
+    """(the key of the landing the pagoda's rock hangs from, its place from there, the box of its models there)."""
+    text = (MOD / "islands.lua").read_text(encoding="utf-8")
+    near, x, z, height = re.search(
+        r"^  near = (\d+),\n  at = \{ (\S+), (\S+) \},\n  height = (\S+),$", text, re.M).groups()
+    file = ninja.ModelFile((MOD / "files" / "field" / "isle362.mld").read_bytes())
+    boxes = [b for b in map(box_of, file.records) if b is not None]
+    return int(near), np.array([float(x), float(height), float(z)]), (np.min([b[0] for b in boxes], axis=0),
+                                                                      np.max([b[1] for b in boxes], axis=0))
+
+
+def the_short_way(x, z):
+    """A way on the world map, which wraps round."""
+    return (x + 8400.0) % 16800.0 - 8400.0, (z + 7200.0) % 14400.0 - 7200.0
+
+
+def cell_of(x, z):
+    """The two digits in the name of the file of a place's cell (map_cell_grid_format: row, then column)."""
+    x, z = the_short_way(x, z)
+    return f"{5 - min(5, int((7200.0 - z) / 2400.0))}{min(6, int((8400.0 - x) / 2400.0))}"
+
+
+def light_at(record, x, z):
+    """What fld_lightch_task mixes at a place: the tint, the light's colour, and the way it goes."""
+    numbers = np.array(struct.unpack(">77f", struct.pack(">77I", *record.parameters[:77]))).reshape(7, 11)
+    ways = np.array([the_short_way(x - row[0], z - row[1]) for row in numbers])
+    weights = 1000000.0 / (1.0 + np.hypot(*ways.T)) ** 2
+    return np.split(weights @ numbers[:, 2:] / weights.sum(), 3)
+
+
+def upper_sky(disc, say):
+    near, way, (low, high) = the_isle()
+    files = {name: disc.read("field", name) for name in sorted(disc.names("field"))
+             if re.fullmatch(r"fiel\d\d[a-z]\.mld", name)}
+    landings = {}
+    for name, data in files.items():
+        if struct.pack(">I", near) in data:
+            for r in ninja.ModelFile(data).records:
+                if r.key == near and r.name == "fldName":
+                    landings.setdefault(tuple(r.position), []).append(name)
+    if not landings:
+        raise LookupError(f"no map file has landing {near}")
+    say(f"{len(files)} map files; the rock reaches {-low[0]:.0f} and {high[0]:.0f} in x, {-low[2]:.0f} and "
+        f"{high[2]:.0f} in z")
+    for landing, names in landings.items():
+        say(f"landing {near} at {', '.join(f'{v:.0f}' for v in landing)}: {', '.join(names)}")
+    landing = np.array(next(iter(landings)))
+    middle = landing * (1, 0, 1) + way
+    say(f"so the rock's middle is at {middle[0]:.0f}, {middle[2]:.0f}, and it is {middle[1] + low[1]:.0f} to "
+        f"{middle[1] + high[1]:.0f} high")
+    cells = {cell_of(middle[0] + x, middle[2] + z) for x in (-NEARBY, 0, NEARBY) for z in (-NEARBY, 0, NEARBY)}
+    met = {}
+    for name, data in files.items():
+        if name[4:6] not in cells:
+            continue
+        for r in ninja.ModelFile(data).records:
+            box = box_of(r)
+            if box is None:
+                continue
+            x, z = the_short_way(*((box[0] + box[1]) / 2 - middle)[[0, 2]])
+            half = (box[1] - box[0]) / 2
+            gap = math.hypot(max(0.0, abs(x) - half[0]), max(0.0, abs(z) - half[2]))
+            if gap <= NEARBY:
+                line = (f"{r.name} key {r.key}: {gap:.0f} from the rock's middle, x {x - half[0]:.0f} to "
+                        f"{x + half[0]:.0f}, z {z - half[2]:.0f} to {z + half[2]:.0f}, {box[0][1]:.0f} to "
+                        f"{box[1][1]:.0f} high")
+                met.setdefault((-box[1][1], line), []).append(name[4:7])
+    say(f"of the disc's within {NEARBY} of its middle, the highest first (x and z from the middle):")
+    for (_, line), where in sorted(met.items())[:20]:
+        say(f"  {line} ({', '.join(where)})")
+    said = {}
+    for name in sorted(disc.names("field")):
+        if re.fullmatch(r"a099[a-z]\.mld", name):
+            for r in ninja.ModelFile(disc.read("field", name)).records:
+                if r.name == "fldLightch" and r.parameters and len(r.parameters) >= 77:
+                    tint, colour, goes = light_at(r, middle[0], middle[2])
+                    face = -goes[2] / (np.linalg.norm(goes) or 1.0)
+                    tint, colour, goes = (", ".join(f"{v:.2f}" for v in three) for three in (tint, colour, goes))
+                    line = (f"tint {tint}; light {colour} going {goes}: on the pagoda's front {max(0, face):.2f}, on "
+                            f"its back {max(0, -face):.2f}")
+                    said.setdefault(line, []).append(name[4])
+    for line, letters in said.items():
+        say(f"map {', '.join(letters)}: {line}")
+
+
 def program_tables(disc, say):
     read = program(disc, say)
     for address, count, what in TABLES:
@@ -278,7 +381,8 @@ def program_tables(disc, say):
 
 PARTS = [("The battle stages", stages), *((f"Battle stage {n}", stage(n)) for n in LOOKED_AT),
          ("The rooms the pagoda borrows", rooms), ("The S-moves", s_moves), ("Aika's records and scenes", aika),
-         ("The creatures the fights borrow", creatures), ("Four tables of the program", program_tables)]
+         ("The creatures the fights borrow", creatures), ("The sky above Yafutoma", upper_sky),
+         ("Four tables of the program", program_tables)]
 
 
 def main(argv=None):

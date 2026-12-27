@@ -584,7 +584,7 @@ class Pagoda(unittest.TestCase):
         self.assertEqual({*KEYS}, {*gen_rooms.OWN})
         there = os.listdir(os.path.join(gen_rooms.MOD, "files", "field"))
         self.assertEqual(sorted(name for name in there if not name.endswith(".sct.from")),
-                         [f"a362{letter}.mld" for letter in sorted(KEYS)])
+                         [f"a362{letter}.mld" for letter in sorted(KEYS)] + ["isle362.mld"])
 
     def test_the_drum_stills_the_wind_and_frees_the_bridge(self):
         bridge = next(k for k, w in KEYS["k"].items() if w[0] == "shut")

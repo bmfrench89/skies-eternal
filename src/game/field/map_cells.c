@@ -541,6 +541,11 @@ extern MapCellGridTaskTask *task_create_after_parent(MapCellGridTaskTask *parent
 extern RouteManagerCreateState *task_set_task(void *parent, void (*callback)(void *));
 extern void task_queue_by_priority(MapCellRunObjectsTask* task);
 extern void texture_cache_release_archive(void *resource, s32 flag);
+/* skies: mods' islands (src/features/worldmap/island_tasks.h) */
+extern void skies_islands_begin(void *grid);
+extern void skies_islands_cell_loaded(void *file);
+extern s32 skies_islands_ready(void);
+extern void skies_islands_end(void);
 extern void texture_cache_release_list(void *resource, s32 mode);
 extern void texture_cache_register_list(void *resource);
 extern int fn_8025CB24(char *destination, const char *format, ...);
@@ -1642,6 +1647,7 @@ void map_cell_loader_task(MapCellLoaderTaskTask *task)
         if (world_cell_preload_active == 1) {
             if (((MapCellLoaderTaskResource * (*)[7])&world_cell_file_requests)[payload->z_0C][payload->x_04] != 0) {
                 payload->resource_10 = GUEST(((MapCellLoaderTaskResource * (*)[7])&world_cell_file_requests)[payload->z_0C][payload->x_04]);
+                skies_islands_cell_loaded(RESOURCE(payload)); /* skies: mods' islands hang from its landings */
                 payload->word_20 = 0;
                 payload->tasks_18 = GUEST(arena_allocate_counted_flagged_list0(RESOURCE(payload)->count_00, SKIES_CELL_TASK_SIZE));
                 payload->stopping_1C = 0;
@@ -1658,6 +1664,7 @@ void map_cell_loader_task(MapCellLoaderTaskTask *task)
                             world_cell_file_names[payload->z_0C][payload->x_04]);
                 payload->resource_10 = GUEST(model_load_with_textures(name));
                 skies_map_objects_publish(RESOURCE(payload)); /* skies: --map-objects, before the spawns */
+                skies_islands_cell_loaded(RESOURCE(payload)); /* skies: mods' islands hang from its landings */
                 payload->word_20 = 0;
                 payload->tasks_18 = GUEST(arena_allocate_counted_flagged_list0(RESOURCE(payload)->count_00, SKIES_CELL_TASK_SIZE));
                 payload->stopping_1C = 0;
@@ -1701,6 +1708,7 @@ void map_cell_loader_task(MapCellLoaderTaskTask *task)
         if (model_load_background_status(HOST(payload->handle_14)) == 1) {
             payload->resource_10 = GUEST(model_load_take_background(HOST(payload->handle_14)));
             skies_map_objects_publish(RESOURCE(payload)); /* skies: --map-objects, before the spawns */
+            skies_islands_cell_loaded(RESOURCE(payload)); /* skies: mods' islands hang from its landings */
             payload->handle_14 = 0;
             payload->stopping_1C = 0;
             payload->word_20 = 0;
@@ -1992,6 +2000,7 @@ void map_cell_grid_task(MapCellGridTaskTask *task)
 
     switch (task->state_19) {
     case 0:
+        skies_islands_begin(task); /* skies: mods' islands, whose tasks run after the cells' */
         for (row = 0; row < 6; row++) {
             for (column = 0; column < 7; column++) {
                 fn_8025CB24(world_cell_file_names[row][column], map_cell_grid_format, 5 - row, column);
@@ -2030,13 +2039,14 @@ void map_cell_grid_task(MapCellGridTaskTask *task)
                 }
             }
         }
-        if (clear == 1) {
+        if (clear == 1 && skies_islands_ready()) { /* skies: and the mods' islands beside the ship */
             event_flag_bits.flags_88 |= 0x10000;
         }
         break;
     case 0xFE:
         break;
     case 0xFF:
+        skies_islands_end(); /* skies: mods' islands */
         for (row = 0; row < 6; row++) {
             for (column = 0; column < 7; column++) {
                 task_release(((MapCellGridTaskTask * (*)[7])&map_cell_tasks)[row][column]);

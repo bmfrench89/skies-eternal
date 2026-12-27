@@ -49,6 +49,7 @@
 #include "enemy_api.h"
 #include "script_api_generated.h"
 #include "enemy_tables.h"
+#include "mod_islands.h"
 #include "mod_rules.h"
 #include "scripting.h"
 #include "tables.h"
@@ -242,6 +243,8 @@ int skies_scripts_load(void) {
     }
     /* The mods' rules (mod_rules.h): numbers of the game's code a mod may change. */
     skies_mod_rules_load(folder);
+    /* The islands the mods put on the world map (mod_islands.h); their landings are functions of its scripts. */
+    skies_mod_islands_load(folder);
     /* The ship battles' scripts, in a state of their own (ship_hook.c). */
     if (!skies_ship_scripts_open(folder, checking)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "Lua could not start for the ship battles");

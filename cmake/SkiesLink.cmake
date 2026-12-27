@@ -139,6 +139,7 @@ add_library(skies_runtime OBJECT
   src/features/language/voices.c
   src/features/effects/effect_extract.c
   src/features/worldmap/day_night.c
+  src/features/worldmap/island_tasks.c
   src/features/worldmap/stars.cpp
   src/formats/save_data.c
   src/devtools/sound_test.c
