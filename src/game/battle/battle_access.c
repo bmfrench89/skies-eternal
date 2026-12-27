@@ -436,6 +436,29 @@ int battle_board_fits(int slot, int x, int y) {
     return 1;
 }
 
+/* Marks the squares a slot's enemy had when the battle began (battle_setup's, which no walk changes) as its own
+ * again, for one that is called back into a fallen one's slot. Returns 0, changing nothing, when they are taken
+ * or were never on the board. */
+int battle_board_place_at_home(int slot) {
+    const int size = battle_slot_size(slot);
+    int x, y;
+
+    if (!valid(slot)) {
+        return 0;
+    }
+    x = battle_setup.slots[slot].cell_x;
+    y = battle_setup.slots[slot].cell_y;
+    if (!battle_board_fits(slot, x, y)) {
+        return 0;
+    }
+    for (int i = 0; i < size; i++) {
+        for (int j = 0; j < size; j++) {
+            board_grid[(x + i) + (y + j) * 11] = (u8)(0x50 + slot);
+        }
+    }
+    return 1;
+}
+
 /* Moves a slot's piece to the cell x, y as one step of a walk does (the weapon attack's
  * states 2 and 3): battle_piece_try_move_footprint stamps the footprint there and battle_piece_trace_path gives the
  * cells it left back to the board. Returns 0, changing nothing, when it does not fit. */

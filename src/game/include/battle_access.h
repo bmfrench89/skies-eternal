@@ -81,6 +81,7 @@ int battle_slot_position(int slot, float *x, float *z); /* the model's position;
 void battle_slot_place(int slot, float x, float z, int yaw);
 int battle_slot_cell(int slot, int *x, int *y);         /* the piece's board cell */
 int battle_board_fits(int slot, int x, int y);          /* the footprint fits at x, y */
+int battle_board_place_at_home(int slot);               /* back on the squares it began the battle on, if free */
 int battle_board_cell_blocked(int x, int y);            /* a wall or a blocked cell of the stage */
 int battle_board_move_piece(int slot, int x, int y);    /* restamp the footprint at x, y */
 int battle_slot_touches(int slot, int target);          /* in reach (battle_piece_touches) */

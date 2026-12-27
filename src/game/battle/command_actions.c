@@ -1120,6 +1120,7 @@ void battle_action_byte_gap_amount(int unused0, int index_wide, int unused2, int
 void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int flag_wide, int value_wide);
 void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_wide);
 int battle_enemy_slot_fallen(int slot); /* board_ai.c (fork) */
+int battle_board_place_at_home(int slot); /* battle_access.c (fork) */
 void battle_action_damage_on_roll_bits(s32 source, int index_wide, s32 kind);
 void battle_action_damage_value_0(void* object, int first, int second);
 void battle_action_status_roll(int source_wide, int target_wide, s32 kind, int value_wide);
@@ -5710,8 +5711,9 @@ void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int
  * is remapped, the owner byte set to the source and the result value to -1. Fork: in a
  * story battle whose row a mod wrote with summons_fill_fallen = true, the slot of an enemy
  * that fell counts as empty
- * (battle_enemy_slot_fallen): the spawn gets a fresh member there and a new piece, so a
- * mod's enemy can call a fallen ally back (docs/twin-dragon-pagoda.md, slice 2). Also fork: in
+ * (battle_enemy_slot_fallen): the spawn gets a fresh member there and a new piece, on the square that
+ * slot's enemy began on when it is free, so a mod's enemy can call a fallen ally back
+ * (docs/twin-dragon-pagoda.md, slice 2). Also fork: in
  * a story battle whose row a mod wrote with summon_instead = { [spawn] = other }, a summon of
  * that spawn brings the other enemy (the mod's own copy of it) instead of the move table's, and
  * in one whose row a mod wrote with summons_hp = N it comes with N in a hundred of its HP.
@@ -5720,8 +5722,10 @@ void battle_action_publish_power(int source_wide, int target_wide, s32 kind, int
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
  */
 
-/* Fills the first free enemy slot with the formation's spawn. */
-static inline void spawn_into(s32 slot, s32 spawn, int source_wide, int target_wide, int flag_wide)
+/* Fills the first free enemy slot with the formation's spawn. Port addition: one that takes a fallen one's slot
+ * (`again`, a mod's story battle only) stands where that slot's enemy began the battle, when nobody is there. The
+ * row's places are made for the fight, and a random square can be under the coils of one drawn wider than its own. */
+static inline void spawn_into(s32 slot, s32 spawn, int source_wide, int target_wide, int flag_wide, int again)
 {
     /* skies: narrowed on entry, as on PowerPC */
     s16 source = (s16)source_wide;
@@ -5743,7 +5747,9 @@ static inline void spawn_into(s32 slot, s32 spawn, int source_wide, int target_w
         }
     }
     if (((SkiesTask * *)&battle_piece_tasks)[slot] == 0) {
-        battle_board_place_ship_randomly(slot);
+        if (!again || !battle_board_place_at_home(slot)) {
+            battle_board_place_ship_randomly(slot);
+        }
         battle_board_create_grid_piece(slot);
     }
     battle_command_records[source].target = slot;
@@ -5783,7 +5789,7 @@ void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_
             break;
         }
         if (battle_members[slot] == 0) {
-            spawn_into(slot, spawn, source, target, flag);
+            spawn_into(slot, spawn, source, target, flag, 0);
             return;
         }
         if (battle_enemy_slot_fallen(slot)) {
@@ -5793,7 +5799,7 @@ void battle_summon_enemy(int source_wide, int target_wide, s32 unused, int flag_
             /* The round's order may still name this slot, with the command the fallen one chose:
              * like an enemy in a new slot, this one acts from the next round on (11: no turn). */
             battle_command_records[slot].kind = 11;
-            spawn_into(slot, spawn, source, target, flag);
+            spawn_into(slot, spawn, source, target, flag, 1);
             return;
         }
         if (((SkiesTask * *)&battle_piece_tasks)[slot] != 0) {

@@ -22,7 +22,8 @@ from pearl_pieces import LIGHT, byte, card, closing, degrees, dim, ease_out, hoo
 from pearl_textures import light_at     # noqa: E402
 
 FIRE = {"gold": ((1.0, 0.86, 0.50), (1.0, 0.50, 0.12), (0.80, 0.18, 0.04)),
-        "silver": ((0.92, 0.97, 1.0), (0.42, 0.70, 1.0), (0.12, 0.28, 0.80))}      # hot, middle, last
+        "silver": ((0.92, 0.97, 1.0), (0.42, 0.70, 1.0), (0.12, 0.28, 0.80)),      # hot, middle, last
+        "mist": ((0.94, 1.0, 1.0), (0.52, 0.66, 0.90), (0.20, 0.26, 0.56))}     # Kiri-orochi's and its shades'
 MOUTH, LANDS = np.array([0.0, 23.0, 25.5]), np.array([0.0, 4.0, 74.0])      # of the breath
 
 

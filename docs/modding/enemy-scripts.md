@@ -391,7 +391,8 @@ Fork additions (bmfrench89/skies-eternal, docs/twin-dragon-pagoda.md slice 2):
   nothing can call it back. A row written with `summons_fill_fallen = true` (an option of
   the row, beside its fields) changes that for its battle: the slot of an enemy that fell
   counts as empty, `battle.room_to_summon()` says so, and a summon move puts its enemy
-  there, new and at full strength. The slots are tried in order, so a fallen slot before an
+  there, new and at full strength. It stands on the square the row gives that slot, or, when
+  somebody is on it, on a free one at random, as every summoned enemy of the disc does. The slots are tried in order, so a fallen slot before an
   empty one is taken first. Every other battle, the disc's and the rows mods change
   without the option (Hard Mode's and Maeson's), summons as it always did. A value other
   than `true` or `false` is an error, as a bad field is.

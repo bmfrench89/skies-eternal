@@ -362,7 +362,9 @@ entrance (`system(0)`), and its frames run with the motion's.
   side, 2 itself, 3 the target of the action, 4 the fighter in slot `value`. `flags` say where the
   scene is: 0 `damage.std`, 0x8000 `common.std`, 0x20000000 the enemy's own file, where the scene's
   number is `first_14` plus 300. 0x800 also lands the action, `mode` frames later; add 0x1000, or the
-  end of the motion lands it again.
+  end of the motion lands it again. The effect models such a scene shows have to be in the archive of the
+  one who acts. Only the fighters of this battle have theirs in memory, and a model that is not there ends
+  the game: so two enemies can share a scene of `damage_std.lua` only if both archives hold its models.
 - **Its cameras.** `motion_camera` as above, "A camera for MOTION CAMERA": mode 0 is the space of the
   one who acts, 3 the target's, 2 the world. Past its last key a shot stands still, so the last
   one can last as long as the scene.
@@ -388,7 +390,7 @@ entrance (`system(0)`), and its frames run with the motion's.
   effect 0 would be a blow at himself.
 - **A call.** A move of effect 0x2B brings the enemy in its `value_18`, at the frame of
   `call_chara { ready = 30 }`. The one that comes takes the first free slot, on a square the battle
-  picks. From then on it is the target of the move, so a `motion_camera` with `mode = 3` that starts a few frames
+  picks, or in a fallen one's slot on that slot's own (`summons_fill_fallen`). From then on it is the target of the move, so a `motion_camera` with `mode = 3` that starts a few frames
   later stands before it wherever it lands (Hayate's Crow Call). A scene it plays itself (`call_effect` with
   selector 4) needs its slot, which is only known when just one can be free.
 
@@ -396,9 +398,9 @@ entrance (`system(0)`), and its frames run with the motion's.
 
 `build/units-only/mod_fighters_tests` reads every fighter the bundled mods bring, all of its files
 together: every record and motion it can be asked for, every effect model its scenes name, its
-name tag, and that its blows land. `mod_models_tests` opens every model file as the game does.
-`pagoda_fights_tests` plays the program of each and stops at an action its model has no record
-for. All are in `tools/checks.sh`.
+name tag, that its blows land, and the models of the scenes it calls. `mod_models_tests` opens every
+model file as the game does. `pagoda_fights_tests` plays the program of each and stops at an action its
+model has no record for. All are in `tools/checks.sh`.
 
 ### A body made of clay
 
@@ -422,6 +424,13 @@ not enough, so the body is modelled in clay first:
    `Player` plays a motion back, so a light can be put where a hand or a mirror will be.
 6. **Its lights and cameras** (`<name>_lights.py`, `lights.py`, `shots.py`), which go into its archive.
 
+**A long body** (`kiri_body.py`, `kiri_moves.py`) has clay only for its head and jaw. The rest is a pipe over a chain of
+rings, one joint each. The joints hang side by side on one parent, not one on the other: so a pose is a line in
+space, and each ring is put on it at its own length along the line (`laid`), with its back turned the way the line's
+own says. The line can lie in a coil, stand up and strike without a joint adding up what those before it did. What to look
+for is a kink: the angle between two rings has to stay small against their distance, most of all where the neck leaves the
+coil. The mist it lies in is two skirts seen through, the lower one first in the tree (below, "Parts that come and go").
+
 ```
 python tools/mods/twin_dragon_pagoda/build_guardians.py --blender <blender, or a python with bpy> --write
 ```
@@ -440,11 +449,11 @@ shows and hides them with `self.show_part` ([enemy-scripts.md](enemy-scripts.md)
 her mirror, one part each, and her script shows the one she turns away in that round. Hayate has a whirlwind round
 him, one part, while it shields him. Shirasagi has a halo before she sings, and three feathers on her back that are
 in the file to be seen, and that her script hides one by one as she uses them. Raikirin has a storm on his back once he
-has called it, and a light on his horn while he holds a bolt.
+has called it, and a light on his horn while he holds a bolt. Kiri-orochi has mist at his jaws before he calls a shade.
 
 - The script needs the part's number, and nothing in a battle tells of a wrong one: another part would come and go. So
   `build_guardians.py` and `mod_fighters_tests` compare the parts in the file with the numbers in `enemies.lua`
-  (`FIRST_MOON`, `WIND`, `FIRST_FEATHER`, `HALO`, `MANTLE` and `CHARGE`; a new one needs a row in the test's `SHOWN`).
+  (`FIRST_MOON`, `WIND`, `FIRST_FEATHER`, `HALO`, `MANTLE`, `CHARGE` and `MIST`; a new one needs a row in the test's `SHOWN`).
 - **A part that is seen through is drawn last.** The parts are drawn in the order of the tree, and what is drawn also
   hides what comes after it and lies behind it, light or not. The whirlwind stood first in the tree at first, and
   there was no Hayate in it. Only a texel with an alpha of 0 hides nothing, so such a picture needs an alpha of its

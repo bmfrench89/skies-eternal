@@ -6,10 +6,8 @@
 -- comes back. Every enemy here is a copy (copy_of) under an id battle/epevent does not use
 -- (49 to 58), so no battle of the game changes.
 --
--- Kiri-orochi and the shades have borrowed looks until they get models of their own: a copy looks
--- like its source and can only do what its source's program does (its model has those motions
--- alone), so each is built from a story enemy whose moves fit it. The other guardians and the
--- twins are the pagoda's own:
+-- Their bodies, motions and moves are the pagoda's own (model = N, docs/modding/models.md). What they still
+-- have of the enemy they are copied from is the voice, the music of the fight, and whatever is not written here:
 --
 --   fight            flag    id  source                  what it does here
 --   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll, then Thunderclap on the
@@ -42,10 +40,14 @@
 --                                                        Storm Mantle (no yellow, weak to
 --                                                        green, hits harder), and Thunder
 --                                                        Gallop on the whole party
---   Kiri-orochi      0xD25   55  147, Muraji              two mist shades (56, copies of 100);
---                                                        calls a fallen one back two rounds
---                                                        later, at once when alone; Sacres
---                                                        on the wounded; Wevlum
+--   Kiri-orochi      0xD25   55  147, Muraji (its        two mist shades (56, copies of 100,
+--                                voice alone)            their voice alone); Mist Call brings
+--                                                        a fallen one back in the third round
+--                                                        without it, at once when alone (mist
+--                                                        at his jaws announces it); Breath of
+--                                                        Three on the whole party while both
+--                                                        stand; Mist Balm on the wounded;
+--                                                        Crushing Coil
 --   Kinryu, Ginryu   0xD26   57, 58  150, Horsid (its     the gold dragon breathes on all every
 --                                    voice alone)         third turn; the silver one heals, and
 --                                                        calls a fallen Kinryu back once; the
@@ -166,8 +168,8 @@ local fights = {
   { 0xD25, row({
       { kind = id.kiri, x = 5, y = 2 },
       { kind = id.shade, x = 3, y = 3 },
-      { kind = id.shade, x = 7, y = 3 },
-    }, { summons_fill_fallen = true, summon_instead = { [60] = id.shade } }) },
+      { kind = id.shade, x = 8, y = 3 },
+    }, { summons_fill_fallen = true }) },
   { 0xD26, row({
       { kind = id.kinryu, x = 2, y = 1 },                          -- the near corner of their 3 by 3
       { kind = id.ginryu, x = 6, y = 1 },
@@ -439,49 +441,62 @@ patch.enemy(files.battle.epevent, id.raikirin, {
   end,
 })
 
--- Silver III: Kiri-orochi, Herald of Ginryu, with two mist shades. Two rounds of its own
--- after a shade falls it calls one back (Call Allies, turned into a shade); alone, at once,
--- but never two rounds running. Sacres heals the snake itself below half, else a shade that
--- is. It pays for its shades. Weak to yellow, resists silver.
+-- Silver III: Kiri-orochi, Herald of Ginryu, and two mist shades, in bodies and with moves of their own
+-- (files/bchara/mg308.mld and mg309.mld, tables/guardians.lua). None of them leaves its place: they bite from
+-- where they are. While both shades stand, Breath of Three goes over the whole party. The third round that begins
+-- with one of them missing finds mist at his jaws, for all to see as they choose, and he calls one back; once he is
+-- alone, the first does. He never calls two rounds running. Mist Balm heals him at half his HP or less, else a
+-- shade that is, and not two rounds running either; Crushing Coil is for the one who strikes hardest. He pays for
+-- his shades, who pay nothing however many he calls. Weak to yellow, resists silver.
+local kiri_moves = {
+  mist_call = 343, mist_balm = 344, breath_of_three = 345, crushing_coil = 346, hushing_mist = 347,
+}
+local MIST = 74 -- the part of his model that is the mist at his jaws (build_guardians.py)
 local kiri = {}
 patch.enemy(files.battle.epevent, id.kiri, {
   copy_of = 147,
-  stats = pagoda_stats(3, { 0.7, 1.3, 0.9, 0.95, 1.2, 1.0 }, 0.4, 100, 20, 15, 1.8,
-    element.silver, { 10, 10, 10, 10, 15, 4 }, 0.65),
-  round_begins = function(self, battle)
+  model = 308,
+  stats = body(2, 0x8A4, pagoda_stats(3, { 1.0, 1.2, 0.9, 0.95, 1.2, 1.0 }, 0.4, 100, 20, 15, 1.0,
+    element.silver, { 10, 10, 10, 10, 15, 4 }, 0.65)),
+  round_begins = function(self, battle, party, enemies)
     forget(kiri, battle)
-    kiri.called = self.used_move_this_round()                      -- its only move is the call
+    kiri.called, kiri.calls = kiri.calls, false                    -- in the round before, and in this one
+    kiri.healed, kiri.heals = kiri.heals, false
+    if kiri.called or enemies.count_is(3) then kiri.misses = 0 end
+    if not enemies.count_is(3) then kiri.misses = (kiri.misses or 0) + 1 end
+    kiri.will_call = not kiri.called and ((kiri.misses or 0) >= 3 or self.is_last_enemy())
+    self.show_part(MIST, kiri.will_call)
   end,
   own_ai = function(self, battle, party, enemies)
-    local r = turn(kiri)
-    local calls = not (kiri.called or self.used_move_this_round()) and battle.room_to_summon()
-    if self.is_last_enemy() then
-      if calls then return move(moves.call_allies_67, target.self()) end
-    elseif not enemies.count_is(3) then
-      kiri.fell = kiri.fell or r
-      if calls and r >= kiri.fell + 2 then
-        kiri.fell = nil
-        return move(moves.call_allies_67, target.self())
+    if kiri.will_call and battle.room_to_summon() then
+      kiri.will_call, kiri.calls = false, true
+      return move(kiri_moves.mist_call, target.self())
+    end
+    if not (kiri.healed or kiri.heals) then
+      if self.hp_percent() <= 50 then
+        if chance(51) then
+          kiri.heals = true
+          return move(kiri_moves.mist_balm, target.self())
+        end
+      elseif enemies.any_hp_at_most(1/2) and chance(51) then
+        kiri.heals = true
+        return move(kiri_moves.mist_balm, target.enemy_least_hp()) -- a shade: it has the fewest HP
       end
-    else
-      kiri.fell = nil
     end
-    if self.hp_percent() <= 50 then                                -- Mist Balm
-      if chance(51) then return magic(spells.sacres, target.self()) end
-    elseif enemies.any_hp_at_most(1/2) and chance(51) then
-      return magic(spells.sacres, target.enemy_least_hp())         -- a shade: it has the fewest HP
-    end
-    if chance(31) then return guard() end
-    return magic(spells.wevlum, target.random_party())
+    if enemies.count_is(3) and chance(31) then return move(kiri_moves.breath_of_three, target.random_party()) end
+    if chance(41) then return move(kiri_moves.crushing_coil, hardest_hitter()) end
+    if chance(21) then return guard() end
+    return attack(target.random_party())
   end,
 })
 
 patch.enemy(files.battle.epevent, id.shade, {
   copy_of = 100,
-  stats = pagoda_stats(3, { 0.85, 0.8, 0.8, 0.85, 0.9, 1.25 }, 0.1, 100, 25, 25, 0.8,
-    element.silver, { 10, 10, 10, 10, 13, 6 }, 0),
+  model = 309,
+  stats = body(1, 0x8A4, pagoda_stats(3, { 0.85, 0.8, 0.8, 0.85, 0.9, 1.25 }, 0.1, 100, 25, 25, 0.8,
+    element.silver, { 10, 10, 10, 10, 13, 6 }, 0), true),
   own_ai = function(self, battle, party, enemies)
-    if chance(21) then return magic(spells.sylenis, best_caster()) end
+    if chance(31) then return move(kiri_moves.hushing_mist, best_caster()) end
     if chance(21) then return guard() end
     return attack(target.party_least_hp())
   end,

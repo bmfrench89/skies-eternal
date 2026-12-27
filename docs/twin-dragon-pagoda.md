@@ -1,9 +1,9 @@
 # The Twin Dragon Pagoda (plan)
 
 Status (2026-12-27): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and, of 7,
-the twin dragons and five of the six guardians are built and tested without the disc, and nobody
-has played them yet. The last guardian and the rest are planned. The layout and the fights were drawn up
+prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and 7 (the
+twin dragons and all six guardians) are built and tested without the disc, and nobody has played
+them yet. Slices 8 and 9 are planned. The layout and the fights were drawn up
 with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -91,7 +91,7 @@ endure, like Ginryū. Each one teaches a trick the twins use on the roof.
 | Gold II | Hayate, the Tengu Lord | Blue | Two crow tengu at his side; while both stand a whirlwind shields him, and Crow Call brings a fallen one back; Gale Fan on the party (may confuse); Falling Star on the hardest hitter; Wind Scythe on the best caster. Weak to red, resists blue. | Helpers or the leader. |
 | Silver II | Shirasagi, the Snow Heron | Purple | Lullaby every third turn (sleep on one; a halo of ice behind her head announces it, and silence stops it); two turns later Frozen Dream, a heavy blow on one who still sleeps, or Frost Wing on the whole party if nobody does; below half she has three Moon Feathers to heal herself with. Weak to red, resists purple. | Bring cures. |
 | Gold III | Raikirin, Herald of Kinryū | Yellow | Gathering Storm (his horn catches a bolt and holds it for all to see), then Heaven's Lance through one of them; Twin Hoof (two hits on the one with the fewest HP); Storm Mantle below half, once (hardly takes yellow, very weak to green, hits harder), and with it Thunder Gallop over the whole party. | A fight that changes halfway. |
-| Silver III | Kiri-orochi, Herald of Ginryū | Silver | Fights with two mist shades and calls a fallen one back two rounds later; Mist Balm heals the weakest of them; alone, it calls both back at once. Weak to yellow, resists silver. | Beat the group together. |
+| Silver III | Kiri-orochi, Herald of Ginryū | Silver | Fights with two mist shades; while all three stand, Breath of Three goes over the whole party. Mist Call brings a fallen shade back two rounds later, or at once when he is alone, one at a time and never two rounds running (mist runs from his jaws in the round before he calls); Mist Balm heals the weakest of them; Crushing Coil on the hardest hitter. A shade's Hushing Mist may silence the best caster. Weak to yellow, resists silver. | Beat the group together. |
 
 Each scales to the party's level, as the Six-Moon Ring's echoes do, and each floor's pair is
 a step up from the last. Each gives its scale and opens a chest behind its altar.
@@ -376,7 +376,7 @@ cheats and by playing.
   | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan was Golden Flurry; never two moves in a row. Since version 18 bodies and moves of their own, his and the crows' (slice 7) |
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal). Since version 19 a body and moves of her own (slice 7) |
   | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half. Since version 20 a body and moves of his own (slice 7) |
-  | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum |
+  | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum. Since version 21 bodies and moves of their own, his and the shades' (slice 7) |
   | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages. Since version 15 bodies and moves of their own (slice 7) |
 
 - **Left for slice 7:** Ginryū's heals and calling Kinryū back. Horsid's program has
@@ -452,7 +452,7 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 | Hayate, two crows | 38 | 13 | 13% (version 18, with his own moves: 14 rounds, 12%) |
 | Shirasagi | 38 | 11 | 6% (version 19, with her own moves: 11 rounds, 8%; when each sleeper is woken at once 10 rounds, 10%, and nobody falls) |
 | Raikirin | 40 | 13 | 12% (version 20, with his own moves: 13 rounds, 10 to 11%, and half as many of the party fall) |
-| Kiri-orochi, two shades | 40 | 15 | 6% |
+| Kiri-orochi, two shades | 40 | 15 | 6% (version 21, with their own moves: 13 rounds, 11%; 31 rounds for a party that only ever strikes the shades) |
 | The twins, until version 14 | 42 | 19 | 19% (won 7 times in 10; with a second member raising, nearly always) |
 | The twins, version 15 (slice 7) | 42 | 21 | 18% (won 9 times in 10 when Ginryū falls first; 26 rounds when Kinryū does, for he comes back) |
 
@@ -901,6 +901,43 @@ lights, cameras, scenes and name tag.
 **For his first run on the Thor:** the frame time in Thunder Gallop and as the Storm Mantle comes; that the light on
 his horn can be seen on the small screen while the party chooses; the chips once he wears the mantle; that the first
 hoof makes its target start back and only the second takes HP; and the sounds.
+
+**Notes on Kiri-orochi and the mist shades (version 21).** The sixth and last guardian, the herald of the silver dragon: a
+white serpent as thick as a barrel that lies in his coil and stands up out of it to twice a member's height, with slate
+clouds on his scales, a red mask, fins for ears, Ginryū's crescent on a rope of straw round his neck, and mist that never
+leaves the ground under him. His two shades are his own head and neck made of mist: one can see through them. He has
+thirteen motions and four moves (343 to 346), a shade ten motions and one move (347), and both have their own lights,
+cameras, scenes and name tags.
+
+- **The mist at his jaws is the warning.** When it runs from his mouth as a round begins, he uses **Mist Call** in that
+  round: it falls to the ground, runs over it, and the fallen shade stands up out of it. He calls
+  in the third round that begins with a shade missing, and at once when both are gone. One call brings one shade, and he
+  never calls two rounds running. So with both shades down there is one round in which he stands alone.
+- **While all three stand they breathe together.** **Breath of Three** is a move he only has with both shades beside him:
+  the three heads draw breath and the whole party feels it. **Crushing Coil**, a serpent of mist round the hardest
+  hitter, and his bite he has at any time.
+- **Mist Balm heals who needs it**, himself at half his HP or less, else the shade with the fewest, 1,000 HP, and never
+  two rounds running. A shade has a quarter of his HP, so one that was left at half is nearly whole again.
+- **The shades** strike the one with the fewest HP, and their **Hushing Mist** may silence the best caster for a while.
+  They pay nothing when they fall, for he brings them back.
+- **What the staged fight found:** the balm first borrowed the light that Ginryū's balm has, and the battle ended with an
+  error: that light is in her archive, and hers is not in memory in this fight. He has one of his own now, and
+  `mod_fighters_tests` looks at every light that a called scene shows ([modding/models.md](modding/models.md), "Its
+  scenes").
+- **A called one comes back to its own place.** The game puts whoever is summoned on any free square, and in a longer
+  fight that he played by his own program a shade stood up in the middle of his coils, which are wider than his two
+  squares. In a fight whose fallen can be called back (`summons_fill_fallen`) the new one now stands where that slot's
+  fighter began the battle, unless somebody is there. Hayate's crows and Kinryū come back the same way
+  ([modding/enemy-scripts.md](modding/enemy-scripts.md)).
+- **Seen offline**, in the port's own battle code: the three of them arriving, each move, a shade called back, the balm on
+  him and on a shade, hits, a dodge, a guard, and the fall of each.
+- **The row's `summon_instead` is gone from this fight**, as Mist Call brings the shade itself. The option stays in the
+  port for other mods.
+
+**For their first run on the Thor:** the frame time with all three on the board, and in Breath of Three, for there is much
+to see through; that the mist at his jaws can be seen on the small screen while the party chooses; that a shade comes back
+in its own place; whether the fight is too long for a party that leaves him for last; how often Hushing Mist
+silences; and the sounds.
 
 ### 8. A real island
 

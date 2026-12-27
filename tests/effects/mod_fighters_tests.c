@@ -187,6 +187,7 @@ static const struct Shown {
     {306, "HALO", 1, 1, 1},          /* and her halo, the part after them */
     {307, "MANTLE", 1, 1, 0},        /* the storm round Raikirin */
     {307, "CHARGE", 1, 1, 1},        /* and what his horn has caught */
+    {308, "MIST", 1, 1, 1},          /* the mist that runs from Kiri-orochi's jaws */
 };
 
 /* The number that a mod's enemies.lua gives a name (local NAME = 12), or -1. */
@@ -337,7 +338,9 @@ static void check_records(Fighter *one) {
 
 /* ---- The scenes ----------------------------------------------------------------- */
 
-/* A command that has another fighter play a scene: the scene is there, in the file it is looked for in. */
+/* A command that has another fighter play a scene: the scene is there, in the file it is looked for in, and the
+ * pieces of light it shows are in the archive of the one who calls it. The other guardians' archives are not in
+ * memory in this fight, and the battle would read a piece that is not there from nowhere, and end. */
 static void check_call(Fighter *one, int i, const SkiesEffectItem *item) {
     int kind = (int)field(item, "second"), sub = (int)field(item, "first_14");
     uint32_t flags = bits(item, "flags");
@@ -345,9 +348,17 @@ static void check_call(Fighter *one, int i, const SkiesEffectItem *item) {
         if (find(&one->files[SCENES], kind, sub + FIRST_ONLY_IN_FILE) < 0) {
             fail("command %d calls scene (0x%02X, %d) of this file, which has none", i, kind, sub + FIRST_ONLY_IN_FILE);
         }
-    } else if ((flags & 0x8000u) == 0 && kind == ENEMY_MOVE && sub >= first_added_move() &&
-               find(&one->hits, kind, sub) < 0) {
-        fail("command %d calls scene (0x%02X, %d) of damage_std.lua, which has none", i, kind, sub);
+    } else if ((flags & 0x8000u) == 0 && kind == ENEMY_MOVE && sub >= first_added_move()) {
+        if (find(&one->hits, kind, sub) < 0) {
+            fail("command %d calls scene (0x%02X, %d) of damage_std.lua, which has none", i, kind, sub);
+        }
+        for (int k = 0; k < one->hits.count; k++) {
+            int its_kind, its_sub;
+            key_of(&one->hits, k, &its_kind, &its_sub);
+            if (its_kind == kind && its_sub == sub) {
+                check_models(one->archive, &one->hits, k);
+            }
+        }
     }
 }
 

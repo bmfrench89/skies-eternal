@@ -38,9 +38,9 @@ from pearl_file import FADING, MOST_PARTS, model_file, ninja, nw, preorder, room
 
 MOD = REPO / "assets" / "mods" / "twin_dragon_pagoda"
 SCRIPTS = MOD / "effects" / "bchara"
-# Each guardian, and the crows that serve one: its model, and the first id of its lights.
+# Each guardian, and the crows and the shades that serve one: its model, and the first id of its lights.
 GUARDIANS = {"ikazuchi": (302, 5001900), "utsusemi": (303, 5002000), "hayate": (304, 5002100), "crow": (305, 5002200),
-             "shirasagi": (306, 5002300), "raikirin": (307, 5002400)}
+             "shirasagi": (306, 5002300), "raikirin": (307, 5002400), "kiri": (308, 5002500), "shade": (309, 5002600)}
 CAMERAS_AT = 50     # its first camera is this many ids after its first light
 BODY_FINE, LIGHT_FINE = (0.03, 100.0, 0.01), (0.05, 180.0, 0.01)
 MOST_BODY, MOST_LIGHTS = 1_150_000, 1_000_000

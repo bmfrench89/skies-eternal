@@ -69,14 +69,14 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
 - **The guardians and the twins** (version 3), `enemies.lua`: each altar's guardian must be
   beaten for its scale and the chest behind it, and Kinryu and Ginryu wait on the summit.
   The seven fights share one story battle row (255); the altar sets its fight's flag and
-  the row picks the fight by it. Most fighters are copies of a disc enemy (its looks and
-  moves), each with its own stats, rated for the floor and the party's level, and its own AI:
+  the row picks the fight by it. Each fighter has its own body (below), its own stats, rated for
+  the floor and the party's level, and its own AI:
   Ikazuchi's drum roll, Utsusemi's turning mirror, Hayate's crows, Shirasagi's lullaby,
   Raikirin's charged bolt and storm mantle, Kiri-orochi's mist shades, and the twins'
-  (below). Kiri-orochi's shades are called back with the
-  row's `summon_instead` and `summons_fill_fallen` options, Hayate's crows with the second. With a second
-  screen, the element chips show what each one resists as the round begins. A save made before version 3, which
-  already holds the scales, can still fight all six guardians.
+  (below). Kiri-orochi's shades, Hayate's crows and Kinryu are called back into a fallen one's place with
+  the row's `summons_fill_fallen` option. With a second screen, the element chips show what each one resists
+  as the round begins. A save made before version 3, which already holds the scales, can still fight all six
+  guardians.
 - **Ikazuchi, the Thunder Oni** (version 16) has a body, motions, lights, cameras and four moves of his
   own: `files/bchara/mg302.mld`, `files/beff/f050001ae.mlk`, his action records and scenes in
   `effects/bchara/`, and `tables/guardians.lua`. `tools/mods/twin_dragon_pagoda/build_guardians.py`
@@ -96,6 +96,11 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
   `files/bchara/mg307.mld`, `files/beff/f050001b3.mlk`. When his horn catches a bolt and holds it, heal or
   guard: in the next round it goes through one of you. Below half his HP he puts the storm on like a cloak.
   From then on yellow hardly harms him and green harms him most.
+- **Kiri-orochi, Herald of Ginryu** (version 21) and his two mist shades have the same of their own, five
+  moves between them: `files/bchara/mg308.mld` and `mg309.mld`, `files/beff/f050001b4.mlk` and
+  `f050001b5.mlk`. While all three stand they breathe on the whole party together. Mist that runs from his
+  jaws says that he will call a fallen shade back in this round. The shades are light: when both are down he
+  is alone for a round.
 - **Kinryu and Ginryu** (version 15) have bodies, motions, moves, lights and cameras of their own:
   `files/bchara/mg300.mld` and `mg301.mld`, their action records and scenes in `effects/bchara/`,
   their lights in `files/beff/f050001ac.mlk` and `f050001ad.mlk`, and seven moves in
@@ -114,5 +119,4 @@ The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_r
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: a body of its own for the last guardian, Kiri-orochi, and for its two mist shades (they
-borrow disc enemies' looks for now), and an island in the sky.
+Still to come: an island in the sky.

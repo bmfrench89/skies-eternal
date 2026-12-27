@@ -6,7 +6,7 @@
 -- target's magic defence; without it by the attack, power in tenths of a blow. The numbers were set in the model of
 -- docs/twin-dragon-pagoda.md, "The numbers", not in a fight.
 local OF_WILL, OF_BLOWS = 1, 0
-local SELF, ONE, ALL = 0, 1, 2 -- itself, one of the party, all of it
+local SELF, ONE, ALL, ALLY = 0, 1, 2, 3 -- itself, one of the party, all of it, one of its own side
 
 local function strikes(name, colour, whom, by, power)
   return { name = name, targeting = whom, power = power, value_1c = colour, value_1d = by, status = status.poison,
@@ -54,6 +54,15 @@ local moves = {
   [340] = strikes("Twin Hoof", element.yellow, ONE, OF_BLOWS, 16),
   [341] = { name = "Storm Mantle", effect = 0x15, targeting = SELF, value_1c = element.yellow },
   [342] = strikes("Thunder Gallop", element.yellow, ALL, OF_WILL, 760),
+  -- Kiri-orochi. His call brings the enemy of value_18, a mist shade; his balm heals one of his own by value_18
+  [343] = { name = "Mist Call", effect = 0x2B, targeting = SELF, value_18 = 56, value_1c = element.silver },
+  [344] = { name = "Mist Balm", effect = 0x1F, targeting = ALLY, value_18 = 1000, value_1c = element.silver },
+  [345] = strikes("Breath of Three", element.silver, ALL, OF_WILL, 460),
+  [346] = strikes("Crushing Coil", element.silver, ONE, OF_WILL, 640),
+  -- his shades. Effect 0x47: a blow that may leave silence, by the same roll as Glint's
+  [347] = { name = "Hushing Mist", effect = 0x47, targeting = ONE, power = 320, value_1c = element.silver,
+    value_1d = OF_WILL, value_1e = stat.will, value_1f = stat.magic_defense, status = status.silence,
+    status_chance = 30 },
 }
 for i, moon in ipairs(MOONS) do
   moves[319 + i] = strikes(moon .. " Moonbeam", element[moon:lower()], ONE, OF_WILL, 580)

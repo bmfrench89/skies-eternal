@@ -87,7 +87,9 @@ static const struct {
                  {332, "falling_star"},     {333, "feather_dart"},
                  {334, "lullaby"},          {335, "frost_wing"},       {336, "frozen_dream"},
                  {337, "moon_feather"},     {338, "gathering_storm"},  {339, "heavens_lance"},
-                 {340, "twin_hoof"},        {341, "storm_mantle"},     {342, "thunder_gallop"}};
+                 {340, "twin_hoof"},        {341, "storm_mantle"},     {342, "thunder_gallop"},
+                 {343, "mist_call"},        {344, "mist_balm"},        {345, "breath_of_three"},
+                 {346, "crushing_coil"},    {347, "hushing_mist"}};
 enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
 
 /* The enemies the mod copies, and every action their programs have. */
@@ -123,6 +125,8 @@ static const struct Body {
     {53, 306, 2, 0x845, {"attack", "lullaby", "frost_wing", "frozen_dream", "moon_feather"}},
     {54, 307, 2, 0x845,
      {"attack", "gathering_storm", "heavens_lance", "twin_hoof", "storm_mantle", "thunder_gallop"}},
+    {55, 308, 2, 0x8A4, {"attack", "guard", "mist_call", "mist_balm", "breath_of_three", "crushing_coil"}},
+    {56, 309, 1, 0x8A4, {"attack", "guard", "hushing_mist"}},
     {57, 300, 3, 0x865, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
     {58, 301, 3, 0x865,
      {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
@@ -142,7 +146,7 @@ static const struct {
     const char *move;
     int brings;
 } SUMMONS[] = {{"bodyguard_282", 248}, {"bodyguard_308", 250}, {"call_allies_67", 60}, {"crow_call", 52},
-               {"call_of_the_twin", 57}};
+               {"call_of_the_twin", 57}, {"mist_call", 56}};
 
 /* The fights: the flag an altar sets, the enemies its row must name, what a summon of the
  * disc's enemy brings there, and with how much of its HP in a hundred. */
@@ -154,7 +158,7 @@ static const struct Fight {
 } FIGHTS[] = {
     {"Ikazuchi", 0xD20, {49}, 0, 0, 100},          {"Utsusemi", 0xD21, {50}, 0, 0, 100},
     {"Hayate", 0xD22, {51, 52, 52}, 52, 52, 100},  {"Shirasagi", 0xD23, {53}, 0, 0, 100},
-    {"Raikirin", 0xD24, {54}, 0, 0, 100},          {"Kiri-orochi", 0xD25, {55, 56, 56}, 60, 56, 100},
+    {"Raikirin", 0xD24, {54}, 0, 0, 100},          {"Kiri-orochi", 0xD25, {55, 56, 56}, 56, 56, 100},
     {"the twins", 0xD26, {57, 58}, 57, 57, 40},
 };
 enum { FIGHT_COUNT = sizeof(FIGHTS) / sizeof(FIGHTS[0]) };
@@ -368,7 +372,11 @@ typedef struct Fighter {
     int chose_in;        /* and the round it last chose one in */
     int owed;            /* and its last wind-up, 0 once the blow it announces is chosen */
     int healed;          /* the turn of its last Moonlight, or Moonlit Balm, 0 for none */
-    int missed;          /* Kiri-orochi: the turn it first found one shade gone, 0 while both stand */
+    int missed;          /* Kiri-orochi: how many rounds in a row began with a shade gone, since his last call */
+    int called_in;       /* the round he last chose Mist Call in, */
+    int balmed_in;       /* and Mist Balm, 0 for none */
+    int mist;            /* and whether the mist runs from his jaws */
+    int aimed;           /* whom its last command was for, a picker */
     int alone;           /* Ginryu: the turn it first found itself alone, 0 for none */
     int called;          /* and whether its twin has come back */
     int elements[6];     /* its ratings now, which the second screen's chips show */
@@ -476,9 +484,9 @@ static int with_status(void *context, unsigned int bits) {
 }
 
 /* Utsusemi has parts to show, the moons of her mirror, Hayate one, the whirlwind, Shirasagi her feathers and the
- * halo, and Raikirin his mantle and the bolt he holds; where they are in their models is mod_fighters_tests.c's to
- * say. */
-static int first_moon, wind_part, first_feather, halo_part, mantle_part, charge_part;
+ * halo, Raikirin his mantle and the bolt he holds, and Kiri-orochi the mist at his jaws; where they are in their
+ * models is mod_fighters_tests.c's to say. */
+static int first_moon, wind_part, first_feather, halo_part, mantle_part, charge_part, mist_part;
 static void show_part(void *context, int number, int shown) {
     Battle *battle = context;
     Fighter *self = &battle->slots[battle->acting];
@@ -501,6 +509,11 @@ static void show_part(void *context, int number, int shown) {
     }
     if (self->kind->id == 54 && (number == mantle_part || number == charge_part)) {
         *(number == mantle_part ? &self->mantle : &self->charge) = shown;
+        self->told++;
+        return;
+    }
+    if (self->kind->id == 55 && number == mist_part) {
+        self->mist = shown;
         self->told++;
         return;
     }
@@ -567,6 +580,23 @@ static void load_records(lua_State *L, unsigned char loaded[KIND_COUNT][SKIES_EN
     }
 }
 
+/* A fighter's place in the row: inside the board's nine by nine, and nobody else's. One that is called back after a
+ * fall stands there again (battle_board_place_at_home). */
+static void check_place(const struct Fight *fight, int id, int x, int y, unsigned char taken[11][11]) {
+    int squares = 0;
+    for (int i = 0; i < BODY_COUNT; i++) {
+        squares = BODIES[i].id == id ? BODIES[i].squares : squares;
+    }
+    CHECK(squares > 0 && x >= 1 && y >= 1 && x + squares <= 10 && y + squares <= 10,
+          "%s: enemy %d, %d squares wide, stands at %d, %d: off the board", fight->name, id, squares, x, y);
+    for (int i = x; i < x + squares && i < 11; i++) {
+        for (int j = y; j < y + squares && j < 11; j++) {
+            CHECK(!taken[i][j], "%s: enemy %d at %d, %d stands on enemy %d", fight->name, id, x, y, taken[i][j]);
+            taken[i][j] = (unsigned char)id;
+        }
+    }
+}
+
 /* The battle an altar asks for: story battle 255 loads with the fight's flag set. */
 static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int level) {
     static unsigned char loaded[KIND_COUNT][SKIES_ENEMY_RECORD_SIZE];
@@ -574,6 +604,7 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
     const unsigned char *row = file + ROWS_AT + 255 * ROW_SIZE;
     const char *where = NULL;
     char error[512] = "";
+    unsigned char taken[11][11] = {{0}};
     int named = 0;
 
     story_flag = fight->flag;
@@ -599,6 +630,7 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
         if (kind_of(slot[0]) == NULL) {
             return 0;
         }
+        check_place(fight, slot[0], slot[1], slot[2], taken);
         stand(&battle->slots[s - 4], slot[0]);
         named++;
     }
@@ -619,7 +651,8 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
 /* --------------------------------------------------------------------------- */
 /* The guardians' own rules */
 
-enum { ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
+enum { ENEMY_ITSELF = -1 /* target.self() */,
+       ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
        PARTY_LEAST_HP = 4 /* target.party_least_hp() */,
        PARTY_AWAKE = 16 /* target.random_party_without_status(ASLEEP) */,
        PARTY_ASLEEP = SKIES_ENEMY_PICK_WITH_STATUS + 10 /* target.random_party_with_status(ASLEEP) */,
@@ -629,6 +662,16 @@ enum { ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
 static int is(int command, const char *action) { return command == command_of(action); }
 
 static int used_a_move(int command) { return command > 0 && command < SPELL; }
+
+/* The one of its own side with the fewest HP, by the pick of target.enemy_least_hp(). */
+static const Fighter *weakest(const Battle *battle, const Fighter *self) {
+    const Fighter *least = self;
+    for (int i = 0; i < 8; i++) {
+        const Fighter *other = &battle->slots[i];
+        least = other->kind != NULL && other->able && other->hp < least->hp ? other : least;
+    }
+    return least;
+}
 
 /* Each guardian's comments in enemies.lua, as checks on one decision: `was` is the fighter
  * once asked, `command` and `picker` what it chose and whom for. In a live battle it can be asked
@@ -717,27 +760,33 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
               picker);
         break;
     }
-    case 55: { /* Kiri-orochi: a shade called two turns after it finds one gone, or at once when alone,
-                * and never two rounds running; the wounded healed, itself first */
-        const Fighter *healed = was;
-        CHECK(others < 2 || !is(command, "call_allies_67"), "%s, %s: calls a third shade", name, when);
-        CHECK(!moved || !is(command, "call_allies_67"), "%s, %s: calls two rounds running", name, when);
-        CHECK(others > 0 || moved || is(command, "call_allies_67"), "%s, %s: alone, and %s", name, when,
-              action_of(command));
-        CHECK(others != 1 || moved || is(command, "call_allies_67") == (was->turns >= was->missed + 2),
-              "%s, %s, turn %d: %s, one shade gone since turn %d", name, when, was->turns, action_of(command),
-              was->missed);
-        if (picker == ENEMY_LEAST_HP) {
-            for (int i = 0; i < 8; i++) {
-                const Fighter *other = &battle->slots[i];
-                healed = other->kind != NULL && other->able && other->hp < healed->hp ? other : healed;
-            }
-        }
-        CHECK(!is(command, "sacres") || healed->hp * 100LL / healed->kind->hp <= 50,
+    case 55: { /* Kiri-orochi: Mist Call in the rounds that begin with the mist at his jaws, first of all he does
+                * (begin_round says which those are); the balm for himself or the weakest, at half its HP or less, and
+                * never two rounds running; Breath of Three only by three; his coil for the hardest hitter */
+        const Fighter *healed = picker == ENEMY_LEAST_HP ? weakest(battle, was) : was;
+        CHECK(is(command, "mist_call") == (was->mist && was->called_in != battle->round),
+              "%s, %s, round %d: %s, the mist is %s, the last call in round %d", name, when, battle->round,
+              action_of(command), was->mist ? "at his jaws" : "gone", was->called_in);
+        CHECK(!is(command, "mist_call") || others < 2, "%s, %s: calls a third shade", name, when);
+        CHECK(!is(command, "mist_balm") || picker == ENEMY_ITSELF || picker == ENEMY_LEAST_HP,
+              "%s, %s: a Mist Balm for picker %d", name, when, picker);
+        CHECK(!is(command, "mist_balm") || healed->hp * 100LL / healed->kind->hp <= 50,
               "%s, %s: heals enemy %d with %d of %d HP, itself at %d of %d", name, when, healed->kind->id, healed->hp,
               healed->kind->hp, was->hp, was->kind->hp);
+        CHECK(!is(command, "mist_balm") || was->balmed_in == 0 || battle->round - was->balmed_in >= 2,
+              "%s, %s, round %d: the balm again, after round %d", name, when, battle->round, was->balmed_in);
+        CHECK(!is(command, "breath_of_three") || others == 2, "%s, %s: a Breath of Three with %d shades", name, when,
+              others);
+        CHECK(!is(command, "crushing_coil") || picker == PARTY_HARDEST_HITTER,
+              "%s, %s: a Crushing Coil for picker %d", name, when, picker);
         break;
     }
+    case 56: /* a mist shade: the hush for the best caster, its jaws for the one with the fewest HP */
+        CHECK(!is(command, "hushing_mist") || picker == PARTY_BEST_CASTER, "%s, %s: a Hushing Mist for picker %d",
+              name, when, picker);
+        CHECK(!is(command, "attack") || picker == PARTY_LEAST_HP, "%s, %s: a shade's jaws for picker %d", name, when,
+              picker);
+        break;
     case 57: { /* Kinryu: Golden Breath every third turn while Ginryu stands, Twin Thunder every other one alone;
                 * the turns go on from before he fell */
         static const char *const both = "golden_breath", *const alone = "twin_thunder";
@@ -832,6 +881,16 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
                   "%s, %s, round %d: yellow counts %d and green %d, the mantle made: %d", battle->fight->name, when,
                   battle->round, self->elements[4], self->elements[0], self->wrapped);
         }
+        if (self->kind->id == 55) { /* Kiri-orochi: mist at his jaws before a call, which comes in the third round
+                                     * that begins with a shade gone, or the first with both, never two running */
+            const int called = self->called_in != 0 && self->called_in == battle->round - 1;
+            self->missed = standing(battle) == 3 ? 0 : (called ? 0 : self->missed) + 1;
+            CHECK(self->told == 1 && self->mist == (!called && (self->missed >= 3 || standing(battle) == 1)),
+                  "%s, %s, round %d: the mist is %s with %d shades, round %d with one gone, the last call in round "
+                  "%d (said %d times)",
+                  battle->fight->name, when, battle->round, self->mist ? "at his jaws" : "gone", standing(battle) - 1,
+                  self->missed, self->called_in, self->told);
+        }
         memcpy(self->shown, self->elements, sizeof(self->shown));
     }
 }
@@ -862,19 +921,14 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     CHECK(memcmp(self->shown, self->elements, sizeof(self->shown)) == 0,
           "%s, %s, round %d: enemy %d changes its ratings after the party has chosen", battle->fight->name, when,
           battle->round, self->kind->id);
-    if (standing(battle) == 3) {
-        self->missed = 0;
-    } else if (standing(battle) == 2 && self->missed == 0) {
-        self->missed = self->turns;
-    }
     if (standing(battle) == 1 && self->alone == 0) {
         self->alone = self->turns;
     }
     was = *self;
     check_rules(battle, &was, command, picker, when);
-    if (standing(battle) == 2 && is(command, "call_allies_67")) {
-        self->missed = 0;
-    }
+    self->aimed = picker;
+    self->called_in = is(command, "mist_call") ? battle->round : self->called_in;
+    self->balmed_in = is(command, "mist_balm") ? battle->round : self->balmed_in;
     if (is(command, "thunderclap") || is(command, "heavens_lance")) {
         self->owed = 0;
     }
@@ -897,13 +951,10 @@ static void act(Battle *battle, int slot) {
         self->moved = 1;
         self->moved_in = battle->round;
     }
-    if (is(self->last, "moonlit_balm")) {
-        Fighter *least = self;
-        for (int i = 0; i < 8; i++) {
-            Fighter *other = &battle->slots[i];
-            least = other->kind != NULL && other->able && other->hp < least->hp ? other : least;
-        }
-        least->hp = least->hp + 1200 > least->kind->hp ? least->kind->hp : least->hp + 1200;
+    if (is(self->last, "moonlit_balm") || is(self->last, "mist_balm")) {
+        const int gives = is(self->last, "mist_balm") ? 1000 : 1200;
+        Fighter *healed = self->aimed == ENEMY_LEAST_HP ? (Fighter *)weakest(battle, self) : self;
+        healed->hp = healed->hp + gives > healed->kind->hp ? healed->kind->hp : healed->hp + gives;
     }
     if (is(self->last, "moon_feather")) {
         self->hp = self->hp + 1000 > self->kind->hp ? self->kind->hp : self->hp + 1000;
@@ -997,7 +1048,8 @@ static void play_live(lua_State *L, Battle *battle, int most) {
             Fighter *self = &battle->slots[s], *target = &battle->slots[roll(3)];
             battle->asleep[s % 4] &= roll(100) >= 4;
             if (target->kind != NULL && target->able) {
-                target->hp -= roll(target->kind->hp / 32 + 1);
+                const int helper = target->kind->id == 52 || target->kind->id == 56;
+                target->hp -= roll(target->kind->hp / (helper ? 14 : 64) + 1);
                 target->able = target->hp > 0;
             }
             if (self->kind == NULL || !self->able) {
@@ -1099,6 +1151,38 @@ static int part_named(const char *name) {
     CHECK(at != NULL && sscanf(at + strlen(line), "%d", &number) == 1, "enemies.lua says no %s", name);
     free(enemies);
     return number;
+}
+
+/* The mod's own summon moves bring in its tables the enemy that SUMMONS says, which the stand-in battle goes by. */
+static void test_summons(lua_State *L) {
+    static const char *const tables[] = {SKIES_PAGODA_MOD "/tables/twin_dragons.lua",
+                                         SKIES_PAGODA_MOD "/tables/guardians.lua"};
+    int found = 0, own = 0;
+    for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
+        own += command_of(SUMMONS[i].move) >= OWN_MOVES[0].number;
+    }
+    for (size_t t = 0; t < sizeof(tables) / sizeof(tables[0]); t++) {
+        if (luaL_loadfile(L, tables[t]) != LUA_OK || lua_pcall(L, 0, 1, 0) != LUA_OK) {
+            CHECK(0, "%s does not run: %s", tables[t], lua_tostring(L, -1));
+            lua_pop(L, 1);
+            continue;
+        }
+        lua_getfield(L, -1, "moves");
+        for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
+            if (lua_geti(L, -1, command_of(SUMMONS[i].move)) == LUA_TTABLE) {
+                lua_getfield(L, -1, "effect");
+                lua_getfield(L, -2, "value_18");
+                CHECK(lua_tointeger(L, -2) == 0x2B && lua_tointeger(L, -1) == SUMMONS[i].brings,
+                      "%s has the effect 0x%X and brings %d, not %d", SUMMONS[i].move, (int)lua_tointeger(L, -2),
+                      (int)lua_tointeger(L, -1), SUMMONS[i].brings);
+                lua_pop(L, 2);
+                found++;
+            }
+            lua_pop(L, 1);
+        }
+        lua_pop(L, 2);
+    }
+    CHECK(found == own, "the mod's tables have %d of its %d summon moves", found, own);
 }
 
 /* Utsusemi's six beams have the colours of the six moons, in the order of the mirror: what she turns away is
@@ -1212,7 +1296,9 @@ int main(int argc, char **argv) {
         halo_part = part_named("HALO");
         mantle_part = part_named("MANTLE");
         charge_part = part_named("CHARGE");
+        mist_part = part_named("MIST");
         test_moons(L);
+        test_summons(L);
         test_numbers(L);
         test_play(L);
     }

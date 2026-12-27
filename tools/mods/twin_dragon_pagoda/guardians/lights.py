@@ -19,15 +19,16 @@ WHITE = (1.0, 1.0, 1.0)
 FACE = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.0]])       # a ring that lies flat, set across +x
 
 
-def ribbon(part, points, halves, colours, size):
+def ribbon(part, points, halves, colours, size, sides=((0.0, 1.0, 0.0), (0.0, 0.0, 1.0))):
     """A strip of light along points, seen from every side: two through one another. size: how much larger along
-    each axis the part is when it is shown, in which the strip has the breadths given."""
+    each axis the part is when it is shown, in which the strip has the breadths given. sides: the ways the two are
+    broad, each one way or a row a point, for a line that turns round so far that it goes along one of them."""
     points = np.asarray(points, float) * size
     way = np.gradient(points, axis=0)
-    for side in ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+    for side in sides:
         rows = []
-        for p, w, half, colour in zip(points, way, halves, colours):
-            across = np.asarray(side) - unit(w) * (unit(w) @ np.asarray(side))
+        for p, w, half, colour, s in zip(points, way, halves, colours, np.broadcast_to(side, points.shape)):
+            across = s - unit(w) * (unit(w) @ s)
             across = unit(across) * half
             rows.append([(part, part.corner((p + across * s) / size, (0, 1, 0), byte(*colour)),
                           light_at("glow", 0.5, 0.5 + 0.5 * s)) for s in (-1, 1)])
