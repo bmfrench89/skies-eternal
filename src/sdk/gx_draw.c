@@ -1330,6 +1330,9 @@ void fn_8024E478(GXPrimitive primitive, GXVtxFmt format, int vertices_wide) {
 /* GXBeginDisplayList */
 void fn_80251D80(void *list, u32 size) {
     skies_gx_end();
+    if (skies_real_clouds_enabled()) {
+        skies_real_clouds_recording(1); /* the modes it changes for a draw stay out of the list, and the list's in it */
+    }
     forget_arrays();
     recording_size = size;
     recording = true;
@@ -1351,6 +1354,9 @@ u32 fn_80251E48(void) {
     u32 length;
 
     skies_gx_end();
+    if (skies_real_clouds_enabled()) {
+        skies_real_clouds_recording(0);
+    }
     recording = false;
     recording_list = NULL;
     skies_widescreen_record(0);

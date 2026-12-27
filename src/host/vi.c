@@ -230,6 +230,7 @@ static void pump_events(void) {
             /* Photo mode asked for (L + R + Y or P): the tick about to run is drawn whole and kept. */
             int photo = skies_photo_frame_opens();
             frame_open = TRUE;
+            skies_look_pipelines_prepare();
             latency_tick_open(SDL_GetTicksNS());
             if (skies_frame_rate_pictures() != 0 || photo) {
                 skies_frame_rate_tick_begin();
@@ -363,6 +364,30 @@ void skies_fast_idle(long long until) {
  *   draws with"). */
 static void wait_pipelines(void);
 
+/* Ticks left to settle without --fast (skies_vi_settle), and how much longer they may wait in all:
+ * a shader that never gets ready held each of them up for the whole limit, 12 s together. */
+static int settle_ticks;
+static Uint64 settle_left;
+#define SETTLE_LONGEST 3000000000ull
+
+static BOOL settling(void) { return skies_fast() || (settle_ticks > 0 && settle_left > 0); }
+
+/*
+ * skies_vi_settle (port).
+ * Game: none.
+ * In: how many of the next ticks, the open one included, wait at their end for the shaders their draws need.
+ * Out: none.
+ * Side effects: as settle_pipelines, for at most 3 s over all of them.
+ *   For a change that has much of the scene drawn with other shaders at once, as real clouds
+ *   coming in: aurora leaves out a draw whose shader isn't built, and the rift's wall was
+ *   missing from the world map for 3 ticks.
+ * Confirmed: Mac 2026-12-25, on 2.0 (docs/graphics-options.md).
+ */
+void skies_vi_settle(int ticks) {
+    settle_ticks = ticks + 1; /* a deferred frame is read during the tick after it */
+    settle_left = SETTLE_LONGEST;
+}
+
 static void settle_pipelines(void) {
     skies_gx_drain();
     wait_pipelines();
@@ -379,10 +404,12 @@ static void wait_pipelines(void) {
         return;
     }
     start = SDL_GetTicksNS();
-    while (aurora_get_stats()->requestedPipelines != 0) {
+    while (aurora_get_stats()->requestedPipelines != 0 &&
+           (skies_fast() || SDL_GetTicksNS() - start < settle_left)) {
         SDL_DelayNS(50000);
     }
     waited = SDL_GetTicksNS() - start;
+    settle_left -= waited < settle_left ? waited : settle_left;
     if (waited >= 250000000ull) {
         skies_log(SKIES_LOG_INFO, "skies::vi", "frame %u waited %.1f s for %u shader pipelines to compile",
                   frames_presented + 1, (double)waited / 1e9, requested);
@@ -1082,7 +1109,7 @@ static int overlap_reader(void) { return GXAuroraOnFifoThread() != GX_FALSE; }
 static void frame_read(int phase) {
     if (phase == AURORA_FRAME_DECODED) {
         skies_barrier_lift();
-        if (skies_fast()) {
+        if (settling()) {
             wait_pipelines();
         }
         return;
@@ -1160,7 +1187,7 @@ static void end_tick_frame(void) {
         tick_frame = frames_presented + 1;
     }
     defer = defer_frame();
-    if (skies_fast() && !defer) {
+    if (settling() && !defer) {
         settle_pipelines();
     }
     if (!tick_hidden) {
@@ -1212,14 +1239,72 @@ static void end_tick_frame(void) {
     tick_replays = tick_hidden;
     frame_open = FALSE;
     frame_drawn = TRUE;
+    if (settle_ticks > 0) {
+        settle_ticks--;
+    }
+}
+
+/* How long in-between pictures are held back in a row for shaders still being built. A shader that
+ * never gets ready would otherwise keep them off the screen for good. */
+#define HOLD_LIMIT_NS 10000000000ull
+
+/*
+ * hold_picture (port; --fps and --fps-lead).
+ * Game: none.
+ * In: the picture just drawn: its place in the tick, and whether a draw of it wanted a shader that is
+ *   still being built (aurora_frame_lacks_pipelines).
+ * Out: whether to keep the picture before it on the screen instead.
+ * Side effects: logs how many were held once a whole one comes, or at the limit.
+ * Confirmed: Mac, 2026-12-24, an empty shader cache: the in-between pictures of a first meeting with a
+ *   cloud layer lacked it, for the blended coordinates need shaders of their own, and the sky flickered
+ *   (docs/fps.md, "Some ticks are shown at 30"). Only a picture the tick can do without is held: never
+ *   the tick's own, nor the first of a tick under --fps-lead, so the game's 30 pictures a second always
+ *   come. Not under --fast without --pace, whose captures want every picture.
+ */
+static BOOL hold_picture(float motion) {
+    static Uint64 since;       /* when the first of the pictures now held in a row was, 0 for none */
+    static unsigned int held;  /* how many */
+    static BOOL gave_up;       /* the limit passed: shown as they are until one is whole */
+    const BOOL spare = skies_frame_rate_lead() >= 0.0f ? tick_pictures > 1 : motion < 1.0f;
+    Uint64 now;
+    if (!spare || (skies_fast() && !skies_paced())) {
+        return FALSE;
+    }
+    now = SDL_GetTicksNS();
+    if (!aurora_frame_lacks_pipelines()) {
+        if (since != 0 && !gave_up) {
+            skies_log(SKIES_LOG_INFO, "skies::vi", "tick %u: %u in-between pictures held back over %.2f s for shaders",
+                      tick_frame, held, (double)(now - since) / 1e9);
+        }
+        since = 0;
+        held = 0;
+        gave_up = FALSE;
+        return FALSE;
+    }
+    if (gave_up) {
+        return FALSE;
+    }
+    if (since == 0) {
+        since = now;
+    } else if (now - since >= HOLD_LIMIT_NS) {
+        gave_up = TRUE;
+        skies_log(SKIES_LOG_WARNING, "skies::vi",
+                  "tick %u: %u in-between pictures held back over %.0f s and a shader is still not ready; showing them without it",
+                  tick_frame, held, (double)(now - since) / 1e9);
+        return FALSE;
+    }
+    held++;
+    return TRUE;
 }
 
 /* --fps: shows a replay of the tick, its motion placed by `motion` from the tick before
  * (0) to this one (1) and on ahead of it (--fps-lead, above 1), its colours by `looks`
- * (0 to 1). A replay that fails is not shown, and the tick's other replays are dropped.
+ * (0 to 1). A replay that fails is not shown, and the tick's other replays are dropped; one
+ * that lacks something is held back (hold_picture), and the tick's others still come.
  * Returns the host time the picture was made (before its present), or 0 when none was shown. */
 static Uint64 show_picture(float motion, float looks) {
     BOOL shown;
+    BOOL held;
     Uint64 start = SDL_GetTicksNS();
     Uint64 made;
     if (!skies_frame_rate_replayable()) {
@@ -1232,7 +1317,8 @@ static Uint64 show_picture(float motion, float looks) {
     }
     skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);
     shown = aurora_replay_draw_at(motion, looks);
-    if (shown) {
+    held = shown && hold_picture(motion);
+    if (shown && !held) {
         skies_soften_picture(); /* --soften */
         skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
         skies_photo_screenshot_point(); /* F12 */
@@ -1248,11 +1334,14 @@ static Uint64 show_picture(float motion, float looks) {
     skies_spell_skip_draw();
     skies_photo_draw();
     made = SDL_GetTicksNS();
-    aurora_end_frame_present(shown);
+    aurora_end_frame_present(shown && !held);
     skies_frame_rate_picture(shown, made - start);
     if (!shown) {
         tick_replays = FALSE;
         return 0;
+    }
+    if (held) {
+        return made; /* made in time, so the governor takes it for one */
     }
     skies_frame_rate_presented(tick_frame, tick_pictures);
     latency_shown(motion - 1.0f);
@@ -1547,6 +1636,7 @@ void fn_8023E460(void) {
         skies_scene_frame(); /* --scene: ends the run when the scene does */
         skies_save_anywhere_poll(frames_presented);
         skies_load_where_saved_poll(frames_presented);
+        skies_unplaced_load_poll(frames_presented);
         skies_day_night_frame(); /* the world map's sky for the next frame */
         skies_widescreen_frame(); /* the next frame's width */
         skies_sound_test_poll(frames_presented);

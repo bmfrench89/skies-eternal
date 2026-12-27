@@ -145,12 +145,15 @@ extern "C" void skies_show_fps_enable(void) { show_fps = true; }
  *   with post effects and HUD in place; game state matches main's (docs/graphics-options.md).
  */
 extern "C" void skies_render_options_apply(void) {
+    const char *look = skies_painterly_enabled()     ? "--valkyria"
+                       : skies_cel_shade_outlines()  ? "--cel-shade's ink"
+                       : skies_god_rays_enabled()    ? "--god-rays"
+                       : skies_real_clouds_wanted()  ? "--real-clouds"
+                                                     : nullptr;
+    if (look != nullptr) {
+        aurora_want_normals(); /* from the first frame: turning them on later costs a frame's draws */
+    }
     if (msaa_samples > 1) {
-        const char *look = skies_painterly_enabled()     ? "--valkyria"
-                           : skies_cel_shade_outlines()  ? "--cel-shade's ink"
-                           : skies_god_rays_enabled()   ? "--god-rays"
-                           : skies_real_clouds_enabled() ? "--real-clouds"
-                                                         : nullptr;
         if (look != nullptr) {
             skies_log(SKIES_LOG_WARNING, MODULE, "--msaa is off: %s reads the scene's normals, which MSAA can't keep",
                       look);

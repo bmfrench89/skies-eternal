@@ -100,7 +100,8 @@ title's (map 299, a field map with a player and free control).
 5. a passage that leads, over any number of passages, to something other than an exit not started;
 6. an exit not taken: it may leave the map;
 7. a passage that leads to an exit not taken, or to a place to look for someone missing, then an exit that leads, over any number of known maps, to one with something left;
-8. boarding the ship (`M04444`), which ends the run: flying is a later phase.
+8. the first option of a thing's yes-or-no question (below): here, then beyond a passage, then on another known map;
+9. boarding the ship (`M04444`), which ends the run: flying is a later phase.
 
 Someone who came into a house after the explorer had been there is looked for where something
 within 30 units was reached before. A passage taken twice with nothing new started in between is not taken again until something
@@ -114,7 +115,10 @@ control some frames after it starts.
 six frames. For A it then turns to it and presses only while the test, asked the way the
 player really faces, takes the target. A question is answered with its first option not yet
 given, by its hash, and a talk target whose question has options left is started again, up
-to four times. A shop or save menu gets B after 600 frames; 9,000 frames without free
+to four times. A question with two options that a thing asks (an entry from `M04000`, not a person)
+is refused first, with its last option, since its first may take the player away for good (Shrine
+Island's "return to the ship?", 2026-12-25); the first is given once nothing else is left. Boarding's own
+question (`M04444`) gets its first option at once, being picked last already. A shop or save menu gets B after 600 frames; 9,000 frames without free
 control fail the run.
 
 **How a target can end**, in the log's last lines and the report:

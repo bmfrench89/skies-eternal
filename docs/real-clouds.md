@@ -38,6 +38,12 @@ cloud), are step 3 of the development notes.
    walls hold the camera too, and are a few hundred units at most). Its draws, and the 2D quad each frame starts with,
    are loaded at the far plane by narrowing the game's viewport's depth range
    (the GXSetViewport adapters). After the 3D scene, a pixel at the far plane is open sky.
+   Only a draw with a depth range or mode of its own loads one, and the game's is put back after it and at both ends of a
+   display list being recorded (`skies_real_clouds_recording`); Valua's flat dark sky, twelve sheets that write depth in
+   the game, writes none (`skies_sky_sheet`).
+   On the world map the game's sorted lists come before the clouds, which paint over open sky and what stood before
+   it without depth: the ship's engine plumes and wing-tip streaks. Near lists recorded without depth writes wait, and
+   are played right after the clouds (`skies_late_lists_draw`).
 2. **March.** At half the frame's size, a compute pass marches each pixel's ray through
    two slabs: a deck (the sea of clouds) and a cumulus layer above, fixed in the world
    and stopping at the scene's depth. The game draws one frame with cameras that differ only in

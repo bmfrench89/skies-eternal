@@ -284,6 +284,7 @@ long long skies_dvd_next_due(void);
 void skies_vi_start(unsigned int frames);
 /* Frames presented so far (counted at the VI frame boundary). */
 unsigned int skies_vi_frames(void);
+void skies_vi_settle(int ticks); /* the next ticks wait for the shaders they draw with */
 
 /* Scripted controller input for unattended runs (--press, src/sdk/pad.c):
  * comma-separated FRAME:BUTTONS[:HOLD] entries, BUTTONS joined with '+' from A, B, X,
@@ -621,6 +622,8 @@ int skies_save_anywhere_combo(void); /* on, with the three buttons down: the wor
 void skies_load_where_saved_enable(void);
 int skies_load_where_saved_enabled(void);
 void skies_load_where_saved_poll(unsigned int frame);
+/* A loaded scene with no way to load is entered from a neighbour (src/features/saves/unplaced_load.c). */
+void skies_unplaced_load_poll(unsigned int frame);
 
 /* Save files (--save-files, src/features/saves/save_files.c, decision 0032): the save and
  * Continue screens skip the memory card question and list 98 saves on fourteen pages
@@ -947,6 +950,10 @@ int skies_sky_frame(SkiesSkyFrame *out);
  * having logged why, for an unknown mode. */
 int skies_real_clouds_configure(const char *mode);
 int skies_real_clouds_enabled(void);
+int skies_real_clouds_wanted(void);     /* asked for: drawn once its shaders are built */
+void skies_real_clouds_frame_begin(void);
+/* A display list starts (1) or ends (0) being recorded. */
+void skies_real_clouds_recording(int on);
 void skies_real_clouds_scene(const float *projection);
 void skies_real_clouds_projection(const float *projection, int perspective);
 void skies_real_clouds_begin(unsigned vertices, int format); /* format -1: a display list */
@@ -954,6 +961,11 @@ void skies_real_clouds_sky_model(int drawing, const float *centre, float radius)
 int skies_real_clouds_backdrop(void); /* inside a backdrop model's draw */
 void skies_real_clouds_frame_end(void);
 void skies_real_clouds_blend_mode(int mode); /* GXSetBlendMode's adapter (src/sdk/gx_objects.c) */
+
+/* The shaders of cel shading, bloom, god rays and real clouds, built on a thread of their own before the look first
+ * draws (src/features/graphics/look_pipelines.cpp). */
+void skies_look_pipelines_prepare(void);
+void skies_look_pipelines_stop(void);
 
 /* Bloom (--bloom, src/features/graphics/bloom.cpp, docs/bloom.md): a glow round the 3D scene's
  * bright parts, drawn at the cel-shading pass's point. Off by default. Configure (mode

@@ -2158,6 +2158,7 @@ done:
 
 /* --- 0x80118368: apply a published position command to the player --- */
 
+extern void skies_unplaced_load_placed(void);
 extern int skies_load_where_saved_take(const f32 values[6], s32 ground, f32 position[3], s32 rotation[3], u16 *saved_ground);
 
 /*
@@ -2187,6 +2188,8 @@ void player_apply_route_command(FieldActor *object) {
     if ((*(PlayerApplyRouteCommandRouteCommand *)&placement_command_block).kind_00 == 0) {
         return;
     }
+
+    skies_unplaced_load_placed(); /* skies: a scene with no way to load (docs/saves.md) */
 
     /* skies: --load-where-saved (src/features/saves/load_where_saved.c, decision 0033): the
      * loaded scene's placement becomes the saved pose and ground. */

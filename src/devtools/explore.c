@@ -37,11 +37,16 @@
  *   7. a passage taken before that leads to an exit not taken or to where someone missing was
  *      last near, then an exit taken before that
  *      leads, over any number of known maps, to one with work;
- *   8. boarding the ship (M04444), which ends the run: flying is a later phase.
+ *   8. the "yes" of a thing's yes-or-no question (below), here, then beyond a passage, then on
+ *      another known map;
+ *   9. boarding the ship (M04444), which ends the run: flying is a later phase.
  * Else the map is done. An entry that starts on the way to another target counts as done. A
  * choice the game asks is answered with its first option not yet given, by the question's
  * hash (the event trace's); a talk target whose question still has options left is done
- * again, up to four times, to give them.
+ * again, up to four times, to give them. But a question with two options that a thing asks (an
+ * entry from M04000: a dock, a lift, a counter; not a person) gets its last option first, for
+ * its first may take the player away for good ("Return to the ship?"); the first is given in
+ * its turn, sort 8. Boarding's own question (M04444), picked last anyway, gets its first at once.
  *
  * It only reads the game (the script's conditions draw no random numbers; the touch test
  * puts back what it moves) and keeps no generator of its own, so a run repeats exactly under
@@ -97,6 +102,7 @@
 #define SETTLE_ARRIVED 40   /* and on a new map: the player is put in place some frames after control comes */
 #define ENCLOSED 10         /* fewer points than this: still in a doorway, look again */
 #define BOARD 4444          /* the entry that boards the ship (Pirate Isle's dock): last, it leaves the ground */
+#define THING 4000          /* talk entries from here on are things, below it people */
 #define MAX_DESTS 512       /* passages whose far side is remembered */
 
 enum { STATE_TODO, STATE_DONE, STATE_GAVE_UP };
@@ -128,6 +134,7 @@ typedef struct {
     unsigned int hash;
     int count;
     unsigned int given; /* a bit per option answered */
+    int refused_first;  /* a thing's yes-or-no question: its first option waits (sort 8) */
 } Ask;
 
 extern unsigned char field_script_state[];   /* the area script: entry table at +0x820, count +0x824 */
@@ -173,6 +180,8 @@ static int free_run;            /* free frames in a row */
 static int carried;             /* of them, those the player has been moving in */
 static int through = -1;        /* the passage just taken: the next flood is its far side */
 static int was_free;
+static int for_yes;             /* the pick in hand is for the first option of a question refused before */
+static int waiting_counts;      /* choose: whether what waits for sort 8 is work in this pass */
 static int have_last_xz, have_free_xz;
 static float last_x, last_z;    /* the player last frame */
 static float free_x, free_z;    /* and when they last had control */
@@ -346,10 +355,20 @@ static int question_left(const Target *target) {
     return ask != NULL && ask->count > 0 && ask->given != (ask->count >= 32 ? 0xFFFFFFFFu : (1u << ask->count) - 1);
 }
 
+/* Whether all that is left of a target is the first option of a question refused before. */
+static int waits(const Target *t) {
+    const Ask *ask;
+    if (t->state != STATE_DONE || !question_left(t)) {
+        return 0;
+    }
+    ask = find_ask(t->ask);
+    return ask->refused_first && !(ask->given & 1u);
+}
+
 /* Whether a target is work left: open when last seen, not given up, not failed too often,
  * and not started (or a talk target whose question has options left). */
 static int unfinished(const Target *t) {
-    if (!t->open || t->state == STATE_GAVE_UP || t->fails >= FAILS) {
+    if (!t->open || t->state == STATE_GAVE_UP || t->fails >= FAILS || (waits(t) && !waiting_counts)) {
         return 0;
     }
     return t->state == STATE_TODO || (t->state == STATE_DONE && question_left(t));
@@ -609,6 +628,7 @@ void skies_explore_frame(unsigned int frame) {
             ask->hash = hash;
             ask->count = 0;
             ask->given = 0;
+            ask->refused_first = 0;
         }
         if (last_done >= 0 && last_started == last_done && last_started_hold) {
             /* its own question, not one of a scene that began later */
@@ -617,7 +637,8 @@ void skies_explore_frame(unsigned int frame) {
     }
 }
 
-/* The answer to the choice on screen (`count` options): the first not given yet. */
+/* The answer to the choice on screen (`count` options): the first not given yet; the last, for a
+ * thing's yes-or-no question, until the pick is for the other. */
 int skies_explore_answer(int count) {
     unsigned int hash;
     Ask *ask;
@@ -628,6 +649,20 @@ int skies_explore_answer(int count) {
         return 0;
     }
     ask->count = count;
+    if (count == 2 && !for_yes && last_started >= 0 && last_started_hold &&
+        is_kind(&targets[last_started], SKIES_NAV_TALK) && targets[last_started].spot.key >= THING &&
+        targets[last_started].spot.key != BOARD) { /* boarding is picked last as it is */
+        if (ask->given == 0) {
+            ask->refused_first = 1;
+        }
+        if (!(ask->given & 2u)) {
+            started_count++;
+            tried_count++;
+        }
+        ask->given |= 2u;
+        out("ask %08x (2 options): answered 1, the other waits", hash);
+        return 1;
+    }
     for (k = 0; k < count && k < 32; k++) {
         if (!(ask->given & (1u << k))) {
             ask->given |= 1u << k;
@@ -736,7 +771,7 @@ static int skipped(const Target *t) {
 
 /* Whether a passage or exit may be taken again to reach work beyond it. */
 static int retakable(const Target *t) {
-    int person = is_kind(t, SKIES_NAV_TALK) && t->spot.key < 4000;
+    int person = is_kind(t, SKIES_NAV_TALK) && t->spot.key < THING;
     return t->state == STATE_DONE && t->retakes < (person ? RETAKES_TALK : RETAKES) && t->fails < FAILS &&
            (t->taken_at != tried_count + 1 || t->barren < BARREN);
 }
@@ -796,13 +831,15 @@ static int passages_to_work(int from, int here, int exits) {
     return -1;
 }
 
-enum { PICK_TALK, PICK_AGAIN, PICK_CLIMB, PICK_DOOR, PICK_WAY_OUT, PICK_PASSAGE, PICK_EXIT, PICK_PASSAGE_EXIT, PICK_BACK, PICK_BOARD, PICKS };
+enum { PICK_TALK, PICK_AGAIN, PICK_CLIMB, PICK_DOOR, PICK_WAY_OUT, PICK_PASSAGE, PICK_EXIT, PICK_PASSAGE_EXIT, PICK_BACK,
+       PICK_YES, PICK_PASSAGE_YES, PICK_BACK_YES, PICK_BOARD, PICKS };
 
 /* The pick among the map's targets (see the top of the file); -1 when none. */
 static int choose(int number, int letter, float x, float z, float *best_distance, int *how) {
     int i, best = -1, pass, here = map_index(number, letter), best_depth = 0x7FFFFFFF;
     *best_distance = INFINITY;
     for (pass = 0; pass < PICKS && best < 0; pass++) {
+        waiting_counts = pass >= PICK_YES && pass <= PICK_BACK_YES;
         for (i = 0; i < target_count; i++) {
             Target *t = &targets[i];
             float d;
@@ -829,8 +866,9 @@ static int choose(int number, int letter, float x, float z, float *best_distance
                 break;
             case PICK_PASSAGE:
             case PICK_PASSAGE_EXIT:
+            case PICK_PASSAGE_YES:
                 if (t->passage && retakable(t)) {
-                    depth = passages_to_work(i, here, pass == PICK_PASSAGE_EXIT);
+                    depth = passages_to_work(i, here, pass != PICK_PASSAGE);
                     fits = depth >= 0;
                 }
                 break;
@@ -838,7 +876,11 @@ static int choose(int number, int letter, float x, float z, float *best_distance
                 fits = is_kind(t, SKIES_NAV_EXIT) && to_do(t);
                 break;
             case PICK_BACK:
+            case PICK_BACK_YES:
                 fits = t->spot.key != BOARD && leads_to_work(t, here, &depth);
+                break;
+            case PICK_YES:
+                fits = t->spot.key != BOARD && to_do(t) && waits(t);
                 break;
             default:
                 fits = t->spot.key == BOARD && to_do(t);
@@ -856,6 +898,7 @@ static int choose(int number, int letter, float x, float z, float *best_distance
             }
         }
     }
+    waiting_counts = 0;
     return best;
 }
 
@@ -887,7 +930,8 @@ static void add_climbs(int number, int letter) {
 /* The next target, with free control on the current map: 1 with its spot; 0 when the map
  * has nothing left. */
 int skies_explore_next(unsigned int frame, SkiesNavSpot *spot) {
-    static const char *const hows[PICKS] = {"", "again, ", "", "", "", "passage ", "", "passage ", "way to work ", "last, "};
+    static const char *const hows[PICKS] = {"", "again, ", "", "", "", "passage ", "", "passage ", "way to work ",
+                                              "for its yes, ", "passage to a yes ", "way to a yes ", "last, "};
     int number = skies_sense_route_number(), letter = skies_sense_route_letter();
     int i, best, how = 0;
     float x, z, best_distance;
@@ -945,7 +989,9 @@ int skies_explore_next(unsigned int frame, SkiesNavSpot *spot) {
     current = best;
     picks++;
     t = &targets[best];
-    if (how == PICK_PASSAGE || how == PICK_PASSAGE_EXIT || how == PICK_BACK) {
+    for_yes = how == PICK_YES;
+    if (how == PICK_PASSAGE || how == PICK_PASSAGE_EXIT || how == PICK_BACK || how == PICK_PASSAGE_YES ||
+        how == PICK_BACK_YES) {
         t->retakes++;
         t->barren = t->taken_at == tried_count + 1 ? t->barren + 1 : 1;
         t->taken_at = tried_count + 1;

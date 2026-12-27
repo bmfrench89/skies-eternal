@@ -77,7 +77,8 @@ is in it, and gathers the licences of what is built in (the launcher's typefaces
 aurora, Lua, the licence files of what the build fetched into `_deps`, and
 `platforms/linux/licenses` for Dawn, its SPIRV-Tools and nod, which come prebuilt without
 theirs). It also packs `dcaudio`, the Dreamcast music importer the launcher runs, held to
-the same libraries, with its GPLv3 licence and `dcaudio-source.tar.gz`. The first package on the Deck (2026-11-24): 23 MB, a 40 MB game, needing
+the same libraries, with its GPLv3 licence and `dcaudio-source.tar.gz`, and the starter shader list,
+`initial_pipeline_cache.db` (decision [0052](decisions/0052-starter-shader-cache.md)). The first package on the Deck (2026-11-24): 23 MB, a 40 MB game, needing
 `libz`, `libm`, `libc` and nothing newer than GLIBC_2.35.
 
 ## On the Deck

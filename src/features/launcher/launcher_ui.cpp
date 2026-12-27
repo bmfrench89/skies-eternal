@@ -1370,9 +1370,12 @@ void scenes_section(State &state, const Fonts &fonts, float width, bool ready) {
   if (toggle("##all_scenes", &all)) {
     state.settings.set(kShowAllScenes, all ? "on" : "off");
   }
+  const float right = ImGui::GetCursorPosX() + width;
   ImGui::SameLine(0.0f, U(12.0f));
   ImGui::PushFont(fonts.body);
+  ImGui::PushTextWrapPos(right);
   ImGui::TextUnformatted("Show scenes my saves haven't reached (spoilers)");
+  ImGui::PopTextWrapPos();
   ImGui::PopFont();
   ImGui::Dummy(U(0.0f, 10.0f));
   for (int i = 0; i < skies_scene_count(); ++i) {

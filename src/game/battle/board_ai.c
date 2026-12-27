@@ -697,7 +697,51 @@ void battle_board_create_grid_piece(int index_wide)
     battle_slots[index].target = index;
 }
 
+/* skies: whether the battle has no place for a party member: a story battle's row is written for
+ * the story's party at that point, and leaves the slots past it empty (255) or on the wall. */
+static int skies_member_unplaced(s32 slot, const BattleFormationSlot *start)
+{
+    return slot < 4 && (start->kind == 0xFF || (start->x != -1 && board_grid_empty[start->y * 11 + start->x] == 0x7F));
+}
+
+/* skies: puts such a member on the free cell nearest the leader. */
+static void skies_place_member_by_leader(s32 slot)
+{
+    const s32 leader_x = battle_setup.slots[0].cell_x;
+    const s32 leader_y = battle_setup.slots[0].cell_y;
+    s32 best = 0x7FFFFFFF;
+    s32 best_x = -1;
+    s32 best_y = -1;
+    s32 x;
+    s32 y;
+
+    for (y = 9; y >= 1; y--) {
+        for (x = 1; x <= 9; x++) {
+            const s32 dx = x - leader_x;
+            const s32 dy = y - leader_y;
+
+            if (board_grid[y * 11 + x] == 0 && dx * dx + dy * dy < best) {
+                best = dx * dx + dy * dy;
+                best_x = x;
+                best_y = y;
+            }
+        }
+    }
+    if (best_x > 0) {
+        board_grid[best_y * 11 + best_x] = slot + 0x50;
+        battle_setup.slots[slot].cell_x = best_x;
+        battle_setup.slots[slot].cell_y = best_y;
+    }
+}
+
 /* --- 0x80084570: place every piece on the board grid --- */
+
+/*
+ * Departure from the decomp: a party member the battle's row has no place for stands by the
+ * leader. Retail leaves them at 0,0, on the board's wall, from where they step off the board and
+ * mark the heap (the development notes, "A party the story never has stands on the board's
+ * wall"). The story's own parties never need it; the cheats menu's and Open Skies' do.
+ */
 
 /*
  * battle_board_place_all_pieces: place every piece on the board grid.
@@ -732,7 +776,7 @@ restart:
             continue;
         }
         start = &battle_formation->slots[i];
-        if (start->kind == 0xFF) {
+        if (start->kind == 0xFF || skies_member_unplaced(i, start)) {
             continue;
         }
         if (start->x == -1) {
@@ -812,6 +856,11 @@ restart:
         battle_setup.slots[i].cell_x = x;
         battle_setup.slots[i].cell_y = y;
     } while (++i < 12);
+    for (i = 1; i < 4; i++) {
+        if (battle_members[i] != 0 && skies_member_unplaced(i, &battle_formation->slots[i])) {
+            skies_place_member_by_leader(i);
+        }
+    }
 
     switch (battle_initiative) {
     case 0:

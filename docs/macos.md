@@ -59,6 +59,7 @@ Skies Eternal.app/Contents/
   MacOS/skies-eternal   the game; with no --disc it opens the launcher
   MacOS/dcaudio         the Dreamcast music importer
   Resources/AppIcon.icns
+  Resources/initial_pipeline_cache.db   the starter shader list (decision 0052)
   Resources/Licenses/   (the download's copy only)
 ```
 

@@ -49,6 +49,7 @@ SkiesEternal/
   dxcompiler.dll, dxil.dll  the shader compiler Dawn's Direct3D 12 backend loads by name
   vcruntime140*.dll, msvcp140*.dll   the Visual C++ runtime, app-local
   dcaudio.exe             the Dreamcast music importer (GPLv3), and dcaudio-source.tar.gz
+  initial_pipeline_cache.db   the starter shader list (decision 0052)
   README.txt              platforms/windows/README.txt, with Windows line endings
   licenses/
 ```

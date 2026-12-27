@@ -49,7 +49,7 @@ either can install, update and start the port for you.
 | macOS (Apple silicon, macOS 13+) | Played start to finish | The app is not notarized: the first time, macOS stops it. On macOS 15 and later, allow it under System Settings > Privacy & Security > Open Anyway; on 13 and 14, Control-click it and choose Open. The download's `README.txt` walks through it. |
 | Steam Deck and Linux | Built and packaged | Add it to Steam as a non-Steam game. The download's `README.txt` walks through it. |
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
-| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. Ships a starter shader cache, which the launcher prepares in about a minute the first time, so scenes draw on time from the first run. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
+| Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. The launcher prepares the shaders in about a minute the first time. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
 | Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
 | PS Vita (running homebrew) | Plays at 30 fps on a stock Vita | Its own release, [Vita 1.0](../../releases/tag/vita-1.0): install the `.vpk` with VitaShell and copy your disc to it as a plain `.iso`. The game and a few options, without the launcher and the newer graphics options. Source and instructions are on the [vita branch](../../tree/vita). |
 
@@ -78,6 +78,8 @@ press **Set Sail!**. It remembers everything for next time.
   choice of graphics API. A 4:3 game keeps its shape in a wide window, with black bars at
   the sides.
 - **Saves** are memory card files in Dolphin's own format, so they copy either way.
+- **A list of ready shaders** comes with the Windows, macOS, Linux and Android downloads, so scenes
+  draw on time from the first start.
 
 ### Looks (experimental)
 

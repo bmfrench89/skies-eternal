@@ -80,6 +80,9 @@ if strings "$folder/skies-eternal" | grep -E '/Users/[^/]+/' | head -5 | grep -q
   strings "$folder/skies-eternal" | grep -E '/Users/[^/]+/' | head -5 >&2
 fi
 
+# The starter shader list (decision 0052), beside the game, where aurora looks for it.
+cp "$root/assets/starter_pipeline_cache.db" "$folder/initial_pipeline_cache.db"
+
 # The desktop entry, its icons, the menu script and the README.
 cp "$here/skies-eternal.desktop" "$here/install-desktop-entry.sh" "$folder/"
 chmod +x "$folder/install-desktop-entry.sh"

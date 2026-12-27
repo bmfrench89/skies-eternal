@@ -2,6 +2,21 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 1.6.3 (2026-12-27)
+
+- **Save anywhere: no more saves that load to a black screen.** In a few rooms the original never lets you save in, a save made with Save anywhere loaded into a black screen and stayed there. Those rooms don't know how to start from a save, so nobody was put in the room and no camera looked at it. Now the game comes in the way you would from the room next door. If you have a save stuck like that, load it again: the save itself is fine.
+- **No more long freeze on the first start with looks on.** With Cel shading, Bloom, Sun shafts or Real clouds on, the very first start could stop for up to 5 seconds as the first scene appeared. They now get ready in the background, and one that is still getting ready joins the picture a moment later.
+- **Your first sail no longer starts in the dark.** On the very first start, the world map could stay black for 2 to 3 seconds while the port got its shaders ready. The downloads now bring a list of them along, so the ship and the sky are there as the scene fades in.
+- **Smooth motion: no more gap in the clouds, and cleaner camera cuts.** With smooth motion on, a strip of clear sky and thin lines could open in the world map's clouds while the ship turned. The clouds stay in one sheet now. Quake's fire mostly stays put instead of jumping about. When the camera whips round in a battle, the floor no longer opens up for an instant, and when it cuts in a ship battle, Real clouds cut along with it.
+- **Story battles with a bigger party than the story has.** If you added members with the cheats menu, some early battles, like the boss of Shrine Island, had no place for them. They stood in the corner of the battlefield, partly inside its edge, and could walk off it, which could crash the game later. They now start next to Vyse. The story's own parties were never affected.
+- **Real clouds: menus show one page at a time again.** With Real clouds on, a menu that fills the screen could show several of its pages on top of each other, like the lists of every tab in Vyse's Items. Now you only see the page you opened.
+- **Real clouds: shadows have their right shape again.** With Real clouds on, Vyse's shadow on the ground was a wide blob, and things drawn after a shadow could go missing, like a white cloud and the lit windows of a ship in the opening. Two flat dark sheets in the sky near Valua are gone too.
+- **Real clouds: the ship's white trails are back.** On the world map, the trails behind your ship's engines and off its wing tips were missing with Real clouds on.
+- **Quitting with HD textures on no longer gets stuck.** Once in a long while the game could hang as it closed, and you had to force it to quit. We only ever saw it once, so if it still happens to you, tell me.
+- **Mac and Linux: resizing the window during fast-forward no longer freezes the game.** It could stop for good if the window changed size while you were fast-forwarding, on a Steam Deck too.
+- **The Cutscenes section fits in small windows.** At 640x480 the label of the switch that shows every scene ran out of its panel. It now wraps onto a second line.
+- **Load where you saved works on Sailors' Island.** With the option on, a save made outside the inn put you back on your spot for a moment and then moved you into the inn. Now you stay where you saved.
+
 ## 1.6.2 (2026-12-24)
 
 - **Ship battles: crew specials and items no longer crash the game.** Marco's crew command, and some items and ship items, load a set of sounds of their own when you use them in a ship battle. The port asked the disc for a scrambled file name, so those sounds never played, and the battle's ordinary sounds were thrown out with them. Often they came back by themselves, but in some battles, Recumen's among them, the game crashed within a second.

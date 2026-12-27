@@ -360,6 +360,7 @@ void skies_exit(int status) {
     skies_coverage_write();
     skies_capture_finish();
     aurora_dvd_close();
+    skies_look_pipelines_stop();
     aurora_shutdown();
 #ifdef __ANDROID__
     while (exit_handler_count > 0) {
@@ -454,6 +455,7 @@ void skies_restart(void) {
     skies_console_flush();
     skies_capture_finish();
     aurora_dvd_close();
+    skies_look_pipelines_stop();
     aurora_shutdown();
 #if defined(__linux__)
     /* The running executable itself, however it was started: Steam and a desktop entry

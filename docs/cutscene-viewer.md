@@ -29,7 +29,7 @@ event flags, and plays the scene. Each condition in `scene_list.c` was read from
   Rains of Destruction is me249a, then me250a.
 - A scene that hands control back ends when the screen has faded to black
   (`SKIES_SCENE_ENDS_BLACK`).
-- Holding Start for half a second leaves early.
+- Holding Start for a second leaves early.
 
 Started from the launcher, the port then starts itself again as it was first started, with the
 launcher on Cutscenes (`skies_restart_launcher`). Android can't start itself again, so a scene

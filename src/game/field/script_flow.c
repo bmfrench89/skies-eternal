@@ -1115,8 +1115,14 @@ s32 script_cmd_set_indexed_byte(u32 unused, ParserState* state)
  * match the cursor moves to the fallback, else past the table. Returns 0.
  */
 
+/* skies: a loaded scene with no branch for a load (src/features/saves/unplaced_load.c) */
+extern void skies_unplaced_load_compared(u32 left, u32 right);
+extern void skies_unplaced_load_branch(const u32 *expression, u32 key);
+extern void skies_unplaced_load_no_branch(const u32 *expression, const u32 *table, u32 count, u32 key);
+
 s32 script_cmd_switch(u32 unused, ParserState* state)
 {
+    const u32 *expression = (const u32 *)((u8 *)HOST(state->cursor_1C) + 4);
     u8* cursor;
     u8* count_cursor;
     u8* fallback;
@@ -1143,6 +1149,7 @@ s32 script_cmd_switch(u32 unused, ParserState* state)
         } else if (target == tag) {
             cursor += 4;
             cursor += (s32)(*(u32*)cursor & ~3U);
+            skies_unplaced_load_branch(expression, target);
             state->cursor_1C = GUEST(cursor);
             return 0;
         } else {
@@ -1150,6 +1157,7 @@ s32 script_cmd_switch(u32 unused, ParserState* state)
         }
     }
 
+    skies_unplaced_load_no_branch(expression, (const u32 *)(count_cursor + 4), count, target);
     state->cursor_1C = GUEST(fallback != 0 ? fallback : cursor);
     return 0;
 }
@@ -1342,6 +1350,7 @@ f32 script_eval_expression(u8 **cursor)
             if (tags[top - 2] == 1 || tags[top - 1] == 1) {
                 left16 = (u16)ppc_fp2unsigned(values[top - 2]);
                 result = left16 == (u32)(u16)ppc_fp2unsigned(values[top - 1]);
+                skies_unplaced_load_compared(left16, (u16)ppc_fp2unsigned(values[top - 1]));
             } else {
                 result = values[top - 2] == values[top - 1];
             }
@@ -1353,6 +1362,7 @@ f32 script_eval_expression(u8 **cursor)
             if (tags[top - 2] == 1 || tags[top - 1] == 1) {
                 left16 = (u16)ppc_fp2unsigned(values[top - 2]);
                 result = left16 != (u32)(u16)ppc_fp2unsigned(values[top - 1]);
+                skies_unplaced_load_compared(left16, (u16)ppc_fp2unsigned(values[top - 1]));
             } else {
                 result = values[top - 2] != values[top - 1];
             }

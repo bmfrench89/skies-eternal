@@ -9,6 +9,7 @@
 #include "vec3f.h"
 #include "field_actor.h"
 #include "route_init_object.h"
+#include "look_hooks.h"
 
 typedef signed int s32;
 
@@ -255,7 +256,9 @@ typedef struct MapCellFollowerDelayedRoute {
     u8 column, row;
     u8 pad16C[0xA];
     unsigned short flags176;
-    u8 pad178[0x50];
+    u8 pad178[2];
+    u16 type_17A;
+    u8 pad17C[0x4C];
     GuestPtr motion;
     u8 pad1CC[0x20];
     u8 acquired;
@@ -1291,9 +1294,24 @@ void map_cell_relative_object_task(MapCellRelativeObjectTaskTask *task)
  * (route_object_draw_plain_wrapped), or chunk 1 through its motion (route_object_draw_with_textures); a stopped cell ends it,
  * releasing the list and the task (route_task_release). This is field_route_handler while
  * map_cell_spawn_batch spawns a cell's objects.
+ *
+ * Port (--real-clouds): Valua's black sky is twelve of these objects (valua_sky_sheet), nothing but a flat dark
+ * sheet at +149 and another at -149, which join into one roof and floor over x -2710 to 2390, z 3660 to 7200.
+ * They are drawn without writing depth while clouds are (skies_sky_sheet), so that the clouds go over them and
+ * only their darkness is left, in the colour the clouds take from the sky.
  */
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
+
+extern int skies_real_clouds_over_sheets(void); /* src/features/graphics/real_clouds.cpp */
+
+/* Port: whether an object of the world map is one of Valua's dark sheets (map_cell_follower_delayed, above).
+ * 1010, 1011, 1013 and 1014 are not. */
+static int valua_sky_sheet(int type)
+{
+    return type == 1009 || type == 1012 || type == 1015 || type == 1016 || type == 1018 || type == 1019 ||
+           (type >= 1021 && type <= 1026);
+}
 
 void map_cell_follower_delayed(MapCellFollowerDelayedTask *task)
 {
@@ -1369,6 +1387,7 @@ void map_cell_follower_delayed(MapCellFollowerDelayedTask *task)
             route->position.z = route->saved.z + dz - 2400.0f * (float)grid.z;
             route->frame =
                 FRAMES(route)->count > 0 ? FRAMES(route)->values[0] : 0;
+            skies_sky_sheet = valua_sky_sheet(route->type_17A) && skies_real_clouds_over_sheets(); /* port */
             deferred_set_alpha_threshold(0xC0);
             if (!route->alternate)
                 route_object_draw_plain_wrapped(route);
@@ -1379,6 +1398,7 @@ void map_cell_follower_delayed(MapCellFollowerDelayedTask *task)
                 route_object_draw_with_textures(route);
             }
             deferred_reset_alpha_threshold();
+            skies_sky_sheet = 0;
             break;
         }
         task->state = 0xFF;
