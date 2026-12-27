@@ -19,8 +19,9 @@ tools/bench/setup.sh                  # packages, a Python, the submodules, the 
 tools/bench/setup.sh blender android  # and what the full checks need
 ```
 
-What is no package goes to `$SKIES_TOOLS`, by default a folder `skies-tools` beside the clone. It
-needs about 12 GB with everything. No key, account or disc is asked for.
+What is no package goes to `$SKIES_TOOLS`, by default a folder `skies-tools` beside the clone. The
+first line takes about five minutes on four cores, the second about two more. The tools take 4.5 GB
+and the clone with its builds about 3 GB. No key, account or disc is asked for.
 
 `bench.py` wants a Python with numpy and Pillow; `$SKIES_TOOLS/python/bin/python3` has them.
 
@@ -36,7 +37,7 @@ python3 tools/bench/bench.py sheet out.png 3 480 build/bench/out/*.png
 ```
 
 A run writes `OUT.png` and `OUT.log` (`-o OUT`, by default in `build/bench/out`), and takes 5 to 40
-seconds. Exit code 0 means that it ran to its last frame (`-n`). `--gdb` prints a backtrace when it
+seconds. A fight writes a picture for each frame of `--shots`, as `OUT.0200.png`. Exit code 0 means that it ran to its last frame (`-n`). `--gdb` prints a backtrace when it
 crashes. "Device lost: Device was destroyed" at the end of a log is only the program closing.
 
 `KEY=VALUE` at the end goes to the program itself:

@@ -46,7 +46,9 @@ itself is to be changed.
 
 **Last checked, on the code of version 22 and these tools:** all 40 steps of `tools/checks.sh`
 passed, the Linux program and the arm64 library build, and the model tools' tests pass in Blender
-5.2.2 and 5.3.1. Rooms, sky and fights were run in the offline bench. No APK was made here (Gradle's
+5.2.2 and 5.3.1. Rooms, sky and fights were run in the offline bench. The set-up below was tried on a
+fresh clone, and the same checks pass there; the system packages were already on that machine, so
+their list alone is untried on a bare one. No APK was made here (Gradle's
 Android plugin cannot be fetched), and GitHub runs no checks for this branch.
 
 ## What only the owner can do
@@ -102,8 +104,8 @@ In this order. One piece at a time, each finished, checked and pushed.
 tools/bench/setup.sh blender android            # a bare Ubuntu 24.04, as root
 export PATH=$PWD/../skies-tools/python/bin:$PATH
 python3 tools/bench/bench.py build              # then room, sky, fight: docs/offline-bench.md
-python3 tools/bench/checks.py                   # tools/checks.sh in three lanes, 2 minutes
-python3 tools/bench/checks.py --builds          # and both builds and both Blenders, 5 more
+python3 tools/bench/checks.py                   # tools/checks.sh in three lanes, about 2 minutes
+python3 tools/bench/checks.py --builds          # and both builds and both Blenders, up to 6 more
 python3 tools/mods/twin_dragon_pagoda/fight_model.py 38 heal2 200
 ```
 

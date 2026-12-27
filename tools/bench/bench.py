@@ -140,7 +140,9 @@ def end(args, code):
     with open(args.out + ".log", encoding="utf-8", errors="replace") as f:
         lines = [line.rstrip() for line in f]
     told = [line for line in lines if re.search(r"crash: signal|FATAL|cannot |could not|\[script [34]\]", line)]
-    print("\n".join([*told[:12], f"exit {code}: {args.out}.png and .log"]))
+    folder, name = os.path.split(args.out)
+    pictures = [f for f in sorted(os.listdir(folder)) if re.fullmatch(re.escape(name) + r"(\.\d+)?\.png", f)]
+    print("\n".join([*told[:12], f"exit {code}: {args.out}.log, pictures: {' '.join(pictures) or 'none'}"]))
     return code
 
 
