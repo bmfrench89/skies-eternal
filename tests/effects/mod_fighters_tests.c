@@ -172,15 +172,16 @@ static GuestPtr node_from(const uint8_t *data, uint32_t size, uint32_t tree, uin
     return (GuestPtr)number + 1;
 }
 
-/* A model with hidden parts is one whose script shows them, one of a row at a time: they follow one that is
- * shown, whose number the mod's enemies.lua has as FIRST_MOON. Nothing in a battle would say it is wrong:
- * another part of the fighter would come and go. */
+/* A model with hidden parts is one whose script shows them. One of a row at a time: they follow one that is
+ * shown, whose number the mod's enemies.lua has as FIRST_MOON. Or a single one, whose own number is there as
+ * WIND, and which is drawn after the whole body, for it is seen through. Nothing in a battle would say it is
+ * wrong: another part of the fighter would come and go. */
 static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size) {
     char path[1300], *script;
-    const char *at;
+    const char *at, *asked;
     uint32_t tree = 0;
     size_t length = 0;
-    int first = -1, hidden = 0;
+    int first = -1, hidden = 0, last = -1;
 
     while (tree + 8 < size && memcmp(data + tree, "NJCM", 4) != 0) {
         tree += 4;
@@ -192,6 +193,7 @@ static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size)
         if (part != NULL && part->model != 0 && (part->flags & SKIES_PART_HIDDEN) != 0) {
             first = hidden++ == 0 ? i - 1 : first;
         }
+        last = part != NULL && part->model != 0 ? i : last;
     }
     if (skies_model_part(&nodes[0], node_count - 1) == NULL || skies_model_part(&nodes[0], node_count) != NULL ||
         skies_model_part(&nodes[0], -1) != NULL) {
@@ -200,7 +202,13 @@ static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size)
     if (hidden == 0) {
         return;
     }
-    for (int i = 0; i <= hidden; i++) {
+    if (hidden == 1) {
+        first++;
+        if (last != first) {
+            fail("its hidden part is the %d, and the last it draws is the %d", first, last);
+        }
+    }
+    for (int i = 0; i <= hidden && hidden > 1; i++) {
         const NjObject *part = skies_model_part(&nodes[0], first + i);
         if (part == NULL || part->model == 0 || ((part->flags & SKIES_PART_HIDDEN) != 0) != (i > 0)) {
             fail("its %d hidden parts do not stand in a row after the one that is shown, %d", hidden, first);
@@ -208,9 +216,10 @@ static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size)
     }
     snprintf(path, sizeof(path), "%s/%s/enemies.lua", root, one->mod);
     script = (char *)read_file(path, &length);
-    at = script != NULL ? strstr(script, "\nlocal FIRST_MOON = ") : NULL;
-    if (at == NULL || atoi(at + strlen("\nlocal FIRST_MOON = ")) != first) {
-        fail("its hidden parts follow the part %d, and FIRST_MOON of enemies.lua is %s", first,
+    asked = hidden == 1 ? "\nlocal WIND = " : "\nlocal FIRST_MOON = ";
+    at = script != NULL ? strstr(script, asked) : NULL;
+    if (at == NULL || atoi(at + strlen(asked)) != first) {
+        fail("its script has to count its hidden parts from %d, and \"%s\" of enemies.lua is %s", first, asked + 1,
              at != NULL ? "another" : "not there");
     }
     free(script);
@@ -314,6 +323,45 @@ static void check_call(Fighter *one, int i, const SkiesEffectItem *item) {
     }
 }
 
+/* A fighter that fades itself away (CHARA FADE's selector 5) does it under cameras of its scene's own, for as
+ * long as the fade lasts: the battle's own camera shows it again every frame. And the battle, which DAMAGE SET
+ * holds back, takes it away before the fade ends, or it is seen once more. */
+static void check_fade(const SkiesEffectFile *file, int number) {
+    const SkiesEffectItem *fade = &file->items[number];
+    const float ends = (float)field(fade, "fade_in_start");
+    float seen = (float)field(fade, "fade_out_start"), held = -1.0f;
+    int kind, sub;
+
+    key_of(file, number, &kind, &sub);
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < file->count; i++) {
+            const SkiesEffectItem *item = &file->items[i];
+            int its_kind, its_sub;
+            key_of(file, i, &its_kind, &its_sub);
+            if (its_kind != kind || its_sub != sub) {
+                continue;
+            }
+            if (strcmp(type_of(item)->lua, "motion_camera") == 0 && (float)field(item, "start") <= seen &&
+                (float)field(item, "finish") > seen) {
+                seen = (float)field(item, "finish");
+                again = 1;
+            }
+            if (strcmp(type_of(item)->lua, "damage_set") == 0) {
+                held = (float)field(item, "value_12");
+            }
+        }
+    }
+    if (seen < ends) {
+        fail("command %d fades it until %.0f, and the scene's own cameras end at %.0f: the battle's undoes the fade",
+             number, ends, seen);
+    }
+    if (held < 0 || held >= ends) {
+        fail("command %d ends its fade at %.0f, and the battle goes on at %.0f: it is seen again", number, ends,
+             held);
+    }
+}
+
 static void check_scenes(Fighter *one) {
     const SkiesEffectFile *file = &one->files[SCENES];
     snprintf(current, sizeof(current), "%s, effects/bchara/mg%03d0_std.lua", one->mod, one->model);
@@ -336,6 +384,9 @@ static void check_scenes(Fighter *one) {
         }
         if (strcmp(what, "call_effect") == 0) {
             check_call(one, i, item);
+        }
+        if (strcmp(what, "chara_fade") == 0 && (int)field(item, "selector") == 5) {
+            check_fade(file, i);
         }
         if (kind == ENEMY_MOVE && sub < FIRST_ONLY_IN_FILE * 2 && find(&one->files[RECORDS], kind, sub) < 0) {
             fail("a scene for move %d, which it has no record for", sub);

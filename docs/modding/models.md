@@ -375,9 +375,13 @@ entrance (`system(0)`), and its frames run with the motion's.
 - **A blow with an ailment.** Effect 0x47 does its damage and then rolls for `status`, with `status_chance` in a
   hundred; the stat of the one who acts in `value_1e` against the one of the target in `value_1f` moves the chance.
   Its scene is that of any blow.
+  Effect 0x46 is the same for an ailment that takes the turn away (confusion): one who is already unable to act is
+  only hurt.
 - **A call.** A move of effect 0x2B brings the enemy in its `value_18`, at the frame of
   `call_chara { ready = 30 }`. The one that comes takes the first free slot, on a square the battle
-  picks, so film its coming with a scene it plays itself (`call_effect` with selector 4).
+  picks. From then on it is the target of the move, so a `motion_camera` with `mode = 3` that starts a few frames
+  later stands before it wherever it lands (Hayate's Crow Call). A scene it plays itself (`call_effect` with
+  selector 4) needs its slot, which is only known when just one can be free.
 
 ### Checking it
 
@@ -401,8 +405,8 @@ not enough, so the body is modelled in clay first:
 3. **The paint** (`paint.py`). For each point of the picture the clay is asked again: its true normal, how
    much open sky it sees, which part it belongs to. So a crease or a muscle that the few triangles cannot hold is still
    there in the picture, with its shadow.
-4. **What it wears** (`gear.py`): horns, claws, hair, cloth, rope, drums, a club, as small meshes of their own that
-   hang on a joint. **A face is seen from its front only**, so each must be wound to look outward.
+4. **What it wears** (`gear.py`, `trims.py` for cords, tassels and lacquer, `feathers.py` for wings): horns, claws,
+   hair, cloth, rope, drums, a club, as small meshes of their own that hang on a joint. **A face is seen from its front only**, so each must be wound to look outward.
 5. **How it moves** (`bones.py`, `<name>_moves.py`). Poses with times; feet and hands are put at places and the
    knees and elbows follow; hair and cloth swing after the body by themselves, and are kept from sinking into it
    (`Spring`, `behind`). `where()` tells how low a hand or a foot comes, which finds one that sinks into the ground.
@@ -424,10 +428,16 @@ curve may be off before it gets another key.
 A node of the model with the flag 8 is not drawn, and the battle looks at the flag in each frame. So a fighter can carry
 things in its file that are not seen yet (`Part.hidden` in `tools/mods/dragon_pearl/pearl_file.py`), and its script
 shows and hides them with `self.show_part` ([enemy-scripts.md](enemy-scripts.md), "Phases"). Utsusemi has six moons in
-her mirror, one part each, and her script shows the one she turns away in that round.
+her mirror, one part each, and her script shows the one she turns away in that round. Hayate has a whirlwind round
+him, one part, while it shields him.
 
 - The script needs the part's number, and nothing in a battle tells of a wrong one: another part would come and go. So
-  `build_guardians.py` and `mod_fighters_tests` compare the numbers in the file with `FIRST_MOON` in `enemies.lua`.
+  `build_guardians.py` and `mod_fighters_tests` compare the numbers in the file with `FIRST_MOON` and `WIND` in
+  `enemies.lua`.
+- **A part that is seen through is drawn last.** The parts are drawn in the order of the tree, and what is drawn also
+  hides what comes after it and lies behind it, light or not. The whirlwind stood first in the tree at first, and
+  there was no Hayate in it. Only a texel with an alpha of 0 hides nothing, so such a picture needs an alpha of its
+  own (`rgba8`), not black where it is empty.
 - `round_begins` is the place for it, as for the ratings: before the party chooses.
 
 ### A light on something that moves

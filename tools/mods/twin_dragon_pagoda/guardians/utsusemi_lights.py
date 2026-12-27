@@ -11,19 +11,18 @@ import numpy as np
 
 import utsusemi_moves as moves
 from bones import Rig
-from lights import begun, flash, ribbon, sparks, wave
+from lights import WHITE, across, beam, begun, flash, motes, ribbon, sparks, wave
 from pearl_file import Part, angles_of
 from pearl_flight import smooth, unit
 from pearl_pieces import LIGHT, band, byte, card, closing, dim, ease_out, hoop, pulse
 from twin_lights import bloom, frame_of
 from utsusemi_body import MIRROR, MOONS, joints
 
-WHITE, SILVER, VIOLET = (1.0, 1.0, 1.0), (0.78, 0.88, 1.0), (0.52, 0.42, 1.0)
+SILVER, VIOLET = (0.78, 0.88, 1.0), (0.52, 0.42, 1.0)
 GLOW = {"yellow": (1.0, 0.80, 0.24), "green": (0.26, 1.0, 0.42), "blue": (0.24, 0.52, 1.0), "red": (1.0, 0.28, 0.20),
         "silver": SILVER, "purple": (0.72, 0.32, 1.0)}
 MEETS = np.array([0.0, 8.0, 84.0])      # where a beam meets the one she means, whom she faces
 UNDER = [(-38.0, 78.0), (-13.0, 72.0), (12.0, 76.0), (37.0, 71.0)]      # along the party's line
-FACE = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.0]])       # a ring that lies flat, set across +x
 
 
 def mirror_path(motion, first, frames, points=((0.0, 0.0, 1.0),)):
@@ -43,43 +42,6 @@ def on_glass(root, name, motion, first, frames, big, core, colour, out=1.6):
         near = angles_of(frame_of(before - at)[:, (1, 2, 0)], near)
         turns[f] = near
     star.track = {"pos": path[:, 0], "ang": turns, "scale": np.repeat(big[:, None], 3, axis=1)}
-
-
-def across(way):
-    """The angles of a part whose flat rings stand across a way."""
-    return angles_of(frame_of(way) @ FACE)
-
-
-def beam(root, name, start, goal, t, begin, lasts, wide, colour, core=WHITE):
-    """A ray from a place that may move to one that does not: it shoots out, stands, and thins to nothing."""
-    line = goal - start
-    long = np.linalg.norm(line, axis=1)
-    turns, near = np.empty((len(t), 3)), None
-    for f in range(len(t)):
-        near = angles_of(frame_of(line[f]), near)
-        turns[f] = near
-    out = ease_out((t - begin) / 5, 2.0) * (t > begin)
-    thin = (1 - closing(begin + lasts * 0.5, begin + lasts, t)) * (1 + 0.10 * np.sin(t * 2.6)) * (t < begin + lasts)
-    size = np.array([long.mean(), 1.0, 1.0])
-    for k, (half, c, many) in enumerate(((wide * 2.6, dim(colour, 0.34), 5), (wide * 1.3, dim(colour, 0.8), 5),
-                                         (wide * 0.5, core, 5))):
-        part = root.add(Part(f"{name} {k}"))
-        points = np.zeros((many, 3))
-        points[:, 0] = np.linspace(0, 1, many)
-        opens = np.linspace(0.75, 1.35, many)           # wider where it lands
-        ribbon(part, points, half * opens, [c] * many, size)
-        part.track = {"pos": start, "ang": turns, "scale": np.stack([long * out, thin, thin], axis=1)}
-
-
-def motes(root, name, t, count, rng, place, colours, size=(1.0, 2.4), lasts=(18, 34), begins=(0, 30)):
-    """Points of light, each on a way of its own: place(k, its own numbers, how far it has gone 0 to 1)."""
-    for k in range(count):
-        mote = root.add(Part(f"{name}{k}"))
-        bloom(mote, "star" if k % 3 else "glow", 1.0, colours[k % len(colours)])
-        begin, own = rng.uniform(*begins), rng.uniform(0, 1, 5)
-        u = np.clip((t - begin) / rng.uniform(*lasts), 0, 1)
-        big = rng.uniform(*size) * np.sin(math.pi * u) ** 0.7
-        mote.track = {"pos": place(k, own, u), "scale": np.repeat(big[:, None], 3, axis=1)}
 
 
 # --- how she comes --------------------------------------------------------------------------------

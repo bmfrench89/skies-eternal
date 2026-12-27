@@ -32,6 +32,16 @@ local moves = {
     value_1e = stat.will, value_1f = stat.magic_defense, status = status.silence, status_chance = 30 },
   -- heals herself by value_18, as the spells of Sacri's line do
   [328] = { name = "Moonlight", effect = 0x1F, targeting = SELF, value_18 = 1000, value_1c = element.silver },
+  -- Hayate. Effect 0x46: a blow that may confuse, by the same roll as Glint's
+  [329] = { name = "Gale Fan", effect = 0x46, targeting = ALL, power = 760, value_1c = element.blue,
+    value_1d = OF_WILL, value_1e = stat.will, value_1f = stat.magic_defense, status = status.confusion,
+    status_chance = 33 },
+  -- brings the enemy of value_18, a crow tengu, as the disc's calls do
+  [330] = { name = "Crow Call", effect = 0x2B, targeting = SELF, value_18 = 52, value_1c = element.blue },
+  [331] = strikes("Wind Scythe", element.blue, ONE, OF_WILL, 900),
+  [332] = strikes("Falling Star", element.blue, ONE, OF_BLOWS, 32),
+  -- his crows
+  [333] = strikes("Feather Dart", element.blue, ONE, OF_WILL, 470),
 }
 for i, moon in ipairs(MOONS) do
   moves[319 + i] = strikes(moon .. " Moonbeam", element[moon:lower()], ONE, OF_WILL, 580)

@@ -9,12 +9,14 @@ import numpy as np
 
 from pearl_file import Part, angles_of
 from pearl_flight import smooth, unit
-from pearl_pieces import LIGHT, byte, closing, dim, ease_out, hoop, pulse, span
+from pearl_pieces import LIGHT, band, byte, card, closing, dim, ease_out, hoop, pulse, span
 from pearl_textures import light_at
 from twin_lights import bloom, frame_of
 
 HOT, YELLOW, VIOLET = (1.0, 0.98, 0.86), (1.0, 0.82, 0.26), (0.46, 0.38, 1.0)
 DUST = (0.34, 0.33, 0.36)
+WHITE = (1.0, 1.0, 1.0)
+FACE = np.array([[0, 1, 0], [-1, 0, 0], [0, 0, 1.0]])       # a ring that lies flat, set across +x
 
 
 def ribbon(part, points, halves, colours, size):
@@ -117,6 +119,106 @@ def flash(root, name, at, t, begin, big, rise=2, fall=12, tints=(HOT, YELLOW)):
     heart.track = {"scale": np.repeat(big * pulse(t, begin, rise, fall)[:, None], 3, axis=1)}
     if np.ndim(at) == 2:
         heart.track["pos"] = at
+
+
+def across(way):
+    """The angles of a part whose flat rings stand across a way."""
+    return angles_of(frame_of(way) @ FACE)
+
+
+def beam(root, name, start, goal, t, begin, lasts, wide, colour, core=WHITE):
+    """A ray from a place that may move to one that does not: it shoots out, stands, and thins to nothing."""
+    line = goal - start
+    long = np.linalg.norm(line, axis=1)
+    turns, near = np.empty((len(t), 3)), None
+    for f in range(len(t)):
+        near = angles_of(frame_of(line[f]), near)
+        turns[f] = near
+    out = ease_out((t - begin) / 5, 2.0) * (t > begin)
+    thin = (1 - closing(begin + lasts * 0.5, begin + lasts, t)) * (1 + 0.10 * np.sin(t * 2.6)) * (t < begin + lasts)
+    size = np.array([long.mean(), 1.0, 1.0])
+    for k, (half, c, many) in enumerate(((wide * 2.6, dim(colour, 0.34), 5), (wide * 1.3, dim(colour, 0.8), 5),
+                                         (wide * 0.5, core, 5))):
+        part = root.add(Part(f"{name} {k}"))
+        points = np.zeros((many, 3))
+        points[:, 0] = np.linspace(0, 1, many)
+        opens = np.linspace(0.75, 1.35, many)           # wider where it lands
+        ribbon(part, points, half * opens, [c] * many, size)
+        part.track = {"pos": start, "ang": turns, "scale": np.stack([long * out, thin, thin], axis=1)}
+
+
+def motes(root, name, t, count, rng, place, colours, size=(1.0, 2.4), lasts=(18, 34), begins=(0, 30)):
+    """Points of light, each on a way of its own: place(k, its own numbers, how far it has gone 0 to 1)."""
+    for k in range(count):
+        mote = root.add(Part(f"{name}{k}"))
+        bloom(mote, "star" if k % 3 else "glow", 1.0, colours[k % len(colours)])
+        begin, own = rng.uniform(*begins), rng.uniform(0, 1, 5)
+        u = np.clip((t - begin) / rng.uniform(*lasts), 0, 1)
+        big = rng.uniform(*size) * np.sin(math.pi * u) ** 0.7
+        mote.track = {"pos": place(k, own, u), "scale": np.repeat(big[:, None], 3, axis=1)}
+
+
+def plume(part, long, wide, colour):
+    """A feather of light along the part's +x, its middle at the part's: two cards through one another."""
+    for turn in ((0, 1, 2), (0, 2, 1)):
+        flat = Part("card")
+        card(flat, LIGHT, "tongue", (long, wide), byte(*colour))
+        ids = [part.corner(tuple(p[i] for i in turn), (0, 1, 0), c) for p, _, c in flat.corners]
+        for paint, face in flat.faces:
+            part.face(paint, *((part, ids[i], uv) for _, i, uv in face))
+
+
+def flown(at, way=None):
+    """The angles, a row a frame, of a part that looks along its own path, or along `way`, a row a frame."""
+    way = np.gradient(at, axis=0) if way is None else way
+    turns, near = np.empty((len(at), 3)), np.zeros(3)
+    for f, w in enumerate(way):
+        if np.linalg.norm(w) > 1e-3:
+            near = angles_of(frame_of(w), near)
+        turns[f] = near
+    return turns
+
+
+def funnel(root, name, at, t, there, rings, colours, turns=9.0, wide=None):
+    """A whirl of wind that stands: bands of light that go round. there: how much of it there is, a row a frame;
+    rings: [(its height, its radius)] from the ground up; turns: how many degrees it goes round a frame, the
+    lowest; wide: how much wider than that it is, a row a frame."""
+    wide = np.ones(len(t)) if wide is None else wide
+    for k, ((low, r), (high, s)) in enumerate(zip(rings, rings[1:])):
+        part = root.add(Part(f"{name}{k}", at if np.ndim(at) == 1 else (0, 0, 0)))
+        band(part, LIGHT, "streak", r, s, 18, 3 + k % 2, (byte(*colours[k % len(colours)]),
+                                                         byte(*dim(colours[(k + 1) % len(colours)], 0.7))),
+             y=(low, high))
+        part.track = {"scale": np.stack([there * wide, 0.35 + 0.65 * there, there * wide], axis=1),
+                      "ang": np.stack([0 * t, t * (turns - 1.1 * k) * 65536 / 360, 0 * t], axis=1)}
+        if np.ndim(at) == 2:
+            part.track["pos"] = at
+
+
+def swish(root, name, path, t, begin, wide, colour, core=WHITE, stays=7):
+    """What a blade or a fan leaves in the air: a strip along its path, a point a frame, which goes as it came."""
+    for k in range(len(path) - 1):
+        a, b = path[k], path[k + 1]
+        long = np.linalg.norm(b - a)
+        if long < 1e-3:
+            continue
+        part = root.add(Part(f"{name}{k}", tuple((a + b) / 2), angles_of(frame_of(b - a))))
+        f, g = (k / (len(path) - 1)) ** 0.6, ((k + 1) / (len(path) - 1)) ** 0.6
+        points = np.array([[-long * 0.54, 0, 0], [long * 0.54, 0, 0]])
+        ribbon(part, points, [wide * f, wide * g], [dim(colour, 0.7)] * 2, np.ones(3))
+        ribbon(part, points, [wide * 0.3 * f, wide * 0.3 * g], [core] * 2, np.ones(3))
+        u = t - begin - k
+        part.track = {"scale": np.repeat(((u >= 0) * (1 - closing(1, stays, u)))[:, None], 3, axis=1)}
+
+
+def crescent(part, spread, thick, colour, core=WHITE, count=13):
+    """A blade of wind, one unit large: an arc that goes to +x, thin at both ends. spread: how many degrees of a
+    circle it is."""
+    a = np.radians(np.linspace(-spread / 2, spread / 2, count))
+    points = np.stack([np.cos(a) - 1, 0 * a, np.sin(a)], axis=1)
+    thin = np.sin(np.linspace(0.04, math.pi - 0.04, count))
+    for wide, tint in ((thick * 2.4, dim(colour, 0.45)), (thick, colour), (thick * 0.36, core)):
+        ribbon(part, points, wide * thin, [dim(tint, 0.25 + 0.75 * e) for e in thin], np.ones(3))
 
 
 def begun(first, last, seed):

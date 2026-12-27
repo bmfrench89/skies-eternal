@@ -8,7 +8,7 @@
 --
 -- Most guardians have borrowed looks until they get models of their own: a copy looks like its
 -- source and can only do what its source's program does (its model has those motions alone), so
--- each is built from a story enemy whose moves fit it. Ikazuchi, Utsusemi and the twins are the
+-- each is built from a story enemy whose moves fit it. Ikazuchi, Utsusemi, Hayate and the twins are the
 -- pagoda's own:
 --
 --   fight            flag    id  source                  what it does here
@@ -23,11 +23,13 @@
 --                                                        colour, Glint, Shattered Moon on
 --                                                        the whole party, Moonlight below
 --                                                        half
---   Hayate           0xD22   51  193, Daikokuya           two crow tengu (52, copies of 248)
---                                                        at his side; calls a fallen one back
---                                                        (Bodyguard, summon_instead); the
---                                                        wind shields him while both stand;
---                                                        Golden Flurry (blue, may confuse)
+--   Hayate           0xD22   51  193, Daikokuya (his     two crow tengu (52, copies of 248,
+--                                voice alone)            their voice alone) at his side; Crow
+--                                                        Call brings a fallen one back; a
+--                                                        whirlwind shields him while both
+--                                                        stand; Gale Fan on the whole party
+--                                                        (may confuse), Falling Star, Wind
+--                                                        Scythe
 --   Shirasagi        0xD23   53  137, Diatrima            Ring of Sleep, Feather Slash,
 --                                                        Circle of Panic; folds its wings
 --   Raikirin         0xD24   54  128, Antonio             Heaven's Lance: Assess Damage, then
@@ -110,12 +112,12 @@ local function pagoda_stats(floor, lean, share, hit, dodge, agile, might, colour
 end
 
 -- pagoda_stats' numbers in a body of the pagoda's own: how many squares wide and deep it is, and what it
--- may do on the board (docs/modding/models.md, "What it may do on the board").
-local function body(squares, flags, numbers)
+-- may do on the board (docs/modding/models.md, "What it may do on the board"). A helper can be killed outright.
+local function body(squares, flags, numbers, helper)
   return function(game)
     local stats = numbers(game)
     stats.width, stats.height, stats.flags = squares, squares, flags
-    stats.statuses = no_quick_end
+    if not helper then stats.statuses = no_quick_end end
     return stats
   end
 end
@@ -148,9 +150,9 @@ local fights = {
   { 0xD21, row({ { kind = id.utsusemi, x = 5, y = 2 } }) },
   { 0xD22, row({
       { kind = id.hayate, x = 5, y = 2 },
-      { kind = id.crow, x = 3, y = 3 },
-      { kind = id.crow, x = 7, y = 3 },
-    }, { summons_fill_fallen = true, summon_instead = { [248] = id.crow } }) },
+      { kind = id.crow, x = 2, y = 3 },
+      { kind = id.crow, x = 8, y = 3 },
+    }, { summons_fill_fallen = true }) },
   { 0xD23, row({ { kind = id.shirasagi, x = 5, y = 2 } }) },
   { 0xD24, row({ { kind = id.raikirin, x = 5, y = 2 } }) },
   { 0xD25, row({
@@ -295,38 +297,47 @@ patch.enemy(files.battle.epevent, id.utsusemi, {
   end,
 })
 
--- Gold II: Hayate, the Tengu Lord, with two crow tengu. A round that begins with both crows
--- standing finds him shielded by the wind (every rating far down); when one falls he calls
--- another (his Bodyguard, which summon_instead turns into a crow). As Daikokuya, he makes no
--- move two rounds running, so there is a round between two calls. Weak to red, resists blue.
--- He pays for his crows, who pay nothing however many he calls.
+-- Gold II: Hayate, the Tengu Lord, and two crow tengu, in bodies and with moves of their own (files/bchara/
+-- mg304.mld and mg305.mld, tables/guardians.lua). A round that begins with both crows standing finds him in the
+-- middle of a whirlwind, which shields him (every rating far down): the party sees it as it chooses. When one falls
+-- he blows his conch, and another comes. He makes no move two rounds running, so there is a round between two
+-- calls. Gale Fan falls on the whole party and may confuse; Falling Star is for the hardest hitter, Wind Scythe for
+-- the best caster. Weak to red, resists blue. He pays for his crows, who pay nothing however many he calls.
+local hayate_moves = { gale_fan = 329, crow_call = 330, wind_scythe = 331, falling_star = 332, feather_dart = 333 }
 local hayate_open = { 10, 15, 10, 4, 10, 10 }
 local hayate_shielded = { 4, 6, 4, 2, 4, 4 }
+local WIND = 88 -- the part of his model that is the whirlwind round him (build_guardians.py)
 local hayate = {}
 patch.enemy(files.battle.epevent, id.hayate, {
   copy_of = 193,
-  stats = pagoda_stats(2, { 1.0, 1.1, 1.0, 1.0, 1.0, 1.0 }, 0.35, 100, 15, 15, 0.8,
-    element.blue, hayate_open, 0.6),
+  model = 304,
+  stats = body(2, 0x845, pagoda_stats(2, { 1.0, 1.1, 1.0, 1.0, 1.0, 1.0 }, 0.35, 100, 15, 15, 0.8,
+    element.blue, hayate_open, 0.6)),
   round_begins = function(self, battle, party, enemies)
     hayate.moved = self.used_move_this_round()
-    if enemies.count_is(3) then self.set_elements(hayate_shielded) else self.set_elements(hayate_open) end
+    local shielded = enemies.count_is(3)
+    self.set_elements(shielded and hayate_shielded or hayate_open)
+    self.show_part(WIND, shielded)
   end,
   own_ai = function(self, battle, party, enemies)
     if hayate.moved or self.used_move_this_round() then return attack(target.random_party()) end
     if not enemies.count_is(3) and battle.room_to_summon() and (self.is_last_enemy() or chance(61)) then
-      return move(moves.bodyguard_282, target.self())             -- calls a crow
+      return move(hayate_moves.crow_call, target.self())
     end
-    if chance(41) then return move(moves.golden_flurry, target.self()) end  -- Gale Fan
+    if chance(41) then return move(hayate_moves.gale_fan, target.random_party()) end
+    if chance(41) then return move(hayate_moves.falling_star, hardest_hitter()) end
+    if chance(51) then return move(hayate_moves.wind_scythe, best_caster()) end
     return attack(target.party_least_hp())
   end,
 })
 
 patch.enemy(files.battle.epevent, id.crow, {
   copy_of = 248,
-  stats = pagoda_stats(2, { 0.8, 0.7, 0.8, 0.8, 0.8, 1.2 }, 0.1, 100, 20, 20, 0.8,
-    element.blue, { 10, 13, 10, 6, 10, 10 }, 0),
+  model = 305,
+  stats = body(1, 0x865, pagoda_stats(2, { 0.8, 0.7, 0.8, 0.8, 0.8, 1.2 }, 0.1, 100, 20, 20, 0.8,
+    element.blue, { 10, 13, 10, 6, 10, 10 }, 0), true),
   own_ai = function(self, battle, party, enemies)
-    if chance(31) then return move(moves.wind_slash, target.random_party()) end
+    if chance(31) then return move(hayate_moves.feather_dart, target.random_party()) end
     if chance(21) then return guard() end
     return attack(target.random_party())
   end,

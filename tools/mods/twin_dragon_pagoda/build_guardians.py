@@ -38,7 +38,8 @@ from pearl_file import FADING, MOST_PARTS, model_file, ninja, nw, preorder, room
 
 MOD = REPO / "assets" / "mods" / "twin_dragon_pagoda"
 SCRIPTS = MOD / "effects" / "bchara"
-GUARDIANS = {"ikazuchi": (302, 5001900), "utsusemi": (303, 5002000)}     # its model, and the first id of its lights
+# Each guardian, and the crows that serve one: its model, and the first id of its lights.
+GUARDIANS = {"ikazuchi": (302, 5001900), "utsusemi": (303, 5002000), "hayate": (304, 5002100), "crow": (305, 5002200)}
 CAMERAS_AT = 50     # its first camera is this many ids after its first light
 BODY_FINE, LIGHT_FINE = (0.03, 100.0, 0.01), (0.05, 180.0, 0.01)
 MOST_BODY, MOST_LIGHTS = 1_150_000, 1_000_000
@@ -70,8 +71,7 @@ class Guardian:
         tag = twin_tags.tag_name(self.model)
         pictures = {**self.body.pictures(skin), tag: twin_tags.tag(self.name)}
         rig = self.body.build(skin)
-        if self.name == "utsusemi":
-            self.check_moons(rig)
+        self.check_parts(rig)
         motions = [self.moves.play(rig, m) for m in self.moves.MOTIONS]
         data, report = model_file(f"mg{self.model}", [rig.root], pictures, kind=FADING,
                                   tolerance=getattr(self.moves, "FINE", BODY_FINE), motions=motions, also=[tag])
@@ -100,13 +100,20 @@ class Guardian:
             raise SystemExit(f"{self.name}: its lights' archive does not read back, or is too large ({len(data)})")
         return data
 
-    def check_moons(self, rig):
-        """Where her program finds the parts it shows and hides (self.show_part): by their number in the model."""
+    def check_parts(self, rig):
+        """Where the guardian's program finds the parts it shows and hides (self.show_part): by their number in the
+        model. The body's ASKED says which name in enemies.lua stands for which part."""
         found = {part.name: n for n, part in enumerate(preorder([rig.root]))}
+        program = (MOD / "enemies.lua").read_text(encoding="utf-8")
+        for name, part in getattr(self.body, "ASKED", {}).items():
+            asked = re.findall(rf"^local {name} = (\d+)", program, re.M)
+            if asked != [str(found[part])]:
+                raise SystemExit(f"enemies.lua: {name} is {asked}, and {part} is the part {found[part]} of the model")
+        if self.name != "utsusemi":
+            return
         moons = [found[f"moon{k + 1}"] for k in range(len(self.body.MOONS))]
-        asked = re.findall(r"^local FIRST_MOON = (\d+)", (MOD / "enemies.lua").read_text(encoding="utf-8"), re.M)
-        if [str(moons[0])] != asked or moons != list(range(moons[0], moons[0] + len(moons))):
-            raise SystemExit(f"enemies.lua: FIRST_MOON is {asked}, and the moons are the parts {moons} of the model")
+        if moons != list(range(moons[0], moons[0] + len(moons))):
+            raise SystemExit(f"enemies.lua counts on from FIRST_MOON; the moons are the parts {moons} of the model")
         moves = (MOD / "tables" / "guardians.lua").read_text(encoding="utf-8")
         beams = re.findall(r"^local MOONS = \{(.*?)\}", moves, re.M)
         if [re.findall(r'"([^"]+)"', b.lower()) for b in beams] != [list(self.body.MOONS)]:

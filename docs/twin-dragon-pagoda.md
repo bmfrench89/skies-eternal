@@ -1,10 +1,10 @@
 # The Twin Dragon Pagoda (plan)
 
-Status (2026-12-26): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and the
-twin dragons of 7 are built and tested without the disc, and nobody has played them yet. The
-six guardians' models and the rest are planned. The layout and the fights were drawn up with the
-user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
+Status (2026-12-27): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
+prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and, of 7,
+the twin dragons and three of the six guardians are built and tested without the disc, and nobody
+has played them yet. The other three guardians and the rest are planned. The layout and the fights were drawn up
+with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
 
@@ -88,7 +88,7 @@ endure, like Ginryū. Each one teaches a trick the twins use on the roof.
 | --- | --- | --- | --- | --- |
 | Gold I | Ikazuchi, the Thunder Oni | Yellow | Drum Roll (a turn of drumming that also raises his attack and defence, then Thunderclap on the whole party); Club Smash on the hardest hitter; Thunder Drum at one member; below half HP he winds up every other turn. Weak to green, resists yellow. | Guard through a wind-up. |
 | Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (turns a new moon away each round; it stands in her mirror, and the chips show it too); a beam of that same moon at one member; Glint at the best caster (may silence); Shattered Moon on the whole party, more often below half; Moonlight heals her below half. | Read the mirror; out-damage a healer. |
-| Gold II | Hayate, the Tengu Lord | Blue | Calls crow tengu while there is room (two at most); Gale Fan on the party (may confuse); guards while the crows stand. Weak to red, resists blue. | Helpers or the leader. |
+| Gold II | Hayate, the Tengu Lord | Blue | Two crow tengu at his side; while both stand a whirlwind shields him, and Crow Call brings a fallen one back; Gale Fan on the party (may confuse); Falling Star on the hardest hitter; Wind Scythe on the best caster. Weak to red, resists blue. | Helpers or the leader. |
 | Silver II | Shirasagi, the Snow Heron | Purple | Lullaby (sleep on one); Frost Wing (ice on all); Moon Feather heals itself. Weak to red, resists purple. | Bring cures. |
 | Gold III | Raikirin, Herald of Kinryū | Yellow | Twin Hoof (two hits on one); Heaven's Lance (a charged bolt); Storm Mantle below half (no longer takes yellow, weak to green, hits harder). | A fight that changes halfway. |
 | Silver III | Kiri-orochi, Herald of Ginryū | Silver | Fights with two mist shades and calls a fallen one back two rounds later; Mist Balm heals the weakest of them; alone, it calls both back at once. Weak to yellow, resists silver. | Beat the group together. |
@@ -373,7 +373,7 @@ cheats and by playing.
   | --- | --- | --- | --- | --- |
   | Ikazuchi | 0xD20 | 49 | 131, the prison warden | Drum Roll was a guarded turn, then Electres down a line of the party; Club Smash was Tackle on the hardest hitter. Since version 16 a body and moves of his own (slice 7) |
   | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint was Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen. Since version 17 a body and moves of her own (slice 7) |
-  | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan is Golden Flurry; never two moves in a row |
+  | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan was Golden Flurry; never two moves in a row. Since version 18 bodies and moves of their own, his and the crows' (slice 7) |
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal) |
   | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
   | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum |
@@ -449,7 +449,7 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 | Ikazuchi | 36 | 8 | 12% (the same with his own moves, version 16) |
 | Utsusemi, until version 16 | 36 | 5 to 6 | 8% |
 | Utsusemi, version 17 (slice 7) | 36 | 7 | 10% |
-| Hayate, two crows | 38 | 13 | 13% |
+| Hayate, two crows | 38 | 13 | 13% (version 18, with his own moves: 14 rounds, 12%) |
 | Shirasagi | 38 | 11 | 6% |
 | Raikirin | 40 | 13 | 12% |
 | Kiri-orochi, two shades | 40 | 15 | 6% |
@@ -818,6 +818,32 @@ name tag.
 **For her first run on the Thor:** that the moon in the mirror and the chips say the same; that it is large enough
 to be read on the small screen; the frame time during Shattered Moon; the cameras of each move; whether Glint silences
 as often as it should (three in ten, less for a member with much magic defence); and the sounds.
+
+**Notes on Hayate (version 18).** The third guardian: a red-faced tengu with a long nose, dark blue
+wings, a white mane, a mountain priest's coat, clogs with one tooth and a fan of feathers. With him the first two
+**helpers** with a body of their own, the crow tengu, in the same coat and with a ringed staff. He has fourteen
+motions and four moves, the crows eleven and one (329 to 333), and both have their own lights, cameras, scenes and
+name tags.
+
+- **The wind shows the shield.** A round that begins with both crows standing finds him in the middle of a
+  whirlwind, and then little harms him. When a crow falls it is gone at the next round. It is a part of his model that
+  his script shows, as the moons in Utsusemi's mirror are; when he falls inside it, it dies down in that motion.
+- **Crow Call.** He blows his conch and a crow comes down; the camera goes to it wherever it lands. The call is a move
+  of the mod's own now, so the row no longer turns Daikokuya's Bodyguard into a crow (`summon_instead`).
+- **Gale Fan**, three sweeps, falls on the whole party and may confuse (one in five, at a magic defence of 300).
+  **Falling Star** is for the hardest hitter: he leaps out of sight and comes down on that one. **Wind Scythe** is
+  for the best caster. He still makes no move two rounds running, so there is always a round between two calls.
+- **The crows** strike with their staffs, throw **Feather Dart**, guard now and then, and stay where they are
+  while others act. They stand one square further out than before.
+- **Two things a body can get wrong**, both found here: a part that is seen through hides what is drawn after it, so
+  it has to be the last of the tree, with clear texels where it is empty; and a fall needs a camera of its own for
+  the whole of its fade. `mod_fighters_tests` checks both ([modding/models.md](modding/models.md)).
+- **Seen offline**, in the port's own battle code: the arrival of the three, each move, a crow called to a square
+  nobody chose, the wind round him and gone, a hit, a dodge, a great blow, and both falls.
+
+**For his first run on the Thor:** the frame time with the three of them in view, above all during Gale Fan with the
+wind round him; that the wind goes at the next round when a crow falls; the camera on a crow that is called; whether a
+crow in the foreground hides much; how often Gale Fan confuses; and the sounds.
 
 ### 8. A real island
 

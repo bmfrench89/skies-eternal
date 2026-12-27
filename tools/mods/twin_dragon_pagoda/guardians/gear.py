@@ -89,7 +89,8 @@ class Things:
 
     def sheet(self, rows, patch, joint, lining=None, s=(0.0, 1.0), t=(0.0, 1.0), ways=None, thick=0.06, out=None):
         """Cloth: rows of points, each row open at its ends, seen from both sides. joint: a name or a function of
-        (row, point); lining: the patch of its back; out: a point behind it (the front looks away from there)."""
+        (row, point); lining: the patch of its back; thick 0: it has no back; out: a point behind it (the front looks
+        away from there)."""
         n, first = len(rows[0]), len(self.faces)
         ways = ways or [i / (len(rows) - 1) for i in range(len(rows))]
         self.group += 1
@@ -101,7 +102,8 @@ class Things:
                 self.face(a[k], b[k], b[k + 1], a[k + 1])
         if out is not None:
             self.outward(first, [out] if np.ndim(out) == 1 else out)
-        self.lined(first, ids, lining or patch, thick)
+        if thick:
+            self.lined(first, ids, lining or patch, thick)
         return ids
 
     def lined(self, first, ids, patch, thick=0.06):
@@ -219,3 +221,22 @@ def wear(rig, skin, shape, hangs, placed, paint, under, sides=None):
             for face, flat in zip(piece["faces"], piece["uvs"]):
                 c = [corner(i, uv) for i, uv in zip(face, flat)]
                 under.face(paint, *(c if side > 0 else c[::-1]))
+
+
+def lay(rig, things, under, paint):
+    """What was made on a Things, put on its joints; `under` draws it."""
+    ways = things.normals()
+    corners = [(*rig.corner(j, p, n), uv) for j, p, n, uv in zip(things.joints, things.places, ways, things.uvs)]
+    for f in things.faces:
+        under.face(paint, *(corners[c] for c in f))
+
+
+def step_of(at, steps):
+    """The name among [(name, where it is)] that is nearest to a place."""
+    return min(steps, key=lambda s: abs(s[1] - at))[0]
+
+
+def along(p, a, b):
+    """How far a point is on the way from a to b."""
+    way = b - a
+    return float((p - a) @ way / (way @ way))

@@ -82,7 +82,9 @@ static const struct {
                  {319, "thunder_drum"},     {320, "yellow_moonbeam"},  {321, "green_moonbeam"},
                  {322, "blue_moonbeam"},    {323, "red_moonbeam"},     {324, "silver_moonbeam"},
                  {325, "purple_moonbeam"},
-                 {326, "shattered_moon"},   {327, "glint"},            {328, "moonlight"}};
+                 {326, "shattered_moon"},   {327, "glint"},            {328, "moonlight"},
+                 {329, "gale_fan"},         {330, "crow_call"},        {331, "wind_scythe"},
+                 {332, "falling_star"},     {333, "feather_dart"}};
 enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
 
 /* The enemies the mod copies, and every action their programs have. */
@@ -113,6 +115,8 @@ static const struct Body {
     {50, 303, 2, 0x8A4,
      {"yellow_moonbeam", "green_moonbeam", "blue_moonbeam", "red_moonbeam", "silver_moonbeam", "purple_moonbeam",
       "shattered_moon", "glint", "moonlight"}},
+    {51, 304, 2, 0x845, {"attack", "gale_fan", "crow_call", "wind_scythe", "falling_star"}},
+    {52, 305, 1, 0x865, {"attack", "guard", "feather_dart"}},
     {57, 300, 3, 0x865, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
     {58, 301, 3, 0x865,
      {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
@@ -128,7 +132,8 @@ static const int MOON_STONE[MOONS] = {4, 0, 3, 1, 5, 2};
 static const struct {
     const char *move;
     int brings;
-} SUMMONS[] = {{"bodyguard_282", 248}, {"bodyguard_308", 250}, {"call_allies_67", 60}, {"call_of_the_twin", 57}};
+} SUMMONS[] = {{"bodyguard_282", 248}, {"bodyguard_308", 250}, {"call_allies_67", 60}, {"crow_call", 52},
+               {"call_of_the_twin", 57}};
 
 /* The fights: the flag an altar sets, the enemies its row must name, what a summon of the
  * disc's enemy brings there, and with how much of its HP in a hundred. */
@@ -139,7 +144,7 @@ static const struct Fight {
     int summon, instead, comes_with;
 } FIGHTS[] = {
     {"Ikazuchi", 0xD20, {49}, 0, 0, 100},          {"Utsusemi", 0xD21, {50}, 0, 0, 100},
-    {"Hayate", 0xD22, {51, 52, 52}, 248, 52, 100}, {"Shirasagi", 0xD23, {53}, 0, 0, 100},
+    {"Hayate", 0xD22, {51, 52, 52}, 52, 52, 100},  {"Shirasagi", 0xD23, {53}, 0, 0, 100},
     {"Raikirin", 0xD24, {54}, 0, 0, 100},          {"Kiri-orochi", 0xD25, {55, 56, 56}, 60, 56, 100},
     {"the twins", 0xD26, {57, 58}, 57, 57, 40},
 };
@@ -358,6 +363,7 @@ typedef struct Fighter {
     int elements[6];     /* its ratings now, which the second screen's chips show */
     int shown[6];        /* and as they were when the party chose its commands */
     int moon, moons;     /* Utsusemi: the moon in her mirror, and how many stand in it */
+    int wind, winds;     /* Hayate: whether the whirlwind is round him, and how often he said so this round */
 } Fighter;
 
 typedef struct Battle {
@@ -443,13 +449,18 @@ static void set_elements(void *context, const int ratings[6]) {
     memcpy(battle->slots[battle->acting].elements, ratings, sizeof(battle->slots[0].elements));
 }
 
-/* Only Utsusemi has parts to show, the moons of her mirror; where they are in her model is
- * mod_fighters_tests.c's to say. */
-static int first_moon;
+/* Utsusemi has parts to show, the moons of her mirror, and Hayate one, the whirlwind; where they are in their
+ * models is mod_fighters_tests.c's to say. */
+static int first_moon, wind_part;
 static void show_part(void *context, int number, int shown) {
     Battle *battle = context;
     Fighter *self = &battle->slots[battle->acting];
     const int moon = number - first_moon;
+    if (self->kind->id == 51 && number == wind_part) {
+        self->wind = shown;
+        self->winds++;
+        return;
+    }
     if (self->kind->id != 50 || moon < 0 || moon >= MOONS) {
         CHECK(0, "enemy %d shows or hides the part %d of its model", self->kind->id, number);
         return;
@@ -566,7 +577,8 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
 /* The guardians' own rules */
 
 enum { SILENCE = 0x200, ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
-       PARTY_BEST_CASTER = 20 /* target.party_best_attack(), whose name is wrong (enemies.lua) */ };
+       /* target.party_best_attack() and target.party_best_magic(), whose names are wrong (enemies.lua) */
+       PARTY_BEST_CASTER = 20, PARTY_HARDEST_HITTER = 21 };
 
 static int is(int command, const char *action) { return command == command_of(action); }
 
@@ -611,13 +623,17 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
         CHECK(!is(command, "glint") || picker == PARTY_BEST_CASTER, "%s, %s: a Glint for picker %d", name, when,
               picker);
         break;
-    case 51: /* Hayate: a crow called only when one is missing, and no move two rounds running (his
-              * shield: begin_round) */
-        CHECK(others < 2 || !is(command, "bodyguard_282"), "%s, %s: calls a third crow", name, when);
+    case 51: /* Hayate: a crow called only when one is missing, and no move two rounds running; the scythe for
+              * the best caster, the star for the hardest hitter (his shield: begin_round) */
+        CHECK(others < 2 || !is(command, "crow_call"), "%s, %s: calls a third crow", name, when);
         CHECK(!moved || is(command, "attack"), "%s, %s, round %d: %s, after a move in round %d", name, when,
               battle->round, action_of(command), was->moved_in);
-        CHECK(others > 0 || moved || is(command, "bodyguard_282"), "%s, %s: alone, and %s", name, when,
+        CHECK(others > 0 || moved || is(command, "crow_call"), "%s, %s: alone, and %s", name, when,
               action_of(command));
+        CHECK(!is(command, "wind_scythe") || picker == PARTY_BEST_CASTER, "%s, %s: a Wind Scythe for picker %d", name,
+              when, picker);
+        CHECK(!is(command, "falling_star") || picker == PARTY_HARDEST_HITTER, "%s, %s: a Falling Star for picker %d",
+              name, when, picker);
         break;
     case 53: /* Shirasagi: Ring of Sleep every third turn, from the first; guards below half */
         CHECK(is(command, "ring_of_sleep") == (was->turns % 3 == 1), "%s, %s, turn %d: %s", name, when, was->turns,
@@ -701,7 +717,7 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
             continue;
         }
         battle->acting = s;
-        self->moons = 0;
+        self->moons = self->winds = 0;
         CHECK(skies_enemy_round_play(L, self->kind->scope, &backend, error, sizeof(error)) != SKIES_AI_FAILED,
               "%s, %s: enemy %d as round %d begins: %s", battle->fight->name, when, self->kind->id, battle->round,
               error);
@@ -718,7 +734,10 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
                   battle->fight->name, when, battle->round, self->moons, self->moon,
                   self->elements[MOON_STONE[self->moon]]);
         }
-        if (self->kind->id == 51) { /* Hayate: shielded while both crows stand */
+        if (self->kind->id == 51) { /* Hayate: shielded while both crows stand, and the wind shows it */
+            CHECK(self->winds == 1 && self->wind == (standing(battle) == 3),
+                  "%s, %s, round %d: the whirlwind is %s with %d crows (said %d times)", battle->fight->name, when,
+                  battle->round, self->wind ? "up" : "down", standing(battle) - 1, self->winds);
             CHECK((self->elements[1] < 10) == (standing(battle) == 3), "%s, %s, round %d: red counts %d with %d crows",
                   battle->fight->name, when, battle->round, self->elements[1], standing(battle) - 1);
         }
@@ -970,13 +989,21 @@ static void test_bodies(void) {
     }
 }
 
-/* Utsusemi's six beams have the colours of the six moons, in the order of the mirror: what she turns away is
- * what she gives back. first_moon is enemies.lua's own number. */
-static void test_moons(lua_State *L) {
-    char *enemies = read_file(SKIES_PAGODA_MOD "/enemies.lua");
-    const char *at = enemies != NULL ? strstr(enemies, "\nlocal FIRST_MOON = ") : NULL;
-    CHECK(at != NULL && sscanf(at, " local FIRST_MOON = %d", &first_moon) == 1, "enemies.lua says no FIRST_MOON");
+/* enemies.lua's own number for a part it shows. */
+static int part_named(const char *name) {
+    char *enemies = read_file(SKIES_PAGODA_MOD "/enemies.lua"), line[64];
+    const char *at;
+    int number = -1;
+    snprintf(line, sizeof(line), "\nlocal %s = ", name);
+    at = enemies != NULL ? strstr(enemies, line) : NULL;
+    CHECK(at != NULL && sscanf(at + strlen(line), "%d", &number) == 1, "enemies.lua says no %s", name);
     free(enemies);
+    return number;
+}
+
+/* Utsusemi's six beams have the colours of the six moons, in the order of the mirror: what she turns away is
+ * what she gives back. */
+static void test_moons(lua_State *L) {
     if (luaL_loadfile(L, SKIES_PAGODA_MOD "/tables/guardians.lua") != LUA_OK || lua_pcall(L, 0, 1, 0) != LUA_OK) {
         CHECK(0, "tables/guardians.lua does not run: %s", lua_tostring(L, -1));
         lua_pop(L, 1);
@@ -1078,6 +1105,8 @@ int main(int argc, char **argv) {
     }
     if (failures == 0) {
         test_bodies();
+        first_moon = part_named("FIRST_MOON");
+        wind_part = part_named("WIND");
         test_moons(L);
         test_numbers(L);
         test_play(L);

@@ -9,6 +9,7 @@ from bones import Rig, about, hand_at_rest, unit
 from gear import Patches, Things, curve, wear
 from paint import Sheet, mix, noise, opaque, smooth, tone
 from pearl_file import Paint, Part      # noqa: I001  (paint.py finds its folder)
+from trims import across, cord, crescent, gold, plain, tuft
 from utsusemi_shape import ELBOW, EYE, JOINTS, SHOULDER, WRIST
 
 SKIN, GEAR = 512, 512
@@ -17,6 +18,7 @@ THIRDS, HALF = (0.33, 0.67), (0.5,)
 MIRROR = np.array([0.0, 33.0, -9.6])        # where her mirror hangs at rest, facing +z
 RIM, GLASS = 11.0, 9.75                     # how wide its frame and its glass are
 MOONS = ("yellow", "green", "blue", "red", "silver", "purple")      # the order in which it turns (enemies.lua)
+ASKED = {"FIRST_MOON": "moon1"}         # in enemies.lua: the parts her program shows and hides
 
 
 def joints():
@@ -170,10 +172,6 @@ COATS = {"body": paint_body, "head": paint_head, "cap": paint_cap, "hand": porce
 # --- cloth, hair and metal ------------------------------------------------------------------------
 
 
-def across(h, w):
-    return np.arange(h)[:, None] / h * np.ones(w), np.arange(w)[None] / w * np.ones((h, 1))
-
-
 FOLDS = 9           # of the outer robe, from one edge round her back to the other
 
 
@@ -301,32 +299,6 @@ def frame(h, w):
     out = mix(out, tone(1.0, 0.94, 0.68), smooth(0.07, 0.02, curl))
     out = mix(out, tone(0.34, 0.20, 0.12), 0.7 * smooth(0.05, 0.02, np.abs(curl - 0.09)))
     return out * (0.88 + 0.2 * noise(h, w, 6, 24, 31))[..., None]
-
-
-def gold(h, w):
-    y, _ = across(h, w)
-    out = mix(tone(0.62, 0.36, 0.12), tone(1.0, 0.86, 0.46), np.clip(np.sin(y * math.pi) * 1.15, 0, 1))
-    return mix(out, tone(1.0, 0.98, 0.84), smooth(0.16, 0.0, np.abs(y - 0.38))) * \
-        (0.92 + 0.14 * noise(h, w, 8, 8, 41))[..., None]
-
-
-def cord(h, w):
-    y, x = across(h, w)
-    turn = (x + y * 7) % 1
-    return mix(tone(0.42, 0.03, 0.09), tone(0.96, 0.26, 0.24), np.sin(turn * math.pi) ** 0.7)
-
-
-def tuft(h, w):
-    y, x = across(h, w)
-    out = mix(tone(0.50, 0.04, 0.10), tone(0.98, 0.30, 0.26), noise(h, w, 2, 20, 51))
-    return mix(out, tone(0.98, 0.84, 0.44), smooth(0.16, 0.12, y))
-
-
-def plain(*rgb):
-    def paint(h, w):
-        y, _ = across(h, w)
-        return tone(*rgb) * (0.80 + 0.24 * np.sin(math.pi * np.clip(y * 1.1, 0, 1)))[..., None]
-    return paint
 
 
 def lining(h, w):
@@ -670,28 +642,6 @@ def long_hair(t):
         t.turned(points[4] + (0, 0.5, 0.05), (0, -1, 0.1), [(-0.4, 0.5), (-0.3, 0.66), (0.3, 0.66), (0.4, 0.5)], 8,
                  "cord",
                  "strand" + s)
-
-
-def crescent(t, at, up, out, radius, joint, thick=0.32, open_to=0.62):
-    """A moon's sickle, its horns to `up`, facing `out`."""
-    at, up, out = np.asarray(at, float), unit(up), unit(out)
-    side = np.cross(up, out)
-    outer_line, inner_line = [], []
-    for k in range(15):
-        a = math.radians(-140 + 280 * k / 14)           # from one horn round the bottom to the other
-        outer_line.append(at + (side * math.sin(a) - up * math.cos(a)) * radius)
-        w = open_to * math.cos(a / 280 * 180) ** 0.8
-        inner_line.append(at + (side * math.sin(a) - up * math.cos(a)) * radius * (1 - w))
-    for e in (1, -1):
-        t.group += 1
-        first = len(t.faces)
-        ids = [[t.corner(p, "gold", k / 14, f, joint)
-                for p, f in ((o, 0.0), ((o + i) / 2 + out * e * thick * (0.3 + 1.2 * (0 < k < 14)), 0.45), (i, 1.0))]
-               for k, (o, i) in enumerate(zip(outer_line, inner_line))]
-        for a, b in zip(ids, ids[1:]):
-            for c in (0, 1):
-                t.face(a[c], b[c], b[c + 1], a[c + 1])
-        t.outward(first, [at - out * e * 3])
 
 
 CAP = shape.cap()
