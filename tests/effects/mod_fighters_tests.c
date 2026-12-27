@@ -185,13 +185,29 @@ static const struct Shown {
     {304, "WIND", 1, 1, 1},          /* Hayate's whirlwind */
     {306, "FIRST_FEATHER", 3, 0, 0}, /* Shirasagi's, which go as she uses them */
     {306, "HALO", 1, 1, 1},          /* and her halo, the part after them */
+    {307, "MANTLE", 1, 1, 0},        /* the storm round Raikirin */
+    {307, "CHARGE", 1, 1, 1},        /* and what his horn has caught */
 };
+
+/* The number that a mod's enemies.lua gives a name (local NAME = 12), or -1. */
+static int script_number(const char *mod, const char *name) {
+    char path[1300], line[64], *script;
+    const char *at;
+    size_t length = 0;
+    int number;
+
+    snprintf(path, sizeof(path), "%s/%s/enemies.lua", root, mod);
+    script = (char *)read_file(path, &length);
+    snprintf(line, sizeof(line), "\nlocal %s = ", name);
+    at = script != NULL ? strstr(script, line) : NULL;
+    number = at != NULL ? atoi(at + strlen(line)) : -1;
+    free(script);
+    return number;
+}
 
 /* A model with hidden parts is one whose script shows them, and the script counts them as the model does. */
 static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size) {
-    char path[1300], line[64], *script;
     uint32_t tree = 0;
-    size_t length = 0;
     int hidden = 0, drawn = -1, next = -1;
 
     while (tree + 8 < size && memcmp(data + tree, "NJCM", 4) != 0) {
@@ -208,18 +224,13 @@ static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size)
         skies_model_part(&nodes[0], -1) != NULL) {
         fail("the walk over its tree does not count its %d parts", node_count);
     }
-    snprintf(path, sizeof(path), "%s/%s/enemies.lua", root, one->mod);
-    script = (char *)read_file(path, &length);
     for (size_t k = 0; k < sizeof(SHOWN) / sizeof(SHOWN[0]); k++) {
         const struct Shown *row = &SHOWN[k];
-        const char *at;
         int first;
         if (row->model != one->model) {
             continue;
         }
-        snprintf(line, sizeof(line), "\nlocal %s = ", row->name);
-        at = script != NULL ? strstr(script, line) : NULL;
-        first = at != NULL ? atoi(at + strlen(line)) : -1;
+        first = script_number(one->mod, row->name);
         for (int i = 0; i < row->count; i++) {
             const NjObject *part = skies_model_part(&nodes[0], first + i);
             const int hides = i >= row->count - row->hidden;
@@ -240,7 +251,6 @@ static void check_hidden(const Fighter *one, const uint8_t *data, uint32_t size)
     if (hidden != 0) {
         fail("%d of its hidden parts are none a script is known to show (SHOWN)", hidden);
     }
-    free(script);
 }
 
 /* The model through the converters; its motions and its nodes counted. */
@@ -380,6 +390,44 @@ static void check_fade(const SkiesEffectFile *file, int number) {
     }
 }
 
+/* A part that a scene shows or hides (model_parts.h): one of those its script knows, and in a move of the fighter's
+ * own, for in any other scene the game would read the command as its own. */
+static void check_part_command(const Fighter *one, int i, const SkiesEffectItem *item, int kind, int sub) {
+    const int value = (int)field(item, "value"), number = value < 0 ? -value : value;
+    const int record = find(&one->files[RECORDS], kind, sub);
+
+    if (!skies_set_command_is_part(bits(item, "options"), kind, sub) || record < 0) {
+        fail("command %d shows a part, but not in the scene of a move of its own", i);
+        return;
+    }
+    for (size_t k = 0; k < sizeof(SHOWN) / sizeof(SHOWN[0]); k++) {
+        const int first = SHOWN[k].model == one->model ? script_number(one->mod, SHOWN[k].name) : -1;
+        if (first > 0 && number >= first && number < first + SHOWN[k].count) {
+            return;
+        }
+    }
+    fail("command %d shows the part %d, which its script knows nothing of", i, number);
+}
+
+/* The disc's own SET COMMAND, whatever its bits, never shows a part: only one in a scene of an added move does. */
+static void check_part_rule(void) {
+    static const struct {
+        uint32_t options;
+        int event, move, shows;
+    } ROWS[] = {
+        {0x00040000u, 0x1D, 309, 1}, {0x00040400u, 0x1D, 341, 1}, {0x00040000u, 0x1D, 308, 0},
+        {0x00040000u, 0x04, 309, 0}, {0x00040000u, 0x0E, -1, 0},  {0x20040000u, 0x1D, 309, 0},
+        {0x10040000u, 0x1D, 309, 0}, {0x20000400u, 0x1D, 309, 0}, {0, 0x1D, 309, 0},
+    };
+    snprintf(current, sizeof(current), "model_parts.h");
+    for (size_t i = 0; i < sizeof(ROWS) / sizeof(ROWS[0]); i++) {
+        if (skies_set_command_is_part(ROWS[i].options, ROWS[i].event, ROWS[i].move) != ROWS[i].shows) {
+            fail("options 0x%08X in the scene (0x%02X, %d): it %s a part", (unsigned)ROWS[i].options, ROWS[i].event,
+                 ROWS[i].move, ROWS[i].shows ? "does not show" : "shows");
+        }
+    }
+}
+
 static void check_scenes(Fighter *one) {
     const SkiesEffectFile *file = &one->files[SCENES];
     snprintf(current, sizeof(current), "%s, effects/bchara/mg%03d0_std.lua", one->mod, one->model);
@@ -399,6 +447,9 @@ static void check_scenes(Fighter *one) {
         if (strcmp(what, "set_command") == 0 && (bits(item, "options") & (LANDS | HOLDS)) == HOLDS) {
             fail("command %d holds the turn and lands nothing: the one it aims at plays event %d", i,
                  (int)field(item, "value"));
+        }
+        if (strcmp(what, "set_command") == 0 && (bits(item, "options") & (LANDS | HOLDS)) == 0) {
+            check_part_command(one, i, item, kind, sub);
         }
         if (strcmp(what, "call_effect") == 0) {
             check_call(one, i, item);
@@ -549,6 +600,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     read_archives();
+    check_part_rule();
     for (int f = 0; f < fighter_count; f++) {
         Fighter *one = &fighters[f];
         char name[64];

@@ -48,6 +48,12 @@ local moves = {
   [335] = strikes("Frost Wing", element.purple, ALL, OF_WILL, 560),
   [336] = strikes("Frozen Dream", element.purple, ONE, OF_WILL, 1650),
   [337] = { name = "Moon Feather", effect = 0x1F, targeting = SELF, value_18 = 1000, value_1c = element.purple },
+  -- Raikirin. Effect 2 is nothing at all (battle_action_handler_noop): Gathering Storm is what is to come
+  [338] = { name = "Gathering Storm", effect = 2, targeting = SELF, value_1c = element.yellow },
+  [339] = strikes("Heaven's Lance", element.yellow, ONE, OF_WILL, 1450),
+  [340] = strikes("Twin Hoof", element.yellow, ONE, OF_BLOWS, 16),
+  [341] = { name = "Storm Mantle", effect = 0x15, targeting = SELF, value_1c = element.yellow },
+  [342] = strikes("Thunder Gallop", element.yellow, ALL, OF_WILL, 760),
 }
 for i, moon in ipairs(MOONS) do
   moves[319 + i] = strikes(moon .. " Moonbeam", element[moon:lower()], ONE, OF_WILL, 580)

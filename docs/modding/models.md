@@ -378,6 +378,14 @@ entrance (`system(0)`), and its frames run with the motion's.
   Effect 0x46 is the same for an ailment that takes the turn away (confusion): one who is already unable to act is
   only hurt. Effect 9 is sleep alone, with no damage (Shirasagi's Lullaby). Sleep has no end of its own: a blow that
   lands wakes the sleeper, or a cure does.
+- **More than one hit.** A move lands once, and that is when its number shows. A scene can still make the one it is aimed
+  at start back before that: `colision_box { start = 35, finish = 0, velocity = { 0.0, 0.0, 400.0 }, flags = 0x400 }`
+  sends a point straight out from the one who acts, and whoever stands where it comes to starts back, unhurt. This one is
+  off the board with its first step. A point that met nobody finds the target of the action, so it is always that one,
+  about two frames after `start`. The last hit is the one that lands (Raikirin's Twin Hoof). It has
+  to be over before the motion is, for the turn waits for it.
+- **A move that does nothing** has effect 2, the battle's empty one. It is for a wind-up (Raikirin's Gathering Storm):
+  effect 0 would be a blow at himself.
 - **A call.** A move of effect 0x2B brings the enemy in its `value_18`, at the frame of
   `call_chara { ready = 30 }`. The one that comes takes the first free slot, on a square the battle
   picks. From then on it is the target of the move, so a `motion_camera` with `mode = 3` that starts a few frames
@@ -431,16 +439,22 @@ things in its file that are not seen yet (`Part.hidden` in `tools/mods/dragon_pe
 shows and hides them with `self.show_part` ([enemy-scripts.md](enemy-scripts.md), "Phases"). Utsusemi has six moons in
 her mirror, one part each, and her script shows the one she turns away in that round. Hayate has a whirlwind round
 him, one part, while it shields him. Shirasagi has a halo before she sings, and three feathers on her back that are
-in the file to be seen, and that her script hides one by one as she uses them.
+in the file to be seen, and that her script hides one by one as she uses them. Raikirin has a storm on his back once he
+has called it, and a light on his horn while he holds a bolt.
 
 - The script needs the part's number, and nothing in a battle tells of a wrong one: another part would come and go. So
   `build_guardians.py` and `mod_fighters_tests` compare the parts in the file with the numbers in `enemies.lua`
-  (`FIRST_MOON`, `WIND`, `FIRST_FEATHER` and `HALO`; a new one needs a row in the test's `SHOWN`).
+  (`FIRST_MOON`, `WIND`, `FIRST_FEATHER`, `HALO`, `MANTLE` and `CHARGE`; a new one needs a row in the test's `SHOWN`).
 - **A part that is seen through is drawn last.** The parts are drawn in the order of the tree, and what is drawn also
   hides what comes after it and lies behind it, light or not. The whirlwind stood first in the tree at first, and
   there was no Hayate in it. Only a texel with an alpha of 0 hides nothing, so such a picture needs an alpha of its
   own (`rgba8`), not black where it is empty.
 - `round_begins` is the place for it, as for the ratings: before the party chooses.
+- **A scene can do it too**, at a frame of its own: `set_command { options = 0x00040000, countdown = 50, value = 81 }`
+  shows the part 81 of the one who acts at frame 50, and `value = -81` hides it. So Raikirin's mantle comes with the
+  strike that brings it. It is an addition of the port's, and works in the scene of an added move only (309 and up);
+  the disc's own scenes are read as they always were. It is only for the look of the thing: a scene can be cut short, so
+  `round_begins` still says each round what is seen and what is not.
 
 ### A light on something that moves
 

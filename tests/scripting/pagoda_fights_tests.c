@@ -86,7 +86,8 @@ static const struct {
                  {329, "gale_fan"},         {330, "crow_call"},        {331, "wind_scythe"},
                  {332, "falling_star"},     {333, "feather_dart"},
                  {334, "lullaby"},          {335, "frost_wing"},       {336, "frozen_dream"},
-                 {337, "moon_feather"}};
+                 {337, "moon_feather"},     {338, "gathering_storm"},  {339, "heavens_lance"},
+                 {340, "twin_hoof"},        {341, "storm_mantle"},     {342, "thunder_gallop"}};
 enum { OWN_MOVE_COUNT = sizeof(OWN_MOVES) / sizeof(OWN_MOVES[0]) };
 
 /* The enemies the mod copies, and every action their programs have. */
@@ -120,6 +121,8 @@ static const struct Body {
     {51, 304, 2, 0x845, {"attack", "gale_fan", "crow_call", "wind_scythe", "falling_star"}},
     {52, 305, 1, 0x865, {"attack", "guard", "feather_dart"}},
     {53, 306, 2, 0x845, {"attack", "lullaby", "frost_wing", "frozen_dream", "moon_feather"}},
+    {54, 307, 2, 0x845,
+     {"attack", "gathering_storm", "heavens_lance", "twin_hoof", "storm_mantle", "thunder_gallop"}},
     {57, 300, 3, 0x865, {"attack", "golden_breath", "golden_fang", "twin_thunder"}},
     {58, 301, 3, 0x865,
      {"attack", "guard", "moonlight_breath", "silver_fang", "moonlit_balm", "call_of_the_twin"}},
@@ -363,7 +366,7 @@ typedef struct Fighter {
     int asked;           /* the round it was last asked in */
     int moved_in;        /* the round its last enemy move was carried out in, 0 for none */
     int chose_in;        /* and the round it last chose one in */
-    int owed;            /* and its last Drum Roll or reading, 0 once the blow it announces is chosen */
+    int owed;            /* and its last wind-up, 0 once the blow it announces is chosen */
     int healed;          /* the turn of its last Moonlight, or Moonlit Balm, 0 for none */
     int missed;          /* Kiri-orochi: the turn it first found one shade gone, 0 while both stand */
     int alone;           /* Ginryu: the turn it first found itself alone, 0 for none */
@@ -374,7 +377,9 @@ typedef struct Fighter {
     int wind, winds;     /* Hayate: whether the whirlwind is round him, and how often he said so this round */
     int spent;           /* Shirasagi: how many of her feathers she has used */
     int feathers, halo;  /* and which are on her back, by bits, and whether the halo stands behind her */
-    int told;            /* and how often she said so this round */
+    int wrapped;         /* Raikirin: whether he has made his Storm Mantle */
+    int mantle, charge;  /* and whether it is seen on him, and the bolt on his horn */
+    int told;            /* and how often the two of them said so this round */
 } Fighter;
 
 typedef struct Battle {
@@ -470,9 +475,10 @@ static int with_status(void *context, unsigned int bits) {
     return sleepers(context);
 }
 
-/* Utsusemi has parts to show, the moons of her mirror, Hayate one, the whirlwind, and Shirasagi her feathers and
- * the halo; where they are in their models is mod_fighters_tests.c's to say. */
-static int first_moon, wind_part, first_feather, halo_part;
+/* Utsusemi has parts to show, the moons of her mirror, Hayate one, the whirlwind, Shirasagi her feathers and the
+ * halo, and Raikirin his mantle and the bolt he holds; where they are in their models is mod_fighters_tests.c's to
+ * say. */
+static int first_moon, wind_part, first_feather, halo_part, mantle_part, charge_part;
 static void show_part(void *context, int number, int shown) {
     Battle *battle = context;
     Fighter *self = &battle->slots[battle->acting];
@@ -490,6 +496,11 @@ static void show_part(void *context, int number, int shown) {
     if (self->kind->id == 53 && number >= first_feather && number < first_feather + FEATHERS) {
         self->feathers &= ~(1 << (number - first_feather));
         self->feathers |= (shown != 0) << (number - first_feather);
+        self->told++;
+        return;
+    }
+    if (self->kind->id == 54 && (number == mantle_part || number == charge_part)) {
+        *(number == mantle_part ? &self->mantle : &self->charge) = shown;
         self->told++;
         return;
     }
@@ -609,6 +620,7 @@ static int begin(lua_State *L, Battle *battle, const struct Fight *fight, int le
 /* The guardians' own rules */
 
 enum { ENEMY_LEAST_HP = 7 /* target.enemy_least_hp() */,
+       PARTY_LEAST_HP = 4 /* target.party_least_hp() */,
        PARTY_AWAKE = 16 /* target.random_party_without_status(ASLEEP) */,
        PARTY_ASLEEP = SKIES_ENEMY_PICK_WITH_STATUS + 10 /* target.random_party_with_status(ASLEEP) */,
        /* target.party_best_attack() and target.party_best_magic(), whose names are wrong (enemies.lua) */
@@ -688,11 +700,23 @@ static void check_rules(const Battle *battle, const Fighter *was, int command, i
               "%s, %s: %s for picker %d", name, when, action_of(command), picker);
         break;
     }
-    case 54: /* Raikirin: Assess Damage, really made, and Thunder of Fury in the next round or not at all
-              * (his mantle: begin_round) */
-        CHECK(is(command, "thunder_of_fury") == due, "%s, %s, round %d: %s, the last reading made in round %d", name,
+    case 54: { /* Raikirin: Gathering Storm, really made, and Heaven's Lance in the next round or not at all; below
+                * half his mantle first, once; Thunder Gallop only with it; one move a round, and Twin Hoof for the one
+                * with the fewest HP (his mantle and the bolt he holds: begin_round) */
+        const int made = was->moved_in == battle->round || was->chose_in == battle->round;
+        CHECK(is(command, "heavens_lance") == due, "%s, %s, round %d: %s, the last storm gathered in round %d", name,
               when, battle->round, action_of(command), was->owed);
+        CHECK(is(command, "storm_mantle") == (below_half && !was->wrapped && !due && !made),
+              "%s, %s, round %d: %s with %d of %d HP, the mantle %s", name, when, battle->round, action_of(command),
+              was->hp, was->kind->hp, was->wrapped ? "on him" : "not made yet");
+        CHECK(!is(command, "thunder_gallop") || was->wrapped, "%s, %s: a Thunder Gallop without the mantle", name,
+              when);
+        CHECK(!made || is(command, "attack"), "%s, %s, round %d: %s, a second move in the round", name, when,
+              battle->round, action_of(command));
+        CHECK(!is(command, "twin_hoof") || picker == PARTY_LEAST_HP, "%s, %s: a Twin Hoof for picker %d", name, when,
+              picker);
         break;
+    }
     case 55: { /* Kiri-orochi: a shade called two turns after it finds one gone, or at once when alone,
                 * and never two rounds running; the wounded healed, itself first */
         const Fighter *healed = was;
@@ -798,10 +822,15 @@ static void begin_round(lua_State *L, Battle *battle, const char *when) {
                   battle->fight->name, when, battle->round, self->turns, self->halo ? "up" : "down", self->feathers,
                   self->spent, self->told);
         }
-        if (self->kind->id == 54) { /* Raikirin: the Storm Mantle below half */
-            CHECK((self->elements[4] == 1) == (self->hp * 100LL / self->kind->hp < 50),
-                  "%s, %s, round %d: yellow counts %d with %d of %d HP", battle->fight->name, when, battle->round,
-                  self->elements[4], self->hp, self->kind->hp);
+        if (self->kind->id == 54) { /* Raikirin: the Storm Mantle once he made it, and what he winds up to */
+            const int holds = self->owed != 0 && self->owed == battle->round - 1;
+            CHECK(self->mantle == self->wrapped && self->charge == holds && self->told == 2,
+                  "%s, %s, round %d: the mantle is %s, made: %d; the bolt is %s, caught in round %d (said %d times)",
+                  battle->fight->name, when, battle->round, self->mantle ? "on" : "off", self->wrapped,
+                  self->charge ? "held" : "gone", self->owed, self->told);
+            CHECK((self->elements[4] == 1) == self->wrapped && (self->elements[0] > 12) == self->wrapped,
+                  "%s, %s, round %d: yellow counts %d and green %d, the mantle made: %d", battle->fight->name, when,
+                  battle->round, self->elements[4], self->elements[0], self->wrapped);
         }
         memcpy(self->shown, self->elements, sizeof(self->shown));
     }
@@ -846,7 +875,7 @@ static void decide(lua_State *L, Battle *battle, int slot, const char *when) {
     if (standing(battle) == 2 && is(command, "call_allies_67")) {
         self->missed = 0;
     }
-    if (is(command, "thunderclap") || is(command, "thunder_of_fury")) {
+    if (is(command, "thunderclap") || is(command, "heavens_lance")) {
         self->owed = 0;
     }
     self->last = command;
@@ -885,9 +914,10 @@ static void act(Battle *battle, int slot) {
     for (int i = 0; i < 4; i++) { /* a hit wakes who sleeps, and Frost Wing hits them all */
         battle->asleep[i] &= !is(self->last, "frost_wing") && !(is(self->last, "frozen_dream") && roll(2) == 0);
     }
-    if (is(self->last, "assess_damage_34") || is(self->last, "drum_roll")) {
+    if (is(self->last, "gathering_storm") || is(self->last, "drum_roll")) {
         self->owed = battle->round;
     }
+    self->wrapped |= is(self->last, "storm_mantle");
     for (size_t i = 0; i < sizeof(SUMMONS) / sizeof(SUMMONS[0]); i++) {
         if (is(self->last, SUMMONS[i].move) && free_slot(battle) >= 0) {
             const int brings = skies_enemy_event_row_summon_instead(255, SUMMONS[i].brings);
@@ -1180,6 +1210,8 @@ int main(int argc, char **argv) {
         wind_part = part_named("WIND");
         first_feather = part_named("FIRST_FEATHER");
         halo_part = part_named("HALO");
+        mantle_part = part_named("MANTLE");
+        charge_part = part_named("CHARGE");
         test_moons(L);
         test_numbers(L);
         test_play(L);

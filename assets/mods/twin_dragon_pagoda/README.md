@@ -10,7 +10,7 @@ the fork's `docs/twin-dragon-pagoda.md`.
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
 (Mods, Installed mods). The mod holds no game data: all its rooms are its own, made from nothing.
 
-## What it adds so far (version 19, the plan's slices 1 to 6, and of slice 7 the twins and four guardians)
+## What it adds so far (version 20, the plan's slices 1 to 6, and of slice 7 the twins and five guardians)
 
 - **The way in**, `events/add/me099.lua`: once the Delphinus can fly above the high clouds,
   landing at Yafutoma asks whether to land or climb to the pagoda. It wraps Yafutoma's own
@@ -92,6 +92,10 @@ The game puts this mod in your scripts folder's `mods/` turned off. Turn it on i
   `files/bchara/mg306.mld`, `files/beff/f050001b2.mlk`. A halo behind her head says that she will sing
   someone to sleep. Wake that one in the next round, for in the third she strikes who still sleeps with
   all she has. Silence stops the song, and the feathers on her back say how often she can still heal.
+- **Raikirin, Herald of Kinryu** (version 20) has the same of his own, and five moves:
+  `files/bchara/mg307.mld`, `files/beff/f050001b3.mlk`. When his horn catches a bolt and holds it, heal or
+  guard: in the next round it goes through one of you. Below half his HP he puts the storm on like a cloak.
+  From then on yellow hardly harms him and green harms him most.
 - **Kinryu and Ginryu** (version 15) have bodies, motions, moves, lights and cameras of their own:
   `files/bchara/mg300.mld` and `mg301.mld`, their action records and scenes in `effects/bchara/`,
   their lights in `files/beff/f050001ac.mlk` and `f050001ad.mlk`, and seven moves in
@@ -110,5 +114,5 @@ The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_r
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: bodies of their own for the other two guardians (they borrow disc enemies' looks for
-now), and an island in the sky.
+Still to come: a body of its own for the last guardian, Kiri-orochi, and for its two mist shades (they
+borrow disc enemies' looks for now), and an island in the sky.

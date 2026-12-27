@@ -6,10 +6,10 @@
 -- comes back. Every enemy here is a copy (copy_of) under an id battle/epevent does not use
 -- (49 to 58), so no battle of the game changes.
 --
--- Raikirin, Kiri-orochi and the shades have borrowed looks until they get models of their own: a
--- copy looks like its source and can only do what its source's program does (its model has those
--- motions alone), so each is built from a story enemy whose moves fit it. The other guardians and
--- the twins are the pagoda's own:
+-- Kiri-orochi and the shades have borrowed looks until they get models of their own: a copy looks
+-- like its source and can only do what its source's program does (its model has those motions
+-- alone), so each is built from a story enemy whose moves fit it. The other guardians and the
+-- twins are the pagoda's own:
 --
 --   fight            flag    id  source                  what it does here
 --   Ikazuchi         0xD20   49  131, the prison warden   Drum Roll, then Thunderclap on the
@@ -36,9 +36,12 @@
 --                                                        Frozen Dream on who still sleeps,
 --                                                        else Frost Wing on the whole party;
 --                                                        three Moon Feathers heal her
---   Raikirin         0xD24   54  128, Antonio             Heaven's Lance: Assess Damage, then
---                                                        Thunder of Fury; below half, the
---                                                        Storm Mantle (no yellow, weak green)
+--   Raikirin         0xD24   54  128, Antonio (its       Gathering Storm, and with what his
+--                                voice alone)            horn caught Heaven's Lance; Twin
+--                                                        Hoof on the weakest; below half the
+--                                                        Storm Mantle (no yellow, weak to
+--                                                        green, hits harder), and Thunder
+--                                                        Gallop on the whole party
 --   Kiri-orochi      0xD25   55  147, Muraji              two mist shades (56, copies of 100);
 --                                                        calls a fallen one back two rounds
 --                                                        later, at once when alone; Sacres
@@ -391,31 +394,48 @@ patch.enemy(files.battle.epevent, id.shirasagi, {
   end,
 })
 
--- Gold III: Raikirin, Herald of Kinryu. Heaven's Lance: a round spent reading the party
--- (Assess Damage) is the wind-up of Thunder of Fury. Below half, the Storm Mantle: yellow all
--- but passes it by, green cuts deep, and the lance comes far more often.
+-- Gold III: Raikirin, Herald of Kinryu, in a body and with moves of his own (files/bchara/mg307.mld,
+-- tables/guardians.lua). Gathering Storm is his wind-up: his horn catches a bolt and holds it, for all to see as
+-- they choose, and Heaven's Lance goes through one of them with it. Twin Hoof is for the one with the fewest HP.
+-- Below half he spends a round on the Storm Mantle, once: from then on yellow all but passes him by, green cuts
+-- deep, he hits harder, the lance comes far more often, and Thunder Gallop goes over the whole party.
+local rai_moves = { gathering_storm = 338, heavens_lance = 339, twin_hoof = 340, storm_mantle = 341,
+  thunder_gallop = 342 }
+local MANTLE = 81 -- the part of his model that is the storm on his back (build_guardians.py)
+local CHARGE = 82 -- and what his horn has caught
 local rai = {}
 patch.enemy(files.battle.epevent, id.raikirin, {
   copy_of = 128,
-  stats = pagoda_stats(3, { 1.2, 1.0, 1.15, 1.1, 1.0, 0.95 }, 0.5, 100, 10, 15, 1.0,
-    element.yellow, { 12, 10, 10, 10, 5, 10 }),
+  model = 307,
+  stats = body(2, 0x845, pagoda_stats(3, { 1.2, 1.0, 1.15, 1.1, 1.0, 0.95 }, 0.5, 100, 10, 15, 1.0,
+    element.yellow, { 12, 10, 10, 10, 5, 10 })),
   round_begins = function(self, battle)
     forget(rai, battle)
     bell(rai, self)
-    rai.mantle = self.hp_percent() < 50
+    -- it is on him once it is made: sleep can stop it, and a live battle may only make it after the bell
+    rai.mantle = rai.mantle or ((rai.wraps or rai.late) and rai.made)
+    rai.wraps, rai.late = false, rai.wraps
     if rai.mantle then self.set_elements(17, 10, 10, 10, 1, 10) end
+    self.show_part(MANTLE, rai.mantle and true or false)
+    self.show_part(CHARGE, rai.wound and rai.made and true or false)
   end,
   own_ai = function(self, battle, party, enemies)
     local now, moved = wound_up(rai, self)
-    if now then
-      rai.moves = true
-      return move(moves.thunder_of_fury, target.random_party())    -- Heaven's Lance
+    if moved then return attack(target.random_party()) end
+    rai.moves = true
+    if now then return move(rai_moves.heavens_lance, target.random_party()) end
+    if self.hp_percent() < 50 and not rai.mantle then
+      rai.wraps = true
+      return move(rai_moves.storm_mantle, target.self())
     end
-    if not moved and ((rai.mantle and chance(51)) or chance(21)) then
-      rai.winds, rai.moves = true, true
-      return move(moves.assess_damage_34, target.self())
+    if (rai.mantle and chance(41)) or chance(21) then
+      rai.winds = true
+      return move(rai_moves.gathering_storm, target.self())
     end
-    return attack(target.party_least_hp())                          -- Twin Hoof
+    if rai.mantle and chance(61) then return move(rai_moves.thunder_gallop, target.random_party()) end
+    if chance(61) then return move(rai_moves.twin_hoof, target.party_least_hp()) end
+    rai.moves = false
+    return attack(target.random_party())
   end,
 })
 

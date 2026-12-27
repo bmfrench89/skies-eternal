@@ -2,8 +2,8 @@
 
 Status (2026-12-27): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
 prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms) and, of 7,
-the twin dragons and four of the six guardians are built and tested without the disc, and nobody
-has played them yet. The other two guardians and the rest are planned. The layout and the fights were drawn up
+the twin dragons and five of the six guardians are built and tested without the disc, and nobody
+has played them yet. The last guardian and the rest are planned. The layout and the fights were drawn up
 with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -90,7 +90,7 @@ endure, like Ginryū. Each one teaches a trick the twins use on the roof.
 | Silver I | Utsusemi, the Mirror Maiden | Silver | Turning Mirror (turns a new moon away each round; it stands in her mirror, and the chips show it too); a beam of that same moon at one member; Glint at the best caster (may silence); Shattered Moon on the whole party, more often below half; Moonlight heals her below half. | Read the mirror; out-damage a healer. |
 | Gold II | Hayate, the Tengu Lord | Blue | Two crow tengu at his side; while both stand a whirlwind shields him, and Crow Call brings a fallen one back; Gale Fan on the party (may confuse); Falling Star on the hardest hitter; Wind Scythe on the best caster. Weak to red, resists blue. | Helpers or the leader. |
 | Silver II | Shirasagi, the Snow Heron | Purple | Lullaby every third turn (sleep on one; a halo of ice behind her head announces it, and silence stops it); two turns later Frozen Dream, a heavy blow on one who still sleeps, or Frost Wing on the whole party if nobody does; below half she has three Moon Feathers to heal herself with. Weak to red, resists purple. | Bring cures. |
-| Gold III | Raikirin, Herald of Kinryū | Yellow | Twin Hoof (two hits on one); Heaven's Lance (a charged bolt); Storm Mantle below half (no longer takes yellow, weak to green, hits harder). | A fight that changes halfway. |
+| Gold III | Raikirin, Herald of Kinryū | Yellow | Gathering Storm (his horn catches a bolt and holds it for all to see), then Heaven's Lance through one of them; Twin Hoof (two hits on the one with the fewest HP); Storm Mantle below half, once (hardly takes yellow, very weak to green, hits harder), and with it Thunder Gallop over the whole party. | A fight that changes halfway. |
 | Silver III | Kiri-orochi, Herald of Ginryū | Silver | Fights with two mist shades and calls a fallen one back two rounds later; Mist Balm heals the weakest of them; alone, it calls both back at once. Weak to yellow, resists silver. | Beat the group together. |
 
 Each scales to the party's level, as the Six-Moon Ring's echoes do, and each floor's pair is
@@ -375,13 +375,13 @@ cheats and by playing.
   | Utsusemi | 0xD21 | 50 | 223, Fira | Turning Mirror sets a resisted Moon Stone as each round begins; Moonlight is Sacrum below half, every third round at most; Glint was Sylenis; the rest Noxus, Drilnos and, below half, Pyrulen. Since version 17 a body and moves of her own (slice 7) |
   | Hayate | 0xD22 | 51 (crows 52, from 248) | 193, Daikokuya | his Bodyguard call brings a crow; shielded in a round that begins with both crows standing; Gale Fan was Golden Flurry; never two moves in a row. Since version 18 bodies and moves of their own, his and the crows' (slice 7) |
   | Shirasagi | 0xD23 | 53 | 137, Diatrima | Lullaby is Ring of Sleep (every third round), Frost Wing is Feather Slash, plus Circle of Panic; Moon Feather is a guard below half (Diatrima has no heal). Since version 19 a body and moves of her own (slice 7) |
-  | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half |
+  | Raikirin | 0xD24 | 54 | 128, Antonio | Heaven's Lance is Assess Damage, then Thunder of Fury; the Storm Mantle is new ratings below half. Since version 20 a body and moves of his own (slice 7) |
   | Kiri-orochi | 0xD25 | 55 (shades 56, from 100) | 147, Muraji | Call Allies brings a shade two rounds after a fall, at once when alone, never two rounds in a row; Mist Balm is Sacres on itself below half, else on a shade below half; Wevlum |
   | Kinryū, Ginryū | 0xD26 | 57, 58 | 150, Horsid, for both | Blast Breath and Terrible Bite; Ginryū quicker and lighter; the last one rages. Since version 15 bodies and moves of their own (slice 7) |
 
 - **Left for slice 7:** Ginryū's heals and calling Kinryū back. Horsid's program has
   neither, and no story enemy with both looks like a dragon. Twin Thunder too. All three are in
-  since version 15; Twin Hoof still waits for a body of Raikirin's own.
+  since version 15, and Raikirin's Twin Hoof since version 20.
 - **A new row option, `summon_instead`** (enemy_tables.c, enemy_hook.c, command_actions.c,
   with a unit test on row 248): `summon_instead = { [248] = 52 }` makes a summon of enemy
   248 in that story battle bring enemy 52 instead, so a copy's borrowed call (Daikokuya's
@@ -451,7 +451,7 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 | Utsusemi, version 17 (slice 7) | 36 | 7 | 10% |
 | Hayate, two crows | 38 | 13 | 13% (version 18, with his own moves: 14 rounds, 12%) |
 | Shirasagi | 38 | 11 | 6% (version 19, with her own moves: 11 rounds, 8%; when each sleeper is woken at once 10 rounds, 10%, and nobody falls) |
-| Raikirin | 40 | 13 | 12% |
+| Raikirin | 40 | 13 | 12% (version 20, with his own moves: 13 rounds, 10 to 11%, and half as many of the party fall) |
 | Kiri-orochi, two shades | 40 | 15 | 6% |
 | The twins, until version 14 | 42 | 19 | 19% (won 7 times in 10; with a second member raising, nearly always) |
 | The twins, version 15 (slice 7) | 42 | 21 | 18% (won 9 times in 10 when Ginryū falls first; 26 rounds when Kinryū does, for he comes back) |
@@ -871,6 +871,36 @@ four moves (334 to 337), and her own lights, cameras, scenes and name tag.
 **For her first run on the Thor:** the frame time during Frost Wing; that the halo can be seen on the small screen
 before the party chooses; how often the Lullaby lands, and whether a cure in the round after it saves the sleeper from
 Frozen Dream; whether silence takes hold of her; that a plucked feather is gone in the next round; and the sounds.
+
+**Notes on Raikirin (version 20).** The fifth guardian, the herald of the gold dragon: a kirin about as tall as Shirasagi, a
+scaled deer's body with a dragon's head, a horn like a bolt of lightning between two antlers, a mane and a tail of blue
+fire, and Kinryū's three golden drops on his saddle cloth. He has fifteen motions, five moves (338 to 342), and his own
+lights, cameras, scenes and name tag.
+
+- **The bolt on his horn is the warning.** In **Gathering Storm** the sky strikes his horn, and the light stays there
+  through the next round's orders. In that round it leaves him as **Heaven's Lance**, straight through one of the
+  party, for three quarters of a member's HP. So: heal who is low, or guard. If sleep or confusion keeps him from
+  either of the two, the light goes out and nothing comes.
+- **Halfway the fight changes.** Below half his HP he spends one round on the **Storm Mantle**: the storm strikes him
+  and lies down on his back, a cloud with lightning in it. From the next round on yellow all but passes him by, green
+  cuts deep, his attack and defence are up by a quarter, the storm gathers more than twice as often, and **Thunder Gallop** goes
+  over the whole party. A mantle that he was kept from is tried again.
+- **Twin Hoof really hits twice.** A move of this game lands once, whatever it shows. The first hoof makes the one it
+  falls on start back (`colision_box`), the second one is the blow with the number
+  ([modding/models.md](modding/models.md), "Its scenes").
+- **What his scenes needed from the port:** a way to show or hide a part of the one who acts at a frame of a scene. The
+  mantle comes with the strike and the light leaves his horn with the lance, where `self.show_part` could only have
+  done so at the next round. It is one bit of `set_command`, for moves past the disc's only
+  ([modding/models.md](modding/models.md), "Parts that come and go").
+- **Seen offline**, in the port's own battle code: his arrival, each move, a hit, a dodge, a great blow, his guard and
+  his fall, with the mantle and the light and without. And six rounds in a row that his own program chose below half
+  his HP: the mantle first, a gallop, an attack, the storm, and the lance in the round after it.
+- **Left as it is:** while a fallen fighter fades, the thin clouds of the arena's sky are not drawn behind it. It is the
+  same for every guardian, and lasts a little over a second.
+
+**For his first run on the Thor:** the frame time in Thunder Gallop and as the Storm Mantle comes; that the light on
+his horn can be seen on the small screen while the party chooses; the chips once he wears the mantle; that the first
+hoof makes its target start back and only the second takes HP; and the sounds.
 
 ### 8. A real island
 

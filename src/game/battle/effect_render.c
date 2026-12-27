@@ -7,6 +7,7 @@
 #include "battle_resource.h"
 #include "guest.h"
 #include "battle_globals.h"
+#include "model_parts.h"   /* skies: a part shown by a scene */
 
 typedef float f32;
 typedef unsigned char u8;
@@ -1421,6 +1422,7 @@ extern void battle_character_pop_draw_context(void);
 extern void battle_character_finish_history_entry(ControlledObject *object);
 extern void battle_character_last_node_position(BattleEffectAttachmentMatrixCreateObj *obj, Vec3f *out);
 extern int battle_character_partner_property(void *context, int mode);
+extern int battle_slot_show_part(int slot, int number, int shown); /* skies: battle_access.c */
 extern void battle_object_copy_registry_position(BattleHomingProjectileEmitterTaskTask *, Vec3f *);
 extern SkiesTask *battle_character_resolve_partner(SkiesTask *owner);
 extern void battle_character_aim_at_last_node(void *source, void *destination, void *context);
@@ -3046,6 +3048,12 @@ void battle_command_set_command_task(BattleCommandSetCommandTaskTask *task)
             battle_object_prepare_update(((SkiesTask *)HOST(payload->owner_08)), payload->argument_02,
                         payload->argument_04, helper_flag);
             controlled->flags_EC &= ~0x00000080U;
+            task->state_19 = 3;
+        } else if (skies_set_command_is_part(payload->options_20, payload->argument_02, payload->argument_04)) {
+            /* Port addition: a mod's own move shows a part of the one who makes it, or hides it. */
+            battle_slot_show_part(((BattleObject *)TASK_SLOT0((SkiesTask *)HOST(payload->owner_08)))->state->slot,
+                                  payload->value_26 < 0 ? -payload->value_26 : payload->value_26,
+                                  payload->value_26 > 0);
             task->state_19 = 3;
         } else {
             ControlledObject *secondary =

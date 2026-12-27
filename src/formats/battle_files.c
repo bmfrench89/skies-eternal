@@ -333,7 +333,7 @@ static const Layout command_layouts[] = {
      *   +0x08 u32 model id slot unread (no battle_model_reference_load_by_id call; callback pad_18); data: zero
      *   +0x0C u32 ? unread (callback pad_18); data: zero
      *   +0x10 u32 options battle_command_set_command_task options_20 (0x20000000, 0x10000000, 0x400) data:
-     *       20000000,20000400,30000400
+     *       20000000,20000400,30000400 (the port's own 00040000 shows a part: model_parts.h)
      *   +0x14 s16 countdown battle_command_set_command_task countdown_24 data: 0001 (00010001)
      *   +0x16 s16 value battle_command_set_command_task value_26 (-> secondary +0x18) data: 0001..0005
      *   +0x18 u32 ? unread (callback pad_28); data: zero
