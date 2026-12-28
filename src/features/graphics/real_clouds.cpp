@@ -87,18 +87,23 @@
 #include <string>
 #include <vector>
 
+#include "look_pipelines.hpp"
+
 extern "C" {
 #include "platform.h"
 extern unsigned char party_route[]; /* +0x04: the route's mode word (99: the world map; task_run_deferred_queue) */
 extern float (*matrix_stack_top)[4];     /* the matrix stack's top (src/engine/render/matrix.c) */
 void skies_gx_end(void);             /* src/sdk/gx_draw.c */
+int skies_strips_wait;               /* look_hooks.h: near things without depth are drawn after the clouds */
+extern int main_mode;                /* 7: a battle */
 }
 
 #define MODULE "skies::clouds"
 
 namespace {
 
-bool enabled;
+bool wanted; /* --real-clouds is given, or its row is on in the options */
+bool enabled; /* and its shaders are built: it is drawn (skies_real_clouds_frame_begin) */
 constexpr int WorldMapRoute = 99;
 /* The smallest bounding sphere a backdrop has (skies_real_clouds_sky_model): between the
  * largest interior piece that held the camera (256) and the smallest sky (1,312). */
@@ -212,7 +217,7 @@ ZMode game_zmode = {true, GX_LEQUAL, true};
 bool blending;
 bool soft_depth;
 u32 clear_depth = 0xFFFFFF; /* the game's clear depth (GXSetCopyClear) */
-bool frame_start = true; /* no 3D drawn yet this frame */
+bool frame_start = true; /* neither 3D nor the quad over the screen (fill) drawn yet this frame */
 /* The fog colours the frame's fogged draws set (GXSetFog), with how often each was set:
  * the most frequent is the scene's (the world map's sky colour), which fogged scenery
  * fades toward. */
@@ -262,12 +267,6 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
-/* Render worker only. */
-struct Composite {
-    aurora::gfx::RenderTargetLayout layout;
-    wgpu::RenderPipeline pipeline;
-};
-std::vector<Composite> composites;
 wgpu::ComputePipeline noise_pipeline, sky_pipeline, march_pipeline;
 wgpu::BindGroupLayout noise_layout, sky_layout, march_layout, composite_layout;
 wgpu::ShaderModule composite_module;
@@ -922,11 +921,8 @@ wgpu::ComputePipeline make_compute(const wgpu::Device &device, const wgpu::BindG
     return device.CreateComputePipeline(&descriptor);
 }
 
-/* The compute pipelines, the noise texture and the state buffer, once. Render worker. */
-void make_resources(const wgpu::Device &device) {
-    if (march_pipeline) {
-        return;
-    }
+/* The shaders and the compute pipelines (look_pipelines.hpp). */
+void make_shaders(const wgpu::Device &device) {
     constexpr auto C = wgpu::ShaderStage::Compute;
     constexpr auto F = wgpu::ShaderStage::Fragment;
     {
@@ -975,6 +971,13 @@ void make_resources(const wgpu::Device &device) {
         };
         composite_layout = make_layout(device, entries, 8, "skies clouds composite");
         composite_module = make_module(device, CompositeShader, "skies clouds composite");
+    }
+}
+
+/* The noise texture and the state buffer, once. Render worker. */
+void make_resources(const wgpu::Device &device) {
+    if (state) {
+        return;
     }
     const wgpu::TextureDescriptor noise_descriptor{
         .label = "skies clouds noise",
@@ -1048,6 +1051,52 @@ uint32_t march_size(uint32_t full) {
     return std::max(1u, uint32_t(std::lround(float(full) * std::clamp(t.res, 0.125f, 1.0f))));
 }
 
+/* The composite's pipeline for a layout (look_pipelines.hpp). */
+wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
+    const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
+        .label = "skies clouds composite", .bindGroupLayoutCount = 1, .bindGroupLayouts = &composite_layout};
+    const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
+    /* Premultiplied: the cloud's light plus the scene through what the cloud lets
+     * pass; the scene's alpha is kept. */
+    static const wgpu::BlendState over{
+        .color = {.operation = wgpu::BlendOperation::Add,
+                  .srcFactor = wgpu::BlendFactor::One,
+                  .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha},
+        .alpha = {.operation = wgpu::BlendOperation::Add,
+                  .srcFactor = wgpu::BlendFactor::Zero,
+                  .dstFactor = wgpu::BlendFactor::One},
+    };
+    wgpu::ColorTargetState targets[aurora::gfx::MaxColorAttachments];
+    for (uint32_t i = 0; i < layout.colorAttachmentCount; i++) {
+        targets[i].format = layout.colorAttachments[i].format;
+        if (i == aurora::gfx::SceneColorAttachmentIndex) {
+            targets[i].blend = &over;
+            targets[i].writeMask = wgpu::ColorWriteMask::All;
+        } else {
+            targets[i].writeMask = wgpu::ColorWriteMask::None;
+        }
+    }
+    const wgpu::FragmentState fragment{
+        .module = composite_module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
+    wgpu::DepthStencilState depth{
+        .format = layout.depthStencilFormat,
+        .depthWriteEnabled = wgpu::OptionalBool::False,
+        .depthCompare = wgpu::CompareFunction::Always,
+    };
+    const wgpu::RenderPipelineDescriptor descriptor{
+        .label = "skies clouds composite",
+        .layout = pipeline_layout,
+        .vertex = {.module = composite_module, .entryPoint = "vs"},
+        .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
+        .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &depth : nullptr,
+        .multisample = {.count = layout.sampleCount},
+        .fragment = &fragment,
+    };
+    return device.CreateRenderPipeline(&descriptor);
+}
+
+LookPipelines pipelines("real clouds", skies_real_clouds_wanted, make_shaders, make_composite);
+
 /* The encoder task: the noise (once), the sky test and the march. Render worker. */
 void run_task(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEncoder &cmd, const void *payload_data,
               size_t, void *) {
@@ -1058,7 +1107,7 @@ void run_task(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEnc
         std::lock_guard lock(slot_mutex);
         views = slot_views[payload.slot];
     }
-    if (!views.color || !views.depth) {
+    if (!views.color || !views.depth || !pipelines.shared_ready(ctx.device)) {
         return;
     }
     make_resources(ctx.device);
@@ -1108,68 +1157,6 @@ void run_task(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEnc
     pass.End();
 }
 
-bool same_layout(const aurora::gfx::RenderTargetLayout &a, const aurora::gfx::RenderTargetLayout &b) {
-    if (a.colorAttachmentCount != b.colorAttachmentCount || a.depthStencilFormat != b.depthStencilFormat ||
-        a.sampleCount != b.sampleCount) {
-        return false;
-    }
-    for (uint32_t i = 0; i < a.colorAttachmentCount; i++) {
-        if (a.colorAttachments[i].format != b.colorAttachments[i].format) {
-            return false;
-        }
-    }
-    return true;
-}
-
-const wgpu::RenderPipeline &composite_for(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
-    for (const auto &entry : composites) {
-        if (same_layout(entry.layout, layout)) {
-            return entry.pipeline;
-        }
-    }
-    const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
-        .label = "skies clouds composite", .bindGroupLayoutCount = 1, .bindGroupLayouts = &composite_layout};
-    const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
-    /* Premultiplied: the cloud's light plus the scene through what the cloud lets
-     * pass; the scene's alpha is kept. */
-    static const wgpu::BlendState over{
-        .color = {.operation = wgpu::BlendOperation::Add,
-                  .srcFactor = wgpu::BlendFactor::One,
-                  .dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha},
-        .alpha = {.operation = wgpu::BlendOperation::Add,
-                  .srcFactor = wgpu::BlendFactor::Zero,
-                  .dstFactor = wgpu::BlendFactor::One},
-    };
-    wgpu::ColorTargetState targets[aurora::gfx::MaxColorAttachments];
-    for (uint32_t i = 0; i < layout.colorAttachmentCount; i++) {
-        targets[i].format = layout.colorAttachments[i].format;
-        if (i == aurora::gfx::SceneColorAttachmentIndex) {
-            targets[i].blend = &over;
-            targets[i].writeMask = wgpu::ColorWriteMask::All;
-        } else {
-            targets[i].writeMask = wgpu::ColorWriteMask::None;
-        }
-    }
-    const wgpu::FragmentState fragment{
-        .module = composite_module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
-    wgpu::DepthStencilState depth{
-        .format = layout.depthStencilFormat,
-        .depthWriteEnabled = wgpu::OptionalBool::False,
-        .depthCompare = wgpu::CompareFunction::Always,
-    };
-    const wgpu::RenderPipelineDescriptor descriptor{
-        .label = "skies clouds composite",
-        .layout = pipeline_layout,
-        .vertex = {.module = composite_module, .entryPoint = "vs"},
-        .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
-        .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &depth : nullptr,
-        .multisample = {.count = layout.sampleCount},
-        .fragment = &fragment,
-    };
-    composites.push_back({layout, device.CreateRenderPipeline(&descriptor)});
-    return composites.back().pipeline;
-}
-
 /* The composite draw, after the encoder task. Render worker. */
 void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pass, const void *payload_data, size_t,
           void *) {
@@ -1181,10 +1168,13 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
         views = std::move(slot_views[payload.slot]);
         slot_views[payload.slot] = {};
     }
-    if (!views.depth || !views.color || !cloud_view || !composite_module) {
+    if (!views.depth || !views.color || !cloud_view) {
         return;
     }
-    const wgpu::RenderPipeline &pipeline = composite_for(ctx.device, ctx.layout);
+    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    if (!pipeline) {
+        return;
+    }
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = views.depth},
         {.binding = 1, .textureView = cloud_view},
@@ -1210,8 +1200,9 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
  *   (motion: 0 the tick before, 1 the tick, above 1 ahead of it, as aurora_replay_draw_at).
  * Out: the uniforms' camera (rows 12 to 22, position 24 to 26) blended that far from the
  *   tick before's to the tick's, carried on past it above 1: positions straight, each row
- *   of the rotation blended and the rows made square again. A turn of more than about
- *   60 degrees or a jump of more than 2,000 units is a cut, and keeps the tick's camera.
+ *   of the rotation blended and the rows made square again. A jump of more than 2,000
+ *   units keeps the tick's camera (the world map comes round to its other side).
+ *   Whether the camera cut is the scene's own decision, which clouds_again asks first.
  * Side effects: none.
  * Confirmed: Mac 2026-11-24, world map at --fps 120: without it the clouds held still
  *   between ticks and jumped at each one while the scenery under them moved evenly.
@@ -1219,14 +1210,12 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
 void place_camera(float *params, const Camera &before, float motion) {
     const float *now_rows[3] = {&params[12], &params[16], &params[20]};
     float rows[3][3];
-    float turned = 1.0f, moved = 0.0f;
+    float moved = 0.0f;
     for (int r = 0; r < 3; r++) {
-        turned = std::min(turned, before.rows[r * 3] * now_rows[r][0] + before.rows[r * 3 + 1] * now_rows[r][1] +
-                                      before.rows[r * 3 + 2] * now_rows[r][2]);
         const float d = params[24 + r] - before.position[r];
         moved += d * d;
     }
-    if (turned < 0.5f || moved > 2000.0f * 2000.0f) {
+    if (moved > 2000.0f * 2000.0f) {
         return;
     }
     for (int r = 0; r < 3; r++) {
@@ -1308,7 +1297,10 @@ void submit(const float *uniforms) {
 
 /* The clouds of a picture replayed between ticks under --fps (an aurora_replay_mark
  * callback, game thread, inside aurora_replay_draw): the tick's uniforms, from the copy
- * the mark names, over the replay's own scene; skipped in an offscreen pass. */
+ * the mark names, over the replay's own scene; skipped in an offscreen pass. In a tick the
+ * replay takes for a camera cut they stand where the tick has them, as its whole scene
+ * does: with a limit of their own (60 degrees; the scene's is 20 to 30) they were drawn half
+ * way between two shots for one picture at the ship battle's cuts of 23 to 52 degrees. */
 void clouds_again(const void *data, size_t size) {
     uint32_t kept;
     if (size != sizeof(kept) || aurora::gfx::is_offscreen()) {
@@ -1319,7 +1311,7 @@ void clouds_again(const void *data, size_t size) {
     float params[UniformSize / 4];
     memcpy(params, tick.params, sizeof(params));
     const float motion = skies_frame_rate_step_clock()->motion;
-    if (tick.paired && motion != 1.0f) {
+    if (tick.paired && motion != 1.0f && !aurora_replay_stats()->cut) {
         place_camera(params, tick.before, motion);
     }
     submit(params);
@@ -1336,7 +1328,8 @@ extern "C" int skies_real_clouds_configure(const char *mode) {
         skies_log(SKIES_LOG_ERROR, MODULE, "--real-clouds=%s: no modes yet", mode);
         return 0;
     }
-    enabled = true;
+    wanted = true;
+    enabled = enabled || skies_fast(); /* else from the frame their shaders are built for */
     if (const char *view = getenv("SKIES_REAL_CLOUDS_DEBUG")) {
         debug_view = float(atoi(view));
     }
@@ -1367,6 +1360,36 @@ extern "C" int skies_real_clouds_configure(const char *mode) {
 
 extern "C" int skies_real_clouds_enabled(void) {
     return enabled;
+}
+
+/* Port. Whether the clouds are asked for, drawn yet or not (skies_real_clouds_frame_begin). */
+extern "C" int skies_real_clouds_wanted(void) {
+    return wanted;
+}
+
+/*
+ * skies_real_clouds_frame_begin (port; as a frame opens, from skies_look_pipelines_prepare).
+ * Game: none.
+ * In: none.
+ * Out: none.
+ * Side effects: the clouds are on from the first frame their shaders are built for. The game's
+ *   sky, its depth and its fog are drawn another way under them, so until then nothing of the
+ *   look is drawn, and the picture is the one without it. The three ticks after it wait for the
+ *   shaders of the game's own draws (skies_vi_settle): the rift's wall was missing for 3 ticks
+ *   as the clouds came in over the world map (Mac, 2026-12-25). --fast has them on at once: there the
+ *   render worker waits for the shaders.
+ */
+extern "C" void skies_real_clouds_frame_begin(void) {
+    const bool drawn = wanted && (skies_fast() || pipelines.drawable());
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    /* (In the fields and battles the sorted lists come after the clouds as it is.) */
+    skies_strips_wait = drawn && route == WorldMapRoute && main_mode != 7;
+    if (drawn != enabled) {
+        enabled = drawn;
+        skies_vi_settle(3); /* the game's scenery is drawn with other depth settings from here on */
+        skies_log(SKIES_LOG_INFO, MODULE, "drawn from frame %u: %s", skies_vi_frames(), drawn ? "yes" : "no");
+    }
 }
 
 namespace {
@@ -1543,8 +1566,10 @@ namespace {
 
 /* Loads the game's viewport, or, for the sky, the same rectangle at the far plane,
  * after the open primitive (which was drawn under the one before). */
+bool viewport_ours; /* the viewport loaded last is the far plane's, not the game's */
 void apply_viewport(bool far_plane) {
     skies_gx_end();
+    viewport_ours = far_plane;
     const Viewport &v = game_viewport;
     static const char *trace = getenv("SKIES_REAL_CLOUDS_MTX_TRACE");
     if (trace != nullptr && skies_vi_frames() == unsigned(atoi(trace))) {
@@ -1564,12 +1589,14 @@ void apply_viewport(bool far_plane) {
 /* Loads the game's depth mode, without depth writes when `soft`; at the far plane, a
  * strict comparison takes in equality, so one backdrop can draw over another there. */
 bool far_zmode;
+bool zmode_ours; /* the depth mode loaded last is not the game's */
 void apply_zmode(bool soft) {
     soft_depth = soft;
     int func = game_zmode.func;
     if (far_zmode) {
         func = func == GX_LESS ? GX_LEQUAL : func == GX_GREATER ? GX_GEQUAL : func;
     }
+    zmode_ours = func != game_zmode.func || (soft && game_zmode.update);
     GXSetZMode(GXBool(game_zmode.compare), GXCompare(func), GXBool(game_zmode.update && !soft));
 }
 
@@ -1579,6 +1606,22 @@ void set_sky_depth(bool on) {
         apply_viewport(on);
     }
 }
+
+/* Puts back what the last draw had for itself alone. */
+void settle(void) {
+    sky_depth = false;
+    if (viewport_ours) {
+        apply_viewport(false);
+    }
+    far_zmode = false;
+    if (zmode_ours) {
+        apply_zmode(false);
+    }
+}
+
+/* The modes in force outside the list being recorded. */
+Viewport outer_viewport;
+ZMode outer_zmode;
 
 } // namespace
 
@@ -1693,11 +1736,33 @@ extern "C" void fn_8025228C(f32 left, f32 top, f32 width, f32 height, f32 near, 
 }
 
 /*
+ * skies_real_clouds_recording (port; called by GXBeginDisplayList's and GXEndDisplayList's adapters, src/sdk/gx_draw.c).
+ * Game: a recorded list takes the modes it does not set itself from where it is played: the field's shadow volumes are
+ *   recorded under a mode that writes depth and played under one that does not (deferred_replay_field_lists).
+ * In: on: whether a recording is about to start (1) or to end (0).
+ * Out: none.
+ * Side effects: puts back the game's viewport and depth mode if a draw had its own, so that neither a list nor what
+ *   surrounds it keeps them; a mode set inside the list is not in force once the recording ends.
+ * Confirmed: the opening at ticks 7320, 7340 and 7360 on the 2.0 branch, where the clouds draw nothing: identical to
+ *   the picture without the look (Mac, 2026-12-26, a151a954); before, a white cloud and the hull's lit windows were gone.
+ */
+extern "C" void skies_real_clouds_recording(int on) {
+    settle();
+    if (on) {
+        outer_viewport = game_viewport;
+        outer_zmode = game_zmode;
+    } else {
+        game_viewport = outer_viewport;
+        game_zmode = outer_zmode;
+    }
+}
+
+/*
  * skies_real_clouds_frame_end (port; called by GXCopyDisp's adapter,
  * src/features/graphics/cel_shade.cpp): the frame is done; the next one starts.
  */
 extern "C" void skies_real_clouds_frame_end(void) {
-    set_sky_depth(false);
+    settle();
     frame_start = true;
     fog_colour_count = 0;
     drawn_far = 0.0f;
@@ -1764,6 +1829,23 @@ extern "C" void skies_real_clouds_sky_model(int drawing, const float *centre, fl
 }
 
 /*
+ * skies_real_clouds_over_sheets (port; from map_cell_follower_delayed, src/game/field/map_cells.c).
+ * Game: none. A flat dark roof and floor make Valua's black sky on the world map.
+ * In: none.
+ * Out: 1 when the clouds go over them: on the world map, with clouds drawn.
+ * Side effects: none.
+ * Confirmed: writing depth, as the game has them, they stand among the clouds as two slabs with straight edges from tick
+ *   2640 of the flight to Valua on (Mac, 2026-12-26, a151a954 of the 2.0 branch). Before, a depth mode left from a recorded list kept them
+ *   from writing it but for a second at 2915 to 2975. Drawn without, they are gone from 2640 to 2980, clear and in a
+ *   storm, and Valua is as dark as it was (9b5943e3).
+ */
+extern "C" int skies_real_clouds_over_sheets(void) {
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    return enabled && route == WorldMapRoute;
+}
+
+/*
  * skies_real_clouds_backdrop (port; called by skies_cel_shade_draw, src/features/graphics/cel_shade.cpp).
  * Game: none.
  * In: none.
@@ -1791,23 +1873,31 @@ extern "C" void skies_real_clouds_begin(unsigned vertices, int format) {
     // A frame with sky starts with a 2D quad over the screen (from primitive_coloured_strip_2d) that
     // leaves depth a little short of the far plane (raw 1.2e-5 under reversed Z on the
     // world map), so a sky at the far plane would fail the depth test against it. That
-    // quad goes to the far plane too.
+    // quad goes to the far plane too, and only that one: a menu over the whole screen has no 3D, and
+    // all of its quads went there with it, so the page in front (Items, say) hid none of those
+    // behind it, whose lists showed through.
     const bool fill = frame_start && !perspective && vertices == 4 && sky_last_frame && debug_view != 4.0f;
-    frame_start = frame_start && !perspective;
-    // Every draw loads its depth range: the field records most draws into display
-    // lists and replays them sorted (deferred_replay_sorted), so a range loaded only on a change
-    // would carry from a sky draw into the next list's scenery.
+    frame_start = frame_start && !perspective && !fill;
+    // Only a draw that has a depth range or mode of its own loads one, and the next one puts the game's back, as the
+    // end of a list being recorded does (skies_real_clouds_recording), so none carries into the next list's scenery.
+    // Loaded for every draw, the modes went into the recorded lists: the field's shadow volumes then wrote depth
+    // where they are played without, and hid what is drawn after them.
     sky_depth = sky || fill;
     far_zmode = sky_depth;
-    apply_viewport(sky_depth);
+    if (sky_depth || viewport_ours) {
+        apply_viewport(sky_depth);
+    }
     // A blended 3D sprite that writes depth (the Dark Rift's banks of fog sprites, quads
     // from primitive_textured_strip_3d for effect_draw_textured_strip) would hide the clouds behind its whole square:
     // where the tunable asks, such sprites test depth but leave it alone. The sprite
     // emitters draw in vertex format 0; the models' strips
     // (strips_direct_normal_stream_uv_24) use formats 2 and 3, and the ship and scenery draw blended too.
-    // Loaded every draw, as the depth range is.
     const bool sprite = format == 0 && vertices == 4;
-    apply_zmode(t.soft > 0.5f && perspective && blending && (sprite || field_model) && !sky && !sky_depth);
+    const bool soft = t.soft > 0.5f && perspective && blending && (sprite || field_model) && !sky && !sky_depth;
+    soft_depth = soft;
+    if (soft || sky_depth || zmode_ours) {
+        apply_zmode(soft);
+    }
     sky_draws += sky;
     if (perspective && game_zmode.compare && game_zmode.update && !soft_depth &&
         far_plane(loaded_projection) > drawn_far) {

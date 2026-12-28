@@ -3353,7 +3353,9 @@ void battle_board_spread_from_cell(int x_wide, int y_wide, u8 *grid, int index, 
  * In: x, y, grid, slot.
  * Out: 1 when it fits.
  * Side effects: none.
- * Confirmed: read from the decompiled source; not traced in a run
+ * Confirmed: read from the decompiled source. An ASan run (2026-12-25) had Fina step
+ *   from the board's wall off the grid, writing its piece's mark into the heap
+ *   (the development notes, "A party the story never has stands on the board's wall")
  */
 s32 battle_board_formation_fits(int x_wide, int y_wide, u8 *grid, s32 index)
 { s8 x = (s8)x_wide; s8 y = (s8)y_wide; /* skies: narrowed on entry, as on PowerPC */
@@ -3366,6 +3368,11 @@ s32 battle_board_formation_fits(int x_wide, int y_wide, u8 *grid, s32 index)
 
     mask = ((BattleBoardFormationFitsActor * *)&battle_members)[index]->flags_AE & 0xC;
     size = ((BattleBoardFormationFitsActor * *)&battle_members)[index]->size_AC;
+    /* skies: a block that leaves the 121 cells never fits (porting rules on
+     * battle_board_place_ship_randomly: "The port must bound the grid access"). */
+    if (x + y * 11 < 0 || x + size - 1 + (y + size - 1) * 11 >= 121) {
+        return 0;
+    }
     switch (mask) {
     case 4:
         for (i = 0; i < size; i++) {
@@ -3662,6 +3669,11 @@ s32 battle_board_ship_footprint_fits(BattleBoardShipFootprintFitsContext *contex
     height = ((BattleBoardShipFootprintFitsShip *)HOST(context->shape_08))->height_AD;
     key = index + 0x50;
     grid = board_grid;
+    /* skies: as battle_board_formation_fits. A wide enemy asks about the cells past the wall when
+     * its target stands in a corner. */
+    if (x + y * 11 < 0 || x + width - 1 + (y + height - 1) * 11 >= 121) {
+        return 0;
+    }
     for (i = 0; i < height; i++) {
         cell = grid + (y + i) * 11 + x;
         for (j = 0; j < width; j++) {

@@ -55,6 +55,8 @@ modules:
       # looks for beside the game.
       - install -Dm755 skies-eternal /app/bin/skies-eternal
       - install -Dm755 dcaudio /app/bin/dcaudio
+      # The starter shader list, which aurora looks for beside the game (decision 0052).
+      - install -Dm644 initial_pipeline_cache.db /app/bin/initial_pipeline_cache.db
       # The licences, and dcaudio's source (it is GPLv3).
       - install -d /app/share/licenses/io.github.itsendymion.skieseternal
       - cp licenses/*.txt /app/share/licenses/io.github.itsendymion.skieseternal/

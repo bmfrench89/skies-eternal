@@ -436,6 +436,7 @@ void memory_card_free_descriptor_buffer(MemoryCardFreeDescriptorBufferUnk *owner
 void *save_buffer_prepare_write(void *data, int channel, const char *path);
 void save_restore_game_from_image(u8 *state);
 extern void skies_load_where_saved_arm(const u8 *image);
+extern void skies_unplaced_load_arm(void);
 extern void skies_load_where_saved_stamp(u8 *image);
 extern void skies_dialogue_log_stamp(u8 *image);         /* --dialogue-log (docs/dialogue-log.md) */
 extern void skies_dialogue_log_restore(const u8 *image);
@@ -2032,6 +2033,7 @@ void save_restore_game_from_image(u8 *state) {
     field_stage_requested = 1;
     script_set_variable15(20000);
     skies_load_where_saved_arm(state); /* skies: --load-where-saved (decision 0033) */
+    skies_unplaced_load_arm(); /* skies: a scene with no way to load (docs/saves.md) */
     skies_dialogue_log_restore(state); /* skies: --dialogue-log, the save's own log */
     skies_load_missing_room();         /* skies: a save in a room no file holds (a mod's, off) */
 }

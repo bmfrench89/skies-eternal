@@ -12,6 +12,7 @@
  */
 
 #include "task.h"
+#include "look_hooks.h"
 
 typedef unsigned char u8;
 typedef signed int s32;
@@ -908,6 +909,7 @@ void task_run_deferred_queue(void) {
 
         if (state_was_99 != 0 && task->value_20 > -32.0f) {
             deferred_replay_sorted(0);
+            skies_late_lists_draw(); /* port: what waits for the real clouds */
             state_was_99 = 0;
             saw_zero = 0;
             final_pending = 0;
@@ -932,6 +934,9 @@ void task_run_deferred_queue(void) {
 
     if (final_pending != 0 || state_was_99 != 0 || saw_zero != 0) {
         deferred_replay_sorted(0);
+    }
+    if (state_was_99 != 0) {
+        skies_late_lists_draw(); /* port: as above */
     }
     task_deferred_count = -1;
 }

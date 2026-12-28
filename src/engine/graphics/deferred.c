@@ -14,6 +14,7 @@
  */
 
 #include "deferred_draw.h"
+#include "look_hooks.h"
 
 typedef signed short s16;
 
@@ -152,6 +153,14 @@ void *deferred_arena_cursor(void) {
 extern void skies_frame_rate_list_filed(const void *object);
 const void *skies_filed_object;
 
+/* port: lists that wait for the real clouds (look_hooks.h). */
+int skies_list_after_clouds;
+static struct {
+    void *list;
+    f32 key;
+} late_lists[32];
+static int late_count;
+
 /*
  * Departure from the decomp: the sort nodes keep their retail 0x10-byte layout,
  * since deferred_setup_arena sizes the pool for 0x400 of them, deferred_reset_arena and this unit
@@ -208,7 +217,9 @@ void deferred_register_list(s32 slot, f32 key)
     u32 remainder;
     s32 unaligned;
     int total;
+    const int waits = skies_list_after_clouds; /* port */
 
+    skies_list_after_clouds = 0;
     unaligned = 0;
     size = display_list_close_recording();
     draw_pass = 1;
@@ -224,6 +235,12 @@ void deferred_register_list(s32 slot, f32 key)
     }
     head = &deferred_node_pool[slot * 3 + 1];
     after = find_slot(head, key);
+    if (waits != 0 && !unaligned && late_count < (int)(sizeof(late_lists) / sizeof(late_lists[0]))) {
+        /* port: it keeps its place in the arena, but waits (skies_late_lists_draw) */
+        late_lists[late_count].list = deferred_cursor;
+        late_lists[late_count++].key = key;
+        after = 0;
+    }
     if (after != 0) {
         node = &deferred_node_pool[deferred_nodes_used];
         next = (SortNode *)HOST(after->next_00);
@@ -453,6 +470,43 @@ void deferred_replay_sorted(void) {
     }
 }
 
+/*
+ * skies_late_lists_draw (port; from task_run_deferred_queue, after the world map's last sorted lists of the scene and before
+ *   its panels).
+ * Game: none. On the world map the sorted lists are replayed before the frame's first 2D draw, where the real clouds go over
+ *   the scene. The clouds paint over open sky, and with it what stood before the sky without depth: the plumes of the
+ *   player's engines and the streaks off its wing tips, whose lists therefore wait (deferred_register_list).
+ * In: none.
+ * Out: none.
+ * Side effects: when lists wait, draws the clouds now, a few draws early, and then those lists, the farthest first. What is
+ *   filed later in the tick is sorted as ever.
+ * Confirmed: the order of draws at tick 2700 by Valua, and that both plumes and streaks are blended strips without depth
+ *   (Mac, 2026-12-26, 047c65b4). With the wait, both are where the plain game has them at 2640 to 2750, clear and in a
+ *   storm, and in the pictures between ticks at 120 fps; without the looks 100 pictures are unchanged (2da5b555 of the
+ *   2.0 branch).
+ */
+void skies_late_lists_draw(void) {
+    int i, j;
+
+    skies_strips_wait = 0;
+    if (late_count == 0) {
+        return;
+    }
+    skies_clouds_now();
+    for (i = 0; i < late_count; i++) {
+        int next = -1;
+        for (j = 0; j < late_count; j++) {
+            if (late_lists[j].list != 0 && (next < 0 || late_lists[j].key > late_lists[next].key)) {
+                next = j;
+            }
+        }
+        fn_8024DE18();
+        display_list_play_block(late_lists[next].list);
+        late_lists[next].list = 0;
+    }
+    late_count = 0;
+}
+
 /* --- 0x801D1268: per-frame reset of the flags and the arena --- */
 
 /*
@@ -494,6 +548,7 @@ void deferred_reset_arena(void) {
     initial_cursor = deferred_arena_base;
     deferred_cursor = initial_cursor;
     deferred_arena_used = 0;
+    late_count = 0; /* port */
     memset(arena, 0, 0x4000);
     deferred_nodes_used = 0;
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""The starter shader pipeline cache the APK ships, so a new install doesn't draw scenes
-with objects missing while their pipelines compile (docs/android.md, "The starter shader
-cache"; decision 0052).
+"""The starter shader pipeline cache every download ships (the APK, and since 2.0 the Mac, Windows
+and Linux ones), so a new install doesn't draw scenes with objects missing while their pipelines
+compile (docs/android.md, "The starter shader cache"; decision 0052).
 
     tools/android/pipeline_seed.py refresh                    # the committed seed, from this Mac's cache
     tools/android/pipeline_seed.py refresh --from <mac.db> --from <android.db>   # merged
+    tools/android/pipeline_seed.py refresh --from <mac.db> --first <new-player.db>  # with what a new player meets first in front
     tools/android/pipeline_seed.py check                      # the committed seed matches this aurora
     tools/android/pipeline_seed.py install --build build/android-arm64-release
     tools/android/pipeline_seed.py write                      # this Mac's cache straight into a build
@@ -12,7 +13,7 @@ cache"; decision 0052).
 
 Aurora skips a draw whose pipeline is still compiling, and a new install has none compiled.
 At startup aurora merges `initial_pipeline_cache.db` (read through SDL, so from the APK's
-assets on Android) into its own cache and compiles every config in it in the background,
+assets on Android and from beside the game elsewhere) into its own cache and compiles every config in it in the background,
 the earliest used first.
 
 The seed holds pipeline configs: the GX state of each pipeline (which TEV inputs and
@@ -22,8 +23,9 @@ textures, not anything read from the disc's files. `refresh` merges one or more 
 configs of the aurora being built, renumbers the frame each was first used at into its rank (so the
 file keeps the order to compile in and nothing about when or how long anyone played),
 and rebuilds the file, so nothing deleted survives in its free pages. The result is
-committed as platforms/android/starter_pipeline_cache.db; `install` copies it into the
-native build's android/assets, which Gradle packages, after `check`. When aurora changes a
+committed as assets/starter_pipeline_cache.db; `install` copies it into the
+native build's android/assets, which Gradle packages, after `check`; the desktop packages
+(platforms/*/) copy it themselves. When aurora changes a
 config version the seed's rows no longer load: `check` (in tools/checks.sh) fails, and
 `refresh` on the Mac, after playing a little on the new aurora, makes a new one.
 """
@@ -38,7 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SOURCE = Path.home() / "Library/Application Support/Skies Eternal/pipeline_cache.db"
 SEED_NAME = "initial_pipeline_cache.db"
-COMMITTED = ROOT / "platforms/android/starter_pipeline_cache.db"
+COMMITTED = ROOT / "assets/starter_pipeline_cache.db"
 
 # ShaderType values (aurora lib/gfx/pipeline_cache.hpp) and the header naming each config version.
 VERSIONS = {
@@ -90,12 +92,29 @@ def read_rows(source, versions):
     return {(r[0], r[1]): (r, i / n) for i, r in enumerate(kept)}, len(rows) - len(kept)
 
 
-def make_seed(sources, out):
+def first_use(first, versions):
+    """{(type, hash): frame} over the caches in first: the earliest frame each config was used at."""
+    frames = {}
+    for source in first:
+        con = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+        try:
+            for t, h, v, frame in con.execute("SELECT type, hash, config_version, first_frame_used FROM pipeline_cache"):
+                if versions.get(t) == v:
+                    frames[(t, h)] = min(frame, frames.get((t, h), frame))
+        finally:
+            con.close()
+    return frames
+
+
+def make_seed(sources, out, first=()):
     """Merge the sources' configs of the current aurora into out; return (kept, dropped).
 
     A config in several sources takes the earliest place it has in any of them, so a scene's
     configs keep coming before the next scene's whichever machine played it. The frame each
-    was first used at becomes its rank: the order to compile in, and no play times."""
+    was first used at becomes its rank: the order to compile in, and no play times.
+
+    What the caches in first used goes before everything else, in the order they used it. They hold
+    runs of a new player's first minutes: a source played for weeks has those spread over its list."""
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
     if tmp.exists():
@@ -121,7 +140,9 @@ def make_seed(sources, out):
     for name in names - {"aurora_schema", "pipeline_cache"}:  # nothing aurora reads from a seed
         seed.execute(f'DROP TABLE "{name}"')
     seed.execute("DELETE FROM pipeline_cache")
-    ordered = sorted(merged.values(), key=lambda rp: (rp[1], rp[0][0], rp[0][1]))
+    lead = first_use(first, versions)
+    ordered = sorted(merged.values(), key=lambda rp: ((0, lead[rp[0][:2]]) if rp[0][:2] in lead else (1, rp[1]),
+                                                      rp[0][0], rp[0][1]))
     seed.executemany("INSERT INTO pipeline_cache (type, hash, config_version, config_size, config, first_frame_used) "
                      "VALUES (?, ?, ?, ?, ?, ?)", [(*row, rank) for rank, (row, _) in enumerate(ordered, 1)])
     seed.commit()
@@ -179,7 +200,8 @@ def check(_args):
 
 def refresh(args):
     out = Path(args.out).resolve()
-    kept, dropped = make_seed(sources(args), out)
+    first = [Path(p).expanduser() for p in args.first or []]
+    kept, dropped = make_seed([*sources(args), *first], out, first)
     print(f"{out}: {kept} configs ({dropped} of other versions dropped), {out.stat().st_size // 1024} KB")
     if out == COMMITTED:
         found = problems(out)
@@ -208,6 +230,8 @@ def main():
     r = sub.add_parser("refresh", help="make the committed seed from a desktop cache")
     r.add_argument("--from", dest="source", action="append",
                    help="a pipeline_cache.db to merge in (repeat for several; default this Mac's)")
+    r.add_argument("--first", action="append",
+                   help="a pipeline_cache.db to merge in whose configs go first (runs of the opening, a sail and a first battle)")
     r.add_argument("--out", default=str(COMMITTED), help="where to write the seed")
     sub.add_parser("check", help="the committed seed matches the aurora being built")
     i = sub.add_parser("install", help="copy the committed seed into a native build's APK assets")

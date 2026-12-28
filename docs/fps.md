@@ -54,6 +54,12 @@ show something wrong:
 
 - **Camera cuts.** Blending across a cut would smear the old scene into the new one, so
   the tick of a cut is shown once. That is the right picture; nobody sees a cut move.
+- **When something in an in-between picture needs a shader that is still being built,** the
+  first time a machine meets it. The picture before stays on the screen instead of one with
+  the clouds or a spell's glow missing. The game's own pictures still come, so motion drops to
+  30 for a moment. After 10 seconds in a row the in-between pictures are shown as they are, so
+  a shader that never gets ready can't hold them back for good. Under `--fast` without
+  `--pace` none is held.
 - **When the game frees a great deal of memory the tick drew from** (more than 512 blocks or
   16 MB, a change of scene). Up to that the port keeps a copy of what the tick drew from, and
   the in-between pictures are drawn from the copy. Before 2026-12-22 any tick whose freed

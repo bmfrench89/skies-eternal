@@ -164,6 +164,26 @@ load branch puts him at a spot of its own, most often its save point. Alfonso's 
 (route 101) always puts him in its save room, in Dolphin too. On the world map the load
 branch reads the saved pose back, so the ship comes back where it was saved and facing
 the same way. `--load-where-saved` (next section) puts him back on the spot in the field.
+On Sailors' Island (route 4a) the load spot is inside the inn: after a save made outdoors,
+walking out stops at the doorstep until the player presses A at the door once
+(the development notes).
+
+### Rooms without a save point
+
+Most scenes have a branch for a load, or one for anybody. Some rooms retail never saves in have
+neither: map 33a's start script asks for the scenes one can come from (the world map, 33b and
+so on) and nothing else, so a save made there with `--save-anywhere` loaded into a black screen
+for good, with nobody placed and no camera (found by the bot, 2026-12-26). The port now enters
+such a scene again as if from one it asks for, a neighbour on the same route first, which is
+the game's own way in (`src/features/saves/unplaced_load.c`); with `--load-where-saved` the
+party then stands where it saved. After three that place nobody the party is put on the saved
+spot. Always on: it acts only when the script has no branch for a load, nobody has been placed, and
+the player stands on no floor 150 ticks after he has control. Four rooms were broken that way of
+those tried: 20b, 28b, 33a and 115c. The log says so:
+
+```
+[INFO: skies::save] frame 2290: the loaded scene 33a has no way to load; entering it as from 33b
+```
 
 ## Load where saved
 
@@ -203,7 +223,7 @@ Where it keeps the scene's spot, and says so in the log:
   counts: he is placed on the ground the scene names, and the floor is checked each frame
   until it loads, then he is seated on it.
 - **The world map**: retail already puts the ship back.
-- **A scene that places no one** before its fade-in.
+- **A scene that places no one** before its fade-in, unless it is entered again as above.
 
 Saves can only be made where save anywhere allows (decision 0017): never during an event.
 `SKIES_LOAD_TRACE=all` logs the ground, light area, colour, light tracks, ship map, pose

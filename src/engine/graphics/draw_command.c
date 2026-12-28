@@ -18,6 +18,7 @@
  */
 
 #include "deferred_draw.h"
+#include "look_hooks.h"
 #include "render_state.h"
 #include "vec3f.h"
 
@@ -561,6 +562,12 @@ static inline void begin_deferred_list(void *destination, u32 length, s32 mode)
 
 extern const void *skies_filed_object; /* skies: src/engine/graphics/deferred.c */
 
+/* port: the list about to be filed was recorded without depth writes (scene_render_layered_pass) */
+static int filed_without_depth;
+#define LATE_NEAR 300.0f /* farther off, a cloud may stand before it */
+
+int skies_sky_sheet; /* port: what is drawn is a painted sky (look_hooks.h) */
+
 /* Computes the depth-sort key for `category` from the object's view-space
    squared distance (or a fixed key for sort modes 1/2) and passes it to
    deferred_register_list. */
@@ -582,6 +589,7 @@ static inline void file_object_by_depth(u8 *object, s32 category)
             }
         }
         skies_filed_object = object; /* skies: --fps names what it draws (draw_names.h) */
+        skies_list_after_clouds = skies_strips_wait != 0 && filed_without_depth && key < LATE_NEAR * LATE_NEAR; /* port */
         deferred_register_list(category, 10000.0f + key);
     }
 }
@@ -785,7 +793,7 @@ void scene_render_layered_pass(void)
                     {
                         s32 muted;
 
-                        muted = flags & 0x4000;
+                        muted = (flags & 0x4000) != 0 || skies_sky_sheet != 0;
                         if (muted) {
                             render_set_depth_test(1, 3, 0);
                         }
@@ -796,10 +804,15 @@ void scene_render_layered_pass(void)
                     }
                     if ((flags & 0x800) != 0) {
                         file_by_depth(9);
-                    } else if ((flags & 0x80) != 0) {
-                        file_by_depth(3);
                     } else {
-                        file_by_depth(2);
+                        /* not the cloud walls (0x400000, fld_storm1_wall_task): the ship flies close by their middle */
+                        filed_without_depth = (flags & 0x404000) == 0x4000 && skies_sky_sheet == 0;
+                        if ((flags & 0x80) != 0) {
+                            file_by_depth(3);
+                        } else {
+                            file_by_depth(2);
+                        }
+                        filed_without_depth = 0;
                     }
                 }
                 if ((flags & 0x200) == 0) {

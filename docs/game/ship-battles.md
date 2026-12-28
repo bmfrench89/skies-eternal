@@ -105,6 +105,13 @@ can't reach. Spells and items with effect codes 0x6A, 0x6B or 0x74 are barred wi
 sub-kind 0; 0x6B is the code a cannon card carries, so these look like the damaging
 ones.
 
+**Where the bars come from** (read from the code on 2026-12-25, not watched in a run). Two sources, joined by
+ship_combine_channel_flags (0x80157150). One is the script's own bars, published with the round. The other is
+worked out from where the ships are: each turret marks its firing arc on its ship's board as it starts (0x8014BD90,
+0x8014F834: 128 cells round the ship and a range of heights, one board for sub-kind 0 and one for sub-kind 1), and
+ship_board_mark_range_lanes (0x80157360) looks up the bearing to the other ship at frames 79 and 319 of the round,
+the first shooter's and the second's. A bearing outside the arc sets the bar.
+
 **Who has the upper hand.** fn_80147CC8 decides each round: the two ships' +0x24 values
 are compared, each with a random spread of up to a quarter of their sum, unless the
 round's winner is fixed or the party's side flag 0x08 is set (then the party wins). The

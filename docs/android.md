@@ -245,11 +245,12 @@ empty one draws the fortress's searchlights about half a second late
 Aurora merges `initial_pipeline_cache.db` into its cache at startup and compiles every
 config in it in the background, the earliest used first. It opens the file through SDL by
 a relative name, which on Android reads the APK's assets, so no code is needed. The configs
-are pipeline state, not compiled shaders, so one cache serves every GPU. On the Odin 3 the
+are pipeline state, not compiled shaders, so one cache serves every GPU, and the desktop
+downloads ship the same file. On the Odin 3 the
 launcher's footer counts them down ("The crew is caulking the hull") in about a minute, and a
 fresh install's intro then draws everything on time.
 
-The seed is committed as `platforms/android/starter_pipeline_cache.db` (decision
+The seed is committed as `assets/starter_pipeline_cache.db` (decision
 [0052](decisions/0052-starter-shader-cache.md)), so the release APK, which GitHub's runners
 build, ships it too: the first release without it drew the same pop-in on an AYN Thor
 (issue 1). `tools/android/pipeline_seed.py install` copies it into
@@ -262,9 +263,10 @@ areas, a battle and the world map on the Mac's build of the new aurora (cel shad
 mapping on for a while too, since they add configs), and the intro on an Android device with
 a default launcher.ini and with cel shading on, and pull its `files/pipeline_cache.db` (with
 `-wal` and `-shm`) through `run-as`. Then run `pipeline_seed.py refresh --from <Mac's cache>
---from <device's>` (the Mac's is `~/Library/Application Support/Skies Eternal/pipeline_cache.db`,
+--from <device's> --first <new player's>` (the Mac's is `~/Library/Application Support/Skies Eternal/pipeline_cache.db`,
 the default with no `--from`), which reads them without writing and merges them, and commit
-the result. `refresh` keeps only the current versions'
+the result. `--first` is a cache that has only played the opening, a sail and a first battle, with the look
+options on and another with them off: its configs go in front, so they are ready when a new player gets there. `refresh` keeps only the current versions'
 rows, turns the frame each config was first used at into its rank, and rebuilds the file.
 `write` puts the Mac's own cache straight into a build instead, to try configs before
 committing them.

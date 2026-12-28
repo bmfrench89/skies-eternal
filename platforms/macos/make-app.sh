@@ -45,6 +45,8 @@ plutil -lint "$app/Contents/Info.plist" > /dev/null
 printf 'APPL????' > "$app/Contents/PkgInfo"
 cp "$here/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 cp "$binary" "$app/Contents/MacOS/skies-eternal"
+# The starter shader list (decision 0052), where SDL's base path is in an app.
+cp "$root/assets/starter_pipeline_cache.db" "$app/Contents/Resources/initial_pipeline_cache.db"
 if [ -x "$build/dcaudio" ]; then
   cp "$build/dcaudio" "$app/Contents/MacOS/dcaudio"
 else

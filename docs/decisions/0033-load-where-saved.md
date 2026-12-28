@@ -83,7 +83,9 @@ The camera and the colour are path state, so the save has to carry them.
   checks each frame: the Lower City inn basement (route 5b) loads its floor (pool 1)
   after the placement. When the floor appears, the probe is re-seated on it; when none
   has by the fade-in, the scene's placement is published again (lbl_8030A380), so he
-  stands where retail puts him.
+  stands where retail puts him. A placement published before the fade-in but still waiting
+  as it starts, because the script holds the player (Sailors' Island, route 4a), is swapped
+  when the player task applies it (2026-12-26).
 - **The camera** (camera_apply_view_request): between the placement and the fade-in each
   request becomes the saved one; if the scene asks for none, the saved one is asked for
   as the fade-in starts.

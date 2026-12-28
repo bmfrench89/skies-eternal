@@ -73,6 +73,8 @@
 #include <string>
 #include <vector>
 
+#include "look_pipelines.hpp"
+
 extern "C" {
 #include "platform.h"
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
@@ -123,13 +125,7 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
-struct Pipeline {
-    aurora::gfx::RenderTargetLayout layout;
-    wgpu::RenderPipeline pipeline;
-};
-
 /* Render worker only. */
-std::vector<Pipeline> pipelines;
 wgpu::BindGroupLayout bind_layout;
 wgpu::ShaderModule module;
 wgpu::TextureView no_normals; /* 1x1, alpha 0, unfogged: before aurora's normal buffer exists */
@@ -313,62 +309,52 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 )";
 
-bool same_layout(const aurora::gfx::RenderTargetLayout &a, const aurora::gfx::RenderTargetLayout &b) {
-    if (a.colorAttachmentCount != b.colorAttachmentCount || a.depthStencilFormat != b.depthStencilFormat ||
-        a.sampleCount != b.sampleCount) {
-        return false;
-    }
-    for (uint32_t i = 0; i < a.colorAttachmentCount; i++) {
-        if (a.colorAttachments[i].format != b.colorAttachments[i].format) {
-            return false;
-        }
-    }
-    return true;
+/* The shader and its layout (look_pipelines.hpp). */
+void make_shader(const wgpu::Device &device) {
+    wgpu::ShaderSourceWGSL source;
+    source.code = Shader;
+    const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies cel ink"};
+    module = device.CreateShaderModule(&descriptor);
+
+    const wgpu::BindGroupLayoutEntry entries[] = {
+        {.binding = 0, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
+        {.binding = 1, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
+        {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
+         .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 48}},
+    };
+    const wgpu::BindGroupLayoutDescriptor layout_descriptor{
+        .label = "skies cel ink", .entryCount = 3, .entries = entries};
+    bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
 }
 
-const wgpu::RenderPipeline &pipeline_for(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
-    for (const auto &entry : pipelines) {
-        if (same_layout(entry.layout, layout)) {
-            return entry.pipeline;
-        }
+/* What stands in for the normals, once. Render worker. */
+void make_no_normals(const wgpu::Device &device) {
+    if (no_normals) {
+        return;
     }
-    if (!module) {
-        wgpu::ShaderSourceWGSL source;
-        source.code = Shader;
-        const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies cel ink"};
-        module = device.CreateShaderModule(&descriptor);
+    const wgpu::TextureDescriptor texture_descriptor{
+        .label = "skies cel no normals",
+        .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+        .size = {1, 1, 1},
+        .format = wgpu::TextureFormat::RGBA8Unorm,
+    };
+    const wgpu::Texture texture = device.CreateTexture(&texture_descriptor);
+    /* No normal, nothing fogged: (1, 0, 0) with alpha 0, as aurora writes for a draw
+     * without a normal and without fog. */
+    const uint8_t texel[4] = {255, 128, 128, 0};
+    const wgpu::TexelCopyTextureInfo destination{.texture = texture};
+    const wgpu::TexelCopyBufferLayout data_layout{.bytesPerRow = 4, .rowsPerImage = 1};
+    const wgpu::Extent3D extent{1, 1, 1};
+    device.GetQueue().WriteTexture(&destination, texel, sizeof(texel), &data_layout, &extent);
+    no_normals = texture.CreateView();
+}
 
-        const wgpu::BindGroupLayoutEntry entries[] = {
-            {.binding = 0, .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 1, .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
-             .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 48}},
-        };
-        const wgpu::BindGroupLayoutDescriptor layout_descriptor{
-            .label = "skies cel ink", .entryCount = 3, .entries = entries};
-        bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
-
-        const wgpu::TextureDescriptor texture_descriptor{
-            .label = "skies cel no normals",
-            .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
-            .size = {1, 1, 1},
-            .format = wgpu::TextureFormat::RGBA8Unorm,
-        };
-        const wgpu::Texture texture = device.CreateTexture(&texture_descriptor);
-        /* No normal, nothing fogged: (1, 0, 0) with alpha 0, as aurora writes for a draw
-         * without a normal and without fog. */
-        const uint8_t texel[4] = {255, 128, 128, 0};
-        const wgpu::TexelCopyTextureInfo destination{.texture = texture};
-        const wgpu::TexelCopyBufferLayout data_layout{.bytesPerRow = 4, .rowsPerImage = 1};
-        const wgpu::Extent3D extent{1, 1, 1};
-        device.GetQueue().WriteTexture(&destination, texel, sizeof(texel), &data_layout, &extent);
-        no_normals = texture.CreateView();
-    }
-
+/* The ink's pipeline for a layout (look_pipelines.hpp). */
+wgpu::RenderPipeline make_ink(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies cel ink", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
@@ -408,9 +394,11 @@ const wgpu::RenderPipeline &pipeline_for(const wgpu::Device &device, const auror
         .multisample = {.count = layout.sampleCount},
         .fragment = &fragment,
     };
-    pipelines.push_back({layout, device.CreateRenderPipeline(&descriptor)});
-    return pipelines.back().pipeline;
+    return device.CreateRenderPipeline(&descriptor);
 }
+
+int ink_enabled() { return enabled; }
+LookPipelines pipelines("cel shading", ink_enabled, make_shader, make_ink);
 
 void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pass, const void *payload, size_t,
           void *) {
@@ -425,7 +413,11 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     if (!views.depth) {
         return;
     }
-    const wgpu::RenderPipeline &pipeline = pipeline_for(ctx.device, ctx.layout);
+    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    if (!pipeline) {
+        return;
+    }
+    make_no_normals(ctx.device);
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = views.depth},
         {.binding = 1, .textureView = views.normal ? views.normal : no_normals},
@@ -457,6 +449,24 @@ void cloud_scene(void) {
     skies_gx_end();
     skies_real_clouds_scene(persp_loaded);
 }
+
+} // namespace
+
+/*
+ * skies_clouds_now (port; from skies_late_lists_draw, src/engine/graphics/deferred.c).
+ * Game: none.
+ * In: none.
+ * Out: none.
+ * Side effects: draws the real clouds over the 3D scene so far, unless this tick has had them. The other passes stay where they are, at the frame's switch to 2D.
+ * Confirmed: by Valua only the trails differ from the picture with the clouds at the switch (Mac, 2026-12-26, 2da5b555).
+ */
+extern "C" void skies_clouds_now(void) {
+    if (skies_real_clouds_enabled() && drew_3d && !clouded) {
+        cloud_scene();
+    }
+}
+
+namespace {
 
 /* Draws the god rays over the 3D scene drawn so far (--god-rays). Game thread. */
 void ray_scene(void) {

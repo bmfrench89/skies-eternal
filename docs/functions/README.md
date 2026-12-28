@@ -2406,6 +2406,9 @@ lessons learned, the development notes and
 | `skies_cel_shade_model` | Graphics | --cel-shade: a lit model draws; whether it is one of those two | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_cel_shade_outlines` | Graphics | --cel-shade: whether the outlines are on, so backdrops are tracked | [src/features/graphics/cel_shade.cpp](../../src/features/graphics/cel_shade.cpp) |
 | `skies_real_clouds_backdrop` | Graphics | whether the draw is inside a backdrop model (sky and cloud layers round the camera) | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
+| `skies_real_clouds_frame_begin` | Graphics | turns the clouds on from the first frame their shaders are built for | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
+| `skies_look_pipelines_prepare` | Graphics | asks for the shaders of the looks that are on, ahead of their first draw, on a thread of their own | [src/features/graphics/look_pipelines.cpp](../../src/features/graphics/look_pipelines.cpp) |
+| `skies_vi_settle` | Graphics | has the next ticks wait for the shaders their draws need, 3 s at most | [src/host/vi.c](../../src/host/vi.c) |
 | `skies_real_clouds_sky_model` | Graphics | tells a backdrop (a model of radius 1,000 or more whose bounding sphere holds the camera) from scenery and an interior's walls | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
 | `update_sun` | Graphics | --god-rays and --real-clouds: the frame's sun and view, from the copy of light 0 loaded under the view's own rotation | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |
 | `skies_god_rays_scene` | Graphics | --god-rays: places the sun, eases the shafts' strength (half a second from none to full) and queues the pass | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |

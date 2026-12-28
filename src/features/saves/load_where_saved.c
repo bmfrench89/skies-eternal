@@ -55,6 +55,7 @@
 #define LOADED_FROM_SAVE 20000
 #define WORLD_MAP_ROUTE 99
 #define GROUND_UNKNOWN 0xFFFFu
+#define UNSET 3.4028235e38f /* a script value given as "none" */
 
 #define IMAGE_ROUTE 0x16B0u
 #define IMAGE_LETTER 0x16B4u
@@ -112,10 +113,12 @@ static int enabled;
 static int state = IDLE;
 static int route;
 static uint8_t letter;
+static int entered_as; /* variable 15 while the scene sets up: a load's, or skies_load_where_saved_again's */
 static float position[3];
 static int32_t rotation[3];
 static uint16_t ground;
 static int faded;          /* the scene's fade-in has started */
+static int held;           /* a placement published before the fade-in still waits for the player */
 static uint16_t placed_ground;
 static int checked;          /* the ground under the saved spot was found in the loaded floors */
 static float scene_values[6]; /* the scene's last placement, put back when the spot has no floor */
@@ -258,7 +261,9 @@ void skies_load_where_saved_arm(const uint8_t *image) {
         memcpy(saved_tracks, image + BLOCK_TRACKS, TRACKS_SIZE);
         memcpy(&saved_map, image + BLOCK_MAP, 2);
     }
+    entered_as = LOADED_FROM_SAVE;
     faded = 0;
+    held = 0;
     checked = 0;
     camera_pending = 0;
     if (getenv("SKIES_LOAD_TRACE") != NULL) {
@@ -273,6 +278,18 @@ void skies_load_where_saved_arm(const uint8_t *image) {
               letter ? letter : ' ', position[0], position[1], position[2],
               ground == GROUND_UNKNOWN ? "not saved" : "saved",
               have_block ? "camera and colour saved" : "no camera or colour saved");
+}
+
+/* Called when the loaded scene placed nobody and is entered again as if from scene `from`
+ * (unplaced_load.c): what was read from the save still waits for a placement. */
+int skies_load_where_saved_again(int from) {
+    if (!enabled || route != current_route()) {
+        return 0;
+    }
+    entered_as = from;
+    faded = held = checked = camera_pending = 0;
+    state = ARMED;
+    return 1;
 }
 
 /* The collision pool table (ground_floor_position's; retail layout, as src/devtools/navigate.c
@@ -297,7 +314,7 @@ extern int ground_floor_position(float *position, void *state);
  * floor there, else the one nearest the saved height. Returns 0 when no loaded mesh has a
  * floor near the spot (a room the scene loads on demand, not loaded now).
  */
-static int resolve_ground(uint16_t *out_mesh) {
+static int ground_at(const float spot[3], uint16_t *out_mesh) {
     int pool;
     int mesh;
     int active = collision_pools_registered;
@@ -328,13 +345,13 @@ static int resolve_ground(uint16_t *out_mesh) {
             memcpy(probe + 0x2C, &pool_index, 2);
             memcpy(probe + 0x2E, &mesh_index, 2);
             memcpy(probe + 0x30, &flags, 2);
-            point[0] = position[0];
-            point[1] = position[1] + FLOOR_SEARCH_ABOVE;
-            point[2] = position[2];
+            point[0] = spot[0];
+            point[1] = spot[1] + FLOOR_SEARCH_ABOVE;
+            point[2] = spot[2];
             if (!ground_floor_position(point, probe)) {
                 continue;
             }
-            distance = point[1] > position[1] ? point[1] - position[1] : position[1] - point[1];
+            distance = point[1] > spot[1] ? point[1] - spot[1] : spot[1] - point[1];
             if (distance <= FLOOR_TOLERANCE && selector == ground) {
                 *out_mesh = selector;
                 return 1;
@@ -348,6 +365,8 @@ static int resolve_ground(uint16_t *out_mesh) {
     }
     return found;
 }
+
+static int resolve_ground(uint16_t *out_mesh) { return ground_at(position, out_mesh); }
 
 /* Puts the saved colour back on the fade layer asked for (mode, colour, ranges), its tweens
  * stopped; the light area step carries it to the layer in force. */
@@ -444,8 +463,45 @@ static void place_as_scene(void) {
     memcpy(placement_command_block, &kind, sizeof(kind));
 }
 
+/* For a loaded scene that places nobody (unplaced_load.c): publishes a placement on the floor at
+ * `spot`; 0 when no loaded floor is there. */
+int skies_load_place_at(const float spot[3], int32_t heading) {
+    float values[6] = {spot[0], spot[1], spot[2], UNSET, (float)heading / 182.04445f, UNSET};
+    int32_t kind = 1, ground_found_word;
+    uint16_t ground_found;
+
+    if (!ground_at(spot, &ground_found)) {
+        return 0;
+    }
+    ground_found_word = ground_found;
+    memcpy(placement_command_block + 0x04, &ground_found_word, sizeof(ground_found_word));
+    memcpy(placement_command_block + 0x08, values, sizeof(values));
+    memcpy(placement_command_block, &kind, sizeof(kind));
+    relight();
+    return 1;
+}
+
+/* Whether the player stands on some ground: his probe names a mesh. */
+int skies_load_player_grounded(void) {
+    uint8_t *record = player_ground_record();
+    uint16_t mesh = GROUND_UNKNOWN;
+
+    if (record != NULL) {
+        memcpy(&mesh, record + 0x2A, sizeof(mesh));
+    }
+    return mesh != GROUND_UNKNOWN;
+}
+
 static int loading_scene(void) {
-    return variable15() == LOADED_FROM_SAVE && current_route() == route && party_route[8] == letter && !faded;
+    return variable15() == entered_as && current_route() == route && party_route[8] == letter && !faded;
+}
+
+/* A published placement the player task has not applied yet: it applies none while a script
+ * holds the player. */
+static int placement_waiting(void) {
+    int32_t kind;
+    memcpy(&kind, placement_command_block, sizeof(kind));
+    return kind != 0;
 }
 
 /*
@@ -456,9 +512,22 @@ static int loading_scene(void) {
  * the floor found under the saved pose. A floor the scene loads later (the scene's own
  * placement names a ground no loaded floor has yet) is waited for: he stands on the scene's
  * ground meanwhile, and the poll checks each frame until the fade-in.
+ *
+ * Sailors' Island (route 4a) publishes its load spot, inside the inn, while its script holds
+ * the player, so the player task applies it only when he is let go, after the fade-in: one
+ * that was already waiting as the fade-in started (`held`) is swapped as well.
  */
 int skies_load_where_saved_take(const float values[6], int32_t ground_published, float out_position[3],
                                 int32_t out_rotation[3], uint16_t *out_ground) {
+    if (state == PLACED && checked && held && current_route() == route) {
+        held = 0;
+        skies_log(SKIES_LOG_INFO, MODULE,
+                  "load where saved: the scene's placement held since before its fade-in left out as well");
+        *out_ground = placed_ground;
+        memcpy(out_position, position, sizeof(position));
+        memcpy(out_rotation, rotation, sizeof(rotation));
+        return 1;
+    }
     if (state == IDLE || !loading_scene()) {
         return 0;
     }
@@ -510,7 +579,6 @@ void skies_load_where_saved_camera_request(uint8_t *request) {
 }
 
 #define WALK_IN_REACH 48.0f /* the longest walk-in a scene scripts is 40 units */
-#define UNSET 3.4028235e38f /* a script value given as "none" */
 #define GROUND 1.1754944e-38f /* a script height given as "the floor's" */
 
 static int near_spot(const float goal[3], const float spot[3]) {
@@ -642,11 +710,14 @@ void skies_load_where_saved_poll(unsigned int frame) {
     fade_starts = state != IDLE && player_actor != NULL && current_route() == route && !faded && screen_fading == 1;
     if (fade_starts) {
         faded = 1; /* the scene's fade-in, not the load menu's fade-out */
+        held = placement_waiting();
         if (state == ARMED) {
             skies_log(SKIES_LOG_INFO, MODULE, "load where saved: the scene placed no one before its fade-in; kept its spot");
             state = IDLE;
         } else if (!checked) {
-            place_as_scene();
+            if (!held) { /* else the scene's own is still to come */
+                place_as_scene();
+            }
             skies_log(SKIES_LOG_INFO, MODULE,
                       "load where saved: no floor loaded under (%.1f, %.1f, %.1f); put back the scene's spot",
                       position[0], position[1], position[2]);
@@ -665,7 +736,7 @@ void skies_load_where_saved_poll(unsigned int frame) {
             }
         }
     }
-    if (state == PLACED && faded && player_actor != NULL && player_control_locked == 0 && screen_fading == 0) {
+    if (state == PLACED && faded && !(held && placement_waiting()) && player_actor != NULL && player_control_locked == 0 && screen_fading == 0) {
         relight();
         if (have_block) {
             restore_map();

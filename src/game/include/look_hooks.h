@@ -28,4 +28,16 @@ extern unsigned int skies_aster_wall_ambient;
  * nothing the game draws. */
 extern unsigned int skies_scene_overlay;
 
+/* Not 0 while a flat piece of painted sky is drawn that the real clouds go over: its see-through pass writes no depth
+ * (scene_render_layered_pass, engine/graphics/draw_command.c). Retail: 0. */
+extern int skies_sky_sheet;
+
+/* The sorted lists (engine/graphics/deferred.c): skies_strips_wait is not 0 while the real clouds are painted over the
+ * world map's sky and have yet to be this tick. A list filed with skies_list_after_clouds set then waits, and
+ * skies_late_lists_draw plays it after the clouds (skies_clouds_now, src/features/graphics/cel_shade.cpp). Retail: 0. */
+extern int skies_strips_wait;
+extern int skies_list_after_clouds;
+extern void skies_late_lists_draw(void);
+extern void skies_clouds_now(void);
+
 #endif

@@ -74,6 +74,8 @@
 #include <string>
 #include <vector>
 
+#include "look_pipelines.hpp"
+
 extern "C" {
 #include "platform.h"
 extern GXLightObj light_bank1_objects[8]; /* the scene light table's eight light objects (chunk_gpu_load_material_bank1) */
@@ -256,13 +258,7 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
-struct Pipeline {
-    aurora::gfx::RenderTargetLayout layout;
-    wgpu::RenderPipeline pipeline;
-};
-
 /* Render worker only. */
-std::vector<Pipeline> pipelines;
 wgpu::TextureView no_normals; /* 1x1, unfogged: before aurora's normal buffer exists */
 wgpu::BindGroupLayout bind_layout;
 wgpu::ShaderModule module;
@@ -611,65 +607,55 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 )";
 
-bool same_layout(const aurora::gfx::RenderTargetLayout &a, const aurora::gfx::RenderTargetLayout &b) {
-    if (a.colorAttachmentCount != b.colorAttachmentCount || a.depthStencilFormat != b.depthStencilFormat ||
-        a.sampleCount != b.sampleCount) {
-        return false;
-    }
-    for (uint32_t i = 0; i < a.colorAttachmentCount; i++) {
-        if (a.colorAttachments[i].format != b.colorAttachments[i].format) {
-            return false;
-        }
-    }
-    return true;
+/* The shader and its layout (look_pipelines.hpp). */
+void make_shaders(const wgpu::Device &device) {
+    wgpu::ShaderSourceWGSL source;
+    source.code = Shader;
+    const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies god rays"};
+    module = device.CreateShaderModule(&descriptor);
+
+    const wgpu::BindGroupLayoutEntry entries[] = {
+        {.binding = 0, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
+        {.binding = 1, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
+        {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
+         .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = UniformSize}},
+        {.binding = 3, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
+    };
+    const wgpu::BindGroupLayoutDescriptor layout_descriptor{
+        .label = "skies god rays", .entryCount = 4, .entries = entries};
+    bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
 }
 
-const wgpu::RenderPipeline &pipeline_for(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
-    for (const auto &entry : pipelines) {
-        if (same_layout(entry.layout, layout)) {
-            return entry.pipeline;
-        }
+/* What stands in for the normals, once. Render worker. */
+void make_no_normals(const wgpu::Device &device) {
+    if (no_normals) {
+        return;
     }
-    if (!module) {
-        wgpu::ShaderSourceWGSL source;
-        source.code = Shader;
-        const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies god rays"};
-        module = device.CreateShaderModule(&descriptor);
+    const wgpu::TextureDescriptor texture_descriptor{
+        .label = "skies god rays no normals",
+        .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+        .size = {1, 1, 1},
+        .format = wgpu::TextureFormat::RGBA8Unorm,
+    };
+    const wgpu::Texture texture = device.CreateTexture(&texture_descriptor);
+    /* No normal, nothing fogged: (1, 0, 0) with alpha 0, as aurora writes for a draw
+     * without a normal and without fog. */
+    const uint8_t texel[4] = {255, 128, 128, 0};
+    const wgpu::TexelCopyTextureInfo destination{.texture = texture};
+    const wgpu::TexelCopyBufferLayout data_layout{.bytesPerRow = 4, .rowsPerImage = 1};
+    const wgpu::Extent3D extent{1, 1, 1};
+    device.GetQueue().WriteTexture(&destination, texel, sizeof(texel), &data_layout, &extent);
+    no_normals = texture.CreateView();
+}
 
-        const wgpu::BindGroupLayoutEntry entries[] = {
-            {.binding = 0, .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 1, .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-            {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
-             .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = UniformSize}},
-            {.binding = 3, .visibility = wgpu::ShaderStage::Fragment,
-             .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                         .viewDimension = wgpu::TextureViewDimension::e2D}},
-        };
-        const wgpu::BindGroupLayoutDescriptor layout_descriptor{
-            .label = "skies god rays", .entryCount = 4, .entries = entries};
-        bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
-
-        const wgpu::TextureDescriptor texture_descriptor{
-            .label = "skies god rays no normals",
-            .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
-            .size = {1, 1, 1},
-            .format = wgpu::TextureFormat::RGBA8Unorm,
-        };
-        const wgpu::Texture texture = device.CreateTexture(&texture_descriptor);
-        /* No normal, nothing fogged: (1, 0, 0) with alpha 0, as aurora writes for a draw
-         * without a normal and without fog. */
-        const uint8_t texel[4] = {255, 128, 128, 0};
-        const wgpu::TexelCopyTextureInfo destination{.texture = texture};
-        const wgpu::TexelCopyBufferLayout data_layout{.bytesPerRow = 4, .rowsPerImage = 1};
-        const wgpu::Extent3D extent{1, 1, 1};
-        device.GetQueue().WriteTexture(&destination, texel, sizeof(texel), &data_layout, &extent);
-        no_normals = texture.CreateView();
-    }
-
+/* The draw's pipeline for a layout (look_pipelines.hpp). */
+wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
         .label = "skies god rays", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
@@ -711,9 +697,10 @@ const wgpu::RenderPipeline &pipeline_for(const wgpu::Device &device, const auror
         .multisample = {.count = layout.sampleCount},
         .fragment = &fragment,
     };
-    pipelines.push_back({layout, device.CreateRenderPipeline(&descriptor)});
-    return pipelines.back().pipeline;
+    return device.CreateRenderPipeline(&descriptor);
 }
+
+LookPipelines pipelines("god rays", skies_god_rays_enabled, make_shaders, make_drawing);
 
 void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pass, const void *payload, size_t,
           void *) {
@@ -728,7 +715,11 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
     if (!views.color || !views.depth) {
         return;
     }
-    const wgpu::RenderPipeline &pipeline = pipeline_for(ctx.device, ctx.layout);
+    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    if (!pipeline) {
+        return;
+    }
+    make_no_normals(ctx.device);
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = views.color},
         {.binding = 1, .textureView = views.depth},

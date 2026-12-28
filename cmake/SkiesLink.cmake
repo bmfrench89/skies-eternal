@@ -55,6 +55,7 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_japanese_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/free_font_bin.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/bundled_mods.c
+  src/features/graphics/look_pipelines.cpp
   src/features/graphics/bloom.cpp
   src/features/graphics/psx.cpp
   src/features/graphics/painterly.cpp
@@ -112,6 +113,7 @@ add_library(skies_runtime OBJECT
   src/features/saves/load_where_saved.c
   src/features/saves/missing_room.c
   src/features/saves/save_place.c
+  src/features/saves/unplaced_load.c
   src/features/saves/save_files.c
   src/features/quickmove/quick_move.c
   src/features/startscene/start_scene.c
@@ -354,6 +356,16 @@ if (ANDROID)
   target_link_libraries(skies-eternal PRIVATE log)
 else ()
   add_executable(skies-eternal src/app/main.c "${_skies_link_source}")
+  # The starter shader list (decision 0052), beside the game, where aurora looks for it. The
+  # packages copy it from assets/ themselves; Android's goes into the APK (docs/android.md).
+  set(_skies_starter_list "${CMAKE_CURRENT_BINARY_DIR}/initial_pipeline_cache.db")
+  add_custom_command(OUTPUT "${_skies_starter_list}"
+    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_SOURCE_DIR}/assets/starter_pipeline_cache.db" "${_skies_starter_list}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/starter_pipeline_cache.db"
+    COMMENT "Copying the starter shader list"
+    VERBATIM)
+  add_custom_target(skies_starter_list DEPENDS "${_skies_starter_list}")
+  add_dependencies(skies-eternal skies_starter_list)
 endif ()
 target_link_libraries(skies-eternal PRIVATE skies_game skies_runtime skies_tables skies_scripting ${SKIES_GAME_AURORA_LIBRARIES})
 

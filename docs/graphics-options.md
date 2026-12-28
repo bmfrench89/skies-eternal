@@ -98,6 +98,44 @@ resolution 1x with cel shading, bloom and the PlayStation look (the ink is 1 pix
 same ink width as the default), Valkyria, real clouds, sun shafts and the PlayStation look.
 No pair logged anything main's runs don't.
 
+## A look's own shaders are built ahead
+
+Cel shading's ink, bloom, god rays and real clouds draw with shaders of their own, which the starter
+list of the game's shaders can't hold. Built where they first drew, they held the first 3D scene of a
+first start for 4.5 seconds. `src/features/graphics/look_pipelines.cpp` builds them on a thread of its own:
+from the game's first frame, for the looks that are on. It asks for each look's draw in the render layout of the
+scene as it is now. The normals that a look reads are asked for before the first frame too (`aurora_want_normals`), so
+the layout doesn't change at the first 3D scene. In the opening they are all there by about frame 100, and the first 3D
+scene comes at frame 389.
+
+**A look that isn't ready is left out, and the game doesn't wait.** Each appears at
+once when it is, bloom and the ink first, then god rays, then the clouds. Real clouds also change how the game's own sky, depth and fog are drawn, so
+none of that changes until their shaders are there (`skies_real_clouds_frame_begin`). `--fast` waits for
+the shaders, so captures and replays are as if they had always been there.
+
+**A short wait stays as the clouds come in.** They draw the game's scenery with other depth settings, which
+are other shaders, and aurora leaves out a draw whose shader isn't built. So for three ticks after they come
+in, a tick waits for the shaders its draws need, 3 s at most (`skies_vi_settle`, `src/host/vi.c`).
+
+To add a look: give a `LookPipelines` its two functions, one for what every picture uses and one for the
+draw in a layout. They run on the building thread, so they may create modules, layouts and pipelines, and nothing that
+goes through the queue. `SKIES_LOOKS_LATE=<seconds>` makes each shader that much later, to see a look come in.
+
+Measured on the Mac on 2026-12-26 (main `eabc498f` before, `58bcc630` after), each run in real time from an empty shader
+cache, three runs a row unless it says one. The longest time between two pictures:
+
+| First start | Before | After |
+|---|---|---|
+| The opening, looks on | 3,394 to 3,976 ms | 489 to 493 ms |
+| The opening, looks on, `--fps 60` | 3,554 to 4,078 ms | 491 to 494 ms |
+| A sail, looks on | 2,866 to 3,434 ms | 470 to 493 ms |
+| A sail, looks on, `--fps 60` (one run) | 3,731 ms | 489 ms |
+
+A second start has 460 to 495 ms. The black at the start of a sail with the looks off (2.1 to 2.5 s, 2.2 to 2.9 s
+with `--fps 60`) is gone too; that is the shader list ([decision 0052](decisions/0052-starter-shader-cache.md)). It was not
+measured on a slow PC. On a very busy Mac, whose shaders took about 2.5 times as long, there was no long stop, but
+99 of 620 ticks still lacked a shader (233 before).
+
 ## GameCube softening
 
 The console never shows a frame as it was drawn. `GXCopyDisp`, which takes it to the

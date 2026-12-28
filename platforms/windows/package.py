@@ -251,6 +251,9 @@ def main():
         os.makedirs(folder)
         shutil.copy(game, folder)
         shutil.copy(importer, folder)
+        # The starter shader list (decision 0052), beside the game, where aurora looks for it.
+        shutil.copy(os.path.join(ROOT, "assets", "starter_pipeline_cache.db"),
+                    os.path.join(folder, "initial_pipeline_cache.db"))
         # Function names for the crash report, from the map the link writes beside the game.
         game_map = os.path.join(build, "skies-eternal.map")
         if os.path.isfile(game_map):

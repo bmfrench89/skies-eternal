@@ -50,6 +50,8 @@
 #include <string>
 #include <vector>
 
+#include "look_pipelines.hpp"
+
 extern "C" {
 #include "platform.h"
 }
@@ -136,11 +138,6 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
-struct Pipeline {
-    aurora::gfx::RenderTargetLayout layout;
-    wgpu::RenderPipeline pipeline;
-};
-
 /* Render worker only. */
 wgpu::ShaderModule module;
 wgpu::BindGroupLayout bind_layout;
@@ -149,7 +146,6 @@ wgpu::Sampler sampler;
 wgpu::TextureView no_depth; /* 1x1, far */
 wgpu::TextureView no_luma;  /* 1x1, black */
 wgpu::RenderPipeline prefilter_pipeline, luma_pipeline, down_pipeline, up_pipeline;
-std::vector<Pipeline> composite_pipelines;
 struct Level {
     wgpu::Texture texture;
     wgpu::TextureView view;
@@ -394,10 +390,8 @@ wgpu::RenderPipeline make_pipeline(const wgpu::Device &device, const char *entry
     return device.CreateRenderPipeline(&descriptor);
 }
 
-void init(const wgpu::Device &device) {
-    if (module) {
-        return;
-    }
+/* The shaders and the blur's pipelines (look_pipelines.hpp). */
+void make_shaders(const wgpu::Device &device) {
     wgpu::ShaderSourceWGSL source;
     source.code = Shader;
     const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies bloom"};
@@ -422,6 +416,26 @@ void init(const wgpu::Device &device) {
         .label = "skies bloom", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
     pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
 
+    /* The upsample: level = tent(smaller) * scatter + level * (1 - scatter). */
+    static const wgpu::BlendState mix_blend{
+        .color = {.operation = wgpu::BlendOperation::Add,
+                  .srcFactor = wgpu::BlendFactor::Constant,
+                  .dstFactor = wgpu::BlendFactor::OneMinusConstant},
+        .alpha = {.operation = wgpu::BlendOperation::Add,
+                  .srcFactor = wgpu::BlendFactor::Zero,
+                  .dstFactor = wgpu::BlendFactor::One},
+    };
+    prefilter_pipeline = make_pipeline(device, "fs_prefilter", ChainFormat, nullptr, 1, nullptr);
+    luma_pipeline = make_pipeline(device, "fs_luma", ChainFormat, nullptr, 1, nullptr);
+    down_pipeline = make_pipeline(device, "fs_down", ChainFormat, nullptr, 1, nullptr);
+    up_pipeline = make_pipeline(device, "fs_up", ChainFormat, &mix_blend, 1, nullptr);
+}
+
+/* The sampler and what stands in for a depth or a luma map, once. Render worker. */
+void make_stand_ins(const wgpu::Device &device) {
+    if (sampler) {
+        return;
+    }
     const wgpu::SamplerDescriptor sampler_descriptor{
         .label = "skies bloom",
         .addressModeU = wgpu::AddressMode::ClampToEdge,
@@ -458,41 +472,10 @@ void init(const wgpu::Device &device) {
     const wgpu::TexelCopyTextureInfo black_destination{.texture = black};
     device.GetQueue().WriteTexture(&black_destination, zero, sizeof(zero), &data_layout, &extent);
     no_luma = black.CreateView();
-
-    /* The upsample: level = tent(smaller) * scatter + level * (1 - scatter). */
-    static const wgpu::BlendState mix_blend{
-        .color = {.operation = wgpu::BlendOperation::Add,
-                  .srcFactor = wgpu::BlendFactor::Constant,
-                  .dstFactor = wgpu::BlendFactor::OneMinusConstant},
-        .alpha = {.operation = wgpu::BlendOperation::Add,
-                  .srcFactor = wgpu::BlendFactor::Zero,
-                  .dstFactor = wgpu::BlendFactor::One},
-    };
-    prefilter_pipeline = make_pipeline(device, "fs_prefilter", ChainFormat, nullptr, 1, nullptr);
-    luma_pipeline = make_pipeline(device, "fs_luma", ChainFormat, nullptr, 1, nullptr);
-    down_pipeline = make_pipeline(device, "fs_down", ChainFormat, nullptr, 1, nullptr);
-    up_pipeline = make_pipeline(device, "fs_up", ChainFormat, &mix_blend, 1, nullptr);
 }
 
-bool same_layout(const aurora::gfx::RenderTargetLayout &a, const aurora::gfx::RenderTargetLayout &b) {
-    if (a.colorAttachmentCount != b.colorAttachmentCount || a.depthStencilFormat != b.depthStencilFormat ||
-        a.sampleCount != b.sampleCount) {
-        return false;
-    }
-    for (uint32_t i = 0; i < a.colorAttachmentCount; i++) {
-        if (a.colorAttachments[i].format != b.colorAttachments[i].format) {
-            return false;
-        }
-    }
-    return true;
-}
-
-const wgpu::RenderPipeline &composite_for(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
-    for (const auto &entry : composite_pipelines) {
-        if (same_layout(entry.layout, layout)) {
-            return entry.pipeline;
-        }
-    }
+/* The composite's pipeline for a layout (look_pipelines.hpp). */
+wgpu::RenderPipeline make_composite(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     /* Screen: src + dst (1 - src), keeping the scene's alpha; the debug views replace. */
     static const wgpu::BlendState screen_blend{
         .color = {.operation = wgpu::BlendOperation::Add,
@@ -510,11 +493,11 @@ const wgpu::RenderPipeline &composite_for(const wgpu::Device &device, const auro
                   .srcFactor = wgpu::BlendFactor::Zero,
                   .dstFactor = wgpu::BlendFactor::One},
     };
-    composite_pipelines.push_back(
-        {layout, make_pipeline(device, "fs_composite", wgpu::TextureFormat::Undefined,
-                               debug_view > 0.0f ? &replace_blend : &screen_blend, layout.sampleCount, &layout)});
-    return composite_pipelines.back().pipeline;
+    return make_pipeline(device, "fs_composite", wgpu::TextureFormat::Undefined,
+                         debug_view > 0.0f ? &replace_blend : &screen_blend, layout.sampleCount, &layout);
 }
+
+LookPipelines pipelines("bloom", skies_bloom_enabled, make_shaders, make_composite);
 
 /* The chain's levels for a snapshot of this size: half size, then halving. */
 void size_levels(const wgpu::Device &device, uint32_t width, uint32_t height, uint32_t count) {
@@ -598,10 +581,10 @@ void blur(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEncoder
         slot_views[chain.slot] = {};
     }
     result = {};
-    if (!scene.color) {
+    if (!scene.color || !pipelines.shared_ready(ctx.device)) {
         return;
     }
-    init(ctx.device);
+    make_stand_ins(ctx.device);
     size_levels(ctx.device, chain.width, chain.height, chain.levels);
     run_pass(ctx.device, cmd, luma_pipeline, scene.color, no_depth, no_luma, luma_maps[0], ctx.uniformBuffer,
              chain.luma[0], false, 0.0f);
@@ -633,7 +616,10 @@ void composite(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncode
     if (!result) {
         return;
     }
-    const wgpu::RenderPipeline &pipeline = composite_for(ctx.device, ctx.layout);
+    const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
+    if (!pipeline) {
+        return;
+    }
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = result},
         {.binding = 1, .sampler = sampler},
