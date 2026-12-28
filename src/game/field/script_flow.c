@@ -780,16 +780,20 @@ s32 script_cmd_party_learn(s32 arg0, u8* arg1) {
  *   commands run over a number of frames; this sets either end. A field map's objects are
  *   there before its script's init() runs (field_mode_machine, state 7), so init() can set a
  *   room up from its flags.
+ *   The floor the player stands on has a list of what is drawn from it, too: a disc town's does
+ *   not know the people of a mod's file, and 2 shows them from every floor
+ *   (record_show_everywhere).
  * In: arg0 (unused), arg1 (the script task record). Two operands, as add_item's: the object's
- *   key, and 1 to show it or 0 to hide it.
+ *   key, and 1 to show it, 0 to hide it or 2 to show it from every floor.
  * Out: 0.
  * Side effects: writes the object's fade; steps the cursor. The object's floor and touch
  *   volumes stay as they are. A key no object has changes nothing and is logged.
- * Confirmed: new code; the Twin Dragon Pagoda's Lantern Corridor uses it
+ * Confirmed: new code; the Twin Dragon Pagoda's Lantern Corridor uses it, the Crewless Ship uses 2
  */
 s32 script_cmd_object_shown(s32 arg0, u8* arg1) {
     extern void skies_log(int level, const char *module, const char *format, ...);
     extern void *field_index_spawned_object(u32 key);
+    extern void record_show_everywhere(FieldActor *object);
     u8* cursor;
     s32 values[2];
     s32 i;
@@ -815,6 +819,9 @@ s32 script_cmd_object_shown(s32 arg0, u8* arg1) {
         return 0;
     }
     object->fade = values[1] != 0 ? 0.0f : -1.0f;
+    if (values[1] == 2) {
+        record_show_everywhere(object);
+    }
     return 0;
 }
 

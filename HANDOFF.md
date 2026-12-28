@@ -16,7 +16,7 @@ the Thor, with real damage in the seven fights. What is left is a person's hand,
 
 **The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of
 the fork's own is on the branch above, so a new session has to start from that branch. Its base is
-upstream's v2.0.0.
+upstream's v2.0.1.
 
 Open the next session on `skies-eternal`, not on `skiesofarcadiadecomp`, choose the branch above,
 and say "Read HANDOFF.md, then continue". The `aurora` fork only needs attaching when the renderer
@@ -24,7 +24,7 @@ itself is to be changed.
 
 ## What the last session did
 
-1. **Upstream's v1.6.3**, and then **v2.0.0**, were merged. 2.0 draws the game from a scene layer in Rust, and the launcher is Rust
+1. **Upstream's v1.6.3**, then **v2.0.0** and **v2.0.1**, were merged. 2.0 draws the game from a scene layer in Rust, and the launcher is Rust
    too, so the build needs cargo and `rustup target add aarch64-linux-android`. The fork's switch for the second screen is in
    `src/launcher/src/options.rs` now. A test that links the converters without save states takes `tests/formats/state_stub.c`.
 2. **Slice 9 of the pagoda** (versions 24 and 25): random battles in nine rooms, notes on the second screen, the README, and the
@@ -57,8 +57,8 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 ## Next
 
 The next mod is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md), with
-where it stands at the end. A ghost ship of our own has been fought on the Thor, and mods have 64 story battles of their own now
-(256 to 319). The other test, a person in a disc town, is next. Nothing is half done. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
+where it stands at the end. A ghost ship of our own has been fought on the Thor, mods have 64 story battles of their own now
+(256 to 319), and a mod can put people into the disc's towns. Cinder Moll, the first pirate, is next. Nothing is half done. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
 for the island on the map screen (its names are a table of 29 places in the program).
 
 ## Working here

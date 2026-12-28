@@ -753,14 +753,37 @@ void fade_layer_tween_step(void) {
  *   at object +0x184.
  * In: the object.
  * Out: 1 or 0.
- * Side effects: writes the object.
+ * Side effects: writes the object. The port's addition: an object a mod's script shows from every
+ *   floor (record_show_everywhere) shows whatever the layer says; no disc script does that.
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
+/* skies: the mark at a record's +0x34 of an object shown from every floor. The layer's generations
+ * count up from 0 and never reach it. */
+#define RECORD_SHOWN_EVERYWHERE ((s32)0x80000000)
+
+/* skies: writes a generation at a record's +0x34, unless the object is shown from every floor. */
+static inline void record_mark(s32 *mark, s32 generation)
+{
+    if (*mark != RECORD_SHOWN_EVERYWHERE) {
+        *mark = generation;
+    }
+}
+
+/* skies: shows an object from every floor for as long as its file is loaded (object_shown(key, 2)). */
+void record_show_everywhere(FieldActor *object)
+{
+    if (object->input != 0) {
+        ((FadeLayerObjectShownLinked *)skies_host_address(object->input))->value_34 = RECORD_SHOWN_EVERYWHERE;
+    }
+}
+
 int fade_layer_object_shown(FieldActor *object)
 {
     int result;
 
-    if ((*(FadeLayerCurrent *)&fade_layer_current).ready == 0) {
+    if ((*(FadeLayerCurrent *)&fade_layer_current).ready == 0 ||
+        (object->input != 0 && /* skies: shown from every floor */
+         ((FadeLayerObjectShownLinked *)skies_host_address(object->input))->value_34 == RECORD_SHOWN_EVERYWHERE)) {
         object->mode_184 = 0;
         result = 1;
     } else if ((*(FadeLayerCurrent *)&fade_layer_current).secondary_id == 0xFFFF) {
@@ -819,7 +842,7 @@ void light_area_mark_targets(s32 target, LightAreaMarkTargetsObject *self, s32 *
             if (index >= 0) {
                 object = field_record_find_id(self, (u16)index);
                 if (object != 0) {
-                    object->target_34 = target;
+                    record_mark(&object->target_34, target);
                 } else {
                     debug_print_compiled_out(light_area_mark_targets_message, index);
                 }
@@ -851,12 +874,12 @@ void light_area_mark_targets(s32 target, LightAreaMarkTargetsObject *self, s32 *
                             }
                         }
                         if (object != 0) {
-                            object->target_34 = target;
+                            record_mark(&object->target_34, target);
                             found = candidate;
                         }
                     }
                 } else {
-                    object->target_34 = target;
+                    record_mark(&object->target_34, target);
                 }
             }
             cursor++;
@@ -1234,7 +1257,7 @@ void light_area_step(void)
                             record = HOST(block->records_04);
                             do {
                                 remaining--;
-                                record->value_34 = value;
+                                record_mark(&record->value_34, value);
                                 record++;
                             } while (remaining > 0);
                         }

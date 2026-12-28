@@ -101,7 +101,8 @@ def _node(nodes, index, pictures, volumes, radius):
         return
     if radius is not None and model.radius >= radius:
         yield f"a radius of {model.radius:g}: from {radius:g} it can be taken for the sky"
-    if any(math.dist(p, model.center) > model.radius * 1.001 + 0.01 for p in points):
+    # A ball of no size is never taken for out of sight (chunk_draw_model_callback asks for one above 0).
+    if model.radius > 0 and any(math.dist(p, model.center) > model.radius * 1.001 + 0.01 for p in points):
         yield "vertices outside its bounding sphere: it would vanish at the edge of the screen"
     if not volumes and node.parent == 0 and len(set(map(tuple, points))) == 8 and len(points) in (8, 24):
         yield f"{len(points)} vertices at 8 places: the game takes it for a box to touch and hides it"

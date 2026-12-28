@@ -409,6 +409,39 @@ be reached, with a line from the place to stand, and red when it cannot. The blu
   a counter.
 - Music and sounds are the script's business.
 
+## People in a disc town
+
+A mod can put somebody into one of the disc's own towns without a change to a disc file. The people come in a small
+`.mld` file of the mod's own, and the town's script is added to so that it asks for the file:
+
+1. **The file.** [`tools/mods/crewless_ship/town_file.py`](../../tools/mods/crewless_ship/town_file.py) writes it: a
+   `Figure` is a fighter's model file as a `man` who stands still, a `Touch` is the box before them that answers to A
+   (keys 3000 to 4999). It goes into the mod's `files/field/`, and gets a name in `names/files.lua`.
+2. **The script**, `events/add/<the town's script>.lua` ([field-scripts.md](field-scripts.md), "Adding to a disc
+   script"). It asks for the file once a visit, in `loop`, where the disc's own rooms ask for the people of a scene:
+
+```lua
+function around.loop()
+  if flag(flags.f07F0) == 0 then            -- a flag the game clears when a room is entered
+    set(flags.f07F0)
+    request_file_wait(files.a008bcm_mld)
+    object_shown(3790, 2)                   -- seen from every floor of the town
+    object_shown(4790, 2)
+  end
+  loop_disc()
+  return
+end
+
+function M04790()                           -- A at the box with the key 4790
+  ...
+end
+```
+
+`object_shown(key, 2)` is needed: a town's floors list what is drawn from them, and they do not know the mod's people.
+Without it the figure is there, but nobody sees it, and its box does not answer. After a battle the game comes back to the
+room and the flag is clear again, so the file is asked for anew. Pick keys that no object of the town has. Tried on the Thor on
+2026-12-28 in Maramba's port, with a crow of the pagoda as a stand-in: seen, spoken to, fought, and there again after.
+
 ## A worked example
 
 The Twin Dragon Pagoda's rooms are made by scripts. The Great Gate Hall is the one to read:

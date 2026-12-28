@@ -51,8 +51,8 @@ that level.
 
 1. ~~**A ship battle against a new ship**, started from the world map, that leads on to a room of ours when it is won.~~
    It works (below).
-2. **People and lanterns in the disc's own towns.** `events/add/` works on any script, but the bundled mods have only used
-   it on the world map. If it can't be done, the pirates get rooms of their own.
+2. ~~**People and lanterns in the disc's own towns.**~~ They work too: the town's script asks for a file of the mod's own
+   ([rooms.md](modding/rooms.md), "People in a disc town").
 
 ## Where it stands
 
@@ -63,4 +63,6 @@ that level.
   plain attacks, and led on to one of our rooms. Still to do: the name in its menu is a picture and says "The Blackbeard",
   and it must be much harder.
 - **There is room for the battles.** Rows 256 and 319 were fought.
-- **Next:** a person in a disc town (test 2), then Cinder Moll from start to finish, before the other five.
+- **A person can stand in a disc town.** A stand-in for Cinder Moll in Maramba's port was seen, spoken to and fought (row 256),
+  and the party was back in the port after.
+- **Next:** Cinder Moll from start to finish, before the other five.
