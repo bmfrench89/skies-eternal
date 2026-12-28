@@ -966,7 +966,7 @@ static void act(Battle *battle, int slot) {
         self->moved_in = battle->round;
     }
     if (is(self->last, "moonlit_balm") || is(self->last, "mist_balm")) {
-        const int gives = is(self->last, "mist_balm") ? 1000 : 1200;
+        const int gives = is(self->last, "mist_balm") ? 1000 : 800;
         Fighter *healed = self->aimed == ENEMY_LEAST_HP ? (Fighter *)weakest(battle, self) : self;
         healed->hp = healed->hp + gives > healed->kind->hp ? healed->kind->hp : healed->hp + gives;
     }

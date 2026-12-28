@@ -520,7 +520,9 @@ patch.enemy(files.battle.epevent, id.shade, {
 -- between is on guard: the warning) and with part of his HP (summons_hp). So who falls first is the
 -- party's choice: Ginryu, whose balm then ends, or Kinryu, who has to be beaten twice. The one left
 -- for good rages. Both act every round, so each has less than a lone boss's strength and HP. Kinryu
--- can fall twice and pays nothing; Ginryu pays for both.
+-- can fall twice and pays nothing; Ginryu pays for both. Their defences are a story boss's of their
+-- level (Galcian, Ramirez), and the whole fight is about a quarter longer and harder than one of those
+-- (docs/twin-dragon-pagoda.md, "Notes (version 27)").
 local twin_moves = {
   golden_breath = 309, golden_fang = 310, moonlight_breath = 311, silver_fang = 312,
   moonlit_balm = 313, call_of_the_twin = 314, twin_thunder = 315,
@@ -532,8 +534,8 @@ local kin = {}
 patch.enemy(files.battle.epevent, id.kinryu, {
   copy_of = 150,
   model = 300,
-  stats = dragon(pagoda_stats(4, { 1.25, 1.05, 1.15, 1.1, 1.0, 0.85 }, 0.42, 100, 10, 10, 0.75,
-    element.yellow, { 12, 10, 10, 10, 4, 10 }, 0)),
+  stats = dragon(pagoda_stats(4, { 1.25, 1.05, 1.15, 0.95, 0.86, 0.85 }, 0.42, 100, 10, 10, 0.75,
+    element.yellow, { 13, 10, 10, 10, 7, 10 }, 0)),
   round_begins = function(self, battle) forget(kin, battle) end,
   own_ai = function(self, battle, party, enemies)
     local r = turn(kin)
@@ -560,8 +562,8 @@ end
 patch.enemy(files.battle.epevent, id.ginryu, {
   copy_of = 150,
   model = 301,
-  stats = dragon(pagoda_stats(4, { 0.9, 1.15, 1.0, 1.0, 1.15, 1.3 }, 0.37, 100, 25, 25, 0.7,
-    element.silver, { 10, 10, 10, 10, 12, 4 }, 1.05)),
+  stats = dragon(pagoda_stats(4, { 0.9, 1.15, 1.0, 0.86, 0.95, 1.3 }, 0.37, 100, 25, 25, 0.7,
+    element.silver, { 10, 10, 10, 10, 13, 7 }, 1.05)),
   round_begins = function(self, battle)
     forget(gin, battle)
     hears_whether_he_came(self)

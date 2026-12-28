@@ -21,7 +21,7 @@ return {
     [311] = strikes("Moonlight Breath", element.silver, ALL, OF_WILL, 500),
     [312] = strikes("Silver Fang", element.silver, ONE, OF_BLOWS, 17),
     -- heals one of its own side by value_18, as the spells of Sacri's line do
-    [313] = { name = "Moonlit Balm", effect = 0x1F, targeting = ALLY, value_18 = 1200, value_1c = element.silver },
+    [313] = { name = "Moonlit Balm", effect = 0x1F, targeting = ALLY, value_18 = 800, value_1c = element.silver },
     -- Muraji's Call Allies (the disc's move 67), for the enemy of the number in value_18: Kinryu
     [314] = { copy_of = 67, name = "Call of the Twin", effect = 0x2B, targeting = 0, value_18 = 57 },
     [315] = strikes("Twin Thunder", element.yellow, ALL, OF_WILL, 700),

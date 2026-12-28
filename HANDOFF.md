@@ -11,12 +11,12 @@ the Thor, with real damage in the seven fights. What is left is a person's hand,
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/sharp-lamport-ga46rb`** |
-| The renderer, a submodule | `bmfrench89/aurora`, branch of the same name, commit `444fe3f` |
+| The renderer, a submodule | `bmfrench89/aurora`, branch of the same name, commit `297efa9` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
 
 **The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of
 the fork's own is on the branch above, so a new session has to start from that branch. Its base is
-upstream's v1.6.3.
+upstream's v2.0.0.
 
 Open the next session on `skies-eternal`, not on `skiesofarcadiadecomp`, choose the branch above,
 and say "Read HANDOFF.md, then continue". The `aurora` fork only needs attaching when the renderer
@@ -24,7 +24,9 @@ itself is to be changed.
 
 ## What the last session did
 
-1. **Upstream's v1.6.3** was merged.
+1. **Upstream's v1.6.3**, and then **v2.0.0**, were merged. 2.0 draws the game from a scene layer in Rust, and the launcher is Rust
+   too, so the build needs cargo and `rustup target add aarch64-linux-android`. The fork's switch for the second screen is in
+   `src/launcher/src/options.rs` now. A test that links the converters without save states takes `tests/formats/state_stub.c`.
 2. **Slice 9 of the pagoda** (versions 24 and 25): random battles in nine rooms, notes on the second screen, the README, and the
    play-through on the Thor. The notes under slice 9 in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md) have the results.
 3. **Three ways for a battle to stand still for ever** were found by playing and mended, in the game's own code and marked `skies:`:
@@ -35,10 +37,12 @@ itself is to be changed.
 5. **Mods can put notes on the second screen** (`note:` lines in `mod.txt`,
    [docs/modding/disc-mods.md](docs/modding/disc-mods.md)).
 
-**Last checked:** all 47 checks of `tools/bench/checks.py`, on the code of this commit. On the Thor, on copies of the memory card: the
+**Last checked:** all 52 checks of `tools/bench/checks.py`, on the 2.0 merge. On the Thor, on copies of the memory card: the
 seven fights, the random battles of four rooms, the Dragon Pearl, the flight to the island and back, the second screen's notes and
 its Save button on the world map, Sky Sanctum and Smugglers' Hollow. Most of it ran sped up. The flight, seven rooms and three of the
-fights also ran at the game's own pace.
+fights also ran at the game's own pace. That was on the 1.6.3 base. On 2.0 the Thor has played the twins' fight, the flight over the
+world map, the second screen, the custom models and the launcher. Save states with the fork's mods, New Game+ and language mods are
+still to be tried there.
 
 ## What only the owner can do
 
@@ -46,7 +50,7 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 
 - whether the lightning bridge and the wind are fair to a hand on the stick;
 - whether the sounds fit. They were picked by number and nobody has heard them;
-- whether the twins' fight is too long. A party that only attacks and heals took 34 rounds;
+- whether the twins are right now. The owner found them too tough, and version 27 brings them to about a quarter above a story boss;
 - how large the pagoda looks beside the Delphinus, and whether the camera is squeezed near the walls of the small rooms h, x and y.
 
 ## Next
@@ -112,7 +116,10 @@ what is next.
 
 ## Known and left as it is
 
-- The fights with Hayate and with the twins fall once from 60 pictures a second to 30, for about 10 seconds.
+- The fights with Hayate and with the twins fall from 60 pictures a second to 30 now and then, for 2 to 10 seconds, on 1.6.3 and on 2.0
+  alike. The GPU is under 20% busy: the time goes to pairing each tick's draws with the last tick's (`match` in aurora's `replay.cpp`).
+- A spell begins with a pause of about 0.3 seconds, and some hitch for 0.1 second about once a second. Those are the game's waits for
+  sound files, at the pace of the GameCube's drive (`src/sdk/dvd.c`), at the same ticks on both versions.
 - The Astral Trial (Sky Sanctum) beat a level 38 party that only attacks and heals.
 - The map screen has no mark and no name for the island; its names are a table of 29 places.
 - While a fallen guardian fades, the arena's see-through clouds are not drawn behind it.

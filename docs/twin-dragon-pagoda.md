@@ -1043,6 +1043,25 @@ What the runs found, all of it mended:
 Flag 0xD3F, which the mod never sets, holds every fighter at its floor's own level (36, 38, 40 and 42). It is for a test save, where a
 fight is to be tried with levels to spare. Any other save plays as before.
 
+**Notes (version 27).** The owner found the twins too tough, and they were. They are now measured against the game's own story bosses.
+Around their level those are Galcian (level 38, 21,761 HP, defences 340) and Ramirez (level 40, 24,001 HP, defences 404). A lone boss on
+the same line at level 42, in the fight model with a party that attacks and heals, is the stock boss of this table:
+
+| Level 42, `heal` | Rounds | The party's HP lost a round |
+| --- | --- | --- |
+| A stock boss: 23,750 HP, defences 385 | 14 | 12% |
+| The twins until version 26, Ginryū or Kinryū first | 21 or 25 | 18% or 14% |
+| The twins now, Ginryū or Kinryū first | 17 or 19 | 18% or 13% |
+
+That is about a quarter above the stock boss on both counts. An attack does twice the attacker's attack less the target's defence, so
+defence was most of it. What changed:
+
+- Defence and magic defence at level 42: Kinryū 461 and 419 to 398 and 360, Ginryū 419 and 482 to 360 and 398.
+- The rating of their own colour from 4 to 7, as low as a story boss goes, and of the other's from 12 to 13.
+- Moonlit Balm from 1,200 HP to 800. It gave back about what a party deals in a round.
+
+Their HP and what they deal stay. The other five guardians last 7 to 14 rounds in the model, so they keep their numbers.
+
 ## Open questions
 
 Slices 3 to 8 were built without the disc at hand, on the port's code and on what earlier runs
