@@ -59,7 +59,7 @@ target_link_libraries(mod_rooms_tests PRIVATE skies_scripting)
 target_compile_definitions(mod_rooms_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The bundled mods' whole model files, put through the port's readers and converters.
 add_executable(mod_models_tests tests/formats/mod_models_tests.c src/formats/model_data.c src/formats/texture_data.c
-  src/formats/battle_files.c src/host/disc_layout.c)
+  src/formats/battle_files.c src/host/disc_layout.c tests/formats/state_stub.c)
 target_include_directories(mod_models_tests PRIVATE src/host)
 target_link_libraries(mod_models_tests PRIVATE skies_scripting)
 target_compile_definitions(mod_models_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
@@ -197,7 +197,8 @@ add_library(skies_ground_units OBJECT EXCLUDE_FROM_ALL
 target_include_directories(skies_ground_units PRIVATE src/game/include)
 target_compile_options(skies_ground_units PRIVATE
   "$<TARGET_PROPERTY:skies_game,COMPILE_OPTIONS>" -ffunction-sections -fdata-sections)
-add_executable(ground_tests EXCLUDE_FROM_ALL tests/formats/ground_tests.c src/formats/model_data.c)
+add_executable(ground_tests EXCLUDE_FROM_ALL tests/formats/ground_tests.c src/formats/model_data.c
+  tests/formats/state_stub.c)
 target_include_directories(ground_tests PRIVATE src/host)
 set_target_properties(ground_tests PROPERTIES C_STANDARD 99)
 if (NOT MSVC)
@@ -243,12 +244,12 @@ add_library(skies_battle_parts STATIC tests/effects/battle_parts.c src/formats/m
   src/formats/texture_data.c src/formats/battle_files.c src/host/disc_layout.c)
 target_include_directories(skies_battle_parts PUBLIC src/host tests/effects)
 target_link_libraries(skies_battle_parts PUBLIC skies_effects skies_tables)
-add_executable(mod_moves_tests tests/effects/mod_moves_tests.c)
+add_executable(mod_moves_tests tests/effects/mod_moves_tests.c tests/formats/state_stub.c)
 target_link_libraries(mod_moves_tests PRIVATE skies_battle_parts)
 target_compile_definitions(mod_moves_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The fighters the bundled mods bring with models of their own: records, scenes, model and archive
 # against each other (docs/modding/models.md).
-add_executable(mod_fighters_tests tests/effects/mod_fighters_tests.c)
+add_executable(mod_fighters_tests tests/effects/mod_fighters_tests.c tests/formats/state_stub.c)
 target_link_libraries(mod_fighters_tests PRIVATE skies_battle_parts)
 target_compile_definitions(mod_fighters_tests PRIVATE SKIES_BUNDLED_MODS="${PROJECT_SOURCE_DIR}/assets/mods")
 # The round trip of the player's own effect files (run by hand, never by checks.sh: it

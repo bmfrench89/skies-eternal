@@ -1644,7 +1644,7 @@ mod tests {
             let options = make(platform, android, android);
             let waiting = options.iter().filter(|option| option.deck.in_game() && !option.owners.iter().any(|flag| live(&flag)));
             for option in waiting {
-                assert!(matches!(option.id, "renderer" | "title_logo" | "voices" | "import_card"), "{}", option.id);
+                assert!(matches!(option.id, "renderer" | "title_logo" | "voices" | "import_card" | "companion"), "{}", option.id);
             }
         }
     }

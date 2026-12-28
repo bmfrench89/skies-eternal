@@ -83,7 +83,7 @@ int main(void) {
     skies_save_anywhere_poll(1);
     CHECK(save_requested == 0 && logged[0] == 0);
     pad.held_00 = 0;
-    skies_save_anywhere_enable();
+    skies_save_anywhere_enable(1);
 
     /* On foot the button asks as a save point does, and the ship has nothing to take. */
     CHECK(skies_save_anywhere_ready() && skies_save_anywhere_request(2));

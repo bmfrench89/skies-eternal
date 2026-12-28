@@ -606,6 +606,7 @@ static int apply_unchecked(const SkiesStringsMap *map, const Unchecked *from, ui
 
     memcpy(us_dol, patched, us_size);
     unchecked = 1;
+    language_applied = 1;
     free(patched);
     free(place);
     free(translated);
@@ -943,7 +944,7 @@ uint32_t skies_text_moved(uint32_t address) {
     return low < moved_count && moved[low][0] == address ? moved[low][1] : 0;
 }
 
-int skies_text_applied(void) { return language_applied; }
+int skies_text_applied(void) { return language_applied && skies_text_extension != NULL; }
 
 /*
  * skies: mods. A text a mod gives that cannot go where the disc's was (a description longer
