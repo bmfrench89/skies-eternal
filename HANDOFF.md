@@ -120,6 +120,8 @@ what is next.
   alike. The GPU is under 20% busy: the time goes to pairing each tick's draws with the last tick's (`match` in aurora's `replay.cpp`).
 - A spell begins with a pause of about 0.3 seconds, and some hitch for 0.1 second about once a second. Those are the game's waits for
   sound files, at the pace of the GameCube's drive (`src/sdk/dvd.c`), at the same ticks on both versions.
+- In a New Game+ the pagoda's guardians and the Six-Moon Ring's echoes would be raised twice: their `stats` follow the party's level, and
+  `skies_new_game_plus_enemy` then raises them like any other enemy (about a fifth more attack and defence at level 50, by its table).
 - The Astral Trial (Sky Sanctum) beat a level 38 party that only attacks and heals.
 - The map screen has no mark and no name for the island; its names are a table of 29 places.
 - While a fallen guardian fades, the arena's see-through clouds are not drawn behind it.

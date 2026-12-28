@@ -20,6 +20,7 @@
 
 #include "../../game/include/main_mode.h"
 #include "../../host/platform.h"
+#include "../scripting/mod_places.h"
 
 #define MODULE "skies::state"
 
@@ -181,6 +182,8 @@ void skies_state_area(char *out, size_t size) {
         /* The one island goes by two names; its save point tells them apart by this flag. */
         const int named = event_flag_bits[TENKOU_FLAG / 32] >> (TENKOU_FLAG % 32) & 1;
         snprintf(out, size, "%s", named ? "Tenkou Island" : "Exile Island");
+    } else if (skies_mod_place(route) != NULL) { /* fork: a route a mod adds, by its mod.txt */
+        snprintf(out, size, "%s", skies_mod_place(route));
     } else {
         for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
             if (route >= places[i].first && route <= places[i].last &&
