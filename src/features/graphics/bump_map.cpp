@@ -70,3 +70,5 @@ extern "C" int skies_bump_map_configure(const char *mode) {
               settings.shade, settings.shine);
     return 1;
 }
+
+extern "C" void skies_bump_map_off(void) { aurora::gfx::set_bump_mapping({}); }

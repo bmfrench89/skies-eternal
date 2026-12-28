@@ -171,8 +171,8 @@ wgpu::RenderPipeline LookPipelines::drawing_for(const wgpu::Device &device,
  * In: none.
  * Out: none.
  * Side effects: for each look that is on, asks the building thread for the shaders the scene's render layout
- *   needs and that nobody asked for yet: at the first frame, and when the layout changes (the
- *   scene's normals, MSAA). Then real clouds are turned on
+ *   needs and that nobody asked for yet: at the first frame, when a look is switched on, and
+ *   when the layout changes (cel shading's normals, MSAA). Then real clouds are turned on
  *   once theirs are built (skies_real_clouds_frame_begin).
  * Confirmed: Mac 2026-12-25, an empty shader cache: the opening's first 3D scene took 4.5 s with four
  *   looks on, and 0.18 s with their shaders built by frame 106 of 389 (docs/graphics-options.md).

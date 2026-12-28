@@ -19,6 +19,8 @@
 #include "guest.h"
 #include "main_mode.h"
 #include "field_actor.h"
+#include "scene_hooks.h"
+#include "rock_hooks.h"
 
 typedef signed int s32;
 
@@ -1675,9 +1677,14 @@ void actor_draw_node_tree(ActorDrawNodeTreeState *state) {
                 state->rotation_044[2]);
     render_matrix_scale(0, state->scale_050[0], state->scale_050[1],
                 state->scale_050[2]);
-    ninja_tree_draw_staged(state->rotation_044[0], state->rotation_044[1],
-                state->rotation_044[2], state->field_176,
-                (char *)HOST(state->handle_0E4) + 8);
+    if (skies_scene_live == 0 ||
+        skies_scene_take_nodes(state->rotation_044[0], state->rotation_044[1], state->rotation_044[2],
+                               state->field_176, (char *)HOST(state->handle_0E4) + 8,
+                               __builtin_return_address(0)) == 0) { /* port: else the scene draws it (decision 0054) */
+        ninja_tree_draw_staged(state->rotation_044[0], state->rotation_044[1],
+                    state->rotation_044[2], state->field_176,
+                    (char *)HOST(state->handle_0E4) + 8);
+    }
     draw_context_pop(0);
     render_matrix_pop();
 }
@@ -1725,7 +1732,9 @@ void ninja_tree_draw_staged(s32 x, s32 y, s32 z, s32 selector,
         render_matrix_push();
         light_bank1_to_view_space();
         light_bank2_to_view_space();
-        camera_face_matrix_all(0, -x, -y, -z);
+        if (skies_rocks_on == 0 || skies_rock_solid(HOST(node->handle_04)) == 0) {
+            camera_face_matrix_all(0, -x, -y, -z);
+        } /* port: else a solid stone in a flat card's place (--rocks) */
 
         dispatch = selector;
         handle = HOST(node->handle_04);
@@ -1860,6 +1869,10 @@ void matrix_rotate_by_mode_masked(void *matrix, int selector_wide, s32 x, s32 y,
  */
 void model_draw_blended_motions(u32 kind, u32 handle, f32 value, ModelDrawBlendedMotionsValues *values,
                  ModelDrawBlendedMotionsPair *pair) {
+    if (skies_scene_live != 0 &&
+        skies_scene_take_blended((int)kind, handle, value, values, pair, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     if (values == 0 && pair == 0) {
         model_draw_with_staged_command(kind, handle);
         return;
@@ -1930,9 +1943,17 @@ void model_draw_blended_motions(u32 kind, u32 handle, f32 value, ModelDrawBlende
  * 5 and up down by 5 unless actor_draw_state_latched is -1 and runs the leave hooks; one motion
  * stages kind 0..3 as 0x00002000, 0x00001000 or 0x00004000, two stage kind + 0xF as
  * 0x00020000, 0x00010000 or 0x00040000. Runs the enter hooks.
+ *
+ * Port: under the 2.0 scene path (SKIES_SCENE, src/features/graphics/scene.c, decision 0054)
+ * the call is handed to the scene, which draws it later by calling this function again with
+ * the path held off. Off by default, when it changes nothing.
  */
 
 void model_draw_with_motions(int kind, u32 handle, f32 amount, void *value0, void *value1) {
+    if (skies_scene_live != 0 &&
+        skies_scene_take_motions(kind, handle, amount, value0, value1, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     if (value0 == 0) {
         model_draw_with_staged_command(kind, handle);
         return;

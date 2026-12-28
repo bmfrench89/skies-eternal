@@ -735,10 +735,12 @@ void game_shut_down(void) {
  * the arena heap 0x640000 bytes where the US one gives 0x600000: its field scripts carry four
  * languages (field/me250a.sct unpacks to 1,413,546 bytes against the US 840,318) and load
  * from that heap (field_script_load, arena_allocate_counted_list0). With the European scripts
- * the arena takes the European size; with the US disc alone it stays the US one.
+ * the arena takes the European size; with the US disc alone it stays the US one. A language
+ * mod's lines can be longer than the English, so it takes the European size too.
  */
 extern int skies_language_european(void);
-#define ARENA_HEAP_SIZE (skies_language_european() ? 0x640000 : 0x600000)
+extern int skies_language_is_mod(void);
+#define ARENA_HEAP_SIZE (skies_language_european() || skies_language_is_mod() ? 0x640000 : 0x600000)
 
 /*
  * skies: language (decision 0048). The Japanese executable's game_boot gives the text heap

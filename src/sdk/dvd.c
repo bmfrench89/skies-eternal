@@ -33,6 +33,7 @@
  * before the next field moves the clock on to it too (src/host/vi.c).
  */
 
+#include "../features/savestate/save_state.h"
 #include "bridge.h"
 #include "platform.h"
 
@@ -60,6 +61,7 @@ typedef void (*GameCallback)(s32 result, void *file_info);
 typedef struct FileSlot {
     void *game;
     DVDFileInfo info;
+    s32 entry;      /* its entry number */
     u32 disc_start; /* where the file lies on the disc */
     GameCallback read_callback;
     GameCallback cancel_callback;
@@ -329,6 +331,7 @@ static BOOL finish_open(FileSlot *slot, void *game, BOOL opened, s32 entry) {
         return FALSE;
     }
     slot->game = game;
+    slot->entry = entry;
     slot->disc_start = file_start(entry);
     put_u32(game, GAME_CALLBACK, 0);
     put_u32(game, GAME_START, slot->info.startAddr);
@@ -635,4 +638,51 @@ s32 fn_8023D088(void *block) {
         set_state(slot, DVD_STATE_CANCELED);
     }
     return 0;
+}
+
+/* Save states (src/features/savestate). A read under way has its bytes in memory once aurora's
+ * worker has posted it; when the game hears of it stays as booked. */
+void skies_state_settle_dvd(void) {
+    int i;
+    for (i = 0; i < MAX_FILES; i++) {
+        while (slots[i].booked && !SDL_GetAtomicInt(&slots[i].posted)) {
+            SDL_DelayNS(10000);
+        }
+    }
+}
+
+/* The open files (opened again by entry number) and the drive. */
+void skies_state_dvd(SkiesState *state) {
+    int i;
+    if (skies_state_loading(state)) {
+        for (i = 0; i < MAX_FILES; i++) {
+            if (slots[i].game != NULL) {
+                DVDClose(&slots[i].info);
+            }
+        }
+    }
+    SKIES_STATE_VALUE(state, slots);
+    if (skies_state_loading(state)) {
+        for (i = 0; i < MAX_FILES; i++) {
+            FileSlot *slot = &slots[i];
+            const DVDFileInfo saved = slot->info;
+            memset(&slot->info, 0, sizeof(slot->info));
+            if (slot->game == NULL) {
+                continue;
+            }
+            if (!DVDFastOpen(slot->entry, &slot->info)) {
+                skies_state_fail(state, "a file the state had open is not on this disc");
+                return;
+            }
+            slot->info.cb.transferredSize = saved.cb.transferredSize;
+        }
+    }
+    SKIES_STATE_VALUE(state, drive_free);
+    SKIES_STATE_VALUE(state, fill_start);
+    SKIES_STATE_VALUE(state, ahead_end);
+    SKIES_STATE_VALUE(state, fill_time);
+    SKIES_STATE_VALUE(state, fill_end);
+    SKIES_STATE_VALUE(state, reads_in_flight);
+    SKIES_STATE_VALUE(state, poll_sites);
+    SKIES_STATE_VALUE(state, poll_site_next);
 }

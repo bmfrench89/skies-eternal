@@ -16,6 +16,9 @@ __pycache__/
 *.dol
 *.rel
 
+# Save states hold the disc's data (docs/save-states.md).
+*.state
+
 # The console's IPL ROM and the system fonts dumped from it, also user-supplied.
 font_western.bin
 font_japanese.bin
@@ -23,3 +26,8 @@ font_ansi.bin
 font_sjis.bin
 IPL.bin
 ipl.bin
+
+# Cargo builds run under build/; a cargo test in place leaves these.
+/src/rust/target/
+/src/scene/target/
+/src/launcher/target/

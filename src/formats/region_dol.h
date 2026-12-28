@@ -21,6 +21,7 @@ typedef struct SkiesRegionString {
 typedef struct SkiesRegionMap {
     const char *id;           /* the disc's game id, e.g. GEAP8P */
     const char *dol_sha1;     /* the disc's DOL */
+    const char *header_sha1;  /* and its header, which says where its sections are */
     const char *result_sha1;  /* the US-layout initialized data the recipe builds from it */
     const char *sot;          /* the string table's path on that disc */
     const uint32_t (*sections)[2];  /* US initialized sections: address, size */
@@ -44,9 +45,13 @@ extern const uint32_t skies_region_map_count;
 
 /* The map for a DOL with this SHA-1 (40 lowercase hex digits), or NULL. */
 const SkiesRegionMap *skies_region_map_for(const char *dol_sha1);
+/* The map for a DOL with this header: the disc's, or the disc's with changes to what its
+ * sections hold, as a fan translation makes them (decision 0058); or NULL. */
+const SkiesRegionMap *skies_region_map_like(const char *header_sha1);
 
 /* A DOL laid out as the US one, its initialized data built from `dol` (the disc's)
- * with `map`, or NULL after logging why. The caller frees it. `sha1_hex` computes the
+ * with `map`, or NULL after logging why. When `dol` or the disc's string table is a changed
+ * one, says so and goes on: a string then keeps to the room it has. The caller frees it. `sha1_hex` computes the
  * SHA-1 of a buffer as retail_data.c does. */
 uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, uint32_t dol_size,
                                 uint32_t *out_size, void (*sha1_hex)(const uint8_t *, size_t, char[41]));
@@ -98,6 +103,12 @@ extern const uint32_t skies_text_map_count;
 int skies_region_text_apply(const char *id, uint8_t *us_dol, uint32_t us_size, const uint8_t *dol, uint32_t dol_size,
                             void (*sha1_hex)(const uint8_t *, size_t, char[41]));
 
+/* A text of the strings map whose English code prints with arguments. */
+typedef struct SkiesStringsFormat {
+    uint32_t text;
+    const char *conversions; /* the English one's, in order: "%s%d" */
+} SkiesStringsFormat;
+
 /*
  * French, German and Spanish over the US executable's text (decision 0049): a map
  * tools/region/langmap.py generates (config/regions/GEAP8P-strings.json), which says which
@@ -117,6 +128,7 @@ typedef struct SkiesStringsResult {
 typedef struct SkiesStringsMap {
     const char *id;            /* the strings' disc, GEAP8P */
     const char *dol_sha1;      /* its DOL */
+    const char *header_sha1;   /* and that DOL's header */
     const char *us_dol_sha1;   /* the US DOL it applies to */
     uint32_t extension_base;   /* guest address of the extension block */
     const SkiesStringsResult *results;
@@ -130,21 +142,68 @@ typedef struct SkiesStringsMap {
     uint32_t string_count;
     const uint32_t (*pointers)[2]; /* US address of a pointer word, text */
     uint32_t pointer_count;
+    const SkiesStringsFormat *formats; /* the texts with printf conversions; sorted */
+    uint32_t format_count;
+    const uint16_t *longest;       /* each text's longest translation on the disc, in bytes */
+    const char *english_sha1;      /* the disc's english.sot, to know a changed one */
 } SkiesStringsMap;
 
 extern const SkiesStringsMap skies_strings_maps[];
 extern const uint32_t skies_strings_map_count;
 
-/* The file of disc `id` that holds language `code`'s string tables ("french.sot"), or "". */
+/* The file of disc `id` that holds language `code`'s string tables ("french.sot"; "english.sot"
+ * for "en"), or "". */
 const char *skies_region_strings_file(const char *id, const char *code);
 
 /* Applies the strings map of disc `id` in language `code` to `us_dol` in place, with that
  * disc's DOL (`dol`) and the language's tables (`sot`), and fills the extension block.
  * `rebuilt` says `us_dol` is the one skies_region_build_dol made. 0 after logging why;
- * `us_dol` is then unchanged. */
+ * `us_dol` is then unchanged. "en" is for a disc whose English was replaced (decision 0058): 0
+ * without a word when its english.sot is the retail one. */
 int skies_region_strings_apply(const char *id, const char *code, uint8_t *us_dol, uint32_t us_size, int rebuilt,
                                const uint8_t *dol, uint32_t dol_size, const SkiesStringTable *sot,
                                void (*sha1_hex)(const uint8_t *, size_t, char[41]));
+
+/*
+ * A language mod's text over the US DOL (decision 0058), by the strings map of disc `id`,
+ * which needs none of that disc: `text` gives a string of its tables by table name and index
+ * ("Executable" and the US address for one the tables do not hold), or NULL to leave it in
+ * English. Every string ends up in the text page's bytes (text_page.h). A translation whose
+ * printf conversions are not the English string's is left out, and one too long for its place
+ * is cut, each with a line in the log naming `what`. 0 after logging why; `us_dol` is then
+ * unchanged.
+ */
+typedef const uint8_t *(*SkiesStringsLookup)(const char *table, long index, size_t *length);
+int skies_region_strings_apply_mod(const char *id, const char *what, uint8_t *us_dol, uint32_t us_size, int rebuilt,
+                                   SkiesStringsLookup text, void (*sha1_hex)(const uint8_t *, size_t, char[41]));
+
+/* A text of the strings map: its table and index (as `text` above is asked for them), its
+ * English, the bytes a translation may take, and another language's text when it is asked for. */
+typedef struct SkiesStringsText {
+    const char *table;
+    long index;
+    const uint8_t *english;
+    uint32_t english_length, limit;
+    const uint8_t *other; /* NULL without */
+    uint32_t other_length;
+    int drawn_as_it_is; /* a % in it converts nothing */
+} SkiesStringsText;
+
+/* Another language of disc `id`: its code, that disc's main.dol and the language's tables. */
+typedef struct SkiesStringsOther {
+    const char *code;
+    const uint8_t *dol;
+    uint32_t dol_size;
+    const SkiesStringTable *sot;
+} SkiesStringsOther;
+
+/* Calls `visit` with each text of disc `id`'s strings map, the English from the US-layout
+ * `us_dol` before any language was put in; with `other` (or NULL), that language's too. For
+ * the translators' tools (language_tools.c). 0 when there is no map or a DOL is not its. */
+int skies_region_strings_each(const char *id, const uint8_t *us_dol, uint32_t us_size, const SkiesStringsOther *other,
+                              void (*visit)(void *context, const SkiesStringsText *string), void *context);
+/* Whether a translation of `string` takes the arguments the English does (%s, %d). */
+int skies_region_strings_convert_alike(const SkiesStringsText *string, const uint8_t *text, uint32_t length);
 
 /* The extension block once applied: its guest base and size, and its bytes (NULL before). */
 #define SKIES_TEXT_EXTENSION_BASE 0x80360000u /* tools/region/textmap.py's EXTENSION_BASE: past the US image */
@@ -158,6 +217,8 @@ uint32_t skies_text_moved(uint32_t address);
 
 /* Whether another language's text was applied. */
 int skies_text_applied(void);
+/* Whether it is text nobody checked: a language mod's, or a changed disc's (decision 0058). */
+int skies_text_unchecked(void);
 
 /* skies: mods. Appends a text (and its NUL) to the extension block, before the retail data
  * loads; returns its guest address, or 0 when memory ran out (region_text.c). */

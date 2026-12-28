@@ -11,6 +11,7 @@
  */
 
 #include "guest.h"
+#include "scene_hooks.h"
 
 typedef unsigned char u8;
 
@@ -96,6 +97,9 @@ void texcoord_translate_ninja_tree(TexcoordNode *object, s32 x, s32 y);
 /* --- 0x801E7DF0: clear the texture flags of an object's tree --- */
 
 void texcoord_clear_tree_flags(void* object) {
+    if (skies_scene_live != 0) {
+        skies_scene_edit_tree_strips((u8 *)object + 8); /* port: perhaps not drawn yet (decision 0054) */
+    }
     texcoord_clear_ninja_tree_flags((u8*)object + 8);
 }
 
@@ -108,6 +112,9 @@ void texcoord_translate_tree(void *object, int first, int second, int mode) {
         first = 0;
     }
 
+    if (skies_scene_live != 0) {
+        skies_scene_edit_tree_strips((u8 *)object + 8); /* port: perhaps not drawn yet (decision 0054) */
+    }
     texcoord_translate_ninja_tree((TexcoordNode *)((u8 *)object + 8), first, second);
     fn_80231A18();
     fn_8024DA8C();
@@ -740,6 +747,9 @@ void texcoord_table_apply(TexcoordList *object, int x_wide, int y_wide) {
         remaining = entry->count - 1;
         data = entry->data;
         offsets = entry->offsets;
+        if (skies_scene_live != 0) {
+            skies_scene_edit_strips(data); /* port: perhaps not drawn yet (decision 0054) */
+        }
         do {
             record = data + *offsets;
             remaining--;

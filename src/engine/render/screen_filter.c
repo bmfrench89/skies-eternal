@@ -12,6 +12,7 @@
 
 #include "guest.h"
 #include "render_state.h"
+#include "scene_hooks.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -92,6 +93,7 @@ void skies_gx_break_pass(void); /* src/sdk/gx_copy.cpp */
  * current mode, then restore the saved blend and z modes. */
 void screen_filter_apply(f32 red, f32 green, f32 blue)
 {
+    skies_scene_barrier(); /* port: the frame is read: what waits is drawn first (decision 0054) */
     screen_filter_tint.r = 255.0f * red;
     screen_filter_tint.g = 255.0f * green;
     screen_filter_tint.b = 255.0f * blue;
@@ -163,6 +165,7 @@ static inline void draw_clear_quad(GXColor color)
 
 void screen_filter_clear_and_copy(void)
 {
+    skies_scene_barrier(); /* port: as in screen_filter_apply */
     fn_80251B38(1);
     fn_802514C8(7,0,0,7,0);
     fn_80251B04(0,0,0);

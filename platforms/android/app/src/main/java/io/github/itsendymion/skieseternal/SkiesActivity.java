@@ -73,7 +73,9 @@ public class SkiesActivity extends SDLActivity {
         if (debuggable()) {
             String[] env = unescapeCommas(getIntent().getStringArrayExtra("env"));
             if (env != null) {
-                for (String pair : env) {
+                for (String entry : env) {
+                    // "\\," is a comma inside a value, as in getArguments
+                    String pair = entry.replace("\\,", ",");
                     int eq = pair.indexOf('=');
                     if (eq <= 0) {
                         Log.w(TAG, "env entry without KEY=: " + pair);
@@ -209,7 +211,7 @@ public class SkiesActivity extends SDLActivity {
 
     /**
      * The name a picked file shows in the system's picker ("Skies of Arcadia Legends
-     * (USA).rvz"), or null when its provider won't say. Called by the launcher (launcher.cpp's
+     * (USA).rvz"), or null when its provider won't say. Called by the launcher (host_layer.cpp's
      * document_name) to show the file rather than its content:// address.
      */
     public static String documentName(String address) {
@@ -535,8 +537,10 @@ public class SkiesActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        // SDL is linked statically into libmain.so on Android.
-        return new String[] {"main"};
+        // SDL is linked statically into libmain.so on Android. The loader comes first: it puts
+        // libmain.so at the same address in every run, which save states need
+        // (src/app/android_loader.c). SDL starts the last one.
+        return new String[] {"skiesloader", "main"};
     }
 
     @Override

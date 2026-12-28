@@ -17,7 +17,11 @@
  *   0x801CE6D0  textured coloured strip (primitive_textured_strip_3d)
  */
 
+#include <stddef.h>
+
 #include "deferred_draw.h"
+#include "look_hooks.h"
+#include "scene_hooks.h"
 
 typedef signed short s16;
 
@@ -71,6 +75,7 @@ typedef struct Entry16 {
 } Entry16;
 
 extern s32 main_mode;
+extern void *matrix_stack_top; /* src/engine/render/matrix.c: the matrix in force, 3 rows of 4 */
 extern s32 reset_in_progress;
 
 extern void draw_context_choose_layer_path(void);
@@ -93,6 +98,37 @@ extern void render_texture_select_list(TextureSet *resource);
 extern void material_set_uses_default_texture(s32 value);
 extern void line_mesh_draw(LinePacket *packet, s32 count, s32 resource);
 extern void line_mesh_draw_strip_or_loop(StripGeometry *geometry, s32 count, u32 mode);
+
+/*
+ * skies_strip_waits (port; from effect_draw_coloured_strip and effect_draw_textured_strip).
+ * Game: none. The game draws the quads of ribbon trails (effect_quad_draw_world) at once, over the sky it has just drawn.
+ * In: the strip's vertices (x, y, z first), under the matrix in force; its blending and flags.
+ * Out: 1, and its vertices' mean depth in the view, when it is recorded instead and waits for the real clouds, which would
+ *   paint over it with the sky (skies_late_lists_draw).
+ * Side effects: marks the list about to be recorded as a waiting one.
+ * Confirmed: read from the code; no ribbon was in sight in a run with the clouds yet.
+ */
+static int skies_strip_waits(const void *vertices, size_t stride, s32 count, s32 mode, s32 flags, f32 *average) {
+    const f32 *view = (const f32 *)matrix_stack_top;
+    f32 depth = 0.0f;
+    s32 i;
+
+    if (skies_strips_wait == 0 || mode == 0 || (flags & SKIES_STRIP_OF_RIBBON) == 0 || (flags & 0x00009000) != 0 ||
+        view == 0) {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        const f32 *at = (const f32 *)((const u8 *)vertices + stride * i);
+        depth += view[8] * at[0] + view[9] * at[1] + view[10] * at[2] + view[11];
+    }
+    depth /= (f32)count;
+    if (depth < -300.0f) { /* a cloud may stand before it */
+        return 0;
+    }
+    *average = depth;
+    skies_list_after_clouds = 1;
+    return 1;
+}
 
 /*
  * Opens a display-list recording at the arena cursor, when the arena has room and
@@ -188,7 +224,8 @@ void effect_draw_strip_or_loop(StripGeometry *geometry, s32 count, u32 mode, s32
         flags |= 0x1000;
     }
 
-    if (deferred_sorting_on != 0 && (flags & 0x00001000) != 0) {
+    if (deferred_sorting_on != 0 && ((flags & 0x00001000) != 0 ||
+                                     skies_strip_waits(entries, sizeof(*entries), count, mode, flags, &average))) {
         if ((mode & 0x40) != 0) {
             if ((flags & 0x8000) != 0) {
                 RECORD_DEFERRED(3);
@@ -393,6 +430,12 @@ void effect_draw_depth_textured_strip(TextureSet *resource, int index_wide,
     f32 average;
     s32 i;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_strip(SKIES_SCENE_STRIP_DEPTH_TEXTURED, resource, index_wide, entries, count, mode, (int)flags,
+                               __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
+
     if (count <= 0) {
         return;
     }
@@ -504,6 +547,12 @@ void effect_draw_depth_textured_strip(TextureSet *resource, int index_wide,
 void effect_draw_depth_coloured_strip(Vertex16 *vertices, s32 count, s32 resource, u32 flags) {
     s32 i;
     float average;
+
+    if (skies_scene_live != 0 &&
+        skies_scene_take_strip(SKIES_SCENE_STRIP_DEPTH_COLOURED, 0, 0, vertices, count, resource, (int)flags,
+                               __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
 
     if (count <= 0) {
         return;
@@ -661,6 +710,12 @@ void effect_draw_coloured_strip(Entry16 *entries, s32 count, s32 mode, s32 flags
     f32 average;
     s32 i;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_strip(SKIES_SCENE_STRIP_COLOURED, 0, 0, entries, count, mode, (int)flags,
+                               __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
+
     if (count <= 0) {
         return;
     }
@@ -809,10 +864,20 @@ void effect_draw_coloured_strip(Entry16 *entries, s32 count, s32 mode, s32 flags
 
 /* --- 0x801CE6D0: textured coloured strip --- */
 
+/* Port: under the 2.0 scene path (SKIES_SCENE, src/features/graphics/scene.c, decision 0054)
+ * the call, with a copy of its vertices, is handed to the scene, which draws it later by
+ * calling this function again with the path held off. Off by default, when it changes
+ * nothing. */
 void effect_draw_textured_strip(TextureSet *resource, int index_wide,
                  Vertex24 *entries, s32 count, s32 mode, s32 flags) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     f32 average;
     s32 i;
+
+    if (skies_scene_live != 0 &&
+        skies_scene_take_strip(SKIES_SCENE_STRIP_TEXTURED, resource, index_wide, entries, count, mode, flags,
+                               __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
 
     if (count <= 0) {
         return;
@@ -827,7 +892,8 @@ void effect_draw_textured_strip(TextureSet *resource, int index_wide,
         average = entries[0].value_08;
     }
 
-    if (deferred_sorting_on != 0 && (flags & 0x00001000) != 0) {
+    if (deferred_sorting_on != 0 && ((flags & 0x00001000) != 0 ||
+                                     skies_strip_waits(entries, sizeof(*entries), count, mode, flags, &average))) {
         if (mode == 0) {
             if ((flags & 0x00000100) != 0) {
                 RECORD_DEFERRED(2);

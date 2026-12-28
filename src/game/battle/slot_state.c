@@ -7,6 +7,8 @@
 #include "battle_object.h"
 #include "battle_resource.h"
 #include "task.h"
+#include "njobject.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 #include "guest.h"
 #include "battle_data.h"
 #include "loader.h"
@@ -1503,10 +1505,14 @@ int battle_character_blend_into_motion(BattleCharacterBlendIntoMotionMiddle *mid
 /*
  * battle_motion_matrix_apply_for_handle: apply or release the matrix state of every registration of a handle.
  *
- * Game: walks the GetMotMat registration list and handles the nodes mapped to the handle.
- * In: as the decompiled source.
+ * Game: the hook a motion's walk calls at each node of a battle's trees (motion_set_node_callback):
+ *   for each registration (battle_motion_matrix_push) of that node, copies the matrix it is drawn
+ *   under, relative to the battle camera (state 0) or as it is (state 1). Weapons and attached
+ *   effects are placed with the copies later in the tick.
+ * In: the node (mapped).
  * Out: none.
- * Side effects: writes the matrix state.
+ * Side effects: writes the registrations' matrices. Port: when the 2.0 scene records a draw, it
+ *   runs at the record, not at the draw (copy_matrices, src/features/graphics/scene.c).
  * Confirmed: read from the decompiled source; not traced in a run
  */
 void battle_motion_matrix_apply_for_handle(void *mapped) {
@@ -1529,6 +1535,49 @@ void battle_motion_matrix_apply_for_handle(void *mapped) {
 
         node = node->next;
     }
+}
+
+static int tree_holds(const NjObject *node, const void *wanted) {
+    for (; node != 0; node = (const NjObject *)HOST(node->next)) {
+        if (node == wanted || (node->child != 0 && tree_holds((const NjObject *)HOST(node->child), wanted))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Port: whether a registration above waits for a node of the tree (scene_hooks.h). The game
+ * empties the list when a battle starts, not when one ends, so after a battle it points into
+ * freed memory. The game walks it only from the hook above, which the field replaces with its
+ * own (frame_callbacks_clear_and_hook): while another hook is installed, the list is not read. */
+extern void (*node_draw_hook)(void *node); /* what a motion's walk calls at each node (motion.c) */
+
+int skies_battle_wants_matrices(const void *tree) {
+    const BattleMotionMatrixApplyForHandleNode *node;
+
+    if (node_draw_hook != battle_motion_matrix_apply_for_handle) {
+        return 0;
+    }
+    node = (*(BattleMotionMatrixApplyForHandleNode *)&motion_matrix_list).next;
+    for (; node != 0; node = node->next) {
+        if (node->state <= 1 && tree_holds((const NjObject *)tree, node->mapped)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Port: whether a registration waits for this very node, for the hook the 2.0 scene puts in the
+ * place of the one above while it draws (note_hand, src/features/graphics/scene.c). */
+int skies_battle_wants_matrix(const void *wanted) {
+    const BattleMotionMatrixApplyForHandleNode *node = (*(BattleMotionMatrixApplyForHandleNode *)&motion_matrix_list).next;
+
+    for (; node != 0; node = node->next) {
+        if (node->mapped == wanted && node->state <= 1) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* --- 0x80076344: suspend or resume a payload's motion matrix nodes --- */
@@ -1915,7 +1964,10 @@ void battle_party_member_recompute_stats(s32 member)
  * values, sixteen resistances, five stats and six extras into their base and live
  * arrays (zeroing the bonus arrays), then the size bytes, flags halfword and scale;
  * zeroes the remaining counters and stores the config's guest address at +0x110.
+ * Host: in a New Game+, the HP and five of the numbers then rise to the party's level
+ * (skies_new_game_plus_enemy, docs/new-game-plus.md).
  */
+extern void skies_new_game_plus_enemy(SkiesBattleMember *member);
 
 void battle_member_init_enemy(SkiesBattleMember *member, BattleMemberInitEnemyConfig *config)
 {
@@ -1974,6 +2026,7 @@ void battle_member_init_enemy(SkiesBattleMember *member, BattleMemberInitEnemyCo
     member->base_state = 0;
     member->spirit_bonus = 0;
     member->config = GUEST(config);
+    skies_new_game_plus_enemy(member); /* skies: New Game+, as strong as the party */
 }
 
 /* --- 0x80077228: initialise a party battle member --- */

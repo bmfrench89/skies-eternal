@@ -58,6 +58,7 @@ typedef struct RenderMode {
 
 extern RendererColorState material_colour;   /* the material colour */
 extern GXColor clear_colour;              /* the clear colour */
+extern f32 skies_depth_far(f32 far);      /* port: the far plane of the 3D projection's depth (src/features/graphics/real_clouds.cpp) */
 /* The 2D screen projection, the 3D projection, and the 2D position and texture matrices (view.c). */
 extern Mtx44 projection_2d, model_projection;
 extern Mtx position_matrix_2d, projected_texture_matrix;
@@ -596,7 +597,7 @@ void render_setup_for_screen_size(RenderMode *mode, void *storage, u32 size)
     bottom = view_frustum.bottom * projection_state.inverse_y;
     near = view_frustum.near_distance;
     render_setup_done = 1;
-    fn_80239270(model_projection,near*top,near*bottom,near*left,near*right,near,view_frustum.far_distance);
+    fn_80239270(model_projection,near*top,near*bottom,near*left,near*right,near,skies_depth_far(view_frustum.far_distance));
     material_setup_default_texture(0,0,0,0);
     GXSetMisc(1,8);
 }

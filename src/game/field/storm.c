@@ -3,7 +3,9 @@
  */
 
 #include "guest.h"
+#include "scene_hooks.h"
 #include "look_hooks.h"
+#include "rock_hooks.h"
 #include "vec3f.h"
 #include "field_actor.h"
 
@@ -282,7 +284,8 @@ typedef struct FldAsterWallTaskRoute {
     f32 x_38;
     f32 y_3C;
     f32 z_40;
-    u8 pad_44[0xA4];
+    u8 pad_44[0xA0];
+    GuestPtr handle_E4;
     GuestPtr field_E8;
     s32 field_EC;
     u8 pad_F0[0x10];
@@ -1310,7 +1313,15 @@ void shimmer_mesh_actor_task(Task *task)
             }
         }
 
+        if (skies_scene_live != 0) {
+            /* port: an earlier draw of the model may wait in the 2.0 scene (decision 0054) */
+            skies_scene_edit_positions(model_chunk_skip_known_header(HOST(route->handle_E4)));
+        }
         model_tree_set_positions(model_chunk_skip_known_header(HOST(route->handle_E4)), &copy_cursor);
+        if (skies_rocks_on != 0) {
+            /* port: --rocks draws finer boulders in place of these */
+            skies_rocks_note(model_chunk_skip_known_header(HOST(route->handle_E4)), SKIES_ROCKS_BOULDERS);
+        }
         route_object_draw_with_textures(route);
         break;
     }
@@ -1617,6 +1628,7 @@ void fld_aster_wall_task(FldAsterWallTaskTask *task) {
     u16 flags;
     s32 value;
     u32 special_type;
+    f32 fade = 0.0f; /* port: the fade to put back, where --rocks lent another */
 
     coords.x = route->byte_16A;
     coords.y = 0;
@@ -1698,6 +1710,16 @@ void fld_aster_wall_task(FldAsterWallTaskTask *task) {
             value = 0;
         }
         route->field_EC = value;
+        if (skies_rocks_on != 0 && route->handle_E4 != 0) {
+            /* port: --rocks strews real pebbles where these sheets have painted ones */
+            skies_rocks_ship(&(*(FieldActor * *)&player_actor)->position.x);
+            skies_rocks_note(model_chunk_skip_known_header(HOST(route->handle_E4)), SKIES_ROCKS_PEBBLES);
+            if (route->field_1C <= -1.0f && skies_rocks_stay(model_chunk_skip_known_header(HOST(route->handle_E4))) != 0) {
+                /* the faded picture is not drawn at all (route_object_draw_three_ways), and its stones went with it, in plain view */
+                fade = route->field_1C;
+                route->field_1C = -0.99f;
+            }
+        }
         if (route->field_E8 == 0) {
             route_object_draw_plain_wrapped(route);
         } else {
@@ -1708,6 +1730,9 @@ void fld_aster_wall_task(FldAsterWallTaskTask *task) {
             }
             route->field_EC = value;
             route_object_draw_with_textures(route);
+        }
+        if (fade != 0.0f) {
+            route->field_1C = fade;
         }
         material_set_draw_parameters(4, 0, 0, 7, 0, 1);
         scene_light_restore_set();
@@ -1772,6 +1797,7 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
     WorldCellMarkerTaskVec3i coords;
     Vec3f point;
     s32 value;
+    int drawn = 0;
 
     coords.x = route->byte_16A;
     coords.y = 0;
@@ -1837,7 +1863,12 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
             value = 0;
         }
         route->field_EC = value;
-        if (route->field_E8 == 0) {
+        if (route->field_E4 != 0 && skies_cloud_walls_on != 0) {
+            /* port: --real-clouds grows a bank of cloud there instead (cloud_walls.cpp) */
+            grid_cell_centre(&player_actor->position, &point);
+            drawn = skies_cloud_wall(model_chunk_skip_known_header(HOST(route->field_E4)), &route->x_38, &point.x);
+        }
+        if (drawn == 0 && route->field_E8 == 0) {
             {
                 int handle = render_flags_read_word();
                 /* temporarily set bits 0x00405000 */
@@ -1845,7 +1876,7 @@ void fld_storm1_wall_task(FldAsterWallTaskTask *task) {
                 route_object_draw_plain_wrapped(route);
                 render_flags_set_word(handle);
             }
-        } else {
+        } else if (drawn == 0) {
             if (FLD_STORM1_WALL_TASK_INNER(route)->state > 1) {
                 value = FLD_STORM1_WALL_TASK_INNER(route)->value_08;
             } else {

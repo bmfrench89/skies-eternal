@@ -48,6 +48,7 @@ extern int skies_load_where_saved_again(int from);
 extern int skies_load_place_at(const float spot[3], int32_t heading);
 extern int skies_load_player_grounded(void);
 
+#include "../savestate/kept_begin.h" /* save states keep a load of the game's under way */
 static int watching; /* a save was loaded and its scene has placed nobody yet */
 static int route;
 static int letter;
@@ -57,6 +58,7 @@ static int waited;
 static int tries;
 static float saved_spot[3];
 static int32_t saved_heading;
+#include "../savestate/kept_end.h"
 
 static int current_route(void) {
     int32_t value;

@@ -248,6 +248,7 @@ extern void ship_draw_right_aligned_number(NumberDisplay *, s32);
 extern void *sprite_file_find_group(void *, int);
 extern void *arena_allocate_tracked(int size);
 extern void text_queue_at_position(int x, int y, const char *text);
+extern void *text_queue_fitted(int x, int y, const char *text, int letters); /* skies: language */
 extern void text_add_debug_line(s16 x, s16 y, const char *format, ...);
 extern void text_style_set_depth(f32 value);
 extern f32 text_style_get_depth(void);
@@ -1165,7 +1166,7 @@ static inline void ship_party_panel_task_update(ShipPartyPanelTaskObject *task)
                         }
                         saved = text_style_get_depth();
                         text_style_set_depth(-1.2989999f);
-                        text_queue_at_position(x, y, HOST(*(GuestPtr *)((*(ShipPartyPanelTaskState * *)&ship_party_panel)->field_24 + slot * 4 + 0x34)));
+                        text_queue_fitted(x, y, HOST(*(GuestPtr *)((*(ShipPartyPanelTaskState * *)&ship_party_panel)->field_24 + slot * 4 + 0x34)), 16); /* skies: language */
                         text_style_set_depth(saved);
                     }
                     if ((*(ShipPartyPanelTaskState * *)&ship_party_panel)->field_24[i + 0xA] != -1) {

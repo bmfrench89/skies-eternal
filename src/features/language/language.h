@@ -9,6 +9,9 @@
  * files (mod_files.c), and the game's text path reads single bytes. The other discs are
  * opened and lent by disc_source.c.
  *
+ * A player can add a language too, as a mod (language_mod.h, decision 0058): it needs no disc,
+ * and its text is single bytes in a page of its own.
+ *
  * Only the game thread calls these.
  */
 
@@ -21,6 +24,7 @@
 enum {
     SKIES_TEXT_SHIFT_JIS = 0,    /* the US disc: ASCII and two-byte Shift-JIS */
     SKIES_TEXT_WINDOWS_1252 = 1, /* the European disc: one byte a character */
+    SKIES_TEXT_MOD = 2,          /* a language mod: one byte a character, by text_page.h */
 };
 
 /* --language <code> and --eu-disc <path> (skies_disc_configure for SKIES_DISC_EU; NULL
@@ -63,6 +67,8 @@ int skies_language_active(void);
 /* Nonzero when the game runs from the chosen language's own disc, whose files need no
  * lending. */
 int skies_language_runs_from_its_disc(void);
+/* Nonzero when the disc the game runs from is the European one, whatever language plays. */
+int skies_language_european_main_disc(void);
 
 /* A model file whose texture table is in host byte order and whose images are not registered
  * yet: its pictures with words become the language's (word_pictures.c). Game thread. */
@@ -91,6 +97,16 @@ void skies_language_executable_text(int applied);
  * executable's (decision 0049), and the disc they come from; NULL when there is none. */
 const char *skies_language_strings(SkiesDisc **disc);
 
+/* For the retail data loader, after the disc's DOL is known: reads the language mod
+ * --language asks for, and returns the folder's name under mods/ for the log; NULL when the
+ * language asked for is not a mod's. Its text is then in language_mod.h. */
+const char *skies_language_open_mod(void);
+/* The loader's answer: whether the mod's menu text was applied. Without it English plays. */
+void skies_language_mod_text(int applied);
+
+/* Nonzero when a language mod plays. */
+int skies_language_is_mod(void);
+
 /* Text the code reads directly at US address `us` (the port's label for it), or the language's
  * text when the executable map moved it elsewhere (decisions 0048 and 0049). Each read site of such text says
  * so with a "skies: language" comment. */
@@ -98,6 +114,10 @@ const char *skies_language_string(const char *us);
 
 /* The same for text the port's code holds as a literal: `us`, whose US address is `address`. */
 const char *skies_language_text_at(unsigned int address, const char *us);
+
+/* Nonzero when the menus are in words a player wrote (a language mod, or a disc a fan translation
+ * changed), which can be longer than any the game's screens were laid out for. */
+int skies_language_fan_text(void);
 
 /* The chosen language's code ("en", "fr", ...). */
 const char *skies_language_code(void);
@@ -112,6 +132,11 @@ int skies_language_text_encoding(void);
 /* The game's font file in the disc's root: "FontData.US", or "FontData.EU" for a European
  * language. */
 const char *skies_language_font_file(void);
+
+/* The glyph of character `code` when the port draws it itself: a language mod's letter that
+ * the game's font does not have (letters.h). `glyph` takes the font's 0x120 bytes. 0 when the
+ * game's font has it. */
+int skies_language_glyph(int code, unsigned char *glyph);
 
 /* The Unicode character a two-byte Shift-JIS code (lead byte high, 0x81 to 0x98, as the text
  * decoder reads it) stands for in Microsoft's code page 932, or 0 where it stands for none

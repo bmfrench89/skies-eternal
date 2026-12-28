@@ -27,6 +27,15 @@ if (SKIES_SANITIZE)
   # so aurora's sanitized code would disagree with a prebuilt abseil (Homebrew's,
   # say) and crash in aurora_initialize. NDEBUG_SANITIZER keeps the plain layout.
   add_compile_definitions(NDEBUG_SANITIZER)
+  # The headers also mark a freed table slot as off limits, and the library's own code
+  # takes the mark away when it hands the slot out again. A prebuilt library has no such
+  # code, so AddressSanitizer reports a use-after-poison that isn't one. Leave the
+  # installed one out, and aurora fetches abseil and builds it with the sanitizer.
+  set(CMAKE_DISABLE_FIND_PACKAGE_absl ON)
+  # Its headers come first for every target: another Homebrew package can put
+  # /opt/homebrew/include, with the installed abseil's headers in it, ahead of them.
+  include(FetchContent)
+  include_directories(BEFORE "${FETCHCONTENT_BASE_DIR}/abseil-cpp-src")
 endif ()
 
 # The CPU every target is built for (-march): x86-64-v3 for the Windows presets (decision
@@ -80,6 +89,7 @@ set(SKIES_GAME_AURORA_LIBRARIES
   aurora_main aurora_mtx aurora_vi aurora_card aurora_dvd)
 
 include(cmake/SkiesVersion.cmake)
+include(cmake/SkiesRust.cmake)
 include(cmake/SkiesLink.cmake)
 
 # dcaudio, the Dreamcast music importer the launcher runs (tools/dcaudio, decision 0018):

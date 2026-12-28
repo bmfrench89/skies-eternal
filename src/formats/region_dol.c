@@ -16,8 +16,10 @@
  * 3. Write the strings the disc keeps in its string table, by table and index.
  * 4. Write the pointer fixups.
  *
- * The result's SHA-1 must be the one the map records, which is what was reviewed
- * against the US DOL when the map was made; anything else stops here. The text
+ * The result's SHA-1 is the one the map records, which is what was reviewed against the
+ * US DOL when the map was made, unless the disc is a changed one, such as a fan translation
+ * (decision 0058): one whose sections are where the disc's are goes on with a warning, and
+ * anything else stops here. The text
  * sections stay empty: the port runs its own code, and the loader reads only data.
  */
 
@@ -52,6 +54,16 @@ const SkiesRegionMap *skies_region_map_for(const char *dol_sha1) {
     uint32_t i;
     for (i = 0; i < skies_region_map_count; i++) {
         if (skies_region_maps[i].dol_sha1 != NULL && strcmp(skies_region_maps[i].dol_sha1, dol_sha1) == 0) {
+            return &skies_region_maps[i];
+        }
+    }
+    return NULL;
+}
+
+const SkiesRegionMap *skies_region_map_like(const char *header_sha1) {
+    uint32_t i;
+    for (i = 0; i < skies_region_map_count; i++) {
+        if (skies_region_maps[i].header_sha1 != NULL && strcmp(skies_region_maps[i].header_sha1, header_sha1) == 0) {
             return &skies_region_maps[i];
         }
     }
@@ -211,6 +223,22 @@ uint32_t skies_region_unescape_newlines(uint8_t *text, uint32_t length) {
     return out;
 }
 
+/* The bytes the string at US address `address` may take, its NUL included, by the strings map
+ * (langmap.py), which holds every string a region map writes (tools/region/test_maps.py); 0
+ * for one it does not. */
+static uint32_t string_room(const char *id, uint32_t address) {
+    uint32_t i, k;
+    for (i = 0; i < skies_strings_map_count; i++) {
+        const SkiesStringsMap *map = &skies_strings_maps[i];
+        for (k = 0; map->id != NULL && strcmp(map->id, id) == 0 && k < map->string_count; k++) {
+            if (map->strings[k][0] == address) {
+                return map->strings[k][1];
+            }
+        }
+    }
+    return 0;
+}
+
 uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, uint32_t dol_size,
                                 uint32_t *out_size, void (*sha1_hex)(const uint8_t *, size_t, char[41])) {
     Source source;
@@ -296,16 +324,27 @@ uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, u
             const uint8_t *bytes = s->table < map->table_count
                                        ? skies_region_table_string(&sot, map->tables[s->table], s->index, &span)
                                        : NULL;
-            uint8_t *to = bytes != NULL ? target_bytes(&target, s->address, span + 1) : NULL;
+            const uint32_t room = string_room(map->id, s->address);
+            uint8_t *to = bytes != NULL && room != 0 ? target_bytes(&target, s->address, room) : NULL;
+            uint8_t *text = NULL;
             if (to == NULL) {
                 skies_log(SKIES_LOG_ERROR, MODULE, "%s: string %u of %s for 0x%08X is not in %s", map->id,
                           s->index, s->table < map->table_count ? map->tables[s->table] : "?", s->address, map->sot);
                 goto fail;
             }
-            memcpy(to, bytes, span);
-            if (s->newlines) {
-                span = skies_region_unescape_newlines(to, span);
+            text = malloc(span + 1);
+            if (text == NULL) {
+                goto fail;
             }
+            memcpy(text, bytes, span);
+            if (s->newlines) {
+                span = skies_region_unescape_newlines(text, span);
+            }
+            if (span >= room) { /* only a changed disc's: region_text.c puts it in in full where it can */
+                span = room - 1;
+            }
+            memcpy(to, text, span);
+            free(text);
             to[span] = 0; /* with its NUL: a string in other wording can be shorter than the US one */
             written++;
         }
@@ -321,9 +360,15 @@ uint8_t *skies_region_build_dol(const SkiesRegionMap *map, const uint8_t *dol, u
 
     sha1_hex(target.dol + DOL_HEADER_SIZE, total, sha1);
     if (strcmp(sha1, map->result_sha1) != 0) {
-        skies_log(SKIES_LOG_ERROR, MODULE, "%s: the executable's data rebuilt in the US layout has SHA-1 %s, and the "
-                  "map was checked with %s", map->id, sha1, map->result_sha1);
-        goto fail;
+        char header[41];
+        sha1_hex(dol, DOL_HEADER_SIZE, header);
+        if (strcmp(header, map->header_sha1) != 0) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "%s: the executable's data rebuilt in the US layout has SHA-1 %s, and "
+                      "the map was checked with %s", map->id, sha1, map->result_sha1);
+            goto fail;
+        }
+        skies_log(SKIES_LOG_WARNING, MODULE, "%s: this is a changed disc (its data has SHA-1 %s, the retail disc's "
+                  "%s): playing it as a fan translation", map->id, sha1, map->result_sha1);
     }
     skies_log(SKIES_LOG_INFO, MODULE, "%s: rebuilt the executable's data in the US layout (%u runs, %u addresses "
               "moved, %u strings from %s)", map->id, map->run_count, translated, written, map->sot);

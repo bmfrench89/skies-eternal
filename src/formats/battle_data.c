@@ -106,6 +106,7 @@
  * past the block.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 #include "../game/include/archive_data.h"
 #include "../game/include/battle_data.h"
@@ -498,4 +499,10 @@ int skies_ship_rules_row(const void *rules, int row) {
     }
     last = (int)(ship_rules_loaded_readable / (SHIP_RULE_SIZE * 4)) - 1;
     return row <= last ? row : last;
+}
+
+/* Save states (src/features/savestate): the blocks already converted. */
+void skies_state_battle_data(SkiesState *state) {
+    SKIES_STATE_VALUE(state, converted);
+    SKIES_STATE_VALUE(state, next_record);
 }

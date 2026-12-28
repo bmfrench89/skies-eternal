@@ -17,6 +17,7 @@
  */
 
 #include "vec3f.h"
+#include "scene_hooks.h"
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef signed short s16;
@@ -59,6 +60,7 @@ extern f32 depth_2d_offset;              /* 2D depth: offset */
 extern GXColor primitive_line_colour;          /* the line colour */
 /* The sprite rectangle: 1 for one colour, else two; its colours; its blending switch. */
 extern s32 sprite_rect_one_colour;
+extern s32 loaded_projection; /* 0: the screen's (view.c) */
 extern u32 sprite_rect_second_colour;
 extern u32 sprite_rect_colour;
 extern void *sprite_rect_blend;
@@ -201,7 +203,15 @@ void primitive_begin_coloured_strip_2d(s32 enabled) {
 
 /* --- 0x8028A2A4: end a coloured 3D strip (empty) --- */
 
+/* Port: under the 2.0 scene path (SKIES_SCENE, src/features/graphics/scene.c, decision 0054) a
+ * run of coloured 3D strips, from its begin to its end, is handed to the scene, which draws it
+ * later through these same functions with the path held off. Off by default, when the hooks
+ * change nothing. */
+
 void primitive_end_coloured_strip_3d(void) {
+    if (skies_scene_live != 0) {
+        skies_scene_run_end(); /* port: the scene has the run's strips (decision 0054) */
+    }
 }
 
 /* --- 0x8028A2A8: draw a coloured strip, 3D --- */
@@ -214,6 +224,9 @@ void primitive_draw_coloured_strip_3d(const ColoredVertex *vertices, s32 count)
 {
     s32 i;
 
+    if (skies_scene_live != 0 && skies_scene_run_strip(vertices, count) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     fn_8024E478(0x98, 0, count);
     for (i = 0; i < count; i++) {
         GXPosition3f32(vertices->x, vertices->y, vertices->z);
@@ -227,6 +240,9 @@ void primitive_draw_coloured_strip_3d(const ColoredVertex *vertices, s32 count)
 void primitive_begin_coloured_strip_3d(s32 enabled) {
     view_load_projection();
     primitive_apply_pipeline_preset(4, enabled);
+    if (skies_scene_live != 0) {
+        skies_scene_run_begin(enabled, __builtin_return_address(0)); /* port: decision 0054 */
+    }
 }
 
 /* --- 0x8028A418: begin and draw a coloured strip, 3D --- */
@@ -239,6 +255,10 @@ void primitive_coloured_strip_3d(const ColoredVertex *vertices, s32 count, s32 e
 {
     s32 i;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_coloured(vertices, count, enabled, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     view_load_projection();
     primitive_apply_pipeline_preset(4, enabled);
     fn_8024E478(0x98, 0, count);
@@ -325,6 +345,10 @@ void primitive_textured_strip_3d(const TexturedVertex *vertices, s32 count, s32 
 {
     s32 i;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_textured(3, vertices, count, enabled, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     primitive_apply_pipeline_preset(0, enabled);
     view_load_projection();
     fn_8024E478(0x98, 0, count);
@@ -348,6 +372,10 @@ void primitive_coloured_strip_2d(const ColoredVertex *vertices, s32 count, s32 e
 {
     s32 i;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_coloured_2d(vertices, count, enabled, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     view_load_screen_projection();
     primitive_apply_pipeline_preset(4, enabled);
     fn_8024E478(0x98, 0, count);
@@ -371,6 +399,10 @@ void primitive_textured_strip_2d(const TexturedVertex *vertices, s32 count, s32 
 {
     s32 i;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_textured(2, vertices, count, enabled, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     view_load_screen_projection();
     primitive_apply_pipeline_preset(0, enabled);
     fn_8024E478(0x98, 0, count);
@@ -396,6 +428,14 @@ void sprite_rect_draw(SpriteRect *rect, f32 z)
     u32 color;
     u32 second;
 
+    if (skies_scene_live != 0) {
+        if (skies_scene_take_rect(rect, z, __builtin_return_address(0)) != 0) {
+            return; /* port: the scene draws it (decision 0054) */
+        }
+        if (loaded_projection != 0) {
+            view_load_screen_projection(); /* what waited was drawn since sprite_rect_begin */
+        }
+    }
     z = z * depth_2d_scale + depth_2d_offset;
     x0 = rect->x0;
     y0 = rect->y0;

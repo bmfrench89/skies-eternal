@@ -7,6 +7,7 @@
  */
 
 #include "guest.h"
+#include "scene_hooks.h"
 
 typedef float f32;
 
@@ -92,6 +93,10 @@ void model_draw_install_default_config(void) {
  * 5 and up down by 5 unless actor_draw_state_latched is -1, runs the leave hooks, then kind 0..3
  * through its renderer command (0x20, 0x10, 0x80, 0x40) or kinds 5..8 as a recorded
  * display list (deferred_record_model with deferred_model_script_vector), and runs the enter hooks.
+ *
+ * Port: under the 2.0 scene path (SKIES_SCENE, src/features/graphics/scene.c, decision 0054)
+ * the call is handed to the scene, which draws it later by calling this function again with
+ * the path held off. Off by default, when it changes nothing.
  */
 
 /*
@@ -100,6 +105,10 @@ void model_draw_install_default_config(void) {
  */
 void model_draw_with_staged_command(int render_flags, int handle) {
     GuestPtr local = handle;
+
+    if (skies_scene_live != 0 && skies_scene_take_model(render_flags, (unsigned int)handle, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
 
     model_draw_current_handle = handle;
     model_chunk_skip_ninja_header(&local);

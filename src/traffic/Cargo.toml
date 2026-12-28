@@ -1,0 +1,20 @@
+[package]
+name = "skies_traffic"
+version = "0.1.0"
+edition = "2021"
+description = "Skies Eternal 2.0: where the ships that sail between ports are"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+debug = 1
+panic = "abort"
+
+[profile.dev]
+panic = "abort"

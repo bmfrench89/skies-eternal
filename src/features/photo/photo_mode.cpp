@@ -30,7 +30,17 @@
  *   shots=<shot>[|<shot>...] at each, save these pictures, then close; a shot is
  *                            yaw:pitch:back:up:zoom:hide (degrees about the game's eye, then
  *                            units back along the camera and up the world, the zoom, and the
- *                            hide level: 0 all, 1 no 2D); "0:0:0:0:1:0" is the game's own view
+ *                            hide level: 0 all, 1 no 2D); "0:0:0:0:1:0" is the game's own view.
+ *                            Three more, ahead:right:above, turn it about that point from the
+ *                            game's eye (in the game's view) instead of about the eye itself; a
+ *                            tenth, the hour (0 to 24) on the world map, -1 for the tick's own
+ *   glide=<frames>           instead of stopping at each shot, pass through them all in that many
+ *                            pictures (glide_NNNNN.png, in film= or dir=), for a video
+ *   layer=<name>:<callback>[+<callback>...]
+ *                            the tasks with these callbacks (by function name; * the rest) are a
+ *                            layer that a shot can lift: /<name>=<units up> after its numbers.
+ *                            /time=<n> has a glide take n times as long over the way to that
+ *                            shot, and /hour=<hour> is the tenth number
  *   dir=<folder>             where the shots go (default --capture-dir's folder), photo_<frame>_<k>.png
  *   hold=<seconds>           stay open this long after the shots (the long-hold check)
  *   audio=0                  deliver no interrupts while open (the music stops)
@@ -54,6 +64,7 @@
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -103,6 +114,7 @@ constexpr int kStickDead = 12;
 constexpr int kTriggerDead = 24;
 constexpr int kTriesMax = 60; /* ticks to try for one that can be kept before giving up */
 constexpr float kPi = 3.14159265f;
+constexpr float kHoursASecond = 3.0f; /* how fast the time-of-day control turns */
 constexpr int kHideLevels = 3; /* 0 everything, 1 no HUD or text, 2 no player either */
 const char *const kHideSay[kHideLevels] = {"Showing everything", "HUD and text hidden", "HUD, text and player hidden"};
 void *const kHudTasks[] = {
@@ -148,6 +160,8 @@ Camera start_camera;
 bool have_view;
 float game_far;      /* the far plane the held tick's view was drawn to */
 int hide_level;
+bool have_sky;       /* the held tick's time of day can be changed (skies_day_night_photo_open) */
+float hour = -1.0f;  /* what it is changed to, 0 to 24; below 0 the tick's own */
 bool help = true;
 
 /* The hold's input from the keyboard and mouse (skies_photo_event). */
@@ -160,10 +174,21 @@ bool key_shoot, key_hide, key_reset, key_help, key_close;
 struct Shot {
     float yaw, pitch, back, up, zoom;
     int hide;
+    float ahead, right, above; /* the point it turns about, from the game's eye */
+    float hour;                /* the time of day, below 0 the tick's own */
+    float time = 1.0f;         /* how long a glide takes to come to it, against the others */
+    std::vector<float> lifts;  /* how far up each of script_layers is */
 };
+struct Layer {
+    std::string name;
+    std::vector<std::string> callbacks;
+};
+std::vector<Layer> script_layers;
+std::vector<float> lifts; /* the picture's, by layer */
 std::vector<unsigned int> script_frames;
 std::vector<Shot> script_shots;
 std::string script_dir;
+unsigned int script_glide; /* glide=: this many pictures along the shots, for a video */
 float script_hold;
 bool script_audio = true;
 bool script_read;
@@ -188,6 +213,47 @@ void say(const std::string &text, float seconds = 2.5f) {
     notice_until = SDL_GetTicksNS() + Uint64(seconds * 1e9);
 }
 
+/* A shot's named settings, "/name=value" each, after its numbers. The layers are read first. */
+void read_shot_settings(const std::string &text, Shot &shot) {
+    shot.lifts.assign(script_layers.size(), 0.0f);
+    for (size_t p = text.find('/'); p != std::string::npos;) {
+        const size_t q = text.find('/', p + 1);
+        const std::string setting = text.substr(p + 1, q == std::string::npos ? q : q - p - 1);
+        const size_t equals = setting.find('=');
+        const std::string name = setting.substr(0, equals);
+        const float value = equals == std::string::npos ? 0.0f : float(atof(setting.c_str() + equals + 1));
+        bool known = name == "time" || name == "hour";
+        if (name == "time") {
+            shot.time = value > 0.0f ? value : 0.001f;
+        } else if (name == "hour") {
+            shot.hour = value;
+        }
+        for (size_t i = 0; i < script_layers.size(); i++) {
+            if (script_layers[i].name == name) {
+                shot.lifts[i] = value;
+                known = true;
+            }
+        }
+        if (!known) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "SKIES_PHOTO: a shot's %s ignored", setting.c_str());
+        }
+        p = q;
+    }
+}
+
+/* layer=<name>:<callback>[+<callback>...] */
+void read_layer(const std::string &value) {
+    Layer layer;
+    const size_t colon = value.find(':');
+    layer.name = value.substr(0, colon);
+    for (size_t p = colon == std::string::npos ? value.size() + 1 : colon + 1; p <= value.size();) {
+        const size_t q = value.find('+', p);
+        layer.callbacks.push_back(value.substr(p, q == std::string::npos ? q : q - p));
+        p = q == std::string::npos ? value.size() + 1 : q + 1;
+    }
+    script_layers.push_back(layer);
+}
+
 void read_script(void) {
     if (script_read) {
         return;
@@ -202,6 +268,7 @@ void read_script(void) {
     }
     script_dir = skies_capture_directory();
     std::string text = script_text;
+    std::vector<std::string> shot_texts; /* each shot's, read again once every layer is known */
     size_t start = 0;
     while (start <= text.size()) {
         size_t end = text.find(',', start);
@@ -218,10 +285,12 @@ void read_script(void) {
         } else if (name == "shots") {
             for (size_t p = 0; p <= value.size();) {
                 size_t q = value.find('|', p);
-                Shot shot = {0, 0, 0, 0, 1, 0};
-                sscanf(value.substr(p, q - p).c_str(), "%f:%f:%f:%f:%f:%d", &shot.yaw, &shot.pitch, &shot.back,
-                       &shot.up, &shot.zoom, &shot.hide);
+                Shot shot = {0, 0, 0, 0, 1, 0, 0, 0, 0, -1};
+                sscanf(value.substr(p, q - p).c_str(), "%f:%f:%f:%f:%f:%d:%f:%f:%f:%f", &shot.yaw, &shot.pitch,
+                       &shot.back, &shot.up, &shot.zoom, &shot.hide, &shot.ahead, &shot.right, &shot.above,
+                       &shot.hour);
                 script_shots.push_back(shot);
+                shot_texts.push_back(value.substr(p, q == std::string::npos ? q : q - p));
                 p = q == std::string::npos ? value.size() + 1 : q + 1;
             }
         } else if (name == "press") {
@@ -252,6 +321,10 @@ void read_script(void) {
             }
         } else if (name == "film") {
             script_film = value;
+        } else if (name == "layer") {
+            read_layer(value);
+        } else if (name == "glide") {
+            script_glide = unsigned(strtoul(value.c_str(), nullptr, 10));
         } else if (name == "dir") {
             script_dir = value;
         } else if (name == "hold") {
@@ -266,8 +339,11 @@ void read_script(void) {
         }
         start = end + 1;
     }
+    for (size_t i = 0; i < shot_texts.size(); i++) {
+        read_shot_settings(shot_texts[i], script_shots[i]);
+    }
     if (script_shots.empty()) {
-        script_shots.push_back({0, 0, 0, 0, 1, 0});
+        script_shots.push_back({0, 0, 0, 0, 1, 0, 0, 0, 0, -1});
     }
     skies_log(SKIES_LOG_INFO, MODULE, "SKIES_PHOTO: %zu openings, %zu shots each, hold %.0f s%s",
               script_frames.size(), script_shots.size(), script_hold, script_audio ? "" : ", no interrupts");
@@ -403,10 +479,22 @@ bool listed(void *callback, void *const *list, size_t count) {
  * own 2D, drawn in no task, go by aurora_replay_hide_2d in apply_camera), and the sky dome
  * and the moon moved with the camera, so flying out of the dome never shows the empty
  * background. `riding` false puts the sky back where the game drew it. */
+/* How far up a scripted shot has a task's layer: the first that names its callback. */
+float lift_of(void *callback) {
+    const char *name = lifts.empty() ? "" : skies_frame_rate_callback_name(callback);
+    for (size_t i = 0; i < lifts.size() && i < script_layers.size(); i++) {
+        for (const std::string &of : script_layers[i].callbacks) {
+            if (of == "*" || of == name) {
+                return lifts[i];
+            }
+        }
+    }
+    return 0.0f;
+}
+
 void apply_tasks(bool riding) {
     float d[3] = {camera.eye[0] - start_camera.eye[0], camera.eye[1] - start_camera.eye[1],
                   camera.eye[2] - start_camera.eye[2]};
-    const float sky[12] = {1, 0, 0, d[0], 0, 1, 0, d[1], 0, 0, 1, d[2]};
     void *task;
     void *callback;
     for (int i = 0; skies_frame_rate_tick_task(i, &task, &callback); i++) {
@@ -414,8 +502,12 @@ void apply_tasks(bool riding) {
         const bool hidden = (hide_level >= 1 && listed(callback, kHudTasks, std::size(kHudTasks))) ||
                             (hide_level >= 2 && listed(callback, kPlayerTasks, std::size(kPlayerTasks)));
         aurora_replay_hide_task(id, hidden);
-        if (listed(callback, kSkyTasks, std::size(kSkyTasks))) {
-            aurora_replay_move_task(id, riding ? sky : nullptr);
+        const bool sky = listed(callback, kSkyTasks, std::size(kSkyTasks));
+        const float lift = riding ? lift_of(callback) : 0.0f;
+        if (sky || !lifts.empty()) {
+            const float ride = sky ? 1.0f : 0.0f;
+            const float moved[12] = {1, 0, 0, d[0] * ride, 0, 1, 0, d[1] * ride + lift, 0, 0, 1, d[2] * ride};
+            aurora_replay_move_task(id, riding && (sky || lift != 0.0f) ? moved : nullptr);
         }
     }
 }
@@ -424,8 +516,12 @@ void clear_camera(void) {
     aurora_replay_set_camera(nullptr);
     aurora_replay_set_lens(1.0f, 0.0f);
     aurora_replay_hide_2d(false);
+    skies_day_night_photo_close();
+    have_sky = false;
+    hour = -1.0f;
     hide_level = 0;
     apply_tasks(false);
+    lifts.clear();
 }
 
 std::string screenshot_folder(void) {
@@ -528,10 +624,30 @@ void steer(float dt, uint16_t &previous) {
     }
     if (((pressed & PAD_BUTTON_Y) && (buttons & (PAD_TRIGGER_L | PAD_TRIGGER_R)) == 0) || key_reset) {
         camera = start_camera;
-        say("Camera reset", 1.5f);
+        say(hour >= 0.0f ? "Camera and time of day reset" : "Camera reset", 1.5f);
+        hour = -1.0f;
     }
     bool take = (pressed & PAD_BUTTON_A) || key_shoot;
     key_shoot = key_hide = key_reset = key_help = false;
+
+    /* The time of day: Z with the D-pad, which else rolls, or the bracket keys. */
+    const bool turns_time = have_sky && (buttons & PAD_TRIGGER_Z) != 0;
+    float later = have_sky ? (key(SDL_SCANCODE_RIGHTBRACKET) ? 1.0f : 0.0f) - (key(SDL_SCANCODE_LEFTBRACKET) ? 1.0f : 0.0f)
+                           : 0.0f;
+    if (turns_time) {
+        later += ((buttons & PAD_BUTTON_RIGHT) ? 1.0f : 0.0f) - ((buttons & PAD_BUTTON_LEFT) ? 1.0f : 0.0f);
+    }
+    if (later != 0.0f) {
+        const bool slow = (buttons & PAD_BUTTON_B) || key(SDL_SCANCODE_LCTRL) || key(SDL_SCANCODE_RCTRL);
+        char text[40];
+        if (hour < 0.0f) {
+            hour = skies_day_night_photo_hour();
+        }
+        hour = std::fmod(hour + later * kHoursASecond * (slow ? 0.2f : 1.0f) * dt + 24.0f, 24.0f);
+        const int minutes = int(hour * 60.0f);
+        snprintf(text, sizeof(text), "Time of day %d:%02d", minutes / 60, minutes % 60);
+        say(text, 1.5f);
+    }
 
     if (have_view) {
         float speed = kSpeedNear + kSpeedGrowth * distance_from_start();
@@ -566,8 +682,9 @@ void steer(float dt, uint16_t &previous) {
         settle(camera);
 
         /* Roll and the field of view. */
-        float roll = ((buttons & PAD_BUTTON_RIGHT) || key(SDL_SCANCODE_C) ? 1.0f : 0.0f) -
-                     ((buttons & PAD_BUTTON_LEFT) || key(SDL_SCANCODE_Z) ? 1.0f : 0.0f);
+        const uint16_t rolls = turns_time ? 0 : buttons;
+        float roll = ((rolls & PAD_BUTTON_RIGHT) || key(SDL_SCANCODE_C) ? 1.0f : 0.0f) -
+                     ((rolls & PAD_BUTTON_LEFT) || key(SDL_SCANCODE_Z) ? 1.0f : 0.0f);
         camera.roll += roll * 45.0f * kPi / 180.0f * dt;
         float zoom = ((buttons & PAD_BUTTON_UP) ? 1.0f : 0.0f) - ((buttons & PAD_BUTTON_DOWN) ? 1.0f : 0.0f);
         camera.zoom *= std::exp(zoom * 0.9f * dt + wheel * 0.1f);
@@ -598,6 +715,9 @@ void draw_overlay(void) {
             ImGui::TextUnformatted("Photo mode (no 3D scene to fly round here)");
             ImGui::TextUnformatted("X hide HUD   A take picture   Start hide help   L+R+Y close");
         }
+        if (have_sky) {
+            ImGui::TextUnformatted("Z + D-pad left and right, or [ and ]: time of day");
+        }
         ImGui::TextDisabled("Keyboard: WASD QE move, right mouse look, wheel zoom, Z/C roll, H hide, R reset, "
                             "Space take, Tab help, P close");
         ImGui::End();
@@ -621,6 +741,10 @@ bool present(const std::string *save_to) {
     }
     apply_camera();
     apply_tasks(true);
+    if (have_sky) {
+        skies_day_night_photo_set(hour);
+    }
+    skies_frame_rate_picture_at(1.0f);
     bool shown = aurora_replay_draw_at(1.0f, 1.0f);
     if (shown) {
         skies_soften_picture(); /* --soften: as the game's own pictures */
@@ -636,6 +760,88 @@ bool present(const std::string *save_to) {
     return shown;
 }
 
+/* Puts the camera, the hide level and the time of day where a shot says. */
+void aim(const Shot &shot) {
+    camera = start_camera;
+    yaw(camera, shot.yaw * kPi / 180.0f);
+    pitch(camera, shot.pitch * kPi / 180.0f);
+    settle(camera);
+    for (int i = 0; i < 3; i++) {
+        /* The eye keeps its place from the point the shot turns about. */
+        camera.eye[i] += start_camera.right[i] * shot.right + start_camera.up[i] * shot.above -
+                         start_camera.back[i] * shot.ahead;
+        camera.eye[i] -= camera.right[i] * shot.right + camera.up[i] * shot.above - camera.back[i] * shot.ahead;
+        camera.eye[i] += camera.back[i] * shot.back + kWorldUp[i] * shot.up;
+    }
+    leash();
+    camera.zoom = shot.zoom > 0.0f ? shot.zoom : 1.0f;
+    hide_level = shot.hide;
+    hour = shot.hour;
+    lifts = shot.lifts;
+}
+
+float eased(float t) { return t * t * (3.0f - 2.0f * t); }
+
+/* The shot `s` of the way (0 to 1) through the script's, by the time each takes, starting and
+ * stopping gently; a layer comes to rest at every shot. A time of day passes midnight as an hour
+ * above 24. */
+Shot shot_between(float s) {
+    float whole = 0.0f;
+    for (size_t i = 1; i < script_shots.size(); i++) {
+        whole += script_shots[i].time;
+    }
+    s = eased(s) * whole;
+    size_t k = 0;
+    while (k + 2 < script_shots.size() && s > script_shots[k + 1].time) {
+        s -= script_shots[++k].time;
+    }
+    const Shot &a = script_shots[k];
+    const Shot &b = script_shots[std::min(k + 1, script_shots.size() - 1)];
+    const float t = std::min(s / b.time, 1.0f);
+    const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+    Shot shot = a; /* the hide level is the last shot's passed */
+    shot.yaw = mix(a.yaw, b.yaw);
+    shot.pitch = mix(a.pitch, b.pitch);
+    shot.back = mix(a.back, b.back);
+    shot.up = mix(a.up, b.up);
+    shot.zoom = mix(a.zoom, b.zoom);
+    shot.ahead = mix(a.ahead, b.ahead);
+    shot.right = mix(a.right, b.right);
+    shot.above = mix(a.above, b.above);
+    shot.hour = a.hour >= 0.0f && b.hour >= 0.0f ? mix(a.hour, b.hour) : a.hour;
+    for (size_t i = 0; i < shot.lifts.size() && i < b.lifts.size(); i++) {
+        shot.lifts[i] = a.lifts[i] + (b.lifts[i] - a.lifts[i]) * eased(t);
+    }
+    return shot;
+}
+
+/* glide=: the pictures of a camera passing through the script's shots. Flown once unsaved, a
+ * picture in four, so the pipelines first met on the way are ready. */
+void scripted_glide(unsigned int frame) {
+    const std::string folder = script_film.empty() ? script_dir : script_film;
+    const float last = float(script_glide > 1 ? script_glide - 1 : 1);
+    SDL_CreateDirectory(folder.c_str());
+    for (int saved = 0; saved < 2; saved++) {
+        for (unsigned int n = 0; n < script_glide; n += saved ? 1 : 4) {
+            char name[32];
+            snprintf(name, sizeof(name), "/glide_%05u.png", n);
+            const std::string path = folder + name;
+            skies_crash_heartbeat();
+            skies_vi_poll_events();
+            if (script_audio) {
+                skies_interrupt_poll();
+            }
+            aim(shot_between(float(n) / last));
+            if (!present(saved ? &path : nullptr)) {
+                skies_log(SKIES_LOG_ERROR, MODULE, "frame %u glide %u: the replay failed", frame, n);
+                return;
+            }
+        }
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: glided through %zu shots in %u pictures", frame, script_shots.size(),
+              script_glide);
+}
+
 /* The scripted shots of SKIES_PHOTO, each drawn a few frames before it is saved, so
  * pipelines first met at the new angle are ready. */
 void scripted_shots(unsigned int frame) {
@@ -644,16 +850,7 @@ void scripted_shots(unsigned int frame) {
     SDL_CreateDirectory(folder.c_str());
     for (size_t k = 0; k < script_shots.size(); k++) {
         const Shot &shot = script_shots[k];
-        camera = start_camera;
-        yaw(camera, shot.yaw * kPi / 180.0f);
-        pitch(camera, shot.pitch * kPi / 180.0f);
-        settle(camera);
-        for (int i = 0; i < 3; i++) {
-            camera.eye[i] += camera.back[i] * shot.back + kWorldUp[i] * shot.up;
-        }
-        leash();
-        camera.zoom = shot.zoom > 0.0f ? shot.zoom : 1.0f;
-        hide_level = shot.hide;
+        aim(shot);
         for (int f = 0; f < settle_frames; f++) {
             skies_crash_heartbeat();
             skies_vi_poll_events();
@@ -667,9 +864,9 @@ void scripted_shots(unsigned int frame) {
             }
         }
         skies_log(SKIES_LOG_INFO, MODULE,
-                  "frame %u shot %zu: yaw %.0f pitch %.0f back %.0f up %.0f zoom %.2f hide %d; eye %.1f %.1f %.1f",
-                  frame, k, shot.yaw, shot.pitch, shot.back, shot.up, camera.zoom, hide_level, camera.eye[0],
-                  camera.eye[1], camera.eye[2]);
+                  "frame %u shot %zu: yaw %.0f pitch %.0f back %.0f up %.0f zoom %.2f hide %d hour %.1f; eye %.1f %.1f %.1f",
+                  frame, k, shot.yaw, shot.pitch, shot.back, shot.up, camera.zoom, hide_level, hour,
+                  camera.eye[0], camera.eye[1], camera.eye[2]);
     }
 }
 
@@ -692,7 +889,7 @@ extern "C" void skies_photo_open(void) {
 extern "C" void skies_photo_screenshot(void) { want_screenshot = true; }
 
 /* --no-photo-mode, or the launcher's row off: the button and the keys do nothing. */
-extern "C" void skies_photo_disable(void) { enabled = false; }
+extern "C" void skies_photo_enable(int on) { enabled = on != 0; }
 
 /* Read by cull_test_bounding_sphere (src/engine/render/chunk_cpu.c): while set, no model is
  * culled, so the tick's stream holds the whole scene. Set only while photo mode's tick is
@@ -836,6 +1033,9 @@ extern "C" int skies_photo_frame_opens(void) {
 
 extern "C" int skies_photo_capturing(void) { return state == kCapturing; }
 
+/* Whether a task with this callback draws the HUD: hide level 1's (stretch.cpp). */
+extern "C" int skies_photo_hud_task(void *callback) { return listed(callback, kHudTasks, std::size(kHudTasks)); }
+
 /*
  * skies_photo_hold (port; photo mode).
  * Game: none; called by VIWaitForRetrace (fn_8023E460, src/host/vi.c) after photo mode's
@@ -886,6 +1086,8 @@ extern "C" void skies_photo_hold(int kept) {
     }
     state = kHolding;
     hide_level = 0;
+    hour = -1.0f;
+    have_sky = have_view && skies_day_night_photo_open() != 0;
     mouse_dx = mouse_dy = wheel = 0.0f;
     key_shoot = key_hide = key_reset = key_help = key_close = false;
 
@@ -898,7 +1100,11 @@ extern "C" void skies_photo_hold(int kept) {
 
     bool audio = !scripted || script_audio;
     if (scripted) {
-        scripted_shots(frame);
+        if (script_glide > 0) {
+            scripted_glide(frame);
+        } else {
+            scripted_shots(frame);
+        }
         Uint64 until = SDL_GetTicksNS() + Uint64(script_hold * 1e9);
         while (SDL_GetTicksNS() < until) {
             skies_crash_heartbeat();
@@ -963,11 +1169,7 @@ extern "C" void skies_photo_hold(int kept) {
                 say("Photo mode closed (the scene could not be drawn again)");
                 state = kDraining;
             }
-            /* aurora's present waits for the display; this only guards a display that doesn't. */
-            Uint64 spent = SDL_GetTicksNS() - now;
-            if (spent < 4000000ull) {
-                SDL_DelayPrecise(4000000ull - spent);
-            }
+            skies_vi_pace_held(now); /* a present waits for the display only with V-Sync */
         }
     }
 

@@ -25,6 +25,8 @@
 #include <stdio.h>
 #include "battle_slot.h"
 #include "battle_setup.h"
+#include "camera_projection.h"
+#include "render_state.h"
 #include "battle_access.h"
 #include "model_parts.h"
 #include "battle_data.h"
@@ -67,6 +69,7 @@ extern SkiesTask *battle_character_tasks[];
 extern BattleCommandRecord battle_command_records[];
 extern BattleSlotMotion battle_slots[12];
 extern BattleSetup battle_setup;
+extern CameraProjection camera_projection;
 extern s8 battle_turn_order[12];
 extern s16 battle_slot_characters[];
 extern u8 *board_grid;
@@ -366,6 +369,15 @@ int battle_slot_position(int slot, float *x, float *z) {
     return 1;
 }
 
+/* How far the 4:3 picture reaches to each side and up from its middle, a unit ahead of the camera.
+ * The game's field of view (60 degrees in battle) is the angle across the picture, not up it:
+ * camera_projection.scale is half the width over its half-angle's tangent. The projection then
+ * stretches the picture sideways (projection_state.aspect_x, 1.1). */
+void battle_picture_slopes(float *across, float *up) {
+    *across = camera_projection.width * 0.5f / (camera_projection.scale * projection_state.aspect_x);
+    *up = camera_projection.height * 0.5f / (camera_projection.scale * projection_state.aspect_y);
+}
+
 /* Puts a slot's model at x, z facing `yaw`, and its board placement with it, so that
  * whatever the battle later starts from the placement (an action's first motion copies
  * it into the model, battle_character_motion_task's state 3) starts where the model
@@ -589,6 +601,11 @@ int battle_round_number(void) {
 /* What the order builder (battle_state_word_68_is_zero) and the after-action phase (battle_resources_ready) wait for. */
 int battle_loaders_idle(void) {
     return battle_state_word_68_is_zero() != 0 && battle_resources_ready() == 1;
+}
+
+/* The first half of that: no file is being loaded for a battle action. Effects may still hold theirs. */
+int battle_loader_unclaimed(void) {
+    return battle_state_word_68_is_zero() != 0;
 }
 
 /* For traces: the MLD files referenced (battle_mld_references, id and count), which
@@ -957,23 +974,34 @@ int battle_slot_reaction_waits_for(int slot) {
     return other;
 }
 
-/* Ends a slot's wait in its hit reaction (battle_slot_reaction_waits_for): the reaction
- * names the character itself at +0x48, which battle_input_selected_object_ready takes as
- * ready at once, so the reaction plays on to its end and takes up its motion record as
- * when its striker's action had ended. Live battles need it because a striker no longer
- * ends its action before the next blow: in the second pass's deck runs the enemy's counter
- * left Vyse waiting for the enemy, and a blow on the enemy left it waiting for Vyse, so
- * neither reaction ever ended and the enemy's next Burst waited for it (frame 12933 to
- * the end of the run). Returns 1 when it ended a wait. */
-int battle_slot_release_hold(int slot) {
-    BattleObject *object;
+/* The slots whose hit reaction has been told to stop waiting, a bit each (battle_slot_release_hold). */
+static unsigned holds_released;
 
+/* Ends a slot's wait in its hit reaction (battle_slot_reaction_waits_for): the next time the
+ * reaction asks battle_input_selected_object_ready it hears that its striker is ready, so it plays
+ * on to its end and takes up its motion record as when its striker's action had ended. Live
+ * battles need it because a striker no longer ends its action before the next blow: in the second
+ * pass's deck runs the enemy's counter left Vyse waiting for the enemy, and a blow on the enemy
+ * left it waiting for Vyse, so neither reaction ever ended and the enemy's next Burst waited for
+ * it (frame 12933 to the end of the run). The striker's name at +0x48 stays: until 2026-12-23 the
+ * reaction was made to name the character itself there, which the game also takes as ready, and
+ * four of the enemy's swings that followed hit the enemy. Returns 1 when it ended a wait. */
+int battle_slot_release_hold(int slot) {
     if (battle_slot_reaction_waits_for(slot) < 0) {
         return 0;
     }
-    object = character(slot);
-    ((s8 *)object->state)[0x48] = object->state->slot;
+    holds_released |= 1u << slot;
     return 1;
+}
+
+/* Whether the slot's hit reaction was told to stop waiting; asked by the wait itself
+ * (battle_input_selected_object_ready), which takes the word once. */
+int battle_slot_hold_released(int slot) {
+    unsigned bit = valid(slot) ? 1u << slot : 0;
+    int released = (holds_released & bit) != 0;
+
+    holds_released &= ~bit;
+    return released;
 }
 
 /* Lets go of the busy flag a cut-off hit reaction leaves (state +0xF0, 0x80000). Only the
@@ -1100,6 +1128,14 @@ void battle_light_swing(int attacker, int target, int second) {
     }
     battle_slots[attacker].target = (u8)target;
     battle_slot_state_change(attacker, second ? 6 : 5);
+}
+
+/* A swing that is cut short: the slot's motion record names whom the blow left it aimed at (itself,
+ * or the attacker it counters), as battle_board_attack_resolve sets it for the reaction. */
+void battle_slot_target_as_struck(int slot) {
+    if (valid(slot)) {
+        battle_slots[slot].target = battle_slots[slot].byte_0B;
+    }
 }
 
 /* Asks the target's next motion to be its hit reaction (the piece's +0x04 bit 0x20,
@@ -1750,6 +1786,9 @@ static void hud_panel_fill(void) {
         row->status = status;
     }
 }
+
+/* Whether a task is the kept panel's (slow time leaves it at full speed). */
+int battle_party_panel_is(const void *task) { return hud_box_task != 0 && task == hud_box_task; }
 
 /*
  * hud_panel_task (port; SKIES_LIVE=hud with --live-battles, battle_party_panel_open).

@@ -139,11 +139,15 @@ and draw their models with the first renderer's ambient fixed at 1.0 a channel
 reach them, but the region's ambient tint does not. That is why they keep their
 brightness when a light list darkens the scene.
 
-Each storm keeps a fixed offset inside the 2,400-unit grid cell that holds the ship
-(decomp: `fn_80090A7C` gives the cell centre, `fn_80090BE4` the ship's cell). Its
-position is re-anchored every frame, so the ring of walls travels with the ship and
-the sea of clouds never runs out. In the first scene the 20 storms sit at multiples of
-600 and 1,200 units from their cells' corners (Dolphin memory at frame 34,602).
+There are 75 of them on the map, each at one place in the world: a fixed offset inside its
+own 2,400-unit cell. The map comes round, so every frame a wall is put at whichever of its
+images is nearest the ship (decomp: `fn_80090A7C` gives the cell centre, `fn_80090BE4` the
+ship's cell). Those of the nine cells round the ship are alive, 20 to 24 at a time; in the
+first scene the 20 sit at multiples of 600 and 1,200 units from their cells' corners (Dolphin
+memory at frame 34,602). 67 are curved banks 350 to 2,400 units long and 300 to 700 deep,
+from 250 below the ship's middle height to 150 above; 8 are flat sheets along the map's south
+edge (the disc's cell files, Mac, 2026-12-26). They don't stop the ship: a separate collision
+curve along the middle of each does.
 
 A storm draws with the far plane pulled in to 1,200 units (`lbl_8034678C = -1200`).
 Its model nodes are culled against that plane (`fn_80288C68`), so only the walls

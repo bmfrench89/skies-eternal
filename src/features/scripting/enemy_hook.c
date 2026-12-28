@@ -52,6 +52,7 @@
 #include "mod_islands.h"
 #include "mod_rules.h"
 #include "scripting.h"
+#include "../language/language.h"
 #include "tables.h"
 
 #include "lua.h"
@@ -108,8 +109,10 @@ static void warn_row(const char *message) {
 
 /* Programs whose script failed this session: the disc program decides for them. */
 #define FAILED_SLOTS 64
+#include "../savestate/kept_begin.h" /* save states keep what stands for the battle's records */
 static uint64_t failed[FAILED_SLOTS];
 static int failed_count;
+#include "../savestate/kept_end.h"
 
 static unsigned long decisions;
 static unsigned long checked;
@@ -180,7 +183,9 @@ static int extract_default(const char *dir) {
     snprintf(retail, sizeof(retail), "%s/retail", dir);
     snprintf(old, sizeof(old), "%s/.old-%lx", dir, tag);
     skies_script_remove_tree(temp);
-    ok = skies_extract_scripts(temp);
+    skies_progress_begin();
+    ok = skies_extract_scripts(temp) && !skies_scripts_left();
+    skies_progress_end();
     if (ok && !extraction_current(dir)) {
         skies_script_rename(retail, old); /* fails harmlessly when there is none */
         ok = skies_script_rename(fresh, retail) || extraction_current(dir);
@@ -211,6 +216,9 @@ int skies_scripts_load(void) {
         return 1;
     }
     if (by_default && !extraction_current(folder) && !extract_default(folder)) {
+        if (skies_scripts_left()) {
+            return 0;
+        }
         skies_log(SKIES_LOG_WARNING, MODULE,
                   "the enemy scripts could not be converted into %s: the disc's enemy programs play", folder);
         enabled = 0;
@@ -222,6 +230,13 @@ int skies_scripts_load(void) {
         return 1;
     }
     skies_script_set_reporter(report);
+    snprintf(retail, sizeof(retail), "%s/retail", folder);
+    if (!by_default && !checking && skies_language_is_mod() && !skies_script_is_folder(retail)) {
+        /* A folder with a language in it and nothing converted: enough to play the language. */
+        skies_log(SKIES_LOG_WARNING, MODULE, "no enemy scripts in %s: the disc's enemy programs play", folder);
+        enabled = 0;
+        return 1;
+    }
     state = skies_script_open(folder);
     if (state == NULL) {
         skies_log(SKIES_LOG_ERROR, MODULE, "Lua could not start");
@@ -232,7 +247,6 @@ int skies_scripts_load(void) {
     skies_enemy_tables_warn = warn_row; /* a story-battle row's function that fails (fork) */
     /* The schema's constant sets (element.red, ...) and the generated ones the folder has
      * (names/items.lua, which the drops name; the scripts' own moves and spells). */
-    snprintf(retail, sizeof(retail), "%s/retail", folder);
     skies_tables_install_constants(state, retail);
     stats_layout = skies_tables_layout("enemy");
     if (skies_enemy_scripts_load_with_mods(state, folder) == 0) {
@@ -382,6 +396,7 @@ static struct {
  * ai. A record converted at a kept address replaces what was kept there. */
 
 #define OWN_SLOTS 256
+#include "../savestate/kept_begin.h"
 static struct {
     const unsigned char *at;
     uint64_t loaded;
@@ -389,6 +404,7 @@ static struct {
 } own[OWN_SLOTS];
 static int own_used;
 static int own_next;
+#include "../savestate/kept_end.h"
 static int own_ambiguous_reported;
 
 static void own_forget(const unsigned char *record) {
@@ -611,12 +627,14 @@ static void own_loaded(unsigned char *record, uint64_t fingerprint, int in, uint
     }
 }
 
+#include "../savestate/kept_begin.h"
 /* The field map block whose enemies are loading: its formations' fingerprint
  * (skies_enemy_formations_loaded runs just before a block's records are converted). */
 static uint64_t field_place;
 
 /* The battle file whose record loads next (skies_enemy_config_file), used once. */
 static uint64_t config_place;
+#include "../savestate/kept_end.h"
 
 void skies_enemy_config_file(const char *path) { config_place = path != NULL ? skies_enemy_file_place(path) : 0; }
 

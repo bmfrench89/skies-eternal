@@ -11,6 +11,7 @@
   },
   "adapters": {
     "GXSetArray": "aurora's PC form takes (attr, data, size, stride, le) (include/dolphin/gx/GXGeometry.h); the SDK form has no size",
+    "GXSetCullMode": "does nothing while the scene path draws an item posed half way between two ticks (skies_scene_posing, src/sdk/gx_draw.c)",
     "CARDInit": "aurora's PC form takes (game, maker) (include/dolphin/card.h)",
     "CARDProbeEx": "aurora writes the memory and sector sizes without checking for NULL; the SDK allows NULL and the game passes it (fn_801A3510)",
     "CARDRead": "puts the save image a read brings in host byte order, as the units keep it (src/formats/save_data.c)",

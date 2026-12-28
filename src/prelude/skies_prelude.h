@@ -246,4 +246,21 @@ static inline void *skies_memset(void *dst, int value, unsigned int size) {
 #define fn_8026DD4C skies_music_seq_set_midi_ctrl14 /* sndSeqSetMidiCtrl14 */
 #endif
 
+/* --- Save states ----------------------------------------------------------------------- */
+
+/* The game's own statics go to sections of their own, so that a save state can find them all
+ * (src/features/savestate/save_state.c). Either pragma makes a tentative definition a strong one,
+ * so the units that share MusyX's (-fcommon) go without: save_state.c names each of their commons,
+ * their zeroed statics are working space filled again at every call, and their others are tables. */
+#if defined(__APPLE__) && !defined(MUSY_VERSION_MAJOR)
+#pragma clang section bss = "__DATA,__skies_bss" data = "__DATA,__skies_data"
+#elif defined(__linux__) && !defined(MUSY_VERSION_MAJOR)
+#pragma clang section bss = "skies_bss" data = "skies_data"
+#elif defined(_WIN32) && !defined(MUSY_VERSION_MAJOR)
+/* clang's own pragma gives a Windows object nameless sections. The linker puts what is after the
+ * "$" in order, between the marks of save_state_program.c. */
+#pragma bss_seg(".skbss$m")
+#pragma data_seg(".skdat$m")
+#endif
+
 #endif /* SKIES_PRELUDE_H */

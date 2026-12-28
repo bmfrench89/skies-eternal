@@ -10,6 +10,7 @@
 
 #include "guest.h"
 #include "render_texture.h"
+#include "scene_hooks.h"
 
 typedef signed int s32;
 
@@ -187,6 +188,7 @@ static void capture(s32 clear)
 {
     void *pixels = HOST(capture_slot()->image_04.data_1C);
 
+    skies_scene_barrier(); /* port: the frame is read: what waits is drawn first (decision 0054) */
     render_texture_select_list(&default_texture_list);
     render_texture_invalidate_entry(0);
     DCInvalidateRange(pixels, 0x100000);

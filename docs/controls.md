@@ -79,10 +79,12 @@ controller's row waits for the button that chose it to be let go before it takes
 | ` (backtick) | battle speed on or off, in a battle (Gameplay: Battle speed) | right stick's click |
 | Backspace | the dialogue log | Back |
 | P | photo mode | L + R + Y |
+| F5, F8 | save and load the quick save state ([save-states.md](save-states.md)) | |
+| F6 | the save states' slots | L + R + X |
 | F12 | save a screenshot | |
 | F11 | full screen or a window | |
 
-Tab, the backtick, Backspace and P step aside when the player puts a GameCube control on them
+Tab, the backtick, Backspace, P, F5, F6 and F8 step aside when the player puts a GameCube control on them
 (`skies_controls_key_bound`, which counts the stick directions as well as the buttons); the
 controller buttons step aside when the controller's mapping uses them
 ([fast-forward.md](fast-forward.md#buttons), [dialogue-log.md](dialogue-log.md)).
@@ -178,7 +180,7 @@ for it: until then touch worked only in the launcher.
 | >> | under L | Fast-forward while held; only with Fast-forward while held on (`--fast-forward`). |
 
 Combinations work with several fingers: L + R + Start opens the cheats menu, L + R + Z saves
-anywhere, L + R + Y opens photo mode.
+anywhere, L + R + Y opens photo mode, L + R + X the save states' slots.
 
 **Moving them.** On Android the launcher's Controls section has **Arrange...**, which fills the
 screen with the pad: drag any control where your thumbs want it, tap one to make it smaller or

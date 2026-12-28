@@ -42,6 +42,8 @@ extern void material_multiply_matrix_onto(void *src, void *dst);
 extern int skies_frame_rate_marking(void);
 extern s32 skies_camera_field_of_view(s32 angle); /* src/features/camera/camera_control.c */
 extern void skies_frame_rate_view(const float *view);
+extern int skies_scene_live;
+extern void skies_scene_view_mark(const float *view); /* port: the 2.0 scene path (decision 0054) */
 
 void render_camera_build_view_matrix(Vec3f *eye, Vec3f *target, Vec3f *up);
 void render_camera_roll_view(s32 angle);
@@ -158,7 +160,9 @@ void render_camera_clear_view_slot(void) {
  * Side effects: sets the current matrix of the matrix stack to the view (render_camera_build_view_matrix, then
  *   rolled by render_camera_roll_view) and the projection (view_set_field_of_view). Port: under --fps or --fps-lead,
  *   and in photo mode's tick (src/features/photo), the view is marked in the tick's GX stream
- *   (skies_frame_rate_view), which changes nothing the game does; and the view angle passes
+ *   (skies_frame_rate_view), which changes nothing the game does; under the 2.0 scene path
+ *   (SKIES_SCENE, decision 0054) the scene notes it as the view of the draws that follow;
+ *   and the view angle passes
  *   through skies_camera_field_of_view (--field-of-view, 100 leaves it as it is).
  * Confirmed: read from code; the view marks in the Mac runs of docs/fps.md.
  *
@@ -185,6 +189,11 @@ void render_camera_look_through(Camera *__restrict camera)
         Matrix34 view;
         render_matrix_copy_current_out(view);
         skies_frame_rate_view(&view[0][0]);
+    }
+    if (skies_scene_live != 0) {
+        Matrix34 view;
+        render_matrix_copy_current_out(view);
+        skies_scene_view_mark(&view[0][0]);
     }
 }
 

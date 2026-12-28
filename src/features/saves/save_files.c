@@ -68,13 +68,15 @@ typedef struct PadRecord {
 extern PadRecord *pad_record_table[6];
 
 int skies_save_files;
+#include "../savestate/kept_begin.h" /* save states keep the save menu's page */
 static int page;
 static int page_chosen;
 static int list_shown;
+#include "../savestate/kept_end.h"
 static const char *import_path;
 
-void skies_save_files_enable(void) {
-    skies_save_files = 1;
+void skies_save_files_enable(int on) {
+    skies_save_files = on;
 }
 
 int skies_save_files_page(void) {

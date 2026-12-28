@@ -77,7 +77,8 @@ def render() -> str:
     return "\n".join(lines) + "\n"
 
 
-def cut_font(source: str, output: str) -> None:
+def cut_font(source: str, output: str, wanted: list[int] | None = None) -> None:
+    wanted = characters() if wanted is None else wanted
     from fontTools import subset
     from fontTools.ttLib import TTFont
 
@@ -89,13 +90,13 @@ def cut_font(source: str, output: str) -> None:
     options.drop_tables += ["GSUB", "GPOS", "GDEF", "DSIG"]
     font = TTFont(source)
     subsetter = subset.Subsetter(options)
-    subsetter.populate(unicodes=characters())
+    subsetter.populate(unicodes=wanted)
     subsetter.subset(font)
     font.save(output)
     held = set(TTFont(output).getBestCmap())
-    missing = [u for u in characters() if u not in held]
-    print(f"{output}: {os.path.getsize(output)} bytes, {len(characters()) - len(missing)} of "
-          f"{len(characters())} characters ({len(missing)} the typeface lacks)")
+    missing = [u for u in wanted if u not in held]
+    print(f"{output}: {os.path.getsize(output)} bytes, {len(wanted) - len(missing)} of "
+          f"{len(wanted)} characters ({len(missing)} the typeface lacks)")
 
 
 def main() -> int:

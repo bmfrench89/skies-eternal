@@ -6,7 +6,10 @@
 #include "platform.h"
 #include "../features/language/disc_import.h"
 #include "../features/language/language.h"
+#include "../features/language/language_tools.h"
 #include "../features/language/voices.h"
+#include "../features/options/options.h"
+#include "../features/savestate/save_state.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,10 +21,11 @@
 /* The decomp's main(), renamed by the `main` transform (tools/port/transforms.py). */
 extern void skies_game_main(void);
 
-/* The launcher (src/features/launcher/launcher.cpp, docs/launcher.md). */
+/* The launcher (src/launcher/src/host/entry.rs, docs/launcher.md). */
 extern int skies_launcher_wanted(int argc, char *argv[]);
 extern void skies_launcher_imgui_init(const AuroraWindowSize *size);
 extern int skies_launcher_run(int argc, char *argv[], int *out_argc, char ***out_argv);
+extern int skies_launcher_progress(float done);
 extern const char *skies_launcher_saved_setting(const char *id);
 extern void skies_launcher_save_setting(const char *id, const char *value);
 
@@ -31,7 +35,7 @@ static const char usage[] =
     "launcher, or with the path to a disc image:\n"
     "    skies-eternal --disc <path to .iso, .gcm, .rvz or .ciso> [--font <font_western.bin>] [--frames <n>]\n"
     "                  [--press <frame:buttons[:hold],...>] [--capture <frame,...> [--capture-dir <dir>]]\n"
-    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-encounters] [--encounters-from <frame>]\n"
+    "                  [--dump-textures <dir>] [--cheat <file>] [--card-dir <dir>] [--start-scene <me###x>] [--save-anywhere] [--companion] [--load-where-saved] [--save-files] [--import-card <file>] [--quick-ladders] [--quick-doors[=<2|3|4>]] [--quick-diving] [--quick-moonfish] [--cigar] [--dreamcast-dancer] [--dreamcast-scenes] [--dreamcast-fog] [--no-text-fixes] [--fast-forward <n>] [--battle-speed <n>] [--skip-spells] [--dialogue-log] [--touch-controls <auto|on|off>] [--touch-size <small|medium|large>] [--touch-opacity <percent>] [--touch-style <gamecube|diamond>] [--camera-control[=inverted]] [--field-of-view <percent>] [--no-photo-mode] [--photo-script <spec>] [--no-save-states] [--no-encounters] [--encounters-from <frame>]\n"
     "                  [--encounter-rate <r>[,<r>]] [--exp-rate <r>] [--gold-rate <r>] [--magic-exp-rate <r>] [--hold-b-skips-battles]\n"
     "                  [--sound-test <song[:variant]>] [--dump-audio <file.wav> [--dump-seconds <n>]]\n"
     "                  [--dreamcast-music <dir> [--gamecube-intro-music]]\n"
@@ -44,23 +48,24 @@ static const char usage[] =
     "                  [--trace-coverage <file>] [--trace-fn <names> [--trace-fn-log <file>] [--trace-fn-frames <a-b>]\n"
     "                  [--trace-fn-bytes <n>] [--trace-fn-max <n>]] [--knock-out <name[=value],...>]\n"
     "                  [--trace-2d <file>] [--trace-2d-callers <file>] [--legacy-title-logo] [--title-logo-scale <f>] [--cel-shade[=lines|bands]] [--bloom[=subtle|dreamy]] [--psx[=steady|geometry|screen]] [--valkyria]\n"
-    "                  [--real-clouds] [--god-rays[=sun|storm|light]]\n"
+    "                  [--rocks|--no-rocks] [--real-clouds] [--weather[=drift|storm|rain|snow]] [--god-rays[=sun|storm|light]]\n"
     "                  [--dreamcast-textures <dir> [--dreamcast-textures-use <originals,full-size,faces,clouds>]\n"
     "                   [--no-dreamcast-faces] [--no-dreamcast-clouds]]\n"
     "                  [--import-dreamcast-textures <dir> --dreamcast-disc <path> [--dreamcast-disc <path>]]\n"
-    "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--fps <n|display> | --fps-lead <n|display>] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>] [--cutscene-bars listed|all|none] [--no-letterbox]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
+    "                  [--bump-map[=subtle|strong|shiny,...]] [--textures <dir> [--no-texture-mips]] [--day-night[=<minutes>]] [--ship-traffic[=light|normal|busy]] [--fps <n|display> | --fps-lead <n|display>] [--quick-controls] [--merge-draws | --no-merge-draws] [--widescreen [--hud-aspect <w:h>] [--cutscene-bars listed|all|none] [--no-letterbox]] [--window-size <w>x<h>] [--fullscreen | --windowed]\n"
     "                  [--texture-filter sharp|smooth] [--anisotropy <2|4|8|16>] [--msaa 4] [--soften] [--resolution <n>] [--renderer <name>] [--vsync | --no-vsync] [--no-display-sync] [--show-fps]\n"
-    "                  [--lip-sync <dir>] [--live-battles] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
+    "                  [--lip-sync <dir>] [--live-battles] [--new-game-plus] [--scripts <dir> | --no-scripts] [--check-scripts]\n"
     "                  [--extract-scripts <dir>] [--verify-scripts <dir>]\n"
     "                  [--tables <dir>] [--extract-tables <dir>] [--verify-tables <dir>]\n"
     "                  [--map-objects <dir>] [--extract-maps <dir>] [--verify-maps <dir>] [--files <dir>]\n"
-    "                  [--language <en|fr|es|de> [--eu-disc <path>]] [--voices <en|ja> --jp-disc <path>]\n"
+    "                  [--language <code> [--eu-disc <path>]] [--voices <en|ja> --jp-disc <path>]\n"
     "                  [--import-discs <dir> [--eu-disc <path>] [--jp-disc <path>]]\n"
     "                  [--scene <id>]\n"
-    "                  [--launcher [--launcher-record <file>] [--play] | --no-launcher]\n\n"
+    "                  [--launcher [--launcher-record <file>] [--play] | --launcher-script <file> | --no-launcher]\n\n"
     "--launcher opens the launcher even with --disc given: the flags given stay as they are\n"
     "(shown locked) and the launcher adds the rest from its saved settings; --launcher-record\n"
     "<file> adds the flags it chose to the end of the file's first line (play.sh's argsN.txt).\n"
+    "--launcher-script <file> has it do the file's lines by itself, for tests.\n"
     "Without --disc the launcher opens unless --no-launcher is given (docs/launcher.md).\n"
     "--play takes the launcher's saved settings without showing it (unless the disc won't\n"
     "open, or Shift or a controller's Select is held): a game launcher's Play\n"
@@ -150,6 +155,10 @@ static const char usage[] =
     "picture to the Screenshots folder, and F12 saves the picture on screen at any time.\n"
     "--no-photo-mode turns it off; --photo-script <spec> opens it and saves shots from a script\n"
     "(tests); docs/photo-mode.md has the details.\n\n"
+    "F5 saves the game's state at any moment and F8 goes back to it. L + R + X on controller 1,\n"
+    "or F6, stops the game and shows the quick slot and eight more, each with its picture, to\n"
+    "save, load or delete. The files are in the States folder and are only for the version that\n"
+    "saved them. --no-save-states turns it off; docs/save-states.md has the details.\n\n"
     "L + R + Start on controller 1 opens the cheats menu, which turns random battles on\n"
     "or off on foot and on the world map. --no-encounters starts with both off;\n"
     "--encounters-from <frame> turns both on at that frame (for a soak test).\n\n"
@@ -227,6 +236,12 @@ static const char usage[] =
     "--real-clouds draws raymarched 3D clouds in place of the painted sky and the world\n"
     "map's sea of cloud, fixed in the world and lit by the god rays' sun (a prototype;\n"
     "docs/real-clouds.md).\n\n"
+    "--weather sets storms adrift over the world map: dark towers of real cloud with\n"
+    "lightning in them, and rain under them (=storm, =rain: everywhere, all the time). It\n"
+    "turns --real-clouds on. Looks only (a prototype; docs/weather.md).\n\n"
+    "--rocks draws solid, craggy stones in the world map's rock fields, in place of the plain\n"
+    "boulders and flat cards. --weather turns it on too; --no-rocks leaves the\n"
+    "game's own (docs/rocks.md).\n\n"
     "--god-rays adds light shafts the console never had: a low sun in front of the view\n"
     "bursting through the clouds, its rays fanning out (=storm: darker and harder;\n"
     "=light: faint shafts from the scene's own light). A prototype (docs/god-rays.md).\n\n"
@@ -239,6 +254,9 @@ static const char usage[] =
     "(=<minutes> sets the day's length, 24 by default; SKIES_DAY_NIGHT=hold=dusk holds a\n"
     "look). Looks only: battles, encounters and saves are untouched\n"
     "(docs/flags.md).\n\n"
+    "--ship-traffic puts more ships in the world map's sky, sailing between ports\n"
+    "(=light, =normal or =busy). Looks only: they can't be touched, and battles, encounters\n"
+    "and saves are untouched.\n\n"
     "--fps <n> shows n pictures a second (60, 120, 144) where the game draws 30: each game\n"
     "tick is drawn again between ticks with the camera and models moved part of the way.\n"
     "Looks only: the game runs as without it. Works with --cel-shade and --bloom; off\n"
@@ -253,6 +271,9 @@ static const char usage[] =
     "and models on as they were moving, so --fps's tick of delay is gone. A thing that\n"
     "stops or turns sharply overshoots for one tick. SKIES_FPS=lead=0..1 sets how far\n"
     "ahead (1, the default, all the way; 0 is --fps's timing) (docs/fps.md).\n\n"
+    "--quick-controls, with either, has the ship on the world map, Vyse on foot and the\n"
+    "camera behind them answer the stick between ticks. The cheats menu's Tools page\n"
+    "turns it off and on (docs/fps.md).\n\n"
     "--widescreen fills a wide window: the 3D scene shows more at the sides, the in-game\n"
     "HUD and the menus' side panels move out to the window's edges, keeping their shape,\n"
     "with screen-wide fills, fades and backdrops stretched across. The window opens at 16:9; resize it to any shape wider\n"
@@ -292,6 +313,9 @@ static const char usage[] =
     "hit, it counters), X opens the command ring for magic, S-moves and items, the D-pad\n"
     "changes leader; the allies attack on their own and the enemies show what is coming.\n"
     "SKIES_LIVE holds the tunables (docs/live-battles.md).\n\n"
+    "--new-game-plus adds New Game+ to the title, a beta: the story from its start with\n"
+    "the levels, gear, items and gold of a save made in Soltis, against enemies as strong as\n"
+    "the party (docs/new-game-plus.md).\n\n"
     "--textures <dir> loads a texture pack: PNG or DDS files named as Dolphin names its\n"
     "custom textures (tex1_...), which replace the game's textures they match\n"
     "(docs/texture-packs.md). Each PNG gets its smaller mip levels built as it loads, so a\n"
@@ -318,8 +342,14 @@ static const char usage[] =
     "frames: 0 fatal error, 1 no disc, 2 cover open, 3 wrong disc, 4 read retry.\n\n"
     "--check-converters <file> runs every disc format converter over every file of its format\n"
     "and writes one line per conversion (path, converter, result, hash), then exits.\n"
-    "--check-language-scripts <file>, with --language ja, puts every field script through the\n"
-    "Japanese text splice and writes one line per script (docs/language.md), then exits.\n\n"
+    "--check-language-scripts <file>, with --language ja or a mod's, puts every field script\n"
+    "through the text splice and writes one line per script (docs/language.md), then exits.\n\n"
+    "--export-language <dir> writes the disc's dialogue and menu text into <dir> as a language\n"
+    "mod to translate, then exits: in English, or in the language --language names. With a\n"
+    "European disc that carries a fan translation this makes a mod of the translation.\n"
+    "--check-language <file>, with --language <a mod's code>, writes what the mod leaves in\n"
+    "English and what does not fit. --share-language <dir> writes a copy of the mod to give\n"
+    "away, without the lines that are still the disc's (docs/modding/languages.md).\n\n"
     "--extract-scripts <dir> converts the enemy programs, ship-battle rules and field scripts on\n"
     "your disc into Lua scripts in <dir>/retail, checking each against the disc, then exits; it\n"
     "fails when any script differs. --verify-scripts <dir> checks the scripts already there the\n"
@@ -345,7 +375,8 @@ static const char usage[] =
     "--language <code> plays in another language: fr, es or de take their text from the\n"
     "European disc, which --eu-disc <path> names (Skies of Arcadia Legends, GEAP8P); the US\n"
     "disc stays the one the game runs from. ja takes it from the Japanese disc (--jp-disc).\n"
-    "en, the default, is the US disc alone (docs/language.md, decision 0046).\n\n"
+    "en, the default, is the US disc alone (docs/language.md, decision 0046). Any other code is\n"
+    "a language mod's, in the scripts folder's mods/ (docs/modding/languages.md).\n\n"
     "--voices ja plays the Japanese voice actors' lines, whatever the text's language, from the\n"
     "Japanese disc, which --jp-disc <path> names (Eternal Arcadia Legends, GEAJ8P); en, the\n"
     "default, keeps the English cast (docs/language.md).\n\n"
@@ -420,54 +451,12 @@ static int fail(const char *message) {
     return 1;
 }
 
-/* Whether the flag `--name` is given. */
-static int flag(int argc, char *argv[], const char *name) {
-    for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], name) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* Whether presenting waits for the display's refresh. The VI layer paces frames itself
- * (src/host/vi.c), and --fast relies on presents that never wait. Without vsync aurora
- * presents in Mailbox mode, which never tears, where the backend has it; Metal has no
- * mailbox, so aurora takes Immediate there, which turns CAMetalLayer's displaySyncEnabled
- * off, and in full screen a Mac showed each new frame from wherever the display had got
- * to: a tear line across the picture in fast camera pans (the opening's cutscenes, a
- * player's report on an M1 Pro; the development notes). On the Mac presenting waits
- * (Fifo) except under --fast: 30 ticks a second, or --fps's rate when it matches the
- * display, come no faster than it refreshes, so a present waits only for the next refresh. */
-static int vsync_wanted(int fast, int asked, int refused) {
-    if (fast) {
-        return 0;
-    }
-    if (asked || refused) {
-        return asked; /* --vsync or --no-vsync (the launcher's V-Sync) */
-    }
-#ifdef __APPLE__
-    return 1;
-#else
-    return 0;
-#endif
-}
-
-/* The value of `--name value` or `--name=value`. */
-static const char *argument(int argc, char *argv[], const char *name) {
-    size_t length = strlen(name);
-    for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], name) == 0 && i + 1 < argc) {
-            return argv[i + 1];
-        }
-        if (strncmp(argv[i], name, length) == 0 && argv[i][length] == '=') {
-            return argv[i] + length + 1;
-        }
-    }
-    return NULL;
-}
+/* The command line, as the options' table reads it (src/features/options/options.c). */
+#define flag skies_flag
+#define argument skies_argument
 
 int main(int argc, char *argv[]) {
+    skies_save_state_place(argv); /* macOS, with save states on: again, at a fixed address */
     /* Windows, started with a double-click: the log goes to a file (docs/windows.md). */
     skies_log_to_file_without_console();
     /* Windows: a hard crash or abort logs its stack (src/host/crash_report.c). */
@@ -498,6 +487,13 @@ int main(int argc, char *argv[]) {
      * the launcher opens in the game's window and makes the command line the rest of main
      * reads (docs/launcher.md). */
     const int launcher = skies_launcher_wanted(argc, argv);
+    /* Set Sail writes the settings, and the game its saves: a script's go in a folder of its own. Before
+     * aurora starts, which opens its caches in the port's folder, the player's without one. */
+    if (argument(argc, argv, "--launcher-script") != NULL && skies_launcher_data_folder() == NULL) {
+        skies_log(SKIES_LOG_ERROR, "skies::launcher",
+                  "script: RECOMPLAUNCHER_DATA has to name a folder for its settings and saves");
+        return 1;
+    }
     const char *dump = argument(argc, argv, "--dump-textures");
     int fast = flag(argc, argv, "--fast");
     const int background = flag(argc, argv, "--background");
@@ -514,6 +510,11 @@ int main(int argc, char *argv[]) {
     unsigned int window_height = widescreen || launcher ? 720 : 0;
     if (window_size != NULL && sscanf(window_size, "%ux%u", &window_width, &window_height) != 2) {
         return fail(usage);
+    }
+    if (background) {
+        /* Before SDL starts, a launcher script's launcher included, and before any startup error
+         * (src/host/log.c). */
+        skies_background_enable();
     }
     skies_app_identity();
     /* --renderer, or the launcher's saved one: aurora picks the backend as it opens the window,
@@ -543,8 +544,9 @@ int main(int argc, char *argv[]) {
         .userPath = card != NULL ? card : skies_user_folder(),
         .allowTextureDumps = dump != NULL,
         /* On the Mac presenting waits for the display's refresh, except under --fast,
-         * which runs frames as fast as the host can draw them (vsync_wanted). */
-        .vsync = vsync_wanted(fast, flag(argc, argv, "--vsync"), flag(argc, argv, "--no-vsync")) != 0,
+         * which runs frames as fast as the host can draw them (skies_vsync_wanted,
+         * src/features/options/options.c). */
+        .vsync = skies_vsync_wanted(argc, argv) != 0,
         .desiredBackend = (AuroraBackend)backend,
         /* A handheld starts full screen (handheld.c). On Android that hides the status and
          * navigation bars (SDL's immersive mode): a window leaves them showing and is
@@ -560,8 +562,9 @@ int main(int argc, char *argv[]) {
          * corner and Windows put its title bar above the screen. */
         .windowPosX = -1,
         .windowPosY = -1,
-        /* The launcher's typefaces join ImGui's default font (launcher.cpp). */
-        .imGuiInitCallback = launcher ? &skies_launcher_imgui_init : NULL,
+        /* The launcher's typefaces join ImGui's default font (src/launcher/c/host_layer.cpp): for
+         * the launcher, and after a soft reset for its options in the game. */
+        .imGuiInitCallback = launcher || flag(argc, argv, SKIES_OPTIONS_MARKER) ? &skies_launcher_imgui_init : NULL,
     };
     if (launcher) {
         int chosen_argc = 0;
@@ -570,18 +573,24 @@ int main(int argc, char *argv[]) {
         if (window_size == NULL) {
             skies_window_fit_display();
         }
-        if (!skies_launcher_run(argc, argv, &chosen_argc, &chosen_argv)) {
+        if (background) {
+            skies_background_apply();
+        }
+        const int left = skies_launcher_run(argc, argv, &chosen_argc, &chosen_argv);
+        if (left <= 0) {
+            skies_capture_finish(); /* a --launcher-script's */
             aurora_shutdown();
-            return 0; /* Stay ashore */
+            return left == 0 ? 0 : 1; /* Stay ashore, or the script failed */
         }
         argc = chosen_argc;
         argv = chosen_argv;
+        skies_scripts_show_progress(skies_launcher_progress);
         /* A soft reset restarts straight into the game with the launcher's command line. */
         skies_restart_configure(argc, argv);
         fast = flag(argc, argv, "--fast");
         widescreen = flag(argc, argv, "--widescreen");
         {
-            const int vsync = vsync_wanted(fast, flag(argc, argv, "--vsync"), flag(argc, argv, "--no-vsync")) != 0;
+            const int vsync = skies_vsync_wanted(argc, argv) != 0;
             if (vsync != config.vsync) {
                 aurora_enable_vsync(vsync); /* the launcher's V-Sync, or a recorded command line with --fast */
             }
@@ -612,10 +621,6 @@ int main(int argc, char *argv[]) {
     const char *capture = argument(argc, argv, "--capture");
     const char *cheat = argument(argc, argv, "--cheat");
 
-    if (background) {
-        /* Before SDL starts and before any startup error (src/host/log.c). */
-        skies_background_enable();
-    }
     if (disc == NULL) {
         return fail(usage);
     }
@@ -642,9 +647,6 @@ int main(int argc, char *argv[]) {
     }
     if (flag(argc, argv, "--pace")) {
         skies_pace_enable();
-    }
-    if (flag(argc, argv, "--no-display-sync")) {
-        skies_display_sync_set(0); /* the console's field clock (docs/display-sync.md) */
     }
     if (flag(argc, argv, "--retail-disc-polls")) {
         skies_retail_disc_polls_enable();
@@ -725,10 +727,8 @@ int main(int argc, char *argv[]) {
         return fail(usage);
     }
     skies_retail_card_pacing = flag(argc, argv, "--retail-card-pacing");
-    if (flag(argc, argv, "--easy-battles")) {
-        skies_easy_battles_enable();
-    } else if (flag(argc, argv, "--invincible")) {
-        skies_invincible_enable();
+    if (flag(argc, argv, "--easy-battles") || flag(argc, argv, "--invincible")) {
+        /* The launcher's, below; the rest are for tests. */
     } else if (argument(argc, argv, "--sparring-from") != NULL) {
         skies_sparring_from((unsigned int)strtoul(argument(argc, argv, "--sparring-from"), NULL, 10));
     } else if (argument(argc, argv, "--sturdy-from") != NULL) {
@@ -744,113 +744,18 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--scene") != NULL && !skies_scene_configure(argument(argc, argv, "--scene"), launcher)) {
         return 1;
     }
-    if (flag(argc, argv, "--save-anywhere") && !skies_scene_active()) {
-        skies_save_anywhere_enable();
-    }
     if (argument(argc, argv, "--start-scene") != NULL &&
         !skies_start_scene_configure(argument(argc, argv, "--start-scene"))) {
         return fail(usage);
     }
-    if (flag(argc, argv, "--load-where-saved")) {
-        skies_load_where_saved_enable();
-    }
-    if (flag(argc, argv, "--save-files")) {
-        skies_save_files_enable();
-    }
     if (argument(argc, argv, "--import-card") != NULL) {
         skies_save_files_import_from(argument(argc, argv, "--import-card"));
-    }
-    /* The quick moves (src/features/quickmove/quick_move.c, docs/quick-move.md), each off
-     * by default so a recorded session replays as it was played. */
-    if (flag(argc, argv, "--quick-ladders")) {
-        skies_quick_ladders_enable();
-    }
-    if (flag(argc, argv, "--quick-doors")) {
-        skies_quick_doors_enable(2);
-    } else if (argument(argc, argv, "--quick-doors") != NULL &&
-               !skies_quick_doors_enable((unsigned int)strtoul(argument(argc, argv, "--quick-doors"), NULL, 10))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--quick-diving")) {
-        skies_quick_diving_enable();
-    }
-    if (flag(argc, argv, "--quick-moonfish")) {
-        skies_quick_moonfish_enable();
-    }
-    if (flag(argc, argv, "--cigar")) {
-        skies_cigar_enable();
-    }
-    if (flag(argc, argv, "--dreamcast-scenes")) {
-        skies_dreamcast_scenes_enable();
-    }
-    if (flag(argc, argv, "--dreamcast-dancer")) {
-        skies_dreamcast_dancer_enable();
-    }
-    if (flag(argc, argv, "--dreamcast-victory-pose")) {
-        skies_smoking_pose_enable(argument(argc, argv, "--dreamcast-textures"));
     }
     if (argument(argc, argv, "--victory-pose") != NULL && !skies_smoking_pose_force(argument(argc, argv, "--victory-pose"))) {
         return fail(usage);
     }
-    if (flag(argc, argv, "--dreamcast-fog")) {
-        skies_dreamcast_fog_enable();
-    }
-    /* The US text's fixes (docs/restorations.md), on by default. */
-    if (flag(argc, argv, "--no-text-fixes")) {
-        skies_text_fixes_disable();
-    }
-    /* Fast-forward (src/features/fastforward, docs/fast-forward.md), off by default. */
-    if (argument(argc, argv, "--fast-forward") != NULL &&
-        !skies_fast_forward_set((unsigned int)strtoul(argument(argc, argv, "--fast-forward"), NULL, 10))) {
-        return fail(usage);
-    }
-    if (argument(argc, argv, "--battle-speed") != NULL &&
-        !skies_battle_speed_set((unsigned int)strtoul(argument(argc, argv, "--battle-speed"), NULL, 10))) {
-        return fail(usage);
-    }
-    /* The spell skip (src/features/fastforward/spell_skip.cpp), off by default. */
-    if (flag(argc, argv, "--skip-spells")) {
-        skies_spell_skip_enable();
-    }
-    /* The dialogue log (src/features/dialogue/dialogue_log.cpp), off by default. */
-    if (flag(argc, argv, "--dialogue-log")) {
-        skies_dialogue_log_enable();
-    }
-    /* Touch controls (src/features/controls/touch_controls.cpp, docs/controls.md): auto on
-     * Android, off elsewhere. */
-    if ((argument(argc, argv, "--touch-controls") != NULL &&
-         !skies_touch_controls_set(argument(argc, argv, "--touch-controls"))) ||
-        (argument(argc, argv, "--touch-size") != NULL && !skies_touch_size_set(argument(argc, argv, "--touch-size"))) ||
-        (argument(argc, argv, "--touch-opacity") != NULL &&
-         !skies_touch_opacity_set(atoi(argument(argc, argv, "--touch-opacity")))) ||
-        (argument(argc, argv, "--touch-style") != NULL && !skies_touch_style_set(argument(argc, argv, "--touch-style")))) {
-        return fail(usage);
-    }
-    /* Battle buttons (src/features/controls/battle_buttons.c, docs/controls.md), off by default. */
-    if (flag(argc, argv, "--battle-buttons")) {
-        skies_battle_buttons_enable();
-    }
-    /* Camera control (src/features/camera/camera_control.c, docs/camera-control.md), off
-     * by default so the camera is the console's. */
-    if (flag(argc, argv, "--camera-control")) {
-        skies_camera_control_enable(0);
-    } else if (argument(argc, argv, "--camera-control") != NULL) {
-        skies_camera_control_enable(strcmp(argument(argc, argv, "--camera-control"), "inverted") == 0);
-    }
-    if (argument(argc, argv, "--field-of-view") != NULL &&
-        !skies_field_of_view_set(atoi(argument(argc, argv, "--field-of-view")))) {
-        return fail(usage);
-    }
-    /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md), on by default: it
-     * changes nothing until it is opened. */
-    if (flag(argc, argv, "--no-photo-mode")) {
-        skies_photo_disable();
-    }
     if (argument(argc, argv, "--photo-script") != NULL) {
         skies_photo_script(argument(argc, argv, "--photo-script"));
-    }
-    if (flag(argc, argv, "--live-battles")) {
-        skies_live_battle_enable();
     }
     if (argument(argc, argv, "--scripts") != NULL) {
         skies_scripts_configure(argument(argc, argv, "--scripts"));
@@ -885,154 +790,17 @@ int main(int argc, char *argv[]) {
     if (argument(argc, argv, "--voices") != NULL) {
         skies_voices_configure(argument(argc, argv, "--voices"));
     }
-    if (argument(argc, argv, "--lip-sync") != NULL) {
-        skies_lip_sync_enable(argument(argc, argv, "--lip-sync"));
-    }
-    if (flag(argc, argv, "--no-encounters")) {
-        skies_cheat_menu_no_encounters();
-    }
     if (argument(argc, argv, "--encounters-from") != NULL) {
         skies_cheat_menu_encounters_from((unsigned int)strtoul(argument(argc, argv, "--encounters-from"), NULL, 10));
     }
-    {
-        /* Rates (src/features/cheats/rates.c, docs/cheats.md "Rates"), each 1x by default. */
-        static const struct {
-            const char *flag;
-            int kind;
-        } rate_flags[] = {
-            {"--encounter-rate", SKIES_RATE_ENCOUNTERS},
-            {"--exp-rate", SKIES_RATE_EXP},
-            {"--gold-rate", SKIES_RATE_GOLD},
-            {"--magic-exp-rate", SKIES_RATE_MAGIC_EXP},
-        };
-        for (size_t i = 0; i < sizeof(rate_flags) / sizeof(rate_flags[0]); i++) {
-            const char *rate = argument(argc, argv, rate_flags[i].flag);
-            if (rate != NULL && !skies_rates_configure(rate_flags[i].kind, rate)) {
-                return fail(usage);
-            }
-        }
-    }
-    if (flag(argc, argv, "--hold-b-skips-battles")) {
-        skies_rates_hold_b_enable();
-    }
-    if (flag(argc, argv, "--cel-shade")) {
-        skies_cel_shade_configure(NULL);
-    } else if (argument(argc, argv, "--cel-shade") != NULL &&
-               !skies_cel_shade_configure(argument(argc, argv, "--cel-shade"))) {
+    /* Every option the launcher offers (src/features/options/options.c). After --scene, which
+     * --save-anywhere yields to. */
+    if (!skies_options_start(argc, argv)) {
         return fail(usage);
-    }
-    if (flag(argc, argv, "--bloom")) {
-        skies_bloom_configure(NULL);
-    } else if (argument(argc, argv, "--bloom") != NULL &&
-               !skies_bloom_configure(argument(argc, argv, "--bloom"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--psx")) {
-        skies_psx_configure(NULL);
-    } else if (argument(argc, argv, "--psx") != NULL && !skies_psx_configure(argument(argc, argv, "--psx"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--valkyria")) {
-        skies_painterly_configure(NULL);
-    } else if (argument(argc, argv, "--valkyria") != NULL &&
-               !skies_painterly_configure(argument(argc, argv, "--valkyria"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--real-clouds")) {
-        skies_real_clouds_configure(NULL);
-    } else if (argument(argc, argv, "--real-clouds") != NULL &&
-               !skies_real_clouds_configure(argument(argc, argv, "--real-clouds"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--god-rays")) {
-        skies_god_rays_configure(NULL);
-    } else if (argument(argc, argv, "--god-rays") != NULL &&
-               !skies_god_rays_configure(argument(argc, argv, "--god-rays"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--day-night")) {
-        if (!skies_day_night_configure(NULL)) {
-            return fail(usage);
-        }
-    } else if (argument(argc, argv, "--day-night") != NULL &&
-               !skies_day_night_configure(argument(argc, argv, "--day-night"))) {
-        return fail(usage);
-    }
-    /* On by default on Android, where the GPU is tile-based and smooth motion can't keep up
-     * without it (docs/android.md, "Defaults"); the default lives here rather than in the
-     * launcher because RecompLauncher can start the game without ours. */
-#ifdef __ANDROID__
-    const int merge_default = 1;
-#else
-    const int merge_default = 0;
-#endif
-    if (flag(argc, argv, "--merge-draws") || (merge_default && !flag(argc, argv, "--no-merge-draws"))) {
-        aurora_gx_merge_small_draws(true);
-    }
-    if (flag(argc, argv, "--bump-map")) {
-        skies_bump_map_configure(NULL);
-    } else if (argument(argc, argv, "--bump-map") != NULL &&
-               !skies_bump_map_configure(argument(argc, argv, "--bump-map"))) {
-        return fail(usage);
-    }
-    /* The renderer's options (src/features/graphics/render_options.cpp, docs/graphics-options.md). */
-    if ((argument(argc, argv, "--texture-filter") != NULL || argument(argc, argv, "--anisotropy") != NULL) &&
-        !skies_texture_filtering_configure(argument(argc, argv, "--texture-filter"),
-                                           argument(argc, argv, "--anisotropy"))) {
-        return fail(usage);
-    }
-    if (argument(argc, argv, "--msaa") != NULL && !skies_msaa_configure(argument(argc, argv, "--msaa"))) {
-        return fail(usage);
-    }
-    if (argument(argc, argv, "--resolution") != NULL &&
-        !skies_resolution_configure(argument(argc, argv, "--resolution"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--soften")) {
-        skies_soften_enable();
-    }
-    if (flag(argc, argv, "--show-fps")) {
-        skies_show_fps_enable();
-    }
-    if (argument(argc, argv, "--fps") != NULL && argument(argc, argv, "--fps-lead") != NULL) {
-        skies_log(SKIES_LOG_ERROR, "skies::main", "--fps and --fps-lead are two timings of one feature: pick one");
-        return fail(usage);
-    }
-    if ((argument(argc, argv, "--fps") != NULL || argument(argc, argv, "--fps-lead") != NULL) &&
-        !skies_frame_rate_configure(argument(argc, argv, "--fps") != NULL ? argument(argc, argv, "--fps")
-                                                                         : argument(argc, argv, "--fps-lead"),
-                                    fast && !flag(argc, argv, "--pace") && !flag(argc, argv, "--pace-after-replay") &&
-                                        argument(argc, argv, "--pace-from") == NULL,
-                                    argument(argc, argv, "--fps-lead") != NULL)) {
-        return fail(usage);
-    }
-    if (widescreen) {
-        skies_widescreen_configure();
-        if (argument(argc, argv, "--hud-aspect") != NULL &&
-            !skies_widescreen_hud_aspect(argument(argc, argv, "--hud-aspect"))) {
-            return fail(usage);
-        }
-        if (argument(argc, argv, "--cutscene-bars") != NULL &&
-            !skies_widescreen_cutscene_bars(argument(argc, argv, "--cutscene-bars"))) {
-            return fail(usage);
-        }
-        if (flag(argc, argv, "--no-letterbox")) {
-            skies_widescreen_hide_letterbox();
-        }
-    }
-    if (flag(argc, argv, "--mute") || background) {
-        skies_audio_mute();
     }
     if (argument(argc, argv, "--dump-audio") != NULL &&
         !skies_audio_dump_configure(argument(argc, argv, "--dump-audio"), argument(argc, argv, "--dump-seconds"))) {
         return fail(usage);
-    }
-    if (argument(argc, argv, "--dreamcast-music") != NULL &&
-        !skies_dc_music_configure(argument(argc, argv, "--dreamcast-music"))) {
-        return fail(usage);
-    }
-    if (flag(argc, argv, "--gamecube-intro-music")) {
-        skies_dc_music_gamecube_intro();
     }
     if (argument(argc, argv, "--sound-test") != NULL &&
         !skies_sound_test_configure(argument(argc, argv, "--sound-test"))) {
@@ -1051,31 +819,9 @@ int main(int argc, char *argv[]) {
     }
     skies_frame_rate_fit_display(); /* now that the window is on a display */
     skies_render_options_apply();   /* MSAA and the resolution, before the game's first frame */
-    if (flag(argc, argv, "--no-texture-mips")) {
-        skies_texture_mips_enabled = 0;
-    }
-    if (argument(argc, argv, "--textures") != NULL && !skies_texture_pack_load(argument(argc, argv, "--textures"))) {
+    if (!skies_options_start_drawing()) {
         aurora_shutdown();
         return fail(usage);
-    }
-    if (argument(argc, argv, "--dreamcast-textures") != NULL) {
-        /* --dreamcast-textures-use names the folders (all four without it); --no-dreamcast-faces
-         * and --no-dreamcast-clouds take one out, as the launcher's switches do. */
-        const char *use = argument(argc, argv, "--dreamcast-textures-use");
-        char folders[256];
-        snprintf(folders, sizeof(folders), ",%s,", use != NULL ? use : "originals,full-size,faces,clouds");
-        static const char *const dropped[][2] = {{"--no-dreamcast-faces", ",faces,"},
-                                                 {"--no-dreamcast-clouds", ",clouds,"}};
-        for (size_t i = 0; i < sizeof(dropped) / sizeof(dropped[0]); i++) {
-            char *at = strstr(folders, dropped[i][1]);
-            if (flag(argc, argv, dropped[i][0]) && at != NULL) {
-                memmove(at, at + strlen(dropped[i][1]) - 1, strlen(at + strlen(dropped[i][1]) - 1) + 1);
-            }
-        }
-        if (!skies_dreamcast_textures_load(argument(argc, argv, "--dreamcast-textures"), folders)) {
-            aurora_shutdown();
-            return fail(usage);
-        }
     }
     if (background) {
         skies_background_apply();
@@ -1155,6 +901,18 @@ int main(int argc, char *argv[]) {
         aurora_shutdown();
         return written ? 0 : 1;
     }
+    if (argument(argc, argv, "--export-language") != NULL || argument(argc, argv, "--check-language") != NULL ||
+        argument(argc, argv, "--share-language") != NULL) {
+        /* Decision 0058: no game, the translators' tools. */
+        int written = argument(argc, argv, "--export-language") != NULL
+                          ? skies_export_language(argument(argc, argv, "--export-language"))
+                      : argument(argc, argv, "--check-language") != NULL
+                          ? skies_check_language(argument(argc, argv, "--check-language"))
+                          : skies_share_language(argument(argc, argv, "--share-language"));
+        aurora_dvd_close();
+        aurora_shutdown();
+        return written ? 0 : 1;
+    }
     if (argument(argc, argv, "--extract-scripts") != NULL || argument(argc, argv, "--verify-scripts") != NULL) {
         /* Decision 0023: no game, the disc's enemy programs converted to Lua and checked. */
         int passed = argument(argc, argv, "--extract-scripts") != NULL
@@ -1190,6 +948,9 @@ int main(int argc, char *argv[]) {
     if (!skies_scripts_load()) {
         aurora_dvd_close();
         aurora_shutdown();
+        if (skies_scripts_left()) {
+            return 0; /* the player closed the window meanwhile */
+        }
         return fail("--scripts or --check-scripts cannot be used as given. The log has details.");
     }
     if (!skies_mod_files_load()) {

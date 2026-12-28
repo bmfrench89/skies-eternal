@@ -9,6 +9,7 @@
 #include "main_mode.h"
 #include "vec3f.h"
 #include "live_camera.h"
+#include "facing_hooks.h"
 #include "field_actor.h"
 #include "route_path.h"
 #include "effect_children_global.h"
@@ -4979,6 +4980,9 @@ void attached_particle_place_draw(AttachedParticlePlaceDrawObject *self, Attache
         default:
             *(u32 *)&self->position_44.x = live_camera.rotation_x;
             *(u32 *)&self->position_44.y = live_camera.rotation_y;
+            if (skies_facing_on) { /* photo mode */
+                skies_facing_taken(SKIES_FACING_CAMERA);
+            }
             *(s32 *)&self->position_44.z = offset;
             break;
         case 1:
@@ -5050,6 +5054,9 @@ void attached_particle_place_draw(AttachedParticlePlaceDrawObject *self, Attache
     default:
         *(u32 *)&self->position_44.x = live_camera.rotation_x;
         *(u32 *)&self->position_44.y = live_camera.rotation_y;
+        if (skies_facing_on) { /* photo mode */
+            skies_facing_taken(SKIES_FACING_CAMERA);
+        }
         *(s32 *)&self->position_44.z = offset;
         break;
     case 1:
@@ -5413,6 +5420,8 @@ void child_particle_task(ChildParticleTaskTask *task)
                     if (!(projected.x > 640.0f + a->radius) && !(projected.x < -a->radius) &&
                         !(projected.y > 480.0f + a->radius) && !(projected.y < -a->radius)) {
                         attached_particle_place_draw(o, p);
+                    } else {
+                        SKIES_PHOTO_DRAW_PAST_EDGE(o, attached_particle_place_draw(o, p));
                     }
                 } else {
                     attached_particle_place_draw(o, p);

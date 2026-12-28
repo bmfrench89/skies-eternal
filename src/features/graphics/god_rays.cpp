@@ -47,6 +47,11 @@
  * marks its place in the tick's GX stream, and each picture replayed between ticks draws
  * the shafts again there over its own scene, with the tick's sun (aurora_replay_mark).
  *
+ * With --real-clouds the real clouds stand in for the shader's own cloud layer: the picture's
+ * clouds, as they were just marched, say how much light the sky lets through, and the sky is what
+ * they put at the far plane. With the clock's sun (--day-night, photo mode's hour) the sun
+ * climbs, sinks and turns orange by it.
+ *
  * SKIES_GOD_RAYS="name=value,..." overrides the preset's constants for tuning (the names
  * in the tunables table); SKIES_GOD_RAYS_DEBUG=1 shows the shafts' source, 2 the sky and
  * the sun, 3 the distance, 4 what the sky lets through, 5 the cloud layer, 6 the added
@@ -63,6 +68,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 // The debug traces' backtraces: bionic has backtrace only from API 33 (the app targets 28),
 // and Windows has neither backtrace nor dladdr.
 #if !defined(__ANDROID__) && !defined(_WIN32)
@@ -74,13 +80,19 @@
 #include <string>
 #include <vector>
 
+#include "../../../extern/aurora/lib/webgpu/gpu_prof.hpp"
+#include "../savestate/save_state.h"
 #include "look_pipelines.hpp"
+#include "real_clouds.hpp"
 
 extern "C" {
 #include "platform.h"
+#include "../../game/include/facing_hooks.h" /* skies_photo_show_everything */
 extern GXLightObj light_bank1_objects[8]; /* the scene light table's eight light objects (chunk_gpu_load_material_bank1) */
 extern void *matrix_stack_base; /* the Ninja matrix stack's base: the view (3 x 4 floats, world to view) */
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
+extern unsigned char party_route[]; /* +0x04: the route's mode word (task_run_deferred_queue) */
+extern int main_mode;               /* 7: a battle */
 }
 
 #define MODULE "skies::rays"
@@ -90,9 +102,9 @@ namespace {
 bool enabled;
 bool virtual_sun; /* the "sun" and "storm" presets; "light" places light 0 itself */
 
-/* Whether light 0 and the view are followed: for the god rays or the real clouds. */
+/* Whether light 0 and the view are followed: for the god rays, the real clouds, the sketch or the rocks. */
 bool tracking(void) {
-    return enabled || skies_real_clouds_enabled() || skies_painterly_enabled();
+    return enabled || skies_real_clouds_enabled() || skies_painterly_enabled() || skies_fine_rocks_enabled();
 }
 
 /* Game thread. The sun: light 0 of the scene's light table, in view space, with the
@@ -130,6 +142,14 @@ unsigned stale_frames; /* frames since a load matched the view's rotation */
 float up_sign = 1.0f;
 constexpr unsigned UpHoldFrames = 30;
 unsigned pending_up_frames; /* level frames in a row whose up differs from up_axis */
+/* The route (and whether it is a battle in it) whose level views have shown up_axis for UpHoldFrames
+ * frames, or -1; and the scene of the last frame, with how many it has shown it for so far. */
+int up_known_in = -1;
+int up_scene = -1;
+unsigned up_seen_frames;
+/* The opening. Its world is Y-up throughout, but its shots look straight up at the moon and straight
+ * down from the mast for seconds on end, from its first frame on. */
+constexpr int OpeningRoute = 201;
 /* The strength the shafts are drawn at, eased toward the sun's (skies_god_rays_scene), and
  * where they last came from, which they fade out from when the sun leaves. */
 float shown_strength;
@@ -157,6 +177,7 @@ struct Tunables {
     float darken;    /* how much darker the frame gets away from the sun */
     float shoulder;  /* how much the tone map spares bright scene pixels (0: plain add) */
     float elevation; /* the virtual sun's elevation above the horizon, degrees */
+    float low, noon; /* and with a clock (--day-night, photo mode's hour): on the horizon and at noon */
     float azimuth;   /* its heading, degrees from light 0's about world up */
     float near;      /* the shafts' share over near scenery and models (0 to 1) */
     float warmth;    /* how far the shafts' colour goes from white to the warm tint */
@@ -177,7 +198,7 @@ constexpr Tunables SunPreset = {
     .gate_lo = 0.22f, .gate_hi = 0.5f, .sky_near = 0.0015f, .sky_cap = 0.08f,
     .glow = 0.45f, .bright = 0.04f, .core = 0.016f, .halo = 0.35f, .streaks = 0.0f,
     .rim = 0.0f, .darken = 0.12f, .shoulder = 0.6f,
-    .elevation = 14.0f, .azimuth = 0.0f, .near = 0.0f, .warmth = 0.35f,
+    .elevation = 14.0f, .low = 4.0f, .noon = 30.0f, .azimuth = 0.0f, .near = 0.0f, .warmth = 0.35f,
     .clouds = 0.9f, .cloud_scale = 8.0f, .cover = 0.5f, .fade = 0.8f, .fog = 1.0f,
 };
 constexpr Tunables StormPreset = {
@@ -185,7 +206,7 @@ constexpr Tunables StormPreset = {
     .gate_lo = 0.3f, .gate_hi = 0.6f, .sky_near = 0.0015f, .sky_cap = 0.08f,
     .glow = 0.4f, .bright = 0.03f, .core = 0.015f, .halo = 0.4f, .streaks = 0.0f,
     .rim = 0.0f, .darken = 0.25f, .shoulder = 0.7f,
-    .elevation = 10.0f, .azimuth = 0.0f, .near = 0.0f, .warmth = 0.6f,
+    .elevation = 10.0f, .low = 4.0f, .noon = 24.0f, .azimuth = 0.0f, .near = 0.0f, .warmth = 0.6f,
     .clouds = 1.0f, .cloud_scale = 7.0f, .cover = 0.5f, .fade = 0.9f, .fog = 1.0f,
 };
 constexpr Tunables LightPreset = {
@@ -193,7 +214,7 @@ constexpr Tunables LightPreset = {
     .gate_lo = 0.0f, .gate_hi = 0.0f, .sky_near = 0.0015f, .sky_cap = 0.08f,
     .glow = 0.7f, .bright = 0.3f, .core = 0.0f, .halo = 0.0f, .streaks = 0.0f,
     .rim = 0.0f, .darken = 0.0f, .shoulder = 0.0f,
-    .elevation = 0.0f, .azimuth = 0.0f, .near = 0.35f, .warmth = 0.5f,
+    .elevation = 0.0f, .low = 0.0f, .noon = 0.0f, .azimuth = 0.0f, .near = 0.35f, .warmth = 0.5f,
     .clouds = 0.0f, .cloud_scale = 7.0f, .cover = 0.5f, .fade = 100.0f, .fog = 1.0f,
 };
 
@@ -208,6 +229,7 @@ const Tunable tunables[] = {
     {"glow", &Tunables::glow},         {"bright", &Tunables::bright},       {"core", &Tunables::core},
     {"halo", &Tunables::halo},         {"streaks", &Tunables::streaks},     {"rim", &Tunables::rim},
     {"darken", &Tunables::darken},     {"shoulder", &Tunables::shoulder},   {"elevation", &Tunables::elevation},
+    {"low", &Tunables::low},           {"noon", &Tunables::noon},
     {"azimuth", &Tunables::azimuth},   {"near", &Tunables::near},           {"warmth", &Tunables::warmth},
     {"clouds", &Tunables::clouds},     {"cloud_scale", &Tunables::cloud_scale}, {"cover", &Tunables::cover},
     {"fade", &Tunables::fade},         {"fog", &Tunables::fog},
@@ -228,6 +250,17 @@ struct Transform {
 constexpr unsigned Transforms = 16;
 Transform transforms[Transforms];
 unsigned next_transform;
+/* The 2.0 scene path (scene.c) loads a model's light long after it was transformed, so the
+ * transforms of a tick that records are kept here too, by their view position. Empty without it. */
+constexpr unsigned KeptTransforms = 4096; /* a power of two */
+Transform kept_transforms[KeptTransforms];
+Transform &kept_transform(const float view[3]) {
+    unsigned words[3];
+    memcpy(words, view, sizeof(words));
+    unsigned hash = (words[0] * 0x9E3779B1u ^ words[1]) * 0x85EBCA77u ^ words[2];
+    hash *= 0xC2B2AE3Du;
+    return kept_transforms[(hash ^ hash >> 15) & (KeptTransforms - 1)];
+}
 float last_world[3]; /* light 0's world position at its last transform */
 constexpr float Reach = 0.9f; /* the farthest the shafts' source goes from the screen's centre (uv) */
 constexpr float Degree = 0.017453292f;
@@ -245,12 +278,13 @@ static_assert(sizeof(AuroraLight) <= sizeof(GXLightObj), "aurora's light object"
 struct Rays {
     uint32_t slot;
     aurora::gfx::Range uniforms;
-    float width, height;
+    uint32_t width, height;
 };
 
 /* As many as the ink's: with --fps a tick makes several pictures (aurora's replays). */
 constexpr uint32_t Slots = 16;
 constexpr uint32_t UniformSize = 160;
+constexpr uint32_t OnceSize = 16;
 std::mutex slot_mutex;
 struct Views {
     wgpu::TextureView color, depth, normal;
@@ -258,10 +292,16 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
+
 /* Render worker only. */
 wgpu::TextureView no_normals; /* 1x1, unfogged: before aurora's normal buffer exists */
-wgpu::BindGroupLayout bind_layout;
-wgpu::ShaderModule module;
+wgpu::BindGroupLayout once_layout, source_layout, march_layout, composite_layout;
+wgpu::ComputePipeline once_pipeline, source_pipeline, march_pipeline;
+wgpu::ShaderModule composite_module;
+wgpu::Buffer once;                         /* find_once's results */
+wgpu::TextureView source_view, sum_view;   /* the shafts' source and the march's sums, for a picture of: */
+uint32_t targets_width, targets_height;
+aurora::gfx::EncoderTaskId task_type;
 aurora::gfx::DrawTypeId draw_type;
 
 /*
@@ -283,10 +323,17 @@ aurora::gfx::DrawTypeId draw_type;
  * band; the sum is scaled by how much light passes the cloud layer along the pixel's
  * line to the sun, so the shafts come through its gaps, and fades out by `fade`.
  *
+ * What is the same for the whole picture is worked out once (find_once), and what is soft
+ * at a smaller size: the source in about 480 lines (find_source), the march in about 240
+ * (march); the last pass, at full size, blends the march's sums between their places and
+ * adds the sun's disc and halo. Each pixel once did all of it, with some 500 texture reads:
+ * a tenth of that gives the same picture to within a level or two (docs/god-rays.md, "What
+ * it costs").
+ *
  * The output is the added light (tone mapped) in rgb and, in alpha, how much the frame
  * is darkened: the blend is src + dst (1 - src alpha).
  */
-const char *const Shader = R"(
+const char *const Common = R"(
 struct Params {
     sun: vec4f,   // sun uv x, y, strength, samples
     tint: vec4f,  // the shafts' warm colour, exposure
@@ -297,20 +344,22 @@ struct Params {
     mood: vec4f,  // darken, rim, halo, gate high
     misc: vec4f,  // seconds, shoulder, warmth, the shafts' share over near scenery
     cloud: vec4f, // cloud opacity, features per screen height, cover, fade distance
-    fog: vec4f,   // whether scenery is sky by its fog
+    fog: vec4f,   // whether scenery is sky by its fog, the real clouds' cover (0: none in the picture), the horizon's uv y at the sun,
+                  // whether the clouds have drawn the sun itself
 };
 @group(0) @binding(0) var color_tex: texture_2d<f32>;
 @group(0) @binding(1) var depth_tex: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> p: Params;
 @group(0) @binding(3) var normal_tex: texture_2d<f32>;
+@group(0) @binding(4) var cloud_tex: texture_2d<f32>; // skies_real_clouds_behind
+
+struct Once {
+    band: vec2f,   // find_band's
+    visible: f32,  // sun_visibility's
+    spare: f32,
+};
 
 var<private> band: vec2f; // the sky's distance range this frame
-
-@vertex
-fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-    var corners = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-    return vec4f(corners[index], 0.0, 1.0);
-}
 
 fn texel(uv: vec2f) -> vec2i {
     return clamp(vec2i(uv * p.size.xy), vec2i(0), vec2i(p.size.xy) - vec2i(1));
@@ -319,7 +368,7 @@ fn texel(uv: vec2f) -> vec2i {
 fn view_distance(c: vec2i) -> f32 {
     let d = textureLoad(depth_tex, c, 0).r;
     let g = select(d, 1.0 - d, p.proj.z > 0.5);
-    if (g >= 1.0) {
+    if (g >= 1.0 - 2e-7) {
         return 1e30;
     }
     return 1.0 / max(-(1.0 - p.proj.x - g) / p.proj.y, 1e-6);
@@ -383,8 +432,40 @@ fn sky_at(c: vec2i) -> f32 {
     if (d >= 1e29) {
         return 1.0;
     }
+    if (real_clouds()) {
+        // The clouds put every backdrop at the far plane, so nothing nearer is sky.
+        return fog_at(c);
+    }
     let by_depth = smoothstep(band.x * 0.8, band.x, d) * (1.0 - smoothstep(band.y, band.y * 1.15, d));
     return max(by_depth, fog_at(c));
+}
+
+// Whether the picture has the real clouds (--real-clouds), which then stand in for the cloud
+// layer below.
+fn real_clouds() -> bool {
+    return p.fog.y > 0.0;
+}
+
+// How much the cloud sea at uv takes of the sun's light rather than hiding it: below the horizon the
+// clouds lie under the light's way, not across it, while the sun is up.
+fn sea_lit(uv: vec2f) -> f32 {
+    return 0.6 * smoothstep(0.0, 0.03, uv.y - p.fog.z) * smoothstep(-0.01, 0.03, p.fog.z - p.sun.y);
+}
+
+fn cloud_texel(c: vec2i, size: vec2i) -> f32 {
+    return textureLoad(cloud_tex, clamp(c, vec2i(0), size - vec2i(1)), 0).a;
+}
+
+// How much light the real clouds behind uv let through, 0 to 1, smooth between their
+// samples (they are marched at half size).
+fn through_clouds(uv: vec2f) -> f32 {
+    let size = vec2i(textureDimensions(cloud_tex));
+    let q = uv * vec2f(size) - 0.5;
+    let c = vec2i(floor(q));
+    let f = fract(q);
+    let a = mix(cloud_texel(c, size), cloud_texel(c + vec2i(1, 0), size), f.x);
+    let b = mix(cloud_texel(c + vec2i(0, 1), size), cloud_texel(c + vec2i(1, 1), size), f.x);
+    return 1.0 - (1.0 - mix(a, b, f.y)) * p.fog.y;
 }
 
 fn sky_amount(uv: vec2f) -> f32 {
@@ -420,6 +501,10 @@ fn cloud_noise(q: vec2f) -> f32 {
 
 // The procedural cloud layer's cover at an offset from the sun, 0 to its opacity.
 fn cloud_soft(off: vec2f, soft: f32) -> f32 {
+    if (real_clouds()) {
+        let at = p.sun.xy + off * vec2f(p.size.y / p.size.x, 1.0);
+        return 1.0 - max(through_clouds(at), sea_lit(at));
+    }
     if (p.cloud.x <= 0.0) {
         return 0.0;
     }
@@ -438,6 +523,9 @@ fn transmit(uv: vec2f) -> f32 {
     let sky = sky_at(c);
     if (sky <= 0.0) {
         return 0.0;
+    }
+    if (real_clouds()) {
+        return sky * through_clouds(uv);
     }
     return sky * gate(luma(textureLoad(color_tex, c, 0).rgb)) * (1.0 - cloud_at(from_sun(uv)));
 }
@@ -476,7 +564,14 @@ fn source(uv: vec2f) -> f32 {
     } else {
         glow = pow(max(1.0 - r / p.glow.x, 0.0), 2.0);
     }
-    return sky * (gate(lum) * glow + p.glow.y * lum * smoothstep(bright_from, 1.0, lum));
+    if (real_clouds()) {
+        // The glow through the clouds' gaps; what they catch themselves is in their colour.
+        let size = vec2i(textureDimensions(cloud_tex));
+        glow *= max(1.0 - (1.0 - cloud_texel(vec2i(uv * vec2f(size)), size)) * p.fog.y, sea_lit(uv));
+    } else {
+        glow *= gate(lum);
+    }
+    return sky * (glow + p.glow.y * lum * smoothstep(bright_from, 1.0, lum));
 }
 
 // How much of the sky round the sun shows (0 to 1), for the halo.
@@ -491,10 +586,99 @@ fn sun_visibility() -> f32 {
     return sum / 12.0;
 }
 
+)";
+
+/* What every pixel would find the same: the sky's distance and how much of the sun shows. */
+const char *const OnceShader = R"(
+@group(0) @binding(5) var<storage, read_write> once: Once;
+
+@compute @workgroup_size(1)
+fn find_once() {
+    band = find_band();
+    once.band = band;
+    once.visible = sun_visibility();
+}
+)";
+
+/* The shafts' source at a part of the picture's size. */
+const char *const SourceShader = R"(
+@group(0) @binding(5) var<storage, read> once: Once;
+@group(0) @binding(6) var source_out: texture_storage_2d<r32float, write>;
+
+@compute @workgroup_size(8, 8)
+fn find_source(@builtin(global_invocation_id) id: vec3u) {
+    let size = textureDimensions(source_out);
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    band = once.band;
+    textureStore(source_out, id.xy, vec4f(source((vec2f(id.xy) + 0.5) / vec2f(size)), 0.0, 0.0, 0.0));
+}
+)";
+
+/* Each place's march to the sun, at a smaller part still. */
+const char *const MarchShader = R"(
+@group(0) @binding(7) var source_tex: texture_2d<f32>;
+@group(0) @binding(8) var sum_out: texture_storage_2d<r32float, write>;
+
+@compute @workgroup_size(8, 8)
+fn march(@builtin(global_invocation_id) id: vec3u) {
+    let size = textureDimensions(sum_out);
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    let uv = (vec2f(id.xy) + 0.5) / vec2f(size);
+    if (length(from_sun(uv)) > p.cloud.w + 0.02) {
+        // Past where the shafts fade out.
+        textureStore(sum_out, id.xy, vec4f(0.0));
+        return;
+    }
+    let source_size = vec2i(textureDimensions(source_tex));
+    let n = i32(p.sun.w);
+    let delta = (uv - p.sun.xy) * (p.proj.w / f32(n));
+    let jitter = fract(52.9829189 * fract(dot(vec2f(id.xy) + 0.5, vec2f(0.06711056, 0.00583715))));
+    var coord = uv - delta * jitter;
+    var illum = p.look.y;
+    var sum = 0.0;
+    for (var i = 0; i < n; i++) {
+        coord -= delta;
+        let c = clamp(vec2i(coord * vec2f(source_size)), vec2i(0), source_size - vec2i(1));
+        sum += textureLoad(source_tex, c, 0).r * illum;
+        illum *= p.look.x;
+    }
+    textureStore(sum_out, id.xy, vec4f(sum, 0.0, 0.0, 0.0));
+}
+)";
+
+const char *const CompositeShader = R"(
+@group(0) @binding(5) var<storage, read> once: Once;
+@group(0) @binding(9) var sum_tex: texture_2d<f32>;
+
+@vertex
+fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+    var corners = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+    return vec4f(corners[index], 0.0, 1.0);
+}
+
+fn sum_texel(c: vec2i, size: vec2i) -> f32 {
+    return textureLoad(sum_tex, clamp(c, vec2i(0), size - vec2i(1)), 0).r;
+}
+
+// The march's sum at uv, smooth between its places.
+fn marched(uv: vec2f) -> f32 {
+    let size = vec2i(textureDimensions(sum_tex));
+    let q = uv * vec2f(size) - 0.5;
+    let c = vec2i(floor(q));
+    let f = fract(q);
+    let a = mix(sum_texel(c, size), sum_texel(c + vec2i(1, 0), size), f.x);
+    let b = mix(sum_texel(c + vec2i(0, 1), size), sum_texel(c + vec2i(1, 1), size), f.x);
+    return mix(a, b, f.y);
+}
+
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let uv = pos.xy / p.size.xy;
-    band = find_band();
+    band = once.band;
     if (p.size.w > 7.5) {
         return vec4f(vec3f(fog_at(texel(uv))), 1.0);
     }
@@ -522,72 +706,74 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
         return vec4f(vec3f(source(uv)), 1.0);
     }
 
-    let n = i32(p.sun.w);
-    let delta = (uv - p.sun.xy) * (p.proj.w / f32(n));
-    let jitter = fract(52.9829189 * fract(dot(pos.xy, vec2f(0.06711056, 0.00583715))));
-    var coord = uv - delta * jitter;
-    var illum = 1.0;
-    var sum = 0.0;
-    for (var i = 0; i < n; i++) {
-        coord -= delta;
-        sum += source(coord) * illum * p.look.y;
-        illum *= p.look.x;
-    }
+    // What adds nothing is left out: where no shafts reach, and what the look or the real clouds' own sun turns off.
+    // Every pixel once looked it all up, on the Odin 3 for a millisecond or two in a storm with no shaft in sight.
+    let sum = marched(uv);
     let off = from_sun(uv);
     let r = length(off);
-    // The cloud layer's gaps: whether light passes the cloud a quarter of a screen
-    // height out from the sun in this pixel's direction. Every sample of the march lies
-    // on that line, so this shapes the whole shaft, and shafts fan out from the gaps.
-    var gap = 1.0;
-    if (p.cloud.x > 0.0) {
-        // Softer edges than the cloud itself, so a wide gap reads as a beam, not a wedge.
-        let dir = off / max(r, 1e-6);
-        gap = 1.0 - 0.9 * (0.5 * cloud_soft(dir * 0.2, 0.12) + 0.5 * cloud_soft(dir * 0.3, 0.12));
-        // Mostly downward, toward the ground, as light falling from a cloud gap: the sky
-        // above the sun is already bright, and shafts there wash it out.
-        gap *= mix(0.25, 2.0, smoothstep(-0.3, 0.5, dir.y));
-    }
-    let here = transmit(uv);
     let sky_here = sky_amount(uv);
-    // Over the sky, and at 60% over far scenery (fogged islands, the sea below), where
-    // the shafts would cross the air in front of it; little or nothing over near
-    // scenery and models.
-    // By its fog where aurora gives it: scenery the fog has not reached is solid, however
-    // far, so a wall coming out of the haze blocks the shafts as it shows.
-    var far_scenery = 0.6 * smoothstep(p.look.z * 1.5, p.look.z * 3.0, view_distance(texel(uv)));
-    if (p.fog.x > 0.5) {
-        far_scenery *= smoothstep(0.0, 0.6, fog_at(texel(uv)));
-    }
-    let over = max(max(mix(p.misc.w, 1.0, sky_here), far_scenery), 0.0);
-    // White near the sun, the warm tint farther out; gone by the fade distance.
-    let hot = mix(vec3f(1.0), p.tint.rgb, p.misc.z * smoothstep(0.0, 0.45, r));
+    // Gone by the fade distance.
     let fade = 1.0 - smoothstep(p.cloud.w * 0.4, p.cloud.w, r);
-    var light = sum * gap * p.tint.w * over * fade * hot;
+    var light = vec3f(0.0);
+    if (sum * fade > 0.0) {
+        // The cloud layer's gaps: whether light passes the cloud a quarter of a screen
+        // height out from the sun in this pixel's direction. Every sample of the march lies
+        // on that line, so this shapes the whole shaft, and shafts fan out from the gaps.
+        var gap = 1.0;
+        if (p.cloud.x > 0.0 || real_clouds()) {
+            // Softer edges than the cloud itself, so a wide gap reads as a beam, not a wedge.
+            let dir = off / max(r, 1e-6);
+            gap = 1.0 - 0.9 * (0.5 * cloud_soft(dir * 0.2, 0.12) + 0.5 * cloud_soft(dir * 0.3, 0.12));
+            // Mostly downward, toward the ground, as light falling from a cloud gap: the sky
+            // above the sun is already bright, and shafts there wash it out.
+            gap *= mix(0.25, 2.0, smoothstep(-0.3, 0.5, dir.y));
+        }
+        // Over the sky, and at 60% over far scenery (fogged islands, the sea below), where
+        // the shafts would cross the air in front of it; little or nothing over near
+        // scenery and models.
+        // By its fog where aurora gives it: scenery the fog has not reached is solid, however
+        // far, so a wall coming out of the haze blocks the shafts as it shows.
+        var far_scenery = 0.6 * smoothstep(p.look.z * 1.5, p.look.z * 3.0, view_distance(texel(uv)));
+        if (p.fog.x > 0.5) {
+            far_scenery *= smoothstep(0.0, 0.6, fog_at(texel(uv)));
+        }
+        let over = max(max(mix(p.misc.w, 1.0, sky_here), far_scenery), 0.0);
+        // White near the sun, the warm tint farther out.
+        let hot = mix(vec3f(1.0), p.tint.rgb, p.misc.z * smoothstep(0.0, 0.45, r));
+        light = sum * gap * p.tint.w * over * fade * hot;
+    }
 
     var keep = 1.0;
     var cloud_light = vec3f(0.0);
     if (p.glow.z > 0.0) {
-        let vis = sun_visibility();
-        let cloud_here = cloud_at(off);
-        // The disc where the sky shows through; the halo dimmed where cloud stands in front.
-        let disc = smoothstep(p.glow.z, p.glow.z * 0.7, r) * here * 1.2 * (1.0 - 0.85 * cloud_here);
-        let halo = p.mood.z * mix(0.3, 1.0, vis) * sky_here * mix(1.0, 0.3, cloud_here)
-            * (exp(-r / (p.glow.z * 1.5)) * 0.8 + exp(-r / (p.glow.x * 0.3)) * 0.08);
-        light += vec3f(1.0, 0.97, 0.9) * (disc + halo);
-        // Lit edges: cloud with open sky a few pixels nearer the sun; white near it,
-        // orange then red farther out. Only over the sky.
-        let toward = -normalize(off + vec2f(1e-6)) * vec2f(p.size.y / p.size.x, 1.0) / p.size.y;
-        let edge = max(max(transmit(uv + toward * 6.0), transmit(uv + toward * 14.0)), transmit(uv + toward * 28.0));
-        let rim = max(edge - here, 0.0) * sky_here * p.mood.y * exp(-r / (p.glow.x * 0.45));
-        let rim_colour = mix(mix(vec3f(1.0, 0.92, 0.75), vec3f(1.0, 0.55, 0.2), smoothstep(0.02, 0.12, r)),
-                             vec3f(0.9, 0.25, 0.1), smoothstep(0.12, 0.4, r));
-        light += rim_colour * rim * 0.6;
+        if (p.fog.w < 1.0 || p.mood.y > 0.0) {
+            let here = transmit(uv);
+            let vis = once.visible;
+            let cloud_here = cloud_at(off);
+            // The disc where the sky shows through; the halo dimmed where cloud stands in front.
+            let disc = smoothstep(p.glow.z, p.glow.z * 0.7, r) * here * 1.2 * (1.0 - 0.85 * cloud_here);
+            let halo = p.mood.z * mix(0.3, 1.0, vis) * sky_here * mix(1.0, 0.3, cloud_here)
+                * (exp(-r / (p.glow.z * 1.5)) * 0.8 + exp(-r / (p.glow.x * 0.3)) * 0.08);
+            light += vec3f(1.0, 0.97, 0.9) * (disc + halo) * (1.0 - p.fog.w);
+            // Lit edges: cloud with open sky a few pixels nearer the sun; white near it,
+            // orange then red farther out. Only over the sky.
+            let toward = -normalize(off + vec2f(1e-6)) * vec2f(p.size.y / p.size.x, 1.0) / p.size.y;
+            let edge = max(max(transmit(uv + toward * 6.0), transmit(uv + toward * 14.0)), transmit(uv + toward * 28.0));
+            let rim = max(edge - here, 0.0) * sky_here * p.mood.y * exp(-r / (p.glow.x * 0.45));
+            let rim_colour = mix(mix(vec3f(1.0, 0.92, 0.75), vec3f(1.0, 0.55, 0.2), smoothstep(0.02, 0.12, r)),
+                                 vec3f(0.9, 0.25, 0.1), smoothstep(0.12, 0.4, r));
+            light += rim_colour * rim * 0.6;
+        }
         // Gently darker away from the sun.
         keep = 1.0 - p.mood.x * p.sun.z * smoothstep(0.1, 0.9, r) * mix(0.55, 1.0, sky_here);
         // The cloud layer over the sky round the sun, as backlit cloud: grey-white,
         // brighter toward the sun, fading out with distance so it joins the game's sky.
         // Soft-edged and faint, so it reads as haze on the game's own clouds, not shapes.
-        let veil = 0.3 * cloud_soft(off, 0.3) * sky_here * p.sun.z * exp(-r / 0.3);
+        // The real clouds are drawn already.
+        var veil = 0.0;
+        if (!real_clouds()) {
+            veil = 0.3 * cloud_soft(off, 0.3) * sky_here * p.sun.z * exp(-r / 0.3);
+        }
         let cloud_colour = mix(vec3f(0.72, 0.76, 0.82), vec3f(1.0, 0.97, 0.92), exp(-r / 0.12));
         cloud_light = cloud_colour * veil;
         keep *= 1.0 - veil;
@@ -607,36 +793,86 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 )";
 
-/* The shader and its layout (look_pipelines.hpp). */
-void make_shaders(const wgpu::Device &device) {
+wgpu::ShaderModule make_module(const wgpu::Device &device, const char *body, const char *label) {
+    const std::string code = std::string(Common) + body;
     wgpu::ShaderSourceWGSL source;
-    source.code = Shader;
-    const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies god rays"};
-    module = device.CreateShaderModule(&descriptor);
-
-    const wgpu::BindGroupLayoutEntry entries[] = {
-        {.binding = 0, .visibility = wgpu::ShaderStage::Fragment,
-         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                     .viewDimension = wgpu::TextureViewDimension::e2D}},
-        {.binding = 1, .visibility = wgpu::ShaderStage::Fragment,
-         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                     .viewDimension = wgpu::TextureViewDimension::e2D}},
-        {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
-         .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = UniformSize}},
-        {.binding = 3, .visibility = wgpu::ShaderStage::Fragment,
-         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
-                     .viewDimension = wgpu::TextureViewDimension::e2D}},
-    };
-    const wgpu::BindGroupLayoutDescriptor layout_descriptor{
-        .label = "skies god rays", .entryCount = 4, .entries = entries};
-    bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
+    source.code = code.c_str();
+    const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = label};
+    return device.CreateShaderModule(&descriptor);
 }
 
-/* What stands in for the normals, once. Render worker. */
-void make_no_normals(const wgpu::Device &device) {
-    if (no_normals) {
+wgpu::BindGroupLayoutEntry texture_entry(uint32_t binding, wgpu::ShaderStage stage) {
+    wgpu::BindGroupLayoutEntry entry{.binding = binding, .visibility = stage};
+    entry.texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D};
+    return entry;
+}
+
+wgpu::BindGroupLayoutEntry buffer_entry(uint32_t binding, wgpu::ShaderStage stage, wgpu::BufferBindingType type,
+                                        uint64_t size) {
+    wgpu::BindGroupLayoutEntry entry{.binding = binding, .visibility = stage};
+    entry.buffer = {.type = type, .minBindingSize = size};
+    return entry;
+}
+
+wgpu::BindGroupLayoutEntry storage_entry(uint32_t binding) {
+    wgpu::BindGroupLayoutEntry entry{.binding = binding, .visibility = wgpu::ShaderStage::Compute};
+    entry.storageTexture = {.access = wgpu::StorageTextureAccess::WriteOnly, .format = wgpu::TextureFormat::R32Float,
+                            .viewDimension = wgpu::TextureViewDimension::e2D};
+    return entry;
+}
+
+/* A pass's layout: the picture's colour, depth, uniforms, normals and clouds (0 to 4), then its own. */
+wgpu::BindGroupLayout make_layout(const wgpu::Device &device, wgpu::ShaderStage stage,
+                                  std::initializer_list<wgpu::BindGroupLayoutEntry> own, const char *label) {
+    std::vector<wgpu::BindGroupLayoutEntry> entries = {
+        texture_entry(0, stage), texture_entry(1, stage),
+        buffer_entry(2, stage, wgpu::BufferBindingType::Uniform, UniformSize),
+        texture_entry(3, stage), texture_entry(4, stage)};
+    entries.insert(entries.end(), own.begin(), own.end());
+    const wgpu::BindGroupLayoutDescriptor descriptor{
+        .label = label, .entryCount = entries.size(), .entries = entries.data()};
+    return device.CreateBindGroupLayout(&descriptor);
+}
+
+wgpu::ComputePipeline make_compute(const wgpu::Device &device, const wgpu::BindGroupLayout &layout, const char *body,
+                                   const char *entry, const char *label) {
+    const wgpu::PipelineLayoutDescriptor layout_descriptor{
+        .label = label, .bindGroupLayoutCount = 1, .bindGroupLayouts = &layout};
+    const wgpu::ComputePipelineDescriptor descriptor{
+        .label = label,
+        .layout = device.CreatePipelineLayout(&layout_descriptor),
+        .compute = {.module = make_module(device, body, label), .entryPoint = entry},
+    };
+    return device.CreateComputePipeline(&descriptor);
+}
+
+/* The layouts, the shaders and the compute pipelines (look_pipelines.hpp). */
+void make_shaders(const wgpu::Device &device) {
+    constexpr auto C = wgpu::ShaderStage::Compute;
+    constexpr auto F = wgpu::ShaderStage::Fragment;
+    using Buffer = wgpu::BufferBindingType;
+    once_layout = make_layout(device, C, {buffer_entry(5, C, Buffer::Storage, OnceSize)}, "skies god rays once");
+    once_pipeline = make_compute(device, once_layout, OnceShader, "find_once", "skies god rays once");
+    source_layout = make_layout(device, C, {buffer_entry(5, C, Buffer::ReadOnlyStorage, OnceSize), storage_entry(6)},
+                                "skies god rays source");
+    source_pipeline = make_compute(device, source_layout, SourceShader, "find_source", "skies god rays source");
+    march_layout = make_layout(device, C, {texture_entry(7, C), storage_entry(8)}, "skies god rays march");
+    march_pipeline = make_compute(device, march_layout, MarchShader, "march", "skies god rays march");
+    composite_layout = make_layout(device, F, {buffer_entry(5, F, Buffer::ReadOnlyStorage, OnceSize), texture_entry(9, F)},
+                                   "skies god rays");
+    composite_module = make_module(device, CompositeShader, "skies god rays");
+}
+
+/* What the passes share, once. Render worker. */
+void make_resources(const wgpu::Device &device) {
+    if (once) {
         return;
     }
+    const wgpu::BufferDescriptor once_descriptor{
+        .label = "skies god rays once", .usage = wgpu::BufferUsage::Storage, .size = OnceSize};
+    once = device.CreateBuffer(&once_descriptor);
+
     const wgpu::TextureDescriptor texture_descriptor{
         .label = "skies god rays no normals",
         .usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
@@ -654,10 +890,54 @@ void make_no_normals(const wgpu::Device &device) {
     no_normals = texture.CreateView();
 }
 
+/* A picture's size in about `lines` lines: a whole number of its pixels to each place. */
+wgpu::Extent3D part_of(uint32_t width, uint32_t height, uint32_t lines) {
+    const uint32_t by = std::max(1u, (height + lines / 2) / lines);
+    return {std::max(1u, width / by), std::max(1u, height / by), 1};
+}
+constexpr uint32_t SourceLines = 480, MarchLines = 240;
+
+/* The source's and the march's targets for a picture's size. Render worker. */
+void make_targets(const wgpu::Device &device, uint32_t width, uint32_t height) {
+    if (sum_view && targets_width == width && targets_height == height) {
+        return;
+    }
+    targets_width = width;
+    targets_height = height;
+    wgpu::TextureDescriptor descriptor{
+        .label = "skies god rays source",
+        .usage = wgpu::TextureUsage::StorageBinding | wgpu::TextureUsage::TextureBinding,
+        .size = part_of(width, height, SourceLines),
+        .format = wgpu::TextureFormat::R32Float,
+    };
+    source_view = device.CreateTexture(&descriptor).CreateView();
+    descriptor.label = "skies god rays march";
+    descriptor.size = part_of(width, height, MarchLines);
+    sum_view = device.CreateTexture(&descriptor).CreateView();
+}
+
+/* A pass's bind group: the picture's (make_layout), then its own. */
+wgpu::BindGroup make_group(const wgpu::Device &device, const wgpu::BindGroupLayout &layout, const Views &views,
+                           const wgpu::Buffer &uniforms, const Rays &rays,
+                           std::initializer_list<wgpu::BindGroupEntry> own) {
+    const wgpu::TextureView clouds = skies_real_clouds_behind();
+    std::vector<wgpu::BindGroupEntry> entries = {
+        {.binding = 0, .textureView = views.color},
+        {.binding = 1, .textureView = views.depth},
+        {.binding = 2, .buffer = uniforms, .offset = rays.uniforms.offset, .size = UniformSize},
+        {.binding = 3, .textureView = views.normal ? views.normal : no_normals},
+        {.binding = 4, .textureView = clouds ? clouds : no_normals}, /* read only with a cover */
+    };
+    entries.insert(entries.end(), own.begin(), own.end());
+    const wgpu::BindGroupDescriptor descriptor{
+        .label = "skies god rays", .layout = layout, .entryCount = entries.size(), .entries = entries.data()};
+    return device.CreateBindGroup(&descriptor);
+}
+
 /* The draw's pipeline for a layout (look_pipelines.hpp). */
 wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx::RenderTargetLayout &layout) {
     const wgpu::PipelineLayoutDescriptor pipeline_layout_descriptor{
-        .label = "skies god rays", .bindGroupLayoutCount = 1, .bindGroupLayouts = &bind_layout};
+        .label = "skies god rays", .bindGroupLayoutCount = 1, .bindGroupLayouts = &composite_layout};
     const wgpu::PipelineLayout pipeline_layout = device.CreatePipelineLayout(&pipeline_layout_descriptor);
 
     /* The light added to the scene colour, which the source alpha darkens first; the
@@ -682,7 +962,7 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
         }
     }
     const wgpu::FragmentState fragment{
-        .module = module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
+        .module = composite_module, .entryPoint = "fs", .targetCount = layout.colorAttachmentCount, .targets = targets};
     wgpu::DepthStencilState depth{
         .format = layout.depthStencilFormat,
         .depthWriteEnabled = wgpu::OptionalBool::False,
@@ -691,7 +971,7 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
     const wgpu::RenderPipelineDescriptor descriptor{
         .label = "skies god rays",
         .layout = pipeline_layout,
-        .vertex = {.module = module, .entryPoint = "vs"},
+        .vertex = {.module = composite_module, .entryPoint = "vs"},
         .primitive = {.topology = wgpu::PrimitiveTopology::TriangleList},
         .depthStencil = layout.depthStencilFormat != wgpu::TextureFormat::Undefined ? &depth : nullptr,
         .multisample = {.count = layout.sampleCount},
@@ -702,6 +982,47 @@ wgpu::RenderPipeline make_drawing(const wgpu::Device &device, const aurora::gfx:
 
 LookPipelines pipelines("god rays", skies_god_rays_enabled, make_shaders, make_drawing);
 
+/* The encoder task, before the picture's draw: what is found once, the source and the march. Render
+ * worker. */
+void run_task(const aurora::gfx::EncoderTaskContext &ctx, const wgpu::CommandEncoder &cmd, const void *payload, size_t,
+              void *) {
+    Rays rays;
+    memcpy(&rays, payload, sizeof(rays));
+    Views views;
+    {
+        std::lock_guard lock(slot_mutex);
+        views = slot_views[rays.slot];
+    }
+    if (!views.color || !views.depth || !pipelines.shared_ready(ctx.device)) {
+        return;
+    }
+    make_resources(ctx.device);
+    make_targets(ctx.device, rays.width, rays.height);
+    const wgpu::BindGroupEntry found{.binding = 5, .buffer = once, .size = OnceSize};
+    const auto group = [&](const wgpu::BindGroupLayout &layout, std::initializer_list<wgpu::BindGroupEntry> own) {
+        return make_group(ctx.device, layout, views, ctx.uniformBuffer, rays, own);
+    };
+    const wgpu::ComputePassDescriptor timed{
+        .label = "God rays march",
+        .timestampWrites = aurora::webgpu::gpu_prof::pass_writes("God rays march"), /* null unless AURORA_GPU_TIMES is set */
+    };
+    const wgpu::ComputePassEncoder pass = cmd.BeginComputePass(&timed);
+    pass.SetPipeline(once_pipeline);
+    pass.SetBindGroup(0, group(once_layout, {found}));
+    pass.DispatchWorkgroups(1);
+    const wgpu::Extent3D source = part_of(rays.width, rays.height, SourceLines);
+    pass.SetPipeline(source_pipeline);
+    pass.SetBindGroup(0, group(source_layout, {found, {.binding = 6, .textureView = source_view}}));
+    pass.DispatchWorkgroups((source.width + 7) / 8, (source.height + 7) / 8);
+    const wgpu::Extent3D sums = part_of(rays.width, rays.height, MarchLines);
+    pass.SetPipeline(march_pipeline);
+    pass.SetBindGroup(0, group(march_layout, {{.binding = 7, .textureView = source_view},
+                                              {.binding = 8, .textureView = sum_view}}));
+    pass.DispatchWorkgroups((sums.width + 7) / 8, (sums.height + 7) / 8);
+    pass.End();
+}
+
+/* The shafts' draw, after the encoder task. Render worker. */
 void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pass, const void *payload, size_t,
           void *) {
     Rays rays;
@@ -712,27 +1033,19 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
         views = std::move(slot_views[rays.slot]);
         slot_views[rays.slot] = {};
     }
-    if (!views.color || !views.depth) {
+    if (!views.color || !views.depth || !sum_view) {
         return;
     }
     const wgpu::RenderPipeline pipeline = pipelines.drawing_for(ctx.device, ctx.layout);
     if (!pipeline) {
         return;
     }
-    make_no_normals(ctx.device);
-    const wgpu::BindGroupEntry entries[] = {
-        {.binding = 0, .textureView = views.color},
-        {.binding = 1, .textureView = views.depth},
-        {.binding = 2, .buffer = ctx.uniformBuffer, .offset = rays.uniforms.offset, .size = UniformSize},
-        {.binding = 3, .textureView = views.normal ? views.normal : no_normals},
-    };
-    const wgpu::BindGroupDescriptor descriptor{
-        .label = "skies god rays", .layout = bind_layout, .entryCount = 4, .entries = entries};
-    const wgpu::BindGroup group = ctx.device.CreateBindGroup(&descriptor);
     pass.SetPipeline(pipeline);
-    pass.SetBindGroup(0, group);
-    pass.SetViewport(0.0f, 0.0f, rays.width, rays.height, 0.0f, 1.0f);
-    pass.SetScissorRect(0, 0, uint32_t(rays.width), uint32_t(rays.height));
+    pass.SetBindGroup(0, make_group(ctx.device, composite_layout, views, ctx.uniformBuffer, rays,
+                                    {{.binding = 5, .buffer = once, .size = OnceSize},
+                                     {.binding = 9, .textureView = sum_view}}));
+    pass.SetViewport(0.0f, 0.0f, float(rays.width), float(rays.height), 0.0f, 1.0f);
+    pass.SetScissorRect(0, 0, rays.width, rays.height);
     pass.Draw(3);
 }
 
@@ -844,12 +1157,30 @@ float place_virtual_sun(const float *m, float &u, float &v, float dir[3], float 
     return smoothstep(0.02f, 0.3f, w) * (1.0f - 0.7f * smoothstep(0.7f, 2.5f, out));
 }
 
+/* Where the horizon crosses the screen under or over the sun: its uv y at the sun's u, through the
+ * view's rotation and the projection. Off the bottom while the view stands on its side. */
+float horizon_v(const float *m, float u) {
+    if (up_axis < 0 || m[0] == 0.0f) {
+        return 2.0f;
+    }
+    const float *r = view_rotation;
+    float up[3] = {up_sign * r[up_axis], up_sign * r[3 + up_axis], up_sign * r[6 + up_axis]};
+    normalise(up);
+    if (up[1] < 0.2f) {
+        return 2.0f;
+    }
+    const float x = (2.0f * u - 1.0f + m[2]) / m[0];
+    const float y = (up[2] - up[0] * x) / up[1];
+    return 0.5f - 0.5f * (m[5] * y - m[6]);
+}
+
 /*
  * submit (port; from skies_god_rays_scene and rays_again).
  * In: the pass's uniforms but for the target's size.
  * Out: none.
  * Side effects: snapshots aurora's colour, depth and (with the `fog` tunable) normal
- *   targets and queues the full-screen draw that adds the shafts over them. Game thread.
+ *   targets and queues the encoder task (what is found once, the source and the march) and the
+ *   full-screen draw that adds the shafts over them. Game thread.
  */
 void submit(const float *uniforms) {
     aurora::gfx::ResolvedTargets snapshot;
@@ -860,32 +1191,167 @@ void submit(const float *uniforms) {
         !snapshot.depth) {
         return;
     }
-    if (draw_type == aurora::gfx::InvalidDrawType) {
+    if (task_type == aurora::gfx::InvalidEncoderTask) {
+        task_type = aurora::gfx::register_encoder_task_type({.label = "skies god rays", .callback = run_task});
         draw_type = aurora::gfx::register_draw_type({.label = "skies god rays", .draw = draw});
     }
     float params[UniformSize / 4];
     memcpy(params, uniforms, sizeof(params));
     params[16] = float(snapshot.width);
     params[17] = float(snapshot.height);
+    params[37] = skies_real_clouds_cover();
+    params[39] = params[37] > 0.0f && skies_real_clouds_draw_sun() ? 1.0f : 0.0f;
     Rays rays{
         .uniforms = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(params), sizeof(params)),
-        .width = float(snapshot.width),
-        .height = float(snapshot.height),
+        .width = snapshot.width,
+        .height = snapshot.height,
     };
     {
         std::lock_guard lock(slot_mutex);
         rays.slot = next_slot++ % Slots;
         slot_views[rays.slot] = {snapshot.color, snapshot.depth, snapshot.normal};
     }
+    aurora::gfx::push_encoder_task(task_type, &rays, sizeof(rays));
     aurora::gfx::push_custom_draw(draw_type, &rays, sizeof(rays));
 }
 
-/* The shafts of a picture replayed between ticks under --fps (an aurora_replay_mark
- * callback, game thread, inside aurora_replay_draw): the tick's uniforms over the
- * replay's own scene, skipped in an offscreen pass. */
+/* What a tick's mark keeps for its replays: the pass's uniforms, and what the sun is placed
+ * from, for a picture with another camera or at another hour. */
+struct Kept {
+    float params[UniformSize / 4];
+    float projection[6]; /* the projection's entries 0, 5, 2, 6, 10 and 11 */
+    float strength;      /* the sun's before the daylight and the ease */
+    float daylight;
+    float sun[3];      /* sun_pos */
+    float rotation[9]; /* view_rotation */
+    float elevation;   /* the virtual sun's */
+};
+
+/* place_sun: where the shafts come from and how strong, by the preset's kind of sun. */
+float place_sun(const float *m, float &u, float &v, float dir[3], float elevation) {
+    return virtual_sun ? place_virtual_sun(m, u, v, dir, elevation, t.azimuth) : place_light(m, u, v);
+}
+
+/* The clock's sun: `height` on its arc (skies_day_night_sun) and the daylight. */
+struct ClockSun {
+    float height, daylight;
+};
+
+/* The virtual sun's elevation by the clock: from `low` on the horizon to `noon`, and on down behind
+ * the horizon as the daylight goes. */
+float clock_elevation(const Tunables &by, const ClockSun &sun) {
+    return by.low + (by.noon - by.low) * sun.height - 10.0f * (1.0f - sun.daylight);
+}
+
+/* The same for the light on the clouds, which at night comes from the moon: high, not from under
+ * the horizon. */
+float clock_cloud_elevation(const Tunables &by, const ClockSun &sun) {
+    const float moon = 25.0f;
+    return moon + (std::max(clock_elevation(by, sun), 2.0f) - moon) * sun.daylight;
+}
+
+/* How near the horizon it is: 1 on it, falling fast as it climbs; 0 at night. */
+float sun_low(const ClockSun &sun) {
+    const float down = 1.0f - sun.height;
+    return down * down * down * sun.daylight;
+}
+
+/* How much of the sun itself there is: all of it by day, none by night. */
+float sun_shown(const ClockSun &sun) {
+    const float u = std::min(sun.daylight / 0.35f, 1.0f);
+    return u * u * (3.0f - 2.0f * u);
+}
+
+/* The tick's sun by the clock; false with none. */
+bool tick_sun(ClockSun &sun) {
+    sun.daylight = skies_day_night_daylight();
+    return virtual_sun && skies_day_night_sun(&sun.height);
+}
+
+/* The shafts' colour (uniforms 4 to 6) and how far they go to it from white (30): the light's hue at a
+ * fixed brightness, warmed toward sunlight; the virtual sun's further, toward a late-afternoon gold,
+ * and by the clock to orange with the sun low. */
+void colour_shafts(float *params, const float light[3], float low) {
+    const float peak = std::max({light[0], light[1], light[2], 0.05f});
+    const float warm[3] = {1.0f, 0.93f, 0.78f};
+    const float gold[3] = {1.0f, 0.78f, 0.5f};
+    const float sunset[3] = {1.0f, 0.5f, 0.2f};
+    for (int i = 0; i < 3; i++) {
+        params[4 + i] = virtual_sun ? 0.25f * light[i] / peak + 0.75f * (gold[i] + (sunset[i] - gold[i]) * low)
+                                    : 0.5f * warm[i] + 0.5f * light[i] / peak;
+    }
+    params[30] = virtual_sun ? t.warmth + (std::max(t.warmth, 0.85f) - t.warmth) * low : 0.0f;
+}
+
+/*
+ * rays_again (port; an aurora_replay_mark callback, game thread, inside aurora_replay_draw).
+ * Game: none; the shafts of a picture replayed from a tick (--fps, photo mode).
+ * In: the tick's Kept.
+ * Out: none.
+ * Side effects: draws the tick's shafts over the replay's own scene, skipped in an offscreen
+ *   pass. Under a camera of the picture's own (photo mode) the sun is placed again by that camera
+ *   and its lens, and at photo mode's hour the sun stands where that hour's does, in its colour and
+ *   daylight.
+ * Confirmed: the tick's shafts between ticks (docs/god-rays.md); the picture's camera and hour not
+ *   yet run.
+ */
 void rays_again(const void *data, size_t size) {
-    if (size == UniformSize && !aurora::gfx::is_offscreen()) {
-        submit(static_cast<const float *>(data));
+    Kept kept;
+    if (size != sizeof(kept) || aurora::gfx::is_offscreen()) {
+        return;
+    }
+    memcpy(&kept, data, sizeof(kept));
+    float *params = kept.params;
+    const float *entries = kept.projection;
+    float projection[16] = {entries[0], 0.0f, entries[2], 0.0f, 0.0f, entries[1], entries[3], 0.0f,
+                            0.0f, 0.0f, entries[4], entries[5], 0.0f, 0.0f, -1.0f, 0.0f};
+    aurora_replay_picture(nullptr, projection);
+    if (projection[10] != entries[4] && projection[10] != 0.0f && entries[5] != 0.0f) {
+        /* The far plane moved out: how depth reads, and the distances that go by the far plane. */
+        const float further = (projection[11] / projection[10]) / (entries[5] / entries[4]);
+        params[8] = projection[10];
+        params[9] = projection[11];
+        params[14] *= further;
+        params[18] *= further;
+    }
+    const float hour_daylight = skies_day_night_photo_daylight();
+    const float daylight = hour_daylight >= 0.0f ? hour_daylight : kept.daylight;
+    float move[12];
+    const bool moved = aurora_replay_picture_move(move);
+    float toward[3], light[3];
+    ClockSun hour = {0.0f, daylight};
+    const bool hour_sun = virtual_sun && skies_day_night_photo_sun(toward, light, &hour.height);
+    if (moved || hour_sun || projection[0] != entries[0]) {
+        float now_sun[3], now_rotation[9], now_light[3], dir[3];
+        memcpy(now_light, light_world, sizeof(now_light));
+        if (hour_sun) {
+            memcpy(light_world, toward, sizeof(light_world));
+            colour_shafts(params, light, sun_low(hour));
+        }
+        memcpy(now_sun, sun_pos, sizeof(now_sun));
+        memcpy(now_rotation, view_rotation, sizeof(now_rotation));
+        memcpy(sun_pos, kept.sun, sizeof(sun_pos));
+        memcpy(view_rotation, kept.rotation, sizeof(view_rotation));
+        for (int row = 0; moved && row < 3; row++) {
+            const float *by = &move[row * 4];
+            sun_pos[row] = dot(by, kept.sun) + by[3];
+            for (int column = 0; column < 3; column++) {
+                view_rotation[row * 3 + column] = by[0] * kept.rotation[column] + by[1] * kept.rotation[3 + column] +
+                                                  by[2] * kept.rotation[6 + column];
+            }
+        }
+        params[2] = place_sun(projection, params[0], params[1], dir,
+                              hour_sun ? clock_elevation(t, hour) : kept.elevation) *
+                    daylight;
+        params[38] = horizon_v(projection, params[0]);
+        memcpy(light_world, now_light, sizeof(light_world));
+        memcpy(sun_pos, now_sun, sizeof(sun_pos));
+        memcpy(view_rotation, now_rotation, sizeof(view_rotation));
+    } else if (hour_daylight >= 0.0f) {
+        params[2] = kept.strength * daylight;
+    }
+    if (params[2] > 0.0f) {
+        submit(params);
     }
 }
 
@@ -893,7 +1359,7 @@ void rays_again(const void *data, size_t size) {
 
 /*
  * Turns the god rays on (--god-rays[=sun|storm|light]); mode is null for the default,
- * sun. Returns 0, having logged why, for an unknown mode. Before aurora starts.
+ * sun. Returns 0, having logged why, for an unknown mode.
  */
 extern "C" int skies_god_rays_configure(const char *mode) {
     if (mode == nullptr || strcmp(mode, "sun") == 0) {
@@ -938,6 +1404,10 @@ extern "C" int skies_god_rays_configure(const char *mode) {
               "rim %.2f",
               mode ? mode : "sun", t.exposure, t.decay, t.weight, t.samples, t.streaks, t.darken, t.rim);
     return 1;
+}
+
+extern "C" void skies_god_rays_off(void) {
+    enabled = false;
 }
 
 extern "C" int skies_god_rays_enabled(void) {
@@ -1001,8 +1471,24 @@ static void update_sun(void) {
          * axis must hold for UpHoldFrames frames of a near-level view (its up within
          * about 25 degrees of the axis) to replace it. The first frame of a field can load
          * the light under a passing matrix (the Dark Rift's first frame takes world -z to
-         * view up, every later frame +y), and a steep camera is ambiguous. */
-        if (best->matched) {
+         * view up, every later frame +y), and a steep camera is ambiguous. So is one that looks
+         * straight up or down: its up lies along a horizontal axis and passes for level. Within a
+         * scene whose up is known, a view along that up is therefore no sign of another (the
+         * opening's mast, frame 7320: the clouds stood on their side until 30 level frames after
+         * the cut; Mac, 2026-12-25). */
+        int32_t route;
+        memcpy(&route, party_route + 4, sizeof(route));
+        const int scene = route * 2 + (main_mode == 7 ? 1 : 0);
+        if (scene != up_scene) {
+            up_scene = scene;
+            up_known_in = -1;
+            up_seen_frames = 0;
+        }
+        if (scene == OpeningRoute * 2) {
+            up_axis = 1;
+            up_sign = 1.0f;
+            pending_up_frames = 0;
+        } else if (best->matched) {
             int axis = 0;
             for (int k = 1; k < 3; k++) {
                 if (std::fabs(best->rotation[3 + k]) > std::fabs(best->rotation[3 + axis])) {
@@ -1012,12 +1498,17 @@ static void update_sun(void) {
             const float sign = best->rotation[3 + axis] < 0.0f ? -1.0f : 1.0f;
             const bool level = std::fabs(best->rotation[3 + axis]) >= 0.9f;
             const bool same = up_axis == axis && up_sign == sign;
-            if (same || !level) {
+            const bool along_up = up_known_in == scene && std::fabs(best->rotation[6 + up_axis]) >= 0.7f;
+            if (same && level && ++up_seen_frames >= UpHoldFrames) {
+                up_known_in = scene;
+            }
+            if (same || !level || along_up) {
                 pending_up_frames = 0;
             } else if (up_axis < 0 || ++pending_up_frames >= UpHoldFrames) {
                 up_axis = axis;
                 up_sign = sign;
                 pending_up_frames = 0;
+                up_seen_frames = 0;
                 skies_log(SKIES_LOG_DEBUG, MODULE, "frame %u: world up %c%c (light 0 world (%.0f, %.0f, %.0f))",
                           skies_vi_frames(), up_sign < 0.0f ? '-' : '+', "xyz"[axis], best->world[0], best->world[1],
                           best->world[2]);
@@ -1049,7 +1540,8 @@ static void update_sun(void) {
  * Out: none.
  * Side effects: places the sun (update_sun), eases the strength the shafts are drawn at
  *   toward the sun's by at most 1/EaseFrames a frame (shown_strength; they fade out from
- *   the sun's last spot), marks the pass for the pictures --fps replays between ticks and
+ *   the sun's last spot), marks the pass for the pictures replayed from the tick (--fps, photo
+ *   mode; in photo mode's tick also with no sun in view, since its camera may find it) and
  *   queues it.
  * Confirmed: session 23 at dusk (ticks 21700-21850, --fps 60, every picture): with the
  *   view chosen by update_sun the strength runs smoothly; the ease keeps a jump in what it
@@ -1059,10 +1551,15 @@ extern "C" void skies_god_rays_scene(const float *m) {
     update_sun();
     float u = 0.5f, v = 0.0f;
     float dir[3] = {0.0f, 0.0f, 0.0f};
-    /* With --day-night the shafts go with the sun: none at night. The clock's sun height
-     * and colour are still to come (the development notes, step 3). */
-    const float target = (virtual_sun ? place_virtual_sun(m, u, v, dir, t.elevation, t.azimuth) : place_light(m, u, v)) *
-                         skies_day_night_daylight();
+    /* With --day-night the shafts go with the sun: low and orange at dawn and dusk, none at
+     * night (the development notes, step 3). */
+    ClockSun clock;
+    const bool clocked = tick_sun(clock);
+    const float elevation = clocked ? clock_elevation(t, clock) : t.elevation;
+    const float placed = place_sun(m, u, v, dir, elevation);
+    /* Under a storm (--weather) the sun is behind the cloud. */
+    const float daylight = clock.daylight * (1.0f - 0.92f * skies_weather_storm());
+    const float target = placed * daylight;
     /* Eased: the strength moves toward the sun's by at most 1/EaseFrames a frame, so the
      * shafts fade in and out over half a second rather than pop when something the sun's
      * strength is made from jumps (a camera cut). After a gap of EaseFrames or more
@@ -1097,37 +1594,37 @@ extern "C" void skies_god_rays_scene(const float *m) {
                   view_rotation[7], sun_colour[0], sun_colour[1], sun_colour[2], u, v, strength,
                   m[10] != 0.0f ? m[11] / m[10] : 0.0f);
     }
-    if (strength <= 0.0f) {
+    if (strength <= 0.0f && !skies_photo_show_everything) {
         return;
     }
-    /* The light's hue at a fixed brightness, warmed toward sunlight; the virtual sun's
-     * further, toward a late-afternoon gold. */
-    const float peak = std::max({sun_colour[0], sun_colour[1], sun_colour[2], 0.05f});
-    float tint[3];
-    const float warm[3] = {1.0f, 0.93f, 0.78f};
-    const float gold[3] = {1.0f, 0.78f, 0.5f};
-    for (int i = 0; i < 3; i++) {
-        tint[i] = virtual_sun ? 0.25f * sun_colour[i] / peak + 0.75f * gold[i]
-                              : 0.5f * warm[i] + 0.5f * sun_colour[i] / peak;
-    }
     const float far = m[10] != 0.0f ? m[11] / m[10] : 10000.0f;
-    /* The target's size (16, 17) is filled in by submit. */
-    const float params[UniformSize / 4] = {
+    /* The target's size (16, 17) and the clouds' cover (37) are filled in by submit, the colour (4 to 6,
+     * 30) by colour_shafts. */
+    float params[UniformSize / 4] = {
         u, v, strength, t.samples,
-        tint[0], tint[1], tint[2], t.exposure,
+        0.0f, 0.0f, 0.0f, t.exposure,
         m[10], m[11], aurora::gfx::uses_reversed_z() ? 1.0f : 0.0f, t.density,
         t.decay, t.weight, far * t.sky_near, t.gate_lo,
         0.0f, 0.0f, far * t.sky_cap, debug_view,
         t.glow, t.bright, t.core, t.streaks,
         t.darken, t.rim, t.halo, t.gate_hi,
-        float(skies_vi_frames()) / 60.0f, t.shoulder, virtual_sun ? t.warmth : 0.0f, t.near,
+        float(skies_vi_frames()) / 60.0f, t.shoulder, 0.0f, t.near,
         t.clouds, t.cloud_scale, t.cover, t.fade,
         t.fog > 0.5f ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f,
     };
-    static_assert(sizeof(params) <= 256, "aurora_replay_mark copies at most 256 bytes");
+    params[38] = horizon_v(m, u);
+    colour_shafts(params, sun_colour, clocked ? sun_low(clock) : 0.0f);
+    Kept kept{.projection = {m[0], m[5], m[2], m[6], m[10], m[11]}, .strength = placed, .daylight = daylight,
+              .elevation = elevation};
+    memcpy(kept.params, params, sizeof(kept.params));
+    memcpy(kept.sun, sun_pos, sizeof(kept.sun));
+    memcpy(kept.rotation, view_rotation, sizeof(kept.rotation));
+    static_assert(sizeof(kept) <= 256, "aurora_replay_mark copies at most 256 bytes");
     skies_gx_end();
-    aurora_replay_mark(rays_again, params, sizeof(params));
-    submit(params);
+    aurora_replay_mark(rays_again, &kept, sizeof(kept));
+    if (strength > 0.0f) {
+        submit(params);
+    }
 }
 
 /*
@@ -1170,6 +1667,9 @@ extern "C" void skies_god_rays_light_transformed(const void *matrix, const void 
         }
         transform.as_view = agree > 2.997f;
     }
+    if (skies_scene_live != 0) {
+        kept_transform(transform.view) = transform;
+    }
 }
 
 /*
@@ -1201,13 +1701,20 @@ extern "C" void fn_8024F838(GXLightObj *light, GXLightID id) {
         const float *matrix = nullptr;
         const float *source = last_world;
         bool as_view = false;
-        for (const Transform &transform : transforms) {
+        const auto take = [&](const Transform &transform) {
             if (transform.view[0] == mirror->px && transform.view[1] == mirror->py && transform.view[2] == mirror->pz) {
                 rotation = transform.rotation;
                 matrix = transform.matrix;
                 source = transform.world;
                 as_view = transform.as_view;
             }
+        };
+        for (const Transform &transform : transforms) {
+            take(transform);
+        }
+        if (rotation == nullptr) {
+            const float view[3] = {mirror->px, mirror->py, mirror->pz};
+            take(kept_transform(view)); /* a zero one matches only a light at the camera itself */
         }
         float world[3];
         memcpy(world, source, sizeof(world));
@@ -1285,14 +1792,84 @@ extern "C" int skies_sky_frame(SkiesSkyFrame *out) {
     const float identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                                 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
     float u, v;
-    const bool rays = enabled && virtual_sun;
+    const Tunables &by = enabled && virtual_sun ? t : SunPreset;
+    ClockSun clock = {0.0f, skies_day_night_daylight()};
+    const bool clocked = skies_day_night_sun(&clock.height);
+    out->sun_low = clocked ? sun_low(clock) : 0.0f;
     out->sun_dir[0] = out->sun_dir[1] = out->sun_dir[2] = 0.0f;
     /* The direction is set whenever the light has a heading, even behind the camera. */
-    place_virtual_sun(identity, u, v, out->sun_dir, rays ? t.elevation : SunPreset.elevation,
-                      rays ? t.azimuth : SunPreset.azimuth);
+    place_virtual_sun(identity, u, v, out->sun_dir, clocked ? clock_cloud_elevation(by, clock) : by.elevation,
+                      by.azimuth);
     if (dot(out->sun_dir, out->sun_dir) < 0.5f) {
         return 0;
     }
+    place_virtual_sun(identity, u, v, out->disc_dir, clocked ? clock_elevation(by, clock) : by.elevation, by.azimuth);
+    out->disc = clocked ? sun_shown(clock) : 1.0f;
     memcpy(out->sun_colour, sun_colour, sizeof(out->sun_colour));
     return 1;
+}
+
+/*
+ * skies_sky_photo_sun (port; from the real clouds' look_from_picture).
+ * Game: none; the sun of a picture at photo mode's hour, as skies_sky_frame gives the tick's.
+ * In: the world's up (a unit axis).
+ * Out: the way to the sun in the world, its light's colour and how near the horizon it is, and the way to
+ *   the sun itself with how much of it there is (SkiesSkyFrame's disc_dir and disc); returns 0
+ *   when no hour is set or the light has no heading.
+ * Side effects: none.
+ * Confirmed: read from code; not yet run.
+ */
+extern "C" int skies_sky_photo_sun(const float up[3], float direction[3], float colour[3], float *low,
+                                   float disc[4]) {
+    const Tunables &by = enabled && virtual_sun ? t : SunPreset;
+    float toward[3];
+    ClockSun sun = {0.0f, skies_day_night_photo_daylight()};
+    if (!skies_day_night_photo_sun(toward, colour, &sun.height)) {
+        return 0;
+    }
+    const float rise = dot(toward, up);
+    float heading[3] = {toward[0] - rise * up[0], toward[1] - rise * up[1], toward[2] - rise * up[2]};
+    if (dot(heading, heading) < 1e-6f) {
+        return 0;
+    }
+    normalise(heading);
+    const float side[3] = {up[1] * heading[2] - up[2] * heading[1], up[2] * heading[0] - up[0] * heading[2],
+                           up[0] * heading[1] - up[1] * heading[0]};
+    const float azimuth = by.azimuth * Degree;
+    const auto place = [&](float degrees, float out[3]) {
+        const float elevation = degrees * Degree;
+        for (int i = 0; i < 3; i++) {
+            out[i] = std::cos(elevation) * (std::cos(azimuth) * heading[i] + std::sin(azimuth) * side[i]) +
+                     std::sin(elevation) * up[i];
+        }
+    };
+    place(clock_cloud_elevation(by, sun), direction);
+    place(clock_elevation(by, sun), disc);
+    disc[3] = sun_shown(sun);
+    *low = sun_low(sun);
+    return 1;
+}
+
+/* Save states (src/features/savestate): the sun and the view as last followed, and how strong the
+ * shafts are by now. */
+extern "C" void skies_state_god_rays(SkiesState *state) {
+    SKIES_STATE_VALUE(state, have_sun);
+    SKIES_STATE_VALUE(state, sun_pos);
+    SKIES_STATE_VALUE(state, sun_colour);
+    SKIES_STATE_VALUE(state, view_rotation);
+    SKIES_STATE_VALUE(state, view_matrix);
+    SKIES_STATE_VALUE(state, light_world);
+    SKIES_STATE_VALUE(state, candidates);
+    SKIES_STATE_VALUE(state, candidate_count);
+    SKIES_STATE_VALUE(state, up_axis);
+    SKIES_STATE_VALUE(state, stale_frames);
+    SKIES_STATE_VALUE(state, up_sign);
+    SKIES_STATE_VALUE(state, pending_up_frames);
+    SKIES_STATE_VALUE(state, shown_strength);
+    SKIES_STATE_VALUE(state, shown_uv);
+    SKIES_STATE_VALUE(state, shown_frame);
+    SKIES_STATE_VALUE(state, transforms);
+    SKIES_STATE_VALUE(state, next_transform);
+    SKIES_STATE_VALUE(state, kept_transforms);
+    SKIES_STATE_VALUE(state, last_world);
 }

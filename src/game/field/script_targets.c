@@ -7,6 +7,7 @@
 #include "field_actor.h"
 #include "live_camera.h"
 #include "attachment_draw_root.h"
+#include "scene_hooks.h"
 
 typedef signed short s16;
 typedef signed int s32;
@@ -1246,6 +1247,15 @@ s32 script_target_face_player(FieldActor *self)
     }
 }
 
+/* Port: the scene is told before a script writes three words of a character's model (a node's
+ * angles or scale, a texture's name record): the character was drawn before, perhaps not yet
+ * (decision 0054). */
+static void model_words_edit(void *words) {
+    if (skies_scene_live != 0) {
+        skies_scene_edit(words, 12);
+    }
+}
+
 /* --- 0x8015CC20: script command: tween a model node's angles --- */
 
 /*
@@ -1285,6 +1295,7 @@ s32 script_cmd_tween_node_angles(ScriptCmdTweenNodeAnglesSelf *self, ScriptCmdTw
     if (arg->mode_1C < 1000) {
         target = (ScriptCmdTweenNodeAnglesTarget *)HOST(target->child_2C);
     }
+    model_words_edit(&target->x_14);
     switch (inner->state_168) {
     case 0:
         if (arg->count_3C <= 1) {
@@ -1420,6 +1431,7 @@ s32 script_cmd_move_part_timed(ScriptCmdMovePartTimedSelf *self, ScriptCmdMovePa
         vx = arg->step_1C.x;
         vy = arg->step_1C.y;
         vz = arg->step_1C.z;
+        model_words_edit(&parts->position_20);
         parts->position_20.z = z + vz;
         parts->position_20.y = y + vy;
         parts->position_20.x = x + vx;
@@ -2018,6 +2030,7 @@ int script_cmd_copy_model_vector(ScriptCmdCopyModelVectorSelf *self, ScriptCmdCo
     if (index == 0) {
         vec = (ScriptCmdCopyModelVectorVec *)HOST(inner->unk74);
         if (vec != 0) {
+            model_words_edit(vec);
             *vec = *FIRST_ENTRY(self);
             if (skies_lip_sync_enabled) {
                 lip_sync_expression(self, inner->unk74); /* skies: --lip-sync learn= */
@@ -2030,6 +2043,7 @@ int script_cmd_copy_model_vector(ScriptCmdCopyModelVectorSelf *self, ScriptCmdCo
         inner->unk6C = GUEST(actor_chain_find_entry(self, index));
         vec = (ScriptCmdCopyModelVectorVec *)HOST(inner->unk6C);
         if (vec != 0) {
+            model_words_edit(HOST(inner->unk74));
             *(ScriptCmdCopyModelVectorVec *)HOST(inner->unk74) = *vec;
             if (skies_lip_sync_enabled) {
                 lip_sync_expression(self, inner->unk74); /* skies: --lip-sync learn= */
@@ -2198,16 +2212,19 @@ s32 actor_morph_step(ActorMorphStepObject *object)
         if (morph->index_1E == -1) {
             entry = (ActorMorphStepEntry *)HOST(morph->entry_74);
             if (entry != 0) {
+                model_words_edit(entry);
                 *entry = ENTRIES(table)[0];
             }
         } else {
             entry = (ActorMorphStepEntry *)HOST(morph->entry_74);
             if (entry != 0) {
+                model_words_edit(entry);
                 *entry = ENTRIES(table)[morph->index_1E];
             } else {
                 morph->entry_74 = GUEST(((ActorMorphStepEntry * (*)(ActorMorphStepObject *, ActorMorphStepEntry *))actor_chain_find_texture_name)(object, ENTRIES(table)));
                 entry = (ActorMorphStepEntry *)HOST(morph->entry_74);
                 if (entry != 0) {
+                    model_words_edit(entry);
                     *entry = ENTRIES(TABLE(object))[morph->index_1E];
                 }
             }
@@ -2270,6 +2287,7 @@ s32 actor_morph_step(ActorMorphStepObject *object)
             } else if (morph->link_84 != 0) {
                 record = (s32 *)HOST(((ActorMorphStepLink *)HOST(morph->link_84))->record_2C);
                 if (record != 0) {
+                    model_words_edit(&record[5]);
                     record[5] -= morph->offsets_60[0];
                     record[6] -= morph->offsets_60[1];
                     record[7] -= morph->offsets_60[2];
@@ -2985,6 +3003,7 @@ void actor_script_state_free(FieldActor *owner)
     actor_script_reset_finish(owner);
 
     if (state->node_84 != 0 && NODE(state)->entry_2c != 0) {
+        model_words_edit(&((ActorScriptStateFreeEntry *)HOST(NODE(state)->entry_2c))->value_14);
         ((ActorScriptStateFreeEntry *)HOST(NODE(state)->entry_2c))->value_14 = state->value_48;
         ((ActorScriptStateFreeEntry *)HOST(NODE(state)->entry_2c))->value_18 = state->value_4c;
         ((ActorScriptStateFreeEntry *)HOST(NODE(state)->entry_2c))->value_1c = state->value_50;
@@ -2999,6 +3018,7 @@ void actor_script_state_free(FieldActor *owner)
 
     if (state->values_78.value_00 != 0 && state->lookup_key != 0) {
         entry = actor_chain_find_texture_name(owner, (const char **)HOST(state->lookup_key));
+        model_words_edit(entry);
         *(ActorScriptStateFreeTriple *)entry = state->values_78;
     }
 
@@ -3342,6 +3362,26 @@ void attachment_node_draw_hook(void* value) {
     }
 }
 
+/* Port: whether the hook above waits for this node, for the 2.0 scene (scene_hooks.h). */
+int skies_attachment_wants_matrix(const void *node) {
+    const AttachmentDrawRoot *root = attachment_draw_root;
+    const AttachmentNodeDrawHookChild *child;
+
+    if (root == 0) {
+        return 0;
+    }
+    child = (const AttachmentNodeDrawHookChild *)skies_host_address(root->child_8C);
+    if (child != 0 && skies_host_address(child->value_2C) == node && root->enabled_12C != 0) {
+        return 1;
+    }
+    child = (const AttachmentNodeDrawHookChild *)skies_host_address(root->child_88);
+    if (child != 0 && skies_host_address(child->value_2C) == node && root->enabled_E0 != 0) {
+        return 1;
+    }
+    child = (const AttachmentNodeDrawHookChild *)skies_host_address(root->child);
+    return child != 0 && skies_host_address(child->value_2C) == node && root->enabled != 0;
+}
+
 /* --- 0x8015F3B0: draw an actor with its attachment models --- */
 
 #define CHILD(word) ((ActorDrawAttachmentsChild*)HOST(word))
@@ -3366,9 +3406,16 @@ void attachment_node_draw_hook(void* value) {
    `destination`, or into the current matrix when `destination` is 0. */
 
 /*
- * Draws an actor (player_object_draw) and, when attachment slots are enabled,
- * captures their nodes' matrices during that draw and then draws each slot's
- * attached model at the captured matrix. Called from script_actor_step.
+ * Game: draws an actor (player_object_draw) and what a script hung on it (a cutscene's swords),
+ *   up to three models. Called from script_actor_step.
+ * In: the actor (none: nothing is drawn), its script state.
+ * Out: none.
+ * Side effects: with a slot enabled, flags the slots' nodes for the draw, whose callback
+ *   (attachment_node_draw_hook) copies the matrix each is drawn under into the slot, then clears the flag and
+ *   draws each slot's model at its matrix; player_input_diverted is 0 meanwhile. An actor faded to -1 or
+ *   below draws nothing. A state with its own draw callback runs that alone. Port: the actor's draw is an
+ *   item of the 2.0 scene drawn within its call (skies_scene_in_turn), since the matrices are read straight after.
+ * Confirmed: ja-battle, ticks 7093 to 7110 (2026-12-25): Vyse and his two swords, by the draws' call chains
  */
 void actor_draw_attachments(FieldActor* target, ActorDrawAttachmentsRoot* root) {
     void* saved;
@@ -3423,9 +3470,11 @@ void actor_draw_attachments(FieldActor* target, ActorDrawAttachmentsRoot* root) 
     }
 
     /* Register the matrix-capture hook only for the target's draw. */
+    skies_scene_in_turn(1); /* port: the matrices the hook copies are read below (decision 0054) */
     frame_callbacks_add(attachment_node_draw_hook);
     player_object_draw(target);
     frame_callbacks_remove(attachment_node_draw_hook);
+    skies_scene_in_turn(0);
 
     if (root->enabled_94 != 0) {
         ActorDrawAttachmentsChild* child = CHILD(root->child_84);

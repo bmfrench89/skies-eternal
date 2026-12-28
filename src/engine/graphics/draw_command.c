@@ -20,6 +20,7 @@
 #include "deferred_draw.h"
 #include "look_hooks.h"
 #include "render_state.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 #include "vec3f.h"
 
 typedef unsigned int u32;
@@ -529,7 +530,8 @@ void render_command_run_00000001(void *chunk_model, unsigned int render_flags) {
  *
  * Port: each call gets its own number in skies_layered_call (0 outside the pass), so a
  * character drawn twice in one call can take its joints from the first draw
- * (motion_set_callback_and_walk in src/engine/render/motion.c).
+ * (motion_set_callback_and_walk in src/engine/render/motion.c). While the 2.0 scene records
+ * (off by default), the staged command is handed to it at the start instead (scene_hooks.h).
  *
  * Game: draws a staged model in the see-through layers (water, glass, glows, hair edges).
  * In: staged_render_flags, staged_command, staged_object_tree and the other staged globals.
@@ -603,12 +605,86 @@ static inline void file_by_depth(s32 category)
     }
 }
 
+static inline void clear_staged(void)
+{
+    staged_command = 0;
+    staged_chunk_model = 0;
+    staged_object_tree = 0;
+    staged_motion = 0;
+    staged_shape_motion = 0;
+    staged_motion_link = 0;
+    staged_link_shape_motion = 0;
+    staged_scalar = 0.0f;
+    staged_render_flags = 0;
+}
+
+/* Port: the staged command handed to the 2.0 scene (scene_hooks.h), which draws it later
+ * through skies_scene_draw_staged. 0 when the scene does not take it. */
+static int staged_to_scene(void *site)
+{
+    SkiesSceneStaged staged;
+    __builtin_memset(&staged, 0, sizeof(staged));
+    staged.command = staged_command;
+    staged.render_flags = staged_render_flags;
+    staged.scalar = staged_scalar;
+    staged.object_tree = staged_object_tree;
+    staged.chunk_model = staged_chunk_model;
+    staged.motion = staged_motion;
+    staged.shape_motion = staged_shape_motion;
+    staged.motion_link = staged_motion_link;
+    staged.link_shape_motion = staged_link_shape_motion;
+    if (skies_scene_take_staged(&staged, site) == 0) {
+        return 0;
+    }
+    clear_staged();
+    return 1;
+}
+
+void skies_scene_draw_staged(const SkiesSceneStaged *staged)
+{
+    staged_command = staged->command;
+    staged_render_flags = staged->render_flags;
+    staged_scalar = staged->scalar;
+    staged_object_tree = staged->object_tree;
+    staged_chunk_model = staged->chunk_model;
+    staged_motion = staged->motion;
+    staged_shape_motion = staged->shape_motion;
+    staged_motion_link = staged->motion_link;
+    staged_link_shape_motion = staged->link_shape_motion;
+    scene_render_layered_pass();
+}
+
+/* The branches of scene_render_layered_pass that matter here: 0x02000000 draws nothing, and
+ * a layered command with 0x00100000 draws its solid parts, last, at 1.01 times the size.
+ * The flags are worked out as render_flags_for_request does, without what it switches on. */
+int skies_staged_last_draw(unsigned int render_flags)
+{
+    u32 flags = render_flags;
+
+    if ((u32)scene_render_flags != 0x80000) {
+        flags = (u32)scene_render_flags | (render_flags & 0x7F);
+    }
+    if (scene_render_flags_extra != 0 && (render_flags & 0xFFFFFF00) == 0) {
+        flags |= scene_render_flags_extra | (render_flags & 0x7F);
+    }
+    if ((flags & 0x2000000) != 0) {
+        return -1;
+    }
+    if ((flags & 0x8000000) != 0 || ((flags & 0x8000) == 0 && (flags & 0xFE000000) != 0)) {
+        return (render_flags & 0x100000) != 0;
+    }
+    return 0;
+}
+
 void scene_render_layered_pass(void)
 {
     u32 flags;
     s32 high;
     s32 pending;
 
+    if (skies_scene_live != 0 && staged_to_scene(__builtin_return_address(0)) != 0) {
+        return;
+    }
     extern int skies_layered_call; /* src/engine/render/motion.c */
     static int calls;
     calls = (calls + 1) & 0x7FFFFFFF;
@@ -848,15 +924,7 @@ void scene_render_layered_pass(void)
         material_set_uses_default_texture(0);
     }
     pending = scene_far_plane_override;
-    staged_command = 0;
-    staged_chunk_model = 0;
-    staged_object_tree = 0;
-    staged_motion = 0;
-    staged_shape_motion = 0;
-    staged_motion_link = 0;
-    staged_link_shape_motion = 0;
-    staged_scalar = 0.0f;
-    staged_render_flags = 0;
+    clear_staged();
     switch (pending) {
     case 2:
         view_frustum.far_distance = 60000.0f;

@@ -7,7 +7,7 @@
     python3 tools/android/app_icon.py macos   [--variant NAME]   # the Mac app's AppIcon.icns
     python3 tools/android/app_icon.py windows [--variant NAME]   # the Windows .exe's icon
 
-The ship is the one src/features/launcher/launcher_ui.cpp draws with ImGui (ship()), at
+The ship is the one src/launcher/src/screen/sky.rs draws with ImGui (ship()), at
 the same coordinates, so the icon and the launcher stay one ship: change one, change
 the other. Every shape is built once here and written both as an Android vector drawable
 (the adaptive icon's foreground, background and monochrome layers) and as SVG, which
@@ -100,7 +100,7 @@ def _cross(a, b, y):
     return (a[0] + (b[0] - a[0]) * t, y)
 
 
-# ---- The ship (launcher_ui.cpp, ship()) --------------------------------------------
+# ---- The ship (sky.rs, ship()) --------------------------------------------
 
 # The launcher's colours for it.
 WOOD = colour(122, 74, 42)

@@ -3,6 +3,7 @@
  */
 
 #include "effect_quad.h"
+#include "scene_hooks.h"
 #include "vec3f.h"
 
 typedef unsigned int u32;
@@ -401,7 +402,10 @@ void model_draw_posed_plain(ModelDrawPosedPlainArgs *args)
     render_matrix_translate(0, args->field_08, args->field_0C, args->field_10);
     render_matrix_rotate_zyx(0, args->field_14, args->field_18, args->field_1C);
     render_matrix_scale(0, args->field_20, args->field_24, args->field_28);
-    chunk_cpu_draw_tree_plain(args->field_04);
+    if (skies_scene_live == 0 ||
+        skies_scene_take_chunks(args->field_04, SKIES_SCENE_CHUNKS_PLAIN, __builtin_return_address(0)) == 0) {
+        chunk_cpu_draw_tree_plain(args->field_04); /* port: else the scene draws it (decision 0054) */
+    }
     render_matrix_pop();
 }
 
@@ -425,7 +429,10 @@ void model_draw_posed_lit(ModelDrawPosedPlainArgs *args)
     render_matrix_translate(0, args->field_08, args->field_0C, args->field_10);
     render_matrix_rotate_zyx(0, args->field_14, args->field_18, args->field_1C);
     render_matrix_scale(0, args->field_20, args->field_24, args->field_28);
-    chunk_cpu_draw_tree_lit_bank1(args->field_04);
+    if (skies_scene_live == 0 ||
+        skies_scene_take_chunks(args->field_04, SKIES_SCENE_CHUNKS_LIT, __builtin_return_address(0)) == 0) {
+        chunk_cpu_draw_tree_lit_bank1(args->field_04); /* port: else the scene draws it (decision 0054) */
+    }
     render_matrix_pop();
 }
 

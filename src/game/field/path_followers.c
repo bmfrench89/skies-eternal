@@ -4,7 +4,9 @@
 
 #include "guest.h"
 #include "ground_pool.h"
+#include "look_hooks.h"
 #include "vec3f.h"
+#include "rock_hooks.h"
 #include "field_actor.h"
 
 typedef signed int s32;
@@ -1657,9 +1659,85 @@ void surface_trail_spawner_task(SurfaceTrailSpawnerTaskTask *task)
  * Ends with its parent. Moves by its velocity, takes its draw priority from its
  * depth, drifts with the player's motion, draws the quad with fog off, fades it in
  * and out over its life and, at the end, decrements the spawner's live count.
+ *
+ * Port: the quads are also the puffs of the world map's cloud banks, always white; in a
+ * storm (--weather, docs/weather.md) they are darkened by skies_mist_shade (look_hooks.h),
+ * which is 256, and changes nothing, without one.
+ * Confirmed: puffs swelled white in a darkened bank and the picture's brightness jumped by up
+ *   to 44 of 255; with the quads hidden, by 2 (Mac, 2026-12-25, 577355da). Darkened, by 9.6,
+ *   and by 8.0 with the weather off (ce2dcb06).
  */
 
 /* Host view, shared with surface_trail_spawner_task; the quad effect_quad_draw draws starts at +0x08. */
+
+/*
+ * flying_rock_draw (port; --rocks): draw a rock that flies past the ship as a solid stone.
+ *
+ * Game: inside a rock field (its surface kinds 4 and 5) surface_trail_spawner_task's quads are pictures of rocks; kind
+ *   200's are another picture and stay as they are.
+ * In: the quad's task, whose parent is the spawner.
+ * Out: 1 when a stone was drawn, else 0.
+ * Side effects: draws the stone, as large as the picture and shrunk where the picture is faded.
+ * Confirmed: the kinds and their texture list and the stones in their place, from runs on the Mac (2026-12-25)
+ */
+static s32 flying_rock_draw(const FootprintQuadTaskTask *task) {
+    const SurfaceTrailSpawnerTaskPayload *quad = (const SurfaceTrailSpawnerTaskPayload *)task->payload_24;
+    const SurfaceTrailSpawnerTaskOwner *owner = ((const SurfaceTrailSpawnerTaskTask *)task->owner_08)->owner_24;
+    const SurfaceTrailSpawnerTaskParams *params;
+    f32 share;
+
+    if (owner == 0) {
+        return 0;
+    }
+    params = (const SurfaceTrailSpawnerTaskParams *)skies_host_address(((SurfaceTrailSpawnerTaskGroup *)skies_host_address(owner->group_1C8))->params_10);
+    if ((params->surface_kind_44 != 4 && params->surface_kind_44 != 5) || quad->alpha_A8 <= 0) {
+        return 0;
+    }
+    share = (f32)(quad->colors_5C[0] >> 24) / (f32)quad->alpha_A8;
+    return skies_rocks_flying(quad, quad->resource_04, &quad->x_68, quad->scale_x_80 * share, quad->frame_98);
+}
+
+/*
+ * mist_puff_alpha (port; --real-clouds): how opaque a puff of mist is, by how far it stands before the camera.
+ *
+ * Game: a puff (surface_trail_spawner_task's kind 200 in open sky, 0 in a cloud bank) flies at the camera, fills the
+ *   picture and is gone in one step as it passes: a pale flash of a few pictures. Real clouds have the mist themselves.
+ *   Its picture is a small one, and among them it shows its blocks as it grows: one of open sky is gone before that.
+ * In: the quad's task, its alpha of 0 to 255, and its depth in view space (negative before the camera).
+ * Out: the alpha to draw it with. Without real clouds, and for the rock fields' kinds 4 and 5, the one it was given.
+ * Side effects: none.
+ * Confirmed: with the puffs left out all nine flashes of a flight through a cloud wall were gone, and with them drawn
+ *   they came at the same pictures with real clouds on or off (Mac, 2026-12-26, c42366c0)
+ */
+extern int skies_real_clouds_enabled(void); /* src/features/graphics/real_clouds.cpp */
+static s32 mist_puff_alpha(const FootprintQuadTaskTask *task, s32 alpha, f32 depth) {
+    const SurfaceTrailSpawnerTaskOwner *owner = ((const SurfaceTrailSpawnerTaskTask *)task->owner_08)->owner_24;
+    const SurfaceTrailSpawnerTaskParams *params;
+    f32 share;
+
+    if (owner == 0 || !skies_real_clouds_enabled()) {
+        return alpha;
+    }
+    params = (const SurfaceTrailSpawnerTaskParams *)skies_host_address(((SurfaceTrailSpawnerTaskGroup *)skies_host_address(owner->group_1C8))->params_10);
+    if (params->surface_kind_44 == 4 || params->surface_kind_44 == 5) {
+        return alpha;
+    }
+    if (params->surface_kind_44 != 200 && skies_cloud_walls_on != 0) {
+        return 0; /* the bank it belongs to is a real cloud */
+    }
+    share = (-depth - 20.0f) / 70.0f; /* gone 20 units off, which the fastest crosses in two ticks */
+    if (params->surface_kind_44 == 200 && share > 0.0f) {
+        const f32 size = ((const SurfaceTrailSpawnerTaskPayload *)task->payload_24)->scale_x_80 / -depth; /* 0.12 is 300 pixels across at 1080 lines, 0.28 is 700 */
+        const f32 fine = (0.28f - size) / 0.16f;
+        if (fine < share) {
+            share = fine;
+        }
+    }
+    if (share <= 0.0f) {
+        return 0;
+    }
+    return share >= 1.0f ? alpha : (s32)((f32)alpha * share);
+}
 
 void footprint_quad_task(FootprintQuadTaskTask *task) {
     FootprintQuadTaskPayload *payload;
@@ -1702,7 +1780,9 @@ void footprint_quad_task(FootprintQuadTaskTask *task) {
         fog_far = -1200.0f;
         view_set_near_far(fog_near, fog_far);
         render_set_depth_test(1, 3, 0);
-        effect_quad_draw(0, (void *)&payload->resource_04);
+        if (skies_rocks_on == 0 || flying_rock_draw(task) == 0) { /* port: --rocks */
+            effect_quad_draw(0, (void *)&payload->resource_04);
+        }
         render_set_depth_test(1, 3, 1);
 
         if (payload->frame_98 < payload->fade_in_9C) {
@@ -1716,7 +1796,11 @@ void footprint_quad_task(FootprintQuadTaskTask *task) {
         } else {
             alpha = payload->alpha_A8;
         }
-        color = ((u32)alpha << 24) | 0x00FFFFFF;
+        alpha = mist_puff_alpha(task, alpha, output[2]); /* skies: --real-clouds */
+        /* skies: in a storm (--weather) a dark grey, a little blue as the haze behind it is */
+        color = ((u32)alpha << 24) | (0xFF * skies_mist_shade >> 8) << 16 |
+                (0xFF * (skies_mist_shade + (256 - skies_mist_shade) / 16) >> 8) << 8 |
+                (0xFF * (skies_mist_shade + (256 - skies_mist_shade) / 8) >> 8);
         payload->color_5C[0] = color;
         payload->color_5C[1] = color;
         payload->color_5C[2] = color;

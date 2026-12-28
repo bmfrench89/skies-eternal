@@ -34,6 +34,7 @@
  *   fn_8024A6D4 CARDWriteAsync: writes the save image in retail byte order, from a copy (src/formats/save_data.c)
  *   fn_8024DA00 GXSetArray: aurora's PC form takes (attr, data, size, stride, le) (include/dolphin/gx/GXGeometry.h); the SDK form has no size
  *   fn_8024E478 GXBegin: the SDK's GXEnd is an empty inline the game never calls (include/dolphin/gx/GXVert.h), while aurora's GXBegin requires a GXEnd first (lib/dolphin/gx/GXVert.cpp)
+ *   fn_8024E6DC GXSetCullMode: does nothing while the scene path draws an item posed half way between two ticks (skies_scene_posing, src/sdk/gx_draw.c)
  *   fn_8024E938 GXSetTexCopySrc: records the source rectangle for GXCopyTex's adapter (src/sdk/gx_copy.cpp)
  *   fn_8024EA04 GXSetTexCopyDst: records the destination's size, format and mipmap flag for GXCopyTex's adapter (src/sdk/gx_copy.cpp)
  *   fn_8024EEE8 GXSetCopyClear: with --real-clouds, remembers the clear depth, where the sky is drawn (src/features/graphics/real_clouds.cpp)
@@ -484,12 +485,6 @@ void fn_8024E638(int a0, GXTexOffset a1) {
 void fn_8024E680(GXTexCoordID a0, int a1, int a2) {
     GXEnd();
     GXEnableTexOffsets(a0, (GXBool)(u8)a1, (GXBool)(u8)a2);
-}
-
-/* GXSetCullMode */
-void fn_8024E6DC(GXCullMode a0) {
-    GXEnd();
-    GXSetCullMode(a0);
 }
 
 /* GXAdjustForOverscan */

@@ -826,6 +826,9 @@ extern void clip_planes_pop(void);
 extern void clip_planes_push(void);
 extern void debug_print_compiled_out(const char *format, ...);
 extern void arena_free_list0(void *handle);
+/* Port (--weather, src/features/worldmap/weather.cpp): whether a ship the game holds still for being over 1,200 units
+ * off is near enough to be seen with the weather's longer sight, so that it is drawn where it waits. */
+extern int skies_weather_far_ship(const f32 *position);
 extern void route_object_draw_with_textures(WanderingActorMachineObject *object);
 extern void route_object_draw_plain_wrapped(WanderingActorMachineObject *object);
 extern void *script_entry_select_number(u32 value);
@@ -4953,7 +4956,9 @@ void field_ship_route_saved_task(Task *task)
 
         FIELD_SHIP_ROUTE_SAVED_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -5022,7 +5027,9 @@ void field_ship_route_saved_task(Task *task)
 
         FIELD_SHIP_ROUTE_SAVED_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -5064,7 +5071,9 @@ void field_ship_route_saved_task(Task *task)
 
         FIELD_SHIP_ROUTE_SAVED_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -5108,7 +5117,9 @@ void field_ship_route_saved_task(Task *task)
 
         FIELD_SHIP_ROUTE_SAVED_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {

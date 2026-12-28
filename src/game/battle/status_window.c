@@ -1137,6 +1137,8 @@ void battle_actor_apply_action_event(BattleState *input, s32 index);
 extern int skies_live_battle_event_begin(int attacker, int target);
 extern void skies_live_battle_event_end(void);
 extern int skies_live_battle_quiet_hit(int target);
+extern int skies_new_game_plus_exp(int exp, int so_far); /* New Game+ (docs/new-game-plus.md) */
+extern void skies_slow_time_before_tasks(void);
 extern int skies_easy_battles_holds(int slot);
 extern int skies_easy_battles_spare(int slot);
 int battle_actor_read_action_flags(SkiesTask *root);
@@ -2603,7 +2605,7 @@ void battle_member_retire_defeated(int index_wide) {
                 stats->enemies_defeated++;
             }
             stats = party_spirit;
-            stats->experience += sub->field_1e;
+            stats->experience += skies_new_game_plus_exp(sub->field_1e, stats->experience); /* skies: New Game+ */
             stats = party_spirit;
             stats->money += sub->field_20;
             ((void (*)(s16))battle_enemy_roll_drop_row)(index);
@@ -6650,6 +6652,7 @@ void battle_frame_run_tasks(void) {
     }
 
     battle_camera_apply_body();
+    skies_slow_time_before_tasks(); /* skies: --live-battles, the ring open (src/features/live_battle/slow_time.c) */
     task_run_scheduler_pass();
 
     node = (BattleFrameRunTasksNode *)HOST(battle_state.frame_callbacks);

@@ -94,6 +94,7 @@ cp "$root/recomplauncher.json" "$folder/"
 # The licences of what is built in: the launcher's typefaces, aurora, Lua, whatever the
 # build fetched (SDL, Dear ImGui and their own dependencies), and Dawn and nod.
 cp "$root/assets/launcher/OFL.txt" "$folder/licenses/fonts-OFL.txt"
+cp "$root/assets/language/OFL.txt" "$folder/licenses/language-letters-OFL.txt"
 cp "$root/assets/font/font-licenses.txt" "$folder/licenses/system-font-Apache-2.0.txt"
 cp "$root/extern/aurora/LICENSE" "$folder/licenses/aurora.txt"
 sed -n '/^\* Copyright (C) 1994/,/^\*\*\*\*\*\*/p' "$root/extern/lua/lua.h" > "$folder/licenses/lua.txt" || true

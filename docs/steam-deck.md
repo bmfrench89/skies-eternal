@@ -7,8 +7,8 @@ maintainer's). The player adds it to Steam as a non-Steam game and brings their 
 and font. Decision [0034](decisions/0034-steam-deck.md). The same binary also ships as a
 Flatpak ([flatpak.md](flatpak.md)).
 
-Status (2026-11-24): built, packed and installed on an OLED Deck, and it runs from boot
-into the field; playing it in Game Mode is next.
+Status (2026-12-24): built, packed and installed on an OLED Deck, and it runs in Game Mode. 2.0's
+save states were tested there (the development notes, "Results").
 
 ## Building it
 
@@ -42,6 +42,9 @@ Mode gamescope does not show a game started over SSH until its window's `STEAM_G
 property is set to the first app id in the root's `GAMESCOPECTRL_BASELAYER_APPID`
 (`~/fps90/go.sh` on the Deck does it); Steam's own screen comes
 back when the game quits (2026-11-25).
+
+A container made before 2.0 has no Rust: run the last part of `setup-ubuntu-22.04.sh` in it (about
+600 MB, in the container only). 2.0 then builds in about 5 minutes with 6 jobs (2026-12-24).
 
 From the Mac, the source goes across without its `.git` (the submodules' `.git` files
 point into the Mac's checkout): `rsync -a --delete --exclude build/ --exclude .git

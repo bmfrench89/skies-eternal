@@ -21,9 +21,10 @@ effects (bloom, god rays, cel shading and the rest) and without photo mode's own
 | Look | Right stick | Arrow keys, or the mouse while the right button is held |
 | Zoom (field of view) | D-pad up and down | Mouse wheel |
 | Roll | D-pad left and right | Z and C |
+| Time of day (the world map) | Hold Z, D-pad left and right | [ and ] |
 | Slow, fast | Hold B, hold Z | Hold Ctrl, hold Shift |
 | Hide the HUD and text, then the player too, then show all | X | H |
-| Back to the game's camera | Y | R |
+| Back to the game's camera and time of day | Y | R |
 | Take the picture | A | Space or Return |
 | Hide the help strip | Start | Tab |
 
@@ -37,7 +38,8 @@ replays the same without photo mode.
 1. **Asked for.** The combo is read in PADRead, after the dialogue log and before
    `--record-pad` writes the controller. P comes from the window's events.
 2. **One whole tick.** The next tick runs with the game's view culling off
-   (`cull_test_bounding_sphere` answers "visible" for every model) and is kept by aurora's
+   (`cull_test_bounding_sphere` answers "visible" for every model, and the particles the game
+   leaves out past the edge of its screen are drawn, their state put back after) and is kept by aurora's
    frame replay, the one `--fps` uses, with or without `--fps`. Its stream then holds the
    whole scene, not only what faced the game's camera.
 3. **Hold.** At the end of that tick the port stays inside VIWaitForRetrace
@@ -73,8 +75,49 @@ level 2 the player too (Vyse on foot, the ship). A task's other 2D, such as a sh
 finishing pass or a full-screen tint, stays. In cutscenes and battles Vyse is an actor of the
 scene, not the player's task, so level 2 leaves him in.
 
-Known limits (decision 0053, "Risks"): sprites and particles were turned toward the game's
-camera when the tick was drawn, and show edge-on from the side; the sky dome is drawn round
+Flat pictures (flames, smoke, sparks, glows) turn toward the photo camera. The game turned them
+toward its own as it drew the tick, in some thirty places: the camera's angles added to a
+rotation, copied into an object's, or read back from a matrix, or the angles from a point to the
+camera's eye. A function that hands out the camera's angles or its eye notes the running task
+(`facing_hooks.h`), and each position matrix such a task loads is looked at: one whose axis points
+at the camera is marked in the stream with its origin (`src/features/graphics/facing.c`,
+`aurora_replay_facing`). The replay turns the draws under it about that origin, from the tick's
+camera to the photo's, as the game would have. The marks are written only in photo mode's tick,
+and under the game's own camera they change nothing. `SKIES_FPS=facing=0` leaves them out, and
+`SKIES_FPS=tasks=1,facecheck=1` logs each task's small flat draws that stood square to the camera
+unmarked: a wall seen head on, or a picture this misses.
+
+**Time of day.** On the world map the held tick can be drawn as at any hour of the day, with
+`--day-night` or without it: sunrise is at 6, sunset at 21, and a full turn takes eight seconds.
+The game doesn't run for it. What an hour changes in the picture is a few colours and one
+direction, which the game blends each tick from the region's sky, cloud and light lists at the
+ship's place; `skies_day_night_photo_set` (`src/features/worldmap/day_night.c`) blends the same
+lists as the day and night cycle would have written them for that hour,
+moonlight and rain included, and the replay draws the tick with the result:
+
+- the fog's colour, the scene light's colour and direction and the ambient tint, wherever a draw
+  uses them (`aurora_replay_relight`);
+- the vertex colours of the sky dome, the cloud layers, the two mist strips and the storm walls,
+  task by task (`aurora_replay_recolor_task`);
+- the stars, whose pass marks its place in the tick even with none out, and the god rays' and the
+  real clouds' sun: where it stands, its colour and its strength ([god-rays.md](god-rays.md)).
+
+A cloud layer's or strip's alpha keeps the tick's shape. The clock itself doesn't move: closing
+photo mode goes back to the hour it was. A model's vertex colours can go to the GPU as texture
+coordinates (the dome's and the clouds' do), and the game turns the scene light with an object that
+is itself turned, so the replay looks for both.
+
+Checked by holding a daylight tick and turning it to an hour, against the game really held at that
+hour (Mac, 2026-12-22): the pictures differ by 0.001 to 0.36 levels of 255 on average and by 12 at
+most, over a rock field and a storm wall by day and at dusk, night and dawn.
+
+**Effects drawn over the scene** run again over each picture, from where the tick ran them. Those
+that look from the camera ask for the photo's: the stars turn with it, the real clouds march from
+it, the god rays come from where the sun stands in it (`aurora_replay_picture`,
+`aurora_replay_picture_move`), and the bloom, the ink and the pencil read depth by its lens. None of
+this but the bloom and the ink under the game's own camera has been seen in a run yet.
+
+Known limits (decision 0053, "Risks"): the sky dome is drawn round
 the game's eye; only the tick's last view is replaced, so a second 3D pass keeps its own
 camera; rooms built for a fixed camera have no back walls; in the opening cutscene, a shot
 from high above shows white blocks at the edge of its sky.
@@ -91,6 +134,22 @@ script, for tests, the replay suite's `photo` session and the prototype runs:
   `yaw:pitch:back:up:zoom:hide`: degrees turned about the game's eye, then units moved back
   along the camera and up the world, the zoom (above 1 narrows the view), and the hide
   level (0 everything, 1 no HUD or text, 2 no player either). `0:0:0:0:1:0` is the game's own view.
+  Three more numbers, `ahead:right:above`, turn the camera about that point of the game's view
+  (units from its eye) instead of about the eye, to see a thing from its side:
+  `90:0:0:0:1:0:300` circles what stands 300 units ahead. `SKIES_FPS=facing=2` logs where the
+  flat pictures that turn with the camera are, in those numbers. A tenth is the hour on the world
+  map (`0:0:0:0:1:0:0:0:0:21` is sunset), -1 for the tick's own; past midnight count on, 25 for 1.
+- `glide=<frames>`: pass through all the shots in that many pictures instead of stopping at each,
+  starting and stopping gently, saved as `glide_NNNNN.png` in `film=`'s folder (else `dir=`'s).
+- `layer=<name>:<callback>[+<callback>...]`: the draws of the tasks with these callbacks (their
+  function names, as `SKIES_FPS=tasks=1` logs them; `*` for every task no earlier layer names) are
+  a layer, which a shot can lift out of the scene: `/<name>=<units up>` after its numbers. Two more
+  settings go the same way: `/time=<n>`, how long a glide takes to come to that shot against the
+  others (1), and `/hour=<hour>`. Not on Windows, whose build keeps no function names.
+
+      --photo-script "at=2000,glide=600,layer=ship:player_ship_task,layer=sky:fld_colorsky_dome,layer=rest:*,shots=0:0:0:0:1:1|0:0:0:0:1:1/ship=900|0:0:0:0:1:1/ship=900/rest=2500|0:0:0:0:1:1/time=0.2"
+
+  lifts the ship away, then everything but the sky, and snaps it all back.
 - `dir=<folder>`: where they go (default `--capture-dir`'s folder, `captures`), as
   `photo_<frame>_<k>.png`.
 - `hold=<seconds>`: stay open that long after the shots (the long-hold check).
@@ -116,9 +175,5 @@ script, for tests, the replay suite's `photo` session and the prototype runs:
 
 Ideas for later, not built:
 
-- **Time of day** (Endymion, 2026-12-18): set the hour for the picture. The held tick is only
-  replayed, so its sky colours and lighting are fixed when it is drawn; changing them means
-  drawing the tick again with the game's time-of-day state changed for that one tick and put
-  back after, or changing the kept tick's lights and fog in aurora's replay.
 - **Live free look** (the design plan's option C): the free camera while the game runs.
 - **Map warp** (the design plan's option E): a Tools page entry that moves the party.

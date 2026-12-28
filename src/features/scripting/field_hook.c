@@ -31,6 +31,8 @@
 #include "field_api_generated.h"
 #include "field_files.h"
 #include "../language/language.h"
+#include "../language/language_mod.h"
+#include "../language/language_tools.h"
 #include "cigar.h"
 #include "dreamcast_scenes.h"
 #include "moonfish.h"
@@ -188,14 +190,24 @@ typedef void (*ScriptVisitor)(void *context, const char *name, const uint8_t *da
 static void walk_scripts(ScriptVisitor visit, void *context) {
     DVDDir dir;
     DVDDirEntry entry;
+    skies_progress_next_walk();
     if (!DVDOpenDir("/field", &dir)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "the disc has no /field folder");
         return;
     }
+    unsigned int scripts = 0, walked = 0; /* counted first, for the progress */
+    char name[64];
     while (DVDReadDir(&dir, &entry)) {
-        char name[64];
+        scripts += !entry.isDir && script_name(entry.name, name, sizeof(name));
+    }
+    DVDCloseDir(&dir);
+    DVDOpenDir("/field", &dir);
+    while (DVDReadDir(&dir, &entry)) {
         if (entry.isDir || !script_name(entry.name, name, sizeof(name))) {
             continue;
+        }
+        if (!skies_progress(walked++, scripts)) {
+            break;
         }
         size_t length;
         unsigned char *data = skies_disc_read_whole(entry.entryNum, &length);
@@ -885,12 +897,12 @@ void *skies_field_script_compiled(const char *path, unsigned int *length) {
 
 static int cigar;
 
-void skies_cigar_enable(void) { cigar = 1; }
+void skies_cigar_enable(int on) { cigar = on; }
 int skies_cigar(void) { return cigar; }
 
 static int dreamcast_scenes;
 
-void skies_dreamcast_scenes_enable(void) { dreamcast_scenes = 1; }
+void skies_dreamcast_scenes_enable(int on) { dreamcast_scenes = on; }
 int skies_dreamcast_scenes(void) { return dreamcast_scenes; }
 
 static int patch_moonfish(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
@@ -927,13 +939,13 @@ static const struct {
 
 static int text_fixes = 1;
 
-void skies_text_fixes_disable(void) { text_fixes = 0; }
+void skies_text_fixes_enable(int on) { text_fixes = on; }
 int skies_text_fixes(void) { return text_fixes; }
 
-static int patch_text(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+static int fix_speakers(FsMessages *messages) {
     int fixed = 0;
-    for (size_t i = 0; i < lua->messages.count; i++) {
-        FsMessage *m = &lua->messages.items[i];
+    for (size_t i = 0; i < messages->count; i++) {
+        FsMessage *m = &messages->items[i];
         char speaker[64];
         size_t rest = fs_speaker_split(m->text, m->length, speaker, sizeof(speaker));
         for (size_t f = 0; rest != 0 && f < sizeof(speaker_fixes) / sizeof(speaker_fixes[0]); f++) {
@@ -949,7 +961,11 @@ static int patch_text(FsDecompiled *lua, FsBuffer *out, char *error, size_t size
             break;
         }
     }
-    if (fixed == 0) {
+    return fixed;
+}
+
+static int patch_text(FsDecompiled *lua, FsBuffer *out, char *error, size_t size) {
+    if (fix_speakers(&lua->messages) == 0) {
         return -1;
     }
     (void)error;
@@ -1130,7 +1146,55 @@ static unsigned last_named, last_kept, last_inlined;
 static char last_error[700];
 
 /*
- * Japanese text over a US field script (decision 0048).
+ * skies: language (decision 0058). A language mod's text over a field script: the disc's
+ * script (or --scripts' own) decompiled, its messages in the mod's words where the mod has
+ * them and in the page's bytes everywhere (skies_language_mod_messages), compiled again. The
+ * European disc's scripts hold every language's messages behind byte 87, which stays 0, and
+ * name the English ones as the US disc does.
+ * In: the script's name and bytes. Out: the new script in `out`, or 0 with last_error set, and
+ *     the disc's then plays with its own punctuation misdrawn.
+ * Side effects: sets last_named and last_kept.
+ * Confirmed: --check-language on both discs (docs/language.md).
+ */
+static int mod_script(const FsTable *table, const char *name, const void *data, unsigned int length, FsBuffer *out) {
+    const SkiesTextReading reading = skies_language_european() ? SKIES_READ_WINDOWS_1252 : SKIES_READ_SHIFT_JIS;
+    SkiesLanguageModCount count = {0, 0};
+    FsScript script;
+    FsStrings strings = {0};
+    FsDecompiled lua = {0};
+    char error[700] = "";
+    int ok = 0;
+    if (!fs_decode(&script, table, data, length)) {
+        snprintf(error, sizeof(error), "the script does not decode: %s", script.problem);
+    } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error))) {
+        if (skies_text_fixes()) {
+            fix_speakers(&lua.messages);
+        }
+        if (!skies_language_mod_messages(name, &lua.messages, reading, &count, error, sizeof(error))) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "%s: the scene plays in English", error);
+        }
+        if (fs_compile(table, &strings, &lua.messages, lua.lua.data, lua.lua.length, name, out, error,
+                       sizeof(error))) {
+            FsScript check;
+            ok = fs_decode(&check, table, (const uint8_t *)out->data, (uint32_t)out->length);
+            if (!ok) {
+                snprintf(error, sizeof(error), "the translated script does not decode: %s", check.problem);
+            }
+            fs_free(&check);
+        }
+    }
+    fs_decompiled_free(&lua);
+    fs_strings_free(&strings);
+    fs_free(&script);
+    last_named = count.translated;
+    last_kept = count.kept;
+    last_inlined = 0;
+    snprintf(last_error, sizeof(last_error), "%s", ok ? "" : error);
+    return ok;
+}
+
+/*
+ * Japanese text over a US field script (decision 0048), or a language mod's (mod_script).
  * Game: every field scene's dialogue, in Japanese, with the US script's logic and fixes.
  * In: the script's disc path, the US script as field_script_load has it (after --scripts),
  *     and its length; the Japanese disc (skies_disc_read) for the same path.
@@ -1146,7 +1210,8 @@ void *skies_field_script_language(const char *path, const void *data, unsigned i
     static int table_built;
     char name[64], error[700];
     const char *file;
-    if (path == NULL || data == NULL || !skies_language_japanese() || !script_name(path, name, sizeof(name))) {
+    if (path == NULL || data == NULL || (!skies_language_japanese() && !skies_language_is_mod()) ||
+        !script_name(path, name, sizeof(name))) {
         return NULL;
     }
     if (!table_built) {
@@ -1154,6 +1219,19 @@ void *skies_field_script_language(const char *path, const void *data, unsigned i
         table_built = 1;
     }
     uint64_t start = SDL_GetTicksNS();
+    if (skies_language_is_mod()) {
+        fs_buffer_free(&out);
+        if (!mod_script(&table, name, data, *length, &out)) {
+            skies_log(SKIES_LOG_WARNING, MODULE, "%s: %s plays in English: %s", skies_language_code(), path, last_error);
+            fs_buffer_free(&out);
+            return NULL;
+        }
+        skies_log(SKIES_LOG_INFO, MODULE, "%s: %s: %u messages translated, %u in English (%zu bytes, %.1f ms)",
+                  skies_language_code(), path, last_named, last_kept, out.length,
+                  (double)(SDL_GetTicksNS() - start) / 1e6);
+        *length = (unsigned int)out.length;
+        return out.data; /* ours until the next call */
+    }
     size_t packed_length = 0, jp_length = 0;
     file = strstr(path, "field/") != NULL ? strstr(path, "field/") : path;
     unsigned char *packed = skies_disc_read(skies_disc_get(SKIES_DISC_JP), file, &packed_length);
@@ -1218,18 +1296,19 @@ void *skies_field_script_language(const char *path, const void *data, unsigned i
 }
 
 /*
- * --check-language-scripts <report> (decision 0048): every field script of the disc the game
+ * --check-language-scripts <report> (decision 0048; a language mod's too, 0058): every field script of the disc the game
  * runs from through skies_field_script_language, one line each (script, result, messages in
  * Japanese, inline texts in Japanese, messages kept in English, the reason when it plays in
- * English). Returns 0 when the report cannot be written or Japanese is not chosen.
+ * English). Returns 0 when the report cannot be written or neither
+ * Japanese nor a language mod is chosen.
  */
 int skies_check_language_scripts(const char *report_path) {
     FILE *report;
     DVDDir dir;
     DVDDirEntry entry;
     unsigned scripts = 0, spliced = 0, named = 0, kept = 0, inlined = 0;
-    if (!skies_language_japanese()) {
-        skies_log(SKIES_LOG_ERROR, MODULE, "--check-language-scripts needs --language ja");
+    if (!skies_language_japanese() && !skies_language_is_mod()) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "--check-language-scripts needs --language ja or a language mod's");
         return 0;
     }
     report = fopen(report_path, "w");
@@ -1255,7 +1334,8 @@ int skies_check_language_scripts(const char *report_path) {
         scripts++;
         if (skies_field_script_language(path, data, &length) != NULL) {
             spliced++;
-            fprintf(report, "%s\tjapanese\t%u\t%u\t%u\n", path, last_named, last_inlined, last_kept);
+            fprintf(report, "%s\t%s\t%u\t%u\t%u\n", path, skies_language_is_mod() ? skies_language_code() : "japanese",
+                    last_named, last_inlined, last_kept);
         } else {
             fprintf(report, "%s\tenglish\t%u\t%u\t%u\t%s\n", path, last_named, last_inlined, last_kept, last_error);
         }
@@ -1267,7 +1347,65 @@ int skies_check_language_scripts(const char *report_path) {
     DVDCloseDir(&dir);
     fclose(report);
     skies_log(SKIES_LOG_INFO, MODULE,
-              "--check-language-scripts: %u of %u scripts in Japanese; %u messages and %u inline texts spliced, %u kept",
-              spliced, scripts, named, inlined, kept);
+              "--check-language-scripts: %u of %u scripts in %s; %u messages and %u inline texts spliced, %u kept",
+              spliced, scripts, skies_language_is_mod() ? skies_language_code() : "Japanese", named, inlined, kept);
+    return 1;
+}
+
+int skies_field_script_messages(const char *name, const void *data, unsigned int length, FsMessages *messages) {
+    static FsTable table;
+    static int table_built;
+    FsScript script;
+    FsStrings strings = {0};
+    FsDecompiled lua = {0};
+    char error[700] = "";
+    int ok = 0;
+    if (!table_built) {
+        build_table(&table);
+        table_built = 1;
+    }
+    if (!fs_decode(&script, &table, data, length)) {
+        snprintf(error, sizeof(error), "the script does not decode: %s", script.problem);
+    } else if (fs_decompile(&script, name, &strings, &lua, error, sizeof(error))) {
+        if (skies_text_fixes()) {
+            fix_speakers(&lua.messages);
+        }
+        *messages = lua.messages;
+        memset(&lua.messages, 0, sizeof(lua.messages));
+        ok = 1;
+    }
+    if (!ok) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "field/%s.sct: %s", name, error);
+    }
+    fs_decompiled_free(&lua);
+    fs_strings_free(&strings);
+    fs_free(&script);
+    return ok;
+}
+
+int skies_field_scripts_each(void (*visit)(void *context, const char *name, FsMessages *messages), void *context) {
+    DVDDir dir;
+    DVDDirEntry entry;
+    if (!DVDOpenDir("/field", &dir)) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "the disc has no field scripts");
+        return 0;
+    }
+    while (DVDReadDir(&dir, &entry)) {
+        char path[300], name[64];
+        size_t size;
+        FsMessages messages = {0};
+        unsigned char *data;
+        if (entry.isDir || !script_name(entry.name, name, sizeof(name))) {
+            continue;
+        }
+        snprintf(path, sizeof(path), "/field/%s", entry.name);
+        data = skies_disc_read_whole(DVDConvertPathToEntrynum(path), &size);
+        if (data != NULL && skies_field_script_messages(name, data, (unsigned int)size, &messages)) {
+            visit(context, name, &messages);
+            fs_messages_free(&messages);
+        }
+        free(data);
+    }
+    DVDCloseDir(&dir);
     return 1;
 }

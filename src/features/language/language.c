@@ -3,8 +3,8 @@
  * docs/language.md).
  *
  * The list of languages: English from the US disc, and the European disc's French, Spanish
- * and German. Nothing here assumes the list's length; a community translation is meant to
- * join it from a mod (decision 0046, step 8). Each entry names the disc it needs and which
+ * and German. A language a player made joins it from a mod (language_mod.c, decision 0058):
+ * the one --language names, once its folder is read. Each entry names the disc it needs and which
  * of that disc's files it takes; the disc itself is opened and lent by disc_source.c, which
  * the voices (voices.c) share.
  */
@@ -12,7 +12,10 @@
 #include "language.h"
 
 #include "disc_source.h"
+#include "language_mod.h"
+#include "letters.h"
 #include "platform.h"
+#include "../scripting/scripting.h"
 
 #include "../../formats/region_dol.h"
 
@@ -146,6 +149,9 @@ static const Swap european_english_swaps[] = {
     {NULL, NULL},
 };
 
+/* The language mod --language names, once the retail data loader has read it. */
+static Language mod_language = {NULL, NULL, NULL, NULL, NULL, 0, 0, SKIES_TEXT_MOD, "FontData.US"};
+
 static const Language *chosen = &languages[0];
 static int eu_primary; /* the disc the game runs from is the European one (decision 0047) */
 static char primary[1024]; /* the disc the game runs from (--disc) */
@@ -176,6 +182,64 @@ void skies_language_primary_disc(const char *path) { snprintf(primary, sizeof(pr
 const char *skies_language_primary_path(void) { return primary; }
 
 int skies_language_active(void) { return chosen != &languages[0]; }
+
+int skies_language_is_mod(void) { return chosen == &mod_language; }
+
+/*
+ * skies_language_open_mod (port).
+ * Game: a language made by a player, chosen with --language.
+ * In: the wanted language and the scripts folder.
+ * Out: its folder's name under mods/, or NULL when --language names no mod.
+ * Side effects: reads the mod (skies_language_mod_open), which makes the text's page.
+ * Confirmed: tests/language/language_mod_tests.c for the reading; a Catalan and a Russian mod
+ *   over the US disc and from the European disc alone (docs/language.md, "Language mods").
+ */
+const char *skies_language_open_mod(void) {
+    const char *scripts = skies_scripts_folder();
+    const SkiesLanguageMod *mod;
+    int i;
+    for (i = 0; i < LANGUAGE_COUNT; i++) {
+        if (strcmp(languages[i].code, wanted) == 0) {
+            return NULL;
+        }
+    }
+    if (wanted[0] == 0) {
+        return NULL;
+    }
+    if (scripts == NULL) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "--language %s: a language mod needs the scripts folder, which --no-scripts "
+                  "turns off", wanted);
+        return NULL;
+    }
+    mod = skies_language_mod_open(scripts, wanted);
+    return mod != NULL ? mod->folder : NULL;
+}
+
+void skies_language_mod_text(int applied) {
+    const SkiesLanguageMod *mod = skies_language_mod();
+    if (!applied || mod == NULL) {
+        skies_language_mod_close();
+        return;
+    }
+    mod_language.code = mod->code;
+    mod_language.name = mod->name;
+    mod_language.font_file = eu_primary ? "FontData.EU" : "FontData.US";
+    /* Its files/ and tables win over the other mods', which load after this. */
+    skies_script_choose_language(mod->folder);
+}
+
+int skies_language_glyph(int code, unsigned char *glyph) {
+    unsigned int unicode;
+    if (!skies_language_is_mod() || code < 0x80 || code >= 0x100) {
+        return 0;
+    }
+    unicode = skies_text_page_unicode((unsigned int)code);
+    if (eu_primary && unicode == skies_windows_1252_unicode((unsigned int)code)) {
+        return 0; /* FontData.EU has it */
+    }
+    skies_letter_glyph(unicode, code & 1, glyph);
+    return 1;
+}
 
 int skies_language_european(void) {
     return eu_primary || (chosen->disc_id != NULL && strcmp(chosen->disc_id, SKIES_DISC_EU) == 0);
@@ -221,7 +285,7 @@ void skies_language_executable_text(int applied) { executable_text = applied; }
  */
 const char *skies_language_string(const char *us) {
     uint32_t moved;
-    if (us == NULL || !skies_language_active()) {
+    if (us == NULL || !skies_text_applied()) { /* also English, from a disc whose English was replaced */
         return us;
     }
     moved = skies_text_moved(skies_guest_address_lookup(us));
@@ -239,7 +303,7 @@ const char *skies_language_string(const char *us) {
  */
 const char *skies_language_text_at(unsigned int address, const char *us) {
     uint32_t moved;
-    if (!skies_language_active() || !skies_text_applied()) {
+    if (!skies_text_applied()) {
         return us;
     }
     moved = skies_text_moved(address);
@@ -258,9 +322,13 @@ int skies_language_japanese(void) {
 
 const char *skies_language_code(void) { return chosen->code; }
 
+int skies_language_fan_text(void) { return skies_text_unchecked(); }
+
 int skies_language_script_value(void) { return chosen->script_value; }
 
-int skies_language_text_encoding(void) { return eu_primary ? SKIES_TEXT_WINDOWS_1252 : chosen->encoding; }
+int skies_language_text_encoding(void) {
+    return eu_primary && !skies_language_is_mod() ? SKIES_TEXT_WINDOWS_1252 : chosen->encoding;
+}
 
 const char *skies_language_font_file(void) { return eu_primary ? "FontData.EU" : chosen->font_file; }
 
@@ -271,6 +339,8 @@ static int runs_from(const Language *language) {
 }
 
 int skies_language_runs_from_its_disc(void) { return runs_from(chosen); }
+
+int skies_language_european_main_disc(void) { return eu_primary; }
 
 int skies_language_open(void) {
     const Language *found = NULL;
@@ -289,8 +359,12 @@ int skies_language_open(void) {
             found = &languages[i];
         }
     }
+    if (found == NULL && mod_language.code != NULL) {
+        found = &mod_language;
+    }
     if (found == NULL) {
-        skies_log(SKIES_LOG_WARNING, MODULE, "--language %s: no such language: English plays", wanted);
+        skies_log(SKIES_LOG_WARNING, MODULE, "--language %s: no such language, and no mod in the scripts folder with "
+                  "it: English plays", wanted);
         return 1;
     }
     if (found->disc_id != NULL && !runs_from(found)) {
@@ -346,7 +420,7 @@ void skies_language_files(SkiesLanguageFileVisitor visit, void *context) {
     int lent = 0, pictures = 0;
     const Swap *swap;
 
-    if (!skies_language_active() && eu_primary) {
+    if ((!skies_language_active() || skies_language_is_mod()) && eu_primary) {
         disc = skies_disc_get(SKIES_DISC_EU);
         for (swap = european_english_swaps; disc != NULL && swap->as != NULL; swap++) {
             skies_disc_lend(disc, swap->from, swap->as, visit, context);

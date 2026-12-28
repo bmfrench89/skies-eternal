@@ -46,6 +46,7 @@
  * and a crew that has to Focus first can't land the hit.
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 
 #include "../../game/include/battle_data.h"
@@ -92,9 +93,15 @@ static int armed;
 static int in_battle; /* the main mode has been 7 since the set-up */
 static int ship_armed;
 
-void skies_easy_battles_enable(void) {
-    enabled = 1;
-    skies_log(SKIES_LOG_INFO, "skies::cheat", "--easy-battles: party at full HP, enemies at 1 HP");
+void skies_easy_battles_enable(int on) {
+    enabled = on;
+    enemies_too = 1;
+    if (on) {
+        skies_log(SKIES_LOG_INFO, "skies::cheat", "--easy-battles: party at full HP, enemies at 1 HP");
+    } else {
+        armed = 0; /* a battle under way goes on without it */
+        ship_armed = 0;
+    }
 }
 
 /* Replays a session played with --easy-battles up to `frame`, then stress-tests the
@@ -141,6 +148,7 @@ void skies_easy_until(unsigned int frame) {
 }
 
 void skies_invincible_enable(void) {
+    skies_easy_battles_enable(0);
     enabled = 1;
     enemies_too = 0;
     skies_log(SKIES_LOG_INFO, "skies::cheat", "--invincible: party at full HP");
@@ -279,4 +287,11 @@ void skies_easy_battles_frame(void) {
         }
         skies_trace_area_hp(i, before, member->hp); /* --trace-area (src/devtools/trace.c) */
     }
+}
+
+/* Save states (src/features/savestate): whether the battle under way was set up for the cheat. */
+void skies_state_easy_battles(SkiesState *state) {
+    SKIES_STATE_VALUE(state, armed);
+    SKIES_STATE_VALUE(state, in_battle);
+    SKIES_STATE_VALUE(state, ship_armed);
 }

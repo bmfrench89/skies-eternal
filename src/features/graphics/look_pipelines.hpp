@@ -4,7 +4,7 @@
  * Cel shading, bloom, god rays and real clouds draw with shaders of their own, which no list of the game's can
  * hold. Built at their first draw, on the render worker, they held up the first 3D scene of a first start for
  * 4 to 5 seconds. A look gives the two halves of that work here, and one thread builds them from the
- * game's first frame.
+ * game's first frame, or from the frame the look is switched on in.
  *
  * Until a look's are built it isn't drawn, and the game doesn't wait. Real clouds change how the game's own sky
  * is drawn too, so they ask drawable() as a frame opens. --fast waits for the shaders instead, so

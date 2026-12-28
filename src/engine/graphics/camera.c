@@ -25,6 +25,7 @@
 #include "guest.h"
 #include "vec3f.h"
 #include "field_actor.h"
+#include "facing_hooks.h"
 
 typedef unsigned int u32;
 
@@ -338,6 +339,9 @@ void camera_rotate_matrix_with_angles(void *first, int second, int third, int fo
     second = live_camera.angles_1C.x + second;
     third = live_camera.angles_1C.y + third;
     render_matrix_rotate_yxz(first, second, third, fourth);
+    if (skies_facing_on) { /* photo mode */
+        skies_facing_turned(SKIES_FACING_CAMERA, first != 0 ? first : matrix_stack_top);
+    }
 }
 
 /* --- 0x8022BB94: rotate a matrix about z facing the camera --- */
@@ -356,6 +360,9 @@ void camera_face_matrix_z(void *first, int second, int third, int fourth) {
 void camera_face_matrix_y(void *first, int second, int third, int fourth) {
     third = live_camera.angles_1C.y + third;
     render_matrix_rotate_zyx(first, second, third, fourth);
+    if (skies_facing_on) { /* photo mode */
+        skies_facing_turned(SKIES_FACING_UPRIGHT, first != 0 ? first : matrix_stack_top);
+    }
 }
 
 /* --- 0x8022BBF4: rotate a matrix about x facing the camera --- */
@@ -374,6 +381,9 @@ void camera_face_matrix_all(void *first, int second, int third, int fourth) {
     third = live_camera.angles_1C.y + third;
     fourth = (int)live_camera.roll_34 + fourth;
     render_matrix_rotate_yxz(first, second, third, fourth);
+    if (skies_facing_on) { /* photo mode */
+        skies_facing_turned(SKIES_FACING_CAMERA, first != 0 ? first : matrix_stack_top);
+    }
 }
 
 /* --- 0x8022BC64: set the default projection and field of view --- */

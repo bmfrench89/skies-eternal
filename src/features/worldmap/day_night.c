@@ -107,11 +107,16 @@
  *   log=1                      log the look once a second of play time
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 
 #include "../../game/include/look_hooks.h"
 #include "../../game/include/render_texture.h"
 #include "../../game/include/task.h"
+
+#include <stdbool.h>
+
+#include <aurora/gfx.h>
 
 #include <math.h>
 #include <stdint.h>
@@ -133,6 +138,10 @@ extern void fld_sfilter_task(void *task);      /* fldSfilter */
 extern int32_t stage_is_open_sky(void);         /* 1 on the world map's routes */
 extern void fld_rain_task(void *task);      /* fldRain */
 extern void fld_moon2_task(void *task);      /* fldMoon2 */
+extern void fld_storm1_wall_task(void *task); /* fldStorm1, the storm walls */
+extern unsigned char scene_lights[];         /* the scene's twelve light records (scene_light.c) */
+extern unsigned char fade_layer_current[];   /* the fog in force: +0x10 its colour, 0x00RRGGBB (fog_fade.c) */
+extern unsigned char live_camera[];          /* the game's camera: its yaw, 65536ths of a turn, at +0x20 */
 extern float world_wrapped_distance_falloff(int32_t column, int32_t row, float x, float z); /* a sample's weight */
 
 extern unsigned char *player_actor;       /* the player (retail layout: x +0x38, y +0x3C, z +0x40) */
@@ -228,6 +237,7 @@ static double phase_length[PHASE_COUNT] = {2, 13, 2, 7};
 static double day_minutes = 24;
 static double start_minutes = -1; /* -1: the end of dawn */
 static double hold_minutes = -1;  /* -1: follow the clock */
+static double usual_minutes;      /* day_minutes without a length on the command line */
 static double rain_lift = 0.8;
 static double rain_ramp = 300;
 static int ceiling_colour = 1;
@@ -248,6 +258,7 @@ static double rain_cover; /* how far inside a rain zone the ship is, 0 to 1 */
 static int log_looks;
 
 static int enabled;
+static int leaving; /* skies_day_night_off: the game's own colours go back with the next frame */
 
 /* A list the feature has written: its untouched words and the words it last wrote. */
 typedef struct Tracked {
@@ -505,6 +516,10 @@ int skies_day_night_configure(const char *minutes) {
             cursor = end != NULL ? end + 1 : cursor + length;
         }
     }
+    if (usual_minutes > 0) {
+        day_minutes = usual_minutes; /* configured before, perhaps with a length */
+    }
+    usual_minutes = day_minutes;
     if (minutes != NULL) {
         day_minutes = atof(minutes);
         if (!(day_minutes > 0)) {
@@ -524,12 +539,16 @@ int skies_day_night_configure(const char *minutes) {
         start_minutes = phase_length[PHASE_DAWN] * day_minutes / total;
     }
     enabled = 1;
+    leaving = 0;
     skies_log(SKIES_LOG_INFO, MODULE,
               "on: a %.1f-minute day (dawn %.3g, day %.3g, dusk %.3g, night %.3g), %s %.2f minutes",
               day_minutes, phase_length[0], phase_length[1], phase_length[2], phase_length[3],
               hold_minutes >= 0 ? "held at" : "play time 0 at", hold_minutes >= 0 ? hold_minutes : start_minutes);
     return 1;
 }
+
+/* The next frame puts the game's own colours back, and is the last. */
+void skies_day_night_off(void) { leaving = enabled; }
 
 int skies_day_night_enabled(void) { return enabled; }
 
@@ -554,6 +573,7 @@ static void blend(Look *out, const Look *a, const Look *b, double u) {
 static double sun_path_at(double t, const double edge[3], Look *out);
 static double daylight_at(double t, const double edge[3]);
 static double last_daylight = 1; /* 0 at night, 1 from sunrise to sunset (look_at) */
+static double last_height = 1;   /* the sun's arc: 0 on the horizon and at night, 1 at noon (look_at) */
 static int last_active;           /* the last frame was on the world map's open sky */
 static int look_phase(double t, double a, double b, double c, Look *out);
 
@@ -580,7 +600,7 @@ static int look_at(double minutes, Look *out) {
         int phase = look_phase(t, a, b, c, out);
         last_daylight = daylight_at(t, edge);
         if (sun_path) {
-            sun_path_at(t, edge, out);
+            last_height = sun_path_at(t, edge, out);
         }
         return phase;
     }
@@ -622,7 +642,7 @@ static int look_phase(double t, double a, double b, double c, Look *out) {
  * dusk look's, which are the directions step 1 tuned by eye; at noon it stands high
  * and a little to one side, so the islands keep some modelling. Across the first half
  * of dawn and the second half of dusk the direction eases to and from the night
- * look's (or the moon's). Returns how far the sun is up (0 to 1, the arc's sine).
+ * look's (or the moon's). Returns how far the sun is up (0 to 1, the arc's sine; 0 at night).
  */
 /* 0 at night, 1 from sunrise (the middle of dawn) to sunset (the middle of dusk),
  * eased across the dark halves of dawn and dusk. */
@@ -924,11 +944,10 @@ static void compose(const Tracked *entry, const Look *look, uint32_t *out) {
 
 /* --- the upper mist strip's colour and the rain --------------------------------- */
 
-/* The colour fld_cloud2_layer blends from `list` (a fldCloud2 list) at the player's
+/* The colour fld_cloud2_layer blends from a fldCloud2 list's samples at the player's
  * position: the same weights, sums and conversions, the multiply-adds fused as the
  * game's source is built (decision 0013). */
-static uint32_t ceiling_blend(const uint32_t *list) {
-    const float *samples = (const float *)((const unsigned char *)list + CLOUD_SAMPLES);
+static uint32_t cloud_blend(const float *samples) {
     float x = *(const float *)(player_actor + 0x38);
     float z = *(const float *)(player_actor + 0x40);
     float total = 0.0f;
@@ -948,6 +967,10 @@ static uint32_t ceiling_blend(const uint32_t *list) {
         c[k] = (uint32_t)(sum[k] / total);
     }
     return (c[0] << 16) | (c[1] << 8) | c[2];
+}
+
+static uint32_t ceiling_blend(const uint32_t *list) {
+    return cloud_blend((const float *)((const unsigned char *)list + CLOUD_SAMPLES));
 }
 
 /* Writes the upper strip's colour from the +150 layer (`list`, NULL when it is not
@@ -1331,15 +1354,15 @@ static double wrapped(double d, double world) {
  * light 0's direction toward the way its light would fall on the ship (from where its
  * handler draws it) and gives the light a little of its colour, both by how far it has
  * risen. Moons in reach together are blended by that, and the result is eased from
- * frame to frame, so passing from one moon to the next never snaps.
+ * frame to frame, so passing from one moon to the next never snaps: `follow` of the way a
+ * frame, 1 to settle at once.
  */
-static void moonlight(Look *look, double night) {
+static void moonlight(Look *look, double night, double follow) {
     SkiesTask *task;
     double weight_sum = 0, strongest = 0;
     double dir[3] = {0, 0, 0};
     double colour[3] = {0, 0, 0};
     double target, q, length;
-    const double follow = 0.04; /* of the way a frame: about a second to settle */
     int k;
 
     for (task = first_task(); task != NULL; task = task->next) {
@@ -1419,11 +1442,11 @@ static void moonlight(Look *look, double night) {
 
 /* How bright the region's own sky is where the ship is: the authored colours (the
  * feature's untouched copy) blended as the dome blends them (fld_colorsky_dome, weights
- * world_wrapped_distance_falloff), as luminance 0 to 255. -1 with no sky list. */
-static double authored_sky(void) {
+ * world_wrapped_distance_falloff), as luminance 0 to 255. -1 with no sky list (`entries`). */
+static double authored_sky(const Tracked *entries, int count) {
     int i, j, k;
-    for (i = 0; i < MAX_TRACKED; i++) {
-        const Tracked *entry = &tracked[i];
+    for (i = 0; i < count; i++) {
+        const Tracked *entry = &entries[i];
         const int32_t *points;
         float x, z;
         double total = 0, rgb[3] = {0, 0, 0};
@@ -1448,26 +1471,32 @@ static double authored_sky(void) {
     return -1;
 }
 
-/* The stars this frame: in with the night, out where the region's sky is storm-dark
- * (Valua's) and inside a rain zone. */
-static void stars_update(int active) {
+/* The stars' level (last_daylight, rain_cover): in with the night, out where the region's sky
+ * is storm-dark (Valua's) and inside a rain zone. */
+static double stars_at(const Tracked *entries, int count) {
     double night = 1 - last_daylight;
     double sky, clear;
-    if (!active || star_brightness <= 0 || player_actor == NULL || night <= 0) {
-        star_level = 0;
-        return;
+    if (star_brightness <= 0 || player_actor == NULL || night <= 0) {
+        return 0;
     }
-    sky = authored_sky();
+    sky = authored_sky(entries, count);
     clear = sky < 0 ? 1 : (sky - star_clear) / 40;
     clear = clear < 0 ? 0 : clear > 1 ? 1 : ease(clear);
-    star_level = star_brightness * ease(night) * clear * (1 - rain_cover);
+    return star_brightness * ease(night) * clear * (1 - rain_cover);
 }
 
 float skies_day_night_stars(void) { return enabled ? (float)star_level : 0.0f; }
 
+int skies_day_night_starry(void) { return enabled || (skies_photo_capturing() && stage_is_open_sky() != 0); }
+
 /* How much of the day's sun is up this frame: 1 by day, off the world map and with the
  * feature off; 0 at night. --real-clouds and --god-rays dim their sun by it. */
 float skies_day_night_daylight(void) { return enabled && last_active ? (float)last_daylight : 1.0f; }
+
+int skies_day_night_sun(float *height) {
+    *height = (float)last_height;
+    return enabled && last_active && sun_path;
+}
 
 /*
  * The feature's frame, at the VI frame boundary (after a frame's tasks have run, before
@@ -1487,7 +1516,7 @@ void skies_day_night_frame(void) {
         return;
     }
     minutes = clock_minutes();
-    active = stage_is_open_sky() != 0;
+    active = !leaving && stage_is_open_sky() != 0;
     for (i = 0; i < MAX_TRACKED; i++) {
         tracked[i].attached = 0;
         tracked[i].age++;
@@ -1520,7 +1549,7 @@ void skies_day_night_frame(void) {
     }
     phase = look_at(minutes, &look);
     if (active && player_actor != NULL && (moon_pull > 0 || moon_tint > 0 || moon_lift > 0 || moon_glow > 0)) {
-        moonlight(&look, 1 - last_daylight);
+        moonlight(&look, 1 - last_daylight, 0.04); /* about a second to settle */
     } else {
         moon_strength = 0;
     }
@@ -1529,7 +1558,7 @@ void skies_day_night_frame(void) {
         toward_day(&look, rain);
     }
     last_active = active;
-    stars_update(active);
+    star_level = active ? stars_at(tracked, MAX_TRACKED) : 0;
     for (i = 0; i < MAX_TRACKED; i++) {
         Tracked *entry = &tracked[i];
         uint32_t words[MAX_WORDS];
@@ -1551,6 +1580,12 @@ void skies_day_night_frame(void) {
     }
     ceiling_update(ceiling);
     hooks_update(active ? &look : NULL);
+    if (leaving) {
+        enabled = leaving = 0;
+        last_phase = -1;
+        skies_log(SKIES_LOG_INFO, MODULE, "off");
+        return;
+    }
     if (active && phase != last_phase) {
         skies_log(SKIES_LOG_INFO, MODULE, "%s (time of day %.2f of %.1f minutes, play time %d s)", phase_names[phase],
                   fmod(minutes, day_minutes), day_minutes, (int)play_time_seconds);
@@ -1565,4 +1600,425 @@ void skies_day_night_frame(void) {
                   look.light[2], look.dir_weight, look.mist, rain, (unsigned int)upper_mist_colour, moon_strength, moon_colour[0],
                   moon_colour[1], moon_colour[2], star_level);
     }
+}
+
+/* --- photo mode's time of day ------------------------------------------------------- */
+
+/*
+ * Photo mode holds one tick and draws it again and again under its own camera (docs/photo-mode.md).
+ * The game doesn't run, so nothing blends its lists again; but all that a time of day changes in
+ * the picture is a few colours and one direction, worked out from those lists at the ship's
+ * position. So the feature works them out for the hour asked for, and the replay draws the tick
+ * with them in place of the tick's (aurora_replay_relight, aurora_replay_recolor_task): the fog and
+ * the dome, light 0 and the ambient tint, the cloud layers, the two mist strips and the storm
+ * walls. The rock fields' pebbles follow with the ambient. No game state is written.
+ *
+ * It works with --day-night off as well: the tick then has retail's lists, which are the day look
+ * but for the sun's path. An hour is a 24th of the cycle, with the start of dawn at 5.
+ */
+#define DAWN_HOUR 5.0
+#define SCENE_TINT 0x50       /* record 2 of scene_lights: the ambient tint */
+#define SCENE_LIGHT 0x78      /* record 3: the directional light */
+#define RECORD_DIRECTION 0x08 /* three floats, the way the light travels */
+#define RECORD_COLOUR 0x1C    /* three floats */
+#define FOG_COLOUR 0x10
+#define SKY_LOWER 0xC4C8CDu   /* the upper mist strip's colour with no layer to take one from */
+
+/* The sky's five offsets on the open sky, in fld_colorsky_dome's order (effect_lighting.c). */
+extern float colorsky_open_sky_offsets[][2];
+
+enum { PHOTO_LISTS = 16, PHOTO_TASKS = 64 };
+static struct {
+    int open;
+    int set; /* an hour is in force */
+    int count;
+    Tracked lists[PHOTO_LISTS]; /* the tick's lists: their untouched words */
+    void *owners[PHOTO_LISTS];  /* and the task that drew each */
+    int others;
+    struct {
+        void *task;
+        int kind; /* OTHER_* */
+    } other[PHOTO_TASKS];
+    int logged; /* the hour last logged */
+    double tick_daylight; /* the sun in the tick */
+    double daylight;      /* and at the hour set */
+    double stars;
+    uint32_t fog;
+    double height;   /* the sun's arc at the hour set (last_height) */
+    float toward[3]; /* the way to the light, in the world, and its colour, 0 to 1; no light list: zeros */
+    float light[3];
+} photo;
+enum { OTHER_UPPER_MIST, OTHER_WALL };
+
+/* The colour fld_colorsky_dome gives the dome and the fog on the open sky, from a list's seven
+ * colours and its base colour (`words`, from SKY_COLOURS), its points, the ship and the camera's
+ * yaw: that function's sums, in doubles. */
+static uint32_t dome_blend(const uint32_t *words, const int32_t *points) {
+    const float x = *(const float *)(player_actor + 0x38);
+    const float y = *(const float *)(player_actor + 0x3C);
+    const float z = *(const float *)(player_actor + 0x40);
+    const double yaw = *(const int32_t *)(live_camera + 0x20) * (2 * M_PI / 65536);
+    const uint32_t *base = words + (SKY_BASE - SKY_COLOURS) / 4;
+    const double lean[5] = {-sin(yaw), -cos(yaw), sin(yaw), cos(yaw), cos(yaw)};
+    double first = 1, second = 0, sum = 0;
+    double rgb[3] = {0, 0, 0};
+    uint32_t out = 0;
+    int i, j, k;
+
+    if (y < -150) {
+        first = 0.008 * y + 2.0;
+    } else if (y > 150) {
+        second = 0.003 * (y - 150);
+        first = 1 - second;
+    }
+    for (i = 0; i < 5; i++) {
+        const double factor = 0.17 * lean[i] + 1;
+        double blended[3] = {0, 0, 0};
+        double total = 0;
+        for (j = 0; j < 7; j++) {
+            double w = world_wrapped_distance_falloff(points[j * 2], points[j * 2 + 1],
+                                                      x + colorsky_open_sky_offsets[i][0],
+                                                      z + colorsky_open_sky_offsets[i][1]);
+            w = w * w * w * w * 1e4;
+            total += w;
+            for (k = 0; k < 3; k++) {
+                blended[k] += w * (double)words[j * 3 + k];
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            rgb[k] += factor * (first * (total > 0 ? blended[k] / total : 0) + second * (double)base[k]);
+        }
+        sum += factor;
+    }
+    for (k = 0; k < 3; k++) {
+        const double v = rgb[k] / sum;
+        out = (out << 8) | (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+    }
+    return out;
+}
+
+/* The nine values fld_lightch_task blends from a list's records (`words`, from LIGHT_RECORDS) at
+ * the ship: the tint, the light's colour and its direction. */
+static void light_blend(const uint32_t *words, double out[9]) {
+    const float x = *(const float *)(player_actor + 0x38);
+    const float z = *(const float *)(player_actor + 0x40);
+    double total = 0;
+    int i, k;
+
+    for (k = 0; k < 9; k++) {
+        out[k] = 0;
+    }
+    for (i = 0; i < 7; i++) {
+        const uint32_t *record = words + i * 11;
+        const double w = world_wrapped_distance_falloff((int32_t)bits_float(record[0]), (int32_t)bits_float(record[1]), x, z);
+        total += w;
+        for (k = 0; k < 9; k++) {
+            out[k] += w * bits_float(record[2 + k]);
+        }
+    }
+    for (k = 0; k < 9 && total > 0; k++) {
+        out[k] /= total;
+    }
+}
+
+/* A light's or a tint's channel as the engine hands it to the GPU (light_bank1_set_colour): 128
+ * a unit, cut to a byte; here 0 to 1. */
+static float light_byte(double v) {
+    v *= 128;
+    return (float)(v <= 0 ? 0 : v >= 255 ? 255 : (int)v) / 255.0f;
+}
+
+static void unpack(uint32_t rgb, float out[3]) {
+    out[0] = (float)((rgb >> 16) & 0xFF) / 255.0f;
+    out[1] = (float)((rgb >> 8) & 0xFF) / 255.0f;
+    out[2] = (float)(rgb & 0xFF) / 255.0f;
+}
+
+/* Every vertex colour of a task's draws becomes `rgb` (no channel under `least`), its alpha times
+ * `alpha`. */
+static void paint_task(void *task, uint32_t rgb, float least, float alpha) {
+    AuroraReplayRecolor recolor = {{0, 0, 0, alpha}, {0, 0, 0, 0}};
+    int k;
+    unpack(rgb, recolor.offset);
+    for (k = 0; k < 3; k++) {
+        recolor.offset[k] = recolor.offset[k] < least ? least : recolor.offset[k];
+    }
+    aurora_replay_recolor_task((uint64_t)(uintptr_t)task, &recolor);
+}
+
+/*
+ * skies_day_night_photo_open (port; photo mode).
+ * Game: none; as photo mode holds its tick (skies_photo_hold).
+ * In: nothing.
+ * Out: 1 when the tick has a sky whose hour can be changed: the open sky, with its dome and light.
+ * Side effects: notes the sky's tasks and their lists' untouched words.
+ * Confirmed: a held tick turned to an hour against the game held there (docs/photo-mode.md, "Time
+ *   of day"), on the Mac 2026-12-22: the dome, clouds, mist and storm walls among them.
+ */
+int skies_day_night_photo_open(void) {
+    SkiesTask *task;
+    void *drawer, *callback;
+    int kinds_seen = 0, seen;
+
+    memset(&photo, 0, sizeof(photo));
+    if (stage_is_open_sky() == 0 || player_actor == NULL) {
+        return 0;
+    }
+    for (task = first_task(); task != NULL; task = task->next) {
+        const int kind = task_kind(task);
+        uint32_t *list;
+        Tracked *entry;
+        int i;
+
+        if (task->state == 255) {
+            continue;
+        }
+        list = kind >= 0 ? task_list(task) : NULL;
+        if (list == NULL) {
+            continue;
+        }
+        if (kind == KIND_MIST && list[MIST_KIND / 4] == MIST_LOWER - 1 && photo.others < PHOTO_TASKS) {
+            photo.other[photo.others].task = task;
+            photo.other[photo.others++].kind = OTHER_UPPER_MIST;
+            continue;
+        }
+        if ((kind == KIND_MIST ? list[MIST_KIND / 4] != MIST_LOWER : list[0] != kinds[kind].header) ||
+            photo.count == PHOTO_LISTS) {
+            continue;
+        }
+        entry = &photo.lists[photo.count];
+        entry->list = list;
+        entry->kind = kind;
+        entry->attached = 1;
+        memcpy(entry->pristine, region(entry), kinds[kind].words * sizeof(uint32_t));
+        for (i = 0; enabled && i < MAX_TRACKED; i++) {
+            if (tracked[i].attached && tracked[i].list == list && tracked[i].kind == kind) {
+                memcpy(entry->pristine, tracked[i].pristine, sizeof(entry->pristine));
+            }
+        }
+        photo.owners[photo.count++] = task;
+        kinds_seen |= 1 << kind;
+    }
+    /* The storm walls are not in the scheduler's list: a map cell keeps its objects' task records in an
+     * array of its own (map_cell_run_objects). The tick's list of who drew has them. */
+    for (seen = 0; photo.others < PHOTO_TASKS && skies_frame_rate_tick_task(seen, &drawer, &callback); seen++) {
+        if (callback == (void *)fld_storm1_wall_task) {
+            photo.other[photo.others].task = drawer;
+            photo.other[photo.others++].kind = OTHER_WALL;
+        }
+    }
+    photo.tick_daylight = photo.daylight = enabled ? last_daylight : 1;
+    photo.open = (kinds_seen & (1 << KIND_SKY)) != 0 && (kinds_seen & (1 << KIND_LIGHT)) != 0;
+    return photo.open;
+}
+
+/* Puts the tick back as it was drawn. */
+static void photo_clear(void) {
+    int i;
+    aurora_replay_relight(NULL);
+    for (i = 0; i < photo.count; i++) {
+        aurora_replay_recolor_task((uint64_t)(uintptr_t)photo.owners[i], NULL);
+    }
+    for (i = 0; i < photo.others; i++) {
+        aurora_replay_recolor_task((uint64_t)(uintptr_t)photo.other[i].task, NULL);
+    }
+    photo.set = 0;
+    photo.daylight = photo.tick_daylight;
+}
+
+/*
+ * skies_day_night_photo_set (port; photo mode).
+ * Game: none; before each picture of the hold.
+ * In: the hour of the 24 (sunrise 6, sunset 21, with the default lengths; 25 is 1); below 0 for the tick's own.
+ * Out: nothing.
+ * Side effects: the replays' light, fog and vertex colours (aurora), from the same looks, moonlight
+ *   and rain as skies_day_night_frame's. The clock's own state is put back.
+ * Confirmed: as skies_day_night_photo_open; below 0 the picture is the untouched tick's exactly.
+ */
+void skies_day_night_photo_set(float hour) {
+    const double kept_daylight = last_daylight, kept_dark = rain_dark, kept_cover = rain_cover;
+    const double kept_strength = moon_strength, kept_height = last_height;
+    double kept_direction[3], kept_colour[3];
+    const unsigned char *tint_was = scene_lights + SCENE_TINT + RECORD_COLOUR;
+    const unsigned char *light_was = scene_lights + SCENE_LIGHT + RECORD_COLOUR;
+    AuroraReplayRelight relight;
+    uint32_t upper = SKY_LOWER;
+    uint32_t fog_was;
+    double rain, length;
+    float was_length;
+    Look look;
+    int i, k;
+
+    if (!photo.open) {
+        return;
+    }
+    if (!(hour >= 0)) {
+        photo_clear();
+        return;
+    }
+    memcpy(kept_direction, moon_direction, sizeof(kept_direction));
+    memcpy(kept_colour, moon_colour, sizeof(kept_colour));
+    look_at((hour - DAWN_HOUR) / 24 * day_minutes, &look);
+    if (moon_pull > 0 || moon_tint > 0 || moon_lift > 0 || moon_glow > 0) {
+        moonlight(&look, 1 - last_daylight, 1);
+    }
+    rain = rain_level();
+    if (rain > 0) {
+        toward_day(&look, rain);
+    }
+
+    memset(&relight, 0, sizeof(relight));
+    memcpy(&fog_was, fade_layer_current + FOG_COLOUR, sizeof(fog_was));
+    unpack(fog_was, relight.fogWas);
+    for (i = 0; i < photo.count; i++) {
+        const Tracked *entry = &photo.lists[i];
+        const unsigned char *list = (const unsigned char *)entry->list;
+        uint32_t words[MAX_WORDS];
+        double light[9];
+        uint32_t rgb, alpha;
+
+        compose(entry, &look, words);
+        switch (entry->kind) {
+        case KIND_SKY:
+            photo.fog = dome_blend(words, (const int32_t *)(list + SKY_POINTS));
+            unpack(photo.fog, relight.fog);
+            paint_task(photo.owners[i], photo.fog, 30.0f / 255.0f, 1); /* the dome's own floor */
+            break;
+        case KIND_CLOUD:
+            rgb = cloud_blend((const float *)words);
+            paint_task(photo.owners[i], rgb, 0, 1);
+            if (*(const int32_t *)(list + CLOUD_LOWER) > CLOUD_UPPER_LAYER) {
+                upper = rgb;
+            }
+            break;
+        case KIND_LIGHT:
+            light_blend(words, light);
+            length = sqrt(light[6] * light[6] + light[7] * light[7] + light[8] * light[8]);
+            memcpy(relight.towardWas, scene_lights + SCENE_LIGHT + RECORD_DIRECTION, sizeof(relight.towardWas));
+            was_length = -sqrtf(relight.towardWas[0] * relight.towardWas[0] + relight.towardWas[1] * relight.towardWas[1] +
+                                relight.towardWas[2] * relight.towardWas[2]);
+            for (k = 0; k < 3 && was_length != 0; k++) {
+                relight.towardWas[k] /= was_length;
+            }
+            for (k = 0; k < 3; k++) {
+                float was;
+                memcpy(&was, tint_was + k * 4, sizeof(was));
+                relight.ambient[k] = light_byte(was) > 0 ? light_byte(light[k]) / light_byte(was) : 1;
+                memcpy(&was, light_was + k * 4, sizeof(was));
+                relight.lightWas[k] = light_byte(was);
+                relight.light[k] = light_byte(light[3 + k]);
+                relight.toward[k] = length > 0 ? (float)(-light[6 + k] / length) : 0; /* it travels the other way */
+            }
+            break;
+        case KIND_MIST:
+            alpha = *region(entry);
+            paint_task(photo.owners[i], cloud_white(&look, lower_follow), 0,
+                       alpha != 0 ? (float)words[0] / (float)alpha : 1);
+            break;
+        }
+    }
+    for (i = 0; i < photo.others; i++) {
+        AuroraReplayRecolor recolor = {{1, 1, 1, 1}, {0, 0, 0, 0}};
+        float now[3], was[3];
+
+        if (photo.other[i].kind == OTHER_UPPER_MIST) {
+            paint_task(photo.other[i].task, upper, 0, 1);
+            continue;
+        }
+        unpack(cloud_white(&look, wall_follow), now);
+        unpack(skies_lit_model_tint, was);
+        for (k = 0; k < 3; k++) {
+            recolor.scale[k] = was[k] > 0 ? now[k] / was[k] : 1;
+        }
+        aurora_replay_recolor_task((uint64_t)(uintptr_t)photo.other[i].task, &recolor);
+    }
+    aurora_replay_relight(&relight);
+    memcpy(photo.toward, relight.toward, sizeof(photo.toward));
+    memcpy(photo.light, relight.light, sizeof(photo.light));
+    photo.height = last_height;
+    photo.daylight = last_daylight;
+    photo.stars = stars_at(photo.lists, photo.count);
+    if (log_looks && (!photo.set || (int)hour != photo.logged)) {
+        photo.logged = (int)hour;
+        skies_log(SKIES_LOG_INFO, MODULE,
+                  "photo hour %.2f: fog %06X to %06X, light %.2f %.2f %.2f to %.2f %.2f %.2f toward %.2f %.2f %.2f, "
+                  "ambient times %.2f %.2f %.2f, stars %.2f, %d lists, %d others",
+                  hour, (unsigned int)fog_was & 0xFFFFFF, (unsigned int)photo.fog, relight.lightWas[0], relight.lightWas[1],
+                  relight.lightWas[2], relight.light[0], relight.light[1], relight.light[2], relight.toward[0],
+                  relight.toward[1], relight.toward[2], relight.ambient[0], relight.ambient[1], relight.ambient[2],
+                  photo.stars, photo.count, photo.others);
+    }
+    photo.set = 1;
+
+    last_daylight = kept_daylight;
+    last_height = kept_height;
+    rain_dark = kept_dark;
+    rain_cover = kept_cover;
+    moon_strength = kept_strength;
+    memcpy(moon_direction, kept_direction, sizeof(kept_direction));
+    memcpy(moon_colour, kept_colour, sizeof(kept_colour));
+}
+
+void skies_day_night_photo_close(void) {
+    if (photo.open) {
+        photo_clear();
+    }
+    photo.open = 0;
+}
+
+int skies_day_night_photo(float *stars, unsigned int *fog) {
+    if (!photo.set) {
+        return 0;
+    }
+    *stars = (float)photo.stars;
+    *fog = photo.fog;
+    return 1;
+}
+
+float skies_day_night_photo_daylight(void) {
+    return photo.set ? (float)photo.daylight : -1;
+}
+
+int skies_day_night_photo_sun(float toward[3], float colour[3], float *height) {
+    if (!photo.set || !sun_path ||
+        photo.toward[0] * photo.toward[0] + photo.toward[1] * photo.toward[1] + photo.toward[2] * photo.toward[2] < 0.5f) {
+        return 0;
+    }
+    memcpy(toward, photo.toward, sizeof(photo.toward));
+    memcpy(colour, photo.light, sizeof(photo.light));
+    *height = (float)photo.height;
+    return 1;
+}
+
+float skies_day_night_photo_hour(void) {
+    double hour;
+    if (!enabled) {
+        return 12;
+    }
+    hour = (hold_minutes >= 0 ? hold_minutes : play_time_seconds / 60.0 + start_minutes) / day_minutes * 24 + DAWN_HOUR;
+    return (float)fmod(hour, 24);
+}
+
+/* Save states (src/features/savestate): the clock's fraction, the light lists the feature has written
+ * and what the game had in them, and what is eased from frame to frame. */
+void skies_state_day_night(SkiesState *state) {
+    SKIES_STATE_VALUE(state, tracked);
+    SKIES_STATE_VALUE(state, last_seconds);
+    SKIES_STATE_VALUE(state, frames_since_tick);
+    SKIES_STATE_VALUE(state, frames_per_tick);
+    SKIES_STATE_VALUE(state, last_phase);
+    SKIES_STATE_VALUE(state, last_logged_second);
+    SKIES_STATE_VALUE(state, ceiling_written);
+    SKIES_STATE_VALUE(state, ceiling_last);
+    SKIES_STATE_VALUE(state, ceiling_game);
+    SKIES_STATE_VALUE(state, rain_dark);
+    SKIES_STATE_VALUE(state, star_level);
+    SKIES_STATE_VALUE(state, rain_cover);
+    SKIES_STATE_VALUE(state, last_daylight);
+    SKIES_STATE_VALUE(state, last_height);
+    SKIES_STATE_VALUE(state, last_active);
+    SKIES_STATE_VALUE(state, moon_colours);
+    SKIES_STATE_VALUE(state, moon_strength);
+    SKIES_STATE_VALUE(state, moon_direction);
+    SKIES_STATE_VALUE(state, moon_colour);
 }

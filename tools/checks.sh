@@ -23,6 +23,7 @@ python3 -m unittest discover -s tools/textures -p "test_*.py"
 python3 -m unittest discover -s tools/region -p "test_*.py"
 python3 -m unittest discover -s tools/language -p "test_*.py"
 python3 -m unittest discover -s tools/android -p "test_*.py"
+python3 -m unittest discover -s tools/run -p "test_*.py"
 step "The starter shader cache matches aurora (decision 0052)"
 python3 tools/android/pipeline_seed.py check
 step "The generated SDK bridge is current"
@@ -88,6 +89,11 @@ build/units-only/mod_moves_tests
 step "Mod fighters: the bundled mods' own enemy models, their records, scenes, lights and moves against each other (docs/modding/models.md)"
 cmake --build --preset units-only --target mod_fighters_tests >/dev/null
 build/units-only/mod_fighters_tests
+
+step "Languages made by players: the characters, the letters, a mod's text and the menus (tests/language)"
+cmake --build --preset units-only --target language_mod_tests region_text_tests >/dev/null
+build/units-only/language_mod_tests
+build/units-only/region_text_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
 python3 -m unittest discover -s tools/tables -p "test_*.py"
@@ -117,6 +123,9 @@ build/units-only/corner_fade_tests
     { echo "stage_objects.c: one of the four drawers of a stage does not ask mod_stage_flags"; exit 1; }
 [ "$(grep -c '^ *fade_corner_colours(' src/engine/render/chunk_cpu.c)" -eq 3 ] ||
     { echo "chunk_cpu.c: the corners of kinds 0x2A (lit, unlit) and 0x23 no longer all fade"; exit 1; }
+step "New Game+: how strong the enemies get (docs/new-game-plus.md)"
+cmake --build --preset units-only --target new_game_plus_tests >/dev/null
+build/units-only/new_game_plus_tests
 
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
@@ -136,6 +145,11 @@ build/units-only/texture_images_tests
 step "Walkable floors: what tools/models/ground.py and room.py write, asked about by the game's own floor queries, on made-up model files (docs/modding/models.md, docs/modding/rooms.md)"
 cmake --build --preset units-only --target ground_tests >/dev/null
 python3 tests/formats/ground_cases.py build/units-only/ground_tests
+step "The launcher's own tests: finding discs, reading dcaudio, running the imports"
+CARGO_TARGET_DIR=build/cargo-launcher cargo test --quiet --locked --lib --features host --manifest-path src/launcher/Cargo.toml
+
+step "Ship traffic: ships keep to their lanes, never jump, and come and go only in port"
+CARGO_TARGET_DIR=build/cargo-traffic cargo test --quiet --lib --manifest-path src/traffic/Cargo.toml
 
 step "The smoking victory pose's files, made from made-up ones of both games (docs/restorations.md)"
 cmake --build --preset units-only --target pose_files_tests >/dev/null

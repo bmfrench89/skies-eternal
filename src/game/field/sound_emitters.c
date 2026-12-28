@@ -1605,8 +1605,28 @@ static inline s32 fld_sfilter_task_InArea(FldSfilterTaskRoute *route, s32 area)
 /* The lower strip's colour (look_hooks.h): retail's white unless --day-night sets it. */
 unsigned int skies_lower_mist_colour = 0xFFFFFF;
 
+/* How bright both strips are, in 256ths (look_hooks.h): retail's 256 unless --weather sets it. */
+unsigned int skies_mist_shade = 256;
+
 /* Set while a screen-space quad of the scene draws (look_hooks.h). */
 unsigned int skies_scene_overlay;
+
+/* Port (--weather). Draws a strip with its colours darkened by skies_mist_shade; the buffer keeps its own. */
+static void draw_shaded_strip(const FldSfilterTaskBuffer *buffer)
+{
+    static FldSfilterTaskVertex shaded[0x1E2];
+    s32 i;
+
+    memcpy(shaded, buffer->vertices, sizeof(shaded));
+    for (i = 0; i < 0x1E2; i++) {
+        const u32 color = shaded[i].color;
+
+        shaded[i].color = (color & 0xFF000000u) | (((color >> 16 & 0xFF) * skies_mist_shade >> 8) << 16) |
+                          (((color >> 8 & 0xFF) * skies_mist_shade >> 8) << 8) |
+                          ((color & 0xFF) * skies_mist_shade >> 8);
+    }
+    primitive_textured_strip_2d((void *)shaded, 0x1E2, 1);
+}
 
 /*
  * fld_sfilter_task: the "fldSfilter" route object, a mist strip along the screen's edge.
@@ -1626,7 +1646,11 @@ unsigned int skies_scene_overlay;
  *   upper_mist_colour, the +150 cloud layer's blended colour (fld_cloud2_layer), and kind 101 is
  *   white in retail. The list's alpha is read every frame, so writing it fades the strip.
  *   Departure from retail (--day-night, the development notes, "Step 2
- *   results"): kind 101 takes skies_lower_mist_colour, white unless the feature sets it.
+ *   results"): kind 101 takes skies_lower_mist_colour, white unless the feature sets it; and
+ *   (--weather, docs/weather.md) every kind draws darkened by skies_mist_shade in a storm,
+ *   as a kind 0 strip, the white of a cloud bank the ship is in, keeps its colours
+ *   between fades. With the real clouds' walls (--real-clouds, docs/real-clouds.md) kinds 0 to 3, the
+ *   painted cloud over the whole picture inside a wall's collision areas, keep their state but aren't drawn.
  * Confirmed: in Dolphin (2026-11-15) retiring the kind-101 task removed the white band at
  *   the -150 limit at night ("Step 0 results"); in the port (2026-11-15) scaling the list's
  *   alpha with --day-night thinned the band at dusk and night ("Step 1 results"), and
@@ -1913,7 +1937,13 @@ void fld_sfilter_task(FldSfilterTaskTask *task)
             render_set_depth_test(0, 3, 0);
             render_texture_bind_by_key(route->texture_23C);
             skies_scene_overlay = 1; /* port: the strip is the scene's (look_hooks.h) */
-            primitive_textured_strip_2d(buffer, 0x1E2, 1);
+            if (skies_cloud_walls_on != 0 && params->type_30 >= 0 && params->type_30 <= 3) {
+                /* skies: the bank of real cloud the ship is in shows instead (look_hooks.h) */
+            } else if (skies_mist_shade < 256) {
+                draw_shaded_strip(buffer); /* skies: --weather (look_hooks.h) */
+            } else {
+                primitive_textured_strip_2d(buffer, 0x1E2, 1);
+            }
             skies_scene_overlay = 0;
             render_set_depth_test(1, 3, 1);
             draw_context_pop(0);

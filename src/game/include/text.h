@@ -17,7 +17,7 @@ typedef struct TextPen {
     float x;                /* style +0x04 */
     float y;                /* style +0x08 */
     float depth;            /* style +0x0C: mapped to a z by screen_depth_map_range; default lbl_8034BF88 */
-    float scale_x;          /* style +0x10: scales a space's advance; default 1 */
+    float scale_x;          /* style +0x10: scales a space's advance (skies: below 1, a letter's width in text_queue_fitted); default 1 */
     float scale_y;          /* style +0x14: scales a line's height; default 1 */
     float left;         /* reset to 0 */
     float right;         /* reset to screen_width_pixels */
@@ -52,6 +52,9 @@ _Static_assert(__builtin_offsetof(TextRecord, codes_32) == 0x32, "text record co
 TextRecord *text_queue_at_pen(const char *text, int limit);
 TextRecord *text_queue_limited(int x, int y, const char *text, int limit);
 TextRecord *text_queue_at_position(int x, int y, const char *text);
+/* skies: language. The same, squeezed to the width of `letters` letters when a player's
+ * translation is longer. */
+TextRecord *text_queue_fitted(int x, int y, const char *text, int letters);
 /* Copy Shift-JIS text, returning the end; a string's length; read one character code. */
 unsigned char *text_copy_shift_jis(unsigned char *destination, unsigned char *source, int count_wide);
 unsigned int text_string_length(const char *string);

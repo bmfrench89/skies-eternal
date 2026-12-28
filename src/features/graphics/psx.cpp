@@ -228,7 +228,7 @@ float env_float(const char *name, float fallback) {
  *   aurora's half alone (snapping, affine textures, nearest sampling), "screen" for the
  *   post pass alone (240 lines, dithered 15-bit colour).
  * Out: 1, or 0 having logged why for another mode.
- * Side effects: turns the halves on; before aurora starts.
+ * Side effects: turns the halves on.
  * Confirmed: prototype (docs/psx.md).
  */
 extern "C" int skies_psx_configure(const char *mode) {
@@ -249,6 +249,12 @@ extern "C" int skies_psx_configure(const char *mode) {
     skies_log(SKIES_LOG_INFO, MODULE, "PlayStation look: wobble %s, nearest textures %s, screen %s",
               geometry && !steady ? "on" : "off", geometry ? "on" : "off", screen ? "on" : "off");
     return 1;
+}
+
+extern "C" void skies_psx_off(void) {
+    enabled = false;
+    geometry_mode = {};
+    aurora::gfx::set_psx_mode(geometry_mode);
 }
 
 extern "C" int skies_psx_enabled(void) { return enabled; }

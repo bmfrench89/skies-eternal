@@ -13,14 +13,17 @@ import: none, found, DONE/TOTAL with + for /, done, failed or missing), texture-
 (the same for the Dreamcast textures), disc-import (the same for the Japanese disc, on deck 0), old-import (1: the soundtrack's folder is from
 before 1.4.2, so its row shows the hint to import again), scenes (1 or 0 for each cutscene, reached or not), controls (the Controls deck:
 pad, none, listen or own), touch-edit (Arrange the touch controls, open: gamecube or
-diamond), touch-select (the control chosen in it, by number) and version (this
+diamond), touch-select (the control chosen in it, by number), languages (language mods, ca=Català/pl=Polski), sky (day or night), preparing (the first Set Sail's
+screen instead, with that much done, 0 to 1), in-game (1: open over the game, on black) and version (this
 build's, v1.2.0 unless given). With no shots it draws one of each deck. The imgui sources are the ones aurora fetches (build/<preset>/_deps/imgui-src)
 or any imgui 1.91 checkout. Needs a C++20 compiler and Pillow.
 """
 
 import argparse
+import concurrent.futures
 import glob
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,7 +31,7 @@ import tempfile
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LAUNCHER = os.path.join(ROOT, "src", "features", "launcher")
+LAUNCHER = os.path.join(ROOT, "src", "launcher")
 ASSETS = os.path.join(ROOT, "assets", "launcher")
 LOGO = os.path.join(ROOT, "assets", "title", "eternal-logo.png")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
@@ -67,22 +70,59 @@ def find_imgui(given):
              "build/<preset>/_deps/imgui-src)")
 
 
-def build(imgui, work):
-    binary = os.path.join(work, "launcher-preview")
-    sources = [os.path.join(ROOT, "tools", "launcher", "preview.cpp"),
-               os.path.join(LAUNCHER, "launcher_ui.cpp"),
-               os.path.join(LAUNCHER, "launcher_model.cpp"),
-               os.path.join(LAUNCHER, "release_notes.cpp"),
+def compile_all(imgui, work, sources):
+    """The sources' objects, compiled side by side."""
+    cxx = [os.environ.get("CXX", "c++"), "-std=c++20"]
+    cc = [os.environ.get("CC", "cc")]
+
+    def one(source):
+        output = os.path.join(work, os.path.basename(source) + ".o")
+        subprocess.run([*(cc if source.endswith(".c") else cxx), "-O2", "-I", imgui, "-c", source, "-o", output], check=True)
+        return output
+
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        return list(pool.map(one, sources))
+
+
+def shared_objects(imgui, work):
+    """ImGui, the touch layout, the scene list and preview_frame.cpp: what the preview links besides the launcher."""
+    sources = [os.path.join(ROOT, "tools", "launcher", "preview_frame.cpp"),
                os.path.join(ROOT, "src", "features", "controls", "touch_layout.cpp"),
                os.path.join(ROOT, "src", "features", "scenes", "scene_list.c")]
     sources += [os.path.join(imgui, name) for name in
                 ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
     # Some imgui copies (imgui_bundle's) carry a stack-layout extension imgui.cpp calls into.
     sources += glob.glob(os.path.join(imgui, "imgui_stacklayout.cpp"))
-    compiler = os.environ.get("CXX", "c++")
-    subprocess.run([compiler, "-std=c++20", "-O2", "-I", imgui, "-I", LAUNCHER, "-o", binary] + sources,
-                   check=True)
+    return compile_all(imgui, work, sources)
+
+
+def build(imgui, work, shared):
+    """The preview program (src/launcher/examples/preview.rs)."""
+    objects = compile_all(imgui, work, [os.path.join(LAUNCHER, "c", "imgui_layer.cpp")]) + shared
+    target = os.path.join(ROOT, "build", "cargo-launcher")
+    link = [flag for path in objects + ["-lc++" if sys.platform == "darwin" else "-lstdc++"]
+            for flag in ("-C", "link-arg=" + path)]
+    subprocess.run([os.environ.get("CARGO", "cargo"), "rustc", "--quiet", "--locked", "--release", "--features", "screen",
+                    "--example", "preview", "--manifest-path", os.path.join(LAUNCHER, "Cargo.toml"), "--"] + link,
+                   check=True, env={**os.environ, "CARGO_TARGET_DIR": target})
+    binary = os.path.join(work, "launcher-preview")
+    shutil.copy(os.path.join(target, "release", "examples", "preview"), binary)
     return binary
+
+
+def write_logo(work):
+    """The title's logo as raw pixels: the arguments that name it."""
+    logo = Image.open(LOGO).convert("RGBA")
+    logo = logo.resize((1100, round(1100 * logo.height / logo.width)), Image.LANCZOS)
+    path = os.path.join(work, "logo.rgba")
+    with open(path, "wb") as handle:
+        handle.write(logo.tobytes())
+    return [path, str(logo.width), str(logo.height)]
+
+
+def save_picture(raw, width, height, path):
+    with open(raw, "rb") as handle:
+        Image.frombytes("RGBA", (width, height), handle.read()).convert("RGB").save(path)
 
 
 def main():
@@ -96,19 +136,19 @@ def main():
     width, height = (int(v) for v in args.size.split("x"))
     os.makedirs(args.out, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
-        binary = build(find_imgui(args.imgui), work)
-        logo = Image.open(LOGO).convert("RGBA")
-        logo = logo.resize((1100, round(1100 * logo.height / logo.width)), Image.LANCZOS)
-        logo_raw = os.path.join(work, "logo.rgba")
-        with open(logo_raw, "wb") as handle:
-            handle.write(logo.tobytes())
+        imgui = find_imgui(args.imgui)
+        shared = shared_objects(imgui, work)
+        binary = build(imgui, work, shared)
+        logo = write_logo(work)
         sample = os.path.join(work, "sample.ini")
         with open(sample, "w") as handle:
             handle.write(SAMPLE_SETTINGS)
-        for shot in args.shots or DEFAULT_SHOTS:
+
+        def draw(shot):
             name, _, spec = shot.partition(":")
-            command = [binary, os.path.join(work, "frame.rgba"), str(width), str(height), str(args.scale), ASSETS,
-                       logo_raw, str(logo.width), str(logo.height)]
+            raw = os.path.join(work, name + ".rgba")
+            command = [binary, raw, str(width), str(height), str(args.scale), ASSETS,
+                       *logo]
             if "settings=" not in spec:
                 command += ["--settings", sample]
             if "version=" not in spec:
@@ -129,11 +169,13 @@ def main():
                 command += ["--" + key, value]
             subprocess.run(command, check=True)
             w, h = round(width * args.scale), round(height * args.scale)
-            with open(os.path.join(work, "frame.rgba"), "rb") as handle:
-                image = Image.frombytes("RGBA", (w, h), handle.read())
             path = os.path.join(args.out, name + ".png")
-            image.convert("RGB").save(path)
-            print(path)
+            save_picture(raw, w, h, path)
+            return path
+
+        with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+            for path in pool.map(draw, args.shots or DEFAULT_SHOTS):
+                print(path)
 
 
 if __name__ == "__main__":

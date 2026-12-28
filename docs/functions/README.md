@@ -328,6 +328,7 @@ lessons learned, the development notes and
 | `fn_800492C0` | Battle, the remaining small files | spawn the trail task from a record carrying its own block fields | [src/game/battle/overlays_trails.c](../../src/game/battle/overlays_trails.c) |
 | `fn_8004A028` | Battle, the remaining small files | command task: run four timed actions | [src/game/battle/overlays_trails.c](../../src/game/battle/overlays_trails.c) |
 | `fn_8004BFD8` | Battle, the remaining small files | enable an action-gated state on a character | [src/game/battle/overlays_trails.c](../../src/game/battle/overlays_trails.c) |
+| `fn_8004C1E4` | Battle, the remaining small files | per-frame handler of a weapon's trail | [src/game/battle/overlays_trails.c](../../src/game/battle/overlays_trails.c) |
 | `fn_8004DD54` | Battle, the remaining small files | broadcast an effect to the characters related to a node | [src/game/battle/overlays_trails.c](../../src/game/battle/overlays_trails.c) |
 | `fn_8004F664` | Battle, the remaining small files | compute interpolation deltas from a base triplet | [src/game/battle/command_lights.c](../../src/game/battle/command_lights.c) |
 | `fn_8004F84C` | Battle, the remaining small files | store the fixed default vector of the light commands | [src/game/battle/command_lights.c](../../src/game/battle/command_lights.c) |
@@ -455,6 +456,7 @@ lessons learned, the development notes and
 | `fn_80073D14` | Battle drawing, commands and maths helpers | empty object callback (kind 20 and 16) | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
 | `fn_80073D18` | Battle drawing, commands and maths helpers | set the hide bit on one node of two node arrays | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
 | `fn_80073D3C` | Battle drawing, commands and maths helpers | swap two trees' models, allocating the scratch list first | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
+| `fn_80073DD0` | Battle drawing, commands and maths helpers | lend one tree's polygon or vertex lists to another's models (turned to stone, cured) | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
 | `fn_80073F14` | Battle drawing, commands and maths helpers | copy the records chosen by a bitset | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
 | `fn_80073FB8` | Battle drawing, commands and maths helpers | copy the first word of 0x34-byte records, all or one | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
 | `fn_80074968` | Battle drawing, commands and maths helpers | allocate and fill a record array from an object | [src/game/battle/crew_special.c](../../src/game/battle/crew_special.c) |
@@ -2392,6 +2394,7 @@ lessons learned, the development notes and
 | `set_display_count` | System | --fps display: the pictures a tick for a refresh rate, whole steps of 29.97 from 2 to 16 | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_frame_rate_fit_display` | System | --fps: fit the pictures a tick to the display's refresh (match it with --fps display) | [src/features/graphics/frame_rate.c](../../src/features/graphics/frame_rate.c) |
 | `skies_audio_dump_tick` | Audio | --dump-audio: each tick's sample in the dump, in <file>.ticks.txt, to put captured pictures on its timeline | [src/host/audio_output.c](../../src/host/audio_output.c) |
+| `skies_capture_screen` | Captures | what ImGui drew in the frame just ended, as a PNG: a launcher script's captures | [src/devtools/capture.cpp](../../src/devtools/capture.cpp) |
 | `wait_busy` | System | --fast: what a poll of a busy disc read costs; with --retail-disc-polls only a spin moves the clock | [src/sdk/dvd.c](../../src/sdk/dvd.c) |
 | `fn_8024DA00` | Graphics | GXSetArray | [src/sdk/gx_objects.c](../../src/sdk/gx_objects.c) |
 | `fn_8024EEE8` | Graphics | GXSetCopyClear; --real-clouds keeps the clear depth for the sky | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
@@ -2410,6 +2413,8 @@ lessons learned, the development notes and
 | `skies_look_pipelines_prepare` | Graphics | asks for the shaders of the looks that are on, ahead of their first draw, on a thread of their own | [src/features/graphics/look_pipelines.cpp](../../src/features/graphics/look_pipelines.cpp) |
 | `skies_vi_settle` | Graphics | has the next ticks wait for the shaders their draws need, 3 s at most | [src/host/vi.c](../../src/host/vi.c) |
 | `skies_real_clouds_sky_model` | Graphics | tells a backdrop (a model of radius 1,000 or more whose bounding sphere holds the camera) from scenery and an interior's walls | [src/features/graphics/real_clouds.cpp](../../src/features/graphics/real_clouds.cpp) |
+| `skies_weather_sky` | Graphics | --weather: a tick's storms, lightning and rain, for the clouds' uniforms | [src/features/worldmap/weather.cpp](../../src/features/worldmap/weather.cpp) |
+| `skies_weather_scene` | Graphics | --weather: draws the rain, the wet and the bolts, in the tick's picture and each one between ticks | [src/features/worldmap/weather.cpp](../../src/features/worldmap/weather.cpp) |
 | `update_sun` | Graphics | --god-rays and --real-clouds: the frame's sun and view, from the copy of light 0 loaded under the view's own rotation | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |
 | `skies_god_rays_scene` | Graphics | --god-rays: places the sun, eases the shafts' strength (half a second from none to full) and queues the pass | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |
 | `skies_god_rays_light_transformed` | Graphics | --god-rays: light 0's matrix and positions as the light bank transforms them | [src/features/graphics/god_rays.cpp](../../src/features/graphics/god_rays.cpp) |
@@ -2573,6 +2578,8 @@ lessons learned, the development notes and
 | `skies_trace_2d_stretched_open` | Debug (port) | --trace-2d-stretched: the 2D caller table for the textured primitives the widescreen stretch widens | [src/devtools/trace_callers.c](../../src/devtools/trace_callers.c) |
 | `hud_panel_task` | Live battles (port) | SKIES_LIVE=hud: the party status boxes kept on screen through a live battle, rows refreshed every frame, at half size with --widescreen | [src/game/battle/battle_access.c](../../src/game/battle/battle_access.c) |
 | `skies_live_battle_gauge_phase` | Live battles (port) | SKIES_LIVE=hud: the SP gauge's phase as phase 1 (drawn) while a live battle runs | [src/features/live_battle/live_battle.c](../../src/features/live_battle/live_battle.c) |
+| `light_frame` | Live battles (port) | each step of the live swings: asked for, playing, landed, dropped, over, and falls; a swing that ends takes itself out of its slot's motion record | [src/features/live_battle/live_battle.c](../../src/features/live_battle/live_battle.c) |
+| `skies_live_battle_event_begin` | Live battles (port) | a character's hit event: lands a live swing's blow, leaves a classic action's to the game, drops a stray swing's (on the attacker itself, or taken for a swing not playing yet) | [src/features/live_battle/live_battle.c](../../src/features/live_battle/live_battle.c) |
 | `skies_easy_until` | Cheats (port) | --easy-until: --easy-battles for battles set up before a frame, none after, so a replay reaches a later battle that plays as the game does | [src/features/cheats/easy_battles.c](../../src/features/cheats/easy_battles.c) |
 | `dialogue_log_note` | Dialogue log (port) | --dialogue-log: hand the message the dialog box has just taken to the log, from its parsed nodes | [src/engine/text/message_window.c](../../src/engine/text/message_window.c) |
 | `skies_dialogue_log_begin` | Dialogue log (port) | --dialogue-log: keep a message's speakers and text (with `_speaker`, `_text` and `_end`) | [src/features/dialogue/dialogue_log.cpp](../../src/features/dialogue/dialogue_log.cpp) |

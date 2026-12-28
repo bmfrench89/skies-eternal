@@ -79,7 +79,7 @@ normal buffer, is future work.
 
 ## Looks that can't be combined
 
-The launcher greys these pairs (`clashes` in `launcher_model.cpp`, [launcher.md](launcher.md)).
+The launcher greys these pairs (`clashes` in `src/launcher/src/options.rs`, [launcher.md](launcher.md)).
 Each was found by running the pair through the replay suite on the Mac (2026-12-20, 36
 runs: every look alone, then in pairs) and looking at the frames:
 
@@ -103,9 +103,9 @@ No pair logged anything main's runs don't.
 Cel shading's ink, bloom, god rays and real clouds draw with shaders of their own, which the starter
 list of the game's shaders can't hold. Built where they first drew, they held the first 3D scene of a
 first start for 4.5 seconds. `src/features/graphics/look_pipelines.cpp` builds them on a thread of its own:
-from the game's first frame, for the looks that are on. It asks for each look's draw in the render layout of the
-scene as it is now. The normals that a look reads are asked for before the first frame too (`aurora_want_normals`), so
-the layout doesn't change at the first 3D scene. In the opening they are all there by about frame 100, and the first 3D
+from the game's first frame for the looks that are on, and from the next frame for one switched on in the
+options. It asks for each look's draw in the render layout of the scene as it is now, so cel shading's or
+MSAA's change of layout has its shader built too. In the opening they are all there by about frame 100, and the first 3D
 scene comes at frame 389.
 
 **A look that isn't ready is left out, and the game doesn't wait.** Each appears at
@@ -113,15 +113,23 @@ once when it is, bloom and the ink first, then god rays, then the clouds. Real c
 none of that changes until their shaders are there (`skies_real_clouds_frame_begin`). `--fast` waits for
 the shaders, so captures and replays are as if they had always been there.
 
-**A short wait stays as the clouds come in.** They draw the game's scenery with other depth settings, which
-are other shaders, and aurora leaves out a draw whose shader isn't built. So for three ticks after they come
-in, a tick waits for the shaders its draws need, 3 s at most (`skies_vi_settle`, `src/host/vi.c`).
+**A short wait stays where the game's own draws change shaders.** A look switched on in the options changes the
+shader of everything in the scene (the normals that the looks read, cel shading's light), and aurora
+leaves out a draw whose shader isn't built: from an empty cache the scene was black for 1.3 s. So for
+three ticks after the options close, and after the clouds come in, a tick waits for the shaders its draws need, at
+most 3 s in all (`skies_vi_settle`, `src/host/vi.c`).
 
 To add a look: give a `LookPipelines` its two functions, one for what every picture uses and one for the
 draw in a layout. They run on the building thread, so they may create modules, layouts and pipelines, and nothing that
 goes through the queue. `SKIES_LOOKS_LATE=<seconds>` makes each shader that much later, to see a look come in.
 
-Measured on the Mac on 2026-12-26 (main `eabc498f` before, `58bcc630` after), each run in real time from an empty shader
+Measured on 2.0 on the Mac on 2026-12-25 from an empty cache, the longest frame of the opening's first 3D
+scene, three runs each: all looks 4,461 to 4,606 ms before and 180 to 185 ms after, the same as a second start; bloom
+1,444 to 1,586 ms, god rays 1,689 to 1,758 and real clouds 1,622 to 1,935, each 177 to 185 after; the ink 395 to 458,
+and 179 to 186 after. Through the launcher: 4,637 to 4,848 before, 180 to 183 after. Switching four looks on
+in the options from an empty cache: 1.6 s before and 1.8 s after at the title, 3.0 and 2.7 to 3.0 s on the world map.
+
+And on 1.x on the Mac on 2026-12-26 (main `eabc498f` before, `58bcc630` after), each run in real time from an empty shader
 cache, three runs a row unless it says one. The longest time between two pictures:
 
 | First start | Before | After |

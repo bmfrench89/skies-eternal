@@ -23,6 +23,7 @@
  * the first zoom button, is START on foot and toggles the minimap.
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 
 #include <math.h>
@@ -88,11 +89,16 @@ static int settle;
 static unsigned int dpad;   /* D-pad up and down this frame, on foot (_dpad) */
 static int reset_was_held;
 
-void skies_camera_control_enable(int invert_tilt) {
-    enabled = 1;
+void skies_camera_control_enable(int on, int invert_tilt) {
+    enabled = on;
     inverted = invert_tilt;
-    skies_log(SKIES_LOG_INFO, MODULE, "camera control on: right stick up and down tilts%s, D-pad up and down zooms",
-              invert_tilt ? " (inverted)" : "");
+    if (on) {
+        skies_log(SKIES_LOG_INFO, MODULE, "camera control on: right stick up and down tilts%s, D-pad up and down zooms",
+                  invert_tilt ? " (inverted)" : "");
+    } else {
+        tilt = 0;
+        zoom = 1.0f;
+    }
 }
 
 int skies_camera_control(void) { return enabled; }
@@ -254,4 +260,12 @@ int32_t skies_camera_field_of_view(int32_t angle) {
     wider = atan(tan(half) * (double)field_of_view / 100.0);
     angle = (int32_t)(wider / 3.14159265358979 * 65536.0 + 0.5);
     return angle < 0x7800 ? angle : 0x7800;
+}
+
+/* Save states (src/features/savestate): where the player has turned the camera. */
+void skies_state_camera_control(SkiesState *state) {
+    SKIES_STATE_VALUE(state, tilt);
+    SKIES_STATE_VALUE(state, zoom);
+    SKIES_STATE_VALUE(state, settle);
+    SKIES_STATE_VALUE(state, reset_was_held);
 }

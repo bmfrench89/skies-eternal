@@ -3,6 +3,7 @@
  */
 
 #include "guest.h"
+#include "live_hooks.h"
 #include "task.h"
 #include "pad_record.h"
 #include "game_progress.h"
@@ -2622,6 +2623,9 @@ void field_ship_motion_step_sway(FieldShipMotionInitObj *obj) {
         angle = (angle + 0x100) & 0xFFFF;
     }
 
+    if (skies_live_step != 0) {
+        skies_live_ship_drawn((const FieldActor *)obj); /* port: where the tick draws it (live_hooks.h) */
+    }
     actor_entry_table_draw(obj);
     obj->field_16C = 0;
     obj->field_0C0 = angle;
@@ -2905,6 +2909,11 @@ void field_ship_route_update(FieldShipRouteUpdateTask *task) {
                 route->position.z = target.z;
             }
 
+            if (skies_live_step != 0 && mode == 0) {
+                /* port: the player steered it, to where the next tick draws it (live_hooks.h) */
+                skies_live_ship_stepped(route, initial.x == route->position.x && initial.y == route->position.y &&
+                                                   initial.z == route->position.z);
+            }
             player_ground_against_collision(route);
             if (mode == 0) {
                 player_scan_touch_volumes(route);

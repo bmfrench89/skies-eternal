@@ -40,6 +40,7 @@
 #include "../../extern/aurora/lib/gx/fifo.hpp"
 #include "../../extern/aurora/lib/gx/gx.hpp"
 
+#include "../features/savestate/save_state.h"
 extern "C" {
 #include "platform.h"
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
@@ -461,3 +462,6 @@ extern "C" void skies_gx_break_pass(void) {
     skies_gx_end(); /* src/sdk/gx_draw.c */
     GXBreakPass();
 }
+
+/* Save states (src/features/savestate): the copy rectangle and destination last set. */
+extern "C" void skies_state_gx_copy(SkiesState *saved) { skies_state_bytes(saved, "copy state", &state, sizeof(state)); }

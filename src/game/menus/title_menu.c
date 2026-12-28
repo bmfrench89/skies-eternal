@@ -104,6 +104,8 @@ extern void capture_release_texture(void);
 extern void capture_find_or_setup_texture(s32 value);
 extern f32 title_submit_sprite(void*, f32, f32, f32, f32, s32, s32);
 extern void* memset(void* dest, s32 value, u32 size);
+extern int skies_new_game_plus_offered(void); /* --new-game-plus (docs/new-game-plus.md) */
+extern void skies_new_game_plus_draw_line(f32 depth, f32 rgb, f32 alpha, s32 selected, f32 hand_alpha);
 
 void startup_task_make(void);
 void startup_sequence_step(void);
@@ -275,6 +277,20 @@ s32 title_menu_choice(void) {
     return ((TitleMenu *)title_menu_task->slots[0])->controls.state;
 }
 
+/* skies: --new-game-plus gives the menu's third entry, which retail never enables, a line of
+ * its own: open when Continue is, since it starts from a save. Nothing without the option. */
+static void offer_new_game_plus(void) {
+    f32 brightness;
+
+    if (!skies_new_game_plus_offered()) {
+        return;
+    }
+    title_menu_state->controls.enabled[2] = title_menu_state->controls.enabled[1];
+    brightness = title_menu_state->controls.enabled[2] ? 1.0f : 0.7f;
+    stepped_values_start_one(&title_menu_state->records_b[2], 1, 0, brightness, brightness);
+    title_menu_brightness[2] = brightness;
+}
+
 /* --- 0x801D8F18: set the title menu up --- */
 
 void title_menu_setup(void) {
@@ -330,6 +346,7 @@ void title_menu_setup(void) {
         stepped_values_start_one(&title_menu_state->records_b[2], 1, 0, 0.7f, 0.7f);
         title_menu_brightness[2] = 0.7f;
     }
+    offer_new_game_plus(); /* skies: --new-game-plus */
     title_menu_state->controls.selector_max = 2;
 }
 
@@ -352,6 +369,7 @@ int title_menu_input(void) {
         title_menu_brightness[1] = 0.7f;
     }
 
+    offer_new_game_plus(); /* skies: --new-game-plus */
     title_menu_state->controls.state=-1;
     if(pad_record_table[0]->pressed&0x100) {
         title_menu_sound=sound_effect_play(1,1,2);
@@ -451,5 +469,9 @@ void title_menu_draw_entries(void) {
             0,
             0);
         break;
+    }
+    if (skies_new_game_plus_offered()) { /* skies: --new-game-plus, the third line */
+        skies_new_game_plus_draw_line(cursor, state->records_b[2].current.x, state->records_a[2].current.x,
+                                      state->controls.selector == 2, state->primary.current.x);
     }
 }

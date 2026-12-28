@@ -35,6 +35,27 @@ CHAR = ("char", ((0, 0, "b", 1, 1, 1),), 1, True)
 POINTERS = ("Callbacks", ((0, 0, "p", 2, 4, 8),), 8, False)
 
 
+class FieldsTest(unittest.TestCase):
+    # A quad whose pointer at +0x04 the drawer declares and the maker keeps as bytes.
+    DRAWER = ("Quad", ((0, 0, "p", 2, 4, 8), (8, 16, "w", 2, 4, 4)), 16, False)
+    MAKER = {"type": "QuadView", "unit": "maker.c", "ops": [[0, 0, "p", 1, 4, 8], [4, 8, "b", 4, 1, 1],
+                                                          [8, 12, "w", 2, 4, 4]]}
+    REACHED = {("L", "lbl_A"): {(0, DRAWER): "drawer.c:1: parameter as Quad *"}}
+
+    def test_two_views_that_part_after_a_pointer_hit(self):
+        hits = lc.field_hits(["lbl_A"], self.REACHED, {"lbl_A": [self.MAKER]})
+        self.assertEqual(list(hits), ["lbl_A"])
+        self.assertIn("retail +0x8 is host +0x10 in one", hits["lbl_A"][0]["why"])
+
+    def test_views_that_agree_do_not_hit(self):
+        same = dict(self.MAKER, ops=[list(op) for op in self.DRAWER[1]])
+        self.assertEqual(lc.field_hits(["lbl_A"], self.REACHED, {"lbl_A": [same]}), {})
+
+    def test_without_a_pointer_there_is_nothing_to_move(self):
+        views = [{"type": name, "unit": "a.c", "ops": [[0, at, "w", 1, 4, 4]]} for name, at in (("A", 0), ("B", 4))]
+        self.assertEqual(lc.field_hits(["lbl_A"], {}, {"lbl_A": views}), {})
+
+
 class TablesTest(unittest.TestCase):
     symbols = {"lbl_A": symbol(START, 0x30), "lbl_B": symbol(START + 0x30, 0x10), "lbl_C": symbol(START + 0x40, 0x10)}
 
@@ -274,8 +295,8 @@ class AllowlistTest(unittest.TestCase):
             path = Path(directory) / "checks.json"
             path.write_text(json.dumps({"tables": {"a": "fine"}, "views": {},
                                         "known_bugs": {"views": {"b": "bug"}}}))
-            self.assertEqual(lc.load_allowlist(path), {"tables": {"a": "fine"}, "views": {"b": "known bug"}, "heap": {},
-                                                       "endian": {}})
+            self.assertEqual(lc.load_allowlist(path), {"tables": {"a": "fine"}, "views": {"b": "known bug"}, "fields": {},
+                                                       "heap": {}, "endian": {}})
             path.write_text(json.dumps({"views": {"b": "fine"}, "known_bugs": {"views": {"b": "bug"}}}))
             with self.assertRaises(SystemExit):
                 lc.load_allowlist(path)

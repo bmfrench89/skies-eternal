@@ -92,7 +92,7 @@ static int combo_was_held;
 static const char *last_refusal;
 static int ship_save_wanted; /* the second screen's button on the world map, for the ship's next update */
 
-void skies_save_anywhere_enable(void) { enabled = 1; }
+void skies_save_anywhere_enable(int on) { enabled = on; }
 
 /* Why a save cannot be asked for now, or NULL when it can. */
 static const char *refusal(void) {

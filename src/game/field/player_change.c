@@ -9,6 +9,7 @@
 #include "vec3f.h"
 #include "field_actor.h"
 #include "live_camera.h"
+#include "live_hooks.h"
 #include "scene_lights.h"
 #include "field_persistent_state.h"
 #include "placement_command_block.h"
@@ -1069,6 +1070,9 @@ f32 player_stick_move_pitched(FieldActor *actor, Vec3f *previous) {
         return 0.0f;
     }
 
+    if (skies_live_step != 0) {
+        skies_live_walker_stick(actor); /* port: live_hooks.h */
+    }
     controller = pad_record_table[0];
     delta.z = (f32)controller->stick_y * 0.0078125f;
     controller_x = controller->stick_x;
@@ -1618,6 +1622,7 @@ void field_player_volume_push(CollisionOwner *owner)
     CollisionResource *node;
     CollisionResource *resource;
     Vec3f delta;
+    int pushed = 0; /* port: for the live step */
 
     player_floor_test_dispatch(owner);
     if (OWNER_RESOURCE(owner) != 0) {
@@ -1632,6 +1637,7 @@ void field_player_volume_push(CollisionOwner *owner)
             if (node != 0) {
                 do {
                     if ((RESOURCE_FLAGS(node) & 0x4800) == 0x4800) {
+                        pushed = 1;
                         volume_push_out(&delta, GLOBAL_FIELD_10, GLOBAL_FIELD_1C);
                         RESOURCE_POSITION(resource)->x += delta.x;
                         RESOURCE_POSITION(resource)->y += delta.y;
@@ -1645,6 +1651,9 @@ void field_player_volume_push(CollisionOwner *owner)
         OWNER_POSITION(owner)->x = RESOURCE_POSITION(OWNER_RESOURCE(owner))->x;
         OWNER_POSITION(owner)->y = RESOURCE_POSITION(OWNER_RESOURCE(owner))->y;
         OWNER_POSITION(owner)->z = RESOURCE_POSITION(OWNER_RESOURCE(owner))->z;
+    }
+    if (skies_live_step != 0) {
+        skies_live_walker_stepped((FieldActor *)owner, !pushed); /* port: live_hooks.h */
     }
 }
 
@@ -2566,7 +2575,14 @@ void player_object_draw_with_follower(FieldActor *actor) {
     f32 field_1a8;
     f32 field_190;
 
+    if (skies_live_step != 0) {
+        skies_live_walker_drawn(actor); /* port: where the tick draws him (live_hooks.h) */
+        skies_live_walker_shadow(1);
+    }
     follower_place_beside_ship(actor);
+    if (skies_live_step != 0) {
+        skies_live_walker_shadow(0);
+    }
     saved = object_draw_cull_off;
     object_draw_cull_off = 1;
     field_190 = actor->step_190;
@@ -2609,6 +2625,17 @@ void player_object_draw_with_follower(FieldActor *actor) {
  * placement, velocity, flags and model. Retail copies the 0x24-byte placement into
  * a 12-byte local `placed` and back, overrunning it into dead slots; `placed` here
  * holds the whole placement (porting rules: "a port must use a 0x24-byte buffer").
+ *
+ * Despite its name this is the actor's shadow: the "follower" is a plain volume, one of two models
+ * by size, laid from the actor's place along the light (scene_lights.view gives its turn and
+ * slope, +0xB4 the way back along its length) and recorded with the field's other shadows
+ * (deferred_record_model), which are drawn over the ground together after the tasks.
+ * Game: draws the player's shadow, and other actors', with a height of its own on a few maps.
+ * In: the actor (+0x38 placement, +0x1C8 record with the shadow's size, +0x17A id).
+ * Out: none.
+ * Side effects: records a display list; the actor's fields it borrows are put back.
+ * Confirmed: Lower City, 2026-12-22 (the live step's walk): the list it records is the last of
+ *   the tick's in 128 of 128, 4.4 to 5.1 units from him, always the same way however he turns.
  */
 
 static inline s32 follower_place_beside_ship_moving(FollowerPlaceBesideShipMover *mover)

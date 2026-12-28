@@ -37,6 +37,7 @@
  * as stored there: big-endian, as on the disc.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 
 #include <dolphin/types.h>
@@ -898,3 +899,6 @@ void skies_dsp_run(const void *command_list) {
         }
     }
 }
+
+/* Save states (src/features/savestate). */
+void skies_state_dsp(SkiesState *state) { SKIES_STATE_VALUE(state, dsp_buffers); }

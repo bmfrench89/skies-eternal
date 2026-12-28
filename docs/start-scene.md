@@ -17,6 +17,11 @@ a map or a script out; the map editor's Play uses it
 - **Vyse arrives at the scene's default entrance,** which can be far from what you are
   trying: in `me002d` that is the upper walkway, out of sight of the cave floor.
 - It happens once a run. Leaving for the title afterwards brings up the title.
+- **On a first start without the starter shader list, two single bright pictures show in the black before the
+  fade-in.** In `me002a` (Mac, 2026-12-26) picture 206 has the scenery from a wrong camera spot and 221 the finished
+  scene; the fade-in starts at 222. A build whose folder lacks `initial_pipeline_cache.db`, started with an empty
+  cache, shows them (2.0 at b60cffbe), and its second start doesn't. With the list there (main at e2e893fc) neither
+  start does. Likely the black cover's own shader isn't built yet and its draw is left out; not looked into further.
 
 How it works: the title plays a demo by warping to a scene of the field
 (`title_leave_with_script_9730`, `title_leave_with_script_9724`, `src/game/menus/title_front.c`).

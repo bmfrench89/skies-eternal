@@ -149,6 +149,21 @@ class EuropeanStringsMapTest(unittest.TestCase):
             end = address + room
         self.assertFalse([a for a, _ in self.map["pointers"] if int(a, 16) in self.rooms])
 
+    def test_it_has_room_for_every_string_the_region_map_writes(self):
+        # region_dol.c cuts a changed disc's string to the room this map gives it.
+        region = json.loads((REGIONS / "GEAP8P.json").read_text(encoding="utf-8"))
+        self.assertFalse([row[0] for row in region["strings"] if int(row[0], 16) not in self.rooms])
+        self.assertEqual(region["header_sha1"], self.map["header_sha1"])
+
+    def test_every_text_has_its_conversions_and_longest(self):
+        # `langmap.py mods` works them out again (needs the discs).
+        self.assertEqual(len(self.map["longest"]), len(self.map["texts"]))
+        numbers = [n for n, _ in self.map["formats"]]
+        self.assertEqual(numbers, sorted(set(numbers)))
+        for n, conversions in self.map["formats"]:
+            self.assertLess(n, len(self.map["texts"]))
+            self.assertRegex(conversions, r"^(%[a-z])+$")  # the arguments, never the words
+
     def test_all_three_languages_were_checked(self):
         self.assertEqual([row[0] for row in self.map["results"]], ["fr", "es", "de"])
 

@@ -142,6 +142,8 @@ def copy_licences(build, licences):
     os.makedirs(licences, exist_ok=True)
     shutil.copy(os.path.join(ROOT, "LICENSE"), os.path.join(licences, "skies-eternal-MIT.txt"))
     shutil.copy(os.path.join(ROOT, "assets", "launcher", "OFL.txt"), os.path.join(licences, "fonts-OFL.txt"))
+    shutil.copy(os.path.join(ROOT, "assets", "language", "OFL.txt"),
+                os.path.join(licences, "language-letters-OFL.txt"))
     shutil.copy(os.path.join(ROOT, "assets", "font", "font-licenses.txt"),
                 os.path.join(licences, "system-font-Apache-2.0.txt"))
     shutil.copy(os.path.join(ROOT, "extern", "aurora", "LICENSE"), os.path.join(licences, "aurora.txt"))

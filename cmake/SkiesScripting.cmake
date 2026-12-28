@@ -104,6 +104,36 @@ target_link_libraries(map_objects_tests PRIVATE skies_scripting)
 target_compile_definitions(map_objects_tests PRIVATE
   SKIES_MAP_TEST_FOLDER="${CMAKE_CURRENT_BINARY_DIR}/map_objects_test_folder")
 
+# Languages made by players (decision 0058, docs/modding/languages.md): the characters, the
+# letters the port draws (assets/language) and the reading of a mod, with their tests on
+# made-up mods, texts and executables.
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/language_letters_bin.c
+  COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/assets/language/letters.bin
+          -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/language_letters_bin.c -DSYMBOL=skies_language_letters_bin
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/language/letters.bin ${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFile.cmake
+  VERBATIM)
+add_library(skies_language_mods STATIC
+  src/features/language/text_page.c
+  src/features/language/letters.c
+  src/features/language/shift_jis.c
+  src/features/language/language_mod.c
+  src/features/language/language_files.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/language_letters_bin.c)
+target_include_directories(skies_language_mods PUBLIC src/features/language)
+target_link_libraries(skies_language_mods PUBLIC skies_scripting)
+set_target_properties(skies_language_mods PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_executable(language_mod_tests tests/language/language_mod_tests.c)
+target_link_libraries(language_mod_tests PRIVATE skies_language_mods)
+target_compile_definitions(language_mod_tests PRIVATE
+  SKIES_LANGUAGE_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/language_mod_tests_out")
+add_executable(region_text_tests tests/language/region_text_tests.c src/formats/region_text.c src/formats/region_dol.c)
+target_include_directories(region_text_tests PRIVATE src/host src/formats extern/aurora/include)
+target_compile_definitions(region_text_tests PRIVATE TARGET_PC)
+target_link_libraries(region_text_tests PRIVATE skies_language_mods)
+
 # When a heavy scene's threads go to a phone's fast cores (src/host/fast_cores.h).
 add_executable(fast_cores_tests tests/host/fast_cores_tests.c)
 target_include_directories(fast_cores_tests PRIVATE src/host)
@@ -112,6 +142,13 @@ target_include_directories(draw_names_tests PRIVATE src/features/graphics)
 # How a mod's battle stage fades, whose corners have colours of their own (src/game/include/corner_fade.h).
 add_executable(corner_fade_tests tests/host/corner_fade_tests.c)
 target_include_directories(corner_fade_tests PRIVATE src/game/include)
+
+# How strong New Game+ makes the enemies (src/features/newgameplus/new_game_plus_scale.h).
+add_executable(new_game_plus_tests tests/host/new_game_plus_tests.c)
+target_include_directories(new_game_plus_tests PRIVATE src/features/newgameplus)
+if(UNIX)
+  target_link_libraries(new_game_plus_tests PRIVATE m)
+endif()
 
 # Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
 add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)

@@ -49,7 +49,7 @@ game's folder.
 
     --launcher --play --disc=<the player's disc> [--font=<their font_western.bin>]
 
-- **`--play`** (src/features/launcher/launcher.cpp) runs the port's own launcher without
+- **`--play`** (src/launcher/src/host/entry.rs) runs the port's own launcher without
   its window: the saved settings in `launcher.ini` fill in everything the command line
   doesn't give, and the game sails straight to the title, on the first run too (with the
   console's own settings). Holding Shift or a controller's Select still brings the window
@@ -70,7 +70,7 @@ game's folder.
   bloom, cel shading, relief, the title logo, save anywhere, load where you saved, random
   battles and how often, battles, battle speed, fast-forward, experience and gold, camera
   control and mute. A row added to the port's launcher that should show there too gets a
-  `settings` entry with the same id and values (launcher_model.cpp's `make_options`).
+  `settings` entry with the same id and values (`make` in src/launcher/src/options.rs).
 - **Saves** are `{data}/USA/Card A` and `{data}/launcher.ini`; **mods** open from an
   "Open Mods Folder" button (`{data}/scripts/mods`).
 - The port has no self-updater and never goes online, so there is nothing to turn off

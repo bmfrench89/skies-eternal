@@ -1,0 +1,25 @@
+[package]
+name = "skies_launcher"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "Skies Eternal 2.0: the launcher (docs/launcher.md)"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+path = "src/lib.rs"
+
+[features]
+# The screen, which needs c/imgui_layer.cpp and Dear ImGui linked beside it.
+screen = []
+# The rest of the launcher, as the game runs it: c/host_layer.cpp and the game linked too.
+host = ["screen"]
+
+# Linked by tools/launcher/preview.py.
+[[example]]
+name = "preview"
+required-features = ["screen"]
+
+[dependencies]

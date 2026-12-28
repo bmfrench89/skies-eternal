@@ -60,6 +60,7 @@
  * or the game stops.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 #include "../game/include/script_data.h"
 
@@ -1297,4 +1298,17 @@ int skies_script_file_to_host(void *file, unsigned int length) {
     classify_entries(file, length, s.body, count);
     remember(file, length);
     return 1;
+}
+
+/* Save states (src/features/savestate): the blocks already converted, and what each entry of
+ * the field script does. */
+void skies_state_script_data(SkiesState *state) {
+    SKIES_STATE_VALUE(state, converted);
+    SKIES_STATE_VALUE(state, next_record);
+    SKIES_STATE_VALUE(state, entry_kind_count);
+    if (skies_state_loading(state)) {
+        free(entry_kinds);
+        entry_kinds = calloc(entry_kind_count != 0 ? entry_kind_count : 1, sizeof(*entry_kinds));
+    }
+    skies_state_bytes(state, "entry kinds", entry_kinds, entry_kind_count * sizeof(*entry_kinds));
 }

@@ -75,3 +75,12 @@ cutscene, a battle, the Little Jack's cabin, Erinn's shop, the world map):
   pixels, which match).
 
 Docs: [docs/photo-mode.md](../photo-mode.md).
+
+**Time of day** (Endymion, 2026-12-22): the hour of a held tick on the world map is changed in the
+replay, not by running the game again. Running the tick again at another hour would have to undo
+everything a tick does (the random chain, actors, the camera), for each step of a slider the player
+holds down. All an hour changes there comes from the lists `--day-night` rewrites, so their blend is
+worked out by the feature and handed to aurora as colours and a direction. The cost is that the
+sums of four handlers (the dome, the cloud layers, the light, the mist) are written twice, in the
+game's code and in `day_night.c`; the check is a tick held at day and turned to night against the
+same tick run at night. It holds, to 0.36 levels of 255 on average (docs/photo-mode.md).

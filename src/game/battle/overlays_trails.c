@@ -8,6 +8,7 @@
 #include "battle_globals.h"
 #include "task.h"
 #include "color_bytes.h"
+#include "../../features/graphics/trail_numbers.h"
 
 typedef float f32;
 typedef signed short s16;
@@ -5126,6 +5127,16 @@ void battle_command_motion_pause_task(BattleCommandMotionPauseTaskNode *node) {
  * child's or the actor's colour (battle_ribbon_submit_segment). States 0xF9/0xFA release the
  * resource, unregister the matrix, free the histories and the child, kill the task
  * and lower the pending count.
+ *
+ * Game: the ribbon a swung weapon leaves behind it (Vyse's cutlasses, Aika's boomerang, the enemies' weapons). It is
+ *   not the swing's path itself but one curve through at most ten past places of the blade's two edges, cut into 19
+ *   pieces, wide and bright at the blade and narrow and clear at the tail.
+ * In: the task's payload and child (the blade's two edge points, the model's joint, start, end, period, count, colour).
+ * Out: none.
+ * Side effects: the histories, the child's alpha, tick and flags; one strip a piece, and one or two that join the
+ *   blade to it. Each is numbered for smooth motion (trail_piece_number).
+ * Confirmed: read from the code; session 37, ticks 9003 to 9006, at 60 and 120 pictures a second
+ *   (the development notes).
  */
 
 extern void skies_frame_rate_part(unsigned int part); /* src/features/graphics/frame_rate.c */
@@ -5251,7 +5262,8 @@ void battle_trail_ribbon_task(BattleTrailRibbonTaskTask *task) {
    if(!(child->renderFlags&0x00800000))
     vec3_pair_move_toward_each_other(&samplesA[i],&samplesB[i],(float)i/19.0f);
   }
-  /* skies: --fps names each of the ribbon's segments (draw_names.h). */
+  /* skies: --fps names each of the ribbon's segments (draw_names.h), by a number that goes along the ribbon with it
+   * (trail_piece_number, trail_numbers.h). */
   for(j=0;j<19;j++) {
    delta=child->alpha/20;
    for(k=0;k<4;k++) {
@@ -5270,7 +5282,7 @@ void battle_trail_ribbon_task(BattleTrailRibbonTaskTask *task) {
    next=j+1;
    COMPONENTS(draw.points[2],samplesA[next]);
    COMPONENTS(draw.points[3],samplesB[next]);
-   skies_frame_rate_part(j+1);
+   skies_frame_rate_part(trail_piece_number(child->tick,child->end,child->period,child->count,j));
    battle_ribbon_submit_segment(&draw,child->drawArgument);
    if(j==0) {
     draw.points[0]=HIST_B(child)[0];

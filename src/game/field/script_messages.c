@@ -3,6 +3,7 @@
  */
 
 #include <stdarg.h>
+#include <stdio.h>
 #include "float_convert.h"
 #include "guest.h"
 #include "pad_record.h"
@@ -644,6 +645,18 @@ extern u32 button_action_masks[];
 extern BattleMode party_route;
 extern DiscoveryBannerDrawBanner discovery_banner_frame_state;
 extern char script_award_message_text[];
+/*
+ * skies: language (decision 0058). Retail prints an award's message into the 0x90 bytes of
+ * script_award_message_text and counts on its names being short. A translation's name can be 31
+ * letters and its sentence longer than the disc's, so the port stops at the buffer's end.
+ */
+#define AWARD_MESSAGE_SIZE 0x90
+static void award_message_print(const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(script_award_message_text, AWARD_MESSAGE_SIZE, format, arguments);
+    va_end(arguments);
+}
 extern const char *statistics_kind100_format;
 extern FieldActor *player_actor;
 extern u32 active_pad_index;
@@ -1849,9 +1862,9 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
             script_object_queue_tag12(0xFFFF, 1, 0, 100);
             script_object_queue_tag20(0xFFFF, 1, 0x7FFFFFFF, 100, 1, 5.0f);
             if (first < 0x200) {
-                fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xD40), item_data_row((s16)first), text);
+                award_message_print((char *)skies_language_string(message_base + 0xD40), item_data_row((s16)first), text);
             } else {
-                fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xD78), text);
+                award_message_print((char *)skies_language_string(message_base + 0xD78), text);
             }
             script_message_show_text(script_award_message_text);
             (*(FieldScriptState *)&field_script_state).stack_187C[++(*(FieldScriptState *)&field_script_state).count_187A] = state->cursor_1C;
@@ -1880,9 +1893,9 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
                     }
                 }
                 if (first < 0x200) {
-                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xDA8), item_data_row((s16)first), text);
+                    award_message_print((char *)skies_language_string(message_base + 0xDA8), item_data_row((s16)first), text);
                 } else {
-                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xDC8), text);
+                    award_message_print((char *)skies_language_string(message_base + 0xDC8), text);
                 }
                 script_message_show_text(script_award_message_text);
                 event_flag_bits[word] |= 1 << (second & 0x1F);
@@ -1903,9 +1916,9 @@ s32 script_cmd_grant_pickup(u32 flags, ParserState *state)
             } else {
                 script_object_queue_tag12(0xFFFF, 1, 0, 100);
                 if (first < 0x200) {
-                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xDE4), item_data_row((s16)first), text);
+                    award_message_print((char *)skies_language_string(message_base + 0xDE4), item_data_row((s16)first), text);
                 } else {
-                    fn_8025CB24(script_award_message_text, (char *)skies_language_string(message_base + 0xE20), text);
+                    award_message_print((char *)skies_language_string(message_base + 0xE20), text);
                 }
                 script_message_show_text(script_award_message_text);
             }
@@ -2060,10 +2073,10 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
         active = treasure_collected(word_offset, bit_index);
         if (active == 1) {
             if (command_id < 0x200) {
-                fn_8025CB24(script_award_message_text, pool_text_D40, item_data_row((s16)command_id),
+                award_message_print(pool_text_D40, item_data_row((s16)command_id),
                             second);
             } else {
-                fn_8025CB24(script_award_message_text, pool_text_D78, second);
+                award_message_print(pool_text_D78, second);
             }
             script_message_show_text(script_award_message_text);
 
@@ -2106,10 +2119,10 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
                 }
 
                 if (command_id < 0x200) {
-                    fn_8025CB24(script_award_message_text, pool_text_DA8, item_data_row((s16)command_id),
+                    award_message_print(pool_text_DA8, item_data_row((s16)command_id),
                                 second);
                 } else {
-                    fn_8025CB24(script_award_message_text, pool_text_DC8, second);
+                    award_message_print(pool_text_DC8, second);
                 }
                 script_message_show_text(script_award_message_text);
                 event_flag_bits[word_offset] |= 1 << (bit_index & 0x1F);
@@ -2150,10 +2163,10 @@ s32 script_cmd_treasure(u32 flags, ParserState *state) {
                     script_object_queue_tag12(0xFFFF, 1, 0, 100);
                 }
                 if (command_id < 0x200) {
-                    fn_8025CB24(script_award_message_text, pool_text_DE4, item_data_row((s16)command_id),
+                    award_message_print(pool_text_DE4, item_data_row((s16)command_id),
                                 second);
                 } else {
-                    fn_8025CB24(script_award_message_text, pool_text_E20, second);
+                    award_message_print(pool_text_E20, second);
                 }
                 script_message_show_text(script_award_message_text);
             }
@@ -2273,7 +2286,7 @@ s32 script_cmd_award_fixed_item(u32 flags, ParserState *state)
         award_item_script_template.field_88 = *(u32 *)&converted;
         converted = 0.005493164f * (f32)object->field_4C;
         award_item_script_template.field_94 = *(u32 *)&converted;
-        fn_8025CB24(script_award_message_text, (char *)skies_language_string(fixed_item_award_format), item_data_row(object_id)); /* skies: language */
+        award_message_print((char *)skies_language_string(fixed_item_award_format), item_data_row(object_id)); /* skies: language */
         script_message_show_text(script_award_message_text);
         inventory_add_item(object_id);
         (*(RuntimeGlobal *)&field_script_state).return_cursors[++(*(RuntimeGlobal *)&field_script_state).depth_187A] = state->cursor_1C;
@@ -3500,7 +3513,7 @@ s32 script_cmd_hakken(int flags_wide, ScriptTask *task)
             if (task->discovery >= ACTOR_DISCOVERY_BASE) {
                 discovery_card_start_particles(ENTRIES(object)[object->selected_entry + 1]);
             }
-            fn_8025CB24(script_award_message_text, SCPTEVE_TEXT_FE8,
+            award_message_print(SCPTEVE_TEXT_FE8,
                         HOST(((DiscoveryInfo *)&discovery_entries)[discovery].title));
             script_message_show_text(script_award_message_text);
             sound_handle_fade_volume(1, -20, 100);

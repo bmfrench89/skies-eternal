@@ -10,10 +10,15 @@
  *
  * skies_capture_to saves the frame being drawn to a path of its own, compressed (photo
  * mode's pictures and F12, src/features/photo/photo_mode.cpp, docs/photo-mode.md).
+ * skies_capture_screen saves what ImGui drew instead: aurora draws that on the window itself,
+ * after the colour target, so the launcher (a launcher script's captures) isn't in the others.
  */
 
 #include <aurora/gfx.hpp>
 
+#include <imgui.h>
+#define IMGUI_IMPL_WEBGPU_BACKEND_DAWN
+#include <backends/imgui_impl_wgpu.h>
 #include <png.h>
 
 #include <atomic>
@@ -27,6 +32,7 @@
 #include <vector>
 
 extern "C" {
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 void skies_gx_drain(void); /* src/sdk/gx_sync.cpp */
 }
@@ -38,7 +44,9 @@ namespace {
 struct Capture {
     unsigned int frame;
     int picture; /* --fps: the tick's k-th picture (frame_<n>_<k>.png), or -1 */
+    int loads = skies_state_loads; /* save states loaded by then, named too: _load<n> */
     std::string path; /* skies_capture_to: its own path, compressed; empty for --capture's */
+    skies_capture_taker taker = nullptr; /* skies_capture_pixels: takes the pixels, and nothing is saved */
     wgpu::Texture texture;
     wgpu::Buffer buffer;
     wgpu::TextureFormat format;
@@ -146,6 +154,12 @@ void save(Capture *capture) {
         }
     }
     capture->buffer.Unmap();
+    if (capture->taker != nullptr) {
+        capture->taker(rgb.data(), capture->width, capture->height);
+        capture->buffer = nullptr;
+        capture->texture = nullptr;
+        return;
+    }
     if (!capture->path.empty()) {
         /* A picture the player keeps: compressed (libpng, as the title logo reads PNGs). */
         png_image image;
@@ -168,7 +182,8 @@ void save(Capture *capture) {
         return;
     }
     std::string path = directory + "/frame_" + std::to_string(capture->frame) +
-                       (capture->picture >= 0 ? "_" + std::to_string(capture->picture) : std::string()) + ".png";
+                       (capture->picture >= 0 ? "_" + std::to_string(capture->picture) : std::string()) +
+                       (capture->loads > 0 ? "_load" + std::to_string(capture->loads) : std::string()) + ".png";
     if (write_png(path.c_str(), rgb.data(), capture->width, capture->height)) {
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s (%ux%u)", capture->frame, path.c_str(), capture->width,
                   capture->height);
@@ -189,8 +204,8 @@ void copy(const aurora::gfx::EncoderTaskContext &, const wgpu::CommandEncoder &c
     cmd.CopyTextureToBuffer(&source, &destination, &size);
 }
 
-void submitted(const aurora::gfx::EncoderTaskCompletionContext &, const void *payload, size_t, void *) {
-    Capture *capture = *static_cast<Capture *const *>(payload);
+/* Its copy has been submitted: writes the picture out once the buffer can be read. */
+void map(Capture *capture) {
     capture->buffer.MapAsync(wgpu::MapMode::Read, 0, wgpu::kWholeMapSize, wgpu::CallbackMode::AllowSpontaneous,
                              [capture](wgpu::MapAsyncStatus status, wgpu::StringView message) {
                                  if (status == wgpu::MapAsyncStatus::Success) {
@@ -198,9 +213,37 @@ void submitted(const aurora::gfx::EncoderTaskCompletionContext &, const void *pa
                                  } else {
                                      skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: mapping failed: %.*s",
                                                capture->frame, int(message.length), message.data);
+                                     if (capture->taker != nullptr) {
+                                         capture->taker(nullptr, 0, 0);
+                                     }
                                  }
                                  capture->done = true;
                              });
+}
+
+void submitted(const aurora::gfx::EncoderTaskCompletionContext &, const void *payload, size_t, void *) {
+    map(*static_cast<Capture *const *>(payload));
+}
+
+bool readable(wgpu::TextureFormat format) {
+    return format == wgpu::TextureFormat::BGRA8Unorm || format == wgpu::TextureFormat::BGRA8UnormSrgb ||
+           format == wgpu::TextureFormat::RGBA8Unorm || format == wgpu::TextureFormat::RGBA8UnormSrgb;
+}
+
+/* The texture's size and format, and the buffer its pixels are copied to. */
+void take(Capture *capture, wgpu::Texture texture, wgpu::TextureFormat format, uint32_t width, uint32_t height) {
+    capture->texture = std::move(texture);
+    capture->format = format;
+    capture->width = width;
+    capture->height = height;
+    capture->row_stride = (width * 4 + 255) & ~255u;
+    const wgpu::BufferDescriptor descriptor{
+        .label = "skies capture",
+        .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst,
+        .size = uint64_t(capture->row_stride) * height,
+    };
+    capture->buffer = aurora::gfx::device().CreateBuffer(&descriptor);
+    captures.push_back(capture);
 }
 
 } // namespace
@@ -257,6 +300,18 @@ static Capture *start_capture(unsigned int frame, int picture, const char *path)
  * having logged why, when the frame cannot be read. */
 extern "C" int skies_capture_to(const char *path) { return start_capture(skies_vi_frames() + 1, -1, path) != nullptr; }
 
+/* Save states: the frame being drawn, to `taker` once the GPU has copied it: RGB rows from the
+ * top, or NULL when it could not be read. It is called on a thread of the renderer's. Returns 0,
+ * with no call, when the frame cannot be read. */
+extern "C" int skies_capture_pixels(skies_capture_taker taker) {
+    Capture *capture = start_capture(skies_vi_frames() + 1, -1, nullptr);
+    if (capture == nullptr) {
+        return 0;
+    }
+    capture->taker = taker; /* before the frame ends, so before it can be called */
+    return 1;
+}
+
 static void capture_frame(unsigned int frame, int picture) {
     /* SKIES_CAPTURE=pictures saves only --fps's pictures, not the tick's own frame, whose
      * readback would make aurora draw a hidden frame it otherwise skips (gx/replay.cpp). */
@@ -292,10 +347,7 @@ static Capture *start_capture(unsigned int frame, int picture, const char *path)
         skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: could not resolve the frame", frame);
         return nullptr;
     }
-    if (targets.colorFormat != wgpu::TextureFormat::BGRA8Unorm &&
-        targets.colorFormat != wgpu::TextureFormat::BGRA8UnormSrgb &&
-        targets.colorFormat != wgpu::TextureFormat::RGBA8Unorm &&
-        targets.colorFormat != wgpu::TextureFormat::RGBA8UnormSrgb) {
+    if (!readable(targets.colorFormat)) {
         skies_log(SKIES_LOG_ERROR, MODULE, "frame %u: unsupported colour format %d", frame,
                   int(targets.colorFormat));
         return nullptr;
@@ -307,20 +359,63 @@ static Capture *start_capture(unsigned int frame, int picture, const char *path)
     if (path != nullptr) {
         capture->path = path;
     }
-    capture->texture = targets.colorTexture;
-    capture->format = targets.colorFormat;
-    capture->width = targets.width;
-    capture->height = targets.height;
-    capture->row_stride = (targets.width * 4 + 255) & ~255u;
-    const wgpu::BufferDescriptor descriptor{
-        .label = "skies capture",
-        .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst,
-        .size = uint64_t(capture->row_stride) * capture->height,
-    };
-    capture->buffer = aurora::gfx::device().CreateBuffer(&descriptor);
-    captures.push_back(capture);
+    take(capture, targets.colorTexture, targets.colorFormat, targets.width, targets.height);
     aurora::gfx::push_encoder_task(task, &capture, sizeof(capture));
     return capture;
+}
+
+/*
+ * skies_capture_screen (port).
+ * Game: none.
+ * In: path, where the PNG goes (its folder must exist). Between aurora_end_frame and the next
+ *   aurora_begin_frame, on ImGui's thread.
+ * Out: 1, or 0 with the reason logged.
+ * Side effects: draws ImGui's last frame again, on black, into a texture the window's size, and
+ *   saves that as skies_capture_to does. Waits for the render worker first: ImGui's renderer has
+ *   one set of buffers, which the worker uses for the frame just ended.
+ * Confirmed: this Mac, 2026-12-24: the launcher's captures, which skies_capture_to saved black.
+ */
+extern "C" int skies_capture_screen(const char *path) {
+    ImDrawData *drawn = ImGui::GetDrawData();
+    const wgpu::Device device = aurora::gfx::device();
+    const wgpu::TextureFormat format = aurora::gfx::color_format(); /* the window's, which ImGui draws in */
+    if (drawn == nullptr || !device || !readable(format)) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "%s: the window can't be read", path);
+        return 0;
+    }
+    const wgpu::Extent3D size{uint32_t(drawn->DisplaySize.x * drawn->FramebufferScale.x),
+                              uint32_t(drawn->DisplaySize.y * drawn->FramebufferScale.y), 1};
+    if (size.width == 0 || size.height == 0) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "%s: the window has no size", path);
+        return 0;
+    }
+    aurora::gfx::synchronize();
+
+    const wgpu::TextureDescriptor descriptor{
+        .label = "skies screen capture",
+        .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc,
+        .size = size,
+        .format = format,
+    };
+    auto *capture = new Capture;
+    capture->path = path;
+    take(capture, device.CreateTexture(&descriptor), format, size.width, size.height);
+
+    const wgpu::CommandEncoder encoder = device.CreateCommandEncoder();
+    const wgpu::RenderPassColorAttachment attachment{
+        .view = capture->texture.CreateView(),
+        .loadOp = wgpu::LoadOp::Clear,
+        .storeOp = wgpu::StoreOp::Store,
+    };
+    const wgpu::RenderPassDescriptor pass_descriptor{.colorAttachmentCount = 1, .colorAttachments = &attachment};
+    const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&pass_descriptor);
+    ImGui_ImplWGPU_RenderDrawData(drawn, pass.Get());
+    pass.End();
+    copy({}, encoder, &capture, sizeof(capture), nullptr);
+    const wgpu::CommandBuffer commands = encoder.Finish();
+    aurora::gfx::queue().Submit(1, &commands);
+    map(capture);
+    return 1;
 }
 
 /* Waits for outstanding captures (at most a few seconds). */

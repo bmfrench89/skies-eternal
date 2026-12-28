@@ -942,9 +942,55 @@ int skies_script_mod_starts_off(const char *folder) {
     return off;
 }
 
+int skies_script_mod_language(const char *folder, char *code, size_t code_size, char *name, size_t name_size) {
+    char path[1200], line[256], found[17];
+    FILE *file;
+    int is = 0;
+    snprintf(path, sizeof(path), "%s/mod.txt", folder);
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    while (!is && fgets(line, sizeof(line), file) != NULL) {
+        int after = 0;
+        char *start = line, *end;
+        if (strncmp(start, "\xEF\xBB\xBF", 3) == 0) {
+            start += 3; /* the mark some editors start a file with */
+        }
+        if (sscanf(start, " language : %16[a-z0-9-]%n", found, &after) != 1 || strlen(found) < 2 ||
+            strlen(found) > 15 || (start[after] != 0 && !isspace((unsigned char)start[after]))) {
+            continue;
+        }
+        is = 1;
+        for (start += after; isspace((unsigned char)*start); start++) {
+        }
+        for (end = start + strlen(start); end > start && isspace((unsigned char)end[-1]); *--end = 0) {
+        }
+        if (code != NULL) {
+            snprintf(code, code_size, "%s", found);
+        }
+        if (name != NULL) {
+            snprintf(name, name_size, "%s", *start != 0 ? start : found);
+        }
+    }
+    fclose(file);
+    return is;
+}
+
+static char chosen_language[64];
+
+void skies_script_choose_language(const char *mod) {
+    snprintf(chosen_language, sizeof(chosen_language), "%s", mod != NULL ? mod : "");
+}
+
 /* Adds a mod to the list, or says why it cannot: a mod left out without a word is a mod
  * whose changes the player thinks are in the game. */
 static void add_mod(ModList *list, const char *name) {
+    char folder[1200];
+    snprintf(folder, sizeof(folder), "%s/%s", list->mods, name);
+    if (skies_script_mod_language(folder, NULL, 0, NULL, 0)) {
+        return; /* add_language_mod has the chosen one */
+    }
     if (strlen(name) >= 64) {
         skies_script_report(SKIES_SCRIPT_WARNING, "mods/%s: a mod's folder name must be under 64 characters; "
                                                   "skipped", name);
@@ -968,6 +1014,21 @@ static void add_mod_folder(void *context, const char *name) {
     add_mod(list, name);
 }
 
+/* The chosen language's mod, after the others. */
+static int add_language_mod(ModList *list) {
+    char folder[1200];
+    snprintf(folder, sizeof(folder), "%s/%s", list->mods, chosen_language);
+    if (chosen_language[0] != 0 && skies_script_is_folder(folder)) {
+        if (list->count == list->max) {
+            list->count--;
+            skies_script_report(SKIES_SCRIPT_WARNING, "mods/%s: more than %d mods; skipped for the language's",
+                                list->names[list->count], list->max);
+        }
+        snprintf(list->names[list->count++], 64, "%s", chosen_language);
+    }
+    return list->count;
+}
+
 int skies_script_mods(const char *dir, char (*names)[64], int max) {
     char mods[1200];
     ModList list = {names, 0, max, mods};
@@ -980,7 +1041,7 @@ int skies_script_mods(const char *dir, char (*names)[64], int max) {
     if (order == NULL) {
         snprintf(path, sizeof(path), "%s/mods", dir);
         skies_script_list_folders(path, add_mod_folder, &list);
-        return list.count;
+        return add_language_mod(&list);
     }
     while (fgets(line, sizeof(line), order) != NULL) {
         char *start = line, *end;
@@ -1004,5 +1065,5 @@ int skies_script_mods(const char *dir, char (*names)[64], int max) {
         add_mod(&list, start);
     }
     fclose(order);
-    return list.count;
+    return add_language_mod(&list);
 }

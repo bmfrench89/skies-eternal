@@ -66,6 +66,7 @@ extern void sprite_group_draw_quads_state2_default(void *resource, void *state_f
 extern void sprite_group_emit_shared_textures(void *, void *, void *, f32, f32, f32, f32);
 extern void *sprite_file_find_group(void *table, u32 index); extern void menu_draw_state_allocate_layers(MenuDraw*,int,int,int);
 extern void text_queue_at_position(s16 x, s16 y, void *text);
+extern void *text_queue_fitted(s32 x, s32 y, const char *text, s32 letters); /* skies: language */
 extern void text_add_debug_line(s16 x, s16 y, const char *format, ...);
 extern void text_style_set_depth(f32 value);
 extern f32 text_style_get_depth(void);
@@ -138,7 +139,7 @@ void label_node_callback(SkiesTask *task) {
                 text_style_set_depth(10.0f + payload->draw.depth);
                 text_colour_stack_push();
                 text_style_set_colour(0xFF201008);
-                text_queue_at_position((s16)(x + 0x10), (s16)(y + 0x11), party_current_title_name());
+                text_queue_fitted((s16)(x + 0x10), (s16)(y + 0x11), party_current_title_name(), 24); /* skies: language */
                 text_colour_stack_pop(1);
                 text_style_set_depth(saved);
                 break;

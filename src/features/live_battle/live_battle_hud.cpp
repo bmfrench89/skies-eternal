@@ -47,7 +47,7 @@ void bar(float fraction, ImU32 colour, float width) {
 }
 
 /* The overlay's guess at where a battle point is on screen: the follow camera's eye and
- * look-at, with the tunable field of view and the game picture's aspect, centred in the
+ * look-at, with the reach of the game's own picture, in the game picture's aspect, centred in the
  * window. Only for the debug line, so a near guess is enough. */
 bool project(const LiveHud &hud, float x, float y, float z, ImVec2 *out) {
     const ImGuiIO &io = ImGui::GetIO();
@@ -76,15 +76,14 @@ bool project(const LiveHud &hud, float x, float y, float z, ImVec2 *out) {
     }
     float sx = d[0] * r[0] + d[1] * r[1] + d[2] * r[2];
     float sy = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
-    float half = std::tan(hud.fov * 0.5f * 3.14159265f / 180.0f);
     float picture_h = io.DisplaySize.y;
     float picture_w = picture_h * hud.aspect;
     if (picture_w > io.DisplaySize.x) {
         picture_w = io.DisplaySize.x;
         picture_h = picture_w / hud.aspect;
     }
-    float nx = sx / (depth * half * hud.aspect);
-    float ny = sy / (depth * half);
+    float nx = sx / (depth * hud.across);
+    float ny = sy / (depth * hud.up);
     out->x = io.DisplaySize.x * 0.5f + nx * picture_w * 0.5f;
     out->y = io.DisplaySize.y * 0.5f - ny * picture_h * 0.5f;
     return true;

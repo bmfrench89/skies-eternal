@@ -199,7 +199,7 @@ int main(void) {
     CHECK(tick(PAD_BUTTON_B | PAD_BUTTON_LEFT, 0, 1, 1) == -1);
     CHECK(pressed_word == (PAD_BUTTON_B | PAD_BUTTON_LEFT) && repeat_word == pressed_word && held_word == pressed_word);
 
-    skies_battle_buttons_enable();
+    skies_battle_buttons_enable(1);
     for (i = 0; i < sizeof(expected) / sizeof(expected[0]); i++) {
         open_wheel();
         CHECK(tick(expected[i].bit, 0, 1, 1) == expected[i].command);

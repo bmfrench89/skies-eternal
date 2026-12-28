@@ -69,13 +69,18 @@
 #include <execinfo.h>
 #endif
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <vector>
 
+#include "light_beams.hpp"
 #include "look_pipelines.hpp"
+#include "real_clouds.hpp"
+#include "../worldmap/weather.hpp"
 
 extern "C" {
+#include "../savestate/save_state.h"
 #include "platform.h"
 void skies_gx_end(void); /* src/sdk/gx_draw.c */
 extern int deferred_field_list_count; /* the field's recorded display lists; 0 once deferred_replay_field_lists has drawn them */
@@ -97,6 +102,7 @@ bool starred;         /* the stars (--day-night, src/features/worldmap/stars.cpp
 bool drew_3d;         /* the frame drew something under a perspective projection */
 bool clouded;         /* the real clouds ran this frame */
 bool rayed;           /* the god rays ran this frame */
+bool rained;          /* the weather ran this frame */
 bool psxed;           /* the PlayStation look's post pass (--psx) ran this frame */
 bool painted;         /* the painterly pass (--valkyria, painterly.cpp) ran this frame, or finished */
 bool painted_under;   /* its scene half ran, under the world map's mist (skies_scene_overlay) */
@@ -107,6 +113,8 @@ float persp_m22 = 0.0f, persp_m23 = 0.0f; /* the last perspective projection's d
  * frame's, to check the ink pass's switch point in a run. SKIES_CEL_TRACE_FRAME=<n>
  * logs each switch in frame n with its callers. */
 unsigned to_persp, to_ortho, last_to_persp = ~0u, last_to_ortho = ~0u;
+
+constexpr uint32_t UniformSize = 144; /* the ink's Params */
 
 /* The draw's payload: the snapshot's slot and its uniforms. */
 struct Ink {
@@ -168,11 +176,20 @@ const char *const Shader = R"(
 struct Params {
     proj: vec4f,  // m22, m23, reversed (0 or 1), fade into fog (0 or 1)
     look: vec4f,  // step in pixels, strength, fade start, fade end (view distance)
-    size: vec4f,  // target width, height
+    size: vec4f,  // target width, height, the real clouds' cover (0 without them)
+    // The clouds' own camera, for the hot air over the desert (ShimmerShader, real_clouds.cpp).
+    heat: vec4f,  // how hot the air is (0: none), seconds, the view's scale
+    lens: vec4f,  // m00, m11, m02, m12 of the projection
+    row0: vec4f,  // world to view rotation, rows (unit)
+    row1: vec4f,
+    row2: vec4f,
+    up: vec4f,    // world up (unit)
 };
 @group(0) @binding(0) var depth_tex: texture_2d<f32>;
 @group(0) @binding(1) var normal_tex: texture_2d<f32>;
 @group(0) @binding(2) var<uniform> p: Params;
+@group(0) @binding(3) var cloud_tex: texture_2d<f32>; // its alpha: how much light passes the clouds before the scenery
+@group(0) @binding(4) var cloud_to: texture_2d<f32>;  // how far off that scenery is
 
 @vertex
 fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
@@ -258,9 +275,56 @@ fn thin_cutout(c: vec2i, ic: f32, w: i32) -> bool {
            (hole_within(c, vec2i(0, -1), ic, w) && hole_within(c, vec2i(0, 1), ic, w));
 }
 
+// How much of a pixel the real clouds before it leave to see. They are a smaller picture, so only its samples of
+// scenery as far off as the pixel count; with none round it (a rope against the sky) the pixel keeps its line.
+fn cloud_clear(pos: vec2f, dist: f32) -> f32 {
+    if (p.size.z <= 0.0) {
+        return 1.0;
+    }
+    let lo = vec2i(textureDimensions(cloud_tex));
+    let at = vec2i(pos / p.size.xy * vec2f(lo));
+    var sum = 0.0;
+    var count = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = clamp(at + vec2i(x, y), vec2i(0), lo - vec2i(1));
+            if (abs(textureLoad(cloud_to, c, 0).r - dist) < 0.15 * dist) {
+                sum += textureLoad(cloud_tex, c, 0).a;
+                count += 1.0;
+            }
+        }
+    }
+    return select(1.0, 1.0 - (1.0 - sum / max(count, 1.0)) * p.size.z, count > 0.0);
+}
+
+// How far off a place in the frame is, in the world's units; the sky as the clouds' composite has it.
+fn world_dist(at: vec2f) -> f32 {
+    return min(1.0 / max(inv_dist(vec2i(at)), 1e-6) / p.heat.z, 1e5);
+}
+
+// The place whose scenery is seen at a pixel: another than its own through the hot air over the desert, where the clouds'
+// composite has moved the colour by as much.
+fn seen_at(at: vec2f) -> vec2f {
+    if (p.heat.x <= 0.0) {
+        return at;
+    }
+    let ndc = vec2f(at.x / p.size.x * 2.0 - 1.0, 1.0 - at.y / p.size.y * 2.0);
+    let ray = normalize(vec3f((ndc.x + p.lens.z) / p.lens.x, (ndc.y + p.lens.w) / p.lens.y, -1.0));
+    let dir = ray.x * p.row0.xyz + ray.y * p.row1.xyz + ray.z * p.row2.xyz;
+    let up = dot(dir, p.up.xyz);
+    let d = world_dist(at);
+    let air = hot_air_in(p.heat.x, d, up, 0.16);
+    if (air <= 0.01) {
+        return at;
+    }
+    let moved = clamp(at + shimmer(dir, up, air, p.heat.y, p.size.y), vec2f(0.5), p.size.xy - 0.5);
+    return select(at, moved, shimmers_to(world_dist(moved), d));
+}
+
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-    let c = vec2i(pos.xy);
+    let at = seen_at(pos.xy);
+    let c = vec2i(at);
     let s = i32(p.look.x);
     let ic = inv_dist(c);
     if (ic <= 0.0) {
@@ -301,7 +365,10 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     }
 
     let fade = (1.0 - smoothstep(p.look.z, p.look.w, 1.0 / ic)) * select(1.0, fog_clear(nc), p.proj.w > 0.5);
-    let ink = edge * fade * p.look.y;
+    var ink = edge * fade * p.look.y;
+    if (ink > 0.001) {
+        ink *= cloud_clear(at, 1.0 / ic);
+    }
     if (ink <= 0.001) {
         discard;
     }
@@ -312,7 +379,8 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 /* The shader and its layout (look_pipelines.hpp). */
 void make_shader(const wgpu::Device &device) {
     wgpu::ShaderSourceWGSL source;
-    source.code = Shader;
+    const std::string code = std::string(skies_real_clouds_shimmer()) + Shader;
+    source.code = code.c_str();
     const wgpu::ShaderModuleDescriptor descriptor{.nextInChain = &source, .label = "skies cel ink"};
     module = device.CreateShaderModule(&descriptor);
 
@@ -324,10 +392,16 @@ void make_shader(const wgpu::Device &device) {
          .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
                      .viewDimension = wgpu::TextureViewDimension::e2D}},
         {.binding = 2, .visibility = wgpu::ShaderStage::Fragment,
-         .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = 48}},
+         .buffer = {.type = wgpu::BufferBindingType::Uniform, .minBindingSize = UniformSize}},
+        {.binding = 3, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
+        {.binding = 4, .visibility = wgpu::ShaderStage::Fragment,
+         .texture = {.sampleType = wgpu::TextureSampleType::UnfilterableFloat,
+                     .viewDimension = wgpu::TextureViewDimension::e2D}},
     };
     const wgpu::BindGroupLayoutDescriptor layout_descriptor{
-        .label = "skies cel ink", .entryCount = 3, .entries = entries};
+        .label = "skies cel ink", .entryCount = std::size(entries), .entries = entries};
     bind_layout = device.CreateBindGroupLayout(&layout_descriptor);
 }
 
@@ -418,13 +492,18 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
         return;
     }
     make_no_normals(ctx.device);
+    /* Without clouds, or before their shaders are built, the stand-in: scenery 1 unit off, where none is. */
+    const wgpu::TextureView cloud = skies_real_clouds_marched(), cloud_to = skies_real_clouds_marched_to();
+    const bool clouds = cloud && cloud_to;
     const wgpu::BindGroupEntry entries[] = {
         {.binding = 0, .textureView = views.depth},
         {.binding = 1, .textureView = views.normal ? views.normal : no_normals},
-        {.binding = 2, .buffer = ctx.uniformBuffer, .offset = ink.uniforms.offset, .size = 48},
+        {.binding = 2, .buffer = ctx.uniformBuffer, .offset = ink.uniforms.offset, .size = UniformSize},
+        {.binding = 3, .textureView = clouds ? cloud : no_normals},
+        {.binding = 4, .textureView = clouds ? cloud_to : no_normals},
     };
     const wgpu::BindGroupDescriptor descriptor{
-        .label = "skies cel ink", .layout = bind_layout, .entryCount = 3, .entries = entries};
+        .label = "skies cel ink", .layout = bind_layout, .entryCount = std::size(entries), .entries = entries};
     const wgpu::BindGroup group = ctx.device.CreateBindGroup(&descriptor);
     pass.SetPipeline(pipeline);
     pass.SetBindGroup(0, group);
@@ -436,8 +515,8 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
 /* Whether the post pass runs: for the ink, the bloom, the stars, the clouds, the rays,
  * the PlayStation look or the Valkyria sketch. */
 bool post_pass(void) {
-    return enabled || skies_bloom_enabled() || skies_day_night_enabled() || skies_real_clouds_enabled() ||
-           skies_god_rays_enabled() || skies_psx_enabled() || skies_painterly_enabled();
+    return enabled || skies_bloom_enabled() || skies_day_night_starry() || skies_real_clouds_enabled() ||
+           skies_god_rays_enabled() || skies_weather_enabled() || skies_psx_enabled() || skies_painterly_enabled();
 }
 
 /* Lays the real clouds over the 3D scene drawn so far (--real-clouds). Game thread. */
@@ -448,6 +527,7 @@ void cloud_scene(void) {
     }
     skies_gx_end();
     skies_real_clouds_scene(persp_loaded);
+    skies_light_beams_scene();
 }
 
 } // namespace
@@ -457,7 +537,8 @@ void cloud_scene(void) {
  * Game: none.
  * In: none.
  * Out: none.
- * Side effects: draws the real clouds over the 3D scene so far, unless this tick has had them. The other passes stay where they are, at the frame's switch to 2D.
+ * Side effects: draws the real clouds, and the lamps' beams with them, over the 3D scene so far, unless this tick has had
+ *   them. The other passes stay where they are, at the frame's switch to 2D.
  * Confirmed: by Valua only the trails differ from the picture with the clouds at the switch (Mac, 2026-12-26, 2da5b555).
  */
 extern "C" void skies_clouds_now(void) {
@@ -478,14 +559,33 @@ void ray_scene(void) {
     skies_god_rays_scene(persp_loaded);
 }
 
+/* Draws the rain and the lightning over the 3D scene drawn so far (--weather). Game thread. */
+void rain_scene(void) {
+    rained = true;
+    if (persp_m23 == 0.0f || aurora::gfx::is_offscreen()) {
+        return;
+    }
+    skies_weather_scene();
+}
+
 /* Lays the night's stars over the 3D scene drawn so far (--day-night). Game thread. */
 void star_scene(void) {
     starred = true;
-    if (persp_m23 == 0.0f || aurora::gfx::is_offscreen() || skies_day_night_stars() <= 0.0f) {
+    if (persp_m23 == 0.0f || aurora::gfx::is_offscreen() ||
+        (skies_day_night_stars() <= 0.0f && !skies_photo_capturing())) {
         return;
     }
     skies_gx_end();
-    skies_stars_draw(persp_loaded, persp_m22, persp_m23);
+    skies_stars_draw(persp_loaded);
+}
+
+/* The depth row a mark kept (m22, m23), as the picture's lens has it: photo mode moves the far
+ * plane out as its camera moves away (aurora_replay_set_lens). */
+void picture_row(const void *data, float row[2]) {
+    float projection[16] = {};
+    memcpy(&projection[10], data, 2 * sizeof(float));
+    aurora_replay_picture(nullptr, projection);
+    memcpy(row, &projection[10], 2 * sizeof(float));
 }
 
 /*
@@ -502,7 +602,7 @@ void star_scene(void) {
  */
 void bloom_again(const void *data, size_t) {
     float row[2];
-    memcpy(row, data, sizeof(row));
+    picture_row(data, row);
     if (!aurora::gfx::is_offscreen()) {
         skies_bloom_scene(row[0], row[1]);
     }
@@ -512,7 +612,7 @@ void ink(float m22, float m23);
 
 void ink_again(const void *data, size_t) {
     float row[2];
-    memcpy(row, data, sizeof(row));
+    picture_row(data, row);
     if (!aurora::gfx::is_offscreen()) {
         ink(row[0], row[1]);
     }
@@ -522,6 +622,7 @@ void ink_again(const void *data, size_t) {
 void paint_again(const void *data, size_t) {
     float projection[17];
     memcpy(projection, data, sizeof(projection));
+    aurora_replay_picture(nullptr, projection);
     if (!aurora::gfx::is_offscreen()) {
         skies_painterly_scene(projection, int(projection[16]));
     }
@@ -619,10 +720,14 @@ void ink_scene(void) {
  * Side effects: snapshots aurora's depth and normal targets and queues a full-screen
  *   draw that blends ink over the scene's edges. The lines are a pixel at 480 lines,
  *   fade over 15% to 50% of the far plane, and fade with each pixel's fog (the normal's
- *   length, aurora::gfx::ResolvedTargets; SKIES_CEL_INK_FOG=0 turns that off).
+ *   length, aurora::gfx::ResolvedTargets; SKIES_CEL_INK_FOG=0 turns that off) and with
+ *   the real clouds before it, which drew over the land and left its lines in the air. Over
+ *   the desert the lines waver with the scenery in the hot air.
  * Confirmed: Mac 2026-11-24, Yafutoma Airspace and the stormy world map at 1920x1080,
  *   --fps 30 and 120: islands in the fog lose their lines with the islands, near ones
  *   keep them; the village and the rift byte-identical.
+ *   Mac 2026-12-26 (f8a8adc1), a storm among the tornadoes: the lines of land the clouds hide
+ *   are gone, near stones and the ship's masts keep theirs; without clouds nothing changes.
  */
 void ink(float m22, float m23) {
     aurora::gfx::ResolvedTargets snapshot;
@@ -641,11 +746,20 @@ void ink(float m22, float m23) {
         const char *value = getenv("SKIES_CEL_INK_FOG");
         return value == nullptr || strcmp(value, "0") != 0;
     }();
-    const float params[12] = {
+    float params[UniformSize / 4] = {
         m22, m23, aurora::gfx::uses_reversed_z() ? 1.0f : 0.0f, fog_fade ? 1.0f : 0.0f,
         float(int(step)), 0.85f, far * 0.15f, far * 0.5f,
-        float(snapshot.width), float(snapshot.height), 0.0f, 0.0f,
+        float(snapshot.width), float(snapshot.height), skies_real_clouds_cover(), 0.0f,
     };
+    /* The hot air over the desert moves the scenery under the ink (weather.cpp's out[56], after the clouds' own uniforms). */
+    if (const float *clouds = skies_real_clouds_picture(); clouds != nullptr) {
+        params[12] = clouds[CloudUniformSize / 4 - WeatherFloats + 56];
+        params[13] = clouds[7];
+        params[14] = clouds[15];
+        memcpy(&params[16], &clouds[0], 4 * sizeof(float));
+        memcpy(&params[20], &clouds[12], 12 * sizeof(float));
+        memcpy(&params[32], &clouds[28], 3 * sizeof(float));
+    }
     Ink ink{
         .uniforms = aurora::gfx::push_uniform(reinterpret_cast<const uint8_t *>(params), sizeof(params)),
         .width = float(snapshot.width),
@@ -672,10 +786,57 @@ extern "C" int skies_cel_shade_configure(const char *mode) {
     /* Toon bands are aurora's (lib/gx/shader.cpp, the itsendymion/aurora fork): lit
      * channels lit per pixel, each light's diffuse term in three bands. */
     aurora::gfx::set_toon_lighting(bands);
-    aurora::gfx::set_cutout_hints(lines);
+    aurora::gfx::set_cutout_hints(lines || skies_painterly_enabled());
     skies_log(SKIES_LOG_INFO, MODULE, "cel shading: outlines %s, light bands %s", lines ? "on" : "off",
               bands ? "on" : "off");
     return 1;
+}
+
+extern "C" void skies_cel_shade_off(void) {
+    enabled = false;
+    aurora::gfx::set_toon_lighting(false);
+    aurora::gfx::set_cutout_hints(skies_painterly_enabled());
+}
+
+/*
+ * skies_cel_shade_passes (port; from GXSetProjection's adapter, and the 2.0 scene path's
+ *   run_held in src/features/graphics/scene.c).
+ * Game: none; the frame goes from 3D to 2D.
+ * In: none.
+ * Out: none.
+ * Side effects: runs each pass (the clouds, the stars, the shafts, the bloom, the sketch, the
+ *   ink, the PlayStation look) that a frame which drew 3D has not had.
+ * Confirmed: as the adapter, whose code it was.
+ */
+extern "C" void skies_cel_shade_passes(void) {
+    if (skies_real_clouds_enabled() && drew_3d && !clouded) {
+        cloud_scene();
+    }
+    if (skies_day_night_starry() && scene_3d && !starred) {
+        star_scene();
+    }
+    if (skies_god_rays_enabled() && drew_3d && !rayed) {
+        ray_scene();
+    }
+    if (skies_weather_enabled() && drew_3d && !rained) {
+        rain_scene();
+    }
+    if (skies_bloom_enabled() && scene_3d && !bloomed && !in_list_pass()) {
+        bloom_scene();
+    }
+    /* Under a screen-space strip of the scene, the world map's mist
+     * (skies_scene_overlay), the sketch draws only its scene half and finishes
+     * at the next 2D load; the PlayStation look after it waits too. */
+    const bool overlay = skies_scene_overlay != 0 && skies_painterly_enabled();
+    if (skies_painterly_enabled() && drew_3d && !painted && !(overlay && painted_under)) {
+        paint_scene(overlay);
+    }
+    if (inking() && drew_3d && !inked) {
+        ink_scene();
+    }
+    if (skies_psx_enabled() && drew_3d && !psxed && !in_list_pass() && !overlay) {
+        psx_scene();
+    }
 }
 
 /*
@@ -697,6 +858,7 @@ extern "C" int skies_cel_shade_configure(const char *mode) {
  */
 extern "C" void fn_80251F8C(const void *mtx, GXProjectionType type) {
     skies_gx_end();
+    skies_scene_note_projection(static_cast<const float *>(mtx), int(type)); /* the scene path (scene.c) */
 #if defined(SKIES_HAVE_BACKTRACE)
     static const char *trace = getenv("SKIES_CEL_TRACE_FRAME");
     if (trace != nullptr && skies_vi_frames() == unsigned(atoi(trace))) {
@@ -728,30 +890,8 @@ extern "C" void fn_80251F8C(const void *mtx, GXProjectionType type) {
         } else {
             to_ortho += perspective;
             perspective = false;
-            if (skies_real_clouds_enabled() && drew_3d && !clouded) {
-                cloud_scene();
-            }
-            if (skies_day_night_enabled() && scene_3d && !starred) {
-                star_scene();
-            }
-            if (skies_god_rays_enabled() && drew_3d && !rayed) {
-                ray_scene();
-            }
-            if (skies_bloom_enabled() && scene_3d && !bloomed && !in_list_pass()) {
-                bloom_scene();
-            }
-            /* Under a screen-space strip of the scene, the world map's mist
-             * (skies_scene_overlay), the sketch draws only its scene half and finishes
-             * at the next 2D load; the PlayStation look after it waits too. */
-            const bool overlay = skies_scene_overlay != 0 && skies_painterly_enabled();
-            if (skies_painterly_enabled() && drew_3d && !painted && !(overlay && painted_under)) {
-                paint_scene(overlay);
-            }
-            if (inking() && drew_3d && !inked) {
-                ink_scene();
-            }
-            if (skies_psx_enabled() && drew_3d && !psxed && !in_list_pass() && !overlay) {
-                psx_scene();
+            if (!skies_scene_hold_passes()) { /* else the scene path runs them in their place (scene.c) */
+                skies_cel_shade_passes();
             }
         }
     }
@@ -869,6 +1009,9 @@ extern "C" void skies_cel_shade_before_copy(void) {
     if (skies_god_rays_enabled() && drew_3d && !rayed) {
         ray_scene();
     }
+    if (skies_weather_enabled() && drew_3d && !rained) {
+        rain_scene();
+    }
     if (skies_painterly_enabled() && drew_3d && !painted) {
         paint_scene(false);
     }
@@ -901,15 +1044,19 @@ extern "C" int skies_cel_shade_perspective(void) {
 extern "C" void fn_8024F194(void *dest, int clear) {
     skies_gx_end();
     skies_frame_rate_note_copy_disp();
+    skies_fine_rocks_frame_end();
     if (post_pass()) {
         if (skies_real_clouds_enabled() && drew_3d && !clouded) {
             cloud_scene();
         }
-        if (skies_day_night_enabled() && scene_3d && !starred) {
+        if (skies_day_night_starry() && scene_3d && !starred) {
             star_scene();
         }
         if (skies_god_rays_enabled() && drew_3d && !rayed) {
             ray_scene();
+        }
+        if (skies_weather_enabled() && drew_3d && !rained) {
+            rain_scene();
         }
         if (skies_bloom_enabled() && scene_3d && !bloomed) {
             bloom_scene();
@@ -936,9 +1083,11 @@ extern "C" void fn_8024F194(void *dest, int clear) {
         inked = false;
         bloomed = false;
         starred = false;
+        skies_stars_frame_end();
         drew_3d = false;
         clouded = false;
         rayed = false;
+        rained = false;
         psxed = false;
         painted = false;
         painted_under = false;
@@ -950,4 +1099,24 @@ extern "C" void fn_8024F194(void *dest, int clear) {
     skies_psx_frame();
     skies_widescreen_bars(); /* --cutscene-bars: the frame at 4:3 in a listed shot */
     GXCopyDisp(dest, GXBool(clear));
+}
+
+/* Save states (src/features/savestate): the 3D projection loaded last, and which passes the frame has had. */
+extern "C" void skies_state_passes(SkiesState *state) {
+    SKIES_STATE_VALUE(state, perspective);
+    SKIES_STATE_VALUE(state, scene_3d);
+    SKIES_STATE_VALUE(state, inked);
+    SKIES_STATE_VALUE(state, bloomed);
+    SKIES_STATE_VALUE(state, starred);
+    SKIES_STATE_VALUE(state, drew_3d);
+    SKIES_STATE_VALUE(state, clouded);
+    SKIES_STATE_VALUE(state, rayed);
+    SKIES_STATE_VALUE(state, psxed);
+    SKIES_STATE_VALUE(state, painted);
+    SKIES_STATE_VALUE(state, painted_under);
+    SKIES_STATE_VALUE(state, persp_loaded);
+    SKIES_STATE_VALUE(state, big_copies);
+    SKIES_STATE_VALUE(state, persp_m22);
+    SKIES_STATE_VALUE(state, persp_m23);
+    SKIES_STATE_VALUE(state, uninked);
 }

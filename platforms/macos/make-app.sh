@@ -4,7 +4,7 @@
 #   platforms/macos/make-app.sh <build dir> <out dir> [version]
 #
 # The bundle holds the game as Contents/MacOS/skies-eternal (what a double-click starts:
-# with no --disc it opens the launcher), dcaudio beside it (dc_import.cpp looks in
+# with no --disc it opens the launcher), dcaudio beside it (dreamcast.rs looks in
 # ../MacOS from SDL's base path, which in an app is Contents/Resources), the Info.plist
 # filled in from Info.plist.in, and AppIcon.icns. It is signed ad hoc: no Developer ID,
 # so no name in the signature, and the player opens it the first time as README.txt says.

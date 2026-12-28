@@ -21,6 +21,8 @@
 #include "render_state.h"
 #include "render_light.h"
 #include "scene_diffuse_offset.h"
+#include "scene_hooks.h"
+#include "rock_hooks.h"
 
 typedef signed int s32;
 typedef unsigned short u16;
@@ -133,6 +135,10 @@ void material_bind_default_texture(void) {
     u16 old_1e = render_state_current.wrap_s;
     u16 old_20 = render_state_current.wrap_t;
 
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
+
     render_state_current.wrap_s = 2;
     render_state_current.wrap_t = 2;
     render_texture_init_gx_object(&default_texture_header, 1);
@@ -207,6 +213,10 @@ void material_apply_blend_chunk(u32 value) {
     BlendFactorTable table;
     u32 selected0;
     u32 selected1;
+
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
 
     table = blend_factor_table;
     if (chunk_draw_flags & 0x8000) {
@@ -311,6 +321,9 @@ void material_bind_list_texture(u32 flags,u32 index)
     GXTexObj object;
     float max_lod;
     float min_lod;
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     wrap_t = 1;
     wrap_s = 1;
     name=&((TextureName *)HOST(((TextureList *)skies_texture_list)->names_00))[index & 0x1FFF];
@@ -331,6 +344,12 @@ void material_bind_list_texture(u32 flags,u32 index)
     if(render_state_current.wrap_t!=wrap_t || render_state_current.wrap_s!=wrap_s)
         render_state_current.current_48=-1;
     mipmap=texture->image_04.flags_18>>31;
+    /* skies: --rocks: the rock fields' pebbles have a finer picture (rock_hooks.h), bound with levels
+     * of its own; the bound key is dropped for the next bind to load the game's image again. */
+    if (skies_rocks_on && skies_rocks_bind(&texture->image_04,&object,wrap_s,wrap_t)) {
+        render_state_current.current_48=-1;
+        return;
+    }
     /* skies: --lip-sync (a port addition): a speaking face may be drawn with its mouth
      * open, from the feature's own art (one level, filtered as the game asks below); the
      * bound key is dropped so the next bind by key loads the game's own image again. */
@@ -444,6 +463,9 @@ void material_apply_material_chunk(u32 flags, s16 *values, u8 *out0, u8 *out1, u
             out2[2] = (u16)first >> 8;
         }
     }
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
 
     table[0] = blend_factor_table.values[0];
     table[1] = blend_factor_table.values[1];
@@ -472,6 +494,9 @@ void material_apply_material_chunk(u32 flags, s16 *values, u8 *out0, u8 *out1, u
 /* --- 0x8029D8B0: set the lighting channels for a lit model from a light bank --- */
 
 void material_set_lit_channels(LightBank *bank, int unused, int selector_wide, int value_wide) { u8 selector = (u8)selector_wide; u8 value = (u8)value_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     fn_8024FA9C(1);
 
     switch (selector) {
@@ -505,6 +530,10 @@ void material_set_unlit_channels(u32 unused, u32 selector, s32 mode) {
     u32 value0;
     s32 value1;
     s32 value2;
+
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
 
     switch (mode) {
     case 0:
@@ -559,4 +588,59 @@ void material_set_unlit_channels(u32 unused, u32 selector, s32 mode) {
         fn_8024FAE0(3, 0, 0, 0, value2, 0, 2);
         break;
     }
+}
+
+/*
+ * skies_list_texture_colour (port; for a lamp's beam under the real clouds, src/features/graphics/light_beams.cpp).
+ * Game: none.
+ * In: a model's texture chunk's second word: the entry (index & 0x1FFF) of the current texture list, as
+ *   material_bind_list_texture reads it.
+ * Out: 1 and the picture's colour, red, green and blue from 0 to 1, each texel counted by its alpha (of a large one
+ *   some 4,096 of them); 0 for a picture of another kind than RGB5A3 or with nothing in it.
+ * Side effects: none.
+ * Confirmed: see docs/real-clouds.md, "Beams of light".
+ */
+int skies_list_texture_colour(u32 index, float colour[3])
+{
+    const TextureName *names;
+    const TextureRecord *record;
+    const TextureSlot *slot;
+    const u8 *texel;
+    float sum[3] = {0.0f, 0.0f, 0.0f};
+    float weight = 0.0f;
+    s32 left;
+    s32 each;
+    s32 i;
+
+    if (skies_texture_list == 0) {
+        return 0;
+    }
+    names = (const TextureName *)HOST(((const TextureList *)skies_texture_list)->names_00);
+    record = names != 0 ? (const TextureRecord *)HOST(names[index & 0x1FFF].record_08) : 0;
+    slot = record != 0 ? (const TextureSlot *)HOST(record->slot_0C) : 0;
+    if (slot == 0 || (slot->image_04.format_00 & 255) != 5) {
+        return 0;
+    }
+    texel = (const u8 *)HOST(slot->image_04.data_1C);
+    if (texel == 0) {
+        return 0;
+    }
+    left = (s32)(slot->image_04.width_0C * slot->image_04.height_10);
+    each = 1 + left / 4096;
+    for (; left > 0; left -= each, texel += 2 * each) {
+        const u32 value = (u32)texel[0] << 8 | texel[1]; /* big-endian: five bits a channel, or four and three of alpha */
+        const int solid = (value & 0x8000) != 0;
+        const float alpha = solid ? 1.0f : (float)(value >> 12 & 7) / 7.0f;
+        for (i = 0; i < 3; i++) {
+            sum[i] += alpha * (solid ? (float)(value >> (10 - 5 * i) & 31) / 31.0f : (float)(value >> (8 - 4 * i) & 15) / 15.0f);
+        }
+        weight += alpha;
+    }
+    if (weight <= 0.0f) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        colour[i] = sum[i] / weight;
+    }
+    return 1;
 }

@@ -49,7 +49,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dolmap  # noqa: E402
-import langmap  # noqa: E402
 
 REPO_ROOT = dolmap.REPO_ROOT
 TEXT_SECTIONS = (".rodata", ".data", ".sdata")
@@ -434,6 +433,7 @@ def generate(us: dolmap.Dol, jp: dolmap.Dol, symbols, log):
             by_pointer.add(address)
             counts["by pointer"] += 1
     # Short names the US compiler put in .sdata2, which the port asks for by address (Maramba).
+    import langmap  # here, as langmap imports this module
     asked = langmap.source_addresses()
     in_place = {a for a, _, size, _ in runs for a in range(a, a + size)}
     for address in sorted(asked - set(PLACED) - set(moved_strings) - in_place):

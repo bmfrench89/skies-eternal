@@ -61,6 +61,10 @@ extern void primitive_apply_pipeline_preset(s32 preset, s32 enabled);
 /* --cutscene-bars (src/features/graphics/widescreen.c). */
 extern const ProjectionState *skies_widescreen_framed(const ProjectionState *camera, ProjectionState *framed);
 extern void skies_widescreen_field_of_view(void);
+/* One far plane for the world map's depth under the real clouds (src/features/graphics/real_clouds.cpp). The culling keeps the game's. */
+extern f32 skies_depth_far(f32 far);
+/* How far the world map's things are drawn with --weather (src/features/worldmap/weather.cpp). */
+extern f32 skies_weather_far(f32 far);
 
 /* --- 0x80299188: set the near and far planes --- */
 
@@ -72,6 +76,7 @@ static inline f32 scaled(f32 depth, f32 extent, f32 scale)
 /*
  * Clamps the near/far planes to at most -1, stores the negated planes and builds the projection
  * matrix model_projection from the frustum extents in view_frustum scaled by projection_state.
+ * Port (--weather): the world map's 1,200 units become about twice that (skies_weather_far).
  */
 void view_set_near_far(f32 near, f32 far)
 {
@@ -81,6 +86,7 @@ void view_set_near_far(f32 near, f32 far)
     f32 left;
     f32 right;
 
+    far = skies_weather_far(far);
     if (near > -1.0f) {
         near = -1.0f;
     }
@@ -94,7 +100,7 @@ void view_set_near_far(f32 near, f32 far)
     bottom = scaled(depth, view_frustum.bottom, projection_state.inverse_y);
     left = scaled(depth, view_frustum.left, projection_state.inverse_x);
     right = scaled(depth, view_frustum.right, projection_state.inverse_x);
-    fn_80239270(model_projection, top, bottom, left, right, depth, -(double)far);
+    fn_80239270(model_projection, top, bottom, left, right, depth, skies_depth_far(-far));
     loaded_projection = 2;
 }
 
@@ -114,7 +120,7 @@ void view_set_aspect_scales(f32 width, f32 height)
                 view_frustum.near_distance * (view_frustum.bottom * projection_state.inverse_y),
                 view_frustum.near_distance * (view_frustum.left * projection_state.inverse_x),
                 view_frustum.near_distance * (view_frustum.right * projection_state.inverse_x),
-                view_frustum.near_distance, view_frustum.far_distance);
+                view_frustum.near_distance, skies_depth_far(view_frustum.far_distance));
     loaded_projection = 2;
 }
 
@@ -132,7 +138,7 @@ void view_set_field_of_view(s32 angle)
                 view_frustum.near_distance * (view_frustum.bottom * projection_state.inverse_y),
                 view_frustum.near_distance * (view_frustum.left * projection_state.inverse_x),
                 view_frustum.near_distance * (view_frustum.right * projection_state.inverse_x),
-                view_frustum.near_distance, view_frustum.far_distance);
+                view_frustum.near_distance, skies_depth_far(view_frustum.far_distance));
     loaded_projection = 2;
     /* Port: --cutscene-bars (src/features/graphics/widescreen.c): a listed cutscene shot
      * is zoomed in from this distance too. */
@@ -181,7 +187,7 @@ void view_set_projection_centre(ProjectionState *camera_given)
                 view_frustum.near_distance * (view_frustum.bottom * projection_state.inverse_y),
                 view_frustum.near_distance * (view_frustum.left * projection_state.inverse_x),
                 view_frustum.near_distance * (view_frustum.right * projection_state.inverse_x),
-                view_frustum.near_distance, view_frustum.far_distance);
+                view_frustum.near_distance, skies_depth_far(view_frustum.far_distance));
     loaded_projection = 2;
 }
 

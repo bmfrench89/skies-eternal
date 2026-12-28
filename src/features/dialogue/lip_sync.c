@@ -37,8 +37,10 @@
  * last: the file name runs to the end of the setting.
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 #include "../language/language.h"
+#include "../language/language_mod.h"
 #include "../../game/include/guest.h"
 #include "../../game/include/render_texture.h"
 
@@ -181,6 +183,14 @@ void skies_lip_sync_enable(const char *dir) {
     const char *tunables = getenv("SKIES_LIP_SYNC");
     int read;
 
+    if (dir == NULL) {
+        skies_lip_sync_enabled = 0;
+        return;
+    }
+    if (strcmp(art_dir, dir) == 0) {
+        skies_lip_sync_enabled = 1; /* turned off and on again: all of it is read */
+        return;
+    }
     snprintf(art_dir, sizeof(art_dir), "%s", dir);
     for (size_t i = 0; i < sizeof(party) / sizeof(party[0]); i++) {
         add_speaker(party[i][0], party[i][1]);
@@ -229,7 +239,17 @@ static int speaker_texture(const Speaker *speaker, const char *name) {
 }
 
 static int is_vowel(unsigned int character) {
+    if (skies_language_is_mod()) {
+        return skies_letter_sound(skies_text_page_unicode(character)) == SKIES_SOUND_VOWEL;
+    }
     return character != 0 && character < 0x80 && strchr("aeiouyAEIOUY", (int)character) != NULL;
+}
+
+static int is_letter(unsigned int character) {
+    if (skies_language_is_mod()) {
+        return skies_letter_sound(skies_text_page_unicode(character)) != SKIES_SOUND_NONE;
+    }
+    return character < 0x80 && isalpha((int)character);
 }
 
 /*
@@ -246,19 +266,26 @@ void skies_lip_sync_note(const char *speaker, int typing, unsigned int character
     if (speaker != NULL) {
         /* Past the opening bracket: a double-byte Shift-JIS character, or the European
          * text's single byte (decision 0046). */
-        if (skies_language_text_encoding() == SKIES_TEXT_WINDOWS_1252) {
+        if (skies_language_text_encoding() != SKIES_TEXT_SHIFT_JIS) {
             speaker += (unsigned char)speaker[0] == 0xAB;
         } else {
             while ((unsigned char)speaker[0] >= 0x80 && speaker[1] != '\0') {
                 speaker += 2;
             }
         }
+        if (skies_language_is_mod()) {
+            /* The art is found by the English name, which a language mod may have changed. */
+            const char *close = strchr(speaker, 0xBB);
+            const char *english = skies_language_mod_speaker(speaker, close != NULL ? (size_t)(close - speaker)
+                                                                                    : strlen(speaker));
+            speaker = english != NULL ? english : speaker;
+        }
         for (int s = 0; s < speaker_count && speaker[0] != '\0'; s++) {
             size_t length = strlen(speakers[s].name);
             /* The name, then the end or the closing bracket. */
             if (strncmp(speaker, speakers[s].name, length) == 0 &&
                 (speaker[length] == '\0' || (unsigned char)speaker[length] == 0xBB ||
-                 (skies_language_text_encoding() != SKIES_TEXT_WINDOWS_1252 &&
+                 (skies_language_text_encoding() == SKIES_TEXT_SHIFT_JIS &&
                   (unsigned char)speaker[length] >= 0x80))) {
                 who = s;
                 break;
@@ -271,7 +298,7 @@ void skies_lip_sync_note(const char *speaker, int typing, unsigned int character
         /* A line starts: the name as shown, up to its closing bracket. */
         size_t length = 0;
         while (speaker[length] != '\0' && (unsigned char)speaker[length] != 0xBB &&
-               (skies_language_text_encoding() == SKIES_TEXT_WINDOWS_1252 || (unsigned char)speaker[length] < 0x80) &&
+               (skies_language_text_encoding() != SKIES_TEXT_SHIFT_JIS || (unsigned char)speaker[length] < 0x80) &&
                length < 64) {
             length++;
         }
@@ -299,7 +326,7 @@ void skies_lip_sync_note(const char *speaker, int typing, unsigned int character
             }
         } else if (mouth_frames >= closed_frames &&
                    (is_vowel(character) ||
-                    (mouth_frames >= 2 * closed_frames && character < 0x80 && isalpha((int)character)))) {
+                    (mouth_frames >= 2 * closed_frames && is_letter(character)))) {
             mouth_open = 1;
             mouth_frames = 0;
         }
@@ -466,4 +493,15 @@ int skies_lip_sync_bind(const TextureName *name, const TextureImage *image, void
     }
     fn_8024FDD0(object, art->pixels, (int)art->art_width, (int)art->art_height, TF_RGBA8_PC, wrap_s, wrap_t, 0);
     return 1;
+}
+
+/* Save states (src/features/savestate): who is talking, and the mouth. */
+void skies_state_lip_sync(SkiesState *state) {
+    SKIES_STATE_VALUE(state, was_typing);
+    SKIES_STATE_VALUE(state, current);
+    SKIES_STATE_VALUE(state, talking);
+    SKIES_STATE_VALUE(state, mouth_open);
+    SKIES_STATE_VALUE(state, mouth_frames);
+    SKIES_STATE_VALUE(state, note_frame);
+    SKIES_STATE_VALUE(state, noted);
 }

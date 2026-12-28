@@ -29,6 +29,7 @@
  * which outgrow their retail structs on a 64-bit host.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 
 #include <dolphin/types.h>
@@ -484,5 +485,47 @@ void skies_musyx_aux_release(const void *aux) {
             aux_works[i].size = 0;
             return;
         }
+    }
+}
+
+/* Save states (src/features/savestate): the AI's clock, the DSP's task and the aux effects'
+ * work areas. In real time the sound frames due when the state was saved are dropped. */
+void skies_state_audio(SkiesState *state) {
+    AuxWork saved[AUX_WORK_SLOTS];
+    const unsigned int speed_now = ai_speed;
+    int i;
+    SKIES_STATE_VALUE(state, ai_callback);
+    SKIES_STATE_VALUE(state, ai_due);
+    SKIES_STATE_VALUE(state, ai_posted);
+    SKIES_STATE_VALUE(state, ai_fast_running);
+    SKIES_STATE_VALUE(state, ai_fast_next);
+    SKIES_STATE_VALUE(state, ai_speed);
+    SKIES_STATE_VALUE(state, ai_anchor_virtual);
+    SKIES_STATE_VALUE(state, ai_anchor_audio);
+    if (skies_state_loading(state)) {
+        skies_ai_speed(speed_now); /* fast-forward is the player's, not the state's */
+    }
+    SKIES_STATE_VALUE(state, dsp_task);
+    SKIES_STATE_VALUE(state, dsp_awaiting_token);
+    SKIES_STATE_VALUE(state, arq_chunk_size);
+    memcpy(saved, aux_works, sizeof(saved));
+    skies_state_local(state, "aux slots", saved, sizeof(saved));
+    for (i = 0; i < AUX_WORK_SLOTS; i++) {
+        if (skies_state_loading(state)) {
+            const void *aux = skies_state_pointer(state, saved[i].aux);
+            if (aux_works[i].aux != aux || aux_works[i].size != saved[i].size) {
+                free(aux_works[i].work);
+                aux_works[i] = (AuxWork){aux, saved[i].size != 0 ? calloc(1, saved[i].size) : NULL, saved[i].size};
+            }
+            skies_state_moved(state, saved[i].work, saved[i].size, aux_works[i].work);
+        }
+        if (saved[i].size != 0) {
+            skies_state_bytes(state, "aux work", aux_works[i].work, saved[i].size);
+        }
+    }
+    if (skies_state_loading(state) && !skies_fast()) {
+        SDL_SetAtomicInt(&ai_due, 0);
+        SDL_SetAtomicInt(&ai_posted, 0);
+        skies_audio_output_flush();
     }
 }

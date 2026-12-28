@@ -1,7 +1,7 @@
 /*
  * The touch controls' layout (docs/controls.md, "Touch controls"): where each control sits, in
  * which button style, how it is drawn, and the editor that moves and resizes them. Shared by the
- * game's touch controls (touch_controls.cpp) and the launcher (launcher_ui.cpp), so it needs only
+ * game's touch controls (touch_controls.cpp) and the launcher (src/launcher), so it needs only
  * ImGui and the standard library: the launcher's preview tool builds it as it is.
  *
  * Places are in units of a hundredth of the screen's height, so the pad keeps its size in the

@@ -110,6 +110,8 @@ extern int32_t player_control_locked;   /* 1 while the player has no free contro
 enum { IDLE, ARMED, PLACED };
 
 static int enabled;
+
+#include "../savestate/kept_begin.h" /* save states keep a load of the game's under way */
 static int state = IDLE;
 static int route;
 static uint8_t letter;
@@ -137,11 +139,12 @@ static uint16_t saved_map;
 static uint8_t last_request[CAMERA_REQUEST_SIZE];
 static uint8_t last_snapshot[CAMERA_SNAPSHOT_SIZE];
 static int have_last_request;
+#include "../savestate/kept_end.h"
 
 static unsigned int trace_frames;
 static int trace_all = -1;
 
-void skies_load_where_saved_enable(void) { enabled = 1; }
+void skies_load_where_saved_enable(int on) { enabled = on; }
 
 int skies_load_where_saved_enabled(void) { return enabled; }
 

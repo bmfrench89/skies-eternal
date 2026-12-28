@@ -20,6 +20,13 @@ gradle -p platforms/android assembleDebug -PskiesNativeBuildDir=$PWD/build/andro
 adb install -r platforms/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+The Rust launcher (decision [0055](decisions/0055-launcher-in-rust.md)) was tried on the
+Odin 2 Portal (2026-12-22): it draws at 2x, a finger scrolls and flicks the lists, the disc's
+file picker opens and cancels, and keys and controller buttons can be changed. `adb shell input
+gamepad` doesn't reach the launcher as a controller; `sendevent` on the built-in pad's own
+`/dev/input` device does. The D-pad didn't get from the panel to
+the list of pages then; it does since, which hasn't been tried there.
+
 The release preset is the one to play: the debug one is too slow for a handheld.
 The word "debug" means two things here, and only one of them is about speed. Gradle's
 `assembleDebug` makes a debuggable APK, which test runs need; CMake's `android-arm64-debug`
@@ -183,7 +190,7 @@ controls put them away at the first press) and come back at a touch.
 The launcher is laid out for a 1280x720 window. On a screen whose system asks for bigger
 things (Android's density: 2.31 on the Odin 2's 7-inch screen) it grows to fill the
 window and up to a third past that, never past what the system asks
-(`ui_scale_for`, launcher_ui.cpp): 2x on the Odin 2. Past the fit it lays out compact (a
+(`Scale::for_window`, src/launcher/src/screen/look.rs): 2x on the Odin 2. Past the fit it lays out compact (a
 smaller logo and footer, the panel the full width), as if the window were 960x540. A
 desktop monitor asks for 1, so a desktop window keeps its size. The game starts full
 screen on Android, hiding the status and navigation bars; in a window the Odin 2 gave
@@ -321,7 +328,7 @@ The list of things to look at after v1.6.2 has been run, on copies of the memory
 
 ## App icon
 
-The icon is the launcher's ship (`ship()` in launcher_ui.cpp), drawn at the same
+The icon is the launcher's ship (`ship()` in src/launcher/src/screen/sky.rs), drawn at the same
 coordinates as vectors by `tools/android/app_icon.py`, so the two stay one ship. It is
 an adaptive icon (`res/mipmap-anydpi-v26`): a background layer, the ship as the
 foreground layer, and a one-colour monochrome layer that Android 13's themed icons tint

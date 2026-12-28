@@ -31,6 +31,7 @@
  * apply.
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 
 #include <math.h>
@@ -195,9 +196,11 @@ int skies_rates_configure(int kind, const char *text) {
     return 1;
 }
 
-void skies_rates_hold_b_enable(void) {
-    hold_b = 1;
-    skies_log(SKIES_LOG_INFO, MODULE, "--hold-b-skips-battles: no random battle while B is held");
+void skies_rates_hold_b_enable(int on) {
+    hold_b = on;
+    if (on) {
+        skies_log(SKIES_LOG_INFO, MODULE, "--hold-b-skips-battles: no random battle while B is held");
+    }
 }
 
 /* Controller 1 as the game reads it (the cheats menu's pad hook passes it on while the
@@ -252,3 +255,9 @@ static int32_t scaled(int kind, int32_t value) {
 int32_t skies_rates_exp(int32_t value) { return scaled(SKIES_RATE_EXP, value); }
 int32_t skies_rates_gold(int32_t value) { return scaled(SKIES_RATE_GOLD, value); }
 int32_t skies_rates_magic_exp(int32_t value) { return scaled(SKIES_RATE_MAGIC_EXP, value); }
+
+/* Save states (src/features/savestate): the encounter steps not yet counted. */
+void skies_state_rates(SkiesState *state) {
+    SKIES_STATE_VALUE(state, b_held);
+    SKIES_STATE_VALUE(state, carry);
+}

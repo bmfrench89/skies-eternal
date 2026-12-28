@@ -15,6 +15,7 @@
 
 #include "deferred_draw.h"
 #include "look_hooks.h"
+#include "scene_hooks.h"
 
 typedef signed short s16;
 
@@ -233,6 +234,12 @@ void deferred_register_list(s32 slot, f32 key)
         unaligned = 1;
         size += remainder;
     }
+    if (skies_scene_posing != 0) { /* port: a pose between two ticks (scene_hooks.h): nothing is filed */
+        if (!unaligned) {
+            skies_scene_pose_list(deferred_cursor);
+        }
+        return;
+    }
     head = &deferred_node_pool[slot * 3 + 1];
     after = find_slot(head, key);
     if (waits != 0 && !unaligned && late_count < (int)(sizeof(late_lists) / sizeof(late_lists[0]))) {
@@ -419,9 +426,16 @@ void deferred_open_recording(void *header, s32 size, s32 mode) {
  * category list is walked far to near and every recorded list is called
  * (display_list_play_block) and cleared. Order: 1, scene lists (deferred_replay_field_lists), 0, 3,
  * 4, 5, 2, 6, 7, 8, then 9 with a screen-quad setup before each list.
+ *
+ * Port: under the 2.0 scene path (SKIES_SCENE, decision 0054) every draw the scene still holds
+ * is drawn first (skies_scene_barrier), since it may record into these lists.
  */
 void deferred_replay_sorted(void) {
     SortNode *node;
+
+    if (skies_scene_live != 0) {
+        skies_scene_barrier(); /* port: the scene's waiting draws may record into these lists (decision 0054) */
+    }
 
     /* arena allocated and not aborting */
     if (deferred_arena_exists != 0 && reset_in_progress == 0) {
@@ -482,8 +496,7 @@ void deferred_replay_sorted(void) {
  *   filed later in the tick is sorted as ever.
  * Confirmed: the order of draws at tick 2700 by Valua, and that both plumes and streaks are blended strips without depth
  *   (Mac, 2026-12-26, 047c65b4). With the wait, both are where the plain game has them at 2640 to 2750, clear and in a
- *   storm, and in the pictures between ticks at 120 fps; without the looks 100 pictures are unchanged (2da5b555 of the
- *   2.0 branch).
+ *   storm, and in the pictures between ticks at 120 fps; without the looks 100 pictures are unchanged (2da5b555).
  */
 void skies_late_lists_draw(void) {
     int i, j;

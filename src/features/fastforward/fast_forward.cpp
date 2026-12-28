@@ -174,7 +174,7 @@ unsigned int live_speed() {
 extern "C" {
 
 int skies_fast_forward_set(unsigned int speed) {
-  if (speed < 2 || speed > 4) {
+  if (speed < 1 || speed > 4) {
     return 0;
   }
   hold_speed = speed;
@@ -195,7 +195,7 @@ unsigned int skies_fast_forward_touch_speed(void) { return hold_speed > 1 ? hold
 unsigned int skies_fast_forward_hold_speed(void) { return hold_speed > 1 ? hold_speed : 0; }
 
 int skies_battle_speed_set(unsigned int speed) {
-  if (speed < 2 || speed > 4) {
+  if (speed < 1 || speed > 4) {
     return 0;
   }
   battle_speed = speed;

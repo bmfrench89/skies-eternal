@@ -258,7 +258,18 @@ void trace(int slot) {
 
 extern "C" {
 
-void skies_spell_skip_enable(void) { enabled = true; }
+/* Save states (src/features/savestate): a skip under way ends without its fade, since the spell it
+ * skipped is gone, or runs again. */
+void skies_spell_skip_restart(void) {
+  slow_down();
+  stage = Stage::Idle;
+  caster = spell_slot = -1;
+  spell_frames = 0;
+  requested = false;
+  start_was_down = true;
+}
+
+void skies_spell_skip_enable(int on) { enabled = on != 0; }
 
 /*
  * skies_spell_skip_pad (port; --skip-spells).

@@ -179,7 +179,9 @@ typedef struct FadedSortedScriptedActorTaskRoute {
     u8 pad_110[0x5A];
     u8 byte_16A;
     u8 byte_16B;
-    u8 pad_16C[0x50];
+    u8 pad_16C[0x0E];
+    u16 type_17A;
+    u8 pad_17C[0x40];
     GuestPtr resource_1BC;
     u8 pad_1C0[0x08];
     GuestPtr motion_1C8;
@@ -421,6 +423,8 @@ extern void render_matrix_transform_point(s32, const Vec3f *, Vec3f *);
 extern void view_set_near_far(f32, f32);
 extern int skies_cel_shade_outlines(void);
 extern void skies_cel_shade_leave_model(int which, const void *model);
+extern int skies_real_clouds_enabled(void); /* src/features/graphics/real_clouds.cpp */
+extern int skies_weather_twister(int type); /* src/features/worldmap/weather.cpp: a tornado the weather draws itself */
 
 void proximity_event_object_task(ProximityEventObjectTaskTask *task);
 void faded_scripted_actor_task(FadedScriptedActorTaskTask *task);
@@ -877,7 +881,7 @@ void faded_sorted_scripted_actor_task(FadedSortedScriptedActorTaskTask *task) {
         route->field_44 += resource->field_30;
         route->field_48 += resource->field_34;
         route->field_4C += resource->field_38;
-        if (script_actor_step(route) == 0) {
+        if (script_actor_step(route) == 0 && !skies_weather_twister(route->type_17A)) { /* skies */
             route_object_draw_with_textures(route);
         }
         render_matrix_transform_point(0, (const Vec3f *)&route->x_38, &result);
@@ -944,7 +948,8 @@ void faded_sorted_scripted_actor_task(FadedSortedScriptedActorTaskTask *task) {
  * tick (cell 2,2 of all seven world maps, field/fiel32a to g, and no other
  * place on the disc). Port: --cel-shade's ink leaves both alone. With --real-clouds the rim
  * of the large one stands against the open clouds and was inked, a thin black line across
- * the foot of the picture (Mac, 2026-12-23).
+ * the foot of the picture (Mac, 2026-12-23). And --real-clouds leaves both out: over the sea of cloud the large
+ * one was a flat bluish sheet with a sharp corner (Mac, 2026-12-26: gone with 5000 hidden, back with it).
  */
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
@@ -1089,7 +1094,10 @@ void cued_scripted_actor_task(CuedScriptedActorTaskTask *task) {
 
                 skies_cel_shade_leave_model(route->type_17A - 5000, HOST(swirl->model)); /* skies: no outline */
             }
-            route_object_draw_with_textures(route);
+            if (((route->type_17A != 5000 && route->type_17A != 5001) || !skies_real_clouds_enabled()) &&
+                !skies_weather_twister(route->type_17A)) { /* skies */
+                route_object_draw_with_textures(route);
+            }
         }
         controller = (CuedScriptedActorTaskController *)HOST(route->controller_1C8);
         entry = (CuedScriptedActorTaskEntry *)HOST(controller->entry);
