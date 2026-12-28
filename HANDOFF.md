@@ -4,8 +4,8 @@ Written 2026-12-27 at the end of a long cloud session, for whoever takes over: t
 next Claude session. Replace it at the end of each session rather than adding to it.
 
 **In one line:** the Twin Dragon Pagoda is at version 22 with slices 1 to 8 of 9 built. Slice 9,
-the polish, is next and starts with the random battles. Nothing that the last session built has been
-played on the Thor or run with the disc.
+the polish, is next and starts with the random battles. The build runs on the Thor at full speed and the
+disc's facts are in, but nobody has played the pagoda there yet.
 
 ## Where the work is
 
@@ -26,8 +26,9 @@ itself is to be changed.
 ## What the last session did
 
 1. **The slowness on the Thor.** The build `perf83` had been made without optimisation; v1.5.0
-   itself is not slower. The Android packaging now refuses such a build and says why. The fix has
-   not been measured on the Thor ([docs/android.md](docs/android.md)).
+   itself is not slower. The Android packaging now refuses such a build and says why. **Measured on
+   the Thor on 2026-12-27:** 59.7 pictures a second in the opening, where that build had 17.8
+   ([docs/android.md](docs/android.md)).
 2. **Upstream's v1.6.2** was merged, with fixes where it met the fork's own features.
 3. **The pagoda**, slice by slice, with notes under each in
    [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md):
@@ -55,18 +56,13 @@ Android plugin cannot be fetched), and GitHub runs no checks for this branch.
 
 None of this blocks slice 9, but the sooner it is done the less has to be redone.
 
-1. **On the PC, one command.** Paste what it prints into the session. It answers what the pagoda had
-   to guess about the disc: whether stage 200 is free, Aika's motion, how large the borrowed creatures
-   are, what stands near the island and which side of it is lit.
-
-   ```
-   python tools/mods/twin_dragon_pagoda/disc_facts.py <the disc's files folder>
-   ```
-2. **Build for the Thor** with the **release** preset (never `debug`, also for tests), after
-   `git submodule update --init`. Install over the last build, never by uninstalling. Judge the speed on
-   the second start, since the first one compiles shaders.
-3. **Work through the list** in `docs/android.md`, "The fork's next run on the Thor". For the pagoda,
-   these first:
+1. **Done 2026-12-27: `disc_facts.py` was run on the disc.** Nothing has to move. The answers are under
+   "Open questions" in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md).
+2. **Done 2026-12-27: the release build is on the Thor,** installed over the last one. For the next one:
+   the **release** preset (never `debug`, also for tests), after `git submodule update --init`, and
+   never by uninstalling.
+3. **Still to do: work through the list** from its step 4, in `docs/android.md`, "The fork's next run on
+   the Thor". For the pagoda, these first:
    - how smooth it is in the air near Yafutoma and at the pier, the pillar hall, the rain garden and
      the summit in the rain, and in the fights with three on the enemy's side;
    - the pagoda's size beside the Delphinus, whether her wings touch the pier, and the sky behind it;

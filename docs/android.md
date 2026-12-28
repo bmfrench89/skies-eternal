@@ -309,13 +309,13 @@ shown on time (the AYN Thor Pro's stutter in itsendymion/skies-eternal#1).
 ## The fork's next run on the Thor (2026-12-25)
 
 While the Thor was away, v1.6.2 was merged, and the pagoda got rooms, monsters, an arena, an S-move and
-an island of its own. Nothing below has been seen on it. In this order:
+an island of its own. Steps 1 to 3 passed on 2026-12-27; the rest has not been seen on it. In this order:
 
-1. Build on the release preset (above) and install over the last build. Start the game once and
-   play the opening, so that the shaders this build lacks are compiled; measure the second start.
-2. The opening at 60 fps. The release build of the v1.4.5 merge showed 58 pictures a second there
-   (2026-12-21). A release build of v1.5.0 or later has never been timed on the Thor.
-3. Leave the app and open it again, three times. The picture comes back each time, and the log says
+1. **Done.** Built on the release preset (above) and installed over the last build.
+2. **Done.** The opening at 60 fps: 59.7 pictures a second over the throne room (42 to 95 seconds after
+   Set Sail), on the first start and on the second. The build without optimisation showed 17.8 in the same
+   stretch, and the release build of the v1.4.5 merge 58.9.
+3. **Done.** Left and opened again three times: the picture came back each time, and the log said
    "asked Android for 60 pictures a second" again.
 4. The second screen's Save button on the world map opens the save menu with the ship held, and
    with no gauge or compass drawn over it.

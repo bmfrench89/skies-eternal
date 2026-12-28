@@ -980,12 +980,17 @@ and the mod's README.
 
 ## Open questions
 
-Slices 3 to 5 were built without the disc at hand, on the port's code and on what earlier runs
-had noted. What they still have to learn from it, one command prints (it needs numpy):
-`python tools/mods/twin_dragon_pagoda/disc_facts.py <the disc's files folder>`.
+Slices 3 to 8 were built without the disc at hand, on the port's code and on what earlier runs
+had noted. What they had to learn from it, one command prints (it needs numpy):
+`python tools/mods/twin_dragon_pagoda/disc_facts.py <the disc's files folder>`. **It was run on
+2026-12-27, all nine parts, and nothing has to move:**
 
-- Whether the disc has a stage 200 (the arena's number).
-- Which of Aika's motions suits the Dragon Pearl, and its power beside her own S-moves
+- **Stage 200 is free,** so the arena keeps its number.
+- **Aika has a motion 64,** and her own records use it for another move. Whether it suits the Dragon
+  Pearl has to be seen, and the pearl's first power is well above that of her strongest move
   ([new-moves.md](new-moves.md), open questions).
-- How large the creatures are that the fights borrow, beside the arena's columns and rail.
-- What stands in the upper sky near the pagoda's rock, and how the map's light falls on it (slice 8).
+- **The borrowed creatures fit the arena.** The widest reaches about a fifth of the way from the
+  middle to the rail.
+- **Nothing of the disc's stands in the pagoda's rock.** The nearest is Yafutoma, north of it and
+  clear of it. A storm's box lies over the same spot, with its top below the rock's foot.
+- **The pagoda's front is on the lit side** in every map, and its back is in the shade.

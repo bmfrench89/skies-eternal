@@ -1622,6 +1622,14 @@ static void test_mod_islands(void) {
                   strstr(reports, "its islands are not used") != NULL &&
                   strstr(reports, "island isle362.mld: 250, -120.5 from landing 4035, at height 230") != NULL,
               "what the log says: %s", reports);
+
+        /* The enemy scripts' loader walks the same folders. It has no `island`, so it leaves the file alone. */
+        lua_State *L = open_state();
+        snprintf(path, sizeof(path), "%s/mods/pagoda", out);
+        reports[0] = 0;
+        skies_enemy_scripts_load(L, path);
+        CHECK(strstr(reports, "islands.lua") == NULL, "the enemy scripts' loader ran islands.lua: %s", reports);
+        skies_script_close(L);
     }
     CHECK(skies_mod_islands_load(NULL) == 0 && skies_mod_island(0) == NULL, "no folder: no islands");
 }

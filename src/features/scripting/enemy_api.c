@@ -1357,12 +1357,13 @@ typedef struct LoadContext {
 static int is_enemy_script(const char *relative) {
     /* The constant tables, the ship battles' scripts (ship_api.c), the data tables, the
      * map object lists (map_files.c), the field scripts with their text (field_hook.c),
-     * the battle effect files (effect_extract.c) and a mod's rules.lua (mod_rules.c) have
-     * loaders of their own. */
+     * the battle effect files (effect_extract.c), a mod's rules.lua (mod_rules.c) and its
+     * islands.lua (mod_islands.c) have loaders of their own. */
     return strncmp(relative, "names/", 6) != 0 && strncmp(relative, "ships/", 6) != 0 &&
            strncmp(relative, "tables/", 7) != 0 && strncmp(relative, "maps/", 5) != 0 &&
            strncmp(relative, "events/", 7) != 0 && strncmp(relative, "text/", 5) != 0 &&
-           strncmp(relative, "effects/", 8) != 0 && strcmp(relative, "rules.lua") != 0;
+           strncmp(relative, "effects/", 8) != 0 && strcmp(relative, "rules.lua") != 0 &&
+           strcmp(relative, "islands.lua") != 0;
 }
 
 static void load_one(void *context, const char *path, const char *relative) {

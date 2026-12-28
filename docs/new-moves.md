@@ -328,7 +328,9 @@ scenes and models only.
   Aika keeps the pose she has. If 64 does not suit her, look first in her own 0x18 records for 60
   and 61, which `--extract-scripts` writes to `effects/bchara/ma001_std.lua`. It must not be her
   casting motion (her record 0x15), or the game plays the move as a spell
-  (`battle_actor_route_dispatch`). **The power:** 300 is a first value.
+  (`battle_actor_route_dispatch`). The disc says (2026-12-27) that her model has a motion 64 and that
+  it is not her casting motion; her own record for 61 uses it. **The power:** 300 is a first value,
+  well above that of her strongest move.
   **The timing:** the first hit should land at frame 252, with the pearl; that rests on where the
   enemies stand and on the middle of `ALLHIT`'s ring, a number of the disc's. **The sounds:** they
   are the Tempest's, and nobody has listened to them with this scene.
