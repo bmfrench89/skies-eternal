@@ -13,7 +13,9 @@ Direct3D 12 backend opens, nod, and the Visual C++ runtime, app-local, so no
 redistributable needs installing), the player's README, recomplauncher.json (which game
 launchers read: docs/launchers.md), the licences of what is built in,
 and dcaudio, the Dreamcast music importer the launcher runs (a GPLv3 program of its own,
-with its source archive). The debug information stays beside the archive, as
+with its source archive). Beside it goes the portable download, skies-eternal-<version>-windows-x64-portable.zip: the
+same files with portable.txt, which has the game keep its saves and settings in its own
+folder (docs/portable.md). The debug information stays beside the archives, as
 skies-eternal-<version>-windows-x64-debug-pdb.zip, for crash reports ("debug" in the name
 keeps game launchers from taking it for the game). Nothing from a disc goes
 in: the player brings the disc (and, if they have it, the console's font). Nothing is signed.
@@ -226,6 +228,62 @@ def scan_text(data):
     return [data, data.replace(b"\0", b"")]
 
 
+PORTABLE_TXT = """This is the portable version of Skies Eternal.
+
+While this file is beside skies-eternal.exe, the game keeps your saves, settings and
+everything else it writes in the userdata folder here, and nothing in AppData. Delete or
+rename this file and the game uses AppData, like the ordinary download.
+"""
+
+PORTABLE_README = """This is the portable version
+----------------------------
+Your saves, settings, mods and logs all stay in this SkiesEternal folder, in userdata,
+and nothing goes in AppData. Move or copy the whole folder, to a USB drive or another PC,
+and everything comes along. Put your disc in the folder too and it moves with it.
+
+- Keep portable.txt: it is what makes this copy portable.
+- Unzip it somewhere you can write to, so not in Program Files.
+- To update, unzip the new portable version over this folder. userdata is left alone.
+- To bring saves and settings from the ordinary version, copy what is in
+  %APPDATA%\\Skies Eternal into userdata (make the folder if it isn't there yet).
+
+"""
+
+
+def readme_text(version, portable):
+    """The player's guide, for either download."""
+    with open(os.path.join(HERE, "README.txt"), encoding="utf-8") as f:
+        text = f.read()
+    words = {
+        "@VERSION@": version,
+        "@PORTABLE@": PORTABLE_README if portable else "",
+        "@HOME@": r"SkiesEternal\userdata" if portable else r"%APPDATA%\Skies Eternal",
+        "@HOME_NOTE@": "    (beside skies-eternal.exe)" if portable
+                       else r"    (C:\Users\<you>\AppData\Roaming\Skies Eternal)",
+        "@HOME_OPEN@": "The game makes it the first time it starts." if portable
+                       else "To get there, press Windows + R, type %APPDATA%\\Skies Eternal and press Enter.",
+    }
+    for mark, word in words.items():
+        text = text.replace(mark, word)
+    return text
+
+
+def write_text(path, text):
+    """With Windows line endings, for Notepad."""
+    with open(path, "w", encoding="utf-8", newline="\r\n") as f:
+        f.write(text)
+
+
+def write_zip(archive_path, stage):
+    if os.path.exists(archive_path):
+        os.remove(archive_path)
+    with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for directory, _, files in sorted(os.walk(stage)):
+            for file in sorted(files):
+                path = os.path.join(directory, file)
+                z.write(path, os.path.relpath(path, stage))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("build")
@@ -315,10 +373,7 @@ def main():
                 f.write(member.read())
         shutil.copy(source, folder)
         print("Licences:", " ".join(sorted(os.listdir(licences))))
-        with open(os.path.join(HERE, "README.txt"), encoding="utf-8") as f:
-            readme = f.read().replace("@VERSION@", version)
-        with open(os.path.join(folder, "README.txt"), "w", encoding="utf-8", newline="\r\n") as f:
-            f.write(readme)
+        write_text(os.path.join(folder, "README.txt"), readme_text(version, portable=False))
         # What RecompLauncher and Quiver Launcher read to set the game up (docs/launchers.md).
         shutil.copy(os.path.join(ROOT, "recomplauncher.json"), folder)
 
@@ -346,22 +401,22 @@ def main():
               len(re.findall(rb"/Users/|/home/|[A-Za-z]:\\Users\\", exe)))
 
         archive_path = os.path.join(out, f"{name}.zip")
-        if os.path.exists(archive_path):
-            os.remove(archive_path)
-        with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-            for directory, _, files in sorted(os.walk(folder)):
-                for file in sorted(files):
-                    path = os.path.join(directory, file)
-                    z.write(path, os.path.relpath(path, stage))
+        write_zip(archive_path, stage)
 
-        # The debug information, beside the archive for crash reports.
+        # The portable download: the same program, told by portable.txt to keep everything in
+        # its own folder (docs/portable.md).
+        write_text(os.path.join(folder, "portable.txt"), PORTABLE_TXT)
+        write_text(os.path.join(folder, "README.txt"), readme_text(version, portable=True))
+        write_zip(os.path.join(out, f"{name}-portable.zip"), stage)
+
+        # The debug information, beside the archives for crash reports.
         pdbs = [p for p in (os.path.join(build, "skies-eternal.pdb"), os.path.join(build, "dcaudio.pdb")) if os.path.isfile(p)]
         if pdbs:
             with zipfile.ZipFile(os.path.join(out, f"{name}-debug-pdb.zip"), "w", zipfile.ZIP_DEFLATED) as z:
                 for pdb in pdbs:
                     z.write(pdb, os.path.basename(pdb))
         size = os.path.getsize(archive_path) / (1 << 20)
-        print(f"Wrote {archive_path} ({size:.0f} MB)" + (f" and {name}-debug-pdb.zip" if pdbs else ""))
+        print(f"Wrote {archive_path} ({size:.0f} MB) and {name}-portable.zip" + (f" and {name}-debug-pdb.zip" if pdbs else ""))
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 

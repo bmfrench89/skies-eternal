@@ -340,6 +340,28 @@ static int write_menus(const char *folder, MenuLines *lines) {
     return ok;
 }
 
+/* speakers.lua, an entry at a time. */
+static void begin_speakers(FsBuffer *out) {
+    fs_buffer_printf(out, "-- speakers.lua: the names over the dialogue box, [the English] = yours.\nreturn {\n");
+}
+
+static void put_speaker(FsBuffer *out, const char *english, const char *shown) {
+    fs_buffer_printf(out, "  [");
+    skies_language_put_quoted(out, english);
+    fs_buffer_printf(out, "] = ");
+    skies_language_put_string(out, shown);
+    fs_buffer_printf(out, ",\n");
+}
+
+/* Out: 1 when written; frees `out`. */
+static int write_speakers(const char *folder, FsBuffer *out) {
+    int ok;
+    fs_buffer_printf(out, "}\n");
+    ok = write_file(folder, "speakers.lua", out->data, out->length);
+    fs_buffer_free(out);
+    return ok;
+}
+
 /* ---- --export-language ---- */
 
 typedef struct Export {
@@ -478,23 +500,17 @@ int skies_export_language(const char *folder) {
     if (!each_menu_text(e.prefix != NULL ? code : NULL, export_menu, &e, &e.menu_reading)) {
         e.failed = 1;
     }
-    fs_buffer_printf(&speakers, "-- speakers.lua: the names over the dialogue box, [the English] = yours.\nreturn {\n");
+    begin_speakers(&speakers);
     for (i = 0; i < e.names.count; i++) {
         if (i == 0 || strcmp(e.names.items[i].english, e.names.items[i - 1].english) != 0) {
-            fs_buffer_printf(&speakers, "  [");
-            skies_language_put_quoted(&speakers, e.names.items[i].english);
-            fs_buffer_printf(&speakers, "] = ");
-            skies_language_put_string(&speakers, e.names.items[i].shown);
-            fs_buffer_printf(&speakers, ",\n");
+            put_speaker(&speakers, e.names.items[i].english, e.names.items[i].shown);
         }
     }
-    fs_buffer_printf(&speakers, "}\n");
     skies_log(SKIES_LOG_INFO, MODULE, "--export-language: %u lines of dialogue in %u scripts and %zu menu texts, in %s, "
               "to %s; %u messages have no %s text", e.lines, e.scripts, e.menus.count, code, folder, e.missing, code);
     e.failed = !write_menus(folder, &e.menus) || e.failed;
-    e.failed = !write_file(folder, "speakers.lua", speakers.data, speakers.length) || e.failed;
+    e.failed = !write_speakers(folder, &speakers) || e.failed;
     e.failed = !write_file(folder, "mod.txt", mod_text, sizeof(mod_text) - 1) || e.failed;
-    fs_buffer_free(&speakers);
     free(e.names.items);
     return !e.failed;
 }
@@ -522,7 +538,8 @@ typedef struct Compare {
     uint8_t *menu_used;
     MenuLines discs[3]; /* the European languages', to leave out of a shared copy */
     MenuLines shared;
-    unsigned int translated, untranslated, problems, menu_translated, menu_untranslated, dropped, kept;
+    FsBuffer speakers;     /* the shared copy's speakers.lua */
+    unsigned int translated, untranslated, problems, menu_translated, menu_untranslated, dropped, kept, names;
     int failed;
 } Compare;
 
@@ -825,13 +842,29 @@ static void other_script(void *context, const char *path, const char *relative) 
     problem(c, "text", relative, "the game has no field script of this name (they are in small letters)");
 }
 
+/* A name over the box, into the shared copy when it is not the English one. A name left out
+ * shows in English, which is the same. */
+static void share_speaker(void *context, const SkiesLanguageEntry *entry) {
+    Compare *c = context;
+    if (entry->text == NULL) {
+        return;
+    }
+    if (same_text(entry->text, entry->key)) {
+        c->dropped++;
+    } else {
+        put_speaker(&c->speakers, entry->key, entry->text);
+        c->names++;
+    }
+}
+
 /* Everything of the mod that holds no text of the disc's, as it is. */
 static void share_file(void *context, const char *path, const char *relative) {
     Compare *c = context;
     FILE *file;
     long size;
     char *data;
-    if (strncmp(relative, "text/", 5) == 0 || strcmp(relative, "menus.lua") == 0 || relative[0] == '.') {
+    if (strncmp(relative, "text/", 5) == 0 || strcmp(relative, "menus.lua") == 0 ||
+        strcmp(relative, "speakers.lua") == 0 || relative[0] == '.') {
         return;
     }
     file = fopen(path, "rb");
@@ -924,9 +957,16 @@ static int compare(const char *option, FILE *report, const char *folder) {
     if (folder != NULL) {
         const size_t menus = c.shared.count;
         c.failed = !write_menus(folder, &c.shared) || c.failed;
+        begin_speakers(&c.speakers);
+        if (skies_language_mod_speaker_entries(share_speaker, &c, error, sizeof(error)) < 0) {
+            skies_log(SKIES_LOG_ERROR, MODULE, "%s", error);
+            c.failed = 1;
+        }
+        c.failed = !write_speakers(folder, &c.speakers) || c.failed;
         skies_script_list_files(path, "", share_file, &c);
-        skies_log(SKIES_LOG_INFO, MODULE, "%s: %u lines of dialogue and %zu menu texts of the translator's own in %s; %u "
-                  "that are still the disc's were left out", option, c.kept, menus, folder, c.dropped);
+        skies_log(SKIES_LOG_INFO, MODULE, "%s: %u lines of dialogue, %u speakers' names and %zu menu texts of the "
+                  "translator's own in %s; %u that are still the disc's were left out", option, c.kept, c.names,
+                  menus, folder, c.dropped);
     }
     for (i = 0; i < sizeof(c.discs) / sizeof(c.discs[0]); i++) {
         free_menus(&c.discs[i]);

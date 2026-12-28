@@ -194,6 +194,13 @@ static const char *message(const FsMessages *messages, const char *name) {
     return out;
 }
 
+static int speaker_entries;
+static void take_speaker(void *context, const SkiesLanguageEntry *entry) {
+    (void)context;
+    speaker_entries++;
+    CHECK(strcmp(entry->text, strcmp(entry->key, "Air Pirate") == 0 ? "Pirata de l’aire" : "Vyse") == 0);
+}
+
 static int entries, menu_entries;
 static void take_entry(void *context, const SkiesLanguageEntry *entry) {
     (void)context;
@@ -340,6 +347,7 @@ static void test_mod(void) {
     CHECK(skies_language_mod_script_entries("me009z", take_entry, NULL, error, sizeof(error)) == 0);
     CHECK(skies_language_mod_script_entries("me002a", take_entry, NULL, error, sizeof(error)) == -1);
     CHECK(skies_language_mod_menu_entries(take_entry, NULL, error, sizeof(error)) == 1 && menu_entries == 4);
+    CHECK(skies_language_mod_speaker_entries(take_speaker, NULL, error, sizeof(error)) == 1 && speaker_entries == 2);
 
     /* A script the mod has nothing for, and one that does not load. */
     memset(&messages, 0, sizeof(messages));

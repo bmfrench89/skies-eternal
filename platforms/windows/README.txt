@@ -1,12 +1,8 @@
-Skies Eternal @VERSION@ for Windows (testing)
-=============================================
+Skies Eternal @VERSION@ for Windows
+===================================
 
 A PC port of Skies of Arcadia Legends (GameCube). Nothing from the game is in this
 download: you need your own copy of the disc.
-
-This is the first Windows build, and it has had little testing on real Windows PCs.
-If you try it, please report what you find, and attach the log (see "If something goes
-wrong").
 
 You need
 --------
@@ -22,14 +18,14 @@ You need
   and the game finds it there by itself. Without it, the game uses a free look-alike
   built in.
 
-Install
+@PORTABLE@Install
 -------
 1. Unzip this archive somewhere that stays put, for example your Documents or
    C:\Games. Keep everything in the SkiesEternal folder together: the game needs the
    DLLs beside it.
 2. Put the disc (and the font, if you have it) where the game finds them by itself, either:
      beside skies-eternal.exe, in the SkiesEternal folder, or
-     in the game's own folder, %APPDATA%\Skies Eternal (see "Where things are").
+     in the game's own folder, @HOME@ (see "Where things are").
    Or skip this and pick them with the launcher's file buttons.
 3. Double-click skies-eternal.exe.
 
@@ -62,12 +58,14 @@ are A B X Y, D is Z, Q and W are L and R, Return is Start.
 - Back to the launcher: if you turned "Open this launcher every time" off, hold Shift
   (or a controller's Back/View button) while the game starts.
 - Save anywhere (if switched on): L + R + Z.
+- Save states: F5 saves, F8 loads, and F6 or L + R + X shows all the slots. An update stops
+  them loading, so keep saving in the game too.
 - Cheats menu: L + R + Start.
 - Quit: L + R + Start, then Quit game at the bottom of the menu.
 
 Where things are
 ----------------
-%APPDATA%\Skies Eternal\    (C:\Users\<you>\AppData\Roaming\Skies Eternal)
+@HOME@\@HOME_NOTE@
     launcher.ini              the launcher's settings
     USA\Card A\               the memory card: one .gci file per save, the same files
                               Dolphin uses, so saves copy either way
@@ -75,7 +73,7 @@ Where things are
     skies-eternal.log         the log of the last session (and .previous.log, the one
                               before)
 
-To get there, press Windows + R, type %APPDATA%\Skies Eternal and press Enter. Deleting
+@HOME_OPEN@ Deleting
 this folder resets the game to a fresh start (and deletes your saves).
 
 If something goes wrong

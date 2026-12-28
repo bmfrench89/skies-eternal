@@ -24,7 +24,9 @@ python platforms\windows\package.py build\windows-x64-release dist [version]
 ```
 
 `package.py` writes `dist\skies-eternal-<version>-windows-x64.zip` and, beside it,
-`skies-eternal-<version>-windows-x64-debug-pdb.zip`. The version defaults to `git describe`.
+`skies-eternal-<version>-windows-x64-portable.zip` (the same files, keeping saves and settings in
+their own folder: [portable.md](portable.md)) and `skies-eternal-<version>-windows-x64-debug-pdb.zip`.
+The version defaults to `git describe`.
 
 ### Checking the sources from a cloud session
 

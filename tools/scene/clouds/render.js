@@ -11,7 +11,7 @@
  * -N/(F-N), -FN/(F-N) and 0, and its sizes are the picture's),
  * rift, eyes and heat (as the uniforms), time (marches it that many times and tells the fastest, in ms), lines (the handheld's), stormy (the
  * storms' own march though there is no weather), full (the whole of the storms' march on a handheld, which has a shorter one),
- * walls (made-up sheets: x0, z0, x1, z1, foot, top, 1 for a dark one), wc (the middle of their map), beams (lamps' beams: lamp, axis,
+ * walls (made-up sheets: x0, z0, x1, z1, foot, top, 1 for a dark one), wc (the middle of their map), wallsend (how far off they end, 2350), beams (lamps' beams: lamp, axis,
  * length, near and far radius, colour, as light_beams.cpp hands them to its shader); render() in
  * page.js has them all. jobs/same.json holds the two pictures that a change to the storms or the walls
  * must leave as they are, pixel for pixel: render them before and after with --png and compare.

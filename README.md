@@ -59,7 +59,7 @@ launchers can also install, update and start the port for you:
 | Steam Deck and Linux | Built and packaged | Add it to Steam as a non-Steam game. The download's `README.txt` walks through it. |
 | Steam Deck and Linux (Flatpak) | Built and packaged | The same game as a Flatpak: `flatpak install --user skies-eternal-<version>-linux-x86_64.flatpak` (or open it in Discover). It keeps its disc, font and saves in `~/.local/share/Skies Eternal/`, as the tarball does, and finds a disc in EmuDeck's folders and the font in Dolphin's. |
 | Android (arm64) | Plays on handhelds (tested on AYN's Odin 2 and Odin 3 Portals) | Plays with a controller or the on-screen touch controls. The launcher prepares the shaders in about a minute the first time. Press **Choose file...** in the launcher and pick the disc and font wherever they are (Downloads, a microSD card); the game reads them in place and remembers them. Texture packs and the other folders are picked the same way once you allow All files access, which the launcher asks for. Copying everything into the app's folder under `Android/data` over USB works too. |
-| Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). If you can test it, please open an issue with what you find and the log the README points to. |
+| Windows (64-bit, 10 and 11) | Built and packaged; needs testers | Needs a processor with AVX2 and FMA (most PCs from 2013 on). Unzip and run `skies-eternal.exe`; it is unsigned, so SmartScreen asks once (More info > Run anyway). There are two zips: the ordinary one keeps your saves and settings in AppData, and the one with `portable` in its name keeps everything in its own folder, which you can move to another drive or PC. If you can test it, please open an issue with what you find and the log the README points to. |
 | PS Vita (running homebrew) | Plays at 30 fps on a stock Vita | Its own release, [Vita 1.0](../../releases/tag/vita-1.0): install the `.vpk` with VitaShell and copy your disc to it as a plain `.iso`. The game and a few options, without the launcher and the newer graphics options. Source and instructions are on the [vita branch](../../tree/vita). |
 
 The first time, a launcher opens. Point it at your disc and font, choose your options and
@@ -140,7 +140,7 @@ title logo, and widescreen on handhelds.
 - **Load where you saved:** back on the exact spot, facing and camera, not at the scene's
   save point.
 - **Save files instead of card slots:** 98 saves in pages of seven, and saves brought over
-  from a Dolphin memory card.
+  from a Dolphin memory card, the US or the European game's.
 - **Quick ladders, doors and diving:** ladders climb twice as fast, doors and exits go by
   at 2x, 3x or 4x with the music at its own tempo, and the diving suit walks at normal
   speed.
@@ -178,7 +178,8 @@ title logo, and widescreen on handhelds.
 - **Text in French, German, Spanish or Japanese**, from your own European or Japanese
   disc: dialogue, menus, items, battle messages and the words drawn in pictures.
 - **Languages made by fans:** a mod can add its own language, and European discs with a
-  translation patch play with their new text.
+  translation patch play with their new text. [How to play one, or make
+  your own](https://www.skieseternal.com/modding/translations.html).
 - **The Japanese voices** from the Japanese disc, chosen apart from the text.
 
 ### Sound

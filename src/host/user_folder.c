@@ -16,6 +16,9 @@
  * Started by a game launcher that keeps the game's data with it (RecompLauncher, Quiver
  * Launcher: docs/launchers.md), the folder it names in RECOMPLAUNCHER_DATA wins over all
  * of these, so the launcher can back up, move and uninstall everything the port writes.
+ *
+ * The portable download (docs/portable.md) has portable.txt beside the program, and keeps
+ * everything in userdata/ there instead, so nothing goes in the computer's own folders.
  */
 
 #include "platform.h"
@@ -23,6 +26,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_stdinc.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
@@ -79,13 +83,64 @@ const char *skies_launcher_data_folder(void) {
     return data[0] != '\0' ? data : NULL;
 }
 
+/* userdata/ beside the program when portable.txt is there too, else "". Android's program is
+ * in an APK, a Mac app's is inside its bundle and the Flatpak's folder is read-only. */
+static const char *portable_data(void) {
+    static char folder[1024];
+#if !defined(__ANDROID__) && !defined(__APPLE__)
+    static int decided;
+    if (!decided) {
+        const char *base = SDL_GetBasePath();
+        char marker[1024];
+        decided = 1;
+        if (base != NULL && SDL_getenv("FLATPAK_ID") == NULL) {
+            snprintf(marker, sizeof(marker), "%sportable.txt", base);
+            if (SDL_GetPathInfo(marker, NULL)) {
+                /* The separator base ends in, so that Windows shows the player one kind. */
+                snprintf(folder, sizeof(folder), "%suserdata%c", base, base[SDL_strlen(base) - 1]);
+            }
+        }
+    }
+#endif
+    return folder;
+}
+
+const char *skies_portable_problem(void) {
+    static char problem[1400];
+    const char *folder = portable_data();
+    char probe[1100];
+    SDL_IOStream *file;
+    if (folder[0] == '\0' || launcher_data()[0] != '\0') {
+        return NULL;
+    }
+    snprintf(probe, sizeof(probe), "%swrite-test.tmp", folder);
+    file = SDL_CreateDirectory(folder) ? SDL_IOFromFile(probe, "wb") : NULL;
+    if (file != NULL) {
+        SDL_CloseIO(file);
+        SDL_RemovePath(probe);
+        return NULL;
+    }
+    snprintf(problem, sizeof(problem),
+             "This portable version keeps your saves and settings beside the game, but it can't write to\n%s\n\n"
+             "Move the SkiesEternal folder somewhere you can write to, such as your Documents, and start it again.",
+             folder);
+    return problem;
+}
+
+int skies_portable(void) { return launcher_data()[0] == '\0' && portable_data()[0] != '\0'; }
+
+const char *skies_kept_folder(void) {
+    const char *data = launcher_data()[0] != '\0' ? launcher_data() : portable_data();
+    return data[0] != '\0' ? data : NULL;
+}
+
 const char *skies_cache_folder(void) {
     static char folder[1024];
     static int decided;
     if (!decided) {
-        const char *data = launcher_data();
+        const char *data = skies_kept_folder();
         decided = 1;
-        if (data[0] != '\0') {
+        if (data != NULL) {
             snprintf(folder, sizeof(folder), "%scache/", data);
             if (!SDL_CreateDirectory(folder)) {
                 skies_log(SKIES_LOG_WARNING, MODULE, "can't make %s (%s): the shader cache goes in the port's own folder",
@@ -102,8 +157,8 @@ const char *skies_user_folder(void) {
     static int decided;
     if (!decided) {
         decided = 1;
-        if (launcher_data()[0] != '\0') {
-            snprintf(folder, sizeof(folder), "%s", launcher_data());
+        if (skies_kept_folder() != NULL) {
+            snprintf(folder, sizeof(folder), "%s", skies_kept_folder());
         }
 #ifdef __ANDROID__
         if (folder[0] == '\0') {

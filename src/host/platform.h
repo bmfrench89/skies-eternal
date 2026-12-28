@@ -63,7 +63,7 @@ void skies_crash_heartbeat(void);
 void skies_show_error(const char *message);
 
 /* The port's own folder, ending in a separator, or NULL (user_folder.c): a game launcher's
- * RECOMPLAUNCHER_DATA when it gives one, else SDL's pref path
+ * RECOMPLAUNCHER_DATA when it gives one, userdata/ beside a portable program, else SDL's pref path
  * for "Skies Eternal" (in the Flatpak, the same folder outside the sandbox), or on Android the app's folder on shared storage, where the player
  * puts the disc, the font and saves. Holds launcher.ini, scripts/ and the memory card. */
 const char *skies_user_folder(void);
@@ -71,7 +71,16 @@ const char *skies_user_folder(void);
  * separator), or NULL when no launcher named one (user_folder.c, docs/launchers.md). When
  * it is set, skies_user_folder is this folder. */
 const char *skies_launcher_data_folder(void);
-/* Where aurora keeps its caches: the launcher's folder's cache/ (which its backups leave
+/* The one folder everything the port writes has to stay in: a game launcher's, or the portable
+ * download's userdata/ beside the program (docs/portable.md), ending in a separator; NULL for an
+ * ordinary start. When it is set, skies_user_folder is this folder. */
+const char *skies_kept_folder(void);
+/* Whether that is the portable download's. */
+int skies_portable(void);
+/* Why the portable download can't keep its things beside itself, for the player, or NULL. Makes
+ * the folder. Asked before anything is written, so nothing goes in the computer's folders instead. */
+const char *skies_portable_problem(void);
+/* Where aurora keeps its caches: that folder's cache/ (which the launchers' backups leave
  * out), or NULL for aurora's own choice, the port's own folder. */
 const char *skies_cache_folder(void);
 /* Names the app to the desktop before SDL starts (user_folder.c): in the Flatpak, its app id. */
@@ -989,6 +998,9 @@ void skies_god_rays_off(void);
 int skies_god_rays_enabled(void);
 void skies_god_rays_scene(const float *projection);
 void skies_god_rays_light_transformed(const void *matrix, const void *world, const void *view);
+/* The way the seven lights of the world map's regions shine, summed (fld_lightch_task, once a tick):
+ * on that route the sun takes its heading from it, not from light 0. */
+void skies_world_sun(float x, float y, float z);
 
 /* The scene's view and sun as the god rays follow them, for the real clouds. */
 typedef struct SkiesSkyFrame {

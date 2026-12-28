@@ -93,6 +93,10 @@ step "New Game+: how strong the enemies get (docs/new-game-plus.md)"
 cmake --build --preset units-only --target new_game_plus_tests >/dev/null
 build/units-only/new_game_plus_tests
 
+step "Saves brought in from a memory card, US and European (docs/saves.md)"
+cmake --build --preset units-only --target save_import_tests >/dev/null
+build/units-only/save_import_tests
+
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
 build/units-only/battle_buttons_tests

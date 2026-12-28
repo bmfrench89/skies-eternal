@@ -16,13 +16,15 @@
  * --import-card <file> copies the Skies saves out of a Dolphin memory card image (.raw,
  * .gcp) or a single .gci into the folder as the card starts, each into the lowest free
  * number. It never overwrites a file, and skips a save the folder already holds. It
- * works in card mode too, where only files 1 to 7 show.
+ * works in card mode too, where only files 1 to 7 show. The European game's saves come in
+ * as well, as the US game's: only the card's directory entry tells them apart
+ * (docs/saves.md, "European saves").
  */
 
 #include "platform.h"
 
 #include <aurora/card.h>
-#include <dolphin/dolphin.h>
+#include <dolphin/card.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -33,6 +35,7 @@
 
 #define GAME "GEAE"
 #define MAKER "8P"
+#define EUROPEAN_GAME "GEAP"
 #define SAVE_PREFIX "SA_LEGENDS."
 
 #define SLOTS_PER_PAGE 7
@@ -276,13 +279,25 @@ static int folder_file(const char *folder, int number, char *path, size_t capaci
     return snprintf(path, capacity, "%s/%s", folder, file) < (int)capacity;
 }
 
-/* Puts one save's GCI bytes into the folder; returns 1 when it was copied. */
+/*
+ * import_one: puts one save's GCI bytes into the folder.
+ *
+ * Game: none; --import-card's work on each save. The card finds a save by game code
+ *   (memory_card_find_skies_save), so a European one takes the US code and is then an
+ *   ordinary save. Its 0x6000 bytes stay as they were.
+ * In: folder, slot A's GCI folder; gci and size, the save's file; from, its name for the log.
+ * Out: 1 when it was copied; 0 when it is not a Skies save, is there already, or cannot be written.
+ * Side effects: writes the folder's lowest free file; changes gci's game code and file name.
+ * Confirmed: the European executable's save code against the US one's (docs/saves.md,
+ *   "European saves"); tests/host/save_import_tests.c.
+ */
 static int import_one(const char *folder, uint8_t *gci, size_t size, const char *from) {
     static uint8_t existing[GCI_BYTES + 1];
     char path[1200];
     int free_number = -1;
+    int european = size == GCI_BYTES && memcmp(gci, EUROPEAN_GAME, 4) == 0;
 
-    if (size != GCI_BYTES || memcmp(gci, GAME, 4) != 0 || memcmp(gci + 4, MAKER, 2) != 0) {
+    if (size != GCI_BYTES || (!european && memcmp(gci, GAME, 4) != 0) || memcmp(gci + 4, MAKER, 2) != 0) {
         skies_log(SKIES_LOG_WARNING, MODULE, "--import-card: %s is not a Skies save, skipped", from);
         return 0;
     }
@@ -307,6 +322,7 @@ static int import_one(const char *folder, uint8_t *gci, size_t size, const char 
         skies_log(SKIES_LOG_WARNING, MODULE, "--import-card: no free file for %s (%d saves)", from, FILES);
         return 0;
     }
+    memcpy(gci, GAME, 4);
     memset(gci + GCI_NAME, 0, CARD_FILENAME_MAX);
     snprintf((char *)gci + GCI_NAME, CARD_FILENAME_MAX, SAVE_PREFIX "%03d", free_number);
     folder_file(folder, free_number, path, sizeof(path));
@@ -319,8 +335,8 @@ static int import_one(const char *folder, uint8_t *gci, size_t size, const char 
         return 0;
     }
     fclose(file);
-    skies_log(SKIES_LOG_INFO, MODULE, "--import-card: %s is now file %d (page %d)", from, free_number + 1,
-              free_number / SLOTS_PER_PAGE + 1);
+    skies_log(SKIES_LOG_INFO, MODULE, "--import-card: %s%s is now file %d (page %d)", from,
+              european ? " (European)" : "", free_number + 1, free_number / SLOTS_PER_PAGE + 1);
     return 1;
 }
 
@@ -363,18 +379,25 @@ int skies_save_files_import(void) {
         }
         copied = import_one(folder, gci, size, import_path);
     } else {
-        list.count = 0;
-        if (!aurora_card_raw_list(import_path, GAME, MAKER, list_save, &list)) {
-            skies_log(SKIES_LOG_ERROR, MODULE, "--import-card: %s is not a memory card image aurora can read",
-                      import_path);
-            return 0;
-        }
-        for (int i = 0; i < list.count; i++) {
-            size_t size = aurora_card_raw_extract(import_path, GAME, MAKER, list.names[i], gci, sizeof(gci));
+        static const char *const games[] = {GAME, EUROPEAN_GAME};
+        int found = 0;
 
-            copied += size != 0 && import_one(folder, gci, size, list.names[i]);
+        for (size_t g = 0; g < sizeof(games) / sizeof(games[0]); g++) {
+            list.count = 0;
+            if (!aurora_card_raw_list(import_path, games[g], MAKER, list_save, &list)) {
+                skies_log(SKIES_LOG_ERROR, MODULE, "--import-card: %s is not a memory card image aurora can read",
+                          import_path);
+                return copied;
+            }
+            for (int i = 0; i < list.count; i++) {
+                size_t size =
+                    aurora_card_raw_extract(import_path, games[g], MAKER, list.names[i], gci, sizeof(gci));
+
+                copied += size != 0 && import_one(folder, gci, size, list.names[i]);
+            }
+            found += list.count;
         }
-        skies_log(SKIES_LOG_INFO, MODULE, "--import-card: %d of %d saves on %s copied into %s", copied, list.count,
+        skies_log(SKIES_LOG_INFO, MODULE, "--import-card: %d of %d saves on %s copied into %s", copied, found,
                   import_path, folder);
     }
     return copied;

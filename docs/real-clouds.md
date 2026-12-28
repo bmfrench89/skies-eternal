@@ -28,7 +28,7 @@ with it). That is
 probably also why they stepped at 30 in a slow settle of the camera (Mac, 2026-11-24). In photo mode they march
 from the photo camera, through its lens, in the hour's sunlight (`look_from_picture`).
 
-With `--day-night`, and at photo mode's hour, the clouds' sun is the clock's: light 0's heading,
+With `--day-night`, and at photo mode's hour, the clouds' sun is the clock's: light 0's heading (the world map's own, god-rays.md),
 at the height the god rays' sun has then, its light on the clouds orange near the horizon and
 fading with the sun to 0.3 at night, when it comes from 25 degrees up as moonlight. The clock
 turns the game's blue sky to dusk by multiplying it with orange, which leaves it brown, so with
@@ -96,13 +96,29 @@ the source.
 Asked for by Endymion (2026-12-26). The world map's cloud walls (`fldStorm1`, [world-map.md](game/world-map.md)) are
 see-through sheets, and with the clouds on the one over Mid Ocean (859) could not be seen at all, at 1000, 500 or 150
 units: the ship was stopped by nothing (Mac, 2026-12-26, 09ead066). So `fld_storm1_wall_task` hands each wall's model to
-`skies_cloud_wall` (cloud_walls.cpp) in place of drawing it. The walls handed over in a tick become a map of 256 by 256
-points round the ship: how far the middle of the nearest wall is (half way between its front sheets and its back ones,
+`skies_cloud_wall` (cloud_walls.cpp) in place of drawing it. The walls handed over become a map of 416 by 416
+points round the ship, 30 units apart: how far the middle of the nearest wall is (half way between its front sheets and its back ones,
 which stand about 170 to either side), and its foot and top. It is made again only when the walls change.
 The march (`march_walls`) grows a bank of cloud 45 units to either side of that middle, whose billows are its own surface pushed in and out;
 fine ones show from close by, for a ship is a dozen units wide. Within 190 units of the camera a bank thins, so the ship shows when it
-noses into one, and no hollow goes through to the other side, so no open sky shows where the ship is stopped (a mist put there instead showed from outside as a flat grey slab, twice; Mac, 2026-12-26, 3d6668ed and 3c59f40e); and from 1,100 it goes into the haze and from 1,600 to 2,300 it fades, where the loaded map cells end. What stops the ship is the game's own
+noses into one, and no hollow goes through to the other side, so no open sky shows where the ship is stopped (a mist put there instead showed from outside as a flat grey slab, twice; Mac, 2026-12-26, 3d6668ed and 3c59f40e); and from 1,100 it goes into the haze and from 1,500 to 2,350 it fades, where the loaded map cells end (from 2,200 and 3,000 to 4,700 with the weather's far land, below). What stops the ship is the game's own
 collision, which is not touched.
+
+In the weather trailer a bank's next part grew out of the air at the far end of the one before, and Endymion saw it at once (cloud wall shot, Mac,
+2026-12-27, 9655390a, from tick 2820). So the weather's far land (`show_walls`, far_land.c) hands over the walls of the 16 cells round the game's as well, by
+the same call, and with it the banks stand as far as the land is seen (`walls_end`; round Glacia, whose snow hides what is far off, as near as before).
+Farther than 1,000 a wall trades its small billows for ones twice as large (all of it at 2,400): by Sailors' Island a bank 2,000 off that now showed was an even white mottle,
+like cotton wool, under a black storm (Mac, 2026-12-28, d0cea981). And where the camera is in a storm, the haze before a far wall is the storm's and thicker (test scene: `far-walls.json`).
+A bank's foot melts into the cloud sea between 200 and 500 under its sheet's own: cut off at 330, it hung over the sea in round lumps, which far walls seen from above made plain
+(from (606, 3613) toward the Dark Rift: Mac, 2026-12-28, cce4c0e3). Melting from 60 to 350, no deeper than before, it let a strip of the dark storm show between itself and the sea (e8e7ff12). Test scene: `wall-foot.json`.
+A pale wall hides the sun's beams behind it, and the sun's glare: they were laid over it, and for one whom it stops they were pale streaks across the grey, with far land cut out of them
+(the bigger world's flights, Mac, 2026-12-28, 9d104c9a; test scene: `wall-beams.json`).
+In a dark fog, and anywhere on Valua whatever the fog is where the camera is, land before a wall does not take the wall's light (`kept_dark`): it sinks into the dark, and only from a fog of 0.62 to 0.90 does what is left of it go over into the wall.
+Half as bright as a wall in the sun, Valua's far end from (0, 2300) looked like glass (Mac, 2026-12-28, 2e16965a). Darker walls all round Valua were tried first (a73427f9): that took a quarter of the light from the glass
+and put a hard border into the wall one flies along by Sailors' Island. Test scene: `valua-bank.json`.
+A wall stays for 20 frames after it was last handed over, so none is missing while a cell goes from the game to the far land or back. The larger
+map is made on a thread of its own, and the one before serves until it is there (with `--fast` the game waits, for the same pictures each time).
+Seen in the test scene (`wallsend` in a job); not yet run in the game.
 
 First run in the game (Mac, 2026-12-26, db0a8895): a bank stands in front of the ship at 859, too tall, too white and
 blurred up close; and it stood round the sheets, so it reached 155 units in front of them and swallowed an island and a rock beside

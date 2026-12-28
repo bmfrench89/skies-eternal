@@ -1645,7 +1645,7 @@ static struct {
     double stars;
     uint32_t fog;
     double height;   /* the sun's arc at the hour set (last_height) */
-    float toward[3]; /* the way to the light, in the world, and its colour, 0 to 1; no light list: zeros */
+    float toward[3]; /* the way to the sun, in the world, as skies_world_sun has it, and its light's colour, 0 to 1; no light list: zeros */
     float light[3];
 } photo;
 enum { OTHER_UPPER_MIST, OTHER_WALL };
@@ -1718,6 +1718,23 @@ static void light_blend(const uint32_t *words, double out[9]) {
     }
     for (k = 0; k < 9 && total > 0; k++) {
         out[k] /= total;
+    }
+}
+
+/* The way to the sun of a list's records together, as fld_lightch_task gives a tick's to skies_world_sun. */
+static void light_sunward(const uint32_t *words, float out[3]) {
+    double sum[3] = {0, 0, 0};
+    double length;
+    int i, k;
+
+    for (i = 0; i < 7; i++) {
+        for (k = 0; k < 3; k++) {
+            sum[k] += bits_float(words[i * 11 + 8 + k]);
+        }
+    }
+    length = sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+    for (k = 0; k < 3; k++) {
+        out[k] = length > 0 ? (float)(-sum[k] / length) : 0;
     }
 }
 
@@ -1846,6 +1863,7 @@ void skies_day_night_photo_set(float hour) {
     uint32_t fog_was;
     double rain, length;
     float was_length;
+    float sunward[3] = {0, 0, 0};
     Look look;
     int i, k;
 
@@ -1893,6 +1911,7 @@ void skies_day_night_photo_set(float hour) {
             break;
         case KIND_LIGHT:
             light_blend(words, light);
+            light_sunward(words, sunward);
             length = sqrt(light[6] * light[6] + light[7] * light[7] + light[8] * light[8]);
             memcpy(relight.towardWas, scene_lights + SCENE_LIGHT + RECORD_DIRECTION, sizeof(relight.towardWas));
             was_length = -sqrtf(relight.towardWas[0] * relight.towardWas[0] + relight.towardWas[1] * relight.towardWas[1] +
@@ -1933,7 +1952,7 @@ void skies_day_night_photo_set(float hour) {
         aurora_replay_recolor_task((uint64_t)(uintptr_t)photo.other[i].task, &recolor);
     }
     aurora_replay_relight(&relight);
-    memcpy(photo.toward, relight.toward, sizeof(photo.toward));
+    memcpy(photo.toward, sunward, sizeof(photo.toward));
     memcpy(photo.light, relight.light, sizeof(photo.light));
     photo.height = last_height;
     photo.daylight = last_daylight;

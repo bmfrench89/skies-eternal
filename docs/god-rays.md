@@ -31,6 +31,12 @@ build/macos-release/skies-eternal --disc <disc> --god-rays[=sun|storm|light]
   turned into view space each frame,
   so it turns with the sky as the camera turns and does not move as the ship climbs or
   dives. World up is latched from the view and changes only after 30 level frames agree.
+- **On the world map** the heading is one for the whole world (since 2026-12-27): `fld_lightch_task` blends seven regions'
+  lights by the ship's distance, all near overhead, so the blend's heading hangs on small sideways parts that partly cancel.
+  Along Glacia's ice it went round by 55 degrees in 160 ticks, and by some 113 from the start of that flight; a white cloud wall
+  turned to its shaded side while the ship passed it. `skies_world_sun` takes the seven directions' plain sum instead, which
+  keeps the clock's sun path and the moon's pull (they are written into every record) but not the ship's place. Two of the seven regions shine from about the
+  other side; there the clouds' sun is no longer where the models' light is.
 - **The shafts.** A screen-space radial blur, at about 240 lines and scaled up: every pixel marches toward the sun's spot
   on screen, summing what the sky lets through (open sky by depth and colour; dark cloud,
   scenery and models block), lit by a glow round the sun. The sum is tone mapped

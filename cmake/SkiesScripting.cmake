@@ -130,6 +130,13 @@ if(UNIX)
   target_link_libraries(new_game_plus_tests PRIVATE m)
 endif()
 
+# Saves brought in from a memory card, US and European (src/features/saves/save_files.c).
+add_executable(save_import_tests tests/host/save_import_tests.c src/features/saves/save_files.c)
+target_include_directories(save_import_tests PRIVATE src/host extern/aurora/include)
+target_compile_definitions(save_import_tests PRIVATE TARGET_PC
+  SKIES_SAVE_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/save_import_tests_out")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/save_import_tests_out")
+
 # Which command each button picks on the battle's wheel (src/features/controls/battle_buttons.c).
 add_executable(battle_buttons_tests tests/host/battle_buttons_tests.c)
 target_include_directories(battle_buttons_tests PRIVATE src/host src/features/controls extern/aurora/include)

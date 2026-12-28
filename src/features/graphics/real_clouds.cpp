@@ -103,6 +103,7 @@ extern unsigned char party_route[]; /* +0x04: the route's mode word (99: the wor
 extern float (*matrix_stack_top)[4];     /* the matrix stack's top (src/engine/render/matrix.c) */
 void skies_gx_end(void);             /* src/sdk/gx_draw.c */
 extern int skies_cloud_walls_on;     /* look_hooks.h: the walls hand themselves over (cloud_walls.cpp) */
+extern float skies_weather_sight(void); /* weather.cpp: how many times as far as the game one sees over the world map */
 int skies_strips_wait;               /* look_hooks.h: near things without depth are drawn after the clouds */
 extern int main_mode;                /* 7: a battle */
 }
@@ -470,7 +471,7 @@ struct Params {
     fog: vec4f,    // the scene's fog colour, whether fogged scenery fades into the clouds behind it
     disc: vec4f,   // the way to the sun itself, world (unit), how much of it there is (0: none drawn)
     walls: vec4f,  // the map of the world map's cloud walls (cloud_walls.cpp): its middle on the horizontal
-                   // axes, half its side, its number (0: none)
+                   // axes, how far off the banks end, its number (0: none)
     // The weather (--weather, src/features/worldmap/weather.cpp); all 0 without it.
     weather: vec4f,    // how deep in a storm the camera is, whether there is weather, the storm
                        // everywhere, the rain seen falling from far cloud
@@ -649,18 +650,23 @@ fn lost_in(fog: f32) -> f32 {
     return smoothstep(0.86, 0.96, fog) * step(98.5, p.cam.w) * step(p.cam.w, 99.5);
 }
 
+// How dark the world map's fog is: 1 where it is Valua's, 0 in every fairer one, and off the world map.
+fn murk() -> f32 {
+    return (1.0 - smoothstep(0.22, 0.40, luma(p.fog.rgb))) * step(98.5, p.cam.w) * step(p.cam.w, 99.5);
+}
+
 // How much of the scenery at a view distance goes in the mist over the sea of cloud: land half lost in a dark fog, which is
 // Valua's, melts away from its foot. Its underside hangs at -103 to -177, well over the sea. The game hid that in haze as dark
 // as the fog; before the pale sea it was a hard grey edge (Mac, 2026-12-26, 39b0c5e0). It comes on over most of the fog's own
 // range: from a fifth to a half of it, the far part of a cliff was white beside a near part still black (8db27bd2).
 fn misted(fog: f32, uv: vec2f, vd: f32) -> f32 {
-    let murk = 1.0 - smoothstep(0.22, 0.40, luma(p.fog.rgb));
-    if (fog < 0.08 || murk <= 0.0 || p.cam.w < 98.5 || p.cam.w > 99.5) {
+    let dark = murk();
+    if (fog < 0.08 || dark <= 0.0) {
         return 0.0;
     }
     let ray = view_ray(uv);
     let alt = dot(p.cam.xyz + to_world(ray) * (vd / max(-ray.z, 1e-4) / p.row0.w), p.up.xyz);
-    return murk * smoothstep(0.08, 0.72, fog) * (1.0 - smoothstep(-150.0, -20.0, alt));
+    return dark * smoothstep(0.08, 0.72, fog) * (1.0 - smoothstep(-150.0, -20.0, alt));
 }
 
 // The view distance of a pixel, given its depth and aurora's normal target there: on the world map what the fog hides wholly is
@@ -1414,15 +1420,22 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
 // The sheets stand about 170 to either side of it, and the ship is stopped 40 to 55 short of it.
 const WallHalf = 45.0;   // how far a bank reaches to either side of it
 const WallSwell = 110.0; // and how much its billows add or take
+const WallMapHalf = 6240.0; // half a side of the map (cloud_walls.hpp)
+
+// How far off the banks end: where the map cells loaded do, 2,350, or with the weather's far land where that does. The snow
+// round Glacia hides what is far off, so there they end as near as ever (march).
+fn walls_end() -> f32 {
+    return mix(p.walls.z, min(p.walls.z, 2350.0), smoothstep(0.30, 0.57, p.snow.x));
+}
 
 fn wall_at(h: vec2f) -> vec4f {
     var d = h - p.walls.xy;
     if (p.front.x > 0.0) {
         d -= p.front.xy * round(d / p.front.xy);
     }
-    let q = d / p.walls.z;
+    let q = d / WallMapHalf;
     let out = max(abs(q.x), abs(q.y));
-    var m = vec4f(400.0 + max(out - 0.985, 0.0) * p.walls.z, 0.0, 0.0, 400.0);
+    var m = vec4f(400.0 + max(out - 0.985, 0.0) * WallMapHalf, 0.0, 0.0, 400.0);
     if (p.walls.w > 0.5 && out <= 0.985) {
         m = textureSampleLevel(wall_tex, noise_smp, q * 0.5 + 0.5, 0.0);
     }
@@ -1436,7 +1449,7 @@ fn bank_away(m: vec4f, h: vec2f, alt: f32) -> f32 {
         return m.x - WallHalf;
     }
     let tall = textureSampleLevel(noise_tex, noise_smp, vec3f(h.x / 2400.0, 0.83, h.y / 2400.0), 0.0).g;
-    let foot = m.y - 330.0;
+    let foot = m.y - 480.0;
     let top = m.z - 60.0 + 270.0 * smoothstep(0.34, 0.92, tall);
     let q = vec2f(m.x - WallHalf, abs(alt - 0.5 * (foot + top)) - 0.5 * (top - foot));
     return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0);
@@ -1522,7 +1535,7 @@ fn rift_wall(w: vec3f, alt: f32, away: f32, cheap: bool, near: f32) -> vec3f {
     }
     skin = min(skin, WallSwell);
     // Softer from afar, where the steps are long: near is below 0 there.
-    return vec3f(smoothstep(0.0, mix(42.0, 14.0, near), skin - away), skin, fine);
+    return vec3f(smoothstep(0.0, mix(42.0, 14.0, max(near, 0.0)), skin - away), skin, fine);
 }
 
 // How thick the cloud of a wall is at a point, 0 to 1. The billows are the bank's own surface pushed in and
@@ -1546,9 +1559,13 @@ fn wall_density(w: vec3f, alt: f32, off: vec2f, cheap: bool, near: f32) -> vec3f
     if (!cheap) {
         let small = textureSampleLevel(noise_tex, noise_smp, q / 300.0 + vec3f(0.37), 0.0);
         fine = (small.g - 0.5) * 46.0 + (small.b - 0.5) * 28.0 + (small.a - 0.5) * 14.0 + wisps(q, near);
+        if (near < 0.0) {
+            let middling = textureSampleLevel(noise_tex, noise_smp, q / 600.0 + vec3f(0.13, 0.71, 0.29), 0.0);
+            fine = mix(fine, max(0.25 * fine + (middling.g - 0.5) * 80.0 + (middling.b - 0.5) * 34.0, -12.0), min(-near, 1.0)); // no hollow lets the sky through
+        }
     }
     skin = min(skin + fine, WallSwell);
-    return vec3f(smoothstep(0.0, mix(42.0, 14.0, near), skin - away), skin, fine);
+    return vec3f(smoothstep(0.0, mix(42.0, 14.0, max(near, 0.0)), skin - away), skin, fine);
 }
 
 // The swirl in a way into the rift, as the game paints it: pale feathers of cloud rolling round a black hub. The
@@ -1595,6 +1612,10 @@ fn rift_glow(w: vec3f) -> vec3f {
 
 // Marches the walls between t0 and t1, front to back. The map of distances lets the ray stride through open air.
 var<private> black_part: f32 = 0.0; // how much of what march_walls last found is the Dark Rift's
+// How much of a bank's light is kept from the scenery before it that a dark fog has half hidden (march sets it for what lies behind that),
+// and how far off that scenery is: a bank before it keeps its light, or the land would show through it.
+var<private> kept_dark: f32 = 0.0;
+var<private> kept_from: f32 = 0.0;
 
 fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, jitter: f32, res_in: Result) -> Result {
     var r = res_in;
@@ -1610,7 +1631,10 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
     let within = wall_density(o, alt0, wall_away(wall_at(horizontal(o)), horizontal(o), alt0), true, 0.0).x;
     // Far off it goes into the haze, before it thins out where the map cells loaded end.
     let hazy = unshoulder(min(sky_toward(dir), vec3f(0.98)));
+    // And under a storm the air before a far bank is the storm's: lit white by a sun that shines beyond it, the bank stood out hard.
+    let air = select(0.0, storm_at(horizontal(o)), weathered());
     let brisk = is_brisk();
+    let end = walls_end();
     var next_sheet = array<i32, 2>(0, 0);
     var t = t0 + 8.0 * jitter;
     let most = select(165, 240, rift_strength() > 0.0);
@@ -1667,12 +1691,24 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
             t += stride + fine * jitter;
             continue;
         }
-        let near = 1.0 - smoothstep(250.0, 900.0, t) - 1.6 * off.y * smoothstep(900.0, 2200.0, t);
+        // Below 0 far off, where the small billows go: a bank that fills a strip of the picture was an even mottle of them, like cotton
+        // wool, and its great ones did not show (2,000 off by Sailors' Island: Mac, 2026-12-28, d0cea981).
+        let near = 1.0 - smoothstep(250.0, 900.0, t) - select(smoothstep(1000.0, 2400.0, t), 1.6 * smoothstep(900.0, 2200.0, t), off.y > 0.5);
         let there = wall_density(w, alt, off, false, near);
         let dens = there.x;
         // Open air before the black wall's skin: half the way to it, for its billows are far wider than that.
         let dt = select(fine, max(fine, 0.5 * (away - there.y)), off.y > 0.5 && dens <= 0.002);
-        if (dens > 0.002) {
+        // Thin round the camera, so the ship, 15 units before it, shows when it noses into a bank (thin as far as 190,
+        // the bank let the open sky through where the game stops the ship: Mac, 2026-12-26, a087d684); and gone where the map
+        // cells loaded end, so that a wall comes out of the haze and not at once.
+        // A bank is so thick that a tenth of it still hides most: by the cube it comes evenly.
+        let seen = 1.0 - select(smoothstep(0.64 * end, end, t * flat_ray), smoothstep(0.76 * RiftSeen, 0.97 * RiftSeen, t * flat_ray), off.y > 0.5);
+        // Its foot melts into the cloud sea in the same way: cut off, it hung over the sea as a row of round lumps
+        // (from (606, 3613) looking to the Dark Rift: Mac, 2026-12-28, cce4c0e3). Thinned from 60 to 350 under the
+        // sheet, without going deeper, it left a strip of the black storm between itself and the sea (e8e7ff12).
+        // What has nothing left of it is not lit either: the light costs far more than the density.
+        let rooted = seen * smoothstep(-500.0, -200.0, alt - m.y);
+        if (dens > 0.002 && select(rooted, seen, off.y > 0.5) > 0.0) {
             var od = 0.0;
             var ls = 14.0;
             var lt = 13.0;
@@ -1684,12 +1720,7 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
                 lt += ls * 1.4;
                 ls *= 1.9;
             }
-            // Thin round the camera, so the ship, 15 units before it, shows when it noses into a bank (thin as far as 190,
-            // the bank let the open sky through where the game stops the ship: Mac, 2026-12-26, a087d684); and gone where the map
-            // cells loaded end, so that a wall comes out of the haze and not at once.
-            // A bank is so thick that a tenth of it still hides most: by the cube it comes evenly.
-            let seen = 1.0 - select(smoothstep(1500.0, 2350.0, t * flat_ray), smoothstep(0.76 * RiftSeen, 0.97 * RiftSeen, t * flat_ray), off.y > 0.5);
-            let sigma = dens * mix(0.045, 0.13, max(near, 0.0)) * smoothstep(14.0, 80.0, t) * select(seen * seen * seen, seen, off.y > 0.5);
+            let sigma = dens * mix(0.045, 0.13, max(near, 0.0)) * smoothstep(14.0, 80.0, t) * select(rooted * rooted * rooted, seen, off.y > 0.5);
             od *= 0.026;
             var sunlight = select(dot(phases, exp(-od * vec3f(1.0, 0.4, 0.16))), 0.0, off.y > 0.5);
             let hf = clamp(select((alt - m.y) / max(m.z - m.y + 200.0, 1.0), (alt + 500.0) / 1700.0, off.y > 0.5), 0.0, 1.0);
@@ -1706,7 +1737,7 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
                 sunlight *= (1.0 - 0.9 * storm) * (1.0 - gloom);
                 ambient = mix(ambient, storm_sky_in(gloom) * mix(0.32, 0.62, hf) * open * mix(vec3f(0.80, 0.94, 1.14), RiftLight, rift_from(horizontal(w)).z), max(storm, gloom));
                 // The haze before a bank under black cloud is that cloud's: in the sky's own the bank shone (Valua from afar).
-                haze = mix(hazy, min(hazy, storm_sky_in(gloom) * vec3f(0.34, 0.38, 0.45)), max(storm, gloom));
+                haze = mix(hazy, min(hazy, storm_sky_in(gloom) * vec3f(0.34, 0.38, 0.45)), max(max(storm, gloom), air));
             }
             lum = (p.sunc.rgb * p.sun.w * sunlight * 12.566 + ambient) * p.look.rgb;
             if (weathered()) {
@@ -1732,7 +1763,8 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
                     }
                 }
             }
-            lum = mix(lum, haze, 0.55 * smoothstep(1100.0, 2200.0, t * flat_ray) * (1.0 - off.y));
+            lum = mix(lum, haze, mix(0.55, 0.80, air) * smoothstep(0.47 * end, 0.94 * end, t * flat_ray) * (1.0 - off.y));
+            lum = mix(lum, min(lum, storm_sky_in(0.6) * vec3f(0.34, 0.38, 0.45)), kept_dark * (1.0 - off.y) * step(kept_from, t));
             let ext = exp(-sigma * dt);
             let piece = r.trans * (1.0 - ext);
             r.colour += lum * piece;
@@ -2079,7 +2111,9 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
             if (p.snow.x >= 0.57) {
                 to = min(to, max(SnowHides, 2350.0) / max(length(horizontal(dir)), 1e-3)); // the snow hides what is farther (snowed_in), and a pale bank ends there
             }
-            if (rift_strength() > 0.0) {
+            // The pale banks too where the snow has put the rift out: marched after the tornadoes they lay behind them, and three funnels that
+            // had stood behind a bank jumped in front of it (Glacia, tick 3018: Mac, 2026-12-27, 9655390a).
+            if (rift_strength() > 0.0 || p.walls.w > 0.5) {
                 black_part = 0.0;
                 walls = march_walls(o, dir, alt0, dir_up, sw.x, to, jitter, res);
                 // Where the rift fades it does so as a whole, once it is marched. Thinner cloud let every ray through to its end, at twice
@@ -2123,12 +2157,13 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
             }
         }
     }
-    if (!(Stormy && Lean) && p.walls.w > 0.5 && rift_strength() <= 0.0) {
+    if (!(Stormy && Lean) && p.walls.w > 0.5 && rift_strength() <= 0.0 && !(weathered() && twisting())) {
         // They stand between the cloud sea and the clouds overhead, where the camera is.
-        var sw = slab(alt0, dir_up, -900.0, 900.0, min(t_hi, 2.0 * p.walls.z));
+        var sw = slab(alt0, dir_up, -900.0, 900.0, min(t_hi, walls_end() / max(length(horizontal(dir)), 1e-3)));
         sw.x = max(sw.x, t_lo);
         if (sw.y > sw.x) {
             res = march_walls(o, dir, alt0, dir_up, sw.x, sw.y, jitter, res);
+            res.trans = max(res.trans - 0.01, 0.0) / 0.99; // as above
         }
     }
     // The haze is reckoned from how far a cloud is, so a wall and the clouds far behind it each have their own: with
@@ -2154,8 +2189,12 @@ fn march_span(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_lo: f32, t_hi: f32
     if (weathered() && sun_breaks() > 0.0) {
         // The sun in its gap, and the teal of the evening sky round it, which the lit air hides less of.
         let gap = sun_gap(dir);
-        beams = sunbeams(o, dir, alt0, dir_up, t_lo, t_hi, jitter) * (1.0 - 0.65 * gap.x);
-        let shown = p.weather.x * sun_breaks() * sun_ahead;
+        // A pale bank hides the beams behind it, and the sun: laid over it they were streaks on it, with land cut out of them, for one who is
+        // stopped in it (the bigger world's flights, Mac, 2026-12-28, 9d104c9a). The rift's black keeps them.
+        let hidden = (1.0 - through) * (1.0 - clamp(black_part / max(near.weight, 1e-5), 0.0, 1.0));
+        let lit_to = mix(min(t_hi, 9000.0), min(t_hi, near.dist / max(near.weight, 1e-5)), hidden);
+        beams = sunbeams(o, dir, alt0, dir_up, t_lo, lit_to, jitter) * (1.0 - 0.65 * gap.x);
+        let shown = p.weather.x * sun_breaks() * sun_ahead * (1.0 - hidden);
         if (t_hi >= p.march.z * 0.99) {
             beams += res.trans * (gap.x * vec3f(0.30, 0.42, 0.37) * exp(-gap.y * 1.6) +
                                   shown * vec3f(1.0, 0.97, 0.92) * exp(-pow(gap.y / 0.034, 2.0)));
@@ -2248,6 +2287,12 @@ fn march(@builtin(global_invocation_id) id: vec3u) {
             // in the lightest none: the open sky's own colour does there, and the clouds come into it from a twenty-fifth on.
             if (weathered()) {
                 share_of_steps = mix(0.45, 1.0, smoothstep(0.25, 0.70, fog));
+                // The fog is the air before the land. Where that is dark, which is Valua's, land sinks into the dark, and only what is left
+                // of it at the last goes over into a bright bank behind: half as bright as the bank it looked like glass, with its rocks
+                // still to be seen and a dark islet before it (Valua's far end from (0, 2300): Mac, 2026-12-28, 2e16965a). The land's own
+                // place tells it too, for one who looks at it from out in a fairer fog, as there (bf1407b2 did nothing).
+                kept_dark = max(murk(), 1.0 - sun_may(horizontal(o + dir * reach))) * (1.0 - smoothstep(0.62, 0.90, fog));
+                kept_from = reach;
             }
             let back = march_span(o, dir, alt0, dir_up, select(reach, 0.0, weathered()), p.march.z, jitter);
             if (weathered()) {
@@ -2688,12 +2733,15 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
                 var seen = mix(cl.rgb, far, fog) + own * cl.a;
                 // The same for what a storm's rain and cloud mostly cover, however light the fog: Glacia's white ice, far off by the
                 // tornadoes.
-                let veiled = smoothstep(0.25, 0.60, 1.0 - cl.a) * smoothstep(0.06, 0.11, fog) * smoothstep(0.2, 0.5, p.weather.x);
+                let veiled = smoothstep(0.25, 0.60, 1.0 - cl.a) * smoothstep(0.2, 0.5, p.weather.x) *
+                             max(smoothstep(0.06, 0.45, fog), smoothstep(0.06, 0.11, fog) * smoothstep(3000.0, 4200.0, vd / p.row0.w));
                 // A little darker than that, so that a coast tells from the fog, but not where the fog, or the rain and cloud before it, have all
                 // but hidden it: there it stood as a flat shape, and its edge jumped to the sky's colour where the last of it went. By the
                 // fog alone it still did in the tornadoes' storm, whose rain hides land in half a fog (Mac, 2026-12-26, 381f5081).
                 let most = mix(0.94, 1.0, smoothstep(0.55, 0.86, 1.0 - cl.a * (1.0 - fog))) * luma(behind);
-                seen *= mix(1.0, min(1.0, most / max(luma(seen), 1e-4)), max(smoothstep(0.12, 0.45, fog), veiled));
+                // It lets go over most of the fog's range: from 0.45 to 0.12 an island before the Dark Rift's black went from an outline to a lit
+                // rock in 4 s of flying, and seemed to pop in (Mac, 2026-12-27, 9655390a: fog 0.35 at tick 2670, 0.14 at 2770).
+                seen *= mix(1.0, min(1.0, most / max(luma(seen), 1e-4)), max(smoothstep(0.10, 0.85, fog), veiled));
                 return vec4f(with_sun(seen, normalize(to_world(view_ray(uv))), b.a, fog, in.seen), 1.0);
             }
             if (p.look2.w > 0.0) {
@@ -3790,10 +3838,11 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
         disc[0], disc[1], disc[2], t.keep_sky > 0.5f ? 0.0f : t.disc * sky.disc,
     };
     bool banks = false; /* whether the walls' map has any but the Dark Rift's */
-    params[WallMapVersion - 1] = 1.0f; /* the map's half side, which the shader divides by, though there is none yet */
     if (world_map && !battle && (t.walls > 0.5f || skies_weather_rift())) {
         if (const std::shared_ptr<const WallMap> walls = skies_cloud_walls_map()) {
-            const float place[4] = {walls->middle[0], walls->middle[1], walls->half, float(walls->version)};
+            /* The game's cells reach 2,400 and the far land's walls as far as the weather's longer sight, which comes over some seconds. */
+            const float end = std::max(2350.0f, 1200.0f * skies_weather_sight());
+            const float place[4] = {walls->middle[0], walls->middle[1], end, float(walls->version)};
             memcpy(&params[WallMapVersion - 3], place, sizeof(place));
             banks = walls->pale;
             std::lock_guard lock(slot_mutex);

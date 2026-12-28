@@ -70,7 +70,8 @@ int skies_language_mod_messages(const char *script, FsMessages *messages, SkiesT
 
 /*
  * What the mod's files say, as they say it (UTF-8), for the translators' tools
- * (language_tools.c): each entry of text/<script>.lua, and each of menus.lua.
+ * (language_tools.c): each entry of text/<script>.lua, each of menus.lua, and each of
+ * speakers.lua (`key` the English name, `text` the mod's).
  */
 typedef struct SkiesLanguageEntry {
     const char *key;     /* a message's name; NULL for a menu's text */
@@ -85,6 +86,7 @@ typedef void (*SkiesLanguageVisitor)(void *context, const SkiesLanguageEntry *en
 int skies_language_mod_script_entries(const char *script, SkiesLanguageVisitor visit, void *context, char *error,
                                       size_t size);
 int skies_language_mod_menu_entries(SkiesLanguageVisitor visit, void *context, char *error, size_t size);
+int skies_language_mod_speaker_entries(SkiesLanguageVisitor visit, void *context, char *error, size_t size);
 /* The characters drawn as others, "x=y " each, and how many there are. */
 const char *skies_language_mod_dropped(int *count);
 

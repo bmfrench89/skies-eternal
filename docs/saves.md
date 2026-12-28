@@ -12,7 +12,8 @@ for #7 (`.097` for #98 with `--save-files`, below).
 
 - By default the user folder is the per-user one SDL picks for "Skies Eternal"
   (`~/Library/Application Support/Skies Eternal` on macOS), or the folder a game launcher
-  names in `RECOMPLAUNCHER_DATA` ([launchers.md](launchers.md)). The log names the folder:
+  names in `RECOMPLAUNCHER_DATA` ([launchers.md](launchers.md)), or `userdata` beside the
+  program in the portable download ([portable.md](portable.md)). The log names the folder:
   `[INFO: skies::card] memory card in slot A: ...`.
 - `--card-dir <dir>` makes `<dir>` the user folder, so the card is `<dir>/USA/Card A`
   (made if missing). Aurora also keeps its controller-port map and imgui.ini in that
@@ -129,6 +130,32 @@ bytes under any number), so leaving it set copies nothing the second time. It wo
 card mode too, where only files 1 to 7 show. A Dolphin that keeps a GCI folder (its
 default, `GC/USA/Card A`) needs no import: point `--import-card` at each `.gci`, or copy
 them in.
+
+#### European saves
+
+The European game's saves (`GEAP8P`) come in the same way, from `MemoryCardA.EUR.raw`, a
+`.gci`, or the folder `GC/EUR/Card A`. A `.gci` must go through `--import-card` rather than be
+copied in, because the card finds a save by its game code: the import writes `GEAE` in the
+`.gci` header and leaves the 0x6000 bytes of the save alone.
+
+Nothing else differs, checked on the two discs (2026-12-28):
+
+- The functions that build, sign, write and scan a save are the US ones instruction for
+  instruction (0x801A456C, 0x801A41EC, 0x801A3B30 and 0x801A2D60; addresses aside), with the
+  same signature. `memory_card_find_skies_save` differs in the game code. The one that restores
+  a save (0x801A4354) differs in where it takes the ship's name from, a language's string table.
+- The saved blocks sit at the same distances from each other, so they have the same sizes.
+- All 258 field scripts name the same event flags and the same script bytes in both games, but
+  for byte 87, the European game's language. It is saved; no US script names it, and with a
+  European language the port writes it every frame, as the European game does.
+- The names in a save are written again from the running game's tables as it loads.
+
+Tested 2026-12-28 with a save the European game wrote in Dolphin (the Lower City inn). Imported
+from the `.gci`, it loaded in the same room with the same party, levels, gold and play time, on
+the US disc; it also loaded on the European one in French. From a raw card image it was listed
+and loaded in the same room. A second import copied nothing.
+
+The Japanese game's saves have another name and are not read.
 
 `tools/saves/card_image.py out.raw a.gci b.gci ...` builds a 59-block card image from
 `.gci` files, for testing the import. Tested 2026-11-20: a real Dolphin card image with

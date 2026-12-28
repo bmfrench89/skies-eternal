@@ -1,5 +1,9 @@
 # Making a language
 
+To play in a translation somebody else made, or for a gentler start on your own, read
+[Fan translations](https://www.skieseternal.com/modding/translations.html) on the website. This is
+the full reference.
+
 A mod can add a language of its own: a folder with the translated text, which then has its
 name in the launcher's language list beside English and Français
 ([decision 0058](../decisions/0058-language-mods.md)). It works over the US disc and over the
@@ -42,7 +46,8 @@ your own disc.
        skies-eternal --disc us.rvz --language ca --check-language report.txt
 
    The report has a line for each text that is still missing, that is too long for its place, or
-   that the game would not understand, and the counts at the end.
+   that the game would not understand, and the counts at the end. A line you have not changed
+   yet is not missing, so the counts do not tell how far you are.
 
 7. **Make the copy to share**:
 
@@ -51,7 +56,10 @@ your own disc.
    The game's own text belongs to its owners, and the files you started from are full of it.
    This writes a copy that has only what you translated: lines still the same as the disc's are
    left out, and they play in English from each player's own disc. Share that folder, never the
-   first one. Comments you wrote in `text/` and `menus.lua` are not copied.
+   first one. Give the disc you wrote the text out from: the US and European discs word some
+   lines differently, and with the other one those would count as yours. Comments you wrote in
+   `text/`, `menus.lua` and `speakers.lua` are not copied. (2.0.0 copied `speakers.lua` whole:
+   with it, delete the names you did not change from the copy.)
 
 ## From a translation patch for the European disc
 

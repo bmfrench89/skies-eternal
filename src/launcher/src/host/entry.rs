@@ -73,7 +73,7 @@ pub fn config() -> Config {
 pub fn save_setting(id: &str, value: &[u8]) {
     let path = settings_path();
     let mut settings = Settings::default();
-    let _ = settings.load(&path); // the first one makes the file
+    let _ = load(&mut settings, &path); // the first one makes the file
     settings.set(id, value);
     save(&settings, &path);
 }
@@ -86,8 +86,21 @@ pub fn keep_setting(id: &str, value: &[u8]) {
     }
 }
 
+/// Reads launcher.ini; a portable download's paths inside its folder are where the folder is now.
+pub fn load(settings: &mut Settings, path: &Path) -> std::io::Result<()> {
+    settings.load(path)?;
+    if let Some(folder) = system::portable_folder() {
+        settings.moved_to(&folder);
+    }
+    Ok(())
+}
+
 fn save(settings: &Settings, path: &Path) {
-    if let Err(why) = settings.save(path) {
+    let saved = match system::portable_folder() {
+        Some(folder) => settings.movable(&folder).save(path),
+        None => settings.save(path),
+    };
+    if let Err(why) = saved {
         log!(Warning, "could not save {}: {why}", path.display());
     }
 }
@@ -422,7 +435,7 @@ fn run(args: impl IntoIterator<Item = Vec<u8>>) -> End {
     let user_folder = system::user_folder();
     let settings_path = settings_path();
     let mut settings = Settings::default();
-    let first_run = settings.load(&settings_path).is_err();
+    let first_run = load(&mut settings, &settings_path).is_err();
     let from = if first_run { "no settings yet at" } else { "settings from" };
     log!(Info, "{from} {}", settings_path.display());
 
@@ -640,7 +653,7 @@ pub unsafe extern "C" fn skies_launcher_progress(done: f32) -> c_int {
     let mut preparing = PREPARING.lock().unwrap_or_else(PoisonError::into_inner);
     let preparing = preparing.get_or_insert_with(|| {
         let mut settings = Settings::default();
-        let _ = settings.load(&settings_path()); // none: the system's sky
+        let _ = load(&mut settings, &settings_path()); // none: the system's sky
         Preparing { start: Instant::now(), night: chosen_night(&settings, system::dark), last: None }
     });
     if preparing.last.is_some_and(|last| last.elapsed() < PREPARING_FRAME) {
@@ -663,7 +676,7 @@ pub unsafe extern "C" fn skies_launcher_progress(done: f32) -> c_int {
 pub unsafe extern "C" fn skies_launcher_saved_setting(id: *const c_char) -> *const c_char {
     static ANSWER: Mutex<Option<CString>> = Mutex::new(None);
     let mut settings = Settings::default();
-    let _ = settings.load(&settings_path()); // none saved yet: the initial ones
+    let _ = load(&mut settings, &settings_path()); // none saved yet: the initial ones
     let launcher = Launcher::new(config());
     let value = launcher.get(&settings, &CStr::from_ptr(id).to_string_lossy());
     let mut answer = ANSWER.lock().unwrap_or_else(PoisonError::into_inner);
