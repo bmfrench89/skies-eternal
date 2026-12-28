@@ -214,7 +214,9 @@ stretched.
   at 4:3. What that function draws with a smaller texture, or without one, still
   stretches: the grey behind the intro text (8x8), the smoke and haze (64, 128 C4), and
   the flashes. Its textures always come from a file's texture list, never a frame copy,
-  so a copy of the screen is never taken for a picture. The rule cannot be general: a
+  so a copy of the screen is never taken for a picture. The scene path (2.0) draws a 2D quad
+  after its drawer has returned when anything 3D waits, so the item keeps the mode
+  (`TexturedArgs.picture`, scene.c) and sets it again as it is drawn. The rule cannot be general: a
   frame copy (the screen filter, the battle screenshot) is as wide as a picture, and
   the texture the port can see in map 0 is not always the one drawn (the screen filter
   samples map 2 while map 0 holds a stale 256x256 texture).

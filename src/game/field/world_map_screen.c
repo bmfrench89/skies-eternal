@@ -12,6 +12,7 @@
 #include "route_curve_key.h"
 
 extern const char *skies_language_text_at(unsigned int address, const char *us);
+extern void skies_world_sun(float x, float y, float z);
 
 typedef signed char s8;
 typedef signed int s32;
@@ -2094,6 +2095,14 @@ void fld_lightch_task(RouteTask *task) {
         scene_light_set_directional(0x7FFFFFFF, work.values[6], work.values[7],
                      work.values[8], work.values[3], work.values[4],
                      work.values[5]);
+        { /* skies: the way all seven lights shine together, for a sun that stands still as the ship sails (god_rays.cpp) */
+            f32 all[3] = { 0.0f, 0.0f, 0.0f };
+            for (i = 1; i <= 7; i++) {
+                for (j = 0; j < 3; j++)
+                    all[j] += record[-i].values[6 + j];
+            }
+            skies_world_sun(all[0], all[1], all[2]);
+        }
 
         break;
     case 0xFF:

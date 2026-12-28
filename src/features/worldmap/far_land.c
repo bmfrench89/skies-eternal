@@ -4,7 +4,8 @@
  *
  * The game keeps the ship's cell of 2,400 units and its eight neighbours (map_cell_loader_task,
  * src/game/field/map_cells.c), so there is land to at least 2,400 units and no farther. This
- * loads the cell files of the ring round those (16 more) and draws only their islands, each as
+ * loads the cell files of the ring round those (16 more), hands their cloud walls to the real clouds
+ * (cloud_walls.cpp) and draws only their islands, each as
  * its own task would (map_cell_follower_delayed): the same model at the same place by the same
  * calls. It spawns none of the game's objects, so nothing there moves, sounds, collides or draws
  * from the game's random numbers. While the game loads a cell the ship comes near, the copy here
@@ -17,6 +18,7 @@
 #include "../../host/platform.h"
 #include "../../game/include/field_actor.h"
 #include "../../game/include/heap.h"
+#include "../../game/include/look_hooks.h"
 #include "../../game/include/task.h"
 
 #include <math.h>
@@ -74,6 +76,7 @@ extern void model_load_relocate_mld(void *file);
 extern void fn_80250850(void); /* resets the GX texture caches */
 extern void *field_record_model_textures(void **textures, void *record, int32_t index);
 extern uint32_t model_chunk_find_name(signed char *name);
+extern void *model_chunk_skip_known_header(void *model);
 extern void clip_planes_push(void *task);
 extern void clip_planes_pop(void);
 extern void view_set_near_far(float near, float far);
@@ -318,6 +321,27 @@ static void draw_cell(Cell *cell, float x, float z) {
     }
 }
 
+/* Hands over a cell's cloud walls as their own task does each tick (fld_storm1_wall_task), (x, z) being where the cell's middle is
+ * from the ship and `ship_cell` the middle of the ship's. The walls of a cell are spawned without conditions; which there are goes by the file's version. */
+static void show_walls(const Cell *cell, int row, int column, float x, float z, const float *ship_cell) {
+    MapRecord *records = HOST(cell->file->records);
+    const float own_x = WORLD_HALF_X - CELL_SIZE * ((float)column + 0.5f);
+    const float own_z = WORLD_HALF_Z - CELL_SIZE * ((float)row + 0.5f);
+
+    for (int32_t i = 0; skies_cloud_walls_on != 0 && i < cell->file->count; i++) {
+        if (strncmp(records[i].name, "fldStorm1", sizeof(records[i].name)) == 0) {
+            void *textures = NULL;
+            const float place[3] = {records[i].place[0] - own_x + x, records[i].place[1],
+                                    records[i].place[2] - own_z + z};
+            void *model = field_record_model_textures(&textures, &records[i], 0);
+
+            if (model != NULL) {
+                skies_cloud_wall(model_chunk_skip_known_header(model), place, ship_cell);
+            }
+        }
+    }
+}
+
 static void far_land_run(SkiesTask *task) {
     const float land = skies_weather_land();
     int ship_row, ship_column, missing = 0;
@@ -371,6 +395,10 @@ static void far_land_run(SkiesTask *task) {
                 const float x = WORLD_HALF_X - CELL_SIZE * (float)(ship_column + dx) - 0.5f * CELL_SIZE;
                 const float z = WORLD_HALF_Z - CELL_SIZE * (float)(ship_row + dz) - 0.5f * CELL_SIZE;
 
+                const float ship_cell[3] = {WORLD_HALF_X - CELL_SIZE * ((float)ship_column + 0.5f), 0.0f,
+                                            WORLD_HALF_Z - CELL_SIZE * ((float)ship_row + 0.5f)};
+
+                show_walls(cell, row, column, x, z, ship_cell);
                 if (!out_of_sight(x, z, land)) {
                     draw_cell(cell, x, z);
                 }

@@ -956,7 +956,7 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
         deck: Deck::Gameplay,
         kind: Kind::File,
         label: "Bring saves from Dolphin",
-        help: "A Dolphin memory card (.raw) or a .gci: its Skies saves join yours as the game starts, \
+        help: "A Dolphin memory card (.raw) or a .gci, from the US or European game: its Skies saves join yours as the game starts, \
                each in a free file. Nothing is overwritten, and a save already here is skipped.",
         flag: Some("--import-card"),
         initial: "",

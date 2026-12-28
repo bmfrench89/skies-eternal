@@ -378,6 +378,9 @@ def collect(build: Path, data: set[str], jobs: int) -> dict[str, list[dict]]:
     # A source the build generates (language_letters_bin.c) declares no retail data, and isn't there
     # until something is built: these checks run on a build that is only configured.
     commands = [entry for entry in commands if build.resolve() not in Path(entry["file"]).resolve().parents]
+    # Nor does a unit test, whose build of a feature sees aurora's own headers.
+    commands = [entry for entry in commands
+                if "_tests.dir/" not in (entry.get("command") or " ".join(entry.get("arguments", ())))]
     # The generator orders compile_commands.json differently on each host, and the first
     # unit to declare a type names it, so walk the units in a fixed order.
     commands.sort(key=lambda entry: os.path.relpath(entry["file"], REPO_ROOT))

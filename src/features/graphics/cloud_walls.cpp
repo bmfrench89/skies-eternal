@@ -8,18 +8,25 @@
  * curve that stops the ship runs. The middles go to it as a map seen from above: for each point, how far the
  * nearest one is, so that a ray can stride through open air up to the bank.
  *
+ * The game has the walls of the ship's map cell and its eight neighbours, so to 2,400 units at least. With the weather's far
+ * land (far_land.c) those of the 16 cells round them come from there, by the same call, and the banks stand to where the land
+ * does: seen from 2,400 only, a bank's next part grew out of the air at the end of the one before (Mac, 2026-12-27, 9655390a).
+ *
  * The map is made anew only when the walls change: when a map cell is loaded or left (every 2,400 units
- * the ship sails), or the story moves one. Nothing is written to the game's data, and the ship is stopped
- * where it always was.
+ * the ship sails), or the story moves one. It is made beside the game, which goes on with the one before. Nothing is written to
+ * the game's data, and the ship is stopped where it always was.
  */
 
 #include "cloud_walls.hpp"
 #include "../worldmap/weather.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <future>
 #include <iterator>
 
 #define _Static_assert static_assert /* njobject.h is a C header */
@@ -43,9 +50,10 @@ int skies_cloud_walls_on; /* set by skies_real_clouds_frame_begin */
 
 namespace {
 
-constexpr float MapHalf = 3840.0f;   /* the cells loaded reach 3,600 from the middle of the ship's */
+constexpr float MapHalf = WallMapHalf;
 constexpr float Reach = 400.0f;      /* no texel says more than this */
-constexpr size_t WallsMost = 64;
+constexpr size_t WallsMost = 128;    /* the map has 75; one may be there at two of its images for a moment */
+constexpr unsigned Lingers = 20;     /* frames a wall stays that is no longer handed over: from the game's cells to the far land's, or back */
 constexpr int DepthMost = 8;
 
 struct Point {
@@ -54,19 +62,27 @@ struct Point {
 struct Triangle {
     Point corner[3];
 };
+/* A piece of a wall's middle, seen from above. */
+struct Piece {
+    float ax, az, bx, bz;
+    float foot, top_a, top_b; /* how high it stands at either end */
+    unsigned wall;
+    bool dark; /* of the Dark Rift */
+};
 struct Wall {
-    const void *tree;
     float position[3];
-    const void *model;  /* the root's, and its first vertex: another wall can come to the same address */
-    float first[3];
+    float first[3];            /* its model's first vertex: another wall can come to the same place */
+    std::vector<Piece> pieces; /* its middle */
+    unsigned frame;            /* handed over last */
 };
 
-std::vector<Wall> walls, mapped; /* handed over since the last map was asked for; and those of `map` */
+std::vector<Wall> walls;
+bool walls_changed;
 float middle[2], mapped_middle[2];
 bool mapped_rift; /* the map keeps the Dark Rift's walls apart */
 std::shared_ptr<const WallMap> map;
+std::future<std::shared_ptr<const WallMap>> making;
 unsigned versions;
-unsigned walls_frame; /* the tick `walls` are of */
 
 uint16_t half_float(float v) {
     uint32_t bits;
@@ -173,14 +189,6 @@ void read_tree(const NjObject *node, int depth, std::vector<Triangle> &to) {
     }
 }
 
-/* A piece of a wall's middle, seen from above. */
-struct Piece {
-    float ax, az, bx, bz;
-    float foot, top_a, top_b; /* how high it stands at either end */
-    unsigned wall;
-    bool dark; /* of the Dark Rift */
-};
-
 /*
  * The Dark Rift runs over the world map as a chain of the game's dark cloud walls (route objects 900 to 931, whose sheets are dark
  * and whose barrier is of type 3), pale walls being 800 to 865. Only those of the nine cells round the ship are loaded, and
@@ -254,22 +262,22 @@ void slope_ends(std::vector<Piece> &pieces) {
 }
 
 /* The middle of a wall: from one tip to the other, half way between the sheets on either side. */
-void find_middle(const std::vector<Triangle> &triangles, size_t first, unsigned wall, std::vector<Piece> &to) {
+void find_middle(const std::vector<Triangle> &triangles, std::vector<Piece> &to) {
     constexpr int Stations = 24;
     float foot = 1e30f, top = -1e30f, widest = 0.0f;
     Point a{}, b{};
-    for (size_t i = first; i < triangles.size(); i++) {
+    for (size_t i = 0; i < triangles.size(); i++) {
         for (const Point &corner : triangles[i].corner) {
             foot = std::min(foot, corner.y);
             top = std::max(top, corner.y);
         }
     }
     /* The tips are the two corners farthest apart: the farthest from any, then the farthest from that, twice over. */
-    for (int turn = 0; turn < 3 && first < triangles.size(); turn++) {
-        const Point from = turn == 0 ? triangles[first].corner[0] : b;
+    for (int turn = 0; turn < 3 && !triangles.empty(); turn++) {
+        const Point from = turn == 0 ? triangles[0].corner[0] : b;
         float most = -1.0f;
         Point far_one = from;
-        for (size_t i = first; i < triangles.size(); i++) {
+        for (size_t i = 0; i < triangles.size(); i++) {
             for (const Point &corner : triangles[i].corner) {
                 const float away = std::hypot(corner.x - from.x, corner.z - from.z);
                 if (away > most) {
@@ -289,7 +297,7 @@ void find_middle(const std::vector<Triangle> &triangles, size_t first, unsigned 
     float low[Stations + 1], high[Stations + 1];
     std::fill(low, low + Stations + 1, 1e30f);
     std::fill(high, high + Stations + 1, -1e30f);
-    for (size_t i = first; i < triangles.size(); i++) {
+    for (size_t i = 0; i < triangles.size(); i++) {
         for (int k = 0; k < 3; k++) {
             const Point &p = triangles[i].corner[k], &q = triangles[i].corner[(k + 1) % 3];
             const float pu = ((p.x - a.x) * dx + (p.z - a.z) * dz) / widest * Stations, pv = (p.z - a.z) * dx - (p.x - a.x) * dz;
@@ -305,7 +313,7 @@ void find_middle(const std::vector<Triangle> &triangles, size_t first, unsigned 
         }
     }
     bool begun = false;
-    Piece piece{.ax = 0.0f, .az = 0.0f, .bx = 0.0f, .bz = 0.0f, .foot = foot, .top_a = top, .top_b = top, .wall = wall, .dark = false};
+    Piece piece{.ax = 0.0f, .az = 0.0f, .bx = 0.0f, .bz = 0.0f, .foot = foot, .top_a = top, .top_b = top, .wall = 0, .dark = false};
     for (int at = 0; at <= Stations; at++) {
         if (low[at] > high[at]) {
             continue;
@@ -322,12 +330,13 @@ void find_middle(const std::vector<Triangle> &triangles, size_t first, unsigned 
     }
 }
 
-std::shared_ptr<const WallMap> make_map(const std::vector<Piece> &pieces) {
+/* The map round `middle`. On a thread of its own. */
+std::shared_ptr<const WallMap> make_map(std::vector<Piece> pieces, std::array<float, 2> middle, unsigned version) {
+    slope_ends(pieces);
     auto made = std::make_shared<WallMap>();
-    made->version = ++versions;
+    made->version = version;
     made->middle[0] = middle[0];
     made->middle[1] = middle[1];
-    made->half = MapHalf;
     constexpr float Texel = 2.0f * MapHalf / WallMapSize;
     struct Place {
         float away = Reach, foot = -250.0f, dark = Reach;
@@ -372,40 +381,51 @@ std::shared_ptr<const WallMap> make_map(const std::vector<Piece> &pieces) {
     return made;
 }
 
-bool same(const Wall &a, const Wall &b) {
-    return a.tree == b.tree && a.model == b.model && memcmp(a.position, b.position, sizeof(a.position)) == 0 &&
-           memcmp(a.first, b.first, sizeof(a.first)) == 0;
-}
-
 } // namespace
 
 /*
  * skies_cloud_wall (port; the real clouds' walls).
- * Game: fld_storm1_wall_task, each tick, before it draws one of the world map's cloud walls.
+ * Game: fld_storm1_wall_task, each tick, before it draws one of the world map's cloud walls. And far_land.c, for those of the
+ *   cells the game hasn't loaded.
  * In: the root of the wall's model; where it stands; the middle of the map cell the ship is in. A wall's
  *   own rotation is half a turn about y and its scale 1, on all 75 (read from the disc's cells, Mac, 2026-12-26).
  * Out: 1 when the real clouds draw this wall and the game's sheets are to be left out, else 0.
- * Side effects: remembers the wall until the tick's clouds are drawn.
- * Confirmed: not yet run in the game.
+ * Side effects: remembers the wall for as long as it is handed over; the first time its middle is found from its model.
+ * Confirmed: the game's own, see docs/real-clouds.md, "The cloud walls"; the far land's not yet run in the game.
  */
 extern "C" int skies_cloud_wall(const void *tree, const float *position, const float *cell) {
     if (tree == nullptr || skies_cloud_walls_on == 0) {
         return 0;
     }
-    if (walls_frame != skies_vi_frames()) { /* a tick whose clouds weren't drawn leaves its own behind */
-        walls_frame = skies_vi_frames();
-        walls.clear();
-    }
-    if (walls.size() < WallsMost) {
-        Wall wall{.tree = tree, .position = {position[0], position[1], position[2]}, .model = nullptr, .first = {}};
-        if (const NjChunkModel *model = model_of(static_cast<const NjObject *>(tree)); model != nullptr && model->vlist != 0) {
-            wall.model = model;
-            memcpy(wall.first, static_cast<const uint32_t *>(HOST(model->vlist)) + 2, sizeof(wall.first));
-        }
-        walls.push_back(wall);
-    }
     middle[0] = cell[0];
     middle[1] = cell[2];
+    float first[3] = {};
+    if (const NjChunkModel *model = model_of(static_cast<const NjObject *>(tree)); model != nullptr && model->vlist != 0) {
+        memcpy(first, static_cast<const uint32_t *>(HOST(model->vlist)) + 2, sizeof(first));
+    }
+    for (Wall &wall : walls) {
+        /* The game and the far land reckon the same place in another order. */
+        if (std::fabs(wall.position[0] - position[0]) < 1.0f && std::fabs(wall.position[1] - position[1]) < 1.0f &&
+            std::fabs(wall.position[2] - position[2]) < 1.0f && memcmp(wall.first, first, sizeof(first)) == 0) {
+            wall.frame = skies_vi_frames();
+            return 1;
+        }
+    }
+    if (walls.size() < WallsMost) {
+        Wall wall{.position = {position[0], position[1], position[2]}, .first = {first[0], first[1], first[2]}, .pieces = {},
+                  .frame = skies_vi_frames()};
+        static std::vector<Triangle> triangles;
+        triangles.clear();
+        render_matrix_push();
+        render_matrix_set_identity(nullptr);
+        render_matrix_translate(nullptr, position[0], position[1], position[2]);
+        render_matrix_rotate_yxz(nullptr, 0, -0x8000, 0);
+        read_tree(static_cast<const NjObject *>(tree), 0, triangles);
+        render_matrix_pop();
+        find_middle(triangles, wall.pieces);
+        walls.push_back(std::move(wall));
+        walls_changed = true;
+    }
     return 1;
 }
 
@@ -437,41 +457,35 @@ std::vector<uint16_t> skies_dark_wall_map() {
 }
 
 std::shared_ptr<const WallMap> skies_cloud_walls_map() {
+    const unsigned frame = skies_vi_frames();
+    walls_changed |= std::erase_if(walls, [&](const Wall &wall) { return frame - wall.frame > Lingers; }) != 0;
     if (walls.empty()) {
         return nullptr;
     }
     const bool rift = skies_weather_rift();
-    if (map == nullptr || rift != mapped_rift || memcmp(middle, mapped_middle, sizeof(middle)) != 0 || walls.size() != mapped.size() ||
-        !std::equal(walls.begin(), walls.end(), mapped.begin(), same)) {
-        std::vector<Triangle> triangles;
+    if (!making.valid() && (map == nullptr || walls_changed || rift != mapped_rift || memcmp(middle, mapped_middle, sizeof(middle)) != 0)) {
         std::vector<Piece> pieces;
         for (const Wall &wall : walls) {
-            const size_t first = triangles.size();
-            render_matrix_push();
-            render_matrix_set_identity(nullptr);
-            render_matrix_translate(nullptr, wall.position[0], wall.position[1], wall.position[2]);
-            render_matrix_rotate_yxz(nullptr, 0, -0x8000, 0);
-            read_tree(static_cast<const NjObject *>(wall.tree), 0, triangles);
-            render_matrix_pop();
-            const size_t own = pieces.size();
-            find_middle(triangles, first, unsigned(&wall - walls.data()), pieces);
             /* A dark wall lies along the rift's line; a pale one at most crosses it. Without the rift they are banks like the others. */
-            size_t close = 0;
-            for (size_t i = own; i < pieces.size(); i++) {
-                close += skies_dark_wall_distance(0.5f * (pieces[i].ax + pieces[i].bx), 0.5f * (pieces[i].az + pieces[i].bz)) < 220.0f;
-            }
-            for (size_t i = own; i < pieces.size(); i++) {
-                pieces[i].dark = rift && 2 * close > pieces.size() - own;
+            const auto close = std::count_if(wall.pieces.begin(), wall.pieces.end(), [](const Piece &piece) {
+                return skies_dark_wall_distance(0.5f * (piece.ax + piece.bx), 0.5f * (piece.az + piece.bz)) < 220.0f;
+            });
+            for (Piece piece : wall.pieces) {
+                piece.wall = unsigned(&wall - walls.data());
+                piece.dark = rift && 2 * size_t(close) > wall.pieces.size();
+                pieces.push_back(piece);
             }
         }
-        slope_ends(pieces);
-        map = make_map(pieces);
-        mapped = walls;
+        skies_log(SKIES_LOG_INFO, MODULE, "cloud walls %u: %zu walls of %zu pieces round (%.0f, %.0f)", versions + 1, walls.size(),
+                  pieces.size(), middle[0], middle[1]);
+        making = std::async(std::launch::async, make_map, std::move(pieces), std::array{middle[0], middle[1]}, ++versions);
+        walls_changed = false;
         mapped_rift = rift;
         memcpy(mapped_middle, middle, sizeof(middle));
-        skies_log(SKIES_LOG_INFO, MODULE, "cloud walls %u: %zu walls of %zu triangles round (%.0f, %.0f)", map->version,
-                  walls.size(), triangles.size(), middle[0], middle[1]);
     }
-    walls.clear();
+    /* A run at any speed gives the same pictures each time. */
+    if (making.valid() && (skies_fast() || making.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+        map = making.get();
+    }
     return map;
 }

@@ -170,9 +170,16 @@ flying. Under clouds that are seen for tens of thousands, every island came out 
   The first one loaded was drawn everywhere, so the ground by the ship was blurred by a far cell's (Mac, 2026-12-26). A name that is taken by a smaller picture
   is changed, and a smaller picture takes the name of a larger one that is there (cell 44's own ground is the small one of its name), as its file is loaded, while there are far cells (`name_apart`, texture_cache.c).
 
+- Near Glacia, once the snow had put the Dark Rift out (its strength is 0 there), three tornadoes that stood behind a pale cloud wall jumped in front of it
+  within two ticks (3018 to 3020 of a flight in along the ice; seen by Endymion in the trailer, 2026-12-27, 9655390a). The banks were then marched after the tornadoes and so
+  lay behind whatever these had drawn. They are marched first there too now, as beside the rift, and a tornado ends at the bank. In the test scene (three
+  tornadoes behind a bank, no rift) the funnels stood whole before it, and now show over its top as they do with a rift; every other job there is the same to the pixel.
 - Land the fog had all but hidden stood in the tornadoes' storm as a flat shape with a hard edge, 6 % darker than the sky (Mac, 2026-12-26, 6db4a296: 88, 100, 116 before 96, 107, 125). In a storm
   land is held to 0.94 of what lies behind it, so that a coast tells from the fog; that held up to the last of the fog, where land goes to the sky's own colour at once. It now ends as the fog
   and the rain and cloud before the land close, from 0.55 to 0.86 of all they hide (`most` in the composite). By the fog alone the shapes were still there (381f5081); now they are gone, at four times the contrast too (Mac, 17b7fac5).
+- That limit let go between 0.45 and 0.12 of fog, and under a storm's cloud between 0.11 and 0.06. Before the Dark Rift's black an island so went from a dark outline
+  to a lit rock in 4 seconds of flying, though its fog thinned evenly (0.35 to 0.06 in 150 ticks), and Endymion took it for pop-in (the weather trailer's cloud wall shot,
+  Mac, 2026-12-27, 9655390a, ticks 2670 to 2820). It lets go from 0.85 to 0.10 now, and under a storm's cloud from 0.45 to 0.06 but for what is more than 3,000 to 4,200 units off. Not yet seen in the game.
 - Land in the fog stood as pale flat shapes near the horizon in a storm (Mac, 2026-12-26). It wasn't the fog's colour (a frame has one) nor how much fog the
   normals tell (it agrees with the distance; `SKIES_REAL_CLOUDS_DEBUG=8`). Two things made it. The land was lit as by the sky at the ship, and the rain before it is left out of a look that ends at a wall
   of the Dark Rift. So what is seen of land in the fog is no brighter than a shade under all there is along the same look (`composed`), which cured the big land. Glacia's white

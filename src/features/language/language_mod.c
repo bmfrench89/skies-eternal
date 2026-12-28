@@ -620,15 +620,12 @@ static void visit_entry(SkiesTextReading reading, SkiesLanguageEntry *entry, Ski
     free(speaker);
 }
 
-int skies_language_mod_script_entries(const char *script, SkiesLanguageVisitor visit, void *context, char *error,
-                                      size_t size) {
+/* Each entry of a file whose keys are names: a script's messages, or the speakers. */
+static int named_entries(const char *relative, SkiesLanguageVisitor visit, void *context, char *error, size_t size) {
     lua_State *L = state.L;
     SkiesTextReading reading;
-    char relative[96];
     const int top = lua_gettop(L);
-    int loaded;
-    snprintf(relative, sizeof(relative), "text/%s.lua", script);
-    loaded = load_table(relative, &reading, error, size);
+    const int loaded = load_table(relative, &reading, error, size);
     if (loaded > 0) {
         lua_pushnil(L);
         while (lua_next(L, top + 1) != 0) {
@@ -641,6 +638,17 @@ int skies_language_mod_script_entries(const char *script, SkiesLanguageVisitor v
     }
     lua_settop(L, top);
     return loaded;
+}
+
+int skies_language_mod_script_entries(const char *script, SkiesLanguageVisitor visit, void *context, char *error,
+                                      size_t size) {
+    char relative[96];
+    snprintf(relative, sizeof(relative), "text/%s.lua", script);
+    return named_entries(relative, visit, context, error, size);
+}
+
+int skies_language_mod_speaker_entries(SkiesLanguageVisitor visit, void *context, char *error, size_t size) {
+    return named_entries("speakers.lua", visit, context, error, size);
 }
 
 int skies_language_mod_menu_entries(SkiesLanguageVisitor visit, void *context, char *error, size_t size) {

@@ -254,9 +254,9 @@ void skies_log_to_file_without_console(void) {
         return;
     }
     /* A game launcher's folder for the game's data, where it looks for a crash's log
-     * (docs/launchers.md); else the port's own folder. */
-    if (skies_launcher_data_folder() != NULL) {
-        folder = SDL_strdup(skies_launcher_data_folder());
+     * (docs/launchers.md), or the portable download's; else the port's own folder. */
+    if (skies_kept_folder() != NULL) {
+        folder = SDL_strdup(skies_kept_folder());
     } else {
         folder = SDL_GetPrefPath(NULL, "Skies Eternal");
     }

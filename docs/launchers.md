@@ -32,6 +32,7 @@ and Quiver's [providers.md](https://github.com/QuiverLauncher/quiver-launcher/bl
 | File | For | What changed for the launchers |
 | --- | --- | --- |
 | `skies-eternal-<v>-windows-x64.zip` | Windows | `recomplauncher.json` beside `skies-eternal.exe` |
+| `skies-eternal-<v>-windows-x64-portable.zip` | Windows, by hand | new: keeps its saves beside it ([portable.md](portable.md)); under a launcher it plays as the other zip does |
 | `skies-eternal-<v>-linux-x86_64.tar.gz` | Linux, Steam Deck | `recomplauncher.json` beside `skies-eternal` |
 | `skies-eternal-<v>-macos-arm64.zip` | Mac, for the launchers | new: `Skies Eternal.app` at the top, `recomplauncher.json` beside it |
 | `skies-eternal-<v>-macos-arm64.dmg` | Mac, by hand | unchanged |

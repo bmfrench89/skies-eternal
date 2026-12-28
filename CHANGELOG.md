@@ -2,6 +2,26 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.0.1 (2026-12-28)
+
+A quick update: saves from the European game, a portable version for Windows, and the cloud fixes we promised in 2.0.0.
+
+**Before you update:** save states made in 2.0.0 won't load in 2.0.1. If you're in the middle of something, load your state in 2.0.0 and save in the game itself first. Your real saves carry over as always.
+
+- **Saves from the European game.** Bring saves from Dolphin, under Gameplay in the launcher, now takes the European game's saves as well as the US game's, from a single .gci file or a whole memory card. They join your other saves, and work with the US disc or the European one. Nothing is overwritten. We've tried it with a save from one point early in the story, so if one of yours doesn't come in, tell us on [our Discord](https://discord.gg/zcEmHNqPjn).
+- **A portable version for Windows.** It's a second download, with "portable" in its name. It keeps your saves, settings, mods and logs in a userdata folder beside the game, and puts nothing in AppData, so you can move the whole folder to another drive or PC. To bring your things along from the ordinary version, copy what's in %APPDATA%\Skies Eternal into userdata. The ordinary download works as it did.
+- **Weather: cloud walls no longer pop in.** With Weather on, the far end of a wall of cloud grew out of thin air as you sailed along it. The walls now stand as far off as the land does.
+- **Cloud walls sink into the sea of clouds.** With Real clouds or Weather on, a wall seen from above or from far off ended in a row of round lumps hanging over the clouds below. Its foot now melts into them.
+- **Weather: Glacia's cloud wall keeps its colour.** It could turn from white to dark grey within seconds as you passed it, because the sun behind the clouds swung round while the ship moved. On the world map the sun now stays put for Real clouds and Sun shafts.
+- **Weather: tornadoes near Glacia stay behind the cloud wall.** When the snow got thick, they jumped in front of it. This and the wall's colour were the two known faults in 2.0.0.
+- **Weather: Valua's far end looks solid.** From some places its land looked like glass in front of a bright bank of cloud. Islands also come out of the haze more gradually.
+- **Weather: no more pale streaks when a cloud wall stops you.** They showed on the clouds as your ship was held at the wall.
+- **Widescreen: place names stay on their signs.** On the world map, a landing place's name could slip off its sign for about a second as the sign appeared.
+- **Widescreen: the intro's text keeps its shape.** In 2.0.0 it widened by a third once the clouds came in behind it. The text cards of the demo that plays if you wait at the title were stretched too, and so was the pirate emblem behind the question about rumble. Thanks to the player who told us.
+- **For translators:** the copy that --share-language makes now leaves out the speakers' names you didn't change. In 2.0.0 it held all of the game's own, so if you made a copy to share with 2.0.0, make it again. There's also a new guide to [playing and making fan translations](https://www.skieseternal.com/modding/translations.html).
+- **The README in the Windows, Mac and Linux downloads** now lists the save state keys, and says that an update stops states from loading.
+- **Known issue on Windows: a freeze in the opening.** On one of our PCs, with an Intel N150's built-in graphics, the game sometimes freezes about a minute into the opening, and the PC needs a restart afterwards. 2.0.0 does it too. We don't know the cause yet; it may come from using that PC over Remote Desktop. If it happens to you, tell us on Discord which graphics chip you have.
+
 ## 2.0.0 (2026-12-28)
 
 Skies Eternal 2.0 draws the game with a new engine. The game underneath still plays by the original's rules. What changed is how the port turns it into a picture, and that decides what we can fix and what we can add from here on.

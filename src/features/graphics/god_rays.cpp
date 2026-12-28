@@ -116,6 +116,8 @@ float sun_colour[3] = {1.0f, 1.0f, 1.0f};
 float view_rotation[9] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
 float view_matrix[12]; /* the whole matrix the rotation came from (3x4, rows), for --real-clouds */
 float light_world[3];
+float world_sun[3];        /* the way to the sun over the world map (skies_world_sun) ... */
+int world_sun_scene = -1;  /* ... and the scene it is for, as up_scene */
 /* The frame's loads of it. light_bank1_to_view_space transforms the table by the matrix stack's top,
  * so a model drawn under its own matrix loads a turned copy; the scene's is the one loaded
  * under the view's own rotation (update_sun). */
@@ -1415,6 +1417,31 @@ extern "C" int skies_god_rays_enabled(void) {
 }
 
 /*
+ * skies_world_sun (port; from fld_lightch_task, once a tick on the world map).
+ * Game: blends its seven regions' lights by the ship's distance to each. They stand near overhead and their
+ *   sideways parts partly cancel, so the heading of the blend swings as the ship sails.
+ * In: the sum of the seven directions as they are in memory (by the clock's hour, with --day-night), which does
+ *   not depend on where the ship is.
+ * Out: none.
+ * Side effects: sets the way to the virtual sun for this scene, which update_sun takes for light 0's. Light 0 itself, which
+ *   the game's models are lit by, is as it was.
+ * Confirmed: along Glacia's ice (ticks 2940 to 3100, 1ee2625c, Mac, 2026-12-27) light 0 stood 1.5 degrees off
+ *   overhead and its heading went round by 55 degrees: a white cloud wall was grey within four seconds, as if it went
+ *   out. With the heading held it stayed white. This function has not been run in the game yet.
+ */
+extern "C" void skies_world_sun(float x, float y, float z) {
+    int32_t route;
+    memcpy(&route, party_route + 4, sizeof(route));
+    if (x * x + y * y + z * z < 1e-6f) {
+        return;
+    }
+    world_sun[0] = -x;
+    world_sun[1] = -y;
+    world_sun[2] = -z;
+    world_sun_scene = route * 2 + (main_mode == 7 ? 1 : 0);
+}
+
+/*
  * update_sun (port; from skies_god_rays_scene and skies_sky_frame).
  * Game: the sun and the view the shafts and the real clouds (src/features/graphics/real_clouds.cpp)
  *   are placed from, once a frame, for whichever of them draws first. Game thread.
@@ -1513,6 +1540,9 @@ static void update_sun(void) {
                           skies_vi_frames(), up_sign < 0.0f ? '-' : '+', "xyz"[axis], best->world[0], best->world[1],
                           best->world[2]);
             }
+        }
+        if (scene == world_sun_scene) {
+            memcpy(light_world, world_sun, sizeof(light_world));
         }
         have_sun = true;
     }
@@ -1859,6 +1889,8 @@ extern "C" void skies_state_god_rays(SkiesState *state) {
     SKIES_STATE_VALUE(state, view_rotation);
     SKIES_STATE_VALUE(state, view_matrix);
     SKIES_STATE_VALUE(state, light_world);
+    SKIES_STATE_VALUE(state, world_sun);
+    SKIES_STATE_VALUE(state, world_sun_scene);
     SKIES_STATE_VALUE(state, candidates);
     SKIES_STATE_VALUE(state, candidate_count);
     SKIES_STATE_VALUE(state, up_axis);

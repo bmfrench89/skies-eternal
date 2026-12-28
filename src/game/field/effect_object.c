@@ -1173,7 +1173,7 @@ extern void block_copy_bytes(void *destination, const void *source, u32 size);
 extern s32 skies_intro_logo_quad(void *list, s32 index, f32 *corners);
 extern void skies_intro_logo_quad_end(void);
 extern unsigned skies_weather_glow(void); /* src/features/worldmap/weather.cpp */
-extern void skies_widescreen_picture(int on);
+extern int skies_widescreen_picture(int on);
 
 void effect_motion_start(EffectMotionStartOwner *owner, s32 index, f32 value);
 effect_child_spawn_task *effect_child_spawn(effect_child_spawn_task *owner, void *kind, int actor_id_wide, EffectChildSpawnContext *context);

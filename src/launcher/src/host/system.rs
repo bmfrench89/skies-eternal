@@ -135,6 +135,7 @@ extern "C" {
 
     // src/host/platform.h
     fn skies_user_folder() -> *const c_char;
+    fn skies_portable() -> c_int;
     fn skies_handheld() -> c_int;
     fn skies_steam_deck() -> c_int;
     fn skies_font_check(path: *const c_char) -> c_int;
@@ -311,6 +312,11 @@ pub fn add_texture(picture: &Picture) -> u64 {
 /// The port's own folder, ending in a separator, or empty.
 pub fn user_folder() -> Vec<u8> {
     unsafe { from_c(skies_user_folder()) }.unwrap_or_default()
+}
+/// The program's folder when this is the portable download, which keeps everything in it
+/// (docs/portable.md).
+pub fn portable_folder() -> Option<Vec<u8>> {
+    if unsafe { skies_portable() } != 0 { base_folder() } else { None }
 }
 /// Beside the game, ending in a separator (Resources in a Mac app).
 pub fn base_folder() -> Option<Vec<u8>> {

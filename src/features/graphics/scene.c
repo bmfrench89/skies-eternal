@@ -468,6 +468,7 @@ typedef struct TexturedArgs {
     int32_t count;
     int32_t enabled;
     uint32_t overlay; /* skies_scene_overlay (look_hooks.h) as its caller had it */
+    int32_t picture; /* skies_widescreen_picture as its caller had it, on the screen */
 } TexturedArgs;
 enum { TEXTURED_VERTEX = 24, TEXTURED_MOST = 4096 };
 
@@ -1219,7 +1220,20 @@ static void run_held(uint32_t next) {
     memmove(held, held + done, held_count * sizeof(held[0]));
 }
 
-/* Draws the items that wait, each with the models as they were when it was recorded. */
+/* Sets the --widescreen edge pin from inside a flush and returns the one before it: the graphics
+ * call it makes (skies_gx_end) is the scene's own and starts no flush. */
+static int pin_quietly(int side) {
+    const int was_drawing = drawing;
+    drawing = 1;
+    side = skies_widescreen_pin(side);
+    drawing = was_drawing;
+    return side;
+}
+
+/* Draws the items that wait, each with the models as they were when it was recorded. A 2D item is
+ * only recorded while no edge pin is set (takes_screen), so what waits is drawn with none, whoever's
+ * pin is set by now: a landing place's name board, waiting as the altitude panel began, went to the
+ * wide frame's left edge with the panel and left its words behind (2026-12-28). */
 static void close_run(void);
 
 static void flush(void) {
@@ -1227,6 +1241,7 @@ static void flush(void) {
     if (skies_scene_pending() == 0) {
         return;
     }
+    const int pin = pin_quietly(SKIES_PIN_NONE);
     for (uint32_t i = edit_count; i > 0; i--) {
         swap_edit(&edits[i - 1]);
     }
@@ -1244,6 +1259,7 @@ static void flush(void) {
     redo_edits(UINT32_MAX);
     edit_count = edits_done = 0;
     edit_bytes_used = 0;
+    pin_quietly(pin);
 }
 
 /* A point through a 3x4 matrix, row major. */
@@ -1733,6 +1749,7 @@ int skies_scene_take_textured(int space, const void *vertices, int count, int en
     args.count = count;
     args.enabled = enabled_flag;
     args.overlay = skies_scene_overlay;
+    args.picture = space == 2 ? skies_widescreen_picture_mode() : 0;
     return take(KIND_TEXTURED, &args, sizeof(args), vertices, (uint32_t)count * TEXTURED_VERTEX, 0, site);
 }
 
@@ -2370,9 +2387,14 @@ static void draw_item_as(const SkiesSceneItem *item, const void *arguments, cons
         if (vertices != NULL && vertices->size == (uint32_t)a->count * TEXTURED_VERTEX) {
             if (a->space == 2) {
                 const unsigned int overlay = skies_scene_overlay;
+                /* A full-screen picture keeps its shape under --widescreen: its drawer's mode
+                 * (effect_quad_draw_fullscreen) is over by now, and without it the boot intro's
+                 * text was stretched from the tick its clouds appeared (2.0.0, 2026-12-28). */
+                const int picture = skies_widescreen_picture(a->picture);
                 skies_scene_overlay = a->overlay;
                 primitive_textured_strip_2d(vertices->bytes, a->count, a->enabled);
                 skies_scene_overlay = overlay;
+                skies_widescreen_picture(picture);
             } else {
                 primitive_textured_strip_3d(vertices->bytes, a->count, a->enabled);
             }

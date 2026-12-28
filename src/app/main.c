@@ -457,6 +457,14 @@ static int fail(const char *message) {
 
 int main(int argc, char *argv[]) {
     skies_save_state_place(argv); /* macOS, with save states on: again, at a fixed address */
+    /* The portable download in a folder that can't be written to (docs/portable.md). */
+    if (skies_portable_problem() != NULL) {
+        if (flag(argc, argv, "--background")) {
+            skies_background_enable(); /* the log only, no dialog */
+        }
+        skies_show_error(skies_portable_problem());
+        return 1;
+    }
     /* Windows, started with a double-click: the log goes to a file (docs/windows.md). */
     skies_log_to_file_without_console();
     /* Windows: a hard crash or abort logs its stack (src/host/crash_report.c). */

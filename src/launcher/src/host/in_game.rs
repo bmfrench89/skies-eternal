@@ -2,7 +2,7 @@
 //! that change how it plays. src/features/options/options_screen.cpp holds the game under them, calls
 //! this each display frame and gives the game the command line the choices make.
 
-use super::entry::{config, drawn, save_setting, settings_path};
+use super::entry::{config, drawn, load, save_setting, settings_path};
 use super::game::GameHost;
 use super::system::{self, log, KeptLook};
 use super::touch::TouchFeed;
@@ -122,7 +122,7 @@ impl Pages {
 pub fn open(args: Vec<Vec<u8>>, now: &[u8]) -> Option<Vec<Vec<u8>>> {
     let (base, made, scene) = parts(args);
     let mut settings = Settings::default();
-    let _ = settings.load(&settings_path()); // none saved: the initial ones
+    let _ = load(&mut settings, &settings_path()); // none saved: the initial ones
     let mut launcher = Launcher::new(config());
     let folder = match made.iter().chain(&base.args).position(|arg| arg == b"--scripts") {
         Some(at) => made.iter().chain(&base.args).nth(at + 1).cloned().unwrap_or_default(),

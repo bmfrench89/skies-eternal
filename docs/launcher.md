@@ -180,7 +180,8 @@ before tagging, and the Release workflow starts the draft release's notes from i
 
 The choices are saved when the ship sets sail (a finished import at once), in `launcher.ini` in the port's own folder
 (`~/Library/Application Support/Skies Eternal/` on the Mac, beside `scripts/`; a game
-launcher's `RECOMPLAUNCHER_DATA` folder when one sets it), one
+launcher's `RECOMPLAUNCHER_DATA` folder when one sets it, `userdata/` beside the program in the
+portable download, [portable.md](portable.md)), one
 `id = value` line each; `id.use = off` turns a path off without forgetting it. Changing
 the mods writes the scripts folder's `mods/load_order.txt`, listing the mods that are on
 in order (docs/modding/enemy-scripts.md, "Load order"); a mod left off stays in the folder.

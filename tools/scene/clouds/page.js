@@ -66,12 +66,12 @@ async function render(j,png){const W=j.w||960,H=j.h||540,TT=j.t||10;
  const storms=w.storms||[];const sm=i=>storms[i]||[0,0,0,0];
  const c=w.on?1:0;const T=Object.assign({cover:.35,deckcover:.82},j.tune||{});
  const params=new Float32Array([f*H/W,f,0,0,-N/(F-N),-F*N/(F-N),0,TT,W,H,...(j.handheld?[W*(j.lines||360)/H|0,(j.lines||360)|0]:[W/2|0,H/2|0]),...R0,1,...R1,0,...R2,0,...cam,99,0,1,0,F,...sun.map(x=>x/L),.8,...(j.sunc||[1,.9,.75]),.75,
- -2200,-420,T.deckcover,1,900,2300,T.cover,.8,4800,5,8400,12,j.handheld?28:56,j.handheld?4:5,30000,9000,1,1,.35,.02,4200,4800,8400,7200,1,1,1,0,1,j.low||0,0,j.breaks||0,...(j.fog||[.55,.7,.88]),1,...(j.disc||sun).map(x=>x/Math.hypot(...(j.disc||sun))),j.sunon||0,...(j.walls?[j.wc?j.wc[0]:0,j.wc?j.wc[1]:0,3600,1]:[0,0,1,0]),
+ -2200,-420,T.deckcover,1,900,2300,T.cover,.8,4800,5,8400,12,j.handheld?28:56,j.handheld?4:5,30000,9000,1,1,.35,.02,4200,4800,8400,7200,1,1,1,0,1,j.low||0,0,j.breaks||0,...(j.fog||[.55,.7,.88]),1,...(j.disc||sun).map(x=>x/Math.hypot(...(j.disc||sun))),j.sunon||0,...(j.walls?[j.wc?j.wc[0]:0,j.wc?j.wc[1]:0,j.wallsend||2350,1]:[0,0,2350,0]),
  w.here||0,c,w.every||0,w.shafts===undefined?c:w.shafts,16800,14400,480,3600,...sm(0),...sm(1),...sm(2),...sk(0),...sk(1),...(j.night||[0,0,0,0]),...(j.rift||[0,0,0,0]),...(j.eyes||[[0,0,0,0],[0,0,0,0]]).flat(),...(j.snow||[0,0,0,0]),...(j.heat||[0,0,0,0]),...[0,1,2,3,4,5,6,7,8,9].flatMap(i=>(j.twisters||[])[i]||[0,0,0,0]),...(j.ceiling||[0,0,0,0])]);
  if(j.raw)params.set(j.raw);if(params.length!=188)throw 'len '+params.length;
  const U=(a)=>{const b=dev.createBuffer({size:a.byteLength,usage:72});dev.queue.writeBuffer(b,0,a);return b};
- const wt=dev.createTexture({size:[256,256],format:'rgba16float',usage:6});{const ha=half,a=new Uint16Array(256*256*4),c=j.wc||[0,0];for(let y=0;y<256;y++)for(let x=0;x<256;x++){const X=c[0]+((x+.5)/128-1)*3600,Z=c[1]+((y+.5)/128-1)*3600;let b=[400,0,0,400];for(const [x0,z0,x1,z1,lo,hi,dark] of (j.walls||[])){const dx=x1-x0,dz=z1-z0,k=Math.min(1,Math.max(0,((X-x0)*dx+(Z-z0)*dz)/(dx*dx+dz*dz))),d=Math.hypot(X-x0-k*dx,Z-z0-k*dz);if(dark&&j.rift)b[3]=Math.min(b[3],d);else if(d<b[0])b=[d,lo,hi,b[3]]}a.set([ha(b[0]),ha(b[1]),ha(b[2]),ha(b[3])],(y*256+x)*4)}
-  dev.queue.writeTexture({texture:wt},a,{bytesPerRow:2048},[256,256])}
+ const wt=dev.createTexture({size:[416,416],format:'rgba16float',usage:6});{const ha=half,a=new Uint16Array(416*416*4),c=j.wc||[0,0];for(let y=0;y<416;y++)for(let x=0;x<416;x++){const X=c[0]+((x+.5)/208-1)*6240,Z=c[1]+((y+.5)/208-1)*6240;let b=[400,0,0,400];for(const [x0,z0,x1,z1,lo,hi,dark] of (j.walls||[])){const dx=x1-x0,dz=z1-z0,k=Math.min(1,Math.max(0,((X-x0)*dx+(Z-z0)*dz)/(dx*dx+dz*dz))),d=Math.hypot(X-x0-k*dx,Z-z0-k*dz);if(dark&&j.rift)b[3]=Math.min(b[3],d);else if(d<b[0])b=[d,lo,hi,b[3]]}a.set([ha(b[0]),ha(b[1]),ha(b[2]),ha(b[3])],(y*416+x)*4)}
+  dev.queue.writeTexture({texture:wt},a,{bytesPerRow:3328},[416,416])}
  const ub=U(params),sb=dev.createBuffer({size:64,usage:136});
  const tx=(w,h,fm,u=12)=>dev.createTexture({size:[w,h],format:fm,usage:u});
  const co=tx(W,H,'rgba8unorm',15),dp=tx(W,H,'r32float'),nm=tx(W,H,'rgba8unorm'),out=tx(W,H,'rgba8unorm',19);

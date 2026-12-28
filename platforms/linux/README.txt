@@ -62,6 +62,8 @@ right shoulder button is Z, and the Menu button is Start.
 - Back to the launcher: if you turned "Open this launcher every time" off, hold the View
   button (Select) while the game starts. On a keyboard, hold Shift.
 - Save anywhere (if switched on): L + R + Z.
+- Save states: F5 saves, F8 loads, and F6 or L + R + X shows all the slots. An update stops
+  them loading, so keep saving in the game too.
 - Cheats menu: L + R + Start.
 - Quit: L + R + Start, then Quit game at the bottom of the menu.
 

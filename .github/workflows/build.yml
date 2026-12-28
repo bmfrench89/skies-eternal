@@ -415,7 +415,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: skies-eternal-windows-x64
-          path: dist/*-windows-x64.zip
+          path: |
+            dist/*-windows-x64.zip
+            dist/*-windows-x64-portable.zip
       - name: Upload its debug information
         uses: actions/upload-artifact@v4
         with:
@@ -448,4 +450,15 @@ jobs:
               if (-not $text.Contains($line)) { Write-Host "${mode}: the log lacks '$line'"; $failed = $true }
             }
           }
+          # The portable download (docs/portable.md): the same crash, everything it writes beside
+          # it and nothing in AppData.
+          Remove-Item (Join-Path $env:APPDATA 'Skies Eternal') -Recurse -Force
+          Expand-Archive (Get-ChildItem dist\*-windows-x64-portable.zip | Select-Object -First 1).FullName -DestinationPath smoke-portable
+          $env:SKIES_CRASH_TEST = 'crash'
+          $process = Start-Process (Resolve-Path smoke-portable\SkiesEternal\skies-eternal.exe) -PassThru
+          if (-not $process.WaitForExit(60000)) { $process.Kill(); Write-Host 'portable: still running after 60 s'; $failed = $true }
+          foreach ($file in 'skies-eternal.log', 'skies-eternal.dmp') {
+            if (-not (Test-Path "smoke-portable\SkiesEternal\userdata\$file")) { Write-Host "portable: no userdata\$file"; $failed = $true }
+          }
+          if (Test-Path (Join-Path $env:APPDATA 'Skies Eternal')) { Write-Host 'portable: something went in AppData'; $failed = $true }
           if ($failed) { exit 1 }
