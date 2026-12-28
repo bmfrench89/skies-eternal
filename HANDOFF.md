@@ -56,7 +56,8 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-Nothing is half done. After the owner has played it: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
+The next mod is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md). Its two tests come
+first. Nothing is half done. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
 for the island on the map screen (its names are a table of 29 places in the program).
 
 ## Working here
@@ -93,7 +94,7 @@ what is next.
 
 - **Give a test card story flags that go together.** With 0x209 set and 0x17B not, the world map's script stands still and
   the ship can land nowhere. That looked like a fault of the port and was not.
-- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 27). The
+- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 28). The
   device installs a bundled mod again only when that number changes.
 - The room scripts and `names/files.lua` are written by `gen_rooms.py`, the models and rooms by the
   `build_*.py` beside it. Change the generator and run it, never what it wrote.
@@ -125,6 +126,8 @@ what is next.
   `skies_new_game_plus_enemy` then raises them like any other enemy (about a fifth more attack and defence at level 50, by its table).
 - The Astral Trial (Sky Sanctum) beat a level 38 party that only attacks and heals.
 - The map screen has no mark and no name for the island; its names are a table of 29 places.
+- The island's name runs over the end of its plate as the ship comes near, and one cloud under the island has a black patch
+  (seen on the Thor, 2026-12-28).
 - While a fallen guardian fades, the arena's see-through clouds are not drawn behind it.
 - The ink bands on Ikazuchi's raised arm are slightly torn.
 - The Sanctum Warden's prism chips lag a round below a quarter of its HP (Sky Sanctum).

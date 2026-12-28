@@ -7,6 +7,7 @@ docs/modding/disc-mods.md "Bundled mods"). A folder holds `mod.txt` (`name:`, `a
 and a button to the link), `README.md` (who made it, with links to the original's pages, and what it changes), `LICENSE.txt`
 (its author's, when the original has one) and the mod's Lua. Raise `version:` whenever a mod's files change, or
 players keep the old copy. Files directly in this folder, like this one, are not shipped.
+For players, there is an [illustrated guide](../../docs/mods-guide.md) to this fork's mods.
 
 ## Flags and numbers each mod uses
 
@@ -18,7 +19,7 @@ The same goes for the other numbers.
 | --- | --- | --- | --- | --- | --- |
 | Sky Sanctum | 0xC00 to 0xC18, 0xC30 to 0xC35 | 360 | 247 to 254 | the disc's | 62 |
 | Smugglers' Hollow | 0xC20 to 0xC24 | 361 | none | none | none |
-| Twin Dragon Pagoda (being built, [the plan](../../docs/twin-dragon-pagoda.md)) | 0xD00 to 0xD3F | 362 | 255 | 200 | 63 |
+| Twin Dragon Pagoda ([the plan](../../docs/twin-dragon-pagoda.md)) | 0xD00 to 0xD3F | 362 | 255 | 200 | 63 |
 
 Until Sky Sanctum 16 the Six-Moon Ring kept its rounds in 0xC20 to 0xC25, Smugglers' Hollow's
 flags: a trial cleared the Fang's flag and the rounds it won set it.

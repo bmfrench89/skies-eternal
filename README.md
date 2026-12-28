@@ -205,6 +205,7 @@ title logo, and widescreen on handhelds.
   can start the game in the scene you're editing.
 - **Two difficulty mods come with the game:** Taikocuya's Hard Mode and Maeson's
   rebalance, off until you tick one in the Mods section, each crediting its author.
+- **This fork's own mods:** see the [illustrated guide](docs/mods-guide.md).
 
 The guides are at [skieseternal.com/modding](https://www.skieseternal.com/modding/) and in
 [docs/modding](docs/modding), with an example mod.
