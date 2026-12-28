@@ -40,9 +40,10 @@ itself is to be changed.
 **Last checked:** all 52 checks of `tools/bench/checks.py`, on the 2.0 merge. On the Thor, on copies of the memory card: the
 seven fights, the random battles of four rooms, the Dragon Pearl, the flight to the island and back, the second screen's notes and
 its Save button on the world map, Sky Sanctum and Smugglers' Hollow. Most of it ran sped up. The flight, seven rooms and three of the
-fights also ran at the game's own pace. That was on the 1.6.3 base. On 2.0 the Thor has played the twins' fight, the flight over the
-world map, the second screen, the custom models and the launcher. Save states with the fork's mods, New Game+ and language mods are
-still to be tried there.
+fights also ran at the game's own pace. That was on the 1.6.3 base. On 2.0 the Thor has played, sped up unless noted: all seven fights of the
+pagoda (the twins at the game's own pace too), the Six-Moon Ring's six, the flights to Sky Sanctum and Smugglers' Hollow, a save state
+made in the twins' fight and loaded in the same run and after a fresh start, and the start of a New Game+ (from a copy of the test save
+with flag 0x232 set by hand). Language mods, and a New Game+ played on, are still to be tried there.
 
 ## What only the owner can do
 
