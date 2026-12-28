@@ -64,8 +64,10 @@ on the roof.
 
 ## Rare Finds
 
+![Aika's equipment page with the Gale Crescent in hand: "A crescent of desert bronze that rides the hot winds back to the hand."](images/mods/rare-gale-crescent.jpg)
+
 Four weapons that no shop sells. Each one is a rare drop from one kind of enemy in one place, about
-1 in 26 for each of those you beat. There is no picture yet.
+1 in 26 for each of those you beat.
 
 - **Where and what you win:**
   - Gale Crescent, for Aika: the Temple of Pyrynn
