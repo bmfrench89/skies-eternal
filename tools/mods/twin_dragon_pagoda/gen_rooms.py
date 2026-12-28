@@ -37,7 +37,8 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
   0xD3D  a gust, a bolt or a flash of lightning is on its way (BEAT; a room that has them clears it as
                   it starts)
   0xD3E  the word about the pagoda at Yafutoma was said (events/add/me099.lua)
-  0xD3F  free
+  0xD3F  never set by the mod: a test save sets it, and the guardians keep to their floors' levels
+         (enemies.lua, PRACTICE)
 """
 
 import os

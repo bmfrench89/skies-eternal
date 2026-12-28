@@ -350,8 +350,8 @@ static int make_folder(const char *dir) {
 /* The stand-in battle */
 
 /* The story the mod reads: which fight was asked for, and the party. */
-static int story_flag, story_level;
-static int story_reads_flag(int number) { return number == story_flag; }
+static int story_flag, story_level, story_practice;
+static int story_reads_flag(int number) { return number == story_flag || (number == 0xD3F && story_practice); }
 static int story_reads_byte(int index) { return index * 0; }
 static int story_reads_level(int member) { return member < 4 ? story_level : 1; }
 static int story_reads_party(int slot) { return slot < 4 ? slot : -1; }
@@ -1267,6 +1267,17 @@ static void test_numbers(lua_State *L) {
         }
         memcpy(before, now, sizeof(before));
     }
+    /* A test save's flag 0xD3F keeps every fighter at its floor's own level, however strong the party is. */
+    story_practice = 1;
+    for (story_level = 1; story_level <= 99; story_level += 49) {
+        load_records(L, now);
+        for (int k = 0; k < KIND_COUNT; k++) {
+            CHECK(get16(now[k] + 0x5C) == 34 + 2 * floor_of(kinds[k].id),
+                  "enemy %d is level %d in a test save with a party of level %d", kinds[k].id, get16(now[k] + 0x5C),
+                  story_level);
+        }
+    }
+    story_practice = 0;
 }
 
 /* --------------------------------------------------------------------------- */

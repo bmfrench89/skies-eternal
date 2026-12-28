@@ -3,7 +3,7 @@
 Written 2026-12-28 at the end of a night's session on the PC with the Thor, for whoever takes over: the owner, or
 the next Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the Twin Dragon Pagoda is at version 25 and all nine slices of its plan are built. The pilot has played it through on
+**In one line:** the Twin Dragon Pagoda is at version 26 and all nine slices of its plan are built. The pilot has played it through on
 the Thor, with real damage in the seven fights. What is left is a person's hand, eye and ear on it.
 
 ## Where the work is
@@ -88,7 +88,7 @@ what is next.
 
 - **Give a test card story flags that go together.** With 0x209 set and 0x17B not, the world map's script stands still and
   the ship can land nowhere. That looked like a fault of the port and was not.
-- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 26). The
+- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 27). The
   device installs a bundled mod again only when that number changes.
 - The room scripts and `names/files.lua` are written by `gen_rooms.py`, the models and rooms by the
   `build_*.py` beside it. Change the generator and run it, never what it wrote.
@@ -104,7 +104,7 @@ what is next.
 
 | What | Taken | Free |
 | --- | --- | --- |
-| The mod's flags, 0xD00 to 0xD3F | listed at the top of `gen_rooms.py`; 0xD20 to 0xD26 choose the fight | 0xD3F |
+| The mod's flags, 0xD00 to 0xD3F | listed at the top of `gen_rooms.py`; 0xD20 to 0xD26 choose the fight, and 0xD3F is for test saves | |
 | Enemies | 49 to 58 (41 to 48 are Sky Sanctum's) | |
 | Models | 300 to 309 | |
 | Enemy moves | 309 to 347 | 348 to 356 |

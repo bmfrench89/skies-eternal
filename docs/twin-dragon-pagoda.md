@@ -1039,6 +1039,10 @@ What the runs found, all of it mended:
   which no played save has. The disc's script for the two village ships then took three of its branches at once, and their
   requests waited for each other. With the missing flags set, the same route landed.
 
+**Notes (version 26).** The guardians rise with the party, so levels alone never make a fight easier: at level 50 the twins are at 53.
+Flag 0xD3F, which the mod never sets, holds every fighter at its floor's own level (36, 38, 40 and 42). It is for a test save, where a
+fight is to be tried with levels to spare. Any other save plays as before.
+
 ## Open questions
 
 Slices 3 to 8 were built without the disc at hand, on the port's code and on what earlier runs

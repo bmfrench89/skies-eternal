@@ -62,6 +62,10 @@
 
 local floor_level = { 36, 38, 40, 42 }
 
+-- Set in a save by hand, never by the mod: the guardians then stay at their floor's own level however strong the
+-- party is, so that a fight can be tried with levels to spare (docs/twin-dragon-pagoda.md, "Notes (version 26)").
+local PRACTICE = 0xD3F
+
 -- A boss's HP by level (the Six-Moon Ring's curve): straight lines between these points.
 local boss_hp = { { 1, 500 }, { 6, 1500 }, { 10, 3000 }, { 14, 4300 }, { 20, 6500 },
   { 25, 8000 }, { 30, 10500 }, { 35, 14500 }, { 38, 19500 }, { 40, 22500 }, { 60, 35000 } }
@@ -91,7 +95,8 @@ local no_quick_end = { [2] = 0, [3] = 0 }  -- never killed (Eternum) or turned t
 local function pagoda_stats(floor, lean, share, hit, dodge, agile, might, colour, elements, pays)
   pays = pays or share
   return function(game)
-    local level = math.max(floor_level[floor], math.min(99, game.party_level() + floor - 1))
+    local level = floor_level[floor]
+    if game.flag(PRACTICE) == 0 then level = math.max(level, math.min(99, game.party_level() + floor - 1)) end
     local power = might or 1
     local function line(base, k, extra) return whole(base * lean[k] * extra) end
     return {
