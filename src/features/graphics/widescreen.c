@@ -1413,22 +1413,33 @@ int skies_widescreen_art(const void *texture, int count, const float *x, const f
  * skies_widescreen_picture (port; called by effect_quad_draw_fullscreen,
  * src/game/field/effect_object.c, around its draw).
  * In: on: 1 as a textured full-screen effect quad is drawn, 0 once it is done.
- * Out: none.
+ * Out: the mode before (0 with the feature off).
  * Side effects: with the feature on, closes the open primitive first, so the mode covers
- *   exactly the drawer's quad; while on, gx_draw.c's widen_art asks
+ *   exactly the drawer's quad. The scene path draws a quad after its drawer has returned, so
+ *   it keeps the mode with the quad (skies_widescreen_picture_mode) and sets it again as it
+ *   draws it (draw_item_as, scene.c). While on, gx_draw.c's widen_art asks
  *   skies_widescreen_picture_sides for each quad, and one textured with a picture keeps
  *   its shape instead of being stretched. With the feature off, nothing.
  * Confirmed: the boot intro's text (frames 495-955), the attract's story pans and the
  *   opening's emblem at 16:9 and 21:9 against 4:3 and Dolphin (2026-11-23,
  *   docs/widescreen.md).
  */
-void skies_widescreen_picture(int on) {
+int skies_widescreen_picture(int on) {
+    const int previous = picture;
+
     if (!enabled) {
-        return;
+        return 0;
     }
-    skies_gx_end();
-    picture = on;
+    if (on != picture) {
+        skies_gx_end();
+        picture = on;
+    }
+    return previous;
 }
+
+/* skies_widescreen_picture_mode (port; the scene path): the mode as last set, whatever
+ * projection is loaded. */
+int skies_widescreen_picture_mode(void) { return picture; }
 
 /* Whether a full-screen effect quad's picture is being drawn into a wide frame (picture
  * mode set, the feature on, a wide frame, the 2D projection loaded). */

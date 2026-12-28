@@ -1636,6 +1636,9 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
     let brisk = is_brisk();
     let end = walls_end();
     var next_sheet = array<i32, 2>(0, 0);
+    // How far the ray had come short of the skin at its last look (below 0; 0: not known), and the step it took since.
+    var short = 0.0;
+    var last = 0.0;
     var t = t0 + 8.0 * jitter;
     let most = select(165, 240, rift_strength() > 0.0);
     for (var i = 0; i < most; i++) {
@@ -1688,7 +1691,9 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
         }
         if (away > WallSwell) {
             // Every ray would land at the same depth of the bank and show it in rings, so each lands a little apart.
-            t += stride + fine * jitter;
+            last = stride + fine * jitter;
+            short = 0.0;
+            t += last;
             continue;
         }
         // Below 0 far off, where the small billows go: a bank that fills a strip of the picture was an even mottle of them, like cotton
@@ -1696,6 +1701,15 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
         let near = 1.0 - smoothstep(250.0, 900.0, t) - select(smoothstep(1000.0, 2400.0, t), 1.6 * smoothstep(900.0, 2200.0, t), off.y > 0.5);
         let there = wall_density(w, alt, off, false, near);
         let dens = there.x;
+        let depth = there.y - away;
+        if (short < 0.0 && depth > 0.0 && off.y <= 0.5) {
+            // It has gone through the skin since: back to about where, or it is lit from as far in as the jitter took it, and the
+            // banks, which are not smoothed, showed the jitter as a fine cross-hatch on their sunny rims (the lone storm: Mac,
+            // 2026-12-28, a2858f2a). It takes one or two goes.
+            t -= 0.98 * last * depth / (depth - short);
+            short = 0.0;
+            continue;
+        }
         // Open air before the black wall's skin: half the way to it, for its billows are far wider than that.
         let dt = select(fine, max(fine, 0.5 * (away - there.y)), off.y > 0.5 && dens <= 0.002);
         // Thin round the camera, so the ship, 15 units before it, shows when it noses into a bank (thin as far as 190,
@@ -1722,7 +1736,12 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
             }
             let sigma = dens * mix(0.045, 0.13, max(near, 0.0)) * smoothstep(14.0, 80.0, t) * select(rooted * rooted * rooted, seen, off.y > 0.5);
             od *= 0.026;
-            var sunlight = select(dot(phases, exp(-od * vec3f(1.0, 0.4, 0.16))), 0.0, off.y > 0.5);
+            // Toward the sun a cloud passes on nine times the light it gives back away from it. A thin veil does; on a bank it was past
+            // white over a whole flank, with nothing to see in it but the land behind (the sun straight behind the bank where the
+            // patrol stops the ship: Mac, 2026-12-28, 00acc940). So what is over the light of a bank lit from the front is bent over.
+            let scattered = 12.566 * dot(phases, exp(-od * vec3f(1.0, 0.4, 0.16)));
+            let bent = min(scattered, 0.85) + 0.4 * (1.0 - exp(-max(scattered - 0.85, 0.0) / 0.4));
+            var sunlight = select(bent / 12.566, 0.0, off.y > 0.5);
             let hf = clamp(select((alt - m.y) / max(m.z - m.y + 200.0, 1.0), (alt + 500.0) / 1700.0, off.y > 0.5), 0.0, 1.0);
             // The hollows between the billows see less of the sky.
             var open = mix(0.30, 1.0, smoothstep(-80.0, 80.0, there.y)) * mix(0.66, 1.08, smoothstep(-26.0, 26.0, there.z));
@@ -1774,6 +1793,8 @@ fn march_walls(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t0: f32, t1: f32, j
             black_part += piece * off.y;
             r.front = select(r.front, vec2f(r.trans), vec2f(t) < strike_t);
         }
+        short = min(depth, 0.0);
+        last = dt;
         t += dt;
     }
     return r;

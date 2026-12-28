@@ -113,6 +113,9 @@ A bank's foot melts into the cloud sea between 200 and 500 under its sheet's own
 (from (606, 3613) toward the Dark Rift: Mac, 2026-12-28, cce4c0e3). Melting from 60 to 350, no deeper than before, it let a strip of the dark storm show between itself and the sea (e8e7ff12). Test scene: `wall-foot.json`.
 A pale wall hides the sun's beams behind it, and the sun's glare: they were laid over it, and for one whom it stops they were pale streaks across the grey, with far land cut out of them
 (the bigger world's flights, Mac, 2026-12-28, 9d104c9a; test scene: `wall-beams.json`).
+Toward the sun a cloud passes on about nine times the light it gives back away from it. On a bank that was past white over a whole flank where the sun stood straight behind it
+(the patrol's stop by Sailors' Island, ticks 3028 to 3400: Mac, 2026-12-28, 00acc940), so a bank's sunlight over 0.85 of the sun's bends over toward 1.25. The other clouds keep their bright rims.
+Test scene: `wall-sun.json`.
 In a dark fog, and anywhere on Valua whatever the fog is where the camera is, land before a wall does not take the wall's light (`kept_dark`): it sinks into the dark, and only from a fog of 0.62 to 0.90 does what is left of it go over into the wall.
 Half as bright as a wall in the sun, Valua's far end from (0, 2300) looked like glass (Mac, 2026-12-28, 2e16965a). Darker walls all round Valua were tried first (a73427f9): that took a quarter of the light from the glass
 and put a hard border into the wall one flies along by Sailors' Island. Test scene: `valua-bank.json`.
@@ -213,6 +216,8 @@ cross-hatch. Three things came of it:
   the sun breaking through a storm, none of which a handheld shows. The picture is the same to the bit in the test scene.
 - **The smoothing** (`smooth`). Each sample becomes the mean of the nine round it that lie as far. The jitter spreads any nine
   neighbours evenly along a step, so the mean is as good as nine times the steps, and the cross-hatch goes.
+  The cloud walls are not smoothed at a desktop's steps, and showed the jitter as a fine cross-hatch on their sunny rims. A ray that has
+  gone through a wall's skin goes back to about where it did (`march_walls`; `jobs/wall-hatch.json`), so all of them are lit from there.
 - **A handheld** (`skies_handheld`) marches 360 lines with 28 steps and 4 light steps, smoothed (`lighten`), or
   240 lines when the god rays or the fine rocks are on too. When pictures come late it gives up lines, a seventh at a time, down to
   three sevenths (`skies_real_clouds_ease`, 2026-12-27); before, only the clouds with weather did.

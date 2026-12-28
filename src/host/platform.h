@@ -1217,7 +1217,8 @@ int skies_widescreen_art(const void *texture, int count, const float *x, const f
 /* Full-screen pictures (docs/widescreen.md): while a drawer of full-screen effect quads
  * draws (skies_widescreen_picture), a quad textured with a picture keeps its 4:3 shape
  * and its edge texels run out to the wide frame's sides. */
-void skies_widescreen_picture(int on);
+int skies_widescreen_picture(int on); /* returns the mode before */
+int skies_widescreen_picture_mode(void);
 int skies_widescreen_picture_on(void);
 int skies_widescreen_picture_sides(const void *texture, int count, const float *x, const float *u, int *low_side,
                                    float *main_x, float *kept, float *grown_x, float *grown_u);
