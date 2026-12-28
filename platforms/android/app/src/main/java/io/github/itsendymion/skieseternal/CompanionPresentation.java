@@ -45,9 +45,9 @@ final class CompanionPresentation {
     private static final String TAG = "skies::companion";
 
     // SkiesCompanionSnapshot (companion.c).
-    static final int SIZE = 640;
+    static final int SIZE = 832;
     private static final int MAGIC = 0x53434B53; // "SKCS"
-    private static final int VERSION = 7;
+    private static final int VERSION = 8;
     private static final int FRAME = 12, MAIN_MODE = 16, KIND = 20, ROUTE = 24, LETTER = 28, GOLD = 32;
     private static final int SPIRIT = 36, SPIRIT_MAX = 40, ENEMY_COUNT = 44, PLACE = 48, PICTURES = 76, PARTY = 80,
             ENEMIES = 192;
@@ -64,6 +64,9 @@ final class CompanionPresentation {
     // player, the way they face and the destination dot as fractions of the map's square.
     private static final int FIELD_MAP = 576, FIELD_W = 580, FIELD_H = 584, FIELD_FLAGS = 588, FIELD_X = 592,
             FIELD_Y = 596, FIELD_DX = 600, FIELD_DY = 604, FIELD_TX = 608, FIELD_TY = 612;
+    // On foot, what a mod says of its room: a heading, or a thing to do with its mark.
+    private static final int NOTES = 640, NOTE_SIZE = 32, NOTE_COUNT = 6;
+    private static final int NOTE_HEADING = 1, NOTE_DONE = 3;
     private static final int FIELD_PLAYER = 1, FIELD_FACING = 2, FIELD_TARGET = 4;
     private static final int FIELD_MAP_MAX = 256;
     private static final int DECK_FAST_ON = 1, DECK_SAVE_ENABLED = 2, DECK_SAVE_READY = 4, DECK_ENCOUNTERS_ON = 8,
@@ -565,7 +568,8 @@ final class CompanionPresentation {
             final boolean map = kind == KIND_SKY && mapRead && buffer.getInt(MAP) >= 0;
             final boolean field = kind == KIND_FIELD && buffer.getInt(FIELD_MAP) != 0 && fieldMap != null
                     && fieldMapCount != 0;
-            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || map || field
+            final boolean notes = kind == KIND_FIELD && !field && buffer.getInt(NOTES) != 0;
+            final boolean rows = kind == KIND_BATTLE || kind == KIND_SHIP_BATTLE || map || field || notes
                     || y + members * 208 * u > deckTop;
             if (field && w >= h) {
                 // On foot with a map, on a screen wider than tall: the party in a column on the left,
@@ -630,6 +634,9 @@ final class CompanionPresentation {
             } else if (field) {
                 // On foot: the field's own map, as far as the player has explored it.
                 drawFieldMap(canvas, pad, y + 24 * u, w - pad, deckTop - 32 * u, u);
+            } else if (notes) {
+                // On foot in a mod's room without a map: what the mod says of it.
+                drawNotes(canvas, pad, y + 30 * u, deckTop - 24 * u, u);
             } else if (!any && kind != KIND_NONE && kind != KIND_TITLE) {
                 text.setColor(Color.argb(140, 255, 255, 255));
                 text.setTextSize(40 * u);
@@ -637,6 +644,45 @@ final class CompanionPresentation {
             }
 
             dimForScene(canvas, w, deckTop, u);
+        }
+
+        /**
+         * A mod's notes on its room: headings in gold, things to do with a ring that fills once they are done.
+         * They are drawn smaller when they would not all fit.
+         */
+        private void drawNotes(Canvas canvas, float left, float top, float bottom, float u) {
+            float needed = 0;
+            for (int i = 0; i < NOTE_COUNT && buffer.getInt(NOTES + i * NOTE_SIZE) != 0; i++) {
+                needed += buffer.getInt(NOTES + i * NOTE_SIZE) == NOTE_HEADING ? 72 : 68;
+            }
+            final float v = Math.min(u, (bottom - top) / Math.max(needed, 1));
+            float y = top;
+            for (int i = 0; i < NOTE_COUNT; i++) {
+                final int at = NOTES + i * NOTE_SIZE;
+                final int mark = buffer.getInt(at);
+                if (mark == 0) {
+                    break;
+                }
+                final String line = string(at + 4, 28);
+                if (mark == NOTE_HEADING) {
+                    text.setColor(Color.rgb(242, 196, 90));
+                    text.setTextSize(44 * v);
+                    canvas.drawText(line, left, y + 44 * v, text);
+                    y += 72 * v;
+                    continue;
+                }
+                final float cx = left + 24 * v, cy = y + 29 * v;
+                fill.setColor(mark == NOTE_DONE ? Color.rgb(242, 196, 90) : Color.argb(120, 190, 210, 240));
+                canvas.drawCircle(cx, cy, 17 * v, fill);
+                if (mark != NOTE_DONE) {
+                    fill.setColor(Color.rgb(11, 24, 48));
+                    canvas.drawCircle(cx, cy, 12 * v, fill);
+                }
+                text.setColor(mark == NOTE_DONE ? Color.WHITE : Color.rgb(170, 190, 220));
+                text.setTextSize(42 * v);
+                canvas.drawText(line, left + 64 * v, y + 44 * v, text);
+                y += 68 * v;
+            }
         }
 
         /** A cutscene, a dialogue or a menu holds the player: everything above the buttons dims. */

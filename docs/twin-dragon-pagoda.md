@@ -1,7 +1,7 @@
 # The Twin Dragon Pagoda (plan)
 
-Status (2026-12-28): all nine slices are built. The pilot has played the whole way through on the Thor
-(slice 9 has the notes). Nobody has played it by hand yet. The layout and the fights were drawn up
+Status (2026-12-28): all nine slices are built. The pilot has played the whole way through on the Thor, and won the
+seven fights with real damage (slice 9 has the notes). Nobody has played it by hand yet. The layout and the fights were drawn up
 with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -455,7 +455,7 @@ that Utsusemi and Kiri-orochi hardly hurt. After the changes, at each floor's ow
 
 A real party plays better than this one (S-moves, crew specials, guarding the round after a
 drum roll), so read the table as one fight against another, and set the leanings in
-`enemies.lua` again after the first played run.
+`enemies.lua` again after the first played run (done in slice 9: they stay).
 
 **How it is held offline:** `tests/scripting/pagoda_fights_tests.c` plays each fight thousands of
 rounds on a stand-in battle, classic and live, and checks the rules above;
@@ -1000,6 +1000,44 @@ What the runs found, all of it mended:
 - **Places too narrow to turn round in.** A player's feet go 6.8 ahead of the middle. On the stones before the waterfall one could stand
   and not turn to it. The stones are three rows now, and the bridge over the pond, the landing in the stair hall and the way to the
   chest in Kiri-orochi's altar are wider. `test_no_way_is_a_squeeze` looks at every spot of every room.
+
+**Notes (version 25).** The fights were played with real damage, on the Thor on 2026-12-28.
+
+- **The party:** level 38, on a copy of a memory card, with crystals to heal and to raise. The pilot's new policy `mend`
+  ([bot.md](bot.md)) attacks, heals and raises, and picks Moon Stones; it uses no spell and no S-move.
+- **All seven fights were won,** each played once with the code of this version:
+
+| Fight | Rounds | The model, same party level |
+| --- | --- | --- |
+| Ikazuchi | 8 | 10 |
+| Utsusemi | 13 | 8 |
+| Hayate, two crows | 11 | 14 |
+| Shirasagi | 10 | 11 |
+| Raikirin | 13 | 12 |
+| Kiri-orochi, two shades | 19 | 13 |
+| The twins | 34 (Kinryu fell first, and was called back) | 21 |
+
+  A party that only attacks and never heals lost every one of them that it finished. The leanings in `enemies.lua` stay as they are.
+- **A third way for a battle to stand still for ever.** Hushing Mist (Kiri-orochi) and Glint (Utsusemi) use effect 0x47, which
+  the disc's own table has nothing for. They showed a number and took no HP, and when that number was enough to
+  knock their target out, the battle waited for a fall that never came. The port fills the effect in now
+  ([modding/models.md](modding/models.md)): both hurt, and can silence.
+- **The random battles** of four tables, every formation in rooms b, f, j and r, took the same party 1 to 3 rounds each.
+- **The Dragon Pearl** was learned at the altar and cast in a battle. Its scene played, and it struck every enemy.
+- **The island:** the Delphinus flew up to the pier, landed, cast off, went round the rock and landed at Yafutoma.
+- **The second screen** names the room, and shows which of the floor's scales are held and whether its seal is open (`note:` lines in
+  `mod.txt`, [companion.md](companion.md)).
+- **Frame rates,** at the game's own pace with `--fps 60`: rooms a, b, f, l, q, s and z gave 59.8 pictures a second, and
+  no picture took longer than 33 ms. Kiri-orochi's fight ran at about 59. The fights with Hayate and with the twins ran at 57 to
+  59.8, but each fell once to 30 for about 10 seconds: when too many ticks come late, `--fps` stops drawing the pictures in
+  between for a while. With Hayate it is when the first crow falls. The other rooms and fights were not timed.
+- **Sky Sanctum and Smugglers' Hollow** were played on the same card. The Aether Warden was beaten three times (15 to 23 rounds),
+  and so were all six rounds of the Ring. **The Astral Trial was lost,** after a very long fight, by the party that only attacks
+  and heals; nothing hung. Its strength has not been changed. In the Hollow everything there is to examine answered.
+- **A test card must have a story that can happen.** On the first card the world map's script stood still after leaving
+  the Sanctum, and the ship could land nowhere. The card had story flags 0x140 and 0x209 without 0x7A and 0x17B,
+  which no played save has. The disc's script for the two village ships then took three of its branches at once, and their
+  requests waited for each other. With the missing flags set, the same route landed.
 
 ## Open questions
 

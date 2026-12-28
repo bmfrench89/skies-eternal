@@ -376,7 +376,8 @@ entrance (`system(0)`), and its frames run with the motion's.
   one, and one line in the log.
 - **A blow with an ailment.** Effect 0x47 does its damage and then rolls for `status`, with `status_chance` in a
   hundred; the stat of the one who acts in `value_1e` against the one of the target in `value_1f` moves the chance.
-  Its scene is that of any blow.
+  Its scene is that of any blow. The disc's own table has nothing for this effect and no move on the disc uses it;
+  the port fills it in (`skies_effect_damage_and_silence` in `status_window.c`), and the ailment it gives is silence.
   Effect 0x46 is the same for an ailment that takes the turn away (confusion): one who is already unable to act is
   only hurt. Effect 9 is sleep alone, with no damage (Shirasagi's Lullaby). Sleep has no end of its own: a blow that
   lands wakes the sleeper, or a cure does.

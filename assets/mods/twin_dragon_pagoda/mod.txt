@@ -1,6 +1,47 @@
 name: Twin Dragon Pagoda
 author: bmfrench89
 link: https://github.com/bmfrench89/skies-eternal
-version: 24
+version: 25
 starts: off
 place: 362 Twin Dragon Pagoda
+note: 362 a The Dock
+note: 362 b 1A Great Gate Hall
+note: 362 c 1B Lantern Corridor
+note: 362 d 1C Gold Shrine
+note: 362 e 1D Storeroom
+note: 362 f 1E Koi Garden
+note: 362 g 1F Silver Shrine
+note: 362 h 1G Hidden Grotto
+note: 362 i 1H Stair Hall
+note: 362 j 2A Landing
+note: 362 k 2B Outer Gallery
+note: 362 l 2C Bell Garden
+note: 362 m 2H Drum Tower
+note: 362 n 2D Hall of Scrolls
+note: 362 o 2E Silver Shrine
+note: 362 p 2F Collapsed Hall
+note: 362 q 2G Stair Hall
+note: 362 r 3A Landing
+note: 362 s 3B Thousand Pillars
+note: 362 t 3C Lightning Bridge
+note: 362 u 3D Gold Altar
+note: 362 v 3H Echo Chamber
+note: 362 w 3E Rain Garden
+note: 362 x 3F Silver Altar
+note: 362 y 3G Moon Font
+note: 362 z The Summit
+note: 362 a 0xD08 Twin Seal Door I
+note: 362 a 0xD09 Twin Seal Door II
+note: 362 a 0xD0A Dragon Gate
+note: 362 b-i 0xD02 Gold Scale I
+note: 362 b-i 0xD03 Silver Scale I
+note: 362 b-i 0xD08 Twin Seal Door I
+note: 362 j-q 0xD04 Gold Scale II
+note: 362 j-q 0xD05 Silver Scale II
+note: 362 j-q 0xD09 Twin Seal Door II
+note: 362 r-y 0xD06 Gold Scale III
+note: 362 r-y 0xD07 Silver Scale III
+note: 362 r-y 0xD0A Dragon Gate
+note: 362 bry 0xD0B Lantern lift
+note: 362 az 0xD0C The twin dragons
+note: 362 az 0xD0D The Dragon Pearl

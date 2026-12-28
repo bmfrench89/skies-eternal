@@ -107,7 +107,7 @@ with an "Original page" button) and here:
 | Sky Sanctum (`sky_sanctum`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 | Smugglers' Hollow (`smugglers_hollow`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 | Rare Finds (`rare_finds`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
-| Twin Dragon Pagoda (`twin_dragon_pagoda`, being built) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
+| Twin Dragon Pagoda (`twin_dragon_pagoda`) | bmfrench89 | https://github.com/bmfrench89/skies-eternal | the fork's (MIT) |
 
 A mod's `mod.txt` may carry `author:` and `link:` (an `http://` or `https://` page) too.
 A mod that adds a route may name it with `place: <route> <name>` lines (a fork addition):
@@ -116,3 +116,8 @@ made there with it, as the bundled `sky_sanctum` mod's `place: 360 Sky Sanctum` 
 (printable ASCII, up to 27 characters; a later mod's name for a route wins). Without one,
 a new room shows the name of the place the player came from, since its save location is
 still that room's.
+`note: <route> <letters> [0x<flag>] <text>` lines say what the second screen shows under the party in the
+route's rooms (a fork addition): `letters` are the rooms, with spans (`b-i`, `ajz`). A line without a flag
+is a heading. A line with one is a thing to do, ticked off once the flag is set, as in
+`note: 362 b-i 0xD02 Gold Scale I`. A room shows its first six, of up to 27 characters each, and only where
+the game has no map of its own for the room.

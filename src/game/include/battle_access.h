@@ -197,6 +197,10 @@ int battle_slot_mp(int slot);                   /* -1 for an empty slot */
 int battle_move_payable(int slot, int id);      /* 1 the menu lets the slot pick it now, -1 once Spirit is gathered */
 int battle_move_element(int id);
 int battle_item_ids(int *ids, int maximum);     /* the items the battle's menu lists */
+int battle_weapon_color(int slot);              /* skies: the stone in a party member's weapon, 0 to 5 */
+int battle_stones_owned(void);                  /* skies: the stones the wheel's Y steps through, a bit a colour */
+int battle_slot_rating(int slot, int element);  /* skies: how a slot takes an element: 10 normal, more is weak */
+int battle_item_effect(int id, int *power, int *target); /* skies: its effect code, -1 for no item (item_record.h) */
 int battle_enemy_moves(int slot, int *commands, int maximum); /* what its program can assign */
 int battle_enemy_command_number(int slot);      /* the program's number for the slot's command */
 /* The number, as an action record's slot, of the routine a mod's records name: "enemy",

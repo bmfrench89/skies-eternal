@@ -519,6 +519,29 @@ class Pagoda(unittest.TestCase):
         self.assertEqual(reached(game), {*KEYS["w"]})
         self.looks_right(game)
 
+    def test_the_second_screens_notes(self):
+        """mod.txt: every room begins with its name, and what is ticked off is a flag the rooms set."""
+        with open(os.path.join(gen_rooms.MOD, "mod.txt"), encoding="utf-8") as f:
+            text = f.read()
+        names = {letter: name for letter, name, *_ in gen_rooms.ROOMS}
+        notes = re.findall(r"^note: 362 ([a-z-]+) (?:0x([0-9A-F]+) )?(.+)$", text, re.M)
+        self.assertEqual(len(notes), text.count("note:"))
+        shown = {letter: [] for letter in KEYS}
+        for rooms, flag, line in notes:
+            self.assertLessEqual(len(line), 27, line)
+            for first, last in re.findall(r"([a-z])(?:-([a-z]))?", rooms):
+                for letter in map(chr, range(ord(first), ord(last or first) + 1)):
+                    shown[letter].append((flag, line))
+        known = {f: n for f, n in gen_rooms.SCALES.values()} | {f: None for f, *_ in gen_rooms.SEALS.values()}
+        known |= {gen_rooms.LIFT: None, gen_rooms.TWINS_FELL: None, gen_rooms.PEARL_TAKEN: None}
+        for letter, lines in shown.items():
+            self.assertLessEqual(len(lines), 6, letter)
+            self.assertEqual([flag for flag, _ in lines].count(""), 1, letter)
+            self.assertLessEqual(set(lines[0][1].lower().split()), set(names[letter].lower().split()), letter)
+            for flag, line in lines[1:]:
+                self.assertIn(int(flag, 16), known)
+                self.assertIn(known[int(flag, 16)], (None, line))
+
     def test_no_way_is_a_squeeze(self):
         """Everything to touch is reached over floor with room to turn. The stones before the waterfall were as
         narrow as the game allows, and on the Thor whoever stepped off their middle line was stuck."""

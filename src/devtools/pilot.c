@@ -57,7 +57,7 @@
  *   from FRAME            until frame FRAME and the field on a map other than the title, the
  *                         pad is --press's (a load route)
  *   battles POLICY        from here on the battle driver (battle_driver.c) gives the party's
- *                         commands: win, cover, endure or queue
+ *                         commands: win, cover, endure, mend or queue
  *   order SLOT KIND [ID [TARGET]]   a turn for a member under `battles queue`: focus, magic,
  *                         smove, attack, guard, item or special, with its id (0x for hex) and
  *                         the slot to aim at. Read with the file, so it takes no turn here

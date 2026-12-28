@@ -33,6 +33,10 @@ and off ("Second screen", Android only, on by default). On the command line it's
   face; a pink dot is the destination the game marks, when it marks one. The game's own Z
   button still hides the small map on the top screen, so you can keep the map on the
   bottom one only. Rooms without a map show the party cards as before.
+- **On foot in a mod's room without a map:** what the mod says of it, under the party: the room's name, and
+  things to do, each with a ring that fills once it is done. In the Twin Dragon Pagoda these are the floor's
+  two scales and its seal. They are `note:` lines of the mod's `mod.txt`
+  ([modding/disc-mods.md](modding/disc-mods.md)).
 - **Touch buttons:**
   - **Fast:** fast-forward until pressed again, at `--fast-forward`'s speed (2x without it).
   - **Save:** opens the save menu wherever save anywhere would. Needs save anywhere on, and
@@ -48,7 +52,7 @@ it would without it. On the Thor it measured no cost: 58.4 fps in the intro's th
 ## How it works
 
 - `src/features/companion/companion.c`: once a presented frame, on the game thread (the
-  retrace hook in `src/host/vi.c`), it copies what the screen shows into a 640-byte snapshot
+  retrace hook in `src/host/vi.c`), it copies what the screen shows into an 832-byte snapshot
   guarded by a sequence lock (both ships' HP come from the crew entries the game's screen
   reads). It decodes an enemy's name picture when the enemy's tag
   texture changes. It applies queued button commands at the same point, where the pad's

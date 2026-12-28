@@ -2,7 +2,7 @@
 
 **Twin Dragon Pagoda** by bmfrench89: a three-floor dungeon in the upper sky for *Skies of
 Arcadia Legends*, above Yafutoma. Made for Skies Eternal; its home is
-https://github.com/bmfrench89/skies-eternal. Being built: the plan and what each step adds are in
+https://github.com/bmfrench89/skies-eternal. The plan, and what each step added, are in
 the fork's `docs/twin-dragon-pagoda.md`.
 
 ## Turning it on
@@ -10,7 +10,16 @@ the fork's `docs/twin-dragon-pagoda.md`.
 The game puts this mod in your scripts folder's `mods/` turned off. Turn it on in the launcher
 (Mods, Installed mods). The mod holds no game data: all its rooms are its own, made from nothing.
 
-## What it adds so far (version 22, the plan's slices 1 to 8)
+## Before you go
+
+- **When:** once the Delphinus can fly above the high clouds. The fights are made for a party of about level 36
+  on the first floor to 42 on the roof, and they rise with yours if it is stronger.
+- **What to bring:** crystals that heal the whole party and some that raise the fallen, and Moon Stones of every
+  colour: most of the guardians take one of them badly. The Moon Font on the third floor heals and saves.
+- **How long the fights are:** a party of level 38 that only attacks and heals wins the six guardians' fights in
+  8 to 19 rounds and the twins' in 34. S-moves, and guarding when a guardian gathers himself, make them shorter.
+
+## What it adds
 
 - **The way in** (version 22), `islands.lua` and `files/field/isle362.mld`: the pagoda stands on a rock of its
   own in the sky, high over the clouds south of Yafutoma. Once the Delphinus can fly above the high clouds,

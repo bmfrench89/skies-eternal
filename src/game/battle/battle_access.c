@@ -1537,6 +1537,31 @@ int battle_item_ids(int *ids, int maximum) {
     return count;
 }
 
+/* skies: the colour of a weapon and what it does to whom, for the driver's `mend`. */
+int battle_weapon_color(int slot) {
+    return member(slot) != 0 ? member(slot)->weapon_element : -1;
+}
+
+int battle_stones_owned(void) {
+    extern s8 moon_stones_owned_mask(void);
+
+    return moon_stones_owned_mask() & 0x3F;
+}
+
+int battle_slot_rating(int slot, int element) {
+    return member(slot) != 0 && element >= 0 && element < 6 ? member(slot)->values[element] : 10;
+}
+
+/* skies: what an item does, for the driver's `mend`: the effect and target codes and the power of its record. */
+int battle_item_effect(int id, int *power, int *target) {
+    if (id < 0xF0 || id >= 0x140) {
+        return -1;
+    }
+    *power = item_records[id - 0xF0].power;
+    *target = item_records[id - 0xF0].target;
+    return item_records[id - 0xF0].effect;
+}
+
 /*
  * battle_action_routine: the number of a routine that plays a character's actions.
  *

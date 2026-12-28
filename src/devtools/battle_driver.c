@@ -20,6 +20,10 @@
  *   endure   Guard while the enemies are given moves new to them; after ENDURE_ROUNDS rounds
  *            with none, Attack for a round, since many programs ask for the enemy's HP; once
  *            every move of every kind standing has been seen, or after ENDURE_LIMIT rounds, win
+ *   mend     Attack, but one member a round raises a fallen one with an item, and another heals
+ *            once somebody is below half or the party misses a lot: a plain party that looks
+ *            after itself, to weigh a fight with (it uses no spell and no S-move). Who attacks
+ *            reads the chips: the enemy and the stone that go together worst for the enemy
  *   queue    the route's `order` lines, each member's in turn, then Guard
  *
  * An order the menu refuses (greyed, or not listed) is logged ("refused") and becomes
@@ -45,17 +49,24 @@
 #define ENDURE_ROUNDS 6
 #define ENDURE_LIMIT 120
 #define MAX_ORDERS 256
+#define MEND_MISSING 3000    /* the HP the party lacks before `mend` heals, as fight_model.lua's heal2 */
+#define EFFECT_RAISE_HALF 0x1B /* effect codes of the item records: Risan Crystal's, */
+#define EFFECT_RAISE 0x1C    /* Riselem Crystal's */
+#define EFFECT_HEAL 0x1F     /* and the other healing crystals' */
+#define TARGET_ONE 1         /* target codes of the same: one ally */
+#define TARGET_ALL 2         /* and all of them */
 #define ITEM_FIRST 0xF0
 #define MOVE_COUNT 0x40      /* the spells (0 to 0x23), the S-moves, the combos (0x3C, 0x3D: never known) and a mod's two */
 #define PAGES_LIMIT 16
 
-typedef enum { POLICY_NONE, POLICY_WIN, POLICY_COVER, POLICY_ENDURE, POLICY_QUEUE } Policy;
-static const char *const policy_names[] = {"-", "win", "cover", "endure", "queue"};
+typedef enum { POLICY_NONE, POLICY_WIN, POLICY_COVER, POLICY_ENDURE, POLICY_MEND, POLICY_QUEUE } Policy;
+static const char *const policy_names[] = {"-", "win", "cover", "endure", "mend", "queue"};
 
 typedef struct {
     int kind;   /* BATTLE_COMMAND_* */
     int id;     /* a spell, S-move, special or item, -1 for none */
     int target; /* a slot, -1 whoever the cursor rests on */
+    int color;  /* the stone to have in the weapon first, -1 whichever is there */
 } Order;
 
 void skies_events_note(const char *format, ...) SKIES_PRINTF(1, 2);
@@ -121,6 +132,7 @@ int skies_driver_order(int slot, const char *kind, int id, int target) {
             next->kind = names[i].kind;
             next->id = id;
             next->target = target;
+            next->color = -1;
             return 1;
         }
     }
@@ -211,6 +223,7 @@ static Order make(int kind, int id) {
     made.kind = kind;
     made.id = id;
     made.target = -1;
+    made.color = -1;
     return made;
 }
 
@@ -290,12 +303,98 @@ static Order endure(void) {
     return make(endure_attack ? BATTLE_COMMAND_ATTACK : BATTLE_COMMAND_GUARD, -1);
 }
 
+/* The item in the bag with this effect and target and the most power, -1 for none. */
+static int item_that(int effect, int target) {
+    int items[80], count = battle_item_ids(items, 80), i, best = -1, most = -1;
+    for (i = 0; i < count; i++) {
+        int power, whom;
+        if (battle_item_effect(items[i], &power, &whom) == effect && whom == target && power > most) {
+            most = power;
+            best = items[i];
+        }
+    }
+    return best;
+}
+
+/* Attack the enemy that takes one of the party's stones worst, with that stone in the weapon. */
+static Order attack_weakest(int member) {
+    Order made = make(BATTLE_COMMAND_ATTACK, -1);
+    int slot, i, best = -1, now = battle_weapon_color(member);
+    for (slot = BATTLE_PARTY_SLOTS; slot < BATTLE_SLOTS; slot++) {
+        for (i = 0; battle_slot_present(slot) && i < 6; i++) {
+            int color = (now + i) % 6; /* the one in the weapon first: a tie changes nothing */
+            if ((color == now || (battle_stones_owned() & (1 << color)) != 0) && battle_slot_rating(slot, color) > best) {
+                best = battle_slot_rating(slot, color);
+                made.target = slot;
+                made.color = color;
+            }
+        }
+    }
+    return made;
+}
+
+static Order mend(const BattleMenuView *ring) {
+    static int raised, healed; /* this round */
+    Order made;
+    int slot, fallen = -1, weakest = -1, missing = 0, low = 0, share, least = 101, item;
+    if (planned_count == 0) {
+        raised = healed = 0;
+    }
+    if ((ring->available & (1 << BATTLE_COMMAND_ITEM)) == 0) {
+        return attack_weakest(ring->member);
+    }
+    for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
+        int maximum, hp = battle_slot_hp(slot, &maximum);
+        if (maximum <= 0) { /* nobody: one who has fallen keeps their maximum */
+            continue;
+        }
+        if (hp <= 0) {
+            fallen = fallen < 0 ? slot : fallen;
+            continue;
+        }
+        share = hp * 100 / maximum;
+        missing += maximum - hp;
+        low |= share < 50;
+        if (share < least) {
+            least = share;
+            weakest = slot;
+        }
+    }
+    if (fallen >= 0 && !raised) {
+        item = item_that(EFFECT_RAISE, TARGET_ONE);
+        item = item < 0 ? item_that(EFFECT_RAISE_HALF, TARGET_ONE) : item;
+        if (item >= 0) {
+            raised = 1;
+            made = make(BATTLE_COMMAND_ITEM, item);
+            made.target = fallen;
+            return made;
+        }
+    }
+    if ((low || missing > MEND_MISSING) && !healed) {
+        int whom = -1;
+        item = item_that(EFFECT_HEAL, TARGET_ALL);
+        if (item < 0) {
+            item = item_that(EFFECT_HEAL, TARGET_ONE);
+            whom = weakest;
+        }
+        if (item >= 0) {
+            healed = 1;
+            made = make(BATTLE_COMMAND_ITEM, item);
+            made.target = whom;
+            return made;
+        }
+    }
+    return attack_weakest(ring->member);
+}
+
 static Order decide(const BattleMenuView *ring) {
     switch (policy) {
     case POLICY_COVER:
         return cover(ring);
     case POLICY_ENDURE:
         return endure();
+    case POLICY_MEND:
+        return mend(ring);
     case POLICY_QUEUE:
         if (queued_next[ring->member] < queued_count[ring->member]) {
             return queued[ring->member][queued_next[ring->member]++];
@@ -340,6 +439,9 @@ static u16 next_press(const BattleMenuView *view) {
             return refuse("not on the wheel", view);
         }
         pages_turned = 0;
+        if (order.color >= 0 && order.color != battle_weapon_color(view->member)) {
+            return PAD_BUTTON_Y; /* the next stone */
+        }
         /* LEFT turns towards 6 (Run), RIGHT towards 0 (Focus) */
         return view->cursor < slice ? PAD_BUTTON_LEFT : view->cursor > slice ? PAD_BUTTON_RIGHT : PAD_BUTTON_A;
     case BATTLE_MENU_MAGIC:
@@ -399,7 +501,8 @@ static u16 next_press(const BattleMenuView *view) {
 /* What a press changes: any of it moving is the menu's answer. */
 static unsigned int signature(const BattleMenuView *view) {
     const int parts[] = {view->menu,  view->state, view->member,          view->cursor,          view->category,
-                         view->page,  battle_phase(), battle_phase_step(), battle_round_number()};
+                         view->page,  battle_phase(), battle_phase_step(), battle_round_number(),
+                         battle_weapon_color(view->member)};
     return skies_press_mark(parts, (int)(sizeof(parts) / sizeof(parts[0])));
 }
 

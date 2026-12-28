@@ -53,7 +53,7 @@
 #define MODULE "skies::companion"
 
 #define SKIES_COMPANION_MAGIC 0x53434B53u /* "SKCS" */
-#define SKIES_COMPANION_VERSION 7
+#define SKIES_COMPANION_VERSION 8
 
 /* What the bottom screen shows (kind). */
 enum {
@@ -88,6 +88,11 @@ typedef struct CompanionEnemy {
     uint32_t status; /* 32 */
     int32_t present; /* 36: standing (battle_slot_present) */
 } CompanionEnemy;    /* 40 */
+
+typedef struct CompanionNote {
+    int32_t mark;  /* 0: NOTE_* */
+    char text[28]; /* 4 */
+} CompanionNote;   /* 32 */
 
 typedef struct SkiesCompanionSnapshot {
     uint32_t magic;      /* 0 */
@@ -131,7 +136,11 @@ typedef struct SkiesCompanionSnapshot {
     float field_tx;      /* 608: the destination dot, 0 to 1 */
     float field_ty;      /* 612 */
     uint32_t reserved2[6];     /* 616 */
-} SkiesCompanionSnapshot;  /* 640 */
+    CompanionNote notes[SKIES_MOD_NOTES_SHOWN]; /* 640: on foot, what a mod says of its room (mod_places.h) */
+} SkiesCompanionSnapshot;  /* 832 */
+
+/* A note's mark; an empty place has none. */
+enum { NOTE_NONE = 0, NOTE_HEADING = 1, NOTE_OPEN = 2, NOTE_DONE = 3 };
 
 /* What the field map's fields hold (field_flags). */
 enum {
@@ -169,7 +178,9 @@ _Static_assert(offsetof(SkiesCompanionSnapshot, map) == 536, "map at 536");
 _Static_assert(offsetof(SkiesCompanionSnapshot, field_map) == 576, "field_map at 576");
 _Static_assert(offsetof(SkiesCompanionSnapshot, field_x) == 592, "field_x at 592");
 _Static_assert(offsetof(SkiesCompanionSnapshot, field_tx) == 608, "field_tx at 608");
-_Static_assert(sizeof(SkiesCompanionSnapshot) == 640, "the snapshot is 640 bytes");
+_Static_assert(offsetof(SkiesCompanionSnapshot, notes) == 640, "notes at 640");
+_Static_assert(sizeof(CompanionNote) == 32, "CompanionNote is 32 bytes");
+_Static_assert(sizeof(SkiesCompanionSnapshot) == 832, "the snapshot is 832 bytes");
 
 /* The game's state read here. */
 extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the party, 4-11 enemies */
@@ -192,6 +203,7 @@ typedef struct CompanionRouteName {
 } CompanionRouteName;
 extern CompanionRouteName route_names[]; /* the warp list's routes (field_runtime.c RouteLookup) */
 extern int8_t script_byte_variables[];   /* +0x2C: the scene's save location */
+extern uint32_t event_flag_bits[];         /* the story's flags */
 extern char *const save_place_names[];       /* the save list's place names, by save location */
 #define COMPANION_SAVE_PLACES 75         /* save_place_names's entries (config/retail_data.json) */
 /* The member's name-tag texture: its model's secondary list and the entry (member_textures.c). */
@@ -859,7 +871,20 @@ static void fill(SkiesCompanionSnapshot *s) {
         if (s->place[0] == 0) {
             find_place(s->place, sizeof(s->place), route, s->letter);
         }
-    } else if (s->kind != COMPANION_BATTLE) { /* a battle keeps the place it was fought in */
+    }
+    memset(s->notes, 0, sizeof(s->notes));
+    if (s->kind == COMPANION_FIELD) {
+        const SkiesModNote *notes[SKIES_MOD_NOTES_SHOWN];
+        const int count = skies_mod_notes(route, s->letter, notes, SKIES_MOD_NOTES_SHOWN);
+        for (i = 0; i < count; i++) {
+            const int flag = notes[i]->flag;
+            s->notes[i].mark = flag < 0 ? NOTE_HEADING
+                               : ((event_flag_bits[flag >> 5] >> (flag & 31)) & 1u) != 0 ? NOTE_DONE
+                                                                                          : NOTE_OPEN;
+            copy_text(s->notes[i].text, sizeof(s->notes[i].text), notes[i]->text, sizeof(s->notes[i].text));
+        }
+    }
+    if (s->kind != COMPANION_FIELD && s->kind != COMPANION_SKY && s->kind != COMPANION_BATTLE) { /* a battle keeps the place it was fought in */
         s->place[0] = 0;
     }
 

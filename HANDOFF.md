@@ -1,23 +1,22 @@
 # Handoff: where the fork stands, and what is next
 
-Written 2026-12-27 at the end of a long cloud session, for whoever takes over: the owner, or the
-next Claude session. Replace it at the end of each session rather than adding to it.
+Written 2026-12-28 at the end of a night's session on the PC with the Thor, for whoever takes over: the owner, or
+the next Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the Twin Dragon Pagoda is at version 22 with slices 1 to 8 of 9 built. Slice 9,
-the polish, is next and starts with the random battles. The build runs on the Thor at full speed and the
-disc's facts are in, but nobody has played the pagoda there yet.
+**In one line:** the Twin Dragon Pagoda is at version 25 and all nine slices of its plan are built. The pilot has played it through on
+the Thor, with real damage in the seven fights. What is left is a person's hand, eye and ear on it.
 
 ## Where the work is
 
 | What | Where |
 | --- | --- |
 | The live project | `bmfrench89/skies-eternal`, branch **`claude/sharp-lamport-ga46rb`** |
-| The renderer, a submodule | `bmfrench89/aurora`, branch of the same name, commit `50456cd` |
+| The renderer, a submodule | `bmfrench89/aurora`, branch of the same name, commit `444fe3f` |
 | Frozen, an archive | `bmfrench89/skiesofarcadiadecomp`. Leave it alone |
 
 **The fork's `main` holds none of this.** It is still upstream's code of 2026-12-16. Everything of
 the fork's own is on the branch above, so a new session has to start from that branch. Its base is
-upstream's v1.6.2.
+upstream's v1.6.3.
 
 Open the next session on `skies-eternal`, not on `skiesofarcadiadecomp`, choose the branch above,
 and say "Read HANDOFF.md, then continue". The `aurora` fork only needs attaching when the renderer
@@ -25,74 +24,35 @@ itself is to be changed.
 
 ## What the last session did
 
-1. **The slowness on the Thor.** The build `perf83` had been made without optimisation; v1.5.0
-   itself is not slower. The Android packaging now refuses such a build and says why. **Measured on
-   the Thor on 2026-12-27:** 59.7 pictures a second in the opening, where that build had 17.8
-   ([docs/android.md](docs/android.md)).
-2. **Upstream's v1.6.2** was merged, with fixes where it met the fork's own features.
-3. **The pagoda**, slice by slice, with notes under each in
-   [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md):
+1. **Upstream's v1.6.3** was merged.
+2. **Slice 9 of the pagoda** (versions 24 and 25): random battles in nine rooms, notes on the second screen, the README, and the
+   play-through on the Thor. The notes under slice 9 in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md) have the results.
+3. **Three ways for a battle to stand still for ever** were found by playing and mended, in the game's own code and marked `skies:`:
+   a dodge cut off by the end of a turn, a hurt stance that ends as a move begins, and battle effect 0x47, which the disc's table has
+   nothing for (Hushing Mist and Glint use it).
+4. **The pilot** can keep a party alive now (`battles mend`, [docs/bot.md](docs/bot.md)), and `--trace-events` says what a battle
+   waits for (`stands`, [docs/routes.md](docs/routes.md)).
+5. **Mods can put notes on the second screen** (`note:` lines in `mod.txt`,
+   [docs/modding/disc-mods.md](docs/modding/disc-mods.md)).
 
-| Slice | What | Version |
-| --- | --- | --- |
-| 3 | the seven fights reviewed, their rules made to hold | 4, 5 |
-| 4 | Aika's new S-move, the Dragon Pearl | 7 |
-| 5 | the room and battle-stage builders for Blender, the gate hall, the arena | 6 to 8 |
-| 6 | all 26 rooms made new, with their puzzles; no copy of a disc room is left | 9 to 14 |
-| 7 | bodies, motions and moves for the twins, the six guardians and their helpers | 15 to 21 |
-| 8 | an island of its own in the sky above Yafutoma, and the landing on it | 22 |
-
-4. **The tools that lived only in the cloud machine** are in the repository now: the offline bench,
-   the set-up of a bare machine, the parallel checks, and the model of the fights (below).
-
-**Last checked, on the code of version 22 and these tools:** all 40 steps of `tools/checks.sh`
-passed, the Linux program and the arm64 library build, and the model tools' tests pass in Blender
-5.2.2 and 5.3.1. Rooms, sky and fights were run in the offline bench. The set-up below was tried on a
-fresh clone, and the same checks pass there; the system packages were already on that machine, so
-their list alone is untried on a bare one. No APK was made here (Gradle's
-Android plugin cannot be fetched), and GitHub runs no checks for this branch.
+**Last checked:** all 47 checks of `tools/bench/checks.py`, on the code of this commit. On the Thor, on copies of the memory card: the
+seven fights, the random battles of four rooms, the Dragon Pearl, the flight to the island and back, the second screen's notes and
+its Save button on the world map, Sky Sanctum and Smugglers' Hollow. Most of it ran sped up. The flight, seven rooms and three of the
+fights also ran at the game's own pace.
 
 ## What only the owner can do
 
-None of this blocks slice 9, but the sooner it is done the less has to be redone.
+Play it. The pilot walks, fights and reads, but it does not judge:
 
-1. **Done 2026-12-27: `disc_facts.py` was run on the disc.** Nothing has to move. The answers are under
-   "Open questions" in [docs/twin-dragon-pagoda.md](docs/twin-dragon-pagoda.md).
-2. **Done 2026-12-27: the release build is on the Thor,** installed over the last one. For the next one:
-   the **release** preset (never `debug`, also for tests), after `git submodule update --init`, and
-   never by uninstalling.
-3. **Still to do: work through the list** from its step 4, in `docs/android.md`, "The fork's next run on
-   the Thor". For the pagoda, these first:
-   - how smooth it is in the air near Yafutoma and at the pier, the pillar hall, the rain garden and
-     the summit in the rain, and in the fights with three on the enemy's side;
-   - the pagoda's size beside the Delphinus, whether her wings touch the pier, and the sky behind it;
-   - on foot from the ship to the gate, and that the camera comes back to the player;
-   - whether the lightning bridge and the wind are fair;
-   - whether the sounds fit. They were picked by number and nobody has heard them;
-   - whether the fights are too easy or too hard.
+- whether the lightning bridge and the wind are fair to a hand on the stick;
+- whether the sounds fit. They were picked by number and nobody has heard them;
+- whether the twins' fight is too long. A party that only attacks and heals took 34 rounds;
+- how large the pagoda looks beside the Delphinus, and whether the camera is squeezed near the walls of the small rooms h, x and y.
 
-## Next: slice 9, the polish
+## Next
 
-In this order. One piece at a time, each finished, checked and pushed.
-
-1. **Random battles on each floor**, none on the dock. What is known:
-   - A floor face's low four bits are its encounter zone. The room builder writes them from a floor
-     material's name, `zone1` to `zone8` ([docs/modding/rooms.md](docs/modding/rooms.md)).
-   - A room gets battles when `a362x.ect` (rates) and `a362x_ep.enp` (enemies and formations) exist for
-     it. How the roll works is in [docs/game/random-encounters.md](docs/game/random-encounters.md).
-   - Enemies carry stats and looks from the disc, so the two files must be **copies made on the
-     player's machine** by a `.from` file, as Sky Sanctum does (`a360a.ect.from`), never files in here.
-     A `.patch` can change a copy. `docs/twin-dragon-pagoda.md` says that the Lua enemy patches do not
-     reach a patched copy; look again whether that still holds before building on it.
-   - To choose: which disc rooms suit each floor's level (36, 38, 40), and whether the battles are
-     fought on a disc stage or on the pagoda's arena, stage 200. Without the disc these stay guesses,
-     so keep them in one small table.
-   - Puzzle rooms (the lanterns, the wind, the lightning bridge) are best left without battles.
-2. **The companion's notes:** what the second screen says in the pagoda
-   ([docs/companion.md](docs/companion.md)).
-3. **Balance.** `fight_model.py` plays each fight hundreds of times in seconds. Change the leanings in
-   `enemies.lua` only after a played run, or say that it rests on the model alone.
-4. **The mod's README**, and the plan's status line.
+Nothing is half done. After the owner has played it: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
+for the island on the map screen (its names are a table of 29 places in the program).
 
 ## Working here
 
@@ -126,7 +86,9 @@ what is next.
 
 ### Things that cost time once
 
-- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 23). The
+- **Give a test card story flags that go together.** With 0x209 set and 0x17B not, the world map's script stands still and
+  the ship can land nowhere. That looked like a fault of the port and was not.
+- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 26). The
   device installs a bundled mod again only when that number changes.
 - The room scripts and `names/files.lua` are written by `gen_rooms.py`, the models and rooms by the
   `build_*.py` beside it. Change the generator and run it, never what it wrote.
@@ -150,6 +112,8 @@ what is next.
 
 ## Known and left as it is
 
+- The fights with Hayate and with the twins fall once from 60 pictures a second to 30, for about 10 seconds.
+- The Astral Trial (Sky Sanctum) beat a level 38 party that only attacks and heals.
 - The map screen has no mark and no name for the island; its names are a table of 29 places.
 - While a fallen guardian fades, the arena's see-through clouds are not drawn behind it.
 - The ink bands on Ikazuchi's raised arm are slightly torn.

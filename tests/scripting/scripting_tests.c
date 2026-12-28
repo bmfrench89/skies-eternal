@@ -1517,6 +1517,36 @@ static void test_mod_places(void) {
     }
 }
 
+/* The notes of a mod's rooms (mod_places.h): made up. */
+static void test_mod_notes(void) {
+    static const char text[] = "place: 400 Room\nnote: 400 a The Hall\n note : 400 a-c 0xD02 A Scale  \n"
+                               "note: 400 cz 3 bells\nnote: 401 a Elsewhere\nnote: 400 A No such room\n"
+                               "note: 400 c-a Backwards\nnote: 400 a 0xD03\nnote: 400 a 0xFFFFFF No such flag\n"
+                               "note: 400 a A Text Much Longer Than The Space\n";
+    const SkiesModNote *out[SKIES_MOD_NOTES_SHOWN];
+    char path[1024];
+    int ok = 1;
+    snprintf(path, sizeof(path), "%s/notes/mods/noted", SKIES_SCRIPTING_TEST_OUT);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/notes/mods/noted/mod.txt", SKIES_SCRIPTING_TEST_OUT);
+    ok &= write_text(path, text);
+    snprintf(path, sizeof(path), "%s/notes", SKIES_SCRIPTING_TEST_OUT);
+    CHECK(ok && skies_mod_places_load(path) == 1, "a note is no place");
+    CHECK(skies_mod_notes(400, 'a', out, SKIES_MOD_NOTES_SHOWN) == 3, "room a has three notes; bad lines give none");
+    CHECK(strcmp(out[0]->text, "The Hall") == 0 && out[0]->flag == -1, "a heading (%s)", out[0]->text);
+    CHECK(strcmp(out[1]->text, "A Scale") == 0 && out[1]->flag == 0xD02, "a thing to do (%s)", out[1]->text);
+    CHECK(strlen(out[2]->text) == SKIES_MOD_NOTE_LENGTH, "a long note is cut (%s)", out[2]->text);
+    CHECK(skies_mod_notes(400, 'b', out, SKIES_MOD_NOTES_SHOWN) == 1, "a span of rooms");
+    CHECK(skies_mod_notes(400, 'c', out, 1) == 1 && skies_mod_notes(400, 'z', out, 6) == 1 &&
+              strcmp(out[0]->text, "3 bells") == 0 && out[0]->flag == -1,
+          "no more than asked for, and a number is no flag");
+    CHECK(skies_mod_notes(400, 'd', out, 6) == 0 && skies_mod_notes(402, 'a', out, 6) == 0 &&
+              skies_mod_notes(400, 0, out, 6) == 0,
+          "other rooms have none");
+    skies_mod_places_load(NULL);
+    CHECK(skies_mod_notes(400, 'a', out, 6) == 0, "no folder: no notes");
+}
+
 /* The islands mods put on the world map (mod_islands.h). */
 static int run_islands(const char *source, char *error, size_t size) {
     return skies_mod_islands_run(source, (unsigned long)strlen(source), "test.lua", error, (unsigned long)size);
@@ -2294,6 +2324,7 @@ int main(int argc, char **argv) {
     test_story_stats();
     test_mod_rules();
     test_mod_places();
+    test_mod_notes();
     test_mod_islands();
     test_call_arguments();
     test_example_mod();

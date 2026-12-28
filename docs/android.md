@@ -308,25 +308,16 @@ machines"). On Alfonso's bridge a tick's own work took 17 ms on the Odin 2 befor
 in-between picture could start, which made motion step unevenly at 60 though every picture was
 shown on time (the AYN Thor Pro's stutter in itsendymion/skies-eternal#1).
 
-## The fork's next run on the Thor (2026-12-25)
+## The fork on the Thor (2026-12-28)
 
-While the Thor was away, v1.6.2 was merged, and the pagoda got rooms, monsters, an arena, an S-move and
-an island of its own. Steps 1 to 3 passed on 2026-12-27; the rest has not been seen on it. In this order:
+The list of things to look at after v1.6.2 has been run, on copies of the memory card:
 
-1. **Done.** Built on the release preset (above) and installed over the last build.
-2. **Done.** The opening at 60 fps: 59.7 pictures a second over the throne room (42 to 95 seconds after
-   Set Sail), on the first start and on the second. The build without optimisation showed 17.8 in the same
-   stretch, and the release build of the v1.4.5 merge 58.9.
-3. **Done.** Left and opened again three times: the picture came back each time, and the log said
-   "asked Android for 60 pictures a second" again.
-4. The second screen's Save button on the world map opens the save menu with the ship held, and
-   with no gauge or compass drawn over it.
-5. The Sky Sanctum: landing, the trial, and a save and a load there, on a copy of the card.
-6. The pagoda ([twin-dragon-pagoda.md](twin-dragon-pagoda.md), "For the first run on the Thor" in
-   slices 3 to 8): the way up to the island, the rooms and their puzzles, the seven fights on the Moon
-   Court, and the Dragon Pearl.
-
-Take this list out once it has been run.
+- The opening ran at 59.7 pictures a second over the throne room with `--fps 60`, on the release build.
+- After the app was left and opened again, the picture came back each time.
+- The second screen's Save button on the world map opens the save menu. The ship is held, and no gauge or
+  compass is drawn over the menu.
+- Sky Sanctum, Smugglers' Hollow and the pagoda were played by the pilot. The results are under "Notes (version 25)"
+  in [twin-dragon-pagoda.md](twin-dragon-pagoda.md).
 
 ## App icon
 

@@ -176,6 +176,7 @@ is a `refused` line, and the member attacks. `battles.py report` fails a run wit
 | `win` | Attacks. |
 | `cover` | What nobody has done in the run and the member can pay for: spells, S-moves, items, Focus, Guard and Attack, each once. A member with nothing new to do attacks, or Focuses while another's new move waits for Spirit, or could be paid for and is not ordered yet, since the party shares one gauge; after 24 rounds with nothing new it stops saving. The moves that kill outright (spells 19 and 33 to 35, S-move 0x2D) go last. |
 | `endure` | Guards while the enemies are given moves new to them. After six rounds with none, everyone attacks for a round, since many programs ask for the enemy's HP. Once every move is seen, or after 120 rounds, `win`. |
+| `mend` | Attacks, but one member a round raises a fallen one with a crystal, and another heals once somebody is below half of their HP or the party lacks 3,000. An attack goes to the enemy that takes one of the party's stones worst, with that stone in the weapon. No spells, no S-moves. This is the plain party of a mod's fight model (`heal2` in `tools/mods/twin_dragon_pagoda/fight_model.py`), so a run on the device can be held against it. |
 | `queue` | The route's `order` lines, then Guard. |
 
 **Enemy moves have a denominator.** An enemy's program is 64 steps, each a test or an

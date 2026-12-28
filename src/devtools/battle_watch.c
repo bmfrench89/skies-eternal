@@ -292,7 +292,7 @@ void skies_battle_watch_frame(void) {
         skies_events_note("turn %d %d %d %d %s", slot, kind, id, battle_command_target(slot),
                           word(battle_enemy_move_name(slot), name, sizeof(name)));
     }
-    if (phase == BATTLE_PHASE_WAIT_ACTION && ++turn_frames % STANDS == 0) {
+    if ((phase == BATTLE_PHASE_WAIT_ACTION || phase == BATTLE_PHASE_AFTER_ACTION) && ++turn_frames % STANDS == 0) {
         write_stand();
     }
     if (phase != last_phase) {

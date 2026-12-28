@@ -56,9 +56,9 @@
 -- Numbers are worked out as the battle loads ("Stats that follow the story"), as the
 -- Six-Moon Ring's echoes are: from the party's level, one more on each floor, never below the
 -- floor's own (36, 38, 40, and 42 on the summit, about where the story is once the Delphinus
--- flies above the high clouds), on a curve of boss HP by level. Nobody has played the fights
--- yet: the leanings were set in a model of the battle's damage rules that gives the Ring's
--- rounds the length they had on the device (docs/twin-dragon-pagoda.md, "The numbers").
+-- flies above the high clouds), on a curve of boss HP by level. The leanings
+-- were set in a model of the battle's damage rules (docs/twin-dragon-pagoda.md, "The numbers"),
+-- and all seven fights were then won on the device by a plain party of level 38 (slice 9).
 
 local floor_level = { 36, 38, 40, 42 }
 

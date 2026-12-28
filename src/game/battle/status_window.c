@@ -2622,6 +2622,26 @@ void battle_member_retire_defeated(int index_wide) {
     }
 }
 
+/*
+ * skies_effect_damage_and_silence (port): battle effect 0x47, damage that may leave silence.
+ *
+ * The game has every part of it but the last: the rules roll its damage and its status
+ * (battle_action_handler_mode_47), the immunities below know it, and the status window has its
+ * sign, between sleep (0x45), confusion (0x46) and the one of 0x48. Its place in
+ * battle_effect_handlers holds the no-op, and no move of the disc has it. A mod's move with it (the
+ * pagoda's Hushing Mist and Glint) showed its number and took nothing; and one that showed enough to knock
+ * its target out left the battle waiting for ever for a fall that never came (seen 2026-12-28). It
+ * does what the others of its row do: the damage, then the status when the roll gave one
+ * (battle_effect_handler_kind_72, with the status of kinds 12 and 13).
+ */
+static void skies_effect_damage_and_silence(void *effect, int target) {
+    battle_effect_damage_member(effect, target);
+    if ((battle_members[target]->status & 0x100) == 0 &&
+        ((BattleEffectHandlerKind72ObjSub *)((void *)TASK_SLOT0(battle_piece_tasks[target])))->timer != -1) {
+        battle_effect_handler_kind_12_13(effect, target);
+    }
+}
+
 /* --- 0x8002BD88: apply one battle effect record --- */
 
 static inline EnemyMove *item_at(int index) { return &enemy_moves[index]; }
@@ -2734,7 +2754,9 @@ void battle_effect_apply(Effect *effect)
                 break;
             }
         }
-        if (effect->kind >= 0 && effect->kind <= 78)
+        if (effect->kind == 0x47)
+            skies_effect_damage_and_silence(effect, target);
+        else if (effect->kind >= 0 && effect->kind <= 78)
             battle_effect_handlers[effect->kind](effect, target);
     }
 }

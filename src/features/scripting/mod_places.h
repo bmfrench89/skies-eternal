@@ -26,6 +26,27 @@ int skies_mod_places_load(const char *dir);
 /* The name a loaded mod gives the route, or NULL. */
 const char *skies_mod_place(int route);
 
+/*
+ * The notes mods give the rooms they add, for the second screen: a line of mod.txt
+ *
+ *   note: <route> <letters> [0x<flag>] <text>
+ *
+ * with the rooms as letters and spans of letters ("b-i", "ajz"). A line without a flag is a heading; one
+ * with a flag is a thing to do, done once the flag is set. Read with the places above. A room shows
+ * its first SKIES_MOD_NOTES_SHOWN in file order. */
+#define SKIES_MOD_NOTE_LENGTH 27
+#define SKIES_MOD_NOTES_SHOWN 6
+
+typedef struct SkiesModNote {
+    int route;
+    unsigned int rooms; /* bit 0 is room a */
+    int flag;           /* -1 for a heading */
+    char text[SKIES_MOD_NOTE_LENGTH + 1];
+} SkiesModNote;
+
+/* Fills `out` with the notes of a room (letter 'a' to 'z') and returns how many, up to `most`. */
+int skies_mod_notes(int route, int letter, const SkiesModNote **out, int most);
+
 #ifdef __cplusplus
 }
 #endif
