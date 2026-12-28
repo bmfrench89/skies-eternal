@@ -1,0 +1,29 @@
+[package]
+name = "skies_rust"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "Skies Eternal 2.0: everything of the game that is Rust, as the one static library it links"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[features]
+scene = ["dep:skies_scene"]
+launcher = ["dep:skies_launcher"]
+traffic = ["dep:skies_traffic"]
+
+[dependencies]
+skies_scene = { path = "../scene", optional = true }
+skies_traffic = { path = "../traffic", optional = true }
+skies_launcher = { path = "../launcher", features = ["host"], optional = true }
+
+[profile.release]
+debug = 1
+panic = "abort"
+
+[profile.dev]
+panic = "abort"

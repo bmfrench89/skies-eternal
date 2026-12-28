@@ -62,6 +62,7 @@
  */
 
 #include "platform.h"
+#include "../savestate/save_state.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -203,6 +204,7 @@ typedef struct Handle {
 
 static char *music_dir;
 static int gamecube_intro; /* --gamecube-intro-music */
+static int songs_wanted;   /* new songs play from the folder; off, one playing goes on to its end */
 static Song songs[MAX_SONGS];
 static int song_count;
 static Voice voices[MAX_VOICES];
@@ -512,6 +514,14 @@ int skies_dc_music_configure(const char *dir) {
     char *text;
     int ok;
 
+    songs_wanted = dir != NULL;
+    if (dir == NULL || (music_dir != NULL && strcmp(music_dir, dir) == 0)) {
+        return 1;
+    }
+    if (music_dir != NULL) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "--dreamcast-music: %s from the next start", dir); /* songs[] is in use */
+        return 1;
+    }
     snprintf(path, sizeof(path), "%s/manifest.json", dir);
     file = fopen(path, "rb");
     if (file == NULL) {
@@ -564,8 +574,8 @@ int skies_dc_music_configure(const char *dir) {
  * Confirmed: opening-second-battle.txt runs with and without it (docs/audio.md, "The
  *   opening's song").
  */
-void skies_dc_music_gamecube_intro(void) {
-    gamecube_intro = 1;
+void skies_dc_music_gamecube_intro(int on) {
+    gamecube_intro = on;
 }
 
 /* Whether `song` is the opening's song and --gamecube-intro-music keeps it on MusyX. */
@@ -1068,7 +1078,7 @@ uintptr_t skies_music_seq_play(uintptr_t group, uintptr_t number, void *arrangem
     Voice *voice;
     Handle *handle;
 
-    if (music_dir == NULL || !song_name((u16)group, (u16)number, name, sizeof(name)) ||
+    if (music_dir == NULL || !songs_wanted || !song_name((u16)group, (u16)number, name, sizeof(name)) ||
         (song = find_song(name)) == NULL || song->musyx) {
         return fn_8027BF0C((u16)group, (u16)number, arrangement, parameters, (u8)studio);
     }
@@ -1265,10 +1275,10 @@ void skies_dc_music_dump_close(void) {
 static void stream_open(void) {
     SDL_AudioSpec spec;
     unsigned int device = skies_audio_output_device();
-    stream_tried = 1;
     if (device == 0) {
-        return;
+        return; /* none, or not yet: a muted game opens it once it is to be heard */
     }
+    stream_tried = 1;
     spec.format = SDL_AUDIO_S16;
     spec.channels = 2;
     spec.freq = RATE;
@@ -1330,5 +1340,130 @@ void skies_dc_music_advance(unsigned int ai_frames, int play, float ratio) {
     }
     if (stream != NULL) {
         SDL_SetAudioStreamFrequencyRatio(stream, ratio);
+    }
+}
+
+/* --------------------------------------------------------------------------- */
+/* Save states (src/features/savestate): what plays, by the recordings' names. A load opens them
+ * again; each stream seeks to the voice's place on its next read. */
+
+typedef struct SavedStream {
+    float gain, target, step;
+    u32 ramp_left;
+} SavedStream;
+
+typedef struct SavedVoice {
+    char song[24];
+    SavedStream streams[1 + MAX_LAYERS];
+    u32 position, fade_left;
+    int ended, paused, fade_mode, detached;
+    float gain, target, step;
+} SavedVoice;
+
+typedef struct SavedHandle {
+    Handle handle;
+    char song[24];
+    int voice; /* its place, or -1 */
+} SavedHandle;
+
+static void save_voice(const Voice *voice, SavedVoice *saved) {
+    int i;
+    memset(saved, 0, sizeof(*saved));
+    if (!voice->used) {
+        return;
+    }
+    snprintf(saved->song, sizeof(saved->song), "%s", voice->song->name);
+    for (i = 0; i < voice->stream_count; i++) {
+        const Stream *from = &voice->streams[i];
+        saved->streams[i] = (SavedStream){from->gain, from->target, from->step, from->ramp_left};
+    }
+    saved->position = voice->position;
+    saved->fade_left = voice->fade_left;
+    saved->ended = voice->ended;
+    saved->paused = voice->paused;
+    saved->fade_mode = voice->fade_mode;
+    saved->detached = voice->detached;
+    saved->gain = voice->gain;
+    saved->target = voice->target;
+    saved->step = voice->step;
+}
+
+/* NULL when the folder has no such recording: its handles are then finished, and the game starts
+ * what comes next. */
+static Voice *load_voice(const SavedVoice *saved) {
+    Song *song = saved->song[0] != '\0' ? find_song(saved->song) : NULL;
+    Voice *voice = song != NULL ? voice_start(song) : NULL;
+    int i;
+    if (voice == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < voice->stream_count; i++) {
+        Stream *to = &voice->streams[i];
+        to->gain = saved->streams[i].gain;
+        to->target = saved->streams[i].target;
+        to->step = saved->streams[i].step;
+        to->ramp_left = saved->streams[i].ramp_left;
+    }
+    voice->position = saved->position < voice->frames ? saved->position : voice->frames;
+    voice->fade_left = saved->fade_left;
+    voice->ended = saved->ended;
+    voice->paused = saved->paused;
+    voice->fade_mode = saved->fade_mode;
+    voice->gain = saved->gain;
+    voice->target = saved->target;
+    voice->step = saved->step;
+    return voice;
+}
+
+void skies_state_dc_music(SkiesState *state) {
+    SavedVoice saved_voices[MAX_VOICES];
+    SavedHandle saved_handles[MAX_HANDLES];
+    Voice *started[MAX_VOICES];
+    int i;
+
+    for (i = 0; i < MAX_VOICES && !skies_state_loading(state); i++) {
+        save_voice(&voices[i], &saved_voices[i]);
+    }
+    for (i = 0; i < MAX_HANDLES && !skies_state_loading(state); i++) {
+        memset(&saved_handles[i], 0, sizeof(saved_handles[i]));
+        saved_handles[i].handle = handles[i];
+        saved_handles[i].voice = handles[i].voice != NULL ? (int)(handles[i].voice - voices) : -1;
+        if (handles[i].song != NULL) {
+            snprintf(saved_handles[i].song, sizeof(saved_handles[i].song), "%s", handles[i].song->name);
+        }
+    }
+    skies_state_local(state, "Dreamcast voices", saved_voices, sizeof(saved_voices));
+    skies_state_local(state, "Dreamcast handles", saved_handles, sizeof(saved_handles));
+    SKIES_STATE_VALUE(state, next_handle);
+    SKIES_STATE_VALUE(state, rate_carry);
+    if (!skies_state_loading(state)) {
+        return;
+    }
+    for (i = 0; i < MAX_VOICES; i++) {
+        voice_free(&voices[i]);
+    }
+    for (i = 0; i < MAX_VOICES; i++) {
+        started[i] = load_voice(&saved_voices[i]);
+    }
+    for (i = 0; i < MAX_VOICES; i++) {
+        if (started[i] != NULL) {
+            started[i]->detached = saved_voices[i].detached; /* last: a detached one gives way to a new one */
+        }
+    }
+    for (i = 0; i < MAX_HANDLES; i++) {
+        const SavedHandle *saved = &saved_handles[i];
+        Song *song = saved->song[0] != '\0' ? find_song(saved->song) : NULL;
+        memset(&handles[i], 0, sizeof(handles[i]));
+        if (saved->handle.id == 0 || song == NULL) {
+            continue; /* no such handle: to the game its song is over */
+        }
+        handles[i] = saved->handle;
+        handles[i].song = song;
+        handles[i].voice = saved->voice >= 0 && saved->voice < MAX_VOICES ? started[saved->voice] : NULL;
+        handles[i].arrangement = skies_state_pointer(state, saved->handle.arrangement);
+        handles[i].parameters = skies_state_pointer(state, saved->handle.parameters);
+    }
+    if (stream != NULL) {
+        SDL_ClearAudioStream(stream); /* what was mixed before the load */
     }
 }

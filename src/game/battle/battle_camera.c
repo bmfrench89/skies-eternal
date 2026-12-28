@@ -12,6 +12,7 @@
 #include "battle_data.h"
 #include "battle_slot.h"
 #include "pad_record.h"
+#include "facing_hooks.h"
 
 typedef signed char s8;
 typedef unsigned char u8;
@@ -500,6 +501,7 @@ void battle_actor_mask_clear_low(void);
 void battle_actor_mask_set_low(void);
 void battle_character_swap_texture(SkiesTask *object, int value_wide);
 int battle_input_selected_object_ready(BattleInputSelectedObjectReadyInput *input);
+extern int battle_slot_hold_released(int slot);
 int battle_object_slot_active(SkiesTask *object);
 void battle_slot_group_dispatch_capabilities(int enemies_wide);
 void battle_slot_dispatch_missing_capabilities(s32 index);
@@ -1255,6 +1257,9 @@ void battle_camera_copy_target(float *dst) {
    battle_camera_apply_view_with_shake) into dst[0..2]. */
 void battle_camera_copy_eye(float *dst) {
     battle_vector_copy(&battle_camera_globals.eye.x, dst);
+    if (skies_facing_on) { /* photo mode */
+        skies_facing_taken(SKIES_FACING_EYE);
+    }
 }
 
 /* --- 0x80012160: map the battle mode to a result code --- */
@@ -3094,6 +3099,9 @@ int battle_input_selected_object_ready(BattleInputSelectedObjectReadyInput *inpu
     SkiesTask *root;
     int result;
 
+    if (battle_slot_hold_released(input->index_00)) { /* skies: --live-battles ended the wait (battle_access.c) */
+        return 1;
+    }
     if (input->selected_48 != input->index_00) {
         if (battle_resources_ready() == 0) {
             result = 0;

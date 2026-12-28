@@ -552,6 +552,7 @@ extern void save_file_name_for_index(u16 index, char *path);
  * L and R turn the save list's pages. */
 extern int skies_save_files;
 extern unsigned int skies_save_files_number(unsigned int slot);
+extern int skies_new_game_plus_refuses(int slot); /* --new-game-plus (docs/new-game-plus.md) */
 extern void skies_save_files_menu_opened(void);
 extern void skies_event_save_menu(int location); /* skies: --trace-events (src/devtools/events.c) */
 extern void card_menu_note(SkiesTask *task); /* skies: the menu the pilot reads (card_access.c) */
@@ -2173,6 +2174,9 @@ void card_menu_probe_then_slot_choice(Object *object)
                 int kind;
                 SelectionRecord *records = (SelectionRecord *)object->payload;
                 kind = records[records->selected].kind;
+                if (kind == 1 && skies_new_game_plus_refuses(records->selected)) {
+                    kind = 0; /* skies: --new-game-plus, a save from before the story's end */
+                }
                 if (kind == 1) {
                     CARD_MENU_PROBE_THEN_SLOT_CHOICE_ANIMATE_TABLE(1);
                     menu_sound_play(2);

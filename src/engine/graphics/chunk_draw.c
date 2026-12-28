@@ -10,6 +10,7 @@
 
 #include "guest.h"
 #include "look_hooks.h"
+#include "scene_hooks.h"
 #include "scene_lights.h"
 
 typedef int s32;
@@ -193,7 +194,14 @@ int chunk_draw_model_callback(CallbackRecord *arg) {
     int mode;
 
     if (arg->unk14 > 0.0f && cull_test_bounding_sphere((struct CullTestBoundingSphereView *)arg) != 0) {
+        if (skies_scene_parts != 0) {
+            skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+        }
         return -1;
+    }
+
+    if (skies_scene_parts != 0) {
+        skies_scene_part(arg); /* skies: which of the item's draws are this model's (--fps) */
     }
 
     base = transformed_vertices;

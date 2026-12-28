@@ -1,8 +1,8 @@
 /*
  * The pictures in a texture archive, decoded: the GameCube's (GX formats) and the
  * Dreamcast's (PVR). Host code for the Dreamcast texture import
- * (src/features/restorations/dreamcast_textures.cpp); the game draws its textures through
- * aurora and uses none of this.
+ * (src/features/restorations/dreamcast_textures.cpp) and for the solid pebbles of --rocks
+ * (src/features/graphics/rocks.c); the game draws its textures through aurora and uses none of this.
  */
 #pragma once
 
@@ -40,3 +40,7 @@ Image decode_pvr(const uint8_t *data, size_t size);
 Image reduced(const Image &image, uint32_t width, uint32_t height);
 
 } // namespace skies::images
+
+/* decode_gx for C callers: rows of RGBA to be freed, or NULL. */
+extern "C" uint8_t *skies_gx_rgba(unsigned int format, unsigned int width, unsigned int height, const void *data, size_t size,
+                                  const void *palette, size_t palette_entries, unsigned int palette_format);

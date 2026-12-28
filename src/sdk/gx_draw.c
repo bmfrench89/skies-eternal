@@ -37,6 +37,7 @@
 #include "platform.h"
 
 #include <dolphin/gx/GXAurora.h>
+#include "../features/savestate/save_state.h"
 #include <stdint.h>
 #include <xxhash.h>
 
@@ -176,6 +177,7 @@ static struct {
     u8 *data;   /* the vertex bytes, in the FIFO's big-endian order */
     u32 length; /* once closed; while open, the game's stores move skies_fifo_next */
     u32 capacity;
+    bool posed; /* begun while an item is drawn posed half way (skies_scene_posing): only its shape and positions count */
 } pending;
 
 /* The open primitive's next byte and the end of its buffer; NULL when none is open
@@ -215,6 +217,9 @@ void skies_gx_set_vtx_attr_fmt(GXVtxFmt format, GXAttr attr, GXCompCnt count, GX
 }
 
 void skies_gx_array(GXAttr attr, const void *base, u32 bound, u8 stride, bool little_endian) {
+    if (skies_scene_posing != 0) {
+        return; /* a pose's primitives have none (close_primitive) */
+    }
     skies_gx_end();
     attr = slot(attr);
     if ((u32)attr >= GX_VA_MAX_ATTR) {
@@ -1227,7 +1232,7 @@ static bool widen_art(void) {
 }
 
 /* Closes the open primitive: sets its arrays, then hands it to aurora. */
-void skies_gx_end(void) {
+static void close_primitive(void) {
     int widened;
 
     if (!pending.open) {
@@ -1244,11 +1249,33 @@ void skies_gx_end(void) {
          * the centred HUD area (--hud-aspect). */
         skies_widescreen_clip(!skies_widescreen_2d() ? 0 : widened == 0 ? 1 : widened == 2 ? 2 : 0);
     }
-    set_used_arrays();
+    if (!pending.posed) {
+        set_used_arrays();
+    }
     GXBegin(pending.primitive, pending.format, pending.vertices);
     GXParamData(pending.data, pending.length); /* already in the FIFO's byte order */
     pending.length = 0;
     GXEnd();
+}
+
+/*
+ * skies_gx_end: the start of every graphics call the game makes (port).
+ * Game: none; the bridge's GX wrappers and the adapters here call it first.
+ * In: none.
+ * Out: none.
+ * Side effects: closes the open primitive. Under the 2.0 scene path (SKIES_SCENE,
+ *   src/features/graphics/scene.c, decision 0054), with flush=gx, the draws the scene holds
+ *   are made here, before the call that follows: the scene's draws then keep their place
+ *   among everything else the tick draws. Their last primitive is closed too, as this call
+ *   would have closed it had they been drawn in place.
+ * Confirmed: read from code.
+ */
+void skies_gx_end(void) {
+    close_primitive();
+    if (skies_scene_live != 0) {
+        skies_scene_gx();
+        close_primitive();
+    }
 }
 
 /* The open primitive's buffer, grown to hold `count` more bytes. */
@@ -1309,10 +1336,23 @@ void skies_fifo_u32_slow(unsigned int value) {
     }
 }
 
+/* GXSetCullMode. While an item is drawn posed half way it stays the game's: that draw is kept, not made
+ * (aurora_replay_pose), and the walkers set one for nearly every strip. */
+void fn_8024E6DC(GXCullMode mode) {
+    if (skies_scene_posing != 0) {
+        return;
+    }
+    skies_gx_end();
+    GXSetCullMode(mode);
+}
+
 /* GXBegin */
 void fn_8024E478(GXPrimitive primitive, GXVtxFmt format, int vertices_wide) {
     u16 vertices = (u16)vertices_wide; /* skies: narrowed on entry, as on PowerPC (decision 0013) */
     skies_gx_end();
+    if (skies_scene_live != 0 && !recording) {
+        skies_scene_other_draw(__builtin_return_address(0)); /* the scene path counts what it does not record */
+    }
     skies_trace_2d_callers_begin(); /* the drawer's stack, for --trace-2d-callers */
     skies_cel_shade_draw();         /* the frame drew 3D, if under a perspective projection */
     if (skies_real_clouds_enabled()) {
@@ -1322,9 +1362,15 @@ void fn_8024E478(GXPrimitive primitive, GXVtxFmt format, int vertices_wide) {
     pending.primitive = primitive;
     pending.format = format;
     pending.vertices = vertices;
+    pending.posed = skies_scene_posing != 0;
     pending.length = 0;
     skies_fifo_next = pending.data;
     skies_fifo_end = pending.data + pending.capacity;
+}
+
+/* Whether the game is recording a display list (the scene path leaves its draws in it). */
+int skies_gx_recording(void) {
+    return recording;
 }
 
 /* GXBeginDisplayList */
@@ -1372,6 +1418,9 @@ u32 fn_80251E48(void) {
 /* GXCallDisplayList */
 void fn_80251F1C(const void *list, u32 length) {
     skies_gx_end();
+    if (skies_scene_live != 0 && !recording) {
+        skies_scene_other_draw(__builtin_return_address(0));
+    }
     if (!recording) {
         /* A list may load its own projection (disc models do), so whether it is 2D is
          * not known here: it is drawn under the game's scissor. */
@@ -1408,6 +1457,9 @@ void fn_80251F1C(const void *list, u32 length) {
 void fn_80252100(const void *mtx, u32 id) {
     skies_gx_end();
     skies_widescreen_position(mtx, id);
+    if (skies_facing_on) {
+        skies_facing_matrix(mtx); /* photo mode: whether it was turned toward the camera */
+    }
     GXLoadPosMtxImm(mtx, id);
 }
 
@@ -1423,4 +1475,62 @@ void fn_802523B4(u32 left, u32 top, u32 width, u32 height) {
     skies_gx_end();
     GXSetScissor(left, top, width, height);
     skies_widescreen_scissor_set();
+}
+
+/* Save states (src/features/savestate): the vertex descriptor, formats and arrays, and the
+ * display lists the game has recorded with the arrays each reads. */
+void skies_state_gx_draw(SkiesState *state) {
+    u32 count = 0;
+    u32 i;
+    skies_gx_end();
+    for (i = 0; i < GX_VA_MAX_ATTR; i++) {
+        /* The copies are the port's; both the run that saves and the one that loads make new ones. */
+        arrays[i].set = 0;
+        arrays[i].snapshot = NULL;
+    }
+    SKIES_STATE_VALUE(state, descriptor);
+    SKIES_STATE_VALUE(state, formats);
+    SKIES_STATE_VALUE(state, arrays);
+    if (!skies_state_loading(state)) {
+        for (i = 0; i < recorded_capacity; i++) {
+            count += recorded_lists[i].list != NULL;
+        }
+        skies_state_local(state, "count", &count, sizeof(count));
+        for (i = 0; i < recorded_capacity; i++) {
+            if (recorded_lists[i].list != NULL) {
+                skies_state_local(state, "recorded_lists[i].list", &recorded_lists[i].list, sizeof(recorded_lists[i].list));
+                skies_state_local(state, "recorded_lists[i].count", &recorded_lists[i].count, sizeof(recorded_lists[i].count));
+                skies_state_local(state, "list arrays", recorded_lists[i].arrays,
+                                  recorded_lists[i].count * sizeof(ListArray));
+            }
+        }
+        return;
+    }
+    forget_layouts();
+    for (i = 0; i < recorded_capacity; i++) {
+        free(recorded_lists[i].arrays);
+        recorded_lists[i] = (RecordedList){0};
+    }
+    recorded_keys = 0;
+    recorded_lo = UINTPTR_MAX;
+    recorded_hi = 0;
+    late_count = 0;
+    if (late_bases != NULL) {
+        memset(late_bases, 0, late_capacity * sizeof(*late_bases));
+    }
+    skies_state_local(state, "count", &count, sizeof(count));
+    for (i = 0; i < count; i++) {
+        const void *list;
+        u32 list_count;
+        ListArray *list_arrays;
+        skies_state_local(state, "recorded_lists[i].list", &list, sizeof(list));
+        skies_state_local(state, "recorded_lists[i].count", &list_count, sizeof(list_count));
+        list_arrays = calloc(list_count != 0 ? list_count : 1, sizeof(*list_arrays));
+        skies_state_local(state, "list arrays", list_arrays, list_count * sizeof(*list_arrays));
+        recording_list = find_recorded(skies_state_pointer(state, list), true);
+        for (u32 j = 0; j < list_count; j++) {
+            note_recorded_array(skies_state_pointer(state, list_arrays[j].base), list_arrays[j].size);
+        }
+        free(list_arrays);
+    }
 }

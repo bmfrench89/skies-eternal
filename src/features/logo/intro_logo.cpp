@@ -1346,6 +1346,9 @@ extern "C" void skies_intro_logo_rebind(void) {
   }
 }
 
+/* Whether skies_intro_logo_rebind has art to load over the quad's texture. */
+extern "C" int skies_intro_logo_own_quad(void) { return s_quadTexture != nullptr; }
+
 /*
  * Game: none (host; asked by sprite_draw_polygon before it draws an effect quad).
  * In: nothing (the quad skies_intro_logo_quad last chose art for).

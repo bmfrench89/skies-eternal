@@ -31,6 +31,7 @@
 #include "njobject.h"
 #include "render_light.h"
 #include "render_drawer.h"
+#include "scene_hooks.h"
 
 typedef float f32;
 typedef int s32;
@@ -92,7 +93,8 @@ extern void fn_8024F838(GXLightObj *, u32);
 extern void fn_8024F8B4(s32, GXColor);
 extern void fn_8024F9A8(s32, GXColor);
 
-extern s32 cull_test_bounding_sphere(NjChunkModel *model);
+extern s32 skies_model_unseen(NjChunkModel *model); /* chunk_cpu.c: the cull test, and what a model only --weather draws leaves behind */
+extern s32 skies_far_model_drawn(void);
 extern void view_load_screen_texture_matrix(s32 mode);
 extern s32 material_uses_default_texture(void);
 extern void material_apply_blend_chunk(u32 value);
@@ -196,9 +198,16 @@ s32 chunk_gpu_draw_model_simple_light1(NjChunkModel *stream)
     s16 *entries;
 
     if ((chunk_draw_flags & 0x100) && stream->radius > 0.0f) {
-        if (cull_test_bounding_sphere(stream) != 0) {
+        if (skies_model_unseen(stream) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
+    }
+
+    if (skies_scene_parts != 0) {
+        skies_scene_part(stream); /* skies: which of the item's draws are this model's (--fps) */
     }
 
     base = transformed_vertices;
@@ -252,7 +261,7 @@ s32 chunk_gpu_draw_model_simple_light1(NjChunkModel *stream)
             break;
         }
     }
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x802A1374: walk a model's strip chunks (first simple-light drawer) --- */
@@ -476,6 +485,9 @@ void chunk_gpu_load_material_simple_light1(u32 flags, u32 unused0, u32 unused1, 
     float
         alpha; /* Undefined retail alpha, separate from the initialized RGB channels. */
     float red, green, blue;
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     /* Material mode is encoded in the low halfword of the command. */
     switch ((unsigned short)flags & 15)
     {
@@ -682,9 +694,16 @@ s32 chunk_gpu_draw_model_simple_light2(NjChunkModel *stream)
     s16 *entries;
 
     if ((chunk_draw_flags & 0x100) && stream->radius > 0.0f) {
-        if (cull_test_bounding_sphere(stream) != 0) {
+        if (skies_model_unseen(stream) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
+    }
+
+    if (skies_scene_parts != 0) {
+        skies_scene_part(stream); /* skies: which of the item's draws are this model's (--fps) */
     }
 
     base = transformed_vertices;
@@ -738,7 +757,7 @@ s32 chunk_gpu_draw_model_simple_light2(NjChunkModel *stream)
             break;
         }
     }
-    return 1;
+    return skies_far_model_drawn() | 1;
 }
 
 /* --- 0x802A6398: walk a model's strip chunks (second simple-light drawer) --- */
@@ -1092,6 +1111,9 @@ void chunk_gpu_load_material_simple_light2(u32 flags,u32 unused,const GXColor *a
 {
     GXColor color,material_color;
     float factor,alpha,red,green,blue;
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     switch((unsigned short)flags & 15) {
     case 1:
         material_color.a=material->a;
@@ -1241,9 +1263,16 @@ s32 chunk_gpu_draw_model_bank1(NjChunkModel *stream)
     s16 *entries;
 
     if ((chunk_draw_flags & 0x100) && stream->radius > 0.0f) {
-        if (cull_test_bounding_sphere(stream) != 0) {
+        if (skies_model_unseen(stream) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
+    }
+
+    if (skies_scene_parts != 0) {
+        skies_scene_part(stream); /* skies: which of the item's draws are this model's (--fps) */
     }
 
     base = transformed_vertices;
@@ -1297,7 +1326,7 @@ s32 chunk_gpu_draw_model_bank1(NjChunkModel *stream)
             break;
         }
     }
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x802A7894: walk a model's strip chunks (first bank drawer) --- */
@@ -1478,6 +1507,9 @@ void chunk_gpu_load_material_bank1(u32 flags, s32 unused1, const GXColor *ambien
     Light *state;
     GXLightObj *light;
     s32 i;
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     switch (flags & 0xF) {
     case 1:
         materialColor.a = material->a;
@@ -1567,9 +1599,16 @@ s32 chunk_gpu_draw_model_bank2(NjChunkModel *stream)
     s16 *entries;
 
     if ((chunk_draw_flags & 0x100) && stream->radius > 0.0f) {
-        if (cull_test_bounding_sphere(stream) != 0) {
+        if (skies_model_unseen(stream) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
+    }
+
+    if (skies_scene_parts != 0) {
+        skies_scene_part(stream); /* skies: which of the item's draws are this model's (--fps) */
     }
 
     base = transformed_vertices;
@@ -1623,7 +1662,7 @@ s32 chunk_gpu_draw_model_bank2(NjChunkModel *stream)
             break;
         }
     }
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x802A81B4: walk a model's strip chunks (second bank drawer) --- */
@@ -1853,6 +1892,9 @@ void chunk_gpu_load_material_bank2(u32 flags, s32 unused1, const GXColor *ambien
     Light *state;
     GXLightObj *light;
     s32 i;
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     switch (flags & 15) {
     case 1:
         materialColor.a = material->a;

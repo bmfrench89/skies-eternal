@@ -9,6 +9,7 @@
 #include "task.h"
 #include "battle_globals.h"
 #include "battle_slot.h"
+#include "live_hooks.h"
 
 typedef signed short s16;
 typedef unsigned char u8;
@@ -248,7 +249,8 @@ typedef struct BattleCharacterDrawAndAdvanceClip {
 } BattleCharacterDrawAndAdvanceClip;
 
 typedef struct BattleCharacterDrawAndAdvanceState {
-    u8 pad_00[0x50];
+    s8 slot_00;
+    u8 pad_01[0x4F];
     u32 flags_50;
     u8 pad_54[0x8];
     GuestPtr clip_5C;
@@ -2058,6 +2060,9 @@ void battle_character_draw_and_advance(SkiesTask *object, int index_wide, int mo
         } else {
             ((void (*)(void *, f32, f32, f32))render_matrix_translate)(0, inner->position_1C[0], inner->position_1C[1], inner->position_1C[2]);
             ((void (*)(void *, s32, s32, s32))render_matrix_rotate_zyx)(0, inner->rotation_28[0], inner->rotation_28[1], inner->rotation_28[2]);
+            if (skies_live_step) {
+                skies_live_fighter_drawn(state->slot_00, inner->position_1C, inner->rotation_28); /* skies: live_step.c */
+            }
         }
         ((void (*)(void *, f32, f32, f32))render_matrix_scale)(0, inner->scale_34[0], inner->scale_34[1], inner->scale_34[2]);
 

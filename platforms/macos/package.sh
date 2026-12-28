@@ -100,6 +100,7 @@ strip -S "$app/Contents/MacOS/skies-eternal" "$app/Contents/MacOS/dcaudio"
 licenses="$app/Contents/Resources/Licenses"
 mkdir -p "$licenses"
 cp "$root/assets/launcher/OFL.txt" "$licenses/fonts-OFL.txt"
+cp "$root/assets/language/OFL.txt" "$licenses/language-letters-OFL.txt"
 cp "$root/assets/font/font-licenses.txt" "$licenses/system-font-Apache-2.0.txt"
 cp "$root/extern/aurora/LICENSE" "$licenses/aurora.txt"
 sed -n '/^\* Copyright (C) 1994/,/^\*\*\*\*\*\*/p' "$root/extern/lua/lua.h" > "$licenses/lua.txt" || true

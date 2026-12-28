@@ -121,5 +121,8 @@ if (ANDROID)
     # The built-in system font's licence (assets/font), which the APK carries with these.
     COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/assets/font/font-licenses.txt"
             "${CMAKE_BINARY_DIR}/android/assets/licenses/system-font-Apache-2.0.txt"
+    # The language mods' letters' (assets/language).
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/assets/language/OFL.txt"
+            "${CMAKE_BINARY_DIR}/android/assets/licenses/language-letters-OFL.txt"
     VERBATIM)
 endif ()

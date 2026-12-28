@@ -16,6 +16,8 @@
 #define SKIES_PIN_BY 5
 
 int skies_widescreen_pin(int side);
+/* Whether a pin is set. */
+int skies_widescreen_pinned(void);
 int skies_widescreen_pin_span(float left, float right);
 int skies_widescreen_pin_by(float shift);
 int skies_widescreen_pin_ride(float x);

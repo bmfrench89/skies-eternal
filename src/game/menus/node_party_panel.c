@@ -72,6 +72,7 @@ typedef struct {
 _Static_assert(sizeof(PartyPanelDrawMemberChild) == 0x20, "the member panel record is 0x20 retail bytes (field_menu_create_member_nodes)");
 _Static_assert(sizeof(PartyPanelInitMemberRecordState) == 0x20, "the member panel record is 0x20 retail bytes (field_menu_create_member_nodes)");
 
+extern s32 strlen(const s8 *text);
 extern void *menu_page_headings[];
 extern void* field_menu_sprites0;
 extern void* field_menu_sprites2;
@@ -85,6 +86,7 @@ extern void menu_draw_state_allocate_layers(MenuDraw*, int, int, int);
 extern void panel_record_update_corners(PanelRecord *record);
 extern void *sprite_file_find_group(void *table, u32 index);
 extern void *text_queue_at_position(s16 x, s16 y, const void *text);
+extern void *text_queue_fitted(s32 x, s32 y, const char *text, s32 letters); /* skies: language */
 extern void *text_add_debug_line(s16 x, s16 y, const char *format, ...);
 extern void text_style_set_depth(f32 value);
 extern f32 text_style_get_depth(PartyPanelDrawMemberEntry *entry, u8 index);
@@ -557,6 +559,7 @@ void party_panel_draw_mode_label(u8 *payload)
     void *text;
     s32 x_offset;
     s32 y_offset;
+    s32 room;
 
     text_colour_stack_push();
     text_style_set_colour(0xFF201008);
@@ -587,7 +590,20 @@ void party_panel_draw_mode_label(u8 *payload)
         x_offset = 0x74;
     }
 
-    text_queue_at_position((s16)(x + x_offset), (s16)(y + y_offset), text);
+    room = 0x7F;
+    if (skies_language_fan_text()) {
+        /* skies: language (decision 0058): a longer heading ("Lista Procurados") is centred where
+         * the disc's own are, in narrower letters past the 12 its frame holds. The equipment
+         * pages' frame holds 16. */
+        const s32 letters = strlen((const s8 *)skies_language_string(text));
+        s32 centred;
+        room = x_offset == 0x5A ? 16 : 12;
+        centred = 0xB6 - 6 * (letters < room ? letters : room);
+        if (room == 12 && centred < x_offset) {
+            x_offset = centred;
+        }
+    }
+    text_queue_fitted((s16)(x + x_offset), (s16)(y + y_offset), text, room);
     text_colour_stack_pop(1);
     text_style_set_depth(saved);
 }

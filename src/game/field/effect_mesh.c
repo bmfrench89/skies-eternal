@@ -7,10 +7,12 @@
 #include "task.h"
 #include "msl_sqrtf.h"
 #include "main_mode.h"
+#include "facing_hooks.h"
 #include "vec3f.h"
 #include "camera_projection.h"
 #include "field_actor.h"
 #include "coloured_vertex.h"
+#include "scene_hooks.h"
 
 typedef signed int s32;
 typedef unsigned char u8;
@@ -168,7 +170,7 @@ typedef struct ScreenTransitionReleaseRender {
 } ScreenTransitionReleaseRender;
 
 typedef struct ScreenTransitionResetCapture {
-    u32 mode;
+    void *vertices;
     u16 count;
     u8 pad_06[0x16];
 } ScreenTransitionResetCapture;
@@ -679,7 +681,7 @@ typedef struct {
     u8 unknown188[0x50]; GuestPtr task;
 } Record;
 
-typedef struct { s32 previousRoute, route; u8 letter; u8 unknown09[3]; void *field0C, *field10; } RouteState;
+typedef struct { s32 previousRoute, route; u8 letter; u8 unknown09[3]; GuestPtr field0C, field10; } RouteState;
 
 typedef struct RadialMeshLightRingsNode RadialMeshLightRingsNode;
 typedef struct RadialMeshLightRingsNode {
@@ -2520,6 +2522,7 @@ void screen_transition_swirl(void) {
     }
     if (screen_transition_render.flags_00 & 0x10) {
         ScreenTransitionList *resource = &screen_transition_render.list_48;
+        skies_scene_barrier(); /* port: the frame is read: what waits is drawn first (decision 0054) */
         render_texture_select_list(resource);
         render_texture_invalidate_entry(0);
         fn_8024E020();
@@ -3134,7 +3137,7 @@ void screen_transition_reset(void)
 {
     memset(&screen_transition_grid, 0, sizeof(screen_transition_grid));
     memset(&(*(ScreenTransitionResetCapture *)&screen_transition_wave), 0, sizeof((*(ScreenTransitionResetCapture *)&screen_transition_wave)));
-    (*(ScreenTransitionResetCapture *)&screen_transition_wave).mode = 0;
+    (*(ScreenTransitionResetCapture *)&screen_transition_wave).vertices = 0;
     screen_transition_grid.entries = 0;
     (*(ScreenTransitionResetCapture *)&screen_transition_wave).count = 0;
     (*(ScreenTransitionResetRender *)&screen_transition_render).flags = 0;
@@ -7139,6 +7142,7 @@ state_2:
             /* skies: an arc laid out again is another arc, at random points: --fps has nothing of the last
              * tick's to blend it with, and shows it as the tick has it. */
             skies_frame_rate_born(task);
+            SKIES_TASK_BORN((SkiesTask *)task); /* and the scene (task.h) */
             route_ribbon_draw(owner);
         }
     } else {
@@ -7827,6 +7831,8 @@ void child_particle_task_culled(ChildParticleTaskCulledTask *task)
                 if (projected.x < 640.0f + extent && projected.x > -extent &&
                     projected.y < 480.0f + extent && projected.y > -extent && depth >= 0.0f) {
                     attached_particle_place_draw(o, p);
+                } else {
+                    SKIES_PHOTO_DRAW_PAST_EDGE(o, attached_particle_place_draw(o, p));
                 }
             }
         }

@@ -67,6 +67,7 @@
  *   discovery card and dialogue portraits stay centred (docs/widescreen.md).
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 
 #include "../../game/include/render_state.h"
@@ -124,6 +125,7 @@ static struct {
     float wanted_slide;
 } screen = {0, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0, 0.0f, 0.0f, 1.0f, 0, 0.0f};
 static void shot_framing(void);
+static void widen_view(float k);
 
 /* The 2D projection as the game gave it: whether one is loaded, and its x row. */
 static int orthographic;
@@ -186,13 +188,42 @@ static int hud_limited(void) {
  * Side effects: turns the feature on; main opens the window at 16:9.
  */
 int skies_widescreen_configure(void) {
+    if (enabled) {
+        return 1;
+    }
     enabled = 1;
+    policy_set = 0;
     for (int i = 0; i < MATRICES; i++) {
         memset(positions[i], 0, sizeof(positions[i]));
         positions[i][0] = positions[i][5] = positions[i][10] = 1.0f;
     }
     skies_log(SKIES_LOG_INFO, MODULE, "on: the 3D view widens to the window, the HUD and menus' side panels are pinned to its edges");
     return 1;
+}
+
+/*
+ * skies_widescreen_off (port; the launcher's options in the game).
+ * Game: none; between two frames.
+ * In: none.
+ * Out: none.
+ * Side effects: the 3D view gets the game's own sides and framing back, and the next frame is
+ *   sized to 4:3 (skies_widescreen_frame).
+ */
+void skies_widescreen_off(void) {
+    if (!enabled) {
+        return;
+    }
+    enabled = 0;
+    policy_set = 0;
+    pin_side = SKIES_PIN_NONE;
+    clipped = -1;
+    pinned = 0;
+    factor = 1.0f;
+    screen.wanted_zoom = 1.0f;
+    screen.wanted_anchor = SHOT_CENTRE;
+    screen.wanted_slide = 0.0f;
+    widen_view(1.0f);
+    skies_log(SKIES_LOG_INFO, MODULE, "off");
 }
 
 int skies_widescreen_enabled(void) { return enabled; }
@@ -931,6 +962,9 @@ int skies_widescreen_pin(int side) {
     return previous;
 }
 
+/* skies_widescreen_pinned (port): whether the art drawn now is pinned (skies_widescreen_pin). */
+int skies_widescreen_pinned(void) { return pin_side != 0; }
+
 /*
  * skies_widescreen_pin_scale (port; called around a pinned drawer whose art is wanted
  * smaller: the live battle's kept status boxes, hud_panel_task in battle_access.c).
@@ -1653,10 +1687,12 @@ int skies_widescreen_cutscene_bars(const char *text) {
 
 static int hide_letterbox; /* --no-letterbox */
 
-/* --no-letterbox (main.c): a cutscene's letterbox bars are left out under --widescreen. */
-void skies_widescreen_hide_letterbox(void) {
-    hide_letterbox = 1;
-    skies_log(SKIES_LOG_INFO, MODULE, "cutscene letterbox: hidden");
+/* --no-letterbox: a cutscene's letterbox bars are left out under --widescreen. */
+void skies_widescreen_hide_letterbox(int hide) {
+    hide_letterbox = hide;
+    if (hide) {
+        skies_log(SKIES_LOG_INFO, MODULE, "cutscene letterbox: hidden");
+    }
 }
 
 /*
@@ -1905,4 +1941,42 @@ int skies_widescreen_bars_wanted(void) {
     shown = bars_last_frame;
     bars_last_frame = wanted;
     return shown;
+}
+
+/* Save states (src/features/savestate): the 2D projection and matrices as the game loaded them, the
+ * pins it left for windows and text, and the cutscene shot. The width itself is the window's. */
+void skies_state_widescreen(SkiesState *state) {
+    int listed_place = shot_listed >= listed && shot_listed < listed + sizeof(listed) / sizeof(listed[0])
+                           ? (int)(shot_listed - listed) : -1;
+    SKIES_STATE_VALUE(state, screen);
+    SKIES_STATE_VALUE(state, orthographic);
+    SKIES_STATE_VALUE(state, ortho_x);
+    SKIES_STATE_VALUE(state, ortho_y);
+    SKIES_STATE_VALUE(state, adjusted);
+    SKIES_STATE_VALUE(state, positions);
+    SKIES_STATE_VALUE(state, current);
+    SKIES_STATE_VALUE(state, clipped);
+    SKIES_STATE_VALUE(state, backdrop);
+    SKIES_STATE_VALUE(state, pinned);
+    SKIES_STATE_VALUE(state, offside);
+    SKIES_STATE_VALUE(state, picture);
+    SKIES_STATE_VALUE(state, last_stretched);
+    SKIES_STATE_VALUE(state, pin_side);
+    SKIES_STATE_VALUE(state, span_left);
+    SKIES_STATE_VALUE(state, span_right);
+    SKIES_STATE_VALUE(state, pin_scale);
+    SKIES_STATE_VALUE(state, pin_scale_x);
+    SKIES_STATE_VALUE(state, pin_scale_y);
+    SKIES_STATE_VALUE(state, live);
+    SKIES_STATE_VALUE(state, owner_pins);
+    SKIES_STATE_VALUE(state, owner_pin_next);
+    SKIES_STATE_VALUE(state, text_pins);
+    SKIES_STATE_VALUE(state, text_pin_count);
+    SKIES_STATE_VALUE(state, shot_script);
+    SKIES_STATE_VALUE(state, shot_taken);
+    SKIES_STATE_VALUE(state, bars_last_frame);
+    skies_state_local(state, "shot_listed", &listed_place, sizeof(listed_place));
+    if (skies_state_loading(state)) {
+        shot_listed = listed_place >= 0 ? &listed[listed_place] : NULL;
+    }
 }

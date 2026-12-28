@@ -3,6 +3,7 @@
  */
 
 #include "guest.h"
+#include "language_text.h"
 #include "ship_table.h"
 #include "task.h"
 #include "crew_entry.h"
@@ -1251,6 +1252,8 @@ void ship_list_refresh_name_rows(s32 mode, s32 index, ShipListRefreshNameRowsLis
     s32 i = 0;
     ShipListRefreshNameRowsCard *card = list->cards_10;
     s8 kind;
+    char *name;
+    s32 width;
 
     slot = list->count_00 + index * 4;
     slot = slot - 1;
@@ -1258,7 +1261,20 @@ void ship_list_refresh_name_rows(s32 mode, s32 index, ShipListRefreshNameRowsLis
     while (i < list->count_00) {
         if (mode == 1) {
             ship_party_panel_set_hidden(0);
-            string_centre_in_field(0x10, names[i], ship_command_card_display_record(index, card));
+            name = ship_command_card_display_record(index, card);
+            width = 0x10;
+            if (skies_language_fan_text()) {
+                /* skies: language (decision 0058): a longer name whole, as far as the row holds it;
+                 * ship_party_panel_task narrows its letters. */
+                name = (char *)skies_language_string(name);
+                for (width = 0; width < (s32)sizeof(names[i]) - 1 && name[width] != '\0';) {
+                    width++;
+                }
+                if (width < 0x10) {
+                    width = 0x10;
+                }
+            }
+            string_centre_in_field(width, names[i], name);
             ship_party_slot_set_hidden(slot, 0);
             ship_party_slot_set_label(slot, names[i]);
             kind = ((s8 (*)(int, ShipListRefreshNameRowsList *, ShipListRefreshNameRowsCard *))ship_side_classify_card)((s8)slot, list, card);

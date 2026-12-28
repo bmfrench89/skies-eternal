@@ -1,5 +1,6 @@
 #include "field_script_state.h"
 #include "coloured_vertex.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 typedef unsigned int u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
@@ -60,6 +61,8 @@ extern void game_shut_down(void);
 extern int disc_error_message_for_status(void);
 extern void OSReport(const char *format, ...);
 extern void OSResetSystem(int reset, u32 reset_code, int force_menu);
+extern void skies_save_state_poll(void); /* src/features/savestate/save_state.c */
+extern void skies_options_poll(void);    /* src/features/options/options_screen.cpp */
 
 /*
  * Game entry point. Runs sessions until session_loop_running clears; each session (game_boot) runs frames until
@@ -81,6 +84,8 @@ void skies_game_main(void)
     while (session_loop_running) {
         frame_loop_running = game_boot();
         while (frame_loop_running) {
+            skies_save_state_poll(); /* port: nothing of a frame is under way here (save_state.c) */
+            skies_options_poll();    /* port: nor here, for the options in the game */
             frame_start_retrace_count = fn_8023F704();
             video_start_frame();
             render_note_frame_start(0);
@@ -113,6 +118,9 @@ void skies_game_main(void)
                 deferred_frame_reset(1);
                 main_mode_dispatch();
                 deferred_replay_sorted(1);
+                if (skies_scene_live != 0) {
+                    skies_scene_tasks_done(); /* port: what follows lies over the scene (decision 0054) */
+                }
                 if (main_mode == 6 && field_script_state.phase < -1.023f) {
                     script_fade_overlay_draw();
                 }

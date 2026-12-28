@@ -409,7 +409,7 @@ void skies_restart_launcher(const char *deck) {
 }
 #else
 #ifdef _WIN32
-#include "child_process.h"
+#include "replace_process.h"
 #else
 #include <unistd.h>
 #endif

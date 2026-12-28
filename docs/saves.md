@@ -23,6 +23,9 @@ for #7 (`.097` for #98 with `--save-files`, below).
 Saves come from the user's game and stay out of git: keep checkpoint folders under
 `build/` or a scratch directory.
 
+A New Game+ ([new-game-plus.md](new-game-plus.md)) carries `NGP1`, its count and its carried
+characters at image +0x2340.
+
 With `--dialogue-log` ([dialogue-log.md](dialogue-log.md)) a save also carries, at image
 +0x2360, `DLG1` and the id of its dialogue log, a file in `<user folder>/Dialogue log`;
 the game never reads those bytes either.

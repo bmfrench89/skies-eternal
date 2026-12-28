@@ -34,6 +34,7 @@
  */
 
 #include "bridge.h"
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 
 #include <stdatomic.h>
@@ -813,6 +814,63 @@ const GXTexObj *skies_gx_texture(GXTexMapID id) {
 
 /* The TLUTs last loaded into each slot (aurora has 20; the SDK's IDs go to 19). */
 static TlutKey loaded_tluts[32];
+static GXTlutObj loaded_tlut_objects[32];
+
+/* What texture map 0 holds, for the scene path (src/features/graphics/scene.c): the texture
+ * object, and for a paletted one its slot and the TLUT in it, since images with their own
+ * palettes share a slot. Compared byte by byte there, so it is cleared before it is filled. */
+typedef struct BoundTexture {
+    u32 valid;
+    u32 tlut_slot; /* 32: not paletted */
+    TlutKey tlut;
+    GXTlutObj tlut_object;
+    GXTexObj object;
+} BoundTexture;
+_Static_assert(sizeof(BoundTexture) <= SKIES_GX_BOUND_TEXTURE_BYTES, "SKIES_GX_BOUND_TEXTURE_BYTES holds BoundTexture");
+static union {
+    BoundTexture texture;
+    u8 bytes[SKIES_GX_BOUND_TEXTURE_BYTES];
+} bound;
+
+/*
+ * skies_gx_bound_texture (port; the scene path): what texture map 0 holds.
+ *
+ * In: none.
+ * Out: SKIES_GX_BOUND_TEXTURE_BYTES bytes, to be copied, compared and given back to
+ *   skies_gx_bind_texture; they mean nothing else to the caller.
+ * Side effects: none.
+ */
+const void *skies_gx_bound_texture(void) { return &bound; }
+
+/*
+ * skies_gx_bind_texture (port; the scene path): loads texture map 0 as it was.
+ *
+ * In: bytes copied from skies_gx_bound_texture.
+ * Out: none.
+ * Side effects: loads the TLUT into its slot when that slot holds another, then the texture
+ *   object. A copied frame's mark (skies_gx_copy_drawn) is left alone: the game's own load of
+ *   it made it. Nothing when no texture had been loaded.
+ */
+void skies_gx_bind_texture(const void *value) {
+    BoundTexture texture;
+    memcpy(&texture, value, sizeof(texture));
+    if (texture.valid == 0) {
+        return;
+    }
+    GXEnd(); /* src/sdk/gx_draw.c */
+    if (texture.tlut_slot < 32 && memcmp(&loaded_tlut_objects[texture.tlut_slot], &texture.tlut_object,
+                                         sizeof(texture.tlut_object)) != 0) {
+        skies_gx_hand(texture.tlut.data, texture.tlut.entries * 2u);
+        GXLoadTlut(&texture.tlut_object, texture.tlut_slot);
+        loaded_tluts[texture.tlut_slot] = texture.tlut;
+        loaded_tlut_objects[texture.tlut_slot] = texture.tlut_object;
+    }
+    skies_gx_hand(GXGetTexObjData(&texture.object), GXGetTexObjSourceSize(&texture.object));
+    GXLoadTexObj(&texture.object, GX_TEXMAP0);
+    loaded[GX_TEXMAP0] = texture.object;
+    loaded_valid[GX_TEXMAP0] = true;
+    memcpy(&bound, value, sizeof(bound));
+}
 
 static void hand_bound_textures(void) {
     for (int i = 0; i < GX_MAX_TEXMAP; i++) {
@@ -827,7 +885,11 @@ static void hand_bound_textures(void) {
 
 /* GXLoadTexObj */
 void fn_802504A4(const void *game, GXTexMapID id) {
-    TexEntry *entry = tex_find(game);
+    TexEntry *entry;
+    if (skies_scene_posing != 0) {
+        return; /* a pose needs only its vertices (scene_hooks.h) */
+    }
+    entry = tex_find(game);
     GXEnd(); /* src/sdk/gx_draw.c */
     if (entry != NULL) {
         const void *data = GXGetTexObjData(&entry->obj);
@@ -846,6 +908,17 @@ void fn_802504A4(const void *game, GXTexMapID id) {
         if (id < GX_MAX_TEXMAP) {
             loaded[id] = entry->obj; /* a copy: the pool may move */
             loaded_valid[id] = true;
+        }
+        if (id == GX_TEXMAP0) {
+            const u32 slot = entry->key.kind == 2 && entry->key.tlut < 32 ? entry->key.tlut : 32;
+            memset(&bound, 0, sizeof(bound));
+            bound.texture.valid = 1;
+            bound.texture.tlut_slot = slot;
+            bound.texture.object = entry->obj;
+            if (slot < 32) {
+                bound.texture.tlut = loaded_tluts[slot];
+                bound.texture.tlut_object = loaded_tlut_objects[slot];
+            }
         }
     }
 }
@@ -887,6 +960,13 @@ void fn_80250540(const void *game, u32 tlut) {
             GXSetTlutObjIdentity(&entry->obj, identity->id, identity->version);
         }
         GXLoadTlut(&entry->obj, tlut);
+        if (tlut < 32) {
+            loaded_tlut_objects[tlut] = entry->obj;
+            if (bound.texture.valid != 0 && bound.texture.tlut_slot == tlut) {
+                bound.texture.tlut = entry->key;
+                bound.texture.tlut_object = entry->obj;
+            }
+        }
     }
 }
 
@@ -979,7 +1059,11 @@ void skies_gx_set_host_array(GXAttr attr, const void *base, u8 stride) { set_arr
  * told whether the mode blends (skies_real_clouds_blend_mode, src/features/graphics/real_clouds.cpp).
  */
 void fn_80251A58(GXBlendMode mode, GXBlendFactor source, GXBlendFactor destination, GXLogicOp op) {
+    if (skies_scene_posing != 0) {
+        return; /* a pose needs only its vertices (scene_hooks.h) */
+    }
     GXEnd(); /* src/sdk/gx_draw.c */
+    skies_scene_note_blend((int)mode, (int)source, (int)destination, (int)op); /* the scene path (scene.c) */
     skies_bloom_note_blend(mode, source, destination, skies_cel_shade_perspective()); /* SKIES_BLOOM_SURVEY */
     if (skies_real_clouds_enabled()) {
         skies_real_clouds_blend_mode((int)mode); /* which 3D draws blend */
@@ -1008,4 +1092,42 @@ void fn_80251A58(GXBlendMode mode, GXBlendFactor source, GXBlendFactor destinati
         }
     }
     GXSetBlendMode(mode, source, destination, op);
+}
+
+/* Save states (src/features/savestate): the texture objects, by the storage that owns them,
+ * and what is loaded and copied. */
+static void state_pool(SkiesState *state, Pool *pool, Owners *owners, const char *name) {
+    u32 count = pool->count;
+    u32 i;
+    skies_state_local(state, "count", &count, sizeof(count));
+    if (skies_state_loading(state)) {
+        pool->count = 0;
+        while (pool->count < count) {
+            pool_add(pool);
+        }
+        free(owners->address);
+        free(owners->index);
+        memset(owners, 0, sizeof(*owners));
+    }
+    skies_state_bytes(state, name, pool->entries, (size_t)count * pool->size);
+    if (skies_state_loading(state)) {
+        for (i = 0; i < count; i++) {
+            const void *owner = skies_state_pointer(state, *(const void **)pool_at(pool, i)); /* its first field */
+            if (owner != NULL) {
+                *owners_slot(owners, owner) = i;
+            }
+        }
+    }
+}
+
+void skies_state_gx_objects(SkiesState *state) {
+    state_pool(state, &tex_pool, &tex_owners, "texture objects");
+    state_pool(state, &tlut_pool, &tlut_owners, "TLUT objects");
+    SKIES_STATE_VALUE(state, copies);
+    SKIES_STATE_VALUE(state, copy_serial);
+    SKIES_STATE_VALUE(state, loaded);
+    SKIES_STATE_VALUE(state, loaded_valid);
+    SKIES_STATE_VALUE(state, loaded_tluts);
+    SKIES_STATE_VALUE(state, loaded_tlut_objects);
+    SKIES_STATE_VALUE(state, bound);
 }

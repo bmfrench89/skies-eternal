@@ -26,6 +26,7 @@
 #include "texture_data.h"
 #include "render_texture.h"
 #include "render_state.h"
+#include "scene_hooks.h"
 
 typedef signed int s32;
 typedef unsigned int u32;
@@ -358,6 +359,9 @@ void render_texture_release_all_slots(void) {
     TextureSlot *slot;
     TextureRecord *record;
 
+    if (skies_scene_live != 0) {
+        skies_scene_texture_released(); /* port: what waits to be drawn may use them (decision 0054) */
+    }
     slot = texture_slot_table;
     for (i = 0; i < texture_slot_count; i++, slot++) {
         if (slot->key_00 != 0xFFFFFFFFU) {
@@ -411,6 +415,10 @@ s32 render_texture_release_record(TextureRecord *record)
 
     if (record->slot_0C == 0) {
         return -1;
+    }
+
+    if (skies_scene_live != 0) {
+        skies_scene_texture_released(); /* port: what waits to be drawn may use it (decision 0054) */
     }
 
     if ((s32)record->references_10 > 0) {

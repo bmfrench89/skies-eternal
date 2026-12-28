@@ -23,6 +23,7 @@ python3 -m unittest discover -s tools/textures -p "test_*.py"
 python3 -m unittest discover -s tools/region -p "test_*.py"
 python3 -m unittest discover -s tools/language -p "test_*.py"
 python3 -m unittest discover -s tools/android -p "test_*.py"
+python3 -m unittest discover -s tools/run -p "test_*.py"
 step "The starter shader cache matches aurora (decision 0052)"
 python3 tools/android/pipeline_seed.py check
 step "The generated SDK bridge is current"
@@ -65,6 +66,11 @@ python3 -m unittest discover -s tools/mods -p "test_*.py"
 step "Field scripts: decompile, compile back and compare, on made-up scripts (decision 0024)"
 cmake --build --preset units-only --target field_script_tests >/dev/null
 build/units-only/field_script_tests
+
+step "Languages made by players: the characters, the letters, a mod's text and the menus (tests/language)"
+cmake --build --preset units-only --target language_mod_tests region_text_tests >/dev/null
+build/units-only/language_mod_tests
+build/units-only/region_text_tests
 step "The game tables' schema names every byte, covers every table's whole symbol or file, and what is generated from it is current (decision 0025, docs/modding/coverage.md)"
 python3 tools/tables/tables.py check
 python3 -m unittest discover -s tools/tables -p "test_*.py"
@@ -83,6 +89,10 @@ echo "== The names --fps pairs pieces by (docs/fps.md, Names)"
 cmake --build --preset units-only --target draw_names_tests >/dev/null
 build/units-only/draw_names_tests
 
+step "New Game+: how strong the enemies get (docs/new-game-plus.md)"
+cmake --build --preset units-only --target new_game_plus_tests >/dev/null
+build/units-only/new_game_plus_tests
+
 step "Battle buttons: which command each button picks, and when it does nothing (docs/controls.md)"
 cmake --build --preset units-only --target battle_buttons_tests >/dev/null
 build/units-only/battle_buttons_tests
@@ -90,6 +100,12 @@ build/units-only/battle_buttons_tests
 step "Texture decoders: the GameCube's and the Dreamcast's layouts, on made-up pictures (docs/restorations.md)"
 cmake --build --preset units-only --target texture_images_tests >/dev/null
 build/units-only/texture_images_tests
+
+step "The launcher's own tests: finding discs, reading dcaudio, running the imports"
+CARGO_TARGET_DIR=build/cargo-launcher cargo test --quiet --locked --lib --features host --manifest-path src/launcher/Cargo.toml
+
+step "Ship traffic: ships keep to their lanes, never jump, and come and go only in port"
+CARGO_TARGET_DIR=build/cargo-traffic cargo test --quiet --lib --manifest-path src/traffic/Cargo.toml
 
 step "The smoking victory pose's files, made from made-up ones of both games (docs/restorations.md)"
 cmake --build --preset units-only --target pose_files_tests >/dev/null

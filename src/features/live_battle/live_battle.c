@@ -50,6 +50,7 @@
  */
 
 #include "live_battle.h"
+#include "slow_time.h"
 
 #include "platform.h"
 
@@ -72,6 +73,9 @@
 static struct {
     float round;            /* seconds of battle time a round lasts */
     float ring_scale;       /* battle speed while the ring is open */
+    int slow;               /* the fight itself slows too (slow_time.c); 0 only its clock does, as the first cuts did */
+    int ring_mid_swing;     /* the ring opens over other fighters' swings; 0 waits for them to end */
+    int ring_over_effects;  /* and while their blows' effect files are still loaded; 0 waits for those to be let go */
     float leader_bonus;     /* a leader striking without pause does this many classic attacks a round */
     float strike_seconds;   /* what a strike takes, until the first one is measured */
     float run_speed;        /* units a step at full stick */
@@ -91,7 +95,12 @@ static struct {
     float cam_turn;          /* how fast the camera turns behind the leader, 0 to 1 a step */
     float cam_ease;          /* how fast the eye follows, 0 to 1 a step */
     float cam_orbit;         /* radians a step at full C stick */
-    float fov;               /* the projection's vertical angle, degrees, for the overlay's lines */
+    int ring_camera;         /* while the ring is open: 0 the game's close-up of the leader, 1 pulled back behind them */
+    float ring_cam_near;     /* how far behind the leader that is at least, units */
+    float ring_cam_far;      /* and at most, however far apart the fighters stand */
+    float ring_cam_side;     /* how far round from straight behind, radians, so the leader doesn't hide the target */
+    float ring_cam_rise;     /* its height for each unit it stands back */
+    float ring_cam_shift;    /* how far to the left it stands, units, so the ring covers nobody; more or less when someone would be cut off */
     float aspect;
     int flip_x;              /* stick right moves the other way on screen */
     int yaw_sign;            /* -1 turns the models the other way */
@@ -126,8 +135,8 @@ static struct {
     int hud;                 /* the SP gauge and status boxes stay up during actions: 1 the leader's box, 2 all four */
     float hud_scale;         /* the kept boxes' size (with --widescreen): 1 as the ring draws them, 0.5 half */
 } tune = {
-    8.0f, 0.1f, 1.5f, 1.2f, 1.6f, 0.7f, 7.0f, 5.0f, 0.1f, 0.6f, 1.4f, 0.6f, 1.6f, 0.6f,
-    48.0f, 26.0f, 10.0f, 0.4f, 0.06f, 0.18f, 0.05f, 60.0f, 4.0f / 3.0f,
+    8.0f, 0.1f, 1, 1, 0, 1.5f, 1.2f, 1.6f, 0.7f, 7.0f, 5.0f, 0.1f, 0.6f, 1.4f, 0.6f, 1.6f, 0.6f,
+    48.0f, 26.0f, 10.0f, 0.4f, 0.06f, 0.18f, 0.05f, 1, 62.0f, 150.0f, 0.35f, 0.7f, 8.0f, 4.0f / 3.0f,
     0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 2,
     1, 8.0f, 90.0f, 1, 20.0f, 1, 1, 4.0f, 1.2f, 0,
     45.0f, 15.0f, 23.0f, 43.0f, 6.0f, 1, 1, 60.0f, 12.0f,
@@ -142,6 +151,9 @@ static int set_tunable(const char *name, const char *value) {
     } table[] = {
         {"round", &tune.round, 0},
         {"ring_scale", &tune.ring_scale, 0},
+        {"slow", 0, &tune.slow},
+        {"ring_mid_swing", 0, &tune.ring_mid_swing},
+        {"ring_over_effects", 0, &tune.ring_over_effects},
         {"leader_bonus", &tune.leader_bonus, 0},
         {"strike_seconds", &tune.strike_seconds, 0},
         {"run_speed", &tune.run_speed, 0},
@@ -161,7 +173,12 @@ static int set_tunable(const char *name, const char *value) {
         {"cam_turn", &tune.cam_turn, 0},
         {"cam_ease", &tune.cam_ease, 0},
         {"cam_orbit", &tune.cam_orbit, 0},
-        {"fov", &tune.fov, 0},
+        {"ring_camera", 0, &tune.ring_camera},
+        {"ring_cam_near", &tune.ring_cam_near, 0},
+        {"ring_cam_far", &tune.ring_cam_far, 0},
+        {"ring_cam_side", &tune.ring_cam_side, 0},
+        {"ring_cam_rise", &tune.ring_cam_rise, 0},
+        {"ring_cam_shift", &tune.ring_cam_shift, 0},
         {"aspect", &tune.aspect, 0},
         {"flip_x", 0, &tune.flip_x},
         {"yaw_sign", 0, &tune.yaw_sign},
@@ -250,6 +267,9 @@ typedef struct Action {
 #define QUEUE_SIZE 16
 
 static int enabled;
+static int wanted; /* from the next battle set up */
+
+#include "../savestate/kept_begin.h" /* save states keep the fight */
 static int armed;       /* a battle has been set up since --live-battles was given */
 static int started;     /* the scheduler has taken over this battle */
 static float clock_steps;
@@ -331,6 +351,7 @@ static int light_staggers;
 static int light_unwaits;    /* hit reactions released from waiting for their striker */
 static float hit_learned[BATTLE_SLOTS][2]; /* frames into motion 5 (6) an enemy slot's hit event came, 0 unmeasured */
 static float party_learned[6][2];          /* and a party member's, by character, kept from battle to battle */
+#include "../savestate/kept_end.h"
 /* Where each party member's blow lands in motion 5 and 6, in frames from when the
  * character starts playing the swing, as the second pass's deck runs measured them from
  * hit events (Enrique from the A2 runs); 0 unmeasured, hit_frame (hit_frame_2) then. */
@@ -342,6 +363,7 @@ static const float party_hit_frames[6][2] = {
     {17.0f, 67.0f}, /* Enrique (motion 6: its late hit event in the second pass's s35-sail runs) */
     {0.0f, 0.0f},   /* Gilder */
 };
+#include "../savestate/kept_begin.h"
 static float last_flinch[BATTLE_SLOTS];    /* the clock step of a slot's last flinch or stagger */
 static float stagger_until[BATTLE_SLOTS];
 static unsigned int quiet_pending[BATTLE_SLOTS]; /* the frame (plus one) of a blow whose reaction is skipped */
@@ -370,11 +392,15 @@ static int drain;       /* wait for every button to be let go before reading pre
 
 static int camera_on;
 static int camera_fresh = 1;
+static float stage_eye[3];    /* the game's camera on the follow camera's last frame */
+static unsigned camera_frame; /* ... and that frame */
+#define CAMERA_HOLD 6u        /* frames the follow camera waits for the ring's */
 static float cam_yaw;
 static float cam_manual;
 static float cam_raise;
 static float cam_eye[3];
 static float cam_look[3];
+static int leader_free; /* the stick has the leader this step */
 
 static int spirit_seen = -1;
 
@@ -390,6 +416,10 @@ static unsigned int rng_state = 0x5EED1E57u;
 
 static LiveHud hud;
 
+static unsigned waiting_since[BATTLE_SLOTS]; /* light_unwait: when a slot's reaction began to wait */
+static unsigned unready_since[BATTLE_SLOTS]; /* light_settle: when a slot was first found unready */
+#include "../savestate/kept_end.h"
+
 static float rand01(void) {
     rng_state = rng_state * 1664525u + 1013904223u;
     return (float)((rng_state >> 8) & 0xFFFF) / 65536.0f;
@@ -399,6 +429,9 @@ static float round_steps(void) {
     return tune.round * STEPS_PER_SECOND;
 }
 
+/* Frames of the fight: those it sat out while the ring was open (slow_time.c) don't count. */
+static unsigned int fight_frames(void) { return skies_vi_frames() - skies_slow_time_rested(); }
+
 static void note(const char *message) {
     hud.message = message;
     hud.message_until = skies_vi_frames() + 45;
@@ -406,15 +439,25 @@ static void note(const char *message) {
 
 /* --- the public switch --- */
 
+/* Save states (src/features/savestate): a state of a live battle is refused with the mode off. */
+int skies_live_battle_enabled(void) { return enabled; }
+int skies_live_battle_running(void) { return enabled && started && battle_running(); }
+
 /*
  * skies_live_battle_enable (port; --live-battles, src/app/main.c).
  * Game: none.
  * In: SKIES_LIVE's tunables.
  * Out: none.
- * Side effects: turns the mode on for every battle from the next one set up.
+ * Side effects: turns the mode on or off for every battle from the next one set up; one under way
+ *   goes on as it is.
  * Confirmed: prototype, 2026-11-16 (docs/live-battles.md).
  */
-void skies_live_battle_enable(void) {
+void skies_live_battle_enable(int on) {
+    wanted = on;
+    if (!on) {
+        enabled = skies_live_battle_running(); /* until the next is set up */
+        return;
+    }
     enabled = 1;
     read_tunables();
     skies_log(SKIES_LOG_INFO, MODULE,
@@ -425,7 +468,10 @@ void skies_live_battle_enable(void) {
 /* The battle has been set up (battle_mode_state_machine state 3): the next phase loop is
  * a live one. */
 void skies_live_battle_set_up(void) {
+    enabled = wanted;
     if (!enabled) {
+        armed = 0;
+        started = 0;
         return;
     }
     if (skies_vi_frames() < (unsigned)tune.from) {
@@ -829,9 +875,12 @@ static unsigned short buttons_now(void) {
 
 static unsigned short pressed_now;
 static unsigned short held_now;
+static unsigned short pressed_resting; /* pressed while the fight sat ticks out, for its next step */
+#include "../savestate/kept_begin.h"
 static int auto_steer;  /* autoplay steers the leader along auto_dx, auto_dz this frame */
 static float auto_dx;
 static float auto_dz;
+#include "../savestate/kept_end.h"
 
 static void read_input(void) {
     held_now = buttons_now();
@@ -948,16 +997,13 @@ static void sync_walker(int slot) {
     }
 }
 
-/* One step of a walk by (dx, dz) units: the walls, the stage's blocked cells and the other
- * bodies stop it (sliding along an edge), the piece follows the model cell by cell, so
- * the board, the enemies' paths and reach see the slot where it stands, and the walk
- * motion plays. Returns 0 when it could not move at all. */
-static int step_slot(int slot, float dx, float dz) {
-    Walker *w = &walk[slot];
+/* Where a step by (dx, dz) units takes a slot: the walls, the stage's blocked cells and the
+ * other bodies stop it (sliding along an edge). Returns 0 when it cannot move at all. Only reads. */
+static int step_place(int slot, float dx, float dz, float *to_x, float *to_z) {
+    const Walker *w = &walk[slot];
     float nx;
     float nz;
 
-    sync_walker(slot);
     nx = w->x + dx;
     nz = w->z + dz;
     if (!walkable(slot, nx, nz)) {
@@ -973,6 +1019,23 @@ static int step_slot(int slot, float dx, float dz) {
     }
     keep_apart(slot, &nx, &nz);
     if (!walkable(slot, nx, nz) || (fabsf(nx - w->x) < 0.01f && fabsf(nz - w->z) < 0.01f)) {
+        return 0;
+    }
+    *to_x = nx;
+    *to_z = nz;
+    return 1;
+}
+
+/* One step of a walk (step_place): the piece follows the model cell by cell, so
+ * the board, the enemies' paths and reach see the slot where it stands, and the walk
+ * motion plays. Returns 0 when it could not move at all. */
+static int step_slot(int slot, float dx, float dz) {
+    Walker *w = &walk[slot];
+    float nx;
+    float nz;
+
+    sync_walker(slot);
+    if (!step_place(slot, dx, dz, &nx, &nz)) {
         return 0;
     }
     w->x = nx;
@@ -1020,9 +1083,11 @@ static int step_towards(int slot, int other, float speed) {
     return step_slot(slot, dx / d * speed, dz / d * speed);
 }
 
-static void move_leader(void) {
-    float sx = stick(pad_now.stickX);
-    float sy = stick(pad_now.stickY);
+/* The step the stick at (stick_x, stick_y) asks of the leader, seen from the follow camera.
+ * Returns 0 when it is let go, or the leader is staggered. Only reads. */
+static int leader_step(signed char stick_x, signed char stick_y, float *dx, float *dz) {
+    float sx = stick(stick_x);
+    float sy = stick(stick_y);
     float magnitude;
     float fx = sinf(cam_yaw);
     float fz = cosf(cam_yaw);
@@ -1032,8 +1097,6 @@ static void move_leader(void) {
     float rx = tune.flip_x ? fz : -fz;
     float rz = tune.flip_x ? -fx : fx;
     float speed = (held_now & PAD_TRIGGER_R) ? tune.guard_speed : tune.run_speed;
-    float dx;
-    float dz;
 
     if (auto_steer) {
         /* Autoplay steers in the world: fold its heading back into the stick. */
@@ -1045,15 +1108,26 @@ static void move_leader(void) {
     }
     magnitude = sqrtf(sx * sx + sy * sy);
     if (magnitude < 0.2f || clock_steps < stagger_until[leader]) {
-        stop_walking(leader);
-        return;
+        return 0;
     }
     if (magnitude > 1.0f) {
         sx /= magnitude;
         sy /= magnitude;
     }
-    dx = (rx * sx + fx * sy) * speed;
-    dz = (rz * sx + fz * sy) * speed;
+    *dx = (rx * sx + fx * sy) * speed;
+    *dz = (rz * sx + fz * sy) * speed;
+    return 1;
+}
+
+static void move_leader(void) {
+    float dx;
+    float dz;
+
+    leader_free = 1;
+    if (!leader_step(pad_now.stickX, pad_now.stickY, &dx, &dz)) {
+        stop_walking(leader);
+        return;
+    }
     step_slot(leader, dx, dz);
     if (tune.log >= 2 && skies_vi_frames() % 10 == 0) {
         float mx = 0.0f;
@@ -1065,6 +1139,33 @@ static void move_leader(void) {
                   skies_vi_frames(), battle_slot_name(leader), walk[leader].x, walk[leader].z, mx, mz,
                   walk[leader].yaw & 0xFFFF, stick(pad_now.stickX), stick(pad_now.stickY), cam_yaw * 180.0f / PI);
     }
+}
+
+/*
+ * skies_live_battle_ahead (port; --live-battles with SKIES_FPS=live=1, src/features/graphics/live_step.c).
+ * Game: none; between two ticks.
+ * In: the controller as it stands now (NULL: as the battle last read it).
+ * Out: 2 and where the next step would put the leader and which way they would face, by the
+ *   test the step itself makes; 1 when they stand; 0 when the stick did not have them this
+ *   tick (they swing, are hit, the bell rings).
+ * Side effects: none.
+ * Confirmed: read from code.
+ */
+int skies_live_battle_ahead(const SkiesPadNow *now, float *x, float *z, int *yaw) {
+    float dx;
+    float dz;
+
+    if (!leader_free) {
+        return 0;
+    }
+    if (!walk[leader].synced ||
+        !leader_step(now != NULL ? (signed char)now->raw_x : pad_now.stickX,
+                     now != NULL ? (signed char)now->raw_y : pad_now.stickY, &dx, &dz) ||
+        !step_place(leader, dx, dz, x, z)) {
+        return 1;
+    }
+    *yaw = yaw_towards(dx, dz);
+    return 2;
 }
 
 /* --- light hits --- */
@@ -1130,7 +1231,8 @@ static int threatened(int slot) {
 static int light_can_start(int slot) {
     return tune.light_hits && light[slot].phase != 1 && falling[slot] == 0 && battle_slot_present(slot) &&
            clock_steps >= stagger_until[slot] && running.cls == LIVE_CLASS_NONE && !ring_open && !in_bell &&
-           round_steps_done < round_steps() && queue_length == 0 && battle_phase() == BATTLE_PHASE_ORDER;
+           round_steps_done < round_steps() && queue_length == 0 && battle_phase() == BATTLE_PHASE_ORDER &&
+           !(tune.ring_mid_swing && ring_requested && slot == leader); /* the leader stops for the ring */
 }
 
 /* The character state a swing motion plays in (the states battle_slot_readiness_filter
@@ -1142,6 +1244,15 @@ static int light_can_start(int slot) {
 #define CHARACTER_SWING_1 4
 #define CHARACTER_SWING_2 8
 #define CHARACTER_HOLDING 11
+
+/* The hit reactions battle_slot_readiness_filter accepts for motion 18, less 12: 11, 13 (the
+ * dodge of a miss) and 32 (the second reaction, event 0x20). */
+#define CHARACTER_DODGE 13
+#define CHARACTER_REACTION_2 32
+
+static int character_reacts(int state) {
+    return state == CHARACTER_HOLDING || state == CHARACTER_DODGE || state == CHARACTER_REACTION_2;
+}
 
 static int swing_state(const Light *l) {
     return l->motion == 6 ? CHARACTER_SWING_2 : CHARACTER_SWING_1;
@@ -1182,7 +1293,7 @@ static float hit_frame(int slot, int motion) {
  * 10 of 90). Without a character to read, it is asked for at once. */
 static void light_request(int slot) {
     Light *l = &light[slot];
-    float now = (float)skies_vi_frames();
+    float now = (float)fight_frames();
     int motion;
     int ready;
     int state;
@@ -1256,7 +1367,7 @@ static void light_start(int slot, int target, int combo, int counter) {
     l->status = -1;
     l->stage = 0;
     l->played = -1.0f;
-    l->since = (float)skies_vi_frames();
+    l->since = (float)fight_frames();
     l->begun = l->since;
     l->begun_steps = clock_steps;
     light_request(slot);
@@ -1360,6 +1471,7 @@ static void light_blow_lands_on(int target, int whole, int kind) {
         light_staggers++;
         if (light[target].phase == 1 && !light[target].landed) {
             light[target].cut = 1;
+            battle_slot_target_as_struck(target);
         } else if (light[target].phase == 2) {
             /* The tail stays this swing's until the reaction takes the character, so the
              * tail's end takes the swing out of the record: dropped here, Aika's finisher
@@ -1505,7 +1617,7 @@ static void light_land_end(void) {
         start_fall(target);
     } else if (landing.quiet && tune.quiet_hits) {
         /* Knocked out, the target falls; otherwise it carries on. */
-        quiet_pending[target] = skies_vi_frames() + 1u;
+        quiet_pending[target] = fight_frames() + 1u;
         light_quiet++;
     }
 }
@@ -1558,7 +1670,7 @@ static void light_free(int slot) {
     }
     light_end_effects(slot, 1);
     l->phase = 2;
-    l->since = (float)skies_vi_frames();
+    l->since = (float)fight_frames();
     if (l->chain && l->combo < 2 && battle_slot_present(l->target) && light_can_start(slot)) {
         light_start(slot, l->target, l->combo + 1, 0);
     }
@@ -1573,14 +1685,14 @@ static void light_free(int slot) {
  * and one may be the actor, whose move then never starts (the deck: Zivilyn Bane in event 0x20
  * and Aika each waited for the other from 16684, and its Burst waited from 16938 on). */
 static void light_unwait(int slot) {
-    static unsigned waiting_since[BATTLE_SLOTS];
-    unsigned now = skies_vi_frames();
+    unsigned now = fight_frames();
     int other = battle_slot_reaction_waits_for(slot);
     int mutual = other >= 0 && other < BATTLE_SLOTS && battle_slot_reaction_waits_for(other) == slot;
     const char *why = 0;
 
     if (other < 0) {
         waiting_since[slot] = 0;
+        battle_slot_hold_released(slot); /* a word it never heard (a blow cut it off) is not for its next */
         return;
     }
     if (waiting_since[slot] == 0) {
@@ -1620,8 +1732,7 @@ static void light_unwait(int slot) {
  * early is taken for a blow that is over, so whoever the blow then knocks out never falls and
  * phase 5 waits for good (Aika under Zivilyn Bane's Burst: settled at 14998, hit at 15084). */
 static void light_settle(int slot) {
-    static unsigned unready_since[BATTLE_SLOTS];
-    unsigned now = skies_vi_frames();
+    unsigned now = fight_frames();
 
     int phase = battle_phase();
 
@@ -1641,13 +1752,23 @@ static void light_settle(int slot) {
     }
 }
 
-/* Each step: swings that are up, recoveries that are over, falls. */
+/*
+ * light_frame (port; --live-battles): each step, swings that are up, recoveries that are over, falls.
+ * Game: none.
+ * In: every slot's Light, motion record and character.
+ * Out: none.
+ * Side effects: starts, lands, drops and ends swings. A swing that ends takes itself out of the
+ *   slot's motion record (idle, and aimed at the slot itself if a blow left it so, as retail
+ *   leaves every idle slot); command records are not touched.
+ * Confirmed: the end of a swing cut by a dodge (13) or the second reaction (32) in two traced
+ *   deck fights (2026-12-23): the attack left in the record was played again as each ended.
+ */
 static void light_frame(void) {
     int slot;
 
     for (slot = 0; slot < BATTLE_SLOTS; slot++) {
         Light *l = &light[slot];
-        float now = (float)skies_vi_frames();
+        float now = (float)fight_frames();
         int motion;
         int ready;
         int state;
@@ -1711,15 +1832,20 @@ static void light_frame(void) {
             if (ready > 0 || left || now - l->since > tune.light_timeout) {
                 /* Back to idle only while the record is still this swing's and no classic
                  * action owns the motions; a character that went from the swing into a
-                 * reaction (state 11) has the swing taken out of its record unless a classic
-                 * action is its own. */
+                 * reaction (11, 13 a dodge, or 32) has the swing taken out of its record
+                 * unless a classic action is its own. Left there after 13 or 32, it was played
+                 * again when the reaction ended, aimed at the character itself
+                 * (the development notes, "A swing left in the motion record"). A command
+                 * still to be carried out is in the command record, which this leaves alone. */
                 if (motion == l->motion) {
-                    if (!left) {
-                        if (running.cls == LIVE_CLASS_NONE) {
-                            battle_slot_walk(slot, 0);
+                    if (character_reacts(state)) {
+                        if (!in_classic_action(slot)) {
+                            battle_slot_cancel_request(slot);
                         }
-                    } else if (state == CHARACTER_HOLDING && !in_classic_action(slot)) {
-                        battle_slot_cancel_request(slot);
+                    } else if (!left && running.cls == LIVE_CLASS_NONE) {
+                        /* Not one that has gone from the swing into anything else, a fall above
+                         * all: that has its own motion. Four traced fights had none in a swing. */
+                        battle_slot_walk(slot, 0);
                     }
                 }
                 light_end_effects(slot, 1);
@@ -1978,9 +2104,11 @@ static void try_strike(void) {
 
 /* --- autoplay (SKIES_LIVE autoplay=1) --- */
 
+#include "../savestate/kept_begin.h"
 static unsigned short auto_held_previous;
 static int auto_want_ring;
 static int auto_ring_bell = -1000; /* the bell count when autoplay last opened the ring */
+#include "../savestate/kept_end.h"
 
 /* Stands in for the player in an unattended run: the leader walks to the locked enemy
  * and strikes it, guards a weapon attack aimed at them, and opens the ring with a charge
@@ -2154,6 +2282,7 @@ static void start(void) {
     strikes_measured = 0;
     ring_open = 0;
     ring_requested = 0;
+    pressed_resting = 0;
     drain = 1;
     lock = -1;
     walk[leader].walking = 0;
@@ -2246,10 +2375,23 @@ static void finish(void) {
 }
 
 static void idle_frame(void) {
-    if (!battle_loaders_idle()) {
+    const int idle = battle_loaders_idle();
+
+    if (!idle && !(tune.ring_over_effects && battle_loader_unclaimed())) {
         return;
     }
-    if (any_swinging() || landing.active) {
+    if (ring_requested && tune.ring_mid_swing && !landing.active && light[leader].phase == 0 &&
+        battle_slot_able(leader) && (any_swinging() || !idle)) {
+        /* Over the others' swings, which play on slowly behind it. An effect holds its files from
+         * a swing's start until its blow has faded, so waiting for them too (ring_over_effects=0)
+         * opens the ring in a lull nearly every time. */
+        open_ring();
+        if (ring_open) {
+            return;
+        }
+        ring_requested = 0;
+    }
+    if (!idle || any_swinging() || landing.active) {
         return; /* a classic action, the ring or the bell waits for the swings in the air */
     }
     if (victory_check) {
@@ -2356,7 +2498,7 @@ static void update_hud(void) {
     hud.guarding = (held_now & PAD_TRIGGER_R) != 0;
     hud.frame = skies_vi_frames();
     hud.camera_active = camera_on;
-    hud.fov = tune.fov;
+    battle_picture_slopes(&hud.across, &hud.up);
     hud.aspect = tune.aspect;
     memcpy(hud.eye, cam_eye, sizeof(cam_eye));
     memcpy(hud.look, cam_look, sizeof(cam_look));
@@ -2449,6 +2591,53 @@ static void trace_phase(void) {
     }
 }
 
+/* Whether anyone is left to fight on the other side. */
+static int enemies_left(void) {
+    int slot;
+
+    for (slot = BATTLE_PARTY_SLOTS; slot < BATTLE_SLOTS; slot++) {
+        if (battle_slot_able(slot)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * skies_live_battle_speed (port; --live-battles, from skies_slow_time_frame_opens).
+ * Game: none.
+ * In: whether the ring is open.
+ * Out: the speed the fight should run at: ring_scale while the ring is open, else 1; -1 with no
+ *   live battle in its rounds.
+ * Side effects: none.
+ * Confirmed: with slow_time.c.
+ */
+float skies_live_battle_speed(void) {
+    if (!enabled || !started || !tune.slow || !battle_running() || battle_phase() >= BATTLE_PHASE_VICTORY) {
+        return -1.0f;
+    }
+    return !ring_open || tune.ring_scale > 1.0f ? 1.0f : tune.ring_scale < 0.0f ? 0.0f : tune.ring_scale;
+}
+
+/* A tick the fight sits out (slow_time.c): the ring and the HUD go on, and what the player
+ * presses with the ring closed waits for the fight's next step. */
+static int rest_phase(int phase) {
+    int handled = 1; /* no phase of the classic battle runs but the ring's */
+
+    read_input();
+    if (ring_open && phase == BATTLE_PHASE_CHOOSE) {
+        handled = ring_frame();
+    } else {
+        pressed_resting |= pressed_now;
+    }
+    track_spirit();
+    update_hud();
+    if (tune.hud) {
+        battle_party_panel_show(tune.hud == 2 ? -1 : leader);
+    }
+    return handled;
+}
+
 int skies_live_battle_phase(void) {
     int phase;
     float scale;
@@ -2457,10 +2646,14 @@ int skies_live_battle_phase(void) {
     if (!enabled || !armed) {
         return 0;
     }
+    leader_free = 0;
     phase = battle_phase();
     if (phase >= BATTLE_PHASE_VICTORY) {
         finish();
         return 0;
+    }
+    if (started && skies_slow_time_kind() == SLOW_REST) {
+        return rest_phase(phase);
     }
     if (!started) {
         if (phase != BATTLE_PHASE_CHOOSE && phase != BATTLE_PHASE_ORDER) {
@@ -2487,6 +2680,8 @@ int skies_live_battle_phase(void) {
         }
     }
     read_input();
+    pressed_now |= pressed_resting;
+    pressed_resting = 0;
     autoplay_input();
 
     /* What happened since the last frame. */
@@ -2496,6 +2691,10 @@ int skies_live_battle_phase(void) {
     }
     if (in_bell && phase != BATTLE_PHASE_UPKEEP) {
         bell_rung();
+    }
+    if (ring_open && phase == BATTLE_PHASE_CHOOSE && (!battle_slot_able(leader) || !enemies_left())) {
+        close_ring(); /* a blow landed behind the ring */
+        phase = battle_phase();
     }
     if (!battle_slot_able(leader)) {
         int next = able_party_member(leader, 1);
@@ -2507,7 +2706,7 @@ int skies_live_battle_phase(void) {
 
     /* Battle time. */
     if (ring_open) {
-        scale = tune.ring_scale;
+        scale = tune.slow ? 1.0f : tune.ring_scale; /* with slow, the steps themselves come a tenth as often */
     } else if (in_bell || running.cls == LIVE_CLASS_SCENE) {
         scale = 0.0f;
     } else {
@@ -2655,6 +2854,27 @@ static float guard_window(int slot) {
 }
 
 /*
+ * skies_live_battle_swing_target (port; --live-battles, called by battle_board_attack_resolve as it
+ * sets the struck slot's records).
+ * Game: none.
+ * In: the slot that was struck.
+ * Out: whom its own light swing is aimed at, while that swing is asked for or playing and has not
+ *   landed; -1 otherwise. Retail aims a struck slot at itself (or, when it counters, at its
+ *   attacker), and the character takes the target from there as its motion starts: an enemy struck
+ *   just after it began its swing hit itself.
+ * Side effects: none.
+ * Confirmed: read from code, with 45 of 46 such hits in the logs struck during the swing
+ *   (2026-12-23); the fix not yet run.
+ */
+int skies_live_battle_swing_target(int slot) {
+    if (!enabled || !started || slot < 0 || slot >= BATTLE_SLOTS || light[slot].phase != 1 || light[slot].stage < 1 ||
+        light[slot].landed || light[slot].cut) {
+        return -1;
+    }
+    return light[slot].target;
+}
+
+/*
  * skies_live_battle_before_hit (port; --live-battles, called by battle_board_attack_resolve before the hit roll).
  * Game: none.
  * In: the attacking slot and the target slot.
@@ -2756,21 +2976,29 @@ int skies_live_battle_counter(int attacker, int target) {
  *   game's resolver, the status kept at the hit's share, a counter turned into a swing
  *   back) with the attacker borrowed as the acting slot, so the event's own code lands
  *   it; skies_live_battle_event_end must follow. 0 for any other event, which plays as
- *   the classic game plays it.
+ *   the classic game plays it. -1 for a blow that lands nothing: one the mode has landed
+ *   already, one that would be taken for a live swing not playing yet, and one of an attacker
+ *   on itself. The last two are dropped only from a weapon swing (event 4 or 8) of a character
+ *   that is neither the actor nor the target of a classic action, so healing, items and support
+ *   moves on oneself or an ally (event 29, always a classic action) go through.
  * Side effects: the acting slot and the attacker's command record until the end call;
  *   the target's piece, command and motion records through the resolver.
- * Confirmed: light hits (stage A2), 2026-11-16 (docs/live-battles.md).
+ * Confirmed: light hits (stage A2), 2026-11-16 (docs/live-battles.md); that a stray swing's blow
+ *   was taken for a counter waiting at stage 0, in two traced deck fights (2026-12-23).
  */
 int skies_live_battle_event_begin(int attacker, int target) {
     Light *l;
     float into;
+    int motion;
+    int ready;
+    int state;
 
     if (!enabled || !started || !tune.light_hits || attacker < 0 || attacker >= BATTLE_SLOTS || target < 0 ||
         target >= BATTLE_SLOTS) {
         return 0;
     }
     l = &light[attacker];
-    into = (float)skies_vi_frames() - (l->played >= 0.0f ? l->played : l->since);
+    into = (float)fight_frames() - (l->played >= 0.0f ? l->played : l->since);
     if (l->by_mode && (l->phase == 1 || l->phase == 2) && !(running.cls != LIVE_CLASS_NONE && running.slot == attacker)) {
         /* The swing's blow was landed by the mode on its hit frame and the event came
          * late: swallowed (nothing lands twice, the target carries on), and measured. */
@@ -2778,12 +3006,35 @@ int skies_live_battle_event_begin(int attacker, int target) {
         if (into >= 6.0f && into < tune.light_timeout) {
             *hit_learned_cell(attacker, l->motion) = into;
         }
-        quiet_pending[target] = skies_vi_frames() + 1u;
+        quiet_pending[target] = fight_frames() + 1u;
         if (tune.log) {
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s's hit event came late, %.0f frames into the swing: swallowed",
                       skies_vi_frames(), battle_slot_name(attacker), into);
         }
         return -1;
+    }
+    battle_slot_motion_trace(attacker, &motion, &ready, &state);
+    if ((state == CHARACTER_SWING_1 || state == CHARACTER_SWING_2) && !in_classic_action(attacker)) {
+        /* A weapon swing outside a classic action. Healing, items and support moves on oneself or
+         * an ally play in other events (29), and with their user as running.slot. `state` is the
+         * event the blow belongs to, even once the character has left it: the game puts it back
+         * while the blow lands (battle_object_prepare_update). So a swing cut by a stagger still
+         * sends its blow at its usual frame, which must not be taken for the next swing's. */
+        const char *why = 0;
+
+        if (attacker == target) {
+            why = "it would land on itself";
+        } else if (l->phase == 1 && !l->landed && l->stage < 2) {
+            why = "its live swing is not playing yet";
+        }
+        if (why != 0) {
+            quiet_pending[target] = fight_frames() + 1u;
+            if (tune.log) {
+                skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s's blow on %s dropped: %s", skies_vi_frames(),
+                          battle_slot_name(attacker), battle_slot_name(target), why);
+            }
+            return -1;
+        }
     }
     if (l->phase != 1 || l->landed) {
         return 0;
@@ -2825,7 +3076,7 @@ int skies_live_battle_quiet_hit(int target) {
      * returned before the reaction) must not silence a later blow. */
     mark = quiet_pending[target];
     quiet_pending[target] = 0;
-    return mark == skies_vi_frames() + 1u;
+    return mark == fight_frames() + 1u;
 }
 
 /* The landing is over: the counter build-up scaled, the acting slot given back, a
@@ -2862,6 +3113,164 @@ static float wrap(float angle) {
     return angle;
 }
 
+/* How far back the ring's camera stands, and how far to its left, to have every fighter in the
+ * picture from their feet up with a margin at the sides. The least distance that does it, from
+ * ring_cam_near to ring_cam_far; at the most, the middle of the group. `at` has each fighter's
+ * place from the leader: to the left, and ahead. */
+static void ring_camera_frame(float (*at)[2], int count, float ahead, float *back, float *left) {
+    float across; /* half the picture's width, a unit ahead, less a margin */
+    float up;     /* and half its height */
+    float distance = tune.ring_cam_near;
+
+    battle_picture_slopes(&across, &up);
+    across *= 0.9f;
+    up *= 0.9f;
+    for (;;) {
+        float height = distance * tune.ring_cam_rise;
+        float tilt = atan2f(height - tune.cam_look_height, distance + ahead);
+        float low = -1.0e6f; /* the camera may stand from here */
+        float high = 1.0e6f; /* to here, to the left */
+        int feet = 1;
+        int i;
+
+        for (i = 0; i < count; i++) {
+            float depth = (distance + at[i][1]) * cosf(tilt) + height * sinf(tilt);
+            float below = height * cosf(tilt) - (distance + at[i][1]) * sinf(tilt);
+            float half = across * depth - 6.0f; /* and their own width */
+
+            low = fmaxf(low, at[i][0] - half);
+            high = fminf(high, at[i][0] + half);
+            feet &= below <= up * depth;
+        }
+        if ((feet && low <= high) || distance >= tune.ring_cam_far) {
+            *back = distance;
+            *left = low > high ? (low + high) * 0.5f : fminf(fmaxf(tune.ring_cam_shift, low), high);
+            return;
+        }
+        distance = fminf(distance + 1.0f, tune.ring_cam_far);
+    }
+}
+
+static void ring_camera_trace(float back, float left);
+
+/* The camera while the ring is open (SKIES_LIVE=ring_camera=1), in place of the game's close-up of
+ * the leader, which hides the slowed fight behind them: it stays behind the leader's back, where the
+ * follow camera is, and pulls back until everyone fits in the picture (ring_camera_frame), moving
+ * sideways only as far as that takes. It eases there from the follow camera, which eases back from it as the ring closes; from a scene it starts in place.
+ * The ring's own cameras run on underneath, so the menus that wait for them still go on. The C stick
+ * turns it. */
+static void ring_back_camera(float *eye, float *look) {
+    float from[2] = {walk[leader].x, walk[leader].z};
+    float at[BATTLE_SLOTS][2]; /* each fighter from the leader: to the camera's left, and ahead */
+    int count = 0;
+    float back;
+    float left;
+    float ahead = 0.0f; /* the furthest fighter in front of the leader */
+    float to_eye[3];
+    float to_look[3];
+    float ease = tune.cam_ease * 0.6f;
+    float sx = stick(pad_now.substickX);
+    float yaw;
+    int slot;
+    int i;
+
+    battle_slot_position(leader, &from[0], &from[1]);
+    if (fabsf(sx) > 0.2f) {
+        cam_manual = wrap(cam_manual + sx * tune.cam_orbit);
+        cam_yaw = wrap(cam_yaw + sx * tune.cam_orbit);
+    }
+    if (camera_fresh && lock >= 0) {
+        float x;
+        float z;
+
+        if (battle_slot_position(lock, &x, &z)) { /* a scene came between: behind the leader as they stand now */
+            cam_yaw = wrap(atan2f(x - from[0], z - from[1]) + cam_manual);
+        }
+    }
+    yaw = cam_yaw + tune.ring_cam_side;
+    for (slot = 0; slot < BATTLE_SLOTS; slot++) {
+        float x;
+        float z;
+
+        if (!battle_slot_present(slot) || !battle_slot_position(slot, &x, &z)) {
+            continue;
+        }
+        x -= from[0];
+        z -= from[1];
+        at[count][0] = x * cosf(yaw) - z * sinf(yaw);
+        at[count][1] = x * sinf(yaw) + z * cosf(yaw);
+        ahead = fmaxf(ahead, at[count++][1]);
+    }
+    ahead = fminf(ahead * 0.5f, 25.0f);
+    ring_camera_frame(at, count, ahead, &back, &left);
+    to_eye[0] = from[0] - sinf(yaw) * back;
+    to_eye[1] = back * tune.ring_cam_rise;
+    to_eye[2] = from[1] - cosf(yaw) * back;
+    to_look[0] = from[0] + sinf(yaw) * ahead;
+    to_look[1] = tune.cam_look_height;
+    to_look[2] = from[1] + cosf(yaw) * ahead;
+    to_eye[0] += cosf(yaw) * left;
+    to_eye[2] -= sinf(yaw) * left;
+    to_look[0] += cosf(yaw) * left;
+    to_look[2] -= sinf(yaw) * left;
+    for (i = 0; i < 3; i++) {
+        cam_eye[i] = camera_fresh ? to_eye[i] : cam_eye[i] + (to_eye[i] - cam_eye[i]) * ease;
+        cam_look[i] = camera_fresh ? to_look[i] : cam_look[i] + (to_look[i] - cam_look[i]) * ease;
+    }
+    camera_fresh = 0;
+    camera_on = 1;
+    memcpy(eye, cam_eye, sizeof(cam_eye));
+    memcpy(look, cam_look, sizeof(cam_look));
+    if (tune.log > 1 && skies_vi_frames() % 10 == 0) {
+        ring_camera_trace(back, left);
+    }
+}
+
+/* For traces: where the ring's camera wants to stand and where it has got to, and where in the
+ * picture each fighter's feet are: 0 the middle, 1 the right or the top edge of the 4:3 picture. */
+static void ring_camera_trace(float back, float left) {
+    char text[400];
+    float ahead[3];
+    float across;
+    float up;
+    float length;
+    float flat;
+    int used;
+    int slot;
+    int i;
+
+    battle_picture_slopes(&across, &up);
+    for (i = 0; i < 3; i++) {
+        ahead[i] = cam_look[i] - cam_eye[i];
+    }
+    flat = sqrtf(ahead[0] * ahead[0] + ahead[2] * ahead[2]);
+    length = sqrtf(flat * flat + ahead[1] * ahead[1]);
+    used = snprintf(text, sizeof(text), "back %.0f left %.0f, height %.0f;", back, left, cam_eye[1]);
+    for (slot = 0; slot < BATTLE_SLOTS && used < (int)sizeof(text) - 40; slot++) {
+        float x;
+        float z;
+        float along;
+        float right;
+        float depth;
+        float high;
+
+        if (!battle_slot_present(slot) || !battle_slot_position(slot, &x, &z)) {
+            continue;
+        }
+        x -= cam_eye[0];
+        z -= cam_eye[2];
+        along = (x * ahead[0] + z * ahead[2]) / flat;
+        right = (z * ahead[0] - x * ahead[2]) / flat;
+        depth = (along * flat - cam_eye[1] * ahead[1]) / length;
+        high = (-along * ahead[1] - cam_eye[1] * flat) / length;
+        used += snprintf(text + used, sizeof(text) - used, " %d(%.2f,%.2f)", slot, right / (depth * across),
+                         high / (depth * up));
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "frame %u: ring camera %s", skies_vi_frames(), text);
+}
+
+int skies_live_battle_followed(void) { return camera_on && follow_camera_wanted() ? leader : -1; }
+
 /*
  * skies_live_battle_camera (port; --live-battles, called by battle_camera_apply_view_with_shake as the battle camera
  * is put into the view).
@@ -2869,9 +3278,13 @@ static float wrap(float angle) {
  * In: the eye and look-at the battle's camera chose.
  * Out: 1 when it replaced them with the follow camera's (behind and above the leader,
  *   turned so the leader and the locked target are both in frame; the C stick orbits
- *   and raises it); 0, leaving them alone, while a scene action, the ring or the results
+ *   and raises it); 0, leaving them alone, while a scene action or the results
  *   have the game's cameras. Taking over or handing back eases from where the game's
- *   camera was.
+ *   camera was. While the ring is open it is pulled back behind the leader (ring_back_camera); with
+ *   SKIES_LIVE=ring_camera=0 the ring has the game's.
+ *   As the ring opens the follow camera stays where it is until the ring's own camera moves the
+ *   game's, two frames later: the game's was left where the last scene had it, and showed the
+ *   fight from the other side for those two (the deck, frames 17357 and 17358).
  * Side effects: the follow camera's state.
  * Confirmed: prototype, 2026-11-16 (docs/live-battles.md).
  */
@@ -2885,7 +3298,18 @@ int skies_live_battle_camera(float *eye, float *look) {
     float sy;
     int i;
 
+    if (tune.ring_camera && enabled && started && battle_running() && ring_open &&
+        battle_phase() == BATTLE_PHASE_CHOOSE) {
+        ring_back_camera(eye, look);
+        return 1;
+    }
     if (!follow_camera_wanted()) {
+        if (camera_on && enabled && started && ring_open && skies_vi_frames() - camera_frame <= CAMERA_HOLD &&
+            fabsf(eye[0] - stage_eye[0]) + fabsf(eye[1] - stage_eye[1]) + fabsf(eye[2] - stage_eye[2]) < 1.0f) {
+            memcpy(eye, cam_eye, sizeof(cam_eye));
+            memcpy(look, cam_look, sizeof(cam_look));
+            return 1;
+        }
         camera_on = 0;
         camera_fresh = 1;
         return 0;
@@ -2895,6 +3319,8 @@ int skies_live_battle_camera(float *eye, float *look) {
         memcpy(cam_look, look, sizeof(cam_look));
         camera_fresh = 0;
     }
+    memcpy(stage_eye, eye, sizeof(stage_eye));
+    camera_frame = skies_vi_frames();
     camera_on = 1;
     if (lock >= 0 && battle_slot_position(lock, &tx, &tz)) {
         desired = atan2f(tx - walk[leader].x, tz - walk[leader].z);

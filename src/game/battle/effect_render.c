@@ -7,6 +7,7 @@
 #include "battle_resource.h"
 #include "guest.h"
 #include "battle_globals.h"
+#include "live_hooks.h"
 
 typedef float f32;
 typedef unsigned char u8;
@@ -1633,6 +1634,9 @@ void battle_effect_attachment_matrix_create(u32 flags, BattleEffectAttachmentMat
         }
         break;
     case 2:
+        if (skies_live_step) {
+            skies_live_fighter_carries(object); /* skies: live_step.c */
+        }
         *out = arena_allocate_tracked(0x40);
         /* Joint-attached: model at state +0x4C->+0x154. */
         battle_motion_matrix_push(*out, HOST(object->field_24->field_4C->field_154), (u16)index, 0);

@@ -22,6 +22,7 @@
  * title, menus) keep the disc's objects.
  */
 
+#include "../savestate/save_state.h"
 #include "platform.h"
 #include "../../formats/map_objects.h"
 #include "map_files.h"
@@ -391,5 +392,17 @@ void skies_map_objects_release(void *file) {
         if (applied[slot].file == file && file != NULL) {
             release_applied(&applied[slot]);
         }
+    }
+}
+
+/* Save states (src/features/savestate): the files in the game's memory that play an edit. A file read but
+ * not yet published when the state was saved plays the disc's objects. */
+void skies_state_map_objects(SkiesState *state) {
+    SKIES_STATE_VALUE(state, applied);
+    if (skies_state_loading(state)) {
+        for (int i = 0; i < CAPTURES; i++) {
+            drop_capture(&captures[i]);
+        }
+        capture_next = 0;
     }
 }

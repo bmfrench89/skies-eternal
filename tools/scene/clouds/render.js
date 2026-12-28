@@ -1,0 +1,54 @@
+/*
+ * Renders the real clouds' and the weather's own shaders over a made-up frame, on a software GPU in
+ * Playwright's Chromium, so that a change can be looked at without the game or a disc.
+ *
+ *   NODE_PATH=$(npm root -g) node tools/scene/clouds/render.js <jobs.json> <out folder> [--png]
+ *
+ * It takes the WGSL out of real_clouds.cpp, weather.cpp and light_beams.cpp of this tree. A job is one picture: name, w, h,
+ * cam, yaw, pitch, fov, sun, sunc, low, fog, t, weather {on, here, every, storms, strikes, rain}, breaks,
+ * night, handheld (its lines, steps and smoothing),
+ * raw (the 140 floats of a picture of the game's, in place of the camera's and the rest; its depth's first three stay the scene's,
+ * -N/(F-N), -FN/(F-N) and 0, and its sizes are the picture's),
+ * rift, eyes and heat (as the uniforms), time (marches it that many times and tells the fastest, in ms), lines (the handheld's), stormy (the
+ * storms' own march though there is no weather), full (the whole of the storms' march on a handheld, which has a shorter one),
+ * walls (made-up sheets: x0, z0, x1, z1, foot, top, 1 for a dark one), wc (the middle of their map), beams (lamps' beams: lamp, axis,
+ * length, near and far radius, colour, as light_beams.cpp hands them to its shader); render() in
+ * page.js has them all. jobs/same.json holds the two pictures that a change to the storms or the walls
+ * must leave as they are, pixel for pixel: render them before and after with --png and compare.
+ */
+const {chromium} = require('playwright'), fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '../../..');
+const [jobs, out] = process.argv.slice(2);
+const png = process.argv.includes('--png');
+const text = name => fs.readFileSync(path.join(root, name), 'utf8');
+const clouds = text('src/features/graphics/real_clouds.cpp'), weather = text('src/features/worldmap/weather.cpp'),
+      beams = text('src/features/graphics/light_beams.cpp');
+const block = (source, name) => {
+    const found = source.match(new RegExp('const char \\*const ' + name + ' = R"\\(([\\s\\S]*?)\\n\\)";'));
+    if (!found) throw new Error('no shader ' + name);
+    return found[1] + '\n';
+};
+const shaders = {common: block(clouds, 'Common'), noise: block(clouds, 'NoiseShader'), sky: block(clouds, 'SkyShader'),
+                 march: block(clouds, 'MarchShader'), smooth: block(clouds, 'SmoothShader'),
+                 comp: block(clouds, 'ShimmerShader') + block(clouds, 'CompositeShader'), wx: block(weather, 'Shader'),
+                 beams: 'const BeamsMost = 12;\nconst LampGlow = 0.7;\nconst Strength = 0.6;\n' + block(beams, 'Shader')};
+/* The Dark Rift's course, out of cloud_walls.cpp; a chain ends at 1e9. */
+shaders.line = [...text('src/features/graphics/cloud_walls.cpp').match(/DarkLine\[\] = \{([\s\S]*?)\n\};/)[1]
+    .matchAll(/\{(-?\d+|End), (-?\d+)\}/g)].map(m => [m[1] === 'End' ? 1e9 : +m[1], +m[2]]);
+(async () => {
+    const browser = await chromium.launch({args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader',
+                                                  '--enable-features=Vulkan', '--ignore-gpu-blocklist']});
+    const page = await browser.newPage();
+    page.on('console', m => console.log(m.text().slice(0, 1500)));
+    await page.route('**/*', r => r.fulfill({body: '<p>x', contentType: 'text/html'}));
+    await page.goto('https://localhost/');
+    await page.addScriptTag({path: path.join(__dirname, 'page.js')});
+    await page.evaluate(s => init(s), shaders);
+    fs.mkdirSync(out, {recursive: true});
+    for (const job of JSON.parse(fs.readFileSync(jobs))) {
+        const url = await page.evaluate(([j, p]) => render(j, p), [job, png]);
+        fs.writeFileSync(path.join(out, job.name + (png ? '.png' : '.jpg')), Buffer.from(url.split(',')[1], 'base64'));
+        console.log(job.name);
+    }
+    await browser.close();
+})().catch(e => { console.error(e); process.exit(1); });

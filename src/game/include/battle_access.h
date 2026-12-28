@@ -101,7 +101,9 @@ int battle_phase_step(void);
 void battle_phase_set(int phase, int step);
 int battle_start_mode(void);
 int battle_round_number(void);              /* battle_round_counter */
+void battle_picture_slopes(float *across, float *up); /* half the 4:3 picture, a unit ahead */
 int battle_loaders_idle(void);              /* what phases 2, 5 and 6 wait for */
+int battle_loader_unclaimed(void);          /* its first half: no file is loading for an action */
 int battle_acting_slot(void);               /* acting_battle_slot */
 void battle_round_begin(void);              /* the per-round resets of phase 2 */
 void battle_action_prepare(int slot);       /* phase 2's per-command bookkeeping */
@@ -119,6 +121,7 @@ int battle_slot_settle_idle(int slot);     /* the ready byte an ended motion lea
 int battle_slot_idle_unready(int slot);    /* what battle_slot_settle_idle would settle */
 int battle_slot_reaction_waits_for(int slot); /* whom a hit reaction waits for, or -1 */
 int battle_slot_release_hold(int slot);    /* ends a hit reaction's wait for its striker */
+int battle_slot_hold_released(int slot);  /* asked by the wait itself, once */
 void battle_slot_cancel_request(int slot); /* a swing left in the record of a reacting character */
 int battle_slot_end_swing_effects(int slot, int landed); /* swing effects waiting for a reaction */
 void battle_loaders_trace(int *busy, int *resources_ready, int *phase); /* for traces */
@@ -132,6 +135,7 @@ void battle_waits(int *slots_waiting, int *wait_76, int *wait_78, int *acting_fl
 /* Light hits (the development notes, "How a light hit lands"): a weapon swing
  * played outside the classic phases, rolled and landed when its hit event comes. */
 void battle_light_swing(int attacker, int target, int second); /* motion 5 (6) at the target */
+void battle_slot_target_as_struck(int slot); /* a cut swing's target goes back to what the blow left */
 void battle_light_flinch(int target);       /* its next motion is the hit reaction */
 int battle_slot_motion_done(int slot, int motion);
 void battle_light_borrow(int attacker, int target); /* the acting slot, for one landing */

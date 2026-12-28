@@ -20,6 +20,7 @@
  * left out and the log says so.
  */
 
+#include "../savestate/save_state.h"
 #include "smoking_pose.h"
 
 #include <stdint.h>
@@ -57,10 +58,14 @@ static int ready;  /* the made files are on the disc */
 static int chosen; /* this battle has the cigar */
 static uint64_t chain;
 
-void skies_smoking_pose_enable(const char *folder) {
-    enabled = 1;
-    snprintf(textures_folder, sizeof(textures_folder), "%s", folder != NULL ? folder : "");
+void skies_smoking_pose_enable(int on, const char *folder) {
+    enabled = on;
+    if (on && folder != NULL) {
+        snprintf(textures_folder, sizeof(textures_folder), "%s", folder);
+    }
 }
+
+int skies_smoking_pose_ready(void) { return ready; }
 
 int skies_smoking_pose_force(const char *pose) {
     if (strcmp(pose, "cigar") != 0 && strcmp(pose, "parrot") != 0) {
@@ -215,7 +220,8 @@ void skies_smoking_pose_files(int replaced, SkiesLanguageFileVisitor visit, void
 void skies_smoking_pose_battle(void) {
     uint64_t value;
 
-    if (!ready) {
+    if (!ready || !enabled) {
+        chosen = 0;
         return;
     }
     if (forced >= 0) {
@@ -239,4 +245,10 @@ const char *skies_smoking_pose_path(const char *path) {
         }
     }
     return path;
+}
+
+/* Save states (src/features/savestate): this battle's pose. */
+void skies_state_smoking_pose(SkiesState *state) {
+    SKIES_STATE_VALUE(state, chosen);
+    SKIES_STATE_VALUE(state, chain);
 }

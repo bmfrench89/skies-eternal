@@ -24,7 +24,6 @@ add_library(skies_runtime OBJECT
   src/devtools/skynav.c
   src/host/audio.c
   src/host/audio_output.c
-  src/host/child_process.cpp
   src/host/display_clock.c
   src/host/dsp.c
   src/devtools/capture.cpp
@@ -41,18 +40,15 @@ add_library(skies_runtime OBJECT
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_outline_png.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/intro_mask_png.c
   src/features/controls/controls.c
-  src/features/launcher/dc_import.cpp
-  src/features/launcher/second_disc_import.cpp
-  src/features/launcher/launcher.cpp
-  src/features/launcher/launcher_model.cpp
-  src/features/launcher/launcher_ui.cpp
-  src/features/launcher/release_notes.cpp
+  src/launcher/c/imgui_layer.cpp
+  src/launcher/c/host_layer.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_md.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/skies_version.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fredoka_medium_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fredoka_semibold_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_fell_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_japanese_ttf.c
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/launcher_letters_ttf.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/free_font_bin.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/bundled_mods.c
   src/features/graphics/look_pipelines.cpp
@@ -61,8 +57,18 @@ add_library(skies_runtime OBJECT
   src/features/graphics/painterly.cpp
   src/features/graphics/god_rays.cpp
   src/features/graphics/real_clouds.cpp
+  src/features/graphics/cloud_walls.cpp
+  src/features/graphics/light_beams.cpp
   src/features/graphics/bump_map.cpp
   src/features/graphics/frame_rate.c
+  src/features/graphics/live_step.c
+  src/features/graphics/facing.c
+  src/features/graphics/rocks.c
+  src/features/graphics/fine_rocks.cpp
+  src/features/graphics/rock_shapes.cpp
+  src/features/graphics/scene.c
+  src/features/graphics/scene_pose.c
+  src/features/graphics/scene_reach.c
   src/features/graphics/widescreen.c
   src/features/graphics/widescreen_bars.cpp
   src/features/cheats/cheat_menu.cpp
@@ -76,6 +82,7 @@ add_library(skies_runtime OBJECT
   src/features/graphics/shader_notice.cpp
   src/features/graphics/render_options.cpp
   src/features/graphics/soften.cpp
+  src/features/graphics/stretch.cpp
   src/features/cheats/cheats.c
   src/devtools/coverage.c
   src/features/cheats/easy_battles.c
@@ -84,6 +91,9 @@ add_library(skies_runtime OBJECT
   src/features/cheats/rates.c
   src/features/live_battle/live_battle.c
   src/features/live_battle/live_battle_hud.cpp
+  src/features/live_battle/slow_time.c
+  src/features/newgameplus/new_game_plus.c
+  src/features/newgameplus/title_line.c
   src/devtools/convcheck.c
   src/devtools/disc_status.c
   src/features/music/dc_music.c
@@ -95,6 +105,7 @@ add_library(skies_runtime OBJECT
   src/host/interrupts.c
   src/host/libc.c
   src/host/log.c
+  src/host/replace_process.cpp
   src/host/crash_report.c
   src/host/divide.c
   src/host/write_barrier.c
@@ -108,10 +119,20 @@ add_library(skies_runtime OBJECT
   src/formats/region_dol.c
   src/formats/region_text.c
   ${CMAKE_CURRENT_BINARY_DIR}/generated/region_maps.c
+  src/features/savestate/save_state.c
+  src/features/savestate/save_state_area.c
+  src/features/savestate/save_state_file.c
+  src/features/savestate/save_state_program.c
+  src/features/savestate/hold.cpp
+  src/features/savestate/save_state_slots.cpp
+  src/features/savestate/save_state_gx.cpp
+  src/features/savestate/save_state_notice.cpp
   src/features/saves/save_anywhere.c
   src/features/saves/load_where_saved.c
   src/features/saves/unplaced_load.c
   src/features/saves/save_files.c
+  src/features/options/options.c
+  src/features/options/options_screen.cpp
   src/features/quickmove/quick_move.c
   src/features/startscene/start_scene.c
   src/features/fastforward/fast_forward.cpp
@@ -122,6 +143,7 @@ add_library(skies_runtime OBJECT
   src/features/scripting/enemy_hook.c
   src/features/scripting/ship_hook.c
   src/features/scripting/extract_scripts.c
+  src/features/scripting/progress.c
   src/features/scripting/field_hook.c
   src/features/tables/tables_game.c
   src/features/mapobjects/map_extract.c
@@ -131,12 +153,15 @@ add_library(skies_runtime OBJECT
   src/features/language/disc_source.c
   src/features/language/disc_import.c
   src/features/language/language.c
+  src/features/language/language_tools.c
   src/features/language/word_pictures.c
-  src/features/language/shift_jis.c
   src/features/language/voices.c
   src/features/effects/effect_extract.c
   src/features/worldmap/day_night.c
+  src/features/worldmap/ship_traffic.c
+  src/features/worldmap/far_land.c
   src/features/worldmap/stars.cpp
+  src/features/worldmap/weather.cpp
   src/formats/save_data.c
   src/devtools/sound_test.c
   src/formats/script_data.c
@@ -220,7 +245,7 @@ add_custom_command(
   VERBATIM)
 # The launcher's typefaces (assets/launcher, docs/launcher.md).
 foreach(font "fredoka_medium:Fredoka-Medium" "fredoka_semibold:Fredoka-SemiBold" "fell:IMFellEnglishSC-Regular"
-             "japanese:MPLUSRounded1c-Medium-log")
+             "japanese:MPLUSRounded1c-Medium-log" "letters:MPLUSRounded1c-Medium-letters")
   string(REPLACE ":" ";" font_parts "${font}")
   list(GET font_parts 0 font_symbol)
   list(GET font_parts 1 font_file)
@@ -242,8 +267,15 @@ target_link_libraries(skies_runtime PRIVATE aurora::core aurora::gx aurora::dvd)
 # gx_copy.cpp includes aurora's gx.hpp, which includes Abseil's containers (found on
 # the desktop through the system include path; Android has no system Abseil).
 target_link_libraries(skies_runtime PRIVATE absl::flat_hash_map absl::btree)
+# The game's Rust (cmake/SkiesRust.cmake).
+target_link_libraries(skies_runtime PRIVATE skies_rust)
+if (SKIES_SCENE_RUST)
+  target_compile_definitions(skies_runtime PRIVATE SKIES_SCENE_RUST=1)
+endif ()
+# save_state_file.c packs save states with the zstd aurora already provides for its caches.
+target_link_libraries(skies_runtime PRIVATE zstd::libzstd)
 # The Lua runtime, converter and checker (cmake/SkiesScripting.cmake, decision 0023).
-target_link_libraries(skies_runtime PRIVATE skies_scripting)
+target_link_libraries(skies_runtime PRIVATE skies_language_mods skies_scripting)
 # The game's data tables in Lua (decision 0025).
 target_link_libraries(skies_runtime PRIVATE skies_tables)
 # The battle effect files in Lua (decision 0028).
@@ -289,7 +321,7 @@ set(SKIES_BOOT_REPORT "${_skies_link_dir}/BOOT.md")
 set(_skies_link_library_files "")
 # The port's own libraries that game code calls (the mod rules, decision 0045) define
 # symbols too: without them linkgen would stub those calls and the link would see both.
-foreach (_lib IN LISTS SKIES_GAME_AURORA_LIBRARIES ITEMS skies_scripting skies_tables)
+foreach (_lib IN LISTS SKIES_GAME_AURORA_LIBRARIES ITEMS skies_language_mods skies_scripting skies_tables)
   list(APPEND _skies_link_library_files "$<TARGET_FILE:${_lib}>")
 endforeach ()
 file(GENERATE OUTPUT "${_skies_link_objects}"
@@ -348,6 +380,18 @@ if (ANDROID)
   # heavy cutscene (simpleperf, Odin 3, 2026-12-22).
   target_link_options(skies-eternal PRIVATE "LINKER:-u,SDL_main" "LINKER:--no-undefined" "LINKER:-Bsymbolic-functions")
   target_link_libraries(skies-eternal PRIVATE log)
+  # The activity loads this one first: it puts libmain.so at the same address in every run.
+  add_library(skiesloader SHARED src/app/android_loader.c)
+  target_link_libraries(skiesloader PRIVATE dl log)
+  set_target_properties(skiesloader PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/android")
+  add_custom_command(TARGET skiesloader POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/android/jniLibs/${ANDROID_ABI}"
+    COMMAND ${CMAKE_STRIP} --strip-debug
+            -o "${CMAKE_CURRENT_BINARY_DIR}/android/jniLibs/${ANDROID_ABI}/libskiesloader.so"
+            "$<TARGET_FILE:skiesloader>"
+    VERBATIM)
+  add_dependencies(skies-eternal skiesloader)
 else ()
   add_executable(skies-eternal src/app/main.c "${_skies_link_source}")
   # The starter shader list (decision 0052), beside the game, where aurora looks for it. The
@@ -361,7 +405,12 @@ else ()
   add_custom_target(skies_starter_list DEPENDS "${_skies_starter_list}")
   add_dependencies(skies-eternal skies_starter_list)
 endif ()
-target_link_libraries(skies-eternal PRIVATE skies_game skies_runtime skies_tables skies_scripting ${SKIES_GAME_AURORA_LIBRARIES})
+target_link_libraries(skies-eternal PRIVATE skies_game skies_runtime skies_tables skies_language_mods skies_scripting ${SKIES_GAME_AURORA_LIBRARIES})
+target_link_libraries(skies-eternal PRIVATE skies_rust)
+if (UNIX AND NOT APPLE)
+  # Tells builds apart, for save states (src/features/savestate/save_state_program.c).
+  target_link_options(skies-eternal PRIVATE "LINKER:--build-id=sha1")
+endif ()
 
 # `cmake --build --preset <preset> --target boot_report` copies BOOT.md to
 # docs/inventory, where it is committed.

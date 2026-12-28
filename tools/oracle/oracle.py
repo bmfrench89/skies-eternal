@@ -532,16 +532,17 @@ A_BUTTON = 0x0100
 MASH_LATE_AFTER = 30           # frames a route change is late before --mash-late presses A
 
 
-def cheat_menu(entries, no_encounters: bool, quit_line: bool = False):
+def cheat_menu(entries, no_encounters: bool, quit_line: bool = False, options_line: bool = False):
     """Runs the cheats menu over a recording's entries ([frame, buttons, stick x, stick
     y, ...], one per change). Returns the entries the game sees, with controller 1
     released while the menu has it, and the encounter toggles as (frame, on foot, world
     map); the first is the starting state when --no-encounters set one, else None until
     a toggle is changed (the port leaves the bit alone until then). quit_line says the
-    recording has "# cheats-menu quit": the menu's third line was Quit game."""
+    recording has "# cheats-menu quit": the menu's last line was Quit game; options_line the
+    same of "# cheats-menu options", the line above it, whose changes Dolphin has no use for."""
     state = {"open": False, "draining": False, "combo_was_held": False, "previous": 0, "selected": 0,
              "confirming": False, "confirm_quit": False}
-    lines = 3 if quit_line else 2
+    lines = ["on foot", "world map"] + ["options"] * options_line + ["quit"] * quit_line
     encounters = [not no_encounters, not no_encounters]
     toggles = [(0, encounters[0], encounters[1])] if no_encounters else []
 
@@ -576,11 +577,14 @@ def cheat_menu(entries, no_encounters: bool, quit_line: bool = False):
             state["open"] = False
             state["draining"] = True
         elif pressed & PAD_UP:
-            state["selected"] = (state["selected"] + lines - 1) % lines
+            state["selected"] = (state["selected"] - 1) % len(lines)
         elif pressed & PAD_DOWN:
-            state["selected"] = (state["selected"] + 1) % lines
-        elif pressed & PAD_A and state["selected"] == 2:
+            state["selected"] = (state["selected"] + 1) % len(lines)
+        elif pressed & PAD_A and lines[state["selected"]] == "quit":
             state["confirming"], state["confirm_quit"] = True, False
+        elif pressed & PAD_A and lines[state["selected"]] == "options":
+            state["open"] = False
+            state["draining"] = True
         elif pressed & PAD_A:
             encounters[state["selected"]] = not encounters[state["selected"]]
             toggles.append((entry[0], encounters[0], encounters[1]))
@@ -872,15 +876,16 @@ def cmd_replay(args) -> int:
     frame however long the captures and --or writes take."""
     dolphin = Dolphin(args.socket)
     entries = []
-    quit_line = False
+    quit_line = options_line = False
     for line in args.recording.read_text().splitlines():
         fields = line.split()
         quit_line = quit_line or line.startswith("# cheats-menu quit")
+        options_line = options_line or line.startswith("# cheats-menu options")
         if len(fields) == 10 and not line.startswith("#"):
             entries.append([int(fields[0]), int(fields[1], 16)] + [int(value) for value in fields[2:]])
     toggles = []
     if args.cheat_menu or args.no_encounters:
-        entries, toggles = cheat_menu(entries, args.no_encounters, quit_line)
+        entries, toggles = cheat_menu(entries, args.no_encounters, quit_line, options_line)
         if args.encounters_from is not None:
             # The port's --encounters-from: random battles come back at that frame.
             toggles = [t for t in toggles if t[0] < args.encounters_from] + [(args.encounters_from, True, True)]

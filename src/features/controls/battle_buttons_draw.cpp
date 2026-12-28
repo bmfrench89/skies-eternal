@@ -27,6 +27,7 @@
 
 extern "C" {
 #include "../language/language.h"
+#include "../options/options.h"
 #include "platform.h"
 extern const unsigned char skies_launcher_fredoka_medium_ttf[];
 extern const unsigned long skies_launcher_fredoka_medium_ttf_size;
@@ -62,7 +63,7 @@ void skies_battle_buttons_event(const union SDL_Event *event) {
 /* Adds the launcher's font at a size the buttons' letters are sharp at, while no frame holds
  * ImGui's font atlas (main.c, beside skies_touch_prepare). */
 void skies_battle_buttons_prepare(void) {
-  if (!skies_battle_buttons() || font != nullptr) {
+  if ((!skies_battle_buttons() && !skies_options_available()) || font != nullptr) {
     return;
   }
   ImFontAtlas *atlas = ImGui::GetIO().Fonts;

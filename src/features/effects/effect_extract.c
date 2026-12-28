@@ -47,8 +47,9 @@ typedef struct Pass {
 
 typedef void (*Visit)(Pass *pass, const char *disc_path, const char *script, const uint8_t *data, size_t length);
 
-/* Every .std and .sst under the disc folders that hold them. */
-static void walk(Pass *pass, const char *directory, Visit visit) {
+/* Every .std and .sst under one of the disc folders that hold them: visits each, or with no
+ * `visit` counts them in `files`. `walked` of them are done, for the progress. */
+static void walk(Pass *pass, const char *directory, Visit visit, unsigned int *walked, unsigned int *files) {
     DVDDir dir;
     DVDDirEntry entry;
     if (!DVDOpenDir(directory, &dir)) {
@@ -61,6 +62,13 @@ static void walk(Pass *pass, const char *directory, Visit visit) {
         snprintf(path, sizeof(path), "%s/%s", directory, entry.name);
         if (entry.isDir || !skies_effect_script_path(path, script, sizeof(script))) {
             continue;
+        }
+        if (visit == NULL) {
+            (*files)++;
+            continue;
+        }
+        if (!skies_progress((*walked)++, *files)) {
+            break;
         }
         data = skies_disc_read_whole(entry.entryNum, &length);
         if (data == NULL) {
@@ -75,9 +83,15 @@ static void walk(Pass *pass, const char *directory, Visit visit) {
 }
 
 static void walk_disc(Pass *pass, Visit visit) {
-    walk(pass, "/bchara", visit);
-    walk(pass, "/field", visit);
-    walk(pass, "/battle", visit);
+    static const char *const folders[] = {"/bchara", "/field", "/battle"};
+    unsigned int walked = 0, files = 0;
+    skies_progress_next_walk();
+    for (int i = 0; i < 3; i++) {
+        walk(pass, folders[i], NULL, &walked, &files);
+    }
+    for (int i = 0; i < 3; i++) {
+        walk(pass, folders[i], visit, &walked, &files);
+    }
 }
 
 static void extract_one(Pass *pass, const char *disc_path, const char *script, const uint8_t *data, size_t length) {

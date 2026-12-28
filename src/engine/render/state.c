@@ -18,6 +18,7 @@
  */
 
 #include "render_state.h"
+#include "scene_hooks.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -81,6 +82,9 @@ extern void fn_80251B38(u32 value);
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_lit_textured_five_stage(int alpha_test) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     if (render_state_current.mode2A == 1) {
         alpha_test = 0;
     }
@@ -149,6 +153,9 @@ void tev_setup_lit_textured_five_stage(int alpha_test) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_dual_sample_lit(void) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     fn_8024DA9C(0, 1, 4, 60, 0, 125);
     fn_8024DA9C(1, 1, 5, 60, 0, 125);
     fn_8024DD6C(2);
@@ -186,6 +193,9 @@ void tev_setup_dual_sample_lit(void) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_untextured_doubled(int use_vertex_alpha) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     fn_802515A0(0, 0xff, 0xff, 4);
     fn_80251778(1);
     fn_80251138(0, 10, 15, 15, 15);
@@ -213,6 +223,9 @@ void tev_setup_untextured_doubled(int use_vertex_alpha) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_dual_sample(void) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     fn_8024DA9C(0, 1, 4, 60, 0, 125);
     fn_8024DA9C(1, 1, 5, 60, 0, 125);
     fn_8024DD6C(2);
@@ -245,6 +258,9 @@ void tev_setup_dual_sample(void) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_untextured(int use_vertex_alpha) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     fn_802515A0(0, 0xff, 0xff, 4);
     fn_80251778(1);
     fn_80251138(0, 10, 15, 15, 15);
@@ -274,6 +290,9 @@ void tev_setup_untextured(int use_vertex_alpha) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_textured_plus_second_colour(int alpha_test) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     if (render_state_current.mode2A == 1) {
         alpha_test = 0;
     }
@@ -320,6 +339,9 @@ void tev_setup_textured_plus_second_colour(int alpha_test) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_dual_sample_lit_textured(int alpha_test, int coordinate_layout) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     if (render_state_current.mode2A == 1) {
         alpha_test = 0;
     }
@@ -389,6 +411,9 @@ void tev_setup_dual_sample_lit_textured(int alpha_test, int coordinate_layout) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_textured_doubled(int alpha_test) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     if (render_state_current.mode2A == 1) {
         alpha_test = 0;
     }
@@ -428,6 +453,9 @@ void tev_setup_textured_doubled(int alpha_test) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_dual_sample_textured(int alpha_test, int coordinate_layout) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     if (render_state_current.mode2A == 1) {
         alpha_test = 0;
     }
@@ -490,6 +518,9 @@ void tev_setup_dual_sample_textured(int alpha_test, int coordinate_layout) {
  *   calls are identified by their arguments; not compared on screen pass by pass
  */
 void tev_setup_textured(int alpha_test) {
+    if (skies_scene_posing != 0) {
+        return; /* port: a pose needs only its vertices (scene_hooks.h) */
+    }
     if (render_state_current.mode2A == 1) {
         alpha_test = 0;
     }

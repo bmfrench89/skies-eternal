@@ -6,6 +6,7 @@
 #include "guest.h"
 #include "battle_resource.h"
 #include "task.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 #include "battle_globals.h"
 
 typedef int s32;
@@ -1674,6 +1675,18 @@ void battle_object_callback_0_empty(void) {
 void battle_object_callback_20_empty(void) {
 }
 
+/* Port: the scene is told before the first words (the flags) of `count` 0x34-byte nodes are
+ * written: they were drawn before, perhaps not yet (decision 0054). */
+static void node_flags_edit(u8 *nodes, s32 count) {
+    s32 i;
+
+    if (skies_scene_live != 0) {
+        for (i = 0; i < count; i++) {
+            skies_scene_edit(nodes + i * 0x34, 4);
+        }
+    }
+}
+
 /* --- 0x80073D18: set the hide bit on one node of two node arrays --- */
 
 /* Sets bit 8 (the hide flag that battle_ninja_tree_show_or_hide toggles) in word 0 of
@@ -1691,6 +1704,8 @@ void battle_object_callback_20_empty(void) {
 void ninja_node_arrays_hide_node(u8* left, u8* right, int index_wide) { s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 offset = index * 0x34;
 
+    node_flags_edit(left + offset, 1);
+    node_flags_edit(right + offset, 1);
     *(s32*)(left + offset) |= 8;
     *(s32*)(right + offset) |= 8;
 }
@@ -1736,9 +1751,21 @@ void battle_ninja_trees_swap_models_with_scratch(void *left, void *right, int mo
  * Port rule: preserve retail ABI and data assumptions;
  * decision 0008.
  *
- * Walks two node trees in parallel (children +0x2C, then +0x30). For each pair where
- * both nodes have a model (+0x04), it saves or restores one model word through
- * scratch[*count] and increments *count. Caller: battle_ninja_trees_swap_models_with_scratch.
+ * battle_ninja_trees_swap_models: lend one tree's polygon or vertex lists to another tree's models.
+ *
+ * Game: a character turned to stone keeps her own tree and motion and is drawn with the stone
+ *   model's polygon lists (mode 0) and its texture list; the cure gives hers back (mode 2,
+ *   battle_command_copy_pose_and_texture_task, state 250). Walks the two trees in parallel
+ *   (children +0x2C, then +0x30); for each pair where both nodes have a model (+0x04) it saves
+ *   the right model's word in scratch[*count] and copies the left one's (modes 0 and 1), or
+ *   restores it (2 and 3). Even modes: the polygon list; odd ones: the vertex list.
+ * In: left (the lender), right (the character's tree), mode (8-bit), scratch (a word a model), count.
+ * Out: none; *count is one more for each pair with models.
+ * Side effects: writes the right tree's models and, in modes 0 and 1, scratch. Port: tells the
+ *   scene first, since the right tree may be waiting to be drawn.
+ * Confirmed: the cure in a battle (moves card40 7 83): her 34 texture binds use the stone list's one
+ *   texture in frame 31707 and her own list of 14 from 31708 (2026-12-24).
+ * Caller: battle_ninja_trees_swap_models_with_scratch.
  *
  * Its 8- and 16-bit parameters are taken as int and narrowed on entry, as the PowerPC
  * callee did (Port rule: preserve retail ABI and data assumptions; Decision 0013).
@@ -1751,6 +1778,15 @@ void battle_ninja_trees_swap_models(BattleNinjaTreesSwapModelsNode *left, Battle
     s16 index;
 
     if (right->word4 != 0 && left->word4 != 0) {
+        if (skies_scene_live != 0) {
+            /* port: a character drawn before the swap, perhaps not yet (decision 0054): the polygon
+             * list goes with the texture list it was recorded with. */
+            if (mode == 0 || mode == 2) {
+                skies_scene_edit(&MODEL(right)->word4, sizeof(MODEL(right)->word4));
+            } else if (mode == 1 || mode == 3) {
+                skies_scene_edit(&MODEL(right)->word0, sizeof(MODEL(right)->word0));
+            }
+        }
         switch (mode) {
             /* Modes 0/1 save the right word and copy the left one; 2/3 restore. */
             case 0:
@@ -1820,6 +1856,7 @@ void ninja_records_apply_selection_bitset(u8 *src, u8 *dst, int count_wide, u32 
     src_iter = src;
     dst_iter = dst;
 
+    node_flags_edit(dst, limit);
     for (i = 0; i < limit; i++) {
         if (((s16 (*)(int, u32 *, int))bit_array_set_clear_test)(i, saved_selection, 2) != 0) {
             *(u32 *)dst_iter = *(u32 *)src_iter;
@@ -1851,6 +1888,7 @@ void ninja_records_copy_first_word(u8 *src, u8 *dst, s32 count, int selector_wid
     s16 i;
     s32 limit;
 
+    node_flags_edit(dst, (s16)count);
     if (selector < 0) {
         copied = 0;
         if ((s16)count <= 0) {
@@ -2233,6 +2271,9 @@ void ninja_tree_apply_mask_forward(u8 *node, u32 mask, int operation_wide) { u8 
 
 void battle_ninja_tree_apply_mask(Node *node, u32 mask, int operation_wide) {
     u8 operation = (u8)operation_wide; /* skies: narrowed on entry, as on PowerPC */
+    if (skies_scene_live != 0) {
+        skies_scene_edit(&node->flags, sizeof(node->flags)); /* port: drawn before, perhaps not yet (decision 0054) */
+    }
     switch (operation) {
     case 0:
         node->flags |= mask;
@@ -2287,6 +2328,9 @@ void ninja_tree_show_or_hide_forward(void* object, int enabled) {
 
 void battle_ninja_tree_show_or_hide(BattleNinjaTreeShowOrHideNode *node, int enabled) {
     if (node->field_04 != 0) {
+        if (skies_scene_live != 0) {
+            skies_scene_edit(&node->flags_00, sizeof(node->flags_00)); /* port: as battle_ninja_tree_apply_mask */
+        }
         if ((enabled & 0xFF) == 0) {
             node->flags_00 |= 8;
         } else {

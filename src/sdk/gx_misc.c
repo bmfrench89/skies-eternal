@@ -4,6 +4,7 @@
  * sync and the performance counters reduce to bookkeeping.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 
 #include <dolphin/types.h>
@@ -117,3 +118,6 @@ void fn_80252D88(u32 *xf_wait_in, u32 *xf_wait_out, u32 *ras_busy, u32 *clocks) 
     *ras_busy = 0;
     *clocks = 0;
 }
+
+/* Save states (src/features/savestate). */
+void skies_state_gx_misc(SkiesState *state) { SKIES_STATE_VALUE(state, draw_sync_token); }

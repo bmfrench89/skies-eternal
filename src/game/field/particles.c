@@ -4,6 +4,7 @@
 
 #include "guest.h"
 #include "main_mode.h"
+#include "facing_hooks.h"
 #include "vec3f.h"
 #include "field_actor.h"
 
@@ -2546,10 +2547,13 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
 
         threshold = object->threshold_258;
         render_matrix_project_to_screen(0, &record->position_00, &screen);
-        if (screen.x < 640.0f + threshold &&
-            screen.x > -threshold &&
-            screen.y < 480.0f + threshold &&
-            screen.y > -threshold) {
+        /* The sprite's draw state is this function's own, so photo mode's tick (facing_hooks.h) can
+         * draw it past the screen's edge as it is. */
+        if (skies_photo_show_everything ||
+            (screen.x < 640.0f + threshold &&
+             screen.x > -threshold &&
+             screen.y < 480.0f + threshold &&
+             screen.y > -threshold)) {
             effect_sprite_draw_facing(render_ptr, record, record->vector_0C_z.i,
                        &object->vector_050, 0, 0);
         }
@@ -2574,6 +2578,7 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
         f32 threshold;
         s32 saved_global;
         u32 resource;
+        int past_edge;
 
         render_matrix_push();
         light_bank1_to_view_space();
@@ -2598,10 +2603,15 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
         object_draw_cull_off = 1;
         threshold = object->threshold_258;
         render_matrix_project_to_screen(0, &object->vector_038, &screen);
-        if (screen.x < 640.0f + threshold &&
-            screen.x > -threshold &&
-            screen.y < 480.0f + threshold &&
-            screen.y > -threshold) {
+        past_edge = !(screen.x < 640.0f + threshold &&
+                      screen.x > -threshold &&
+                      screen.y < 480.0f + threshold &&
+                      screen.y > -threshold);
+        if (!past_edge || skies_photo_show_everything) { /* photo mode's tick: facing_hooks.h */
+            unsigned char kept[SKIES_ACTOR_BYTES];
+            if (past_edge) {
+                __builtin_memcpy(kept, object, sizeof(kept));
+            }
             if (object->table_100 != 0) {
                 resource = ((TableEntry *)HOST(object->table_100))->value_04;
             } else {
@@ -2614,6 +2624,9 @@ void effect_particle_draw(Object *object, void *owner, Record *record)
                             resource);
             } else {
                 effect_object_draw_offset(object, 0, resource);
+            }
+            if (past_edge) {
+                __builtin_memcpy(object, kept, sizeof(kept));
             }
         }
         object_draw_cull_off = saved_global;
@@ -4619,13 +4632,19 @@ void smoke2_child_particle_task(Smoke2ChildParticleTaskTask *task)
                 object->position_038.y = object->position_038.y + object->origin_24C.y;
                 object->position_038.z = object->position_038.z + object->origin_24C.z;
             }
+            int past_edge;
             radius = model_extent_scaled(7, model_chunk_skip_known_header(HOST(object->field_0E4)), &object->color_050);
             render_matrix_project_to_screen(0, &object->position_038, &screen);
             render_matrix_transform_point(0, &object->position_038, &transformed);
             task->depth_20 = -200.0f + transformed.z;
             /* Draw only when inside the 640x480 screen plus the radius margin. */
-            if (screen.x < 640.0f + radius && screen.x > -radius &&
-                screen.y < 480.0f + radius && screen.y > -radius) {
+            past_edge = !(screen.x < 640.0f + radius && screen.x > -radius &&
+                          screen.y < 480.0f + radius && screen.y > -radius);
+            if (!past_edge || skies_photo_show_everything) { /* photo mode's tick: facing_hooks.h */
+                unsigned char kept[SKIES_ACTOR_BYTES];
+                if (past_edge) {
+                    __builtin_memcpy(kept, object, sizeof(kept));
+                }
                 render_set_depth_test(1, 3, 0);
                 if (work->frames_64 != 0) {
                     route_object_draw_animated_model(object, pair_table_first_word(FRAMES(work), work->frame_index_70, work->frame_count_60), (void *)(__UINTPTR_TYPE__)SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object)->resource_04);
@@ -4633,6 +4652,9 @@ void smoke2_child_particle_task(Smoke2ChildParticleTaskTask *task)
                     route_object_draw_animated_model(object, 0, (void *)(__UINTPTR_TYPE__)SMOKE2_CHILD_PARTICLE_TASK_TEXTURES(object)->resource_04);
                 }
                 render_set_depth_test(1, 3, 1);
+                if (past_edge) {
+                    __builtin_memcpy(object, kept, sizeof(kept));
+                }
             }
         }
 

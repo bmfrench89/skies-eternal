@@ -1749,6 +1749,7 @@ extern f32 screen_depth_map_range(f32 value);
 extern ShopCreateBackdropTaskChild *arena_allocate_counted_flagged_list0(int heap, int size);
 extern void *text_queue_number(s32 x, s32 y, u32 value, u32 packed);
 extern void *text_queue_at_position(s32 x, s32 y, const char *text);
+extern void *text_queue_fitted(s32 x, s32 y, const char *text, s32 letters); /* skies: language */
 extern void text_style_set_depth(f32 saved);
 extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 color);
@@ -4531,7 +4532,7 @@ void shop_draw_item_list_page(ShopDrawItemListPageTask *task)
                 layout = task->layout_28;
                 name = item_data_row_or_blank(id);
                 y = 12.0f + (layout->y_08 - layout->offset_y_20);
-                text_queue_at_position((s32)(42.0f + (layout->x_04 + layout->offset_x_1C)), (s32)(y + (f32)offset), name);
+                text_queue_fitted((s32)(42.0f + (layout->x_04 + layout->offset_x_1C)), (s32)(y + (f32)offset), name, 18); /* skies: language */
                 if (known) {
                     text_queue_number((s32)(236.0f + task->layout_28->x_04),
                                 (s32)(12.0f + task->layout_28->y_08 + (f32)offset), known, 0xC008);
@@ -6697,7 +6698,7 @@ static inline void *table_attachment(int index_wide)
  *   the decomp read all three tables past the end of selection_panel_record on the host.
  */
 void shop_draw_equipment_detail_text(ShopDrawEquipmentDetailTextTask *task) {
-    char data[0x20];
+    char data[0x40]; /* skies: language: 0x20 in the decomp; a translation's name can be 48 letters (region_text.c) */
     f32 label_x = 16.0f;
     f32 bounty_x = 24.0f;
     f32 gold_x = 8.0f;
@@ -6865,7 +6866,7 @@ void shop_panel_draw_indexed_variant(int x_wide, int y_wide, int index_wide)
  */
 void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 bounty_x, s32 bounty_y, int index_wide)
 { s16 x = (s16)x_wide; s16 y = (s16)y_wide; s16 index = (s16)index_wide; /* skies: narrowed on entry, as on PowerPC */
-    char data[0x20]; /* skies: retail's 0x14 can't hold the longest US name (above) */
+    char data[0x40]; /* skies: retail's 0x14 can't hold the longest US name (above), nor 0x20 a translation's */
 
     switch (script_byte_variables[index + 0x64]) {
     case 0:
@@ -6892,7 +6893,7 @@ void wanted_list_draw_poster_text(int x_wide, int y_wide, s32 bounty_x, s32 boun
 
 void menu_draw_eight_entry_column(MenuDrawEightEntryColumnMenu *menu)
 {
-    char name[0x20];
+    char name[0x40]; /* skies: language: 0x20 in the decomp, as in wanted_list_draw_poster_text */
     s32 i;
     s32 enabled;
 

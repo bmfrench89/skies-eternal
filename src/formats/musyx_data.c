@@ -37,6 +37,7 @@
  * they hold big-endian values on the disc, and MusyX reads them before its writes.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 #include "../game/include/musyx_data.h"
 
@@ -854,4 +855,10 @@ void skies_musyx_bank_to_host(void *file, unsigned int length) {
         }
     }
     free(bank.width);
+}
+
+/* Save states (src/features/savestate): the blocks already converted. */
+void skies_state_musyx_data(SkiesState *state) {
+    SKIES_STATE_VALUE(state, converted);
+    SKIES_STATE_VALUE(state, next_record);
 }

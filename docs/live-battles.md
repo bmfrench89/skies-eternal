@@ -26,7 +26,7 @@ skies-eternal <disc> --live-battles --save-anywhere
 | Stick | Move the leader (camera-relative). Other bodies, the walls and the stage's blocked cells stop them. |
 | A | Strike the locked enemy, or any enemy in reach: the classic weapon attack, swung from where the leader stands. |
 | R (hold) | Guard: the game's guard bit, so a hit does half. Pressed just before a weapon hit lands, a timed guard: the leader counters. Moving while guarding is slower. |
-| X | Open the command ring (needs a full charge). Battle time crawls (a tenth) while it is open. Magic, S-moves, Items and Focus play as scenes. B on the ring closes it. |
+| X | Open the command ring (needs a full charge). The fight crawls (a tenth of its speed) while it is open. Magic, S-moves, Items and Focus play as scenes. B on the ring closes it. |
 | L | Move the lock to the next enemy. |
 | D-pad left/right | Change the leader. |
 | C stick | Turn the camera around the leader (left/right) and raise or lower it. |
@@ -60,6 +60,10 @@ top (its move and target), and a red line to its target while the follow camera 
 - **The leader's piece** follows the model cell by cell, so the enemies' pathing and
   every area find them where they stand. When an action starts, the game's own
   placement puts each model on its cell's centre.
+
+With `--fps-lead` and `SKIES_FPS=live=1` the leader answers the stick between the battle's steps, at
+the display's rate (prototype; the development notes, "The next tick, early").
+The battle itself still takes 30 steps a second, so a session replays the same with it on or off.
 
 A walker used to stand still for a tick in five and then take a double step, and to jump back up to
 8 units for a tick after setting off. The walk motion has a target of its own (the character's state
@@ -147,7 +151,8 @@ leader, the allies and the enemies can all be mid-swing at once.
   reaction takes no request up, and plays what its motion record asks for once the
   reaction ends, even in the middle of a classic action. A swing that is over, dropped or
   never taken up while its character reacts has the record put back to idle
-  (`battle_slot_cancel_request`); a stagger during a swing's tail leaves the tail to end
+  (`battle_slot_cancel_request`), whichever reaction it is in: 11, a dodge (13) or the
+  second reaction (32). A stagger during a swing's tail leaves the tail to end
   so. A finisher played so in a scene started the game's own counter on its target and
   held phase 5 for good.
 - **Each party hit is a share of a classic blow**: its length (from the swing's start to
@@ -163,6 +168,81 @@ leader, the allies and the enemies can all be mid-swing at once.
   swing is in the air, and no new swing starts while one plays, because phase 5 puts
   every motion back to idle.
 
+## Slow time
+
+While the command ring is open the fight crawls at a tenth of its speed behind it: a swing in the
+air goes on through its arc, a spark hangs, a blow about to land lands late. The ring, its menus,
+the HUD and the camera run at full speed.
+
+The game steps and draws in the same callbacks, so a fight that only steps one tick in ten would be
+drawn one tick in ten. `src/features/live_battle/slow_time.c` keeps what a step drew instead, with
+the frame replay `--fps` and photo mode use (aurora's `aurora_replay_*`), whether those are on or
+not. Each tick is one of two kinds:
+
+- **A step:** every task runs, and the tick's graphics stream is kept. Its picture is that stream
+  drawn again a tenth of the way from the step before it, the ring and HUD as the tick drew them.
+- **A rest:** the fight's tasks are left out of the scheduler's pass (`skies_slow_time_skips`). The
+  kept step is drawn into the frame, a tenth further on each tick, without its ring and HUD and
+  under this tick's camera (`aurora_replay_draw_under`); then the ring and HUD run and draw over it.
+
+The camera runs on at full speed, so between two steps it may turn right round, as it does when it
+swings to the leader's target. `aurora_replay_camera_apart` keeps its move out of the blend: each
+fighter goes from where it stood to where it stands, whatever the camera did, and no turn of the
+camera is taken for a cut. Where the camera does cut, the step kept won't do, since the game leaves
+out what the old camera didn't see: the fight steps once under the new camera, drawn as it is, the
+next step is kept, and the slowed time goes on from there.
+
+So every picture moves, and the fight's own steps stay whole: its timing, its hits and its random
+draws are those of full speed, spread out. The mode's clock, its swings' timers and its orders run
+on steps only; on a rest it reads the controller, runs the ring and keeps what was pressed for the
+next step. The speed eases down as the ring opens and up as it closes, over about eight ticks each
+way.
+
+The fight is every task under the battle's layer but a short list in `slow_time.c`: the ring and its
+menus, the window the Magic and S-move lists open in, the gauge, the status boxes and target box, the portraits, the cameras that turn to a target,
+the music's mood and the file loaders (which draw nothing, and which the menus wait for).
+
+The ring no longer waits for the other fighters' swings to end (`ring_mid_swing`), only for the
+leader's own and for a classic action; no new swing starts while it is open. If a blow landing
+behind the ring takes down the leader or the last enemy, the ring closes.
+
+With the 2.0 scene on (`SKIES_SCENE`) the step's draws pair by item as between ticks; a rest records
+nothing in the scene.
+
+There is one picture a tick while the ring is open, also under `--fps`: the camera moves 30 times a
+second there.
+
+**First runs** (Mac, 83d584d, 2026-12-22, the session 35 deck battle; the ring open from 12658 to
+12804, 21 steps of the fight). Every picture could be made, no fighter, stage or sky was missing, the
+HUD was never doubled, and all 199 pictures are the same with the scene on. With live battles off,
+s35-sail plays as before. Four faults, fixed and run again on b6c72aa the same day:
+
+- The Magic list opened 13 frames late and lost its text, and stayed up after the choice: its window
+  (`battle_menu_display_task`) ran at the fight's speed.
+- The fight stood still for the 14 pictures of the camera's swing to Vyse, taken for a cut.
+- The view jumped at 12752 and drifted back over ten pictures: the camera's move was in the blend.
+- Zivilyn Bane's Burst never ended (17974, ten frames after a ring closed): see phase 4 above. The log
+  has the actor idle (event 2, record 0, ready 0) with nobody in a reaction, as read from the code.
+
+A fifth showed in the second ring, whose S-move choice cuts from the close-up to the wide view (13747):
+the fight stood still and the enemy was missing until the next step (13756). With the cut rule above
+(e5226b9) the enemy is there from the first picture and the fight moves on. A cut is told by how far
+the camera moves in a tick, not how far it turns: a swing past the leader turns up to 117 degrees in
+one at 10 units, while the cuts move 33 units or more and the swings 18 at most.
+
+**Pictures in slow time** (the same day, a ring opened over two swings at 17356, every picture looked
+at). Two more faults, both fixed: when the ring's camera swung 136 degrees in one step the enemy came
+into view with nothing of its own in the step before, and its body was blended from the leftover
+pieces of a fighter with the same shapes (now only draws of one task pair); and for the two frames
+before the ring's camera takes over, the game's own, left where the last scene had it, showed the
+fight from the other side (now the follow camera holds until then). Still so: the ring's camera
+flies through the leader on its way round, which fills about three pictures with their back.
+
+**Battles to their end** (the same day): with other choices in the ring the sparring fight stopped once
+more, at 16938 (two hit reactions waiting on each other during a Burst, the development notes).
+With that fixed, both sparring fights run to 24,000 with every scene ending (13 and 14 of them), the deck
+battle with the enemy at its real strength is over at 16650, and s35-sail's random battle is won at 21590.
+
 ## Tunables
 
 `SKIES_LIVE` holds `name=value` pairs separated by commas, for example
@@ -171,7 +251,10 @@ leader, the allies and the enemies can all be mid-swing at once.
 | Name | Default | What |
 | --- | --- | --- |
 | `round` | 8 | seconds of battle time a round lasts |
-| `ring_scale` | 0.1 | battle speed while the ring is open |
+| `ring_scale` | 0.1 | battle speed while the ring is open (0 a full stop) |
+| `slow` | 1 | the fight itself slows with the ring ("Slow time"); 0 slows only its clock, the fighters moving at full speed, as the first cuts did |
+| `ring_mid_swing` | 1 | the ring opens over the other fighters' swings; 0 waits until none is in the air |
+| `ring_over_effects` | 0 | 1 opens it while their blows' effect files are still loaded too. Without it the ring waits for every effect to end, which is nearly always the lull after the blows (X at 13119, open at 13154, Mac, 2026-12-23). Not yet run |
 | `leader_bonus` | 1.5 | classic attacks a round a leader striking without pause does |
 | `strike_seconds` | 1.2 | what a strike takes until one is measured |
 | `run_speed`, `guard_speed` | 1.6, 0.7 | units a step |
@@ -181,8 +264,10 @@ leader, the allies and the enemies can all be mid-swing at once.
 | `quick_min`, `quick_max` | 0.6, 1.6 | the readiness speed's limits |
 | `start_spread` | 0.6 | readiness at a normal start: 0 to this |
 | `cam_distance`, `cam_height`, `cam_look_height` | 48, 26, 10 | the follow camera |
+| `ring_camera` | 1 | the camera while the ring is open: 1 stays behind the leader's back, pulled back until everyone is in the picture (Endymion, 2026-12-22), 0 the game's close-up of the leader |
+| `ring_cam_near`, `ring_cam_far`, `ring_cam_side`, `ring_cam_rise`, `ring_cam_shift` | 62, 150, 0.35, 0.7, 8 | how far behind the leader that is, at least and at most; how far round from straight behind (radians), so the leader doesn't hide the target; its height for each unit back; how far it stands to the left, so the ring covers nobody (more or less when a fighter would be cut off) |
 | `cam_target_weight`, `cam_turn`, `cam_ease`, `cam_orbit` | 0.4, 0.06, 0.18, 0.05 | how it frames the lock and moves |
-| `fov`, `aspect` | 60, 1.333 | the overlay's projection for its lines |
+| `aspect` | 1.333 | the picture the overlay's lines are drawn over, width over height |
 | `flip_x`, `yaw_sign`, `yaw_offset` | 0, 1, 0 | calibration of the stick and the models' facing (right as they are: checked on the deck) |
 | `walk_motion` | 1 | play the walk motion while moving |
 | `move_during_actions` | 1 | the leader moves while others act |

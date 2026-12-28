@@ -396,20 +396,31 @@ static void visit_blocks(const char *path, const uint8_t *data, size_t length, B
 
 typedef void (*FileVisitor)(void *context, const char *path, const uint8_t *data, size_t length);
 
-static void walk(const char *directory, FileVisitor visit, void *context) {
+/* Every enemy file under `directory`. `entries` is the disc's whole count, 0 from the root.
+ * Returns 0 when the player left (scripting.h's skies_progress). */
+static int walk(const char *directory, unsigned int entries, FileVisitor visit, void *context) {
     DVDDir dir;
     DVDDirEntry entry;
+    int going = 1;
     if (!DVDOpenDir(directory, &dir)) {
-        return;
+        return 1;
     }
-    while (DVDReadDir(&dir, &entry)) {
+    if (entries == 0) {
+        entries = dir.next;
+    }
+    while (going && DVDReadDir(&dir, &entry)) {
         char path[512];
         snprintf(path, sizeof(path), "%s%s%s", directory, strcmp(directory, "/") == 0 ? "" : "/", entry.name);
         if (entry.isDir) {
-            walk(path, visit, context);
+            going = walk(path, entries, visit, context);
         } else if (is_enemy_file(path)) {
             size_t length;
-            unsigned char *data = skies_disc_read_whole(entry.entryNum, &length);
+            unsigned char *data;
+            going = skies_progress(dir.location, entries);
+            if (!going) {
+                break;
+            }
+            data = skies_disc_read_whole(entry.entryNum, &length);
             if (data == NULL) {
                 skies_log(SKIES_LOG_ERROR, MODULE, "cannot read %s", path);
                 continue;
@@ -419,6 +430,7 @@ static void walk(const char *directory, FileVisitor visit, void *context) {
         }
     }
     DVDCloseDir(&dir);
+    return going;
 }
 
 static void program_of(const Record *record, short program[SKIES_PROGRAM_VALUES]) {
@@ -1045,7 +1057,7 @@ int skies_extract_scripts(const char *dir) {
         return 0;
     }
     install_names(output.ships.L);
-    walk("/", extract_file, &output);
+    walk("/", 0, extract_file, &output);
     skies_script_close(output.tally.L);
     skies_script_close(output.ships.L);
     free(output.text);
@@ -1215,7 +1227,8 @@ int skies_verify_scripts(const char *dir) {
         return 0;
     }
     skies_ship_scripts_load(verify.ships.L, root);
-    walk("/", verify_file, &verify);
+    skies_progress_next_walk();
+    walk("/", 0, verify_file, &verify);
     skies_script_close(verify.tally.L);
     skies_script_close(verify.ships.L);
     skies_log(SKIES_LOG_INFO, MODULE,

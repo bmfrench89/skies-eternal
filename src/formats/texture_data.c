@@ -67,6 +67,7 @@
  * palindrome.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 #include "../game/include/texture_data.h"
 
@@ -337,4 +338,10 @@ void skies_texture_image_to_host(void *image) {
 
     image_words(index, header, words);
     ledger_add(&images, image, words);
+}
+
+/* Save states (src/features/savestate): the blocks already converted. */
+void skies_state_texture_data(SkiesState *state) {
+    SKIES_STATE_VALUE(state, archives);
+    SKIES_STATE_VALUE(state, images);
 }

@@ -40,11 +40,15 @@ extern SkiesTask *task_deferred_queue[];
 extern s32 task_deferred_count;
 /* The index limit: a pass runs only tasks whose root index is at most this. */
 extern s32 task_index_limit;
+/* The port's: the last serial given to a task (SKIES_TASK_BORN, task.h). */
+unsigned long long skies_task_serials;
 
 extern void deferred_replay_sorted(s32 value);
 extern void arena_free_list0_clone(void *task);
 /* Port: --fps and --fps-lead mark which task's draws follow (src/features/graphics/frame_rate.c). */
 extern void *skies_frame_rate_task(void *task);
+/* Port: a live battle's slow time leaves the fight's tasks out of a tick (src/features/live_battle/slow_time.c). */
+extern int skies_slow_time_skips(void *task);
 extern void skies_frame_rate_born(const void *task);
 extern void *arena_allocate_counted_flagged_list0(s32 count, s32 size);
 
@@ -173,6 +177,7 @@ void task_reset_with_layer_task(void)
         u8 zero = 0;
 
         task->priority = 0.0f;
+        SKIES_TASK_BORN(task);
         task->next = parent->next;
         parent->next = task;
         if (state->current_08 == parent) {
@@ -418,6 +423,7 @@ void task_create_roots(void** callbacks) {
         }
 
         task->priority = value;
+        SKIES_TASK_BORN(task);
         task->next = cursor->next;
         cursor->next = task;
         cursor = task;
@@ -482,7 +488,9 @@ static void detach_children(SkiesTask *dead)
  *   one more pass; a killed task (0x40) has its six slots freed (when it has no extra
  *   payload), is unlinked and freed. On the host a killed task's children are detached first
  *   (see header). Port: under --fps or --fps-lead each callback is marked in the tick's GX
- *   stream as the task drawing (skies_frame_rate_task), which changes nothing the game does.
+ *   stream as the task drawing (skies_frame_rate_task), which changes nothing the game does;
+ *   while a live battle's ring is open the fight's tasks run on some passes only
+ *   (skies_slow_time_skips; never without --live-battles).
  * Confirmed: every port run; it is the frame under the save screen's console hang (PR #91) and
  *   under the first save-menu crash in save_menu_state0 (PR #46) (the development notes "The game
  *   thread must never write to the console itself", "A run that dies without a log line left a
@@ -508,7 +516,7 @@ void task_run_scheduler_pass(void) {
         if (!(cursor->flags & 0x40)) {
             head->current_08 = cursor;
             /* Tasks above the task_set_index_limit index limit are kept but not run. */
-            if (cursor->index <= task_index_limit) {
+            if (cursor->index <= task_index_limit && !skies_slow_time_skips(cursor)) {
                 /*
                  * Priority below 0.0f: queue in task_deferred_queue (1024 slots, unchecked) until
                  * task_run_deferred_queue flushes it; after the flush (count -1) such tasks run inline.
@@ -612,6 +620,7 @@ SkiesTask *task_create_at_head(SkiesTask *parent, void *callback) {
 
     if (task != 0) {
         task->priority = 0.0f;
+        SKIES_TASK_BORN(task);
         {
             SkiesTask **head_slot = &task_scheduler_root.anchor_00;
             SkiesTask *head = *head_slot;
@@ -668,6 +677,7 @@ SkiesTask *task_create_payload_after_parent(SkiesTask *parent, void *callback, s
         u8 zero = 0;
 
         task->priority = 0.0f;
+        SKIES_TASK_BORN(task);
         task->next = parent->next;
         parent->next = task;
         if (head->current_08 == parent) {
@@ -717,6 +727,7 @@ SkiesTask *task_create_after_parent(SkiesTask *parent, void *callback) {
         u8 zero = 0;
 
         task->priority = 0.0f;
+        SKIES_TASK_BORN(task);
         task->next = parent->next;
         parent->next = task;
         if (head->current_08 == parent) {
@@ -771,6 +782,7 @@ SkiesTask *task_create_payload_after_current(SkiesTask *parent, void *callback, 
         u8 zero = 0;
 
         task->priority = value;
+        SKIES_TASK_BORN(task);
         {
             SkiesTask *tail = head->current_08;
             task->next = tail->next;
@@ -822,6 +834,7 @@ SkiesTask *task_set_task(SkiesTask *parent, void *callback) {
         u8 zero = 0;
 
         task->priority = value;
+        SKIES_TASK_BORN(task);
         {
             SkiesTask *tail = head->current_08;
             task->next = tail->next;

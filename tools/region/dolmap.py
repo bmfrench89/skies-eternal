@@ -89,6 +89,7 @@ class Dol:
             self.sections.append(Section(i, offset, address, size))
         self.bss_address, self.bss_size, self.entry = struct.unpack_from(">III", data, 0xD8)
         self.sha1 = hashlib.sha1(data).hexdigest()
+        self.header_sha1 = hashlib.sha1(data[:0x100]).hexdigest()  # where its sections are
 
     def text(self) -> list[Section]:
         return [s for s in self.sections[:7] if s.size]
@@ -1010,6 +1011,7 @@ def build_map(aligner: Aligner, us_dol: Dol, other: Dol, sot: list[tuple[str, li
     return {
         "id": region,
         "dol_sha1": other.sha1,
+        "header_sha1": other.header_sha1,
         "us_sections": sorted([s.address, s.size] for s in us_dol.initialized()),
         "runs": runs,
         "segments": segments,
@@ -1698,7 +1700,7 @@ def parse_map(text: str) -> dict:
             return [unhex(x) for x in v]
         return v
     raw = json.loads(text)
-    return {k: (unhex(v) if k not in ("id", "dol_sha1", "us_dol_sha1", "result_sha1", "sot", "kind", "_comment", "results") else v)
+    return {k: (unhex(v) if k not in ("id", "dol_sha1", "header_sha1", "us_dol_sha1", "english_sha1", "result_sha1", "sot", "kind", "_comment", "results") else v)
             for k, v in raw.items()}
 
 
@@ -1778,7 +1780,8 @@ def emit_c(maps: list[dict]) -> str:
         out.append("};")
         out.append("")
         entries.append(
-            f"    {{{c_string(m['id'])}, {c_string(m['dol_sha1'])}, {c_string(m['result_sha1'])}, "
+            f"    {{{c_string(m['id'])}, {c_string(m['dol_sha1'])}, {c_string(m['header_sha1'])}, "
+            f"{c_string(m['result_sha1'])}, "
             f"{c_string('/' + m.get('sot', 'english.sot'))},\n"
             f"     {p}_sections, {len(m['us_sections'])}u, {p}_runs, {len(m['runs'])}u, "
             f"{p}_segments, {len(segments)}u, {p}_keep, {len(m['keep'])}u,\n"

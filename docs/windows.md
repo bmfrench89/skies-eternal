@@ -78,7 +78,7 @@ from its v1.8.2505.1 release on 2026-12-08.
   has no console stream (`skies_log_to_file_without_console`, `src/host/log.c`): each
   start keeps the last session's as `skies-eternal.previous.log`; a soft reset, which
   starts the program again, appends to the same session's log (`SKIES_LOG_CONTINUES`).
-  That start goes through `skies_replace_process` (`src/host/child_process.cpp`), which
+  That start goes through `skies_replace_process` (`src/host/replace_process.cpp`), which
   quotes the arguments; the runtime's `_execv` doesn't.
   Redirected from a console (`skies-eternal.exe > log.txt 2>&1`), the output goes there
   instead.

@@ -19,6 +19,10 @@ on:
         description: Also build the Windows download (docs/windows.md)
         type: boolean
         default: false
+      downloads_only:
+        description: Skip the debug builds of Linux, Windows and Android
+        type: boolean
+        default: false
 
 # A newer push cancels the run it supersedes.
 concurrency:
@@ -97,7 +101,7 @@ jobs:
   build:
     name: ${{ matrix.preset }}
     needs: checks
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.downloads_only
     strategy:
       fail-fast: false
       matrix:

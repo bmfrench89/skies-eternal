@@ -286,12 +286,15 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 
     // Hatching in the shadows of solid things, fading with distance and fog.
     let l = luma(col);
-    if (scene_half && solid && p.b.z > 0.0) {
+    if (scene_half && solid && p.b.z > 0.0 && near > 0.0 && l < p.b.w * 1.6) {
         // Full strokes in the shadows, faint ones over the mid tones (as on Alicia's scarf).
         let dark = max(1.0 - smoothstep(p.b.w * 0.45, p.b.w, l), 0.3 * (1.0 - smoothstep(p.b.w, p.b.w * 1.6, l)));
         let darker = 1.0 - smoothstep(p.b.w * 0.15, p.b.w * 0.5, l);
         let h1 = strokes(q, 1.15, 2.6, 0.28, 0.0) * dark;
-        let h2 = strokes(q, 2.45, 3.4, 0.24, 11.0) * darker;
+        var h2 = 0.0;
+        if (darker > 0.0) {
+            h2 = strokes(q, 2.45, 3.4, 0.24, 11.0) * darker;
+        }
         let h = max(h1, h2 * 0.8) * p.b.z * near;
         col *= 1.0 - h * vec3f(0.82, 0.86, 0.95);
     }
@@ -331,11 +334,13 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
                 edge = max(edge, smoothstep(0.22, 0.38, turn));
             }
         }
-        let tooth = 0.8 + 0.2 * noise(q * 1.7);              // the paper's tooth breaks the line
-        let lift = smoothstep(0.2, 0.5, noise(q / 31.0 + vec2f(3.0, 8.0)));  // pencil lifted
-        // Cutouts (hanging roots, railings, leaf cards) get a lighter line, or they clutter.
-        let cutout_light = select(1.0, 0.5, is_cutout(nw.w));
-        ink = edge * tooth * (0.75 + 0.25 * lift) * cutout_light * p.c.x * max(near, 0.35 * fog_clear);
+        if (edge > 0.0) {
+            let tooth = 0.8 + 0.2 * noise(q * 1.7);              // the paper's tooth breaks the line
+            let lift = smoothstep(0.2, 0.5, noise(q / 31.0 + vec2f(3.0, 8.0)));  // pencil lifted
+            // Cutouts (hanging roots, railings, leaf cards) get a lighter line, or they clutter.
+            let cutout_light = select(1.0, 0.5, is_cutout(nw.w));
+            ink = edge * tooth * (0.75 + 0.25 * lift) * cutout_light * p.c.x * max(near, 0.35 * fog_clear);
+        }
     }
 
     // Frame: an uneven border of bare paper, wide and soft at the sides, narrow at the top
@@ -344,13 +349,17 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     if (paper_half && p.c.y > 0.0) {
         let h = p.size.y;
         let e = min(min(pos.x, p.size.x - pos.x) * 0.45, min(pos.y, h - pos.y)) / h;
-        let along = (pos.x + pos.y) / h;
-        let rough = fbm(vec2f(along * 9.0, e * 3.0)) - 0.5;
-        let crack = fbm(pos.xy / (h * 0.012)) - 0.5;
-        let border = p.c.y * (1.0 + 0.9 * rough) + 0.012 * crack;
-        m = 1.0 - smoothstep(border * 0.5, border * 1.8, e);
-        let bare = paper * (1.02 - 0.06 * grain);
-        col = mix(col, bare, m);
+        // Its inner edge at the noise's most (fbm stays under 1): most of the picture is
+        // past it and needs none of the noise.
+        if (e < 1.8 * (1.45 * p.c.y + 0.006)) {
+            let along = (pos.x + pos.y) / h;
+            let rough = fbm(vec2f(along * 9.0, e * 3.0)) - 0.5;
+            let crack = fbm(pos.xy / (h * 0.012)) - 0.5;
+            let border = p.c.y * (1.0 + 0.9 * rough) + 0.012 * crack;
+            m = 1.0 - smoothstep(border * 0.5, border * 1.8, e);
+            let bare = paper * (1.02 - 0.06 * grain);
+            col = mix(col, bare, m);
+        }
     }
     // The paper's half alone puts the pencil only where it covered the picture with paper
     // (the scene's half drew it inside, under the mist).
@@ -596,6 +605,11 @@ extern "C" int skies_painterly_configure(const char *mode) {
               "lines %.2f frame %.3f anchor %.2f",
               t.paint, t.depth, t.desat, t.wash, t.lift, t.grain, t.hatch, t.shade, t.lines, t.frame, t.anchor);
     return 1;
+}
+
+extern "C" void skies_painterly_off(void) {
+    enabled = false;
+    aurora::gfx::set_cutout_hints(skies_cel_shade_outlines());
 }
 
 extern "C" int skies_painterly_enabled(void) {

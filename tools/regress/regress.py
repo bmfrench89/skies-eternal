@@ -248,6 +248,7 @@ FPS_BUDGET = {"tick_ms": 67, "over_share": 0.005, "over_min": 10, "worst_ms": 50
 SLOW_TICK = re.compile(r"tick (\d+): its pictures' work took ([\d.]+) ms")
 FPS_STATS = re.compile(r"(\d+) ticks: (\d+) replayed .*?; (\d+) pictures, (\d+) failed .*?"
                        r"a tick's work for its pictures took ([\d.]+) ms on average, ([\d.]+) at most")
+ITEMS = re.compile(r"item draws: (\d+) of (\d+) paired with another item's, (\d+) with their own")
 NAMED = re.compile(r"named draws: (\d+) of (\d+) paired with another thing's")
 FPS_ON = re.compile(r"(\d+) pictures a game tick")
 STRAY_MARGIN = 64   # a picture's channel this far outside the range of the ticks around it is stray
@@ -328,6 +329,16 @@ def fps_check(fps: dict, pngs: dict, hashes: dict, thumbnails: dict, text: str, 
                         "paired with another thing's")
     if named["judged"] < named["least"] and not stalled:
         problems.append(f"only {named['judged']} draws were of things the game names (at least {named['least']} should be)")
+    # The same for the draws of the scene's items, which it pairs by the item: `limits.items` is how many must have
+    # found their own item's last place. Not judged with 1.x's drawing (SKIES_SCENE=0), which has no items.
+    found = [tuple(map(int, m.groups())) for m in ITEMS.finditer(text)]
+    items = {"ticks": len(found), "wrong": sum(a for a, _, _ in found), "drawn": sum(b for _, b, _ in found),
+             "paired": sum(c for _, _, c in found), "least": limits.get("items", 0)}
+    if items["wrong"]:
+        problems.append(f"{items['wrong']} draws of the scene's items paired with another item's")
+    if os.environ.get("SKIES_SCENE") != "0" and items["paired"] < items["least"] and not stalled:
+        problems.append(f"only {items['paired']} draws found their own item's last place (at least {items['least']} "
+                        "should)")
 
     # The windows.
     windows = []
@@ -388,7 +399,7 @@ def fps_check(fps: dict, pngs: dict, hashes: dict, thumbnails: dict, text: str, 
                             f"(limit {window_limits['strays']})")
     return {"rate": n * 29.97 if n else None, "pictures_a_tick": n, "lead": fps["lead"], "from": fps["from"],
             "noise": fps["noise"],
-            "work": work, "named": named, "windows": windows, "problems": problems}
+            "work": work, "named": named, "items": items, "windows": windows, "problems": problems}
 
 
 def even_limit_at(limit: float, n: int) -> float:

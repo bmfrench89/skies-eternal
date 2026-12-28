@@ -25,20 +25,20 @@ static int moonfish;
 /* How many retail frames of a ladder's rung motion one frame plays (--quick-ladders). */
 #define LADDER_FACTOR 2
 
-void skies_quick_ladders_enable(void) { ladders = 1; }
+void skies_quick_ladders_enable(int on) { ladders = on; }
 /* How many of the game's frames a door plays per frame of real time (--quick-doors[=N]). */
 static unsigned int door_speed = 2;
 
 int skies_quick_doors_enable(unsigned int speed) {
-    if (speed < 2 || speed > 4) {
+    if (speed != 0 && (speed < 2 || speed > 4)) {
         return 0;
     }
-    doors = 1;
-    door_speed = speed;
+    doors = speed != 0;
+    door_speed = speed != 0 ? speed : 2;
     return 1;
 }
-void skies_quick_diving_enable(void) { diving = 1; }
-void skies_quick_moonfish_enable(void) { moonfish = 1; }
+void skies_quick_diving_enable(int on) { diving = on; }
+void skies_quick_moonfish_enable(int on) { moonfish = on; }
 
 /* SKIES_QUICK_FROM=<frame>: for testing, the options take effect only from that presented
  * frame, so a recorded session replays as played up to the stretch under test. */
@@ -190,6 +190,7 @@ enum { WARP_NONE, WARP_ASKED, WARP_LOADING, WARP_READY };
 
 static const char *const command_names[] = {"the door's swing", "the fade", "the warp"};
 
+#include "../savestate/kept_begin.h" /* save states keep the door under way */
 static int door_state;
 static int door_kind;   /* SKIES_SCRIPT_ENTRY_* bits of the entry */
 static unsigned int door_number;
@@ -201,6 +202,7 @@ static unsigned int door_ready; /* the frame the next area was ready */
 static int door_arrival_fade;   /* a fade has run since the next area was ready */
 static double door_start_ms;
 static unsigned long long door_start_ticks; /* the game's clock (--fast: virtual, 40.5 MHz) */
+#include "../savestate/kept_end.h"
 
 static double host_ms(void) {
     struct timespec now;

@@ -48,7 +48,10 @@
  * is due at the display's rate (present_due), the rest are drawn and not shown.
  */
 
+#include "../features/options/options.h"
+#include "../features/savestate/save_state.h"
 #include "platform.h"
+#include "../features/live_battle/slow_time.h"
 
 #include <aurora/aurora.h>
 #include <aurora/event.h>
@@ -113,6 +116,7 @@ static BOOL tick_hidden;
 static BOOL tick_replays;
 static Uint64 tick_start_ns;
 static int tick_pictures;
+static Uint64 lead_wait_ns; /* --fps-lead: how long after its frame opened the tick's first picture was made */
 static unsigned int tick_frame; /* the tick's frame number, as --capture counts */
 
 /* SKIES_LATENCY=<ticks>: how long after a tick's frame opens a picture shows it. Each shown
@@ -205,12 +209,16 @@ int skies_vi_poll_events(void) {
             paused = FALSE;
             break;
         case AURORA_SDL_EVENT:
+            if (skies_options_event(&event->sdl)) {
+                break; /* the options are open over the game, and the keys are theirs */
+            }
             /* F11 swaps between a window and borderless full screen. */
             if (event->sdl.type == SDL_EVENT_KEY_DOWN && !event->sdl.key.repeat &&
                 event->sdl.key.scancode == SDL_SCANCODE_F11) {
                 SDL_Window *window = aurora_get_window();
                 SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
             }
+            skies_save_state_event(&event->sdl);
             skies_photo_event(&event->sdl);
             skies_touch_event(&event->sdl);
             skies_battle_buttons_event(&event->sdl);
@@ -229,13 +237,19 @@ static void pump_events(void) {
         if (!paused && aurora_begin_frame()) {
             /* Photo mode asked for (L + R + Y or P): the tick about to run is drawn whole and kept. */
             int photo = skies_photo_frame_opens();
+            /* A live battle's ring is open: this tick's fight is kept, or shown again further on. */
+            int slow = skies_slow_time_frame_opens(photo);
+            skies_stretch_frame_opens(); /* SKIES_STRETCH: this tick's pictures may take longer to come */
             frame_open = TRUE;
             skies_look_pipelines_prepare();
             latency_tick_open(SDL_GetTicksNS());
-            if (skies_frame_rate_pictures() != 0 || photo) {
+            skies_scene_frame_begin(frames_presented + 1); /* the 2.0 scene path, off by default */
+            if (slow != SLOW_REST && (skies_frame_rate_pictures() != 0 || photo || slow == SLOW_STEP)) {
                 skies_frame_rate_tick_begin();
                 tick_start_ns = SDL_GetTicksNS();
                 tick_pictures = 0;
+            } else {
+                skies_frame_rate_plain_tick(SDL_GetTicksNS());
             }
             return;
         }
@@ -378,10 +392,10 @@ static BOOL settling(void) { return skies_fast() || (settle_ticks > 0 && settle_
  * In: how many of the next ticks, the open one included, wait at their end for the shaders their draws need.
  * Out: none.
  * Side effects: as settle_pipelines, for at most 3 s over all of them.
- *   For a change that has much of the scene drawn with other shaders at once, as real clouds
- *   coming in: aurora leaves out a draw whose shader isn't built, and the rift's wall was
- *   missing from the world map for 3 ticks.
- * Confirmed: Mac 2026-12-25, on 2.0 (docs/graphics-options.md).
+ *   For a change that has the whole scene drawn with other shaders at once, as a look switched on
+ *   in the options (the scene's normals, cel shading's light): aurora leaves out a draw whose shader
+ *   isn't built, and the scene was black for 1.3 s from an empty cache.
+ * Confirmed: Mac 2026-12-25, four looks switched on in the options at the title (docs/graphics-options.md).
  */
 void skies_vi_settle(int ticks) {
     settle_ticks = ticks + 1; /* a deferred frame is read during the tick after it */
@@ -741,6 +755,25 @@ static float stated_refresh(void) {
     const SDL_DisplayMode *mode = window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
     return mode != NULL ? mode->refresh_rate : 0.0f;
 #endif
+}
+
+/*
+ * skies_vi_pace_held (port; photo mode and the pages shown over the stopped game).
+ * Game: none; their loops present on their own while the game waits.
+ * In: when the loop's last turn began (SDL_GetTicksNS). Reads the display's refresh rate.
+ * Out: none.
+ * Side effects: sleeps out the rest of a refresh, less half a millisecond, so that a present that
+ *   waits for the display (V-Sync) is still what sets the pace.
+ * Confirmed: without V-Sync a present doesn't wait, and at some 180 pictures a second on a display of
+ *   32 Hz the screen of slots flashed black under Direct3D.
+ */
+void skies_vi_pace_held(unsigned long long begun) {
+    const float refresh = stated_refresh();
+    const Uint64 turn = (Uint64)(1e9 / (refresh >= 24.0f ? refresh : 60.0f)) - 500000ull;
+    const Uint64 spent = SDL_GetTicksNS() - begun;
+    if (spent < turn) {
+        SDL_DelayPrecise(turn - spent);
+    }
 }
 
 /*
@@ -1140,7 +1173,7 @@ static BOOL defer_frame(void) {
         }
         skies_log(SKIES_LOG_INFO, "skies::vi", "decoder overlap %s", overlap ? "on" : "off");
     }
-    if (!overlap || tick_hidden || skies_frame_rate_pictures() != 0) {
+    if (!overlap || tick_hidden || skies_frame_rate_pictures() != 0 || skies_slow_time_kind() != SLOW_NONE) {
         return FALSE;
     }
     if (!((skies_fast() && !skies_paced()) || game_speed > 1 || pace_speed > 1)) {
@@ -1171,10 +1204,18 @@ static void end_tick_frame(void) {
     if (probe) {
         skies_barrier_probe_end_begin();
     }
+    skies_scene_frame_end(); /* the 2.0 scene path: what it still holds is drawn */
     skies_gx_end(); /* the frame's last primitive (src/sdk/gx_draw.c) */
     tick_hidden = FALSE;
     if (skies_photo_capturing()) {
         /* Photo mode's tick: kept whenever it can be, for the hold (fn_8023E460). */
+        tick_hidden = skies_frame_rate_tick_close();
+        tick_frame = frames_presented + 1;
+    } else if (skies_slow_time_kind() != SLOW_NONE) {
+        /* Slow time: a step is shown by its replay (show_slow_step); a rest is its own picture. */
+        tick_hidden = skies_slow_time_kind() == SLOW_STEP && skies_frame_rate_tick_close();
+        tick_frame = frames_presented + 1;
+    } else if (skies_stretch_active()) {
         tick_hidden = skies_frame_rate_tick_close();
         tick_frame = frames_presented + 1;
     } else if (skies_frame_rate_pictures() != 0) {
@@ -1193,9 +1234,12 @@ static void end_tick_frame(void) {
     if (!tick_hidden) {
         skies_soften_picture(); /* --soften: the picture about to be shown */
     }
-    skies_capture_frame(frames_presented + 1);
+    if (!tick_hidden || skies_slow_time_kind() == SLOW_NONE) {
+        skies_capture_frame(frames_presented + 1); /* a slow step's picture is its replay's */
+    }
     if (!tick_hidden) {
         skies_photo_screenshot_point(); /* F12: the frame about to be shown */
+        skies_hold_picture_point();
     }
     skies_battle_buttons_draw();
     skies_touch_draw();
@@ -1206,6 +1250,7 @@ static void end_tick_frame(void) {
     skies_fps_counter_draw();
     skies_fast_forward_draw();
     skies_spell_skip_draw();
+    skies_save_state_draw();
     skies_photo_draw();
     frame_deferred = defer;
     if (tick_hidden) {
@@ -1267,7 +1312,7 @@ static BOOL hold_picture(float motion) {
     static BOOL gave_up;       /* the limit passed: shown as they are until one is whole */
     const BOOL spare = skies_frame_rate_lead() >= 0.0f ? tick_pictures > 1 : motion < 1.0f;
     Uint64 now;
-    if (!spare || (skies_fast() && !skies_paced())) {
+    if (!spare || skies_slow_time_kind() != SLOW_NONE || skies_stretch_active() || (skies_fast() && !skies_paced())) {
         return FALSE;
     }
     now = SDL_GetTicksNS();
@@ -1311,17 +1356,25 @@ static Uint64 show_picture(float motion, float looks) {
         tick_replays = FALSE; /* the game freed more than is kept (frees=check: reused a block the tick drew from) */
         return 0;
     }
-    if (!aurora_begin_frame()) {
+    if ((skies_live_step && !skies_vi_poll_events()) || !aurora_begin_frame()) {
+        /* The live step answers the controller as it is now, so its events are read first. */
         tick_replays = FALSE; /* minimized or paused */
         return 0;
     }
-    skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);
+    if (skies_slow_time_kind() == SLOW_NONE) {
+        skies_frame_rate_before_picture(tick_pictures - 1, skies_frame_rate_pictures(), motion);
+    }
     shown = aurora_replay_draw_at(motion, looks);
     held = shown && hold_picture(motion);
     if (shown && !held) {
         skies_soften_picture(); /* --soften */
-        skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
+        if (skies_slow_time_kind() == SLOW_NONE) {
+            skies_capture_picture(tick_frame, tick_pictures); /* frame_<tick>_<k>.png */
+        } else {
+            skies_capture_frame(tick_frame);
+        }
         skies_photo_screenshot_point(); /* F12 */
+        skies_hold_picture_point();
     }
     skies_battle_buttons_draw();
     skies_touch_draw();
@@ -1332,6 +1385,7 @@ static Uint64 show_picture(float motion, float looks) {
     skies_fps_counter_draw();
     skies_fast_forward_draw(); /* the battle toggle's notice: at speed 1 every picture shown is one of these */
     skies_spell_skip_draw();
+    skies_save_state_draw();
     skies_photo_draw();
     made = SDL_GetTicksNS();
     aurora_end_frame_present(shown && !held);
@@ -1346,6 +1400,31 @@ static Uint64 show_picture(float motion, float looks) {
     skies_frame_rate_presented(tick_frame, tick_pictures);
     latency_shown(motion - 1.0f);
     return made;
+}
+
+/*
+ * show_slow_step (port; --live-battles).
+ * Game: none; a tick on which the fight stepped in slow time (src/features/live_battle/slow_time.c)
+ *   has ended its frame hidden.
+ * In: nothing.
+ * Out: nothing.
+ * Side effects: shows the tick's one picture, blended from the step before it under the tick's own
+ *   camera, and keeps the tick for the ones after it. --fps adds no pictures here: at a tenth of
+ *   the speed a tick's picture moves by a tenth of a step.
+ * Confirmed: with slow_time.c.
+ */
+static void show_slow_step(void) {
+    const float place = skies_slow_time_picture();
+    float view[12];
+    float far;
+    if (skies_frame_rate_last_view(view, &far)) {
+        aurora_replay_set_camera(view);
+    }
+    skies_slow_time_step_shown(show_picture(place, place) != 0);
+    aurora_replay_set_camera(NULL);
+    skies_frame_rate_rest();
+    tick_hidden = FALSE;
+    tick_replays = FALSE;
 }
 
 /* --fps: the nominal tick, two fields. */
@@ -1389,9 +1468,15 @@ static Uint64 next_picture_ns(void) {
  *   under skies_frame_rate_slots) or else by the time since its frame opened, at most
  *   (n - 1)/n of a tick; the colours where --fps would show them. When final (the retrace),
  *   only a tick with no picture yet gets one. Tells the governor how late each picture was
- *   past its slot.
+ *   past its slot, and at the retrace how many never came. The slots count from the tick's
+ *   first picture: the game has to run and draw the tick before that one, so from the frame's
+ *   opening it is late in every tick once a slot is shorter than that work, while the
+ *   pictures still come evenly.
  * Confirmed: Odin 2 Portal, 2026-12-17 (issue 1, build/thor-stutter/after; the --fps runs
- *   there, which share the slots).
+ *   there, which share the slots). The slots from the first picture: Odin 3 Portal,
+ *   2026-12-23, the world map at --fps 120 --quick-controls: from the frame's opening the
+ *   governor went down to 2 a tick, though with govern=0 all 4,760 pictures of 40 s were one
+ *   refresh apart.
  */
 static void show_due_lead_picture(BOOL final) {
     int pictures = skies_frame_rate_pictures();
@@ -1400,6 +1485,7 @@ static void show_due_lead_picture(BOOL final) {
     Uint64 elapsed;
     float since;
     int due;
+    Uint64 made;
     if (!tick_replays) {
         return;
     }
@@ -1421,6 +1507,9 @@ static void show_due_lead_picture(BOOL final) {
         due = 1;
     }
     if (due <= tick_pictures) {
+        if (final && tick_pictures < pictures) {
+            skies_frame_rate_picture_slot(0, pictures - tick_pictures); /* the rest never came */
+        }
         return;
     }
     /* One at a time: a picture made late (the present before it waited for the retrace) is
@@ -1430,7 +1519,14 @@ static void show_due_lead_picture(BOOL final) {
     if (since > most) {
         since = most;
     }
-    note_picture_slot(tick_pictures - 1, pictures, show_picture(lead + since, since), 0);
+    made = show_picture(lead + since, since);
+    if (tick_pictures == 1) {
+        lead_wait_ns = made > tick_start_ns ? made - tick_start_ns : 0;
+    }
+    if (made != 0) {
+        Uint64 slot = tick_start_ns + lead_wait_ns + (Uint64)(tick_pictures - 1) * TICK_NS / (Uint64)pictures;
+        skies_frame_rate_picture_slot(made > slot ? made - slot : 0, final ? pictures - tick_pictures : 0);
+    }
 }
 
 /*
@@ -1455,6 +1551,9 @@ static void show_due_picture(BOOL final) {
     Uint64 elapsed;
     int due;
     int skipped;
+    if (skies_stretch_active()) {
+        return; /* its pictures are skies_stretch_show's */
+    }
     if (skies_frame_rate_lead() >= 0.0f) {
         show_due_lead_picture(final);
         return;
@@ -1571,6 +1670,26 @@ void skies_window_fit_display(void) {
 }
 
 /*
+ * skies_window_shape (port; --widescreen turned on or off while playing).
+ * Game: none.
+ * In: wide, 16:9 or else 4:3.
+ * Out: none.
+ * Side effects: sizes the window, at the same height, and keeps it within its display.
+ * Confirmed: see docs/launcher.md, "In the game".
+ */
+void skies_window_shape(int wide) {
+    SDL_Window *window = aurora_get_window();
+    int width, height;
+    if (window == NULL || (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)) != 0 ||
+        !SDL_GetWindowSize(window, &width, &height) || (2 * width > 3 * height) == (wide != 0)) {
+        return;
+    }
+    SDL_SetWindowSize(window, wide ? height * 16 / 9 : height * 4 / 3, height);
+    SDL_SyncWindow(window);
+    skies_window_fit_display();
+}
+
+/*
  * fn_8023E460: VIWaitForRetrace: the end of the game's frame and the wait for the next field.
  *
  * Game: called once per frame by the game's main loop after it has drawn; on the console it
@@ -1605,6 +1724,9 @@ void fn_8023E460(void) {
     if (frame_open) {
         end_tick_frame();
     }
+    if (tick_hidden && skies_slow_time_kind() == SLOW_STEP) {
+        show_slow_step();
+    }
     if (frame_drawn) {
         frame_drawn = FALSE;
         frames_presented++;
@@ -1638,6 +1760,8 @@ void fn_8023E460(void) {
         skies_load_where_saved_poll(frames_presented);
         skies_unplaced_load_poll(frames_presented);
         skies_day_night_frame(); /* the world map's sky for the next frame */
+        skies_ship_traffic_frame();
+        skies_far_land_frame();
         skies_widescreen_frame(); /* the next frame's width */
         skies_sound_test_poll(frames_presented);
     }
@@ -1655,6 +1779,14 @@ void fn_8023E460(void) {
         }
         skies_frame_rate_photo_tick(0);
         next_field = 0; /* the retrace clock starts again from now */
+    }
+    {
+        int stretched = skies_stretch_active();
+        skies_stretch_show(tick_hidden);
+        if (stretched) {
+            tick_replays = FALSE;             /* its pictures have been shown */
+            next_field = SDL_GetTicksNS(); /* and the time they took was the tick's */
+        }
     }
     if (frame_limit != 0 && frames_presented >= frame_limit) {
         skies_log(SKIES_LOG_INFO, "skies::vi", "ran %u frames; stopping as --frames asked", frames_presented);
@@ -1806,6 +1938,10 @@ u32 fn_8023F704(void) {
             frame_rate_poll();
         }
         deliver_retraces();
+        if (skies_stretch_active()) {
+            next_field = SDL_GetTicksNS(); /* the tick's wait is in skies_stretch_show */
+            deliver_retraces();
+        }
         if (retrace_count == polled_count) {
             Uint64 now = SDL_GetTicksNS();
             if (next_field > now) {
@@ -1834,3 +1970,50 @@ void fn_8023F688(s32 value) { (void)value; }
 /* VIGetNextField: aurora renders progressive frames and its GXSetViewport passes
  * field 1 (no jitter), so the game's GXSetViewportJitter calls match it. */
 u32 fn_8023F774(void) { return 1; }
+
+/* Save states (src/features/savestate): the retraces and the frame count. The host's clock
+ * starts again from now. */
+void skies_state_vi(SkiesState *state) {
+    SKIES_STATE_VALUE(state, pre_retrace);
+    SKIES_STATE_VALUE(state, post_retrace);
+    SKIES_STATE_VALUE(state, retrace_count);
+    SKIES_STATE_VALUE(state, polled_count);
+    SKIES_STATE_VALUE(state, next_frame_buffer);
+    SKIES_STATE_VALUE(state, current_frame_buffer);
+    SKIES_STATE_VALUE(state, frames_presented);
+    SKIES_STATE_VALUE(state, fast_next_field);
+    SKIES_STATE_VALUE(state, polled_due);
+    if (skies_state_loading(state)) {
+        next_field = 0;
+        pace_start_ns = 0;
+    }
+}
+
+/*
+ * skies_vi_restart_tick (port; save states, src/features/savestate).
+ * Game: none; a state has just been loaded at the top of the main loop, where the next tick's frame is
+ *   already open and nothing is drawn in it.
+ * In: none.
+ * Out: none.
+ * Side effects: begins that tick again from the loaded state, for the 2.0 scene path, --fps and a live
+ *   battle's slow time, with no tick before it: its pictures are blended with nothing of before the load. The display's clock
+ *   (how a picture was last shown) goes on.
+ * Confirmed: the development notes.
+ */
+void skies_vi_restart_tick(void) {
+    int slow;
+    if (!frame_open) {
+        return;
+    }
+    skies_frame_rate_restart();
+    slow = skies_slow_time_restart();
+    skies_scene_frame_begin(frames_presented + 1);
+    tick_replays = FALSE;
+    next_field = 0; /* the retrace clock starts again from now */
+    pace_start_ns = 0;
+    if (skies_frame_rate_pictures() != 0 || slow == SLOW_STEP) { /* as pump_events has it */
+        skies_frame_rate_tick_begin();
+        tick_start_ns = SDL_GetTicksNS();
+        tick_pictures = 0;
+    }
+}

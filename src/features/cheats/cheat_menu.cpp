@@ -37,6 +37,11 @@
  * line changes where Up and Down wrap on the first page, so a recording says it was made with it
  * ("# cheats-menu quit", src/sdk/pad.c), and a replay of an older one leaves it out.
  *
+ * Above it, in a game the launcher started, Options... opens the launcher's options over the
+ * stopped game (src/features/options, docs/launcher.md "In the game"). A recording says it was made
+ * with that line too ("# cheats-menu options"), and in a replay choosing it only closes the menu:
+ * the changes made there are in the recording.
+ *
  * Random battles: encounter_scheduler_step, the encounter scheduler, returns at once while bit 2 of
  * the event flag word event_flag_bits + 0x80 is set; nothing else reads that bit and
  * field_script_scene_teardown clears it (tools/routes/no-encounters.cheat). Once either toggle has been
@@ -47,6 +52,7 @@
  */
 
 #include "cheat_editor.h"
+#include "../options/options.h"
 
 #include <aurora/imgui.h>
 #include <dolphin/pad.h>
@@ -69,11 +75,13 @@ constexpr uint32_t kNoEncounterBit = 2;
 constexpr int32_t kWorldMapRoute = 99;
 constexpr int8_t kStickStep = 48; /* stick past this counts as a D-pad press */
 
-enum Line { kOnFoot, kWorldMap, kToggleCount, kQuit = kToggleCount, kLineCount };
+enum Line { kOnFoot, kWorldMap, kToggleCount, kOptions = kToggleCount, kQuit, kLineCount };
 constexpr unsigned int kQuitWaitFrames = 300; /* the longest a quit waits for a save */
 enum Page { kBattles, kRates, kTools, kEditor };
 constexpr int kRateLines = SKIES_RATE_COUNT;
-enum ToolLine { kPhoto, kScreenshot, kFieldOfView, kItemsPage, kPartyPage, kToolLines };
+enum ToolLine { kPhoto, kScreenshot, kFieldOfView, kItemsPage, kPartyPage, kQuickControls, kToolLines };
+/* The last line is there only with --quick-controls. */
+int tool_lines() { return skies_quick_controls_get() >= 0 ? kToolLines : kQuickControls; }
 constexpr int kFovStep = 5;
 constexpr int kFovLeast = 70;
 constexpr int kFovMost = 150;
@@ -118,8 +126,16 @@ void toggle(int line, unsigned int frame) {
     skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s %s", frame, line_name(line), encounters[line] ? "on" : "off");
 }
 
-/* The first page's lines: the Quit line is left out of a replay recorded before there was one. */
-int battle_lines() { return skies_pad_menu_has_quit() ? kLineCount : kToggleCount; }
+/* The first page's lines: a replay has the ones it was recorded with. */
+bool has_line(int line) {
+    return line == kQuit ? skies_pad_menu_has_quit() != 0 : line != kOptions || skies_pad_menu_has_options() != 0;
+}
+
+void move_selected(int step) {
+    do {
+        selected = (selected + step + kLineCount) % kLineCount;
+    } while (!has_line(selected));
+}
 
 /* A press while the menu asks whether to quit. */
 void confirm_press(uint16_t pressed, unsigned int frame) {
@@ -186,9 +202,9 @@ bool tools_press(uint16_t pressed, unsigned int frame) {
         return false;
     }
     if (pressed & PAD_BUTTON_UP) {
-        tool_selected = (tool_selected + kToolLines - 1) % kToolLines;
+        tool_selected = (tool_selected + tool_lines() - 1) % tool_lines();
     } else if (pressed & PAD_BUTTON_DOWN) {
-        tool_selected = (tool_selected + 1) % kToolLines;
+        tool_selected = (tool_selected + 1) % tool_lines();
     } else if (tool_selected == kFieldOfView && (pressed & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_A))) {
         int fov = skies_field_of_view_get();
         fov += (pressed & PAD_BUTTON_LEFT) ? -kFovStep : kFovStep;
@@ -198,6 +214,10 @@ bool tools_press(uint16_t pressed, unsigned int frame) {
         fov = fov < kFovLeast ? kFovLeast : fov;
         skies_field_of_view_set(fov);
         skies_log(SKIES_LOG_INFO, MODULE, "frame %u: field of view %d%%", frame, fov);
+    } else if (tool_selected == kQuickControls) {
+        if (pressed & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_A)) {
+            skies_quick_controls_set(!skies_quick_controls_get());
+        }
     } else if (pressed & PAD_BUTTON_A) {
         if (skies_pad_replaying()) {
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: %s left alone while --replay-pad plays", frame,
@@ -227,11 +247,13 @@ extern "C" void skies_cheat_menu_encounters_from(unsigned int frame) {
     encounters_from = frame;
 }
 
-extern "C" void skies_cheat_menu_no_encounters(void) {
-    encounters[kOnFoot] = false;
-    encounters[kWorldMap] = false;
+extern "C" void skies_cheat_menu_encounters(int on) {
+    encounters[kOnFoot] = on != 0;
+    encounters[kWorldMap] = on != 0;
     owns_bit = true;
 }
+
+extern "C" int skies_cheat_menu_encounters_get(void) { return encounters[kOnFoot] || encounters[kWorldMap]; }
 
 /* Called from PADRead with controller 1 as the game would see it. Returns 1 when the
  * menu has the controller, and the caller then releases it for the game. */
@@ -300,13 +322,18 @@ extern "C" int skies_cheat_menu_pad(const struct PADStatus *pad) {
     } else if (page == kRates) {
         rates_press(pressed, frame);
     } else if (pressed & PAD_BUTTON_UP) {
-        selected = (selected + battle_lines() - 1) % battle_lines();
+        move_selected(-1);
     } else if (pressed & PAD_BUTTON_DOWN) {
-        selected = (selected + 1) % battle_lines();
+        move_selected(1);
     } else if (pressed & PAD_BUTTON_A) {
         if (selected == kQuit) {
             confirming = true;
             confirm_quit = false;
+        } else if (selected == kOptions) {
+            open = false;
+            draining = true;
+            skies_log(SKIES_LOG_INFO, MODULE, "frame %u: the cheats menu closes for the options", frame);
+            skies_options_ask();
         } else {
             toggle(selected, frame);
         }
@@ -382,7 +409,10 @@ extern "C" void skies_cheat_menu_draw(void) {
             ImGui::TextColored(line == selected ? chosen : plain, "%s %-32s %s", line == selected ? ">" : " ", label,
                                encounters[line] ? "On" : "Off");
         }
-        if (battle_lines() > kQuit) {
+        if (has_line(kOptions)) {
+            ImGui::TextColored(selected == kOptions ? chosen : plain, "%s Options...", selected == kOptions ? ">" : " ");
+        }
+        if (has_line(kQuit)) {
             ImGui::TextColored(selected == kQuit ? chosen : plain, "%s Quit game...", selected == kQuit ? ">" : " ");
         }
         ImGui::Separator();
@@ -390,11 +420,15 @@ extern "C" void skies_cheat_menu_draw(void) {
     } else if (page == kTools) {
         ImGui::TextDisabled("Tools");
         const char *labels[kToolLines] = {"Photo mode (L + R + Y)", "Save a screenshot (F12)", "Field of view",
-                                          "Items and gold...", "Party..."};
-        for (int line = 0; line < kToolLines; line++) {
+                                          "Items and gold...", "Party...", "Quicker controls"};
+        for (int line = 0; line < tool_lines(); line++) {
             if (line == kFieldOfView) {
                 ImGui::TextColored(line == tool_selected ? chosen : plain, "%s %-32s < %d%% >",
                                    line == tool_selected ? ">" : " ", labels[line], skies_field_of_view_get());
+            } else if (line == kQuickControls) {
+                ImGui::TextColored(line == tool_selected ? chosen : plain, "%s %-32s < %s >",
+                                   line == tool_selected ? ">" : " ", labels[line],
+                                   skies_quick_controls_get() > 0 ? "On" : "Off");
             } else {
                 ImGui::TextColored(line == tool_selected ? chosen : plain, "%s %s", line == tool_selected ? ">" : " ",
                                    labels[line]);

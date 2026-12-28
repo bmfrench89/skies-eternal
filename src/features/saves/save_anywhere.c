@@ -81,7 +81,7 @@ static int enabled;
 static int combo_was_held;
 static const char *last_refusal;
 
-void skies_save_anywhere_enable(void) { enabled = 1; }
+void skies_save_anywhere_enable(int on) { enabled = on; }
 
 /* Why a save cannot be asked for now, or NULL when it can. */
 static const char *refusal(void) {

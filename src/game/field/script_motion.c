@@ -5,6 +5,7 @@
 #include "guest.h"
 #include "vec3f.h"
 #include "field_actor.h"
+#include "scene_hooks.h"
 
 typedef signed short s16;
 typedef signed int s32;
@@ -714,6 +715,14 @@ void points_to_rotation_checked(Vec3f *from, Vec3f *position, Vec3f *rotation_ou
     }
 }
 
+/* Port: the scene is told before a node's three angles are written: the actor was drawn
+ * before, perhaps not yet (decision 0054). */
+static void node_angles_edit(s32 *angles) {
+    if (skies_scene_live != 0) {
+        skies_scene_edit(angles, 12);
+    }
+}
+
 /* --- 0x801669BC: step one angle delta back toward zero --- */
 
 /*
@@ -747,6 +756,7 @@ s32 actor_angle_delta_unwind_step(ActorAngleDeltaUnwindStepObject *object, s32 i
         if (delta == 0) {
             return 0;
         }
+        node_angles_edit(rates->values_14);
         if (delta > 0) {
             context->deltas_60[index] = delta - 0x2D8;
             rates->values_14[index] -= 0x2D8;
@@ -808,6 +818,7 @@ s32 actor_angle_step_to_target(ActorAngleDeltaUnwindStepObject *object, s32 inde
         rates = ((ActorAngleDeltaUnwindStepRates *)skies_host_address(((ActorAngleDeltaUnwindStepSub *)skies_host_address(context->sub_84))->rates_2C));
         delta = data->targets_110[index] - context->values_54[index];
         distance = abs_value(delta);
+        node_angles_edit(rates->values_14);
         if (distance > 0x2D8) {
             rates->values_14[index] += data->steps_68[index];
             context->values_54[index] += data->steps_68[index];
@@ -1274,6 +1285,7 @@ void actor_angle_deltas_discard(ActorAngleDeltasDiscardObject *object) {
         return;
     }
 
+    node_angles_edit(&((ActorAngleDeltasDiscardCounters *)skies_host_address(((ActorAngleDeltasDiscardNode *)skies_host_address(state->node_84))->counters_2C))->first_14);
     ((ActorAngleDeltasDiscardCounters *)skies_host_address(((ActorAngleDeltasDiscardNode *)skies_host_address(state->node_84))->counters_2C))->first_14 -= state->first_delta_60;
     ((ActorAngleDeltasDiscardCounters *)skies_host_address(((ActorAngleDeltasDiscardNode *)skies_host_address(state->node_84))->counters_2C))->second_18 -= state->second_delta_64;
     state->pending_58 = 0;

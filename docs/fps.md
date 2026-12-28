@@ -102,9 +102,19 @@ of millions.
   picture's place in the tick, or not at all), the port makes one picture a tick fewer,
   down to none extra (the ticks shown as they are), and logs how many ticks were of each
   kind and the game's speed; after 10 seconds of ticks on time it tries one more, waiting
-  twice as long each time that fails (at most 2 minutes). `SKIES_FPS=govern=0` turns this
+  twice as long each time that fails (at most 2 minutes). Where the count had held for more than
+  10 seconds before, only the view of the moment was too much, and it tries again after 2. `SKIES_FPS=govern=0` turns this
   off. A tick whose pictures miss their refresh keeps time, so before 2026-12-17 the
   governor never saw it: it showed fewer pictures than asked, unevenly.
+  With the weather the clouds give way first: when 8 of the last 30 ticks are late, their march
+  goes from 140 lines to 120, then to 100, on a handheld, and by eighths down to half its lines on a computer, and back once
+  5 seconds of ticks kept time (`ease_clouds`; not with `govern=0`, so a forced picture's time is always that of all the lines).
+  Clouds without the weather do too, a handheld's from 360 lines down to 154. Without `--fps` the clouds give way when the last 30 ticks
+  took more than 5% too long together (`skies_frame_rate_plain_tick`).
+  With the pictures ahead of the tick (`--fps-lead`, `--quick-controls`) the places count
+  from the tick's first picture, which has to wait for the tick to be drawn. Counted from
+  the tick's start, that one was late in every tick at 120 on an Odin 3 Portal, and the
+  governor halved the pictures of a game that was showing them evenly (2026-12-23).
   On the Odin 2 Portal with cel shading, bump maps and the HD pack, a picture took
   17.7 ms of GPU at 1080p, and `--fps 120` ran the game at 53% speed before this
   (2026-11-23).
@@ -236,6 +246,36 @@ over the same sail.
 `SKIES_LATENCY=<ticks>` logs, every this many ticks, the delay from the tick that read the
 controls to the first picture showing it and to the picture showing all of it, average
 and worst.
+
+## `--quick-controls`: the stick between ticks
+
+With `--fps` or `--fps-lead`, the ship on the world map, Vyse on foot and the camera behind them answer
+the stick between the game's ticks, instead of at the next one (the launcher's "Quicker controls"). It is
+`--fps-lead` with `SKIES_FPS=live=1`, and the development notes, "The next
+tick, early", says how it works and what was measured. The game plays the same. Everything
+the player does not steer is carried on as `--fps-lead` does, so it can overshoot for a tick.
+
+To compare, the cheats menu's Tools page (L + R + Start, then Y) has a line for it: off, the pictures
+are as `--fps` (or `--fps-lead`) alone shows them. The line is there only with the option.
+
+## Stretched time (`SKIES_STRETCH`)
+
+The game's steps and the picture run apart: `--fps` shows it a thirtieth of a second at a time, and
+`SKIES_STRETCH` for as long as it likes. From a frame on, each step of the game takes longer than the
+one before, down to a standstill, and then they quicken again, while pictures come at a steady rate
+under a camera that circles the scene. While a step is held the game waits inside
+VIWaitForRetrace, so none of its code runs; every picture is the kept tick drawn again, between
+the step before it and itself. It was written for the 2.0 video:
+
+    SKIES_FPS=govern=0 SKIES_STRETCH="at=28910,lead=1.3,hold=2.3,tail=0.6,turn=70,ahead=48,right=18,above=-3,centre=1,closer=14,log=/tmp/stretch.csv" \
+        skies-eternal <disc> --fps 120 ...
+
+The settings are at the top of `src/features/graphics/stretch.cpp`. `log=` writes, for each picture, how
+many steps and pictures there have been, and how many of each came in the last second; `film=<folder>` saves
+every picture and counts time in pictures, however long each takes (works under `--fast`).
+
+This is no slow motion for play: the sound runs on, and the game sees no controller while a step is
+held. A live battle's ring has its own ([live-battles.md](live-battles.md#slow-time)).
 
 ## Tunables
 

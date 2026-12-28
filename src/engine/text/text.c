@@ -187,13 +187,20 @@ extern void *memcpy(void *destination, const void *source, u32 count);
  * one character; with English, the US decoding is unchanged.
  */
 extern int skies_language_text_encoding(void);
+/* skies: language (decision 0058). The glyph of a letter the font lacks, for a language mod. */
+extern int skies_language_glyph(int code, unsigned char *glyph);
 static inline int single_byte_text(void) { return skies_language_text_encoding() != 0; }
+/* skies: language (decision 0058). A string of the executable whose translation did not fit its
+ * place is drawn from where it went, whichever code draws it. */
+extern const char *skies_language_string(const char *us);
+extern int skies_language_fan_text(void);
 /* skies: language. Japanese (decision 0048) keeps the US two-byte decoding and draws its
  * kanji from FontData.jp: see text_draw_queued_record, text_find_glyph, font_loader_open and
  * text_setup_console_font. */
 extern int skies_language_japanese(void);
 extern void *memset(void *destination, int value, u32 count);
 extern u32 strlen(const char *string);
+extern int strcmp(const char *a, const char *b);
 
 void text_draw_queued_character(s32 code, const TextPen *input, f32 *width_out, f32 *height_out);
 void text_draw_queued_record(TextRecord *node);
@@ -380,7 +387,9 @@ void text_draw_queued_character(s32 code, const TextPen *input, f32 *width_out, 
     glyph_ring_wait(); /* skies */
     destination = glyph_ring + text_glyph_ring_slot;
 
-    if (font_loader_state >= 3) {
+    if (skies_language_glyph((u16)code, (u8 *)destination)) { /* skies: language */
+        text_place_character_quad(0, code, input, (TextQuad *)text_character_quad, width_out, height_out, 24.0f, 24.0f);
+    } else if (font_loader_state >= 3) {
         f32 one = 24.0f;
 
         text_place_character_quad(0, code, input, (TextQuad *)text_character_quad, width_out, height_out, one, one);
@@ -564,7 +573,9 @@ void text_place_character_quad(s32 mode, s32 glyph, const TextPen* input,
         tail = &quad->fourth.x;
         quad->first.t = 0.0f;
 
-        quad->second.x = input->x + 12.0f;
+        /* skies: language. A letter is 12 wide whatever scale_x says (message windows use 2 for
+         * their spaces), except in a name text_queue_fitted narrowed. */
+        quad->second.x = input->x + (input->scale_x < 1.0f && skies_language_fan_text() ? 12.0f * input->scale_x : 12.0f);
         quad->second.y = input->y;
         quad->second.s = 0.5f + quad->first.s;
         quad->second.t = 0.0f;
@@ -706,9 +717,11 @@ void *text_find_glyph(int code_wide, s32 *packed)
     /* skies: language. The European executable has no text_find_glyph: its
      * text_draw_queued_character (0x801E3D18, at 0x801E3D90) takes every byte from
      * FontData.EU's one table, two characters a glyph from 0x20 (0x20..0xFF, 112 glyphs). A
-     * control byte below 0x20 gets no glyph, as in the US path below. */
+     * control byte below 0x20 gets no glyph, as in the US path below. A language mod over the
+     * US disc reads single bytes too, and FontData.US's table stops at 0x7F: the rest are
+     * skies_language_glyph's. */
     if (single_byte_text()) {
-        if (code >= 0x20 && code < 0x100) {
+        if (code >= 0x20 && (u32)(code - 0x20) / 2 < tables[0].count_04) {
             glyph = HOST(tables[0].glyphs_00);
             glyph += (s32)(code - 0x20) / 2;
         }
@@ -811,7 +824,7 @@ TextRecord *text_allocate_record(u8 *text, int limit_wide)
 {
     s16 limit = (s16)limit_wide; /* skies: narrowed on entry, as on PowerPC */
     s32 count = 0;
-    u8 *cursor = text;
+    u8 *cursor = text = (u8 *)skies_language_string((const char *)text); /* skies: language */
     u32 code;
     TextRecord *buffer;
     u16 *output;
@@ -929,6 +942,7 @@ TextRecord *text_allocate_record_for_string(u8 *text)
     if (text == 0) {
         return 0;
     }
+    text = (u8 *)skies_language_string((const char *)text); /* skies: language */
     length = strlen((const char *)text);
     count = text_allocate_record_for_string_count(text, length);
     if (count == 0) {
@@ -1179,6 +1193,23 @@ TextRecord *text_queue_at_position(s32 x, s32 y, const char *text) {
     return node;
 }
 
+/*
+ * text_queue_fitted (port): text in a column.
+ * Game: a name beside a number, as in the item lists.
+ * In: position, text, and the letters the column has room for.
+ * Out: the record, or 0.
+ * Side effects: as text_queue_at_position. A player's translation (decision 0058) longer than
+ *   the column is drawn with narrower letters; everything else as retail draws it.
+ * Confirmed: captures of the Brazilian Portuguese disc's key items (2026-12-25).
+ */
+TextRecord *text_queue_fitted(s32 x, s32 y, const char *text, s32 letters) {
+    TextRecord *node = text_queue_at_position(x, y, text);
+    if (node != 0 && skies_language_fan_text() && node->count_30 > letters) {
+        node->style_00.pen_04.scale_x *= (f32)letters / (f32)node->count_30;
+    }
+    return node;
+}
+
 /* --- 0x801E3010: add a debug text line --- */
 
 /*
@@ -1215,6 +1246,7 @@ TextRecord *text_add_debug_line(int x_wide, int y_wide, const char *format, ...)
     va_list arguments;
     TextRecord *node;
 
+    format = skies_language_string(format); /* skies: language */
     va_start(arguments, format);
     /* Retail's vsprintf is unbounded; the host truncates at the buffer instead. */
     vsnprintf(buffer, sizeof(buffer), format, arguments);
@@ -1604,7 +1636,8 @@ extern const char *skies_language_font_file(void);
 /*
  * skies: language. The Japanese executable's font_loader_open (0x801E3574) opens
  * "FontData.JP" and reads 0xE3860 bytes (FONT_DATA_SIZE with Japanese; decision 0048); the
- * port opens the name the language gives, FontData.jp as the Japanese disc spells it.
+ * port opens the name the language gives, FontData.jp as the Japanese disc spells it. A
+ * language mod over the US disc reads the US font (decision 0058).
  *
  * font_loader_open: font loader state 0.
  *
@@ -1618,11 +1651,12 @@ extern const char *skies_language_font_file(void);
  */
 void font_loader_open(void) {
     const char *path = single_byte_text() || skies_language_japanese() ? skies_language_font_file() : font_file_path;
+    const int european = single_byte_text() && strcmp(path, "FontData.EU") == 0;
 
     disc_change_to_saved_directory();
     if (fn_8023A818((char *)path, font_file_info) != 0) {
         /* DVDReadAsyncPrio(file, buffer, length, offset 0, callback, prio 2). */
-        fn_8023AB88(font_file_info, font_file, single_byte_text() ? FONT_DATA_EU_SIZE : FONT_DATA_SIZE, 0,
+        fn_8023AB88(font_file_info, font_file, european ? FONT_DATA_EU_SIZE : FONT_DATA_SIZE, 0,
                     font_read_callback, 2);
         font_loader_state = 1;
     }

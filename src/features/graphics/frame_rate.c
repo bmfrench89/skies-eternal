@@ -28,6 +28,7 @@
  * matrix or stream texture coordinate that moves further than this, in texture widths,
  * jumped), uvs (0 leaves texture coordinates in the stream unblended), crossfade (1 draws
  * an additive flipbook's previous cell fading out under its new one; off by default),
+ * items (0 pairs the 2.0 scene's draws by looks too, not by which item they are of),
  * paircamera (0 weighs pairs on screen only, not also as if the previous draw had stood still
  * while the camera moved), pairorder (1 pairs what the alignment leaves in draw order, not
  * nearest pairs first), resync (0 ends a run of paired draws at the first inserted draw; with
@@ -68,6 +69,10 @@
  *                      however unevenly they were made: skies_frame_rate_slots), else 0
  *   lead=<0..1>        --fps-lead only: how far ahead of the tick, in ticks (default 1:
  *                      the tick is shown as soon as it is drawn; 0 is --fps's timing)
+ *   live=1             --fps-lead only: the world map's ship and the camera behind it are
+ *                      shown where the next tick would put them with the stick as it is now
+ *                      (src/features/graphics/live_step.c, which also has liveahead= and
+ *                      livecheck=); turns aurora's camera=1 on
  *   viewtest=<degrees> draws every picture's 3D scene from the tick's camera turned this
  *                      far about its up axis (0: the tick's own camera, which must leave the
  *                      pictures exactly as they are): a check of aurora_replay_set_camera
@@ -75,7 +80,12 @@
  *                      callback, by name (motscpt_route_task) or host address (0x..., as tasks=
  *                      logs it; good for one run only): a check of the task marks
  *   tasks=<ticks>      every this many ticks, logs the last tick's tasks that drew: callback
- *                      address (and name, where the platform can say), draws
+ *                      address (and name, where the platform can say), draws, and with aurora's
+ *                      facecheck=1 how many small flat ones stood square to the camera with no
+ *                      mark that says they were turned (docs/photo-mode.md)
+ *   facing=0           photo mode leaves the flat pictures the game turned toward its camera as
+ *                      they were drawn (src/features/graphics/facing.c), for comparing; 2 logs
+ *                      the tasks that turn some, and where the nearest is
  *   slow=<ms>          logs each tick whose work for its pictures took longer than this: the
  *                      rest of its stream decoded at its close, its hidden frame ended (where
  *                      aurora pairs its draws with the tick before's), and its pictures made,
@@ -100,9 +110,11 @@
 #define _GNU_SOURCE
 #endif
 
+#include "../savestate/save_state.h"
 #include "draw_names.h"
 #include "../../host/platform.h"
 #include "../../game/include/render_state.h"
+#include "../../game/include/scene_hooks.h"
 
 #include <stdbool.h>
 
@@ -125,6 +137,7 @@
 
 static int pictures; /* pictures a tick; 0 when the option is off */
 static int photo_tick; /* photo mode's tick (skies_frame_rate_photo_tick): kept with or without the option */
+static int facing_off; /* SKIES_FPS=facing=0: photo mode leaves what faced the game's camera as it was */
 static int photo_replay; /* replay turned on for photo mode alone (the option is off) */
 static int tunables_read;
 enum { FREES_COPY, FREES_CHECK, FREES_SKIP, FREES_REPLAY };
@@ -133,6 +146,11 @@ static unsigned int stats_every = 600;
 static int fixed; /* every picture at blend k/n, whatever the time (for captures) */
 static int ahead;  /* --fps-lead */
 static float lead = 1.0f; /* SKIES_FPS=lead: how far ahead, in ticks, under --fps-lead */
+/* --quick-controls: whether it was asked for, whether it is on and is to be from the next tick on, and
+ * what --fps or --fps-lead asked for, shown while it is off. */
+static int quick, quick_on, quick_wanted;
+static int ahead_without;
+static float lead_without;
 
 /* The governor (skies_frame_rate_tick_begin): the pictures a tick asked for, and how the
  * ticks have kept time at the current count. */
@@ -154,7 +172,9 @@ static unsigned char govern_late[GOVERN_WINDOW];
 static unsigned char govern_late_pictures[GOVERN_WINDOW];
 static unsigned long long govern_ns[GOVERN_WINDOW];
 static unsigned int govern_ticks;    /* ticks at the current count */
-static unsigned int govern_wait = 300; /* ticks to wait before trying one more picture */
+#define GOVERN_WAIT 300    /* ticks to wait before trying one more picture, at first */
+#define GOVERN_WAIT_HELD 60 /* and when the count had held for longer than that: a view that passes */
+static unsigned int govern_wait = GOVERN_WAIT;
 static int govern_raised;            /* the last change was a raise */
 
 /* Views and tasks. */
@@ -179,15 +199,26 @@ static int tasks_seen_count;
 static struct {
     const void *list;
     void *task;
+    uint32_t item;
+    uint32_t order; /* and its place in what the item draws */
+    const void *body; /* the body it was recorded in (skies_frame_rate_body), NULL none */
     void *owner;   /* the task, or the child it was running (effect_particles_run) */
     uint64_t name; /* of what the list draws, 0 none (draw_names.h) */
     unsigned int part; /* ... and which part of it (skies_frame_rate_part) */
 } lists[LISTS_MAX];
+static const void *current_body;
 static int lists_count;
+static uint32_t current_item;  /* the scene item being drawn (skies_frame_rate_item), 0 none */
+static const void *current_part; /* the model of it being drawn (skies_scene_part), NULL none */
+static uint32_t current_order;   /* that model's place among what the item draws */
+static uint32_t orders;          /* places given out in the item so far */
+int skies_scene_parts;           /* an item of a kept tick is being drawn */
+extern void skies_gx_end(void);  /* src/sdk/gx_draw.c */
+static void *item_outer_task;  /* and the task to put back after it */
 static int list_open = -1; /* the list being recorded, the last begun */
 static DrawLives lives;
 static void *current_child;
-static unsigned int current_part;
+static unsigned int named_part;
 static int names_mode = 1; /* SKIES_FPS=names: 0 none, 1 the effects listed at named_owner, 2 everything (to compare) */
 static SkiesStepClock step_clock;
 
@@ -354,8 +385,14 @@ static int set_tunable(const char *name, const char *value) {
         }
         return 1;
     }
+    if (strcmp(name, "facing") == 0) {
+        facing_off = atoi(value) == 0;
+        skies_facing_log = atoi(value) > 1;
+        return 1;
+    }
     if (strcmp(name, "names") == 0) {
         names_mode = atoi(value);
+        return 1;
     }
     if (strcmp(name, "tasks") == 0) {
         tasks_every = (unsigned int)strtoul(value, NULL, 10);
@@ -368,7 +405,7 @@ static int set_tunable(const char *name, const char *value) {
     if (strcmp(name, "debug") == 0) {
         debug_level = (float)atof(value);
     }
-    return aurora_replay_set_tunable(name, (float)atof(value));
+    return skies_live_tunable(name, (float)atof(value)) || aurora_replay_set_tunable(name, (float)atof(value));
 }
 
 static void read_tunables(void) {
@@ -397,6 +434,39 @@ static void read_tunables(void) {
         }
         start = end + 1;
     }
+}
+
+/*
+ * skies_quick_controls_enable, _get, _set (port; --quick-controls: src/app/main.c and the cheats
+ *   menu's Tools page).
+ * Game: none.
+ * In: enable: none, before skies_frame_rate_configure. set: whether to have it on.
+ * Out: get: whether it is on, or is about to be; -1 when it was not asked for or there are no
+ *   pictures between ticks.
+ * Side effects: on, the pictures are ahead of the tick (--fps-lead) and what the player steers
+ *   answers the stick between ticks (SKIES_FPS=live=1, live_step.c); off, they are as --fps or
+ *   --fps-lead alone shows them. A change waits for the next tick to begin, so that no tick is
+ *   shown both ways.
+ * Confirmed: Mac, 2026-12-23, at --fps 120, switched off and on from the menu on the world map
+ *   and on foot: the random stream, positions and cards as without the option. Odin 3 Portal,
+ *   the same day: 120 pictures a second and 30 ticks at sea and in a town, on and off.
+ */
+void skies_quick_controls_enable(int on) { quick = on; }
+int skies_quick_controls_get(void) { return quick && pictures != 0 ? quick_wanted : -1; }
+void skies_quick_controls_set(int on) { quick_wanted = on != 0; }
+
+static void quick_controls_apply(void) {
+    if (!quick || quick_on == quick_wanted) {
+        return;
+    }
+    quick_on = quick_wanted;
+    ahead = quick_on ? 1 : ahead_without;
+    lead = quick_on ? 1.0f : lead_without;
+    skies_live_tunable("live", quick_on ? 1.0f : 0.0f);
+    if (!quick_on) {
+        aurora_replay_set_camera(NULL); /* the last live picture's */
+    }
+    skies_log(SKIES_LOG_INFO, MODULE, "quicker controls %s", quick_on ? "on" : "off");
 }
 
 /*
@@ -438,6 +508,8 @@ int skies_frame_rate_configure(const char *value, int fast, int lead_option) {
     }
     ahead = lead_option;
     asked = pictures;
+    govern_last_open = 0; /* skies_frame_rate_plain_tick counted until now */
+    govern_ticks = 0;
     read_tunables();
     /* SKIES_FPS=fixed=1 makes every picture whatever the time, so it can run at full speed
      * (a scan of a route's replays). */
@@ -448,6 +520,20 @@ int skies_frame_rate_configure(const char *value, int fast, int lead_option) {
         return 1;
     }
     aurora_replay_enable(true);
+    if (quick) {
+        ahead_without = ahead;
+        lead_without = lead;
+        quick_wanted = 1;
+        quick_controls_apply();
+    }
+    if (skies_live_step && !ahead) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "SKIES_FPS: live=1 needs --fps-lead; ignored");
+        skies_live_tunable("live", 0.0f);
+    }
+    if (skies_live_step) {
+        lead = 1.0f; /* the pictures start from the tick itself */
+        skies_log(SKIES_LOG_INFO, MODULE, "the live step is on: the world map's ship and camera answer between ticks");
+    }
     if (ahead) {
         skies_log(SKIES_LOG_INFO, MODULE, "--fps-lead: pictures %.2f of a tick ahead of where --fps shows them", lead);
     }
@@ -458,6 +544,31 @@ int skies_frame_rate_configure(const char *value, int fast, int lead_option) {
               : frees_policy == FREES_CHECK ? "replayed while the freed blocks are unchanged"
                                            : "replayed from copies of the freed blocks");
     return 1;
+}
+
+/*
+ * skies_frame_rate_off (port; the launcher's options in the game).
+ * Game: none; between two ticks.
+ * In: none.
+ * Out: none.
+ * Side effects: no more pictures between ticks: aurora stops keeping the ticks' streams, and the
+ *   quicker controls and what they changed go too. skies_frame_rate_configure turns it on again.
+ */
+void skies_frame_rate_off(void) {
+    if (quick_on) {
+        quick_wanted = 0;
+        quick_controls_apply();
+    }
+    skies_live_restart();
+    if (pictures != 0 && !photo_replay) {
+        aurora_replay_enable(false);
+    }
+    pictures = asked = 0;
+    ahead = match_display = rate_asked = 0;
+    lead = 1.0f;
+    tick_kept = tick_live = tick_open = 0;
+    govern_last_open = 0;
+    govern_ticks = 0;
 }
 
 #ifdef __ANDROID__
@@ -781,9 +892,86 @@ int skies_frame_rate_replayable(void) {
 /* GXCopyDisp (src/features/graphics/cel_shade.cpp): the tick has drawn its picture. */
 void skies_frame_rate_note_copy_disp(void) { copied = 1; }
 
+/*
+ * Slow time (src/features/live_battle/slow_time.c): a tick kept as photo mode's is, shown on the
+ * ticks after it, which the fight sits out.
+ *
+ * skies_frame_rate_rest: the kept tick has been shown; keeps it for skies_frame_rate_rest_draw
+ *   until the next tick kept, the blocks its stream read noted as the game frees them.
+ * skies_frame_rate_rest_begin: the frame of a tick that keeps no stream opens.
+ * skies_frame_rate_rest_draw: in that frame, once the game has looked through the tick's camera
+ *   and before it draws anything: the kept tick `at` of the way from the one before it, under
+ *   that camera. Returns 0 when it can't be drawn.
+ */
+static void govern_tick(unsigned long long now);
+static int resting;          /* this tick keeps no stream and shows the last kept one */
+static int rest_have_view;   /* ... and has looked through a camera: */
+static float rest_view[12];
+
+void skies_frame_rate_rest(void) {
+    aurora_replay_rest_tick();
+    skies_frame_rate_tick_end(0);
+    tick_live = 1;
+}
+
+void skies_frame_rate_rest_begin(void) {
+    if (pictures != 0) {
+        govern_tick(SDL_GetTicksNS());
+    }
+    copied = 0;
+    resting = 1;
+    rest_have_view = 0;
+}
+
+int skies_frame_rate_rest_draw(float at) {
+    int drawn;
+    if (!skies_frame_rate_replayable()) {
+        return 0;
+    }
+    skies_gx_end();
+    aurora_replay_set_camera(rest_have_view ? rest_view : NULL);
+    drawn = aurora_replay_draw_under(at, at);
+    aurora_replay_set_camera(NULL);
+    return drawn;
+}
+
 int skies_frame_rate_copied(void) { return pictures != 0 && copied; }
 
 /* A tick's frame opened: starts keeping its stream. */
+/*
+ * ease_clouds (port; for the real clouds and the weather: from govern_tick with --fps and --fps-lead, and from
+ *   skies_frame_rate_plain_tick without).
+ * Game: none.
+ * In: how many of the last GOVERN_WINDOW ticks came late or had late pictures.
+ * Out: 1 when the clouds' march has just changed its size.
+ * Side effects: once EASE_LATE of them did, asks the real clouds for a coarser march
+ *   (skies_real_clouds_ease, which says when it has no step left), well before
+ *   govern_tick would drop a picture: soft clouds a little softer show less than half the
+ *   pictures. After ease_wait ticks that kept time at the full count, asks for the finer one again;
+ *   when that fails within EASE_WAIT ticks, the wait doubles, to at most a minute.
+ */
+#define EASE_LATE 8
+#define EASE_WAIT 150
+static int ease_clouds(int late) {
+    static unsigned int ticks, wait = EASE_WAIT;
+    static int refined; /* the last change was to a finer march */
+    ticks++;
+    if (late >= EASE_LATE && skies_real_clouds_ease(1)) {
+        if (ticks > EASE_WAIT) {
+            wait = EASE_WAIT;
+        } else if (refined) {
+            wait = wait * 2 > 1800 ? 1800 : wait * 2;
+        }
+        refined = 0;
+    } else if (late <= 1 && ticks >= wait && pictures == asked && skies_real_clouds_ease(-1)) {
+        refined = 1;
+    } else {
+        return 0;
+    }
+    ticks = 0;
+    return 1;
+}
+
 /*
  * govern_tick (port; --fps and --fps-lead).
  * Game: none.
@@ -800,7 +988,11 @@ int skies_frame_rate_copied(void) { return pictures != 0 && copied; }
  *   A tick whose pictures miss their refresh keeps time but shows fewer pictures than asked,
  *   unevenly. After govern_wait ticks
  *   that kept time, tries one more; a raise that fails within 150 ticks doubles the wait (to
- *   at most 2 minutes). Logs each change with the game's speed. Off with SKIES_FPS=govern=0
+ *   at most 2 minutes). A count that had held for more than GOVERN_WAIT ticks was right but for
+ *   the view of the moment, and is tried again after GOVERN_WAIT_HELD: on the Odin 3 a turn over
+ *   the world map with every look on, a little too slow for a second, cost 300 ticks at half
+ *   the pictures (2026-12-26). Before any picture goes, the weather is marched coarser
+ *   (ease_clouds). Logs each change with the game's speed. Off with SKIES_FPS=govern=0
  *   and under SKIES_FPS=fixed=1.
  * Confirmed: Odin 2 Portal, 2026-11-23 (tools/android/bench.py). Without it, --fps 120 with
  *   cel shading, bump maps and the pack ran the village at 53% speed (17.7 ms of GPU a
@@ -833,18 +1025,28 @@ static void govern_tick(unsigned long long now) {
     govern_late_pictures[slot] = pictures > 1 && pictures_were_late;
     govern_ns[slot] = interval;
     govern_ticks++;
-    if (govern_ticks < GOVERN_WINDOW) {
-        return;
-    }
     for (int i = 0; i < GOVERN_WINDOW; i++) {
         late += govern_late[i] || govern_late_pictures[i];
         late_ticks += govern_late[i];
         late_pictures += govern_late_pictures[i];
         total += govern_ns[i];
     }
+    if (ease_clouds(late)) {
+        /* What came late did so at the old size. */
+        memset(govern_late, 0, sizeof(govern_late));
+        memset(govern_late_pictures, 0, sizeof(govern_late_pictures));
+        return;
+    }
+    if (govern_ticks < GOVERN_WINDOW) {
+        return;
+    }
     if (late >= 20 && pictures > 1) {
         if (govern_raised && govern_ticks < 150) {
-            govern_wait = govern_wait * 2 > 3600 ? 3600 : govern_wait * 2;
+            govern_wait = govern_wait < GOVERN_WAIT ? GOVERN_WAIT : govern_wait * 2 > 3600 ? 3600 : govern_wait * 2;
+        } else if (govern_ticks > GOVERN_WAIT) {
+            govern_wait = GOVERN_WAIT_HELD;
+        } else if (govern_wait < GOVERN_WAIT) {
+            govern_wait = GOVERN_WAIT;
         }
         pictures--;
         govern_raised = 0;
@@ -865,7 +1067,55 @@ static void govern_tick(unsigned long long now) {
     memset(govern_late_pictures, 0, sizeof(govern_late_pictures));
 }
 
+/*
+ * skies_frame_rate_plain_tick (port; as a tick's frame opens, src/host/vi.c).
+ * Game: none.
+ * In: the host time.
+ * Out: nothing.
+ * Side effects: without pictures between ticks, has the real clouds marched coarser when the game itself runs slow
+ *   (ease_clouds), and finer again once it keeps time. It goes by the time the last GOVERN_WINDOW ticks took
+ *   together, more than 5% too long or less than 2%: a display of 75 or 165 Hz shows ticks a refresh early or late
+ *   in turn. One long tick, such as a load, counts as two. Not while the game is made to run fast, nor with govern=0.
+ * Confirmed: Odin 2, 2026-12-27, 8e1c52c3: with the real clouds alone and smooth motion off the game ran at 71%
+ *   speed on the storm's route and kept all 360 lines, since only govern_tick eased them, which needs --fps.
+ */
+void skies_frame_rate_plain_tick(unsigned long long now) {
+    const unsigned long long full = TICK_NS * GOVERN_WINDOW;
+    unsigned long long interval;
+    unsigned long long total = 0;
+    if (pictures != 0) {
+        return;
+    }
+    if (!tunables_read) {
+        read_tunables(); /* govern=0 */
+    }
+    if (!govern || fast_forward || (skies_fast() && !skies_paced())) {
+        govern_last_open = 0;
+        govern_ticks = 0;
+        return;
+    }
+    interval = now - govern_last_open;
+    if (govern_last_open == 0) {
+        interval = TICK_NS;
+    } else if (interval > TICK_NS * 2) {
+        interval = TICK_NS * 2;
+    }
+    govern_last_open = now;
+    govern_ns[govern_ticks % GOVERN_WINDOW] = interval;
+    if (++govern_ticks < GOVERN_WINDOW) {
+        return;
+    }
+    for (int i = 0; i < GOVERN_WINDOW; i++) {
+        total += govern_ns[i];
+    }
+    if (ease_clouds(total > full * 105 / 100 ? GOVERN_WINDOW : total > full * 102 / 100 ? EASE_LATE - 1 : 0)) {
+        govern_ticks = 0; /* these ticks were at the old size */
+    }
+}
+
 void skies_frame_rate_tick_begin(void) {
+    resting = 0;
+    quick_controls_apply();
     govern_tick(SDL_GetTicksNS());
     have_view = 0;
     tasks_seen_count = 0;
@@ -896,6 +1146,34 @@ void skies_frame_rate_tick_begin(void) {
         aurora_replay_set_tunable("debug", on ? debug_level : 0.0f);
     }
     aurora_replay_begin_tick();
+    if (photo_tick && !facing_off) {
+        skies_facing_tick(1);
+    }
+}
+
+/*
+ * skies_frame_rate_restart (port; save states, src/features/savestate).
+ * Game: none; a state has just been loaded, between a tick's frame opening and its first command.
+ * In: none.
+ * Out: none.
+ * Side effects: forgets the tick before and the open one's stream (aurora's replay drops all it
+ *   kept), so the first tick after the load blends with nothing of before it. The caller begins the
+ *   open tick again (skies_frame_rate_tick_begin). The time the load took is no late tick of the
+ *   governor's.
+ * Confirmed: the development notes.
+ */
+void skies_frame_rate_restart(void) {
+    skies_live_restart();
+    current_task = NULL;
+    current_child = NULL;
+    current_item = 0;
+    tick_kept = tick_live = tick_open = 0;
+    if (!skies_frame_rate_marking()) {
+        return;
+    }
+    aurora_replay_enable(false);
+    aurora_replay_enable(true);
+    govern_last_open = 0;
 }
 
 /* The tick's last GX command is written: stops keeping it. Returns whether to replay
@@ -906,6 +1184,7 @@ int skies_frame_rate_tick_close(void) {
     if (!tick_kept) {
         return 0; /* before SKIES_FPS=from: shown as it is */
     }
+    skies_facing_tick(0);
     aurora_replay_close_tick(); /* decodes the rest of the stream, so its reads are known */
     tick_open = 0;
     for (int i = 0; i < freed_count; i++) {
@@ -937,6 +1216,7 @@ int skies_frame_rate_tick_close(void) {
     if (!replay) {
         tick_live = 0;
     }
+    skies_live_tick_close();
     tick_close_ns = SDL_GetTicksNS() - start;
     return replay;
 }
@@ -967,6 +1247,20 @@ void skies_frame_rate_presented(unsigned int frame, int picture) {
     }
 }
 
+/* The name of a task's callback, for logs and scripts: empty where the program doesn't keep its
+ * functions' names (Windows) or the function is its file's own. */
+const char *skies_frame_rate_callback_name(void *callback) {
+#if !defined(_WIN32)
+    Dl_info info;
+    if (dladdr(callback, &info) != 0 && info.dli_sname != NULL) {
+        return info.dli_sname;
+    }
+#else
+    (void)callback;
+#endif
+    return "";
+}
+
 /* tasks=<ticks>: the last tick's tasks that drew, by callback. */
 static void log_tasks(void) {
     static unsigned int ticks_since;
@@ -977,20 +1271,13 @@ static void log_tasks(void) {
     ticks_since = 0;
     for (int i = 0; i < tasks_seen_count; i++) {
         unsigned int draws = aurora_replay_task_draws((uint64_t)(uintptr_t)tasks_seen[i].task);
-        const char *name = "";
+        const char *name = skies_frame_rate_callback_name(tasks_seen[i].callback);
         if (draws == 0) {
             continue;
         }
-#if !defined(_WIN32)
-        {
-            Dl_info info;
-            if (dladdr(tasks_seen[i].callback, &info) != 0 && info.dli_sname != NULL) {
-                name = info.dli_sname;
-            }
-        }
-#endif
-        skies_log(SKIES_LOG_INFO, MODULE, "task %p callback %p %s: %u draws", tasks_seen[i].task,
-                  tasks_seen[i].callback, name, draws);
+        skies_log(SKIES_LOG_INFO, MODULE, "task %p callback %p %s: %u draws, %u face the camera unmarked",
+                  tasks_seen[i].task, tasks_seen[i].callback, name, draws,
+                  aurora_replay_task_unmarked((uint64_t)(uintptr_t)tasks_seen[i].task));
         logged++;
     }
     skies_log(SKIES_LOG_INFO, MODULE, "last tick: %d tasks ran, %d drew; %u views, %u draws in a task, %u under a view",
@@ -1073,6 +1360,15 @@ void skies_frame_rate_tick_end(int replayed) {
 }
 
 /*
+ * Sends out the strip still open before a mark goes into the tick's GX stream. The game never
+ * ends a strip itself: the next graphics call does (skies_gx_end, src/sdk/gx_draw.c), so a mark
+ * written first would claim the strip for the task, view or item that follows it.
+ */
+static void close_strip(void) {
+    skies_gx_end();
+}
+
+/*
  * skies_frame_rate_view (port; --fps and --fps-lead).
  * Game: called by render_camera_look_through (src/engine/render/camera.c) each time the game looks through
  *   a camera, with the view it built (world to view, 3x4 row major: the matrix every model
@@ -1087,12 +1383,17 @@ void skies_frame_rate_tick_end(int replayed) {
  *   matrix, render_camera_roll_view rolls it there); the Mac runs are in docs/fps.md.
  */
 void skies_frame_rate_view(const float *view) {
+    if (resting && !rest_have_view) {
+        memcpy(rest_view, view, sizeof(rest_view)); /* the scene's, looked through before any task draws */
+        rest_have_view = 1;
+    }
     if (!skies_frame_rate_marking() || !tick_open) {
         return;
     }
     memcpy(last_view, view, sizeof(last_view));
     last_far = view_frustum.far_distance;
     have_view = 1;
+    close_strip();
     aurora_replay_view(view);
 }
 
@@ -1102,7 +1403,7 @@ void skies_frame_rate_view(const float *view) {
  *   task_run_deferred_queue's queue, src/engine/task/task.c): the task before the call, and what this
  *   returned after it.
  * In: the task (a SkiesTask), or what an earlier call returned.
- * Out: the task it replaces (NULL when none, or when the option is off).
+ * Out: the task it replaces (NULL when none).
  * Side effects: marks the task in the tick's GX stream (aurora_replay_task, the task's
  *   address as its id); notes it for tasks= and hides its draws for hidetask= when its
  *   callback is the one named.
@@ -1110,13 +1411,12 @@ void skies_frame_rate_view(const float *view) {
  */
 void *skies_frame_rate_task(void *task) {
     void *previous = current_task;
-    if (!skies_frame_rate_marking()) {
-        return NULL;
-    }
-    current_task = task;
-    if (!tick_open) {
+    skies_scene_task(task); /* the 2.0 scene path's task (src/features/graphics/scene.c) */
+    current_task = task; /* kept with the option off too: the scene path has it put back */
+    if (!skies_frame_rate_marking() || !tick_open) {
         return previous;
     }
+    close_strip();
     aurora_replay_task((uint64_t)(uintptr_t)task);
     if (task != NULL && task != previous) {
         void *callback = *(void *const *)task; /* SkiesTask's first word, callback (src/game/include/task.h) */
@@ -1136,15 +1436,141 @@ void *skies_frame_rate_task(void *task) {
     return previous;
 }
 
-/* GXBeginDisplayList (src/sdk/gx_draw.c): a list recorded inside a task is that task's. */
+/*
+ * skies_frame_rate_item, skies_frame_rate_item_done (port; --fps and --fps-lead).
+ * Game: the 2.0 scene path (draw_item, src/features/graphics/scene.c) before and after it draws
+ *   an item of its scene, which may be long after the call it recorded.
+ * In: the item's number in the tick (1 and up), the task that made the call (by address: it
+ *   may be freed by now, and is not read), the view it was made under (NULL: none known), and
+ *   the matrix it is drawn through (model to view).
+ * Out: nothing.
+ * Side effects: marks the item, its task and its view in the tick's GX stream, and afterwards
+ *   puts back no item, the task running and the last view the game looked through.
+ * Confirmed: read from code.
+ */
+void skies_frame_rate_item(unsigned int item, void *task, const float *view, const float *matrix) {
+    if (!skies_frame_rate_marking() || !tick_open) {
+        return;
+    }
+    item_outer_task = current_task;
+    current_task = task;
+    current_item = item;
+    current_part = NULL;
+    current_order = orders = 0;
+    skies_scene_parts = 1;
+    close_strip();
+    aurora_replay_item(item, matrix);
+    aurora_replay_task((uint64_t)(uintptr_t)task);
+    if (view != NULL) {
+        aurora_replay_view(view);
+    }
+}
+
+void skies_frame_rate_item_done(void) {
+    if (current_item == 0) {
+        return;
+    }
+    current_task = item_outer_task;
+    current_item = 0;
+    current_part = NULL;
+    current_order = orders = 0;
+    skies_scene_parts = 0;
+    close_strip();
+    aurora_replay_item(0, NULL);
+    aurora_replay_task((uint64_t)(uintptr_t)current_task);
+    if (have_view) {
+        aurora_replay_view(last_view);
+    }
+}
+
+/*
+ * skies_frame_rate_pose, skies_frame_rate_pose_list (port; --fps with the scene path).
+ * Game: the 2.0 scene path (draw_item, src/features/graphics/scene.c) round an item it draws
+ *   posed half way between the last tick and this one, before it draws it as the tick has it;
+ *   and round a deferred list that draw recorded, which is called at once.
+ * In: on (1) or off (0).
+ * Out: skies_frame_rate_pose: whether the pose is wanted: pictures are made between the ticks
+ *   and the tick is kept for them.
+ * Side effects: marks the tick's GX stream (aurora_replay_pose): the draws between are not made.
+ * Confirmed: ja-battle, ticks 8800 to 10449 (2026-12-24), poses on against off
+ *   (the development notes, "True poses").
+ */
+int skies_frame_rate_pose(int on) {
+    if (pictures <= 1 || !skies_frame_rate_marking() || !tick_open) {
+        return 0;
+    }
+    return aurora_replay_pose(on ? AURORA_REPLAY_POSE_BEGIN : AURORA_REPLAY_POSE_END);
+}
+
+/* The item (its number in the tick) that carries the one being posed, or, outside a pose, the one marked last: a
+ * character, for the sword in its hand. */
+void skies_frame_rate_pose_with(unsigned int item) {
+    aurora_replay_pose_with(item);
+}
+
+void skies_frame_rate_pose_list(int on) {
+    aurora_replay_pose(on ? AURORA_REPLAY_POSE_LIST : AURORA_REPLAY_POSE_LIST_END);
+}
+
+/* Each model has room for the lists it records (note_list_item), which a left-out one does not record. */
+static uint32_t next_part(void) {
+    orders = (orders | 255u) + 1u;
+    return orders;
+}
+
+/*
+ * skies_scene_part, skies_scene_part_unseen (port; --fps with the scene path).
+ * Game: the model drawers (chunk_gpu.c, chunk_cpu.c, chunk_draw.c) past their visibility test,
+ *   once for each model of an object tree, while the scene draws an item.
+ * In: the model (its address stays the same from tick to tick).
+ * Out: nothing.
+ * Side effects: marks the part in the tick's GX stream (aurora_replay_part), or beside the
+ *   display list being recorded. A tree leaves out the models out of sight, so only this says
+ *   whose strips are whose.
+ *   skies_scene_part_unseen: the same model left out by that test. It takes a number too: with poses, an
+ *   item is drawn twice (posed half way, and as the tick has it), and a draw finds its pose by its model's
+ *   number. A part at the picture's edge may be left out of one and not of the other.
+ * Confirmed: Aika at the right edge (zone 2 of the late game, tick 45502, 2026-12-25): numbered past the test, 332 of
+ *   her 364 strips had no pose, and her glove stayed behind the boomerang it held.
+ */
+void skies_scene_part_unseen(void) {
+    next_part();
+}
+
+void skies_scene_part(const void *model) {
+    close_strip();
+    current_part = model;
+    current_order = next_part();
+    aurora_replay_part((uint64_t)(uintptr_t)current_part, current_order);
+}
+
+/* The scene's tick has closed: which item of tick `tick` - 1 each of its items is, by number
+ * (0: new), for pairing the draws of the two (aurora_replay_item_pairs). */
+void skies_frame_rate_item_pairs(unsigned int tick, const unsigned int *previous, unsigned int count) {
+    if (skies_frame_rate_marking() && tick_open) {
+        aurora_replay_item_pairs(tick, previous, count);
+    }
+}
+
+/* The item a list is recorded in, and its place among what the item draws: the deferred lists
+ * are called in depth order, which changes from tick to tick. */
+static void note_list_item(int i) {
+    lists[i].item = current_item;
+    lists[i].order = current_item != 0 ? ++orders : 0;
+}
+
+/* GXBeginDisplayList (src/sdk/gx_draw.c): a list recorded inside a task is that task's, and
+ * one recorded while a scene item draws is that item's. */
 void skies_frame_rate_list_begin(const void *list) {
     list_open = -1;
-    if (!skies_frame_rate_marking() || !tick_open || current_task == NULL) {
+    if (!skies_frame_rate_marking() || !tick_open || (current_task == NULL && current_item == 0)) {
         return;
     }
     for (int i = 0; i < lists_count; i++) {
         if (lists[i].list == list) {
             lists[i].task = current_task;
+            lists[i].body = current_body;
+            note_list_item(i);
             lists[i].owner = current_child != NULL ? current_child : current_task;
             lists[i].name = 0;
             list_open = i;
@@ -1154,6 +1580,8 @@ void skies_frame_rate_list_begin(const void *list) {
     if (lists_count < LISTS_MAX) {
         lists[lists_count].list = list;
         lists[lists_count].task = current_task;
+        lists[lists_count].body = current_body;
+        note_list_item(lists_count);
         lists[lists_count].owner = current_child != NULL ? current_child : current_task;
         lists[lists_count].name = 0;
         list_open = lists_count;
@@ -1162,29 +1590,41 @@ void skies_frame_rate_list_begin(const void *list) {
 }
 
 /* GXCallDisplayList (src/sdk/gx_draw.c): a list a task recorded this tick draws as that task
- * (the translucent lists are called after the task pass, in depth order). Returns the task to
- * put back after the call (skies_frame_rate_task). */
+ * (the translucent lists are called after the task pass, in depth order), or as the body it
+ * was recorded in, and as its scene item. Returns the task to put back after the call (skies_frame_rate_list_end). */
 void *skies_frame_rate_list_call(const void *list) {
     if (!skies_frame_rate_marking() || !tick_open) {
         return current_task;
     }
     for (int i = lists_count - 1; i >= 0; i--) {
         if (lists[i].list == list) {
+            close_strip();
+            aurora_replay_item(lists[i].item, NULL);
+            aurora_replay_part(0, lists[i].order); /* its models' marks are kept with the list */
+            void *outer = skies_frame_rate_task(lists[i].task);
+            if (lists[i].body != NULL) {
+                aurora_replay_task((uint64_t)(uintptr_t)lists[i].body);
+            }
             if (lists[i].name != 0) {
                 aurora_replay_name(lists[i].name, lists[i].part);
             }
-            return skies_frame_rate_task(lists[i].task);
+            return outer;
         }
     }
     return current_task;
 }
 
-/* After the list: what follows is no part of it, and is drawn by the task skies_frame_rate_list_call returned. */
+/* After the list: what follows is no part of it, and is drawn by the task skies_frame_rate_list_call returned,
+ * in the scene item that called it. */
 void skies_frame_rate_list_end(void *outer) {
     if (skies_frame_rate_marking()) {
         aurora_replay_name(0, 0);
     }
     skies_frame_rate_task(outer);
+    if (skies_frame_rate_marking() && tick_open) {
+        aurora_replay_item(current_item, NULL);
+        aurora_replay_part((uint64_t)(uintptr_t)current_part, current_order);
+    }
 }
 
 /* Whether what this task draws is named (names=1): the effects whose pieces were seen to keep their task and
@@ -1243,7 +1683,11 @@ void *skies_frame_rate_child(void *child) {
     return outer;
 }
 
-void skies_frame_rate_part(unsigned int part) { current_part = part; }
+void skies_frame_rate_part(unsigned int part) { named_part = part; }
+
+/* The child and the piece as they stand, for the scene's items (take, scene.c). */
+const void *skies_frame_rate_current_child(void) { return current_child; }
+unsigned int skies_frame_rate_current_part(void) { return named_part; }
 
 /*
  * skies_frame_rate_piece (port; --fps).
@@ -1258,12 +1702,12 @@ void skies_frame_rate_part(unsigned int part) { current_part = part; }
  */
 void skies_frame_rate_piece(unsigned int piece) {
     const void *owner = current_child != NULL ? current_child : current_task;
-    current_part = piece != 0 ? piece | AURORA_REPLAY_PART_ANY_DEPTH : 0;
+    named_part = piece != 0 ? piece | AURORA_REPLAY_PART_ANY_DEPTH : 0;
     if (names_mode == 0 || !skies_frame_rate_marking() || !tick_open || owner == NULL) {
         return;
     }
     if (piece != 0 && (names_mode > 1 || named_owner(owner))) {
-        aurora_replay_name(draw_name(&lives, owner, NULL), current_part);
+        aurora_replay_name(draw_name(&lives, owner, NULL), named_part);
     } else {
         aurora_replay_name(0, 0);
     }
@@ -1273,15 +1717,51 @@ void skies_frame_rate_list_filed(const void *object) {
     if (list_open < 0 || names_mode == 0 || !skies_frame_rate_marking() || !tick_open) {
         return;
     }
+    if (current_item != 0 && !skies_scene_draws_now()) {
+        /* The scene says which thing this is, and may draw it after its task was freed. (Where it draws it
+         * within the call the name is given all the same: crossed=1 then checks the scene's pairs by it.) */
+        list_open = -1;
+        return;
+    }
+    if (lists[list_open].owner == NULL) {
+        /* A scene item drawn within its call (SKIES_SCENE=flush=item) with no task running: the battle's deferred
+         * queue is run by battle_mode_state_machine, not by a task. No task, no name (as skies_frame_rate_piece). */
+        list_open = -1;
+        return;
+    }
     if (names_mode > 1 || named_owner(lists[list_open].owner)) {
         /* A part's own model would be another thing: a thing in parts is one by its task alone. */
-        lists[list_open].name = draw_name(&lives, lists[list_open].owner, current_part != 0 ? NULL : object);
-        lists[list_open].part = current_part;
+        lists[list_open].name = draw_name(&lives, lists[list_open].owner, named_part != 0 ? NULL : object);
+        lists[list_open].part = named_part;
     }
     list_open = -1;
 }
 
 const SkiesStepClock *skies_frame_rate_step_clock(void) { return &step_clock; }
+
+/*
+ * skies_frame_rate_picture_at (port; stretched time and photo mode, which draw the kept tick's pictures
+ *   themselves).
+ * Game: none.
+ * In: where the picture about to be drawn shows the game (0 the tick before, 1 the tick).
+ * Out: nothing.
+ * Side effects: sets the step clock's motion, which the clouds and the rain go by. Without it they kept the
+ *   last --fps picture's, and a storm stood still between ticks in every stretched shot.
+ * Confirmed: the fault, by the trailer's shot (Mac, 2026-12-25, 84b26c2b); gone with this (416d92c3).
+ */
+void skies_frame_rate_picture_at(float motion) { step_clock.motion = motion; }
+
+void *skies_frame_rate_current_task(void) { return current_task; }
+
+/* What is drawn or recorded from here on counts for the replay as the draws of `body`, an
+ * address of the port's own that no task has, and with NULL as the running task's again. */
+void skies_frame_rate_body(const void *body) {
+    current_body = body;
+    if (skies_frame_rate_marking() && tick_open) {
+        close_strip();
+        aurora_replay_task((uint64_t)(uintptr_t)(body != NULL ? body : current_task));
+    }
+}
 
 /* The last view the kept tick marked (world to view, 3x4 row major) into `view`, and the
  * distance of the far plane it was drawn to into `far`; 0 when it marked none (photo mode,
@@ -1307,6 +1787,38 @@ int skies_frame_rate_tick_task(int index, void **task, void **callback) {
 }
 
 /*
+ * skies_frame_rate_not_yet (port; --fps with the scene path).
+ * Game: the 2.0 scene path as a tick closes (pair_items, src/features/graphics/scene.c), for each new after-image of a
+ *   weapon or a flame (battle_trail_copy_task).
+ * In: its task.
+ * Out: nothing.
+ * Side effects: the pictures before the tick leave out what the task draws (aurora_replay_hide_task). It was made at
+ *   the tick, where the thing it copies is then; nothing of it is there to blend from, so the pictures between
+ *   showed it in its place ahead of that thing.
+ * Confirmed: Mac, 2026-12-25, battles.py moves card40 7 83 --lineup 0,1,4,5: the guard of Enrique's sword by his hand a
+ *   picture early (tick 34417) is gone, and the copies of Aika's flaming arms come with their tick (28181 to 28205).
+ */
+static void *not_yet[128];
+static int not_yet_count;
+static unsigned not_yet_tick;
+
+void skies_frame_rate_not_yet(void *task) {
+    if (not_yet_tick != tick_number) {
+        not_yet_tick = tick_number;
+        not_yet_count = 0;
+    }
+    if (not_yet_count < (int)(sizeof(not_yet) / sizeof(not_yet[0]))) {
+        not_yet[not_yet_count++] = task;
+    }
+}
+
+static void show_not_yet(float motion) {
+    for (int i = 0; i < not_yet_count && not_yet_tick == tick_number; i++) {
+        aurora_replay_hide_task((uint64_t)(uintptr_t)not_yet[i], motion < 1.0f);
+    }
+}
+
+/*
  * skies_frame_rate_before_picture (port; --fps and --fps-lead).
  * Game: none; called by src/host/vi.c before each picture made between ticks.
  * In: the picture's step (from 0) of the tick's steps; where it shows the game (motion).
@@ -1318,6 +1830,7 @@ int skies_frame_rate_tick_task(int index, void **task, void **callback) {
  * Confirmed: Mac runs, docs/fps.md.
  */
 void skies_frame_rate_before_picture(int step, int steps, float motion) {
+    show_not_yet(motion);
     step_clock.step = step;
     step_clock.steps = steps;
     step_clock.motion = motion;
@@ -1328,6 +1841,7 @@ void skies_frame_rate_before_picture(int step, int steps, float motion) {
         blend_max = motion > blend_max ? motion : blend_max;
     }
     if (!view_test) {
+        skies_live_picture(motion - 1.0f);
         return;
     }
     if (!have_view) {

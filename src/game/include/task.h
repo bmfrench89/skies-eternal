@@ -26,8 +26,16 @@ struct SkiesTask {
     SkiesTask *next;           /* retail +0x04 */
     int size;                  /* retail +0x10 */
     int index;                 /* retail +0x14 */
-    unsigned char reserved_68[0x18];
+    unsigned long long serial; /* the port's: which task this is, never given twice (SKIES_TASK_BORN) */
+    unsigned char reserved_70[0x10];
 };
+
+/* Each creator gives the task it made a serial. The scheduler frees a task's block and gives
+ * it to the next one, so an address names a different task a tick later; the 2.0 scene
+ * (src/features/graphics/scene.c) pairs what a task drew with what it drew the tick before by
+ * this. Nothing in the game reads it. */
+extern unsigned long long skies_task_serials;
+#define SKIES_TASK_BORN(task) ((task)->serial = ++skies_task_serials)
 
 /* Set while the scheduler's list leads through freed headers: from where the game frees all of
  * arena list 0, the tasks' own (arena_free_all_list0 and its clone), to the next task_create_roots,

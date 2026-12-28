@@ -2366,6 +2366,8 @@ s32 party_add_member(s32 member)
 
 /* --- 0x801F3E6C: add a member to the party with their starting equipment --- */
 
+extern int skies_new_game_plus_carried(int member); /* New Game+ (docs/new-game-plus.md) */
+
 /*
  * party_add_member_with_defaults: add a member to the party with their starting equipment.
  *
@@ -2374,7 +2376,8 @@ s32 party_add_member(s32 member)
  * In: value (the member).
  * Out: 1 if added; 0 if not, with the three pieces taken back out.
  * Side effects: sets flags 0x408 + member and 0x402 + member; writes the three equipment slots
- *   (+0x10, +0x12, +0x14); party_insert_member; for member 2 sets bit 4 of +0xB50.
+ *   (+0x10, +0x12, +0x14); party_insert_member; for member 2 sets bit 4 of +0xB50. In a New
+ *   Game+, a character who carries over keeps their record and gear (party_add_member).
  * Confirmed: read from the code and the decompiled source; not traced in a run
  */
 s32 party_add_member_with_defaults(s32 value) {
@@ -2383,6 +2386,10 @@ s32 party_add_member_with_defaults(s32 value) {
     u32 mask;
     CharacterRecord *record;
     PartyAddMemberWithDefaultsEntry *entry;
+
+    if (skies_new_game_plus_carried(value)) { /* skies: New Game+, they join as they were */
+        return party_add_member(value);
+    }
 
     bitset = event_flag_bits;
 

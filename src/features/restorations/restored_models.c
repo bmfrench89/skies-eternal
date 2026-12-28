@@ -120,7 +120,7 @@ typedef struct TextureEntry {
 
 static int dancer;
 
-void skies_dreamcast_dancer_enable(void) { dancer = 1; }
+void skies_dreamcast_dancer_enable(int on) { dancer = on; }
 
 static int has_texture(const void *file, const char *start) {
     const uint8_t *table = (const uint8_t *)file + ((const ModelFile *)file)->textures;

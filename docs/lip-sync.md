@@ -109,7 +109,8 @@ learned this way.
    letter after a longer closed stretch), stays open a few frames, longer through a run
    of vowels, and closes. It doesn't open on spaces and punctuation, and it shuts when
    the line has finished typing, while the box waits for a button, and when the script
-   pauses the text.
+   pauses the text. A
+   language mod's letters go by their sound, in Greek and Cyrillic too (`skies_letter_sound`).
 3. When the model texture bind (`fn_8029D0F4`) binds a texture whose name starts with
    the speaker's prefix, it asks `skies_lip_sync_bind`. On the speaker's frames the
    painting is loaded if it exists (on a closed frame, so the first open frame doesn't

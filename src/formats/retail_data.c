@@ -19,6 +19,7 @@
 
 #include "platform.h"
 #include "../features/language/language.h"
+#include "../features/language/language_mod.h"
 #include "region_dol.h"
 #include "retail_data.h"
 
@@ -796,9 +797,53 @@ static void load_symbol(const SkiesRetailSymbol *symbol) {
     }
 }
 
+/*
+ * apply_language_mod (port).
+ * Game: the menus in a language mod's words (decision 0058).
+ * In: whether the DOL is the one rebuilt from the European disc.
+ * Out: whether they were put in; 0 unless --language names a mod. Side effects: replaces `dol`.
+ * Confirmed: a Catalan and a Russian mod over the US disc and from the European disc alone.
+ */
+static int apply_language_mod(int rebuilt) {
+    const char *folder = skies_language_open_mod();
+    char what[80];
+    uint8_t *copy;
+    int applied = 0;
+    if (folder == NULL) {
+        return 0;
+    }
+    snprintf(what, sizeof(what), "mods/%s", folder);
+    copy = malloc(dol_size);
+    if (copy != NULL) {
+        memcpy(copy, dol, dol_size);
+        applied = skies_region_strings_apply_mod(SKIES_DISC_EU, what, copy, dol_size, rebuilt, skies_language_mod_menu,
+                                                 sha1_hex);
+    }
+    if (applied) {
+        dol = copy;
+    } else {
+        free(copy);
+    }
+    skies_language_mod_text(applied);
+    return applied;
+}
+
+/* The US-layout DOL as it was before any language, and whether it came from the European disc:
+ * for the translators' tools (language_tools.c). */
+static const uint8_t *plain_dol;
+static uint32_t plain_dol_size;
+static int plain_dol_rebuilt;
+
+const unsigned char *skies_retail_data_plain_dol(unsigned int *size, int *rebuilt) {
+    *size = plain_dol_size;
+    *rebuilt = plain_dol_rebuilt;
+    return plain_dol;
+}
+
 /* skies: language. French, German or Spanish (decision 0049): the European disc's string tables
  * over the executable's text, by the map config/regions/GEAP8P-strings.json (region_text.c), in
- * a copy of the DOL. If they cannot be applied, the menus stay English. */
+ * a copy of the DOL. If they cannot be applied, the menus stay English.
+ * From the European disc alone, its English too when a fan translation took its place (0058). */
 static void apply_language_strings(int rebuilt) {
     SkiesDisc *disc = NULL;
     const char *code = skies_language_strings(&disc);
@@ -806,8 +851,19 @@ static void apply_language_strings(int rebuilt) {
     size_t eu_size = 0, sot_size = 0;
     uint8_t *eu, *sot, *copy;
 
+    plain_dol = dol;
+    plain_dol_size = dol_size;
+    plain_dol_rebuilt = rebuilt;
     if (code == NULL) {
-        return;
+        if (apply_language_mod(rebuilt) || !rebuilt) {
+            return;
+        }
+        /* The European disc's English, which a fan translation may have replaced (decision 0058). */
+        code = "en";
+        disc = skies_disc_get(SKIES_DISC_EU);
+        if (disc == NULL) {
+            return;
+        }
     }
     snprintf(file, sizeof(file), "%s", skies_region_strings_file(SKIES_DISC_EU, code));
     eu = skies_disc_read_dol(disc, &eu_size);
@@ -846,6 +902,11 @@ int skies_retail_data_load(void) {
         /* skies: another region's disc (decision 0047) plays through a US-layout copy of
          * its executable's data. */
         const SkiesRegionMap *region = skies_region_map_for(sha1);
+        char header[41];
+        if (region == NULL && dol_size >= 0x100) { /* a fan translation of it (decision 0058) */
+            sha1_hex(dol, 0x100, header);
+            region = skies_region_map_like(header);
+        }
         uint32_t rebuilt_size = 0;
         uint8_t *rebuilt = region != NULL ? skies_region_build_dol(region, dol, dol_size, &rebuilt_size, sha1_hex) : NULL;
         if (region == NULL) {

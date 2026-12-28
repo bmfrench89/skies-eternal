@@ -2,6 +2,68 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.0.0 (2026-12-28)
+
+Skies Eternal 2.0 draws the game with a new engine. The game underneath still plays by the original's rules. What changed is how the port turns it into a picture, and that decides what we can fix and what we can add from here on.
+
+**Every new effect in 2.0 is optional and off by default.** The heart of this port is the original artists' vision, fully realized. Weather, Real clouds, the new rocks and the rest are just for fun, and you won't see any of them unless you turn them on.
+
+### A new engine
+
+The GameCube game never kept a scene. Thirty times a second it moved everything and sent the console a long list of drawing commands, and that list was all 1.x had to work with. It knew there were triangles with a texture on them. It didn't know that they were Vyse's sword arm.
+
+2.0 keeps the scene. Each time the game takes a step, the engine notes every thing it draws: what it is, where it stands, how it's posed, and which camera is looking at it. The picture is then drawn from that.
+
+### What we're leaving behind
+
+- **Guessing.** Smooth motion draws extra pictures between the game's own, so it has to know where each thing was a moment ago. 1.x worked that out from shapes and positions, and mixed up things that look alike, such as the four matching parts of a ship. Many of the flickers we chased through 1.6 came from that. In 2.0 each thing is followed by what it is.
+- **Arms that crumple in mid-swing.** 1.x slid every point of an arm in a straight line from one step to the next, so fast swings shrank and bent out of shape halfway. 2.0 asks the character's own animation for the pose in between. Arms keep their length, and the sword stays in the hand.
+- **Fixing one spell at a time.** Antonio's fire and Bluheim's lightning each needed their own fix in 1.6.2. Following things by name clears up whole groups of these at once, like Quake's floor blocks swapping places.
+- **Drawing what nobody can see.** The game draws characters even when they're behind the camera. 2.0 can tell, and outside battles it leaves them out.
+
+### What it opens up
+
+- **New things can live in the world.** What we add can have the scene's depth, light and camera, and move smoothly along with everything else. Weather and the new rocks are the first big ones.
+- **One thing can change without touching the rest.** A single ship, character or effect can be moved, hidden or slowed down by itself. 1.x had no dependable way to pick one out.
+- **Faults are easier to find.** When something looks wrong, we can ask which thing it was and where the engine thought it had come from.
+
+### What it doesn't do
+
+- It isn't a speed boost. At the original 30 pictures a second it takes slightly more work than 1.x.
+- Smooth motion isn't perfect yet. A shadow, a spark or a blade can still look wrong for a single picture, and camera cuts are still recognised by rules of thumb.
+- The game still thinks 30 times a second, as on the GameCube.
+- With the extra looks and smooth motion off, 2.0 is meant to look just like 1.x.
+- With Weather on, two things can look wrong near Glacia when the snow gets thick: tornadoes jump in front of a wall of cloud, and the wall turns from white to dark grey. We plan to fix both in the next update.
+
+### A word on performance
+
+The game is from 2002, but 2.0's new effects aren't. **Real clouds, Weather, Better rocks and Sun shafts need a strong, modern graphics card, and basic built-in graphics won't keep up.** The game itself, with those off, kept full speed on the basic PC we tried. They're all off to begin with and marked demanding in the launcher. Real clouds and Weather lower their own detail when the game runs slow, but that only goes so far. If the game still slows down, turn those effects off first, then lower Resolution and Smooth motion.
+
+On Windows, we've only run 2.0 on a small PC with basic built-in graphics so far. Nobody has tried it there with a dedicated graphics card yet, so if you have one, tell us on [our Discord](https://discord.gg/zcEmHNqPjn) how it runs.
+
+### New in the sky
+
+- **Weather.** **Weather has flashes of light.** Storms drift over the world map with lightning inside them, and it rains on your deck when you sail under one. A storm that never lifts hangs over Valua, snow falls round Glacia, tornadoes stand on the way to Ixa'taka, and the air shimmers near Nasrad. You also see land from much farther away. On a computer, the Dark Rift stands on the horizon as a wall of black cloud, and now and then the sun breaks through. It's only for looks: no wind pushes you, and battles come as they always do. It's off until you pick it under Prototypes, and it turns Real clouds on. In a full storm with Smooth motion at 60, an AYN Odin 3 shows about 60 pictures a second, and an Odin 2 about 30. A Steam Deck OLED held 60 in our last storm run, but it can fall to 30. The game itself keeps its full speed on all three.
+- **Better rocks on the world map, a prototype.** The rock fields are thick with solid, craggy stones in place of flat pictures, and your ship bursts a hole through them that closes again behind it. The icebergs near Glacia are real ice, with cracks and snow on top. It's off to begin with. Better rocks under Prototypes turns it on, and Weather does too, unless you set Better rocks to Off. It's only how they look: rocks that stopped your ship still do.
+- **Ship traffic on the world map, a prototype.** Traders, patrols and convoys sail between the ports, and who is out there follows the story. It's off unless you choose Light, Normal or Busy under Prototypes. They're only there to look at: you can't hail them or run into them.
+
+### New for playing
+
+- **Save states.** Save at any moment, even in the middle of a battle, and come back to it. F5 saves and F8 loads; F6, or L + R + X on a controller, shows nine slots with a picture of each. A state brings the weather back as it was, too. **Save states don't replace real saves.** A state only loads in the exact version that made it, so any update, even a small one, makes all your states useless. Only saves you make in the game itself carry over. Keep making those, and treat a state as a quick bookmark.
+- **Change the launcher's options while you play.** Hold L + R and press Start, and the menu now has an Options line that opens the launcher's own pages over the paused game, so you don't have to leave to try something, on a Steam Deck least of all. Almost everything changes on the spot. The few that can't say they wait for the game's next start. Thanks to KaraiDan for the idea.
+- **New Game+, a beta.** Start the story over with your levels, gear, items and gold, against enemies as strong as your party. Turn it on under Prototypes, then pick New Game+ on the title and a save you made in Soltis, at the end of the story. Your old save isn't touched. The crew, the ship and the story's own items start over, and ship battles are as they were. We'd love your feedback: tell us on [our Discord](https://discord.gg/zcEmHNqPjn) whether the fights are too hard, too easy or too long, and where in the story you were.
+- **Quicker controls, a prototype.** With Smooth motion on, the ship, Vyse on foot and the camera behind them answer the stick between the game's own steps. It's under Graphics, off by default.
+- **A time of day in photo mode.** On the world map, hold Z and press left or right on the D-pad to turn the sky from dawn to night before you take the picture.
+- **Fan-made languages.** A mod can add its own language to Text language, and European discs with a translation patch play with their new text.
+
+### What's next
+
+- **Open Skies,** a randomizer, still a concept: you start with a ship, a crew and an open sky, and what you find where changes from one game to the next.
+- **Better islands** on the world map, to match the new sky.
+- **Roaming enemies** you can see and dodge, in place of random battles.
+
+The PS Vita version stays on 1.x.
+
 ## 1.6.3 (2026-12-27)
 
 - **Save anywhere: no more saves that load to a black screen.** In a few rooms the original never lets you save in, a save made with Save anywhere loaded into a black screen and stayed there. Those rooms don't know how to start from a save, so nobody was put in the room and no camera looked at it. Now the game comes in the way you would from the room next door. If you have a save stuck like that, load it again: the save itself is fine.

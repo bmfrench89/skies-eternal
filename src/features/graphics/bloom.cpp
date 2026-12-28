@@ -138,6 +138,7 @@ struct Views {
 Views slot_views[Slots];
 uint32_t next_slot;
 
+
 /* Render worker only. */
 wgpu::ShaderModule module;
 wgpu::BindGroupLayout bind_layout;
@@ -703,6 +704,8 @@ extern "C" int skies_bloom_configure(const char *mode) {
               int(t.levels), t.sky, t.near, t.far, debug_view > 0.0f ? " (debug view)" : "");
     return 1;
 }
+
+extern "C" void skies_bloom_off(void) { enabled = false; }
 
 extern "C" int skies_bloom_enabled(void) { return enabled; }
 

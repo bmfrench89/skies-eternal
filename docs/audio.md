@@ -358,8 +358,8 @@ recording as written ends 1.7 s ahead. 732 ms, the GameCube's own tempo, still e
 at the loop's start (34 s), shorter elsewhere (its loop is 132.2 beats to the GameCube's
 133).
 
-The launcher's import passes that option since 1.4.2 (`kOpeningTempo`,
-`src/features/launcher/dc_import.h`), and every other song stays as written. Checked on
+The launcher's import passes that option since 1.4.2 (`OPENING_TEMPO`,
+`src/launcher/src/host/dreamcast.rs`), and every other song stays as written. Checked on
 the Mac (2026-12-17): a `--fast --retail-disc-polls` run of `opening-second-battle.txt`
 with the re-rendered folder and the toggle off plays m0372_0 from the recording (frames
 2564 to 5746, tick file identical to a GameCube-music run's), and the same windowed

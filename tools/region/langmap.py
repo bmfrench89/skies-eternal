@@ -10,6 +10,7 @@ with the chosen language's table:
 
     langmap.py generate --us <US main.dol> --eu <extracted EU disc> [--out ...] [--report ...]
     langmap.py check --us <US main.dol> --eu <extracted EU disc> [--out ...]
+    langmap.py mods --us <US main.dol> --eu <extracted EU disc> [--out ...]
 
 The map holds:
 
@@ -21,6 +22,10 @@ The map holds:
   block, where the port's code finds it through skies_language_string at each read site.
 - `pointers` [US address, text]: a US pointer word that now points at `text`, wherever it
   went. Two words that share one pooled US string can so take different translations.
+- `formats` and `longest`, for text no one checked (decision 0058): the printf conversions of
+  each text whose English has any, and for each text the longest it is in French, German and
+  Spanish, in bytes, which the code that copies it is known to hold. `mods` works these two out
+  again without touching the rest.
 - `excluded` [US address, reason]: English text left as it is, and why.
 - `result_sha1`: for each language, the SHA-1 of the US data sections and the extension block
   as the loader builds them, over the US disc's executable and over the one rebuilt from the
@@ -98,6 +103,16 @@ CHOSEN: dict[int, tuple[str, int]] = {
     0x802EBB48: ("NO_EQUIP", 2),
     0x802EE634: ("cardmsgtbl", 0),         # the shop's blank item row (item_data_row)
     0x803467E8: ("WmemTbl", 0),            # save_menu_display.c's title
+    # The save file list's rows (save_display_draw_slot_row_text), which the tables word another way.
+    # The European program holds the US wording at the same indices (its pointers at 0x80349ED0).
+    0x802EBE40: ("WmemTbl", 6),
+    0x802EBE4C: ("WmemTbl", 7),
+    0x802EBE64: ("WmemTbl", 8),
+    0x802EBE94: ("WmemTbl", 10),
+    # Reworded: the poster of the false Vyse (after the eight names in the European program, too),
+    # and what the guild has heard of one discovery, between the answers 209 and 211.
+    0x802B8F70: ("wanted_name", 8),
+    0x802C1B0C: ("guildMsgTbl", 210),
 }
 
 # Pointer words to one pooled US string whose table strings differ: the shop records 31 and 32,
@@ -139,6 +154,7 @@ def table_lines(words: list[tuple[int, list[tuple[str, int]]]]) -> list[tuple[st
 def read_disc(root: Path):
     """The European disc's executable and string tables, {language: {table: strings}}."""
     eu = dolmap.Dol((root / "sys/main.dol").read_bytes())
+    eu.english_sha1 = hashlib.sha1((root / "files/english.sot").read_bytes()).hexdigest()
     tables = {language: dict(dolmap.read_sot((root / f"files/{language}.sot").read_bytes()))
               for language in ("english", *LANGUAGES)}
     return eu, tables
@@ -201,6 +217,25 @@ def result_sha1(sections: dict[int, bytearray], block: bytearray) -> str:
         sha.update(sections[address])
     sha.update(block)
     return sha.hexdigest()
+
+
+def longest(the_map: dict, eu: dolmap.Dol, tables) -> list[int]:
+    """For each text, its longest translation in bytes."""
+    return [max(len(text_bytes(the_map, n, language, eu, tables)) for language in LANGUAGES)
+            for n in range(len(the_map["texts"]))]
+
+
+def formats(the_map: dict, us: dolmap.Dol) -> list[list]:
+    """[text, "%s%d"] for each text whose English has printf conversions, in order."""
+    rooms = {address: room for address, room, _ in the_map["strings"]}
+    places = [(address, n) for address, _, n in the_map["strings"]] + [(us.word(a), n) for a, n in the_map["pointers"]]
+    found: dict[int, str] = {}
+    for address, n in places:
+        text = (us.bytes_at(address, rooms.get(address, 256)) or b"").split(b"\0", 1)[0]
+        conversions = "".join(m.group().decode() for m in FORMAT_RE.finditer(text))
+        if conversions and found.setdefault(n, conversions) != conversions:
+            raise SystemExit(f"text {n} has {conversions} at 0x{address:08X} and {found[n]} elsewhere")
+    return [[n, found[n]] for n in sorted(found)]
 
 
 def results(the_map: dict, us: dolmap.Dol, eu: dolmap.Dol, tables) -> list[list[str]]:
@@ -523,7 +558,8 @@ def generate(us, eu, tables, symbols, log):
         report.append(f"0x{at:08X} points at {found_strings[w][1]!r}: could be {found}")
 
     the_map = {
-        "kind": "strings", "id": "GEAP8P", "dol_sha1": eu.sha1, "us_dol_sha1": us.sha1,
+        "kind": "strings", "id": "GEAP8P", "dol_sha1": eu.sha1, "header_sha1": eu.header_sha1,
+        "us_dol_sha1": us.sha1, "english_sha1": eu.english_sha1,
         "texts": texts, "pieces": sorted(pieces, key=lambda p: (p[0], p[1])),
         "strings": [[a, room, n] for a, (room, n) in sorted(strings.items())],
         "pointers": pointers, "excluded": excluded,
@@ -535,6 +571,8 @@ def generate(us, eu, tables, symbols, log):
         moved |= set(apply(the_map, us_sections(us), eu, tables, language)[2])
     words = {us.word(at) for at, _ in pointers}
     the_map["code"] = [[a, matcher.name(matcher.holder(a))] for a in sorted(moved - words)]
+    the_map["formats"] = formats(the_map, us)
+    the_map["longest"] = longest(the_map, eu, tables)
     the_map["results"] = results(the_map, us, eu, tables)
     return the_map, report
 
@@ -555,14 +593,18 @@ def emit_c(maps: list[dict]) -> str:
         out += rows(f"{p}_pieces", "uint32_t", 4, [f"    {{{t}, {l}, 0x{a:08X}u, {size}}}," for t, l, a, size in m["pieces"]])
         out += rows(f"{p}_strings", "uint32_t", 3, [f"    {{0x{a:08X}u, {room}, {t}}}," for a, room, t in m["strings"]])
         out += rows(f"{p}_pointers", "uint32_t", 2, [f"    {{0x{a:08X}u, {t}}}," for a, t in m["pointers"]])
+        out += [f"static const SkiesStringsFormat {p}_formats[] = {{",
+                *([f"    {{{n}, {json.dumps(conversions)}}}," for n, conversions in m["formats"]] or ["    {0},"]), "};",
+                f"static const uint16_t {p}_longest[] = {{", *(f"    {n}," for n in m["longest"]), "};"]
         out += [f"static const SkiesStringsResult {p}_results[] = {{",
                 *(f"    {{{json.dumps(code)}, {json.dumps(CODE_FILES[code])}, {json.dumps(a)}, {json.dumps(b)}}},"
                   for code, a, b in m["results"]), "};", ""]
         entries.append(
-            f"    {{{json.dumps(m['id'])}, {json.dumps(m['dol_sha1'])}, {json.dumps(m['us_dol_sha1'])}, "
+            f"    {{{json.dumps(m['id'])}, {json.dumps(m['dol_sha1'])}, {json.dumps(m['header_sha1'])}, "
+            f"{json.dumps(m['us_dol_sha1'])}, "
             f"0x{EXTENSION_BASE:08X}u,\n     {p}_results, {len(m['results'])}u, {p}_tables, {p}_texts, "
             f"{len(m['texts'])}u, {p}_pieces, {len(m['pieces'])}u,\n     {p}_strings, {len(m['strings'])}u, "
-            f"{p}_pointers, {len(m['pointers'])}u}},")
+            f"{p}_pointers, {len(m['pointers'])}u, {p}_formats, {len(m['formats'])}u, {p}_longest,\n     {json.dumps(m['english_sha1'])}}},")
     out += ["const SkiesStringsMap skies_strings_maps[] = {", *(entries or ["    {0},"]), "};",
             f"const uint32_t skies_strings_map_count = {len(maps)}u;"]
     return "\n".join(out) + "\n"
@@ -601,13 +643,29 @@ def cmd_check(args) -> int:
     wrong = [f"{name}: 0x{address:08X} holds {us.bytes_at(address, len(text) + 1)!r}, not {text!r}"
              for name, address, text in source_texts() if us.bytes_at(address, len(text) + 1) != text + b"\0"]
     print("\n".join(wrong), end="\n" if wrong else "")
+    if eu.english_sha1 != the_map["english_sha1"]:
+        wrong.append(f"english.sot has SHA-1 {eu.english_sha1}, not {the_map['english_sha1']}")
+        print(wrong[-1])
     return 0 if got == the_map["results"] and not wrong else 1
+
+
+def cmd_mods(args) -> int:
+    us, eu, tables = load(args)
+    the_map = dolmap.parse_map(Path(args.out).read_text(encoding="utf-8"))
+    if eu.sha1 != the_map["dol_sha1"] or us.sha1 != the_map["us_dol_sha1"]:
+        print("the DOLs are not the ones the map was made from", file=sys.stderr)
+        return 1
+    the_map.update(header_sha1=eu.header_sha1, english_sha1=eu.english_sha1, formats=formats(the_map, us),
+                   longest=longest(the_map, eu, tables))
+    Path(args.out).write_text(dolmap.dump_map(the_map), encoding="utf-8")
+    print(f"{len(the_map['formats'])} texts with conversions; the longest text is {max(the_map['longest'])} bytes")
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("generate", "check"):
+    for name in ("generate", "check", "mods"):
         p = sub.add_parser(name)
         p.add_argument("--us", required=True, help="the US disc's main.dol (GEAE8P)")
         p.add_argument("--eu", required=True, help="the extracted European disc (GEAP8P): sys/ and files/")
@@ -615,7 +673,7 @@ def main() -> int:
         p.add_argument("--out", default=str(REPO_ROOT / "config/regions/GEAP8P-strings.json"))
         p.add_argument("--report", default=str(REPO_ROOT / "build/regions/GEAP8P-strings.md"))
     args = parser.parse_args()
-    return cmd_generate(args) if args.command == "generate" else cmd_check(args)
+    return {"generate": cmd_generate, "check": cmd_check, "mods": cmd_mods}[args.command](args)
 
 
 if __name__ == "__main__":

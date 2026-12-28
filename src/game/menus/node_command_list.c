@@ -145,6 +145,7 @@ extern void panel_record_update_corners(PanelRecord *record);
 extern void sprite_group_draw_quads_state2_default(void *list, u32 state_flags, u32 mode, u32 flags, f32 depth, f32 auxiliary, f32 rgb, f32 alpha);
 extern void *sprite_file_find_group(void* owner, int size);
 extern void text_queue_at_position(s16 x, s16 y, void *text);
+extern void *text_queue_fitted(s32 x, s32 y, const char *text, s32 letters); /* skies: language */
 extern void *text_add_debug_line(s16 x, s16 y, const char *format, ...);
 extern void text_style_set_depth(f32 value);
 extern f32 text_style_get_depth(void);
@@ -561,7 +562,8 @@ void command_list_draw_items(void *payload)
                         alpha);
             command_list_draw_items_tint(icon, 0xFFFFFFFFu);
         }
-        ((void * (*)(s32, s32, const char *))text_queue_at_position)((s16)(x0 + 0x34), (s16)y, (const char *)HOST(item->label_0C));
+        /* skies: language: 17 letters fit before the count at +0x104 */
+        text_queue_fitted((s16)(x0 + 0x34), (s16)y, (const char *)HOST(item->label_0C), 17);
 
         if (list->mode >= 0 && list->mode < 5) {
             if (item->count_05 == -1) {

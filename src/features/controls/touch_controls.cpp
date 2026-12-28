@@ -52,6 +52,7 @@
 #include <string>
 
 extern "C" {
+#include "../options/options.h"
 #include "platform.h"
 extern const unsigned char skies_launcher_fredoka_medium_ttf[];
 extern const unsigned long skies_launcher_fredoka_medium_ttf_size;
@@ -297,6 +298,11 @@ void push_axes(Vec push, s8 *x_axis, s8 *y_axis) {
 
 ImFont *label_font;
 
+void read_layout() {
+  const char *folder = skies_user_folder();
+  layout = folder != nullptr ? load(std::string(folder) + "/touch_layout.txt", style) : defaults(style);
+}
+
 } // namespace
 
 extern "C" {
@@ -335,7 +341,16 @@ int skies_touch_opacity_set(int percent) {
   return 1;
 }
 
-int skies_touch_style_set(const char *value) { return parse_style(value, &style) ? 1 : 0; }
+int skies_touch_style_set(const char *value) {
+  const auto before = style;
+  if (!parse_style(value, &style)) {
+    return 0;
+  }
+  if (label_font != nullptr && style != before) {
+    read_layout(); /* while playing: each style has its own arrangement */
+  }
+  return 1;
+}
 
 /*
  * skies_touch_prepare (port; touch controls).
@@ -352,11 +367,10 @@ int skies_touch_style_set(const char *value) { return parse_style(value, &style)
 void skies_touch_prepare(void) {
   const char *mouse = std::getenv("SKIES_TOUCH_MOUSE");
   mouse_finger = mouse != nullptr && std::strcmp(mouse, "1") == 0;
-  if (mode == Mode::Off || label_font != nullptr) {
+  if ((mode == Mode::Off && !skies_options_available()) || label_font != nullptr) {
     return;
   }
-  const char *folder = skies_user_folder();
-  layout = folder != nullptr ? load(std::string(folder) + "/touch_layout.txt", style) : defaults(style);
+  read_layout();
   ImFontAtlas *atlas = ImGui::GetIO().Fonts;
   if (atlas->Locked) {
     skies_log(SKIES_LOG_WARNING, MODULE, "the font atlas is in use: the buttons use ImGui's font");
@@ -465,9 +479,25 @@ int skies_touch_pad(struct PADStatus *pad) {
     return 0;
   }
   decide_visibility();
-  if (!visible) {
-    std::memset(latched, 0, sizeof(latched));
-    latched_dpad = 0;
+  const int shown = skies_touch_pad_peek(pad);
+  /* The fast-forward latch is read by skies_touch_fast_forward_held, a tick at a time too. */
+  const bool fast_forward = shown != 0 && latched[kFastForward];
+  std::memset(latched, 0, sizeof(latched));
+  latched[kFastForward] = fast_forward;
+  latched_dpad = 0;
+  return shown;
+}
+
+/*
+ * skies_touch_pad_peek (port; touch controls, for skies_pad_now between two ticks).
+ * Game: none.
+ * In: pad, controller 1 as aurora read it.
+ * Out: as skies_touch_pad.
+ * Side effects: on pad, as skies_touch_pad; the latches stay for the game's own read.
+ * Confirmed: read from code.
+ */
+int skies_touch_pad_peek(struct PADStatus *pad) {
+  if (mode == Mode::Off || !visible) {
     return 0;
   }
   if (pad->err != PAD_ERR_NONE) {
@@ -489,11 +519,6 @@ int skies_touch_pad(struct PADStatus *pad) {
   }
   push_axes(stick_push(kStick), &pad->stickX, &pad->stickY);
   push_axes(stick_push(kCStick), &pad->substickX, &pad->substickY);
-  /* The fast-forward latch is read by skies_touch_fast_forward_held, a tick at a time too. */
-  const bool fast_forward = latched[kFastForward];
-  std::memset(latched, 0, sizeof(latched));
-  latched[kFastForward] = fast_forward;
-  latched_dpad = 0;
   return 1;
 }
 

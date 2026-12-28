@@ -24,7 +24,18 @@
  * line, "# fast-forward FRAME SPEED", and a replay plays those back with the buttons
  * (skies_pad_replay_fast_forward). The line "# cheats-menu quit" before the first change says the
  * cheats menu had its Quit game line, which moves where Up and Down wrap; a replay of a file
- * without it leaves the line out (skies_pad_menu_has_quit). Readers of the file that skip '#' lines ignore them.
+ * without it leaves the line out (skies_pad_menu_has_quit). "# cheats-menu options" says the same of
+ * its Options line, and "# option FRAME FLAG<tab>ARGUMENTS" is an option the player changed there
+ * (src/features/options), which a replay changes at that frame. Readers of the file that skip '#' lines
+ * ignore them.
+ *
+ * The live step (src/features/graphics/live_step.c, SKIES_FPS=live=1) reads the controller
+ * between the game's reads too, for the picture alone. A recording notes each change it saw as
+ * "# live FRAME PAST STICKX STICKY SUBY TRIGL TRIGR": the frame of the game's last read, how far
+ * past it (in ticks), and the values on the game's own scale, with the stick as the controller
+ * gave it (RAWX RAWY, which a live battle reads) at the end. A replay hands them back at the
+ * same places (skies_pad_now), so a session played live is shown again as it was; the game
+ * itself never reads them.
  *
  * The touch controls (src/features/controls/touch_controls.cpp) add what a touch screen's fingers
  * hold to controller 1 first, so everything after reads them as the controller's.
@@ -36,6 +47,8 @@
  */
 
 #include "bridge.h"
+#include "../features/options/options.h"
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 
 #include "../features/controls/controls.h"
@@ -72,7 +85,8 @@ static int recorded_any;
 static PadRecord *replay;
 static size_t replay_count, replay_next;
 static int replay_handed_back;
-static int replay_menu_quit; /* the replay says "# cheats-menu quit" */
+static int replay_menu_quit;    /* the replay says "# cheats-menu quit" */
+static int replay_menu_options; /* and "# cheats-menu options" */
 static int replay_then_pace;
 
 void skies_pad_pace_after_replay(void) { replay_then_pace = 1; }
@@ -86,6 +100,26 @@ typedef struct {
 static FastForwardRecord *replay_ff;
 static size_t replay_ff_count, replay_ff_next;
 static unsigned int replay_ff_speed = 1;
+
+/* "# option FRAME ..." lines of the replay. */
+typedef struct {
+    unsigned int frame;
+    char *option;
+} OptionRecord;
+static OptionRecord *replay_options;
+static size_t replay_option_count, replay_option_next;
+
+/* "# live ..." lines of the replay, in the order written. */
+typedef struct {
+    unsigned int frame;
+    float past;
+    SkiesPadNow now;
+} LiveRecord;
+static LiveRecord *replay_live;
+static size_t replay_live_count, replay_live_next;
+static unsigned int last_read_frame; /* skies_vi_frames at the game's last read */
+static SkiesPadNow live_recorded;    /* what the recording holds since then */
+static float replay_hand = -1.0f;    /* skies_pad_replay_hand */
 
 static Press presses[8192]; /* a route that presses A every 20 frames passes 1,024 entries by frame 40000 */
 static int press_count;
@@ -211,8 +245,9 @@ int skies_pad_record(const char *path) {
 
 int skies_pad_replay(const char *path) {
     FILE *in = fopen(path, "r");
-    char line[256];
+    char line[8192]; /* an option's can hold a folder */
     size_t capacity = 0;
+    size_t live_capacity = 0;
 
     if (in == NULL) {
         skies_log(SKIES_LOG_ERROR, "skies::pad", "--replay-pad: cannot read %s", path);
@@ -234,6 +269,39 @@ int skies_pad_replay(const char *path) {
         if (strncmp(line, "# cheats-menu quit", 18) == 0) {
             replay_menu_quit = 1;
             continue;
+        }
+        if (strncmp(line, "# cheats-menu options", 21) == 0) {
+            replay_menu_options = 1;
+            continue;
+        }
+        {
+            OptionRecord option;
+            int text = 0;
+            if (sscanf(line, "# option %u %n", &option.frame, &text) == 1 && text != 0) {
+                line[strcspn(line, "\r\n")] = '\0';
+                option.option = strdup(line + text);
+                replay_options = realloc(replay_options, (replay_option_count + 1) * sizeof(*replay_options));
+                replay_options[replay_option_count++] = option;
+                continue;
+            }
+        }
+        {
+            LiveRecord live;
+            int fields = sscanf(line, "# live %u %f %hd %hd %hd %hu %hu %hd %hd", &live.frame, &live.past,
+                                &live.now.stick_x, &live.now.stick_y, &live.now.substick_y, &live.now.trigger_left,
+                                &live.now.trigger_right, &live.now.raw_x, &live.now.raw_y);
+            if (fields == 7) { /* a line from before the stick's own values were noted */
+                live.now.raw_x = (short)(live.now.stick_x * 72 / 127);
+                live.now.raw_y = (short)(live.now.stick_y * -72 / 127);
+            }
+            if (fields >= 7) {
+                if (replay_live_count == live_capacity) {
+                    live_capacity = live_capacity ? live_capacity * 2 : 1024;
+                    replay_live = realloc(replay_live, live_capacity * sizeof(*replay_live));
+                }
+                replay_live[replay_live_count++] = live;
+                continue;
+            }
         }
         if (line[0] == '#' || sscanf(line, "%u %x %d %d %d %d %d %d %d %d", &record.frame, &button, &v[0], &v[1],
                                      &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) != 10) {
@@ -310,6 +378,38 @@ int skies_pad_replay_fast_forward(unsigned int *speed) {
  */
 int skies_pad_menu_has_quit(void) { return replay == NULL || replay_menu_quit; }
 
+/*
+ * skies_pad_menu_has_options (port; the cheats menu's Options line).
+ * Game: none.
+ * In: the --replay-pad file, if there is one, and whether the launcher chose the options.
+ * Out: whether the menu has the line: in a replay, whether it had it when it was recorded.
+ * Side effects: none.
+ * Confirmed: docs/launcher.md, "In the game".
+ */
+int skies_pad_menu_has_options(void) { return replay != NULL ? replay_menu_options : skies_options_available(); }
+
+/*
+ * skies_pad_record_option, skies_pad_replay_option (port; the launcher's options in the game).
+ * Game: none.
+ * In: an option as src/features/options/options.c writes it; the presented frame (skies_vi_frames).
+ * Out: replay: the next option the recording changed by this frame, or NULL.
+ * Side effects: record writes "# option FRAME ..." under --record-pad; replay steps through them.
+ * Confirmed: docs/launcher.md, "In the game".
+ */
+void skies_pad_record_option(const char *option) {
+    if (record_file != NULL) {
+        fprintf(record_file, "# option %u %s\n", skies_vi_frames(), option);
+        fflush(record_file);
+    }
+}
+
+const char *skies_pad_replay_option(void) {
+    if (replay_option_next >= replay_option_count || replay_options[replay_option_next].frame > skies_vi_frames()) {
+        return NULL;
+    }
+    return replay_options[replay_option_next++].option;
+}
+
 int skies_pad_replaying(void) { return replay != NULL && !replay_handed_back; }
 
 static int same_pad(const PADStatus *a, const PADStatus *b) {
@@ -318,9 +418,110 @@ static int same_pad(const PADStatus *a, const PADStatus *b) {
            a->triggerRight == b->triggerRight && a->analogA == b->analogA && a->analogB == b->analogB;
 }
 
+/* Whether the game's last read of controller 1 was the host's controller (with the touch
+ * screen's fingers) as it stood: no recording, script, autopilot or menu of ours had a hand in it. */
+static int pad_as_held;
+
+/* A read's sticks and triggers for the live step, clamped and scaled as controller_read_pads does. */
+static void pad_to_now(const PADStatus *pad, SkiesPadNow *now) {
+    PADStatus host[PAD_MAX_CONTROLLERS];
+    float x;
+    float y;
+    memset(host, 0, sizeof(host));
+    host[0] = *pad;
+    PADClamp(host);
+    x = 128.0f * ((float)host[0].stickX / 56.0f);
+    y = 128.0f * (((float)host[0].stickY * -1.0f) / 56.0f);
+    now->stick_x = (short)(x >= 127.0f ? 127 : x <= -128.0f ? -128 : (int)x);
+    now->stick_y = (short)(y >= 127.0f ? 127 : y <= -128.0f ? -128 : (int)y);
+    now->substick_y = host[0].substickY;
+    now->trigger_left = host[0].triggerLeft;
+    now->trigger_right = host[0].triggerRight;
+    now->raw_x = pad->stickX;
+    now->raw_y = pad->stickY;
+}
+
+static int same_now(const SkiesPadNow *a, const SkiesPadNow *b) {
+    return a->stick_x == b->stick_x && a->stick_y == b->stick_y && a->substick_y == b->substick_y &&
+           a->trigger_left == b->trigger_left && a->trigger_right == b->trigger_right && a->raw_x == b->raw_x &&
+           a->raw_y == b->raw_y;
+}
+
+/* The recording's sample for a picture `past` the game's last read: 0 when it has none. */
+static int replayed_now(float past, SkiesPadNow *now) {
+    int found = 0;
+    size_t i;
+    while (replay_live_next < replay_live_count && replay_live[replay_live_next].frame < last_read_frame) {
+        replay_live_next++;
+    }
+    for (i = replay_live_next; i < replay_live_count && replay_live[i].frame == last_read_frame &&
+                               replay_live[i].past <= past + 0.0005f;
+         i++) {
+        *now = replay_live[i].now;
+        found = 1;
+    }
+    if (replay_live_count == 0 && replay_hand >= 0.0f && past >= replay_hand && replay_next < replay_count &&
+        replay[replay_next].frame <= last_read_frame + 2) {
+        pad_to_now(&replay[replay_next].pad, now);
+        found = 1;
+    }
+    return found;
+}
+
+/*
+ * skies_pad_replay_hand (port; SKIES_FPS=livehand=<0..1>, a test of the live step).
+ * Game: none.
+ * In: how far past a tick the hand is taken to have moved, in ticks; below 0 for off.
+ * Out: none.
+ * Side effects: a --replay-pad file with no "# live" lines then gives skies_pad_now the next
+ *   tick's sample (two presented frames on) from there, as a hand that moved between the game's
+ *   reads would have.
+ * Confirmed: read from code.
+ */
+void skies_pad_replay_hand(float past) { replay_hand = past; }
+
+/*
+ * skies_pad_now (port; the live step, src/features/graphics/live_step.c).
+ * Game: none; between two ticks, after the host's events were polled.
+ * In: how far past the game's last read the picture is, in ticks (0 to 1).
+ * Out: 1 and controller 1's sticks and triggers as they stand now (the fingers on the touch
+ *   controls with them), clamped and scaled as controller_read_pads does; under --replay-pad,
+ *   as they stood there when recorded, if the recording has a sample. 0 when the game's last
+ *   read was not the host's controller alone, so that a recording or a menu is not given what
+ *   a hand does meanwhile.
+ * Side effects: none on the game: its pads are read at its next tick. Under --record-pad, a
+ *   change since the last sample is noted.
+ * Confirmed: read from code.
+ */
+int skies_pad_now(float past, SkiesPadNow *now) {
+    PADStatus host[PAD_MAX_CONTROLLERS];
+    if (skies_pad_replaying()) {
+        return replayed_now(past, now);
+    }
+    if (!pad_as_held) {
+        return 0;
+    }
+    memset(host, 0, sizeof(host));
+    PADRead(host);
+    skies_touch_pad_peek(&host[0]);
+    if (host[0].err != PAD_ERR_NONE) {
+        return 0;
+    }
+    pad_to_now(&host[0], now);
+    if (record_file != NULL && !same_now(&live_recorded, now)) {
+        live_recorded = *now;
+        fprintf(record_file, "# live %u %.3f %d %d %d %u %u %d %d\n", last_read_frame, past, now->stick_x, now->stick_y,
+                now->substick_y, now->trigger_left, now->trigger_right, now->raw_x, now->raw_y);
+        fflush(record_file);
+    }
+    return 1;
+}
+
 /* PADRead */
 u32 fn_8024084C(GamePADStatus *game) {
     PADStatus host[PAD_MAX_CONTROLLERS];
+    PADStatus held;
+    int taken = 0;
     u32 result;
 
     skies_controls_apply_default(); /* the default keys, unless the player saved their own */
@@ -329,6 +530,7 @@ u32 fn_8024084C(GamePADStatus *game) {
     if (skies_touch_pad(&host[0])) { /* the touch controls (src/features/controls/touch_controls.cpp) */
         result |= PAD_CHAN0_BIT;
     }
+    held = host[0];
     if (press_count != 0) {
         /* A script stands in for controller 1, so it reads as connected throughout. */
         u32 scripted = scripted_buttons();
@@ -382,6 +584,7 @@ u32 fn_8024084C(GamePADStatus *game) {
         result |= PAD_CHAN0_BIT;
     }
     if (skies_dialogue_log_pad(&host[0])) {
+        taken = 1;
         /* The dialogue log has controller 1 (src/features/dialogue/dialogue_log.cpp): the game
          * sees it released, and so does --record-pad, so a recording replays the same
          * without the log. */
@@ -389,7 +592,16 @@ u32 fn_8024084C(GamePADStatus *game) {
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
+    if (skies_save_state_pad(&host[0])) {
+        taken = 1;
+        /* The save states' slots have controller 1 (src/features/savestate/save_state_slots.cpp):
+         * the game sees it released, and so does --record-pad. */
+        host[0].button = 0;
+        host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
+        host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
+    }
     if (skies_photo_pad(&host[0])) {
+        taken = 1;
         /* Photo mode has controller 1 (src/features/photo/photo_mode.cpp): the game sees it
          * released, and so does --record-pad, so a recording replays the same without it. */
         host[0].button = 0;
@@ -400,6 +612,9 @@ u32 fn_8024084C(GamePADStatus *game) {
         if (!recorded_any && skies_pad_menu_has_quit()) {
             fputs("# cheats-menu quit\n", record_file);
         }
+        if (!recorded_any && skies_pad_menu_has_options()) {
+            fputs("# cheats-menu options\n", record_file);
+        }
         recorded = host[0];
         recorded_any = 1;
         fprintf(record_file, "%u %04x %d %d %d %d %d %d %d %d\n", skies_vi_frames(), host[0].button, host[0].stickX,
@@ -409,14 +624,18 @@ u32 fn_8024084C(GamePADStatus *game) {
     }
     skies_spell_skip_pad(&host[0]); /* --skip-spells: the game never sees Start during a spell */
     if (skies_cheat_menu_pad(&host[0])) {
+        taken = 1;
         /* The cheats menu has controller 1 (cheat_menu.cpp): the game sees it released. */
         host[0].button = 0;
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
     }
+    pad_as_held = !taken && press_count == 0 && !skies_pad_replaying() && same_pad(&held, &host[0]);
+    last_read_frame = skies_vi_frames();
+    pad_to_now(&host[0], &live_recorded);
     if (skies_live_battle_pad(&host[0])) {
         /* --live-battles reads controller 1 itself in a battle (src/features/live_battle):
-         * the game sees it released. */
+         * the game sees it released, and the live step reads on for the battle's leader. */
         host[0].button = 0;
         host[0].stickX = host[0].stickY = host[0].substickX = host[0].substickY = 0;
         host[0].triggerLeft = host[0].triggerRight = host[0].analogA = host[0].analogB = 0;
@@ -446,4 +665,15 @@ void fn_8023FAC4(GamePADStatus *game) {
     }
     PADClamp(host);
     to_game(game, host);
+}
+
+/* Save states (src/features/savestate): where a replayed recording has got to, so a test that
+ * loads a state plays the same input again. */
+void skies_state_pad(SkiesState *state) {
+    SKIES_STATE_VALUE(state, replay_next);
+    SKIES_STATE_VALUE(state, replay_pad);
+    SKIES_STATE_VALUE(state, replay_handed_back);
+    SKIES_STATE_VALUE(state, replay_ff_next);
+    SKIES_STATE_VALUE(state, replay_option_next);
+    SKIES_STATE_VALUE(state, replay_live_next);
 }

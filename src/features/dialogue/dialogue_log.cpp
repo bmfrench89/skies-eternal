@@ -72,13 +72,18 @@ extern "C" {
 
 #include "../controls/controls.h"
 #include "../language/language.h"
+#include "../language/text_page.h"
+#include "../options/options.h"
+#include "../savestate/save_state.h"
 extern const unsigned char skies_launcher_fredoka_medium_ttf[];
 extern const unsigned long skies_launcher_fredoka_medium_ttf_size;
 extern const unsigned char skies_launcher_japanese_ttf[];
 extern const unsigned long skies_launcher_japanese_ttf_size;
+extern const unsigned char skies_launcher_letters_ttf[];
+extern const unsigned long skies_launcher_letters_ttf_size;
 }
 
-/* The launcher's typefaces, when it loaded them (launcher.cpp). */
+/* The launcher's typefaces, when it loaded them (src/launcher). */
 ImFont *skies_launcher_overlay_font(bool heading);
 
 #define MODULE "skies::dialoguelog"
@@ -103,8 +108,8 @@ std::deque<Entry> entries;
 Entry building;
 bool building_any;
 std::set<unsigned int> unmapped; /* Shift-JIS codes met that the log cannot show, logged once */
-ImFont *japanese_font;          /* the log's font with Japanese (skies_dialogue_log_prepare) */
-std::vector<ImWchar> japanese_ranges; /* its Japanese characters: the atlas keeps the pointer */
+ImFont *language_font; /* the log's font with Japanese or a language mod (skies_dialogue_log_prepare) */
+std::vector<ImWchar> language_ranges; /* its characters past Latin-1: the atlas keeps the pointer */
 
 bool open;
 bool draining;      /* closed, but buttons are still held */
@@ -210,9 +215,10 @@ void append_utf8(std::string &out, unsigned int code) {
   }
 }
 
-/* Appends European text (Windows-1252, one byte a character; decision 0046) to `out` as
- * UTF-8. A name's brackets (\xAB and \xBB) are dropped. */
+/* Appends European text (Windows-1252, one byte a character; decision 0046), or a language
+ * mod's (one byte a character in its own page; decision 0058), to `out` as UTF-8. A name's brackets (\xAB and \xBB) are dropped. */
 void append_single_byte(std::string &out, const unsigned char *p, bool name) {
+  const bool mod = skies_language_is_mod() != 0;
   for (; *p != 0; p++) {
     unsigned int code = *p;
     if (code == '\n') {
@@ -221,6 +227,11 @@ void append_single_byte(std::string &out, const unsigned char *p, bool name) {
       out += ' ';
     } else if (code >= 0x20 && code < 0x7F) {
       out += (char)code;
+    } else if (mod && code >= 0x80) {
+      const unsigned int unicode = skies_text_page_unicode(code);
+      if (unicode != 0 && !(name && (code == 0xAB || code == 0xBB))) {
+        append_utf8(out, unicode);
+      }
     } else if (code >= 0xA0) {
       if (!(name && (code == 0xAB || code == 0xBB))) {
         append_utf8(out, code);
@@ -237,7 +248,7 @@ void append_single_byte(std::string &out, const unsigned char *p, bool name) {
  * dropped. */
 void append(std::string &out, const char *text, bool name) {
   const unsigned char *p = reinterpret_cast<const unsigned char *>(text);
-  if (skies_language_text_encoding() == SKIES_TEXT_WINDOWS_1252) {
+  if (skies_language_text_encoding() != SKIES_TEXT_SHIFT_JIS) {
     append_single_byte(out, p, name);
     return;
   }
@@ -543,7 +554,7 @@ bool button_down(SDL_GamepadButton button) {
 }
 
 /* ------------------------------------------------------------------------- */
-/* The Japanese font */
+/* The font for Japanese and for a language mod */
 
 void add_character(unsigned int unicode, void *context) {
   if (unicode >= 0x100) {
@@ -551,11 +562,18 @@ void add_character(unsigned int unicode, void *context) {
   }
 }
 
-/* The characters skies_shift_jis_unicode gives from U+0100 on (Fredoka has the rest), as
- * ImGui's glyph ranges: pairs of first and last, then 0. */
-std::vector<ImWchar> shift_jis_ranges() {
+/* The characters of the language's text from U+0100 on (Fredoka has the rest), as ImGui's glyph
+ * ranges, pairs of first and last, then 0: what skies_shift_jis_unicode gives, or a language
+ * mod's own page. */
+std::vector<ImWchar> text_ranges() {
   std::vector<ImWchar> characters;
-  skies_shift_jis_characters(add_character, &characters);
+  if (skies_language_is_mod()) {
+    for (unsigned int byte = 0x80; byte < 0x100; ++byte) {
+      add_character(skies_text_page_unicode(byte), &characters);
+    }
+  } else {
+    skies_shift_jis_characters(add_character, &characters);
+  }
   std::sort(characters.begin(), characters.end());
   characters.erase(std::unique(characters.begin(), characters.end()), characters.end());
   std::vector<ImWchar> ranges;
@@ -582,7 +600,7 @@ void close_log(unsigned int frame) {
 
 extern "C" {
 
-void skies_dialogue_log_enable(void) { enabled = true; }
+void skies_dialogue_log_enable(int on) { enabled = on != 0; }
 
 /*
  * skies_dialogue_log_prepare (port; --dialogue-log).
@@ -593,18 +611,19 @@ void skies_dialogue_log_enable(void) { enabled = true; }
  *   Medium with M PLUS Rounded 1c Medium merged in for every character code page 932 gives
  *   (about 3,600; assets/launcher/README.md), rasterized near the log's text size (a 30th
  *   of the window's height) but no larger than 40 pixels, which keeps the atlas about
- *   2048x3300. Without the launcher it first adds ImGui's default font, so that stays the
+ *   2048x3300. With a language mod (decision 0058), the same with the mod's own letters. Without the launcher it first adds ImGui's default font, so that stays the
  *   first font, which the cheats menu and the other overlays use. aurora rebuilds the
  *   atlas's texture at the next frame (imgui::new_frame).
  * Confirmed: Mac run with the Japanese disc, 2026-12-14 (docs/dialogue-log.md, "Japanese").
  */
 void skies_dialogue_log_prepare(void) {
-  if (!enabled || !skies_language_japanese() || japanese_font != nullptr) {
+  const bool mod = skies_language_is_mod() != 0;
+  if ((!enabled && !skies_options_available()) || (!skies_language_japanese() && !mod) || language_font != nullptr) {
     return;
   }
   ImFontAtlas *atlas = ImGui::GetIO().Fonts;
   if (atlas->Locked) {
-    skies_log(SKIES_LOG_WARNING, MODULE, "the font atlas is in use: the log shows no Japanese");
+    skies_log(SKIES_LOG_WARNING, MODULE, "the font atlas is in use: the log shows Latin-1 alone");
     return;
   }
   SDL_Window *window = aurora_get_window();
@@ -618,7 +637,7 @@ void skies_dialogue_log_prepare(void) {
     SDL_GetWindowSize(window, &width, &height);
   }
   const float pixels = std::clamp(std::max(14.0f, (float)height / 30.0f) * density, 20.0f, 40.0f);
-  japanese_ranges = shift_jis_ranges();
+  language_ranges = text_ranges();
   if (atlas->Fonts.empty()) {
     atlas->AddFontDefault();
   }
@@ -630,20 +649,24 @@ void skies_dialogue_log_prepare(void) {
   ImFont *font = atlas->AddFontFromMemoryTTF(const_cast<unsigned char *>(skies_launcher_fredoka_medium_ttf),
                                              (int)skies_launcher_fredoka_medium_ttf_size, pixels, &latin, nullptr);
   if (font == nullptr) {
-    skies_log(SKIES_LOG_WARNING, MODULE, "cannot load the log's font: the log shows no Japanese");
+    skies_log(SKIES_LOG_WARNING, MODULE, "cannot load the log's font: the log shows Latin-1 alone");
     return;
   }
-  ImFontConfig japanese;
-  japanese.FontDataOwnedByAtlas = false;
-  japanese.MergeMode = true;
-  japanese.OversampleH = 1; /* the kana and kanji are many; one sample across is enough for them */
-  japanese.PixelSnapH = false;
-  atlas->AddFontFromMemoryTTF(const_cast<unsigned char *>(skies_launcher_japanese_ttf),
-                              (int)skies_launcher_japanese_ttf_size, pixels, &japanese, japanese_ranges.data());
+  ImFontConfig more;
+  more.FontDataOwnedByAtlas = false;
+  more.MergeMode = true;
+  more.OversampleH = mod ? 2 : 1; /* the kana and kanji are many; one sample across is enough for them */
+  more.PixelSnapH = false;
+  if (language_ranges.size() > 1) {
+    atlas->AddFontFromMemoryTTF(
+        const_cast<unsigned char *>(mod ? skies_launcher_letters_ttf : skies_launcher_japanese_ttf),
+        (int)(mod ? skies_launcher_letters_ttf_size : skies_launcher_japanese_ttf_size), pixels, &more,
+        language_ranges.data());
+  }
   font->Scale = 1.0f / density;
-  japanese_font = font;
-  skies_log(SKIES_LOG_INFO, MODULE, "the log's Japanese font: %zu ranges at %.0f pixels",
-            (japanese_ranges.size() - 1) / 2, pixels);
+  language_font = font;
+  skies_log(SKIES_LOG_INFO, MODULE, "the log's %s font: %zu ranges at %.0f pixels", skies_language_code(),
+            (language_ranges.size() - 1) / 2, pixels);
 }
 
 int skies_dialogue_log_enabled(void) { return enabled; }
@@ -807,7 +830,7 @@ void skies_dialogue_log_draw(void) {
     return;
   }
   ImGuiIO &io = ImGui::GetIO();
-  ImFont *body = japanese_font != nullptr ? japanese_font : skies_launcher_overlay_font(false);
+  ImFont *body = language_font != nullptr ? language_font : skies_launcher_overlay_font(false);
   ImFont *heading = skies_launcher_overlay_font(true);
   ImFont *base = body != nullptr ? body : ImGui::GetFont();
   /* Text about a 30th of the screen's height, whichever font. */
@@ -920,8 +943,51 @@ void skies_game_text_utf8(const char *text, char *out, size_t size) {
   std::snprintf(out, size, "%s", trimmed(converted).c_str());
 }
 
+/* Save states (src/features/savestate): the lines heard so far and the one being gathered, so a
+ * loaded state's log ends where its scene is. */
+void skies_state_dialogue_log(SkiesState *state) {
+  std::string text; /* each entry: whether it is a choice, then its two strings, each ended by a 0 */
+  const auto put = [&text](const Entry &entry) {
+    text += entry.choice ? '1' : '0';
+    (text += entry.speaker) += '\0';
+    (text += entry.text) += '\0';
+  };
+  uint32_t size;
+  if (!skies_state_loading(state)) {
+    put(building);
+    for (const Entry &entry : entries) {
+      put(entry);
+    }
+  }
+  size = (uint32_t)text.size();
+  skies_state_local(state, "dialogue log size", &size, sizeof(size));
+  text.resize(size);
+  skies_state_local(state, "dialogue log", text.data(), size);
+  SKIES_STATE_VALUE(state, building_any);
+  if (!skies_state_loading(state)) {
+    return;
+  }
+  entries.clear();
+  building = Entry{};
+  bool first = true;
+  for (size_t at = 0; at < text.size();) {
+    Entry entry{};
+    entry.choice = text[at++] == '1';
+    entry.speaker = text.c_str() + at;
+    at += entry.speaker.size() + 1;
+    entry.text = text.c_str() + std::min(at, text.size());
+    at += entry.text.size() + 1;
+    if (first) {
+      building = std::move(entry);
+      first = false;
+    } else {
+      entries.push_back(std::move(entry));
+    }
+  }
+}
+
 } // extern "C"
 
 /* The log's font with Japanese, or null: without it, the game's Japanese text shows in no
  * overlay font (the cheats menu's Items and Party pages draw names in it). */
-ImFont *skies_dialogue_log_japanese_font() { return japanese_font; }
+ImFont *skies_dialogue_log_japanese_font() { return language_font; }

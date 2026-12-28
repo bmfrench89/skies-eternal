@@ -151,6 +151,7 @@
  * skies_model_file_relocated, as texture_data.c records its conversions.
  */
 
+#include "../features/savestate/save_state.h"
 #include "platform.h"
 #include "../game/include/model_data.h"
 
@@ -1103,4 +1104,10 @@ int skies_model_file_to_host(void *file, unsigned int length) {
     free(m.done);
     skies_log(SKIES_LOG_DEBUG, MODULE, "model file %p: %u records in host order", file, count);
     return 1;
+}
+
+/* Save states (src/features/savestate): the blocks already converted. */
+void skies_state_model_data(SkiesState *state) {
+    SKIES_STATE_VALUE(state, relocated);
+    SKIES_STATE_VALUE(state, relocated_next);
 }

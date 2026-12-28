@@ -10,6 +10,7 @@
 #include "battle_globals.h"
 #include "battle_camera.h"
 #include "pad_record.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 
 typedef signed short s16;
 typedef unsigned int u32;
@@ -1711,6 +1712,16 @@ void battle_model_reference_draw(BattleModelReferenceDrawObject *object)
     render_matrix_pop();
 }
 
+/* Port: two entries of a texture list are about to change places; the 2.0 scene may still have
+ * to draw a model with them as they are (decision 0054). */
+static inline void entries_swapped(void *entries, int index) {
+    if (skies_scene_live != 0) {
+        skies_scene_edit(entries, sizeof(BattleModelReferenceDrawBlendedRecord));
+        skies_scene_edit((BattleModelReferenceDrawBlendedRecord *)entries + index,
+                         sizeof(BattleModelReferenceDrawBlendedRecord));
+    }
+}
+
 /* --- 0x8003440C: draw a battle model reference, optionally blended between two motions --- */
 
 /*
@@ -1756,6 +1767,7 @@ void battle_model_reference_draw_blended(BattleModelReferenceDrawBlendedObject *
             BattleModelReferenceDrawBlendedRecord *entries = (BattleModelReferenceDrawBlendedRecord *)HOST(table->entries);
             BattleModelReferenceDrawBlendedRecord temporary;
 
+            entries_swapped(entries, (u16)index);
             temporary = entries[0];
             entries[0] = entries[(u16)index];
             entries[(u16)index] = temporary;
@@ -1805,6 +1817,7 @@ void battle_model_reference_draw_blended(BattleModelReferenceDrawBlendedObject *
             BattleModelReferenceDrawBlendedRecord *entries = (BattleModelReferenceDrawBlendedRecord *)HOST(table->entries);
             BattleModelReferenceDrawBlendedRecord temporary;
 
+            entries_swapped(entries, (u16)index);
             temporary = entries[0];
             entries[0] = entries[(u16)index];
             entries[(u16)index] = temporary;
@@ -2050,6 +2063,7 @@ void battle_model_reference_draw_attached(BattleModelReferenceDrawAttachedPacket
             BattleModelReferenceDrawBlendedTable *table = (BattleModelReferenceDrawBlendedTable *)HOST(packet->table_08);
             BattleModelReferenceDrawAttachedEntry *entries = (BattleModelReferenceDrawAttachedEntry *)HOST(table->entries);
 
+            entries_swapped(entries, (u16)index);
             saved = entries[0];
             entries[0] = entries[(u16)index];
             entries[(u16)index] = saved;
@@ -2094,6 +2108,7 @@ void battle_model_reference_draw_attached(BattleModelReferenceDrawAttachedPacket
             BattleModelReferenceDrawBlendedTable *table = (BattleModelReferenceDrawBlendedTable *)HOST(packet->table_08);
             BattleModelReferenceDrawAttachedEntry *entries = (BattleModelReferenceDrawAttachedEntry *)HOST(table->entries);
 
+            entries_swapped(entries, (u16)index);
             saved = entries[0];
             entries[0] = entries[(u16)index];
             entries[(u16)index] = saved;
@@ -2146,6 +2161,7 @@ void battle_model_reference_draw_with_motion(BattleModelReferenceDrawBlendedObje
             BattleModelReferenceDrawBlendedRecord *entries = (BattleModelReferenceDrawBlendedRecord *)HOST(table->entries);
             BattleModelReferenceDrawBlendedRecord temporary;
 
+            entries_swapped(entries, (u16)index);
             temporary = entries[0];
             entries[0] = entries[(u16)index];
             entries[(u16)index] = temporary;
@@ -2195,6 +2211,7 @@ void battle_model_reference_draw_with_motion(BattleModelReferenceDrawBlendedObje
             BattleModelReferenceDrawBlendedRecord *entries = (BattleModelReferenceDrawBlendedRecord *)HOST(table->entries);
             BattleModelReferenceDrawBlendedRecord temporary;
 
+            entries_swapped(entries, (u16)index);
             temporary = entries[0];
             entries[0] = entries[(u16)index];
             entries[(u16)index] = temporary;
@@ -2232,6 +2249,10 @@ void battle_texture_list_copy_entry(BattleModelReferenceDrawBlendedTable *dst, i
     }
     if (src_index >= src->count) {
         return;
+    }
+    if (skies_scene_live != 0) { /* port: the scene may still have to draw with the entry (decision 0054) */
+        skies_scene_edit((BattleModelReferenceDrawBlendedRecord *)HOST(dst->entries) + dst_index,
+                         sizeof(BattleModelReferenceDrawBlendedRecord));
     }
     ((BattleModelReferenceDrawBlendedRecord *)HOST(dst->entries))[dst_index] = ((BattleModelReferenceDrawBlendedRecord *)HOST(src->entries))[src_index];
 }

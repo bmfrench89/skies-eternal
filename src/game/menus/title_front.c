@@ -16,6 +16,7 @@
 #include "vec3f.h"
 #include "camera_view.h"
 #include "sprite.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 
 typedef signed int s32;
 
@@ -552,6 +553,8 @@ s32 title_front_fade_screen(s32* state, u32* counter, u32 limit);
 
 extern int skies_scene_title_state(int state);
 extern int skies_scene_skips_boot_screens(void);
+extern void skies_new_game_plus_pick(int on); /* --new-game-plus (docs/new-game-plus.md) */
+extern int skies_new_game_plus_taken(void);
 
 /* --- 0x80228A20: run a frame of the title front end --- */
 
@@ -602,6 +605,8 @@ void title_front_state17_wait_startup(void) {
     if (result != -1) {
         if (result == 1) {
             main_mode_states[MAIN_MODE_TITLE] = 9; /* title screen setup, title_screen_setup */
+        } else if (skies_new_game_plus_taken()) { /* skies: --new-game-plus, on to a new game */
+            main_mode_states[MAIN_MODE_TITLE] = 0xE;
         } else {
             main_mode_states[MAIN_MODE_TITLE] = 0x12; /* idle state title_front_state18_empty */
             main_mode_enter(6); /* select main mode 6 */
@@ -646,6 +651,7 @@ void title_front_state15_storage_screen(void)
 }
 
 extern void skies_dialogue_log_clear(void); /* --dialogue-log (docs/dialogue-log.md) */
+extern void skies_new_game_plus_begin(void);
 
 /* --- 0x80228BE4: state 14: clear the game for a new game --- */
 
@@ -666,6 +672,7 @@ void title_front_state14_clear_for_new_game(void) {
     event_flags[0x22] |= 0x20; /* byte offset +0x88 of the flag table */
 
     storage_screen_clear_record();
+    skies_new_game_plus_begin(); /* skies: --new-game-plus, what the finished game hands over */
     main_mode_states[MAIN_MODE_TITLE] = 0xF;
 }
 
@@ -735,6 +742,7 @@ void title_movie_state_advance_or_leave(void)
     if (title_front_fade_screen(&title_fade_mode, &title_fade_tick, 0) != 0) {
         sound_request_stop_by_id(title_stream_handle);
         title_screen_teardown();
+        skies_new_game_plus_pick(title_screen_root->kind_18 == 2); /* skies: --new-game-plus */
         switch (title_screen_root->kind_18) {
         case 'w':
             main_mode_states[MAIN_MODE_TITLE] = 2;
@@ -744,6 +752,7 @@ void title_movie_state_advance_or_leave(void)
             controller_store_flag_word(1);
             main_mode_states[MAIN_MODE_TITLE] = 0xE;
             break;
+        case 2: /* skies: --new-game-plus, the load screen picks the save to start from */
         case 1:
             controller_store_flag_word(1);
             main_mode_states[MAIN_MODE_TITLE] = 0x10;
@@ -1228,7 +1237,10 @@ void title_draw_cycle_scene(void)
             render_set_blend_side(1, 6);
             chunk_cpu_set_four_values(&dim);
         }
-        chunk_cpu_draw_tree_effect(mesh_data);
+        if (skies_scene_live == 0 ||
+            skies_scene_take_chunks(mesh_data, SKIES_SCENE_CHUNKS_EFFECT, __builtin_return_address(0)) == 0) {
+            chunk_cpu_draw_tree_effect(mesh_data); /* port: else the scene draws it (decision 0054) */
+        }
         render_matrix_pop();
     }
 
@@ -1279,7 +1291,10 @@ void title_draw_cycle_scene(void)
         render_matrix_scale(0, 1.0f, 1.0f, 1.0f);
         data = ((TitleDrawCycleSceneMesh *)HOST(model_of(entries)->mesh_00))->data_08;
         render_texture_select_list(model_of(entries)->texture_08);
-        chunk_cpu_draw_tree_effect(data);
+        if (skies_scene_live == 0 ||
+            skies_scene_take_chunks(data, SKIES_SCENE_CHUNKS_EFFECT, __builtin_return_address(0)) == 0) {
+            chunk_cpu_draw_tree_effect(data); /* port: else the scene draws it (decision 0054) */
+        }
     }
     render_matrix_pop();
     render_set_depth_test(1, 3, 1);

@@ -55,7 +55,22 @@ static unsigned long long dump_header_frames;
 static int dump_armed;
 static int dump_done;
 
-void skies_audio_mute(void) { output_muted = 1; }
+/*
+ * skies_audio_mute (port; --mute, --background and the launcher's options in the game).
+ * Game: none.
+ * In: whether the output is silent.
+ * Out: none.
+ * Side effects: silences the open output, the Dreamcast music's stream with it, or lets it sound
+ *   again; a muted game that never opened one opens it with the next sound it makes.
+ */
+void skies_audio_mute(int mute) {
+    output_muted = mute;
+    if (output_device != 0) {
+        skies_audio_output_gain(1.0f);
+    } else if (!mute) {
+        output_tried = 0;
+    }
+}
 
 /* SKIES_AUDIO_TRACE: how often the output ran dry (the device drained the queue: a gap) or
  * dropped a frame (more than QUEUE_LIMIT_MS queued), each logged as it happens. */
@@ -205,12 +220,14 @@ void skies_audio_output_state(float *queued_ms, float *ratio) {
  *   skipped spell runs fast behind a black screen (src/features/fastforward/spell_skip.cpp).
  * In: gain, 0 (silent) to 1 (as made).
  * Out: none.
- * Side effects: sets the logical device's gain (SDL_SetAudioDeviceGain), when one is open.
+ * Side effects: sets the logical device's gain (SDL_SetAudioDeviceGain), when one is open; it
+ *   stays 0 while the output is muted.
  *   The samples made, and the WAV dump, are unchanged.
  * Confirmed: Mac runs of the spell skip (docs/fast-forward.md, "Skipping a spell").
  */
 void skies_audio_output_gain(float gain) {
     if (output_device != 0) {
+        gain = output_muted ? 0.0f : gain;
         SDL_SetAudioDeviceGain(output_device, gain < 0.0f ? 0.0f : gain > 1.0f ? 1.0f : gain);
     }
 }

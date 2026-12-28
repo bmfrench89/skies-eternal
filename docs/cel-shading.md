@@ -64,6 +64,18 @@ of 60000) kept near-black outlines that came and went as the ship turned
 (the development notes). `SKIES_CEL_INK_FOG=0` inks without the
 fog fade, for comparing.
 
+They fade with the real clouds too. The clouds are laid over the scene before the ink, and the
+ink read only the depth under them, so land wholly hidden by a storm left its outline hanging in
+the cloud (triangles and coastlines among the tornadoes, 2026-12-26). The ink now multiplies its
+strength by how much of the scenery the clouds before it leave to see, from the clouds' own
+smaller picture. Only its samples about as far off as the pixel count, so a mast against thick
+cloud keeps its line.
+
+Over Nasr's desert the clouds' composite moves the scenery's colour a few pixels, as hot air does
+(weather.md, item 9), and the ink, read from the depth, stayed straight: a strip of cliff showed
+above its own line (Endymion, 2026-12-26). The ink now looks its pixel up at the same moved place,
+with the same WGSL (`ShimmerShader`, real_clouds.cpp).
+
 ### When the pass runs
 
 After the 3D scene, before the 2D overlay: menus, the battle HUD and text write no depth

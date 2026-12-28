@@ -351,6 +351,7 @@ extern s8 memory_card_format_slot_label_format[8];
 extern char memory_card_has_skies_save_format[6];
 extern const char restored_name_text[1];
 extern int skies_retail_card_pacing;
+extern void skies_new_game_plus_note_slot(int slot, const u8 *image); /* --new-game-plus */
 /* --save-files (src/features/saves/save_files.c, decision 0032): the list's page decides
  * the file number of each row. */
 extern int skies_save_files;
@@ -440,6 +441,9 @@ extern void skies_unplaced_load_arm(void);
 extern void skies_load_where_saved_stamp(u8 *image);
 extern void skies_dialogue_log_stamp(u8 *image);         /* --dialogue-log (docs/dialogue-log.md) */
 extern void skies_dialogue_log_restore(const u8 *image);
+extern int skies_new_game_plus_take(const u8 *image);    /* New Game+ (docs/new-game-plus.md) */
+extern void skies_new_game_plus_stamp(u8 *image);
+extern void skies_new_game_plus_restore(const u8 *image);
 SaveBuildImageFromGameResource *save_build_image_from_game(void);
 u32 save_checksum_words(const u32* data, u32 size);
 void memory_card_clear_transfer_counters(int index);
@@ -1085,6 +1089,7 @@ static void scan_step(Task *task) {
       CARD_MENU(owner)->slots_20[task->state->slot].party_0E[2] = data->party[2];
       CARD_MENU(owner)->slots_20[task->state->slot].party_0E[3] = data->party[3];
       memcpy(&CARD_MENU(owner)->slots_20[task->state->slot].saved_12, &data->saved, 8);
+      skies_new_game_plus_note_slot(task->state->slot, (const u8 *)data); /* skies: --new-game-plus */
     }
     arena_free_list0_clone(task->buffer);
     task->buffer = 0;
@@ -1977,13 +1982,17 @@ void *save_buffer_prepare_write(void *data, int channel, const char *path) {
  *   when the index at +0x1568 is set, the name at +0x156A from the string tables; calls the
  *   refresh routines; sets field_stage_requested = 1 and variable 15 to 20000. With
  *   --load-where-saved (decision 0033), arms the placement from the image
- *   (src/features/saves/load_where_saved.c).
+ *   (src/features/saves/load_where_saved.c). When New Game+ was picked on the title, writes
+ *   nothing: the feature keeps the image's party instead (docs/new-game-plus.md).
  * Confirmed: port runs and Dolphin loading the same save (PR #46,
  *   the development notes, decisions 0017 and 0033); called by the load step
  *   card_menu_wait_read_and_restore after the checksum passes (read from code).
  */
 void save_restore_game_from_image(u8 *state) {
     int i;
+    if (skies_new_game_plus_take(state)) { /* skies: --new-game-plus takes the party and leaves the rest */
+        return;
+    }
     play_time_set(*(void **)(state + 0x31EC));
     words_copy_block(((u8 *)&game_progress), state + 0x10, 0x16A0);
     *(int *)(party_route + 0) = *(int *)(party_route + 4) = *(int *)(state + 0x16B0);
@@ -2032,6 +2041,7 @@ void save_restore_game_from_image(u8 *state) {
     skies_load_where_saved_arm(state); /* skies: --load-where-saved (decision 0033) */
     skies_unplaced_load_arm(); /* skies: a scene with no way to load (docs/saves.md) */
     skies_dialogue_log_restore(state); /* skies: --dialogue-log, the save's own log */
+    skies_new_game_plus_restore(state); /* skies: New Game+, the save's tag at +0x2340 */
 }
 
 /* --- 0x801A456C: build the save image from the game's state --- */
@@ -2051,7 +2061,9 @@ void save_restore_game_from_image(u8 *state) {
  * Side effects: one 0x3200-byte allocation. With --load-where-saved (decision 0033), writes
  *   the ground under the player at +0x1700 and the camera and the scene's colour at +0x1720
  *   (src/features/saves/load_where_saved.c). With --dialogue-log, writes "DLG1" and the id of
- *   the save's dialogue log at +0x2360 (src/features/dialogue/dialogue_log.cpp).
+ *   the save's dialogue log at +0x2360 (src/features/dialogue/dialogue_log.cpp). In a New
+ *   Game+, writes "NGP1", its count and its carried characters at +0x2340
+ *   (src/features/newgameplus/new_game_plus.c).
  * Confirmed: a port save on Alfonso's ship (frame 25771) compared byte for byte with Dolphin's
  *   memory at the same state (PR #46, the development notes): the image is
  *   written in host order and src/formats/save_data.c's width map converts it to retail order
@@ -2082,6 +2094,7 @@ SaveBuildImageFromGameResource *save_build_image_from_game(void) {
     words_copy_block(resource->field_30C8, ((s8 *)&script_byte_variables), 0x120);
     skies_load_where_saved_stamp((u8 *)resource); /* skies: --load-where-saved (decision 0033) */
     skies_dialogue_log_stamp((u8 *)resource); /* skies: --dialogue-log, the log's tag at +0x2360 */
+    skies_new_game_plus_stamp((u8 *)resource); /* skies: New Game+, its tag at +0x2340 */
 
     return resource;
 }

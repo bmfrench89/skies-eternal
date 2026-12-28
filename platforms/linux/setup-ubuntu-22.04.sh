@@ -58,9 +58,16 @@ $sudo apt-get install -y --no-install-recommends \
 # Into the system's /usr/local (in a distrobox, the container's own), not the home folder
 # a container shares with the Deck.
 $sudo python3 -m pip install --upgrade "cmake>=3.25,<4"
+# Rust, for the game's own (cmake/SkiesRust.cmake); 22.04's is too old. rustup only fetches it: the
+# compiler and cargo are linked to where every user and step finds them.
+wget -qO- https://sh.rustup.rs | $sudo env RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
+  sh -s -- -y --quiet --no-modify-path --profile minimal
+for tool in cargo rustc; do
+  $sudo ln -sf /usr/local/rustup/toolchains/stable-*/bin/"$tool" "/usr/local/bin/$tool"
+done
 for dev in libsqlite3-dev libpng-dev libfreetype-dev libfreetype6-dev libzstd-dev; do
   if dpkg -s "$dev" >/dev/null 2>&1; then
     echo "warning: $dev is installed; aurora may link the system's copy (use a clean 22.04)" >&2
   fi
 done
-echo "Ready: $(clang --version | head -1); $(/usr/local/bin/cmake --version | head -1)"
+echo "Ready: $(clang --version | head -1); $(/usr/local/bin/cmake --version | head -1); $(/usr/local/bin/cargo --version)"

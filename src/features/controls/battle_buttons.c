@@ -95,6 +95,7 @@ static const BattleButton *const round_buttons[SKIES_ROUND_BUTTONS][SKIES_ROUND_
  * back from a B, B does nothing. */
 #define GUARD_GRACE 10
 
+#include "../savestate/kept_begin.h" /* save states keep the wheel's and the grid's presses */
 static unsigned int reads = 100; /* pad reads so far */
 static unsigned int held;        /* controller 1's buttons at the last one */
 static unsigned int b_pressed_at; /* the read B last went down at */
@@ -117,10 +118,13 @@ static unsigned int grid_read;
 static BattleWheel wheel; /* what the wheel's task last drew */
 static unsigned int wheel_read;
 static int taken; /* the last press left the wheel: nothing to show until it asks again */
+#include "../savestate/kept_end.h"
 
-void skies_battle_buttons_enable(void) {
-    enabled = 1;
-    skies_log(SKIES_LOG_INFO, MODULE, "each battle command has its own button");
+void skies_battle_buttons_enable(int on) {
+    enabled = on;
+    if (on) {
+        skies_log(SKIES_LOG_INFO, MODULE, "each battle command has its own button");
+    }
 }
 
 int skies_battle_buttons(void) { return enabled; }

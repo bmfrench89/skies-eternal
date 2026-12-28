@@ -47,6 +47,7 @@
 #include "njmotion.h"
 #include "njobject.h"
 #include "render_light.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 #include "vec3f.h"
 
 typedef float f32;
@@ -263,6 +264,10 @@ void motion_draw_tree(void *object_tree, void *motion, f32 value) {
 void motion_draw_tree_set2(void *object_tree, void *motion, f32 value) {
     u32 flags;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_tree(object_tree, motion, 0, value, SKIES_SCENE_TREE_SET2, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     light_bank1.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
@@ -449,6 +454,10 @@ void motion_draw_tree_linked_set4(void *object_tree, void *motion_link, f32 valu
 void motion_draw_tree_set3(void *object_tree, void *motion, f32 value) {
     u32 flags;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_tree(object_tree, motion, 0, value, SKIES_SCENE_TREE_SET3, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     if (motion_tree_scan_enabled != 0) {
         flags = *(u32 *)object_tree;
         if (!(flags & 0x10000)) {
@@ -523,6 +532,10 @@ void motion_draw_tree_set4(void *object_tree, void *motion, f32 value) {
 void motion_draw_tree_with_shape(void *object_tree, void *motion, void *shape_motion, f32 value) {
     u32 flags;
 
+    if (skies_scene_live != 0 &&
+        skies_scene_take_tree(object_tree, motion, shape_motion, value, SKIES_SCENE_TREE_SHAPED, __builtin_return_address(0)) != 0) {
+        return; /* port: the scene draws it (decision 0054) */
+    }
     light_bank1.lit = 1;
 
     if (motion_tree_scan_enabled != 0) {
@@ -1026,6 +1039,53 @@ static inline VectorKey *VectorKeyAt(VectorKey *keys, u32 index)
     return &keys[index];
 }
 
+/*
+ * posed_unseen_by_ticks (port; the 2.0 scene path, SKIES_SCENE=poses=1).
+ * Game: a model drawn posed half way between two ticks (skies_scene_posing), at a frame between
+ *   two keys.
+ * In: the two keys' frames and how far between them the pose's frame is.
+ * Out: 1 when neither tick's frame lies between the keys: the game never shows what its blend
+ *   gives there. With keys further apart than the ticks it does, and the pose must blend as it does.
+ * Side effects: none.
+ * Confirmed: Vyse in Rain of Swords (battles.py moves card40 7 83 --lineup 0,1,4,5, tick 30838,
+ *   2026-12-25): an arm's keys three frames and 74 degrees apart, one frame a tick; turned the
+ *   short way half way between them, the arm left the way it goes and its sword hung below it.
+ */
+static int posed_unseen_by_ticks(s32 first, s32 second, f32 fraction)
+{
+    const f32 span = second > first ? (f32)(second - first) : 1.0f; /* the last key leads to the first over a frame */
+    const f32 reach = 0.5f * skies_scene_posing_step + 0.001f;
+    return fraction * span <= reach && (1.0f - fraction) * span <= reach;
+}
+
+/*
+ * posed_past_a_jump (port; the 2.0 scene path, SKIES_SCENE=poses=1).
+ * Game: a node's place while its model is drawn posed half way between two ticks
+ *   (skies_scene_posing), at a frame the game never asks for. The curve through four keys leans
+ *   away from a jump beside it, by a sixteenth of the jump half way. The game doesn't show it
+ *   where it stops on each key.
+ * In: the four keys in order: the frame lies between the second and the third.
+ * Out: 1 when the step before or after is a jump, more than four times the other two steps
+ *   together: the place then goes straight from the second key to the third.
+ * Side effects: none.
+ * Confirmed: a bird enemy of Glacia (battles.py zone card40 --zone 2 --policy cover, tick 2737,
+ *   2026-12-25): its root stands from frame 17 to 18 and is 16.4 higher at 19; posed at 17.5 it
+ *   was 1.15 too low, its feet in the floor.
+ */
+static int posed_past_a_jump(const f32 *previous, const f32 *current, const f32 *next, const f32 *following)
+{
+    const f32 *const keys[4] = {previous, current, next, following};
+    f32 step[3];
+    int i;
+    for (i = 0; i < 3; i++) {
+        const f32 x = keys[i + 1][0] - keys[i][0];
+        const f32 y = keys[i + 1][1] - keys[i][1];
+        const f32 z = keys[i + 1][2] - keys[i][2];
+        step[i] = __builtin_sqrtf(x * x + y * y + z * z);
+    }
+    return step[2] > 4.0f * (step[0] + step[1]) || step[0] > 4.0f * (step[1] + step[2]);
+}
+
 /* Cyclic cubic interpolation over four neighboring keys. Nonpositive signed
    time spans use a unit denominator, as recorded in the retail scale pair. */
 void motion_f32_vector_spline_at(VectorKey *keys, u32 count, f32 *out, f32 frame)
@@ -1053,6 +1113,13 @@ void motion_f32_vector_spline_at(VectorKey *keys, u32 count, f32 *out, f32 frame
     delta = next->frame - current->frame;
     scales[1] = (u32)delta;
     t = (frame - current->frame) / scales[delta > 0];
+    if (skies_scene_posing != 0 && posed_unseen_by_ticks((s32)current->frame, (s32)next->frame, t) &&
+        posed_past_a_jump(previous->value, current->value, next->value, following->value)) {
+        out[0] = current->value[0] + t * (next->value[0] - current->value[0]);
+        out[1] = current->value[1] + t * (next->value[1] - current->value[1]);
+        out[2] = current->value[2] + t * (next->value[2] - current->value[2]);
+        return; /* port */
+    }
     t2 = t * t;
     t3 = t2 * t;
     previous_weight = 0.5f * ((-t3 + 2.0f * t2) - t);
@@ -1106,6 +1173,115 @@ void motion_s16_value_at(void *item, u32 value, s16 *out, f32 scale)
 
 #pragma STDC FP_CONTRACT OFF
 
+/*
+ * posed_keys_note, posed_turn (port; the 2.0 scene path, SKIES_SCENE=poses=1).
+ * Game: a node's rotation while its model is drawn posed half way between two ticks
+ *   (skies_scene_posing, scene_hooks.h), at a frame the game never asks for.
+ *   A motion's angle keys are blended angle by angle. Two keys can hold nearly one rotation in
+ *   quite different angles (a half turn on two axes for one on the third); half way between
+ *   those is another rotation altogether, and a walker folds over for one picture. The game
+ *   doesn't show it, since such keys lie a frame apart and it stops on each of them.
+ * In: the two keys' angles and how far between them the frame is; then the angles they blended
+ *   to and their order (motion_resolve_node's result). Keys the ticks stop between are left
+ *   to the game's blend (posed_unseen_by_ticks).
+ * Out: posed_turn: 1 with the rotation in `rot` when the blended angles are away from the turn
+ *   that leads from one key to the other; 0 when they are good. Between keys half a turn apart
+ *   nothing says which way round it goes, so there it is the later key's rotation.
+ * Side effects: none outside a pose.
+ * Confirmed: every vertex of every pose of three sessions measured against the line between the
+ *   ticks (2026-12-24): Blackbeard's story, ticks 6956 to 6989 (motion frames 2.5, 4.5, 8.5 and
+ *   35.5), was up to 19.9 units off where its vertices moved 2. Eternes' ice (moves0145, tick
+ *   16569): 27 shards, pointed at both ends, whose keys turn some of them end for end (3.141 radians or
+ *   more, 14 joints), so the ticks look alike and any turn between the keys lies on its side. A turn a little
+ *   short of that has a way round: Aika's hand goes 2.903 radians in a tick (zone 2 of the late game, tick
+ *   45502), and held at the tick's turn on an arm half way, its boomerang hung in the air beside it.
+ */
+static struct {
+    s32 first[3], second[3];
+    f32 fraction;
+    int known;
+} posed_keys;
+
+static void posed_keys_note(const s32 *first, const s32 *second, f32 fraction, int unseen)
+{
+    int i;
+    for (i = 0; i < 3; i++) {
+        posed_keys.first[i] = first[i];
+        posed_keys.second[i] = second[i];
+    }
+    posed_keys.fraction = fraction;
+    posed_keys.known = unseen;
+}
+
+static f32 quaternion_dot(const f32 *a, const f32 *b)
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+}
+
+/* The angle between two rotations, in radians. */
+static f32 turn_between(const f32 *a, const f32 *b)
+{
+    f32 dot = __builtin_fabsf(quaternion_dot(a, b));
+    return dot < 1.0f ? 2.0f * __builtin_acosf(dot) : 0.0f;
+}
+
+static s32 posed_turn(s32 *blended, s32 order, f32 *rot)
+{
+    void (*const from_angles)(s32 *, f32 *) =
+        order == 0 ? quaternion_from_euler : quaternion_from_euler_other_order;
+    f32 first[4], second[4], had[4], between[4];
+    f32 turn, half, scale, limit, a, b;
+    long long apart;
+    int i;
+
+    if (posed_keys.known == 0 || posed_keys.fraction <= 0.0f || posed_keys.fraction >= 1.0f) {
+        return 0;
+    }
+    /* Keys whose angles differ by 0.3 radians in all (3128 of 65536) blend within 0.003 of the turn, whatever the
+     * angles are, and the limit below is 0.02 at least: most joints, most ticks. */
+    apart = 0;
+    for (i = 0; i < 3; i++) {
+        s32 difference = posed_keys.second[i] - posed_keys.first[i];
+        difference = motion_angle_no_wrap != 0 ? difference : (s16)difference;
+        apart += difference < 0 ? -(long long)difference : difference;
+    }
+    if (apart <= 3128) {
+        return 0;
+    }
+    from_angles(posed_keys.first, first);
+    from_angles(posed_keys.second, second);
+    from_angles(blended, had);
+    turn = turn_between(first, second);
+    if (turn > 3.1f) { /* half a turn, but for what the angles' 16 bits lose */
+        for (i = 0; i < 4; i++) {
+            rot[i] = second[i];
+        }
+        return 1;
+    }
+    half = 0.5f * turn;
+    a = 1.0f - posed_keys.fraction;
+    b = posed_keys.fraction;
+    if (turn > 0.01f) {
+        scale = 1.0f / __builtin_sinf(half);
+        a = __builtin_sinf(a * half) * scale;
+        b = __builtin_sinf(b * half) * scale;
+    }
+    if (quaternion_dot(first, second) < 0.0f) {
+        b = -b;
+    }
+    for (i = 0; i < 4; i++) {
+        between[i] = a * first[i] + b * second[i];
+    }
+    limit = 0.25f * turn < 0.15f ? 0.25f * turn + 0.02f : 0.17f;
+    if (turn_between(had, between) <= limit) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        rot[i] = between[i];
+    }
+    return 1;
+}
+
 /* --- 0x80294210: s16 angles at a frame --- */
 
 #pragma STDC FP_CONTRACT ON /* retail built this function's file with -fp_contract on (decision 0013) */
@@ -1120,6 +1296,10 @@ void motion_s16_angles_at(void *item, u32 value, s16 *out, f32 scale)
     ShortAnglesKey *second;
 
     motion_find_keys_16bit(item, 8, value, &first, &second, &metric, scale);
+    if (skies_scene_posing != 0) { /* port: posed_turn */
+        const s32 from[3] = {first->x, first->y, first->z}, to[3] = {second->x, second->y, second->z};
+        posed_keys_note(from, to, metric, posed_unseen_by_ticks(first->frame, second->frame, metric));
+    }
     first_value = first->x;
     second_value = second->x;
     difference = second_value - first_value;
@@ -1149,6 +1329,10 @@ void motion_s32_angles_at(void *item, u32 value, s32 *out, f32 scale)
     AnglesKey *second;
 
     motion_find_keys_32bit(item, 0x10, value, &first, &second, &metric, scale);
+    if (skies_scene_posing != 0) { /* port: posed_turn */
+        posed_keys_note(first->value, second->value, metric,
+                        posed_unseen_by_ticks((s32)first->frame, (s32)second->frame, metric));
+    }
     if (motion_angle_no_wrap != 0) {
         out[0] = first->value[0] + metric * (second->value[0] - first->value[0]);
         out[1] = first->value[1] + metric * (second->value[1] - first->value[1]);
@@ -1531,8 +1715,12 @@ s32 motion_resolve_node(NjObject *node, f32 *pos, s32 *angles, f32 *scale, f32 *
         state = motion_dispatch;
         read_angles = (s32 (*)(s32 *))HOST(state->read_angles_38);
         if (read_angles != 0) {
+            posed_keys.known = 0;
             if (read_angles(angles) != 0) {
                 result = (s32)((node->flags & 0x20) >> 5);
+                if (skies_scene_posing != 0 && posed_turn(angles, result, rot) != 0) {
+                    result = 2; /* port: a pose between two ticks */
+                }
             } else if ((node->flags & 0x400) != 0) {
                 result = 2;
                 rot[3] = node->quat_w;
@@ -1546,11 +1734,15 @@ s32 motion_resolve_node(NjObject *node, f32 *pos, s32 *angles, f32 *scale, f32 *
                 result = (s32)((node->flags & 0x20) >> 5);
             }
         } else if ((read_short_angles = (s32 (*)(s16 *))HOST(state->read_short_angles_44)) != 0) {
+            posed_keys.known = 0;
             if (read_short_angles(short_angles) != 0) {
                 angles[0] = short_angles[0];
                 angles[1] = short_angles[1];
                 angles[2] = short_angles[2];
                 result = (s32)((node->flags & 0x20) >> 5);
+                if (skies_scene_posing != 0 && posed_turn(angles, result, rot) != 0) {
+                    result = 2; /* port: a pose between two ticks */
+                }
             } else if ((node->flags & 0x400) != 0) {
                 result = 2;
                 rot[3] = node->quat_w;
@@ -1617,6 +1809,15 @@ s32 motion_resolve_node(NjObject *node, f32 *pos, s32 *angles, f32 *scale, f32 *
         }
     }
 
+    if (skies_scene_turned != 0) { /* port: SKIES_SCENE=turns=1 */
+        f32 turned[4];
+        if (result == 2) {
+            skies_scene_turned(node, rot);
+        } else {
+            (result == 0 ? quaternion_from_euler : quaternion_from_euler_other_order)(angles, turned);
+            skies_scene_turned(node, turned);
+        }
+    }
     return result;
 }
 

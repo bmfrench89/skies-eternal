@@ -133,6 +133,7 @@ s32 texture_cache_release_list(TextureList *table, s32 force);
 s32 texture_cache_register_list(TextureList *table);
 s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive);
 extern void skies_language_word_pictures(void *archive);
+extern int skies_far_land_running(void); /* src/features/worldmap/far_land.c */
 s32 texture_cache_register_gvr(TextureName *name_record, s32 owner, ImageChunk *file_data);
 s32 texture_cache_next_serial(void);
 void *texture_cache_find_record(u32 id);
@@ -664,6 +665,120 @@ static inline LoadedTexture *find_entry(ArchiveEntry *entries, s32 index)
     return 0;
 }
 
+/* The picture a node of the list has. 0: none. */
+static const TextureImage *picture_of(LoadedTexture *node)
+{
+    TextureRecord *record = HOST(node->entry_20.record_08);
+
+    return record == 0 || record->slot_0C == 0 ? 0 : &((TextureSlot *)HOST(record->slot_0C))->image_04;
+}
+
+/* The largest loaded picture of a name, or of that name as name_apart signs it (its first letter below '0'). 0: none. */
+static LoadedTexture *largest_of_name(const s8 *name)
+{
+    LoadedTexture *largest = 0, *node;
+
+    if (name[0] == 0) {
+        return 0;
+    }
+    for (node = loaded_texture_list; node != 0; node = node->next_30) {
+        const s8 *other = (const s8 *)node;
+
+        if (picture_of(node) == 0 || string_compare_no_case((s8 *)other + 1, (s8 *)name + 1) != 0 ||
+            ((u8)other[0] >= '0' && ((u8)other[0] | 0x20) != ((u8)name[0] | 0x20))) {
+            continue;
+        }
+        if (largest == 0 || picture_of(node)->width_0C * picture_of(node)->height_10 >
+                                picture_of(largest)->width_0C * picture_of(largest)->height_10) {
+            largest = node;
+        }
+    }
+    return largest;
+}
+
+/*
+ * name_apart (port; from texture_cache_register_archive_texture, while the land beyond the world map's loaded cells is
+ *   there: src/features/worldmap/far_land.c).
+ * Game: none. The cache knows a picture by its name alone, and some names of the map's cell files stand for pictures of
+ *   different sizes in different cells, so of 25 cells the first one's was drawn in all: the ground by the ship was
+ *   blurred by a far cell's smaller picture (Mac, 2026-12-26, 028ea334 with its file names mended). All 26 such names
+ *   differ in size (Mac, the first version of every cell file). Cell 44's own ground is the small one of its name (64x64,
+ *   128x128 in 15 others); the game shows it the larger, loaded before by a neighbour.
+ * In: a file just loaded, its table in host byte order and its pictures not yet.
+ * Out: none.
+ * Side effects: a picture whose name is held by a smaller one gets another name, in the file's table and in its
+ *   models' lists: the first letter becomes a sign for its size, so that the same picture of two files stays one. One
+ *   with a larger one there takes that one's name.
+ * Confirmed: not yet run in the game.
+ */
+static void name_apart(TextureArchive *archive)
+{
+    u8 *start = (u8 *)archive;
+    s32 *table = (s32 *)(start + archive->offset_10);
+    s32 count = table[0];
+    ArchiveEntry *entries = (ArchiveEntry *)(table + 1);
+    u32 length = archive_length(archive);
+    u8 *data = (u8 *)&entries[count];
+    s32 i;
+
+    if (count <= 0 || length == 0) {
+        return;
+    }
+    while (data < start + length && *data == 0) {
+        data++;
+    }
+    for (i = 0; i < count; data += entries[i].size_28, i++) {
+        LoadedTexture *held = largest_of_name(entries[i].name_00);
+        u8 *tag = data;
+        char name[0x20];
+        u32 letters, at, wide, high, sign;
+
+        if (held == 0 || data + 0x20 > start + length) {
+            continue;
+        }
+        while (tag < data + 0x10 && fn_8025EF48((char *)tag, texture_file_inner_magic, 4) != 0) {
+            tag += 4;
+        }
+        wide = (u32)tag[0xC] << 8 | tag[0xD]; /* still as on the disc */
+        high = (u32)tag[0xE] << 8 | tag[0xF];
+        if (wide == 0 || high == 0) {
+            continue;
+        }
+        if (picture_of(held)->width_0C * picture_of(held)->height_10 >= wide * high) {
+            /* The same, or the larger one's there to be shared, as the game's nine cells do: under its name. */
+            sign = *(const u8 *)held;
+            if ((sign | 0x20) == ((u8)entries[i].name_00[0] | 0x20u)) {
+                continue;
+            }
+        } else {
+            for (sign = 1; wide > 8; wide >>= 1) {
+                sign += 5;
+            }
+            for (; high > 8 && sign < 0x2F; high >>= 1) {
+                sign++;
+            }
+        }
+        for (letters = 0; letters < sizeof(name) && entries[i].name_00[letters] != 0; letters++) {
+            name[letters] = (char)entries[i].name_00[letters];
+        }
+        if (letters < 2 || letters == sizeof(name)) {
+            continue;
+        }
+        for (at = 0; at + letters < (u32)((u8 *)&entries[count] - start); at++) {
+            u32 same = 0;
+
+            while (same < letters && (start[at + same] | 0x20) == ((u8)name[same] | 0x20)) {
+                same++;
+            }
+            if (same == letters && start[at + letters] == 0 &&
+                (at == 0 || start[at - 1] < '0' || start[at - 1] > 'z')) {
+                start[at] = (u8)sign;
+                at += letters;
+            }
+        }
+    }
+}
+
 s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive)
 {
     s8 *data;
@@ -682,6 +797,9 @@ s32 texture_cache_register_archive_texture(s32 index, TextureArchive *archive)
     if (index == 0) {
         skies_texture_archive_to_host(archive, archive_length(archive));
         skies_language_word_pictures(archive); /* skies: language: the pictures with words (docs/language.md) */
+        if (skies_far_land_running()) {
+            name_apart(archive);
+        }
     }
 
     header = (s32 *)((u8 *)archive + archive->offset_10);

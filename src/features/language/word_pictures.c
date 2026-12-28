@@ -324,7 +324,7 @@ void skies_language_word_pictures(void *archive) {
     uint8_t *entries, *images, *image;
     uint32_t count, i;
 
-    if (!skies_language_active()) {
+    if (!skies_language_active() || skies_language_is_mod()) { /* a mod brings its own files */
         return;
     }
     entries = file + host32(file + 0x10);

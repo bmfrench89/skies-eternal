@@ -9,6 +9,7 @@
 #include "vec3f.h"
 #include "field_actor.h"
 #include "route_init_object.h"
+#include "rock_hooks.h"
 #include "look_hooks.h"
 
 typedef signed int s32;
@@ -783,6 +784,10 @@ void map_cell_follower_task(Task *task)
             route->position.y = route->target.y;
             route->position.z = route->target.z + dz - 2400.0f * (float)grid.z;
             material_set_draw_parameters(6, 0x80, 0, 6, 0x80, 1);
+            if (skies_rocks_on != 0 && route->model_E4 != 0) {
+                /* port: --rocks draws solid stones in place of these cards */
+                skies_rocks_note((const char *)HOST(route->model_E4) + 8, SKIES_ROCKS_CARDS);
+            }
             actor_draw_node_tree(route);
             material_set_draw_parameters(4, 0, 0, 7, 0, 1);
             break;
@@ -1299,15 +1304,18 @@ void map_cell_relative_object_task(MapCellRelativeObjectTaskTask *task)
  * sheet at +149 and another at -149, which join into one roof and floor over x -2710 to 2390, z 3660 to 7200.
  * They are drawn without writing depth while clouds are (skies_sky_sheet), so that the clouds go over them and
  * only their darkness is left, in the colour the clouds take from the sky.
+ * Port (--weather): they are left out while the weather's own lasting storm stands there (skies_weather_valua):
+ * near by they still showed as slabs with straight edges (hidden and shown again, Mac, 2026-12-26, 0371ed92).
  */
 
 #pragma STDC FP_CONTRACT ON /* retail: #pragma fp_contract on (decision 0013) */
 
+extern int skies_weather_valua(void); /* src/features/worldmap/weather.cpp */
 extern int skies_real_clouds_over_sheets(void); /* src/features/graphics/real_clouds.cpp */
 
 /* Port: whether an object of the world map is one of Valua's dark sheets (map_cell_follower_delayed, above).
- * 1010, 1011, 1013 and 1014 are not. */
-static int valua_sky_sheet(int type)
+ * 1010, 1011, 1013 and 1014 are not. The far land (src/features/worldmap/far_land.c) asks too. */
+int valua_sky_sheet(int type)
 {
     return type == 1009 || type == 1012 || type == 1015 || type == 1016 || type == 1018 || type == 1019 ||
            (type >= 1021 && type <= 1026);
@@ -1387,6 +1395,9 @@ void map_cell_follower_delayed(MapCellFollowerDelayedTask *task)
             route->position.z = route->saved.z + dz - 2400.0f * (float)grid.z;
             route->frame =
                 FRAMES(route)->count > 0 ? FRAMES(route)->values[0] : 0;
+            if (valua_sky_sheet(route->type_17A) && skies_weather_valua()) {
+                break; /* skies: the weather makes this sky */
+            }
             skies_sky_sheet = valua_sky_sheet(route->type_17A) && skies_real_clouds_over_sheets(); /* port */
             deferred_set_alpha_threshold(0xC0);
             if (!route->alternate)

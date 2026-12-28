@@ -23,6 +23,7 @@ HARNESS = r"""
 #include <string.h>
 
 static int active = 1, own_disc = 0, japanese = 1, reads = 0;
+int skies_language_is_mod(void) { return 0; }
 int skies_language_active(void) { return active; }
 int skies_language_runs_from_its_disc(void) { return own_disc; }
 int skies_language_japanese(void) { return japanese; }

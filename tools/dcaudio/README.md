@@ -118,7 +118,7 @@ scene's 106 s, where the recording as written drifts 1.7 s ahead; at 732 ms, the
 GameCube's own tempo, it still ends 0.27 s ahead.
 
 The launcher's import (and the game's `--import-dreamcast-music`) passes `--tempo
-m0372_0=734` since 1.4.2 (`kOpeningTempo` in `src/features/launcher/dc_import.h`). The
+m0372_0=734` since 1.4.2 (`OPENING_TEMPO` in `src/launcher/src/host/dreamcast.rs`). The
 option stays out of dcaudio's defaults: without it dcaudio renders what the discs hold,
 and the retime is the port's choice for one GameCube scene. A folder made before has
 m0372_0 with no `"tempo_ms"`; the game logs a warning for it, and the launcher suggests

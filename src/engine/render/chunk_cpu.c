@@ -31,6 +31,9 @@
 #include "njobject.h"
 #include "render_light.h"
 #include "render_drawer.h"
+#include "scene_hooks.h"
+#include "rock_hooks.h"
+#include "look_hooks.h"
 #include "render_state.h"
 #include "vec3f.h"
 
@@ -65,6 +68,8 @@ extern s32 forced_strip_keep_mask;
 int skies_strips_draw(const s16 *strips);
 int skies_part_idle(const s16 *strips);
 #define LAYERED_PASS_DRAWS(strips) skies_strips_draw(strips)
+/* skies: a lamp's beam, which the real clouds' own pass draws (look_hooks.h). Pass 2 draws no see-through strip. */
+#define LIGHT_BEAM(model) (skies_light_beams_on != 0 && draw_pass != 2 && skies_light_beam(model))
 #define PART_IDLE(strips) skies_part_idle(strips)
 
 extern s32 chunk_draw_flags;   /* 0x100 cull models outside the view; 0x800 force strip flags */
@@ -196,6 +201,9 @@ extern int skies_real_clouds_enabled(void);
 extern int skies_cel_shade_outlines(void);
 extern void skies_cel_shade_model(const void *model);
 extern void skies_real_clouds_sky_model(int drawing, const float *centre, float radius);
+extern int skies_real_clouds_hides(int see_through); /* real_clouds.cpp */
+extern int skies_weather_enabled(void);   /* src/features/worldmap/weather.cpp */
+extern int skies_weather_only_ours(f32 nearest, f32 far); /* the same: whether the game would not have drawn this far */
 
 s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream);
 void chunk_cpu_walk_strips_lit_bank1(s16 *stream, u32 kind, void *context);
@@ -203,7 +211,11 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel *state);
 u32 chunk_cpu_transform_vertices_effect(u32 *cursor, void *base);
 void chunk_cpu_walk_strips_effect(s16 *stream, u32 kind, void *context);
 s32 cull_test_bounding_sphere(NjChunkModel *stream);
+s32 skies_model_unseen(NjChunkModel *stream);
+s32 skies_far_model_drawn(void);
 extern int skies_photo_show_everything; /* photo mode (src/features/photo/photo_mode.cpp) */
+extern float skies_scene_cull_margin; /* the scene path (src/features/graphics/scene.c) */
+extern int skies_scene_never_seen(const float *center, float radius); /* ... and whether the margin is for nothing */
 void chunk_cpu_walk_tree_without_motion(NjObject *object_tree, ModelDrawer drawer);
 s32 chunk_cpu_draw_model_plain(NjChunkModel *chunk_model);
 u32 chunk_cpu_transform_vertices_plain(u32 *cursor, void *base);
@@ -296,19 +308,35 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
     u32 count;
     u32 index;
     s16 *entries;
+    void *vertices;
+    void *strips;
+    void *buffer;
 
     if ((chunk_draw_flags & 0x100) && stream->radius > 0.0f) {
-        if (cull_test_bounding_sphere(stream) != 0) {
+        if (skies_model_unseen(stream) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
     }
 
-    if (PART_IDLE((const s16 *)HOST(stream->plist))) {
-        return 0;
+    if (skies_scene_parts != 0) {
+        skies_scene_part(stream); /* skies: which of the item's draws are this model's (--fps) */
     }
-    base = transformed_vertices;
-    if (stream->vlist != 0) {
-        cursor = (u32 *)HOST(stream->vlist);
+
+    if (PART_IDLE((const s16 *)HOST(stream->plist))) {
+        return skies_far_model_drawn();
+    }
+    vertices = HOST(stream->vlist);
+    strips = HOST(stream->plist);
+    buffer = transformed_vertices;
+    if (skies_rocks_on != 0) {
+        skies_rock_model(stream, &vertices, &strips, &buffer); /* skies: a rock field's stones (--rocks) */
+    }
+    base = buffer;
+    if (vertices != 0) {
+        cursor = vertices;
         while (((command = *cursor) & 0xFF) != 0xFF) {
             words = command >> 16;
             count = cursor[1] >> 16;
@@ -341,12 +369,24 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
         chunk_lit_bank1_vertex_type = result;
     }
 
-    entries = (s16 *)HOST(stream->plist);
-    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
+    entries = strips;
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries) && !LIGHT_BEAM(stream)) {
         int inks = skies_cel_shade_outlines();
+        int weather = skies_weather_enabled();
 
         if (inks) {
             skies_cel_shade_model(stream); /* skies: the world map's swirl gets no outline (--cel-shade) */
+        }
+        if (weather) {
+            /* skies: the opening's sky is drawn here, and a storm covers it (--weather) */
+            skies_real_clouds_sky_model(1, stream->center, stream->radius);
+            if (skies_real_clouds_hides(draw_pass >= 3)) {
+                skies_real_clouds_sky_model(0, 0, 0.0f);
+                if (inks) {
+                    skies_cel_shade_model(0);
+                }
+                return skies_far_model_drawn();
+            }
         }
         view_load_projection_lit_no_model();
         switch (draw_pass) {
@@ -377,11 +417,14 @@ s32 chunk_cpu_draw_model_lit_bank1(NjChunkModel *stream)
             chunk_cpu_walk_strips_lit_bank1(entries, chunk_lit_bank1_vertex_type, base);
             break;
         }
+        if (weather) {
+            skies_real_clouds_sky_model(0, 0, 0.0f);
+        }
         if (inks) {
             skies_cel_shade_model(0);
         }
     }
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x80287610: walk a lit model's strip chunks (first bank) --- */
@@ -631,9 +674,16 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel* state)
     void* stream;
 
     if ((chunk_draw_flags & 0x100) && (state->radius > 0.0f)) {
-        if (cull_test_bounding_sphere(state) != 0) {
+        if (skies_model_unseen(state) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
+    }
+
+    if (skies_scene_parts != 0) {
+        skies_scene_part(state); /* skies: which of the item's draws are this model's (--fps) */
     }
 
     base = transformed_vertices;
@@ -642,15 +692,29 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel* state)
     /* skies: the boot intro's logo models draw the Eternal logo's cards instead
      * (src/features/logo/intro_logo.cpp). */
     skies_intro_logo_model(state, &stream, &entries);
+    if (skies_rocks_on != 0) {
+        skies_rock_model(state, &stream, &entries, &base); /* skies: a rock field's stones (--rocks) */
+    }
     if (PART_IDLE((const s16 *)entries)) {
         skies_intro_logo_drawn();
-        return 0;
+        return skies_far_model_drawn();
     }
     if (stream != 0) {
         transformed_vertex_kind = chunk_cpu_transform_vertices_effect(stream, base);
     }
 
-    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries) && !LIGHT_BEAM(state)) {
+        int weather = skies_weather_enabled();
+
+        if (weather) {
+            /* skies: the opening's painted clouds, which a storm covers (--weather) */
+            skies_real_clouds_sky_model(1, state->center, state->radius);
+            if (skies_real_clouds_hides(draw_pass >= 3)) {
+                skies_real_clouds_sky_model(0, 0, 0.0f);
+                skies_intro_logo_drawn();
+                return skies_far_model_drawn();
+            }
+        }
         view_load_projection_lit_no_model();
         switch (draw_pass) {
         case 1:
@@ -680,9 +744,12 @@ s32 chunk_cpu_draw_model_effect(NjChunkModel* state)
             chunk_cpu_walk_strips_effect(entries, transformed_vertex_kind, base);
             break;
         }
+        if (weather) {
+            skies_real_clouds_sky_model(0, 0, 0.0f);
+        }
     }
     skies_intro_logo_drawn();
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x80287D98: run a model's vertex chunks through the CPU transform (effect drawer) --- */
@@ -1109,14 +1176,26 @@ void cull_set_near_far(u32 value, f32 x, f32 y) {
     cull_sphere_own_distances[0] = -y;
 }
 
-/* --- 0x80288C68: view-frustum cull test for a bounding sphere --- */
-
-s32 cull_test_bounding_sphere(NjChunkModel* stream) {
-    Vec3f transformed;
+/*
+ * skies_cull_test_view_sphere (port; the body of cull_test_bounding_sphere below, for a ball
+ * already in the view's space).
+ * Game: the game culls one model at a time by it; the scene path also asks it whether a whole
+ *   item was out of sight (out_of_sight, src/features/graphics/scene.c).
+ * In: the ball's centre in the view, its radius.
+ * Out: 1 when the ball is wholly outside one side of the view, 0 otherwise.
+ * Side effects: none.
+ * Confirmed: the random stream and the command stream are the same with the split as before it
+ *   (shop, ja-battle, s35-sail, 2026-12-24).
+ */
+s32 skies_cull_test_view_sphere(const Vec3f *center, f32 radius) {
+    Vec3f transformed = *center;
     f32 depth;
-    f32 radius;
     f32 x;
     f32 scale;
+    f32 left = view_frustum.left;
+    f32 right = view_frustum.right;
+    f32 top = view_frustum.top;
+    f32 bottom = view_frustum.bottom;
 
     /* Port: photo mode's tick (src/features/photo/photo_mode.cpp, docs/photo-mode.md) culls
      * nothing, so the scene is whole when its camera turns. Set for that one tick only. */
@@ -1124,9 +1203,19 @@ s32 cull_test_bounding_sphere(NjChunkModel* stream) {
         return 0;
     }
 
-    render_matrix_transform_point(0, stream->center, &transformed);
+    /* Port: the scene path with pictures between ticks keeps what is just out of sight, so a
+     * model that comes into view has a tick before to move from. */
+    if (skies_scene_cull_margin > 0.0f) {
+        f32 across = (right - left) * skies_scene_cull_margin;
+        f32 down = (bottom - top) * skies_scene_cull_margin;
+
+        left -= across;
+        right += across;
+        top -= down;
+        bottom += down;
+    }
+
     transformed.z = -transformed.z;
-    radius = stream->radius;
 
     if (cull_sphere_own_range != 0) {
         if ((transformed.z + radius) <= cull_sphere_own_distances[1]) {
@@ -1148,20 +1237,126 @@ s32 cull_test_bounding_sphere(NjChunkModel* stream) {
     x = transformed.x;
     scale = projection_state.scale_x;
 
-    if ((scale * (x - radius)) > (view_frustum.right * depth)) {
+    if ((scale * (x - radius)) > (right * depth)) {
         return 1;
     }
-    if ((scale * (x + radius)) < (view_frustum.left * depth)) {
+    if ((scale * (x + radius)) < (left * depth)) {
         return 1;
     }
 
     scale = -projection_state.scale_y;
 
-    if ((scale * (-transformed.y - radius)) > (view_frustum.bottom * depth)) {
+    if ((scale * (-transformed.y - radius)) > (bottom * depth)) {
         return 1;
     }
 
-    return (scale * (-transformed.y + radius)) < (view_frustum.top * depth);
+    if ((scale * (-transformed.y + radius)) < (top * depth)) {
+        return 1;
+    }
+
+    /* Port: of what the margin keeps, on the world map only what can come into view. */
+    return skies_scene_cull_margin > 0.0f && skies_scene_never_seen(&center->x, radius);
+}
+
+/* --- 0x80288C68: view-frustum cull test for a bounding sphere --- */
+
+s32 cull_test_bounding_sphere(NjChunkModel* stream) {
+    Vec3f center;
+
+    render_matrix_transform_point(0, stream->center, &center);
+    return skies_cull_test_view_sphere(&center, stream->radius);
+}
+
+/* What a model leaves for the next one that does not set its own: the chunk drawers keep a material's colours,
+ * and the renderer its blend and its picture. */
+extern u32 cpu_effect_first_color, cpu_effect_second_color;
+extern u32 cpu_lit_bank1_first_color, cpu_lit_bank1_second_color, cpu_lit_bank1_third_color;
+extern u32 cpu_lit_bank2_first_color, cpu_lit_bank2_second_color;
+extern u32 cpu_plain_first_color, cpu_plain_second_color;
+extern u32 gpu_bank1_first_color, gpu_bank1_second_color, gpu_bank1_third_color;
+extern u32 gpu_bank2_first_color, gpu_bank2_second_color;
+extern u32 gpu_simple_light1_first_color, gpu_simple_light1_second_color;
+extern u32 gpu_simple_light2_first_color, gpu_simple_light2_second_color;
+extern void fn_80251A58(int blend_type, int source, int destination, int logic_op); /* GXSetBlendMode */
+
+static u32 *const kept_colours[] = {
+    &cpu_effect_first_color, &cpu_effect_second_color, &cpu_lit_bank1_first_color, &cpu_lit_bank1_second_color,
+    &cpu_lit_bank1_third_color, &cpu_lit_bank2_first_color, &cpu_lit_bank2_second_color, &cpu_plain_first_color,
+    &cpu_plain_second_color, &gpu_bank1_first_color, &gpu_bank1_second_color, &gpu_bank1_third_color,
+    &gpu_bank2_first_color, &gpu_bank2_second_color, &gpu_simple_light1_first_color, &gpu_simple_light1_second_color,
+    &gpu_simple_light2_first_color, &gpu_simple_light2_second_color,
+};
+enum { KEPT_COLOURS = sizeof(kept_colours) / sizeof(kept_colours[0]) };
+typedef struct LeftBehind {
+    u32 colours[KEPT_COLOURS];
+    RenderState state;
+    u8 texture[SKIES_GX_BOUND_TEXTURE_BYTES];
+} LeftBehind;
+static LeftBehind left_by_game; /* by the last model the game itself draws */
+static LeftBehind left_by_far;  /* by the last model only the longer sight draws */
+static int far_model_drawing;   /* such a model is being drawn */
+static int far_model_last;      /* ... or was the last one drawn: the next part of it goes on from left_by_far */
+
+static void note_left_behind(LeftBehind *left) {
+    s32 i;
+
+    for (i = 0; i < KEPT_COLOURS; i++) {
+        left->colours[i] = *kept_colours[i];
+    }
+    left->state = render_state_current;
+    memcpy(left->texture, skies_gx_bound_texture(), sizeof(left->texture));
+}
+
+static void put_left_behind(const LeftBehind *left) {
+    s32 i;
+
+    for (i = 0; i < KEPT_COLOURS; i++) {
+        *kept_colours[i] = left->colours[i];
+    }
+    render_state_current = left->state;
+    fn_80251A58(left->state.blend_type, left->state.source_factor, left->state.destination_factor,
+                left->state.logic_op);
+    skies_gx_bind_texture(left->texture);
+}
+
+/*
+ * skies_model_unseen (port; the chunk drawers' cull test).
+ * Game: none; the game's test, which culls the world map's land beyond 1,200 units.
+ * In: the model.
+ * Out: as cull_test_bounding_sphere.
+ * Side effects: for a model drawn only because --weather sees farther, keeps what the renderer holds of the
+ *   model before it, which skies_far_model_drawn puts back. A model without a material or blend of its own
+ *   takes the last one's, so a farther model drawn between two of the game's changed the second: the small
+ *   rocks near Crescent Isle glowed pale yellow (Mac, 2026-12-26, 66123dc3). Such far models take each
+ *   other's in turn, as the parts of one tree must.
+ * Confirmed: not yet run in the game.
+ */
+s32 skies_model_unseen(NjChunkModel *stream) {
+    Vec3f center;
+
+    render_matrix_transform_point(0, stream->center, &center);
+    if (skies_cull_test_view_sphere(&center, stream->radius) != 0) {
+        return 1;
+    }
+    far_model_drawing = skies_weather_only_ours(-center.z - stream->radius, view_frustum.far_distance);
+    if (far_model_drawing) {
+        note_left_behind(&left_by_game);
+        if (far_model_last) {
+            put_left_behind(&left_by_far);
+        }
+    }
+    far_model_last = far_model_drawing;
+    return 0;
+}
+
+/* Puts back what skies_model_unseen kept, once its model is drawn. Returns 0, as the drawers do. */
+s32 skies_far_model_drawn(void) {
+    if (far_model_drawing) {
+        far_model_drawing = 0;
+        note_left_behind(&left_by_far);
+        put_left_behind(&left_by_game);
+    }
+    return 0;
 }
 
 /* --- 0x80288DE4: walk an object tree without a motion, drawing each model --- */
@@ -1353,13 +1548,20 @@ s32 chunk_cpu_draw_model_plain(NjChunkModel* chunk_model) {
     void* base;
 
     if ((chunk_draw_flags & 0x100) && (chunk_model->radius > 0.0f)) {
-        if (cull_test_bounding_sphere(chunk_model) != 0) {
+        if (skies_model_unseen(chunk_model) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
     }
 
+    if (skies_scene_parts != 0) {
+        skies_scene_part(chunk_model); /* skies: which of the item's draws are this model's (--fps) */
+    }
+
     if (PART_IDLE((const s16 *)HOST(chunk_model->plist))) {
-        return 0;
+        return skies_far_model_drawn();
     }
     base = transformed_vertices;
     if (chunk_model->vlist != 0) {
@@ -1367,9 +1569,13 @@ s32 chunk_cpu_draw_model_plain(NjChunkModel* chunk_model) {
     }
 
     entries = HOST(chunk_model->plist);
-    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries) && !LIGHT_BEAM(chunk_model)) {
         if (skies_real_clouds_enabled() || skies_cel_shade_outlines()) {
             skies_real_clouds_sky_model(1, chunk_model->center, chunk_model->radius); /* skies: backdrops (--real-clouds, --cel-shade) */
+            if (skies_real_clouds_hides(draw_pass >= 3)) { /* skies: painted cloud over a storm (--weather) */
+                skies_real_clouds_sky_model(0, 0, 0.0f);
+                return skies_far_model_drawn();
+            }
         }
         view_load_projection_lit_no_model();
         switch (draw_pass) {
@@ -1405,7 +1611,7 @@ s32 chunk_cpu_draw_model_plain(NjChunkModel* chunk_model) {
         }
     }
 
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x80289228: run a model's vertex chunks through the CPU transform (plain drawer) --- */
@@ -1766,19 +1972,35 @@ s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream)
     u32 count;
     u32 index;
     s16 *entries;
+    void *vertices;
+    void *strips;
+    void *buffer;
 
     if ((chunk_draw_flags & 0x100) && stream->radius > 0.0f) {
-        if (cull_test_bounding_sphere(stream) != 0) {
+        if (skies_model_unseen(stream) != 0) {
+            if (skies_scene_parts != 0) {
+                skies_scene_part_unseen(); /* skies: it keeps its number in the item (--fps) */
+            }
             return -1;
         }
     }
 
-    if (PART_IDLE((const s16 *)HOST(stream->plist))) {
-        return 0;
+    if (skies_scene_parts != 0) {
+        skies_scene_part(stream); /* skies: which of the item's draws are this model's (--fps) */
     }
-    base = transformed_vertices;
-    if (stream->vlist != 0) {
-        cursor = (u32 *)HOST(stream->vlist);
+
+    if (PART_IDLE((const s16 *)HOST(stream->plist))) {
+        return skies_far_model_drawn();
+    }
+    vertices = HOST(stream->vlist);
+    strips = HOST(stream->plist);
+    buffer = transformed_vertices;
+    if (skies_rocks_on != 0) {
+        skies_rock_model(stream, &vertices, &strips, &buffer); /* skies: a rock field's stones (--rocks) */
+    }
+    base = buffer;
+    if (vertices != 0) {
+        cursor = vertices;
         while (((command = *cursor) & 0xFF) != 0xFF) {
             words = command >> 16;
             count = cursor[1] >> 16;
@@ -1811,8 +2033,8 @@ s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream)
         chunk_lit_bank2_vertex_type = result;
     }
 
-    entries = (s16 *)HOST(stream->plist);
-    if (entries != 0 && LAYERED_PASS_DRAWS(entries)) {
+    entries = strips;
+    if (entries != 0 && LAYERED_PASS_DRAWS(entries) && !LIGHT_BEAM(stream)) {
         view_load_projection_lit_no_model();
         switch (draw_pass) {
         case 1:
@@ -1843,7 +2065,7 @@ s32 chunk_cpu_draw_model_lit_bank2(NjChunkModel *stream)
             break;
         }
     }
-    return 0;
+    return skies_far_model_drawn();
 }
 
 /* --- 0x8028AD9C: walk a lit model's strip chunks (second bank) --- */

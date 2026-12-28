@@ -201,10 +201,12 @@ void draw(const aurora::gfx::DrawContext &ctx, const wgpu::RenderPassEncoder &pa
 
 } // namespace
 
-/* --soften (src/app/main.c), before aurora starts. */
-extern "C" void skies_soften_enable(void) {
-    enabled = true;
-    skies_log(SKIES_LOG_INFO, MODULE, "the GameCube's softening is on");
+/* --soften. */
+extern "C" void skies_soften_enable(int on) {
+    enabled = on != 0;
+    if (on) {
+        skies_log(SKIES_LOG_INFO, MODULE, "the GameCube's softening is on");
+    }
 }
 
 /*

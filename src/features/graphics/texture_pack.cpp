@@ -89,8 +89,24 @@ extern "C" {
 int skies_texture_mips_enabled = 1;
 }
 
+namespace {
+void drop(aurora::texture::ReplacementGroup& group) {
+  if (!group.registrations.empty()) {
+    aurora::texture::unregister_replacements(group);
+  }
+  group = {};
+}
+} // namespace
+
+/* `dir` NULL: no pack. */
 extern "C" int skies_texture_pack_load(const char* dir) {
   std::error_code ec;
+  drop(s_pack);
+  s_images.clear();
+  if (dir == nullptr) {
+    skies_widescreen_art_scan();
+    return 1;
+  }
   const std::filesystem::path root{dir};
   /* load_replacement_directory creates a missing folder, which would hide a typo. */
   if (!std::filesystem::is_directory(root, ec)) {
@@ -123,7 +139,8 @@ extern "C" int skies_texture_pack_load(const char* dir) {
 
 /*
  * skies_dreamcast_textures_load (port; --dreamcast-textures, main.c).
- * In: dir: the folder the import made (src/features/restorations/dreamcast_textures.h);
+ * In: dir: the folder the import made (src/features/restorations/dreamcast_textures.h), or NULL
+ *   for none of them;
  *   use: the folders to load, a comma list of originals, full-size, faces and clouds, or
  *   NULL for all four.
  * Out: 1, or 0 when `use` names something else, or dir has none of the folders it names.
@@ -132,7 +149,6 @@ extern "C" int skies_texture_pack_load(const char* dir) {
  *   pack's and the others below, whichever loads first.
  */
 extern "C" int skies_dreamcast_textures_load(const char* dir, const char* use) {
-  const std::filesystem::path root{dir};
   const struct {
     const char* name;
     aurora::texture::ReplacementGroup* group;
@@ -142,6 +158,13 @@ extern "C" int skies_dreamcast_textures_load(const char* dir, const char* use) {
                  {"faces", &s_faces, -1},
                  {"clouds", &s_clouds, -1}};
   std::vector<std::string> wanted;
+  for (const auto& folder : folders) {
+    drop(*folder.group);
+  }
+  if (dir == nullptr) {
+    return 1;
+  }
+  const std::filesystem::path root{dir};
   for (const auto& folder : folders) {
     wanted.emplace_back(folder.name);
   }

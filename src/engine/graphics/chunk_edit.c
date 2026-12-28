@@ -14,6 +14,7 @@
 
 #include "model_data.h"
 #include "guest.h"
+#include "scene_hooks.h" /* port: the 2.0 scene path (off by default) */
 #include "vec3f.h"
 
 typedef signed char s8;
@@ -177,6 +178,18 @@ s32 chunk_edit_find_nth_chunk(int kind_wide, NinjaModel *input, u16 **out, int r
 s32 chunk_edit_find_chunk(int kind_wide, NinjaModel *input, s16 **out);
 int chunk_edit_test_vertex_bands(ChunkEditTestVertexBandsObject* object, int index, f32 value);
 
+/* Port: the object's strip list is about to be written; the 2.0 scene may still have to draw
+ * the model as it is (decision 0054). */
+static inline void writes_strips(const void *object)
+{
+    if (skies_scene_live != 0 && ((const NinjaModel *)object)->records_04 != 0) {
+        const ChunkEditFindNextChunkRecords *records = HOST(((const NinjaModel *)object)->records_04);
+        if (records->secondary_04 != 0) {
+            skies_scene_edit_strips(HOST(records->secondary_04));
+        }
+    }
+}
+
 /* --- 0x8022E258: count, save or restore the selected material words of a Ninja object's polygon list --- */
 
 /*
@@ -206,6 +219,9 @@ int chunk_edit_material_words_count_save_restore(void *object, void *buffer, int
     u16 kind;
     int count = 0;
 
+    if (buffer != 0 && reverse != 0) {
+        writes_strips(object);
+    }
     for (kind = 0x10; kind < 0x20; kind++) {
         index = 1;
 
@@ -369,6 +385,7 @@ void chunk_edit_write_material_words(void *object, int value, u32 compare, int f
     u8 kind;
     u8 end;
 
+    writes_strips(object);
     if (mode >= 3) {
         end = hint + 1;
     } else {
@@ -606,6 +623,7 @@ void chunk_edit_set_texture_flags_list(void *object, int mode) {
     s16 *current;
     s16 *next;
 
+    writes_strips(object);
     current = 0;
     if (chunk_edit_find_next_chunk(8, object, &current, &next, 1, 0, 0) != 0) {
         do {
@@ -696,6 +714,7 @@ void chunk_edit_write_material_list(void *object, int value, int mode_wide)
     int index;
     u16 kind;
 
+    writes_strips(object);
     for (kind = 0x10; kind < 0x20; kind++) {
         index = 1;
 
@@ -787,6 +806,7 @@ void chunk_edit_strip_header_bits(void *object, int value, int mode_wide)
     s16 *next_cursor;
     int first = 1;
 
+    writes_strips(object);
     cursor = 0;
     while (chunk_edit_find_next_chunk(0x40, object, &cursor, &next_cursor,
                        first, 0x40, 0x49) != 0) {
@@ -867,6 +887,7 @@ void chunk_edit_set_texture_flag_object(void *object, int value)
     s16 *cursor;
     s16 *next_cursor;
 
+    writes_strips(object);
     cursor = 0;
     if (chunk_edit_find_next_chunk(8, object, &cursor, &next_cursor,
                     1, 0, 0) != 0) {
@@ -975,6 +996,9 @@ int chunk_edit_wave_vertices(ChunkEditWaveVerticesInput *target,
     }
 
     descriptor.owner = target;
+    if (skies_scene_live != 0) { /* port: as writes_strips */
+        skies_scene_edit_vertices(HOST(((ChunkEditFindNextChunkRecords *)HOST(target->data_04))->primary_00));
+    }
     for (index = 0; index < descriptor.count; index++) {
         if (payload->samples_14 != 0) {
             f32 sample = ((f32 *)HOST(payload->samples_14))[index];
@@ -1390,6 +1414,9 @@ void chunk_edit_scroll_strip_texcoords(s16 *cursor, s16 *offset)
     s8 wrap_x;
     s16 *p;
 
+    if (skies_scene_live != 0) { /* port: as writes_strips; the header's second unit is the body's size */
+        skies_scene_edit(cursor, ((u16)cursor[1] + 2u) * 2u);
+    }
     p = cursor + 3;
     count = cursor[2] & 0x3FFF;
     stride = (u8)(cursor[2] >> 14);

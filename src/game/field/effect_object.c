@@ -6,10 +6,12 @@
 #include "task.h"
 #include "vec3f.h"
 #include "live_camera.h"
+#include "facing_hooks.h"
 #include "field_actor.h"
 #include "coloured_vertex.h"
 #include "draw_input.h"
 #include "render_params.h"
+#include "look_hooks.h"
 
 typedef signed int s32;
 
@@ -1170,6 +1172,7 @@ extern s32 render_texture_select_list(void *texture);
 extern void block_copy_bytes(void *destination, const void *source, u32 size);
 extern s32 skies_intro_logo_quad(void *list, s32 index, f32 *corners);
 extern void skies_intro_logo_quad_end(void);
+extern unsigned skies_weather_glow(void); /* src/features/worldmap/weather.cpp */
 extern void skies_widescreen_picture(int on);
 
 void effect_motion_start(EffectMotionStartOwner *owner, s32 index, f32 value);
@@ -1986,6 +1989,7 @@ void effect_particles_run(SkiesTask *first) {
             /* skies: --fps names each child apart (draw_names.h); one started again in place is another. */
             if (node->state == 6) {
                 skies_frame_rate_born(node);
+                SKIES_TASK_BORN(node); /* and the scene (task.h) */
             }
             if (node->priority < 0.0f) {
                 task_queue_by_priority(node);
@@ -3945,6 +3949,9 @@ void matrix_rotation_angles_zyx(void *matrix, s32 rotation[3]) {
 void camera_angles_copy_masked(void *unused, u32 *out, u32 flags) {
     u8 byte_flags = flags;
 
+    if (skies_facing_on && (flags & 2)) { /* photo mode */
+        skies_facing_taken((flags & 1) ? SKIES_FACING_CAMERA : SKIES_FACING_UPRIGHT);
+    }
     if (flags & 1) {
         out[0] = live_camera.rotation_x;
     }
@@ -4131,6 +4138,30 @@ void* object_texture_list(FieldActor* owner) {
  * color conversion and equality contracts".
  */
 
+/* Port (--weather). Dims a glow's four packed ARGB corners by the storm (skies_weather_glow). A glow is
+ * black at one corner at least and not at all of them; flashes and fades are one colour all over. */
+static void dim_glow_in_storm(u32 *corners) {
+    u32 shade = skies_weather_glow();
+    s32 black = 0;
+    s32 i;
+
+    if (shade >= 256) {
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        black += (corners[i] & 0x00FFFFFFu) == 0;
+    }
+    if (black == 0 || black == 4) {
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        u32 color = corners[i];
+
+        corners[i] = (color & 0xFF000000u) | (((color >> 16 & 0xFF) * shade >> 8) << 16) |
+                     (((color >> 8 & 0xFF) * shade >> 8) << 8) | ((color & 0xFF) * shade >> 8);
+    }
+}
+
 /*
  * effect_quad_draw_fullscreen: draws a full-screen effect's quad (or triangle) with its fade.
  *
@@ -4149,6 +4180,8 @@ void* object_texture_list(FieldActor* owner) {
  *   edges, and the texel columns there run out to the sides, where the spans-the-screen
  *   rule stretched it; the grey behind the text (8x8) and the smoke, haze and flashes
  *   (64, 128) still stretch. Port only, off by default.
+ *   With --weather a plain quad that is a glow (black at some corners, light at others: the warm
+ *   light over Vyse's introduction) is dimmed by the storm it would else tint (docs/weather.md).
  * Confirmed: a run of the opening against Dolphin: with the fade applied by byte address it
  *   drew coloured bars over the opening text and a flat cream logo flash; fixed with
  *   fullscreen_quad_effect_task in PR #12 (the development notes, "A colour built as bytes").
@@ -4195,6 +4228,9 @@ void effect_quad_draw_fullscreen(f32 depth, EffectQuadDrawFullscreenState *self,
         color = self->entries_0C[i].color_08;
         alpha = (u8)(0.003921569f * (f32)(self->alpha_0A * (color >> 24)));
         *(u32 *)&descriptor->colors[i * 4] = (color & 0x00FFFFFFu) | ((u32)alpha << 24);
+    }
+    if (self->texture_40 == 0) {
+        dim_glow_in_storm((u32 *)colors); /* skies: --weather */
     }
 
     if (self->texture_40 != 0) {
@@ -4515,6 +4551,7 @@ void effect_quad_draw_world(EffectQuadDrawProjectedState *self, void *positions,
     if (blend_mode == 1) {
         call_arg = draw | 0x00080000;
     }
+    call_arg |= SKIES_STRIP_OF_RIBBON; /* port: under the real clouds it is drawn after them */
 
     if (self->texture_28 != 0) {
         battle_effect_quad_build(self->texture_28, texture_index, descriptor, 1,
@@ -5134,6 +5171,9 @@ void effect_sprite_draw_facing(RenderParams *self, f32 *position, void *angle_z,
     descriptor->count = 4;
     angle_a = (*(LiveCamera *)&live_camera).rotation_x;
     angle_b = (*(LiveCamera *)&live_camera).rotation_y;
+    if (skies_facing_on) { /* photo mode */
+        skies_facing_taken(SKIES_FACING_CAMERA);
+    }
 
     if (self->offset_x < -256) {
         self->offset_x = 255;

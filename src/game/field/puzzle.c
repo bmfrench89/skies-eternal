@@ -9,6 +9,7 @@
 #include "field_script_state.h"
 #include "camera_view.h"
 #include "field_puzzle_message_block.h"
+#include "facing_hooks.h"
 
 typedef signed char s8;
 typedef signed short s16;
@@ -1181,6 +1182,9 @@ void field_puzzle_part_face_and_pulse(FieldPuzzlePartFaceAndPulseObject *object)
     child->field_044 = rotation[0] - 0x4000;
     child->field_048 = rotation[1];
     child->field_04c = rotation[2];
+    if (skies_facing_on) { /* photo mode */
+        skies_facing_taken(SKIES_FACING_LYING);
+    }
     child->field_03c =
         ((f32 *)&field_puzzle_slots)[child->index_232 * 3 + 1] + ((f32 *)&field_puzzle_positions)[child->index_232 * 3 + 1];
     child->field_038 =
@@ -1298,6 +1302,9 @@ void field_puzzle_falling_particle_step(FieldPuzzleFallingParticleStepObject *ob
         child->rotation_044 = rotation[0] - 0x4000;
         child->rotation_048 = rotation[1];
         child->rotation_04c = rotation[2];
+        if (skies_facing_on) { /* photo mode */
+            skies_facing_taken(SKIES_FACING_LYING);
+        }
         route_object_draw_with_textures(child);
         if (child->phase_172 < 4) {
             for (axis = 0; axis < 3; axis++) {

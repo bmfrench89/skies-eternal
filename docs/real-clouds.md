@@ -12,39 +12,41 @@ build/macos-release/skies-eternal --disc <disc> --real-clouds
 ```
 
 It works with `--god-rays` ([god-rays.md](god-rays.md)), whose sun it shares; the clouds
-draw first, so the rays still go over them. Replacing the god rays' own cloud layer, so
-the rays break through real clouds, is not done yet.
+draw first, and the rays shine through the gaps in them ([god-rays.md](god-rays.md), "Through
+the real clouds"; `real_clouds.hpp` is what they share).
 
 At the post pass ([cel-shading.md](cel-shading.md)) the order is clouds, the night's stars
 (`--day-night`), god rays, bloom, ink: the clouds paint over open sky, so the stars go
 over them. With `--fps` the clouds march again in every picture drawn between ticks, over
 that picture's scene, from a camera blended between the last two ticks' as the scenery's
 is (`place_camera`); drawn from the tick's camera alone they held still between ticks and
-jumped at each one. In a slow settle of the camera they still step at 30 (the pictures
-between ticks change a tenth as much as the scenery's); not traced yet.
+jumped at each one. Their own drift and
+the storms' (the clouds' clock, the storms' places and strength) go the same part of the way
+(`place_sky`), in stretched time (`SKIES_STRETCH`) too: with the tick's, a storm on the move stepped at 30 while the scenery moved at 60
+(Mac, 2026-12-25: the sky changed by 1.12 levels into a tick and 0.14 between ticks, and 0.62 and 0.61
+with it). That is
+probably also why they stepped at 30 in a slow settle of the camera (Mac, 2026-11-24). In photo mode they march
+from the photo camera, through its lens, in the hour's sunlight (`look_from_picture`).
 
-With `--day-night` the clouds' sun is day and night's: light 0's heading, which the clock
-turns, so by day the sun and its shafts stand where the clock puts them. The sunlight on
-the clouds fades with the sun (`skies_day_night_daylight`) to a moonlit 0.3 at night. The clock's sun direction and colour,
-and stars that show between real clouds (the stars' mask takes the clouds' sky gradient for
-cloud), are step 3 of the development notes.
+With `--day-night`, and at photo mode's hour, the clouds' sun is the clock's: light 0's heading,
+at the height the god rays' sun has then, its light on the clouds orange near the horizon and
+fading with the sun to 0.3 at night, when it comes from 25 degrees up as moonlight. The clock
+turns the game's blue sky to dusk by multiplying it with orange, which leaves it brown, so with
+the sun low the gradient behind the clouds is a deep blue of the same brightness overhead, and
+the sun's colour along the horizon. Still to do: stars that show between real clouds (the stars' mask takes the clouds'
+sky gradient for cloud), step 3 of
+the development notes.
 
 ## How it works
 
 1. **Find the sky.** The game's sky is a few big models round the camera, drawn through
    chunk_cpu_draw_model_plain ([docs/game/skies.md](game/skies.md)), which tells the clouds when
    such a model draws and passes its bounding sphere; a model whose sphere holds the
-   camera well inside, and is at least 1,000 units in radius, is a backdrop (an interior's
+   camera well inside, and is at least 1,200 units in radius, is a backdrop (an interior's
    walls hold the camera too, and are a few hundred units at most). Its draws, and the 2D quad each frame starts with,
    are loaded at the far plane by narrowing the game's viewport's depth range
    (the GXSetViewport adapters). After the 3D scene, a pixel at the far plane is open sky.
-   Only a draw with a depth range or mode of its own loads one, and the game's is put back after it and at both ends of a
-   display list being recorded (`skies_real_clouds_recording`); Valua's flat dark sky, twelve sheets that write depth in
-   the game, writes none (`skies_sky_sheet`).
-   On the world map the game's sorted lists come before the clouds, which paint over open sky and what stood before
-   it without depth: the ship's engine plumes and wing-tip streaks. Near lists recorded without depth writes wait, and
-   are played right after the clouds (`skies_late_lists_draw`).
-2. **March.** At half the frame's size, a compute pass marches each pixel's ray through
+2. **March.** At half the frame's size, and 600 lines at most (`lines`), a compute pass marches each pixel's ray through
    two slabs: a deck (the sea of clouds) and a cumulus layer above, fixed in the world
    and stopping at the scene's depth. The game draws one frame with cameras that differ only in
    how far they see (1,200 to 60,000 on the world map), so the depth is read back with the
@@ -53,7 +55,9 @@ cloud), are step 3 of the development notes.
    Density is the Nubis recipe (Perlin-Worley shape,
    coverage map, height profile, Worley erosion); light is Beer's law toward the god
    rays' sun, a two-lobe phase function, three octaves of multiple scattering and ambient
-   from the sky's colour. Far cloud fades to the sky's colour.
+   from the sky's colour. Far cloud fades to the colour the gradient has behind it, all of it
+   by the march's end (`reach`); faded to the sky's average instead, it left a flat band with
+   hard edges along the horizon (2026-12-23).
 3. **Composite.** A full-screen pass upsamples the clouds with depth weights. Over open sky
    it draws a clean gradient in the sky's average colour behind them, so the game's
    painted layers go; over scenery it blends the clouds in front.
@@ -65,24 +69,85 @@ cloud), are step 3 of the development notes.
    the gradient, by the same fog: `scene + fog * (behind - fog colour)`. The fog colour is
    the one most of the frame's fogged draws set (the GXSetFog adapter tallies them). A
    far island melts into the clouds as it melted into the game's sky.
+5. **The sun itself** (`disc`, on by default since 2026-12-26; asked for by Endymion, 2026-12-25). The composite draws it at the frame's own size
+   (`with_sun`): a white-hot disc, a glare with faint rays, and a wide warm glow. Low in the sky it is larger, golden, a
+   little flat, and its glow lies along the horizon. Cloud near it is seen against the light: its thick parts go bluer and
+   darker, its thin edges light up, which is what makes the sun look bright. How much of it shows (`sun_seen`, 13 of the
+   march's samples round it) dims the glare as cloud or scenery passes in front. By the clock it sets behind the horizon,
+   where the clouds' light turns into the moon's (`disc_dir`, SkiesSkyFrame). The god rays then leave out their own small
+   flat disc and halo. There is none in a storm or over the game's own sky (the Dark Rift).
 
 ## Tuning
 
 `SKIES_REAL_CLOUDS="name=value,..."` overrides any tunable (the table in the source):
 the slabs (`deck_base`, `deck_top`, `cu_base`, `cu_top`, with `_cover` and `_density`),
 noise periods (`shape`, `detail`, `weather`), `wind`, march `steps` and `light_steps`,
-`reach`, `haze`, `sun`, `ambient`, `res` (the march's fraction of the frame), `unit` (on
-foot, world units per scene unit), `erode`, `keep_sky`, `tint_r`/`tint_g`/`tint_b`,
+`reach`, `haze`, `sun`, `ambient`, `res` (the march's fraction of the frame), `lines` (the most
+lines it has), `unit` (on
+foot, world units per scene unit), `erode`, `keep_sky`, `tint_r`/`tint_g`/`tint_b`, `smooth` (1 averages the
+march's samples with their neighbours),
 `soft` and `opacity` (see Areas), and `fog_fill` (0 leaves fogged scenery in the
-game's fog colour, as before 2026-12-07). The debug variables are listed at the top of
+game's fog colour, as before 2026-12-07), `disc` (0 leaves out the sun itself), `beams` (0 leaves lamps' beams the game's) and
+`walls` (1 stands banks of cloud in place of the game's cloud walls). The debug variables are listed at the top of
 the source.
+
+## The cloud walls (`walls=1`, off as yet)
+
+Asked for by Endymion (2026-12-26). The world map's cloud walls (`fldStorm1`, [world-map.md](game/world-map.md)) are
+see-through sheets, and with the clouds on the one over Mid Ocean (859) could not be seen at all, at 1000, 500 or 150
+units: the ship was stopped by nothing (Mac, 2026-12-26, 09ead066). So `fld_storm1_wall_task` hands each wall's model to
+`skies_cloud_wall` (cloud_walls.cpp) in place of drawing it. The walls handed over in a tick become a map of 256 by 256
+points round the ship: how far the middle of the nearest wall is (half way between its front sheets and its back ones,
+which stand about 170 to either side), and its foot and top. It is made again only when the walls change.
+The march (`march_walls`) grows a bank of cloud 45 units to either side of that middle, whose billows are its own surface pushed in and out;
+fine ones show from close by, for a ship is a dozen units wide. Within 190 units of the camera a bank thins, so the ship shows when it
+noses into one, and no hollow goes through to the other side, so no open sky shows where the ship is stopped (a mist put there instead showed from outside as a flat grey slab, twice; Mac, 2026-12-26, 3d6668ed and 3c59f40e); and from 1,100 it goes into the haze and from 1,600 to 2,300 it fades, where the loaded map cells end. What stops the ship is the game's own
+collision, which is not touched.
+
+First run in the game (Mac, 2026-12-26, db0a8895): a bank stands in front of the ship at 859, too tall, too white and
+blurred up close; and it stood round the sheets, so it reached 155 units in front of them and swallowed an island and a rock beside
+the wall. The fine billows, the lower top, the darker hollows and the bank round the middle came after it: at 1632a6a4 the bank
+stands where the painted sheet did and the island is clear again. There the bank had thinned out just where the ship is
+stopped, and a line lay across it from the inside, for one haze was reckoned for the bank and the far clouds behind it together; each has its own now. A wall that no other goes on from slopes down to the cloud sea at its end (`slope_ends`), where the game's sheets stop upright; that and the closed hollows are seen in the test scene only. The ship is stopped 40 to 55 short of the middle, with or without the clouds (859, flown into by the stick).
+While the ship is in a wall the game also lays a painted cloud over the whole picture (`fld_sfilter_task`, kinds 0 to 3), which
+showed as blocky patches over the bank (Mac, 2026-12-26, eefda33c); it is left out with `walls=1`.
+The game's mist puffs (`footprint_quad_task`) flew at the camera and passed it in one step, each a pale flash over the whole picture
+for a few pictures, with real clouds or without (nine in a flight through 859; none with the puffs left out: Mac, 2026-12-26, c42366c0).
+With real clouds on, those of open sky now fade out between 90 and 20 units from the camera, and those of a wall are left out with `walls=1`. The same flights at 7a02a247 had none.
+In the trailer's storm shot one of open sky stood over the ship as a pale patch with stepped edges, its small picture drawn a thousand pixels wide (2026-12-26):
+they now fade out as they grow from 300 to 700 pixels across (at 1080 lines). Not yet run in the game.
+
+The clouds paint over open sky, and with it over whatever stands before the sky without writing depth. On the world map the
+game's sorted lists are drawn before the clouds, so the plumes behind the player's engines and the streaks off its wing tips
+were gone by Valua (Mac, 2026-12-26, c06586a7). Such lists, when less than 300 units off, wait now and are drawn right after
+the clouds (`skies_late_lists_draw`, src/engine/graphics/deferred.c). The game's cloud walls are drawn without depth too, and come within
+that distance; after the clouds they stood round the ship as grey slabs (Sailors' Island, Mac, 2026-12-26, 9b5943e3), so they don't wait.
+
+Valua's land ends in clear air, its underside at -103 to -177 where the sea of cloud lies at -420. The game hid that in haze as dark as its fog;
+before the pale sea it was a hard grey edge (Mac, 2026-12-26, 39b0c5e0). On the world map land partly lost in a fog that dark
+now goes into the clouds behind it from -20 down to -150, the more the further it is into the fog (`misted`). Close by its foot is as sharp as any rock's.
+
+Valua's black sky is a flat dark roof and floor in the game, twelve objects of the world map at +149 and -149 (`valua_sky_sheet`,
+src/game/field/map_cells.c). Among the clouds they were two slabs with straight edges (Mac, 2026-12-26, a151a954). They don't
+write depth with the clouds on, so the clouds go over them and keep only their darkness, in the sky's colour; left out, Valua turned pale grey.
+
+The swirl low in the clouds (objects 5000 and 5001, `cued_scripted_actor_task`) is left out with the clouds on: a flat turning
+disc at -250, it lay over the sea of cloud as a bluish sheet with a sharp corner (hidden and shown again, Mac, 2026-12-26).
+
+`tools/scene/clouds/render.js` renders the clouds' and the weather's shaders over a made-up frame, without the game or a
+disc; `jobs/` holds the views used so far.
 
 ## Areas
 
 Each area can have its own tunables (`tune_for` in the source); `SKIES_REAL_CLOUDS` still
 applies over them. Besides the default (the world map's), there is one so far:
 
-- **The Dark Rift** (route 122): the game's own dark, swirling sky stays (`keep_sky`), and
+- **Glacia from inside** (route 123): none either, for it lies under the ice: a pale blue haze above the city, and in me123c the
+  blinding white that Fina can't see through (Mac, 2026-12-26, 3c59f40e with snow). No weather comes with them there.
+- **The Dark Rift from inside** (route 122): no real clouds, since 2026-12-26 (`opacity` 0). The inside is tunnels and
+  curtains of painted cloud on every side, and the level sea of cloud stood in them up to the ship's masts: at the way in and in
+  the grey tunnel the ship was gone (Mac, 3d6668ed). `SKIES_REAL_CLOUDS="opacity=0.75,soft=1"` brings back what there was:
+  the game's own dark, swirling sky stays (`keep_sky`), and
   far cloud thins into it instead of fading to the sky's colour. A darker, lumpier deck
   tinted purple (`tint_r`, `tint_g`, `tint_b`) lies under the ship. The Rift's fog
   sprites and blended field models write depth over their whole quads, so `soft` holds
@@ -103,8 +168,98 @@ with the flag and 37.34 s without, about 0.3 ms a frame in all; no frame went ov
 field (16.7 ms) either way. This is wall time under `--fast`, not a GPU timer, so it is an
 estimate; a GPU timestamp query is the next step if the march grows.
 
+A handheld is another matter: an AYN Thor owner reported 5 frames a second with the clouds and
+the god rays on (2026-12-23). So the march was made cheaper that day:
+
+- Most of the air in a slab is empty by its height profile and coverage alone. `density` now stops
+  there, after one look-up of the noise instead of three; the picture is the same.
+- The phase functions belong to the ray and are worked out once, not at every lit step.
+- The march is 600 lines at most. Its cost goes by its pixels, so a 1920-line frame marches 600
+  lines where it marched 960.
+
+Timed with the shaders themselves on a software GPU (Mesa's llvmpipe) over a made-up frame of
+the world map, so only the ratios mean anything: 215 to 222 ms before, 180 to 193 ms after at
+1280x960; 780 ms before, 299 ms after at 2560x1920. Not timed on a real GPU yet. Tried and
+left out: double steps through empty air (no faster there, and thin cloud changed), and
+fewer light steps deep in a cloud (visible).
+
+The Odin 3 has a GPU timer (the rocks' flight over the world map, ticks 2470 to 2710, 1920x1080, `--fps 60`,
+2026-12-25): 6.9 ms a picture without the clouds, 27.7 with them, and 31 pictures a second; the god rays add 2.6. With 270
+lines, 40 steps and 4 light steps it was 13.0 ms and a steady 60, but thin cloud showed the march's jitter as a
+cross-hatch. Three things came of it:
+
+- **The march without weather is a pipeline of its own** (`Stormy`, a constant in front of the shader). The storms' code
+  was only skipped before. The picture is the same to the bit. On the Odin 3 the short march was
+  the slower one at first (34.7 ms a picture against 27.0, flown in turns; why is unknown), and for a day Android had one march with the storms'
+  code always. At fa0f72e7 it is the quicker one there too: 13.8 ms against 15.6 with god rays and rocks, 11.3 against 14.2 without, and 60 a second on the long
+  route. Time both again on it whenever the march changes.
+- **A handheld's march with weather is another** (`Lean`, 2026-12-26): it leaves out the code of the Dark Rift, the cloud walls and
+  the sun breaking through a storm, none of which a handheld shows. The picture is the same to the bit in the test scene.
+- **The smoothing** (`smooth`). Each sample becomes the mean of the nine round it that lie as far. The jitter spreads any nine
+  neighbours evenly along a step, so the mean is as good as nine times the steps, and the cross-hatch goes.
+- **A handheld** (`skies_handheld`) marches 360 lines with 28 steps and 4 light steps, smoothed (`lighten`), or
+  240 lines when the god rays or the fine rocks are on too. When pictures come late it gives up lines, a seventh at a time, down to
+  three sevenths (`skies_real_clouds_ease`, 2026-12-27); before, only the clouds with weather did.
+
+The march without weather has grown slower since: 13.6 ms at 360 lines on the Odin 3 where 4fa9e1c3 took 11.9 (2026-12-27, flown back to
+back, clouds alone). A likely cause, not tried: in `march_layer` the darkness (`gloom`, `dark_here`) and the share of light aren't behind
+`weather`, so the pipeline without the storms' code keeps them.
+
+On a software GPU (SwiftShader, a made-up frame of the world map at 1920x1080) the march took 5,070 ms before, 1,640 with
+the first, and 440 as a handheld marches it, with 40 more for the smoothing. The mean difference from the desktop's
+picture is 0.3 levels of 255.
+
+On the Odin 3 the same flight (2026-12-26, 4fa9e1c3, nothing set) shows 60.0 pictures a second with the clouds alone (11.9 ms
+each). With the god rays and the rocks too it was 15.1 ms at 270 lines, but 18.4 to 19.1 in a turn, which only just fits: two
+flights showed 59.6, and three with the weather's next parts (15.2 ms) showed 30, as one slow turn made `--fps` drop to 30
+for 300 ticks. So it is 240 lines there now, and `--fps` tries again sooner after a count that had held (docs/fps.md). On a
+route of 2,838 ticks in 16 legs (eb932714) that made 14.3 ms and no drop in two flights, where 270 lines made 15.0 and dropped
+three times; the pictures differ by 0.3 levels of 255. 58 a second were shown, as 67 ticks took twice their
+time. That was the test's doing: under `--fast --pace-from` each map cell read moved the paced clock on, and with
+`--retail-disc-polls` none does (Mac and Odin 3, d576e951). Played as anyone would, without `--fast`, every look but the weather on, one
+flight showed 59.2 a second, with one drop to 30 for 60 ticks at tick 4637, so that stretch is at the limit. At 360 lines the
+three made 30. A thunderstorm everywhere (`--weather=storm`) took 32.6 ms and shows 30; at d576e951 28.2. The
+cross-hatch is gone, and thin cloud shimmers some 40% less than at the desktop's setting. The game's own GPU timer missed
+the march then, so these are from the pictures shown.
+
+`AURORA_GPU_TIMES=100` logs each pass's GPU time and the draws every 100 pictures (`GPU over 100 frames`, gpu_prof.cpp). Since
+2026-12-26 it counts the clouds' and the god rays' marches (`Clouds march`, `God rays march`), which are compute passes that nothing
+timed before. For the cost of a look, hold the ship still with the limit and the governor off (`--fast`, `SKIES_FPS=fixed=1,govern=0`).
+At the tornadoes, 2560x1440 with every look on, the timer said 6 ms without the march and 31.1 with it, 26.3 of them the
+march (M5 Pro, b7057429, two other games running).
+
+## Beams of light
+
+The world map's lamps are cones of additive strips (source alpha, one) that write depth: the two beams of Sailors'
+Island's lighthouse (77 units long, half angle 8 degrees, in the see-through lists, which play before the clouds' pass)
+and the lamp of one kind of ship in the sky traffic (3.2 units, 17 degrees, drawn with the solid parts in pass 1). The clouds
+took each for scenery and left the plain sky behind it, so a beam ended in a flat, hard edge (Mac, 2026-12-26). Without the
+depth write the clouds cover them whole.
+
+With `beams` (1) such a model isn't drawn (`skies_light_beam`, asked by the chunk model drawers): it is known by its strips,
+all additive, and by its shape, a cone twice as long as it is wide or more. `src/features/graphics/light_beams.cpp` draws its light
+after the clouds and before the shafts and the rain: the light a ray of sight gathers in the cone, 1.9 times as far as the game's
+went, thinning out to nothing, cut by the scenery it falls on, brighter when it points at the camera, with a glow round the
+lamp. Its colour is the material's times its little picture's (pale yellow for the lighthouse), and the game's fog fades it as
+it does the tower. What cuts it is read back through the projection the lamp's own model was drawn under: ships have a nearer far plane
+than the frame's, and read with the frame's a hull 113 units off seemed 125, so a bow lamp shone through the stern. The cloud and haze before it are what the march found on the tower beside the lamp. Where no clouds are drawn the
+game's own cones stay, a white lamp stays white, and a floodlight looked into from near by stays the game's. `SKIES_BEAMS="name=value,..."`
+sets `strength`, `reach`, `width`, `lamp` and `white`; `SKIES_BEAMS_TRACE` logs each beam model once. The test scene draws
+them too (`beams` in a job of `tools/scene/clouds/render.js`).
+
+Twelve beams are drawn in a picture. When a tick has more, those that look largest and brightest stay (length times width times
+strength over distance squared). The nearest did before, and over Valua twelve ships' lamps, 2 units long, took the places of the
+gate's four searchlights, 184 long, each time they blinked on: 0.13 s in ordinary play, most of the time with every ship
+drawn (Mac, 2026-12-27, 9655390a).
+
 ## Where it stands
 
+- The sun itself (`disc`) in the game (stills, Mac, 2026-12-25, f7ee9209): best in the late afternoon, right at a low sun and at
+  sunset, and at night and indoors no pixel differs. Two things were changed after that and seen in the test scene only: at sunset
+  the glow ended in a level line where the cloud sea begins, and cloud in front of a hidden sun went too dark. It became the standard one after a third look (3d6668ed, 2026-12-26), at sunset by the place of
+  objects 5000 and 5001, whose bluish sheet no longer lies over the sea of cloud. In a village
+  it hardly shows, and the god rays there still look like a tent. In the test scene before: 22, 10, 6 and 3 degrees up. With
+  it off that scene's two pictures are the same pixels as before it.
 - World map: cumulus overhead and a white sea of clouds below, in the sky's blue. The sea
   is brighter and flatter than the game's; it needs shading, and the deck's top probably
   wants to sit lower.
@@ -117,7 +272,6 @@ estimate; a GPU timestamp query is the next step if the march grows.
   that hold the camera) were taken for sky: clouds showed where they stood and Vyse ran
   on the sea of cloud (session 31, ticks 42100 to 44850; the development notes).
   Its windows still show the clouds and the shafts outside.
-- The Dark Rift: a dark purple sea of cloud under the ship, below the game's own sky.
 - World map, far scenery: fades into the clouds (the fog fill). Before it, with
   `--day-night` at dusk, Yafutoma's wall gate came in as a flat terracotta cut-out
   against the clouds whose pieces blinked as the far plane culled them, and the god rays

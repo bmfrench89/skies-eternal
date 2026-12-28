@@ -5,6 +5,7 @@
 #include "float_convert.h"
 #include "render_state.h"
 #include "guest.h"
+#include "scene_hooks.h"
 #include "task.h"
 #include "vec3f.h"
 #include "effect_transition_buffers.h"
@@ -474,6 +475,8 @@ extern void bytes_clear(void *, u32);
 extern float world_wrapped_distance_falloff(int, int, float, float);
 extern int stage_is_open_sky(void);
 extern void fade_layer_set_colour(u32);
+/* How many times as far one sees over the world map with --weather; 1 without (src/features/worldmap/weather.cpp). */
+extern f32 skies_weather_sight(void);
 extern void route_object_fade_set_floats(float, float);
 extern void route_task_release(void *);
 extern int script_actor_step(void *);
@@ -517,6 +520,7 @@ extern void render_matrix_pop(void);
 extern void render_matrix_push(void);
 extern s32 render_texture_select_list(void *resource);
 extern void view_set_near_far(float, float);
+extern void skies_stars_before_clouds(void); /* port */
 extern void material_set_draw_parameters(int, int, int, int, int, int);
 extern void *memcpy(void *destination, const void *source, unsigned int size);
 extern void *memset(void *destination, int value, unsigned int size);
@@ -1379,7 +1383,10 @@ void effect_model_draw_pieces(void *self)
             } else {
                 render_matrix_scale(0, effect_piece_flat_scale[0], 1.0f, 1.0f);
             }
-            chunk_cpu_draw_tree_effect(HOST(piece->object_04));
+            if (skies_scene_live == 0 ||
+                skies_scene_take_chunks(HOST(piece->object_04), SKIES_SCENE_CHUNKS_EFFECT, __builtin_return_address(0)) == 0) {
+                chunk_cpu_draw_tree_effect(HOST(piece->object_04)); /* port: else the scene draws it (decision 0054) */
+            }
             render_matrix_pop();
         }
     }
@@ -1828,7 +1835,9 @@ static inline void draw_blended_object(FldCloud2LayerObject *object) {
  *   blend resource.
  * Out: nothing.
  * Side effects: state 0 binds the texture list and places the object on the player; state 1
- *   draws it, writes blended vertex colours into the model and scrolls its texture
+ *   draws it, writes blended vertex colours into the model (after the draw, so they show a
+ *   tick later; port: under the 2.0 scene path the scene is told first, and photo mode's stars
+ *   keep the depth drawn before an upper layer) and scrolls its texture
  *   (texcoord_translate_tree); state 255 releases the list, destroys the object and retires the task.
  * Confirmed: read from code. It read slot 0 at retail +0x24 like fld_colorsky2_dome, which crashed at
  *   ~31000; fixed with the family in PR #46.
@@ -1879,8 +1888,10 @@ void fld_cloud2_layer(SkiesTask *task) {
             break;
         if (script_actor_step(object))
             break;
-        if (object->y_3C > -250.0f)
+        if (object->y_3C > -250.0f) {
+            skies_stars_before_clouds(); /* port: photo mode's stars (src/features/worldmap/stars.cpp) */
             draw_blended_object(object);
+        }
         object->x_38 = x + object->offset_x_254;
         object->z_40 = z;
         bytes_clear(&accumulated, sizeof(accumulated));
@@ -1902,6 +1913,9 @@ void fld_cloud2_layer(SkiesTask *task) {
         if (resource->lower > 100)
             upper_mist_colour = (color[3] << 16) | (color[4] << 8) | color[5];
         vertex = FLD_CLOUD2_LAYER_VERTICES(object) + 8;
+        if (skies_scene_live != 0) {
+            skies_scene_edit_vertices(FLD_CLOUD2_LAYER_VERTICES(object)); /* port: drawn above, perhaps not yet (decision 0054) */
+        }
         while (INT_FIELD(vertex, 0) != 255) {
             float ax = FLOAT_FIELD(vertex, 0), az;
             if (ax < 0.0f)
@@ -2370,7 +2384,7 @@ void fld_colorsky_dome(SkiesTask *task) {
                 green /= sum;
                 blue /= sum;
                 fade_layer_set_colour(0xFF000000 | (red << 16) | (green << 8) | blue);
-                route_object_fade_set_floats(-420.0f, -1280.0f);
+                route_object_fade_set_floats(-420.0f * skies_weather_sight(), -1280.0f * skies_weather_sight());
                 for (i = 0; i < 5; i++) {
                     colors[i][0] = red;
                     colors[i][1] = green;

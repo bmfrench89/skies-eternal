@@ -31,6 +31,28 @@ on the US disc; ten short sessions cover the other languages (the development no
 languages and discs"). Beyond those they are tested where a run reaches them; reports of text
 that looks wrong, overflows its box or stops a scene are welcome on the Discord.
 
+## Language mods
+
+Any other code is a language made by a player: a mod in the scripts folder with a
+`language: ca Català` line in its `mod.txt` ([modding/languages.md](modding/languages.md) is
+the guide for making one, [decision 0058](decisions/0058-language-mods.md) the design). It
+plays over the US disc and over the European one, and needs no second disc.
+
+| Part | Where |
+| --- | --- |
+| Finding and reading the mod; its text into the scripts' messages | `src/features/language/language_mod.c` |
+| Which byte each letter takes | `src/features/language/text_page.c` |
+| The letters the game's font lacks | `src/features/language/letters.c`, `assets/language` |
+| Its menus over the executable's strings, by decision 0049's map | `src/formats/region_text.c` |
+| `--export-language`, `--check-language`, `--share-language` | `src/features/language/language_tools.c` |
+
+A European disc that carries a fan translation in place of one of its languages plays with that
+language chosen. The log says `spanish.sot is not the retail one: playing it as a fan
+translation`, and counts the menu texts that were cut or left in English.
+
+`--language <code> --check-language-scripts <file>` puts every field script through a mod's
+text and says which did not compile back.
+
 ## Importing a disc
 
 The European and Japanese discs only lend files, and few of them, so a player can import each

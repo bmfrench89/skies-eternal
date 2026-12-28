@@ -9,6 +9,7 @@
 #include "battle_resource.h"
 #include "battle_globals.h"
 #include "command_camera_work.h"
+#include "live_hooks.h"
 
 typedef unsigned char u8;
 typedef signed short s16;
@@ -2593,6 +2594,9 @@ void battle_command_charashadow_task(BattleCommandCharashadowTaskTask *task)
             break;
         }
 
+        if (skies_live_step) {
+            skies_live_fighter_carries(actor); /* skies: live_step.c */
+        }
         layer = battle_render_get_secondary_mode();
         battle_render_set_secondary_mode(0x8004000);
         deferred_sort_as_nearest();

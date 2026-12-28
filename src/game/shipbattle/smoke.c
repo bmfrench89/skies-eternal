@@ -6,6 +6,7 @@
 #include "task.h"
 #include "vec3f.h"
 #include "live_camera.h"
+#include "facing_hooks.h"
 #include "field_actor.h"
 
 typedef signed char s8;
@@ -1453,6 +1454,9 @@ void ship_smoke_draw_particle(ShipSmokeDrawParticleObject *self, ShipSmokeDrawPa
         default:
             *(u32 *)&self->position_44.x = live_camera.rotation_x;
             *(u32 *)&self->position_44.y = live_camera.rotation_y;
+            if (skies_facing_on) { /* photo mode */
+                skies_facing_taken(SKIES_FACING_CAMERA);
+            }
             *(s32 *)&self->position_44.z = offset;
             break;
         case 1:
@@ -1514,6 +1518,9 @@ void ship_smoke_draw_particle(ShipSmokeDrawParticleObject *self, ShipSmokeDrawPa
     default:
         *(u32 *)&self->position_44.x = live_camera.rotation_x;
         *(u32 *)&self->position_44.y = live_camera.rotation_y;
+        if (skies_facing_on) { /* photo mode */
+            skies_facing_taken(SKIES_FACING_CAMERA);
+        }
         *(s32 *)&self->position_44.z = offset;
         break;
     case 1:

@@ -14,6 +14,7 @@
 
 #include <math.h>
 
+#include "scene_hooks.h"
 #include "sprite.h" /* also s16, u8, s32, u32, f32 */
 
 /* A vertex of the textured strip (primitive_textured_strip_2d). */
@@ -47,8 +48,12 @@ extern int skies_title_logo_ready(void);
 extern float skies_title_logo_scale(void);
 extern float skies_title_logo_shift(void);
 extern void skies_title_logo_bind(void);
+/* Set by the title's New Game+ line around its "+" (docs/new-game-plus.md). */
+extern int skies_sprite_new_game_plus;
+extern void skies_new_game_plus_bind(void);
 extern void skies_intro_logo_rebind(void);
 extern int skies_intro_logo_flat_quad(void);
+extern int skies_intro_logo_own_quad(void);
 
 extern const u32 polygon_corner_order_a[4];   /* the corner order of a polygon wound one way */
 extern const u32 polygon_corner_order_b[4];   /* and the other */
@@ -132,7 +137,8 @@ static f32 texcoord(int value_wide)
  *   Host: for the title logo sprite (skies_sprite_title_logo, set by sprite_group_emit_to_ring_logo) it draws
  *   the Eternal logo over the whole texture instead, scaled about the frame's centre by
  *   skies_title_logo_scale and moved sideways by skies_title_logo_shift, so "Eternal"
- *   sits over "Press Start" (docs/title-logo.md).
+ *   sits over "Press Start" (docs/title-logo.md). For the title's New Game+ line it draws
+ *   the port's own "+" (skies_sprite_new_game_plus, docs/new-game-plus.md).
  * Confirmed: written from the decomp's C reference and the asm; the
  *   title path it was written for plays as in Dolphin, compared frame by frame
  *   (the development notes).
@@ -193,6 +199,8 @@ void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth)
         for (i = 0; i < 4; i++) {
             corner_x[i] += shift;
         }
+    }
+    if (eternal_logo || skies_sprite_new_game_plus) {
         u0 = 0.0f;
         v0 = 0.0f;
         u1 = 1.0f;
@@ -227,9 +235,17 @@ void sprite_draw_record(void *sprite, s32 frame, s32 mode, f32 depth)
     render_texture_select_list(record->texture_18);
     render_texture_bind_current_list(f->key_10);
     if (eternal_logo) {
+        /* port: the scene keeps the texture the game bound, not this one (decision 0054). */
+        skies_scene_at_once(1);
         skies_title_logo_bind();
+    } else if (skies_sprite_new_game_plus) {
+        skies_scene_at_once(1);
+        skies_new_game_plus_bind();
     }
     primitive_textured_strip_2d(sprite_vertices, 4, (mode >> 5) & 1);
+    if (eternal_logo || skies_sprite_new_game_plus) {
+        skies_scene_at_once(0);
+    }
 }
 
 /* --- 0x8000610C: draw a flat or textured 2D polygon --- */
@@ -312,7 +328,12 @@ void sprite_draw_polygon(SpritePolygon *polygon, s32 count, s32 textured, f32 de
             vertex->color = polygon->colours[k];
         }
         /* skies: the boot intro's logo quads draw the Eternal art (src/features/logo/intro_logo.cpp). */
-        skies_intro_logo_rebind();
+        const int own = skies_intro_logo_own_quad();
+        if (own) {
+            /* port: the scene keeps the texture the game bound, not this one (decision 0054). */
+            skies_scene_at_once(1);
+            skies_intro_logo_rebind();
+        }
         if (count == 4 && skies_intro_logo_flat_quad()) {
             /* skies: --fps: the intro's flat logo draws as a 5-vertex strip, its last
              * corner again (an empty triangle), so it never pairs with the flash quad
@@ -326,6 +347,9 @@ void sprite_draw_polygon(SpritePolygon *polygon, s32 count, s32 textured, f32 de
             primitive_textured_strip_2d(strip, 5, 1);
         } else {
             primitive_textured_strip_2d(sprite_vertices, count, 1);
+        }
+        if (own) {
+            skies_scene_at_once(0);
         }
     } else {
         for (i = 0; i < count; i++) {

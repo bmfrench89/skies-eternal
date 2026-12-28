@@ -64,7 +64,7 @@ typedef struct LiveHud {
     int camera_active;
     float eye[3];
     float look[3];
-    float fov;           /* the projection's vertical angle, degrees (tunable) */
+    float across, up;    /* half the 4:3 picture's width and height, a unit ahead (battle_picture_slopes) */
     float aspect;        /* the game picture's width over height (tunable, 4:3) */
     LiveHudSlot slots[12];
 } LiveHud;

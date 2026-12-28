@@ -140,14 +140,14 @@ void skies_dsp_run(const void *command_list);
 
 /* Audio output (src/host/audio_output.c): the host DSP's frames of `frames` 16-bit
  * stereo samples at 32 kHz, interleaved left first. They play on the default device
- * unless --fast, --background or --mute (skies_audio_mute, before the first frame).
+ * unless --fast, --background or --mute (skies_audio_mute).
  * --dump-audio <file.wav> [--dump-seconds <n>] also writes them to a WAV file
  * (skies_audio_dump_configure; 0, logged, on a bad value): from the first frame, or
  * once skies_audio_dump_start is called when skies_audio_dump_hold was; after n
  * seconds the file is closed and skies_audio_dump_finished turns 1, and the VI layer
  * ends the run. */
 void skies_audio_output(const short *samples, unsigned int frames);
-void skies_audio_mute(void);
+void skies_audio_mute(int mute);
 int skies_audio_dump_configure(const char *path, const char *seconds);
 void skies_audio_dump_hold(void);
 void skies_audio_dump_start(void);
@@ -160,13 +160,14 @@ unsigned int skies_audio_output_device(void);
 
 /* The Dreamcast soundtrack (--dreamcast-music <dir>, src/features/music/dc_music.c,
  * decision 0018): songs with a recording in <dir> play from it instead of MusyX.
- * Configure before the game starts (0, logged, without a readable manifest). The
+ * Configure once (0, logged, without a readable manifest), then with NULL and the same
+ * folder to have the next songs come from MusyX or from it. The
  * audio output advances it by each AI buffer's `ai_frames` at 32 kHz; `play` says
  * whether that buffer was queued for the device, and `ratio` is its playback ratio.
  * The dump calls write <file>.dreamcast.wav beside a --dump-audio file. */
 int skies_dc_music_configure(const char *dir);
 /* --gamecube-intro-music: the opening scene's song (m0372) stays on MusyX. */
-void skies_dc_music_gamecube_intro(void);
+void skies_dc_music_gamecube_intro(int on);
 void skies_dc_music_advance(unsigned int ai_frames, int play, float ratio);
 void skies_dc_music_dump_start(const char *path);
 void skies_dc_music_dump_close(void);
@@ -331,8 +332,10 @@ void skies_cheats_apply(unsigned int frame);
  * takes controller 1 as the game would read it and returns 1 while the menu has it;
  * skies_cheat_menu_frame applies the random-battle toggles at the VI frame boundary;
  * skies_cheat_menu_draw draws the overlay before the frame is presented.
- * --no-encounters starts the menu with both random-battle toggles off. */
-void skies_cheat_menu_no_encounters(void);
+ * skies_cheat_menu_encounters sets both random-battle toggles (--no-encounters starts the menu
+ * with them off); the get says whether either is on. */
+void skies_cheat_menu_encounters(int on);
+int skies_cheat_menu_encounters_get(void);
 void skies_cheat_menu_encounters_from(unsigned int frame);
 struct PADStatus;
 int skies_cheat_menu_pad(const struct PADStatus *pad);
@@ -371,7 +374,7 @@ void skies_edit_party_heal(void);
  * called. */
 enum { SKIES_RATE_ENCOUNTERS, SKIES_RATE_WORLD_MAP, SKIES_RATE_EXP, SKIES_RATE_GOLD, SKIES_RATE_MAGIC_EXP, SKIES_RATE_COUNT };
 int skies_rates_configure(int kind, const char *text);
-void skies_rates_hold_b_enable(void);
+void skies_rates_hold_b_enable(int on);
 void skies_rates_pad(unsigned int buttons);
 int skies_rate_get(int kind);
 void skies_rate_set(int kind, int quarters);
@@ -379,7 +382,7 @@ void skies_rate_step(int kind, int direction);
 const char *skies_rate_name(int kind);
 const char *skies_rate_label(int quarters);
 /* --easy-battles (easy_battles.c): the party at full HP, enemies at 1 HP in battle. */
-void skies_easy_battles_enable(void);
+void skies_easy_battles_enable(int on);
 void skies_invincible_enable(void);
 void skies_invincible_from(unsigned int frame);
 void skies_easy_until(unsigned int frame);
@@ -395,15 +398,18 @@ int skies_easy_battles_spare(int slot);
  * the game would read it and returns 1 while the mode reads it itself (the game then sees
  * it released); skies_live_battle_draw draws its debug overlay before the frame is
  * presented. Its hooks in the battle code are declared where they are called. */
-void skies_live_battle_enable(void);
+void skies_live_battle_enable(int on);
 int skies_live_battle_pad(const struct PADStatus *pad);
 void skies_live_battle_draw(void);
+/* New Game+ (--new-game-plus, src/features/newgameplus/new_game_plus.h, docs/new-game-plus.md):
+ * a third line on the title starts a new game with the party of a save from the story's end. */
+void skies_new_game_plus_enable(int on);
 /* --retail-card-pacing: the save menu's card steps one a frame (memory_card_scan_slot, memory_card_write_save). */
 extern int skies_retail_card_pacing;
 
 /* Lip sync (--lip-sync <dir>, src/features/dialogue/lip_sync.c, docs/lip-sync.md): while
  * a speaker's line types out, their face swaps to its open-mouth art from <dir> in time
- * with the text. Off by default; enable before the game starts. The game's message
+ * with the text. Off by default (dir NULL). The game's message
  * window reports each step (skies_lip_sync_note) and the model texture bind asks for the art
  * (skies_lip_sync_bind); both are declared where they are called. */
 void skies_lip_sync_enable(const char *dir);
@@ -413,7 +419,7 @@ void skies_lip_sync_enable(const char *dir);
  * (skies_dialogue_log_begin and the rest, declared where they are called); PADRead calls
  * _pad (1 while the log has controller 1, which the game then sees released) and vi.c
  * calls _draw before each frame ends. */
-void skies_dialogue_log_enable(void);
+void skies_dialogue_log_enable(int on);
 /* Once the language is open and before the first frame: with Japanese, the log's font. */
 void skies_dialogue_log_prepare(void);
 /* The log belongs to the save: save_build_image_from_game calls _stamp, save_restore_game_from_image
@@ -427,13 +433,13 @@ void skies_game_text_utf8(const char *text, char *out, size_t size);
 
 /* Photo mode (src/features/photo/photo_mode.cpp, docs/photo-mode.md, decision 0053): L + R + Y
  * or P freezes the game on a tick drawn whole, and a free camera flies round it; F12 saves the
- * picture on screen. On unless --no-photo-mode (skies_photo_disable). PADRead calls _pad (1 while
+ * picture on screen. On unless --no-photo-mode (skies_photo_enable). PADRead calls _pad (1 while
  * photo mode has controller 1, which the game then sees released); vi.c calls _event with each
  * window event, _frame_opens as a frame opens (1: the tick is photo mode's), _capturing,
  * _hold after that tick (it returns when photo mode closes), _screenshot_point where a picture's
  * scene is drawn and its overlays are not, and _draw before a frame is presented. */
 union SDL_Event;
-void skies_photo_disable(void);
+void skies_photo_enable(int on);
 int skies_photo_pad(const struct PADStatus *pad);
 void skies_photo_event(const union SDL_Event *event);
 int skies_photo_frame_opens(void);
@@ -446,6 +452,18 @@ int skies_vi_poll_events(void);
 /* Saves the frame being drawn to `path`, compressed (src/devtools/capture.cpp); 0 when it
  * cannot be read. */
 int skies_capture_to(const char *path);
+/* The same of what ImGui drew in the frame just ended, between two frames: the launcher. */
+int skies_capture_screen(const char *path);
+/* The same to a function, for a save state's picture: RGB rows from the top, or NULL. */
+typedef void (*skies_capture_taker)(const unsigned char *rgb, unsigned int width, unsigned int height);
+int skies_capture_pixels(skies_capture_taker taker);
+int skies_photo_hud_task(void *callback); /* whether a task with this callback draws the HUD */
+
+/* Stretched time (SKIES_STRETCH, src/features/graphics/stretch.cpp): a tick's frame opens; whether its
+ * pictures are the next one's to show; shows them (kept: whether the tick could be kept). */
+void skies_stretch_frame_opens(void);
+int skies_stretch_active(void);
+void skies_stretch_show(int kept);
 const char *skies_capture_directory(void);
 /* --photo-script <spec>: photo mode's scripted openings and shots (docs/photo-mode.md). */
 void skies_photo_script(const char *spec);
@@ -455,6 +473,11 @@ int skies_cheat_menu_open(void);
 int skies_cheat_menu_quits(void);
 /* Whether the menu has its Quit game line: always, but for a replay recorded without it (pad.c). */
 int skies_pad_menu_has_quit(void);
+/* And its Options line, for a game the launcher started; and what is changed there, noted by
+ * --record-pad and handed back at its frame by --replay-pad (NULL when no more is due). */
+int skies_pad_menu_has_options(void);
+void skies_pad_record_option(const char *option);
+const char *skies_pad_replay_option(void);
 
 /* --check-converters <report> (src/devtools/convcheck.c): every disc converter over
  * every file of its format; returns 0 when the report cannot be written. */
@@ -483,6 +506,11 @@ void skies_scripts_configure(const char *dir);
 void skies_scripts_configure_default(void);
 void skies_scripts_check_enable(void);
 int skies_scripts_load(void);
+/* What draws the progress of that conversion (0 to 1), given before skies_scripts_load; it
+ * returns 0 when the player closed the window. skies_scripts_load then stops and returns 0,
+ * with nothing kept, and skies_scripts_left returns 1. */
+void skies_scripts_show_progress(int (*draw)(float done));
+int skies_scripts_left(void);
 /* The enemy scripts' stats for an enemy record about to be put into host order (disc byte
  * order, 0x20C bytes), sitting `where` (SKIES_ENEMY_IN_*, enemy_program.h): written over it
  * with --scripts, compared with it under --check-scripts (enemy_hook.c). Nothing without
@@ -611,7 +639,7 @@ int skies_disc_error_configure(const char *text);
 /* Save anywhere (--save-anywhere, src/features/saves/save_anywhere.c, decision 0017): L + R +
  * Z on controller 1 opens the game's save menu wherever the player has free control.
  * Enable before the game starts; the VI layer polls once per presented frame. */
-void skies_save_anywhere_enable(void);
+void skies_save_anywhere_enable(int on);
 void skies_save_anywhere_poll(unsigned int frame);
 int skies_save_anywhere_combo(void); /* on, with the three buttons down: the world map's panel goes to Save */
 
@@ -619,7 +647,7 @@ int skies_save_anywhere_combo(void); /* on, with the three buttons down: the wor
  * 0033): a loaded save puts the player on the spot he saved on instead of where the
  * scene's load places him. Enable before the game starts; the VI layer polls once per
  * presented frame; the save image and the player task call the rest (src/game). */
-void skies_load_where_saved_enable(void);
+void skies_load_where_saved_enable(int on);
 int skies_load_where_saved_enabled(void);
 void skies_load_where_saved_poll(unsigned int frame);
 /* A loaded scene with no way to load is entered from a neighbour (src/features/saves/unplaced_load.c). */
@@ -627,12 +655,12 @@ void skies_unplaced_load_poll(unsigned int frame);
 
 /* Save files (--save-files, src/features/saves/save_files.c, decision 0032): the save and
  * Continue screens skip the memory card question and list 98 saves on fourteen pages
- * (L and R turn them), kept in slot A's folder as card mode keeps them. Enable before
- * the game starts. --import-card <file> copies the Skies saves of a Dolphin card image
+ * (L and R turn them), kept in slot A's folder as card mode keeps them. The
+ * launcher sets it. --import-card <file> copies the Skies saves of a Dolphin card image
  * or .gci into that folder as the card starts (_import, called by CARDInit; returns the
  * number copied). The card menu calls the rest (src/game/menus). */
 extern int skies_save_files;
-void skies_save_files_enable(void);
+void skies_save_files_enable(int on);
 void skies_save_files_import_from(const char *path);
 int skies_save_files_import(void);
 
@@ -644,13 +672,13 @@ int skies_start_scene_pending(void);
 char *skies_start_scene_take(void);
 
 /* Quick moves (src/features/quickmove/quick_move.c, docs/quick-move.md): --quick-ladders,
- * --quick-doors, --quick-diving and --quick-moonfish, each off by default. Enable before the game starts;
+ * --quick-doors, --quick-diving and --quick-moonfish, each off by default;
  * the game's hooks ask the getters and the helpers there. */
-void skies_quick_ladders_enable(void);
-/* --quick-doors[=N]: a door runs N times as fast (2 to 4; returns 0 for another N). */
+void skies_quick_ladders_enable(int on);
+/* --quick-doors[=N]: a door runs N times as fast (2 to 4, 0 for off; returns 0 for another N). */
 int skies_quick_doors_enable(unsigned int speed);
-void skies_quick_diving_enable(void);
-void skies_quick_moonfish_enable(void);
+void skies_quick_diving_enable(int on);
+void skies_quick_moonfish_enable(int on);
 int skies_quick_ladders(void);
 int skies_quick_doors(void);
 int skies_quick_diving(void);
@@ -659,26 +687,28 @@ int skies_quick_moonfish(void);
 /* --cigar (src/features/scripting/cigar.c, docs/restorations.md): Gilder's introduction
  * with the cigar Legends cut, and the cigars of his parrot, Dyne, a man in Nasrad and two merchants
  * (src/features/restorations/restored_models.c).
- * Off by default; enable before the game starts. */
-void skies_cigar_enable(void);
+ * Off by default; a scene keeps what it was loaded with. */
+void skies_cigar_enable(int on);
 int skies_cigar(void);
 
 /* --dreamcast-scenes (src/features/scripting/dreamcast_scenes.c, docs/restorations.md): the
  * blood on Ramirez's hand before the last battle and the Nasr merchant's greeting, which
- * Legends cut. Off by default; enable before the game starts. */
-void skies_dreamcast_scenes_enable(void);
+ * Legends cut. Off by default; a scene keeps what it was loaded with. */
+void skies_dreamcast_scenes_enable(int on);
 int skies_dreamcast_scenes(void);
 
 /* --dreamcast-dancer (src/features/restorations/restored_models.c, docs/restorations.md): the
- * dancer Belleza plays in see-through trousers, as on the Dreamcast. Off by default; enable
- * before the game starts. */
-void skies_dreamcast_dancer_enable(void);
+ * dancer Belleza plays in see-through trousers, as on the Dreamcast. Off by default; a
+ * model keeps what it was loaded with. */
+void skies_dreamcast_dancer_enable(int on);
 
 /* --dreamcast-victory-pose (src/features/restorations/smoking_pose.c, docs/restorations.md):
  * Gilder's smoking victory pose, from the folder --dreamcast-textures names, in about half the
- * battles won with someone hurt. Off by default; enable before the game starts.
+ * battles won with someone hurt. Off by default; its files go on the disc
+ * only as the game starts (_ready), so it must be on then to be turned on later.
  * --victory-pose <cigar|parrot> has it in every battle or in none; 0 for another word. */
-void skies_smoking_pose_enable(const char *textures_folder);
+void skies_smoking_pose_enable(int on, const char *textures_folder);
+int skies_smoking_pose_ready(void); /* its files are on the disc, which happens only as the game starts */
 int skies_smoking_pose_force(const char *pose);
 /* A battle is being set up: tosses for its pose. */
 void skies_smoking_pose_battle(void);
@@ -686,17 +716,17 @@ void skies_smoking_pose_battle(void);
 const char *skies_smoking_pose_path(const char *path);
 
 /* --dreamcast-fog (src/features/restorations/dreamcast_fog.c, docs/restorations.md): the scene
- * fog Legends turns off, drawn as the Dreamcast draws it where GX can match it. Off by default;
- * enable before the game starts. skies_dreamcast_fog_ramp gives fade_layer_apply_fog the planes
+ * fog Legends turns off, drawn as the Dreamcast draws it where GX can match it. Off by default.
+ * skies_dreamcast_fog_ramp gives fade_layer_apply_fog the planes
  * of a GX_FOG_PERSP_LIN for a layer it would leave without fog, or 0. */
-void skies_dreamcast_fog_enable(void);
+void skies_dreamcast_fog_enable(int on);
 int skies_dreamcast_fog_ramp(float start, float end, float height, float width, float near_z, float far_z,
                              float *fog_start, float *fog_end);
 
 /* The US English text's fixes (src/features/scripting/field_hook.c, docs/restorations.md):
  * Gilder's name on his "Before we set sail" line. On by default; --no-text-fixes turns
- * them off before the game starts. */
-void skies_text_fixes_disable(void);
+ * them off. */
+void skies_text_fixes_enable(int on);
 int skies_text_fixes(void);
 
 /* --quick-doors: the player started script entry `number` (script_entry_select_number). */
@@ -715,10 +745,10 @@ unsigned int skies_quick_doors_speed(void);
 /* Camera control (--camera-control[=inverted], src/features/camera/camera_control.c,
  * docs/camera-control.md): on foot the right stick's up and down tilts the follow camera
  * and the D-pad's up and down zooms it, and the D-pad no longer walks Vyse (_dpad, from
- * controller_update_directions). Off by default. Enable before the game starts; the follow
+ * controller_update_directions). Off by default; the follow
  * camera's step (camera_follow_step) asks the getter and calls _apply, which returns 1
  * while the step should run its full resolve. */
-void skies_camera_control_enable(int invert_tilt);
+void skies_camera_control_enable(int on, int invert_tilt);
 int skies_camera_control(void);
 int skies_camera_control_apply(float *distance, int *angle, int input_allowed);
 int skies_camera_control_dpad(unsigned int held);
@@ -728,6 +758,25 @@ int skies_field_of_view_set(int percent);
 int skies_field_of_view_get(void);
 /* Whether a --replay-pad file is still playing controller 1 (pad.c). */
 int skies_pad_replaying(void);
+/* Controller 1 as it stands between two ticks, for the live step (src/sdk/pad.c). `past`: how
+ * far past the game's last read the picture is, in ticks (0 to 1), which a recording notes. */
+typedef struct SkiesPadNow {
+    short stick_x; /* the game's own scale: right and down are above 0, to 127 */
+    short stick_y;
+    short substick_y;
+    unsigned short trigger_left;
+    unsigned short trigger_right;
+    short raw_x; /* the stick as the controller gave it: right and up are above 0 */
+    short raw_y;
+} SkiesPadNow;
+int skies_pad_now(float past, SkiesPadNow *now);
+void skies_pad_replay_hand(float past);
+/* A live battle's leader for the live step (src/features/live_battle): the slot the player leads
+ * while the follow camera has the view (-1 otherwise), and where the next step would put them with
+ * the stick as `now` has it (NULL: as it was at this tick). Returns 0 when the stick does not have
+ * them, 1 when they stand (nothing is written), 2 when they move. */
+int skies_live_battle_followed(void);
+int skies_live_battle_ahead(const SkiesPadNow *now, float *x, float *z, int *yaw);
 /* Photo mode from the cheats menu's Tools page (photo_mode.cpp): open it, or save the next
  * picture shown. */
 void skies_photo_open(void);
@@ -752,6 +801,7 @@ int skies_touch_style_set(const char *value);
 void skies_touch_prepare(void);
 void skies_touch_event(const union SDL_Event *event);
 int skies_touch_pad(struct PADStatus *pad);
+int skies_touch_pad_peek(struct PADStatus *pad); /* the same, leaving taps for the game's read */
 int skies_touch_fast_forward_held(void);
 int skies_touch_shown(void); /* whether the pad is on the screen now */
 void skies_touch_draw(void);
@@ -761,7 +811,7 @@ void skies_touch_draw(void);
  * drawn on its gear. PADRead calls _pad; battle_command_menu_task asks _command;
  * battle_wheel_menu_task turns by _spin_frame and reports the wheel to _wheel; main.c calls
  * _prepare, and vi.c _event and _draw, as for the touch controls. */
-void skies_battle_buttons_enable(void);
+void skies_battle_buttons_enable(int on);
 int skies_battle_buttons(void);
 void skies_battle_buttons_pad(const struct PADStatus *pad);
 int skies_battle_buttons_command(int ready, unsigned int *held_word, unsigned int *pressed, unsigned int *repeat);
@@ -786,8 +836,8 @@ void skies_battle_buttons_draw(void);
 
 /* Fast-forward (src/features/fastforward/fast_forward.cpp, docs/fast-forward.md): the
  * game's ticks faster than the console's, the sound at real time. --fast-forward <n> while
- * L1/LB or Tab is held, --battle-speed <n> in battles; both off by default (_set returns 0
- * for a speed other than 2 to 4). vi.c calls _frame once per presented frame and _draw
+ * L1/LB or Tab is held, --battle-speed <n> in battles; both off by default (1; _set returns 0
+ * for a speed other than 1 to 4). vi.c calls _frame once per presented frame and _draw
  * before each frame ends. */
 int skies_fast_forward_set(unsigned int speed);
 int skies_battle_speed_set(unsigned int speed);
@@ -801,7 +851,7 @@ void skies_fast_forward_draw(void);
  * _pad (which takes Start off the pad while a spell plays), skies_fast_forward_frame calls
  * _frame (1 while the skip has the game's speed), and vi.c calls _draw before each frame
  * ends. */
-void skies_spell_skip_enable(void);
+void skies_spell_skip_enable(int on);
 void skies_spell_skip_pad(struct PADStatus *pad);
 int skies_spell_skip_frame(void);
 void skies_spell_skip_draw(void);
@@ -814,6 +864,8 @@ void skies_audio_output_flush(void);
 /* The game's speed: fields per field of real time, 1 the console's (vi.c). */
 void skies_game_speed(unsigned int speed);
 unsigned int skies_game_speed_now(void);
+/* A turn of a loop that presents by itself while the game waits (photo mode, hold.cpp): sleeps out the refresh. */
+void skies_vi_pace_held(unsigned long long begun);
 /* --pace: how far the game's clock is behind real time, in ms (0 when ahead or unpaced). */
 unsigned int skies_pace_lag_ms(void);
 /* --fast: the AI ends its buffers on the virtual clock divided by speed (audio.c). */
@@ -884,6 +936,7 @@ int skies_trace_2d_stretched_on(void);
  * "lines" or "bands" for one; returns 0 having logged why for another. Before aurora
  * starts. */
 int skies_cel_shade_configure(const char *mode);
+void skies_cel_shade_off(void);
 void skies_cel_shade_before_copy(void);
 int skies_cel_shade_perspective(void);
 void skies_cel_shade_draw(void); /* a draw starts (GXBegin's and GXCallDisplayList's adapters) */
@@ -893,12 +946,13 @@ void skies_cel_shade_model(const void *model); /* a lit model draws; null: done 
 
 /* The renderer's options (src/features/graphics/render_options.cpp, docs/graphics-options.md):
  * --texture-filter, --anisotropy, --msaa, --resolution, --renderer and --show-fps, each off
- * by default. Configure before aurora starts (each returns 0, having logged why, for a bad
- * value); skies_render_options_apply once aurora is up and the launcher has closed. */
+ * by default. Each returns 0, having logged why, for a bad value; skies_render_options_apply puts
+ * MSAA and the resolution to work, once aurora is up and the launcher has closed, and between two
+ * frames after a change. */
 int skies_texture_filtering_configure(const char *filter, const char *anisotropy);
 int skies_msaa_configure(const char *samples);
 int skies_resolution_configure(const char *scale);
-void skies_show_fps_enable(void);
+void skies_show_fps_enable(int on);
 void skies_render_options_apply(void);
 void skies_fps_counter_draw(void); /* before aurora_end_frame, beside the shader notice */
 /* The renderer (an AuroraBackend) for --renderer's name, written to a guard file that
@@ -911,7 +965,7 @@ const char *skies_renderer_name(int backend);
 /* The GameCube's softening (--soften, src/features/graphics/soften.cpp,
  * docs/graphics-options.md): each line of the finished picture blended with the ones above
  * and below it, as the console's copy to the screen does. Off by default. */
-void skies_soften_enable(void);
+void skies_soften_enable(int on);
 void skies_soften_picture(void); /* a picture about to be shown, before its capture and overlays */
 
 /* Painterly mode (--valkyria, src/features/graphics/painterly.cpp, docs/valkyria.md): the 3D
@@ -919,6 +973,7 @@ void skies_soften_picture(void); /* a picture about to be shown, before its capt
  * cel-shading pass's point. Off by default; a prototype. Configure (mode NULL or "sketch")
  * before aurora starts; returns 0, having logged why, for an unknown mode. */
 int skies_painterly_configure(const char *mode);
+void skies_painterly_off(void);
 int skies_painterly_enabled(void);
 /* The painterly pass's stages: the whole sketch, or, split round the world map's mist
  * strips, the scene's half (paint, hatching, pencil) and then the paper's (grain, border). */
@@ -930,6 +985,7 @@ void skies_painterly_scene(const float *projection, int stage); /* the perspecti
  * prototype. Configure (mode sun, storm or light; NULL for sun) before aurora starts;
  * returns 0, having logged why, for an unknown mode. */
 int skies_god_rays_configure(const char *mode);
+void skies_god_rays_off(void);
 int skies_god_rays_enabled(void);
 void skies_god_rays_scene(const float *projection);
 void skies_god_rays_light_transformed(const void *matrix, const void *world, const void *view);
@@ -941,28 +997,86 @@ typedef struct SkiesSkyFrame {
     float up_sign;       /* ... and its sign */
     float sun_dir[3];    /* the virtual sun's direction, view space */
     float sun_colour[3]; /* light 0's colour, 0 to 1 */
+    float sun_low;       /* how near the horizon the clock's sun is (1 on it, 0 high, at night and with no clock) */
+    float disc_dir[3];   /* where the sun itself stands, view space: as sun_dir, but by the clock it sets,
+                          * where sun_dir turns into the moon's */
+    float disc;          /* and how much of it there is, 0 to 1 (0 at night) */
 } SkiesSkyFrame;
 int skies_sky_frame(SkiesSkyFrame *out);
+/* The same sun at photo mode's hour (skies_day_night_photo_sun), for a world whose up is `up`: its
+ * direction in the world, colour and sun_low, and disc_dir (in the world) with disc after it. Returns 0
+ * when no hour is set. */
+int skies_sky_photo_sun(const float up[3], float direction[3], float colour[3], float *low, float disc[4]);
+
+/* Better rocks (--rocks, src/features/graphics/rocks.c, docs/rocks.md): solid, craggy stones in
+ * the world map's rock fields. Words: detail, small, pebbles, strewn, round, chips, depth, rough.
+ * 0: unknown word.
+ * The game's side is src/game/include/rock_hooks.h. */
+int skies_rocks_configure(const char *words);
+void skies_rocks_off(void);
+/* The stones the GPU draws from meshes of its own (src/features/graphics/fine_rocks.cpp). */
+typedef struct SkiesFineRock {
+    float rows[12]; /* the shape's space to the model's, 3x4 rows */
+    float size;     /* its radius in the world, for the grain and the detail */
+    float number;   /* 0 to 1, its own */
+    float light;    /* how light its colour is, 1 as painted; under 2 */
+    int what;       /* SKIES_ROCK_BROWN, _GREY or _ICE; a group is all ice or none */
+    int shape;      /* which mesh, and SKIES_ROCK_NEAR */
+} SkiesFineRock;
+enum { SKIES_ROCK_BROWN, SKIES_ROCK_GREY, SKIES_ROCK_ICE };
+enum { SKIES_ICE_SPIKE, SKIES_ICE_PEAK, SKIES_ICE_WIDE_TOP, SKIES_ICE_BROAD, SKIES_ICE_LUMP, SKIES_ICE_SHAPES }; /* an iceberg's `shape` */
+enum { SKIES_ROCK_NEAR = 0x100 }; /* one of a sheet's that is there only round the ship */
+/* Where a sheet's stones stand, so that those out of sight cost nothing one by one. Each is as large every way as its size. */
+typedef struct SkiesFineSheet {
+    float middle[3], reach; /* in the model's space: every stone lies whole within `reach` of the middle */
+    float largest;          /* the largest one's size */
+    int always;             /* the first SKIES_ROCK_NEAR one's number: they come last */
+} SkiesFineSheet;
+int skies_fine_rocks_enabled(void);
+int skies_fine_rocks_ready(void); /* its shaders and meshes are made */
+/* `sheet` is NULL for a stone alone. 0: not taken. */
+extern int skies_fine_rocks_late; /* not 0 while what is drawn comes after the clouds' pass */
+int skies_fine_rocks_draw(const void *key, const SkiesFineRock *rocks, int count, const SkiesFineSheet *sheet, const float *matrix);
+void skies_fine_rocks_frame_end(void);
+void skies_fine_rocks_ship(const float *place); /* the ship's, each tick: it parts a sheet's stones */
+void skies_fine_rocks_wake(float wide, float seconds);
+void skies_fine_rocks_forget(void);
+int skies_scene_view_now(float projection[16], float fog[6]); /* scene.c */
 
 /* Real clouds (--real-clouds, src/features/graphics/real_clouds.cpp, docs/real-clouds.md):
  * raymarched volumetric clouds over the sky and the world map's cloud sea, drawn first at
  * the post pass. Off by default; a prototype. Configure before aurora starts; returns 0,
  * having logged why, for an unknown mode. */
 int skies_real_clouds_configure(const char *mode);
+void skies_real_clouds_off(void);
 int skies_real_clouds_enabled(void);
-int skies_real_clouds_wanted(void);     /* asked for: drawn once its shaders are built */
-void skies_real_clouds_frame_begin(void);
+int skies_real_clouds_ease(int way); /* 1: a coarser march, please; -1: a finer one again (frame_rate.c) */
 /* A display list starts (1) or ends (0) being recorded. */
 void skies_real_clouds_recording(int on);
+int skies_real_clouds_wanted(void);     /* asked for: drawn once its shaders are built */
+void skies_real_clouds_frame_begin(void);
 void skies_real_clouds_scene(const float *projection);
 void skies_real_clouds_projection(const float *projection, int perspective);
 void skies_real_clouds_begin(unsigned vertices, int format); /* format -1: a display list */
 void skies_real_clouds_sky_model(int drawing, const float *centre, float radius);
+int skies_real_clouds_hides(int see_through); /* a painted cloud or see-through backdrop the weather leaves out */
 int skies_real_clouds_backdrop(void); /* inside a backdrop model's draw */
 void skies_real_clouds_frame_end(void);
 void skies_real_clouds_blend_mode(int mode); /* GXSetBlendMode's adapter (src/sdk/gx_objects.c) */
 
-/* The shaders of cel shading, bloom, god rays and real clouds, built on a thread of their own before the look first
+/* Weather (--weather, src/features/worldmap/weather.cpp, docs/weather.md): storms with lightning in
+ * the real clouds, which it turns on, and rain. Looks only. Off by default; a prototype. Configure
+ * (mode NULL or drift, storm, rain, snow) before aurora starts; returns 0, having logged why, for an
+ * unknown mode. */
+int skies_weather_configure(const char *mode);
+void skies_weather_off(void);
+int skies_weather_enabled(void);
+void skies_weather_scene(void);
+int skies_weather_valua(void); /* whether its lasting storm stands over Valua */
+float skies_weather_storm(void); /* how deep in a storm the camera is, 0 to 1 */
+unsigned skies_weather_glow(void); /* how much of a scene's own warm glow is left, in 256ths */
+
+/* The shaders of cel shading, bloom, god rays, real clouds and weather, built on a thread of their own before the look first
  * draws (src/features/graphics/look_pipelines.cpp). */
 void skies_look_pipelines_prepare(void);
 void skies_look_pipelines_stop(void);
@@ -972,6 +1086,7 @@ void skies_look_pipelines_stop(void);
  * subtle or dreamy; null for subtle) before aurora starts; returns 0, having logged why,
  * for an unknown mode. */
 int skies_bloom_configure(const char *mode);
+void skies_bloom_off(void);
 int skies_bloom_enabled(void);
 void skies_bloom_scene(float m22, float m23);
 void skies_bloom_note_blend(int mode, int source, int destination, int perspective);
@@ -982,9 +1097,23 @@ void skies_bloom_note_blend(int mode, int source, int destination, int perspecti
  * point. Off by default. mode NULL for both halves, "steady" for the look without the
  * wobble, "geometry" or "screen" for one half; returns 0, having logged why, for another. Before aurora starts. */
 int skies_psx_configure(const char *mode);
+void skies_psx_off(void);
 int skies_psx_enabled(void);
 void skies_psx_scene(void);
 void skies_psx_frame(void); /* GXCopyDisp's adapter: a frame ends */
+
+/* Ship traffic on the world map (--ship-traffic, src/features/worldmap/ship_traffic.c,
+ * the development notes): ships that sail lanes between ports. Off by default. amount is
+ * light, normal (NULL) or busy; returns 0, having logged why, for another. The frame call runs at
+ * the VI frame boundary and does nothing while the feature is off. */
+int skies_ship_traffic_configure(const char *amount);
+void skies_ship_traffic_off(void);
+void skies_ship_traffic_frame(void);
+
+/* The land past the world map's loaded cells, with --weather (src/features/worldmap/far_land.c): once a frame. */
+void skies_far_land_frame(void);
+int skies_far_land_running(void);
+void skies_far_land_twisters(float at[10][2], int there[10]);
 
 /* Day and night on the world map (--day-night, src/features/worldmap/day_night.c,
  * the development notes): the sky, fog, clouds and light follow a clock run from
@@ -992,6 +1121,7 @@ void skies_psx_frame(void); /* GXCopyDisp's adapter: a frame ends */
  * holds the tunables. Returns 0, having logged why, for a bad value. The frame call runs
  * at the VI frame boundary and does nothing while the feature is off. */
 int skies_day_night_configure(const char *minutes);
+void skies_day_night_off(void);
 int skies_day_night_enabled(void);
 void skies_day_night_frame(void);
 /* How bright the night's stars are this frame (0 off the world map, by day, or with the
@@ -1000,13 +1130,38 @@ float skies_day_night_stars(void);
 /* How much of the day's sun is up (1 by day, off the world map and with the feature off; 0
  * at night), which --real-clouds and --god-rays dim their sun by. */
 float skies_day_night_daylight(void);
-int skies_stars_draw(const float *projection, float m22, float m23);
+/* The clock's sun: how high it stands on its arc (0 on the horizon and at night, 1 at noon).
+ * Returns 0 where there is no such sun (off the world map, the feature or its sun's path off). */
+int skies_day_night_sun(float *height);
+int skies_stars_draw(const float *projection);
+void skies_stars_before_clouds(void); /* a cloud layer is next: photo mode keeps the depth of the solid scene */
+void skies_stars_frame_end(void);
+/* Whether the post pass looks for the stars' place in this frame: with the feature on, and in
+ * photo mode's tick on the world map, whose hour may be turned to night. */
+int skies_day_night_starry(void);
+/* Photo mode's time of day on the world map (docs/photo-mode.md), with the feature on or off.
+ * _open, as photo mode holds its tick: 1 when that tick has a sky to change. _set: the held tick's
+ * replays drawn as at that hour of the 24 (sunrise 6, sunset 21), or as the tick was for one below
+ * 0. _close puts everything back. _photo gives a replay the stars' level and the fog colour
+ * (0x00RRGGBB) of that hour, or returns 0 when none is set; _photo_daylight how much of the
+ * day's sun is up at it (below 0 when none is set). */
+int skies_day_night_photo_open(void);
+void skies_day_night_photo_set(float hour);
+void skies_day_night_photo_close(void);
+int skies_day_night_photo(float *stars, unsigned int *fog);
+float skies_day_night_photo_daylight(void);
+/* The sun at photo mode's hour: the way to the scene's light in the world (a unit vector), its
+ * colour (0 to 1) and its height as skies_day_night_sun gives it. Returns 0 when none is set. */
+int skies_day_night_photo_sun(float toward[3], float colour[3], float *height);
+/* The hour the held tick was drawn at: the clock's with the feature on, else noon. */
+float skies_day_night_photo_hour(void);
 
 /* Widescreen (--widescreen, src/features/graphics/widescreen.c, docs/widescreen.md): the 3D
  * view widens to the window's aspect, 2D keeps its 4:3 shape in the middle, and 2D that
- * spans the screen stretches across it. Off by default. Configure before aurora starts;
+ * spans the screen stretches across it. Off by default;
  * the frame call runs at the VI frame boundary; the rest are the GX adapters' hooks. */
 int skies_widescreen_configure(void);
+void skies_widescreen_off(void); /* between two frames */
 int skies_widescreen_enabled(void);
 float skies_widescreen_factor(void);
 void skies_widescreen_frame(void);
@@ -1031,7 +1186,7 @@ void skies_widescreen_backdrop(int mode);
 int skies_widescreen_cutscene_bars(const char *text);
 /* --no-letterbox: the black bars some cutscenes draw over the picture's top and bottom are
  * left out (skies_widescreen_letterbox_bar, from fullscreen_quad_effect_task). */
-void skies_widescreen_hide_letterbox(void);
+void skies_widescreen_hide_letterbox(int hide);
 void skies_widescreen_script(const char *path);
 void skies_widescreen_script_command(unsigned int opcode, const void *start, const void *end);
 int skies_widescreen_bars_wanted(void);
@@ -1058,22 +1213,32 @@ int skies_widescreen_picture_sides(const void *texture, int count, const float *
 /* Bump mapping (--bump-map, src/features/graphics/bump_map.cpp, docs/bump-mapping.md): relief
  * from texture detail on the 3D scene's opaque surfaces, lit per pixel. Off by default.
  * mode is NULL for the default, or a comma-separated list of subtle, strong and shiny;
- * returns 0 having logged why for another word. Before aurora starts. */
+ * returns 0 having logged why for another word. */
 int skies_bump_map_configure(const char *mode);
+void skies_bump_map_off(void);
 
 /* High frame rate (--fps and --fps-lead, src/features/graphics/frame_rate.c,
  * docs/fps.md): each game tick is shown as several pictures, the GX
  * stream replayed with matrices blended between ticks (--fps) or carried on ahead of the
  * tick (--fps-lead, ahead set). Off by default. Configure after --cel-shade and --bloom,
- * before aurora starts; returns 0, having logged why, for a value that is not a rate. The
+ * or between two ticks; returns 0, having logged why, for a value that is not a rate. The
  * rest is called by src/host/vi.c, src/sdk/gx_sync.cpp and the GXCopyDisp adapter.
  * skies_frame_rate_lead is how far ahead of the tick --fps-lead shows it, in ticks (0 to 1;
  * -1 under --fps, whose pictures lead up to the tick). */
 int skies_frame_rate_configure(const char *value, int fast, int ahead);
+void skies_frame_rate_off(void);
+/* --quick-controls (with --fps or --fps-lead): asked for, before configure; whether it is on, -1 when
+ * it was not asked for; and turned on or off while playing (the cheats menu's Tools page). */
+void skies_quick_controls_enable(int on);
+int skies_quick_controls_get(void);
+void skies_quick_controls_set(int on);
 int skies_frame_rate_pictures(void);
 void skies_frame_rate_fit_display(void);
 /* Shrinks a window larger than its display's usable area to fit (src/host/vi.c). */
 void skies_window_fit_display(void);
+/* Gives a window that isn't full screen the shape --widescreen opens it with (wide), or the
+ * console's 4:3. One already on that side of the two is left as the player made it. */
+void skies_window_shape(int wide);
 float skies_frame_rate_lead(void);
 int skies_frame_rate_fixed(void);
 void skies_frame_rate_note_free(const void *block, unsigned int size);
@@ -1084,6 +1249,7 @@ void skies_gx_memory_written(const void *data, size_t size);
  * range was handed since the last drain; and heap_free's wait (src/sdk/gx_objects.c,
  * src/sdk/gx_sync.cpp). */
 void skies_gx_hand(const void *data, size_t size);
+int skies_gx_recording(void); /* whether the game is recording a display list (src/sdk/gx_draw.c) */
 
 /* The write barrier (src/host/write_barrier.c): page protection over the memory aurora was
  * handed and has not read yet. */
@@ -1131,6 +1297,8 @@ int skies_frame_rate_replayable(void);
 void skies_frame_rate_note_copy_disp(void);
 int skies_frame_rate_copied(void);
 void skies_frame_rate_tick_begin(void);
+/* Without pictures between ticks: as a tick's frame opens, has slow real clouds marched coarser. */
+void skies_frame_rate_plain_tick(unsigned long long now);
 int skies_frame_rate_tick_close(void);
 void skies_frame_rate_hidden_frame(unsigned long long ns);
 void skies_frame_rate_picture(int shown, unsigned long long ns);
@@ -1149,16 +1317,71 @@ void skies_fast_cores_tick(unsigned long long work_ns);
  * whether views, tasks and frees are being noted. */
 void skies_frame_rate_photo_tick(int on);
 int skies_frame_rate_last_view(float *view, float *far);
+const char *skies_frame_rate_callback_name(void *callback);
+/* Slow time (src/features/live_battle/slow_time.c): a kept tick shown again, further on, in the
+ * frames of the ticks after it. */
+void skies_frame_rate_rest(void);
+void skies_frame_rate_rest_begin(void);
+int skies_frame_rate_rest_draw(float at);
 int skies_frame_rate_tick_task(int index, void **task, void **callback);
 int skies_frame_rate_marking(void);
+/* What the game turned toward its camera in photo mode's tick (src/features/graphics/facing.c;
+ * the game's hooks are in facing_hooks.h): the tick opens (1) and closes (0), and each position
+ * matrix as it is loaded. */
+extern int skies_facing_on;
+extern int skies_facing_log;
+void skies_facing_tick(int open);
+void skies_facing_matrix(const float *matrix);
 /* Views and tasks (docs/fps.md, step 2): the game's camera, marked where it
  * is loaded (render_camera_look_through), and the task whose draws follow, marked around each task callback
  * (task_run_scheduler_pass, task_run_deferred_queue) and each display list a task recorded and something else calls
  * (the GX adapters). skies_frame_rate_task returns the task it replaces, to put back. */
 void skies_frame_rate_view(const float *view);
 void *skies_frame_rate_task(void *task);
+/* The 2.0 scene path (src/features/graphics/scene.c, the development notes, decision 0054):
+ * on unless SKIES_SCENE=0. A frame opens and ends (src/host/vi.c); every graphics call
+ * the game makes (skies_gx_end, src/sdk/gx_draw.c); the task whose callback runs
+ * (skies_frame_rate_task); the view the game looked through (render_camera_look_through). */
+void skies_scene_frame_begin(unsigned int frame);
+void skies_scene_frame_end(void);
+void skies_scene_gx(void);
+void skies_scene_other_draw(void *site); /* a primitive or a display list drawn (gx_draw.c) */
+void skies_scene_task(void *task);
+void skies_scene_view_mark(const float *view);
+extern int skies_scene_live;
+/* An item is being drawn posed half way between two ticks (src/game/include/scene_hooks.h): only its vertices count. */
+extern int skies_scene_posing;
+/* What the GPU holds of the fog, the depth mode and the blend, as their adapters last sent
+ * it (real_clouds.cpp, gx_objects.c): an item carries it, and the scene sends it again when
+ * the GPU holds something else by the time the item is drawn. */
+void skies_scene_note_fog(int type, float start, float end, float near_plane, float far_plane, const void *colour);
+void skies_scene_note_zmode(int compare, int func, int update);
+void skies_scene_note_blend(int mode, int source, int destination, int op);
+void skies_scene_note_projection(const float *matrix, int type); /* GXSetProjection's adapter (cel_shade.cpp) */
+/* The passes over the finished 3D scene (clouds, shafts, ink and the rest) run where the game
+ * first loads the 2D projection. That adapter asks whether to hold them: 1 while items of the
+ * scene wait (they run at that place among the items), or while the scene sends a projection of
+ * its own. skies_cel_shade_passes runs them. */
+int skies_scene_hold_passes(void);
+int skies_scene_draws_now(void);
+void skies_cel_shade_passes(void);
+/* What texture map 0 holds, its palette included (src/sdk/gx_objects.c): bytes to keep and
+ * give back. */
+#define SKIES_GX_BOUND_TEXTURE_BYTES 160
+const void *skies_gx_bound_texture(void);
+void skies_gx_bind_texture(const void *value);
 void skies_frame_rate_list_begin(const void *list);
 void *skies_frame_rate_list_call(const void *list);
+/* The scene path's items (skies_scene_*): the one whose draws follow, with the task and the
+ * view it was recorded under and its matrix; the end of them; and which item of the tick before each of a
+ * tick's items is. */
+void skies_frame_rate_item(unsigned int item, void *task, const float *view, const float *matrix);
+void skies_frame_rate_item_done(void);
+int skies_frame_rate_pose(int on);
+void skies_frame_rate_pose_with(unsigned int item);
+void skies_frame_rate_pose_list(int on);
+void skies_frame_rate_item_pairs(unsigned int tick, const unsigned int *previous, unsigned int count);
+void skies_frame_rate_not_yet(void *task); /* a new thing the pictures before its tick leave out */
 void skies_frame_rate_list_end(void *outer);
 /* Names for what a task's translucent lists draw (src/features/graphics/draw_names.h): a task's life begins,
  * the child an effect runs itself, the piece about to be filed (0 none), and a list filed for the object drawn
@@ -1166,6 +1389,8 @@ void skies_frame_rate_list_end(void *outer);
 void skies_frame_rate_born(const void *task);
 void *skies_frame_rate_child(void *child);
 void skies_frame_rate_part(unsigned int part);
+const void *skies_frame_rate_current_child(void);
+unsigned int skies_frame_rate_current_part(void);
 void skies_frame_rate_piece(unsigned int piece);
 void skies_frame_rate_list_filed(const void *object);
 /* The step clock: which picture of the tick src/host/vi.c is making (step from 0, of steps)
@@ -1178,11 +1403,23 @@ typedef struct SkiesStepClock {
     float motion;
 } SkiesStepClock;
 const SkiesStepClock *skies_frame_rate_step_clock(void);
+/* For a picture drawn outside --fps's own loop (stretched time, photo mode): its motion alone. */
+void skies_frame_rate_picture_at(float motion);
+/* The live step (SKIES_FPS=live=1 with --fps-lead, src/features/graphics/live_step.c): the
+ * ship and its camera shown where the next tick would put them with the stick as it is now. */
+/* What is drawn from here on counts for the replay as the draws of a body named by an address
+ * of the port's own, and with NULL as the running task's again (frame_rate.c). */
+void skies_frame_rate_body(const void *body);
+extern int skies_live_step;
+int skies_live_tunable(const char *name, float value);
+void skies_live_tick_close(void);
+void skies_live_picture(float past);
+void *skies_frame_rate_current_task(void); /* the task whose callback is running, NULL none */
 void skies_frame_rate_before_picture(int step, int steps, float motion);
 
 /* Texture packs (--textures, src/features/graphics/texture_pack.cpp, docs/texture-packs.md):
- * indexes a folder of Dolphin-named replacement images. Returns 0 having logged why
- * when dir is not a folder. After aurora starts. */
+ * indexes a folder of Dolphin-named replacement images, in place of the one before (dir NULL:
+ * none). Returns 0 having logged why when dir is not a folder. After aurora starts. */
 int skies_texture_pack_load(const char *dir);
 /* --dreamcast-textures <dir> (docs/restorations.md): the folder the import made, loaded over
  * and under the texture pack: its originals/ win over a pack's copies of the pictures Legends
@@ -1190,11 +1427,11 @@ int skies_texture_pack_load(const char *dir);
  * or a comma list of those to load. Returns 0 when the folder has none of them, or `use`
  * names another. */
 int skies_dreamcast_textures_load(const char *dir, const char *use);
-/* --import-dreamcast-music <dir> (src/features/launcher/dc_import.cpp): makes that folder
+/* --import-dreamcast-music <dir> (src/launcher/src/host/dreamcast.rs): makes that folder
  * from the Dreamcast discs the command line names, as the launcher's import does. Returns 1
  * when done. */
 int skies_import_dreamcast_music(const char *dir, int argc, char **argv);
-/* --import-dreamcast-textures <dir> (src/features/launcher/dc_import.cpp): makes that folder
+/* --import-dreamcast-textures <dir> (src/launcher/src/host/dreamcast.rs): makes that folder
  * from the discs the command line names. Returns 1 when done. */
 int skies_import_dreamcast_textures(const char *dir, int argc, char **argv);
 /* 1 (the default): the pack's PNGs get mip chains as they load; --no-texture-mips sets 0

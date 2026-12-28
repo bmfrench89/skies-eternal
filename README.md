@@ -13,6 +13,12 @@ the way. With every option off, it plays and looks as it does on the console; sw
 options on and you get quality-of-life fixes, a game you can mod, and a few early graphics
 experiments.
 
+**The heart of this port is the original artists' vision, fully realized.** The new visual
+effects, such as Weather, Real clouds, Better rocks, Sun shafts and cel shading, are just for
+fun. Every one of them is optional and off by default. What does start on, apart from the new
+title logo, puts back what the artists first made: the cigars, costume, scenes and fog that the
+GameCube version changed. Each has its own switch.
+
 **This port contains nothing from the game.** You need your own disc. See
 [What you need](#what-you-need).
 
@@ -36,13 +42,16 @@ experiments.
   look-alike built in (Dolphin's, from Droid Sans). If you dumped the real one for
   Dolphin, it is in Dolphin's `GC` folder, and the game finds it there by itself on most
   systems.
-- A computer or device with a modern GPU (Metal on macOS, Vulkan on Linux and Android).
+- A computer or device with a modern GPU (Metal on macOS, Vulkan on Linux and Android). Real
+  clouds, Weather, Better rocks and Sun shafts need a strong one; basic built-in graphics
+  won't keep up with them. They're off by default.
 
 ## Getting it
 
-Download the build for your system from [Releases](../../releases). The downloads also
-carry the setup file that the game launchers RecompLauncher and Quiver Launcher read, so
-either can install, update and start the port for you.
+Download the build for your system from [Releases](../../releases). Two game
+launchers can also install, update and start the port for you:
+[RecompLauncher](https://recomplauncher.com/game/skies-eternal) and
+[Quiver Launcher](https://quiverlauncher.com/apps/skies-of-arcadia-legends-skies-eternal).
 
 | System | State | Notes |
 | --- | --- | --- |
@@ -85,7 +94,8 @@ press **Set Sail!**. It remembers everything for next time.
 
 The graphics options were made in the downtime between story sessions, as breaks from
 playing through the game. They work, but they're early and haven't had the polish the game
-itself got, and they get more with each release. All are off by default.
+itself got, and they get more with each release. All are off by default, except the *Eternal*
+title logo, and widescreen on handhelds.
 
 - **Widescreen:** the 3D scene shows more at the sides, the battle and world map HUD moves
   to the screen edges, and menus keep their 4:3 shape in the middle. Any shape wider than
@@ -139,6 +149,12 @@ itself got, and they get more with each release. All are off by default.
   easier, or change the experience, magic experience and gold they give.
 - **A cheats menu** (L + R + Start) for all of that mid-game, and to give items and gold,
   set what you hold, and change, level up and heal the party, behind a warning.
+- **Save states:** keep any moment, even mid-battle, and come back to it. F5 saves, F8 loads,
+  and F6 or L + R + X shows nine slots with their pictures. **They don't replace real saves.**
+  A state only loads in the exact version that made it, so any update makes all your states
+  useless. Only saves you make in the game itself carry over, so keep making those.
+- **The launcher's options inside the game:** L + R + Start, then Options. Almost everything
+  changes on the spot.
 - **Quit from inside the game** with a controller: L + R + Start, then Quit game.
 - **A button for every battle command**, if you like, on foot and in ship battles: attack,
   guard, items, magic and the S-move or special cannon are one press each, with Focus and Run
@@ -150,8 +166,8 @@ itself got, and they get more with each release. All are off by default.
   screen, so every hit and roll comes out the same.
 - **Camera control** on foot: tilt and zoom with the right stick and D-pad.
 - **Photo mode** with L + R + Y (P on the keyboard): the game holds still while you fly a
-  free camera round the moment, zoom and roll it, hide the HUD, and save the picture. F12
-  takes a screenshot any time.
+  free camera round the moment, zoom and roll it, hide the HUD, and save the picture. On
+  the world map you can pick the time of day too. F12 takes a screenshot any time.
 - **Field of view** up to 130%, or from 70% to 150% mid-game in the cheats menu's Tools page.
 - **Feed several Moonfish at once** at Doc's.
 - **Text fixes:** Gilder's name, misspelled "Giler" on one line of the US disc, is spelled
@@ -161,6 +177,8 @@ itself got, and they get more with each release. All are off by default.
 
 - **Text in French, German, Spanish or Japanese**, from your own European or Japanese
   disc: dialogue, menus, items, battle messages and the words drawn in pictures.
+- **Languages made by fans:** a mod can add its own language, and European discs with a
+  translation patch play with their new text.
 - **The Japanese voices** from the Japanese disc, chosen apart from the text.
 
 ### Sound
@@ -197,14 +215,25 @@ Prototypes, each off by default (Fewer draws is on by default on Android), in th
 launcher's Prototypes or Graphics section or behind a flag. They may change between
 releases.
 
+> **The new effects are heavy.** The game is from 2002, but Real clouds, Weather, Better rocks
+> and Sun shafts aren't. They need a strong, modern graphics card, and basic built-in graphics
+> won't keep up, though the game itself, with those off, kept full speed on the basic PC we
+> tried. They're all off to begin with and marked demanding in the launcher. If the game slows
+> down, turn those off first, then lower Resolution and Smooth motion.
+
 | Feature | What it does | Where it stands |
 | --- | --- | --- |
 | Live battles | Battles in real time: move the leader, strike in light, light, heavy chains, guard and counter, and open the command ring while battle time slows to a crawl. | Plays whole fights using the classic battle's own code for every action. **No balance work has been done yet**, so expect some fights and enemies to be far too easy or too hard. The HUD is first pass. |
+| New Game+ (beta) | A third line on the title starts the story over with your levels, gear, items and gold, against enemies as strong as your party. | Needs a save from Soltis, at the story's end. The crew and the ship start over, and ship battles are as they were. Tell us on Discord how the fights feel. |
 | Day and night | The world map runs through dawn, day, dusk and night: sky, fog, clouds, island light, the sun's arc, moonlight and stars. 12, 24 or 48-minute days. | Looks only, world map only. |
 | Real clouds | Clouds with depth in place of the painted sky: a sea of cloud below the ship and towers of cumulus above, lit by the sun, that islands stand in front of and behind. | World map and fields with open sky. Not yet tuned area by area; at night they stay sunlit. |
+| Weather | Storms with lightning drift over the world map, with rain on the deck when you sail under one. A lasting storm over Valua, snow round Glacia, tornadoes on the way to Ixa'taka, heat near Nasrad, and land in sight from much farther away. | Looks only: no wind, and battles come as they always do. Turns Real clouds on and brings Better rocks along. **Has flashes of light.** The Dark Rift on the horizon and the sun breaking through are left out on handhelds. |
+| Better rocks | Solid, craggy stones in the world map's rock fields that your ship bursts through, and icebergs of real ice near Glacia. | Looks only: rocks that stopped your ship still do. |
+| Ship traffic | Traders, patrols and convoys sail between the ports, following the story. Light, Normal or Busy. | Looks only: they can't be hailed or run into. |
 | Sun shafts | A low sun behind the clouds, its light falling through the gaps in shafts. Sunlit or stormy. | Where the sky shows. Not yet tied to day and night's clock. |
 | Smooth motion (60, 90, 120, 144, or the display's rate) | Each game tick is drawn again in between with the camera and models moved part of the way. | Smoother, not faster: the game still reads controls 30 times a second. Fire and similar flipbook effects still change at 30. On Android, a device that can't keep up steps down to a rate it can hold. |
 | Run ahead of the tick | Smooth motion ahead of the tick instead of behind it: measured input to screen goes from 34.6 ms to 12.4 ms. | Something that stops or turns sharply overshoots for one tick. |
+| Quicker controls | With Smooth motion on, the ship, Vyse on foot and the camera behind them answer the stick between the game's own steps. | The game itself plays the same. What you don't steer can overshoot for one tick. |
 | Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where smooth motion needs it. Texture detail can differ by a shade along a few edges. |
 | Lip sync | Mouths move while a line types out, which the console never did. | Needs open-mouth face paintings made from your own disc; none ship. |
 | Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish and Japanese. Saves with a log still load in Dolphin. |
@@ -221,6 +250,9 @@ dates; this is rough order.
   animations, repeat last turn's orders.
 - **Roaming enemies** you can see, dodge or sneak up on for a first strike, instead of
   random encounters. A prototype already works in one dungeon.
+- **Better islands** on the world map, to match the new sky.
+- **Open Skies,** a randomizer, still a concept: a ship, a crew and an open sky from the start,
+  and what you find where changes from one game to the next.
 - **More looks:** sun shafts and real clouds that follow day and night's clock, and
   shafts that break through the real clouds.
 
@@ -228,8 +260,7 @@ dates; this is rough order.
 
 - **A ship combat redesign,** from brisk broadsides within today's rules toward a
   real-time duel between ships.
-- **A world map that feels vast again:** a smaller, slower ship, more traffic in the sky,
-  and better replicas of the towns on the map.
+- **A world map that feels vast again:** a smaller, slower ship, and better replicas of the towns on the map.
 - **The game itself at 60 and 120:** the ship, Vyse on foot and the camera stepped at the
   display's rate from a fresh controller read.
 - **A map editor,** its own program built from the game's code, for placing NPCs, chests

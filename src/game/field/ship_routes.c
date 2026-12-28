@@ -457,6 +457,9 @@ extern s32 actor_poll_sync_record(State *state);
 extern void clip_planes_pop(void);
 extern void clip_planes_push(void);
 extern void debug_print_compiled_out(const char *format, ...);
+/* Port (--weather, src/features/worldmap/weather.cpp): whether a ship the game holds still for being over 1,200 units
+ * off is near enough to be seen with the weather's longer sight, so that it is drawn where it waits. */
+extern int skies_weather_far_ship(const f32 *position);
 extern void route_object_draw_with_textures(State *state);
 extern void *script_entry_select_number(u32 value);
 extern s32 script_entry_test_number(u32 value);
@@ -668,7 +671,9 @@ void guarded_ship_route_task(Task *task)
 
         UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -737,7 +742,9 @@ void guarded_ship_route_task(Task *task)
 
         UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -779,7 +786,9 @@ void guarded_ship_route_task(Task *task)
 
         UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -823,7 +832,9 @@ void guarded_ship_route_task(Task *task)
 
         UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1005,7 +1016,9 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
 
         SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1074,7 +1087,9 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
 
         SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1116,7 +1131,9 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
 
         SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1160,7 +1177,9 @@ void signed_cursor_ship_route_task(SignedCursorShipRouteTaskTask *task)
 
         SIGNED_CURSOR_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1535,7 +1554,9 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
 
         PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             break;
         }
         if (script_actor_step(state) != 0) {
@@ -1604,7 +1625,9 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
 
         PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             break;
         }
         if (script_actor_step(state) != 0) {
@@ -1646,7 +1669,9 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
 
         PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             break;
         }
         if (script_actor_step(state) != 0) {
@@ -1690,7 +1715,9 @@ void pursuer_ship_task(PursuerShipTaskTask *task)
 
         PURSUER_SHIP_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             break;
         }
         if (script_actor_step(state) != 0) {
@@ -1884,7 +1911,9 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
 
         RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1953,7 +1982,9 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
 
         RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -1995,7 +2026,9 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
 
         RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -2049,6 +2082,9 @@ void restarting_ship_route_task(PursuerShipTaskTask *task)
         }
         RESTARTING_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
+            if (skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         status = actor_poll_sync_record(state);
@@ -2256,7 +2292,9 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
 
         SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -2325,7 +2363,9 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
 
         SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -2367,7 +2407,9 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
 
         SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {
@@ -2411,7 +2453,9 @@ void six_state_ship_route_task(SixStateShipRouteTaskTask *task)
 
         SIX_STATE_SHIP_ROUTE_TASK_UPDATE_PROXIMITY(state, blocked);
         if (blocked != 0) {
-            script_actor_step(state);
+            if (script_actor_step(state) == 0 && skies_weather_far_ship(&state->position_038.x)) {
+                route_object_draw_with_textures(state); /* skies */
+            }
             goto common;
         }
         if (script_actor_step(state) != 0) {

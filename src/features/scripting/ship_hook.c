@@ -45,8 +45,10 @@ static lua_State *state;
 static int checking;
 
 #define FAILED_SLOTS 16
+#include "../savestate/kept_begin.h" /* save states keep what stands for the battle's records */
 static uint64_t failed[FAILED_SLOTS];
 static int failed_count;
+#include "../savestate/kept_end.h"
 static unsigned long checked;
 
 /* The rule list the questions are asked through: rule [turn][round] holds the question. */

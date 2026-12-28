@@ -36,8 +36,16 @@ The version defaults to `git describe`.
   loader's default search never reaches /opt/homebrew anyway). Off, the build doesn't
   depend on whether the builder has libusb. Controllers go through macOS's
   GameController and IOKit HID as before.
+- rustup's Rust for the game's own (`cmake/SkiesRust.cmake`), which every Mac build prefers when
+  it is installed (`brew install rustup`): Rust's standard library comes ready-made with the
+  compiler, and Homebrew's own Rust 1.93.1 has one built for macOS 26, which the prelink warns
+  about 432 times. With rustup's 1.100.0 no part is marked newer than 13.0 and the link is
+  quiet (2026-12-24). Not run on macOS 13. A build folder configured before keeps the cargo it
+  found: `-DSKIES_CARGO=/opt/homebrew/opt/rustup/bin/cargo` changes it.
 - `-fmacro-prefix-map=<source>/=`: `__FILE__` in the game and in what it fetched names
-  `src/...` rather than the checkout's path in a home folder.
+  `src/...` rather than the checkout's path in a home folder. Our Rust gets the same from
+  `--remap-path-prefix` in `cmake/SkiesRust.cmake`, on every platform but a Debug build: its
+  panic messages had put the path in the app 15 times (2026-12-24).
 
 `package.sh` checks the result: one architecture, arm64; no library outside /usr/lib and
 /System and no Homebrew run path; and none of the build machine's home folder, user
@@ -73,7 +81,7 @@ Skies Eternal.app/Contents/
   drawn at half resolution and scaled. `LSApplicationCategoryType` is role-playing
   games, which also lets macOS 14's Game Mode switch on full screen
   (`LSSupportsGameMode`).
-- In an app, SDL's base path is `Contents/Resources`; `dc_import.cpp` looks for dcaudio
+- In an app, SDL's base path is `Contents/Resources`; the launcher (`host/dreamcast.rs`) looks for dcaudio
   in `../MacOS` from there. "Beside the game" in the launcher's disc and font search is
   therefore inside the bundle, where players don't put things; the port's own folder and
   the file buttons are the Mac's ways in.

@@ -8,7 +8,8 @@
  *
  * The flags are read before aurora starts (main.c); what needs a device waits for
  * skies_render_options_apply, which main calls once aurora is up and the launcher, if it
- * opened, has closed, before the game's first frame.
+ * opened, has closed, before the game's first frame, and the options in the game after a change
+ * (src/features/options).
  */
 
 #include <aurora/aurora.h>
@@ -25,6 +26,10 @@
 
 #define MODULE "skies::render"
 
+/* skies_render_options_apply lets go of aurora's normal buffer. */
+#include "../../../extern/aurora/lib/webgpu/gpu.hpp"
+#include "../savestate/save_state.h"
+
 extern "C" {
 #include "platform.h"
 }
@@ -33,6 +38,8 @@ namespace {
 
 unsigned msaa_samples = 1;
 int resolution_scale; /* 0: the window's own size */
+unsigned msaa_applied = 1;
+int resolution_applied;
 bool show_fps;
 int renderer_guarded; /* a renderer was asked for and its start is not yet known to be good */
 
@@ -115,11 +122,11 @@ extern "C" int skies_msaa_configure(const char *samples) {
 }
 
 /* --resolution <n>: the picture drawn at n times the GameCube's 640x480 (at the window's
- * shape), 1 to 8. Applied by skies_render_options_apply. */
+ * shape), 1 to 8, or 0 for the window's own size. Applied by skies_render_options_apply. */
 extern "C" int skies_resolution_configure(const char *scale) {
     char *end = nullptr;
     const long value = std::strtol(scale, &end, 10);
-    if (end == scale || *end != '\0' || value < 1 || value > 8) {
+    if (end == scale || *end != '\0' || value < 0 || value > 8) {
         skies_log(SKIES_LOG_ERROR, MODULE, "--resolution=%s: expected 1 to 8 (times 480 lines)", scale);
         return 0;
     }
@@ -127,7 +134,7 @@ extern "C" int skies_resolution_configure(const char *scale) {
     return 1;
 }
 
-extern "C" void skies_show_fps_enable(void) { show_fps = true; }
+extern "C" void skies_show_fps_enable(int on) { show_fps = on != 0; }
 
 /*
  * skies_render_options_apply (port; after aurora_initialize and the launcher, src/app/main.c).
@@ -140,6 +147,9 @@ extern "C" void skies_show_fps_enable(void) { show_fps = true; }
  *   read from it (docs/cel-shading.md). VISetFrameBufferScale for --resolution, with the area
  *   resampler fitting the picture to the window (a box filter: shrinking 4x to the window
  *   averages every pixel it covers, and growing 1x keeps the pixels square and crisp).
+ *   aurora_want_normals for those looks. aurora else turns the buffer on for the frame after the
+ *   first that asks, which needs every pipeline anew: just after a save state was loaded in a
+ *   new process, one picture was mostly dark (god rays, Mac, 2026-12-24).
  * Confirmed: Mac replay suite (s37, opening), 2026-12-20: --msaa 4 blends the spar's steps with
  *   no seams on decks, floors or rigging; --resolution 1 and 3 capture 640x480 and 1920x1440
  *   with post effects and HUD in place; game state matches main's (docs/graphics-options.md).
@@ -153,20 +163,32 @@ extern "C" void skies_render_options_apply(void) {
     if (look != nullptr) {
         aurora_want_normals(); /* from the first frame: turning them on later costs a frame's draws */
     }
-    if (msaa_samples > 1) {
-        if (look != nullptr) {
-            skies_log(SKIES_LOG_WARNING, MODULE, "--msaa is off: %s reads the scene's normals, which MSAA can't keep",
-                      look);
-        } else {
-            const uint32_t applied = aurora_set_msaa(msaa_samples);
-            skies_log(SKIES_LOG_INFO, MODULE, "MSAA: %u samples%s", applied,
-                      applied != msaa_samples ? " (the device would not take more)" : "");
-        }
+    const unsigned samples = look != nullptr ? 1 : msaa_samples;
+    if (samples != msaa_samples) {
+        skies_log(SKIES_LOG_WARNING, MODULE, "--msaa is off: %s reads the scene's normals, which MSAA can't keep", look);
     }
-    if (resolution_scale > 0) {
-        aurora_set_resampler(SAMPLER_AREA);
+    if (samples != msaa_applied) {
+        if (samples > 1 && aurora::webgpu::g_graphicsConfig.normalBuffer) {
+            /* A look that read the normals was on until now, and aurora refuses MSAA while it keeps
+             * them. aurora_set_msaa makes the targets anew, without them. */
+            skies_state_settle_renderer();
+            aurora::webgpu::g_graphicsConfig.normalBuffer = false;
+            aurora::webgpu::g_normalBuffer = {};
+        }
+        const uint32_t applied = aurora_set_msaa(samples);
+        skies_log(SKIES_LOG_INFO, MODULE, "MSAA: %u samples%s", applied,
+                  applied != samples ? " (the device would not take more)" : "");
+        msaa_applied = samples;
+    }
+    if (resolution_scale != resolution_applied) {
+        aurora_set_resampler(resolution_scale > 0 ? SAMPLER_AREA : SAMPLER_BILINEAR);
         VISetFrameBufferScale((float)resolution_scale);
-        skies_log(SKIES_LOG_INFO, MODULE, "resolution: %dx the GameCube's 480 lines", resolution_scale);
+        if (resolution_scale > 0) {
+            skies_log(SKIES_LOG_INFO, MODULE, "resolution: %dx the GameCube's 480 lines", resolution_scale);
+        } else {
+            skies_log(SKIES_LOG_INFO, MODULE, "resolution: the window's");
+        }
+        resolution_applied = resolution_scale;
     }
 }
 

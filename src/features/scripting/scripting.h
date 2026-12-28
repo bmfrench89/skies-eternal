@@ -132,7 +132,9 @@ int skies_script_rename(const char *from, const char *to);
  * with # are skipped; a name with no folder is reported and skipped), or, without that
  * file, every folder under <dir>/mods whose name does not start with '.' or '_' and whose
  * mod.txt does not say `starts: off` (the bundled mods, bundled_mods.c), in sorted order.
- * A later mod wins over an earlier one. Writes at most `max` names (each under 64 bytes)
+ * A later mod wins over an earlier one. A language mod (skies_script_mod_language) is not in
+ * the list, whether load_order.txt names it or not, unless its language is the one chosen
+ * (skies_script_choose_language); it then comes last, so its files win. Writes at most `max` names (each under 64 bytes)
  * and returns the count; a mod past `max`, or whose name is 64 bytes or longer, is
  * reported and skipped.
  */
@@ -143,12 +145,34 @@ int skies_script_mods(const char *dir, char (*names)[64], int max);
 int skies_script_mod_starts_off(const char *folder);
 
 /*
+ * Whether a mod folder is a language mod (docs/modding/languages.md): its mod.txt has a line
+ * `language: <code> <name>`, the code for --language (small letters, digits and hyphens, 2 to
+ * 15 of them) and the name the language list shows, which is the code when left out. Writes
+ * both (either may be NULL) and returns 1, or 0.
+ */
+int skies_script_mod_language(const char *folder, char *code, size_t code_size, char *name, size_t name_size);
+/* The folder in <dir>/mods whose language is the one chosen; NULL or "" for none. */
+void skies_script_choose_language(const char *mod);
+
+/*
  * Adds a scripts file's path ("battle/ecinit013", a folder and a name without ".lua")
  * to the strict table `files`, as files.battle.ecinit013, whose value is the path: the
  * name a patch uses for a disc file, without a quoted string. A path whose parts are not
  * constant names (scripting.h) is left out.
  */
 void skies_script_add_file_constant(lua_State *L, const char *path);
+
+/*
+ * Progress on the first start's conversion (progress.c). skies_progress_next_walk goes
+ * before each walk of the disc but the first, and skies_progress before each file, with
+ * how much of the walk is behind it. That returns 0 when the player closed the window:
+ * the walk stops, and the conversion is thrown away. Outside begin and end, and with
+ * nothing to draw on, they do nothing and it returns 1.
+ */
+void skies_progress_begin(void);
+void skies_progress_end(void);
+void skies_progress_next_walk(void);
+int skies_progress(unsigned int entry, unsigned int entries);
 
 #ifdef __cplusplus
 }

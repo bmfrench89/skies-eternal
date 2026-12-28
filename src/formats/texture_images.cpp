@@ -27,6 +27,7 @@
 #include "texture_images.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace skies::images {
@@ -330,3 +331,15 @@ Image reduced(const Image &image, uint32_t width, uint32_t height) {
 }
 
 } // namespace skies::images
+
+extern "C" uint8_t *skies_gx_rgba(unsigned int format, unsigned int width, unsigned int height, const void *data, size_t size,
+                                  const void *palette, size_t palette_entries, unsigned int palette_format) {
+  const skies::images::Image image =
+      skies::images::decode_gx(format, width, height, static_cast<const uint8_t *>(data), size,
+                               static_cast<const uint8_t *>(palette), palette_entries, palette_format);
+  uint8_t *rgba = image ? static_cast<uint8_t *>(std::malloc(image.rgba.size())) : nullptr;
+  if (rgba != nullptr) {
+    std::memcpy(rgba, image.rgba.data(), image.rgba.size());
+  }
+  return rgba;
+}

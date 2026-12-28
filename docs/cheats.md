@@ -65,7 +65,7 @@ the controller released, and after it closes the game gets the controller back o
 every button is let go.
 
 It has two toggles, random battles on foot and random battles on the world map (route
-99), and a last line, Quit game (below). Once either has been turned off, the menu owns the encounter scheduler's off bit
+99), and two more lines, Options and Quit game (below). Once either has been turned off, the menu owns the encounter scheduler's off bit
 (bit 2 of `lbl_80310B3C + 0x80`, the bit `tools/routes/no-encounters.cheat` sets) and
 writes it every frame for the current route; until then it leaves the bit alone.
 `--no-encounters` starts with both lines off, and `tools/run/play.sh` passes it in place
@@ -86,10 +86,20 @@ of view (`--field-of-view`, docs/camera-control.md), which Left and Right step b
 plays they do nothing, since an unattended replay would hold in photo mode with nobody to
 close it. Nothing in the menu read Y before, so a session recorded earlier replays the same.
 
-The Tools page's last two lines, Items and gold and Party, open the pages below ("Items and
+With `--quick-controls` the page has one more line at its end, Quicker controls, which turns them off and on
+([fps.md](fps.md#--quick-controls-the-stick-between-ticks)).
+
+The Tools page's two lines before it, Items and gold and Party, open the pages below ("Items and
 party"); B or Y goes back to the Tools page from them. They come after the page's old three
 lines, so a session recorded earlier replays the same unless it pressed Up on the first line,
 which wrapped round to the field of view and now lands on Party.
+
+### Options
+
+In a game the launcher started, the first page has an Options line above Quit game. It opens the
+launcher's own options over the stopped game ([launcher.md](launcher.md#in-the-game)). A recording made
+with the line says `# cheats-menu options`, as below for Quit game, and a replay that chooses it only
+closes the menu: the recording holds what was changed there.
 
 ### Quit game
 

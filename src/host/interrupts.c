@@ -11,6 +11,7 @@
 
 #include "platform.h"
 
+#include "../features/savestate/save_state.h"
 #include <dolphin/os.h>
 
 #include <SDL3/SDL_atomic.h>
@@ -262,4 +263,17 @@ BOOL OSRestoreInterrupts(BOOL level) {
         deliver();
     }
     return previous;
+}
+
+/* Save states (src/features/savestate): what is queued, and the alarms. */
+void skies_state_interrupts(SkiesState *state) {
+    SDL_LockSpinlock(&queue_lock);
+    SKIES_STATE_VALUE(state, queue);
+    SKIES_STATE_VALUE(state, queue_head);
+    SKIES_STATE_VALUE(state, queue_tail);
+    SKIES_STATE_VALUE(state, timed);
+    SKIES_STATE_VALUE(state, timed_count);
+    SDL_UnlockSpinlock(&queue_lock);
+    SKIES_STATE_VALUE(state, enabled);
+    SKIES_STATE_VALUE(state, alarms);
 }

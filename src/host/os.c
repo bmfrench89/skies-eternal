@@ -6,6 +6,7 @@
 
 #include "platform.h"
 
+#include "../features/savestate/save_state.h"
 #include <dolphin/types.h>
 #include <dolphin/gx/GXStruct.h>
 #include <dolphin/os.h>
@@ -110,6 +111,20 @@ unsigned long long skies_fast_time(void) { return (unsigned long long)fast_time;
 
 void skies_fast_advance(unsigned long long ticks) { fast_time += (OSTime)ticks; }
 
-OSTime skies_os_get_time(void) { return fast ? fast_time : OSGetTime(); }
+/* A loaded save state's clock goes on from where it was saved, though the host's did not. */
+static OSTime state_offset;
+
+OSTime skies_os_get_time(void) { return fast ? fast_time : OSGetTime() + state_offset; }
 
 OSTick skies_os_get_tick(void) { return (OSTick)skies_os_get_time(); }
+
+/* Save states (src/features/savestate): the clock and the sound mode. */
+void skies_state_os(SkiesState *state) {
+    OSTime now = skies_os_get_time();
+    skies_state_local(state, "now", &now, sizeof(now));
+    SKIES_STATE_VALUE(state, sound_mode);
+    if (skies_state_loading(state)) {
+        fast_time = now;
+        state_offset = now - OSGetTime();
+    }
+}

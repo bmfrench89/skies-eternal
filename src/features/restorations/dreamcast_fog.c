@@ -48,7 +48,7 @@ static int enabled;
  * with distance reach 100 and 2000, and stay taken. */
 #define NEAR_BAND 10.0f
 
-void skies_dreamcast_fog_enable(void) { enabled = 1; }
+void skies_dreamcast_fog_enable(int on) { enabled = on; }
 
 static float clamp01(float value) { return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value; }
 

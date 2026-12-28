@@ -426,6 +426,7 @@ extern s32 current_battle_phase;
 extern void skies_trace_area_released(int slot, int actor_mode); /* skies: --trace-area (src/devtools/trace.c) */
 /* skies: --live-battles (src/features/live_battle/live_battle.c); with it off they change nothing */
 extern void skies_live_battle_before_hit(int attacker, int target);
+extern int skies_live_battle_swing_target(int slot);
 extern int skies_live_battle_hit(int attacker, int target, int kind, int value);
 extern int skies_live_battle_counter(int attacker, int target);
 extern s32 lbl_80347348;
@@ -2741,6 +2742,11 @@ static inline void link_targets(int index_wide, int linked_wide, int target_wide
     battle_slots[index].byte_0B = target;
     battle_slots[index].byte_0C = battle_command_records[index].flag_0C;
     battle_slots[index].target = battle_command_records[index].target_0B;
+    /* skies: with --live-battles the slot may be struck in the middle of its own swing, which
+     * retail's turns rule out: the swing keeps its target, or it would land on the slot itself. */
+    if (skies_live_battle_swing_target(index) >= 0) {
+        battle_slots[index].target = (u8)skies_live_battle_swing_target(index);
+    }
 }
 
 /*
@@ -2759,8 +2765,9 @@ static inline void link_targets(int index_wide, int linked_wide, int target_wide
  *   (+0x08) and links (+0x0A, +0x0B), its piece's result halfwords (+0x3C..+0x4A);
  *   draws from the battle RNG.
  * Confirmed: read from code (2026-11-16) for the live battles prototype; counters seen in
- *   runs. The two skies_live_battle_ calls are
- *   --live-battles' guard and strike scaling and change nothing without it.
+ *   runs. The skies_live_battle_ calls (one of them in
+ *   link_targets) are --live-battles' guard, strike scaling and a struck swinger's target, and
+ *   change nothing without it.
  *
  * Retail keeps r3 out of every scratch web after battle_attack_power_and_hit (lis r4, li r4, 5,
  * lbz r4) on all exit paths: an s32 definition with no return statement, as

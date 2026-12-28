@@ -36,6 +36,15 @@ read at its retail offset reads the moved neighbour (decision 0008). Only actual
 reads and writes count; a declaration that disagrees but is never used through
 its own type is harmless.
 
+`fields`: the scalars of a global that holds pointers sit later on the host than on the
+console, by as much as the pointers before them grew, so a unit that declares one of
+those pointers as bytes or a word puts every field after it in the wrong place. No
+pointer is misread, so `views` passes: fld_moon2_task filled the moon's quad that way,
+4 bytes before where effect_quad_draw, which it hands it to, reads it, and the world map
+had no moons (2026-12-23). The check compares every type a unit declares or views a
+global as, functions it is passed to included, and fails where two put the field of one
+retail offset at two host offsets.
+
 `heap`: an object on the heap that keeps retail layout (the 0x270-byte actor payload,
 decision 0009; its script state; a collision volume list) holds guest addresses in its
 4-byte address slots (decision 0008), and no laid-out global shows it to `views`. The
@@ -81,7 +90,7 @@ A symbol curated in config/data_layouts.json is cleared by `tables`: its entry s
 real layout with evidence. `views` and `endian` check the sources against it, because a
 source can still read it another way (the journal's table, curated with 0x10-byte records
 and read with retail's 0xC until 2026-12-15). A hit that is fine goes in config/layout_checks.json with a
-one-line note (`tables`, `views`, `heap` by function, `endian` by function or data
+one-line note (`tables`, `views`, `fields`, `heap` by function, `endian` by function or data
 symbol); a real hit not fixed yet
 goes under `known_bugs`. An allowlisted symbol that no longer hits fails the check, so the
 list stays current. Fix a hit by declaring the real type in the source that reads
@@ -91,7 +100,7 @@ The checks key data by its symbols.txt name (lbl_<address>). A global the port h
 named (config/names.json, decision 0035) is read from the sources, the curated layouts
 and this allowlist through the table, and printed under its name.
 
-All four checks derive only from the game sources and config (libclang over a
+All five checks derive only from the game sources and config (libclang over a
 configured build's compile_commands.json; `cmake --preset
 units-only` is enough), so they run in CI without a disc. `--disc PATH` (or
 SKIES_DISC) also reads the DOL from a local disc image (.iso/.gcm) or main.dol and
@@ -1140,6 +1149,9 @@ def collect(build: Path, data: set[str], jobs: int, strings: set[str] = frozense
             objects: dict[str, str] | None = None) -> list[dict]:
     """Every compiled unit's facts (scan_entry), in a fixed order."""
     commands = json.loads((build / "compile_commands.json").read_text(encoding="utf-8"))
+    # A source the build generates (language_letters_bin.c) declares no retail data, and isn't there
+    # until something is built: these checks run on a build that is only configured.
+    commands = [entry for entry in commands if build.resolve() not in Path(entry["file"]).resolve().parents]
     commands.sort(key=lambda entry: os.path.relpath(entry["file"], REPO_ROOT))
     with Pool(jobs, initializer=_init_worker, initargs=(data, strings, objects)) as pool:
         return pool.map(scan_entry, commands, chunksize=8)
@@ -1416,6 +1428,39 @@ def view_hits(symbols: dict, retail: dict, accesses: list) -> dict:
 
 TASK_SLOT0 = 0x28  # host offset of a task's slot 0 (src/game/include/task.h, decision 0009)
 TASK_SLOT0_RETAIL = 0x24  # its retail offset, which a raw-offset view of the host header reads
+
+
+def _places(ops) -> dict:
+    """{retail offset: (host offset, kind)} of a layout's scalars and pointers."""
+    return {retail + index * stride: (host + index * host_stride, kind)
+            for retail, host, kind, count, stride, host_stride in ops if kind != "b" for index in range(count)}
+
+
+def field_hits(names_of_data, reached: dict, declared: dict) -> dict:
+    """Per symbol some view of which holds a pointer: the pairs of types that put the field of
+    one retail offset at two host offsets."""
+    hits: dict = {}
+    for name in names_of_data:
+        types: dict = {}
+        for (offset, described), provenance in sorted(reached.get(("L", name), {}).items(), key=repr):
+            if offset == 0 and not described[3]:
+                types.setdefault(described[0], (_places(described[1]), provenance))
+        for value in declared.get(name, []):
+            if value.get("ops"):
+                types.setdefault(value["type"], (_places(value["ops"]), f"{value['unit']}: declared {value['type']}"))
+        if not any(kind == "p" for places, _ in types.values() for _, kind in places.values()):
+            continue
+        ordered = sorted(types.items())
+        for index, (first, (mine, my_where)) in enumerate(ordered):
+            for second, (theirs, their_where) in ordered[index + 1:]:
+                apart = [at for at in sorted(set(mine) & set(theirs)) if mine[at][0] != theirs[at][0]]
+                if apart:
+                    at = apart[0]
+                    hits.setdefault(name, []).append({
+                        "view": f"{first} and {second}",
+                        "why": f"retail +0x{at:X} is host +0x{mine[at][0]:X} in one ({my_where}) and "
+                               f"+0x{theirs[at][0]:X} in the other ({their_where}), {len(apart)} field(s) apart"})
+    return hits
 
 
 def load_heap_objects(path: Path = ALLOWLIST) -> dict:
@@ -1712,10 +1757,10 @@ def rank(data: bytes) -> dict:
 
 def load_allowlist(path: Path = ALLOWLIST) -> dict:
     """{check: {symbol: "fine" or "known bug"}} from config/layout_checks.json: the
-    hits that are fine (`tables`, `views`, for `heap` the function, for `endian` the
+    hits that are fine (`tables`, `views`, `fields`, for `heap` the function, for `endian` the
     function or data symbol) and the real ones still to fix (`known_bugs`), each with
     a one-line note."""
-    allowed: dict = {"tables": {}, "views": {}, "heap": {}, "endian": {}}
+    allowed: dict = {"tables": {}, "views": {}, "fields": {}, "heap": {}, "endian": {}}
     if not path.exists():
         return allowed
     loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -1810,6 +1855,25 @@ def run_views(args, results, data, curated, allow) -> list[str]:
     return problems
 
 
+def run_fields(args, results, data, allow) -> list[str]:
+    reached = propagate([_freeze(v) for result in results for v in result["views"]],
+                        [_freeze(e) for result in results for e in result["edges"]])
+    hits = field_hits(sorted(data), reached, _declared(results))
+    problems = []
+    for name, views in sorted(hits.items()):
+        line = f"{name}: {len(views)} pair(s) of types disagree; first {views[0]['view']}: {views[0]['why']}"
+        if args.verbose:
+            _show((f"[{allow[name]}] " if name in allow else "") + line)
+            for view in views[1:]:
+                _show(f"    {view['view']}: {view['why']}")
+        if name not in allow:
+            problems.append(line)
+    problems += [f"{name}: allowlisted in config/layout_checks.json (fields) but no longer hits; remove it"
+                 for name in sorted(set(allow) - set(hits))]
+    _show(_summary("fields", hits, allow))
+    return problems
+
+
 def run_heap(args, results, objects, allow) -> list[str]:
     reached = heap_reach(objects, [_freeze(s) for result in results for s in result["seeds"]],
                          [_freeze(e) for result in results for e in result["edges"]])
@@ -1869,8 +1933,8 @@ def _freeze(value):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("tables", "views", "heap", "endian", "check"),
-                        help="`check` runs all four over one pass of the units")
+    parser.add_argument("command", choices=("tables", "views", "fields", "heap", "endian", "check"),
+                        help="`check` runs all five over one pass of the units")
     parser.add_argument("--decomp", type=Path, default=DEFAULT_DECOMP)
     parser.add_argument("--build", type=Path, default=DEFAULT_BUILD,
                         help="a configured build directory (its compile_commands.json)")
@@ -1895,6 +1959,8 @@ def main() -> int:
         problems += run_tables(args, results, data, curated, allow["tables"])
     if args.command in ("views", "check"):
         problems += run_views(args, results, data, curated, allow["views"])
+    if args.command in ("fields", "check"):
+        problems += run_fields(args, results, data, allow["fields"])
     if args.command in ("heap", "check"):
         problems += run_heap(args, results, objects, allow["heap"])
     if args.command in ("endian", "check"):

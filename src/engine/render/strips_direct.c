@@ -963,7 +963,7 @@ void strips_direct_normal_colour_28(s16 *stream, const PosNrmVertex28 *vertices,
         total += count;
         fn_8024E478(0x98, 0, count);
         do {
-            v = &vertices[*stream++];
+            v = &vertices[(u16)*stream++]; /* skies: signed in retail; --rocks numbers past 32,767 (rocks.c), the game never does */
             stream += extra;
             {
                 f32 x = v->x;
@@ -2022,7 +2022,7 @@ void strips_direct_normal_stream_uv_colour_28(f32 type, s16 *stream, PosNrmVerte
         fn_8024E478(0x98, format, count);
         index = 0;
         do {
-            v = &vertices[*stream++];
+            v = &vertices[(u16)*stream++]; /* skies: signed in retail; --rocks numbers past 32,767 (rocks.c), the game never does */
             stream += extra + 2;
             {
                 u32 packed = v->color;
