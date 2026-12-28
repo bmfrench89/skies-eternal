@@ -24,6 +24,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import encounters  # noqa: E402
 from gen_rooms import (  # noqa: E402
     ALTAR_SCALE, CHARMS, DOOR_SEAL, LAMPS, LAMPS_GLOW, LANTERN, LANTERN_GLOW, LID_GLOW, LID_OPEN, LID_SHUT,
     SCALE_GLOW)
@@ -717,8 +718,11 @@ def pool_and_bridge(room):
             with m.placed((side * x, 0.0, z), yaw=rng.uniform(0, 90)):
                 m.lathe([(3.4 * rng.uniform(0.9, 1.15), 0.0), (3.2, 0.4), (0.0, 0.42)], 7, "dressed stone", tile=10.0,
                         smooth=False)
-    for k, x in enumerate((-23.4, -15.6, -7.8, 0.0, 7.8, 15.6, 23.4)):       # stones in the water before the fall
-        with m.placed((x, WATER - 0.1, -39.0 + 0.5 * (k % 2)), yaw=17.0 * k):
+    stones = [(7.8 * k, -39.0 + 0.5 * (k % 2)) for k in range(-3, 4)]            # in the water before the fall:
+    stones += [(3.9 * k, -34.2 - 0.4 * (k % 4 == 1)) for k in range(-7, 8, 2)]   # three rows, to walk on with room to turn
+    stones += [(7.8 * k, -29.2 - 0.5 * (k % 2)) for k in range(-3, 4)]
+    for k, (x, z) in enumerate(stones):
+        with m.placed((x, WATER - 0.1, z), yaw=17.0 * k):
             m.lathe([(4.3, 0.0), (4.1, 1.7), (3.7, 2.1), (0.0, 2.1)], 8, "dressed stone", tile=10.0, smooth=False)
     # the red bridge
     m = room.mesh("bridge")
@@ -904,9 +908,9 @@ def koi_garden(room):
     solid += [(39.0, 55.0, 47.0, 54.0), (66.0, F_X - 1.0, F_NORTH + 4.0, -26.0),
               (66.0, F_X - 1.0, 54.0, F_SOUTH - 1.0)]
     planks = cuts(-BRIDGE, BRIDGE, 8.0)
-    deck = [(x0, x1, -BRIDGE_HALF + 0.6, BRIDGE_HALF - 0.6, (arch(x0) + 0.35, arch(x1) + 0.35), "x")
+    deck = [(x0, x1, -BRIDGE_HALF - 0.2, BRIDGE_HALF + 0.2, (arch(x0) + 0.35, arch(x1) + 0.35), "x")
             for x0, x1 in zip(planks, planks[1:])]
-    way = [(-31.0, 31.0, -43.4, -34.0, 0.5)]    # the stones before the fall
+    way = [(-31.0, 31.0, -43.4, -25.6, 0.5)]    # the stones before the fall
     room.walk([*deck, *way, (-F_X + 1.0, F_X - 12.0, F_NORTH + 4.0, F_SOUTH - 1.0, 0.0),
                (F_X - 12.0, F_X - 6.8, -12.0, 12.0, (0.0, 2.0), "x")],
               solid, keep=[*deck, *way])
@@ -1426,6 +1430,7 @@ ROOMS = {"c": corridor, "d": gold_shrine, "e": storeroom, "f": koi_garden, "g": 
 
 def main(letter, pictures, out):
     room = Room(pictures, KINDS)
+    room.zone = encounters.ZONE if letter in encounters.ROOMS else None
     ROOMS[letter](room)
     room.save(out)
     print(f"wrote {out}: {sum(len(m.points) for m in room.meshes.values())} points, "

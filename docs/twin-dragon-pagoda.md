@@ -1,10 +1,7 @@
 # The Twin Dragon Pagoda (plan)
 
-Status (2026-12-27): slices 1 and 2 built and played on the Thor. Slices 3 (the fights), 4 (the
-prize), 5 (the room tools, the first new room and the fights' own arena), 6 (the rooms), 7 (the
-twin dragons and all six guardians) and 8 (the island) are built and tested without the disc, and
-nobody has played them yet ([offline-bench.md](offline-bench.md) is what they were tried in). Slice 9
-is planned. The layout and the fights were drawn up
+Status (2026-12-28): all nine slices are built. The pilot has played the whole way through on the Thor
+(slice 9 has the notes). Nobody has played it by hand yet. The layout and the fights were drawn up
 with the user on a design canvas ("Twin Dragon Pagoda dungeon map", private to the user) and approved with
 "spec it, slice it and get to it". This page is the plan; the notes under each slice say what the runs found, as
 in [new-moves.md](new-moves.md).
@@ -977,6 +974,32 @@ the sky above the clouds behind it, and the day and night option on it.
 
 The random battles on each floor, the companion's notes, balance from full playthroughs,
 and the mod's README.
+
+**Notes (version 24).** The random battles are in, and the whole way through has been played on the Thor.
+
+- **Random battles** come in nine rooms: the gate hall (362b), the Koi Garden (f), and i, j, n, p, q, r and s.
+  There are none on the dock, at the shrines and altars, at the Moon Font, in the hidden rooms, in the storeroom,
+  and in the rooms with a puzzle. `encounters.py` holds all of it in one table: which disc map lends its enemies, which of its
+  formations come and how often, and the stage. The enemies are copies made on the player's machine
+  (`a362b_ep.enp.from` and the like). The rates files are the mod's own.
+- **They are fought on the Moon Court** (stage 200). Stage 67, tried first, is a steel deck in daylight.
+- **How it was played:** on the AYN Thor on 2026-12-28, by the pilot ([routes.md](routes.md)) on copies of the memory
+  card, sped up and with `--easy-battles`. The 131 steps of the way were played in ten pieces, each warped to its
+  first room: every door, note, chest, puzzle, seal and lift, the seven fights, the Dragon Pearl, and the way back to the dock.
+  All of it works. What the pilot cannot tell is how it feels to a hand on the stick, and how it sounds.
+
+What the runs found, all of it mended:
+
+- **Two ways for a battle to stand still for ever**, both in the game's own code. They want a fighter with little time between two
+  things, and the guardians' helpers have it. (1) A turn that ends puts everyone back to standing. Whoever was in the middle of a dodge
+  just then stayed marked as busy, and their next attack never began (a mist shade of Kiri-orochi's). (2) A fighter who has
+  just fallen low goes over into the hurt stance. When their move was asked for in the frame in which that ends, the end was
+  taken for the move's (Hayate's Falling Star). Both are marked `skies:` in `character_draw.c`
+  (`battle_character_start_queued_action`, `stance_ends_under_action`). `--trace-events` now says what a
+  battle waits for when one turn takes too long ([routes.md](routes.md), `stands`).
+- **Places too narrow to turn round in.** A player's feet go 6.8 ahead of the middle. On the stones before the waterfall one could stand
+  and not turn to it. The stones are three rows now, and the bridge over the pond, the landing in the stair hall and the way to the
+  chest in Kiri-orochi's altar are wider. `test_no_way_is_a_squeeze` looks at every spot of every room.
 
 ## Open questions
 

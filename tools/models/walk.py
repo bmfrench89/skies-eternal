@@ -16,6 +16,7 @@ This is that rule over a lattice of points, as the port's own pathfinding does i
 scene opens later is closed here.
 """
 
+import itertools
 import math
 from collections import namedtuple
 
@@ -160,10 +161,11 @@ class Room:
                 return mesh, found[0]
         return None
 
-    def walk(self, start):
+    def walk(self, start, ways=1):
         """Every lattice point the player can get to from `start`: {(column, row, level, mesh):
-        (x, y, z, mesh)}, the player's centre with some way to face. A bridge and the bed below it may
-        be on one level, and each has its own places."""
+        (x, y, z, mesh)}, the player's centre with some way to face, or with `ways` of the
+        HEADINGS: at 5 a hand on the stick has room, where with one it catches on every edge. A
+        bridge and the bed below it may be on one level, and each has its own places."""
         x0, y0, z0 = start
         found = self.start_mesh(x0, y0, z0)
         if found is None:
@@ -185,7 +187,8 @@ class Room:
                 if key in reached:
                     continue
                 nx, nz = x + dc * LATTICE, z + dr * LATTICE
-                if any(self.fits(there[0], nx, there[1], nz, 2 * math.pi * k / HEADINGS) for k in range(HEADINGS)):
+                fitting = (k for k in range(HEADINGS) if self.fits(there[0], nx, there[1], nz, 2 * math.pi * k / HEADINGS))
+                if sum(1 for _ in itertools.islice(fitting, ways)) == ways:
                     reached[key] = (nx, there[1], nz, there[0])
                     queue.append((column + dc, row + dr, *there))
         return reached

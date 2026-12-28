@@ -110,6 +110,7 @@
 #define HELD_LIMIT 40000     /* frames with no free control before the run is called stuck */
 #define MAP_LIMIT 12000      /* frames a map line waits */
 #define WALK_RADIUS 8.0f
+#define WALK_NEAR 16.0f      /* interact, once a run at the spot has missed it: from here on at a walk */
 #define SPOT_RADIUS 3.0f     /* interact, exit, reach, land: how close to the recorded spot */
 #define PUSH_FRAMES 120      /* exit, reach: how long to walk on past the spot */
 #define REACH_SETTLE 60      /* reach: free frames at the spot with nothing happening */
@@ -691,6 +692,13 @@ static void steer_to(PADStatus *pad, float tx, float tz) {
         return;
     }
     skies_autopilot_stick(pad, skies_autopilot_steer(atan2f(tz - z, tx - x)));
+    /* A spot to touch something from is 3 units wide, and at a run the player turns in a wider ring than
+     * that: whoever missed it goes round it for good. So the second time near it, at a walk. */
+    if (goals[goal_next].kind == GOAL_INTERACT && (tries > 0 || path_count >= 0) &&
+        distance_to(goals[goal_next].x, goals[goal_next].z) < WALK_NEAR) {
+        pad->stickX = (s8)(pad->stickX / 2);
+        pad->stickY = (s8)(pad->stickY / 2);
+    }
 }
 
 static void steer_along(PADStatus *pad, float angle) {

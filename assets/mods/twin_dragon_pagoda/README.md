@@ -121,4 +121,6 @@ The rooms' scripts and lines are written by `tools/mods/twin_dragon_pagoda/gen_r
 from one table; edit the table and run it again rather than editing the rooms. Its flags are
 0xD00 to 0xD3F (`assets/mods/README.md`).
 
-Still to come: random battles on each floor, and the balance of the whole.
+Random battles come in nine rooms (version 24), on the way between the guardians and never where there is a
+puzzle. Who comes is copied from your own disc: Yafutoma's warriors on the first floor, what lives in water in the
+garden, and what floats and sparks further up. `tools/mods/twin_dragon_pagoda/encounters.py` has the table.

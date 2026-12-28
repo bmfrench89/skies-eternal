@@ -19,6 +19,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import encounters  # noqa: E402
 import floor_one  # noqa: E402
 from floor_one import COOL, FIRE, charms, dim, ring_floor, scale_on_its_stand, sky  # noqa: E402
 from gen_rooms import BELL, GUST, LAMPS, LID_GLOW, LID_OPEN, LID_SHUT, STILL, WINDY  # noqa: E402
@@ -1275,7 +1276,7 @@ def collapsed_hall(room):
 
 # --- 2G, the Stair Hall ----------------------------------------------------------------------------------------
 Q_X, Q_N, Q_S, Q_TOP = 54.0, -34.0, 36.0, 62.0
-Q_EDGE, Q_LAND, Q_FOOT, Q_IN = -20.0, 13.5, 42.0, 14.0     # the stairs: their edge, height, foot and landing
+Q_EDGE, Q_LAND, Q_FOOT, Q_IN = -17.8, 13.5, 42.0, 14.0     # the stairs: their edge, height, foot and landing
 Q_DOOR = 16.0
 
 
@@ -1418,6 +1419,7 @@ ROOMS = {"j": landing, "k": gallery, "l": bell_garden, "m": drum_tower, "n": hal
 
 def main(letter, pictures, out):
     room = Room(pictures, KINDS)
+    room.zone = encounters.ZONE if letter in encounters.ROOMS else None
     ROOMS[letter](room)
     room.save(out)
     print(f"wrote {out}: {sum(len(m.points) for m in room.meshes.values())} points, "

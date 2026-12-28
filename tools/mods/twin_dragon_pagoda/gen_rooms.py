@@ -43,6 +43,8 @@ Flags (assets/mods/README.md gives the mod 0xD00 to 0xD3F):
 import os
 import sys
 
+import encounters
+
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 MOD = os.path.join(ROOT, "assets", "mods", "twin_dragon_pagoda")
 DATE = (2026, 12, 20)
@@ -851,7 +853,14 @@ def start_lines(letter):
         room = "  " if len(ways) == 1 else "    "
         out.append(f"{room}route_command_kind1(0, {x}, {y}, {z}, {heading})")
         out.append(f"{room}camera_effect1_vector28({', '.join(map(str, eye))}, 0)")
-    return [*out, *(["  end"] if len(ways) > 1 else []), *(f"  clear({flag(f)})" for f in CAME)]
+    if len(ways) > 1:
+        out.append("  end")
+    if letter in encounters.ROOMS:      # back from a random battle: where it began, as in the disc's scripts
+        eye = ways[0][1]
+        out = ["  if var.v15 == 10000 then", "    apply_route_snapshot()",
+               f"    camera_effect1_vector28({', '.join(map(str, eye))}, 0)", "  else",
+               *(f"  {line}" for line in out), "  end"]
+    return [*out, *(f"  clear({flag(f)})" for f in CAME)]
 
 
 def go_or_stay(s, text_name, letter, room):
@@ -1164,6 +1173,9 @@ def files():
         out[f"text/me362{letter}.lua"] = text
         out[f"files/field/me362{letter}.sct.from"] = f"field/me{disc}.sct\n"
         names.append(f'  me362{letter}_sct = "me362{letter}.sct",')
+        if letter in encounters.ROOMS:
+            assert entry is None, letter    # its line would be said again after each battle
+            out[f"files/field/a362{letter}_ep.enp.from"] = f"field/{encounters.ROOMS[letter][0][0]}_ep.enp\n"
     out["names/files.lua"] = (
         "-- The names this mod's scripts pass as files.<name>: its rooms (files/field) and the world\n"
         "-- map, so the scripts compile for a player who never converted the disc. Written by\n"
@@ -1172,12 +1184,19 @@ def files():
     return out
 
 
+def rates_path(letter):
+    return os.path.join(MOD, "files", "field", f"a362{letter}.ect")
+
+
 def main():
     for name, text in files().items():
         path = os.path.join(MOD, *name.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
+    for letter in encounters.ROOMS:
+        with open(rates_path(letter), "wb") as f:
+            f.write(encounters.rates(letter))
     print(f"wrote {len(ROOMS)} rooms under {os.path.relpath(MOD, ROOT)}")
 
 

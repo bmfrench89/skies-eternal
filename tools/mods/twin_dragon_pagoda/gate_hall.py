@@ -20,6 +20,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import encounters  # noqa: E402
 from kit import Room, cuts  # noqa: E402
 from parts import (  # noqa: E402
     MOON, TEAL, WARM, bays, column, dragon, hanging, hung_lantern, lantern_of_stone, opening, picture, post, rail)
@@ -448,6 +449,7 @@ def plan(room):
 
 def main(pictures, out):
     room = Room(pictures, KINDS)
+    room.zone = encounters.ZONE
     for part in (floors, frame, nave_walls, seal_door, gate, gold_doors, lift, spring, wing, lights, plan):
         part(room)
     for name, side in (("gold", -1), ("silver", 1)):

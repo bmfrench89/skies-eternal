@@ -19,6 +19,7 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import encounters  # noqa: E402
 import floor_two  # noqa: E402
 from floor_one import COOL, FIRE, charms, dim, ring_floor, scale_on_its_stand  # noqa: E402
 from floor_two import (  # noqa: E402
@@ -1211,7 +1212,7 @@ def silver_altar(room):
               (48.4, -36.4))         # out of the camera's way, and none before the chest
     for x, z in places:
         cedar(pillars, x, z, X_TOP - 5.0, r=2.4, tint=(0.62, 0.74, 1.0))
-    solid = stands(room, [(22.0, -26.0), (22.0, 26.0), (-37.0, -20.0), (-37.0, 20.0)], watts=1500.0, tint=PALE,
+    solid = stands(room, [(18.0, -21.0), (18.0, 21.0), (-37.0, -20.0), (-37.0, 20.0)], watts=1500.0, tint=PALE,
                    paper="pale paper")
     for z in (-17.0, 17.0):
         pale_lantern(room, 4.0, 41.0, z, X_TOP, watts=3000.0, scale=1.1)
@@ -1394,6 +1395,7 @@ ROOMS = {"r": landing, "s": pillar_hall, "t": lightning_bridge, "u": gold_altar,
 
 def main(letter, pictures, out):
     room = Room(pictures, KINDS)
+    room.zone = encounters.ZONE if letter in encounters.ROOMS else None
     ROOMS[letter](room)
     room.save(out)
     print(f"wrote {out}: {sum(len(m.points) for m in room.meshes.values())} points, "

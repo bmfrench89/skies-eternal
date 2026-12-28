@@ -723,7 +723,8 @@ typedef struct BattleCharacterStartQueuedActionState {
     s16 value_E8;
     u8 pad_EA[2];
     u32 flags_EC;
-    u8 pad_F0[0x44];
+    u32 flags_F0;
+    u8 pad_F4[0x40];
     u32 field_134;
     u8 pad_138[0xA4];
     GuestPtr handle_1DC;
@@ -3363,6 +3364,32 @@ void battle_enemy_character_task(BattleEnemyCharacterTaskObject *object)
  * sequence (battle_record_find_entry_30032), as the decomp does.
  */
 
+/* skies: whether it is only a stance (events 2 and 7) that has been blended in, while the slot already asks for
+ * an action. The game sets the slot's ready byte here all the same, and the action's task takes it for the
+ * action's own end: it asks for the stance again before the action has begun, and waits for ever for a stance
+ * that is there. It took Hayate's turn when he had just fallen low (2026-12-28): the hurt stance blends in over
+ * 8 frames, and his move was asked for on the last of them. With the byte left clear the action begins on the
+ * next frame. */
+static int stance_ends_under_action(const BattlePartyCharacterTaskState *state)
+{
+    s8 slot = state->id_00.signed_value;
+
+    if (slot < 0 || slot >= 12 || (state->mode_06 != 2 && state->mode_06 != 7)) {
+        return 0;
+    }
+    switch (battle_slots[slot].state) {
+    case 5:
+    case 6:
+    case 7:
+    case 11:
+    case 12:
+    case 17:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 void battle_party_character_acting_task(BattlePartyCharacterActingTaskObject *object)
 {
     BattlePartyCharacterTaskState *state;
@@ -3651,6 +3678,9 @@ void battle_party_character_acting_task(BattlePartyCharacterActingTaskObject *ob
         if ((state->flags_EC & 0x40000) == 0) {
             if ((state->flags_EC & 0x40000000) == 0) {
                 battle_character_record_history_value(state);
+                if (stance_ends_under_action(state)) {
+                    battle_slots[state->id_00.signed_value].ready = 0;
+                }
                 state->flags_F0 |= 0x10;
             } else {
                 state->flags_F0 |= 0x10;
@@ -4080,6 +4110,11 @@ value_ready:
         state->value_E4 = result;
         state->field_134 = 0;
         state->flags_EC &= 0x7FFFFFFFu;
+        /* skies: a reaction cut off here (its handler, battle_party_character_task, no longer runs)
+         * would leave the character busy for good, and battle_actor_may_start_action would refuse all
+         * it is asked for: a turn that ended while another fighter still dodged a chance blow froze the
+         * battle at that fighter's next action (Kiri-orochi's mist shades, 2026-12-28). */
+        state->flags_F0 &= ~0x80000u;
         battle_character_restart_looping_motion(root);
     }
 }

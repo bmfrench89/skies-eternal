@@ -166,7 +166,7 @@ the game's north (-Z). The tool prints and takes game coordinates. Heading 0 fac
 | The hero's height | about 12 (what the walk check assumes) |
 | The camera that follows | looks at a point 14 above the player's feet, from at most 50 away, tilted about 11 degrees down. It begins where your script line says: the tool prints 27 behind and 23 above. It stays over the `walk` mesh, `wall` faces included, and comes nearer where that ends. Lay `wall` faces beyond the edge where it needs room, and let the player come in about 18 before the edge behind them: at 9 it hangs over their head. Keep a slanting edge one straight line: where the floor ends beside the camera, it is drawn in to where that edge's line crosses its view of the player, and a row of steps gives it such lines. Only floors guide it, so it goes through a lantern or a tree that hangs where it flies, 20 to 30 above the floor: hang things higher than 32, or keep them low |
 | How near to stand to press A | the box begins at most 9 ahead of the player's middle (what the walk check allows; the game has been seen to reach further) |
-| The narrowest passage | about 8 across |
+| The narrowest passage | about 8 across, and that only straight along it: whoever steps off its middle line catches on the edges. Leave 13 where the player has to go, and 15 where they have to turn round: the feet go 6.8 ahead of the middle, so on 13 whoever comes facing one side cannot face the other |
 | The highest step | 3 up or down for each 1.7 walked |
 
 The player needs floor under the middle and under two points 6.8 ahead of it and 4 to each side.
@@ -183,7 +183,7 @@ The material's name says what kind of floor a face is:
 | `floor`, or any name that does not begin with `wall`, `ceiling`, `zone`, `floor_zone` or `ground_` | plain floor |
 | `wall` | the player cannot stand on it; the camera passes over it |
 | `ceiling` | floor to walk on; the camera is held down to it |
-| `zone0` to `zone9` (or `floor_zone0` to `floor_zone9`) | floor of that encounter zone. The tool writes no encounter file, so there are no random battles |
+| `zone0` to `zone9` (or `floor_zone0` to `floor_zone9`) | floor of that encounter zone. Random battles want two more files of the room's name: the rates (`.ect`, [tables.md](tables.md), `encounter_route`), which the tool does not write, and the enemies (`_ep.enp`), for which a `.from` file can name a disc map's. The pagoda's `encounters.py` and `gen_rooms.py` make both; without them nobody comes |
 | `ground_<number>`, or a custom property `ground_flags` | any stored value ([models.md](models.md), "The walkable floor") |
 
 - A face may point either way; the tool turns it up. Upright faces are left out, so

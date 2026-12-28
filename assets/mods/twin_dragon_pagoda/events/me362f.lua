@@ -20,18 +20,23 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, 64, 0, 0, 270)
-    camera_effect1_vector28(-26, 22, 0, 0)
-  elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, 0, 0.5, -41, 0)
-    camera_effect1_vector28(0, 20, 26, 0)
-  elseif flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, 4, 0, 50, 0)
-    camera_effect1_vector28(0, 22, -26, 0)
-  else
-    route_command_kind1(0, -58, 0, 0, 90)
+  if var.v15 == 10000 then
+    apply_route_snapshot()
     camera_effect1_vector28(-27, 22, 0, 0)
+  else
+    if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+      route_command_kind1(0, 64, 0, 0, 270)
+      camera_effect1_vector28(-26, 22, 0, 0)
+    elseif flag(flags.f0D2D) == 0 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+      route_command_kind1(0, 0, 0.5, -41, 0)
+      camera_effect1_vector28(0, 20, 26, 0)
+    elseif flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 1 and flag(flags.f0D2F) == 0 then
+      route_command_kind1(0, 4, 0, 50, 0)
+      camera_effect1_vector28(0, 22, -26, 0)
+    else
+      route_command_kind1(0, -58, 0, 0, 90)
+      camera_effect1_vector28(-27, 22, 0, 0)
+    end
   end
   clear(flags.f0D2D)
   clear(flags.f0D2E)

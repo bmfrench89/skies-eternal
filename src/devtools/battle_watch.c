@@ -17,6 +17,8 @@
  *   down SLOT                                knocked out, or gone
  *   unseen KIND N...                         at the end: what an enemy kind's program can
  *                                            assign and no enemy of the kind was given
+ *   stands SLOT TURN FRAMES ...              a turn has gone on for STANDS frames: what the battle
+ *   waits SLOT ...                           waits for, a line, and a line a slot (write_stand)
  *   fight won|lost|ran N                     how it ended, in round N ("left" when the
  *                                            battle mode ended without saying)
  *
@@ -33,6 +35,7 @@
 
 #define MAX_MOVES 64
 #define MAX_KINDS 16
+#define STANDS 900 /* frames of one turn, the longest scenes' and more, before it says what it waits for */
 #define KEYS 0x140 /* spell and S-move ids, and item ids to 0x13F */
 
 extern int main_mode;            /* 7 battle */
@@ -50,6 +53,7 @@ static int running;                 /* a battle's phases are being watched */
 static unsigned int fights;         /* battles begun */
 static int result;                  /* the last one's phase 7, 8 or 9; 0 while it runs, -1 left */
 static int last_phase, last_turn;
+static unsigned int turn_frames;    /* the turn in hand has gone on for */
 static int ordered;                 /* the round's commands have been written */
 static int there[BATTLE_SLOTS];
 static int last_hp[BATTLE_SLOTS];
@@ -224,6 +228,32 @@ static void write_commands(void) {
     }
 }
 
+/* A turn that does not end: the task the acting slot's piece runs and its state, the battle's waits
+ * and loaders; then each slot's piece task, its motion record (the motion asked for, whether it is
+ * done), its character's event, that event's step and flags, whom a reaction waits for, and its place. */
+static void write_stand(void) {
+    int acting = battle_acting_slot(), waiting, wait_76, wait_78, flags, busy, resources, phase, slot;
+    void *callback;
+    battle_waits(&waiting, &wait_76, &wait_78, &flags);
+    battle_loaders_trace(&busy, &resources, &phase);
+    skies_events_note("stands %d %d %u phase %d step %d waits 0x%x %d %d flags 0x%x busy 0x%x resources %d", acting, last_turn,
+                      turn_frames, battle_phase(), battle_phase_step(), waiting, wait_76, wait_78, flags, busy, resources);
+    for (slot = 0; slot < BATTLE_SLOTS; slot++) {
+        int motion, ready, event, flags_ec, flags_f0, ended, step, waits_for, state;
+        float x = 0.0f, z = 0.0f;
+        if (!there[slot]) {
+            continue;
+        }
+        state = battle_piece_task_state(slot, &callback);
+        battle_slot_motion_trace(slot, &motion, &ready, &event);
+        battle_slot_character_trace(slot, &flags_ec, &flags_f0, &ended, &step, &waits_for);
+        battle_slot_position(slot, &x, &z);
+        skies_events_note("waits %d task %d %s motion %d ready %d event %d step %d ended %d flags 0x%x 0x%x for %d at %.1f %.1f",
+                          slot, state, battle_task_callback_name(callback), motion, ready, event, step, ended,
+                          (unsigned int)flags_ec, (unsigned int)flags_f0, waits_for, (double)x, (double)z);
+    }
+}
+
 void skies_battle_watch_frame(void) {
     int phase, turn;
     if (main_mode != 7 || !battle_running()) {
@@ -254,12 +284,16 @@ void skies_battle_watch_frame(void) {
         unsigned int *count = slot < BATTLE_PARTY_SLOTS ? acted_at(kind, id) : NULL;
         char name[32];
         last_turn = turn;
+        turn_frames = 0;
         progress++;
         if (count != NULL) {
             ++*count;
         }
         skies_events_note("turn %d %d %d %d %s", slot, kind, id, battle_command_target(slot),
                           word(battle_enemy_move_name(slot), name, sizeof(name)));
+    }
+    if (phase == BATTLE_PHASE_WAIT_ACTION && ++turn_frames % STANDS == 0) {
+        write_stand();
     }
     if (phase != last_phase) {
         progress++;

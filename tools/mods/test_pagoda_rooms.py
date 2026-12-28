@@ -7,12 +7,14 @@ import itertools
 import math
 import os
 import re
+import struct
 import sys
 import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "twin_dragon_pagoda"), os.path.join(HERE, "..", "models")]
+import encounters  # noqa: E402
 import gen_rooms  # noqa: E402
 import ground  # noqa: E402
 import room as room_builder  # noqa: E402
@@ -61,7 +63,7 @@ class Game:
         self.learned = []
         self.hidden = set()  # the room's objects that are not shown, by key
         self.bare = set()    # and those whose floor is taken away
-        self.start = None
+        self.start, self.stayed = None, False   # where the script put the player; or left there by a battle
         self.frame, self.waiting, self.winds = 0, [], []  # what `later` put off; the pushes of wind and lightning
         self.room, self.next = "sky", None
 
@@ -69,6 +71,7 @@ class Game:
         self.room = room
         self.hidden, self.bare = set(), set()
         self.waiting, self.winds = [], []  # a room starts with no command still running
+        self.start, self.stayed = None, False
         self.run("init", 0)
         self.run("loop", 0)
         self.run("loop", 0)  # runs on every tick: only the first does anything
@@ -90,6 +93,7 @@ class Game:
         assert BUSY not in self.flags or self.battle, f"362{self.room} {key}: the player cannot move any more"
         if self.next:
             room, self.next = self.next, None
+            self.result = LOST  # var.v15 says 10000 only as a room loads back from a battle
             if room != "sky":
                 self.enter(room)
             self.room = room
@@ -104,6 +108,12 @@ class Game:
         self.enter(self.room)
         assert not self.flags & {*asked}, f"362{self.room}: a fight's flag stays set"
         return asked[0]
+
+    def random_battle(self):
+        """A random battle is won, and the room loads again."""
+        self.result, self.said = WON, []
+        self.enter(self.room)
+        self.result = LOST
 
     def holds(self, condition):
         for part in condition.split(" and "):
@@ -194,6 +204,8 @@ class Game:
             self.winds.append((self.frame, self.frame + int(frames), *push))
         elif name == "request_battle":
             self.battle = tuple(int(a) for a in args)
+        elif name == "apply_route_snapshot":
+            self.stayed = True
         elif name == "route_command_kind1":
             self.start = tuple(float(a) for a in args[1:])
         elif name == "warp_request_stage":
@@ -507,6 +519,25 @@ class Pagoda(unittest.TestCase):
         self.assertEqual(reached(game), {*KEYS["w"]})
         self.looks_right(game)
 
+    def test_no_way_is_a_squeeze(self):
+        """Everything to touch is reached over floor with room to turn. The stones before the waterfall were as
+        narrow as the game allows, and on the Thor whoever stepped off their middle line was stuck."""
+        for room, keys in KEYS.items():
+            game = Game()
+            game.enter(room)
+            there = floors(room, game.bare)
+            narrow, wide = there.walk(game.start[:3]), there.walk(game.start[:3], ways=5)
+            for box in there.boxes:
+                if box.key in keys and there.reach(box, narrow):
+                    self.assertTrue(there.reach(box, wide), f"362{room} {box.key}")
+                    # ... and there is room to turn round in front of it: the feet go 6.8 ahead of the middle, so
+                    # on the 13 units of the first wider stones whoever came facing south could not face the fall.
+                    at = there.reach(box, wide)
+                    ahead = math.radians(at.heading)
+                    self.assertTrue(any(math.dist(at.position, (x, y, z)) <= 14.0 and
+                                        there.fits(mesh, x, y, z, ahead) and there.fits(mesh, x, y, z, ahead + math.pi)
+                                        for x, y, z, mesh in wide.values()), f"362{room} {box.key}: no room to turn")
+
     def test_the_bolts_and_the_straw(self):
         """The bridge's plates hum before their bolts, each throws the player back onto the straw before it,
         who waits there is safe, and who starts at the right moment gets over the next plate."""
@@ -583,8 +614,52 @@ class Pagoda(unittest.TestCase):
         """No room's model file is a copy of the disc's any more, nor a patch of one."""
         self.assertEqual({*KEYS}, {*gen_rooms.OWN})
         there = os.listdir(os.path.join(gen_rooms.MOD, "files", "field"))
-        self.assertEqual(sorted(name for name in there if not name.endswith(".sct.from")),
+        self.assertEqual(sorted(name for name in there if name.endswith(".mld")),
                          [f"a362{letter}.mld" for letter in sorted(KEYS)] + ["isle362.mld"])
+        self.assertEqual({name for name in there if not name.endswith(".mld")},
+                         {name.split("/")[2] for name in FILES if name.startswith("files/field/")}
+                         | {f"a362{letter}.ect" for letter in encounters.ROOMS})
+
+    def test_the_random_battles_files(self):
+        """The rates file is what the table says, and the floor is in the one zone it fills. A room without
+        battles has neither."""
+        for room in KEYS:
+            with open(os.path.join(gen_rooms.MOD, "files", "field", f"a362{room}.mld"), "rb") as f:
+                data = f.read()
+            grounds = [ground.floor_of(data, record) for record in ground.records(data)]
+            zones = {t.flags // 10 for floor in grounds if floor for t in floor.triangles if t.flags % 10 == 0}
+            if room not in encounters.ROOMS:
+                self.assertEqual(zones, {0}, f"362{room}")
+                continue
+            self.assertEqual(zones, {encounters.ZONE}, f"362{room}: build the room again (build_rooms.py)")
+            with open(gen_rooms.rates_path(room), "rb") as f:
+                data = f.read()
+            self.assertEqual(data, encounters.rates(room), f"362{room}: run gen_rooms.py again")
+            words = struct.unpack(f">{len(data) // 2}H", data)
+            routes = [words[n:n + 66] for n in range(0, len(words), 66)]
+            self.assertEqual((len(data), len(routes)), (0x420, 8))
+            (_, choices), stage, rate = encounters.ROOMS[room]
+            mine = routes.pop(encounters.ZONE - 1)
+            self.assertEqual(mine[:2], (stage, rate))
+            self.assertEqual([(mine[n], mine[n + 1]) for n in range(2, 66, 2) if mine[n + 1]], [*choices])
+            for other in routes:
+                self.assertEqual((other[:2], {*other[3::2]}), ((0, 0), {0}))
+
+    def test_a_random_battle_ends_where_it_began(self):
+        """The player stays on the spot, whatever way they had come by, and nothing in the room changes."""
+        for room in encounters.ROOMS:
+            game = Game()
+            game.enter(room)
+            self.assertFalse(game.stayed)
+            self.assertIsNotNone(game.start)
+            before = set(game.flags)
+            game.random_battle()
+            self.assertEqual((game.stayed, game.start, game.said), (True, None, []), f"362{room}")
+            self.assertEqual(game.flags - {gen_rooms.BEAT}, before - {gen_rooms.BEAT})
+            self.looks_right(game)
+            game.enter(room)
+            self.assertFalse(game.stayed)
+            self.assertIsNotNone(game.start)
 
     def test_the_drum_stills_the_wind_and_frees_the_bridge(self):
         bridge = next(k for k, w in KEYS["k"].items() if w[0] == "shut")

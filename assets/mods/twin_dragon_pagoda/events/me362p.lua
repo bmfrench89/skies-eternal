@@ -20,12 +20,17 @@ function init()
   fade_layer_level(1)
   fade_layer_enabled(1)
   pagoda_music()
-  if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
-    route_command_kind1(0, -25, 0, -6, 90)
-    camera_effect1_vector28(-26, 22, 0, 0)
-  else
-    route_command_kind1(0, 16, 0, 17, 180)
+  if var.v15 == 10000 then
+    apply_route_snapshot()
     camera_effect1_vector28(0, 22, 26, 0)
+  else
+    if flag(flags.f0D2D) == 1 and flag(flags.f0D2E) == 0 and flag(flags.f0D2F) == 0 then
+      route_command_kind1(0, -25, 0, -6, 90)
+      camera_effect1_vector28(-26, 22, 0, 0)
+    else
+      route_command_kind1(0, 16, 0, 17, 180)
+      camera_effect1_vector28(0, 22, 26, 0)
+    end
   end
   clear(flags.f0D2D)
   clear(flags.f0D2E)

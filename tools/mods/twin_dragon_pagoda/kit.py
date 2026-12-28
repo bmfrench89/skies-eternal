@@ -333,6 +333,7 @@ class Room:
         self.pictures = pictures
         self.kinds = kinds
         self.meshes = {}
+        self.zone = None                    # the encounter zone of the floor (encounters.py)
         self.under = []                     # floors that belong to a mesh of their own, and its name
         self.scene = bpy.context.scene
         self.look, self.lamps, self.plan = (self._collection(n) for n in ("Look", "Lamps", "Walking and touching"))
@@ -510,7 +511,8 @@ class Room:
                     points.append(p)
         me = bpy.data.meshes.new("walk")
         me.from_pydata(points, [], faces)
-        for name, colour in (("floor", (0.2, 0.8, 0.4)), ("wall", (0.9, 0.2, 0.15))):
+        free = f"zone{self.zone}" if self.zone else "floor"
+        for name, colour in ((free, (0.2, 0.8, 0.4)), ("wall", (0.9, 0.2, 0.15))):
             m = bpy.data.materials.new(name)
             m.diffuse_color = (*colour, 1.0)
             me.materials.append(m)
