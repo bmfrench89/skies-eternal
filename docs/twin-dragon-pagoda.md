@@ -1062,6 +1062,10 @@ defence was most of it. What changed:
 
 Their HP and what they deal stay. The other six fights last 7 to 14 rounds in the model, so they keep their numbers.
 
+On the Thor, from the level 50 test save (the twins held at 42), on 2.0: a party that attacks and heals won in 18 rounds and nobody
+fell; until version 26 it took 22 and Fina fell. A party that only attacks still loses (round 11), and so does the pilot's `cover`, which
+gives each spell and S-move once, whether it suits or not, and hardly heals (round 19).
+
 ## Open questions
 
 Slices 3 to 8 were built without the disc at hand, on the port's code and on what earlier runs
