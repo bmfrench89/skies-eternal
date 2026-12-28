@@ -761,6 +761,23 @@ unsigned int skies_enemy_events_add(unsigned char *file, unsigned int length, un
  * which 4 to 10 are enemies), up to the first record the table names. */
 #define EVENT_ROWS_AT 0x640u
 #define EVENT_ROW_SIZE 0x25u
+_Static_assert(EVENT_ROW_SIZE == SKIES_EVENT_ROW_SIZE && SKIES_EVENT_ROWS_ALL - 1 == SKIES_EVENT_ROW_LAST,
+               "the story battles' rows, for the scripts (enemy_tables.h) and the game (battle_data.h)");
+
+/* Empties the row's enemy slots that name `id`. */
+static void row_drop_enemy(unsigned char *bytes, unsigned int row, int id) {
+    unsigned char *slot = bytes + 1u + 4u * 3u;
+    for (int s = 4; s <= 10; s++, slot += 3) {
+        if (slot[0] == (unsigned char)id) {
+            slot[0] = 0xFF;
+            slot[1] = 0xFF;
+            slot[2] = 0xFF;
+            skies_log(SKIES_LOG_ERROR, MODULE,
+                      "epevent.evp: story battle %u loses enemy %d (slot %d): a mod's copy_of did not add it", row, id,
+                      s);
+        }
+    }
+}
 
 void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length) {
     int ids[ADDED_MAX * 2];
@@ -793,17 +810,10 @@ void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length) {
          * (battle_enemy_config_lookup finds none) and no model; the slot is emptied as the
          * rows' unused ones are. */
         for (row = 0; EVENT_ROWS_AT + (row + 1) * EVENT_ROW_SIZE <= rows_end; row++) {
-            unsigned char *slot = file + EVENT_ROWS_AT + row * EVENT_ROW_SIZE + 1u + 4u * 3u;
-            for (int s = 4; s <= 10; s++, slot += 3) {
-                if (slot[0] == (unsigned char)ids[k]) {
-                    slot[0] = 0xFF;
-                    slot[1] = 0xFF;
-                    slot[2] = 0xFF;
-                    skies_log(SKIES_LOG_ERROR, MODULE,
-                              "epevent.evp: story battle %u loses enemy %d (slot %d): a mod's copy_of did not add it",
-                              row, ids[k], s);
-                }
-            }
+            row_drop_enemy(file + EVENT_ROWS_AT + row * EVENT_ROW_SIZE, row, ids[k]);
+        }
+        for (row = SKIES_EVENT_ROWS_DISC; row < SKIES_EVENT_ROWS_ALL; row++) { /* and the rows past the file's */
+            row_drop_enemy(skies_enemy_event_row_added((int)row, NULL), row, ids[k]);
         }
     }
 }
@@ -813,6 +823,24 @@ void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length) {
  * story battle knows who is with Vyse there); a mod's battle that can be fought at any point
  * of the story takes whoever is in the party, as a random battle does. */
 #define EVENT_PARTY_SLOT 254
+
+static void row_fill_party(unsigned char *bytes) {
+    unsigned char *slot = bytes + 1u;
+    for (int s = 0; s < 4; s++, slot += 3) {
+        int member;
+        if (slot[0] != EVENT_PARTY_SLOT) {
+            continue;
+        }
+        member = game_progress.party[s];
+        if (member >= 0 && member <= 5) {
+            slot[0] = (unsigned char)member;
+        } else {
+            slot[0] = 0xFF;
+            slot[1] = 0xFF;
+            slot[2] = 0xFF;
+        }
+    }
+}
 
 void skies_enemy_events_fill_party(unsigned char *file, unsigned int length) {
     uint32_t rows_end = length, i;
@@ -827,22 +855,27 @@ void skies_enemy_events_fill_party(unsigned char *file, unsigned int length) {
         }
     }
     for (uint32_t row = 0; EVENT_ROWS_AT + (row + 1) * EVENT_ROW_SIZE <= rows_end; row++) {
-        unsigned char *slot = file + EVENT_ROWS_AT + row * EVENT_ROW_SIZE + 1u;
-        for (int s = 0; s < 4; s++, slot += 3) {
-            int member;
-            if (slot[0] != EVENT_PARTY_SLOT) {
-                continue;
-            }
-            member = game_progress.party[s];
-            if (member >= 0 && member <= 5) {
-                slot[0] = (unsigned char)member;
-            } else {
-                slot[0] = 0xFF;
-                slot[1] = 0xFF;
-                slot[2] = 0xFF;
-            }
-        }
+        row_fill_party(file + EVENT_ROWS_AT + row * EVENT_ROW_SIZE);
     }
+    for (int row = SKIES_EVENT_ROWS_DISC; row < SKIES_EVENT_ROWS_ALL; row++) {
+        row_fill_party(skies_enemy_event_row_added(row, NULL));
+    }
+}
+
+/* The game takes story battle `row` (battle_data.h). A row past the file's is handed over as
+ * a copy, since the game empties the row's last entry once it has read it. */
+void *skies_enemy_event_row(void *file_rows, int row) {
+    static unsigned char taken[EVENT_ROW_SIZE];
+    int written = 0;
+    const unsigned char *added = skies_enemy_event_row_added(row, &written);
+    if (added == NULL) {
+        return (unsigned char *)file_rows + (size_t)row * EVENT_ROW_SIZE;
+    }
+    if (!written) {
+        skies_log(SKIES_LOG_ERROR, MODULE, "epevent.evp: story battle %d is not on the disc and no mod wrote it", row);
+    }
+    memcpy(taken, added, sizeof(taken));
+    return taken;
 }
 
 int skies_enemy_event_summons_fill_fallen(int row) {

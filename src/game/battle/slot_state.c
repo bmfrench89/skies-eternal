@@ -2288,6 +2288,7 @@ void battle_setup_members_and_formation(void)
     SkiesBattleMember *object;
     s8 formation_id;
     s32 slot;
+    BattleSetupMembersAndFormationEvent *event_row;
 
     i = 0;
     do {
@@ -2406,17 +2407,19 @@ void battle_setup_members_and_formation(void)
         } else {
             battle_event_file = battle_setup_members_and_formation_load("/battle/epevent.evp", skies_enemy_events_to_host);
         }
-        party_spirit->event_05 = battle_event_file->events_640[stage].entries_01[11].y;
-        party_spirit->event_04 = battle_event_file->events_640[stage].entries_01[11].x;
-        party_spirit->formation = battle_event_file->events_640[stage].entries_01[11].kind;
-        battle_event_file->events_640[stage].entries_01[11].y = -1;
-        battle_event_file->events_640[stage].entries_01[11].x = -1;
-        battle_event_file->events_640[stage].entries_01[11].kind = 0xFF;
+        /* Port addition: the row may be one a mod added past the file's (battle_data.h). */
+        event_row = skies_enemy_event_row(battle_event_file->events_640, stage);
+        party_spirit->event_05 = event_row->entries_01[11].y;
+        party_spirit->event_04 = event_row->entries_01[11].x;
+        party_spirit->formation = event_row->entries_01[11].kind;
+        event_row->entries_01[11].y = -1;
+        event_row->entries_01[11].x = -1;
+        event_row->entries_01[11].kind = 0xFF;
         /* Retail copies 0x25 bytes, the last one past the 0x26-byte buffer. */
-        block_copy_bytes(battle_formation->slots, battle_event_file->events_640[stage].entries_01,
+        block_copy_bytes(battle_formation->slots, event_row->entries_01,
                     sizeof(battle_formation->slots));
         battle_formation->formation = -1;
-        battle_formation->group = battle_event_file->events_640[stage].group_00;
+        battle_formation->group = event_row->group_00;
         party_spirit->group_01 = battle_formation->group;
         party_spirit->value_02 = (*(BattleSetupMembersAndFormationConfig *)&party_derived_stats).value_2D7;
         party_spirit->value_03 = (*(BattleSetupMembersAndFormationConfig *)&party_derived_stats).value_2D8;
@@ -2720,7 +2723,8 @@ void battle_id_table_add(int id_wide)
  */
 int battle_previous_route_mapped(void) {
     short index = battle_setup.event;
-    if (index == -1) {
+    /* Port addition: the table has 248 entries; a mod's battle past them has none (-1). */
+    if (index < 0 || index >= 248) {
         return -1;
     }
     return battle_event_ids[index];

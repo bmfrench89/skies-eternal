@@ -184,6 +184,11 @@ void skies_enemy_events_drop_missing(unsigned char *file, unsigned int length);
  * battle loads, or is emptied when the slot is (fork; docs/modding/enemy-scripts.md, "A
  * battle for the party you have"). */
 void skies_enemy_events_fill_party(unsigned char *file, unsigned int length);
+/* (fork) The row of story battle `row`, 0x25 bytes, once the file is loaded: one of the
+ * file's 256 at `file_rows`, or one a mod's patch.event_battles wrote past them, up to
+ * SKIES_EVENT_ROW_LAST (enemy_tables.h). The caller may write to it. */
+#define SKIES_EVENT_ROW_LAST 0x13F
+void *skies_enemy_event_row(void *file_rows, int row);
 
 /*
  * A field map's .enp: the 0x54-entry {id, offset} table and every record it names

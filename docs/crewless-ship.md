@@ -1,7 +1,8 @@
 # The Crewless Ship: the plan
 
-A bounty hunt that ends in a ghost ship. **Planned, nothing built yet.** The owner has seen a mock-up and liked
-it, and asked for the finale to go on from the ship battle to a boarding scene and a duel with the captain.
+A bounty hunt that ends in a ghost ship. **The groundwork is done, no pirate is built yet** ([where it stands](#where-it-stands)).
+The owner has seen a mock-up and liked it, and asked for the finale to go on from the ship battle to a boarding scene and
+a duel with the captain.
 
 ## The idea
 
@@ -41,13 +42,25 @@ that level.
 - Enemies: 14 more in `battle/epevent` (32 for mods, 18 taken). Needed: six pirates, the crows, the captain, the deckhands.
 - Enemy moves: 348 to 356 are free, nine: one for each pirate, three for the captain.
 - Armor records 59 to 79 and accessory records 67 to 79 are unused. **No** weapon record, S-move id or ship part is left.
-- Story-battle rows: 247 to 255 are all taken by the bundled mods. This mod needs more rows, or rows shared by flag.
+- Story-battle rows: 247 to 255 are all taken by the bundled mods, so the fork has 64 more, 256 to 319
+  ([enemy-scripts.md](modding/enemy-scripts.md), "Story battles of your own"). This mod takes 256 to 263.
 - Flags: a range of its own between 0xC00 and 0xDFF, clear of [the table](../assets/mods/README.md). Routes from 363, models from 310.
 - Ship battles: routes 500 to 599 with many numbers free. `enemy_ships` records 15, 19, 20, 33, 34, 39 and 42 are cut ships.
 
 ## Test first
 
-1. **A ship battle against a new ship**, started from the world map, that leads on to a room of ours when it is won. So far
-   mods have only replaced a disc ship's rules. If it can't be done, the ghost ship pulls alongside and the party boards it.
+1. ~~**A ship battle against a new ship**, started from the world map, that leads on to a room of ours when it is won.~~
+   It works (below).
 2. **People and lanterns in the disc's own towns.** `events/add/` works on any script, but the bundled mods have only used
    it on the world map. If it can't be done, the pirates get rooms of their own.
+
+## Where it stands
+
+2026-12-28, all on the Thor, on copies of a save:
+
+- **The ghost ship can be fought.** A test mod made battle route 584 from the disc's 573 (`.from` and `.patch`), with the
+  galleon repainted grey and torn, and wrote `enemy_ships` record 15. It was started from the world map, won in two turns with
+  plain attacks, and led on to one of our rooms. Still to do: the name in its menu is a picture and says "The Blackbeard",
+  and it must be much harder.
+- **There is room for the battles.** Rows 256 and 319 were fought.
+- **Next:** a person in a disc town (test 2), then Cinder Moll from start to finish, before the other five.

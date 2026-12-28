@@ -201,19 +201,41 @@ void (*skies_enemy_tables_warn)(const char *message);
 
 /* The story-battle rows the mods' patches wrote with summons_fill_fallen = true at the last
  * load of epevent.evp (fork). */
-static unsigned char fill_rows[32];
+static unsigned char fill_rows[(SKIES_EVENT_ROWS_ALL + 7) / 8];
 static int marking_rows;
 
 int skies_enemy_event_row_fills_fallen(int row) {
-    return row >= 0 && row < 256 && (fill_rows[row >> 3] & (1u << (row & 7))) != 0;
+    return row >= 0 && row < SKIES_EVENT_ROWS_ALL && (fill_rows[row >> 3] & (1u << (row & 7))) != 0;
 }
 
 /* The summons_hp the mods' patches wrote at that load, by row: the percentage of its HP that a
  * summoned enemy comes with, 0 where a row has none (fork). */
-static unsigned char summons_hp[256];
+static unsigned char summons_hp[SKIES_EVENT_ROWS_ALL];
 
 int skies_enemy_event_row_summons_hp(int row) {
-    return row >= 0 && row < 256 && summons_hp[row] != 0 ? summons_hp[row] : 100;
+    return row >= 0 && row < SKIES_EVENT_ROWS_ALL && summons_hp[row] != 0 ? summons_hp[row] : 100;
+}
+
+/* The rows past the file's (fork, enemy_tables.h), in the layout of the file's own, as the
+ * mods' patches wrote them at that load: all 0xFF, the disc's empty row, where none did. */
+static unsigned char added_rows[SKIES_EVENT_ROWS_ADDED][SKIES_EVENT_ROW_SIZE];
+static unsigned char added_written[SKIES_EVENT_ROWS_ADDED];
+
+unsigned char *skies_enemy_event_row_added(int row, int *written) {
+    const int n = row - SKIES_EVENT_ROWS_DISC;
+    if (n < 0 || n >= SKIES_EVENT_ROWS_ADDED) {
+        return NULL;
+    }
+    if (written != NULL) {
+        *written = added_written[n];
+    }
+    return added_rows[n];
+}
+
+/* Whether a patch being written as the game loads may name row `n`, past the file's. */
+static int is_added_row(const SkiesEnemyBlock *table, lua_Integer n) {
+    return marking_rows && table->kind == SKIES_ENEMY_EVENTS && table->layout->record_size == SKIES_EVENT_ROW_SIZE &&
+           n >= table->first + table->count && n >= SKIES_EVENT_ROWS_DISC && n < SKIES_EVENT_ROWS_ALL;
 }
 
 /* The summon_instead pairs the mods' patches wrote at the last load of epevent.evp: in story
@@ -402,20 +424,29 @@ int skies_enemy_block_apply(lua_State *L, int index, const SkiesEnemyBlock *tabl
     while (ok && lua_next(L, index) != 0) {
         int is_integer;
         lua_Integer n = lua_tointegerx(L, -2, &is_integer);
+        const int added = is_integer && is_added_row(table, n);
         if (lua_type(L, -2) != LUA_TNUMBER || !is_integer || n < table->first ||
-            n >= table->first + table->count) {
+            (n >= table->first + table->count && !added)) {
+            int last = table->first + table->count - 1;
+            if (last < SKIES_EVENT_ROWS_ALL - 1 && is_added_row(table, SKIES_EVENT_ROWS_ALL - 1)) {
+                last = SKIES_EVENT_ROWS_ALL - 1;
+            }
             snprintf(error, size, "%s: %s has entries [%d] to [%d], not [%s]", skies_enemy_block_call(table->kind),
-                     skies_enemy_block_list(table->kind), table->first, table->first + table->count - 1,
+                     skies_enemy_block_list(table->kind), table->first, last,
                      lua_type(L, -2) == LUA_TNUMBER || lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : "?");
             ok = 0;
         } else if (!lua_isfunction(L, -1) || row_from_function(L, lua_gettop(L), table, n)) {
             char inner[512];
             RowOptions options;
+            unsigned char *entry = added ? added_rows[n - SKIES_EVENT_ROWS_DISC] : entry_at(table, block, (int)n);
             if (!take_row_option(L, lua_gettop(L), table, &options, inner, sizeof(inner)) ||
-                !skies_tables_record_apply(L, -1, table->layout, entry_at(table, block, (int)n), inner, sizeof(inner))) {
+                !skies_tables_record_apply(L, -1, table->layout, entry, inner, sizeof(inner))) {
                 snprintf(error, size, "%s [%lld]: %s", skies_enemy_block_list(table->kind), (long long)n, inner);
                 ok = 0;
-            } else if (marking_rows && n < 256) {
+            } else if (marking_rows && n < SKIES_EVENT_ROWS_ALL) {
+                if (added) {
+                    added_written[n - SKIES_EVENT_ROWS_DISC] = 1;
+                }
                 if (options.fill) {
                     fill_rows[n >> 3] |= (unsigned char)(1u << (n & 7));
                 }
@@ -521,6 +552,16 @@ static int write_record(lua_State *L, int index, const void *layout, unsigned ch
     return ok;
 }
 
+/* Before the patches of an event_battles block are written, or after one failed: no row has
+ * an option, and the rows past the file's are empty. */
+static void forget_rows(void) {
+    memset(fill_rows, 0, sizeof(fill_rows));
+    memset(summons_hp, 0, sizeof(summons_hp));
+    summon_pair_count = 0;
+    memset(added_rows, 0xFF, sizeof(added_rows));
+    memset(added_written, 0, sizeof(added_written));
+}
+
 static int write_block(lua_State *L, int index, const void *table, unsigned char *bytes, char *error, size_t size) {
     return skies_enemy_block_apply(L, index, table, bytes, error, size);
 }
@@ -562,17 +603,13 @@ int skies_enemy_block_write(lua_State *L, const SkiesEnemyBlock *table, unsigned
     }
     count = skies_enemy_block_patches_push(L, table->fingerprint);
     if (table->kind == SKIES_ENEMY_EVENTS) {
-        memset(fill_rows, 0, sizeof(fill_rows));
-        memset(summons_hp, 0, sizeof(summons_hp));
-        summon_pair_count = 0;
+        forget_rows();
         marking_rows = 1;
     }
     if (count > 0 &&
         !write_patches(L, count, skies_enemy_block_list(table->kind), write_block, table, block, error, size)) {
         marking_rows = 0;
-        memset(fill_rows, 0, sizeof(fill_rows));
-        memset(summons_hp, 0, sizeof(summons_hp));
-        summon_pair_count = 0;
+        forget_rows();
         return -1;
     }
     marking_rows = 0;

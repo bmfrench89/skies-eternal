@@ -108,6 +108,20 @@ int skies_enemy_event_row_fills_fallen(int row);
 int skies_enemy_event_row_summon_instead(int row, int kind);
 int skies_enemy_event_row_summons_hp(int row);
 
+/*
+ * (fork, docs/crewless-ship.md) The disc's file has 256 story-battle rows, and its own
+ * battles use all but the last nine. A mod's patch may also name rows 256 to 319, which are
+ * in no file: skies_enemy_event_row_added gives such a row's bytes, in the disc's layout, as
+ * the last write left them, and in *written whether a patch wrote it (NULL for any other
+ * row). A row no patch wrote is all 0xFF. The disc's own list (event_battles { ... })
+ * cannot name them, so a file is still written and read back byte for byte.
+ */
+#define SKIES_EVENT_ROW_SIZE 0x25
+#define SKIES_EVENT_ROWS_DISC 256
+#define SKIES_EVENT_ROWS_ADDED 64
+#define SKIES_EVENT_ROWS_ALL (SKIES_EVENT_ROWS_DISC + SKIES_EVENT_ROWS_ADDED)
+unsigned char *skies_enemy_event_row_added(int row, int *written);
+
 #ifdef __cplusplus
 }
 #endif

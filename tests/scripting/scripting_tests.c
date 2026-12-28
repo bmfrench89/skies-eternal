@@ -2077,6 +2077,119 @@ static void test_event_row_functions(void) {
 }
 
 /*
+ * (fork, docs/crewless-ship.md) A mod's event_battles patch may write story battles 256 to 319,
+ * past the disc's 256: they are kept beside the file, whose bytes stay as they were, in the
+ * file's layout and with the rows' options, and are written again at each load. Row 320 is an
+ * error, and the disc's own list still ends at 255.
+ */
+static void test_event_rows_past_the_file(void) {
+    enum { ROWS = SKIES_EVENT_ROWS_DISC, LAST = SKIES_EVENT_ROWS_ALL - 1 };
+    static const SkiesEnemyGame readers = {fake_flag, fake_byte, fake_level, fake_party};
+    static unsigned char evp[0x640 + ROWS * SKIES_EVENT_ROW_SIZE + 0x20C];
+    const char *dir = SKIES_SCRIPTING_TEST_OUT "/rows_past";
+    const size_t first_evp = 0x640 + ROWS * SKIES_EVENT_ROW_SIZE;
+    unsigned char empty[SKIES_EVENT_ROW_SIZE];
+    const unsigned char *row;
+    SkiesEnemyBlock rows;
+    char path[1200], error[512] = "", *lua;
+    int ok = 1, written, by_mod = -1;
+    unsigned char *loaded;
+    lua_State *L;
+
+    memset(empty, 0xFF, sizeof(empty));
+    memset(evp, 0xFF, sizeof(evp));
+    put32(evp, 0);
+    put32(evp + 4, (uint32_t)first_evp);
+    for (int n = 0; n < ROWS; n++) {
+        evp[0x640 + n * SKIES_EVENT_ROW_SIZE] = (unsigned char)(n % 5);
+    }
+    memset(evp + first_evp, 0, 0x20C);
+    CHECK(skies_enemy_block_find(SKIES_ENEMY_EVENTS, evp, sizeof(evp), &rows) && rows.count == ROWS,
+          "the made-up epevent has %d rows", rows.count);
+    lua = skies_enemy_block_to_lua(&rows, evp);
+    ok &= lua != NULL && write_retail(dir, "battle", "epevent.lua", lua);
+    free(lua);
+    snprintf(path, sizeof(path), "%s/mods/past", dir);
+    ok &= skies_script_make_folders(path);
+    snprintf(path, sizeof(path), "%s/mods/past/rows.lua", dir);
+    ok &= write_text(path,
+                     "-- Made up: the first and the last row past the disc's, and one that follows flag 3 (set).\n"
+                     "patch.event_battles(files.battle.epevent, {\n"
+                     "  [256] = { group = 12, slots = { { kind = 254, x = 4, y = 8 } }, formation = 242,\n"
+                     "    event_04 = 1, event_05 = 2, summons_hp = 40 },\n"
+                     "  [257] = function(game)\n"
+                     "    if game.flag(3) == 1 then return { formation = 7, summon_instead = { [248] = 205 } } end\n"
+                     "  end,\n"
+                     "  [319] = { group = 3, summons_fill_fallen = true },\n"
+                     "})\n");
+    snprintf(path, sizeof(path), "%s/mods/load_order.txt", dir);
+    ok &= write_text(path, "past\n");
+    CHECK(ok, "cannot write the folder of the rows past the file under %s", dir);
+
+    skies_enemy_game_set(&readers);
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    CHECK(skies_enemy_scripts_load_with_mods(L, dir) == 1, "the mod does not load cleanly: %s", reports);
+    loaded = as_the_game_loads(L, &rows, evp, sizeof(evp), &written);
+    CHECK(written == 1 && memcmp(loaded, evp, sizeof(evp)) == 0, "the file's own bytes stay as they were");
+    free(loaded);
+    row = skies_enemy_event_row_added(256, &by_mod);
+    CHECK(row != NULL && by_mod == 1 && row[0] == 12 && row[1] == 254 && row[2] == 4 && row[3] == 8 && row[4] == 0xFF &&
+              row[34] == 242 && row[35] == 1 && row[36] == 2,
+          "row 256: written %d, group %d, formation %d", by_mod, row != NULL ? row[0] : -1, row != NULL ? row[34] : -1);
+    row = skies_enemy_event_row_added(257, &by_mod);
+    CHECK(row != NULL && by_mod == 1 && row[0] == 0xFF && row[34] == 7, "row 257, from its function");
+    row = skies_enemy_event_row_added(LAST, &by_mod);
+    CHECK(row != NULL && by_mod == 1 && row[0] == 3, "row %d, the last", LAST);
+    row = skies_enemy_event_row_added(300, &by_mod);
+    CHECK(row != NULL && by_mod == 0 && memcmp(row, empty, sizeof(empty)) == 0, "row 300, which no mod wrote, is empty");
+    CHECK(skies_enemy_event_row_added(255, NULL) == NULL && skies_enemy_event_row_added(LAST + 1, NULL) == NULL &&
+              skies_enemy_event_row_added(-1, NULL) == NULL,
+          "rows -1, 255 and %d are not past the file's", LAST + 1);
+    CHECK(skies_enemy_event_row_summons_hp(256) == 40 && skies_enemy_event_row_summons_hp(LAST) == 100 &&
+              skies_enemy_event_row_fills_fallen(LAST) && !skies_enemy_event_row_fills_fallen(256) &&
+              !skies_enemy_event_row_fills_fallen(LAST + 1) && skies_enemy_event_row_summon_instead(257, 248) == 205 &&
+              skies_enemy_event_row_summon_instead(256, 248) == 248,
+          "the rows' options: summons_hp %d, fallen %d, instead %d", skies_enemy_event_row_summons_hp(256),
+          skies_enemy_event_row_fills_fallen(LAST), skies_enemy_event_row_summon_instead(257, 248));
+
+    /* The next load starts from empty rows: with flag 3 clear, 257 is written by nobody. */
+    skies_enemy_game_set(NULL);
+    free(as_the_game_loads(L, &rows, evp, sizeof(evp), &written));
+    row = skies_enemy_event_row_added(257, &by_mod);
+    CHECK(row != NULL && by_mod == 0 && memcmp(row, empty, sizeof(empty)) == 0, "the second load leaves row 257 empty");
+    row = skies_enemy_event_row_added(256, &by_mod);
+    CHECK(row != NULL && by_mod == 1 && row[0] == 12, "the second load writes row 256 again");
+    skies_script_close(L);
+
+    /* One past the last: the patch is refused by name, and no row past the file's is left. */
+    snprintf(path, sizeof(path), "%s/mods/past/more.lua", dir);
+    CHECK(write_text(path, "patch.event_battles(files.battle.epevent, { [320] = { group = 1 } })\n"), "more.lua");
+    L = open_state();
+    skies_tables_install_constants(L, NULL);
+    reports[0] = 0;
+    skies_enemy_scripts_load_with_mods(L, dir);
+    loaded = malloc(sizeof(evp));
+    memcpy(loaded, evp, sizeof(evp));
+    CHECK(skies_enemy_block_write(L, &rows, loaded, NULL, error, sizeof(error)) == -1 &&
+              strstr(error, "has entries [0] to [319], not [320]") != NULL,
+          "row 320: %s", error);
+    row = skies_enemy_event_row_added(256, &by_mod);
+    CHECK(row != NULL && by_mod == 0 && row[0] == 0xFF, "after a refused patch, no row past the file's is left");
+    remove(path);
+
+    /* The disc's own list names the file's rows only. */
+    error[0] = 0;
+    CHECK(luaL_dostring(L, "return { [256] = { group = 1 } }") == LUA_OK &&
+              !skies_enemy_block_apply(L, -1, &rows, loaded, error, sizeof(error)) &&
+              strstr(error, "has entries [0] to [255], not [256]") != NULL,
+          "row 256 in the disc's own list: %s", error);
+    free(loaded);
+    skies_script_close(L);
+}
+
+/*
  * (fork) patch.enemy's round_begins, beside an own_ai: played by the record's scope with the
  * ai's four objects and questions, what it returns not looked at; an error is reported with
  * the enemy's name; and it is refused without an own_ai to go with.
@@ -2330,6 +2443,7 @@ int main(int argc, char **argv) {
     test_example_mod();
     test_mods_reach_last_entries();
     test_event_row_functions();
+    test_event_rows_past_the_file();
     test_round_begins();
     test_mod_list_limits();
     if (failures != 0) {

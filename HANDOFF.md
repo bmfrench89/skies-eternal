@@ -56,8 +56,9 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-The next mod is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md). Its two tests come
-first. Nothing is half done. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
+The next mod is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md), with
+where it stands at the end. A ghost ship of our own has been fought on the Thor, and mods have 64 story battles of their own now
+(256 to 319). The other test, a person in a disc town, is next. Nothing is half done. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
 for the island on the map screen (its names are a table of 29 places in the program).
 
 ## Working here

@@ -11,6 +11,7 @@
 #include "field_actor.h"
 #include "field_queued_sprite_groups.h"
 #include "field_lookup.h"
+#include "battle_data.h"
 
 typedef signed int s32;
 typedef float f32;
@@ -2308,7 +2309,8 @@ s32 field_pick_battle_bank(void) {
         return 0x3D;
     }
 
-    if (encounter_start_kind == 2 && forced_battle_event >= 0x48 && forced_battle_event <= 0x100) {
+    /* Port addition: retail stops at 0x100; the rows a mod adds go on past it (battle_data.h). */
+    if (encounter_start_kind == 2 && forced_battle_event >= 0x48 && forced_battle_event <= SKIES_EVENT_ROW_LAST) {
         return 0x3C;
     }
 

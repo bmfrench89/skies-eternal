@@ -127,7 +127,7 @@ patch.event_battles(files.battle.epevent, { [5] = { formation = 2 } })
     every copy shares: give `own_ai`.
 - **`patch.formations`, `patch.encounter_rates`, `patch.event_battles`**: the file and a
   list by number, as the retail file writes it (`[0]` onwards for formations and event
-  rows, routes `[1]` to `[8]`). An entry's fields left out keep their values; the lists
+  rows, routes `[1]` to `[8]`; a mod's own event rows are 256 to 319, below). An entry's fields left out keep their values; the lists
   whose unused end is left out on the disc (a formation's `enemies`, a route's
   `choices`) are written whole, so give every entry you want.
   `patch.formations` takes `{ block = n }` as its third argument, to change one block of
@@ -365,6 +365,39 @@ patch.event_battles(files.battle.epevent, {
 ```
 
 Kind 254 means the party only in slots 0 to 3; in the enemies' slots it is enemy 254.
+
+### Story battles of your own: rows 256 to 319
+
+The disc's list has 256 story battles (0 to 255) and its own fights use 0 to 246, so only
+nine were free, and the mods here use them all. The fork adds 64 more, **256 to 319**, that
+belong to no disc battle (fork, docs/crewless-ship.md). They are written and asked for like
+any other:
+
+```lua
+-- (made up) in the mod's enemies.lua
+patch.event_battles(files.battle.epevent, {
+  [256] = { group = 12, slots = { ... }, formation = 242, event_04 = 1, event_05 = 1 },
+})
+```
+
+```lua
+-- and in the room's script: story battle 256 at stage 21
+request_battle(1, 256, 21, 3)
+```
+
+- Nothing is there to start from, so give all eleven `slots` and every field. What a row
+  leaves out is empty (255, or -1).
+- A row can be a function of `game` and take the options below, as the others can.
+- Two mods that write the same number write over each other, the later one last. Say in the
+  mod's README which numbers it uses.
+- A battle no mod wrote (its file failed to load, say) has nobody in it: it ends at once, as
+  won, with a line in the log (`story battle 300 is not on the disc and no mod wrote it`).
+- The disc's own list, `retail/battle/epevent.lua`, still ends at 255, and only
+  `patch.event_battles` can name the new ones.
+
+On the Thor (2026-12-28) a test mod's battles 256 (one enemy) and 319 (a function, two
+enemies) were asked for from the pagoda's summit and fought, and 300, which nobody wrote,
+was over at once.
 
 ### A row that changes with the story, and enemies that come back
 
