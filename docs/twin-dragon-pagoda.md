@@ -1060,7 +1060,7 @@ defence was most of it. What changed:
 - The rating of their own colour from 4 to 7, as low as a story boss goes, and of the other's from 12 to 13.
 - Moonlit Balm from 1,200 HP to 800. It gave back about what a party deals in a round.
 
-Their HP and what they deal stay. The other five guardians last 7 to 14 rounds in the model, so they keep their numbers.
+Their HP and what they deal stay. The other six fights last 7 to 14 rounds in the model, so they keep their numbers.
 
 ## Open questions
 

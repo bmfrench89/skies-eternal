@@ -3,7 +3,7 @@
 Written 2026-12-28 at the end of a night's session on the PC with the Thor, for whoever takes over: the owner, or
 the next Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the Twin Dragon Pagoda is at version 26 and all nine slices of its plan are built. The pilot has played it through on
+**In one line:** the Twin Dragon Pagoda is at version 27 and all nine slices of its plan are built. The pilot has played it through on
 the Thor, with real damage in the seven fights. What is left is a person's hand, eye and ear on it.
 
 ## Where the work is
