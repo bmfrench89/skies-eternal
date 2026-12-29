@@ -1072,6 +1072,160 @@ static int widen_2d(void) {
     return widened;
 }
 
+/* A vertex of a picture being cut (cut_picture): the drawn vertex it is made from, and what
+ * runs along the quad. */
+typedef struct CutVertex {
+    const u8 *from;
+    float x, y, u, v;
+    float colour[4];
+} CutVertex;
+
+/* The most vertices cut_picture writes for a quad: each of its two triangles cut at both edges
+ * (5 corners, 3 triangles) and 2 triangles beyond each edge. */
+#define CUT_VERTICES (2 * (3 + 2 * 2) * 3)
+
+/* Cuts a polygon of up to `count` corners at the line x = line, keeping the side where
+ * (x - line) * keep is not negative. Returns the corners left, at most count + 1. */
+static u32 cut_at(const CutVertex *in, u32 count, float line, float keep, CutVertex *out) {
+    u32 left = 0;
+
+    for (u32 i = 0; i < count; i++) {
+        const CutVertex *a = &in[i];
+        const CutVertex *b = &in[(i + 1) % count];
+        const float da = (a->x - line) * keep;
+        const float db = (b->x - line) * keep;
+
+        if (da >= 0.0f) {
+            out[left++] = *a;
+        }
+        if ((da > 0.0f && db < 0.0f) || (da < 0.0f && db > 0.0f)) {
+            const float t = da / (da - db);
+            CutVertex *c = &out[left++];
+
+            *c = *a;
+            c->x = line; /* exactly: cut_picture finds the cut edge by it */
+            c->y = a->y + (b->y - a->y) * t;
+            c->u = a->u + (b->u - a->u) * t;
+            c->v = a->v + (b->v - a->v) * t;
+            for (int k = 0; k < 4; k++) {
+                c->colour[k] = a->colour[k] + (b->colour[k] - a->colour[k]) * t;
+            }
+        }
+    }
+    return left;
+}
+
+/*
+ * cut_picture (port; widen_art): one quad of a full-screen picture in a wide frame.
+ *
+ * In: out, where the vertices go (room for CUT_VERTICES); the quad's four vertices as drawn,
+ *   and the two triangles the game's quad is (six corner numbers); per corner, whether it is at
+ *   the low u, the x its side is cut at (main_x), and the x and u its side grows to
+ *   (skies_widescreen_picture_sides).
+ * Out: the vertices written, as triangles.
+ * Side effects: none. Each triangle is cut at the two edges, its colours and texture
+ *   coordinates taken at the cut, so what is inside the edges is what 4:3 shows. (Moving the
+ *   corners in and keeping their colours squeezed the emblem's fade into the narrower picture:
+ *   too bright on the right, in 1.x and 2.0.) Past an edge, each piece of it is drawn out to
+ *   the side in its own colours, repeating the texel column there.
+ */
+static u32 cut_picture(u8 *out, const u8 *const vertex[4], const u32 *triangles, const int *low, const float *main_x,
+                       const float *grown_x, const float *grown_u) {
+    const Layout *layout = layout_of(pending.format);
+    const u32 *offsets = layout->offsets;
+    const u32 size = layout->size;
+    const u32 ptype = formats[pending.format][GX_VA_POS].type;
+    const u8 pfrac = formats[pending.format][GX_VA_POS].frac;
+    const u32 pwidth = component_size(ptype);
+    const u32 ttype = formats[pending.format][GX_VA_TEX0].type;
+    const u8 tfrac = formats[pending.format][GX_VA_TEX0].frac;
+    const u32 twidth = component_size(ttype);
+    /* The game's 2D strips have packed RGBA8 colours; another kind keeps its corner's. */
+    const bool coloured = descriptor[GX_VA_CLR0] == GX_DIRECT && formats[pending.format][GX_VA_CLR0].type == GX_RGBA8;
+    float line[2] = {0.0f, 0.0f}, far_x[2] = {0.0f, 0.0f}, far_u[2] = {0.0f, 0.0f}; /* low u's side, high u's */
+    u32 written = 0;
+
+    for (u32 v = 0; v < 4; v++) {
+        const int side = low[v] ? 0 : 1;
+
+        line[side] = main_x[v];
+        far_x[side] = grown_x[v];
+        far_u[side] = grown_u[v];
+    }
+    for (u32 t = 0; t < 6; t += 3) {
+        CutVertex whole[3], half[4], piece[5];
+        CutVertex corners[(3 + 2 * 2) * 3];
+        const float inward = line[1] > line[0] ? 1.0f : -1.0f;
+        u32 count;
+        u32 used = 0;
+
+        for (u32 i = 0; i < 3; i++) {
+            const u8 *from = vertex[triangles[t + i]];
+
+            memset(&whole[i], 0, sizeof(whole[i]));
+            whole[i].from = from;
+            whole[i].x = read_position(from + offsets[GX_VA_POS], ptype, pfrac);
+            whole[i].y = read_position(from + offsets[GX_VA_POS] + pwidth, ptype, pfrac);
+            whole[i].u = read_position(from + offsets[GX_VA_TEX0], ttype, tfrac);
+            whole[i].v = read_position(from + offsets[GX_VA_TEX0] + twidth, ttype, tfrac);
+            for (int side = 0; side < 2; side++) {
+                if (fabsf(whole[i].x - line[side]) <= 2e-3f) {
+                    whole[i].x = line[side]; /* a side that is not cut: its edge is the quad's own */
+                }
+            }
+            for (u32 k = 0; coloured && k < 4; k++) {
+                whole[i].colour[k] = (float)from[offsets[GX_VA_CLR0] + k];
+            }
+        }
+        count = cut_at(whole, 3, line[0], inward, half);
+        count = cut_at(half, count, line[1], -inward, piece);
+        for (u32 i = 2; i < count; i++) {
+            corners[used++] = piece[0];
+            corners[used++] = piece[i - 1];
+            corners[used++] = piece[i];
+        }
+        for (u32 i = 0; count >= 3 && i < count; i++) {
+            const CutVertex *a = &piece[i];
+            const CutVertex *b = &piece[(i + 1) % count];
+
+            for (int side = 0; side < 2; side++) {
+                CutVertex near_a, near_b, far_a, far_b;
+
+                if (a->x != line[side] || b->x != line[side] || a->y == b->y) {
+                    continue;
+                }
+                near_a = *a;
+                near_b = *b;
+                near_a.u = near_b.u = far_u[side];
+                far_a = near_a;
+                far_b = near_b;
+                far_a.x = far_b.x = far_x[side];
+                /* Turned as the piece it carries on. */
+                corners[used++] = near_b;
+                corners[used++] = near_a;
+                corners[used++] = far_a;
+                corners[used++] = near_b;
+                corners[used++] = far_a;
+                corners[used++] = far_b;
+            }
+        }
+        for (u32 i = 0; i < used; i++) {
+            u8 *copy = out + written * size;
+
+            memcpy(copy, corners[i].from, size);
+            write_position(copy + offsets[GX_VA_POS], ptype, pfrac, corners[i].x);
+            write_position(copy + offsets[GX_VA_POS] + pwidth, ptype, pfrac, corners[i].y);
+            write_position(copy + offsets[GX_VA_TEX0], ttype, tfrac, corners[i].u);
+            write_position(copy + offsets[GX_VA_TEX0] + twidth, ttype, tfrac, corners[i].v);
+            for (u32 k = 0; coloured && k < 4; k++) {
+                copy[offsets[GX_VA_CLR0] + k] = (u8)(corners[i].colour[k] + 0.5f);
+            }
+            written++;
+        }
+    }
+    return written;
+}
+
 /*
  * widen_art: draws a 2D picture as itself plus a growing quad at each side.
  *
@@ -1087,9 +1241,9 @@ static int widen_2d(void) {
  *   vertices, copied at the edge and moved out, so the added texels show at the quad's
  *   scale in the edge's colours. A full-screen picture with no wide art, drawn while
  *   skies_widescreen_picture is on (the boot intro's text, the story pans, the emblem),
- *   is cut at the 4:3 edges and grows the same way (skies_widescreen_picture_sides):
- *   its sides repeat the texel column at each 4:3 edge out to the wide frame's sides,
- *   where the stretch would have widened the picture.
+ *   is cut at the 4:3 edges (skies_widescreen_picture_sides, cut_picture), its colours
+ *   taken at the cut, and its sides repeat the texel column at each 4:3 edge out to the
+ *   wide frame's sides, where the stretch would have widened the picture.
  * Confirmed: the emblem and the five story pans with the wide-art pack (2026-11-15);
  *   the intro text, pans and emblem in picture mode at 16:9 and 21:9 (2026-11-23,
  *   docs/widescreen.md).
@@ -1124,8 +1278,8 @@ static bool widen_art(void) {
     if (size == 0 || pending.vertices % 4 != 0 || pending.length != size * pending.vertices) {
         return false;
     }
-    if (out_capacity < size * pending.vertices / 4 * 18) {
-        out_capacity = size * pending.vertices / 4 * 18; /* three quads of two triangles each */
+    if (out_capacity < size * pending.vertices / 4 * CUT_VERTICES) {
+        out_capacity = size * pending.vertices / 4 * CUT_VERTICES; /* wide art needs 18: three quads */
         out = realloc(out, out_capacity);
         if (out == NULL) {
             out_capacity = 0;
@@ -1154,7 +1308,6 @@ static bool widen_art(void) {
             bool moved[4];
             int low[4];
             int sides;
-            bool edge = false;
 
             for (u32 v = 0; v < 4; v++) {
                 vertex[v] = pending.data + (first + (strip ? strip_order[v] : v)) * size;
@@ -1167,7 +1320,11 @@ static bool widen_art(void) {
                 /* A full-screen picture without wide art (skies_widescreen_picture): drawn
                  * as at 4:3, its edge texel columns repeated out to the sides. */
                 sides = skies_widescreen_picture_sides(texture, 4, x, u, low, main_x, kept, grown_x, grown_u);
-                edge = sides != 0;
+                if (sides != 0) {
+                    length += cut_picture(out + length, vertex, triangles, low, main_x, grown_x, grown_u) * size;
+                    grown = true;
+                    continue;
+                }
             }
             /* The quad as drawn (its u remapped when it is wide art), then each growing
              * side: its vertices moved out; the others replaced by their partner on that
@@ -1190,11 +1347,9 @@ static bool widen_art(void) {
                         }
                     }
                     corner[v] = vertex[from];
-                    /* A picture's quad is cut at the 4:3 edges (main_x), and its sides
-                     * start there. */
-                    moved[v] = on_side || edge;
-                    corner_x[v] = on_side ? grown_x[v] : edge ? main_x[from] : x[from];
-                    corner_u[v] = on_side || (edge && part >= 0) ? grown_u[on_side ? v : from] : kept[from];
+                    moved[v] = on_side;
+                    corner_x[v] = on_side ? grown_x[v] : x[from];
+                    corner_u[v] = on_side ? grown_u[v] : kept[from];
                 }
                 for (u32 t = 0; t < 6; t++) {
                     const u32 v = triangles[t];

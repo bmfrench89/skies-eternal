@@ -275,7 +275,7 @@ extern char crew_stat_panel_draw_ship_part_preview_text[2];
 extern f32 marker_frame_draw_small(MenuNodeDrawObjectMarkerArgs *args);
 extern f32 marker_frame_draw_small_twin(MenuNodeDrawObjectMarkerArgs *args);
 extern f32 marker_frame_draw_large(MenuNodeDrawObjectMarkerArgs *args);
-extern void screen_rectangle_draw_textured(s16 x0, s16 y0, s16 x1, s16 y1, void *texture, s16 frame, f32 opacity, f32 depth);
+extern void screen_rectangle_draw_textured(s16 x0, s16 y0, s16 x1, s16 y1, void *texture, s32 frame, f32 opacity, f32 depth);
 extern void *actor_find_by_id(u32 id);
 extern s32 discovery_index_for_grid_position(s32 key);
 extern s32 field_menu_ship_max_hp(void);

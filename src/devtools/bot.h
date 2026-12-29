@@ -2,7 +2,7 @@
  * What the regression bot's parts share (docs/bot.md): the sensing (sense.c), the explorer's
  * questions to the game's collision (navigate.c) and its picks (explore.c), the battle
  * driver (battle_watch.c, battle_driver.c), the ship battle driver (ship_watch.c,
- * ship_driver.c) and the save menu's (save_driver.c), which the pilot (pilot.c) carries out.
+ * ship_driver.c) the save menu's (save_driver.c), the shop's (shop_driver.c) and the field menu's (heal_driver.c), which the pilot (pilot.c) carries out.
  */
 
 #ifndef SKIES_DEVTOOLS_BOT_H
@@ -76,6 +76,18 @@ int skies_battle_watch_result(void);            /* the last one's phase 7 won, 8
 unsigned int skies_battle_watch_progress(void);
 unsigned int skies_battle_watch_acted(int kind, int id);
 int skies_battle_watch_unseen(void);
+int skies_battle_watch_dealt(int slot, int kind, int id, int *round); /* what a member's move last took, -1 unknown */
+int skies_battle_watch_best(int slot, int kind, int id); /* and the most it has taken in this battle */
+int skies_battle_watch_mean(int slot, int kind, int id); /* and on average, -1 before the second time */
+int skies_battle_watch_worst_hit(int slot, int limit); /* the most HP one action took from a member, up to `limit` */
+int skies_battle_watch_calls_help(void);       /* whether an enemy came after another had fallen */
+int skies_battle_watch_worst_round(int slot);   /* the most all of them took from a member in one round */
+int skies_battle_watch_heavy_in(int round, int member); /* the heavy hit a member has to expect in a round, 0 none */
+int skies_battle_watch_looming(int member, int round); /* and the most one over several of them took, that may come in any */
+int skies_battle_watch_warn(int event, int character, int first, int gap, int percent); /* one learned in an earlier try */
+int skies_battle_watch_warn_storm(int event, int character, int percent, int first, int again); /* and one over several, in any round */
+int skies_battle_watch_warn_calls(int event);   /* and that the boss of an event battle calls for help */
+int skies_battle_watch_enemies_hp(void);        /* of all of them together */
 
 /* --- battle_driver.c: the party's commands by name --- */
 
@@ -112,5 +124,24 @@ unsigned short skies_ship_driver_buttons(unsigned int frame, const char **why);
 int skies_save_driver_open(void);               /* the save menu is up */
 unsigned int skies_save_driver_saves(void);     /* saves written */
 unsigned short skies_save_driver_buttons(unsigned int frame, int file, const char **why);
+
+/* --- heal_driver.c: healing and dressing the party from the field menu --- */
+
+typedef struct {
+    int percent; /* heal whoever is under it; 0 for nobody */
+    int mp;      /* and give MP items to whoever has less than this percent of theirs */
+    int gear;    /* 1: put on the better gear in the bag */
+    int feed;    /* 1: feed the Moonberries that buy a stronger S-move */
+} SkiesMenuWork;
+
+int skies_heal_driver_open(void);               /* the field menu is up */
+int skies_heal_driver_wants(SkiesMenuWork work); /* there is some to do, and the menu can open */
+int skies_heal_driver_waits(SkiesMenuWork work); /* there is some, and only the menu cannot open now */
+unsigned short skies_heal_driver_buttons(unsigned int frame, SkiesMenuWork work, const char **why);
+
+/* --- shop_driver.c: buying from a merchant --- */
+
+int skies_shop_driver_open(void);               /* an item, weapon or ship shop is up */
+unsigned short skies_shop_driver_buttons(unsigned int frame, int item, int until, int *done, const char **why);
 
 #endif

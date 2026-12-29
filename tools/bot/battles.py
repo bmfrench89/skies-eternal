@@ -12,12 +12,18 @@
     battles.py endure START NUMBER STAGE [--event]
         One formation, or one event battle of battle/epevent.evp, under `endure`: the party
         guards at 9999 HP (--sturdy-from) while the enemies run through their programs.
+    battles.py fight START NUMBER STAGE [--event] [--policy care]
+        One formation or event battle as a player has it: no cheat, the save's party as it
+        stands. Exits 3 when it is lost.
     battles.py report DIR|EVENTS
         What a run's --trace-events file says: each battle, the moves each enemy kind's
         program lists against those it was given, what the party did, the driver's misses.
         Exits 1 when a press was missed or an order refused.
     battles.py compare A B
         Whether two runs (their folders) wrote the same trace and the same route log.
+
+`zone --no-cheats` leaves the party its own HP too, and ends at the first battle lost. START can
+also be a save file's path (.gci), as ngplus.py makes.
 
 Every run command takes --label, --build and --extra-args as explore.py does, and --captures
 N for a capture every N frames. A run goes into build/bot/battles/<label>/<what>-<start>/.
@@ -104,7 +110,14 @@ def run(options, what: str, goals: list[str], frames: int, args: list[str], chea
 
 def cmd_zone(options) -> int:
     zone = f"encounters {options.zone}" if options.zone else "encounters"
-    return run(options, f"zone{options.zone or ''}", [f"battles {options.policy}", zone], options.frames, ["--invincible"])
+    return run(options, f"zone{options.zone or ''}", [f"battles {options.policy}", zone], options.frames,
+               [] if options.no_cheats else ["--invincible"])
+
+
+def cmd_fight(options) -> int:
+    fight = f"fight {options.number} {options.stage}" + (" event" if options.event else "")
+    return run(options, f"fight{'-event' if options.event else ''}{options.number}", [f"battles {options.policy}", fight],
+               options.frames, [])
 
 
 def cmd_moves(options) -> int:
@@ -272,7 +285,13 @@ def main() -> int:
 
     p = runner("zone", cmd_zone, 600000)
     p.add_argument("--zone", type=int, choices=range(1, 9))
-    p.add_argument("--policy", default="cover", choices=("win", "cover", "endure"))
+    p.add_argument("--policy", default="cover", choices=("win", "cover", "endure", "care"))
+    p.add_argument("--no-cheats", action="store_true")
+    p = runner("fight", cmd_fight, 200000)
+    p.add_argument("number", type=int)
+    p.add_argument("stage", type=int)
+    p.add_argument("--event", action="store_true")
+    p.add_argument("--policy", default="care", choices=("win", "care"))
     p = runner("moves", cmd_moves, 300000)
     p.add_argument("formation", type=int)
     p.add_argument("stage", type=int)

@@ -294,6 +294,9 @@ Come and talk about the port, share your mods, ask for help or report a bug on t
 [Skies Eternal Discord](https://discord.gg/zcEmHNqPjn). The launcher's **Join us on Discord** button opens the
 same invite.
 
+Bug reports and pull requests are welcome too: [CONTRIBUTING.md](CONTRIBUTING.md) says how
+they reach a release.
+
 ## The dev log
 
 How the game works under the hood, and the bugs the port found on the way:

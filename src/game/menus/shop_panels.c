@@ -1721,9 +1721,9 @@ extern s32 discovery_rank_for_level(s16 value);
 extern void *menu_sound_play(int index);
 extern int menu_input_fires(void *manager, int slot);
 extern s32 shop_row_has_equipped(s16 id, u8 member);
-extern s16 ship_slot_part_status(s16,s16);
+extern s16 ship_slot_part_status(s16,s32);
 extern void shop_preview_ship_part(s32 id, int slot);
-extern void shop_preview_member_equipment(s16 id, u16 member);
+extern void shop_preview_member_equipment(s32 id, u16 member);
 extern char *item_data_row_or_blank(int id);
 extern s32 shop_fill_ship_part_stats(ShopDrawShipItemStatsStats *stats, s32 id);
 extern s32 shop_fill_equipment_stats(StateA *state, s32 id);
@@ -1755,7 +1755,7 @@ extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 color);
 extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
-extern s32 equipment_check_usable(s32 member, s16 id);
+extern s32 equipment_check_usable(s32 member, s32 id);
 extern s32 inventory_owned_count(s32 id);
 extern s32 item_base_price(s32 id);
 extern void *item_data_row(int value);
@@ -3928,7 +3928,7 @@ void shop_item_count_line_task(ShopItemCountLineTaskTask *self) {
             1.0f,
             1.0f);
 
-        ((void (*)(void *, f32 *, s16, int, s16, s16, f32))menu_draw_item_icon)(
+        ((void (*)(void *, f32 *, int, int, s16, s16, f32))menu_draw_item_icon)(
             self->payload_28,
             &self->payload_28->field_04,
             (s16)SHOP_STATE(shop_screen_task)->item_06,
@@ -5023,24 +5023,24 @@ void shop_stat_comparison_page(MenuTask *task)
     text_queue_at_position((skies_language_european() ? 66.0f : 86.0f) + p->x_24, 31.0f + p->y_28,
                 shop_panel_texts[6]);
     text_queue_number(206.0f + p->x_24, 31.0f + p->y_28,
-                ((s8 (*)(s16))inventory_owned_count)(p->id_56), 0xC002);
+                ((s8 (*)(s32))inventory_owned_count)((s16)p->id_56), 0xC002);
 
     switch (p->mode_52) {
     case 0:
-        ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, p->id_56, -1, 0x12, 4, p->alpha_34);
-        ((s32 (*)(Stats *, s16))shop_fill_equipment_stats)(&item, p->id_56);
+        ((void (*)(MenuPayload *, f32 *, int, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, (s16)p->id_56, -1, 0x12, 4, p->alpha_34);
+        ((s32 (*)(Stats *, s32))shop_fill_equipment_stats)(&item, (s16)p->id_56);
         text_style_set_colour(0xFF201008);
         draw_stats(&item, p->x_24, 31.0f + p->y_28);
         if (p->id_56 != task->data_24->last_id_08) {
             task->data_24->last_id_08 = p->id_56;
             for (i = 0; i < SHOP_STATE(shop_screen_task)->count_35; i++) {
-                shop_preview_member_equipment(p->id_56, i);
+                shop_preview_member_equipment((s16)p->id_56, i);
             }
         }
         for (i = 0; i < SHOP_STATE(shop_screen_task)->count_35; i++) {
             switch (task->data_24->mode_10) {
             case 0:
-                if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04, p->id_56)) {
+                if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04, (s16)p->id_56)) {
                     text_style_set_colour(0xFF201008);
                     text_queue_at_position(64.0f + p->x_24,
                                 60.0f + p->y_28 + i * 25,
@@ -5065,7 +5065,7 @@ void shop_stat_comparison_page(MenuTask *task)
                 }
                 break;
             case 1:
-                if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04, p->id_56)) {
+                if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04, (s16)p->id_56)) {
                     text_style_set_colour(0xFF201008);
                     text_queue_at_position(64.0f + p->x_24,
                                 60.0f + p->y_28 + i * 25,
@@ -5092,9 +5092,9 @@ void shop_stat_comparison_page(MenuTask *task)
                 }
                 break;
             case 2:
-                if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04, p->id_56)) {
+                if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04, (s16)p->id_56)) {
                     text_style_set_colour(0xFF201008);
-                    ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id, -1, 0x12,
+                    ((void (*)(MenuPayload *, f32 *, int, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id, -1, 0x12,
                                 60 + i * 25, p->alpha_34);
                     text_queue_at_position(44.0f + p->x_24,
                                 60.0f + p->y_28 + i * 25,
@@ -5106,7 +5106,7 @@ void shop_stat_comparison_page(MenuTask *task)
                         text_queue_at_position(288.0f + p->x_24,
                                     60.0f + p->y_28 + i * 25, shop_panel_texts[2]);
                     } else {
-                        ((s32 (*)(Stats *, s16))shop_fill_equipment_stats)(&item, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id);
+                        ((s32 (*)(Stats *, s32))shop_fill_equipment_stats)(&item, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id);
                         text_style_set_colour(0xFF201008);
                         draw_stats(&item, p->x_24, 60.0f + p->y_28 + i * 25);
                     }
@@ -5115,7 +5115,7 @@ void shop_stat_comparison_page(MenuTask *task)
                     text_queue_at_position(44.0f + p->x_24,
                                 60.0f + p->y_28 + i * 25,
                                 item_data_row_or_blank(((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id));
-                    ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id, -1, 0x12,
+                    ((void (*)(MenuPayload *, f32 *, int, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, ((PartyStatus *)shop_screen_task->slots[1])[i].current_34.id, -1, 0x12,
                                 60 + i * 25, 0.7 * p->alpha_34);
                     text_queue_at_position(288.0f + p->x_24,
                                 60.0f + p->y_28 + i * 25, shop_panel_texts[1]);
@@ -5126,9 +5126,9 @@ void shop_stat_comparison_page(MenuTask *task)
         break;
     case 2:
         text_style_set_colour(0xFF201008);
-        ((s32 (*)(Stats *, s16))shop_fill_ship_part_stats)(&ship, p->id_56);
+        ((s32 (*)(Stats *, int))shop_fill_ship_part_stats)(&ship, (s16)p->id_56);
         draw_weapon_stats(&ship, p->x_24, 31.0f + p->y_28);
-        ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, p->id_56, -1, 0x10, 4, p->alpha_34);
+        ((void (*)(MenuPayload *, f32 *, int, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, (s16)p->id_56, -1, 0x10, 4, p->alpha_34);
         if (is_restricted()) {
             text_queue_at_position(64.0f + p->x_24, 60.0f + p->y_28,
                         shop_panel_texts[10]);
@@ -5145,9 +5145,9 @@ void shop_stat_comparison_page(MenuTask *task)
         break;
     case 1:
         text_style_set_colour(0xFF201008);
-        ((s32 (*)(Stats *, s16))shop_fill_ship_part_stats)(&ship, p->id_56);
+        ((s32 (*)(Stats *, int))shop_fill_ship_part_stats)(&ship, (s16)p->id_56);
         draw_armor_stats(&ship, p->x_24, 31.0f + p->y_28);
-        ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, p->id_56, -1, 0x10, 4, p->alpha_34);
+        ((void (*)(MenuPayload *, f32 *, int, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, (s16)p->id_56, -1, 0x10, 4, p->alpha_34);
         if (is_restricted()) {
             text_queue_at_position(64.0f + p->x_24, 60.0f + p->y_28,
                         shop_panel_texts[10]);
@@ -5163,7 +5163,7 @@ void shop_stat_comparison_page(MenuTask *task)
         }
         break;
     case 3:
-        ((void (*)(MenuPayload *, f32 *, s16, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, p->id_56, -1, 0x10, 4, p->alpha_34);
+        ((void (*)(MenuPayload *, f32 *, int, s32, s32, s16, f32))menu_draw_item_icon)(p, &p->x_24, (s16)p->id_56, -1, 0x10, 4, p->alpha_34);
         break;
     }
     text_colour_stack_pop(1);
@@ -5292,7 +5292,7 @@ void shop_draw_ship_accessory_rows(SkiesTask *task)
             text_queue_at_position((int)(44.0f + p->x),
                         (int)(60.0f + p->y + (float)(i * 25)),
                         item_data_row(shop_draw_ship_accessory_rows_get_id(i + 0x85)));
-            ((void (*)(Payload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_accessory_rows_get_id(i + 0x85), -1, 16,
+            ((void (*)(Payload *, float *, int, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_accessory_rows_get_id(i + 0x85), -1, 16,
                         (s16)(60 + i * 25), p->alpha);
         } else {
             text_style_set_colour(0xFF201008);
@@ -5343,7 +5343,7 @@ void shop_draw_ship_cannon_stat_rows(SkiesTask *task)
     float alpha;
 
     for (i = 0; i < 4; i++) {
-        ((void (*)(s16, int))shop_preview_ship_part)((s16)p->selector, (u16)i);
+        ((void (*)(s32, int))shop_preview_ship_part)((s16)p->selector, (u16)i);
     }
     for (i = 0; i < 4; i++) {
         switch (ship_slot_part_status((s16)i, (s16)p->selector)) {
@@ -5367,7 +5367,7 @@ void shop_draw_ship_cannon_stat_rows(SkiesTask *task)
             break;
         }
         text_style_set_colour(color);
-        ((void (*)(ShopDrawShipCannonStatRowsPayload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_cannon_stat_rows_get_id(i * 5 + 0x6C), -1, 16,
+        ((void (*)(ShopDrawShipCannonStatRowsPayload *, float *, int, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_cannon_stat_rows_get_id(i * 5 + 0x6C), -1, 16,
                     (s16)(60 + i * 25), alpha);
         text_queue_at_position((int)(44.0f + p->x),
                     (int)(60.0f + p->y + (float)(i * 25)),
@@ -5429,7 +5429,7 @@ void shop_draw_ship_cannon_rows(SkiesTask *task)
             break;
         }
         text_style_set_colour(color);
-        ((void (*)(Payload *, float *, s16, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_cannon_rows_get_id(i * 5 + 0x6C), -1, 16,
+        ((void (*)(Payload *, float *, int, int, int, s16, float))menu_draw_item_icon)(p, &p->x, shop_draw_ship_cannon_rows_get_id(i * 5 + 0x6C), -1, 16,
                     (s16)(60 + i * 25), alpha);
         text_queue_at_position((int)(44.0f + p->x),
                     (int)(60.0f + p->y + (float)(i * 25)),

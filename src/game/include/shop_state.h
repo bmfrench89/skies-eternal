@@ -67,7 +67,8 @@ typedef struct ShopState {
     unsigned short item_06;       /* the item at the cursor (shop_transaction_cursor_item) */
     unsigned char unknown_08;
     unsigned char free_09;
-    unsigned char pad_00A[0x2B];
+    unsigned char member_0A;      /* the row of the "equip it now?" screens; 4 is "Equipped" */
+    unsigned char pad_00B[0x2A];
     unsigned char count_35;       /* party slots in use (shop_stat_comparison_page) */
     unsigned char pad_036[2];
     ShopPartySlot party_38[4];
@@ -97,6 +98,7 @@ typedef struct ShopState {
 _Static_assert(sizeof(ShopPartySlot) == 0x24, "a party slot is 0x24 retail bytes");
 _Static_assert(sizeof(ShopShipPart) == 0x0A, "a ship part is 0x0A retail bytes");
 _Static_assert(__builtin_offsetof(ShopState, free_09) == 0x09, "the free count is +0x09");
+_Static_assert(__builtin_offsetof(ShopState, member_0A) == 0x0A, "the row is +0x0A");
 _Static_assert(__builtin_offsetof(ShopState, count_35) == 0x35, "the slot count is +0x35");
 _Static_assert(__builtin_offsetof(ShopState, party_38) == 0x38, "the party slots start at +0x38");
 _Static_assert(__builtin_offsetof(ShopState, party_38[1].member_04) == 0x60, "party slots keep their retail 0x24 stride");

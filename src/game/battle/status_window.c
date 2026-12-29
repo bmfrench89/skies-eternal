@@ -6961,7 +6961,7 @@ first_no_action:
             }
         }
 first_common:
-        ((void (*)(BattleState *, u8))battle_actor_apply_action_event)(state, index);
+        ((void (*)(BattleState *, s32))battle_actor_apply_action_event)(state, index);
         if ((state->flags_50 & 0x40000000u) != 0) {
             state->flags_F0 |= 0x04000000u;
         }
@@ -6996,7 +6996,7 @@ second_no_action:
         battle_match_dispatch_list_nodes(partner, state->event, state->event_alternate,
                     HOST(battle_state.damage_entries), HOST(battle_state.damage_match_tree));
         partner_state->action_ended = 1;
-        ((void (*)(BattleState *, u8))battle_actor_apply_action_event)(state, index);
+        ((void (*)(BattleState *, s32))battle_actor_apply_action_event)(state, index);
         battle_actor_resolve_queued_actions_second(partner);
         battle_character_record_history_value(partner_state);
 second_done:

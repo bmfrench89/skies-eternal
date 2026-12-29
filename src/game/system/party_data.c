@@ -947,7 +947,7 @@ void party_member_apply_item_restore(s32 unused0, s32 member, s32 magic_index, s
         int i;                                                        \
         for (i = 0; i < count; i++)                                    \
             if ((*(Store *)&game_progress).field[i].key != -1 &&                      \
-                ((int (*)(int, short))equipment_check_usable)(owner, (*(Store *)&game_progress).field[i].key) == 2)      \
+                ((int (*)(int, int))equipment_check_usable)(owner, (*(Store *)&game_progress).field[i].key) == 2)        \
                 return 1;                                             \
         return 0;                                                     \
     }
@@ -1056,7 +1056,7 @@ void inventory_query_equipment_rows(u8 *out, s16 *ids, s32 count, s32 mode) {
     while (i < count) {
         id = *ids;
         if (id != -1) {
-            if (((s32 (*)(s32, s16))equipment_check_usable)(table_index, id) == 2) {
+            if (((s32 (*)(s32, s32))equipment_check_usable)(table_index, id) == 2) {
                 if (((s8)out[8] * 6) <= valid_seen && accepted < 6) { /* out[8] = page */
                     *(s16 *)(cursor + 0x16) = id;
                     cursor[0x10] = 1;

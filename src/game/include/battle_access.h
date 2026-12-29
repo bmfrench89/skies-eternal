@@ -195,10 +195,26 @@ int battle_formation_ids(int *event, int *stage); /* battle_setup's formation, -
 int battle_party_character(int position);       /* the lineup, field or battle; -1 for none */
 int battle_move_known(int character, int id);   /* a spell (0 to 0x23) or S-move the menus list */
 int battle_party_spirit(void);                  /* the party's gauge, as the menus test it */
+int battle_spirit_refill(void);                 /* what the end of the round will add to it */
+int battle_focus_gain(int slot);                /* and what a member's Focus would */
 int battle_slot_mp(int slot);                   /* -1 for an empty slot */
 int battle_move_payable(int slot, int id);      /* 1 the menu lets the slot pick it now, -1 once Spirit is gathered */
 int battle_move_element(int id);
 int battle_item_ids(int *ids, int maximum);     /* the items the battle's menu lists */
+typedef struct BattleMoveAbout {
+    int effect; /* the code spells, S-moves and items share (item_use_screen.c, battle_action_handlers) */
+    int target; /* who it reaches, the code they share: 1 one ally, 2 all allies */
+    int power;  /* how much it heals or hurts */
+    int spirit; /* what it costs, 0 for an item */
+    int attack; /* an attacking S-move */
+} BattleMoveAbout;
+int battle_move_about(int id, BattleMoveAbout *about); /* a spell, S-move or item; 0 for another id */
+int battle_weapon_colour(int slot);             /* the Moon Stone in the member's weapon, 0 to 5; Y on the ring turns it */
+int battle_colours_owned(void);                 /* a bit for each colour Y stops at */
+int battle_attack_percent(int slot);            /* a slot's attack now, of what it is without boosts and Driln: 100 plain */
+int battle_status_resistance(int slot, int id); /* against the status a magic record sets: 10 is plain, less protects */
+int battle_colour_taken(int slot, int colour);  /* what a hit of the colour does to the slot, in tenths */
+int battle_move_damage(int slot, int id, int target, int colour); /* a middling roll of a spell, S-move or Attack (-1) */
 int battle_enemy_moves(int slot, int *commands, int maximum); /* what its program can assign */
 int battle_enemy_command_number(int slot);      /* the program's number for the slot's command */
 

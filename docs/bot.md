@@ -177,6 +177,7 @@ is a `refused` line, and the member attacks. `battles.py report` fails a run wit
 | `cover` | What nobody has done in the run and the member can pay for: spells, S-moves, items, Focus, Guard and Attack, each once. A member with nothing new to do attacks, or Focuses while another's new move waits for Spirit, or could be paid for and is not ordered yet, since the party shares one gauge; after 24 rounds with nothing new it stops saving. The moves that kill outright (spells 19 and 33 to 35, S-move 0x2D) go last. |
 | `endure` | Guards while the enemies are given moves new to them. After six rounds with none, everyone attacks for a round, since many programs ask for the enemy's HP. Once every move is seen, or after 120 rounds, `win`. |
 | `queue` | The route's `order` lines, then Guard. |
+| `care` | Plays to win without cheats: first frees whoever is stopped (stone, sleep), since that gives a turn back, revives the fallen, heals whoever is under half their HP (by the member with MP to spare, else with an item; the smallest that does it), cures what stops a member, and orders the strongest attacking S-move the Spirit pays for against a boss, or against three enemies and more the strongest that reaches several; else attacks the enemy nearest to falling. It remembers what each member's moves took in the battle: one that took nothing rests for three rounds, and against a boss a spell replaces an attack that takes less (what one member's spell took counts for all), an S-move that takes no more than an attack or under half of a spell is left alone, and items refill the MP of a member whose spells are worth more than their attack. What a move not done yet is worth comes from the game's own damage sum (`battle_move_damage`), and against a boss whoever attacks or does an S-move first turns their weapon, with Y on the wheel, to the colour that hurts the target most of those the party has Moon Stones for. When a member's S-move is a waste, the first to choose still strikes, with a spell or Attack, before the raising and healing. The trace's `colours` and `foresees` lines give what each enemy takes of each colour (in tenths) and what each move should take. `falling` is each member's resistance to instant death (10 is plain, less protects, and makes them harder to raise). Against a boss a member with an S-move strikes with it while someone choosing later can help, it heals whoever the worst hit they took so far would fell (up to 80% of their HP; with two enemies and more, the worst round, all their blows together), since a storm over the whole party otherwise fells those just raised, and keeps the Spirit gauge from filling up: Mt. Kazai's boss casts Steelskin whenever the gauge is full as it chooses, and nothing gets through that, magic included. While that holds, everyone does the dearest move they can pay for, since four standing members refill about 10 a round. A boss's command that takes 45% of a member's full HP or more counts as heavy (what it takes on guard counts a little over twice). If it comes again and again after the same number of rounds, or an earlier try foretold it, whoever it would fell or cost 60% guards in that round, which halves it, and the round before, members are healed up to that if the healing at hand is enough. Once a new enemy has come in after the first round, or for a fallen one (event battle 162), the party aims at the boss alone, from the start when an earlier try's trace showed it (`calls`). Most bosses pick at random instead (the Coliseum's second one did Tackle, 73% to 93% of a member's HP, in rounds 2, 7, 9, 12, 17 and 26): then the party fights on, since guarding in case costs more turns than it saves, except against a hit over the whole party (below). The three stand under Increm (a quarter more attack and defense until they fall), first whoever has an S-move, and a cure that gives back less than 25% of the target's HP is not worth a turn. Where Spirit is short, a spell or an S-move is left alone when it would put off an S-move, another's or the member's own, that does a fifth more for the same Spirit and can be paid for within three rounds; meanwhile whoever saves can heal and raise. A member does Focus when the Spirit it adds (as much as they bring each round, about 3) does more in the party's best S-move than their Attack or spell would: Ramirez wins back 600 HP a round, all that three members' small blows took, while three on Focus and the round's own Spirit pay for Vyse's last S-move (about 2,400 for 21) nearly every round. An S-move that costs more than a round brings waits while its owner is low enough to fall before their turn. Once the Spirit for it is there or comes with the next round, whoever leads with it is given Increm first; Driln (Ramirez, the last battle) takes a quarter of the attack, 38 then 0.45 of its usual damage, and Increm does nothing until it is cured, so the cure comes before Increm and nobody lowered is given any. A strike waits for either once in four rounds at most. A heavy hit that struck several members at once may come again in any round unless it keeps a rhythm (event battle 162's 293, Ramirez's 12:90, each of which felled three in one move). While one threatens, the party follows a plan of its own (`weather` in battle_driver.c): whoever leads only strengthens themself, strikes with the dear S-move as soon as the Spirit is there, or focuses; with two or fewer standing they raise and heal like the rest; the others raise the fallen, heal the party together whenever that gives back more than a full cure for one, cure and strengthen the leader, use an S-move only when what is left pays for the leader's, and otherwise focus, or guard when the gauge is full or guarding alone would save them. It uses up healing for the whole party (item 242) fast: 40 and more are worth buying. Earlier tries foretell it too (`storm`), and the rounds in which none of them saw it are used for healing and Increm. A boss's boosts and Driln count in what it would take (the trace's `attack` lines). Lunar Blessing (200 HP a round for each, about three rounds, 12 Spirit) is only cast with Spirit to spare. A costly S-move waits while its owner's attack is lowered. Driln goes on the boss first, from whoever has most HP to spare, unless it is proof against it or shrugs it off three times. Against an enemy that knows a spell of instant death no S-move waits for Increm, which is only cast when the Spirit pays for both; Risan is not tried on whoever wears what makes it impossible (the Valuan Medallion protects from instant death and from Risan alike). With fewer than 12 healing items left, whoever knows a cure keeps their MP for it. A stretch that is tried again knows what the lost tries saw: `story.py` reads the `heavy` lines of every lost try's trace, whatever label it ran under, and tells the bot which event battle's enemy hits like that, from which round and how often, as a player who lost to it would remember. Forty rounds without the enemies losing HP fail the run ("the enemies lost no HP for 40 rounds"). A boss is an enemy with twice the HP of the strongest member or more, or, in an event battle, one that begins it alone, with twice the HP of the next enemy, or with enemies that have, one or together, at least the HP of the strongest member (event battle 21 has two equals, 66 three). Against a boss, whoever's last attack took nothing focuses instead for three rounds. With one weak enemy left it heals the party first, since the next battle begins with the HP this one ends with. |
 
 **Enemy moves have a denominator.** An enemy's program is 64 steps, each a test or an
 assignment ([enemy-scripts.md](enemy-scripts.md)). `battle_enemy_moves` walks it from the first
@@ -222,7 +223,7 @@ save menu to the save driver (`src/devtools/save_driver.c`), with no line needed
 
 ```
 tools/bot/ships.py list --disc <extracted disc>            # the ship battles that can be started
-tools/bot/ships.py run <start> <number> [--policy win|cover] [--full]
+tools/bot/ships.py run <start> <number> [--policy win|cover|care] [--full | --no-cheats]
 tools/bot/ships.py all <start> [--only N,N...] [--full]    # each of them, one run each
 tools/bot/ships.py report <label|run folder>
 tools/bot/ships.py compare <run folder A> <run folder B>
@@ -241,6 +242,7 @@ cannot be reached is `ship refused`, and the member Focuses. When a member is le
 | --- | --- |
 | `win` | The special cannon when its C! round comes, else the dearest main gun the Spirit pays for, then torpedo, then secondary; else Focus, else Guard. What a route gets with no line. |
 | `cover` | What nobody has done in the run: each gun, crew command, spell, item, Guard and Focus, once, Focusing while something new waits for Spirit (for at most 12 turns); then `win`. Secondary guns fire as many rounds and torpedoes land as late as the turn allows, and on every other turn a command takes the last round open to it. |
+| `care` | Plays to win without cheats, for a story run. It repairs the ship when a turn as bad as the worst so far could sink it, or under half its HP (a second member repairs too when such a turn could still sink it and 15% of its HP is missing); against an enemy that has taken 40% of the ship's HP in a turn and stands more than four turns of its fire, it repairs by spell twice a turn, ahead of the damage, and leaves the kits for an emergency; while the enemy has silenced the crew it casts nothing, and from then on the turn's first repair is a kit; fires the shot that would sink the enemy before it repairs (when the next hit could sink the ship, only the special cannon in the first round); fires the special cannon in a C! round before anything else but saving the ship; repairs with whoever has nothing to fire while two turns like the worst could sink it; uses a command that stops the enemy's cannon fire, or Guard, in the round the enemy hits hardest in; keeps a boost running when it costs at most half the Spirit; puts what fires nothing in the round the guns can use least (a repair in the first one in a shorter battle, or when one hit could sink the ship; when two could, in the first that is no C! round); and otherwise fires the gun, in the round, that does the most damage by the game's own formula (the round's damage figures, the bars on range, the ship's defence and evasion). At low HP it keeps the Spirit for the next repair. With ten repair kits in the hold and more, kits go before repair spells, and before Focus while a quarter of the HP is missing; the last member's order is a kit in the turn's last round when another turn like the worst could sink the ship after this one (two, with an enemy of more than twice its HP), since a kit ordered once the ship is low can come after the enemy's shot; and once a shot would end the battle, it waits up to three turns while kits bring the ship over 75%, when no two hits could sink it, since the next battle can follow at once with the HP this one ends with (531 after 530, which is the game's own). Won against Yeligar (535, session 40) at the first try, in 8 turns, where `win` had lost in 7 (2026-12-26). |
 
 **Starting one.** `ship N` asks for the battle's script (`me5NNa.sct`) with the call a script's own warp
 makes, from wherever the save stands, and plays until the field is back or no other phase follows. A
@@ -266,3 +268,101 @@ its length). Its report has a column for it.
 | 506 twice | The same events, line for line. |
 | The replay suite's `opening`, `shop`, `s35-sail`, `s35` and `s37`, on 97ae480e and on main at 8483cfa6 | The same, all five. |
 | Session 35's route, whole (`extract.py`, then `--pilot` with `--save-anywhere --easy-battles --no-encounters`) | To its end in 80,076 frames: 2,115 goals, none failed; five saves, ship battles 524 and 525, two battles, a ladder up and down, the ship parts shop, the same maps and story digests as the session's own replay. Four tries: the world map's save, its shortcut and the ladder stopped the first three. |
+
+## Healing between fights
+
+Under `healing PERCENT`, or at a `heal` line, the pilot opens the field menu and the healing driver
+(`src/devtools/heal_driver.c`, on the view in `field_menu_access.h`) brings the party near full, as a
+player would before a boss. Each frame it works out the cure that gives back the most HP now, a spell
+for one member or for all, or an item, and presses one step towards it in the menu as it stands, or B
+from a screen that is not on the way. Presses are confirmed as in the other menus (`press.h`). Every
+spell costs its caster 1 MP in the field menu, whatever its price in battle, so magic comes first while
+the caster keeps half their MP, then items, then the rest of the magic. A member under 60% of their MP then
+gets MP items up to 80% (1 MP is worth 1,000 HP to someone with Sacres). It does not cure poison and
+the like. Its first use (session 36's save, map 121 c, 2026-12-26) brought four hurt members
+from 34% at the worst to 92% or more with five spells in 415 frames, no press missed; the item list is not
+played yet. The trace has a `heal` line for each cure and a `healed` line for the visit; where the
+menu will not open, it says so in the log and the route goes on.
+
+## Dressing the party
+
+Under `equipping 1`, or at an `equip` line, the same driver first puts on better gear from the bag. The
+story takes a member's armor and accessory when they leave, and they come back without; in New Game+
+they even join for the first time without, because the mode copies the finished save's empty places. A
+player dresses them by hand, and a bot that does not loses bosses for it (Drachma, at the Coliseum).
+The rule is small: a weapon with more attack, an armor with more defense and magic defense together,
+and for an empty accessory place the one with the most of both. An accessory already worn stays, since
+many are worn for something else, unless it gives no protection from instant death and one in the bag
+does (Valuan Medallion, Silvite Ring): Ramirez's Eternum fells anyone without, whatever their HP. `equip ITEM` names
+the accessory for the enemy ahead, as a player reading the colours of its blows would choose it, and it
+goes before those rules until `equip 0`. Nothing is taken from another member. A weapon keeps the Moon Stone it
+is on. The trace has an `equip` line for each piece (item, party slot, what it replaces) and an
+`equipped` line for the visit. Its first use (New Game+ before the Coliseum, 2026-12-26) put on seven
+pieces in about 1,000 frames, no press missed: Drachma, bare before, went from 226 to 355 defense, and
+the bag's lists came out as they went in.
+
+## Feeding Moonberries
+
+S-moves are bought with Moonberries, on the S-move page of the field menu: each member learns their next one
+once they have had enough. The bot played New Game+ as far as the Banes in Soltis with every member on the
+S-move they join with and 25 Moonberries in the bag (found 2026-12-27 when the Banes beat it). Under
+`feeding 1` (story runs have it), or at a `feed` line, the same driver feeds them, one S-move at a time. It
+weighs every way to share out the whole bag by what each member's best attacking S-move would add to their
+Attack (their own attack or Will, the move's power, and less for one that costs more than the 12 Spirit a
+round brings). Vyse, Aika and Fina count for half as much again as members who come and go, and Drachma gets
+none. Moves that do not attack are not bought for themselves. The trace has a `feed` line for each (how many,
+party slot, the S-move they are for) and a `fed` line for the visit. Played on 2026-12-27 from a save in
+Soltis: 22 of 25 fed, 9 to Vyse for his last S-move, 10 to Aika, 2 to Fina and 1 to Gilder, no press missed.
+The version before it bought the cheapest gain each time and left Vyse with none.
+
+## Shopping
+
+`buy ITEM COUNT` buys from a merchant until the bag holds COUNT of ITEM. The lines before it open the
+shop, since a merchant is a script like any other: `interact`, then the `choose` that says buy. Lines for
+the same counter follow one another, and after the last the bot leaves the shop; where the merchant then
+asks again, a `choose` answers.
+
+    interact ID X Z H
+    choose 0            # buy and sell
+    buy 241 20
+    buy 249 10
+    choose 2            # leave
+
+The shop driver (`src/devtools/shop_driver.c`, reading `shop_access.h`) picks the item by its page and
+row and the amount in tens and ones, each press confirmed. A bag that already holds enough buys nothing,
+and too little gold buys what it can, with a warning. Goods the counter does not have fail the run. Gear
+and ship parts can be bought too; the shop's "equip it now?" is declined, because `equip` does that for the
+party (nothing fits a ship part yet). B does not leave that screen, only A on its last row, which is one up
+from the first. The trace has a
+`bought ITEM COUNT` line. Its first use (New Game+, Valua's Lower City by day, map 5 a, 2026-12-26) bought
+5 of item 241 and 12 of 249 in one visit, no press missed. The way there: door 4001 from (-199, 203)
+facing 32768, then the item merchant's counter, `interact 4401 -227 164 32768`. A visit can hold any
+number of `buy` lines.
+
+## Walking upside down
+
+The stick turns the player the usual way round except while event flag 0x423 is set: then the game negates
+its x for walking (`player_stick_move_pitched`), as in the Great Silver Shrine (map 28 a), where the
+picture is turned over with the player. The autopilot reads the flag (`skies_sense_stick_mirrored`) and
+learns its angle afresh when it changes.
+
+## New Game+: the story without cheats
+
+`tools/bot/story.py` plays the story a recorded session at a time ([new-game-plus.md](new-game-plus.md)
+is the mode). `learn` replays a session's pad with the event trace and makes its route; `run` and
+`chain` follow the routes from the saves the sessions began with, fighting every battle under
+`battles care` with no cheat, random battles on with `--encounters`. A lost battle ends a stretch; `chain`
+tries it again a few frames later, which draws other random numbers. A route gets hints from the traces of
+earlier lost tries (`calls`, `storm` and `heavy` lines); `--no-lessons` leaves them out, as for a player's first try.
+
+```
+tools/bot/ngplus.py tag <middle.gci> <soltis.gci> <out.gci>     # the end-of-story party in an earlier save
+tools/bot/ngplus.py purse <save.gci> <out.gci> --gold N --items <plain.gci>  # a rich save made ordinary
+tools/bot/story.py learn 36 38
+tools/bot/story.py run 36 --end <soltis.gci> [--encounters]
+tools/bot/story.py chain 35 36 37 --end <soltis.gci>
+tools/bot/battles.py fight <save.gci> <number> <stage> --event  # one boss
+tools/bot/battles.py zone <save.gci> --policy care --no-cheats
+```
+
+What it has played so far, battle by battle: [new-game-plus.md](new-game-plus.md), "The story, by the bot".

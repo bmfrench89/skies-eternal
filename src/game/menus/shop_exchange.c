@@ -288,7 +288,7 @@ extern s32 reset_in_progress;
 extern char wanted_poster_early_suffix;
 extern char wanted_poster_full_suffix;
 
-extern void screen_rectangle_draw_textured(s16 x0, s32 y0, s16 x1, s32 y1, void *texture, s16 frame, f32 opacity, f32 depth);
+extern void screen_rectangle_draw_textured(s16 x0, s32 y0, s16 x1, s32 y1, void *texture, s32 frame, f32 opacity, f32 depth);
 extern void list_cursor_reset_display_position(Widget *);
 extern Widget *shop_label_window_create(Owner *);
 extern ShopBuyMenuTaskObject *shop_icon_window_create(ShopBuyMenuTaskRoot *root);

@@ -87,7 +87,7 @@ extern u8 *field_menu_root;
 extern u32 field_menu_screen;
 extern void *menu_pad_index;
 
-extern void screen_rectangle_draw_textured(s16 x0, s16 y0, s16 x1, s16 y1, void *texture, s16 frame, f32 opacity, f32 depth);
+extern void screen_rectangle_draw_textured(s16 x0, s16 y0, s16 x1, s16 y1, void *texture, s32 frame, f32 opacity, f32 depth);
 extern void field_menu_release_node_boxes(void);
 extern s32 field_menu_any_node_box_busy(void);
 extern void field_menu_select_screen_record(s32 value);

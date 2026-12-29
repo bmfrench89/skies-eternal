@@ -645,7 +645,7 @@ extern void texcoord_scroll_v_tree(void* parser, s16 value);
 extern void texcoord_scroll_u_tree(void* parser, s16 value);
 extern void pool_resource_set_matrices(RouteResource *resource);
 extern void pool_resource_moved(RouteResource *resource);
-extern RouteResource *collision_resource_find(u16 first, int second);
+extern RouteResource *collision_resource_find(u32 first, int second);
 extern SurfaceTrailSpawnerTaskChild *task_create_payload_after_parent(SurfaceTrailSpawnerTaskTask *parent, void (*callback)(void *), s32 size);
 extern void texture_cache_release_list(void *resource, s32 mode);
 extern s32 texture_cache_register_list(void *resource);
@@ -1270,7 +1270,7 @@ void bobbing_follower_lead_task(RouteTask *task)
         if (route->group_1C8 != 0) {
             BobbingFollowerLeadTaskRouteResource *resource;
 
-            resource = ((BobbingFollowerLeadTaskRouteResource * (*)(u16, u16))collision_resource_find)(0xFFFF, (u16)((BobbingFollowerLeadTaskRouteGroup *)HOST(route->group_1C8))->entry_04);
+            resource = ((BobbingFollowerLeadTaskRouteResource * (*)(u32, u16))collision_resource_find)(0xFFFF, (u16)((BobbingFollowerLeadTaskRouteGroup *)HOST(route->group_1C8))->entry_04);
             route->resource_1B4 = GUEST(resource);
             if (resource != 0) {
                 resource->link_1C = GUEST((u8 *)route + 0x38);

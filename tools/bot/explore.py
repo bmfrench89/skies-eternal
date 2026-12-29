@@ -2,7 +2,7 @@
 """Explorer runs from the play folder's cards (docs/bot.md, phase 2).
 
     explore.py run START [--frames N] [--label LABEL] [--build PRESET|BINARY]
-                         [--encounters [--policy win|cover|endure]] [--extra-args="ARGS"]
+                         [--encounters [--policy win|cover|endure|care] [--no-cheats]] [--extra-args="ARGS"]
         One explorer run from a start (a name `maptour.py starts` lists, with
         --each-save's names too): the save imported into an empty card, Continue, then
         the pilot's `explore N` goal (N default 100,000 frames; it ends sooner when nothing
@@ -41,6 +41,8 @@ EXPLORE_FROM = 2100
 
 
 def find_start(name: str) -> dict:
+    if name.endswith(".gci") and Path(name).is_file():  # a save of one's own, as ngplus.py makes
+        return {"name": Path(name).stem, "comment": "a save file", "gci": Path(name).resolve()}
     for each in (False, True):
         found, _ = maptour.starts(each)
         for start in found:
@@ -78,7 +80,8 @@ def cmd_run(options) -> int:
             "--explore-log", str(out / "explore-log.txt"), "--trace-events", str(out / "events.txt"),
             "--capture-dir", str(out / "captures"), "--frames", str(frames)]
     # A card saved in a session with random battles off has them off (flag 0x401): turn them on.
-    args += ["--invincible", "--encounters-from", str(EXPLORE_FROM)] if options.encounters else ["--no-encounters"]
+    args += ["--encounters-from", str(EXPLORE_FROM)] if options.encounters else ["--no-encounters"]
+    args += ["--invincible"] if options.encounters and not options.no_cheats else []
     args += shlex.split(options.extra_args or "")
     command = [sys.executable, str(REPO / "tools/run/run.py"), "--build", str(binary),
                "--name", f"explore_{label}_{start['name']}", "--log", str(out / "run.log"),
@@ -128,7 +131,8 @@ def main() -> int:
     p.add_argument("--label")
     p.add_argument("--build", default="macos-release")
     p.add_argument("--encounters", action="store_true", help="random battles on, fought by the battle driver")
-    p.add_argument("--policy", default="cover", choices=("win", "cover", "endure"))
+    p.add_argument("--policy", default="cover", choices=("win", "cover", "endure", "care"))
+    p.add_argument("--no-cheats", action="store_true", help="with --encounters: the party's HP is its own")
     p.add_argument("--extra-args")
     p.set_defaults(run=cmd_run)
     p = sub.add_parser("compare")

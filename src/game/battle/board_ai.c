@@ -305,7 +305,7 @@ extern unsigned char battle_move_targeting_code(int index);
 extern s32 battle_slot_is_able(int index);
 extern s32 battle_slot_resolve_command_against_target(s32 attacker, s32 index);
 extern void battle_piece_path_skip_straight_run(BattleCommandWeaponAttackWork *work);
-extern int battle_slot_readiness_filter(s16 index, int mode);
+extern int battle_slot_readiness_filter(int index, int mode);
 extern void battle_piece_task_idle(struct BattlePieceTaskIdleObject *object);
 extern void battle_board_restore_footprint(s32 index);
 extern void battle_slot_state_reset_to_4(s16 index);
@@ -1719,7 +1719,7 @@ void battle_slot_task_targeted_interaction(Object *object)
 
     case 15:
         if (battle_slot_readiness_filter(index, 22) != 0 &&
-            battle_slot_readiness_filter(value, 22) != 0) {
+            battle_slot_readiness_filter((s16)value, 22) != 0) {
             if ((battle_members[index]->status & 0x2100) != 0) {
                 battle_slot_state_change(index, 14);
                 battle_slot_characters[index] = -2;
@@ -1974,7 +1974,7 @@ void battle_command_weapon_attack(BattleCommandWeaponAttackObject *object)
         /* fall through */
 
     case 15:
-        if (battle_slot_readiness_filter(index, 22) == 0 || battle_slot_readiness_filter(value, 22) == 0) {
+        if (battle_slot_readiness_filter(index, 22) == 0 || battle_slot_readiness_filter((s16)value, 22) == 0) {
             break;
         }
         if ((battle_members[index]->status & 0x2100) != 0) {
@@ -2123,7 +2123,7 @@ void battle_party_command_dispatch(BattlePartyCommandDispatchObject* object) {
             /* battle_party_slot_target_for_command runs unless kind 3 has timer != 1; the timer resets
                only for kind 3 with timer 1 and the target in contact (battle_piece_touches). */
             if ((state != 3 || battle_command_records[index].value == 1) &&
-                ((int (*)(s16))battle_party_slot_target_for_command)(index) != 0 && state == 3 &&
+                ((int (*)(int))battle_party_slot_target_for_command)(index) != 0 && state == 3 &&
                 battle_piece_touches(index, battle_command_records[index].target) != 0) {
                 battle_command_records[index].value = 0;
             }
@@ -2591,7 +2591,7 @@ void battle_slot_task_paired_interaction(BattleSlotTaskPairedInteractionObject *
 
     case 15:
         if (battle_slot_readiness_filter(index, 22) != 0 &&
-            battle_slot_readiness_filter(value, 22) != 0) {
+            battle_slot_readiness_filter((s16)value, 22) != 0) {
             s8 target_value;
 
             if ((battle_members[index]->status & 0x2100) != 0) {
@@ -2854,7 +2854,7 @@ void battle_piece_task_move(BattlePieceTaskMoveObject *object)
         }
         /* fall through */
     case 15:
-        if (battle_slot_readiness_filter(index, 22) == 0 || battle_slot_readiness_filter(value, 22) == 0) break;
+        if (battle_slot_readiness_filter(index, 22) == 0 || battle_slot_readiness_filter((s16)value, 22) == 0) break;
         if ((battle_members[index]->status & 0x2100) != 0) {
             battle_slot_state_change(index, 14);
             battle_slot_characters[index] = -2;

@@ -1040,7 +1040,7 @@ extern CollisionObject *collision_list_find_touching_mask(u16 mask, CollisionObj
 extern s32 ground_heights_above_below(u32 selector, CameraProbeSampleHeightsResult *result, s32 count);
 extern s32 ground_heights_below(s32 selector, CollisionQuery *query, s32 count);
 extern s32 ground_floor_position(Vec3f *position, CameraProbeMarchCollision *collision);
-extern u8 *collision_resource_find(u16 first, u16 second);
+extern u8 *collision_resource_find(u32 first, u16 second);
 extern FieldCameraTaskCreateNode *task_create_after_parent(void *parent, void (*callback)(void));
 extern void camera_reset_view_from_eye(void *object);
 extern int camera_negated_turn_angle(const int *, const Vec3f *);

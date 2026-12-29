@@ -150,7 +150,7 @@ extern char model_load_start_background_message2[];
 extern void *model_load_tasks[16];
 extern s32 model_loads_pending;
 
-extern void field_data_publish_memory(void *resource, char *name, u16 value);
+extern void field_data_publish_memory(void *resource, char *name, int value);
 extern void model_chunk_apply_pof0(Chunk *chunk);
 extern ModelLoadRegisterTexturesResource *file_request_take_result(void *operation);
 extern void file_request_cancel_owner(void *operation);

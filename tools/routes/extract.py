@@ -30,12 +30,16 @@ STICK_DEAD = 12
 WORLD_MAP = 0x63
 A = 0x0100
 START = 0x1000
+Y = 0x0800            # the map
 PRESS_BEFORE = 15     # an A this many frames before control went is the interaction's
 ENTRY_WINDOW = 20     # an entry this many frames around control going is the stretch's end
 EARLY_ENTRY = 60      # or, started by an A press, this many frames before it
 WALK_TOLERANCE = 3.0
 SKY_TOLERANCE = 30.0
 MAX_SPACING = 40.0
+FULL_STICK = 72       # what a D-pad direction counts as
+MOONFISH = 4999       # the talk entry of a Moonfish, which swims about: it is not where it was
+PARTED = 30           # frames in a row the replay's position differs before it has left the recording
 USABLE_FREE = 30      # frames of free control that are the player's, not a flicker in a scene
 
 
@@ -45,7 +49,11 @@ class Session:
         for line in args.pad.read_text(errors="replace").splitlines():
             f = line.split()
             if len(f) == 10 and f[0].isdigit():
-                self.pad.append((int(f[0]), int(f[1], 16), int(f[2]), int(f[3])))
+                buttons, x, y = int(f[1], 16), int(f[2]), int(f[3])
+                if abs(x) <= STICK_DEAD and abs(y) <= STICK_DEAD and buttons & 0xF:  # the D-pad walks and climbs too
+                    x = FULL_STICK * (bool(buttons & 2) - bool(buttons & 1))
+                    y = FULL_STICK * (bool(buttons & 8) - bool(buttons & 4))
+                self.pad.append((int(f[0]), buttons, x, y))
         self.pad_frames = [p[0] for p in self.pad]
         self.pos = {}  # frame -> x, y, z, heading
         for line in args.pos.read_text(errors="replace").splitlines():
@@ -133,6 +141,43 @@ def rdp(points, tolerance):
     return out
 
 
+def face_doors(lines):
+    """A door opens on A (entry 4001) and is walked through (6001, the same number): its heading
+    is the way to where the session walked through."""
+    out = list(lines)
+    goals = [i for i, line in enumerate(out) if line and not line.startswith("#")]
+    for n, i in enumerate(goals):
+        door = out[i].split()
+        if door[0] != "interact" or not 4000 <= int(door[1]) < 4100:
+            continue
+        for j in goals[n + 1:n + 4]:
+            way = out[j].split()
+            if way[0] == "exit" and int(way[1]) == int(door[1]) + 2000:
+                dx, dz = float(way[2]) - float(door[2]), float(way[3]) - float(door[3])
+                if 4.0 < math.hypot(dx, dz) < 40.0:
+                    heading = round(math.atan2(dx, dz) * 32768 / math.pi) % 65536
+                    out[i] = f"interact {door[1]} {door[2]} {door[3]} {heading}    " + out[i][out[i].index("#"):]
+                break
+            if way[0] != "walk":
+                break
+    return out
+
+
+def only_spoke(events, first, last):
+    """Whether the game changed nothing for good from first to last: no other map, and every flag
+    set there cleared again or the other way round."""
+    was = {}
+    for line in events.read_text(errors="replace").splitlines():
+        f = line.split()
+        if len(f) < 3 or not f[0].isdigit() or not first <= int(f[0]) <= last:
+            continue
+        if f[1] in ("map", "jump", "answer"):
+            return False
+        if f[1] == "flag":
+            was.setdefault(f[2][1:], []).append(f[2][0])
+    return all(len(signs) % 2 == 0 for signs in was.values())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--events", type=Path, required=True)
@@ -161,19 +206,25 @@ def main() -> int:
                     replay[int(f[0])] = (float(f[1]), float(f[3]))
                 except ValueError:
                     pass
+        parted = None  # a load that ends a frame later differs for a few frames, then agrees again
+        replay_frames = sorted(replay)
         for frame in sorted(set(replay) | set(s.pos)):
             if frame < args.first or frame > last:
                 continue
             mine, theirs = s.where(frame), replay.get(frame)
             if theirs is None:
-                frames = [f for f in replay if f <= frame]
-                theirs = replay[max(frames)] if frames else None
+                at = bisect.bisect_right(replay_frames, frame) - 1
+                theirs = replay[replay_frames[at]] if at >= 0 else None
             if mine and theirs and abs(mine[0]) < 1e6 and abs(theirs[0]) < 1e6 and \
                     abs(mine[0] - theirs[0]) + abs(mine[2] - theirs[1]) > 1.0:
-                print(f"extract: the replay leaves the recording at frame {frame}; the route stops before it",
-                      file=sys.stderr)
-                last = frame - 1
-                break
+                parted = frame if parted is None else parted
+                if frame - parted >= PARTED:
+                    print(f"extract: the replay leaves the recording at frame {parted}; the route stops before it",
+                          file=sys.stderr)
+                    last = parted - 1
+                    break
+            else:
+                parted = None
 
     # The game's state frame by frame, from the events.
     n = last + 2
@@ -272,6 +323,7 @@ def main() -> int:
     if first_field > args.first:
         note(f"clip {args.first} {first_field - 1}    # the title screen and the load")
     current_map = None
+    used = set()  # A presses that a goal has already
     counts = {}
 
     def count(what):
@@ -301,8 +353,11 @@ def main() -> int:
                 note(f"stop shipbattle    # the ship battle starts at {a}")
                 count("stop")
                 break
+            by_clip = bool(out) and out[-1].startswith("clip ")
             note(f"# ship battle on route {word[a]}, frames {a}-{b}: the pilot's ship battle driver plays it")
             count("ship battle")
+            if by_clip:  # a scene leads from the press to it, still on the old map
+                note(f"map {word[a]} {letter[a]}    # the ship battle")
             for af, answer in answers:
                 if a <= af <= b:
                     note(f"choose {answer}    # answered at {af}")
@@ -348,6 +403,11 @@ def main() -> int:
         sky = k == "sky"
         moving = []
         climb_at = [c for c in acts if a <= c[0] <= b]
+
+        def on_climb(f):
+            state = next((c[1] for c in reversed(acts) if c[0] <= f), "ground")
+            return not sky and state != "ground"
+
         cuts = sorted(set([c[0] for c in climb_at] + [j for j in jumps if a <= j <= b]))
         for f in range(a, b + 1):
             here, before = s.pos.get(f), s.where(f - 1)
@@ -355,6 +415,8 @@ def main() -> int:
                 continue
             if ending_entry is not None and f > ending_entry[0]:
                 break
+            if on_climb(f):
+                continue  # the climb goal does it, to the ground
             if abs(here[0] - before[0]) + abs(here[2] - before[2]) > 0.05:
                 moving.append((f, here[0], here[2], here[1]))
         # pieces between climbs and jumps
@@ -386,6 +448,24 @@ def main() -> int:
                 sx, sy = max(stick, key=stick.get) if stick else (0, 72)
                 sx, sy = max(-127, min(127, sx)), max(-127, min(127, sy))
                 heading = climb[2][3] if climb[2] else 0
+                took = [e for e in entry_near(climb[0] - 30, climb[0] + 1) if 7000 <= e[1] < 8000]
+                p = climb[2] or s.where(climb[0])
+                # The climb goal walks in, so it faces where the climb holds the player, or it slides
+                # past along the wall (and presses A too far off: a few units decide it).
+                hold = s.where(climb[0] + 12)
+                shift = math.hypot(hold[0] - p[0], hold[2] - p[2]) if p and hold else math.inf
+                if shift < 4.0:  # too small a shift says nothing of the way: the player's facing there does
+                    heading = hold[3]
+                elif shift < 15.0:
+                    heading = round(math.atan2(hold[0] - p[0], hold[2] - p[2]) * 32768 / math.pi) % 65536
+                elif hold and sy > 0:  # taken in the middle of a turn, going up: as they face once on it
+                    heading = hold[3]
+                if took and p:
+                    note(f"interact {took[-1][1]} {p[0]:.1f} {p[2]:.1f} {heading}    # the {climb[1]}'s entry at {took[-1][0]}")
+                    count("interact")
+                    if took[-1][0] < climb[0] - 1:  # the entry only offered it: walk on to where it was taken
+                        note(f"walk {p[0]:.1f} {p[2]:.1f}    # the {climb[1]}")
+                        count("walk")
                 note(f"climb {sx} {sy} {heading}    # {climb[1]} from {climb[0]} to {end}")
                 count("climb")
             points = [m for m in moving if p_first <= m[0] <= p_last]
@@ -399,12 +479,22 @@ def main() -> int:
                     count("walk")
         if following is None or b >= last:
             continue
+        if any(c[1] != "ground" and 0 <= b + 1 - c[0] <= 5 for c in climb_at):
+            continue  # getting on the ladder took control: the climb goal waits it out
         # how free control ended
         end = ending_entry[0] if ending_entry is not None else b
         presses = [p for p in s.presses(end - PRESS_BEFORE, end + 1)]
         a_press = next((p for p in reversed(presses) if p[1] & A), None)
+        if a_press is not None and a_press[0] in used:
+            a_press, started_before = None, True  # it started the scene that let go for a moment
+        else:
+            started_before = False
+            used.update([a_press[0]] if a_press is not None else [])
         started = [ending_entry] if ending_entry is not None else entry_near(b - 5, b + ENTRY_WINDOW)
         entry = started[0] if started else None
+        if started_before and following[0] in ("held", "mode"):
+            note(f"# the game took control at {b + 1}, the A before went on")
+            continue
         save_menu = any(b <= sf <= following[2] + 1 for sf in saves)
         where_end = s.where(b) or (0.0, 0.0, 0.0, 0)
         if save_menu:
@@ -430,31 +520,68 @@ def main() -> int:
             continue
         if following[0] == "mode" and mode[following[1]] == 7 and entry is None:
             continue  # a battle met while walking: a reflex
+        if entry is not None and a_press is not None and 6000 <= entry[1] < 7000 and entry[2]:
+            pressed_at = s.where(a_press[0]) or where_end
+            if math.hypot(pressed_at[0] - entry[2][0], pressed_at[2] - entry[2][2]) > 4.0:
+                a_press = None  # a way out that is walked into: the A was for something on the way
         if entry is not None and a_press is not None:
             p = s.where(a_press[0]) or where_end
-            if sky:
+            after = segments[index + 2] if index + 2 < len(segments) else None
+            if sky and following[0] == "held" and following[2] - following[1] < 300 and after is not None and \
+                    after[0] == "sky" and only_spoke(args.events, following[1] - 2, following[2] + 5):
+                # The ship flies on from there, and nothing came of it.
+                note(f"# A at {a_press[0]} over entry {entry[1]} only gave a message: left out")
+                count("message left out")
+            elif sky:
                 note(f"land {entry[1]} {p[0]:.1f} {p[2]:.1f} {p[1]:.1f} {p[3]}    # A at {a_press[0]}")
                 count("land")
             elif any(c[1] != "ground" and 0 <= c[0] - a_press[0] <= 5 for c in climb_at):
                 pass  # the A that took the ladder: the climb line above presses it
+            elif entry[1] == MOONFISH:
+                note(f"# a Moonfish (entry {MOONFISH}) at {a_press[0]}: left out")
+                count("Moonfish left out")
             else:
                 note(f"interact {entry[1]} {p[0]:.1f} {p[2]:.1f} {p[3]}    # A at {a_press[0]}")
                 count("interact")
         elif entry is not None:
             p = entry[2] or where_end
+            if sky and moving and abs(p[1] - moving[-1][3]) > 20.0:
+                # Climbed or sunk into on the spot: land flies to the altitude and ends with the entry.
+                note(f"land {entry[1]} {p[0]:.1f} {p[2]:.1f} {p[1]:.1f} {p[3]}    # control taken at {b + 1}")
+                count("land")
+                continue
             note(f"exit {entry[1]} {p[0]:.1f} {p[2]:.1f} {p[3]}    # control taken at {b + 1}")
             count("exit")
         elif presses and any(bits & START for _, bits in presses):
             note(f"# Start at {b}: a menu, left out")
             count("menu left out")
+        elif presses and any(bits & Y for _, bits in presses):
+            note(f"# Y at {b}: the map, left out")
+            count("map left out")
+        elif sky and a_press is not None and control[a_press[0] - 1] == "free":
+            # A press the map's own script waits for, with no entry to land on: the session's own.
+            p = s.where(a_press[0]) or where_end
+            note(f"sail {p[0]:.1f} {p[2]:.1f} {p[1]:.1f}    # A at {a_press[0]}, answered by the map's script")
+            note(f"clip {a_press[0] - 14} {a_press[0] + 6}")
+            count("clip")
+        elif sky and not moving and abs(where_end[1] - (s.where(a) or where_end)[1]) > 20.0:
+            p = s.where(max(a, b - 20))  # straight up or down, into where the script takes over
+            note(f"sail {p[0]:.1f} {p[2]:.1f} {p[1]:.1f}    # control taken at {b + 1}")
+            count("sail")
         elif any(s.stick_pushed(f) for f in range(b - 10, b + 1)):
             note(f"reach {where_end[0]:.1f} {where_end[2]:.1f} {where_end[3]}    # control taken at {b + 1}")
             count("reach")
         else:
+            # A map's script can start with the player free but nowhere yet (0, 0) until its scene
+            # begins: a walk would fail there, a reach takes 180 free frames or ends with control.
+            if (s.where(max(a, b - 20)) or where_end)[:3] == (0.0, 0.0, 0.0):
+                for _ in range((b + 1 - a) // 180 + 1 if b - a > 85 else 0):
+                    note(f"reach 0.0 0.0 0    # nobody is placed yet, {a} to {b}")
+                    count("reach")
             note(f"# the game took control at {b + 1}")
     else:
         note("stop")
-    sys.stdout.write("\n".join(out) + "\n")
+    sys.stdout.write("\n".join(face_doors(out)) + "\n")
     print("extract: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items())), file=sys.stderr)
     return 0
 

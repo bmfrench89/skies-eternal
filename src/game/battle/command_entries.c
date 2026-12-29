@@ -777,7 +777,7 @@ extern s32 battle_resources_ready(void);
 extern void *battle_record_table_find_named_payload(char *name);
 extern void battle_vector_copy(Vec3f *,Vec3f *);
 extern void direction_angles_from_a_to_b(Angles *,Vec3f *,Vec3f *);
-extern void ninja_records_copy_first_word(void* src, void* dst, s16 count, int selector_wide);
+extern void ninja_records_copy_first_word(void* src, void* dst, s32 count, int selector_wide);
 extern void battle_model_reference_fill(void* path, void* name, void* out, int id_wide, int mode_wide);
 extern void draw_context_pop(s32);
 extern s32 draw_context_push(BattleDrawFullscreenFadeContext *);

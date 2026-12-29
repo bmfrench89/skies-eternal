@@ -1893,14 +1893,14 @@ void battle_piece_task_wait_then_callback(BattlePieceTaskWaitThenCallbackObject 
     index = object->state_24->index;
     switch (object->state) {
     case 0:
-        if (((int (*)(s16, int))battle_slot_readiness_filter)(index, 0x16) != 0) {
+        if (((int (*)(int, int))battle_slot_readiness_filter)(index, 0x16) != 0) {
             ((void (*)(s16, int))battle_slot_pick_idle_state)(index, 0);
             object->state = 1;
         }
         break;
 
     case 1:
-        if (((int (*)(s16, int))battle_slot_readiness_filter)(index, 0) != 0) {
+        if (((int (*)(int, int))battle_slot_readiness_filter)(index, 0) != 0) {
             if (((BattlePieceTaskWaitThenCallbackState *)TASK_SLOT0(battle_piece_tasks[index]))->callback_10 != 0) {
                 battle_piece_tasks[index]->callback = (void (*)(BattlePieceTaskWaitThenCallbackObject *))
                     HOST(((BattlePieceTaskWaitThenCallbackState *)TASK_SLOT0(battle_piece_tasks[index]))->callback_10);
@@ -1945,7 +1945,7 @@ int battle_piece_task_start_command(BattlePieceTaskStartCommandObject *object)
     if (state->callback_10 != 0) {
         battle_piece_tasks[index]->callback = battle_piece_task_wait_then_callback;
         battle_piece_tasks[index]->state = 0;
-        if (((int (*)(s16, int))battle_slot_readiness_filter)(index, 0x16) != 0) {
+        if (((int (*)(int, int))battle_slot_readiness_filter)(index, 0x16) != 0) {
             if (index <= 3) {
                 for (count = 0; count < 12; count++) {
                     board_step_candidates[count].distance = 127;
@@ -2035,7 +2035,7 @@ void battle_piece_task_idle(BattlePieceTaskStartCommandObject *object)
     if (state->callback_10 != 0) {
         battle_piece_tasks[index]->callback = battle_piece_task_wait_then_callback;
         battle_piece_tasks[index]->state = 0;
-        if (((int (*)(s16, int))battle_slot_readiness_filter)(index, 0x16) != 0) {
+        if (((int (*)(int, int))battle_slot_readiness_filter)(index, 0x16) != 0) {
             if (index <= 3) {
                 for (count = 0; count < 12; count++) {
                     board_step_candidates[count].distance = 127;

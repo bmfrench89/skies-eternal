@@ -187,6 +187,8 @@ add_library(skies_runtime OBJECT
   src/devtools/ship_watch.c
   src/devtools/ship_driver.c
   src/devtools/save_driver.c
+  src/devtools/heal_driver.c
+  src/devtools/shop_driver.c
   src/devtools/pilot.c
   src/host/trap.c
   src/host/vi.c)

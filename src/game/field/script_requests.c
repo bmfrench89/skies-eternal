@@ -173,7 +173,7 @@ extern FieldActor *player_actor;
 extern ScriptObjectQueueTag0aLookup *field_index_spawned_object(u32 identifier);
 extern void debug_print_compiled_out(char* format, ...);
 extern ScriptObjectQueueTag0aObject *arena_allocate_counted_list0(u32 count, u32 size);
-extern void *script_slot_object_post(ScriptObjectQueueTag0aRecord *record, u16 identifier);
+extern void *script_slot_object_post(ScriptObjectQueueTag0aRecord *record, u32 identifier);
 extern void script_task_record_insert(ScriptObjectQueueTag0aRecord *record);
 extern void script_command_post_object(ScriptObjectQueueTag0aRecord *record, u32 type, u32 identifier, u32 tag, u32 instance, ScriptObjectQueueTag0aObject *object);
 extern void script_command_post_object_unlinked(ScriptMessageShowTextRecord *record, u32 type, u32 identifier, u32 tag, s16 value, ScriptMessageShowTextObject *object);
@@ -234,7 +234,7 @@ s32 script_object_queue_tag0a(u32 identifier, const Vec3f *position,
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag0aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;
@@ -315,7 +315,7 @@ s32 script_object_queue_tag20(u32 identifier, u32 field_1C, u32 field_20,
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag0aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;
@@ -391,7 +391,7 @@ s32 script_object_queue_tag12(u32 identifier, u32 field_1C, u32 field_20, s32 am
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag0aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;
@@ -465,7 +465,7 @@ s32 script_object_queue_tag13(u32 identifier, u32 field_1C, u32 field_20, s32 am
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag0aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;
@@ -539,7 +539,7 @@ s32 script_object_queue_tag03(u32 identifier, u32 field_1C)
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag0aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;

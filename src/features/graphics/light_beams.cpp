@@ -744,6 +744,14 @@ float fog_at(float distance) {
     }
 }
 
+/* Whether the fog in force hardly rises on the way to `distance`: a ship's coming and going (skies_real_clouds_veil), or a lamp too near
+ * for the scene's fog to matter. */
+bool fog_is_level(float distance) {
+    float projection[16], fog[6];
+    skies_scene_view_now(projection, fog);
+    return fog[2] - fog[1] > 16.0f * distance;
+}
+
 /* Whether the camera looks into a lamp that is large in the view: the deck's floodlight in the opening. The game's cone
  * lights its glass there, bars and all, with scenery behind it and no sky for the clouds to miss, so it stays. Soft light in
  * its place left the lamp grey, and a disc laid over it hid the bars (Mac, 2026-12-26, c06586a7 and fc0ffc74). */
@@ -789,7 +797,12 @@ extern "C" int skies_light_beam(const void *drawn) {
     beam.lens[1] = model_projection[11];
     /* Fog turns the game's additive strips toward its own colour, not to nothing, so they are seen further into it than
      * scenery is: Valua's at tick 2640, where a plain share left nearly none (Mac, 2026-12-26, 9c41d770). */
-    beam.clear = std::sqrt(1.0f - fog_at(-beam.lamp[2]));
+    beam.clear = 1.0f - fog_at(-beam.lamp[2]);
+    /* But the lamp of a ship that comes or goes does so with the ship: by the root it still shone where the ship was gone
+     * (by Sailors' Island, ticks 3428 and 3444: Mac, 2026-12-28, 2ad21959). */
+    if (!fog_is_level(-beam.lamp[2])) {
+        beam.clear = std::sqrt(beam.clear);
+    }
     static const bool trace = getenv("SKIES_BEAMS_TRACE") != nullptr;
     static std::vector<const void *> traced;
     if (trace && std::find(traced.begin(), traced.end(), drawn) == traced.end() && traced.size() < 256) {

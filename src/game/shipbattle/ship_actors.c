@@ -1802,7 +1802,7 @@ extern s32 ship_resource_name_prefix_class(ResourceData *);
 extern s32 ship_pick_slot_facing_farthest(s32 side, s32 target);
 extern void ship_records_clear_pending_flags(void);
 extern void ship_owner_mark_output_pending(s32 index, s32 slot);
-extern void ship_combination_queue_add(s16 first, s16 second);
+extern void ship_combination_queue_add(s32 first, s32 second);
 extern void ship_record20_clear(void *self);
 extern void *ship_pcm_stream_take_and_start(s32 stream_number);
 extern int ship_pcm_stream_prepare(int stream_number);

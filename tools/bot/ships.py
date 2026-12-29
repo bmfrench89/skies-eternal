@@ -5,11 +5,11 @@
         The ship battles the disc has a script for (field/me5NNa.sct), and which of them have
         the map the battle is fought on (field/a5NNa.mld): one without it cannot be started.
         Writes build/bot/ships.json. The disc's own data: it stays under build/.
-    ships.py run START NUMBER [--policy win|cover] [--full]
+    ships.py run START NUMBER [--policy win|cover|care] [--full | --no-cheats]
         One ship battle, started from a save as a script's own warp starts it (the pilot's
         `ship` goal) and played to the end of its script. --easy-battles (each side's next hit
         is its last) unless --full, which fights it at its real length with the party's ship
-        kept at full HP (--invincible).
+        kept at full HP (--invincible), or --no-cheats, which holds nothing.
     ships.py all START [--policy P] [--full] [--only N,N...] [--again]
         Every battle of ships.json that has its map, one run each, one after another. A battle
         that has a finished run in the label's folder is skipped unless --again.
@@ -75,7 +75,7 @@ def room(options) -> bool:
 
 def folder_of(options, start: dict, number: int) -> Path:
     label = options.label or maptour.label_of_checkout()
-    return OUT / label / f"{number}-{start['name']}{'-full' if options.full else ''}"
+    return OUT / label / f"{number}-{start['name']}{'-full' if options.full else '-fair' if options.no_cheats else ''}"
 
 
 def play(options, start: dict, number: int) -> int:
@@ -87,7 +87,7 @@ def play(options, start: dict, number: int) -> int:
     route = out / "ship.route"
     route.write_text(f"# ship battle {number} from {start['name']} (tools/bot/ships.py)\nfrom {FROM}\n"
                      f"ships {options.policy}\nship {number}\nstop\n")
-    cheat = "--invincible" if options.full else "--easy-battles"
+    cheat = "--invincible" if options.full else "" if options.no_cheats else "--easy-battles"
     command = [sys.executable, str(REPO / "tools/run/run.py"), "--build", str(binary),
                "--name", f"ships_{out.parent.name}_{out.name}", "--log", str(out / "run.log"),
                "--timeout", str(600 + options.frames // 20), "--",
@@ -96,11 +96,11 @@ def play(options, start: dict, number: int) -> int:
                "--press", maptour.LOAD_ROUTE.read_text().strip(),
                "--route", str(route), "--route-log", str(out / "route-log.txt"),
                "--trace-events", str(out / "events.txt"), "--capture-dir", str(out / "captures"),
-               "--frames", str(options.frames), cheat]
+               "--frames", str(options.frames), *([cheat] if cheat else [])]
     if options.captures:
         command += ["--capture", ",".join(str(f) for f in range(FROM + 300, options.frames, options.captures))]
     command += shlex.split(options.extra_args or "")
-    print(f"ships.py: battle {number} from {start['name']} ({start['comment']}), {cheat}, into {out}", flush=True)
+    print(f"ships.py: battle {number} from {start['name']} ({start['comment']}), {cheat or 'no cheats'}, into {out}", flush=True)
     with open(out / "run.out", "w") as log:
         code = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT)
     log = (out / "route-log.txt").read_text() if (out / "route-log.txt").exists() else ""
@@ -240,8 +240,10 @@ def main() -> int:
         else:
             p.add_argument("--only", help="these battles, by number, with commas")
             p.add_argument("--again", action="store_true")
-        p.add_argument("--policy", default="cover", choices=("win", "cover"))
-        p.add_argument("--full", action="store_true")
+        p.add_argument("--policy", default="cover", choices=("win", "cover", "care"))
+        length = p.add_mutually_exclusive_group()
+        length.add_argument("--full", action="store_true")
+        length.add_argument("--no-cheats", action="store_true", help="neither cheat: whether the policy wins")
         p.add_argument("--frames", type=int, default=120000, help="the most a run may take")
         p.add_argument("--label")
         p.add_argument("--build", default="macos-release")

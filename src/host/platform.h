@@ -1073,6 +1073,10 @@ void skies_real_clouds_begin(unsigned vertices, int format); /* format -1: a dis
 void skies_real_clouds_sky_model(int drawing, const float *centre, float radius);
 int skies_real_clouds_hides(int see_through); /* a painted cloud or see-through backdrop the weather leaves out */
 int skies_real_clouds_backdrop(void); /* inside a backdrop model's draw */
+/* What is drawn until the next call, `away` from the camera, is a share `shown` of itself (1: all, the ordinary state) and the rest
+ * what lies behind it. 0, and nothing done, when the clouds don't fill the fog: then it is for the draw's own blending. */
+int skies_real_clouds_veil(float shown, float away);
+void skies_scene_dissolve(float share); /* the draws from here on leave out this share of their pixels */
 void skies_real_clouds_frame_end(void);
 void skies_real_clouds_blend_mode(int mode); /* GXSetBlendMode's adapter (src/sdk/gx_objects.c) */
 
@@ -1370,6 +1374,7 @@ extern int skies_scene_posing;
 void skies_scene_note_fog(int type, float start, float end, float near_plane, float far_plane, const void *colour);
 void skies_scene_note_zmode(int compare, int func, int update);
 void skies_scene_note_blend(int mode, int source, int destination, int op);
+void skies_scene_note_dissolve(float share);
 void skies_scene_note_projection(const float *matrix, int type); /* GXSetProjection's adapter (cel_shade.cpp) */
 /* The passes over the finished 3D scene (clouds, shafts, ink and the rest) run where the game
  * first loads the 2D projection. That adapter asks whether to hold them: 1 while items of the

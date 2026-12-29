@@ -73,6 +73,7 @@ extern void clip_planes_pop(void);
 extern void view_set_near_far(float near, float far);
 extern float skies_weather_far(float far); /* src/features/worldmap/weather.cpp: farther with --weather */
 extern void route_object_draw_with_textures(FieldActor *actor);
+extern float (*matrix_stack_top)[4]; /* the matrix stack's top: the view, between two draws */
 
 /* A map file as model_load_relocate_mld leaves it, and one of its records. */
 typedef struct {
@@ -350,13 +351,19 @@ static void draw_ship(const SkiesTrafficShip *ship, float shown) {
     actor->angle = ship->heading;
     actor->angle_z = (unsigned int)ship->bank;
     actor->scale.x = actor->scale.y = actor->scale.z = ship_scale; /* every record's own is 1 */
-    actor->fade = ship->presence * shown - 1.0f; /* 0 is solid */
+    shown *= ship->presence;
+    {
+        const float *view = matrix_stack_top[2];
+        const float away = -(view[0] * actor->position.x + view[1] * actor->position.y + view[2] * actor->position.z + view[3]);
+        actor->fade = skies_real_clouds_veil(shown, away) ? 0.0f : shown - 1.0f; /* 0 is solid */
+    }
     if (look->frames > 1.0f) {
         actor->frame = (float)fmod(traffic_clock + 17.0 * ship->part, look->frames - 1.0f);
         actor->step_190 = 0; /* the clock steps it */
     }
     skies_frame_rate_part(ship->part);
     route_object_draw_with_textures(actor);
+    skies_real_clouds_veil(1.0f, 0.0f);
 }
 
 static void set_clock(void) {

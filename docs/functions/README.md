@@ -2649,3 +2649,4 @@ lessons learned, the development notes and
 | `skies_display_clock_deadline` | System | display sync: how long after a refresh a frame must be queued to be shown at the soonest (Android 13 on) | [src/host/display_clock.c](../../src/host/display_clock.c) |
 | `skies_ai_host_period` | Audio | display sync: the AI buffer's length on the host's clock | [src/host/audio.c](../../src/host/audio.c) |
 | `skies_audio_output_rate` | Audio | display sync: the output's playback rate | [src/host/audio_output.c](../../src/host/audio_output.c) |
+| `fn_80210860` (`script_slot_object_post`) | Field scripts | ask an actor's script to take hold before it is given something to do | [src/game/field/script_tasks.c](../../src/game/field/script_tasks.c) |

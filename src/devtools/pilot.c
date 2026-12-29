@@ -19,7 +19,9 @@
  *              control comes back: A every 20 frames (the results); a ship battle: its
  *              driver's presses (ship_driver.c), and the party's ship sunk fails the run;
  *              the save menu: its driver's (save_driver.c), to the next `save` line's
- *              file, or out of it with no such line; anything else
+ *              file, or out of it with no such line; the field menu, which only the healing
+ *              driver opens (heal_driver.c): its presses; a shop, when a `buy` line is
+ *              next: its driver's (shop_driver.c); anything else
  *              without free control (a scene, a fade, a load): nothing
  *   goals      the route's lines, one at a time, only while the player has free control
  *
@@ -57,7 +59,12 @@
  *   from FRAME            until frame FRAME and the field on a map other than the title, the
  *                         pad is --press's (a load route)
  *   battles POLICY        from here on the battle driver (battle_driver.c) gives the party's
- *                         commands: win, cover, endure or queue
+ *                         commands: win, cover, endure, queue or care
+ *   heavy EVENT ENEMY FIRST GAP PERCENT   what a lost try taught `battles care`: in event battle EVENT
+ *                         that kind of enemy hits for PERCENT of full HP in round FIRST, and every GAP after (0: no more)
+ *   storm EVENT ENEMY PERCENT [FIRST AGAIN]   and that it has one that hits several members at once, which may come
+ *                         in any round but those between FIRST and AGAIN
+ *   calls EVENT           and that the boss of event battle EVENT calls for help: it is the target from the start
  *   order SLOT KIND [ID [TARGET]]   a turn for a member under `battles queue`: focus, magic,
  *                         smove, attack, guard, item or special, with its id (0x for hex) and
  *                         the slot to aim at. Read with the file, so it takes no turn here
@@ -65,13 +72,25 @@
  *                         of battle/epevent.evp) at a stage, as a script would, and fight it
  *   encounters [ZONE]     fight every formation of an encounter zone of the map, or of all
  *                         eight, one after another
- *   ships POLICY          how the ship battle driver plays from here on: win (without a line) or cover
+ *   ships POLICY          how the ship battle driver plays from here on: win (without a line), cover or care
  *   ship N [L]            start ship battle N (its script field/meNNNL.sct, L `a` without one) as a
  *                         script's own warp does, and play it until its script is through. A choice
  *                         with no choose line ahead gets each answer in turn
  *   save FILE             save to a file of the save menu's page (0 the first), whether the line before
  *                         opened the menu (a save point) or, with none open, L + R + Z
  *                         (--save-anywhere). Done once the save is written and the menu closed
+ *   heal [PERCENT]        heal the party from the field menu, magic and items, until nobody is under
+ *                         PERCENT (default 90) of full HP or nothing is left to heal with
+ *   healing PERCENT       from here on, do that whenever control is free and somebody is under PERCENT,
+ *                         before going on with the route; 0 stops it
+ *   equip                 dress the party from the field menu: a weapon or armor stronger than the one
+ *                         worn, and an accessory for whoever has none, until the bag holds none better
+ *   equip ITEM            and first that accessory on whoever can wear it, whatever they wore, from here
+ *                         on: the ring against the colour of the enemy ahead; equip 0 lets it go
+ *   equipping 1           from here on, do that too whenever control is free; 0 stops it
+ *   feed                  feed the Moonberries in the bag from the field menu, to whoever gets the
+ *                         strongest attacking S-move for them, until they buy none
+ *   feeding 1             from here on, do that too whenever control is free; 0 stops it
  *   moves N STAGE         fight formation N again and again until every spell and S-move the
  *                         lineup knows has been done (with `battles cover`)
  *
@@ -95,6 +114,7 @@
  */
 
 #include "../game/include/battle_access.h"
+#include "../game/include/field_menu_access.h"
 #include "bot.h"
 #include "bridge.h"
 #include "platform.h"
@@ -112,12 +132,15 @@
 #define WALK_RADIUS 8.0f
 #define SPOT_RADIUS 3.0f     /* interact, exit, reach, land: how close to the recorded spot */
 #define PUSH_FRAMES 120      /* exit, reach: how long to walk on past the spot */
+#define PRESS_SETTLE 32 /* free frames after the last A at a spot for what it starts to show */
 #define REACH_SETTLE 60      /* reach: free frames at the spot with nothing happening */
 #define DIGEST_SETTLE 45     /* the log's digest: free frames in a row after the goal's end */
 #define LOOKAHEAD 8          /* walk: later walk points to rejoin at */
 #define NAV_MAX 8192
 #define NAV_AHEAD 5.0f
 #define CIRCLE_FRAMES 600    /* sail: the most a circle to the altitude takes */
+#define UNASKED_FIRST 3      /* a choice with no choose line: times 0 is the answer, before the last one is
+                              * (a merchant asks again until told to leave) */
 #define CHOICE_GRACE 60      /* choose: free frames with no choice before it is unused */
 #define EXPLORE_MENU 600     /* explore, and after a choice: frames held with nothing to press before B backs out */
 #define EXPLORE_HELD 9000    /* explore: frames without free control before the run fails */
@@ -142,16 +165,25 @@
 #define SHIP_AFTER 3600      /* and after one ends, before no other phase is taken to follow */
 #define SAVE_EVERY 60        /* save: free frames before L + R + Z, and between two tries */
 #define SAVE_TRIES 5
+#define BUY_WAIT 600         /* buy: free frames for the merchant to open the shop */
+#define HEAL_TO 90           /* heal: percent of full HP nobody is left under */
+#define REFILL_UNDER 60       /* healing: percent of their MP under which a member is given MP items, */
+#define REFILL_TO 80          /* and the percent they are given them to */
+#define HEAL_WAIT 600        /* heal: free frames the menu may take before it can open */
+#define HEAL_SETTLE 30       /* healing: free frames in a row before the menu is opened */
 
 typedef enum {
     GOAL_PAD, GOAL_CLIP, GOAL_MAP, GOAL_WALK, GOAL_INTERACT, GOAL_EXIT, GOAL_REACH, GOAL_CLIMB,
     GOAL_CHOOSE, GOAL_SAIL, GOAL_LAND, GOAL_STOP, GOAL_EXPLORE, GOAL_FROM, GOAL_BATTLES, GOAL_FIGHT,
-    GOAL_ENCOUNTERS, GOAL_MOVES, GOAL_SHIPS, GOAL_SHIP, GOAL_SAVE
+    GOAL_ENCOUNTERS, GOAL_MOVES, GOAL_SHIPS, GOAL_SHIP, GOAL_SAVE,
+    GOAL_HEAL, GOAL_HEALING, GOAL_EQUIP, GOAL_EQUIPPING, GOAL_BUY,
+    GOAL_FEED, GOAL_FEEDING
 } GoalKind;
 
 static const char *const kind_names[] = {"pad", "clip", "map", "walk", "interact", "exit", "reach",
                                          "climb", "choose", "sail", "land", "stop", "explore", "from",
-                                         "battles", "fight", "encounters", "moves", "ships", "ship", "save"};
+                                         "battles", "fight", "encounters", "moves", "ships", "ship", "save", "heal", "healing",
+                                         "equip", "equipping", "buy", "feed", "feeding"};
 
 typedef struct {
     GoalKind kind;
@@ -159,13 +191,15 @@ typedef struct {
     unsigned int id;     /* interact, exit, land: the entry; map: the route number; clip: A;
                           * from: the frame; battles: the policy; fight, moves: the formation;
                           * encounters: the zone, 0 for all; ships: the policy; ship: the
-                          * route word; save: the file */
-    unsigned int until;  /* clip: B; map, ship: the letter; stop: 1 for shipbattle; fight, moves: the stage */
+                          * route word; save: the file; heal, healing: the percent;
+                          * equipping, feeding: 1 on, 0 off; buy: the item */
+    unsigned int until;  /* clip: B; map, ship: the letter; stop: 1 for shipbattle; fight, moves: the stage;
+                          * buy: how many the bag should hold */
     float x, z, y, radius;
     float heading;       /* a world angle, NAN when none */
     int stick_x, stick_y; /* climb */
     int answer;          /* choose; fight: 1 for an event battle */
-    int used;            /* choose: taken by the reflex (or passed); save: written */
+    int used;            /* choose: taken by the reflex (or passed); save: written; buy: bought */
 } Goal;
 
 typedef struct {
@@ -182,6 +216,7 @@ float skies_autopilot_steer(float target);
 void skies_autopilot_stick(PADStatus *pad, float stick);
 float skies_autopilot_facing(void);
 float skies_autopilot_turn(void);
+float skies_autopilot_toward(float angle);
 void skies_autopilot_learn(float stick);
 int skies_autopilot_fly(PADStatus *pad, unsigned int frame, float tx, float tz, float radius, float y);
 void skies_autopilot_leg(unsigned int frame);
@@ -204,9 +239,14 @@ static unsigned int phase_free;       /* free_frames when the phase began */
 static unsigned int entries_at_start; /* events.c's count of entries started, at the start */
 static unsigned int jumps_at_start;   /* and of warps inside a route */
 static int number_at_start, letter_at_start;
+static int unasked;                   /* choices since it began that no choose line was for */
 static int control_taken;             /* reach: the game took control since the goal began */
 static int was_free;
 static int climbing_seen;
+static int healing_under;              /* healing: heal when somebody is under this percent; 0 never */
+static int equipping;                  /* equipping: dress the party when there is better gear */
+static int feeding;                    /* feeding: feed the Moonberries that buy an S-move */
+static unsigned int healing_free;     /* free frames in a row since control came back */
 static size_t clip_at;
 static float back_x, back_z;          /* the step back the ladder walks to */
 static int altitude_watch;            /* sail, land: at the point, watching the altitude */
@@ -312,6 +352,20 @@ static int load_pad(const char *path) {
     return 1;
 }
 
+/* `heavy EVENT ENEMY FIRST GAP PERCENT`: the battle watch's (battle_watch.c). */
+static int read_heavy(const char *line) {
+    int event, enemy, first, gap, percent;
+    return sscanf(line, "%*s %d %d %d %d %d", &event, &enemy, &first, &gap, &percent) == 5 &&
+           skies_battle_watch_warn(event, enemy, first, gap, percent);
+}
+
+/* `storm EVENT ENEMY PERCENT [FIRST AGAIN]`: the same. */
+static int read_storm(const char *line) {
+    int event, enemy, percent, first = 0, again = 0;
+    return sscanf(line, "%*s %d %d %d %d %d", &event, &enemy, &percent, &first, &again) >= 3 &&
+           skies_battle_watch_warn_storm(event, enemy, percent, first, again);
+}
+
 /* `order SLOT KIND [ID [TARGET]]`: the battle driver's (battle_driver.c). */
 static int read_order(const char *line) {
     char kind[16];
@@ -414,6 +468,12 @@ int skies_pilot_open(const char *path, const char *log_path) {
                    skies_driver_policy(text) != 0) {
             goal.kind = GOAL_BATTLES;
             goal.id = (unsigned int)skies_driver_policy(text);
+        } else if (strcmp(command, "calls") == 0 && sscanf(line, "%*s %u", &n) == 1 && skies_battle_watch_warn_calls((int)n)) {
+            continue;
+        } else if (strcmp(command, "heavy") == 0 && read_heavy(line)) {
+            continue;
+        } else if (strcmp(command, "storm") == 0 && read_storm(line)) {
+            continue;
         } else if (strcmp(command, "order") == 0 && read_order(line)) {
             continue;
         } else if (strcmp(command, "fight") == 0 && (fields = sscanf(line, "%*s %u %u %255s", &n, &m, text)) >= 2 &&
@@ -436,6 +496,27 @@ int skies_pilot_open(const char *path, const char *log_path) {
             goal.until = fields == 2 ? (unsigned char)text[0] : 'a';
         } else if (strcmp(command, "save") == 0 && sscanf(line, "%*s %u", &n) == 1 && n < 7) {
             goal.kind = GOAL_SAVE;
+            goal.id = n;
+        } else if (strcmp(command, "heal") == 0) {
+            goal.kind = GOAL_HEAL;
+            goal.id = sscanf(line, "%*s %u", &n) == 1 && n <= 100 ? n : HEAL_TO;
+        } else if (strcmp(command, "healing") == 0 && sscanf(line, "%*s %u", &n) == 1 && n <= 100) {
+            goal.kind = GOAL_HEALING;
+            goal.id = n;
+        } else if (strcmp(command, "buy") == 0 && sscanf(line, "%*s %u %u", &n, &m) == 2 && n > 0) {
+            goal.kind = GOAL_BUY;
+            goal.id = n;
+            goal.until = m;
+        } else if (strcmp(command, "equip") == 0) {
+            goal.kind = GOAL_EQUIP;
+            goal.used = sscanf(line, "%*s %u", &goal.id) == 1; /* an accessory named, 0 to let it go */
+        } else if (strcmp(command, "equipping") == 0 && sscanf(line, "%*s %u", &n) == 1 && n <= 1) {
+            goal.kind = GOAL_EQUIPPING;
+            goal.id = n;
+        } else if (strcmp(command, "feed") == 0) {
+            goal.kind = GOAL_FEED;
+        } else if (strcmp(command, "feeding") == 0 && sscanf(line, "%*s %u", &n) == 1 && n <= 1) {
+            goal.kind = GOAL_FEEDING;
             goal.id = n;
         } else if (strcmp(command, "moves") == 0 && sscanf(line, "%*s %u %u", &n, &m) == 2) {
             goal.kind = GOAL_MOVES;
@@ -551,11 +632,13 @@ static void begin_goal(unsigned int frame) {
     best_distance = INFINITY;
     phase = 0;
     tries = 0;
+    back_x = back_z = NAN;
     entries_at_start = skies_events_entries(NULL, NULL);
     jumps_at_start = skies_events_jumps();
     number_at_start = skies_sense_route_number();
     letter_at_start = skies_sense_route_letter();
     control_taken = 0;
+    unasked = 0;
     climbing_seen = 0;
     altitude_watch = 0;
     clip_at = 0;
@@ -611,13 +694,15 @@ static void pulse(PADStatus *pad, unsigned int frame, u16 buttons, unsigned int 
     }
 }
 
-/* The next choose the choice reflex answers: the first not yet used. */
+/* The next choose the choice reflex answers: the first not yet used, up to three goals ahead, buys
+ * apart (a merchant asks again after any number of them). */
 static Goal *pending_choice(void) {
-    size_t i;
-    for (i = 0; i < goal_count && i <= goal_next + 3; i++) {
+    size_t i, last = goal_next + 3;
+    for (i = 0; i < goal_count && i <= last; i++) {
         if (goals[i].kind == GOAL_CHOOSE && !goals[i].used) {
             return &goals[i];
         }
+        last += i >= goal_next && goals[i].kind == GOAL_BUY;
     }
     return NULL;
 }
@@ -650,8 +735,11 @@ static void choice_reflex(PADStatus *pad, unsigned int frame) {
                       in_turn.answer);
         } else if (answering == NULL) {
             static Goal none;
-            skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: a choice with no choose line ahead; answering 0", frame);
+            memcpy(&count, block + 0x20, sizeof(count));
             none.kind = GOAL_CHOOSE;
+            none.answer = unasked++ < UNASKED_FIRST ? 0 : count - 1;
+            skies_log(SKIES_LOG_WARNING, MODULE, "frame %u: a choice with no choose line ahead; answering %d", frame,
+                      none.answer);
             answering = &none;
         } else {
             skies_log(SKIES_LOG_INFO, MODULE, "frame %u: line %u answers %d", frame, answering->line,
@@ -791,7 +879,7 @@ static int face(PADStatus *pad, unsigned int frame, float angle) {
         return 1;
     }
     if (frame % 4 == 0) {
-        float stick = wrap(turn - angle);
+        float stick = skies_autopilot_toward(angle);
         pad->stickX = (s8)lrintf(127.0f * cosf(stick));
         pad->stickY = (s8)lrintf(127.0f * sinf(stick));
     }
@@ -812,7 +900,7 @@ static int turn_to(PADStatus *pad, unsigned int frame, float angle) {
     }
     if (frame - tap_frame >= 4) {
         float turn = skies_autopilot_turn();
-        tap = isnan(turn) ? PI_F / 2.0f : wrap(turn - angle);
+        tap = isnan(turn) ? PI_F / 2.0f : skies_autopilot_toward(angle);
         tap_frame = frame;
         pad->stickX = (s8)lrintf(127.0f * cosf(tap));
         pad->stickY = (s8)lrintf(127.0f * sinf(tap));
@@ -943,6 +1031,18 @@ static int goal_done_anytime(Goal *goal, unsigned int frame) {
                ((skies_sense_free_control() && skies_sense_route_word() < 500) || frame - ship_over > SHIP_AFTER);
     case GOAL_SAVE:
         return goal->used && !skies_save_driver_open();
+    case GOAL_BUY: /* the last of a run of them ends with the shop closed */
+        return goal->used && ((goal_next + 1 < goal_count && goals[goal_next + 1].kind == GOAL_BUY) ||
+                              !skies_shop_driver_open());
+    case GOAL_HEALING:
+        healing_under = (int)goal->id;
+        return 1;
+    case GOAL_EQUIPPING:
+        equipping = (int)goal->id;
+        return 1;
+    case GOAL_FEEDING:
+        feeding = (int)goal->id;
+        return 1;
     case GOAL_MOVES: /* in the battle too, once the round with the last move has played out */
         return skies_driver_moves_left() == 0 &&
                !(main_mode == 7 && battle_running() && battle_phase() >= BATTLE_PHASE_START_ACTION &&
@@ -1321,7 +1421,50 @@ static Goal *pending_save(void) {
     return NULL;
 }
 
-/* The save menu, and a ship battle: 1 when the frame was theirs. */
+/* The buy line the shop on screen is for: the one in hand, or one just ahead while the merchant's
+ * `interact` and `choose` end; one already bought only when no other follows, for the way out. NULL
+ * when the shop is not the driver's (an explore walk, say). */
+static Goal *pending_buy(void) {
+    Goal *bought = NULL;
+    size_t i;
+    for (i = goal_next; i < goal_count && (bought != NULL || i <= goal_next + 2); i++) {
+        if (goals[i].kind != GOAL_BUY) {
+            if (bought != NULL) {
+                break; /* the end of this visit's lines */
+            }
+            continue;
+        }
+        if (!goals[i].used) {
+            return &goals[i];
+        }
+        bought = &goals[i];
+    }
+    return bought;
+}
+
+/* What there is to do in the field menu: `starting` asks what opens it, else how far to go once it
+ * is open. */
+static SkiesMenuWork menu_work(int starting) {
+    SkiesMenuWork work = {0, 0, equipping, feeding};
+    const Goal *goal = &goals[goal_next];
+    if (goal->kind == GOAL_HEAL) {
+        work.percent = (int)goal->id;
+    } else if (healing_under > 0) {
+        work.percent = starting || healing_under > HEAL_TO ? healing_under : HEAL_TO;
+    }
+    if (work.percent > 0) {
+        work.mp = starting && goal->kind != GOAL_HEAL ? REFILL_UNDER : REFILL_TO;
+    }
+    if (goal->kind == GOAL_EQUIP || goal->kind == GOAL_FEED) {
+        work.gear |= goal->kind == GOAL_EQUIP;
+        work.feed |= goal->kind == GOAL_FEED;
+        work.mp = starting ? 0 : work.mp;
+        work.percent = starting ? 0 : work.percent;
+    }
+    return work;
+}
+
+/* The save menu, the field menu, and a ship battle: 1 when the frame was theirs. */
 static int menu_reflexes(PADStatus *pad, unsigned int frame) {
     const char *why = NULL;
     if (skies_save_driver_open()) {
@@ -1332,6 +1475,15 @@ static int menu_reflexes(PADStatus *pad, unsigned int frame) {
         if (save != NULL && skies_save_driver_saves() != before) {
             save->used = 1;
         }
+    } else if (skies_shop_driver_open() && pending_buy() != NULL) {
+        Goal *buy = pending_buy();
+        int done = 0;
+        held_frames = 0;
+        pad->button |= skies_shop_driver_buttons(frame, buy->used ? 0 : (int)buy->id, (int)buy->until, &done, &why);
+        buy->used |= done;
+    } else if (skies_heal_driver_open()) {
+        held_frames = 0;
+        pad->button |= skies_heal_driver_buttons(frame, menu_work(0), &why);
     } else if (skies_ship_watch_running()) {
         after_battle = 1; /* until control is back: the results take A */
         held_frames = 0;
@@ -1360,6 +1512,9 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
     switch (goal->kind) {
     case GOAL_WALK: {
         int result;
+        if (goal_next + 1 < goal_count && goals[goal_next + 1].kind == GOAL_CLIMB && skies_sense_action_class() > 0) {
+            return 1; /* on the ladder it leads to already */
+        }
         if (walk_rejoin(frame)) {
             return 0;
         }
@@ -1405,11 +1560,14 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
                 if (in_phase < 30 && !face(pad, frame, goal->heading)) {
                     return 0;
                 }
+                if (in_phase >= 16 * 4 && in_phase < 16 * 4 + PRESS_SETTLE && tries >= 2) {
+                    return 0; /* the last press may land yet: a door opened in the frame that gave up (map 115) */
+                }
                 if (in_phase % 16 < 4) {
                     float turn = skies_autopilot_turn();
                     pad->button = PAD_BUTTON_A;
                     if (!isnan(turn)) {
-                        float stick = wrap(turn - skies_autopilot_facing());
+                        float stick = skies_autopilot_toward(skies_autopilot_facing());
                         pad->stickX = (s8)lrintf(64.0f * cosf(stick));
                         pad->stickY = (s8)lrintf(64.0f * sinf(stick));
                     }
@@ -1464,18 +1622,50 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
         if (!climbing_seen) {
             unsigned int in_phase = free_frames - phase_free;
             float turn = skies_autopilot_turn();
-            if (in_phase < 30 && !face(pad, frame, goal->heading)) {
+            /* Each press walks the party about 3 units on, so once they are past the ladder the rest
+             * miss it too: back to where the climb began, then to 8 units before it, and again. */
+            if (phase == 2) {
+                if (move_to(pad, frame, back_x - (tries - 1) * 8.0f * cosf(goal->heading),
+                            back_z - (tries - 1) * 8.0f * sinf(goal->heading), 2.0f) != 0 || in_phase > 150) {
+                    phase = 0;
+                    phase_free = free_frames;
+                    best_distance = INFINITY;
+                    best_free = free_frames;
+                    path_count = -1;
+                    skies_autopilot_leg(frame);
+                }
+                return 0;
+            }
+            if (isnan(back_x)) {
+                skies_sense_player_xz(&back_x, &back_z);
+            }
+            /* A camera that swung on the way here (an entry at the ladder's foot) leaves what
+             * walking taught wrong, and face() then taps the same wrong way: after two taps,
+             * and between tries that did not get on, turn_to() learns it again. */
+            if (in_phase < 30 && !(in_phase < 8 ? face(pad, frame, goal->heading) : turn_to(pad, frame, goal->heading))) {
                 return 0;
             }
             if (in_phase % 16 < 4) {
                 pad->button = PAD_BUTTON_A;
                 if (!isnan(turn)) {
-                    float stick = wrap(turn - skies_autopilot_facing());
+                    float stick = skies_autopilot_toward(skies_autopilot_facing());
                     pad->stickX = (s8)lrintf(64.0f * cosf(stick));
                     pad->stickY = (s8)lrintf(64.0f * sinf(stick));
                 }
+            } else if (in_phase >= 30 && in_phase % 16 >= 6) {
+                turn_to(pad, frame, goal->heading);
             }
-            if (in_phase > 16 * 6) {
+            if (in_phase > 16 * 8 && tries < 2) {
+                tries++;
+                phase = 2;
+                phase_free = free_frames;
+                best_distance = INFINITY;
+                best_free = free_frames;
+                path_count = -1;
+                skies_log(SKIES_LOG_INFO, MODULE, "frame %u: line %u: not on it; going back", frame, goal->line);
+                return 0;
+            }
+            if (in_phase > 16 * 8) {
                 *why = "A while walking in did not get on";
                 return -1;
             }
@@ -1578,8 +1768,9 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
         }
     case GOAL_CHOOSE:
         /* An entry's script can leave a frame or two of free control before its dialog
-         * takes it, so a choose waits a moment before calling itself unused. */
-        if (!goal->used && free_frames < CHOICE_GRACE) {
+         * takes it, so a choose waits a moment before calling itself unused: that long in a row,
+         * since a battle can come before the question (event fight 34, map 17 i). */
+        if (!goal->used && (free_frames < CHOICE_GRACE || healing_free < CHOICE_GRACE)) {
             return 0;
         }
         if (!goal->used) {
@@ -1605,6 +1796,25 @@ static int run_goal(Goal *goal, PADStatus *pad, unsigned int frame, const char *
         return ship_goal(goal, frame);
     case GOAL_SAVE:
         return save_goal(pad, why);
+    case GOAL_BUY:
+        if (free_frames >= BUY_WAIT) {
+            *why = "no shop opened (the lines before a buy open one: interact, then choose)";
+            return -1;
+        }
+        return 0;
+    case GOAL_HEAL:
+    case GOAL_EQUIP:
+    case GOAL_FEED:
+        if (goal->kind == GOAL_EQUIP && goal->used) {
+            field_menu_favour((int)goal->id);
+        }
+        if (!skies_heal_driver_wants(menu_work(1))) {
+            return free_frames >= (skies_heal_driver_waits(menu_work(1)) ? HEAL_WAIT : HEAL_SETTLE);
+        }
+        if (free_frames >= HEAL_SETTLE) {
+            pad->button |= skies_heal_driver_buttons(frame, menu_work(0), why);
+        }
+        return 0;
     case GOAL_STOP:
     default:
         return 0;
@@ -1666,7 +1876,7 @@ int skies_pilot_pad(PADStatus *pad) {
     if (free_now && !was_free && (after_battle || held_frames > 300)) {
         skies_autopilot_leg(frame);
     }
-    if (was_free && !free_now && goal->kind == GOAL_REACH &&
+    if (was_free && !free_now && goal->kind == GOAL_REACH && !skies_heal_driver_open() &&
         (phase >= 1 || distance_to(goal->x, goal->z) < 30.0f)) {
         control_taken = 1; /* at the trigger, not anywhere on the way */
     }
@@ -1675,6 +1885,7 @@ int skies_pilot_pad(PADStatus *pad) {
         free_total++;
     } else {
         restart_settle();
+        healing_free = 0;
     }
     flush_log(0);
     if (answering != NULL && skies_sense_window_state() != 6) {
@@ -1762,6 +1973,9 @@ int skies_pilot_pad(PADStatus *pad) {
     if (main_mode == 7) {
         after_battle = 1;
         held_frames = 0;
+        if (goal->kind == GOAL_MAP) {
+            goal_start++; /* a map line's wait does not count the battle */
+        }
         if (current_battle_phase == 8) {
             fail(frame, "a game over");
             return 1;
@@ -1817,6 +2031,14 @@ int skies_pilot_pad(PADStatus *pad) {
     }
     after_battle = after_choice = 0;
     held_frames = 0;
+    healing_free++;
+    if ((healing_under > 0 || equipping || feeding) && healing_free > HEAL_SETTLE && phase == 0 && goal->kind != GOAL_EXPLORE &&
+        goal->kind != GOAL_HEAL && goal->kind != GOAL_EQUIP && goal->kind != GOAL_FEED && skies_sense_action_class() == 0 &&
+        skies_heal_driver_wants(menu_work(1))) {
+        const char *why = NULL;
+        pad->button |= skies_heal_driver_buttons(frame, menu_work(0), &why);
+        return 1; /* the goal's own clocks stand still */
+    }
     free_frames++;
 
     if (goal->kind == GOAL_EXPLORE) {

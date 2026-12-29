@@ -403,7 +403,7 @@ extern s32 draw_context_push(StreakQuadUpdateContext *context);
 extern void draw_context_init_default(StreakQuadUpdateContext *context);
 extern void arena_free_list0(void *);
 extern LensFxRecordRefreshData *arena_allocate_counted_list0(s32 heap, u32 size);
-extern s32 script_object_queue_tag1a(u32, u16);
+extern s32 script_object_queue_tag1a(u32, u32);
 extern s32 script_object_queue_tag19(u32 value, u32 owner, u32 identifier, const void *position, const void *rotation);
 extern double fn_802629B0(double y, double x);
 extern f32 angle_cosine_16bit(s32 angle);

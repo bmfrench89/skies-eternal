@@ -277,7 +277,7 @@ extern void inventory_query_items(FieldMenuBuildCurrentQueryOut *);
 extern void inventory_query_arts(FieldMenuBuildCurrentQueryOut *);
 extern void inventory_query_special_arts(FieldMenuBuildCurrentQueryOut *);
 extern int party_member_has_learned(void *, int);
-extern s32 equipment_check_usable(s32 member, s16 id);
+extern s32 equipment_check_usable(s32 member, s32 id);
 extern void *item_data_row(s16 value_wide);
 extern s8 item_category(s16 value_wide);
 extern SkiesTask *task_set_task(void *parent, void (*callback)(void));
@@ -1276,13 +1276,13 @@ void field_menu_fill_stat_row(int slot_wide, s32 item_id, int state_wide) {
         }
     }
 
-    item_stat_rows[slot].field_10 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x10);
-    item_stat_rows[slot].field_14 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x11);
-    item_stat_rows[slot].field_18 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x01);
-    item_stat_rows[slot].field_1C = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x12);
-    item_stat_rows[slot].field_20 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x13);
-    item_stat_rows[slot].field_24 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x14);
-    item_stat_rows[slot].field_28 = (s16)((s16 (*)(s16, s32))inventory_item_value_by_kind)((s16)item_id, 0x04);
+    item_stat_rows[slot].field_10 = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x10);
+    item_stat_rows[slot].field_14 = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x11);
+    item_stat_rows[slot].field_18 = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x01);
+    item_stat_rows[slot].field_1C = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x12);
+    item_stat_rows[slot].field_20 = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x13);
+    item_stat_rows[slot].field_24 = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x14);
+    item_stat_rows[slot].field_28 = (s16)((s16 (*)(s32, s32))inventory_item_value_by_kind)((s16)item_id, 0x04);
 }
 
 /* --- 0x80195CD0: the page count of a menu list query --- */

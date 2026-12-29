@@ -2,6 +2,21 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.0.2 (2026-12-29)
+
+A quick update for a freeze that stopped the story on Windows, with three smaller picture fixes.
+
+**A big thank you to [twoforty14-commits](https://github.com/twoforty14-commits)**, who reported the freeze, sent us their save, settings and log, tried everything we asked and stayed patient while we looked for it. That save is how we found it.
+
+**Before you update:** save states made in 2.0.1 won't load in 2.0.2. If you're in the middle of something, load your state in 2.0.1 and save in the game itself first. Your real saves carry over as always.
+
+- **Windows: the moving platforms in Rixis work.** When Vyse stepped onto one, the game could freeze for good, and the story couldn't go on. Your save is fine: load it in 2.0.2 and carry on from there. The same mistake is in every Windows version since 1.0. The other systems weren't affected.
+- **Windows: the same kind of mistake fixed elsewhere.** We searched the whole game for it and corrected the other places too, in battles, ship battles, shops and the equipment menus among others. We hadn't seen any of those go wrong.
+- **Weather: dark storm clouds are smooth.** A fine mesh of bands and dots showed on the dark towers of a storm.
+- **Ship traffic: far ships fade in and out properly.** With Real clouds or Weather on, a ship coming or going in the distance could stand in front of the clouds as a flat, pale blue shape, with its lamp still shining after it had gone. Ship and lamp now fade together.
+- **Widescreen: the pirate emblem is shaded as in the original.** The one behind the question about rumble got too bright towards the right.
+- **Still open: a freeze in the opening on one Windows PC.** On a PC with an Intel N150's built-in graphics, the game sometimes freezes about a minute into the opening, and the PC needs a restart afterwards. We don't know the cause yet. If it happens to you, tell us on [our Discord](https://discord.gg/zcEmHNqPjn) which graphics chip you have.
+
 ## 2.0.1 (2026-12-28)
 
 A quick update: saves from the European game, a portable version for Windows, and the cloud fixes we promised in 2.0.0.

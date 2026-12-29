@@ -100,6 +100,7 @@ int ship_magic_cost(int spell);
 int ship_crew_known(int id);                /* aboard, with a command, not used yet */
 int ship_crew_cost(int id);
 int ship_item_ids(int kind, int *ids, int maximum); /* the usable items carried */
+int ship_item_held(int id);                         /* how many of a ship item are in the hold */
 
 /* The two sides: 0 the party's ship, 1 the enemy's. */
 int ship_side_hp(int side, int *maximum);   /* the bar on screen, which sinks the ship; -1 for none */
@@ -118,5 +119,32 @@ typedef struct ShipCardView {
 } ShipCardView;
 
 int ship_card_view(int side, int round, ShipCardView *view); /* what a round was dealt; 0 for no card */
+
+/* What the turn being ordered has in store, as the grid's colours show the player: the figures
+ * ship_card_damage_roll scales a round's shots by, in tenths. */
+typedef struct ShipRoundView {
+    int ours;        /* the party's damage */
+    int theirs;      /* the enemy's */
+    int ours_barred; /* the party's main guns (2) and secondary guns (1) cannot reach, whoever acts first */
+    int theirs_barred;
+    int theirs_safe; /* no gun the enemy has can reach: a torpedo and a special cannon are never barred */
+} ShipRoundView;
+
+int ship_round_view(int round, ShipRoundView *view); /* 0 for no such round */
+
+/* What a command is worth, by the game's own formulas without their random spread. */
+int ship_cannon_damage(int member, int cannon, int round); /* a shot scoring in that round, its chance to miss taken off */
+
+/* What a spell, item or crew command does (SHIP_CARD_*, id), by the handler its effect code runs. */
+enum {
+    SHIP_EFFECT_OTHER,
+    SHIP_EFFECT_REPAIR,  /* the party's ship gains HP: `amount` */
+    SHIP_EFFECT_SPIRIT,  /* the crew gains Spirit: `amount` */
+    SHIP_EFFECT_BOOST,   /* half as much again of attack and defence for some turns */
+    SHIP_EFFECT_SHIELD   /* the enemy's cannon fire does nothing this round */
+};
+int ship_effect(int kind, int id, int *amount);
+int ship_silenced(void);       /* the party's spells do nothing now, though the menu offers them */
+int ship_boost_can_take(void); /* the party's ship has no boost now, and nothing keeps one off */
 
 #endif

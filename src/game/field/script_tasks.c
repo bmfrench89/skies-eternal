@@ -657,6 +657,18 @@ ScriptObjectPostTag0dObject *script_object_post_tag0d(ScriptObjectPostTag0dDesti
  * (6, identifier, tag 2 | instance, object) through field_message_post, fills the record
  * (+0x08 result, +0x20..+0x2C post words, +0x0C link) and increments field_script_state's
  * instance counter; with neither it logs and returns the partly set-up object.
+ *
+ * Game: asks an actor's script to take hold (type 6, tag 2) before it is given something to
+ *   do, such as the walk onto one of Rixis's platforms (script_object_queue_path_follow).
+ * In: the task record to prepare; the actor's 16-bit id as a u32 with its upper half clear
+ *   (0xFFFF is the player). The id is posted whole, so a caller trims it, (u16)identifier,
+ *   and declares the parameter u32: declared u16, Windows leaves the upper half undefined
+ *   and the player's request went to 0xFFFFFFFF, which no script reads.
+ * Out: the object, or null when the arena is full.
+ * Side effects: the record, a script slot, a message on the field queue and the instance counter.
+ * Confirmed: the released 2.0.1 on a Windows PC, 2026-12-29: at both platforms the frozen game
+ *   held a tag 2 message for 0xFFFFFFFF and the walk (tag 6) for 0xFFFF behind it. With the
+ *   callers trimming the id, the same PC boards both on the Mac's frames (4538 and 2347).
  */
 
 ScriptSlotObjectPostObject *script_slot_object_post(ScriptObjectPostTag0dDestination *destination,

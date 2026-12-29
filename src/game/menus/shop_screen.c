@@ -445,7 +445,7 @@ extern s32 archive_member_size(DiscoveryArchive *archive, s32 index);
 extern void *archive_member_data(DiscoveryArchive *archive, s32 index);
 extern DiscoveryArchive *archive_load_whole(char *path);
 extern s16 inventory_item_value_by_kind(int,int);
-extern s32 equipment_check_usable(s32 index, s16 id);
+extern s32 equipment_check_usable(s32 index, s32 id);
 extern s8 inventory_owned_count(s32 id);
 extern s8 item_category_list_length(int value);
 extern void *item_data_row(int id);

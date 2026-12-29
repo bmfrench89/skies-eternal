@@ -1,6 +1,6 @@
 /*
  * One press at a time, each confirmed: what the bot's menu drivers share (ship_driver.c,
- * save_driver.c; docs/bot.md, "How a menu is driven"). A driver reads its menu each frame,
+ * save_driver.c, heal_driver.c; docs/bot.md, "How a menu is driven"). A driver reads its menu each frame,
  * makes a signature of everything a press can change, and asks here what to hold. A press is
  * held until the signature moves, for at most PRESS_HOLD frames, then let go; one the menu
  * has not answered in PRESS_LIMIT frames is a miss, and the driver looks again and tries

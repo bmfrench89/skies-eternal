@@ -727,13 +727,13 @@ u32 item_sell_price(int value)
     u16 factor;
 
     value = (s16)value;
-    scale = ((int (*)(s16))item_price_scale)(value);
+    scale = ((int (*)(s32))item_price_scale)((s16)value);
 
     if (scale == 0) {
         return 0;
     }
 
-    factor = ((int (*)(s16))item_base_price)(value);
+    factor = ((int (*)(s32))item_base_price)((s16)value);
     return ((u32)scale * factor) / 100;
 }
 

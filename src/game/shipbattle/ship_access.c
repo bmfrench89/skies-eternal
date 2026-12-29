@@ -23,6 +23,7 @@
 #include "guest.h"
 #include "item_record.h"
 #include "magic_record.h"
+#include "ship_route.h"
 #include "task.h"
 
 typedef signed char s8;
@@ -35,7 +36,11 @@ typedef unsigned int u32;
 typedef struct AccessCannon {
     u8 pad_00[0x14];
     s8 kind;             /* SHIP_CANNON_*, negative with none fitted */
-    u8 pad_15[9];
+    s8 element;          /* the enemy's modifier that scales it (ship_deal_next_card's byte_09) */
+    s16 attack;          /* ship_card_effect_accumulate_damage's power */
+    u8 pad_18[2];
+    s16 hit;             /* ship_roll_card_miss's rate; -1 never misses */
+    u8 pad_1C[2];
     s8 reach;            /* the last round it can run to or land in, from its first */
     s8 cost[2];          /* the Spirit it costs: the two added */
     u8 pad_21;
@@ -49,7 +54,16 @@ typedef struct AccessShip {
     u8 pad_12[2];
     s32 hull_max;
     s32 hull;
-    u8 pad_1C[0x3C];
+    s16 defense;
+    u8 pad_1E[0x0A];
+    s16 modifiers[6];    /* by element, in tenths */
+    u8 pad_34[0x0C];
+    s16 evade;           /* ship_roll_card_miss's defence */
+    u8 pad_42[0x0E];
+    s16 boost_turns;     /* a boost (ship_card_apply_spirit_cost) runs while positive */
+    u8 pad_52[2];
+    s16 weaken_turns;    /* and a weakening, which keeps a boost off */
+    u8 pad_56[2];
     u32 crew_aboard;     /* a bit a crew member */
     u32 crew_used;       /* and those whose command this battle has had */
     AccessCannon cannons[SHIP_CANNONS];
@@ -82,6 +96,13 @@ typedef struct AccessParty {
 } AccessParty;
 
 _Static_assert(sizeof(AccessCannon) == 0x22, "a cannon is 0x22 retail bytes");
+_Static_assert(__builtin_offsetof(AccessCannon, attack) == 0x16, "a cannon's attack is retail +0x16");
+_Static_assert(__builtin_offsetof(AccessCannon, hit) == 0x1A, "its hit rate is retail +0x1A");
+_Static_assert(__builtin_offsetof(AccessCannon, reach) == 0x1E, "its reach is retail +0x1E");
+_Static_assert(__builtin_offsetof(AccessShip, modifiers) == 0x28, "the element modifiers are retail +0x28");
+_Static_assert(__builtin_offsetof(AccessShip, evade) == 0x40, "the evasion is retail +0x40");
+_Static_assert(__builtin_offsetof(AccessShip, boost_turns) == 0x50, "the boost's timer is retail +0x50");
+_Static_assert(__builtin_offsetof(AccessShip, weaken_turns) == 0x54, "the weakening's timer is retail +0x54");
 _Static_assert(__builtin_offsetof(AccessShip, crew_aboard) == 0x58, "the crew's mask is retail +0x58");
 _Static_assert(__builtin_offsetof(AccessShip, cannons) == 0x60, "the cannons start at retail +0x60");
 _Static_assert(__builtin_offsetof(AccessParty, items) == 0x0E, "the items start at retail +0x0E");
@@ -105,6 +126,19 @@ extern s32 ship_round_counter;
 extern s8 ship_command_window[];
 extern void *ship_party_menu_caller;
 extern AccessRouteWords party_route;
+extern ShipRouteRecord *ship_route_entry;
+extern ShipRoute *ship_selected_route;
+extern ItemRecord ship_item_records[];
+extern u8 game_progress[];       /* +0x328 the characters at the guns, a byte each */
+extern u8 party_derived_stats[]; /* 0x78 bytes a character; +0x48 the bonus to a main gun's attack */
+extern void (*card_effect_handlers[])(s8 *record, s32 index);
+
+extern void ship_selector_table_destination(s8 *selector, s32 index);
+extern void ship_card_effect_store_deficit(s8 *selector, s32 index);
+extern void ship_record_add_selector_amount(s8 *selector, s32 index, s32 amount);
+extern void ship_record_apply_extent_delta(void *unused, int index);
+extern void ship_card_apply_spirit_cost(s8 *card);
+extern void ship_card_effect_side_flag_02(s8 *card);
 
 extern u8 *ship_party_record(void);
 extern int ship_command_wheel_is_in_mode(void);
@@ -348,6 +382,17 @@ int ship_item_ids(int kind, int *ids, int maximum) {
     return count;
 }
 
+int ship_item_held(int id) {
+    int i;
+
+    for (i = 0; i < 30; i++) {
+        if (party()->ship_items[i].id == id) {
+            return party()->ship_items[i].count;
+        }
+    }
+    return 0;
+}
+
 int ship_can_item(int kind, int id) {
     int ids[80], count = ship_item_ids(kind, ids, 80), i;
 
@@ -454,4 +499,148 @@ int ship_card_view(int side, int round, ShipCardView *view) {
     view->id = card->kind_00 == SHIP_CARD_CANNON ? card->index_06 : card->value_0C;
     view->last = card->target_08;
     return 1;
+}
+
+/* --- what the turn has in store, and what a command is worth --- */
+
+/* The turn's records start at the one in hand while the menu is up: the deal copies them from
+ * there into the table's rows (ship_side_entries_to_table). */
+static const ShipRouteRecord *round_record(int round) {
+    int first;
+
+    if (ship_selected_route == 0 || ship_route_entry == 0 || round < 0 || round >= ship_rounds()) {
+        return 0;
+    }
+    first = (int)(ship_route_entry - ship_selected_route->records);
+    return first >= 0 && first + round < ship_selected_route->count ? ship_route_entry + round : 0;
+}
+
+int ship_round_view(int round, ShipRoundView *view) {
+    const ShipRouteRecord *record = round_record(round);
+    const AccessShip *enemy = side_ship(1);
+    int i;
+
+    if (record == 0) {
+        return 0;
+    }
+    view->ours = record->value_30;
+    view->theirs = record->value_28;
+    view->ours_barred = (s32)record->value_34 & (s32)record->value_38 & 3;
+    view->theirs_barred = (s32)record->value_3C & (s32)record->value_40 & 3;
+    view->theirs_safe = enemy != 0;
+    for (i = 0; enemy != 0 && i < SHIP_CANNONS; i++) {
+        int kind = enemy->cannons[i].kind;
+        if (kind == SHIP_CANNON_TORPEDO || kind == SHIP_CANNON_KIND_SPECIAL ||
+            (kind == SHIP_CANNON_MAIN && (view->theirs_barred & 2) == 0) ||
+            (kind == SHIP_CANNON_SECONDARY && (view->theirs_barred & 1) == 0)) {
+            view->theirs_safe = 0;
+        }
+    }
+    return 1;
+}
+
+/* ship_card_effect_accumulate_damage and ship_card_damage_roll for the party's cannon, and the
+ * miss that ship_roll_card_miss rolls. */
+int ship_cannon_damage(int member, int cannon, int round) {
+    const ShipRouteRecord *record = round_record(round);
+    const AccessShip *enemy = side_ship(1);
+    const AccessCannon *gun;
+    int kind = ship_cannon_kind(cannon), power, damage, miss, bar;
+
+    if (record == 0 || enemy == 0 || kind < 0 || member < 0 || member >= ship_rounds()) {
+        return 0;
+    }
+    bar = kind == SHIP_CANNON_MAIN ? 2 : kind == SHIP_CANNON_SECONDARY ? 1 : 0;
+    if ((s32)record->value_34 & (s32)record->value_38 & bar) {
+        return 0;
+    }
+    gun = &party()->ship.cannons[cannon];
+    power = gun->attack;
+    if (kind == SHIP_CANNON_MAIN || kind == SHIP_CANNON_KIND_SPECIAL) {
+        power += *(s16 *)(party_derived_stats + game_progress[0x328 + member] * 0x78 + 0x48);
+    }
+    damage = power * 2 - enemy->defense;
+    if (damage <= 0) {
+        return 0;
+    }
+    damage *= record->value_30; /* tenths, and the roll's ten HP a point */
+    if (gun->element >= 0 && gun->element < 6) {
+        damage = damage * enemy->modifiers[gun->element] / 10;
+    }
+    if (((s32)record->value_34 | (s32)record->value_38) & bar) {
+        damage /= 2; /* it reaches only if the party acts first, or only if it does not */
+    }
+    if (kind == SHIP_CANNON_KIND_SPECIAL || gun->hit == -1) {
+        return damage;
+    }
+    miss = record->value_2C * ((100 - gun->hit + enemy->evade) / 2) / 10;
+    miss = miss < 0 ? 0 : miss > 100 ? 100 : miss;
+    return damage / 100 * (100 - miss);
+}
+
+int ship_effect(int kind, int id, int *amount) {
+    void (*handler)(s8 *record, s32 index);
+    int code, power;
+
+    *amount = 0;
+    switch (kind) {
+    case SHIP_CARD_MAGIC:
+        code = magic_records[id].ship_effect;
+        power = magic_records[id].ship_power;
+        break;
+    case SHIP_CARD_SHIP_ITEM:
+        code = ship_item_records[id - 0x1E0].effect;
+        power = ship_item_records[id - 0x1E0].power;
+        break;
+    case SHIP_CARD_CREW:
+        code = crew_records[id].ship_effect;
+        power = crew_records[id].power;
+        break;
+    default:
+        return SHIP_EFFECT_OTHER;
+    }
+    if (code < 0x64 || code >= 0x76) {
+        return SHIP_EFFECT_OTHER;
+    }
+    handler = card_effect_handlers[code - 0x64];
+    if (handler == ship_selector_table_destination) {
+        *amount = power * 10;
+        return SHIP_EFFECT_REPAIR;
+    }
+    if (handler == ship_card_effect_store_deficit) {
+        *amount = party()->ship.hull_max;
+        return SHIP_EFFECT_REPAIR;
+    }
+    if ((void *)handler == (void *)ship_record_add_selector_amount) {
+        *amount = power;
+        return SHIP_EFFECT_SPIRIT;
+    }
+    if ((void *)handler == (void *)ship_record_apply_extent_delta) {
+        *amount = party()->spirit_max;
+        return SHIP_EFFECT_SPIRIT;
+    }
+    if (handler == ship_card_apply_spirit_cost) {
+        return SHIP_EFFECT_BOOST;
+    }
+    if (handler == ship_card_effect_side_flag_02) {
+        return SHIP_EFFECT_SHIELD;
+    }
+    return SHIP_EFFECT_OTHER;
+}
+
+/*
+ * ship_silenced: whether the party's magic fails, as after the enemy's Sylenis (ship effect 0x74).
+ *
+ * Game: none; the test ship_party_play_card makes of a spell's card. The menu still offers the spells.
+ * In: none.
+ * Out: 1 while status bit 3 is set on the party's side.
+ * Side effects: none.
+ * Confirmed: read from code; a bot's battle 541 cast four spells into it for nothing (2026-12-26).
+ */
+int ship_silenced(void) {
+    return ship_battle_table != 0 && (ship_battle_table->party_status & 8) != 0;
+}
+
+int ship_boost_can_take(void) {
+    return party()->ship.boost_turns <= 0 && party()->ship.weaken_turns <= 0;
 }

@@ -545,7 +545,7 @@ extern void battle_actor_effective_mode(BattleExpandingRingTaskNode *node, s16 *
 extern void battle_object_prepare_update(BattleExpandingRingTaskNode *node, s32 x, s32 y, s32 flag);
 extern SkiesTask *battle_character_find_by_id_or_first(s8 index);
 extern void battle_actor_resolve_queued_actions_second(void *object);
-extern void battle_actor_apply_action_event(void *object, u8 index);
+extern void battle_actor_apply_action_event(void *object, s32 index);
 extern void battle_availability_bit_clear_if_inactive(s32 id);
 extern s32 battle_draw_coloured_line(void *, void *, void *, void *);
 extern s32 battle_model_reference_draw_with_motion(void *, s32, void *, void *, f32);
@@ -2390,7 +2390,7 @@ void battle_command_timed_actor_selection_task(BattleCommandTimedActorSelectionT
                         (node->state_19 == 3 || node->state_19 == 5)) {
                         node->state_19 = 5;
                     } else {
-                        battle_actor_apply_action_event(owner_context, entry_context->slot);
+                        battle_actor_apply_action_event(owner_context, (u8)entry_context->slot);
                         if ((payload->data_08->flags_1C & 0x100u) != 0) {
                             battle_actor_resolve_queued_actions_second(entry);
                         }

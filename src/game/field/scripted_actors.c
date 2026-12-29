@@ -416,7 +416,7 @@ extern void collision_sorted_node_insert(void *resource);
 extern void pool_resource_set_matrices(PlatformActorTaskResource *resource);
 extern void pool_resource_moved(PlatformActorTaskResource *resource);
 extern void resource_carry_point_two(void *first, void *second, PlatformActorTaskResource *transform);
-extern PlatformActorTaskResource *collision_resource_find(u16 first, u16 second);
+extern PlatformActorTaskResource *collision_resource_find(u32 first, u16 second);
 extern void texture_cache_release_list(void *object, s32 value);
 extern void texture_cache_register_list(void *object);
 extern void render_matrix_transform_point(s32, const Vec3f *, Vec3f *);

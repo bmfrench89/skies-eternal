@@ -90,7 +90,10 @@
  * camera: it learns the angle between the stick's direction and the direction the
  * player actually moves while it walks, and steers through it. The stick's frame is
  * mirrored against the ground plane's x/z (stick angles run clockwise in world angles),
- * so the world direction is that angle minus the stick's. A goto that gets no closer for
+ * so the world direction is that angle minus the stick's. Where the player walks upside
+ * down (the Great Silver Shrine, map 28) the picture is turned over with them and it is
+ * that angle plus the stick's: the game negates the stick's x while event flag 0x423 is set
+ * (player_stick_move_pitched), so the flag says which. A goto that gets no closer for
  * 90 frames is skipped; three in a row stop the autopilot, and it logs where, so a person
  * or a new waypoint can take over from there.
  */
@@ -139,6 +142,7 @@ extern short dialog_window_state;       /* the dialog window's state: 2 to 7 whi
 extern unsigned char party_route[];     /* the route: number +0, word +4, letter +8 */
 int skies_events_on_ship(void);         /* events.c: the player is the ship */
 int skies_sense_free_control(void);     /* sense.c */
+int skies_sense_stick_mirrored(void);
 
 /* The ring task's view (slot_state.c's Task_8007CAB0 and Menu, host layout): the menu's
  * cursor is -1 while the ring turns, and the entry it rests on after. */
@@ -180,7 +184,8 @@ static unsigned int step_start;    /* frame the current step began */
 static float best_distance;        /* goto: closest so far, and when */
 static unsigned int best_frame;
 static unsigned int stuck_count;   /* waypoints given up on in a row */
-static float turn = NAN;           /* turn - stick angle = world angle the player moves */
+static float turn = NAN;           /* turn - stick angle = world angle the player moves; */
+static int mirrored = 1;           /* -1 where it is turn + stick angle (upside down) */
 static float last_stick = NAN;     /* the stick angle sent last frame, and the one before */
 static float last_last_stick = NAN;
 static float last_heading = NAN;
@@ -420,19 +425,41 @@ static float player_facing(void) {
     return wrap(PI_F / 2.0f - (float)(heading & 0xFFFF) * (2.0f * PI_F / 65536.0f));
 }
 
+/* Reads which way round the stick is; what was learned before it changed says nothing after. */
+static void look_which_way(void) {
+    int now = skies_sense_stick_mirrored() ? -1 : 1;
+    if (now != mirrored) {
+        mirrored = now;
+        turn = last_stick = last_last_stick = last_heading = NAN;
+        skies_log(SKIES_LOG_INFO, MODULE, "the stick turns the player the %s way round from here",
+                  now < 0 ? "other" : "usual");
+    }
+}
+
+/* Learns the turn from a settled stick and the facing that answers it. */
+static void learn(float stick, float facing) {
+    float observed = wrap(facing + (float)mirrored * stick);
+    turn = isnan(turn) ? observed : wrap(turn + 0.5f * wrap(observed - turn));
+}
+
+/* The stick angle that faces the player towards the world angle, once the turn is known. */
+static float toward(float target) {
+    return wrap((float)mirrored * (turn - target));
+}
+
 /* Learns the stick-to-world turn from the way the player faces under a steady stick
  * (the facing answers the stick within a few frames, and the position lags it), then
  * returns the stick angle that faces the player towards the target. */
 static float steer(float target) {
     float facing = player_facing();
+    look_which_way();
     if (!isnan(last_stick) && !isnan(last_last_stick) && !isnan(last_heading) &&
         fabsf(wrap(last_stick - last_last_stick)) < 0.2f && fabsf(wrap(facing - last_heading)) < 0.03f) {
-        float observed = wrap(facing + last_stick);
-        turn = isnan(turn) ? observed : wrap(turn + 0.5f * wrap(observed - turn));
+        learn(last_stick, facing);
     }
     last_heading = facing;
     /* Until the turn is known, push the stick up and watch where the player faces. */
-    return isnan(turn) ? PI_F / 2.0f : wrap(turn - target);
+    return isnan(turn) ? PI_F / 2.0f : toward(target);
 }
 
 static void send_stick(PADStatus *pad, float stick) {
@@ -856,7 +883,7 @@ int skies_autopilot_pad(PADStatus *pad) {
             if (elapsed < step->frames) {
                 pad->button = step->buttons;
                 if (step->walk && player_actor != NULL && !isnan(turn)) {
-                    float stick = wrap(turn - player_facing());
+                    float stick = toward(player_facing());
                     pad->stickX = (s8)lrintf(127.0f * cosf(stick));
                     pad->stickY = (s8)lrintf(127.0f * sinf(stick));
                 }
@@ -1143,13 +1170,13 @@ int skies_autopilot_pad(PADStatus *pad) {
             }
             /* One-frame taps: the facing follows the stick at once, and a held stick
              * would walk the player off the spot the press needs. */
+            look_which_way();
             if (elapsed % 3 == 2 && !isnan(last_stick)) {
                 /* the tap two frames ago has turned the player: learn from it */
-                float observed = wrap(player_facing() + last_stick);
-                turn = isnan(turn) ? observed : wrap(turn + 0.5f * wrap(observed - turn));
+                learn(last_stick, player_facing());
             }
             if (elapsed % 3 == 0) {
-                float stick = isnan(turn) ? PI_F / 2.0f : wrap(turn - step->x);
+                float stick = isnan(turn) ? PI_F / 2.0f : toward(step->x);
                 pad->stickX = (s8)lrintf(127.0f * cosf(stick));
                 pad->stickY = (s8)lrintf(127.0f * sinf(stick));
                 last_stick = stick;
@@ -1236,13 +1263,18 @@ float skies_autopilot_facing(void) {
 
 /* Learns that turn from a one-frame tap at `stick`, two frames on: the facing answers it. */
 void skies_autopilot_learn(float stick) {
-    float observed = wrap(player_facing() + stick);
-    turn = isnan(turn) ? observed : wrap(turn + 0.5f * wrap(observed - turn));
+    learn(stick, player_facing());
 }
 
 /* The learned stick-to-world turn (NAN until the player has walked under a steady stick). */
 float skies_autopilot_turn(void) {
+    look_which_way();
     return turn;
+}
+
+/* The stick angle that faces the player towards a world angle; NAN until that turn is known. */
+float skies_autopilot_toward(float angle) {
+    return toward(angle);
 }
 
 /* sailto's flying (fly_toward): 1 within radius at altitude y (NAN: any), -1 no closer in

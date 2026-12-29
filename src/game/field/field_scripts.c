@@ -1103,7 +1103,7 @@ extern ShipStopFindAheadResource *collision_list_touch_notify(ShipStopFindAheadR
 extern s32 ground_probe_segment(Vec3f *hit, Vec3f *start, Vec3f *end, void *query);
 extern s32 ground_floor_named_mesh(Vec3f *position, void *resource, s32 limit, u16 value);
 extern void *ground_probe_state_new(u32 first, u32 second, s32 count);
-extern void *collision_resource_find(u16 first, u16 second);
+extern void *collision_resource_find(u32 first, u16 second);
 extern void texture_cache_release_list(void *resource, s32 mode);
 extern void texture_cache_register_list(void *resource);
 extern s32 camera_yaw_between_points(const Vec3f *first, const Vec3f *second);
@@ -3516,7 +3516,7 @@ void player_climb_motion_step(PlayerClimbMotionStepState *state) {
         position.x = 0.0f;
         position.y = scale * (f32)(s32)(((PlayerClimbMotionStepValue *)skies_host_address(player_climb_volume->field_20))->value_04 & 0xFFFF);
         position.z = 0.0f;
-        ((s32 (*)(u16, const Vec3f *, u32, u32, u32, s32))script_object_queue_tag0a)(0xFFFF, &position, 0xA, 2, 0x7FFFFFFF, 0xC8);
+        ((s32 (*)(u32, const Vec3f *, u32, u32, u32, s32))script_object_queue_tag0a)(0xFFFF, &position, 0xA, 2, 0x7FFFFFFF, 0xC8);
         ((s32 (*)(u16))script_task_queue_tag0d)(0xFFFF);
         state->state_172 = 1;
         break;

@@ -19,6 +19,7 @@ extern int player_control_locked;     /* 1 while the player has no free control 
 extern int task_index_limit;          /* the scheduler's limit: 0x7FFFFFFF when free */
 extern unsigned char *player_actor;   /* the player actor */
 extern short dialog_window_state;     /* the dialog window's state: 2 to 7 while it shows; 4 a page, 6 a choice */
+extern unsigned char event_flag_bits[]; /* the script's flags, in words */
 extern unsigned char party_route[];   /* the route: number +0, word +4, letter +8 */
 unsigned char *skies_events_window(void); /* events.c: the dialog window's block while it shows */
 
@@ -75,6 +76,14 @@ int skies_sense_action_class(void) {
     }
     memcpy(&state, player_actor + 0x170, sizeof(state));
     return state >= 5 && state <= 9 ? 1 : state >= 10 && state <= 14 ? 2 : state >= 15 && state <= 20 ? 3 : 0;
+}
+
+/* Whether the stick's x is turned round for walking: event flag 0x423, which the Great Silver
+ * Shrine's maps (28) set where the player walks upside down (player_stick_move_pitched). */
+int skies_sense_stick_mirrored(void) {
+    unsigned int flags;
+    memcpy(&flags, event_flag_bits + 0x84, sizeof(flags));
+    return (flags & 0x10000000) != 0;
 }
 
 int skies_sense_window_state(void) {

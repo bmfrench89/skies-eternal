@@ -704,7 +704,7 @@ extern TextRecord *text_queue_at_position(s32 x, s32 y, const char *text);
 extern void flag_40f_set_with_partner(s32 value);
 extern s8 party_work_out_vyse_title(void);
 extern void inventory_add_item(s16 item);
-extern s8 inventory_owned_count(s16 item);
+extern s8 inventory_owned_count(s32 item);
 extern const char *item_data_row(s16 item);
 extern f32 script_eval_expression(u8 **cursor);
 extern s16 script_slot_find_by_id(u32 identifier);
@@ -717,7 +717,7 @@ extern s32 script_object_queue_tag03(u32 identifier, u32 field_1C);
 extern s32 script_prerequisite_queue(u32 identifier);
 extern s32 script_message_show_text(const char *source);
 extern void *script_object_post_tag0d(ScriptTaskQueueTag0dRecord *record, u32 identifier);
-extern void *script_slot_object_post(ScriptObjectQueueTag1aRecord *record, u16 identifier);
+extern void *script_slot_object_post(ScriptObjectQueueTag1aRecord *record, u32 identifier);
 extern void script_task_record_insert(ScriptCmdCreateType8Tag3State *state);
 extern void script_command_post_object(DiscoveryCardStartParticlesRecord *record, u32 type, u32 identifier, u32 tag, u32 instance, FieldPuzzleMessageBlock *object);
 extern void script_command_post_object_unlinked(ScriptCmdCreateType8Tag3State *state, u32 type, u32 identifier, u32 tag, u32 instance, ScriptCmdCreateType8Tag3Object *object);
@@ -3880,7 +3880,7 @@ s32 script_object_queue_tag1a(u32 value, u32 identifier)
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag1aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;
@@ -3958,7 +3958,7 @@ s32 script_object_queue_tag19(u32 value, u32 owner, u32 identifier,
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag1aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, identifier) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)identifier) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;
@@ -4218,7 +4218,7 @@ s32 script_object_queue_tag0f(u32 value, u32 owner)
     }
 
     if (entity != 0 && ((ScriptObjectQueueTag1aEntityState *)HOST(entity->node_1D8))->activeObject == 0) {
-        if (script_slot_object_post(&prerequisite, value) != 0) {
+        if (script_slot_object_post(&prerequisite, (u16)value) != 0) {
             prerequisite.field_18 = 0x1A;
             prerequisite.active = 1;
             prerequisite.field_1C = 0;

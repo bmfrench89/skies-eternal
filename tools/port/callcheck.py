@@ -48,8 +48,9 @@ x64 uses the stack, where a caller passing a 32-bit integer writes 4 of the slot
 a pointer or 64-bit parameter there reads garbage above them (System V and arm64 still use
 registers, which a 32-bit write clears). And Windows leaves the bits of an 8- or 16-bit
 argument above its width undefined, where clang's System V and arm64 callers extend it: a
-callee that reads that parameter wider without narrowing it on entry (decision 0013) reads
-garbage. Fix either by declaring the definition's type, casting the argument to the old
+callee that reads that parameter wider, in any use, without narrowing it first (decision
+0013) reads garbage. One narrowed use does not clear the others: script_slot_object_post
+stored `(u16)identifier` but posted `identifier` whole, and froze Rixis's platforms. Fix either by declaring the definition's type, casting the argument to the old
 narrow type where it is wider (`(u8)value`), so System V passes the same value as before.
 NARROW_SAFE lists callees that only read the low bits, with why.
 """
@@ -151,12 +152,53 @@ def register_class(type_: str) -> str:
 
 PARAM_NAME_RE = re.compile(r"%([\w.\-]+)$")
 LOAD_PARAM_RE = re.compile(r"(%[\w.\-]+) = load i32, ptr %([\w.\-]+)\.addr\b")
+STORE_PARAM_RE = re.compile(r"^\s*store i32 ([^,]+), ptr %([\w.\-]+)\.addr\b")
 TRUNC_RE = re.compile(r"= trunc i32 (%[\w.\-]+) to i(\d+)")
+MASK_RE = re.compile(r"= and i32 (%[\w.\-]+), (\d+)$")
+VALUE_RE = re.compile(r"%[\w.\-]+")
+
+
+def narrowed_parameters(body: list[str], names: list) -> dict[int, int]:
+    """{position: width} of the 32-bit parameters a function's body reads only through a
+    narrowing (a cast or a mask), or narrows in place before anything else reads them.
+    One use of the whole value anywhere is enough to leave a parameter out: reading
+    `(u16)identifier` in one place and passing `identifier` on in another is what sent
+    Rixis's platform request to actor 0xFFFFFFFF on Windows."""
+    loads: dict[str, int] = {}
+    widths: dict[int, int] = {}
+    whole: set[int] = set()
+    replaced: set[int] = set()
+    blocks = 0
+    for line in body:
+        if re.match(r"[\w.\-]+:", line):
+            blocks += 1
+            continue
+        line = line.split(", !", 1)[0].rstrip()
+        load = LOAD_PARAM_RE.search(line)
+        if load and load.group(2) in names:
+            position = names.index(load.group(2)) + 1
+            if position not in replaced:
+                loads[load.group(1)] = position
+            continue
+        store = STORE_PARAM_RE.match(line)
+        if store and store.group(2) in names and store.group(1) != "%" + store.group(2) and blocks <= 1:
+            # `value = (u16)value;` in the first block: every later read is of the new value.
+            replaced.add(names.index(store.group(2)) + 1)
+        trunc, mask = TRUNC_RE.search(line), MASK_RE.search(line)
+        if trunc and trunc.group(1) in loads:
+            width, position = int(trunc.group(2)), loads[trunc.group(1)]
+        elif mask and mask.group(1) in loads:
+            width, position = int(mask.group(2)).bit_length(), loads[mask.group(1)]
+        else:
+            whole.update(loads[value] for value in VALUE_RE.findall(line) if value in loads)
+            continue
+        widths[position] = max(width, widths.get(position, 0))
+    return {position: width for position, width in sorted(widths.items()) if position not in whole}
 
 
 def linkage_of(ir: str) -> tuple[dict[str, tuple], list[tuple[str, str, list[str]]]]:
     """The module's definitions (name: (internal, parameter types, {position: width the
-    body first narrows that 32-bit parameter to})), its declarations (internal None),
+    body narrows that 32-bit parameter to, wherever it reads it})), its declarations (internal None),
     and every call (caller, callee, argument types) to a function by name."""
     definitions = {}
     for match in DECLARE_RE.finditer(ir):
@@ -164,25 +206,21 @@ def linkage_of(ir: str) -> tuple[dict[str, tuple], list[tuple[str, str, list[str
     calls = []
     caller = "?"
     names: list = []
-    loads: dict[str, int] = {}
-    narrowed: dict[int, int] = {}
+    body: list[str] = []
     for line in ir.splitlines():
         match = DEFINE_RE.match(line)
         if match:
             caller = match.group(1)
             parameters = split_arguments(match.group(2))
             names = [(PARAM_NAME_RE.search(p.strip()) or [None, None])[1] for p in parameters]
-            loads, narrowed = {}, {}
-            definitions[caller] = (" internal " in line.split("@", 1)[0] + " ", types_of(match.group(2)), narrowed)
+            body = []
+            definitions[caller] = (" internal " in line.split("@", 1)[0] + " ", types_of(match.group(2)), {})
             continue
-        load = LOAD_PARAM_RE.search(line)
-        if load and load.group(2) in names:
-            loads[load.group(1)] = names.index(load.group(2)) + 1
+        if line == "}" and caller in definitions:
+            definitions[caller][2].update(narrowed_parameters(body, names))
+            body = []
             continue
-        trunc = TRUNC_RE.search(line)
-        if trunc and trunc.group(1) in loads:
-            narrowed.setdefault(loads[trunc.group(1)], int(trunc.group(2)))
-            continue
+        body.append(line)
         match = CALL_RE.search(line)
         if match and not match.group(1).startswith("llvm."):
             calls.append((caller, match.group(1), types_of(match.group(2))))

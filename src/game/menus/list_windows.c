@@ -318,12 +318,12 @@ extern s32 shop_row_has_equipped(s16 id, s32 flag);
 extern u8 shop_first_row_able_to_equip(s16 item);
 extern u8 shop_count_rows_able_to_equip(s16 item);
 extern void shop_store_item_free_count(int item);
-extern void inventory_add_count(s16 item, u8 quantity);
+extern void inventory_add_count(s16 item, s32 quantity);
 extern void shop_init_entry_table(void);
 extern int ship_cannon_slot_kind(int item);
-extern void shop_preview_ship_part(s16 item, s32 slot);
+extern void shop_preview_ship_part(s32 item, s32 slot);
 extern void shop_copy_ship(void);
-extern void shop_preview_member_equipment(s16 item, s32 member);
+extern void shop_preview_member_equipment(s32 item, s32 member);
 extern void shop_row_set_weapon_element(u8 member, s8 accessory);
 extern u8 shop_row_weapon_element(u8 member);
 extern void shop_release_child_visuals(ShopTask *task);
@@ -339,7 +339,7 @@ extern f32 text_style_get_depth(void);
 extern void text_style_set_colour(s32 color);
 extern void text_colour_stack_pop(s32 amount);
 extern void text_colour_stack_push(void);
-extern s32 equipment_check_usable(s32 member, s16 item);
+extern s32 equipment_check_usable(s32 member, s32 item);
 extern s32 inventory_owned_count(s32 value);
 extern s32 item_base_price(s32 item);
 extern u32 item_description_text(s32 item);
@@ -813,7 +813,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
             (*(ShopSave *)&game_progress).gold_34C -= task->data_24->step_124;
         }
         if (task->data_24->price_11C == 0) {
-            inventory_add_count(task->data_24->item_06, task->data_24->quantity_04);
+            inventory_add_count(task->data_24->item_06, (u8)task->data_24->quantity_04);
             shop_build_buy_list(task);
             task->data_24->state_03 = 7;
             menu_sound_play_replacing(0x18);
@@ -852,7 +852,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
             task->data_24->member_0A = 0;
             for (i = 0; i < 4; i++) {
                 if (equipment_check_usable(SHOP_STATE(shop_screen_task)->party_38[i].member_04,
-                                task->data_24->item_06) != 0) {
+                                (s16)task->data_24->item_06) != 0) {
                     task->data_24->members_10[task->data_24->member_count_0B] = i;
                     task->data_24->stats_14[i][0] = SHOP_STATE(shop_screen_task)->party_38[i].equipment_0A[0];
                     task->data_24->stats_14[i][1] = SHOP_STATE(shop_screen_task)->party_38[i].equipment_0A[1];
@@ -884,7 +884,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
                 task->data_24->state_03 = 10;
                 break;
             default:
-                if (equipment_check_usable(0, task->data_24->item_06) == 2 &&
+                if (equipment_check_usable(0, (s16)task->data_24->item_06) == 2 &&
                     (*(ShopSave *)&game_progress).ship_1568 != -1) {
                     shop_open_members(task);
                 } else {
@@ -921,7 +921,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
             panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[13])->frame_28, 15, 2);
             task->data_24->stats_14[0][0] =
                 SHOP_STATE(shop_screen_task)->party_38[task->data_24->members_10[0]].equipment_0A[0];
-            shop_preview_member_equipment(task->data_24->item_06, task->data_24->members_10[0]);
+            shop_preview_member_equipment((s16)task->data_24->item_06, task->data_24->members_10[0]);
             task->data_24->widgets_1F8[14] = GUEST(shop_option_list_panel_create(task));
             WIDGET(task->data_24->widgets_1F8[14])->cursor_30->page_18 =
                 ((u8 (*)(s32, u8))shop_moon_stone_step)(0, shop_row_weapon_element(task->data_24->members_10[0]));
@@ -951,7 +951,7 @@ void shop_buy_and_equip_menu(ShopTask *task)
                 } else {
                     value = 1.0f;
                 }
-                shop_preview_member_equipment(task->data_24->item_06, task->data_24->members_10[i]);
+                shop_preview_member_equipment((s16)task->data_24->item_06, task->data_24->members_10[i]);
                 task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00] = GUEST(shop_create_member_status_panel_alpha(task, i, task->data_24->members_10[i], value));
                 panel_record_start_transition(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 6, 4, shop_member_panel_slots[i].open_x_04);
                 panel_record_set_animation_state(WIDGET(task->data_24->widgets_1F8[shop_member_panel_slots[i].widget_00])->frame_28, 15, i * 2 + 2);
@@ -990,10 +990,10 @@ void shop_buy_and_equip_menu(ShopTask *task)
             task->data_24->stats_14[0][1] = SHOP_STATE(shop_screen_task)->parts_D8[1].id_00;
             task->data_24->stats_14[0][2] = SHOP_STATE(shop_screen_task)->parts_D8[2].id_00;
             task->data_24->stats_14[0][3] = SHOP_STATE(shop_screen_task)->parts_D8[3].id_00;
-            shop_preview_ship_part(task->data_24->item_06, 0);
-            shop_preview_ship_part(task->data_24->item_06, 1);
-            shop_preview_ship_part(task->data_24->item_06, 2);
-            shop_preview_ship_part(task->data_24->item_06, 3);
+            shop_preview_ship_part((s16)task->data_24->item_06, 0);
+            shop_preview_ship_part((s16)task->data_24->item_06, 1);
+            shop_preview_ship_part((s16)task->data_24->item_06, 2);
+            shop_preview_ship_part((s16)task->data_24->item_06, 3);
             for (i = 0; i < 4; i++) {
                 if ((*(ShopSave *)&game_progress).ship_items_158A[i] == task->data_24->item_06) {
                     value = 0.7f;
@@ -1015,9 +1015,9 @@ void shop_buy_and_equip_menu(ShopTask *task)
             task->data_24->stats_14[0][0] = SHOP_STATE(shop_screen_task)->accessories_10A[0];
             task->data_24->stats_14[0][1] = SHOP_STATE(shop_screen_task)->accessories_10A[1];
             task->data_24->stats_14[0][2] = SHOP_STATE(shop_screen_task)->accessories_10A[2];
-            shop_preview_ship_part(task->data_24->item_06, 0);
-            shop_preview_ship_part(task->data_24->item_06, 1);
-            shop_preview_ship_part(task->data_24->item_06, 2);
+            shop_preview_ship_part((s16)task->data_24->item_06, 0);
+            shop_preview_ship_part((s16)task->data_24->item_06, 1);
+            shop_preview_ship_part((s16)task->data_24->item_06, 2);
             for (i = 0; i < 3; i++) {
                 if ((*(ShopSave *)&game_progress).ship_parts_1580[i] == task->data_24->item_06) {
                     value = 0.7f;

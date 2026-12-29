@@ -276,6 +276,7 @@ typedef struct GxProjection {
     int32_t type;
 } GxProjection;
 static GxFog gx_fog;
+static float gx_dissolve; /* skies_scene_dissolve (real_clouds.cpp) */
 static GxZMode gx_zmode;
 static GxBlend gx_blend;
 static GxProjection gx_projection;
@@ -295,6 +296,10 @@ void skies_scene_note_fog(int type, float start, float end, float near_plane, fl
     gx_fog.near_plane = near_plane;
     gx_fog.far_plane = far_plane;
     memcpy(gx_fog.colour, colour, 4);
+}
+
+void skies_scene_note_dissolve(float share) {
+    gx_dissolve = share;
 }
 
 /* The projection and the fog the GPU holds, for a pass that draws in the scene's own place (fine_rocks.cpp): 0 when
@@ -522,6 +527,7 @@ static void *at_loaded_matrix(void) { return &loaded_position_matrix; }
 static void *at_loaded_projection(void) { return &loaded_projection; }
 static void *at_projection(void) { return &projection_state; }
 static void *at_gx_fog(void) { return &gx_fog; }
+static void *at_gx_dissolve(void) { return &gx_dissolve; }
 static void *at_gx_zmode(void) { return &gx_zmode; }
 static void *at_gx_blend(void) { return &gx_blend; }
 static void *at_gx_projection(void) { return &gx_projection; }
@@ -542,6 +548,9 @@ static void send_gx_fog(const void *value) {
     Colour colour;
     memcpy(&colour, fog->colour, 4);
     fn_802517A8(fog->type, fog->start, fog->end, fog->near_plane, fog->far_plane, colour);
+}
+static void send_gx_dissolve(const void *value) {
+    skies_scene_dissolve(*(const float *)value);
 }
 static void send_gx_zmode(const void *value) {
     const GxZMode *mode = (const GxZMode *)value;
@@ -646,6 +655,7 @@ static const Piece pieces[] = {
     {SECTION_FOG, "view far", at_view_far, 4, NULL},
     {SECTION_FOG, "fade layer", at_fade_layer, 0x40, NULL},
     {SECTION_FOG, "fog-off colour", at_fog_off_colour, 4, NULL},
+    {SECTION_FOG, "GPU dissolve", at_gx_dissolve, 4, send_gx_dissolve},
     {SECTION_FOG, "GPU fog", at_gx_fog, sizeof(GxFog), send_gx_fog},
     {SECTION_MATERIAL, "texture list", at_texture_list, 8, NULL},
     {SECTION_MATERIAL, "render state (depth)", at_render_depth, RENDER_DEPTH_BYTES, NULL},

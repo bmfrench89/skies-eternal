@@ -192,6 +192,14 @@ After a hit the target picks a reaction (`fn_8002EB4C`). A counterattack is one 
 them; this one has been seen in runs, in the port and in Dolphin
 (the lesson).
 
+**Raising is a roll too.** Risan, and its crystal, go through the same check as a status
+(`fn_800696A8`, `fn_80010F9C`): a roll from 0 to 99 (90 and more count as 100, under 10 as 0)
+times the fallen member's own resistance to falling, over 10, has to beat the spell's 50. The
+caster's strength cancels out. At the plain resistance of 10 that is 49 times in 100, and
+whatever lowers it, which is what protects a member from instant death, makes them harder to
+raise (read from code, 2026-12-26). In four boss fights the bot's Risan worked 11 times in 39,
+Riselem, which doesn't roll, 15 times in 15.
+
 ## When the damage lands
 
 Rolling a hit and taking the HP are two separate moments, with the swing between them.

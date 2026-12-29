@@ -216,6 +216,9 @@ cross-hatch. Three things came of it:
   the sun breaking through a storm, none of which a handheld shows. The picture is the same to the bit in the test scene.
 - **The smoothing** (`smooth`). Each sample becomes the mean of the nine round it that lie as far. The jitter spreads any nine
   neighbours evenly along a step, so the mean is as good as nine times the steps, and the cross-hatch goes.
+  It holds only while everything a sample is shaded with belongs to the sample's own place: the storm layer's ray goes back to where it
+  entered a tower, and kept the strength of the storm from the long step beyond it, so the dark towers showed a mesh of bands and dots
+  (Mid Ocean, 2026-12-28; `jobs/tower-mesh.json`). It starts the step afresh there now.
   The cloud walls are not smoothed at a desktop's steps, and showed the jitter as a fine cross-hatch on their sunny rims. A ray that has
   gone through a wall's skin goes back to about where it did (`march_walls`; `jobs/wall-hatch.json`), so all of them are lit from there.
 - **A handheld** (`skies_handheld`) marches 360 lines with 28 steps and 4 light steps, smoothed (`lighten`), or
@@ -293,6 +296,13 @@ drawn (Mac, 2026-12-27, 9655390a).
   that hold the camera) were taken for sky: clouds showed where they stood and Vyse ran
   on the sea of cloud (session 31, ticks 42100 to 44850; the development notes).
   Its windows still show the clouds and the shafts outside.
+- World map, ships of the traffic coming and going: through the same fill, by a fog of the ship's own (`skies_real_clouds_veil`). Blended as the game does it,
+  they stood before a storm as flat cut-outs in the painted sky's blue (2.0.0, Mac, 2026-12-28). Their lamps
+  fade with them. The fill is what lies behind in the sky, not land, so a nearly gone ship cut a cloud-coloured notch into the
+  rock it stood before (ticks 3400 to 3420 by Sailors' Island, 2ad21959). So from 0.6 down it leaves out more and more of its pixels, by a fixed
+  pattern (`skies_scene_dissolve`, aurora's GXSetDissolve), and what is behind shows in the gaps, whatever it is. From the start of the
+  fade the pattern stood out before pale sky. The composite looks further afield for a cloud sample as far off as a pixel that none
+  of its four met: with the sky's laid over them, a boat lost strips (tick 2725, 02512862).
 - World map, far scenery: fades into the clouds (the fog fill). Before it, with
   `--day-night` at dusk, Yafutoma's wall gate came in as a flat terracotta cut-out
   against the clouds whose pieces blinked as the far plane culled them, and the god rays

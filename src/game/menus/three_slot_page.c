@@ -481,7 +481,7 @@ void three_slot_page_setup_stat_column(void)
             kind = 2;
             break;
         }
-        ((void (*)(s8, s16, s8))field_menu_fill_stat_row)(kind, value, i + 1);
+        ((void (*)(s8, s32, s8))field_menu_fill_stat_row)(kind, value, i + 1);
     }
 }
 

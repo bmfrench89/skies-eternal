@@ -208,7 +208,10 @@ stretched.
   texture at least 256 texels wide (`PICTURE_TEXELS`) and its u running along x, is
   drawn as at 4:3 and cut at the 4:3 edges. A quad at each side then repeats the texel
   column at that edge out to the wide frame's side (`skies_widescreen_picture_sides`,
-  through `widen_art` in gx_draw.c, after wide art, which wins). On the intro's flat
+  through `widen_art` in gx_draw.c, after wide art, which wins). The quad's
+  two triangles are cut at those edges with their colours and texture coordinates taken
+  there (`cut_picture`), so a picture with a fade across it (the emblem) is shaded as at
+  4:3. On the intro's flat
   grey card and the pans' paper the sides match the edge. The emblem's quad runs on
   past the right edge into the texture's unused white, so the cut keeps that hidden as
   at 4:3. What that function draws with a smaller texture, or without one, still

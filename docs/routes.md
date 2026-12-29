@@ -41,14 +41,16 @@ build/macos-release/skies-eternal --disc <disc> --fast --replay-pad pad35.txt --
 | `member S K HP NAME`, `enemy S K HP NAME`, `down S`, `hp S HP` | A combatant is in slot S (0 to 3 the party, 4 to 11 the enemies; K the character or enemy kind), from the start or called in; it fell; its HP changed over an action. |
 | `moves S N...`, `unseen K N...` | What the program of the enemy in slot S can assign, by the program's own numbers (500 on a spell, 550 the attack, 551 the guard, 552 the escape, below 500 an action of its own); at the end, those no enemy of kind K was given. |
 | `round N`, `means SPIRIT MP0 MP1 MP2 MP3`, `command S KIND ID TARGET`, `turn S KIND ID TARGET NAME` | The round's order is set, with the party's Spirit and MP and every slot's command (kinds in `battle_access.h`); a slot acts, with its move's name. |
-| `policy P`, `missed ...`, `refused ...`, `quiet ...`, `driver ...`, `zone ...` | The battle driver ([bot.md](bot.md), "Phase 3"): its policy, a press no menu answered, an order the menu would not take, a battle with nothing happening for 1,200 frames, its totals, and a zone's count of formations. |
+| `policy P`, `missed ...`, `refused ...`, `quiet ...`, `driver ...`, `zone ...`, `hopeless HP` | The battle driver ([bot.md](bot.md), "Phase 3"): its policy, a press no menu answered, an order the menu would not take, a battle with nothing happening for 1,200 frames, its totals, a zone's count of formations, and the enemies' HP together when `care` gives a battle up. |
 | `wait press` | The game began waiting for the confirm button outside the dialog window (the discovery card, `script_cmd_hakken`). |
 | `floor Z [off]` | On foot, the encounter zone of the floor underfoot changed (1 to 8, 0 for none), or the flag that turns random battles off did (`off`; a card saved with them off has it set). |
 | `save menu L`, `save done N` | The card menu opened to save; it finished (1 closed, whether it saved or not; 2 cancelled). |
 | `saved FILE`, `save missed ...` | The save driver saw the menu write that file; a press the menu did not answer. |
+| `bought ITEM COUNT`, `shop missed ...` | The shop driver is done with a `buy` line, and how many it bought; a press the shop did not answer. |
 | `shipfight ROUTE LETTER`, `shipfight won\|lost\|ran\|ended\|left TURNS` | A ship battle was set up; how it ended (`ended`: by its script; `left`: the scene went on without a result). |
 | `ship SIDE ID HP MAX NAME`, `shiphp SIDE HP` | A ship is there (side 0 the party's, 1 the enemy's); its HP changed. |
 | `shipturn N SPIRIT MAX`, `shipcard SIDE ROUND KIND WHO UNIT ID LAST`, `shipround N` | A turn was dealt, with the crew's Spirit; each card of it (KIND: 0 run, 1 ship item, 2 item, 3 guard, 4 cannon, 5 magic, 6 focus, 7 crew); a round has played. |
+| `shiprow ROUND OURS THEIRS OURBARS THEIRBARS` | Under the ship policy `care`, before the crew choose: each round's damage figures for the party's and the enemy's shots (tenths) and what cannot reach (2 main guns, 1 secondary; torpedoes and special cannons always do). |
 | `ships P`, `ship asked ...`, `ship missed ...`, `ship refused ...`, `ship redo M`, `ship quiet ...`, `ship driver ...` | The ship battle driver ([bot.md](bot.md), "Phase 4"): its policy, a battle asked for, a press no menu answered, an order the menu would not take, a member choosing again, 1,800 frames with nothing happening, its totals. |
 | `player ship\|foot` | The player became the ship (flown, on the world map or in a sky dungeon such as the Dark Rift, route 122) or went on foot (`player_ship_task` publishes the ship's actor). |
 | `act ground\|ladder\|rope\|bars X Y Z H` | The player's action state changed class (+0x170: 5 to 9 a ladder, 10 to 14 a rope, 15 to 20 bars). |
@@ -127,7 +129,7 @@ The pilot drives controller 1 (as `--autopilot` does, through the pad read). Eac
 | `interact ID X Z H` | Walks to the spot (3 units), faces heading H, presses A while walking in, four times. | Entry ID starts |
 | `exit ID X Z H` | Walks (or, as the ship, flies) to the spot, then on the way H faces for 120 frames. | Entry ID starts, the map changes, or the player warps inside the map (a `jump`) |
 | `reach X Z H` | As `exit`, for a trigger with no entry. | The game takes control near the spot; or 60 frames there with nothing (a warning) |
-| `climb SX SY H` | Unless already climbing, faces H and presses A while walking in; then holds the stick at SX, SY. | Back on the ground |
+| `climb SX SY H` | Unless already climbing, faces H and presses A while walking in; then holds the stick at SX, SY. Eight presses that did not get on are tried again from where the climb began and from 8 units before it. | Back on the ground |
 | `choose N` | Read by the choice reflex: DOWN until the cursor rests on N, then A. Waits 60 free frames for its choice (an entry's script can leave a frame of free control before its dialog); one no choice took is logged `unused`. | |
 | `sail X Z [Y]` | Flies the ship (the autopilot's `sailto`). 8 units or more off Y, there in X and Z or blocked short of it, it flies a tight circle with R or L held to the altitude first (the Dark Rift's ship changes altitude only while it flies). | Within 40, at altitude Y (or there, the altitude stuck for 30 frames, logged) |
 | `land ID X Z Y H` | Flies to the spot at altitude Y (20 units), turns to H, A every 20 frames; when nothing starts, comes again within 10 and 5, creeping on the way H faces on alternate tries (some "landings" are volumes flown into). | Entry ID starts, or the map changes |
@@ -135,13 +137,24 @@ The pilot drives controller 1 (as `--autopilot` does, through the pad read). Eac
 | `explore FRAMES [FROM]` | The explorer ([bot.md](bot.md)): takes targets from the loaded map's own data, walks to each and starts it; one that fails is logged in `--explore-log` and does not fail the run. Until frame FROM, and then until the field comes on a map other than the title's (map 299, which is in the field mode too), the pad is `--press`'s (a load route). | FRAMES frames after it began, or the map has nothing left |
 
 | `from FRAME` | Leaves the pad to `--press` until that frame and a map other than the title's: a route that starts from a save. | |
-| `battles POLICY` | From here on the battle driver ([bot.md](bot.md), "Phase 3") gives the party's commands: `win`, `cover`, `endure` or `queue`. Without it, battles are A every 20 frames. | at once |
+| `battles POLICY` | From here on the battle driver ([bot.md](bot.md), "Phase 3") gives the party's commands: `win`, `cover`, `endure`, `queue` or `care`. Without it, battles are A every 20 frames. | at once |
+| `heavy EVENT ENEMY FIRST GAP PERCENT` | What a lost try taught `battles care`: in event battle EVENT that kind of enemy hits for PERCENT of a member's full HP in round FIRST, and every GAP rounds after it (0: only then), so they guard from the start ([bot.md](bot.md)). `story.py` writes these. | (read at start) |
+| `storm EVENT ENEMY PERCENT [FIRST AGAIN]` | And that this enemy has a hit over several members at once that took up to PERCENT of somebody's full HP and may come in any round, except between rounds FIRST and AGAIN, when no try saw it. `story.py` writes these. | (read at start) |
+| `calls EVENT` | An earlier try taught that the boss of event battle EVENT calls for help: `battles care` aims at it alone from the start. `story.py` writes these. | (read at start) |
 | `order SLOT KIND [ID [TARGET]]` | A turn for a member under `battles queue`: `focus`, `magic`, `smove`, `attack`, `guard`, `item` or `special`, the id (0x for hex) and the slot to aim at. | (read at start) |
 | `fight N STAGE [event]` | Asks the game for formation N of the map at a battle stage (with `event`, event battle N of `epevent.evp`), as a script does, and fights it. | Control is back |
 | `encounters [ZONE]` | Fights every formation of an encounter zone, or of the map's eight, one after another. | All are fought |
-| `ships POLICY` | How the ship battle driver plays from here on: `win` (also without a line) or `cover`. | at once |
+| `ships POLICY` | How the ship battle driver plays from here on: `win` (also without a line), `cover` or `care`. | at once |
 | `ship N [L]` | Starts ship battle N (500 up) as a script's warp does, `field/meNNNL.sct` with L `a` unless given, and plays it. A choice with no `choose` ahead takes each answer in turn. | Its battle has ended and control is back in the field, or no other phase came in 3,600 frames |
 | `save FILE` | Saves to a file of the save menu's page (0 the first). The line before opens the menu (a save point's `interact`); with none open, L + R + Z does (`--save-anywhere`). | The save is written and the menu closed |
+| `heal [PERCENT]` | Heals the party from the field menu, a spell or an item at a time ([bot.md](bot.md), "Healing between fights"). | Nobody is under PERCENT (90) of full HP, or nothing is left to heal with |
+| `healing PERCENT` | From here on, heals like that (to 90) whenever control has been free for 30 frames on foot with somebody under PERCENT, then goes on with the goal in hand; 0 stops it. | at once |
+| `equip` | Dresses the party from the field menu: a weapon or armor stronger than the one worn, and an accessory for whoever has none ([bot.md](bot.md), "Dressing the party"). | The bag holds nothing better |
+| `equip ITEM` | As `equip`, and that accessory goes on whoever can wear it, whatever they wore, and stays on from here (a route that starts from a later save needs the line again). `equip 0` lets it go. | The bag holds nothing better |
+| `equipping 1` | From here on, dresses the party like that whenever `healing` could heal it, before any cure; `equipping 0` stops it. | at once |
+| `feed` | Feeds the Moonberries in the bag from the field menu, to whoever gets the strongest attacking S-move for them ([bot.md](bot.md), "Feeding Moonberries"). | They buy no stronger one |
+| `feeding 1` | From here on, feeds like that whenever `healing` could heal the party; `feeding 0` stops it. | at once |
+| `buy ITEM COUNT` | Buys ITEM in the shop the lines before opened (`interact`, `choose`), until the bag holds COUNT, then leaves ([bot.md](bot.md), "Shopping"). | The shop is closed; at once when another `buy` follows |
 | `moves N STAGE` | Fights formation N until every spell and S-move the lineup knows has been done (`battles cover`). | None is left |
 
 A goal that gets no closer for 90 frames of free control climbs a fixed ladder: a walk

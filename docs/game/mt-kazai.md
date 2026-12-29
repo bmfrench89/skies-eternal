@@ -53,6 +53,12 @@ frames have the same value.
   funnels and streaks), **Steelskin** (on itself), **Sacrulen** (a heal on itself), an
   ice-breath Attack on one member, and Counter Attack. Once its first turns are done it
   casts Steelskin nearly every turn.
+- **Why Steelskin:** the first line of its program asks whether the party's Spirit gauge is
+  full, and orders Steelskin when it is. Nothing gets through that: in a New Game+ fight on
+  2026-12-25 every attack, S-move and spell of a round with it up took 0, 16 spells among
+  them. A party that only guards or attacks never spends its Spirit, so the
+  gauge stays full. The gauge counts what a move costs once the move is done, and refills at
+  the end of the round, so a round's spending has to beat the refill to hold it off.
 - **Steelskin** plays in phases: a light flashes behind the boss, a blue sphere closes
   round it, turns white, shatters into shards, settles back to a blue sphere, and leaves
   the boss dark and streaked like polished steel for the rest of its turn. The dark look

@@ -90,6 +90,8 @@ extern s16 battle_step_wait_bits;
 extern s16 battle_slot_wait_bits;
 
 extern int battle_slot_is_able(int index_wide);
+extern int battle_party_slot_record_value_1c(int index_wide);
+extern s8 moon_stones_owned_mask(void);
 extern s32 battle_piece_touches(s32 index, s32 otherIndex);
 extern s32 battle_piece_try_move_footprint(BattlePiece *piece, int x_wide, int y_wide, int slot_wide);
 extern void battle_piece_trace_path(BattlePiece *piece, int slot_wide);
@@ -1490,6 +1492,43 @@ int battle_party_spirit(void) {
     return party_spirit->display;
 }
 
+/*
+ * battle_spirit_refill: what the end of the round will add to the party's Spirit as things stand.
+ *
+ * Game: none; battle_spirit_recover_end_of_round's sum, without its cap.
+ * In: none.
+ * Out: the points.
+ * Side effects: none.
+ * Confirmed: read from code.
+ */
+int battle_spirit_refill(void) {
+    int slot, total = 0;
+
+    for (slot = 0; slot < BATTLE_PARTY_SLOTS; slot++) {
+        SkiesBattleMember *m = member(slot);
+
+        if (m != 0 && battle_slot_is_able((s8)slot) != 0 && (m->status & 0x3100) == 0) {
+            total += *(s16 *)(party_derived_stats + battle_slot_characters[slot] * 0x78 + 6) + m->spirit_bonus;
+        }
+    }
+    return total;
+}
+
+/*
+ * battle_focus_gain: what a member's Focus would add to the party's Spirit.
+ *
+ * Game: none; the amount battle_command_focus takes, the member's own Spirit value.
+ * In: a party slot.
+ * Out: the points, 0 for an empty slot or under a status in 0x3100.
+ * Side effects: none.
+ * Confirmed: read from code.
+ */
+int battle_focus_gain(int slot) {
+    SkiesBattleMember *m = slot >= 0 && slot < BATTLE_PARTY_SLOTS ? member(slot) : 0;
+
+    return m != 0 && (m->status & 0x3100) == 0 ? battle_party_slot_record_value_1c(slot) : 0;
+}
+
 int battle_slot_mp(int slot) {
     return member(slot) != 0 ? member(slot)->mp : -1;
 }
@@ -1512,6 +1551,97 @@ int battle_move_payable(int slot, int id) {
 
 int battle_move_element(int id) {
     return id >= 0 && id < 0x24 ? magic_records[id].element : -1;
+}
+
+/*
+ * battle_move_about: what a spell, an S-move or an item does.
+ *
+ * Game: none; the records the menus read.
+ * In: a magic table number (0 to 0x3B) or an item id (0xF0 to 0x13F).
+ * Out: 1 with the record's effect, target, power and cost; 0 for another number.
+ * Side effects: none.
+ * Confirmed: read from code.
+ */
+int battle_move_about(int id, BattleMoveAbout *about) {
+    *about = (BattleMoveAbout){0};
+    if (id >= 0 && id < 0x3C) {
+        const MagicRecord *record = &magic_records[id];
+
+        about->effect = record->effect;
+        about->target = record->target;
+        about->power = record->power;
+        about->spirit = record->sp;
+        about->attack = record->kind == 1;
+        return 1;
+    }
+    if (id >= 0xF0 && id < 0x140) {
+        const ItemRecord *record = &item_records[id - 0xF0];
+
+        about->effect = record->effect;
+        about->target = record->target;
+        about->power = record->power;
+        return 1;
+    }
+    return 0;
+}
+
+int battle_weapon_colour(int slot) {
+    return member(slot) != 0 && slot < BATTLE_PARTY_SLOTS ? member(slot)->weapon_element : -1;
+}
+
+int battle_colours_owned(void) {
+    return moon_stones_owned_mask() & 0x3F;
+}
+
+/* The attack battle_attack_power_and_hit reads (+0x94) against its base (+0xF2): Increm and the like add a
+ * quarter, Driln takes one. */
+int battle_attack_percent(int slot) {
+    return member(slot) != 0 && member(slot)->base_extras[0] > 0 ? member(slot)->extras[0] * 100 / member(slot)->base_extras[0] : 100;
+}
+
+/* As battle_action_status_roll reads it. */
+int battle_status_resistance(int slot, int id) {
+    int status = id >= 0 && id < 0x3C ? magic_records[id].status : -1;
+
+    return member(slot) != 0 && status >= 0 && status < 16 ? member(slot)->resistances[status] : 10;
+}
+
+int battle_colour_taken(int slot, int colour) {
+    return member(slot) != 0 && colour >= 0 && colour < 6 ? member(slot)->values[colour] : 10;
+}
+
+/*
+ * battle_move_damage: what a party member's spell, S-move or Attack would take from an enemy.
+ *
+ * Game: none; the sums of battle_action_damage (moves) and battle_attack_power_and_hit (Attack)
+ *   times the target's factor for the colour, as battle_roll_scaled_amount does, with the middle
+ *   of its roll. Vyse's title's bonus, a guard's halving, misses and critical hits are left out.
+ * In: a party slot, a magic table number (0 to 0x3B) or -1 for Attack, an enemy's slot, the colour
+ *   the weapon would have (a move with a colour of its own keeps that).
+ * Out: the HP, 0 for a move that is no attack; never below 0.
+ * Side effects: none.
+ * Confirmed: read from code.
+ */
+int battle_move_damage(int slot, int id, int target, int colour) {
+    SkiesBattleMember *m = member(slot), *enemy = member(target);
+    const MagicRecord *record = id >= 0 && id < 0x3C ? &magic_records[id] : 0;
+    int character = battle_party_character(slot);
+    int power;
+
+    if (m == 0 || enemy == 0 || slot >= BATTLE_PARTY_SLOTS || id >= 0x3C || (record != 0 && record->kind > 1)) {
+        return 0;
+    }
+    if (record != 0 && record->element >= 0 && record->element <= 5) {
+        colour = record->element;
+    }
+    if (record != 0 && (record->kind == 0 || character == 1 || character == 2)) {
+        power = (m->stats[1] + record->power) * 2 - enemy->extras[2];
+    } else {
+        power = m->extras[0] * 2 - enemy->extras[1];
+        power = record != 0 ? power * record->power / 10 : power;
+    }
+    power = power > 0 ? power * battle_colour_taken(target, colour) / 10 : 0;
+    return power > 9999 ? 9999 : power;
 }
 
 int battle_item_ids(int *ids, int maximum) {

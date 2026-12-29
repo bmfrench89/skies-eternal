@@ -29,10 +29,11 @@ sys.argv = ["run.py", *sys.argv[3:]]
 sys.exit(run.main())
 """
 
-# Notes its start in the order file, then runs until its own stop file appears.
+# Notes its start in the order file, then runs until its own stop file appears, or the test's folder is gone: one that a wrapper had
+# only just started when the test ended was in no PID file yet, and two ran on for days (Mac, 2026-12-28).
 PORT = """#!/bin/sh
 echo "$1" >> "$2/order"
-while [ ! -e "$2/stop-$1" ]; do sleep 0.05; done
+while [ -e "$2/order" ] && [ ! -e "$2/stop-$1" ]; do sleep 0.05; done
 """
 
 

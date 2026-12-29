@@ -68,6 +68,7 @@
 #include <aurora/gfx.h>
 #include <aurora/gfx.hpp>
 
+#include <dolphin/gx/GXAurora.h>
 #include <dolphin/gx/GXFrameBuffer.h>
 #include <dolphin/gx/GXPixel.h>
 #include <dolphin/gx/GXStruct.h>
@@ -315,6 +316,10 @@ struct FogColour {
 constexpr int FogColours = 8;
 FogColour fog_colours[FogColours];
 int fog_colour_count;
+bool filled_fog;                          /* the last tick's clouds had a fog fill */
+float veil_shown = 1.0f, veil_away;       /* skies_real_clouds_veil */
+float dissolving;                         /* skies_scene_dissolve: the share of the pixels left out now */
+int dissolved_lately;                     /* frames for which each fog says so too, a list recorded in between being on its own */
 bool sky_last_frame;     /* the last frame drew the sky */
 bool perspective;
 /* The perspective projection loaded last, and this frame's farthest-seeing one that a draw
@@ -1252,13 +1257,35 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
         if (t >= t1) {
             break;
         }
-        var w = o + dir * t;
-        var alt = alt0 + dir_up * t;
+        let w = o + dir * t;
+        let alt = alt0 + dir_up * t;
         if (weather) {
             storm = select(storm_at(horizontal(w)), storm_shadow(horizontal(w)), l.deck);
             storm = storm_seen(storm, t);
         }
-        var dens = density(w, alt, l, false, storm);
+        let dens = density(w, alt, l, false, storm);
+        // A storm's cloud is so thick that a step inside is all of it, and the steps would show as rings: so the ray goes back
+        // to where it went in, and on from there in short steps. The next turn of the loop looks at that place afresh. Shaded
+        // with how much of a storm stands a long step further on, which differs from pixel to pixel by the jitter, the dark
+        // towers showed a mesh of bands and dots (Mid Ocean: Mac, 2026-12-28, a02a9892).
+        if (tall && dens > 0.001 && outside && storm > 0.2) {
+            var before = max(t - dt, t0);
+            var after = t;
+            for (var k = 0; k < 4; k++) {
+                let half = 0.5 * (before + after);
+                let there = density(o + dir * half, alt0 + dir_up * half, l, false, storm);
+                if (there > 0.001) {
+                    after = half;
+                } else {
+                    before = half;
+                }
+            }
+            t = after;
+            outside = false;
+            near_edge = select(12, 6, brisk);
+            dt = min(dt, (l.top - l.base) * select(0.014, select(0.024, 0.036, t > 3500.0), brisk));
+            continue;
+        }
         var gloom = 0.0;
         var rift = 0.0;
         if (dens > 0.001 && p.night.w + rift_strength() > 0.0) {
@@ -1284,26 +1311,6 @@ fn march_layer(o: vec3f, dir: vec3f, alt0: f32, dir_up: f32, t_in: f32, t_out: f
             }
         }
         if (tall) {
-            // A storm's cloud is so thick that a step inside is all of it, and the steps would show
-            // as rings: so the ray goes back to where it went in, and on from there in short steps.
-            if (dens > 0.001 && outside && storm > 0.2) {
-                var before = max(t - dt, t0);
-                var after = t;
-                for (var k = 0; k < 4; k++) {
-                    let half = 0.5 * (before + after);
-                    let there = density(o + dir * half, alt0 + dir_up * half, l, false, storm);
-                    if (there > 0.001) {
-                        after = half;
-                    } else {
-                        before = half;
-                    }
-                }
-                t = after;
-                w = o + dir * t;
-                alt = alt0 + dir_up * t;
-                dens = density(w, alt, l, false, storm);
-                near_edge = select(12, 6, brisk);
-            }
             outside = dens <= 0.001;
             var stride = min((t1 - t0) / f32(steps) * (0.35 + 1.3 * (t - t0) / (t1 - t0)),
                             select(1e9, select(0.022 * t + 35.0, 0.045 * t + 70.0, brisk), storm > 0.2));
@@ -2687,6 +2694,20 @@ fn composed(in: Corner, pos: vec2f) -> vec4f {
     }
     var cl = sum / total;
     if (best_w < 0.05) {
+        // Something so small, or of which so little is there, that no sample round it met it: a mast, the last of a ship that
+        // dissolves (skies_scene_dissolve), or the sky in its gaps. A sample that lies as far has the clouds before it; one of the
+        // sky has all of them, and laid over the ship they took a strip out of it (by Sailors' Island, tick 2725: Mac, 2026-12-28,
+        // 02512862).
+        var nearest = 1e9;
+        for (var k = 0; k < 36; k++) {
+            let c = clamp(base + vec2i(k % 6, k / 6) - vec2i(2), vec2i(0), lo - vec2i(1));
+            let off = vec2f(c) - q;
+            let near = closeness(vd, textureLoad(dist_tex, c, 0).r);
+            if (near > 0.3 && dot(off, off) < nearest) {
+                nearest = dot(off, off);
+                best = textureLoad(cloud_tex, c, 0);
+            }
+        }
         cl = best;
         if (is_sky(vd) && p.fog.w > 0.5) {
             // Every sample round it is of scenery, as where land is half a step from wholly lost in the fog: what lies behind that is
@@ -3698,7 +3719,7 @@ const float *scene_projection(const float *last) {
  * Out: the one the projection's depth is made with: 60,000 on the world map while the clouds are drawn, else the game's.
  *   What the game keeps for its culling (view_frustum) stays its own.
  * Side effects: none. The fog's far plane follows (fn_802517A8), or its curve would be another.
- * Confirmed: not yet run in the game.
+ * Confirmed: ticks 3380 to 3444 by Sailors' Island with and without weather (Mac, 2026-12-28, 2ad21959).
  */
 constexpr float WorldMapFar = 60000.0f;
 extern "C" float skies_depth_far(float far) {
@@ -3830,6 +3851,7 @@ extern "C" void skies_real_clouds_scene(const float *last_projection) {
         }
     }
     const bool fog_fill = t.fog_fill > 0.5f && t.keep_sky < 0.5f && scene_fog != nullptr;
+    filled_fog = fog_fill;
     if (scene_fog != nullptr) {
         fog[0] = scene_fog->colour.r / 255.0f;
         fog[1] = scene_fog->colour.g / 255.0f;
@@ -4032,6 +4054,53 @@ extern "C" void fn_80251B04(int compare, GXCompare func, int update) {
 }
 
 /*
+ * skies_real_clouds_veil (port; the ship traffic's coming and going, ship_traffic.c).
+ * Game: none. The game fades an object by blending it over what is drawn, which here is its own painted sky: the clouds come
+ *   after, over the sky alone, and the ship stayed as a flat cut-out in that sky's blue before a black storm (2.0.0, Mac,
+ *   2026-12-28, tick 3380 by Sailors' Island). Fogged by as much, it goes over into the clouds as far land does (the fog fill).
+ * In: how much of it shows, 0 to 1 (1 ends it); how far off it is, in view units.
+ * Out: 1 when it is done, 0 when there is no fog fill, and the caller blends as the game does.
+ * Side effects: every fog the game loads until it ends is that amount of its own colour (fn_802517A8). The caller's draw loads
+ *   one for each of its contexts (draw_context_push). From 0.6 down it also leaves out more and more of its pixels
+ *   (skies_scene_dissolve): the fill puts the sky's clouds behind it and not land, and a ship nearly gone cut a notch in their
+ *   colour into the rock it stood before.
+ * Confirmed: ticks 3380 to 3444 by Sailors' Island with and without weather (Mac, 2026-12-28, 2ad21959).
+ */
+extern "C" int skies_real_clouds_veil(float shown, float away) {
+    veil_shown = 1.0f;
+    if (shown >= 1.0f || away <= 0.0f || !filled_fog || !skies_real_clouds_enabled()) {
+        if (dissolving > 0.0f) {
+            skies_scene_dissolve(0.0f);
+        }
+        return 0;
+    }
+    veil_shown = std::max(shown, 0.0f);
+    veil_away = away;
+    /* In the fog first, whose fade is even; the pattern shows least on what the fog has nearly taken. */
+    skies_scene_dissolve(std::max(1.0f - veil_shown / 0.6f, 0.0f));
+    return 1;
+}
+
+/*
+ * skies_scene_dissolve (port; skies_real_clouds_veil, and the scene path for an item it draws later, scene.c).
+ * Game: none.
+ * In: the share of their pixels that the draws from here on leave out: 0 none, 1 all.
+ * Out: none.
+ * Side effects: aurora's GXSetDissolve. Each fog the game loads says it again until two frames after the last (fn_802517A8):
+ *   a list recorded now is drawn later, among draws in another state.
+ * Confirmed: the ships by Sailors' Island, ticks 2695 to 3444 (Mac, 2026-12-28, 02512862).
+ */
+extern "C" void skies_scene_dissolve(float share) {
+    dissolving = share;
+    if (share > 0.0f) {
+        dissolved_lately = 2;
+    }
+    skies_gx_end();
+    GXSetDissolve(share);
+    skies_scene_note_dissolve(share);
+}
+
+/*
  * GXSetFog (bridge adapter, config/bridge.json).
  * Game: the field's and the world map's fog (src/game/field/fog_fade.c), GX_FOG_NONE for
  *   the ship and the HUD.
@@ -4045,6 +4114,20 @@ extern "C" void fn_80251B04(int compare, GXCompare func, int update) {
 extern "C" void fn_802517A8(GXFogType type, f32 start, f32 end, f32 near, f32 far, GXColor colour) {
     skies_gx_end();
     far = skies_depth_far(far);
+    if (veil_shown < 1.0f && type != GX_FOG_NONE) {
+        /* The same amount over the whole of what is drawn: a line so long that it hardly rises from one end of it to the other. */
+        const float at = end != start ? std::clamp((veil_away - start) / (end - start), 0.0f, 1.0f) : 0.0f;
+        const float fog = type == GX_FOG_PERSP_EXP    ? 1.0f - std::exp2(-8.0f * at)
+                          : type == GX_FOG_PERSP_EXP2 ? 1.0f - std::exp2(-8.0f * at * at)
+                                                      : at;
+        const float length = 32.0f * veil_away;
+        type = GX_FOG_PERSP_LIN;
+        start = veil_away - (1.0f - (1.0f - fog) * veil_shown) * length;
+        end = start + length;
+    }
+    if (dissolved_lately > 0) {
+        GXSetDissolve(dissolving);
+    }
     skies_scene_note_fog(int(type), start, end, near, far, &colour); /* the scene path (scene.c) */
     if (enabled && type != GX_FOG_NONE) {
         int i = 0;
@@ -4110,6 +4193,7 @@ extern "C" void skies_real_clouds_frame_end(void) {
     frame_start = true;
     fog_colour_count = 0;
     drawn_far = 0.0f;
+    dissolved_lately = std::max(dissolved_lately - 1, 0);
 }
 
 /*

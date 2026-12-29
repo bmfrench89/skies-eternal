@@ -1050,7 +1050,7 @@ extern s32 inventory_record_value_for_key(BattlePartyMemberRecomputeStatsRecord 
 extern short inventory_item_value_by_kind(s32 item, s32 kind);
 extern s8 inventory_equipment_value_by_key(int item, s32 kind);
 extern s32 party_member_has_learned(u8 *member, s8 skill);
-extern s8 inventory_owned_count(s16 item);
+extern s8 inventory_owned_count(s32 item);
 extern s32 item_category(int item);
 extern s8 moon_stones_owned_mask(void);
 extern s32 party_is_healthy(void);
