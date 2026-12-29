@@ -22,6 +22,7 @@
 #include "../../../extern/aurora/lib/webgpu/gpu.hpp"
 
 #include "save_state.h"
+#include "save_state_gpu.hpp"
 
 extern "C" {
 #include "../../host/platform.h"
@@ -74,6 +75,19 @@ template <typename Work> void on_worker(Work work) {
     aurora::gfx::render_worker::synchronize();
 }
 
+/* Waits until the buffer can be read. Render worker only. */
+bool map_now(wgpu::Buffer &buffer) {
+    int mapped = 0;
+    buffer.MapAsync(wgpu::MapMode::Read, 0, wgpu::kWholeMapSize, wgpu::CallbackMode::AllowProcessEvents,
+                    [&mapped](wgpu::MapAsyncStatus status, wgpu::StringView) {
+                        mapped = status == wgpu::MapAsyncStatus::Success ? 1 : -1;
+                    });
+    while (mapped == 0) {
+        aurora::webgpu::g_instance.ProcessEvents();
+    }
+    return mapped > 0;
+}
+
 /* The texture's pixels, rows packed. Render worker only. */
 bool read_back(const aurora::gfx::TextureRef &texture, uint32_t pixel, std::vector<uint8_t> &out) {
     const uint32_t width = texture.size.width, height = texture.size.height;
@@ -94,15 +108,7 @@ bool read_back(const aurora::gfx::TextureRef &texture, uint32_t pixel, std::vect
     encoder.CopyTextureToBuffer(&source, &destination, &size);
     wgpu::CommandBuffer commands = encoder.Finish();
     aurora::webgpu::g_queue.Submit(1, &commands);
-    int mapped = 0;
-    buffer.MapAsync(wgpu::MapMode::Read, 0, wgpu::kWholeMapSize, wgpu::CallbackMode::AllowProcessEvents,
-                    [&mapped](wgpu::MapAsyncStatus status, wgpu::StringView) {
-                        mapped = status == wgpu::MapAsyncStatus::Success ? 1 : -1;
-                    });
-    while (mapped == 0) {
-        aurora::webgpu::g_instance.ProcessEvents();
-    }
-    if (mapped < 0) {
+    if (!map_now(buffer)) {
         return false;
     }
     const auto *pixels = static_cast<const uint8_t *>(buffer.GetConstMappedRange(0, uint64_t(stride) * height));
@@ -113,6 +119,30 @@ bool read_back(const aurora::gfx::TextureRef &texture, uint32_t pixel, std::vect
     buffer.Unmap();
     return true;
 }
+
+} // namespace
+
+void skies_state_read_buffer(const wgpu::Buffer &from, void *out, size_t size) {
+    std::memset(out, 0, size);
+    on_worker([&] {
+        const wgpu::BufferDescriptor descriptor{
+            .label = "Save state readback",
+            .usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead,
+            .size = size,
+        };
+        wgpu::Buffer buffer = aurora::webgpu::g_device.CreateBuffer(&descriptor);
+        wgpu::CommandEncoder encoder = aurora::webgpu::g_device.CreateCommandEncoder();
+        encoder.CopyBufferToBuffer(from, 0, buffer, 0, size);
+        wgpu::CommandBuffer commands = encoder.Finish();
+        aurora::webgpu::g_queue.Submit(1, &commands);
+        if (map_now(buffer)) {
+            std::memcpy(out, buffer.GetConstMappedRange(0, size), size);
+            buffer.Unmap();
+        }
+    });
+}
+
+namespace {
 
 void save_copies(SkiesState *state) {
     uint32_t count = uint32_t(g_gxState.copyTextures.size());

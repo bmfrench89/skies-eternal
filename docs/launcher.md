@@ -87,7 +87,7 @@ flags; with every option at its first value, the game plays as the console did.
 | | New Game+ (tagged beta) | `--new-game-plus` |
 | | Day and night: Off, 12, 24, 48-minute day | `--day-night[=<minutes>]` |
 | | Real clouds | `--real-clouds` |
-| | Weather: Off, Passing storms, Always rain, Always storm | `--weather`, `--weather=rain`, `--weather=storm` |
+| | Weather: Off, Passing storms, Always rain, Always storm, Always snow | `--weather`, `--weather=rain`, `--weather=storm`, `--weather=snow` |
 | | Better rocks: With Weather (from the start: on whenever Weather is), On, Off | `--rocks`, `--no-rocks` |
 | | Ship traffic: Off, Light, Normal, Busy | `--ship-traffic=light`, `--ship-traffic`, `--ship-traffic=busy` |
 | | Sun shafts: Off, Sunlit, Stormy | `--god-rays[=storm]` |
@@ -170,6 +170,10 @@ in. Above them, buttons open the website and the Discord, where new versions are
 announced. The launcher never goes online itself: no update check, no network permission
 on Android or in the Flatpak (Endymion, 2026-12-13: players would be wary of it, and an
 updater is a security risk).
+
+The arrow keys and the D-pad scroll the notes: Down from the buttons puts the focus on them,
+with a thin gold ring, and there Up and Down scroll. Held down they stop at the end; the next press
+goes on to Set Sail, or back to the buttons at the top.
 
 The first time a player who has sailed before opens a new release (a version with no
 commits after its tag), the launcher opens on What's new; `launcher.seen_version` remembers

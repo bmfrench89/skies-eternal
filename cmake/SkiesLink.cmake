@@ -154,6 +154,7 @@ add_library(skies_runtime OBJECT
   src/features/language/disc_import.c
   src/features/language/language.c
   src/features/language/language_tools.c
+  src/features/language/european_labels.c
   src/features/language/word_pictures.c
   src/features/language/voices.c
   src/features/effects/effect_extract.c

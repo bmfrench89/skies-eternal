@@ -1405,6 +1405,7 @@ pub(crate) fn make(platform: Platform, android: bool, handheld: bool) -> Vec<Opt
             choice("drift", "Passing storms", "--weather"),
             choice("rain", "Always rain", "--weather=rain"),
             choice("storm", "Always storm", "--weather=storm"),
+            choice("snow", "Always snow", "--weather=snow"),
         ],
         initial: "off",
         owners: &["--weather"],

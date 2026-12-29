@@ -45,7 +45,7 @@ async function init(sh){S=sh;const a=await navigator.gpu.requestAdapter();dev=aw
  dev.onuncapturederror=e=>{if(!window.err)console.log('GPUERR',e.error.message);window.err=1};
  const mk=async(code,n)=>{const m=dev.createShaderModule({code});const i=await m.getCompilationInfo();for(const x of i.messages)console.log(n,x.type,x.lineNum,x.message,code.split('\n')[x.lineNum-1]);return m};
  const cp=async(c,e,n)=>dev.createComputePipelineAsync({layout:'auto',compute:{module:await mk(c,n),entryPoint:e}});
- P.noise=await cp(sh.noise,'make_noise','noise');P.sky=await cp(sh.common+sh.sky,'sky_colour','sky');P.march=await cp('const Stormy = false;\nconst Lean = false;\n'+sh.common+sh.march,'march','march');P.stormy=await cp('const Stormy = true;\nconst Lean = false;\n'+sh.common+sh.march,'march','march, stormy');P.lean=await cp('const Stormy = true;\nconst Lean = true;\n'+sh.common+sh.march,'march','march, lean');P.smooth=await cp(sh.smooth,'smooth_clouds','smooth');P.scene=await cp(sh.common+SCENE,'scene','scene');
+ P.noise=await cp(sh.noise,'make_noise','noise');P.sky=await cp(sh.common+sh.sky,'sky_colour','sky');P.march=await cp('const Stormy = false;\nconst Lean = false;\n'+sh.common+sh.march,'march','march');P.stormy=await cp('const Stormy = true;\nconst Lean = false;\n'+sh.common+sh.march,'march','march, stormy');P.lean=await cp('const Stormy = true;\nconst Lean = true;\n'+sh.common+sh.march,'march','march, lean');P.leanTwist=await cp('const Stormy = true;\nconst Lean = true;\n'+sh.common+sh.tornado,'march','march, lean with tornadoes');P.storms=await cp('const Stormy = true;\nconst Lean = false;\n'+sh.common+sh.march,'map_storms','storm map');P.fill=await cp(sh.common+sh.resolve,'fill_in','resolve');P.smooth=await cp(sh.smooth,'smooth_clouds','smooth');P.scene=await cp(sh.common+SCENE,'scene','scene');
  const bl={color:{srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'zero',dstFactor:'one'}};
  const rp=async(c,n)=>{const m=await mk(c,n);return dev.createRenderPipelineAsync({layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fs',targets:[{format:'rgba8unorm',blend:bl}]},primitive:{topology:'triangle-list'}})};
  P.comp=await rp(sh.common+sh.comp,'comp');P.wx=await rp(sh.common+sh.wx,'wx');P.beams=await rp(sh.common+sh.beams,'beams');
@@ -56,7 +56,13 @@ async function init(sh){S=sh;const a=await navigator.gpu.requestAdapter();dev=aw
  const e=dev.createCommandEncoder(),q=e.beginComputePass();q.setPipeline(P.noise);q.setBindGroup(0,dev.createBindGroup({layout:P.noise.getBindGroupLayout(0),entries:[{binding:0,resource:noiseView}]}));q.dispatchWorkgroups(32,32,32);q.end();dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone();
 }
 const D=Math.PI/180;
-async function render(j,png){const W=j.w||960,H=j.h||540,TT=j.t||10;
+/* A job with `seq` {n, step, yaw, pitch, flash: lightning in the last only} is the last of n pictures, 1/60 s apart, whose camera moves and turns by that much from one to the
+ * next; with `share` 2 or 4 each marches that part of its samples and has the rest from the one before (ResolveShader), and `grain` is the tunable's. */
+let Past=null;
+async function render(j,png){Past=null;const q=j.seq;if(!q)return draw(j,png);let url;
+ for(let k=(j.share||1)>1?0:q.n-1;k<q.n;k++){const b=q.n-1-k;url=await draw({...j,cam:(j.cam||[0,45,0]).map((x,i)=>x-b*(q.step||[0,0,0])[i]),yaw:(j.yaw||0)-b*(q.yaw||0),pitch:(j.pitch||0)-b*(q.pitch||0),t:(j.t||10)-b/60,turn:k,early:b>0,...(q.flash&&b>0?{weather:{...j.weather,strikes:[]}}:{})},png)}
+ return url}
+async function draw(j,png){const share=j.share||1,turn=share==2?[2,1,(j.turn||0)&1,0]:share==4?[2,2,...[[0,0],[1,1],[1,0],[0,1]][(j.turn||0)&3]]:[1,1,0,0];const W=j.w||960,H=j.h||540,TT=j.t||10;
  const f=1/Math.tan((j.fov||50)*D/2),N=5,F=60000;const yaw=(j.yaw||0)*D,pit=(j.pitch||0)*D;const cam=j.cam||[0,45,0];
  const R0=[Math.cos(yaw),0,-Math.sin(yaw)],fw=[-Math.sin(yaw)*Math.cos(pit),Math.sin(pit),-Math.cos(yaw)*Math.cos(pit)],R2=fw.map(x=>-x);
  const R1=[R2[1]*R0[2]-R2[2]*R0[1],R2[2]*R0[0]-R2[0]*R0[2],R2[0]*R0[1]-R2[1]*R0[0]];
@@ -66,25 +72,34 @@ async function render(j,png){const W=j.w||960,H=j.h||540,TT=j.t||10;
  const storms=w.storms||[];const sm=i=>storms[i]||[0,0,0,0];
  const c=w.on?1:0;const T=Object.assign({cover:.35,deckcover:.82},j.tune||{});
  const params=new Float32Array([f*H/W,f,0,0,-N/(F-N),-F*N/(F-N),0,TT,W,H,...(j.handheld?[W*(j.lines||360)/H|0,(j.lines||360)|0]:[W/2|0,H/2|0]),...R0,1,...R1,0,...R2,0,...cam,99,0,1,0,F,...sun.map(x=>x/L),.8,...(j.sunc||[1,.9,.75]),.75,
- -2200,-420,T.deckcover,1,900,2300,T.cover,.8,4800,5,8400,12,j.handheld?28:56,j.handheld?4:5,30000,9000,1,1,.35,.02,4200,4800,8400,7200,1,1,1,0,1,j.low||0,0,j.breaks||0,...(j.fog||[.55,.7,.88]),1,...(j.disc||sun).map(x=>x/Math.hypot(...(j.disc||sun))),j.sunon||0,...(j.walls?[j.wc?j.wc[0]:0,j.wc?j.wc[1]:0,j.wallsend||2350,1]:[0,0,2350,0]),
+ -2200,-420,T.deckcover,1,900,2300,T.cover,.8,4800,5,8400,12,j.handheld?28:56,j.handheld?4:5,30000,9000,1,1,.35,.02,4200,4800,8400,7200,1,1,1,0,1,j.low||0,0,j.breaks||0,...(j.fog||[.55,.7,.88]),1,...(j.disc||sun).map(x=>x/Math.hypot(...(j.disc||sun))),j.sunon||0,...(j.walls?[j.wc?j.wc[0]:0,j.wc?j.wc[1]:0,j.wallsend||2350,1]:[0,0,2350,0]),...turn,
  w.here||0,c,w.every||0,w.shafts===undefined?c:w.shafts,16800,14400,480,3600,...sm(0),...sm(1),...sm(2),...sk(0),...sk(1),...(j.night||[0,0,0,0]),...(j.rift||[0,0,0,0]),...(j.eyes||[[0,0,0,0],[0,0,0,0]]).flat(),...(j.snow||[0,0,0,0]),...(j.heat||[0,0,0,0]),...[0,1,2,3,4,5,6,7,8,9].flatMap(i=>(j.twisters||[])[i]||[0,0,0,0]),...(j.ceiling||[0,0,0,0])]);
- if(j.raw)params.set(j.raw);if(params.length!=188)throw 'len '+params.length;
+ if(j.raw){params.set(j.raw.slice(0,84));params.set(j.raw.slice(j.raw.length-104),88)}if(params.length!=192)throw 'len '+params.length;
  const U=(a)=>{const b=dev.createBuffer({size:a.byteLength,usage:72});dev.queue.writeBuffer(b,0,a);return b};
  const wt=dev.createTexture({size:[416,416],format:'rgba16float',usage:6});{const ha=half,a=new Uint16Array(416*416*4),c=j.wc||[0,0];for(let y=0;y<416;y++)for(let x=0;x<416;x++){const X=c[0]+((x+.5)/208-1)*6240,Z=c[1]+((y+.5)/208-1)*6240;let b=[400,0,0,400];for(const [x0,z0,x1,z1,lo,hi,dark] of (j.walls||[])){const dx=x1-x0,dz=z1-z0,k=Math.min(1,Math.max(0,((X-x0)*dx+(Z-z0)*dz)/(dx*dx+dz*dz))),d=Math.hypot(X-x0-k*dx,Z-z0-k*dz);if(dark&&j.rift)b[3]=Math.min(b[3],d);else if(d<b[0])b=[d,lo,hi,b[3]]}a.set([ha(b[0]),ha(b[1]),ha(b[2]),ha(b[3])],(y*416+x)*4)}
   dev.queue.writeTexture({texture:wt},a,{bytesPerRow:3328},[416,416])}
  const ub=U(params),sb=dev.createBuffer({size:64,usage:136});
  const tx=(w,h,fm,u=12)=>dev.createTexture({size:[w,h],format:fm,usage:u});
  const co=tx(W,H,'rgba8unorm',15),dp=tx(W,H,'r32float'),nm=tx(W,H,'rgba8unorm'),out=tx(W,H,'rgba8unorm',19);
- const soft=j.handheld||c,hs=j.handheld?(j.lines||360)/H:.5,march=c&&j.handheld&&!j.full&&!j.breaks&&!j.walls&&!j.rift?P.lean:c||j.stormy?P.stormy:P.march;const w2=W*hs|0,h2=H*hs|0,cl=tx(w2,h2,'rgba16float'),di=tx(w2,h2,'r32float'),be=tx(w2,h2,'rgba16float'),fr=tx(w2,h2,'rgba16float'),rc=tx(w2,h2,'rgba16float'),rb2=tx(w2,h2,'rgba16float');
+ const soft=j.handheld||c,hs=j.handheld?(j.lines||360)/H:.5,march=c&&j.handheld&&!j.full&&!j.breaks&&!j.walls&&!j.rift?(j.ceiling&&j.ceiling[3]>0?P.leanTwist:P.lean):c||j.stormy?P.stormy:P.march;const w2=W*hs|0,h2=H*hs|0,cl=tx(w2,h2,'rgba16float'),di=tx(w2,h2,'r32float'),be=tx(w2,h2,'rgba16float'),fr=tx(w2,h2,'rgba16float'),sm2=tx(512,512,'rgba16float'),rc=tx(w2,h2,'rgba16float'),rb2=tx(w2,h2,'rgba16float');
  const V=t=>t.createView(),B=b=>({buffer:b});const bg=(p,es)=>dev.createBindGroup({layout:p.getBindGroupLayout(0),entries:Object.entries(es).map(([b,r])=>({binding:+b,resource:r}))});
  const e=dev.createCommandEncoder();let q=e.beginComputePass();
  const run=(p,g,x,y)=>{q.setPipeline(p);q.setBindGroup(0,g);q.dispatchWorkgroups(x,y||1)};
  run(P.scene,bg(P.scene,{0:B(ub),2:V(co),3:V(dp),4:V(nm)}),Math.ceil(W/8),Math.ceil(H/8));q.end();
  e.copyTextureToTexture({texture:co},{texture:out},[W,H]);q=e.beginComputePass();
  run(P.sky,bg(P.sky,{0:V(co),1:V(dp),2:B(ub),3:B(sb)}),1);
- run(march,bg(march,{0:V(dp),1:noiseView,2:smp,3:B(ub),4:B(sb),5:V(soft?rc:cl),6:V(di),7:V(nm),8:V(soft?rb2:be),9:V(fr),10:V(wt),11:riftView}),Math.ceil(w2/8),Math.ceil(h2/8));
+ if(march!==P.march)run(P.storms,bg(P.storms,{2:smp,3:B(ub),11:riftView,13:V(sm2)}),64,64);
+ const part=share>1,m4=part?['rgba16float','rgba16float','r32float','rgba16float'].map(f=>tx(w2,h2,f)):null; // the marched samples alone
+ run(march,bg(march,{0:V(dp),1:noiseView,2:smp,3:B(ub),4:B(sb),5:V(part?m4[0]:soft?rc:cl),6:V(part?m4[2]:di),7:V(nm),8:V(part?m4[1]:soft?rb2:be),9:V(part?m4[3]:fr),10:V(wt),11:riftView,...(march===P.leanTwist?{}:{12:V(sm2)})}),Math.ceil(w2/turn[0]/8),Math.ceil(h2/turn[1]/8));
+ if(part){const now=new Float32Array([...params.slice(0,4),...params.slice(12,15),1,...params.slice(16,19),0,...params.slice(20,23),0,...params.slice(24,27),0]);const was=Past?Past.cam.slice():now.slice();was[7]=Past?1:0;was[11]=j.grain??(j.handheld?-1:1);
+  const o=Past?Past.t:m4,t=[soft?rc:cl,soft?rb2:be,di,fr];
+  run(P.fill,bg(P.fill,{0:V(dp),1:V(nm),2:B(ub),3:B(U(was)),4:V(m4[0]),5:V(m4[1]),6:V(m4[2]),7:V(m4[3]),8:V(o[0]),9:V(o[1]),10:V(o[2]),11:V(t[0]),12:V(t[1]),13:V(t[2]),14:V(t[3])}),Math.ceil(w2/8),Math.ceil(h2/8));
+  Past={t,cam:now}}
+ if(j.early){q.end();dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone();return}
+
  if(soft)run(P.smooth,bg(P.smooth,{0:V(rc),1:V(rb2),2:V(di),3:V(cl),4:V(be),5:V(fr)}),Math.ceil(w2/8),Math.ceil(h2/8));q.end();
- if(j.time){dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone();const g=bg(march,{0:V(dp),1:noiseView,2:smp,3:B(ub),4:B(sb),5:V(soft?rc:cl),6:V(di),7:V(nm),8:V(soft?rb2:be),9:V(fr),10:V(wt),11:riftView});const ts=[];for(let k=0;k<j.time;k++){const e2=dev.createCommandEncoder(),q2=e2.beginComputePass();q2.setPipeline(march);q2.setBindGroup(0,g);q2.dispatchWorkgroups(Math.ceil(w2/8),Math.ceil(h2/8));q2.end();const s0=performance.now();dev.queue.submit([e2.finish()]);await dev.queue.onSubmittedWorkDone();ts.push(performance.now()-s0)}console.log('march ms',j.name,Math.round(Math.min(...ts)));return 'data:,'}
+ if(j.time){dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone();const g=bg(march,{0:V(dp),1:noiseView,2:smp,3:B(ub),4:B(sb),5:V(soft?rc:cl),6:V(di),7:V(nm),8:V(soft?rb2:be),9:V(fr),10:V(wt),11:riftView,...(march===P.leanTwist?{}:{12:V(sm2)})});const ts=[];for(let k=0;k<j.time;k++){const e2=dev.createCommandEncoder(),q2=e2.beginComputePass();q2.setPipeline(march);q2.setBindGroup(0,g);q2.dispatchWorkgroups(Math.ceil(w2/8),Math.ceil(h2/8));q2.end();const s0=performance.now();dev.queue.submit([e2.finish()]);await dev.queue.onSubmittedWorkDone();ts.push(performance.now()-s0)}console.log('march ms',j.name,Math.round(Math.min(...ts)));return 'data:,'}
+ if(j.repeat){dev.queue.submit([e.finish()]);await again(j,march,{0:V(dp),1:noiseView,2:smp,3:B(ub),4:B(sb),7:V(nm),10:V(wt),11:riftView,...(march===P.leanTwist?{}:{12:V(sm2)})},w2,h2,turn,bg,tx,V,B);return 'data:,'}
  const rp=e.beginRenderPass({colorAttachments:[{view:V(out),loadOp:'load',storeOp:'store'}]});
  rp.setPipeline(P.comp);rp.setBindGroup(0,bg(P.comp,{0:V(dp),1:V(cl),2:V(di),3:B(ub),4:B(sb),5:V(co),6:V(nm),7:V(be)}));rp.draw(3);
  if(j.beams){const b=new Float32Array(240);j.beams.forEach((x,i)=>{const l=Math.hypot(...x.axis);b.set([-1,-1,1,1,...x.lamp,x.length,...x.axis.map(v=>v/l),x.near,...x.colour,x.far,params[4],params[5],1,x.strength??1],i*20)});
@@ -97,3 +112,59 @@ async function render(j,png){const W=j.w||960,H=j.h||540,TT=j.t||10;
  rp.end();const bpr=Math.ceil(W*4/256)*256;const rd=dev.createBuffer({size:bpr*H,usage:9});e.copyTextureToBuffer({texture:out},{buffer:rd,bytesPerRow:bpr},[W,H]);dev.queue.submit([e.finish()]);await rd.mapAsync(1);
  const src=new Uint8Array(rd.getMappedRange()),im=new ImageData(W,H);for(let y=0;y<H;y++)im.data.set(src.subarray(y*bpr,y*bpr+W*4),y*W*4);
  const cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.getContext('2d').putImageData(im,0,0);[co,dp,nm,out,cl,di,be,fr,rc,rb2,ub,sb].forEach(x=>x.destroy());return png?cv.toDataURL('image/png'):cv.toDataURL('image/jpeg',.92)}
+
+/* A job with `repeat` marches one and the same picture that many times and tells every sample that ever comes out another than the first time.
+ * For a real GPU (render.js --gpu): in the game on a Mac a block of 32 samples was wrong once in some hundred pictures (2026-12-29). */
+const SAME=`
+struct Found { count: atomic<u32>, behinds: atomic<u32>, dists: atomic<u32>, fronts: atomic<u32>, at: array<vec4u, 256>, got: array<vec4f, 256>, want: array<vec4f, 256>, bgot: array<vec4f, 256>, bwant: array<vec4f, 256> };
+@group(0) @binding(0) var first: texture_2d<f32>;
+@group(0) @binding(1) var now: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> found: Found;
+@group(0) @binding(3) var<uniform> nth: vec4u;
+@group(0) @binding(4) var firstb: texture_2d<f32>;
+@group(0) @binding(5) var nowb: texture_2d<f32>;
+@group(0) @binding(6) var firstd: texture_2d<f32>;
+@group(0) @binding(7) var nowd: texture_2d<f32>;
+@group(0) @binding(8) var firstf: texture_2d<f32>;
+@group(0) @binding(9) var nowf: texture_2d<f32>;
+@compute @workgroup_size(8,8) fn same(@builtin(global_invocation_id) id: vec3u){
+ if(any(id.xy>=textureDimensions(now))){return;}
+ let a=textureLoad(first,id.xy,0); let b=textureLoad(now,id.xy,0);
+ let ba=textureLoad(firstb,id.xy,0); let bb=textureLoad(nowb,id.xy,0); let da=textureLoad(firstd,id.xy,0).r; let db=textureLoad(nowd,id.xy,0).r;
+ let x=any(bitcast<vec4u>(a)!=bitcast<vec4u>(b)); let y=any(bitcast<vec4u>(ba)!=bitcast<vec4u>(bb)); let z=bitcast<u32>(da)!=bitcast<u32>(db);
+ let g=any(bitcast<vec4u>(textureLoad(firstf,id.xy,0))!=bitcast<vec4u>(textureLoad(nowf,id.xy,0))); if(g){atomicAdd(&found.fronts,1u);}
+ if(y){atomicAdd(&found.behinds,1u);} if(z){atomicAdd(&found.dists,1u);}
+ if(x||y||z||g){ let i=atomicAdd(&found.count,1u); if(i<256u){found.at[i]=vec4u(id.xy,nth.x,u32(x)+2u*u32(y)+4u*u32(z)+8u*u32(g));found.got[i]=b;found.want[i]=a;found.bgot[i]=bb;found.bwant[i]=ba;} }
+}`;
+const WIPE=`
+@group(0) @binding(0) var a: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(1) var b: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(2) var c: texture_storage_2d<r32float, write>;
+@group(0) @binding(3) var d: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8,8) fn wipe(@builtin(global_invocation_id) id: vec3u){ textureStore(a,id.xy,vec4f(7.)); textureStore(b,id.xy,vec4f(7.)); textureStore(c,id.xy,vec4f(7.)); textureStore(d,id.xy,vec4f(7.)); }`;
+const MOST=`
+@group(0) @binding(0) var a: texture_2d<f32>;
+@group(0) @binding(1) var b: texture_2d<f32>;
+@group(0) @binding(2) var c: texture_2d<f32>;
+@group(0) @binding(3) var o: texture_storage_2d<FORMAT, write>;
+@compute @workgroup_size(8,8) fn most(@builtin(global_invocation_id) id: vec3u){ let x=textureLoad(a,id.xy,0); let same=all(bitcast<vec4u>(x)==bitcast<vec4u>(textureLoad(b,id.xy,0))); if(same){textureStore(o,id.xy,x);}else{let y=textureLoad(b,id.xy,0);let z=textureLoad(c,id.xy,0);textureStore(o,id.xy,select(x,z,all(bitcast<vec4u>(y)==bitcast<vec4u>(z))));} }`;
+async function again(j,march,inputs,w,h,turn,bg,tx,V,B){
+ const m=dev.createShaderModule({code:SAME}),p=await dev.createComputePipelineAsync({layout:'auto',compute:{module:m,entryPoint:'same'}});
+ const set=()=>['rgba16float','r32float','rgba16float','rgba16float'].map(f=>tx(w,h,f)),a=set(),b=set();
+ const wp=await dev.createComputePipelineAsync({layout:'auto',compute:{module:dev.createShaderModule({code:WIPE}),entryPoint:'wipe'}}),size=16+256*80,found=dev.createBuffer({size,usage:132}),read=dev.createBuffer({size,usage:9});
+ const group=t=>bg(march,{...inputs,5:V(t[0]),6:V(t[1]),8:V(t[2]),9:V(t[3])}),ga=group(a),gb=group(b),wg=t=>bg(wp,{0:V(t[0]),1:V(t[2]),2:V(t[1]),3:V(t[3])}),wa=wg(a),wb=wg(b);
+ const gx=Math.ceil(w/turn[0]/8),gy=Math.ceil(h/turn[1]/8),from=performance.now();
+ // what is right: what two of three marches agree on
+ {const three=[set(),set(),set()],e=dev.createCommandEncoder(),q=e.beginComputePass(),F=['rgba16float','r32float','rgba16float','rgba16float'],mp=[];for(const f of ['rgba16float','r32float'])mp[f]=await dev.createComputePipelineAsync({layout:'auto',compute:{module:dev.createShaderModule({code:MOST.replace('FORMAT',f)}),entryPoint:'most'}});
+  const all=[Math.ceil(w/8),Math.ceil(h/8)];for(const t of three){q.setPipeline(wp);q.setBindGroup(0,wg(t));q.dispatchWorkgroups(...all);q.setPipeline(march);q.setBindGroup(0,group(t));q.dispatchWorkgroups(gx,gy)}
+  F.forEach((f,i)=>{q.setPipeline(mp[f]);q.setBindGroup(0,bg(mp[f],{0:V(three[0][i]),1:V(three[1][i]),2:V(three[2][i]),3:V(a[i])}));q.dispatchWorkgroups(...all)});q.end();dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone()}
+ for(let n=1;n<=j.repeat;n++){const nb=dev.createBuffer({size:16,usage:72});dev.queue.writeBuffer(nb,0,new Uint32Array([n,0,0,0]));
+  const e=dev.createCommandEncoder(),q=e.beginComputePass();q.setPipeline(wp);q.setBindGroup(0,n?wb:wa);q.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8));q.setPipeline(march);q.setBindGroup(0,n?gb:ga);q.dispatchWorkgroups(gx,gy);
+  if(n){q.setPipeline(p);q.setBindGroup(0,bg(p,{0:V(a[0]),1:V(b[0]),2:B(found),3:B(nb),4:V(a[2]),5:V(b[2]),6:V(a[1]),7:V(b[1]),8:V(a[3]),9:V(b[3])}));q.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(h/8));}
+  q.end();dev.queue.submit([e.finish()]);await dev.queue.onSubmittedWorkDone();nb.destroy()}
+ const e=dev.createCommandEncoder();e.copyBufferToBuffer(found,0,read,0,size);dev.queue.submit([e.finish()]);await read.mapAsync(1);
+ const u=new Uint32Array(read.getMappedRange()),f=new Float32Array(u.buffer),n=Math.min(u[0],256);
+ console.log('again',j.name,j.repeat,'pictures of',w+'x'+h,((performance.now()-from)/j.repeat).toFixed(1),'ms each; other samples:',u[0],'of them in behind',u[1],'in distance',u[2],'in front',u[3]);
+ const of={},v=(o,i)=>[...f.slice(4+1024*o+i*4,8+1024*o+i*4)].map(x=>+x.toFixed(4));for(let i=0;i<n;i++){const k=4+i*4;(of[u[k+2]]??=[]).push({x:u[k],y:u[k+1],in:u[k+3],got:v(1,i),want:v(2,i),bgot:v(3,i),bwant:v(4,i)})}
+ for(const [k,l] of Object.entries(of)){const xs=l.map(o=>o.x),ys=l.map(o=>o.y);console.log('  picture',k,l.length,'samples, x',Math.min(...xs),'to',Math.max(...xs),'y',Math.min(...ys),'to',Math.max(...ys),'in(1 cloud 2 behind 4 distance 8 front)',[...new Set(l.map(o=>o.in))].join(),JSON.stringify([l[0],l[l.length>>1]]))}
+}

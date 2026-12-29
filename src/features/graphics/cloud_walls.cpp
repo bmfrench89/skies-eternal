@@ -18,6 +18,7 @@
  */
 
 #include "cloud_walls.hpp"
+#include "../savestate/save_state.h"
 #include "../worldmap/weather.hpp"
 
 #include <algorithm>
@@ -78,6 +79,7 @@ struct Wall {
 
 std::vector<Wall> walls;
 bool walls_changed;
+int waits; /* pictures that wait for their map: the first ones after a save state is loaded */
 float middle[2], mapped_middle[2];
 bool mapped_rift; /* the map keeps the Dark Rift's walls apart */
 std::shared_ptr<const WallMap> map;
@@ -456,6 +458,18 @@ std::vector<uint16_t> skies_dark_wall_map() {
     return texels;
 }
 
+/* A save state was loaded: the walls and their map are those of where the ship was before. */
+extern "C" void skies_cloud_walls_restart(void) {
+    if (making.valid()) {
+        making.wait();
+        making = {};
+    }
+    walls.clear();
+    map = nullptr;
+    walls_changed = true;
+    waits = 2; /* the second for walls that come a tick later, the far land's */
+}
+
 std::shared_ptr<const WallMap> skies_cloud_walls_map() {
     const unsigned frame = skies_vi_frames();
     walls_changed |= std::erase_if(walls, [&](const Wall &wall) { return frame - wall.frame > Lingers; }) != 0;
@@ -484,7 +498,9 @@ std::shared_ptr<const WallMap> skies_cloud_walls_map() {
         memcpy(mapped_middle, middle, sizeof(middle));
     }
     /* A run at any speed gives the same pictures each time. */
-    if (making.valid() && (skies_fast() || making.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+    const bool wait = skies_fast() || waits > 0;
+    waits = std::max(waits - 1, 0);
+    if (making.valid() && (wait || making.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
         map = making.get();
     }
     return map;

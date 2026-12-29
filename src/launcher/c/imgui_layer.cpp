@@ -133,6 +133,18 @@ bool skies_imgui_down_pressed() {
 bool skies_imgui_right_pressed() {
   return ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
 }
+/* Whether Up or Down has just gone down: not one held until it repeats. */
+bool skies_imgui_first_press() {
+  return ImGui::IsKeyPressed(ImGuiKey_UpArrow, false) || ImGui::IsKeyPressed(ImGuiKey_DownArrow, false) ||
+         ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false);
+}
+/* Up or Down, if ImGui is about to move the focus by it, moves it nowhere this frame. */
+void skies_imgui_keep_focus() {
+  const ImGuiDir way = ImGui::GetCurrentContext()->NavMoveDir;
+  if (way == ImGuiDir_Up || way == ImGuiDir_Down) {
+    ImGui::NavMoveRequestCancel();
+  }
+}
 bool skies_imgui_escape_pressed() { return ImGui::IsKeyPressed(ImGuiKey_Escape); }
 bool skies_imgui_back_pressed() {
   return ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
@@ -265,6 +277,10 @@ void skies_imgui_take_focus() {
 /* What the keyboard or the controller is on, and whether it is in this window. */
 uint32_t skies_imgui_nav_item() { return ImGui::GetCurrentContext()->NavId; }
 float skies_imgui_window_top() { return ImGui::GetWindowPos().y; }
+float skies_imgui_window_height() { return ImGui::GetWindowHeight(); }
+float skies_imgui_scroll() { return ImGui::GetScrollY(); }
+float skies_imgui_scroll_end() { return ImGui::GetScrollMaxY(); }
+void skies_imgui_scroll_to(float y) { ImGui::SetScrollY(y); }
 bool skies_imgui_window_focused() { return ImGui::IsWindowFocused(); }
 /* A number the window keeps between frames for an item. */
 float skies_imgui_kept(uint32_t id, float initial) { return ImGui::GetStateStorage()->GetFloat(id, initial); }

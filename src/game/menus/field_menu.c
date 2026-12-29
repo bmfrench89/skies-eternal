@@ -266,6 +266,7 @@ extern void fn_802373A8(int);
 extern int fn_8025CB24(int, char *, ...);
 extern void fn_8026DEB8(int);
 extern void *memset(void *destination, s32 value, u32 size);
+extern void skies_language_field_menu_labels(void *sprites); /* skies: language (src/features/language/european_labels.c) */
 
 void field_menu_root_task(u8* task);
 void field_menu_screen_task(u8 *task);
@@ -770,6 +771,7 @@ void field_menu_load_archive(void) {
     field_menu_sprites3 = arena_allocate_tracked(0x14);
     entry = archive_member_data(field_menu_archive, 3);
     sprite_file_index(field_menu_sprites3, entry);
+    skies_language_field_menu_labels(field_menu_sprites3);
 }
 
 /* --- 0x80192800: releases the menu system root task field_menu_opener and clears it --- */

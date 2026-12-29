@@ -324,6 +324,7 @@ static void everything(SkiesState *state) {
     skies_state_passes(state);
     skies_state_god_rays(state);
     skies_state_real_clouds(state);
+    skies_state_fine_rocks(state);
     skies_state_widescreen(state);
     skies_state_scene(state);
     skies_state_day_night(state);
@@ -339,6 +340,8 @@ static void everything(SkiesState *state) {
         skies_spell_skip_restart();
         skies_rocks_restart();
         skies_weather_restart();
+        skies_cloud_walls_restart();
+        skies_real_clouds_restart();
     }
 }
 

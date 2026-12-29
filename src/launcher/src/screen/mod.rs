@@ -99,6 +99,8 @@ pub struct Screen {
     pub(crate) entering_options: bool,
     /// Left out of the options or right out of the decks was pressed, with the focus on this item.
     pub(crate) crossing: Option<(Side, u32)>,
+    /// How far down the What's new deck is being scrolled with the keyboard or the controller.
+    pub(crate) reading_to: Option<f32>,
 
     /// How far into the night the sky is, 0 to 1; none before the first frame.
     pub night: Option<f32>,
@@ -140,6 +142,7 @@ impl Default for Screen {
             in_options: false,
             entering_options: false,
             crossing: None,
+            reading_to: None,
             night: None,
             touch_layout_path: Vec::new(),
             touch_editor: None,

@@ -2,7 +2,7 @@
  * Renders the real clouds' and the weather's own shaders over a made-up frame, on a software GPU in
  * Playwright's Chromium, so that a change can be looked at without the game or a disc.
  *
- *   NODE_PATH=$(npm root -g) node tools/scene/clouds/render.js <jobs.json> <out folder> [--png]
+ *   NODE_PATH=$(npm root -g) node tools/scene/clouds/render.js <jobs.json> <out folder> [--png] [--gpu: on this machine's own GPU]
  *
  * It takes the WGSL out of real_clouds.cpp, weather.cpp and light_beams.cpp of this tree. A job is one picture: name, w, h,
  * cam, yaw, pitch, fov, sun, sunc, low, fog, t, weather {on, here, every, storms, strikes, rain}, breaks,
@@ -15,6 +15,9 @@
  * length, near and far radius, colour, as light_beams.cpp hands them to its shader); render() in
  * page.js has them all. jobs/same.json holds the two pictures that a change to the storms or the walls
  * must leave as they are, pixel for pixel: render them before and after with --png and compare.
+ * repeat marches one picture that many times and tells which samples ever differ, for a real GPU (--gpu).
+ * seq and share make a job the last picture of a flight whose pictures take turns at the march's samples (jobs/turns.json: compare
+ * each with its share-1 twin).
  */
 const {chromium} = require('playwright'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '../../..');
@@ -29,15 +32,16 @@ const block = (source, name) => {
     return found[1] + '\n';
 };
 const shaders = {common: block(clouds, 'Common'), noise: block(clouds, 'NoiseShader'), sky: block(clouds, 'SkyShader'),
-                 march: block(clouds, 'MarchShader'), smooth: block(clouds, 'SmoothShader'),
+                 march: block(clouds, 'MarchShader'), tornado: block(text('src/features/graphics/real_clouds_tornado.hpp'), 'TornadoMarchShader'), resolve: block(clouds, 'ResolveShader'), smooth: block(clouds, 'SmoothShader'),
                  comp: block(clouds, 'ShimmerShader') + block(clouds, 'CompositeShader'), wx: block(weather, 'Shader'),
                  beams: 'const BeamsMost = 12;\nconst LampGlow = 0.7;\nconst Strength = 0.6;\n' + block(beams, 'Shader')};
 /* The Dark Rift's course, out of cloud_walls.cpp; a chain ends at 1e9. */
 shaders.line = [...text('src/features/graphics/cloud_walls.cpp').match(/DarkLine\[\] = \{([\s\S]*?)\n\};/)[1]
     .matchAll(/\{(-?\d+|End), (-?\d+)\}/g)].map(m => [m[1] === 'End' ? 1e9 : +m[1], +m[2]]);
 (async () => {
-    const browser = await chromium.launch({args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader',
-                                                  '--enable-features=Vulkan', '--ignore-gpu-blocklist']});
+    const browser = await chromium.launch({channel: process.argv.includes('--gpu') ? 'chromium' : undefined,
+                                           args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
+                                                  ...(process.argv.includes('--gpu') ? [] : ['--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan'])]});
     const page = await browser.newPage();
     page.on('console', m => console.log(m.text().slice(0, 1500)));
     await page.route('**/*', r => r.fulfill({body: '<p>x', contentType: 'text/html'}));

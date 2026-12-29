@@ -2,6 +2,19 @@
 
 Each release's notes, newest first. The launcher's What's new section shows this file, and a release's notes on GitHub start from its section here.
 
+## 2.0.3 (2026-12-29)
+
+A small update that makes Weather and Real clouds much faster, with a few small fixes.
+
+**Before you update:** save states made in 2.0.2 won't load in 2.0.3. If you're in the middle of something, load your state in 2.0.2 and save in the game itself first. Your real saves carry over as always.
+
+- **Weather and Real clouds are much faster.** With Weather on and its clouds at full detail, a picture takes less than half the time on a Mac, and about 17 to 37% less, or better, on an Odin 2 or 3. Where the game used to draw the clouds coarser to keep up, you may see finer clouds instead of a higher frame rate.
+- **Sun shafts: no more pale patches in the clouds.** With Real clouds or Weather on as well, a rock hidden behind a wall of cloud could show through as a pale patch.
+- **Weather: snow whenever you like.** Weather has a new choice in the launcher, Always snow.
+- **Launcher: What's new scrolls with the arrow keys and the D-pad.** Until now only the mouse could scroll it.
+- **Save states: the first picture after loading looks right.** With Real clouds or Weather on, the trails behind your ship were missing from it, and Better rocks were lit too brightly for a moment.
+- **European disc: the stats page says "Agile".** In English it said "Agile ll", with faint marks after "Quick" and "Hit%". The original game has the same mistake.
+
 ## 2.0.2 (2026-12-29)
 
 A quick update for a freeze that stopped the story on Windows, with three smaller picture fixes.
@@ -10,7 +23,7 @@ A quick update for a freeze that stopped the story on Windows, with three smalle
 
 **Before you update:** save states made in 2.0.1 won't load in 2.0.2. If you're in the middle of something, load your state in 2.0.1 and save in the game itself first. Your real saves carry over as always.
 
-- **Windows: the moving platforms in Rixis work.** When Vyse stepped onto one, the game could freeze for good, and the story couldn't go on. Your save is fine: load it in 2.0.2 and carry on from there. The same mistake is in every Windows version since 1.0. The other systems weren't affected.
+- **Windows: the moving platforms in Rixis work.** When Vyse stepped onto one, the game could freeze for good, and the story couldn't go on. Your save is fine: load it in 2.0.2 and carry on from there. The same mistake is in every Windows version since 1.0. Android may have been affected too.
 - **Windows: the same kind of mistake fixed elsewhere.** We searched the whole game for it and corrected the other places too, in battles, ship battles, shops and the equipment menus among others. We hadn't seen any of those go wrong.
 - **Weather: dark storm clouds are smooth.** A fine mesh of bands and dots showed on the dark towers of a storm.
 - **Ship traffic: far ships fade in and out properly.** With Real clouds or Weather on, a ship coming or going in the distance could stand in front of the clouds as a flat, pale blue shape, with its lamp still shining after it had gone. Ship and lamp now fade together.

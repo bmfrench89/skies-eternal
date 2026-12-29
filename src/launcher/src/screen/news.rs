@@ -39,6 +39,9 @@ pub fn links(look: &Look, host: &mut dyn Host, width: f32) {
     look.rule(width, 10.0);
 }
 
+/// How far a press of Up or Down scrolls the notes: two lines or so.
+const STEP: f32 = 48.0;
+
 fn bullet(look: &Look, block: &Block, width: f32) {
     let (ui, u) = (look.ui, look.u);
     ui.with_font(look.fonts.body, || {
@@ -79,8 +82,58 @@ fn notes(look: &Look, markdown: &str, width: f32) {
     }
 }
 
+/// The notes have nothing to press, so the arrows and the D-pad would step over them to Set Sail. They have a place
+/// for the focus: on it, Up and Down scroll, and at either end the next press moves on. Held down, it stays at the end.
+fn read_with_keys(look: &Look, screen: &mut Screen, width: f32) {
+    let (ui, u) = (look.ui, look.u);
+    let start = ui.cursor();
+    let (view, bottom) = (ui.window_top(), ui.window_top() + ui.window_height());
+    let top = start.y.max(view);
+    // The middle third of the notes in sight, not all of them: when a controller's move begins, ImGui drops a focus
+    // that reaches out of the window.
+    let third = ((bottom - top) / 3.0).max(u.px(8.0));
+    ui.set_cursor(at(start.x, top + third));
+    super::own_ring(ui, || ui.invisible_button("##notes", at(width, third)));
+    look.mark("notes", "");
+    let reading = ui.item_focused() && ui.nav_visible();
+    ui.set_cursor(start);
+    if !reading {
+        screen.reading_to = None;
+        return;
+    }
+    let ring = at(start.x - u.px(6.0), top + u.px(2.0));
+    look.list().rect(ring, at(start.x + width + u.px(4.0), bottom - u.px(2.0)), GOLD.fade(0.6), u.px(8.0), u.px(1.5));
+
+    let (now, end) = (ui.scroll(), ui.scroll_end());
+    let from = screen.reading_to.unwrap_or(now);
+    let step = match (ui.up_pressed(), ui.down_pressed()) {
+        (true, false) => -u.px(STEP),
+        (false, true) => u.px(STEP),
+        _ => 0.0,
+    };
+    let to = (from + step).clamp(0.0, end);
+    let scrolls = (to - from).abs() >= 1.0;
+    if scrolls {
+        screen.reading_to = Some(to);
+    }
+    // ImGui repeats a held key for the focus at a rate of its own, so on frames with no step too.
+    if scrolls || !ui.first_press() {
+        ui.keep_focus();
+    }
+    if let Some(to) = screen.reading_to {
+        // Most of the way in a tenth of a second.
+        let next = now + (to - now) * (1.0 - (-25.0 * ui.delta_time()).exp());
+        let there = (to - next).abs() < 1.0;
+        ui.scroll_to(if there { to } else { next });
+        if there {
+            screen.reading_to = None;
+        }
+    }
+}
+
 /// The bottom of the deck: this version's notes and the ones before (CHANGELOG.md).
-pub fn changelog(look: &Look, screen: &Screen, width: f32) {
+pub fn changelog(look: &Look, screen: &mut Screen, width: f32) {
+    read_with_keys(look, screen, width);
     look.heading("In this version");
     let version = screen.version.as_str();
     let build = if version.is_empty() { "unknown" } else { version };

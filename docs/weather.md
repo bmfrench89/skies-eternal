@@ -18,7 +18,7 @@ nothing of it.
 | `drift` (the default) | Three storms drift slowly over the world map. Seen from afar each is a dark tower with lightning in it and curtains of rain below; sail under one and it rains on the ship. On foot under an open sky, rain comes and goes over nine minutes. |
 | `storm` | A thunderstorm everywhere. |
 | `rain` | Steady rain under a grey sky, no lightning. |
-| `snow` | Steady snow under a pale grey sky. A first look, not yet run. |
+| `snow` | Steady snow under a pale grey sky. Seen by Glacia on the Mac (2026-12-29, 44a05319). |
 
 It turns `--real-clouds` on, and works with `--god-rays`, whose shafts fade under a storm. It also turns
 `--rocks` on ([rocks.md](rocks.md)); `--no-rocks` leaves the game's own rocks. So a recording made with

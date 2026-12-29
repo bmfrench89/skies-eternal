@@ -85,7 +85,8 @@ noise periods (`shape`, `detail`, `weather`), `wind`, march `steps` and `light_s
 `reach`, `haze`, `sun`, `ambient`, `res` (the march's fraction of the frame), `lines` (the most
 lines it has), `unit` (on
 foot, world units per scene unit), `erode`, `keep_sky`, `tint_r`/`tint_g`/`tint_b`, `smooth` (1 averages the
-march's samples with their neighbours),
+march's samples with their neighbours), `share` (how many pictures take turns at the samples: 1, 2 or 4), `grain` (how much the marched
+samples have to agree before the others move with them; -1: never),
 `soft` and `opacity` (see Areas), and `fog_fill` (0 leaves fogged scenery in the
 game's fog colour, as before 2026-12-07), `disc` (0 leaves out the sun itself), `beams` (0 leaves lamps' beams the game's) and
 `walls` (1 stands banks of cloud in place of the game's cloud walls). The debug variables are listed at the top of
@@ -156,6 +157,11 @@ disc at -250, it lay over the sea of cloud as a bluish sheet with a sharp corner
 `tools/scene/clouds/render.js` renders the clouds' and the weather's shaders over a made-up frame, without the game or a
 disc; `jobs/` holds the views used so far.
 
+What a change to the march costs or saves shows only on a real graphics chip, and two runs of the game never meet the same load.
+So `tools/scene/clouds/trials.py` writes marches to files (one part of the weather left out in each, or the march of another
+version of the source), and `SKIES_REAL_CLOUDS_TRIALS=-:<file>:<file>...` has them take turns in the running game, a picture
+each; with `AURORA_GPU_TIMES=<pictures>` the log gives each its own time. Look at nothing in such a run: its pictures flicker.
+
 ## Areas
 
 Each area can have its own tunables (`tune_for` in the source); `SKIES_REAL_CLOUDS` still
@@ -214,6 +220,21 @@ cross-hatch. Three things came of it:
   route. Time both again on it whenever the march changes.
 - **A handheld's march with weather is another** (`Lean`, 2026-12-26): it leaves out the code of the Dark Rift, the cloud walls and
   the sun breaking through a storm, none of which a handheld shows. The picture is the same to the bit in the test scene.
+  Its parts are written out, call by call, and it has none of the tornadoes' code: code that never runs can change what an Odin draws. In time a
+  storm takes 20.8 ms for 2.0.1's 27.0 on an Odin 2 and 7.1 for 8.9 on an Odin 3, Pirate Isle in rain 19.1 for 24.7 and 7.1 for 8.9, an open sky 16.9 for 23.6 and
+  7.4 for 8.9, with the same look (0.35 of 255 on average, 27 at most; 2026-12-29, 8dfcd57b). As played both show as many pictures as before, with a cooler chip.
+- **When a tornado can be in the picture** (`tornado_in_view`) a handheld marches as 2.0.1 did, from a copy of that march
+  (`real_clouds_tornado.hpp`, 2026-12-29). None of the quicker ones drew the tornadoes' clouds right on both Odins, though the test scene had every pixel right:
+
+  | March | Odin 2 | Odin 3 |
+  |---|---|---|
+  | Both sides of a tornado in one loop (61c4d86f) | right | a dark patch of the cloud sea gone, dots (70 of 255 at most) |
+  | Every call written out (8c206a69) | other clouds (4.1 on average, 93 at most) | right (0.21, 18) |
+
+  Written out with the tornadoes' code in it, the Odin 2 drew other storm clouds even where there was no tornado (8b2ebfc5). Why is not known; the chips' shader
+  compilers are the suspects. So look at the pictures on an Odin 2 and an Odin 3, with a tornado too, whenever a handheld's marches change, and make
+  a change of the look in the copy as well. The copy is built after the others: on a first start the clouds are
+  there after 4.8 s for 2.0.1's 7.7 on an Odin 2 and after 3.0 for 4.6 on an Odin 3, a tornado's 5.0 and 3.1 s later.
 - **The smoothing** (`smooth`). Each sample becomes the mean of the nine round it that lie as far. The jitter spreads any nine
   neighbours evenly along a step, so the mean is as good as nine times the steps, and the cross-hatch goes.
   It holds only while everything a sample is shaded with belongs to the sample's own place: the storm layer's ray goes back to where it
@@ -221,13 +242,49 @@ cross-hatch. Three things came of it:
   (Mid Ocean, 2026-12-28; `jobs/tower-mesh.json`). It starts the step afresh there now.
   The cloud walls are not smoothed at a desktop's steps, and showed the jitter as a fine cross-hatch on their sunny rims. A ray that has
   gone through a wall's skin goes back to about where it did (`march_walls`; `jobs/wall-hatch.json`), so all of them are lit from there.
-- **A handheld** (`skies_handheld`) marches 360 lines with 28 steps and 4 light steps, smoothed (`lighten`), or
-  240 lines when the god rays or the fine rocks are on too. When pictures come late it gives up lines, a seventh at a time, down to
+  Landing most of a step past the skin instead saved 7% along a wall and left fine slanted streaks on it (Mac, 2026-12-28, ac2f289d,
+  taken back). What saves as much without them: a step too thin to show is shown with the next one, so nothing is lit for it, and where
+  an eighth of the ray is left the light of the step before does (from a quarter on, a soft shadow in a bright bank had a hard edge:
+  Mac, 2026-12-29, 5fd00595).
+- **With weather** (2026-12-29) the desktop's march takes 34 to 43% less time than in 2.0.1. In the game on an M5 Pro, 1920x1080, the marches of
+  2.0.1 and of 50c2c621 taking turns in one run: a drifting storm 49.5 ms and now 32.5, Pirate Isle in rain 28.2 and 17.9, the wall by Sailors' Island 34.9
+  and 22.8, an open sky 28.4 and 16.8. What did it, the most first:
+  - Four in five steps of a ray under an open sky were in the air over and under the fair clouds, for the tall slab of the storms. They are longer there.
+  - How much of a storm stands over a point, its shadow and the rift's darkness come from a map of 512 by 512 points round the ship, made once
+    a picture (`map_storms`, `storms_over`); each of the 50 million looks worked them out before.
+  - A wall's whole shape is asked for half as often before a ray meets it, and its light needs no rift where none is near.
+  - Each part of the march has one call in the shader, in a loop. The compiler had put a copy of the storms' code at each of up to twelve.
+    Not for a handheld's march (`Lean`): on an Odin 3 the loops doubled its time, and the map cost some too, so it has neither (2026-12-29).
+    Nor for the two spans of a ray, to the scenery and behind it: with one call in a loop for both a Mac's chip got a block of 32 samples wrong
+    in about one picture in a hundred (5fd00595 to 8dfcd57b, in no release; the development notes).
+  Pictures differ by 13 of 255 at most in seven places, and along a wall's edge the grain falls a little differently, which shows at twice the size only.
+  To find what to work on, `trials.py twice` writes marches that work out one function twice: the time that adds is what the function costs. Leaving a part
+  out, the first try, says less, as the rays then go on into something else.
+- **Pictures take turns** (`share`, 2026-12-29): each marches one in four of its samples, and has the rest from the pictures before it
+  (`ResolveShader`). A sample's place in the picture before follows from the camera's move and from how far its cloud is, as the marched
+  samples round it have it; what comes from there is held within what those show, so that nothing that has moved or lit up since leaves a
+  trail. It also moves with them (`grain`): by as much as the marched samples round it have changed since, less the less they agree.
+  Without that it lagged behind in brightness in fast flight, and with few lines stood out as a grid of dots, with steps along a bank's edge (a Windows PC at
+  1280x720 with 180 lines, in a storm). With the whole of the mean change (b73b9e89) bright edges flickered. `jobs/turns-fast.json` shows it.
+  A handheld goes without (`grain=-1`): its smoothing takes the dots. `share=2` is half of the samples, `share=1` all, which is the picture as it was to the bit.
+  On an M5 Pro (1920x1080, 9788dc39) a picture's time with weather went from 32.6 ms to 11.4 in a drifting storm, 22.8 to 9.1 at Pirate Isle, 21.3
+  to 8.3 by a wall, 19.8 to 9.2 under an open sky and 28.1 to 10.6 at the tornadoes, with every line marched. Before, the governor had held 60 pictures a
+  second there by taking up to half of the lines. In flight each picture differs from the whole march's by 0.5 to 0.6 of 255 on average (3 at the 99th
+  percentile), and changes from one to the next no more than that does.
+  A handheld marches half (`lighten`): with a quarter of its few lines the cloud sea flickered in flight, twice as much from picture to picture as with all of
+  them, and with half a little less than with all. On an Odin 3 a picture went from 9.9 ms to 6.9 in a storm and from 14.1 to 10.2 at the tornadoes, on an
+  Odin 2 from 29.4 to 18.9 and from 43.2 to 29.8 (weather, dbbbbf64; a quarter: 5.5 and 8.2, 15.1 and 23.1).
+  The flicker went once what comes from the picture before was held within the nine marched samples round it (0548a31e; it was the two to four next to
+  it), but with 140 lines a quarter still lost small bright clouds far off, one of them wholly (world map flight, tick 2579, on both Odins). Half keeps them.
+  The test scene flies too: `seq` and `share` in a job (`jobs/turns.json`). What to look at after a change: a thin mast's tip and the
+  rigging (a sample none of whose marched neighbours is as far), the edge of a bank, and lightning's first picture.
+- **A handheld** (`skies_handheld`) marches 240 lines (140 with weather) with 28 steps and 4 light steps, smoothed (`lighten`).
+  Until 2026-12-29 it had 360 when no other look was on: an Odin 3 held 60 pictures a second with them, but an Odin 2 took 27 ms for the clouds alone and soon kept
+  154, with 14 of 650 pictures late; with 240 it takes 15 ms, keeps 171 and has 3 late. Only the smallest wisps are weaker. When pictures come late it gives up lines, a seventh at a time, down to
   three sevenths (`skies_real_clouds_ease`, 2026-12-27); before, only the clouds with weather did.
 
 The march without weather has grown slower since: 13.6 ms at 360 lines on the Odin 3 where 4fa9e1c3 took 11.9 (2026-12-27, flown back to
-back, clouds alone). A likely cause, not tried: in `march_layer` the darkness (`gloom`, `dark_here`) and the share of light aren't behind
-`weather`, so the pipeline without the storms' code keeps them.
+back, clouds alone). Why is unknown.
 
 On a software GPU (SwiftShader, a made-up frame of the world map at 1920x1080) the march took 5,070 ms before, 1,640 with
 the first, and 440 as a handheld marches it, with 40 more for the smoothing. The mean difference from the desktop's

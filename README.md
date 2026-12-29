@@ -238,7 +238,7 @@ releases.
 | Fewer draws | Merges the game's thousands of tiny draws into a few hundred (a busy village: about 3,000 to 440), which makes 120 fps reachable on a handheld. | On by default on Android, where smooth motion needs it. Texture detail can differ by a shade along a few edges. |
 | Lip sync | Mouths move while a line types out, which the console never did. | Needs open-mouth face paintings made from your own disc; none ship. |
 | Dialogue log | Press Back (Select, View) or Backspace for the lines said so far, with who said each. Every save keeps its own log. | English, French, German, Spanish and Japanese. Saves with a log still load in Dolphin. |
-| Field scripts as Lua | All 258 cutscene and dialogue scripts decompile to Lua and compile back at load, so dialogue and cutscenes can be edited. | Edited scripts are save-safe. Per-language text is still to come. |
+| Field scripts as Lua | All 258 cutscene and dialogue scripts decompile to Lua and compile back at load, so dialogue and cutscenes can be edited. | Edited scripts are save-safe. |
 
 ## What's to come
 
@@ -247,8 +247,6 @@ dates; this is rough order.
 
 **Next**
 
-- **Faster ship battles under the same rules:** fast-forward a turn, shorter shot
-  animations, repeat last turn's orders.
 - **Roaming enemies** you can see, dodge or sneak up on for a first strike, instead of
   random encounters. A prototype already works in one dungeon.
 - **Better islands** on the world map, to match the new sky.
@@ -264,9 +262,6 @@ dates; this is rough order.
 - **A world map that feels vast again:** a smaller, slower ship, and better replicas of the towns on the map.
 - **The game itself at 60 and 120:** the ship, Vyse on foot and the camera stepped at the
   display's rate from a fresh controller read.
-- **A map editor,** its own program built from the game's code, for placing NPCs, chests
-  and doors and seeing them in the scene. The long-term goal is room for new towns,
-  expansion-sized content and fan sequels.
 
 **Someday:** Skies Online: other players in the sky and co-op dungeons. A plan only.
 

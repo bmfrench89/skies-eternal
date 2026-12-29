@@ -27,6 +27,7 @@
 #include "look_pipelines.hpp"
 #include "rock_shapes.hpp"
 #include "rock_wake.hpp"
+#include "../savestate/save_state.h"
 #include "../worldmap/weather.hpp"
 
 extern "C" {
@@ -768,11 +769,24 @@ extern "C" void skies_fine_rocks_wake(float wide, float seconds) {
     heal = seconds;
 }
 
-/* A save state was loaded: the ship is somewhere else, and so is the clock. */
+/* A save state was loaded: no group is blended with where it stood before. */
 extern "C" void skies_fine_rocks_forget(void) {
-    ship_frame = ~0u;
-    wake_end = 0;
     lasts.clear();
+}
+
+/* Save states: the way the ship has cleared, which closes over some seconds, and the sun the stones are lit by, which is the
+ * last frame's. */
+extern "C" void skies_state_fine_rocks(SkiesState *state) {
+    SKIES_STATE_VALUE(state, wake);
+    SKIES_STATE_VALUE(state, wake_end);
+    SKIES_STATE_VALUE(state, ship_at);
+    SKIES_STATE_VALUE(state, ship_before);
+    SKIES_STATE_VALUE(state, ship_way);
+    SKIES_STATE_VALUE(state, ship_frame);
+    SKIES_STATE_VALUE(state, sun_world);
+    SKIES_STATE_VALUE(state, sun_colour);
+    SKIES_STATE_VALUE(state, up_world);
+    SKIES_STATE_VALUE(state, sun_asked);
 }
 
 /* A frame is over (fn_8024F194): the next one's stones are lit by its sun, where it had one. */

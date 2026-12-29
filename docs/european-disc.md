@@ -83,3 +83,7 @@ and bisecting the objects that still differ finds the one that matters.
   "Party Sp." and "MAXSp." where the US one says "PartySpirit" and "MAXSpirit". They are
   drawn in its own sprite sheet, not a fault of the map: Dolphin running the European disc in
   English shows the same two labels (2026-12-14).
+- Its field menu's stats page said "Agile ll" in English, with a faint mark after "Quick" and "Hit%".
+  That is the disc's own fault too, and Dolphin shows it (2026-12-29): one sprite layout (`HrsBin_Status.mll`) serves all four languages,
+  cut 38 wide for the French words, and the English sheet has the next word within those 38. The port
+  cuts the three to the US layout's 23, 30 and 31 (`src/features/language/european_labels.c`), in the disc's own English only.

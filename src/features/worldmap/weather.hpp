@@ -43,7 +43,7 @@ void skies_weather_calm(); /* no weather where the camera is now */
 /* The shader text both share: the clouds' Params and the functions on them. It wants `p` (Params)
  * and `st` (State) bound. */
 const char *skies_real_clouds_shader_common();
-constexpr uint32_t CloudUniformSize = 752;
+constexpr uint32_t CloudUniformSize = 768;
 constexpr uint32_t CloudStateSize = 64;
 /* Game thread: the uniforms of the picture the clouds were last drawn in, or null when the picture
  * being made has none. */

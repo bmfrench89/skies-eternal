@@ -427,6 +427,16 @@ fn fog_at(c: vec2i) -> f32 {
     return 1.0 - min(length(n.xyz * 2.0 - 1.0), 1.0);
 }
 
+// How much of the scenery at a pixel the real clouds before it hide. All four samples round it have to say so: along the ship's edge
+// some are of the open sky.
+fn clouded_over(c: vec2i) -> f32 {
+    let size = vec2i(textureDimensions(cloud_tex));
+    let b = vec2i(floor((vec2f(c) + 0.5) / p.size.xy * vec2f(size) - 0.5));
+    let a = max(max(cloud_texel(b, size), cloud_texel(b + vec2i(1, 0), size)),
+                max(cloud_texel(b + vec2i(0, 1), size), cloud_texel(b + vec2i(1, 1), size)));
+    return (1.0 - a) * p.fog.y;
+}
+
 // Sky by depth, or scenery by as much as the fog hides it: an island fading out of the
 // haze lets the light through as the sky behind it would.
 fn sky_at(c: vec2i) -> f32 {
@@ -435,8 +445,10 @@ fn sky_at(c: vec2i) -> f32 {
         return 1.0;
     }
     if (real_clouds()) {
-        // The clouds put every backdrop at the far plane, so nothing nearer is sky.
-        return fog_at(c);
+        // The clouds put every backdrop at the far plane, so nothing nearer is sky. But what stands behind a bank is the bank to the
+        // eye: a rock hidden in one showed as a pale patch, as the shafts darken the sky away from the sun more than scenery
+        // (Mac, 2026-12-29, 8dfcd57b, world map tick 3154).
+        return max(fog_at(c), clouded_over(c));
     }
     let by_depth = smoothstep(band.x * 0.8, band.x, d) * (1.0 - smoothstep(band.y, band.y * 1.15, d));
     return max(by_depth, fog_at(c));

@@ -60,6 +60,7 @@ void skies_state_renderer(SkiesState *state);   /* save_state_gx.cpp: aurora's G
 void skies_state_passes(SkiesState *state);      /* src/features/graphics/cel_shade.cpp */
 void skies_state_god_rays(SkiesState *state);
 void skies_state_real_clouds(SkiesState *state);
+void skies_state_fine_rocks(SkiesState *state);
 void skies_state_widescreen(SkiesState *state);
 void skies_state_scene(SkiesState *state);
 void skies_state_day_night(SkiesState *state);   /* src/features/worldmap */
@@ -79,6 +80,8 @@ void skies_live_restart(void);       /* src/features/graphics/live_step.c, for t
 void skies_spell_skip_restart(void); /* src/features/fastforward/spell_skip.cpp: no skip is under way */
 void skies_rocks_restart(void);      /* src/features/graphics/rocks.c: no model is known */
 void skies_weather_restart(void);    /* src/features/worldmap/weather.cpp: with it off, no storm is left */
+void skies_real_clouds_restart(void); /* src/features/graphics/real_clouds.cpp: what waits for the clouds */
+void skies_cloud_walls_restart(void); /* src/features/graphics/cloud_walls.cpp: no wall is known */
 
 /* src/features/live_battle/live_battle.c: whether --live-battles is on, and one is being fought. */
 int skies_live_battle_enabled(void);

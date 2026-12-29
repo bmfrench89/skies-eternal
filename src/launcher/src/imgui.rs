@@ -165,6 +165,8 @@ extern "C" {
     fn skies_imgui_up_pressed() -> bool;
     fn skies_imgui_down_pressed() -> bool;
     fn skies_imgui_right_pressed() -> bool;
+    fn skies_imgui_first_press() -> bool;
+    fn skies_imgui_keep_focus();
     fn skies_imgui_escape_pressed() -> bool;
     fn skies_imgui_back_pressed() -> bool;
     fn skies_imgui_tap(p: Point);
@@ -231,6 +233,10 @@ extern "C" {
     fn skies_imgui_nav_item() -> u32;
     fn skies_imgui_window_focused() -> bool;
     fn skies_imgui_window_top() -> f32;
+    fn skies_imgui_window_height() -> f32;
+    fn skies_imgui_scroll() -> f32;
+    fn skies_imgui_scroll_end() -> f32;
+    fn skies_imgui_scroll_to(y: f32);
     fn skies_imgui_kept(id: u32, initial: f32) -> f32;
     fn skies_imgui_keep(id: u32, value: f32);
 
@@ -405,6 +411,15 @@ impl Ui {
         nav_item() -> u32 = skies_imgui_nav_item;
         /// The window's (or child's) top edge, on the screen.
         window_top() -> f32 = skies_imgui_window_top;
+        window_height() -> f32 = skies_imgui_window_height;
+        /// How far down the window (or child) is scrolled, and the furthest it goes.
+        scroll() -> f32 = skies_imgui_scroll;
+        scroll_end() -> f32 = skies_imgui_scroll_end;
+        scroll_to(y: f32) = skies_imgui_scroll_to;
+        /// Whether Up or Down has just gone down: not one held until it repeats.
+        first_press() -> bool = skies_imgui_first_press;
+        /// Up or Down, if ImGui is about to move the focus by it, moves it nowhere this frame.
+        keep_focus() = skies_imgui_keep_focus;
         /// Whether what the keyboard or the controller is on is in this window (or child).
         window_focused() -> bool = skies_imgui_window_focused;
         /// A number the window keeps between frames for an item.
