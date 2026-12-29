@@ -38,8 +38,9 @@ local function lanterns(game)
   return n
 end
 
--- A boss's HP by level (the Six-Moon Ring's curve): straight lines between these points.
-local boss_hp = { { 30, 10500 }, { 35, 14500 }, { 38, 19500 }, { 40, 22500 }, { 60, 35000 } }
+-- A boss's HP by level: straight lines between these points. It rises more gently than the Six-Moon Ring's from level 36 on,
+-- for these fights were to last about as long for a strong party as for a weak one.
+local boss_hp = { { 30, 10500 }, { 35, 14500 }, { 36, 16000 }, { 41, 19800 }, { 60, 28000 } }
 
 local function boss_hp_at(level)
   local i = 2
@@ -202,7 +203,7 @@ local teague = {}
 patch.enemy(files.battle.epevent, id.teague, {
   copy_of = 208,
   model = 311,
-  stats = sailor { share = 0.78, lean = { 1.1, 0.95, 1.1, 1.1, 0.9, 0.85 }, hit = 100, dodge = 8, agile = 10,
+  stats = sailor { share = 0.72, lean = { 1.1, 0.95, 1.1, 1.1, 0.9, 0.85 }, hit = 100, dodge = 8, agile = 10,
     colour = element.green, elements = { 4, 10, 15, 10, 10, 10 }, flags = 0x8A4 },
   round_begins = function(self, battle)
     forget(teague, battle)
@@ -235,7 +236,7 @@ local ansa = {}
 patch.enemy(files.battle.epevent, id.ansa, {
   copy_of = 178,
   model = 312,
-  stats = sailor { share = 0.42, lean = { 1.15, 1.05, 0.95, 0.95, 1.05, 1.2 }, hit = 110, dodge = 22, agile = 28,
+  stats = sailor { share = 0.38, lean = { 1.15, 1.05, 0.95, 0.95, 1.05, 1.2 }, hit = 110, dodge = 22, agile = 28,
     colour = element.blue, elements = { 10, 10, 10, 4, 15, 10 }, flags = 0x8A4 },
   round_begins = function(self, battle)
     forget(ansa, battle)
@@ -314,7 +315,7 @@ local voss = {}
 patch.enemy(files.battle.epevent, id.voss, {
   copy_of = 193,
   model = 315,
-  stats = sailor { share = 0.8, lean = { 1.1, 1.0, 1.1, 1.15, 0.9, 0.9 }, hit = 100, dodge = 8, agile = 12,
+  stats = sailor { share = 0.74, lean = { 1.1, 1.0, 1.1, 1.15, 0.9, 0.9 }, hit = 100, dodge = 8, agile = 12,
     colour = element.yellow, elements = { 15, 10, 10, 10, 4, 10 }, flags = 0x8A4 },
   round_begins = function(self, battle)
     forget(voss, battle)
@@ -392,7 +393,7 @@ local captain = {}
 patch.enemy(files.battle.epevent, id.blackwick, {
   copy_of = 114,
   model = 317,
-  stats = sailor { share = 0.72, above = 1, lean = { 1.05, 1.0, 1.0, 1.0, 1.0, 1.05 }, hit = 110, dodge = 14, agile = 20,
+  stats = sailor { share = 0.65, above = 1, lean = { 1.05, 1.0, 1.0, 1.0, 1.0, 1.05 }, hit = 110, dodge = 14, agile = 20,
     colour = element.silver, elements = bears[1], flags = 0x8A4 },
   round_begins = function(self, battle)
     forget(captain, battle)

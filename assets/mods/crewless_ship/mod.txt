@@ -1,7 +1,7 @@
 name: The Crewless Ship
 author: bmfrench89
 link: https://github.com/bmfrench89/skies-eternal
-version: 2
+version: 3
 starts: off
 place: 363 The Long Night
 note: 363 a The Deck

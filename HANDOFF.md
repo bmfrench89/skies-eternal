@@ -4,7 +4,7 @@ Written 2026-12-28 at the end of a night's session on the PC with the Thor, for 
 the next Claude session. Replace it at the end of each session rather than adding to it.
 
 **In one line:** two big mods are built and wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the
-Crewless Ship (version 2). The pilot has played both on the Thor.
+Crewless Ship (version 3). The pilot has played both on the Thor.
 
 ## Where the work is
 
@@ -43,7 +43,7 @@ itself is to be changed.
    was seen on the Thor.
 8. **[The mod guide](docs/mods-guide.md)**, a short page for players with pictures of every mod of the fork.
 
-**Last checked:** the 43 steps of `tools/checks.sh`, on 2026-12-28 with the Crewless Ship whole; what the Thor played of that mod is at
+**Last checked:** the 43 steps of `tools/checks.sh`, on 2026-12-29 with the Crewless Ship's version 3; what the Thor played of that mod is at
 the end of [its page](docs/crewless-ship.md). Before that, all 52 checks of `tools/bench/checks.py`, on the 2.0 merge. On the Thor, on copies of the memory card: the
 seven fights, the random battles of four rooms, the Dragon Pearl, the flight to the island and back, the second screen's notes and
 its Save button on the world map, Sky Sanctum and Smugglers' Hollow. Most of it ran sped up. The flight, seven rooms and three of the
@@ -103,7 +103,7 @@ what is next.
 
 - **Give a test card story flags that go together.** With 0x209 set and 0x17B not, the world map's script stands still and
   the ship can land nowhere. That looked like a fault of the port and was not.
-- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: the pagoda 28, the Crewless Ship 3). The
+- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: the pagoda 28, the Crewless Ship 4). The
   device installs a bundled mod again only when that number changes.
 - The room scripts and `names/files.lua` are written by `gen_rooms.py`, the models and rooms by the
   `build_*.py` beside it. Change the generator and run it, never what it wrote.
@@ -144,8 +144,9 @@ what is next.
   alike. The GPU is under 20% busy: the time goes to pairing each tick's draws with the last tick's (`match` in aurora's `replay.cpp`).
 - A spell begins with a pause of about 0.3 seconds, and some hitch for 0.1 second about once a second. Those are the game's waits for
   sound files, at the pace of the GameCube's drive (`src/sdk/dvd.c`), at the same ticks on both versions.
-- In a New Game+ the pagoda's guardians and the Six-Moon Ring's echoes would be raised twice: their `stats` follow the party's level, and
-  `skies_new_game_plus_enemy` then raises them like any other enemy (about a fifth more attack and defence at level 50, by its table).
+- In a New Game+ the pagoda's guardians, the hunt's pirates and the Six-Moon Ring's echoes would be raised twice: their `stats`
+  follow the party's level, and `skies_new_game_plus_enemy` then raises them like any other enemy (about a fifth more attack and
+  defence at level 50, by its table).
 - The Astral Trial (Sky Sanctum) beat a level 38 party that only attacks and heals.
 - The map screen has no mark and no name for the island; its names are a table of 29 places.
 - The island's name runs over the end of its plate as the ship comes near, and one cloud under the island has a black patch

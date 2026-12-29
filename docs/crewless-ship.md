@@ -81,13 +81,27 @@ Version 2 has all of it. On the Thor, with the pilot, on copies of the memory ca
 - **At the game's own pace:** the talk and the fight with each of the six, with their moves; the ship battle, the fog and the bell;
   the captain on his deck, the first round of the duel, the end, and Tallow's farewell with his empty hooks.
 - **Sped up:** the six lanterns hung up one after another; the finale in one go and at full strength, from Tallow's question
-  through the ship battle (won in turn 4) and the boarding to the end of the duel (won in round 19); resting and saving in the
-  captain's cabin.
-- **In the fight model only:** 9 to 13 rounds a fight for a party of level 36 that heals, and 15 for the captain's. A party of
-  level 41 meets them stronger and needs about a third more.
+  through the ship battle (won in turn 4) and the boarding to the end of the duel (won in round 16; in version 2, 19);
+  resting and saving in the captain's cabin.
+- **In the fight model only:** the table below.
+
+Version 3 made the fights shorter. The captain is only met with all six lanterns won, so he is never below level 43, and the
+model had not counted that. Rounds for a party that attacks and heals:
+
+| The party's level | A stock boss of that level | The six pirates | The captain in version 2 | The captain now |
+| --- | --- | --- | --- | --- |
+| 38 | 12 | 10 to 12 | 25 | 19 |
+| 41 | 13 | 11 to 13 | 22 | 17 |
+| 45 | 14 | 12 to 14 | 22 | 16 |
+| 50 | 16 | 12 to 16 | 22 | 17 |
+
+A pirate fought last, with five lanterns won, takes a party of level 38 about 13 to 16.
+
+What changed: boss HP rises more gently above level 36; the captain, Teague, Ansa and Voss have a smaller share of it; and the
+ghost ship's guns went from 320 to 300.
 
 The pilot attacks and heals and does nothing cleverer. It loses to most of them when it may not heal, and it won the ship battle with
-1,250 of 36,000 HP left, without a repair.
+3,730 of 36,000 HP left, without a repair (1,250 in version 2).
 
 Nobody has played it by hand yet. For whoever does: are the bosses right, is the bell in the fog plain enough, and do the sounds
 fit? They were picked by number and nobody has heard them.
