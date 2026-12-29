@@ -1,0 +1,26 @@
+name: Idea or planned change
+description: Suggest something, or tell me about a change or mod you'd like to make
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's the idea?
+      description: What would it do, and what would it make better? Pictures or examples are welcome.
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Do you want to make it yourself?
+      options:
+        - No, it's just an idea
+        - Yes, I'd like to open a PR
+        - I've already started on it
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: If you're making it, what's your plan?
+      description: Roughly how it would work and which parts of the code it touches. I can tell you if I've already changed something there.

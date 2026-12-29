@@ -1,0 +1,82 @@
+name: Bug report
+description: Something's broken, looks wrong or crashed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for letting me know! Fill in what you can. The more I can see, the quicker I can find it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and where in the game?
+      description: The place, the scene or the battle, and what you were doing. A screenshot or a clip helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Which release did you download?
+      placeholder: 2.0.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: On a PC, add your graphics card and your Windows, macOS or Linux version.
+      placeholder: Steam Deck, Odin 3, Windows 11 with an RTX 3060...
+    validations:
+      required: true
+  - type: dropdown
+    id: smooth
+    attributes:
+      label: Does it still happen with Smooth motion off?
+      description: Try this one first, it's the most likely cause of flickers and odd movement. In the launcher, go to Graphics and set Smooth motion to "30 (as built)".
+      options:
+        - It was already off
+        - I turned it off, and it still happens
+        - I turned it off, and that fixed it
+        - It's on, and I haven't tried turning it off
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does it still happen after you leave the area or restart the game?
+      options:
+        - It still happens
+        - It goes away
+        - I haven't tried
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Which options did you change from the defaults?
+      description: Any mods or texture packs too. If it goes away with one of them off, tell me which one.
+  - type: textarea
+    id: files
+    attributes:
+      label: A save from just before it happens
+      description: |
+        Save in the game itself, not with a save state, since states only load in the version that made them. Then find your save:
+
+        - **Windows:** press Windows + R, paste `%APPDATA%\Skies Eternal\USA\Card A` and press Enter
+        - **Windows, portable version:** `userdata\USA\Card A`, next to `skies-eternal.exe`
+        - **Mac:** in Finder, choose Go > Go to Folder and paste `~/Library/Application Support/Skies Eternal/USA/Card A`
+        - **Steam Deck and Linux:** `~/.local/share/Skies Eternal/USA/Card A` (`.local` is a hidden folder, so turn on "Show hidden files")
+        - **Android:** connect it to a computer with a USB cable and open `Android/data/io.github.itsendymion.skieseternal/files/USA/Card A`
+        - **RecompLauncher or Quiver Launcher:** `recompdata/USA/Card A`, inside the game's folder. In RecompLauncher, the game's page has Manage > Open Folder
+
+        It's `USA` even if you play the European disc. Each save is one file, named like `8P-GEAE-SA_LEGENDS.000.gci`. The one with the newest date is your latest save. Zip it (GitHub won't take a `.gci` by itself) and drag the zip in here.
+
+        Please don't attach your disc image or anything taken from it.
+  - type: textarea
+    id: log
+    attributes:
+      label: The log, if you're on Windows
+      description: |
+        Close the game, then drag in `skies-eternal.log`. It's in the `Skies Eternal` folder from above (`userdata` for the portable version, `recompdata` for a game launcher). If you've started the game again since it happened, add `skies-eternal.previous.log` too.
+
+        The log has your Windows user name in it, so look it over before you post it.
