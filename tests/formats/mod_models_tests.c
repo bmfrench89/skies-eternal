@@ -286,6 +286,7 @@ static void visit(void *context, const char *path, const char *relative) {
     uint8_t *data;
     long length;
     int before = warnings, failed = failures, room;
+    static int damaged; /* one room is tried with its lists out of the file */
 
     (void)context;
     small_letters(name, relative, sizeof(name));
@@ -335,7 +336,9 @@ static void visit(void *context, const char *path, const char *relative) {
     if (warnings != before && failures == failed) {
         fail("a converter warns (above)");
     }
-    if (room && fields == 1 && failures == failed) {
+    /* A room has a route's name. A file of people and things for a disc town has a longer one (a008bcm.mld). */
+    if (room && !damaged && strlen(inside) == strlen("/files/field/a000a.mld") && failures == failed) {
+        damaged = 1;
         damaged_room(data, (uint32_t)length, 0);
         damaged_room(data, (uint32_t)length, 1);
     }

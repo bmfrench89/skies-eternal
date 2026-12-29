@@ -189,6 +189,9 @@ static const struct Shown {
     {307, "CHARGE", 1, 1, 1},        /* and what his horn has caught */
     {308, "MIST", 1, 1, 1},          /* the mist that runs from Kiri-orochi's jaws */
     {310, "SPARK", 1, 1, 1},         /* what burns at the end of Cinder Moll's fuse */
+    {315, "LAMP", 3, 3, 0},          /* the lamps on Copper Voss's hand */
+    {317, "BLADE", 6, 6, 0},         /* Captain Blackwick's blade, burning in each of the six colors */
+    {317, "LANTERN", 6, 6, 0},       /* and the lantern in his other hand */
 };
 
 /* The number that a mod's enemies.lua gives a name (local NAME = 12), or -1. */

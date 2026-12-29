@@ -12,12 +12,15 @@ import argparse
 import importlib
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from people import preorder
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # first: the pagoda's folder has crow_*.py files too
 
 WAY = np.array([0.35, 0.75, 0.56])
 

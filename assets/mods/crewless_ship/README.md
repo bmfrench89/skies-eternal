@@ -1,12 +1,12 @@
 # The Crewless Ship
 
-By [bmfrench89](https://github.com/bmfrench89/skies-eternal), for this fork of Skies Eternal. **Work in progress: one of the
-six pirates is in it.**
+By [bmfrench89](https://github.com/bmfrench89/skies-eternal), for this fork of Skies Eternal.
 
 The disc's Ghost Ship is found empty, and nobody ever says what became of its crew. Six of them ran, each with one of the
 ship's six lanterns, and hid in the towns. Hunt them down, hang the lanterns back up, and the ship comes for its lights.
 
-- **Cinder Moll**, the gunner, hides in Maramba's port with the red lantern. When the fuse on her gun hisses, guard.
+Talk to **Old Tallow** by the inn on Sailors' Island, once the Delphinus can fly above the high clouds. His six posters say
+who to look for and where. How to play it, with pictures: `docs/mods-guide.md` in the fork.
 
-It adds enemies, moves, a piece of armor and people of its own, and changes nothing that the game has. The numbers it
-takes are in the fork's `assets/mods/README.md`, the plan in `docs/crewless-ship.md`. Made with `tools/mods/crewless_ship`; nothing in it comes from the disc.
+It adds people, enemies, moves, armor and accessories, a ship battle and a room of its own, and changes nothing that the
+game has. The numbers it takes and how it is made are in the fork's `docs/crewless-ship.md`. Made with `tools/mods/crewless_ship`; nothing in it comes from the disc.

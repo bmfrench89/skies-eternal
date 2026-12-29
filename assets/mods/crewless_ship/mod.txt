@@ -1,5 +1,9 @@
 name: The Crewless Ship
 author: bmfrench89
 link: https://github.com/bmfrench89/skies-eternal
-version: 1
+version: 2
 starts: off
+place: 363 The Long Night
+note: 363 a The Deck
+note: 363 a 0xC51 All six lanterns lit
+note: 363 a 0xC52 The captain is beaten

@@ -3,8 +3,8 @@
 Written 2026-12-28 at the end of a night's session on the PC with the Thor, for whoever takes over: the owner, or
 the next Claude session. Replace it at the end of each session rather than adding to it.
 
-**In one line:** the Twin Dragon Pagoda is at version 27 and all nine slices of its plan are built. The pilot has played it through on
-the Thor, with real damage in the seven fights. What is left is a person's hand, eye and ear on it.
+**In one line:** two big mods are built and wait for a person's hand, eye and ear: the Twin Dragon Pagoda (version 27) and the
+Crewless Ship (version 2). The pilot has played both on the Thor.
 
 ## Where the work is
 
@@ -36,8 +36,15 @@ itself is to be changed.
    waits for (`stands`, [docs/routes.md](docs/routes.md)).
 5. **Mods can put notes on the second screen** (`note:` lines in `mod.txt`,
    [docs/modding/disc-mods.md](docs/modding/disc-mods.md)).
+6. **More room for mods:** story-battle rows 256 to 319, and people of a mod's own in the disc's towns
+   ([docs/modding/rooms.md](docs/modding/rooms.md)).
+7. **The Crewless Ship**, whole: the lamplighter who starts the hunt, the six pirates in their towns, the ship battle, the
+   boarding, the duel with the captain on his deck, and the end. [Its page](docs/crewless-ship.md) says how it is made and what
+   was seen on the Thor.
+8. **[The mod guide](docs/mods-guide.md)**, a short page for players with pictures of every mod of the fork.
 
-**Last checked:** all 52 checks of `tools/bench/checks.py`, on the 2.0 merge. On the Thor, on copies of the memory card: the
+**Last checked:** the 43 steps of `tools/checks.sh`, on 2026-12-28 with the Crewless Ship whole; what the Thor played of that mod is at
+the end of [its page](docs/crewless-ship.md). Before that, all 52 checks of `tools/bench/checks.py`, on the 2.0 merge. On the Thor, on copies of the memory card: the
 seven fights, the random battles of four rooms, the Dragon Pearl, the flight to the island and back, the second screen's notes and
 its Save button on the world map, Sky Sanctum and Smugglers' Hollow. Most of it ran sped up. The flight, seven rooms and three of the
 fights also ran at the game's own pace. That was on the 1.6.3 base. On 2.0 the Thor has played, sped up unless noted: all seven fights of the
@@ -56,11 +63,11 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-The mod in work is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md), with
-where it stands and how a pirate is made. **Cinder Moll, the first of six, is built and was played through on the Thor.** Next:
-the lamplighter on Sailors' Island who starts the hunt (flag 0xC50) and hangs the lanterns up (0xC48 to 0xC4D), then the
-other five pirates, then the finale. The mod is bundled and starts turned off. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
-for the island on the map screen (its names are a table of 29 places in the program).
+First the owner's own play, from the test saves: the Twin Dragon Pagoda, then the Crewless Ship. Their list comes before anything
+new, and the strength of the bosses above all.
+
+Ideas that wait: a map of the pagoda on the second screen, a name for the island on the map screen (its names are a table of 29
+places in the program), and a build for Windows, which nobody has tried with these mods yet.
 
 ## Working here
 
@@ -96,7 +103,7 @@ what is next.
 
 - **Give a test card story flags that go together.** With 0x209 set and 0x17B not, the world map's script stands still and
   the ship can land nowhere. That looked like a fault of the port and was not.
-- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: 28). The
+- **Bump `version:` in the mod's `mod.txt` with every push that changes its folder** (next: the pagoda 28, the Crewless Ship 3). The
   device installs a bundled mod again only when that number changes.
 - The room scripts and `names/files.lua` are written by `gen_rooms.py`, the models and rooms by the
   `build_*.py` beside it. Change the generator and run it, never what it wrote.
@@ -106,6 +113,18 @@ what is next.
   with a comment that begins with "skies:".
 - A float is never converted straight to an unsigned integer. `tools/port/floatcast.py check` finds it.
 - The fork leaves upstream's `CHANGELOG.md` and `docs/decisions/` alone.
+- Which enemy ship a ship battle is against is a number in the ship's model file, not in the script. A copy of a disc's ship
+  fights as that ship until it is changed (`put_record` in `tools/mods/crewless_ship/ghost_ship.py`).
+- A thing from a mod's own file in a room is only drawn with `object_shown(key, 2)`: the floor's draw list does not know it. In a
+  scene it shows either way, which hides the mistake.
+- A mod copied to the device by hand keeps the `version:` of the installed app's own copy. With any other number the app puts its
+  own files back at the next start.
+- A battle stage is made for who fights on it. On stage 40 the enemy's side is open water, and 85 and 136 are too dark to see
+  anybody. Look at a new one on the Thor before settling on it.
+- Before somebody is put into a town, look what the disc has there: a ferryman hid one pirate, and another one's talk covered the
+  foot of a ladder. `tools/models/models.py walk` shows the floor and what can be touched.
+- In classic battles `used_move_this_round()` tells of the round before. The helpers at the top of the Crewless Ship's
+  `enemies.lua` tell of this one.
 - Lines keep to 118 characters in Python and Lua, 120 in C. Docs are in plain, short sentences.
 
 ### Numbers in use
@@ -114,9 +133,10 @@ what is next.
 | --- | --- | --- |
 | The mod's flags, 0xD00 to 0xD3F | listed at the top of `gen_rooms.py`; 0xD20 to 0xD26 choose the fight, and 0xD3F is for test saves | |
 | Enemies | 49 to 58 (41 to 48 are Sky Sanctum's, 25 to 31, 33 and 34 the Crewless Ship's) | |
-| Models | 300 to 309, 310 (Moll) | from 311 |
-| Enemy moves | 309 to 347, 348 to 350 (Moll) | 351 to 404 |
+| Models | 300 to 309, the Crewless Ship 310 to 318 | from 319 |
+| Enemy moves | 309 to 347, the Crewless Ship 348 to 374 | 375 to 404 |
 | Story-battle row, stage, S-move, route | 255, 200, 63, 362 | |
+| The Crewless Ship's other numbers | [its page](docs/crewless-ship.md) | |
 
 ## Known and left as it is
 

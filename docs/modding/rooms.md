@@ -463,6 +463,16 @@ after `loop_disc()`, put the player back and take the black away:
     -- what is said now; at the end clear(flags.f043F), or the player cannot move
 ```
 
+**Moving somebody during a scene.** `post_object_tag04(key, x, y, z, 0, heading, 0, none)` puts a person somewhere at
+once, and with `var.v10` as the key the one who is played, after `create_slot_object(key)`. `route_command_kind1` is for the way in: in the
+middle of a scene the player only gets there when the scene ends.
+
+**An `A` that does nothing any more.** The game starts nothing new while a command of the script is still open, and the
+script that left it open ends without a word. The usual one is a fade (`create_objects_tag1d` and `create_objects_tag1e`, with or without
+`go.`) of an object that `create_slot_object` was not called for: it is never answered. Take the object first and give it back after with
+`create_event_object`, or show and hide it with `object_shown`, which needs neither. `--trace-events` names the open command
+(`waiting`, [routes.md](../routes.md)).
+
 [`gen_towns.py`](../../tools/mods/crewless_ship/gen_towns.py) writes all of it. Played on the Thor on 2026-12-28 in Maramba's port,
 with Cinder Moll of the Crewless Ship: seen, spoken to, fought, there again after, and gone when she had said her last.
 

@@ -182,6 +182,12 @@ target_link_libraries(pagoda_fights_tests PRIVATE skies_scripting skies_tables)
 target_compile_definitions(pagoda_fights_tests PRIVATE
   SKIES_PAGODA_MOD="${PROJECT_SOURCE_DIR}/assets/mods/twin_dragon_pagoda"
   SKIES_PAGODA_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/pagoda_fights_tests_out")
+# The Crewless Ship's fights, the same way (fork, docs/crewless-ship.md).
+add_executable(crewless_fights_tests tests/scripting/crewless_fights_tests.c)
+target_link_libraries(crewless_fights_tests PRIVATE skies_scripting skies_tables)
+target_compile_definitions(crewless_fights_tests PRIVATE
+  SKIES_CREW_MOD="${PROJECT_SOURCE_DIR}/assets/mods/crewless_ship"
+  SKIES_CREW_TEST_OUT="${CMAKE_CURRENT_BINARY_DIR}/crewless_fights_tests_out")
 
 # The texture decoders of the Dreamcast import (docs/restorations.md), on made-up pictures.
 add_executable(texture_images_tests tests/formats/texture_images_tests.cpp src/formats/texture_images.cpp)

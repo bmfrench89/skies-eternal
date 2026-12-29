@@ -69,6 +69,9 @@ build/units-only/scripting_tests
 step "The pagoda's seven fights, from the bundled mod's own script, on a stand-in battle (docs/twin-dragon-pagoda.md)"
 cmake --build --preset units-only --target pagoda_fights_tests >/dev/null
 build/units-only/pagoda_fights_tests
+step "The Crewless Ship's seven fights, the same way (docs/crewless-ship.md)"
+cmake --build --preset units-only --target crewless_fights_tests >/dev/null
+build/units-only/crewless_fights_tests
 step "Disc mods to Lua patches, on a made-up disc and mod (docs/modding/disc-mods.md)"
 cmake --build --preset units-only --target enemy_ai_lua >/dev/null
 python3 -m unittest discover -s tools/mods -p "test_*.py"
