@@ -53,6 +53,7 @@ build/macos-release/skies-eternal --disc <disc> --fast --replay-pad pad35.txt --
 | `ships P`, `ship asked ...`, `ship missed ...`, `ship refused ...`, `ship redo M`, `ship quiet ...`, `ship driver ...` | The ship battle driver ([bot.md](bot.md), "Phase 4"): its policy, a battle asked for, a press no menu answered, an order the menu would not take, a member choosing again, 1,800 frames with nothing happening, its totals. |
 | `player ship\|foot` | The player became the ship (flown, on the world map or in a sky dungeon such as the Dark Rift, route 122) or went on foot (`player_ship_task` publishes the ship's actor). |
 | `act ground\|ladder\|rope\|bars X Y Z H` | The player's action state changed class (+0x170: 5 to 9 a ladder, 10 to 14 a rope, 15 to 20 bars). |
+| `waiting OPCODE KEY TAG` | An entry of the area script has not ended although the player has had control for 60 frames: a line for each command that is still open, with its opcode (`script_opcode_table`), the object it was posted to and the post's tag. Until it is answered no A press starts anything. |
 | `jump X Y Z` | The player moved more than 50 units in a frame with the route unchanged (a warp inside one route). |
 | `flag +N`, `flag -N` | Event flag N (the bit array `lbl_80310B3C`) was set or cleared. More than 64 at once (a load) is one `flags loaded DIGEST` line; a word that changes 200 times is a counter, logged once as `flagword OFFSET noisy` and left out after. |
 

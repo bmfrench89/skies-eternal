@@ -52,6 +52,10 @@
  *   flags loaded DIGEST       more than 64 flags changed in one frame (a load)
  *   flagword OFFSET noisy     a word of the array changed so often it is not story
  *                             state; it is no longer logged or digested
+ *   waiting OPCODE KEY TAG    (fork) an entry of the script has not ended although the player
+ *                             has control again: the command that is still open, a line
+ *                             for each (its opcode, the object it was posted to and the
+ *                             post's tag). No A press starts anything until it is answered
  *   digest HEX                the story state's digest (the flags without the noisy
  *                             words), written with every map line
  *
@@ -65,6 +69,7 @@
 #include "bot.h"
 #include "platform.h"
 #include "../game/include/battle_data.h"
+#include "../game/include/guest.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -109,6 +114,8 @@ extern unsigned short floor_encounter_zone; /* the encounter zone of the floor u
 extern unsigned int event_flag_bits[];    /* the event flags, a bit array */
 extern unsigned char battle_round_counter; /* the battle's round, from 1 (board_ai.c) */
 extern SkiesBattleMember *battle_members[]; /* the battle's 12 members (battle_data.h) */
+
+extern unsigned char field_script_state[];  /* the script engine: the open commands' records +0x10, an entry runs +0x1874 */
 
 FILE *skies_open_session_file(const char *path); /* trace.c */
 
@@ -392,6 +399,28 @@ static int action_class(void) {
     return 0;
 }
 
+/* An entry whose `return` is held says which commands hold it (script_cmd_return waits until its own record is the
+ * only one). A record is 0x34 bytes, 0x180 of them (script_tasks.c); one second is longer than any goes on by itself. */
+static void step_open_commands(int control) {
+    static int frames;
+    unsigned int running, at, record[13], i;
+    memcpy(&running, field_script_state + 0x1874, sizeof(running));
+    if (main_mode != 6 || control != 0 || running != 1) {
+        frames = 0;
+        return;
+    }
+    if (++frames != 60) {
+        return;
+    }
+    memcpy(&at, field_script_state + 0x10, sizeof(at));
+    for (i = 0; at != 0 && i < 0x180; i++) {
+        memcpy(record, (const unsigned char *)HOST(at) + i * sizeof(record), sizeof(record));
+        if (record[0] == 1) {
+            emit("waiting 0x%x %u 0x%x", record[6], record[9], record[10] >> 16);
+        }
+    }
+}
+
 static void step_flags(void) {
     int changed_bits = 0, i;
     for (i = 0; i < FLAG_WORDS; i++) {
@@ -536,5 +565,6 @@ void skies_events_frame(void) {
         have_position = 0;
     }
     step_flags();
+    step_open_commands(control);
     seen = 1;
 }
