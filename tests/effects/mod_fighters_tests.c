@@ -188,6 +188,7 @@ static const struct Shown {
     {307, "MANTLE", 1, 1, 0},        /* the storm round Raikirin */
     {307, "CHARGE", 1, 1, 1},        /* and what his horn has caught */
     {308, "MIST", 1, 1, 1},          /* the mist that runs from Kiri-orochi's jaws */
+    {310, "SPARK", 1, 1, 1},         /* what burns at the end of Cinder Moll's fuse */
 };
 
 /* The number that a mod's enemies.lua gives a name (local NAME = 12), or -1. */

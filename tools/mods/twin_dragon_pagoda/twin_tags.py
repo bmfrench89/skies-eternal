@@ -205,18 +205,18 @@ NAMES = {
 }
 
 
-def letters(tone):
+def letters(tone, names=NAMES):
     """How much of each point the name covers, 0 to 1, in a strip 16 high and 96 wide."""
     strip = np.zeros((16, 96))
-    for y, row in enumerate(NAMES[tone].strip("\n").split("\n")):
+    for y, row in enumerate(names[tone].strip("\n").split("\n")):
         for x, digit in enumerate(row):
             strip[y, x] = 0 if digit == "." else int(digit, 16) / 15
     return strip
 
 
-def tag(tone):
+def tag(tone, names=NAMES):
     """The picture: the name in white with a dark edge, one point wide, on nothing."""
-    inner = letters(tone)
+    inner = letters(tone, names)
     wide = np.pad(inner, 1)
     edge = np.max([wide[1 + b:17 + b, 1 + a:97 + a] for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0)
     seen = np.maximum(inner, edge)

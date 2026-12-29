@@ -20,6 +20,7 @@ The same goes for the other numbers.
 | Sky Sanctum | 0xC00 to 0xC18, 0xC30 to 0xC35 | 360 | 247 to 254 | the disc's | 62 |
 | Smugglers' Hollow | 0xC20 to 0xC24 | 361 | none | none | none |
 | Twin Dragon Pagoda ([the plan](../../docs/twin-dragon-pagoda.md)) | 0xD00 to 0xD3F | 362 | 255 | 200 | 63 |
+| The Crewless Ship ([the plan](../../docs/crewless-ship.md)) | 0xC40 to 0xC7F | from 363 | 256 to 263 | the disc's | none |
 
 Until Sky Sanctum 16 the Six-Moon Ring kept its rounds in 0xC20 to 0xC25, Smugglers' Hollow's
 flags: a trial cleared the Fang's flag and the rounds it won set it.

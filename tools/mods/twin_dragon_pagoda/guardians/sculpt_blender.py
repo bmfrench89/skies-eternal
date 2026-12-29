@@ -1,5 +1,6 @@
 # Clay to a model's skin, in Blender: thinned to the triangles the game can carry, and laid flat for a picture.
-#   blender -b --python sculpt_blender.py -- SHAPES OUT.json      (SHAPES: a module here, as ikazuchi_shape)
+#   blender -b --python sculpt_blender.py -- SHAPES OUT.json [FOLDER]     (SHAPES: a module here, as
+#                                                                          ikazuchi_shape, or one in FOLDER)
 #   python sculpt_blender.py -- SHAPES OUT.json                   (a Python that has the bpy module does as well)
 #
 # The clay is cut into an even net (sculpt.py), Blender's Decimate takes the points a face can do without, and its
@@ -18,7 +19,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sculpt       # noqa: E402
 
-SHAPES, OUT = sys.argv[sys.argv.index("--") + 1:][:2]
+SHAPES, OUT, *FOLDERS = sys.argv[sys.argv.index("--") + 1:]
+sys.path[:0] = FOLDERS
 shapes = importlib.import_module(SHAPES)
 PLACES = 4
 

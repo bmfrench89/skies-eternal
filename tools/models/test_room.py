@@ -1329,6 +1329,28 @@ class Check(unittest.TestCase):
                 self.model("a strip chunk with picture 1 of 1", names=["p"], textures=[("p", gvr())],
                            ops=[WHITE, ("texture", 0x0408, 0x4001, None), strip(op=0x42), *after])
 
+    def test_a_skin_over_two_nodes(self):
+        """The last node draws the vertices the others laid down, each at a place of its own."""
+        def faults(first, kind, ops, own=()):
+            root, hand, skin = (nw.WNode(0, (0.0, 0.0, 0.0), (0, 0, 0), (1.0, 1.0, 1.0)) for _ in range(3))
+            word = {0x29: lambda k: None, 0x2C: lambda k: 0xFF << 16 | k + first}[kind]
+            corners = [(p, (0.0, 1.0, 0.0), word(k)) for k, p in enumerate(POINTS)]
+            hand.model = nw.WModel([(kind, 0, 0 if kind == 0x2C else first, corners)], [])
+            skin.model = nw.WModel(list(own), ops)
+            root.children = [hand, skin]
+            return mld_check.faults(mld_write.write([record(model=mld_write.Model(nw.njcm([root]), nw.njtl([])))]))
+
+        for kind in (0x29, 0x2C):
+            for first in (0, 5):
+                with self.subTest(kind=kind, first=first):
+                    self.assertEqual(faults(first, kind, [WHITE, strip((first, first + 1, first + 2))]), [])
+                    found = faults(first, kind, [WHITE, strip((first, first + 1, first + 3))])
+                    self.assertEqual(len(found), 1)
+                    self.assertIn(f"a strip names vertex {first + 3}, which no node up to it gives", found[0])
+        # A node with vertices of its own from 0 draws those and no others.
+        own = [(0x29, 0, 0, [(p, (0.0, 1.0, 0.0), None) for p in POINTS])]
+        self.assertIn("a strip names vertex 5 of 3", faults(5, 0x29, [WHITE, strip((0, 1, 5))], own)[0])
+
     def test_the_depth(self):
         def tree(children):
             node = nw.WNode(0, (0.0, 0.0, 0.0), (0, 0, 0), (1.0, 1.0, 1.0))

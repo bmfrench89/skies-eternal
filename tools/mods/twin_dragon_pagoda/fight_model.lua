@@ -8,9 +8,10 @@
 --       catches), smove (factor on the first member's blow), heal (HP a heal gives to each), cure=1 (a sleeper is
 --       woken), aim (wise | boss | helpers), only (part of a fight's name), uses=1 (each move's share of the rounds),
 --       p<move> (another power for that move)
+-- another mod's fights: mod=<its folder> tables=<its move tables, comma-separated> fights=<name>:<enemy id>[+<id>...],...
 local level, style, runs = tonumber(arg[1]), arg[2], tonumber(arg[3])
 local o = { pdef = 270 + (level - 38) * 5, pmdef = 300 + (level - 38) * 5, extra = 1, smove = 2.2, heal = 1000,
-  aim = 'wise', only = '', atk = 0, poison = 0, pchance = 40 }
+  aim = 'wise', only = '', atk = 0, poison = 0, pchance = 40, tables = 'twin_dragons,guardians', fights = '' }
 for i = 4, #arg do
   local k, v = arg[i]:match('^(%w+)=(.*)$')
   o[k] = tonumber(v) or v
@@ -46,7 +47,7 @@ math.randomseed(20261224)
 -- The mod's own moves, by number, as its tables have them.
 local mv = {}
 stat = { will = 1, magic_defense = 18 }
-for _, t in ipairs { 'twin_dragons', 'guardians' } do
+for t in o.tables:gmatch('[^,]+') do
   for n, m in pairs(dofile(o.mod .. '/tables/' .. t .. '.lua').moves) do
     mv[n] = { eff = m.effect or 0, tgt = m.targeting, v18 = m.value_18 or 0, pow = o['p' .. n] or m.power or 0,
       el = m.value_1c or -1, will = m.value_1d == 1, name = m.name, chance = m.status_chance or 0 }
@@ -69,6 +70,14 @@ local fights = {
   { 'Ikazuchi', { 49 } }, { 'Utsusemi', { 50 } }, { 'Hayate', { 51, 52, 52 } }, { 'Shirasagi', { 53 } },
   { 'Raikirin', { 54 } }, { 'Kiri-orochi', { 55, 56, 56 } }, { 'Twins', { 57, 58 } },
 }
+if o.fights ~= '' then
+  fights = {}
+  for name, list in o.fights:gmatch('([^,:]+):([%d+]+)') do
+    local ids = {}
+    for one in list:gmatch('%d+') do ids[#ids + 1] = tonumber(one) end
+    fights[#fights + 1] = { name, ids }
+  end
+end
 
 local function play(ids, tally)
   local party, foes = {}, {}

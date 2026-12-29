@@ -37,7 +37,6 @@ import twin_tags        # noqa: E402
 from pearl_file import FADING, MOST_PARTS, model_file, ninja, nw, preorder, room      # noqa: E402
 
 MOD = REPO / "assets" / "mods" / "twin_dragon_pagoda"
-SCRIPTS = MOD / "effects" / "bchara"
 # Each guardian, and the crows and the shades that serve one: its model, and the first id of its lights.
 GUARDIANS = {"ikazuchi": (302, 5001900), "utsusemi": (303, 5002000), "hayate": (304, 5002100), "crow": (305, 5002200),
              "shirasagi": (306, 5002300), "raikirin": (307, 5002400), "kiri": (308, 5002500), "shade": (309, 5002600)}
@@ -52,9 +51,13 @@ def kind(model):
 
 
 class Guardian:
+    """A fighter of a mod's own, from what makes one to its two files. Another mod's are a class of their own with these
+    said anew (crewless_ship/build_crew.py)."""
+    ALL, MOD, TAGS, SHAPES = GUARDIANS, MOD, twin_tags.NAMES, HERE / "guardians"
+
     def __init__(self, name):
         self.name = name
-        self.model, self.first = GUARDIANS[name]
+        self.model, self.first = self.ALL[name]
         self.body, self.moves, self.lights = (importlib.import_module(f"{name}_{what}")
                                               for what in ("body", "moves", "lights"))
         self.light_ids = {n: self.first + k for k, n in enumerate(self.lights.SHOWN)}
@@ -65,12 +68,13 @@ class Guardian:
         path = Path(folder) / f"{self.name}.json"
         if blender:
             path.parent.mkdir(parents=True, exist_ok=True)
-            room.run_blender(blender, HERE / "guardians" / "sculpt_blender.py", [f"{self.name}_shape", str(path)])
+            room.run_blender(blender, HERE / "guardians" / "sculpt_blender.py", [f"{self.name}_shape", str(path),
+                                                                                                 str(self.SHAPES)])
         return json.loads(path.read_text(encoding="utf-8"))
 
     def model_file(self, skin):
         tag = twin_tags.tag_name(self.model)
-        pictures = {**self.body.pictures(skin), tag: twin_tags.tag(self.name)}
+        pictures = {**self.body.pictures(skin), tag: twin_tags.tag(self.name, self.TAGS)}
         rig = self.body.build(skin)
         self.check_parts(rig)
         motions = [self.moves.play(rig, m) for m in self.moves.MOTIONS]
@@ -101,11 +105,16 @@ class Guardian:
             raise SystemExit(f"{self.name}: its lights' archive does not read back, or is too large ({len(data)})")
         return data
 
+    def files(self, skin):
+        """{path in the mod's files: what it holds}, and the report of the model."""
+        data, report = self.model_file(skin)
+        return {f"bchara/mg{self.model}.mld": data, f"beff/f0500{kind(self.model):04x}.mlk": self.archive()}, report
+
     def check_parts(self, rig):
         """Where the guardian's program finds the parts it shows and hides (self.show_part): by their number in the
         model. The body's ASKED says which name in enemies.lua stands for which part."""
         found = {part.name: n for n, part in enumerate(preorder([rig.root]))}
-        program = (MOD / "enemies.lua").read_text(encoding="utf-8")
+        program = (self.MOD / "enemies.lua").read_text(encoding="utf-8")
         for name, part in getattr(self.body, "ASKED", {}).items():
             asked = re.findall(rf"^local {name} = (\d+)", program, re.M)
             if asked != [str(found[part])]:
@@ -120,18 +129,19 @@ class Guardian:
         moons = [found[f"moon{k + 1}"] for k in range(len(self.body.MOONS))]
         if moons != list(range(moons[0], moons[0] + len(moons))):
             raise SystemExit(f"enemies.lua counts on from FIRST_MOON; the moons are the parts {moons} of the model")
-        moves = (MOD / "tables" / "guardians.lua").read_text(encoding="utf-8")
+        moves = (self.MOD / "tables" / "guardians.lua").read_text(encoding="utf-8")
         beams = re.findall(r"^local MOONS = \{(.*?)\}", moves, re.M)
         if [re.findall(r'"([^"]+)"', b.lower()) for b in beams] != [list(self.body.MOONS)]:
             raise SystemExit(f"tables/guardians.lua: the beams are {beams}, and the mirror turns {self.body.MOONS}")
 
     def check_scripts(self):
         """The mod's Lua files ask for motions and lights that are here, at the frames they were made for."""
-        records = (SCRIPTS / f"mg{self.model}_std.lua").read_text(encoding="utf-8")
+        scripts = self.MOD / "effects" / "bchara"
+        records = (scripts / f"mg{self.model}_std.lua").read_text(encoding="utf-8")
         names = re.findall(r'^local MOTIONS = \{(.*?)\}', records, re.M | re.S)
         if not names or re.findall(r'"([^"]+)"', names[0]) != list(self.moves.MOTIONS):
             raise SystemExit(f"mg{self.model}_std.lua: its MOTIONS are not {list(self.moves.MOTIONS)}")
-        scenes = (SCRIPTS / f"mg{self.model}0_std.lua").read_text(encoding="utf-8")
+        scenes = (scripts / f"mg{self.model}0_std.lua").read_text(encoding="utf-8")
         made = {key: self.lights.SHOWN[n][1:] for n, key in self.light_ids.items()}
         made.update({key: self.lights.SHOTS[n][:2] for n, key in self.shot_ids.items()})
         asked = {(int(k), int(a), int(b)) for k, a, b in re.findall(r"\{ (\d{7}), (\d+), (\d+) \}", scenes)}
@@ -142,26 +152,25 @@ class Guardian:
                 raise SystemExit(f"{self.name}: {key} is shown from {a} to {b}, and was made for {made[key]}")
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(fighters=Guardian, about=__doc__, folder="guardians"):
+    p = argparse.ArgumentParser(description=about, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--blender", help="the Blender program (5.x), or a Python with the bpy module")
     p.add_argument("--skins", help="a folder with the skins of an earlier run")
-    p.add_argument("--only", choices=list(GUARDIANS), action="append", help="this guardian alone")
-    p.add_argument("-o", "--output", default=str(REPO / "build" / "guardians"))
+    p.add_argument("--only", choices=list(fighters.ALL), action="append", help="this fighter alone")
+    p.add_argument("-o", "--output", default=str(REPO / "build" / folder))
     p.add_argument("--write", action="store_true", help="copy the files into the mod")
     args = p.parse_args()
     if not args.blender and not args.skins:
         p.error("name Blender (--blender), or the folder of the skins it made (--skins)")
     out = Path(args.output)
-    for name in args.only or GUARDIANS:
-        one = Guardian(name)
+    for name in args.only or fighters.ALL:
+        one = fighters(name)
         one.check_scripts()
-        data, report = one.model_file(one.skin(args.skins or out / "skins", args.blender))
+        files, report = one.files(one.skin(args.skins or out / "skins", args.blender))
         print(f"{name}: {report['parts']} parts, {report['corners']} corners, {report['triangles']} triangles, "
               f"{len(one.moves.MOTIONS)} motions")
-        files = {f"bchara/mg{one.model}.mld": data, f"beff/f0500{kind(one.model):04x}.mlk": one.archive()}
         for path, content in files.items():
-            for root in [out] + ([MOD / "files"] if args.write else []):
+            for root in [out] + ([one.MOD / "files"] if args.write else []):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_bytes(content)
             print(f"{path}: {len(content)} bytes, sha1 {hashlib.sha1(content).hexdigest()}")

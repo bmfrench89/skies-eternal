@@ -265,7 +265,7 @@ the port's own battle code running without the disc. Nothing of it has been seen
 | `effects/bchara/mg300_std.lua` | `/BCHARA/MG300.STD` | the action records: which motion each action plays |
 | `effects/bchara/mg3000_std.lua` | `/BCHARA/MG3000.STD` | the scenes of its actions: light, sound, cameras, the moment of the blow |
 | `files/beff/f050001ac.mlk` | `/BEFF/F050001AC.MLK` | the effect models and cameras its scenes name |
-| `tables/<any name>.lua` | | its moves: `moves` 309 to 356 are free ([game-tables.md](../game-tables.md), "Extra records") |
+| `tables/<any name>.lua` | | its moves: `moves` 309 to 404 are free ([game-tables.md](../game-tables.md), "Extra records") |
 
 The first three must be there; when one is missing the log says which, and the enemy wears its
 source's model. The archive is wanted only when the scenes name effect models. Its number is the

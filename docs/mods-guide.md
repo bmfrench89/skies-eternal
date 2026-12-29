@@ -77,10 +77,18 @@ Four weapons that no shop sells. Each one is a rare drop from one kind of enemy 
 - **When:** whenever you are fighting in those places.
 - **What's inside:** no new rooms or bosses. Only random battles on foot can drop them.
 
-## Coming next
+## Coming next: The Crewless Ship
 
-**The Crewless Ship**, a bounty hunt: six wanted pirates, and the ghost ship they ran from. It is planned
-and not built yet.
+![Cinder Moll sets the whole party on fire with the Long Fuse, on a ship's deck among red cliffs.](images/mods/crewless-long-fuse.jpg)
+
+A bounty hunt: six wanted pirates, and the ghost ship they ran from. One of the six is built, and the hunt cannot be
+started in the game yet.
+
+- **Cinder Moll**, the gunner, hides in Maramba's port. When the fuse on her gun hisses, guard: the next turn
+  it burns everyone.
+- **What you win:** the Fuseproof Coat, for Aika.
+
+![Vyse finds Cinder Moll in Maramba's port. She asks for a fight.](images/mods/crewless-moll-maramba.jpg)
 
 ## Also in the box, and not ours
 

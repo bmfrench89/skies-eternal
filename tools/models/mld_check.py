@@ -14,6 +14,7 @@ import ninja
 MAX_LINKS = 16          # what the floor test copies a mesh's links into (collision_tests.c)
 PARAMETERS = 8          # every kind of object reads that many
 MAX_VERTICES = 0x7FFF   # a strip's index is a signed halfword
+WEIGHTED = 0x2C         # a vertex chunk whose vertices belong to several nodes and carry their numbers
 MAX_DEPTH = 60
 SKY = 1000.0            # a node this large can be taken for the sky (real_clouds.cpp)
 TREE_FLAGS = 0x70000000 | 0x1C000       # on a root they send the tree to other drawers
@@ -54,7 +55,7 @@ def _circles(records):
                 break
 
 
-def _strips(op, count, pictures):
+def _strips(op, corners, pictures):
     if not op.strips:
         yield f"a strip chunk {op.op:#x} without strips"
         return
@@ -62,12 +63,27 @@ def _strips(op, count, pictures):
         yield "textured strips, and the model has no texture list"
     if any(len(s.corners) < 3 for s in op.strips):
         yield "a strip of fewer than 3 corners"
-    last = max((c[0] for s in op.strips for c in s.corners), default=0)
-    if last >= count:
-        yield f"a strip names vertex {last} of {count}"
+    named = {c[0] for s in op.strips for c in s.corners}
+    if isinstance(corners, int):
+        if max(named, default=0) >= corners:
+            yield f"a strip names vertex {max(named)} of {corners}"
+    elif named - corners:
+        yield f"a strip names vertex {max(named - corners)}, which no node up to it gives"
 
 
-def _polygons(model, count, pictures):
+def _corners(model, laid):
+    """What the strips of a node's model may name: its own vertices by their count, or the numbers in
+    `laid`. A skin that lies over many nodes is drawn by the last of them, and the others only lay
+    their vertices down for it, each at a place of its own (chunk.index)."""
+    for chunk in model.vertex_chunks:
+        laid.update(chunk.index + (word & 0xFFFF if chunk.type == WEIGHTED else k)
+                    for k, (_, _, word) in enumerate(chunk.records))
+    if any(chunk.index == 0 and chunk.type != WEIGHTED for chunk in model.vertex_chunks):
+        return sum(chunk.count for chunk in model.vertex_chunks)
+    return laid
+
+
+def _polygons(model, corners, pictures):
     """Faults in a node's polygon list, as chunk_cpu_walk_strips_plain walks it."""
     ops = [op for op in model.polygons or () if op.kind != "null"]
     for op, after in zip(ops, ops[1:]):
@@ -77,10 +93,10 @@ def _polygons(model, count, pictures):
             if op.unit & 0x1FFF >= pictures:
                 yield f"a strip chunk with picture {op.unit & 0x1FFF} of {pictures}"
         elif op.kind == "strip":
-            yield from _strips(op, count, pictures)
+            yield from _strips(op, corners, pictures)
 
 
-def _node(nodes, index, pictures, volumes, radius):
+def _node(nodes, index, pictures, volumes, radius, laid):
     node = nodes[index]
     if node.model is None and not node.flags & DRAWN:
         yield "it has no model and does not say so (flag 0x08)"
@@ -91,6 +107,7 @@ def _node(nodes, index, pictures, volumes, radius):
     if node.model is None:
         return
     model = node.model
+    corners = _corners(model, laid)
     points = [p for chunk in model.vertex_chunks for p, _, _ in chunk.records]
     if len({chunk.type for chunk in model.vertex_chunks}) > 1:
         yield "vertex chunks of more than one type"
@@ -106,7 +123,7 @@ def _node(nodes, index, pictures, volumes, radius):
         yield "vertices outside its bounding sphere: it would vanish at the edge of the screen"
     if not volumes and node.parent == 0 and len(set(map(tuple, points))) == 8 and len(points) in (8, 24):
         yield f"{len(points)} vertices at 8 places: the game takes it for a box to touch and hides it"
-    yield from _polygons(model, len(points), pictures)
+    yield from _polygons(model, corners, pictures)
 
 
 def _textures(file):
@@ -160,10 +177,10 @@ def faults(data, touch=(), radius=SKY):
             names = reference.textures.names if reference.textures else []
             out += [f"{who}: the picture {n} is not in the file" for n in names if n.lower() not in held]
             nodes = reference.model.nodes
-            depth = {}
+            depth, laid = {}, set()
             for k, node in enumerate(nodes):
                 depth[k] = 0 if node.parent is None else depth[node.parent] + 1
-                found = _node(nodes, k, len(names), record.name in touch, radius)
+                found = _node(nodes, k, len(names), record.name in touch, radius, laid)
                 out += [f"{who}, node {k}: {fault}" for fault in found]
             if max(depth.values()) >= MAX_DEPTH:
                 out.append(f"{who}: its nodes hang {max(depth.values())} deep, and the game follows {MAX_DEPTH}")

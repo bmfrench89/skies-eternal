@@ -9,7 +9,6 @@ A figure is a fighter's own model file (bchara/mgNNN.mld), its body, pictures an
 who stands still. A touch is a box of `goscript`, whose key names the script's function (4790: M04790).
 """
 
-import re
 import struct
 import sys
 from pathlib import Path
@@ -37,14 +36,13 @@ def _chunk(data, at):
 
 
 class Figure:
-    """The one body of a fighter's model file. `motions` are the numbers of those to bring, all of them
+    """The one body of a fighter's model file, `data`. `motions` are the numbers of those to bring, all of them
     if None; the script's post_type6_tag12(key, n, ...) then plays the nth of them."""
 
-    def __init__(self, path, key, place, heading=0.0, motions=None, leave=("ts",), speed=60, draw=0):
-        data = Path(path).read_bytes()
-        file = ninja.ModelFile(data, Path(path).stem)
+    def __init__(self, data, key, place, heading=0.0, motions=None, leave=("ts",), speed=60, draw=0):
+        file = ninja.ModelFile(data, "figure")
         if file.count != 1 or len(file.records[0].models) != 1:
-            raise ValueError(f"{path}: a fighter's file has one record with one model")
+            raise ValueError(f"figure {key}: a fighter's file has one record with one model")
         record = file.records[0]
         reference = record.models[0]
         r = file.reader
@@ -85,8 +83,7 @@ def write(things):
             if textures.setdefault(name, image) != image:
                 raise ValueError(f"two pictures are called {name}")
     out = mld_write.write([thing.record for thing in things], list(textures.items()))
-    # A fighter's skin lies over many parts, and the last of them draws the corners of the others.
-    faults = [f for f in mld_check.faults(out, touch=(TOUCH,)) if not re.search(r"\(man .*a strip names vertex", f)]
+    faults = mld_check.faults(out, touch=(TOUCH,))
     if faults:
         raise ValueError("the game could not use the file this makes:\n" + mld_check.summary(faults))
     return out

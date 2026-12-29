@@ -421,6 +421,15 @@ A mod can put somebody into one of the disc's own towns without a change to a di
    script"). It asks for the file once a visit, in `loop`, where the disc's own rooms ask for the people of a scene:
 
 ```lua
+function around.init()
+  if var.v15 == 10000 then                  -- back from a battle
+    clear(flags.f07F0)
+    clear(flags.f0740)                      -- this town's own flag for "its people are in place"
+  end
+  init_disc()
+  return
+end
+
 function around.loop()
   if flag(flags.f07F0) == 0 then            -- a flag the game clears when a room is entered
     set(flags.f07F0)
@@ -438,9 +447,24 @@ end
 ```
 
 `object_shown(key, 2)` is needed: a town's floors list what is drawn from them, and they do not know the mod's people.
-Without it the figure is there, but nobody sees it, and its box does not answer. After a battle the game comes back to the
-room and the flag is clear again, so the file is asked for anew. Pick keys that no object of the town has. Tried on the Thor on
-2026-12-28 in Maramba's port, with a crow of the pagoda as a stand-in: seen, spoken to, fought, and there again after.
+Without it the figure is there, but nobody sees it, and its box does not answer. Pick keys that no object of the town has.
+
+**A battle in a town that has none on the disc** needs the `init` above. After a battle the game loads the room again, with
+10000 in `var.v15`, but it keeps the flags of the visit (0x700 to 0x7FF). A disc room with battles clears its own in `init`; a
+town without them does not, and the screen stays black. So clear yours, and those the town's `loop` puts its people in
+place by, but not the one that guards the `switch(var.v15, ...)` for the way in, or the player starts at the door. Then,
+after `loop_disc()`, put the player back and take the black away:
+
+```lua
+    apply_route_snapshot()
+    camera_selector_idle()
+    select_ship_map(9000)
+    fn_8020170C(30)
+    -- what is said now; at the end clear(flags.f043F), or the player cannot move
+```
+
+[`gen_towns.py`](../../tools/mods/crewless_ship/gen_towns.py) writes all of it. Played on the Thor on 2026-12-28 in Maramba's port,
+with Cinder Moll of the Crewless Ship: seen, spoken to, fought, there again after, and gone when she had said her last.
 
 ## A worked example
 

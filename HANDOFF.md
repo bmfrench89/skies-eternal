@@ -56,9 +56,10 @@ Play it. The pilot walks, fights and reads, but it does not judge:
 
 ## Next
 
-The next mod is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md), with
-where it stands at the end. A ghost ship of our own has been fought on the Thor, mods have 64 story battles of their own now
-(256 to 319), and a mod can put people into the disc's towns. Cinder Moll, the first pirate, is next. Nothing is half done. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
+The mod in work is **the Crewless Ship**, a bounty hunt that ends in a ghost ship: [the plan](docs/crewless-ship.md), with
+where it stands and how a pirate is made. **Cinder Moll, the first of six, is built and was played through on the Thor.** Next:
+the lamplighter on Sailors' Island who starts the hunt (flag 0xC50) and hangs the lanterns up (0xC48 to 0xC4D), then the
+other five pirates, then the finale. The mod is bundled and starts turned off. After the owner has played the pagoda: their list first. Ideas that wait: a map of the pagoda on the second screen, and a name
 for the island on the map screen (its names are a table of 29 places in the program).
 
 ## Working here
@@ -112,9 +113,9 @@ what is next.
 | What | Taken | Free |
 | --- | --- | --- |
 | The mod's flags, 0xD00 to 0xD3F | listed at the top of `gen_rooms.py`; 0xD20 to 0xD26 choose the fight, and 0xD3F is for test saves | |
-| Enemies | 49 to 58 (41 to 48 are Sky Sanctum's) | |
-| Models | 300 to 309 | |
-| Enemy moves | 309 to 347 | 348 to 356 |
+| Enemies | 49 to 58 (41 to 48 are Sky Sanctum's, 25 to 31, 33 and 34 the Crewless Ship's) | |
+| Models | 300 to 309, 310 (Moll) | from 311 |
+| Enemy moves | 309 to 347, 348 to 350 (Moll) | 351 to 404 |
 | Story-battle row, stage, S-move, route | 255, 200, 63, 362 | |
 
 ## Known and left as it is

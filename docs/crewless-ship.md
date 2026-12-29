@@ -1,6 +1,6 @@
 # The Crewless Ship: the plan
 
-A bounty hunt that ends in a ghost ship. **The groundwork is done, no pirate is built yet** ([where it stands](#where-it-stands)).
+A bounty hunt that ends in a ghost ship. **One of the six pirates is built, Cinder Moll** ([where it stands](#where-it-stands)).
 The owner has seen a mock-up and liked it, and asked for the finale to go on from the ship battle to a boarding scene and
 a duel with the captain.
 
@@ -40,7 +40,8 @@ that level.
 ## What there is room for
 
 - Enemies: 14 more in `battle/epevent` (32 for mods, 18 taken). Needed: six pirates, the crows, the captain, the deckhands.
-- Enemy moves: 348 to 356 are free, nine: one for each pirate, three for the captain.
+- Enemy moves: 309 to 404 are for mods (the fork's room was 48, and is 96 now). The pagoda has 309 to 347, Moll 348 to 350,
+  and 351 to 404 are free.
 - Armor records 59 to 79 and accessory records 67 to 79 are unused. **No** weapon record, S-move id or ship part is left.
 - Story-battle rows: 247 to 255 are all taken by the bundled mods, so the fork has 64 more, 256 to 319
   ([enemy-scripts.md](modding/enemy-scripts.md), "Story battles of your own"). This mod takes 256 to 263.
@@ -63,6 +64,24 @@ that level.
   plain attacks, and led on to one of our rooms. Still to do: the name in its menu is a picture and says "The Blackbeard",
   and it must be much harder.
 - **There is room for the battles.** Rows 256 and 319 were fought.
-- **A person can stand in a disc town.** A stand-in for Cinder Moll in Maramba's port was seen, spoken to and fought (row 256),
-  and the party was back in the port after.
-- **Next:** Cinder Moll from start to finish, before the other five.
+- **A person can stand in a disc town.** A stand-in for Cinder Moll in Maramba's port was seen, spoken to and fought (row 256).
+- **Cinder Moll is built from start to finish** and was played through, on a level 50 save. She stands in the port while
+  the hunt is on (flag 0xC50), asks for a fight, fights on a deck among Nasr's cliffs (stage 110), and is there again when
+  it is won, to say her last words, go, and leave the lantern and the Fuseproof Coat. Without cheats the pilot's plain
+  party (attacks and healing only) beat her in 34 rounds, with three of its members down on the way. At level 36 the fight
+  model gives 9 rounds, and a win every time for a party with one healer.
+- **Not yet:** nothing in the game sets 0xC50. The lamplighter who does comes next, then the other five.
+
+## How a pirate is made
+
+| What | With |
+| --- | --- |
+| Body, clothes, motions, lights | `crew/<name>_shape.py`, `_body.py`, `_moves.py`, `_lights.py` in `tools/mods/crewless_ship`; what they share is `crew/people.py`, the name tags are `crew/crew_tags.py` |
+| A look at it without the game | `crew/preview.py` |
+| The skin in Blender, then the mod's files | `twin_dragon_pagoda/guardians/sculpt_blender.py`, `build_crew.py --skins DIR -o DIR --write` |
+| The town: who, where, what they say, the prize | the table `CREW` in `gen_towns.py`, then run it |
+| The fight, the moves, the prize's numbers | `enemies.lua`, `tables/crew.lua`, `tables/prizes.lua` in the mod |
+| Scenes: sound, light, cameras, when a blow lands | `effects/bchara/mg<model>0_std.lua` in the mod |
+
+Numbers: enemies 25 to 31, 33 and 34 (Moll 25); models from 310; lights and cameras 5002700 and up, 100 for each; scenes on the
+one who is struck from 660; armor items from 139.
