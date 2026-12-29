@@ -19,5 +19,5 @@
 
 ## Credit
 
-<!-- What name should I use in the release notes? I'll use your GitHub name if you leave this empty. -->
+<!-- What name should I use in the release notes? I'll use your GitHub name if you leave this empty. You'll also be a co-author on the commit, so tell me here if you'd rather not be. -->
 

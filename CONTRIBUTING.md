@@ -40,7 +40,7 @@ I do my day to day work in a private repo, and this one gets updated with each r
 
 1. I review it here and test it.
 2. Once it's ready, I bring it into my side.
-3. It goes out with the next release, with you credited in the release notes.
+3. It goes out with the next release. You're credited in the release notes and listed as a co-author on the commit, so it shows up on your GitHub profile too.
 4. I close your PR with a link to the release it's in.
 
 This is a spare time project, so it can take me a little while to get to things. Thanks for your patience, and for helping make the game better!
