@@ -266,7 +266,7 @@ int main(int argc, char **argv) {
     signal(SIGSEGV, harness_crash);
     signal(SIGBUS, harness_crash);
     skies_divide_by_zero_install();
-    skies_audio_mute();
+    skies_audio_mute(1);
     skies_fast_enable();
     skies_background_enable();
     config.appName = "skies-harness";

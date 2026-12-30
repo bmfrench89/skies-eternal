@@ -46,8 +46,9 @@ START = "route_command_kind1(0, -5000, 60, 1180, 180)"      # world_map.lua: nor
 # --- building -----------------------------------------------------------------------------------------
 
 
-def link(out, build):
-    """The game as built, less src/app/main.c, with the bench's own files. Nothing changes in the build's folder."""
+def link(out, build, sources, less=("src/app/main.c",), wrapped=(), includes=()):
+    """The game as built, less some of its files, with `sources` in their place. Nothing changes in the build's
+    folder. (Also what the second screen's preview runs companion.c with, tools/android/companion_preview.)"""
     with open(os.path.join(build, "build.ninja"), encoding="utf-8") as f:
         text = f.read()
 
@@ -58,32 +59,34 @@ def link(out, build):
 
     head, made = block("build skies-eternal:")
     objects = [os.path.join(build, w) for w in head.split(" | ")[0].split()[3:]
-               if w.endswith(".o") and not w.endswith("src/app/main.c.o")]
+               if w.endswith(".o") and not w.endswith(tuple(name + ".o" for name in less))]
     libraries = [w if w[0] in "-/" else os.path.join(build, w) for w in shlex.split(made["LINK_LIBRARIES"])]
     _, unit = block("build CMakeFiles/skies-eternal.dir/src/app/main.c.o:")
     folder = os.path.join(WORK, "objects")
     os.makedirs(folder, exist_ok=True)
-    tables = os.path.join(folder, "tables_field.c")
-    subprocess.run([sys.executable, os.path.join(HERE, "tables.py"), tables], check=True)
     own, running = [], []
-    for source in [os.path.join(HERE, s) for s in SOURCES] + [tables]:
+    for source in sources:
         own.append(os.path.join(folder, os.path.basename(source) + ".o"))
         running.append(subprocess.Popen(
             ["clang", "-g", "-O1", "-fno-omit-frame-pointer", "-pthread", "-std=gnu11", "-Wall",
              "-Wno-unused-function", *shlex.split(unit["DEFINES"]), *shlex.split(unit["INCLUDES"]),
-             *(f"-I{ROOT}/{i}" for i in INCLUDES), "-I" + HERE, "-c", source, "-o", own[-1]]))
+             *(f"-I{ROOT}/{i}" for i in (*INCLUDES, *includes)), "-c", source, "-o", own[-1]]))
     if any([p.wait() for p in running]):
         sys.exit("the bench's own files do not compile")
-    listed = os.path.join(folder, "link.rsp")
+    listed = os.path.join(folder, os.path.basename(out) + ".rsp")
     with open(listed, "w", encoding="utf-8") as f:
         f.writelines(f'"{o}"\n' for o in objects + own + libraries)
     subprocess.run(["clang++", "-O2", "-g", "-pthread", "@" + listed, "-o", out, "-fuse-ld=lld",
-                    *("-Wl,--wrap=" + name for name in WRAPPED)], check=True)
+                    *("-Wl,--wrap=" + name for name in wrapped)], check=True)
     print("linked", out, "from", len(objects), "of the game's objects")
 
 
 def command_build(args):
-    link(PROGRAM, args.build)
+    tables = os.path.join(WORK, "objects", "tables_field.c")
+    os.makedirs(os.path.dirname(tables), exist_ok=True)
+    subprocess.run([sys.executable, os.path.join(HERE, "tables.py"), tables], check=True)
+    link(PROGRAM, args.build, [os.path.join(HERE, s) for s in SOURCES] + [tables], wrapped=WRAPPED,
+         includes=("tools/bench",))
     subprocess.run([sys.executable, os.path.join(HERE, "files.py"), FILES], check=True)
     if not os.path.isfile(os.path.join(TESTS, "build.ninja")):
         subprocess.run(["cmake", "--preset", "units-only"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
@@ -114,10 +117,14 @@ def display():
 
 
 def play(options, log=None, limit=60, debug=False):
-    """The program with these options, in a home folder of its own; its exit code."""
+    """The program with these options; its exit code."""
     if not os.path.isfile(PROGRAM):
         sys.exit("no program yet: bench.py build")
-    command = [PROGRAM, *(f"{k}={v}" for k, v in options.items() if v is not None)]
+    return run([PROGRAM, *(f"{k}={v}" for k, v in options.items() if v is not None)], log, limit, debug)
+
+
+def run(command, log=None, limit=60, debug=False):
+    """A program on a display and in a home folder of its own; its exit code."""
     if debug:
         command = ["gdb", "-q", "-batch", "-ex", "handle SIGFPE SIGSEGV SIGBUS nostop noprint pass",
                    "-ex", "break harness_crash", "-ex", "run", "-ex", "bt", "--args", *command]
