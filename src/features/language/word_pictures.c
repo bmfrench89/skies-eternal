@@ -246,6 +246,12 @@ static const uint8_t *find_image(const uint8_t *file, size_t length, const char 
     return NULL;
 }
 
+const unsigned char *skies_language_name_tag(const unsigned char *file, size_t length, int member, size_t *size) {
+    char wanted[WANTED_SIZE];
+    snprintf(wanted, sizeof(wanted), "ts101%03d", member);
+    return find_image(file, length, wanted, size);
+}
+
 static const Kept *language_picture(const char *name) {
     char path[32], wanted[WANTED_SIZE];
     size_t length = 0, plain_length = 0, size = 0;

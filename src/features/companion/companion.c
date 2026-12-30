@@ -3,26 +3,30 @@
  *
  * --companion turns it on. Once a frame, on the game thread (skies_companion_frame, from the
  * retrace wait in src/host/vi.c), it copies what the bottom screen shows into a snapshot:
- * the game's mode, where the party is, its gold, each party member's name, level, HP and
- * MP, and in a battle the Spirit gauge and the enemies' HP and element ratings. Until a
- * touch button is pressed it only reads the game's state, so nothing the game does or when
- * it does it changes. On Android the activity's
- * CompanionPresentation (platforms/android) shows it on the presentation display and
- * reads it through nativeReadCompanion; a seqlock (seq odd while the game thread writes)
- * lets it take a whole copy without a lock. Elsewhere it does nothing.
+ * the game's mode, where the party is, its gold, each party member's health, stats and
+ * equipment, how much of the world has been seen, and in a battle the Spirit gauge and the
+ * enemies' HP and element ratings. Until a touch button is pressed it only reads the game's
+ * state, so nothing the game does or when it does it changes: a function of the game's that
+ * writes as it works something out (party_work_out_vyse_title sets story flags) is never called
+ * here. On Android the activity's CompanionPresentation (platforms/android) shows it on the
+ * presentation display and reads it through nativeReadCompanion; a seqlock (seq odd while the
+ * game thread writes) lets it take a whole copy without a lock. Elsewhere it does nothing.
  *
  * The snapshot's layout is SkiesCompanionSnapshot below; the Java side reads the same
- * offsets (CompanionPresentation.java), so a change to one is a change to both and to
- * SKIES_COMPANION_VERSION.
+ * offsets (CompanionState.java), so a change to one is a change to both and to
+ * SKIES_COMPANION_VERSION (tools/android/test_companion_layout.py compares them).
  *
- * Beside it: the enemies' names as the game's own pictures (the US game has no enemy names
- * as text; nativeReadCompanionPictures), on foot the field's own map as far as the player has
+ * Beside it: the enemies' names and everyone's portraits as the game's own pictures (the US
+ * game has no enemy names as text; nativeReadCompanionPictures), the world map's regions and
+ * places (nativeReadCompanionMap), names and the inventory (companion_book.c,
+ * nativeReadCompanionBook), on foot the field's own map as far as the player has
  * explored it (nativeReadCompanionFieldMap), and the bottom screen's touch buttons, whose
  * commands (nativeCompanionCommand) wait in a small queue until the game thread applies
  * them here, at the frame boundary where the pad's combos act: fast-forward on or off,
  * the save menu (as --save-anywhere's L+R+Z, under its checks), random battles on or off.
  */
 
+#include "companion_book.h"
 #include "platform.h"
 
 #include "../../game/include/battle_access.h"
@@ -33,7 +37,9 @@
 #include "../../game/include/guest.h"
 #include "../../game/include/main_mode.h"
 #include "../../game/include/render_texture.h"
+#include "../../game/include/route_curve_key.h"
 #include "../language/disc_source.h"
+#include "../language/language.h"
 #include "../scripting/mod_places.h"
 
 #include <SDL3/SDL_thread.h>
@@ -48,12 +54,15 @@
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
 #include <jni.h>
+
+extern const unsigned char skies_launcher_fell_ttf[]; /* the launcher's display typeface, embedded */
+extern const unsigned long skies_launcher_fell_ttf_size;
 #endif
 
 #define MODULE "skies::companion"
 
 #define SKIES_COMPANION_MAGIC 0x53434B53u /* "SKCS" */
-#define SKIES_COMPANION_VERSION 8
+#define SKIES_COMPANION_VERSION 9
 
 /* What the bottom screen shows (kind). */
 enum {
@@ -94,6 +103,20 @@ typedef struct CompanionNote {
     char text[28]; /* 4 */
 } CompanionNote;   /* 32 */
 
+/* What the status page says of a member (the character's record and party_derived_stats). */
+typedef struct CompanionDetail {
+    int32_t exp;       /* 0 */
+    int32_t exp_next;  /* 4: to the next level */
+    int16_t spirit;    /* 8 */
+    int16_t max_spirit; /* 10 */
+    int16_t stats[10]; /* 12: power, will, vigor, agile, quick, attack, defense, magic defense, hit, dodge */
+    char weapon[24];   /* 32: the names of what they wear, or empty */
+    char armor[24];    /* 56 */
+    char accessory[24]; /* 80 */
+    int16_t weapon_element; /* 104: the Moon Stone the weapon is set to (0 to 5) */
+    unsigned char pad[14];
+} CompanionDetail;     /* 120 */
+
 typedef struct SkiesCompanionSnapshot {
     uint32_t magic;      /* 0 */
     uint32_t version;    /* 4 */
@@ -117,13 +140,18 @@ typedef struct SkiesCompanionSnapshot {
     int32_t ship_hp_max; /* 524 */
     int32_t enemy_ship_hp;     /* 528: and the enemy's */
     int32_t enemy_ship_hp_max; /* 532 */
-    int32_t map;       /* 536: in the skies with the regions read, the world map's plane (0-2,
+    int32_t map;       /* 536: once the regions are read, the world map's plane (0-2,
                         * script_byte_variables[0x30]); else -1 */
-    float map_x;       /* 540: the ship on that plane, in cells: 0 to 28 across */
+    float map_x;       /* 540: in the skies, the ship on that plane, in cells: 0 to 28 across */
     float map_y;       /* 544: and 0 to 24 down */
     int32_t map_story; /* 548: script_byte_variables[6] >= 14, when cells of state 11 read as 7
                         * (before it, 7 reads as 0; worldmap_cell_state_at) */
-    uint32_t reserved[6];      /* 552 */
+    int32_t play_time; /* 552: seconds */
+    int32_t round;     /* 556: in a battle */
+    float altitude;    /* 560: in the skies, 1 to 10, as the save list's altitude counts */
+    uint32_t book;     /* 564: changes when the book does (companion_book.h) */
+    uint32_t places_found; /* 568: a bit for each of the world map's 29 places it would mark now */
+    uint32_t reserved;     /* 572 */
     /* On foot: the field's own map (the minimap the game draws at the bottom right). */
     uint32_t field_map;  /* 576: bumped when the map's pictures change (nativeReadCompanionFieldMap); 0 none */
     int32_t field_w;     /* 580: the pictures' size in texels */
@@ -135,9 +163,19 @@ typedef struct SkiesCompanionSnapshot {
     float field_dy;      /* 604 */
     float field_tx;      /* 608: the destination dot, 0 to 1 */
     float field_ty;      /* 612 */
-    uint32_t reserved2[6];     /* 616 */
+    unsigned char explored[24]; /* 616: a bit for each square of 2 x 2 cells (14 across, 12 down, row by
+                                 * row from bit 0) that the world map has uncovered */
     CompanionNote notes[SKIES_MOD_NOTES_SHOWN]; /* 640: on foot, what a mod says of its room (mod_places.h) */
-} SkiesCompanionSnapshot;  /* 832 */
+    CompanionDetail details[4]; /* 832: the party's, in its order */
+    int32_t enemies_defeated;  /* 1312 */
+    char title[28];            /* 1316: Vyse's title, as the game last worked it out */
+    int16_t chams;             /* 1344 */
+    int16_t abirik_chams;      /* 1346 */
+    int16_t discoveries;       /* 1348: found, */
+    int16_t discoveries_all;   /* 1350: of how many */
+    uint32_t crew;             /* 1352: a bit for each of the 22 crew members recruited */
+    uint32_t reserved2;        /* 1356 */
+} SkiesCompanionSnapshot;      /* 1360 */
 
 /* A note's mark; an empty place has none. */
 enum { NOTE_NONE = 0, NOTE_HEADING = 1, NOTE_OPEN = 2, NOTE_DONE = 3 };
@@ -155,8 +193,9 @@ enum {
     DECK_SAVE_ENABLED = 1u << 1,  /* save anywhere is on (--save-anywhere) */
     DECK_SAVE_READY = 1u << 2,    /* and a save could be asked for now */
     DECK_ENCOUNTERS_ON = 1u << 3, /* random battles are on (the cheats menu's toggles) */
-    DECK_SCENE = 1u << 4          /* on foot or in the skies, the player has no free control: a
+    DECK_SCENE = 1u << 4,         /* on foot or in the skies, the player has no free control: a
                                    * cutscene, a dialogue or a menu (the bottom screen dims) */
+    DECK_JAPANESE = 1u << 5       /* the texts are Shift JIS; else Windows-1252 */
 };
 
 /* The touch buttons' commands (nativeCompanionCommand), applied on the game thread. */
@@ -180,7 +219,16 @@ _Static_assert(offsetof(SkiesCompanionSnapshot, field_x) == 592, "field_x at 592
 _Static_assert(offsetof(SkiesCompanionSnapshot, field_tx) == 608, "field_tx at 608");
 _Static_assert(offsetof(SkiesCompanionSnapshot, notes) == 640, "notes at 640");
 _Static_assert(sizeof(CompanionNote) == 32, "CompanionNote is 32 bytes");
-_Static_assert(sizeof(SkiesCompanionSnapshot) == 832, "the snapshot is 832 bytes");
+_Static_assert(offsetof(SkiesCompanionSnapshot, play_time) == 552, "play_time at 552");
+_Static_assert(offsetof(SkiesCompanionSnapshot, explored) == 616, "explored at 616");
+_Static_assert(sizeof(CompanionDetail) == 120, "CompanionDetail is 120 bytes");
+_Static_assert(offsetof(CompanionDetail, weapon) == 32, "weapon at 32");
+_Static_assert(offsetof(CompanionDetail, weapon_element) == 104, "weapon_element at 104");
+_Static_assert(offsetof(SkiesCompanionSnapshot, details) == 832, "details at 832");
+_Static_assert(offsetof(SkiesCompanionSnapshot, enemies_defeated) == 1312, "enemies_defeated at 1312");
+_Static_assert(offsetof(SkiesCompanionSnapshot, chams) == 1344, "chams at 1344");
+_Static_assert(offsetof(SkiesCompanionSnapshot, crew) == 1352, "crew at 1352");
+_Static_assert(sizeof(SkiesCompanionSnapshot) == 1360, "the snapshot is 1360 bytes");
 
 /* The game's state read here. */
 extern SkiesBattleMember *battle_members[]; /* host pointers, slots 0-3 the party, 4-11 enemies */
@@ -202,7 +250,12 @@ typedef struct CompanionRouteName {
     GuestPtr name;
 } CompanionRouteName;
 extern CompanionRouteName route_names[]; /* the warp list's routes (field_runtime.c RouteLookup) */
-extern int8_t script_byte_variables[];   /* +0x2C: the scene's save location */
+extern int8_t script_byte_variables[];   /* +0x2C: the scene's save location; +6: the ship, by the story */
+extern unsigned char party_derived_stats[]; /* 0x78 bytes for each character; +0x2DA: Vyse's title */
+extern char vyse_titles[];                  /* 24 records of 0x22 bytes, the name first */
+extern RouteCurveKey worldmap_screen_hotspot_points[3][COMPANION_PLACES]; /* world_map_screen.c */
+int play_time_read(void);                   /* src/game/system/play_time.c */
+void *item_data_row(int id);                /* src/game/system/party_data.c: an item's record, the name first */
 extern uint32_t event_flag_bits[];         /* the story's flags */
 extern char *const save_place_names[];       /* the save list's place names, by save location */
 #define COMPANION_SAVE_PLACES 75         /* save_place_names's entries (config/retail_data.json) */
@@ -215,16 +268,28 @@ int battle_character_id_exists(int index_wide); /* character_state.c: the slot's
  * status window cuts out rows 32-47 whole and the left half of rows 48-63 and draws them side
  * by side (status_window_draw_number_strip), so the name is a 96x16 picture. It is decoded here
  * when a slot's texture changes, into ARGB words for Android's Bitmap, and read through
- * nativeReadCompanionPictures; the snapshot's `pictures` count says when to read it again. */
+ * nativeReadCompanionPictures; the snapshot's `pictures` count says when to read it again.
+ * The portraits come with it. The party's tags have portraits too, but only once a battle has
+ * loaded them; before the first one they are read from the disc (read_portraits). */
 #define PICTURE_W 96
 #define PICTURE_H 16
 #define PICTURE_WORDS (PICTURE_W * PICTURE_H)
+#define PORTRAIT 32 /* the tag's portrait: its top left quarter */
+#define PORTRAIT_WORDS (PORTRAIT * PORTRAIT)
+#define CHARACTERS 6
+#define TAG 64 /* the tag's texels across and down */
 #define GX_TF_RGB5A3 5
 #define TEXTURE_BOUND 0x200000u /* TextureName.flags_04: record_08 is a cache record */
 
-static uint32_t pictures[8][PICTURE_WORDS];
-static uint32_t picture_keys[8];  /* the texels' guest address each picture came from, 0 none */
-static uint32_t pictures_count;   /* bumped on each change */
+typedef struct CompanionPictures {
+    uint32_t names[8][PICTURE_WORDS];                  /* the enemies', by slot */
+    uint32_t portraits[8 + CHARACTERS][PORTRAIT_WORDS]; /* the enemies', then the characters' */
+    uint32_t there; /* which portraits there are: the enemies' from bit 0, the characters' from bit 8 */
+    uint32_t count; /* the snapshot's `pictures` they belong to */
+} CompanionPictures;
+static CompanionPictures pictures;
+static uint32_t picture_keys[8];  /* the texels' guest address each enemy's came from, 0 none */
+static uint32_t portrait_keys[4]; /* and each party member's */
 static uint32_t pictures_seq;     /* odd while the game thread writes pictures */
 static int picture_warned;
 
@@ -252,17 +317,54 @@ static uint32_t commands_tail; /* written by the game thread */
 static char disc_path[1024];
 static uint8_t regions[REGION_BYTES];
 static int regions_state; /* 0 not asked, 1 reading, 2 read, 3 failed (atomic) */
+static uint32_t disc_portraits[CHARACTERS][PORTRAIT_WORDS]; /* read_portraits */
+static uint32_t disc_portraits_there;                       /* a bit for each one read */
+static int portraits_state;                                 /* as regions_state; 4 once taken */
 
 extern FieldActor *player_actor; /* the player actor: on the world map, the ship */
 int worldmap_region_code_at_player(unsigned char *table); /* world_map_screen.c (s32, u8 *) */
 
-/* A cell's state as a save location (worldmap_region_code_at_player's table; 15 reads as 12's). */
-static const signed char region_codes[16] = {0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43,
-                                             0x44, 0x45, 0x46, 0x47, 0x4A, 0x49, 0x48, 0x4A};
-
 void skies_companion_disc(const char *path) { snprintf(disc_path, sizeof(disc_path), "%s", path ? path : ""); }
 
-static int SDLCALL read_regions(void *unused) {
+static uint32_t texel(const uint8_t *data, int x, int y);
+
+/* The party's portraits from their battle models' name tags, bchara/ma<character>.mld (the
+ * battle names a party member's model by the character's number,
+ * battle_character_model_name_format), for the pages before the first battle. */
+static void read_portraits(SkiesDisc *disc) {
+    int i, x, y;
+    for (i = 0; i < CHARACTERS; i++) {
+        char path[32];
+        size_t length = 0, plain_length = 0, size = 0;
+        unsigned char *file, *plain;
+        const unsigned char *image;
+        snprintf(path, sizeof(path), "bchara/ma%03d.mld", i);
+        file = skies_disc_read(disc, path, &length);
+        if (file == NULL) {
+            continue;
+        }
+        plain = skies_aklz_unpack(file, length, &plain_length);
+        if (plain != NULL) {
+            free(file);
+            file = plain;
+            length = plain_length;
+        }
+        image = skies_language_name_tag(file, length, i, &size);
+        /* The index chunk (16 bytes), then the GVRT header: the format at +11, the size at +12. */
+        if (image != NULL && size >= 32 + TAG * TAG * 2 && image[16 + 11] == GX_TF_RGB5A3 && image[16 + 12] == 0 &&
+            image[16 + 13] == TAG && image[16 + 14] == 0 && image[16 + 15] == TAG) {
+            for (y = 0; y < PORTRAIT; y++) {
+                for (x = 0; x < PORTRAIT; x++) {
+                    disc_portraits[i][y * PORTRAIT + x] = texel(image + 32, x, y);
+                }
+            }
+            disc_portraits_there |= 1u << i;
+        }
+        free(file);
+    }
+}
+
+static int SDLCALL read_disc(void *unused) {
     SkiesDisc *disc = skies_disc_open(disc_path);
     size_t length = 0;
     unsigned char *data = disc != NULL ? skies_disc_read(disc, REGION_FILE, &length) : NULL;
@@ -276,31 +378,40 @@ static int SDLCALL read_regions(void *unused) {
                   disc == NULL ? "the disc did not open" : data == NULL ? "no such file" : "not the expected size");
     }
     free(data);
-    skies_disc_close(disc);
     __atomic_store_n(&regions_state, state, __ATOMIC_RELEASE);
+    if (disc != NULL) {
+        read_portraits(disc);
+    }
+    skies_disc_close(disc);
+    __atomic_store_n(&portraits_state, 2, __ATOMIC_RELEASE);
     return 0;
+}
+
+/* Starts reading what the companion wants of the disc, once a game is under way. */
+static void start_reading_disc(void) {
+    SDL_Thread *thread;
+    if (disc_path[0] == 0 || __atomic_load_n(&regions_state, __ATOMIC_RELAXED) != 0) {
+        return;
+    }
+    __atomic_store_n(&regions_state, 1, __ATOMIC_RELAXED);
+    thread = SDL_CreateThread(read_disc, "Companion disc", NULL);
+    if (thread != NULL) {
+        SDL_DetachThread(thread);
+    } else {
+        __atomic_store_n(&regions_state, 3, __ATOMIC_RELAXED);
+    }
 }
 
 /* The save list's place for save location `location`, or -1: 60 and above stand for the world
  * map, where the save menu looks the region up by where the ship is
  * (card_menu_state_load_resources); -1 until the regions are read. */
 static int place_location(int location) {
-    const int state = __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE);
     if (location < 60) {
         return location;
     }
-    if (state == 0 && disc_path[0] != 0) {
-        SDL_Thread *thread;
-        __atomic_store_n(&regions_state, 1, __ATOMIC_RELAXED);
-        thread = SDL_CreateThread(read_regions, "Companion regions", NULL);
-        if (thread != NULL) {
-            SDL_DetachThread(thread);
-        } else {
-            __atomic_store_n(&regions_state, 3, __ATOMIC_RELAXED);
-        }
-        return -1;
-    }
-    return state == 2 && player_actor != NULL ? worldmap_region_code_at_player(regions) : -1;
+    return __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) == 2 && player_actor != NULL
+               ? worldmap_region_code_at_player(regions)
+               : -1;
 }
 
 /* Where the ship is on the world map's plane, in cells, as worldmap_region_code_at_player
@@ -671,19 +782,6 @@ int skies_companion_configure(void) {
 
 int skies_companion_enabled(void) { return enabled; }
 
-/* A plain-text copy of a game string (ASCII only), or an empty one. */
-static void copy_text(char *out, size_t size, const char *text, size_t length) {
-    size_t i;
-    for (i = 0; i + 1 < size && i < length && text[i] != 0; i++) {
-        unsigned char c = (unsigned char)text[i];
-        if (c < 0x20 || c > 0x7E) {
-            break;
-        }
-        out[i] = (char)c;
-    }
-    out[i] = 0;
-}
-
 static void find_place(char *out, size_t size, int route, int letter) {
     int count = warp_menu_entry_count();
     int i;
@@ -692,7 +790,7 @@ static void find_place(char *out, size_t size, int route, int letter) {
         if (route_names[i].route == route && route_names[i].letter == letter) {
             const char *name = route_names[i].name != 0 ? (const char *)HOST(route_names[i].name) : NULL;
             if (name != NULL) {
-                copy_text(out, size, name, size);
+                skies_companion_text(out, size, name, size);
             }
             return;
         }
@@ -793,36 +891,130 @@ static void fill_ship_battle(SkiesCompanionSnapshot *s) {
     s->spirit_max = *(const int16_t *)(shared_party_record + 0x06);
 }
 
-/* Brings enemy i's name picture up to date; returns whether there is one. */
+static void copy_portrait(int i, const uint8_t *data) {
+    int x, y;
+    for (y = 0; y < PORTRAIT; y++) {
+        for (x = 0; x < PORTRAIT; x++) {
+            pictures.portraits[i][y * PORTRAIT + x] = texel(data, x, y);
+        }
+    }
+    pictures.there |= 1u << i;
+}
+
+/* Brings enemy i's name picture and portrait up to date; returns whether there are any. */
 static int update_picture(int i, int present) {
     const TextureImage *image = present ? tag_image(4 + i) : NULL;
     const uint32_t key = image != NULL ? (uint32_t)image->data_1C : 0;
     if (key != picture_keys[i]) {
-        __atomic_store_n(&pictures_seq, pictures_seq + 1, __ATOMIC_RELAXED);
-        __atomic_thread_fence(__ATOMIC_RELEASE);
+        skies_companion_write_begin(&pictures_seq);
+        pictures.there &= ~(1u << i);
         if (image != NULL) {
             const uint8_t *data = (const uint8_t *)HOST(image->data_1C);
             int x, y;
             for (y = 0; y < PICTURE_H; y++) {
                 for (x = 0; x < 64; x++) {
-                    pictures[i][y * PICTURE_W + x] = texel(data, x, 32 + y);
+                    pictures.names[i][y * PICTURE_W + x] = texel(data, x, 32 + y);
                 }
                 for (x = 0; x < 32; x++) {
-                    pictures[i][y * PICTURE_W + 64 + x] = texel(data, x, 48 + y);
+                    pictures.names[i][y * PICTURE_W + 64 + x] = texel(data, x, 48 + y);
                 }
             }
+            copy_portrait(i, data);
         }
         picture_keys[i] = key;
-        pictures_count++;
-        __atomic_thread_fence(__ATOMIC_RELEASE);
-        __atomic_store_n(&pictures_seq, pictures_seq + 1, __ATOMIC_RELEASE);
+        pictures.count++;
+        skies_companion_write_end(&pictures_seq);
     }
     return key != 0;
 }
 
+/* The party's portraits: in a battle those of its tags, kept from then on; before, the disc's. */
+static void update_portraits(int battle) {
+    int i;
+    for (i = 0; i < 4; i++) {
+        const int character = battle ? battle_slot_character(i) : -1;
+        const TextureImage *image = character >= 0 && character < CHARACTERS ? tag_image(i) : NULL;
+        const uint32_t key = image != NULL ? (uint32_t)image->data_1C : 0;
+        if (key != portrait_keys[i]) {
+            if (image != NULL) {
+                skies_companion_write_begin(&pictures_seq);
+                copy_portrait(8 + character, (const uint8_t *)HOST(image->data_1C));
+                pictures.count++;
+                skies_companion_write_end(&pictures_seq);
+            }
+            portrait_keys[i] = key;
+        }
+    }
+    if (__atomic_load_n(&portraits_state, __ATOMIC_ACQUIRE) == 2) {
+        skies_companion_write_begin(&pictures_seq);
+        for (i = 0; i < CHARACTERS; i++) {
+            if ((disc_portraits_there >> i & 1) != 0 && (pictures.there >> (8 + i) & 1) == 0) {
+                memcpy(pictures.portraits[8 + i], disc_portraits[i], sizeof(disc_portraits[i]));
+                pictures.there |= 1u << (8 + i);
+            }
+        }
+        pictures.count++;
+        skies_companion_write_end(&pictures_seq);
+        __atomic_store_n(&portraits_state, 4, __ATOMIC_RELAXED);
+    }
+}
+
+static int event_flag(int flag) { return (event_flag_bits[flag >> 5] >> (flag & 31) & 1u) != 0; }
+
+/* An equipped item's name, or an empty one for none. */
+static void item_name(char *out, size_t size, int id) {
+    skies_companion_text(out, size, id >= 0 ? (const char *)item_data_row(id) : NULL, size);
+}
+
+/* What the status page says of the character. */
+static void fill_detail(CompanionDetail *d, int character) {
+    const CharacterRecord *record = &game_progress.characters[character];
+    const unsigned char *derived = party_derived_stats + character * 0x78;
+    memset(d, 0, sizeof(*d));
+    d->exp = record->exp;
+    memcpy(&d->exp_next, derived + 0x18, sizeof(d->exp_next)); /* party_member_exp_to_next_level */
+    d->spirit = record->spirit;
+    d->max_spirit = record->max_spirit;
+    memcpy(d->stats, derived + 0x48, sizeof(d->stats));
+    item_name(d->weapon, sizeof(d->weapon), record->weapon);
+    item_name(d->armor, sizeof(d->armor), record->armor);
+    item_name(d->accessory, sizeof(d->accessory), record->accessory);
+    d->weapon_element = record->weapon_element;
+}
+
+/* How far the game has been played: the journal's page, and how much of the world map shows. */
+static void fill_progress(SkiesCompanionSnapshot *s) {
+    const int stage = script_byte_variables[6];
+    const int title = party_derived_stats[0x2DA];
+    int i;
+    s->play_time = play_time_read();
+    s->enemies_defeated = game_progress.enemies_defeated;
+    s->chams = game_progress.chams;
+    s->abirik_chams = game_progress.abirik_chams;
+    skies_companion_text(s->title, sizeof(s->title),
+                         title < 24 ? skies_language_string(vyse_titles + title * 0x22) : NULL, 0x19);
+    s->discoveries_all = 88; /* the discovery list's length (field_menu_list_has_two_found) */
+    for (i = 0; i < s->discoveries_all; i++) {
+        s->discoveries += (int16_t)event_flag(0xB54 + i);
+    }
+    for (i = 0; i < COMPANION_CREW; i++) {
+        s->crew |= (uint32_t)event_flag(0x40F + i) << i; /* recruited (0x425 on is "on duty") */
+    }
+    /* The world map's squares, as worldmap_screen_init_state reads them: from the last to the first. */
+    for (i = 0; i < 12 * 14; i++) {
+        const int square = 12 * 14 - 1 - i;
+        s->explored[square >> 3] |= (unsigned char)(event_flag(0x520 + i) << (square & 7));
+    }
+    /* Its places, with those the story hides (worldmap_hotspots_refresh). */
+    for (i = 0; i < COMPANION_PLACES; i++) {
+        const int hidden = stage >= 0xF ? i == 3 || i == 4 : i == 0x1A;
+        s->places_found |= (uint32_t)(event_flag(0x500 + i) && !hidden && !(i == 5 && event_flag(0x19B))) << i;
+    }
+}
+
 static void fill(SkiesCompanionSnapshot *s) {
     int route = 0;
-    int i;
+    int i, playing;
     const int battle = main_mode == MAIN_MODE_BATTLE && battle_running();
 
     memcpy(&route, party_route + 4, sizeof(route));
@@ -852,21 +1044,23 @@ static void fill(SkiesCompanionSnapshot *s) {
         s->kind = COMPANION_NONE;
         break;
     }
+    playing = s->kind != COMPANION_NONE && s->kind != COMPANION_TITLE;
     if (s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) {
+        start_reading_disc();
         /* The name the save list would give a save made here (the scene's save location,
          * as save_anywhere.c passes it to card_menu_open_to_save; on the open sky the region
          * the ship is over, place_location); scenes without one use the warp list's name. */
         const char *added = skies_mod_place(route);
-        const int location = added != NULL ? -1
-                             : place_location(route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : script_byte_variables[0x2C]);
+        const int saved_as = route == WORLD_MAP_ROUTE ? WORLD_MAP_LOCATION : script_byte_variables[0x2C];
+        const int location = added != NULL ? -1 : place_location(saved_as);
         s->place[0] = 0;
         if (added != NULL) {
             /* A route a mod adds keeps the name the mod gives it: the scene's save
              * location is still the room's the player came from. */
-            copy_text(s->place, sizeof(s->place), added, sizeof(s->place));
+            skies_companion_text(s->place, sizeof(s->place), added, sizeof(s->place));
         } else if (location >= 0 && location < COMPANION_SAVE_PLACES &&
             save_place_names[location] != NULL) {
-            copy_text(s->place, sizeof(s->place), save_place_names[location], sizeof(s->place));
+            skies_companion_text(s->place, sizeof(s->place), save_place_names[location], sizeof(s->place));
         }
         if (s->place[0] == 0) {
             find_place(s->place, sizeof(s->place), route, s->letter);
@@ -881,29 +1075,34 @@ static void fill(SkiesCompanionSnapshot *s) {
             s->notes[i].mark = flag < 0 ? NOTE_HEADING
                                : ((event_flag_bits[flag >> 5] >> (flag & 31)) & 1u) != 0 ? NOTE_DONE
                                                                                           : NOTE_OPEN;
-            copy_text(s->notes[i].text, sizeof(s->notes[i].text), notes[i]->text, sizeof(s->notes[i].text));
+            skies_companion_text(s->notes[i].text, sizeof(s->notes[i].text), notes[i]->text, sizeof(s->notes[i].text));
         }
     }
-    if (s->kind != COMPANION_FIELD && s->kind != COMPANION_SKY && s->kind != COMPANION_BATTLE) { /* a battle keeps the place it was fought in */
+    /* A battle keeps the place it was fought in. */
+    if (s->kind != COMPANION_FIELD && s->kind != COMPANION_SKY && s->kind != COMPANION_BATTLE) {
         s->place[0] = 0;
     }
 
     for (i = 0; i < 4; i++) {
         CompanionMember *m = &s->party[i];
-        const int character = s->kind == COMPANION_NONE || s->kind == COMPANION_TITLE ? -1 : game_progress.party[i];
+        const int character = playing ? game_progress.party[i] : -1;
         memset(m, 0, sizeof(*m));
+        memset(&s->details[i], 0, sizeof(s->details[i]));
         m->character = (int16_t)character;
         if (character < 0 || character >= 8) {
             m->character = -1;
             continue;
         }
         const CharacterRecord *record = &game_progress.characters[character];
-        copy_text(m->name, sizeof(m->name), record->name, sizeof(record->name));
+        skies_companion_text(m->name, sizeof(m->name), record->name, sizeof(record->name));
         m->level = record->level;
         m->hp = record->hp;
         m->hp_max = record->max_hp;
         m->mp = record->mp;
         m->mp_max = record->max_mp;
+        if (character < CHARACTERS) {
+            fill_detail(&s->details[i], character);
+        }
         if (battle && battle_slot_character(i) == character) {
             int maximum = 0;
             m->hp = (int16_t)battle_slot_hp(i, &maximum);
@@ -934,7 +1133,7 @@ static void fill(SkiesCompanionSnapshot *s) {
             if (!e->present) {
                 continue;
             }
-            copy_text(e->name, sizeof(e->name), battle_slot_name(slot), sizeof(e->name));
+            skies_companion_text(e->name, sizeof(e->name), battle_slot_name(slot), sizeof(e->name));
             e->hp = battle_slot_hp(slot, &maximum);
             e->hp_max = maximum;
             e->status = battle_slot_flags(slot);
@@ -948,7 +1147,19 @@ static void fill(SkiesCompanionSnapshot *s) {
             s->enemy_count++;
         }
     }
-    s->pictures = pictures_count;
+    update_portraits(battle);
+    s->pictures = pictures.count;
+    s->round = battle ? battle_round_number() : 0;
+
+    s->play_time = s->enemies_defeated = 0;
+    s->chams = s->abirik_chams = s->discoveries = s->discoveries_all = 0;
+    s->crew = s->places_found = 0;
+    memset(s->title, 0, sizeof(s->title));
+    memset(s->explored, 0, sizeof(s->explored));
+    if (playing) {
+        fill_progress(s);
+        s->book = skies_companion_book_update();
+    }
 
     s->ship_hp = s->ship_hp_max = s->enemy_ship_hp = s->enemy_ship_hp_max = 0;
     if (s->kind == COMPANION_SHIP_BATTLE) {
@@ -956,10 +1167,17 @@ static void fill(SkiesCompanionSnapshot *s) {
     }
 
     s->map = -1;
-    s->map_x = s->map_y = 0.0f;
+    s->map_x = s->map_y = s->altitude = 0.0f;
+    s->map_story = script_byte_variables[6] >= 0x0E;
     if (s->kind == COMPANION_SKY) {
         s->map = map_position(&s->map_x, &s->map_y);
-        s->map_story = script_byte_variables[6] >= 0x0E;
+        if (player_actor != NULL) {
+            const float height = 1.0f + (150.0f + player_actor->position.y - 0.1f) / 30.0f;
+            s->altitude = height < 1.0f ? 1.0f : height > 10.0f ? 10.0f : height;
+        }
+    } else if (playing && script_byte_variables[0x30] >= 0 && script_byte_variables[0x30] < 3 &&
+               __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) == 2) {
+        s->map = script_byte_variables[0x30]; /* on foot: the chart the party last sailed by */
     }
     fill_field_map(s);
 
@@ -979,6 +1197,9 @@ static void fill(SkiesCompanionSnapshot *s) {
     }
     if ((s->kind == COMPANION_FIELD || s->kind == COMPANION_SKY) && skies_save_anywhere_scene()) {
         s->deck |= DECK_SCENE;
+    }
+    if (skies_language_japanese()) {
+        s->deck |= DECK_JAPANESE;
     }
     s->fast_speed = skies_fast_forward_touch_speed();
 }
@@ -1059,68 +1280,68 @@ void skies_companion_frame(void) {
     __atomic_store_n(&shown.seq, next.seq + 1, __ATOMIC_RELEASE);
 }
 
-/* A whole copy of the snapshot into out (size bytes); 0 if none could be taken. */
-static int read_snapshot(void *out, size_t size) {
-    int tries;
-    if (size < sizeof(SkiesCompanionSnapshot)) {
+/* The world map's regions, once they are read (0 until then): the three planes' 28 x 24 cells as
+ * the disc holds them (2016 bytes, row by row), then on each plane the 29 places' x and y in
+ * cells (floats; negative for one that is not on that plane). The snapshot's map fields say
+ * which plane and where the ship is, places_found which places to show. Any thread. */
+#define COMPANION_CHART_BYTES (REGION_BYTES + 3 * COMPANION_PLACES * 2 * sizeof(float))
+__attribute__((unused)) static int companion_chart(uint8_t *out) {
+    int plane, i;
+    if (__atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) != 2) {
         return 0;
     }
-    for (tries = 0; tries < 64; tries++) {
-        const uint32_t before = __atomic_load_n(&shown.seq, __ATOMIC_ACQUIRE);
-        if (before & 1u) {
-            continue;
-        }
-        memcpy(out, &shown, sizeof(shown));
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&shown.seq, __ATOMIC_RELAXED) == before) {
-            return shown.magic == SKIES_COMPANION_MAGIC;
+    memcpy(out, regions, REGION_BYTES); /* written once, before regions_state became 2 */
+    for (plane = 0; plane < 3; plane++) {
+        for (i = 0; i < COMPANION_PLACES; i++) {
+            /* The table's points are on the map's cells, 16 to a cell (worldmap_screen_init_state). */
+            const RouteCurveKey *point = &worldmap_screen_hotspot_points[plane][i];
+            const float at[2] = {point->frame / 16.0f, point->value_04 / 16.0f};
+            memcpy(out + REGION_BYTES + (plane * COMPANION_PLACES + i) * sizeof(at), at, sizeof(at));
         }
     }
-    return 0;
+    return 1;
 }
 
 #ifdef __ANDROID__
+/* A direct buffer's memory when it holds `size` bytes, else NULL. */
+static void *block_buffer(JNIEnv *env, jobject buffer, size_t size) {
+    void *address = (*env)->GetDirectBufferAddress(env, buffer);
+    return (*env)->GetDirectBufferCapacity(env, buffer) >= (jlong)size ? address : NULL;
+}
+
 JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeReadCompanion(JNIEnv *env,
                                                                                                     jclass type,
                                                                                                     jobject buffer) {
-    void *address;
-    jlong capacity;
+    void *address = block_buffer(env, buffer, sizeof(shown));
     (void)type;
-    address = (*env)->GetDirectBufferAddress(env, buffer);
-    capacity = (*env)->GetDirectBufferCapacity(env, buffer);
-    if (address == NULL || capacity < (jlong)sizeof(SkiesCompanionSnapshot)) {
-        return JNI_FALSE;
-    }
-    return read_snapshot(address, (size_t)capacity) ? JNI_TRUE : JNI_FALSE;
+    return address != NULL && skies_companion_copy(address, &shown, sizeof(shown), &shown.seq) &&
+                   ((SkiesCompanionSnapshot *)address)->magic == SKIES_COMPANION_MAGIC
+               ? JNI_TRUE
+               : JNI_FALSE;
 }
 
-/* The world map's regions, once they are read (false until then): the three planes' 28 x 24
- * cells as the disc holds them (2016 bytes, row by row), then for each of the 16 cell states
- * the save list's name of its region (28 bytes each, NUL-ended). The snapshot's map fields
- * say which plane and where the ship is. */
 JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeReadCompanionMap(JNIEnv *env,
                                                                                                        jclass type,
                                                                                                        jobject buffer) {
-    uint8_t *address;
-    jlong capacity;
-    int i;
+    uint8_t *address = block_buffer(env, buffer, COMPANION_CHART_BYTES);
     (void)type;
-    address = (uint8_t *)(*env)->GetDirectBufferAddress(env, buffer);
-    capacity = (*env)->GetDirectBufferCapacity(env, buffer);
-    if (address == NULL || capacity < (jlong)(REGION_BYTES + 16 * 28) ||
-        __atomic_load_n(&regions_state, __ATOMIC_ACQUIRE) != 2) {
-        return JNI_FALSE;
-    }
-    memcpy(address, regions, REGION_BYTES); /* written once, before regions_state became 2 */
-    for (i = 0; i < 16; i++) {
-        const char *name = save_place_names[region_codes[i]]; /* the executable's constant table */
-        char *out = (char *)address + REGION_BYTES + i * 28;
-        out[0] = 0;
-        if (name != NULL) {
-            copy_text(out, 28, name, 28);
-        }
-    }
-    return JNI_TRUE;
+    return address != NULL && companion_chart(address) ? JNI_TRUE : JNI_FALSE;
+}
+
+/* The book (companion_book.h); the snapshot's `book` count says when to read it again. */
+JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeReadCompanionBook(
+    JNIEnv *env, jclass type, jobject buffer) {
+    void *address = block_buffer(env, buffer, sizeof(CompanionBook));
+    (void)type;
+    return address != NULL && skies_companion_book_read(address) ? JNI_TRUE : JNI_FALSE;
+}
+
+/* The launcher's display typeface (assets/launcher, embedded in this library), as a direct buffer
+ * over its bytes: the second screen's headings. */
+JNIEXPORT jobject JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeCompanionFont(JNIEnv *env,
+                                                                                                   jclass type) {
+    (void)type;
+    return (*env)->NewDirectByteBuffer(env, (void *)skies_launcher_fell_ttf, (jlong)skies_launcher_fell_ttf_size);
 }
 
 /* A touch button's command (COMMAND_*), queued for the game thread; false when the queue is full. */
@@ -1175,33 +1396,13 @@ JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity
     return JNI_FALSE;
 }
 
-/* The enemies' name pictures: 8 of PICTURE_W x PICTURE_H ARGB words, in slot order, and the
- * count they belong to (the snapshot's `pictures`) as a ninth block's first word. */
+/* The pictures (CompanionPictures): the enemies' names and portraits by slot, the characters'
+ * portraits, which portraits there are, and the count they belong to (the snapshot's `pictures`). */
 JNIEXPORT jboolean JNICALL Java_io_github_itsendymion_skieseternal_SkiesActivity_nativeReadCompanionPictures(
     JNIEnv *env, jclass type, jobject buffer) {
-    uint8_t *address;
-    jlong capacity;
-    int tries;
+    void *address = block_buffer(env, buffer, sizeof(pictures));
     (void)type;
-    address = (uint8_t *)(*env)->GetDirectBufferAddress(env, buffer);
-    capacity = (*env)->GetDirectBufferCapacity(env, buffer);
-    if (address == NULL || capacity < (jlong)(sizeof(pictures) + sizeof(uint32_t))) {
-        return JNI_FALSE;
-    }
-    for (tries = 0; tries < 64; tries++) {
-        const uint32_t before = __atomic_load_n(&pictures_seq, __ATOMIC_ACQUIRE);
-        uint32_t count;
-        if (before & 1u) {
-            continue;
-        }
-        memcpy(address, pictures, sizeof(pictures));
-        count = pictures_count;
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&pictures_seq, __ATOMIC_RELAXED) == before) {
-            memcpy(address + sizeof(pictures), &count, sizeof(count));
-            return JNI_TRUE;
-        }
-    }
-    return JNI_FALSE;
+    return address != NULL && skies_companion_copy(address, &pictures, sizeof(pictures), &pictures_seq) ? JNI_TRUE
+                                                                                                        : JNI_FALSE;
 }
 #endif

@@ -129,6 +129,7 @@ add_library(skies_runtime OBJECT
   src/features/savestate/save_state_notice.cpp
   src/features/saves/save_anywhere.c
   src/features/companion/companion.c
+  src/features/companion/companion_book.c
   src/features/saves/load_where_saved.c
   src/features/saves/missing_room.c
   src/features/saves/save_place.c

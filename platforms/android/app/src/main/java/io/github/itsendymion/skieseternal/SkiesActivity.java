@@ -112,14 +112,18 @@ public class SkiesActivity extends SDLActivity {
         activity.runOnUiThread(() -> CompanionPresentation.start(activity));
     }
 
-    /** Copies the companion's snapshot into a direct buffer of at least 640 bytes; false if none. */
+    /** Copies the companion's snapshot into a direct buffer of CompanionState.SIZE; false if none. */
     static native boolean nativeReadCompanion(java.nio.ByteBuffer buffer);
-    /** The world map's region cells and names (companion.c), once read from the disc. */
+    /** The world map's region cells and places (companion.c), once read from the disc. */
     static native boolean nativeReadCompanionMap(java.nio.ByteBuffer buffer);
-    /** On foot, the field map's two layers (companion.c); see CompanionPresentation. */
+    /** On foot, the field map's two layers (companion.c); see CompanionState. */
     static native boolean nativeReadCompanionFieldMap(java.nio.ByteBuffer buffer);
-    /** The enemies' name pictures (companion.c); see CompanionPresentation. */
+    /** The enemies' name pictures and everyone's portraits (companion.c); see CompanionState. */
     static native boolean nativeReadCompanionPictures(java.nio.ByteBuffer buffer);
+    /** The names and the inventory (companion_book.h); see CompanionState. */
+    static native boolean nativeReadCompanionBook(java.nio.ByteBuffer buffer);
+    /** The launcher's display typeface, as the library holds it, for the companion's headings. */
+    static native java.nio.ByteBuffer nativeCompanionFont();
     /** Queues a touch button's command for the game thread (companion.c COMMAND_*). */
     static native boolean nativeCompanionCommand(int command);
 

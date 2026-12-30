@@ -61,6 +61,11 @@ int skies_language_borrows(const char *id, const char *path);
 /* Whether a picture with words is taken from the model file at `path` (word_pictures.c). */
 int skies_language_picture_file(const char *path);
 
+/* The name tag (portrait above, name below) in party member `member`'s unpacked battle model,
+ * bchara/ma<member>.mld as it is on the disc: its image, from the GCIX chunk on, or NULL. Any
+ * thread. */
+const unsigned char *skies_language_name_tag(const unsigned char *file, size_t length, int member, size_t *size);
+
 /* Nonzero when a language other than English plays. */
 int skies_language_active(void);
 
